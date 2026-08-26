@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：输出`y`的shape、数据类型和数据格式均与`x`一致。`mode`用于选择完整BN语义或预折叠语义。
+- 算子功能：对输入特征图执行推理态批归一化，输出`y`的shape、数据类型和数据格式均与`x`一致。
 - `mode`为非0整数（默认值为1）时，执行完整推理态批归一化语义。
 - 在上述完整BN模式下，`scale`和`offset`均缺失（4输入）时，计算公式为：
 
@@ -51,11 +51,9 @@
   y_i = (x_i + alpha_c) * beta_c
   $$
 
-  上述折叠顺序是可观察语义；在`scale=0`、根号输入为Inf等特殊值场景，不能改写为代数上仅在普通有限值域等价的标准BatchNorm展开式。
-
 - 在完整BN模式下，<term>Ascend 950PR/Ascend 950DT</term>支持仅有`scale`或仅有`offset`的5输入组合。此时按标准推理态BatchNorm计算，缺失的`scale`按1、缺失的`offset`按0，`momentum`数值不参与计算。
 
-- `mode=0`时，`mean`和`variance`分别表示预折叠系数`alpha`和`beta`，`momentum`、`epsilon`和`use_global_stats`不参与数值计算：
+- 在<term>Ascend 950PR/Ascend 950DT</term>上，`mode=0`时，`mean`和`variance`分别表示预折叠系数`alpha`和`beta`，`momentum`、`epsilon`和`use_global_stats`不参与数值计算：
 
   $$
   base_i = (x_i + mean_c) * variance_c
@@ -95,42 +93,42 @@
     <tr>
       <td>mean</td>
       <td>输入</td>
-      <td>shape为[C]，其中C与x的逻辑通道数相同。mode非0时表示逐通道均值；mode=0时表示预折叠系数alpha。</td>
+      <td>shape为[C]，其中C与x的逻辑通道数相同。完整BN语义下表示逐通道均值；预折叠语义下表示预折叠系数alpha。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>variance</td>
       <td>输入</td>
-      <td>shape为[C]，其中C与x的逻辑通道数相同。mode非0时表示逐通道方差；mode=0时表示预折叠系数beta。</td>
+      <td>shape为[C]，其中C与x的逻辑通道数相同。完整BN语义下表示逐通道方差；预折叠语义下表示预折叠系数beta。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>momentum</td>
       <td>输入</td>
-      <td>shape支持rank=0（shape为[]）、[1]或[C]。非空x在mode非0的4输入链中只读取展平后的首元素并据此计算factor，因此该路径的momentum必须至少有1个元素；[C]的其余元素不参与计算。其他完整BN路径、mode=0及空Tensor路径均不读取其数值；C=0的空Tensor允许momentum为[0]。</td>
+      <td>shape支持rank=0（shape为[]）、[1]或[C]。非空x在完整BN语义的4输入组合中只读取展平后的首元素并据此计算factor，因此该组合的momentum必须至少有1个元素；[C]的其余元素不参与计算。其他完整BN组合、预折叠语义及空Tensor场景均不读取其数值；C=0的空Tensor允许momentum为[0]。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scale</td>
       <td>可选输入</td>
-      <td>逐通道缩放参数，存在时shape为[C]。mode非0时参与完整BN路径；mode=0时在预折叠base之后执行额外逐通道Mul。</td>
+      <td>逐通道缩放参数，存在时shape为[C]。完整BN语义下参与批归一化计算；预折叠语义下对预折叠结果执行逐通道缩放。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>offset</td>
       <td>可选输入</td>
-      <td>逐通道偏移参数，存在时shape为[C]。mode非0时参与完整BN路径；mode=0时必须与scale同时存在，并在额外Mul后执行Add。</td>
+      <td>逐通道偏移参数，存在时shape为[C]。完整BN语义下参与批归一化计算；预折叠语义下必须与scale同时存在，并添加到缩放后的结果。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td>mode非0时直接加到variance上的数值，默认值为1e-5；mode=0时不参与计算。</td>
+      <td>完整BN语义下加到variance上的数值，默认值为1e-5；预折叠语义下不参与计算。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -144,7 +142,7 @@
     <tr>
       <td>mode</td>
       <td>可选属性</td>
-      <td>默认值为1。mode=0选择预折叠语义；任意非0整数选择完整BN语义。</td>
+      <td>默认值为1。<term>Ascend 950PR/Ascend 950DT</term>上，mode=0选择预折叠语义，任意非0整数选择完整BN语义。</td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -189,7 +187,7 @@
 
 | 调用方式 | 调用样例 | 说明 |
 |:---|:---|:---|
-| 图模式调用 | [test_geir_bn_inference](./examples/arch35/test_geir_bn_inference.cpp) | 通过[算子IR](./op_graph/bn_inference_proto.h)构图并调用BNInference算子，可选择NCHW、NHWC、NCDHW、NDHWC或4D/5D ND storage format，并覆盖四种可选输入组合。ND storage下的通道轴遵循公开origin format。 |
+| 图模式调用 | [test_geir_bn_inference](./examples/arch35/test_geir_bn_inference.cpp) | 在<term>Ascend 950PR/Ascend 950DT</term>上，通过[算子IR](./op_graph/bn_inference_proto.h)构图并调用BNInference算子，可选择NCHW、NHWC、NCDHW、NDHWC或4D/5D ND storage format，并覆盖四种可选输入组合。ND storage下的通道轴遵循公开origin format。 |
 
 ## 参考资源
 
