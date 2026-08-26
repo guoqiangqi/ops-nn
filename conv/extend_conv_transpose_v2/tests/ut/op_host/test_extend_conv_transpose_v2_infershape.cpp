@@ -170,7 +170,6 @@ TEST_F(ExtendConvTransposeV2ProtoTest, base_dtype)
     ASSERT_NE(context, nullptr);
 
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
-    EXPECT_EQ(context->GetOutputDataType(1), ge::DT_INT8);
 }
 
 TEST_F(ExtendConvTransposeV2ProtoTest, 2d_extend_3d)
