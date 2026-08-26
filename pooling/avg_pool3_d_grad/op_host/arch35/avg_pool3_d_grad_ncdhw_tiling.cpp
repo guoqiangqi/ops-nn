@@ -21,7 +21,7 @@
 namespace optiling {
 using namespace AvgPool3DGrad;
 
-static constexpr int64_t UB_RESVERVED_SIZE = 3072;
+static constexpr int64_t UB_HELPER_SIZE = 3072;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr uint64_t TILING_KEY_NCDHW = 1;
 static constexpr uint64_t FORMAT_NCDHW = 0;
@@ -34,7 +34,7 @@ void AvgPool3DGradNCDHWTiling::InitializationVars()
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputData.dtypeSize;
-    baseData.availableUb = static_cast<int64_t>(ubSize) - UB_RESVERVED_SIZE;
+    baseData.availableUb = static_cast<int64_t>(ubSize) - UB_HELPER_SIZE;
     baseData.totalCoreNum = static_cast<int64_t>(coreNum);
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
@@ -337,7 +337,55 @@ void AvgPool3DGradNCDHWTiling::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
+}
 
+void AvgPool3DGradNCDHWTiling::SearchOuterSingle(int64_t& inner, int64_t step)
+{
+    int64_t lastNormCoreProcessNum = splitData.normalCoreProcessNum;
+    while (inner > step) {
+        inner -= step;
+        DoBlockTiling();
+        int64_t newNormCoreProcessNum = splitData.normalCoreProcessNum;
+        if (newNormCoreProcessNum > lastNormCoreProcessNum) {
+            inner += step;
+            DoBlockTiling();
+            break;
+        }
+        lastNormCoreProcessNum = newNormCoreProcessNum;
+    }
+}
+
+void AvgPool3DGradNCDHWTiling::AdjustInnerSplitForMultiCore()
+{
+    DoBlockTiling();
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        return;
+    }
+
+    SearchOuterSingle(splitData.highAxisInner, 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.dOutputInner, 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.hOutputInner, 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.wOutputInner, 1);
+    DoBufferCalculate();
+}
+
+void AvgPool3DGradNCDHWTiling::DoBlockTiling()
+{
     splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.outShape[W_DIM], splitData.wOutputInner);
     int64_t wTail = inputData.outShape[W_DIM] % splitData.wOutputInner;
     splitData.wOutputTail = wTail == 0 ? splitData.wOutputInner : wTail;
@@ -353,10 +401,7 @@ void AvgPool3DGradNCDHWTiling::DoUBTiling()
     splitData.highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
     int64_t highTail = baseData.inputNCSize % splitData.highAxisInner;
     splitData.highAxisTail = highTail == 0 ? splitData.highAxisInner : highTail;
-}
 
-void AvgPool3DGradNCDHWTiling::DoBlockTiling()
-{
     splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.dOutputOuter * splitData.hOutputOuter *
                                   splitData.wOutputOuter;
     splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
@@ -365,13 +410,11 @@ void AvgPool3DGradNCDHWTiling::DoBlockTiling()
                                    splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }
 
-void AvgPool3DGradNCDHWTiling::SetTilingData()
+ge::graphStatus AvgPool3DGradNCDHWTiling::SetTilingData()
 {
     AvgPool3DGradNCDHWTilingData* tilingData = context_->GetTilingData<AvgPool3DGradNCDHWTilingData>();
-    if (tilingData == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "tilingData is nullptr!");
-        return;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
+
     tilingData->ncTotal = baseData.inputNCSize;
     tilingData->dGrad = inputData.gradShape[D_DIM];
     tilingData->hGrad = inputData.gradShape[H_DIM];
@@ -413,11 +456,13 @@ void AvgPool3DGradNCDHWTiling::SetTilingData()
     tilingData->wProBatchSize = baseData.wProBatchSize;
     tilingData->divisorOverride = inputData.divisorOverride;
     tilingData->countIncludePad = inputData.countIncludePad;
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AvgPool3DGradNCDHWTiling::DoOpTiling()
 {
     DoUBTiling();
+    AdjustInnerSplitForMultiCore();
 
     int64_t wBatchCnt = std::min(splitData.wInputInner, inputData.gradShape[W_DIM]) / baseData.wProBatchSize;
     wBatchCnt = wBatchCnt > 1 ? wBatchCnt : 1;
