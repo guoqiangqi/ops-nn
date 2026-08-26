@@ -278,11 +278,11 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::GenGatherIndex(uint32_t hFacto
                                                                  uint32_t channels, LocalTensor<U>& indexLocal)
 {
     if constexpr (GATHER_MODE == GATHER_SINGLE_ROW) {
-        NHWCGenGatherIndexSingleRow<U>(wStride, channels, indexLocal);
+        PoolUtils::Index::NHWCGenGatherIndexSingleRow<U>(wStride, channels, indexLocal);
     } else if constexpr (GATHER_MODE == GATHER_MULTI_ROW) {
-        NHWCGenGatherIndexMultiRow<U>(wFactorOut, wInElms, hStride, wStride, channels, indexLocal);
+        PoolUtils::Index::NHWCGenGatherIndexMultiRow<U>(wFactorOut, wInElms, hStride, wStride, channels, indexLocal);
     } else {
-        NHWCGenGatherIndexMultiBatch<U>(hFactorOut, wFactorOut, hIn, wInElms, hStride, wStride, channels, indexLocal);
+        PoolUtils::Index::NHWCGenGatherIndexMultiBatch<U>(hFactorOut, wFactorOut, hIn, wInElms, hStride, wStride, channels, indexLocal);
     }
 }
 

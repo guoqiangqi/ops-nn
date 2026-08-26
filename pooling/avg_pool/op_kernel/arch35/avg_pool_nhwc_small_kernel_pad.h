@@ -175,9 +175,9 @@ __aicore__ inline void AvgPoolNHWCSmallKernelPad<T, OUT_DIV>::BaseCompute()
     }
 
     if (tilingData_->copyMode == SCATTER_MULTI_ROW) {
-        NHWCGenScatterIndex<U, false>(tilingData_->wInDim, alignColsElms, channels, scatterIndexLocal);
+        PoolUtils::Index::NHWCGenScatterIndex<U, false>(tilingData_->wInDim, alignColsElms, channels, scatterIndexLocal);
     } else if (tilingData_->copyMode == SCATTER_SINGLE_ROW) {
-        NHWCGenScatterIndex<U, true>(tilingData_->wInDim, alignColsElms, channels, scatterIndexLocal);
+        PoolUtils::Index::NHWCGenScatterIndex<U, true>(tilingData_->wInDim, alignColsElms, channels, scatterIndexLocal);
     }
     for (int64_t idx = startIdx; idx < endIdx; idx++) {
         int64_t nIdx = idx / (tilingData_->hLoop * tilingData_->wLoop);
@@ -370,11 +370,11 @@ __aicore__ inline void AvgPoolNHWCSmallKernelPad<T, OUT_DIV>::GenGatherIndex(uin
                                                                              LocalTensor<U>& indexLocal)
 {
     if constexpr (GATHER_MODE == GATHER_SINGLE_ROW) {
-        NHWCGenGatherIndexSingleRow<U>(wStride, channels, indexLocal);
+        PoolUtils::Index::NHWCGenGatherIndexSingleRow<U>(wStride, channels, indexLocal);
     } else if constexpr (GATHER_MODE == GATHER_MULTI_ROW) {
-        NHWCGenGatherIndexMultiRow<U>(wFactorOut, wInElms, hStride, wStride, channels, indexLocal);
+        PoolUtils::Index::NHWCGenGatherIndexMultiRow<U>(wFactorOut, wInElms, hStride, wStride, channels, indexLocal);
     } else {
-        NHWCGenGatherIndexMultiBatch<U>(hFactorOut, wFactorOut, hIn, wInElms, hStride, wStride, channels, indexLocal);
+        PoolUtils::Index::NHWCGenGatherIndexMultiBatch<U>(hFactorOut, wFactorOut, hIn, wInElms, hStride, wStride, channels, indexLocal);
     }
 }
 

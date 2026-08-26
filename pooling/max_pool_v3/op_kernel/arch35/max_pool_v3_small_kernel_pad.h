@@ -134,9 +134,9 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::BaseCompute()
     GenGatherIndex<U, GATHER_MODE>(outUbFactorH, outUbFactorW, batchElementsIn, alignCols, sH, sW, indexLocal);
 
     if (tilingData_->copyMode == SCATTER_MULTI_ROW) {
-        GenScatterIndex<U, false>(tilingData_->wInDim, alignCols, scatterIndexLocal);
+        PoolUtils::Index::GenScatterIndex<U, false>(tilingData_->wInDim, alignCols, scatterIndexLocal);
     } else if (tilingData_->copyMode == SCATTER_SINGLE_ROW) {
-        GenScatterIndex<U, true>(tilingData_->wInDim, alignCols, scatterIndexLocal);
+        PoolUtils::Index::GenScatterIndex<U, true>(tilingData_->wInDim, alignCols, scatterIndexLocal);
     }
     for (int64_t idx = startIdx; idx < endIdx; idx++) {
         int64_t nIdx = idx / (tilingData_->hLoop * tilingData_->wLoop);
@@ -273,13 +273,13 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::GenGatherIndex(uint32_t hFact
                                                                   LocalTensor<U>& indexLocal)
 {
     if constexpr (GATHER_MODE == GATHER_SINGLE_ROW) {
-        GenGatherIndexSingleRow<U>(wStride, indexLocal);
+        PoolUtils::Index::GenGatherIndexSingleRow<U>(wStride, indexLocal);
     } else if constexpr (GATHER_MODE == GATHER_MULTI_ROW) {
-        GenGatherIndexMultiRow<U>(wFactorOut, wIn, hStride, wStride, indexLocal);
+        PoolUtils::Index::GenGatherIndexMultiRow<U>(wFactorOut, wIn, hStride, wStride, indexLocal);
     } else if constexpr (GATHER_MODE == GATHER_MULTI_BATCH) {
-        GenGatherIndexMultiBatch<U>(hFactorOut, wFactorOut, batchElements, wIn, hStride, wStride, indexLocal);
+        PoolUtils::Index::GenGatherIndexMultiBatch<U>(hFactorOut, wFactorOut, batchElements, wIn, hStride, wStride, indexLocal);
     } else {
-        GenGatherIndexSingleKernel(wIn, tilingData_->kW, tilingData_->kH, indexLocal);
+        PoolUtils::Index::GenGatherIndexSingleKernel(wIn, tilingData_->kW, tilingData_->kH, indexLocal);
     }
 }
 

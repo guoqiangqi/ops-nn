@@ -290,13 +290,13 @@ __aicore__ inline void AvgPoolSmallKernel<T>::GenGatherIndex(uint32_t hFactorOut
                                                              uint32_t wStride, LocalTensor<U>& indexLocal)
 {
     if constexpr (GATHER_MODE == GATHER_SINGLE_ROW) {
-        GenGatherIndexSingleRow<U>(wStride, indexLocal);
+        PoolUtils::Index::GenGatherIndexSingleRow<U>(wStride, indexLocal);
     } else if constexpr (GATHER_MODE == GATHER_MULTI_ROW) {
-        GenGatherIndexMultiRow<U>(wFactorOut, wIn, hStride, wStride, indexLocal);
+        PoolUtils::Index::GenGatherIndexMultiRow<U>(wFactorOut, wIn, hStride, wStride, indexLocal);
     } else if constexpr (GATHER_MODE == GATHER_MULTI_BATCH) {
-        GenGatherIndexMultiBatch<U>(hFactorOut, wFactorOut, batchElements, wIn, hStride, wStride, indexLocal);
+        PoolUtils::Index::GenGatherIndexMultiBatch<U>(hFactorOut, wFactorOut, batchElements, wIn, hStride, wStride, indexLocal);
     } else {
-        GenGatherIndexSingleKernel(wIn, tilingData_->kW, tilingData_->kH, indexLocal);
+        PoolUtils::Index::GenGatherIndexSingleKernel(wIn, tilingData_->kW, tilingData_->kH, indexLocal);
     }
 }
 
