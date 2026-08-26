@@ -218,7 +218,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
     auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
     auto scale0Shape = context_->GetOptionalInputShape(SCALE0_INDEX);
-    const auto scale1Shape = IsSocVersionFuse(context_) ? context_->GetOptionalInputShape(SCALE1_INDEX) : nullptr;
+    const auto scale1Shape = opType_ == optiling::OpTypeV2::kExtendConvTransposeV2 ?
+                                 context_->GetOptionalInputShape(SCALE1_INDEX) :
+                                 nullptr;
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
     if (scale0Shape != nullptr && scale0Shape->GetStorageShape().GetShapeSize() != 0) {
         runInfo_.quantMode0 = scale0Shape->GetStorageShape().GetDim(0) == 1 ?
@@ -244,10 +246,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         } else {
             runInfo_.fixedShiftVal = static_cast<uint8_t>(*fixedShiftVal);
         }
-
-        const auto dualOutput = context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
-        hasDualOutput_ = dualOutput != nullptr && *dualOutput;
-        tilingData_.set_dualOutput(hasDualOutput_);
+        if (opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) {
+            const auto dualOutput = context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
+            hasDualOutput_ = dualOutput != nullptr && *dualOutput;
+            tilingData_.set_dualOutput(hasDualOutput_);
+        }
     }
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;
@@ -363,7 +366,8 @@ bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
     size_t aMatrixIndex = OUTPUT_BP_INDEX;
     size_t bMatrixIndex = FILTER_INDEX;
 
-    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose ||
+        opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) {
         aMatrixIndex = FILTER_INDEX;
         bMatrixIndex = OUTPUT_BP_INDEX;
     }
@@ -454,7 +458,8 @@ bool Conv3DDXV2InnerProductTiling::AnalyzeDtype() const
     size_t outputBackpropIndex = OUTPUT_BP_INDEX;
     size_t filterIndex = FILTER_INDEX;
 
-    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose ||
+        opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) {
         outputBackpropIndex = FILTER_INDEX;
         filterIndex = OUTPUT_BP_INDEX;
     }
@@ -488,7 +493,8 @@ bool Conv3DDXV2InnerProductTiling::AnalyzeDtype() const
     }
 
     OP_TILING_CHECK(
-        (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) &&
+        (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose ||
+         opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) &&
             inputSizeDtype != ge::DT_INT32 && inputSizeDtype != ge::DT_INT64,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "input_size",
                                               ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str(),
@@ -1297,8 +1303,8 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
     if (runInfo_.kernel_h == ENABLE_TILING_HK_WK && runInfo_.kernel_w == ENABLE_TILING_HK_WK &&
         l0Params.baseM == BASIC_BLOCK_SIZE_512 && l0Params.baseK <= BASIC_BLOCK_SIZE_16 &&
         totalCnt >= coreNum_ * TOTAL_CNT_LOWER_RATIO && totalCnt <= coreNum_ * TOTAL_CNT_UPPER_RATIO) {
-        if ((opType_ != optiling::OpTypeV2::kConv3DTransposeV2 &&
-             opType_ != optiling::OpTypeV2::kExtendConvTranspose) &&
+        if ((opType_ != optiling::OpTypeV2::kConv3DTransposeV2 && opType_ != optiling::OpTypeV2::kExtendConvTranspose &&
+             opType_ != optiling::OpTypeV2::kExtendConvTransposeV2) &&
             hwi >= BASIC_BLOCK_SIZE_512 &&
             (alignedWiAl1 * mCnt < tilingRunInfo_.mValue || alignedWiAl1 >= BASIC_BLOCK_SIZE_512)) {
             l0Params.baseM = BASIC_BLOCK_SIZE_256;
@@ -1952,11 +1958,13 @@ bool Conv3DDXV2InnerProductTiling::PrintInputsAttrs(optiling::Conv3DBackpropInpu
 {
     const auto op_name = context_->GetNodeName();
     size_t weight_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 ||
-                           opType_ == optiling::OpTypeV2::kExtendConvTranspose) ?
+                           opType_ == optiling::OpTypeV2::kExtendConvTranspose ||
+                           opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) ?
                               TRANSPOSE_FILTER_INDEX :
                               FILTER_INDEX; // dx filter idx 1 | transpose filter idx 2
     size_t dedy_x_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 ||
-                           opType_ == optiling::OpTypeV2::kExtendConvTranspose) ?
+                           opType_ == optiling::OpTypeV2::kExtendConvTranspose ||
+                           opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) ?
                               TRANSPOSE_X_INDEX :
                               OUTPUT_BP_INDEX; // dx dedy idx 2 | transpose x idx 1
     auto inputSizeInfo = GetTensorInfo(context_, INPUT_SIZE_INDEX, true, kInputSizeDim); // input_size dim=1
@@ -1999,7 +2007,8 @@ void Conv3DDXV2InnerProductTiling::PrintOpAttrs(const std::string& opName,
     auto attrs = context_->GetAttrs();
     const auto groups = attrs->GetAttrPointer<int64_t>(groupIndex);
     size_t enable_hf32_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 ||
-                                opType_ == optiling::OpTypeV2::kExtendConvTranspose) ?
+                                opType_ == optiling::OpTypeV2::kExtendConvTranspose ||
+                                opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) ?
                                    TRANSPOSE_ENABLE_HF32_INDEX :
                                    ENABLE_HF32_INDEX; // dx hf32 idx 5 | transpose hf32 idx 7
     const auto enableHf32 = attrs->GetAttrPointer<bool>(enable_hf32_index);
@@ -2012,7 +2021,8 @@ void Conv3DDXV2InnerProductTiling::PrintOpAttrs(const std::string& opName,
             "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld",
             DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(),
             *groups, *enableHf32, DebugString(output_paddingShape).c_str(), *offset);
-    } else if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
+    } else if (opType_ == optiling::OpTypeV2::kExtendConvTranspose ||
+               opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) {
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
         const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
         const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
