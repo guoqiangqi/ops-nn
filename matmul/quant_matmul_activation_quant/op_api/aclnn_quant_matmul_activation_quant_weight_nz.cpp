@@ -179,7 +179,7 @@ static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQu
     if ((x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
         x2Dtype == DataType::DT_FLOAT8_E4M3FN &&
         (yDtype == DataType::DT_FLOAT8_E4M3FN ||
-         yDtype == DataType::DT_FLOAT8_E5M2 && yScaleDtype == DataType::DT_FLOAT8_E8M0)) {
+         (yDtype == DataType::DT_FLOAT8_E5M2 && yScaleDtype == DataType::DT_FLOAT8_E8M0))) {
         CHECK_COND(IsMxQuantDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
         if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "bias",

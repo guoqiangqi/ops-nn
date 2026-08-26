@@ -213,6 +213,7 @@ aclnnStatus aclnnQuantMatmulDequantGetWorkspaceSize(const aclTensor* x, const ac
     auto matmulRet = l0op::QuantMatmulDequant(xContiguous, weight, weightScaleContiguous, biasOptional,
                                               xScaleContiguous, xOffsetOptional, smoothScaleContiguous, xQuantMode,
                                               transposeWeight, out, uniqueExecutor.get());
+    CHECK_RET(matmulRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
