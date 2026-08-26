@@ -227,7 +227,8 @@ __aicore__ inline void LoadBiasToBT(uint32_t computeN)
 }
 
 __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1, uint32_t localHoSize,
-                               uint32_t localPadUp, uint32_t localMStart, uint32_t kOff, uint32_t curK)
+                               uint32_t localPadUp, uint32_t localMStart, uint32_t validM, uint32_t kOff,
+                               uint32_t curK)
 {
     LoadData3DParamsV2<dedyType> params;
     params.filterW = tiling_->wk;
@@ -246,7 +247,7 @@ __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedy
     params.strideW = 1;
     params.strideH = 1;
     params.mStartPt = localMStart;
-    params.mExtension = tiling_->baseM;
+    params.mExtension = validM;
     params.kStartPt = kOff;
     params.kExtension = curK;
     params.enTranspose = 0;
@@ -256,11 +257,11 @@ __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedy
         params.padValue = tiling_->offsetX;
     }
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-    LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(tiling_->baseM, 16))};
+    LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(validM, 16))};
     SetLoadDataRepeatWithStride(repeatParam);
     LoadDataWithStride(a0, a1, params);
 #else
-    LoadDataRepeatParam repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(tiling_->baseM, 16))};
+    LoadDataRepeatParam repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(validM, 16))};
     SetLoadDataRepeat(repeatParam);
     LoadData(a0, a1, params);
 #endif
