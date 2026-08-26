@@ -85,6 +85,34 @@ static const std::initializer_list<op::DataType> ASCEND910BC_AND_310P_DTYPE_SUPP
 static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_INT8, op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN};
 
+// Supported (x, scales, zero_points) tuples are derived from the delivered Ascend 950 binary json.
+static bool IsValidQuantDtypeTuple(op::DataType xDtype, op::DataType scalesDtype, const aclTensor* zeroPoints)
+{
+    if (zeroPoints == nullptr) {
+        return (xDtype == op::DataType::DT_FLOAT16 &&
+                (scalesDtype == op::DataType::DT_FLOAT16 || scalesDtype == op::DataType::DT_FLOAT)) ||
+               (xDtype == op::DataType::DT_BF16 &&
+                (scalesDtype == op::DataType::DT_BF16 || scalesDtype == op::DataType::DT_FLOAT)) ||
+               (xDtype == op::DataType::DT_FLOAT && scalesDtype == op::DataType::DT_FLOAT);
+    }
+
+    const auto zeroPointsDtype = zeroPoints->GetDataType();
+    return (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zeroPointsDtype == op::DataType::DT_INT32) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zeroPointsDtype == op::DataType::DT_INT32) ||
+           (xDtype == op::DataType::DT_FLOAT && scalesDtype == op::DataType::DT_FLOAT &&
+            zeroPointsDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT16 &&
+            zeroPointsDtype == op::DataType::DT_FLOAT16) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_BF16 &&
+            zeroPointsDtype == op::DataType::DT_BF16) ||
+           (xDtype == op::DataType::DT_FLOAT16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zeroPointsDtype == op::DataType::DT_FLOAT) ||
+           (xDtype == op::DataType::DT_BF16 && scalesDtype == op::DataType::DT_FLOAT &&
+            zeroPointsDtype == op::DataType::DT_FLOAT);
+}
+
 static bool IsSocVersion310P()
 {
     if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND310P) {
@@ -415,6 +443,9 @@ static bool SimpleCheckNotNull(AddRmsNormQuantV2InputTensor& inputTensor, AddRms
     OP_CHECK_NULL(inputTensor.scales1, return false);
     OP_CHECK_NULL(outputTensor.y1Out, return false);
     OP_CHECK_NULL(outputTensor.y2Out, return false);
+    if (IsSocVersion950()) {
+        OP_CHECK_NULL(outputTensor.xOut, return false);
+    }
     return true;
 }
 
@@ -522,6 +553,48 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
     return true;
 }
 
+static bool CheckDtypeCombinationV2(const AddRmsNormQuantV2InputTensor& inputTensor,
+                                    const AddRmsNormQuantV2OutputTensor& outputTensor)
+{
+    const auto xDtype = inputTensor.x1->GetDataType();
+    const auto scalesDtype = inputTensor.scales1->GetDataType();
+
+    OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.x2, return false);
+    OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.gamma, return false);
+    OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, outputTensor.xOut, return false);
+    OP_CHECK_DTYPE_NOT_SAME(outputTensor.y1Out, outputTensor.y2Out, return false);
+
+    if (inputTensor.betaOptional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.betaOptional, return false);
+    }
+    if (outputTensor.resOut != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, outputTensor.resOut, return false);
+    }
+    if (inputTensor.scales2Optional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.scales1, inputTensor.scales2Optional, return false);
+    }
+    if (inputTensor.zeroPoints1Optional != nullptr && inputTensor.zeroPoints2Optional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, return false);
+    }
+
+    if (!IsValidQuantDtypeTuple(xDtype, scalesDtype, inputTensor.zeroPoints1Optional) ||
+        (inputTensor.zeroPoints2Optional != nullptr &&
+         !IsValidQuantDtypeTuple(xDtype, scalesDtype, inputTensor.zeroPoints2Optional))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Unsupported Ascend 950 quantization dtype combination: x=%s, scales=%s, zeroPoints1=%s, "
+                "zeroPoints2=%s.",
+                op::ToString(xDtype).GetString(), op::ToString(scalesDtype).GetString(),
+                inputTensor.zeroPoints1Optional == nullptr ?
+                    "null" :
+                    op::ToString(inputTensor.zeroPoints1Optional->GetDataType()).GetString(),
+                inputTensor.zeroPoints2Optional == nullptr ?
+                    "null" :
+                    op::ToString(inputTensor.zeroPoints2Optional->GetDataType()).GetString());
+        return false;
+    }
+    return true;
+}
+
 static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor)
 {
     OP_CHECK_MAX_DIM(inputTensor.x1, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -577,6 +650,9 @@ static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddR
 
     // 1. 检查输入/输出的数据类型是否合法
     CHECK_RET(CheckDtypeValidV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
+    if (IsSocVersion950()) {
+        CHECK_RET(CheckDtypeCombinationV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
+    }
 
     // 2. 检查输入/输出的shape大小
     CHECK_RET(CheckShapeDimV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
