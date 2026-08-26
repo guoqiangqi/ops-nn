@@ -47,7 +47,7 @@ private:
 
 private:
     __aicore__ inline void ComputeGamma(const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor,
-                                        const LocalTensor<float>& xTensor, const LocalTensor<float>& varTensor,
+                                        const LocalTensor<float>& xTensor, const LocalTensor<float>& rstdTensor,
                                         const LocalTensor<float>& meanTensor, const int64_t rowSize,
                                         const int64_t colSize);
 
