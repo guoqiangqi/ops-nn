@@ -17,7 +17,6 @@
 
 #include <climits>
 #include <fcntl.h>
-#include "mmpa/mmpa_api.h"
 
 #include "kb_log.h"
 #include "kb_common.h"
@@ -66,7 +65,7 @@ bool FileUtils::IsFileExist(const std::string& path) {
 
 int32_t FileUtils::Open(const std::string& path, const int32_t flags, const mode_t mode) {
   RTKB_CHECK(path.empty(), CANNKB_LOGE("Path %s is empty.", path.c_str()), return -1);
-  auto fd = mmOpen2(path.c_str(), flags, mode);
+  auto fd = open(path.c_str(), flags, mode);
   return fd;
 }
 

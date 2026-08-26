@@ -19,7 +19,8 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <climits>
-#include "mmpa/mmpa_api.h"
+#include <unistd.h>
+#include <cstdlib>
 #include "kb_log.h"
 #include "kb_common.h"
 
@@ -82,9 +83,8 @@ bool SystemUtils::IsDirExist(const std::string& path) {
 }
 
 std::string SystemUtils::GetEnv(const std::string& k) {
-  char val[MMPA_MAX_PATH] = {0};
-  INT32 res = mmGetEnv(k.c_str(), val, MMPA_MAX_PATH);
-  return res != EN_OK ? std::string() : std::string(val);
+  const char* val = getenv(k.c_str());
+  return val == nullptr ? std::string() : std::string(val);
 }
 
 Status SystemUtils::CreateMultiDirectory(const std::string& dir) {
@@ -107,7 +107,7 @@ Status SystemUtils::CreateMultiDirectory(const std::string& dir) {
   }
 
   for (const auto& it : dir_lists) {
-    if (mmMkdir(it.c_str(), kCreateDirPermission) != EN_OK && errno != EEXIST) {
+    if (mkdir(it.c_str(), kCreateDirPermission) != 0 && errno != EEXIST) {
       CANNKB_LOGE("Create directory %s failed.", it.c_str());
       return FAILED;
     }
@@ -117,21 +117,18 @@ Status SystemUtils::CreateMultiDirectory(const std::string& dir) {
 
 int32_t SystemUtils::GetCpuCoreNum()
 {
-  mmCpuDesc *cpu_info = nullptr;
-  int32_t cpu_num = 0;
-  if (mmGetCpuInfo(&cpu_info, &cpu_num) != EN_OK || cpu_num <= 0) {
+  long n = sysconf(_SC_NPROCESSORS_ONLN);
+  if (n <= 0) {
     CANNKB_LOGE("GetCpuInfo Failed.");
     return 0;
   }
-  int32_t logical_num = cpu_info->ncounts;
-  (void)mmCpuInfoFree(cpu_info, cpu_num);
-  return logical_num;
+  return static_cast<int32_t>(n);
 }
 
 uint32_t SystemUtils::GetPid()
 {
-  const auto pid = mmGetPid();
-  if (pid != EN_ERROR) {
+  pid_t pid = getpid();
+  if (pid >= 0) {
     CANNKB_LOGD("The current pid is %d.", pid);
     return static_cast<uint32_t>(pid);
   }

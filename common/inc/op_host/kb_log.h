@@ -15,66 +15,11 @@
  */
 #ifndef RUNTIME_KB_COMMON_UTILS_KB_LOG_H_
 #define RUNTIME_KB_COMMON_UTILS_KB_LOG_H_
-#include "alog_pub.h"
-#include <limits.h>
-#include <unistd.h>
-#include <sys/syscall.h>
+#include "log/log.h"
 
-constexpr int32_t TUNE_MODULE = static_cast<int32_t>(TUNE);
-
-#define OPPROTO_SUBMOD_NAME "OP_PROTO"
-namespace RuntimeKb {
-static inline uint64_t GetTid() {
-  return static_cast<uint64_t>(syscall(__NR_gettid));
-}
-}
-#define CANNKB_LOGD(format, ...)                                                                   \
-  do {                                                                                              \
-    if (AlogCheckDebugLevel(TUNE_MODULE, DLOG_DEBUG) == 1) {                                        \
-                AlogRecord(TUNE_MODULE, DLOG_TYPE_DEBUG, DLOG_DEBUG,                                \
-                    "[%s:%d][%s][Tid:%lu]" format "\n",                                              \
-                    __FILE__, __LINE__, "CANNKB",                                                   \
-                    RuntimeKb::GetTid(), ##__VA_ARGS__);                                                     \
-            }                                                                                       \
-  } while (0)
-
-#define CANNKB_LOGI(format, ...)                                                                  \
-  do {                                                                                            \
-    if (AlogCheckDebugLevel(TUNE_MODULE, DLOG_INFO) == 1) {                                        \
-                AlogRecord(TUNE_MODULE, DLOG_TYPE_DEBUG, DLOG_INFO,                                \
-                    "[%s:%d][%s][Tid:%lu]" format "\n",                                              \
-                    __FILE__, __LINE__, "CANNKB",                                                   \
-                    RuntimeKb::GetTid(), ##__VA_ARGS__);                                                     \
-            }                                                                                       \
-  } while (0)
-
-#define CANNKB_LOGW(format, ...)                                                                  \
-  do {                                                                                            \
-    if (AlogCheckDebugLevel(TUNE_MODULE, DLOG_WARN) == 1) {                                        \
-                AlogRecord(TUNE_MODULE, DLOG_TYPE_DEBUG, DLOG_WARN,                                \
-                    "[%s:%d][%s][Tid:%lu]" format "\n",                                              \
-                    __FILE__, __LINE__, "CANNKB",                                                   \
-                    RuntimeKb::GetTid(), ##__VA_ARGS__);                                                     \
-            }                                                                                       \
-  } while (0)
-
-#define CANNKB_LOGE(format, ...)                                                                   \
-  do {                                                                                             \
-    if (AlogCheckDebugLevel(TUNE_MODULE, DLOG_ERROR) == 1) {                                        \
-                AlogRecord(TUNE_MODULE, DLOG_TYPE_DEBUG, DLOG_ERROR,                                \
-                    "[%s:%d][%s][Tid:%lu]" format "\n",                                              \
-                    __FILE__, __LINE__, "CANNKB",                                                   \
-                    RuntimeKb::GetTid(), ##__VA_ARGS__);                                                     \
-            }                                                                                       \
-  } while (0)
-
-#define CANNKB_LOGEVENT(format, ...)                                                               \
-  do {                                                                                             \
-    if (AlogCheckDebugLevel(TUNE_MODULE, DLOG_INFO) == 1) {                                        \
-                AlogRecord(TUNE_MODULE, DLOG_TYPE_DEBUG, DLOG_INFO,                                \
-                    "[%s:%d][%s][Tid:%lu]" format "\n",                                              \
-                    __FILE__, __LINE__, "CANNKB",                                                   \
-                    RuntimeKb::GetTid(), ##__VA_ARGS__);                                                     \
-            }                                                                                       \
-  } while (0)
+#define CANNKB_LOGD(format, ...) OP_LOGD("CANNKB", format, ##__VA_ARGS__)
+#define CANNKB_LOGI(format, ...) OP_LOGI("CANNKB", format, ##__VA_ARGS__)
+#define CANNKB_LOGW(format, ...) OP_LOGW("CANNKB", format, ##__VA_ARGS__)
+#define CANNKB_LOGE(format, ...) OP_LOGE("CANNKB", format, ##__VA_ARGS__)
+#define CANNKB_LOGEVENT(format, ...) OP_LOGI("CANNKB", format, ##__VA_ARGS__)
 #endif
