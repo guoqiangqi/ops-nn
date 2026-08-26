@@ -13,6 +13,7 @@
  * \brief
  */
 #include "register/op_def_registry.h"
+#include "../../norm_common/op_host/op_def_config_util.h"
 
 namespace ops {
 static const std::vector<ge::DataType> xDataType950 = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16,
@@ -130,12 +131,7 @@ private:
     OpAICoreConfig Get950CoreConfig() const
     {
         OpAICoreConfig config_950;
-        config_950.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true);
+        NormCommon::ConfigureDynamicAICore(config_950);
         config_950.Input("x1")
             .ParamType(REQUIRED)
             .DataType(xDataType950)
@@ -220,60 +216,15 @@ private:
     OpAICoreConfig GetKirinCoreConfig() const
     {
         OpAICoreConfig config_kirin;
-        config_kirin.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true);
-        config_kirin.Input("x1")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
-        config_kirin.Input("x2")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
-        config_kirin.Input("gamma")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
-        config_kirin.Input("smooth_scale1")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
-        config_kirin.Input("smooth_scale2")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
-        config_kirin.Input("beta")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
-        config_kirin.Output("y1")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
-        config_kirin.Output("y2")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
+        NormCommon::ConfigureDynamicAICore(config_kirin);
+        NormCommon::ConfigureRequiredFloat16NdInput(config_kirin, "x1");
+        NormCommon::ConfigureRequiredFloat16NdInput(config_kirin, "x2");
+        NormCommon::ConfigureRequiredFloat16NdInput(config_kirin, "gamma");
+        NormCommon::ConfigureOptionalFloat16NdInput(config_kirin, "smooth_scale1");
+        NormCommon::ConfigureOptionalFloat16NdInput(config_kirin, "smooth_scale2");
+        NormCommon::ConfigureOptionalFloat16NdInput(config_kirin, "beta");
+        NormCommon::ConfigureRequiredInt8NdOutput(config_kirin, "y1");
+        NormCommon::ConfigureRequiredInt8NdOutput(config_kirin, "y2");
         config_kirin.Output("y3")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT})
@@ -286,24 +237,9 @@ private:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Output("x")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
-        config_kirin.Output("scale1")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
-        config_kirin.Output("scale2")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
+        NormCommon::ConfigureRequiredFloat16NdOutput(config_kirin, "x");
+        NormCommon::ConfigureRequiredFloatNdOutput(config_kirin, "scale1");
+        NormCommon::ConfigureRequiredFloatNdOutput(config_kirin, "scale2");
         return config_kirin;
     }
 };

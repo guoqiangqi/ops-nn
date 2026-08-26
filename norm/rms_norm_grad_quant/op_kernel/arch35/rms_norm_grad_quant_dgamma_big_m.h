@@ -165,7 +165,8 @@ private:
         LocalTensor<T> dyTensor = inQueueDy_.template DeQue<T>();
         LocalTensor<T> xTensor = inQueueX_.template DeQue<T>();
         LocalTensor<float> rstdTensor = inQueueRstd_.template DeQue<float>();
-        ComputeDgammaTmpMain(dgammaCalcTensor_, dyTensor, xTensor, rstdTensor, mfactor, td_->dgammaNfactorBlockAligned);
+        ComputeDgammaTmp<false>(dgammaCalcTensor_, dyTensor, xTensor, rstdTensor, mfactor,
+                                td_->dgammaNfactorBlockAligned);
         inQueueDy_.FreeTensor(dyTensor);
         inQueueX_.FreeTensor(xTensor);
         inQueueRstd_.FreeTensor(rstdTensor);
@@ -184,7 +185,8 @@ private:
         LocalTensor<T> dyTensor = inQueueDy_.template DeQue<T>();
         LocalTensor<T> xTensor = inQueueX_.template DeQue<T>();
         LocalTensor<float> rstdTensor = inQueueRstd_.template DeQue<float>();
-        ComputeDgammaTmpFold(dgammaCalcTensor_, dyTensor, xTensor, rstdTensor, mfactor, td_->dgammaNfactorBlockAligned);
+        ComputeDgammaTmp<true>(dgammaCalcTensor_, dyTensor, xTensor, rstdTensor, mfactor,
+                               td_->dgammaNfactorBlockAligned);
         inQueueDy_.FreeTensor(dyTensor);
         inQueueX_.FreeTensor(xTensor);
         inQueueRstd_.FreeTensor(rstdTensor);
@@ -202,9 +204,10 @@ private:
         UpdateCache(reduceCacheTensor_, reduceOutTmpTensor_, cacheID, td_->dgammaNfactorBlockAligned, nfactor);
     }
 
-    __aicore__ inline void ComputeDgammaTmpMain(const LocalTensor<float>& dstTensor, const LocalTensor<T>& dyTensor,
-                                                const LocalTensor<T>& xTensor, const LocalTensor<float>& rstdTensor,
-                                                const int64_t rowSize, const int64_t colSize)
+    template <bool ACCUMULATE>
+    __aicore__ inline void ComputeDgammaTmp(const LocalTensor<float>& dstTensor, const LocalTensor<T>& dyTensor,
+                                            const LocalTensor<T>& xTensor, const LocalTensor<float>& rstdTensor,
+                                            const int64_t rowSize, const int64_t colSize)
     {
         uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
         uint16_t innerLoopTimes = ops::CeilDiv(colSize, static_cast<int64_t>(VL_FP32));
@@ -234,46 +237,10 @@ private:
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                     LoadOneTensor<T>(dyReg, dy, pMask, offset);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                    StoreAlign((__ubuf__ float*)dst + offset, xReg, pMask);
-                }
-            }
-        }
-    }
-
-    __aicore__ inline void ComputeDgammaTmpFold(const LocalTensor<float>& dstTensor, const LocalTensor<T>& dyTensor,
-                                                const LocalTensor<T>& xTensor, const LocalTensor<float>& rstdTensor,
-                                                const int64_t rowSize, const int64_t colSize)
-    {
-        uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
-        uint16_t innerLoopTimes = ops::CeilDiv(colSize, static_cast<int64_t>(VL_FP32));
-        uint32_t outerStride = td_->dgammaNfactorBlockAligned;
-        uint32_t innerStride = VL_FP32;
-
-        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
-        __ubuf__ T* x = (__ubuf__ T*)xTensor.GetPhyAddr();
-        __ubuf__ T* dy = (__ubuf__ T*)dyTensor.GetPhyAddr();
-        __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
-
-        __VEC_SCOPE__
-        {
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                uint32_t count = static_cast<uint32_t>(colSize);
-                AscendC::MicroAPI::RegTensor<float> rstdReg;
-                LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
-                    rstdReg, (__ubuf__ float*)rstd + static_cast<uint32_t>(i));
-
-                AscendC::MicroAPI::RegTensor<float> xReg;
-                AscendC::MicroAPI::RegTensor<float> dyReg;
-                AscendC::MicroAPI::MaskReg pMask;
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-                    uint32_t offset = i * outerStride + j * innerStride;
-                    LoadOneTensor<T>(xReg, x, pMask, offset);
-                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    LoadOneTensor<T>(dyReg, dy, pMask, offset);
-                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                    LoadOneTensor<float>(dyReg, dst, pMask, offset);
-                    Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    if constexpr (ACCUMULATE) {
+                        LoadOneTensor<float>(dyReg, dst, pMask, offset);
+                        Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    }
                     StoreAlign((__ubuf__ float*)dst + offset, xReg, pMask);
                 }
             }

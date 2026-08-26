@@ -175,6 +175,42 @@ __aicore__ inline void ReduceSumCustom(const LocalTensor<float>& dst_local, cons
 {
     ReduceSumFP32(dst_local, src_local, work_local_v1, count);
 }
+
+template <typename T>
+__aicore__ inline void ComputeRstdForAddRmsNorm(LocalTensor<T> xLocal, LocalTensor<float> rstdLocal,
+                                                 LocalTensor<float> xFp32, LocalTensor<float> sqx,
+                                                 LocalTensor<float> reduceBuf, uint32_t numColAlign, uint32_t numCol,
+                                                 float avgFactor, float epsilon, uint32_t calcRowNum)
+{
+    Cast(xFp32, xLocal, RoundMode::CAST_NONE, calcRowNum * numColAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(sqx, xFp32, xFp32, calcRowNum * numColAlign);
+    PipeBarrier<PIPE_V>();
+    Muls(sqx, sqx, avgFactor, calcRowNum * numColAlign);
+    PipeBarrier<PIPE_V>();
+    for (uint32_t rowIdx = 0; rowIdx < calcRowNum; ++rowIdx) {
+        ReduceSumCustom(rstdLocal[rowIdx * NUM_PER_BLK_FP32], sqx[rowIdx * numColAlign], reduceBuf, numCol);
+    }
+    Adds(rstdLocal, rstdLocal, epsilon, calcRowNum * NUM_PER_BLK_FP32);
+    PipeBarrier<PIPE_V>();
+    Sqrt(rstdLocal, rstdLocal, calcRowNum * NUM_PER_BLK_FP32);
+    Duplicate(reduceBuf, ONE, NUM_PER_BLK_FP32);
+    PipeBarrier<PIPE_V>();
+
+    const int32_t repeatTimes = calcRowNum * NUM_PER_BLK_FP32 / NUM_PER_REP_FP32;
+    const int32_t tailCount = calcRowNum * NUM_PER_BLK_FP32 % NUM_PER_REP_FP32;
+    const int32_t bodyCount = repeatTimes * NUM_PER_REP_FP32;
+    if (likely(repeatTimes > 0)) {
+        Div(rstdLocal, reduceBuf, rstdLocal, NUM_PER_REP_FP32, repeatTimes,
+            {1, 0, 1, DEFAULT_REPEAT_STRIDE, 0, DEFAULT_REPEAT_STRIDE});
+    }
+    if (unlikely(tailCount != 0)) {
+        Div(rstdLocal[bodyCount], reduceBuf, rstdLocal[bodyCount], tailCount, 1,
+            {1, 0, 1, DEFAULT_REPEAT_STRIDE, 0, DEFAULT_REPEAT_STRIDE});
+    }
+    PipeBarrier<PIPE_V>();
+}
+
 __aicore__ inline void ReduceSumFP32ToBlock(const LocalTensor<float>& dst_local, const LocalTensor<float>& src_local,
                                             const LocalTensor<float>& work_local_v1, int32_t count)
 {

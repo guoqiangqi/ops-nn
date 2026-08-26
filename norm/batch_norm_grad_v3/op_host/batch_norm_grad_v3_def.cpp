@@ -14,6 +14,7 @@
  * \brief
  */
 #include "register/op_def_registry.h"
+#include "../../norm_common/op_host/op_def_config_util.h"
 
 namespace ops {
 static const std::vector<ge::DataType> dyDataType_95 = {
@@ -218,12 +219,7 @@ public:
             .Format(ndFormat_a2)
             .UnknownShapeFormat(ndFormat_a2);
 
-        config_a2a3.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true);
+        NormCommon::ConfigureDynamicAICore(config_a2a3);
         this->AICore().AddConfig("ascend910b", config_a2a3);
         this->AICore().AddConfig("ascend910_93", config_a2a3);
     }

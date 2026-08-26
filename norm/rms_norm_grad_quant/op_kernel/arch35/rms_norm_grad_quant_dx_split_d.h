@@ -76,8 +76,8 @@ public:
     }
     __aicore__ inline void Process()
     {
-        uint32_t coreIdx = GetBlockIdx();
-        if (coreIdx >= usedCoreNum_) {
+        DxProcessRange processRange;
+        if (!GetDxProcessRange(usedCoreNum_, rows_, blockFactor_, processRange)) {
             return;
         }
         // copyInScalesX
@@ -85,9 +85,7 @@ public:
         if constexpr (HAS_OFFSET_X) {
             CopyInOffsetX();
         }
-        int64_t blockTail = rows_ - (usedCoreNum_ - 1) * blockFactor_;
-        int64_t calcRowNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
-        for (int64_t rowIdx = 0; rowIdx < calcRowNum; rowIdx++) {
+        for (int64_t rowIdx = 0; rowIdx < processRange.calcRowNum; rowIdx++) {
             SubProcess(rowIdx);
         }
     }
