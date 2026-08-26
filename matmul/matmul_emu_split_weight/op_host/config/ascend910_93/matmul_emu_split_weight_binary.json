@@ -49,12 +49,12 @@
         {
           "name": "transpose_x",
           "dtype": "bool",
-          "value": false
+          "value": null
         },
         {
           "name": "transpose_w",
           "dtype": "bool",
-          "value": false
+          "value": null
         },
         {
           "name": "y_dtype",

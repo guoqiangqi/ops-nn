@@ -32,7 +32,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("softsync.flag", "true");
-        // Atlas A2/A3 (CATLASS_ARCH=2201) execution route.
+
         this->AICore().AddConfig("ascend910b", aicConfig);
         this->AICore().AddConfig("ascend910_93", aicConfig);
         this->AICore().AddConfig("ascend950", aicConfig);

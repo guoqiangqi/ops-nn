@@ -13,7 +13,7 @@
 namespace optiling {
 namespace matmul_emu_split_weight {
 
-uint64_t MatmulEmuSplitWeightA2TilingKey::GetTilingKey() const
+uint64_t MatmulEmuSplitWeightBaseTilingKey::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(0UL, aTrans_, bTrans_, swizzleDir_);
 }

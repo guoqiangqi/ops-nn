@@ -15,9 +15,9 @@
 namespace optiling {
 namespace matmul_emu_split_weight {
 
-class MatmulEmuSplitWeightA2TilingKey {
+class MatmulEmuSplitWeightBaseTilingKey {
 public:
-    MatmulEmuSplitWeightA2TilingKey& SetTrans(bool aTrans, bool bTrans)
+    MatmulEmuSplitWeightBaseTilingKey& SetTrans(bool aTrans, bool bTrans)
     {
         if (aTrans) {
             aTrans_ = MATMUL_EMU_SPLIT_WEIGHT_TRANS;
@@ -28,7 +28,7 @@ public:
         return *this;
     }
 
-    MatmulEmuSplitWeightA2TilingKey& SetSwizzle(uint64_t swizzleDir)
+    MatmulEmuSplitWeightBaseTilingKey& SetSwizzle(uint64_t swizzleDir)
     {
         swizzleDir_ = swizzleDir;
         return *this;
