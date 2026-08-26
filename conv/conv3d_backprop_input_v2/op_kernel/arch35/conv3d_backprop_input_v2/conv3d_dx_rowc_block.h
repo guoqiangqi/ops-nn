@@ -41,7 +41,8 @@ public:
     {
         InitTilingData(tilingData);
 
-        if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
+        // 无 AIV 任务时退出 Vector 核。
+        if (!enableC04Flag && !this->needRuntimeGroupTransdata && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
@@ -82,7 +83,8 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
+        // 无 AIV 任务时退出 Vector 核。
+        if (!enableC04Flag && !this->needRuntimeGroupTransdata && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
@@ -152,7 +154,8 @@ protected:
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
         this->nTailCnt_ = DivCeil(tailN, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
-        this->nGroupCoreTail_ = tailN % this->singleShapeN_;
+        // 尾块整除时仍取完整块。
+        this->nGroupCoreTail_ = tailN - (this->nTailCnt_ - 1) * this->singleShapeN_;
 
         uint64_t k = static_cast<uint64_t>(tiling->cout) * tiling->hk * tiling->wk;
         if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
@@ -259,7 +262,7 @@ protected:
         const auto* tiling = this->tiling_;
         this->singleShapeM_ = tiling->singleCoreM;
         if (unlikely(tiling->group > 1)) {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (Convolution3DBackprop::IsFullKernelGmToL1(b1Condition)) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * tiling->hk * tiling->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * tiling->wk;
@@ -267,7 +270,7 @@ protected:
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG);
             }
         } else {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (Convolution3DBackprop::IsFullKernelGmToL1(b1Condition)) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * tiling->hk * tiling->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * tiling->wk;
@@ -277,7 +280,7 @@ protected:
         }
         // 开启 split cout 同时 split Hk 或 split HkWk 时 Cout 置为 1
         if (tiling->enableSplitK) {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (Convolution3DBackprop::IsFullKernelGmToL1(b1Condition)) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->hk * tiling->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->wk;
