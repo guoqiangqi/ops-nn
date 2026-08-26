@@ -175,7 +175,7 @@ uint64_t WeightQuantBatchMatmulV2TilingAswCmct::GetSizeWithDataType(uint64_t sha
     }
 }
 
-// 对齐 mat_mul_v3 MatMulV3TilingHelper::ResetBase（arch3510）逻辑
+
 void WeightQuantBatchMatmulV2TilingAswCmct::ResetBaseTiling()
 {
     runInfo_.usedCoreNum = compileInfoPtr_->aicNum;
@@ -201,7 +201,6 @@ void WeightQuantBatchMatmulV2TilingAswCmct::ResetBaseTiling()
     runInfo_.cubeBoundEdge = 0.0;
 }
 
-// 对齐 mat_mul_v3 MatMulV3TilingHelper::GetRebalanceBlock 逻辑（本算子 aDtype 仅 fp16/bf16，无 FP32 分支）
 ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::CalRebalanceBlock()
 {
     // 获取规格，计算相关性能指标
@@ -224,8 +223,11 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::CalRebalanceBlock()
                                      std::min(compileInfoPtr_->l0cSize, compileInfoPtr_->ubSize);
 
     uint64_t batchNum = matmulInfoPtr_->batchY;
-    double l2CacheUsage = std::max(
-        static_cast<double>(batchNum * (mSize + nSize) * kSize * aDtypeSize) / compileInfoPtr_->l2Size, 1.0);
+    // A与weight的dtype不一致（fp16/bf16 vs int8/int4），输入footprint按各自dtype分别计算
+    double inputSize = static_cast<double>(batchNum) *
+                       static_cast<double>(GetSizeWithDataType(mSize * kSize, matmulInfoPtr_->aDtype) +
+                                           GetSizeWithDataType(nSize * kSize, matmulInfoPtr_->bDtype));
+    double l2CacheUsage = std::max(inputSize / compileInfoPtr_->l2Size, 1.0);
     runInfo_.cubeBoundEdge = (l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr -
                              (1 + l2BW / hbmBW) / kSize;
     uint64_t baseMBest = std::min(ops::CeilAlign(mSize, static_cast<uint64_t>(CUBE_BLOCK)),
@@ -305,26 +307,28 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::CalRebalanceBlock()
     return ge::GRAPH_SUCCESS;
 }
 
-// 对齐 mat_mul_v3 GetMaxBaseWithLimit 逻辑；bias 经 L1 加载不占 BT，省略 bias table 约束
+// bias 经 L1 加载不占 BT，省略 bias table 约束
 uint64_t WeightQuantBatchMatmulV2TilingAswCmct::GetMaxBaseWithLimit(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit,
                                                                     bool isRightMatrix, bool isMemoryBound) const
 {
-    uint64_t aDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->aDtype));
+    // A与weight的dtype不一致（fp16/bf16 vs int8/int4），按所在矩阵分别取dtype与L0 buffer规格：
+    // 右矩阵驻留L0B且为bDtype，左矩阵驻留L0A且为aDtype
+    ge::DataType dtype = isRightMatrix ? matmulInfoPtr_->bDtype : matmulInfoPtr_->aDtype;
+    uint64_t l0Size = isRightMatrix ? compileInfoPtr_->l0bSize : compileInfoPtr_->l0aSize;
     uint64_t shapeValue = isRightMatrix ? matmulInfoPtr_->nSize : matmulInfoPtr_->mSize;
     // baseK限制，cube bound场景需要掩盖fixp，约束baseK至少128B，其他场景不做约束
     uint64_t kAlignValue = ops::CeilAlign(matmulInfoPtr_->kSize, static_cast<uint64_t>(CUBE_BLOCK));
-    uint64_t kLimitValue = isMemoryBound ? CUBE_BLOCK :
-                                           GetShapeWithDataType(BASIC_BLOCK_K_128_BYTE, matmulInfoPtr_->aDtype);
-    uint64_t minKL0 = std::min(kLimitValue, kAlignValue) * aDtypeSize;
+    uint64_t kLimitValue = isMemoryBound ? CUBE_BLOCK : GetShapeWithDataType(BASIC_BLOCK_K_128_BYTE, dtype);
+    uint64_t minKL0 = GetSizeWithDataType(std::min(kLimitValue, kAlignValue), dtype);
     // L0 buffer限制
     uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_L0C / CUBE_BLOCK;
-    uint64_t maxBaseBlock = std::min(compileInfoPtr_->l0aSize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
-    // K内轴时，要求kL1至少512B对齐
+    uint64_t maxBaseBlock = std::min(l0Size / DB_SIZE / minKL0, maxBaseMNWithBuffer);
+    // K内轴时，要求kL1至少512B对齐（A/weight按各自dtype换算）
     uint64_t kAlignUnit = (!matmulInfoPtr_->transA || matmulInfoPtr_->transB) ?
-                              GetShapeWithDataType(BASIC_BLOCK_K_512_BYTE, matmulInfoPtr_->aDtype) :
+                              GetShapeWithDataType(BASIC_BLOCK_K_512_BYTE, dtype) :
                               CUBE_BLOCK;
-    uint64_t maxBaseMNWithKInner = compileInfoPtr_->l1Size /
-                                   (NUM_TWO * DB_SIZE * aDtypeSize * std::min(kAlignUnit, kAlignValue));
+    uint64_t maxBaseMNWithKInner =
+        compileInfoPtr_->l1Size / (NUM_TWO * DB_SIZE * GetSizeWithDataType(std::min(kAlignUnit, kAlignValue), dtype));
     maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
     // 输入shape约束
     maxBaseBlock = std::min(ops::CeilAlign(shapeValue, baseAlignUnit), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
@@ -334,7 +338,6 @@ uint64_t WeightQuantBatchMatmulV2TilingAswCmct::GetMaxBaseWithLimit(uint64_t bas
     return maxBaseBlock;
 }
 
-// 对齐 mat_mul_v3 GetBalanceRateWithTail 中 batch 场景的简化公式
 double WeightQuantBatchMatmulV2TilingAswCmct::GetBalanceRateWithTail(uint64_t baseM, uint64_t baseN) const
 {
     uint64_t batchNum = matmulInfoPtr_->batchY;
@@ -351,18 +354,22 @@ double WeightQuantBatchMatmulV2TilingAswCmct::GetBalanceRateWithTail(uint64_t ba
            ((mainRound + 1) * baseM * baseN);
 }
 
-// 对齐 mat_mul_v3 GetBaseK 逻辑；baseK 须满足 B 侧 C0 对齐（int8 时 C0=32 元素），
-// L0A 不足时优先缩减 baseM/baseN，禁止把 baseK 降到 C0 以下
+// baseK 须满足 B 侧 C0 对齐（int8 时 C0=32 元素），
+// L0A/L0B 不足时优先缩减 baseM/baseN，禁止把 baseK 降到 C0 以下
 void WeightQuantBatchMatmulV2TilingAswCmct::CalBaseK()
 {
     uint64_t aDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->aDtype));
     uint64_t kC0B = GetShapeWithDataType(BASIC_BLOCK_K_32_BYTE, matmulInfoPtr_->bDtype);
     uint64_t kValueAlign = ops::CeilAlign(matmulInfoPtr_->kSize, kC0B);
-    auto getMaxBaseK = [this, aDtypeSize]() {
-        return compileInfoPtr_->l0aSize / DB_SIZE / aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN);
+    // A与weight分别驻留L0A/L0B且dtype不同，maxBaseK取两侧上界的较小者
+    auto getMaxBaseK = [this]() {
+        uint64_t baseMax = std::max(runInfo_.baseM, runInfo_.baseN);
+        uint64_t maxKL0A = GetShapeWithDataType(compileInfoPtr_->l0aSize / DB_SIZE / baseMax, matmulInfoPtr_->aDtype);
+        uint64_t maxKL0B = GetShapeWithDataType(compileInfoPtr_->l0bSize / DB_SIZE / baseMax, matmulInfoPtr_->bDtype);
+        return std::min(maxKL0A, maxKL0B);
     };
     uint64_t maxBaseK = getMaxBaseK();
-    // L0A 放不下最小合法 baseK 时，循环减半 baseM/baseN 中较大者（保底 CUBE_BLOCK）
+    // L0A/L0B 放不下最小合法 baseK 时，循环减半 baseM/baseN 中较大者（保底 CUBE_BLOCK）
     while (maxBaseK < kC0B && std::max(runInfo_.baseM, runInfo_.baseN) > static_cast<uint64_t>(CUBE_BLOCK)) {
         if (runInfo_.baseM >= runInfo_.baseN) {
             runInfo_.baseM = std::max(ops::FloorAlign(runInfo_.baseM / NUM_TWO, static_cast<uint64_t>(CUBE_BLOCK)),
@@ -401,7 +408,6 @@ void WeightQuantBatchMatmulV2TilingAswCmct::CalBaseK()
     }
 }
 
-// 对齐 mat_mul_v3 MatMulV3AswTiling::CalcTailBasicBlock 逻辑，
 // 保留原实现 IsValidWeightNzTailSplit 的尾块拆分约束（weight ND 场景直接放行）
 void WeightQuantBatchMatmulV2TilingAswCmct::CalTailBasicBlock()
 {
@@ -436,7 +442,6 @@ bool WeightQuantBatchMatmulV2TilingAswCmct::IsValidWeightNzTailSplit(uint64_t sp
     return tailN % GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->bDtype) == 0;
 }
 
-// 对齐 mat_mul_v3 CalL1TilingDefault 逻辑；
 // L1 预算额外为 per-channel scale 和 bias 按双缓冲预留（kernel 中均为双缓冲）
 void WeightQuantBatchMatmulV2TilingAswCmct::CalL1Tiling()
 {
