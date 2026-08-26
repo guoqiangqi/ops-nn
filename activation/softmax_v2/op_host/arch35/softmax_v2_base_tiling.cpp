@@ -45,7 +45,7 @@ inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
     return in_shape;
 }
 
-std::string SoftmaxV2TilingBase::VectorToString(const std::vector<int64_t>& s) const
+std::string SoftmaxV2TilingBase::VectorToString(const std::vector<int64_t>& s)
 {
     std::stringstream ss;
     for (auto iter = s.begin(); iter != s.end(); ++iter) {
@@ -57,7 +57,7 @@ std::string SoftmaxV2TilingBase::VectorToString(const std::vector<int64_t>& s) c
     return ss.str();
 }
 
-std::string SoftmaxV2TilingBase::VectorToString(const int64_t* s, int64_t size) const
+std::string SoftmaxV2TilingBase::VectorToString(const int64_t* s, int64_t size)
 {
     std::stringstream ss;
     for (int64_t i = 0; i < size; i++) {

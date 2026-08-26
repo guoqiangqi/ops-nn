@@ -12,7 +12,7 @@
 
 namespace domi {
 using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsSoftmax(const Message* op_src, const ge::Operator& op_dest, std::vector<int>& v_axis)
+static Status ParseParamsSoftmax(const Message* op_src, ge::Operator& op_dest, std::vector<int>& v_axis)
 {
     const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
     if (node == nullptr) {

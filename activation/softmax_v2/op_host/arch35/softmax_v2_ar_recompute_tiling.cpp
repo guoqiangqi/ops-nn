@@ -39,7 +39,7 @@ bool SoftmaxV2TilingARRecompute::IsCapable()
     return true;
 }
 
-int64_t SoftmaxV2TilingARRecompute::FindNearestPower2(const int64_t value) const
+int64_t SoftmaxV2TilingARRecompute::FindNearestPower2(const int64_t value)
 {
     if (value <= CONST_ONE) {
         return CONST_ZERO;
@@ -66,7 +66,7 @@ ge::graphStatus SoftmaxV2TilingARRecompute::BinarySummationTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-int64_t SoftmaxV2TilingARRecompute::Gcd(int64_t a, int64_t b) const
+int64_t SoftmaxV2TilingARRecompute::Gcd(int64_t a, int64_t b)
 {
     a = std::abs(a);
     b = std::abs(b);
@@ -83,7 +83,7 @@ int64_t SoftmaxV2TilingARRecompute::Gcd(int64_t a, int64_t b) const
 /*
  *  求最大公约数
  */
-int64_t SoftmaxV2TilingARRecompute::Lcm(const int64_t a, const int64_t b) const
+int64_t SoftmaxV2TilingARRecompute::Lcm(const int64_t a, const int64_t b)
 {
     int64_t gcd = Gcd(a, b);
     return (a / gcd) * b;

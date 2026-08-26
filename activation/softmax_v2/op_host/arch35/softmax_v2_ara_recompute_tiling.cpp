@@ -28,7 +28,7 @@ constexpr int64_t UB_COMPUTE_FACTOR = 11;
 
 bool SoftmaxV2ARARecomputeTiling::IsCapable() { return true; }
 
-int64_t SoftmaxV2ARARecomputeTiling::GetCacheID(const int64_t idx) const
+int64_t SoftmaxV2ARARecomputeTiling::GetCacheID(const int64_t idx)
 {
     return __builtin_popcountll(idx ^ (idx + CONST_ONE)) - CONST_ONE;
 }

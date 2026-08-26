@@ -29,7 +29,7 @@ using namespace op;
 extern "C" {
 #endif
 
-static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
+static bool CheckNotNull(const aclTensor* self, aclTensor* out)
 {
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(out, return false);
@@ -81,7 +81,7 @@ static bool CheckDim(const aclTensor* self, int64_t dim)
     return true;
 }
 
-static bool CheckShape(const aclTensor* self, const aclTensor* out)
+static bool CheckShape(const aclTensor* self, aclTensor* out)
 {
     OP_CHECK_MAX_DIM(self, AXIS_LIMIT, return false);
 
@@ -90,7 +90,7 @@ static bool CheckShape(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const aclTensor* out)
+static aclnnStatus CheckParams(const aclTensor* self, int64_t dim, aclTensor* out)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, out), ACLNN_ERR_PARAM_NULLPTR);

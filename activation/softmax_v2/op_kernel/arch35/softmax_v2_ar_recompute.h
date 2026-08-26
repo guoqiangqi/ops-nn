@@ -49,7 +49,7 @@ private:
                                                  __ubuf__ float*& xMaxPtr, uint32_t a, uint32_t ubFactor);
     __aicore__ inline void FoldBlockCastSubExpVF(__ubuf__ float*& dstPtr, __ubuf__ Tx*& xPtr, __ubuf__ float*& xMaxPtr,
                                                  uint32_t a, uint32_t ubFactor);
-    __aicore__ inline int64_t GetCacheId(const int64_t idx) const;
+    __aicore__ inline int64_t GetCacheId(const int64_t idx);
     __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
                                        const int64_t cacheId, const int64_t stride, const int64_t count);
 
@@ -432,7 +432,7 @@ __aicore__ inline void SoftmaxV2ArRecompute<Tx, Ty>::FoldBlockCastSubExpVF(__ubu
 }
 
 template <typename Tx, typename Ty>
-__aicore__ inline int64_t SoftmaxV2ArRecompute<Tx, Ty>::GetCacheId(const int64_t idx) const
+__aicore__ inline int64_t SoftmaxV2ArRecompute<Tx, Ty>::GetCacheId(const int64_t idx)
 {
     return AscendC::ScalarGetCountOfValue<1>(idx ^ (idx + CONST_ONE)) - CONST_ONE;
 }
