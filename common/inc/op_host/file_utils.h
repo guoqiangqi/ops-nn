@@ -26,17 +26,17 @@
 namespace RuntimeKb {
 constexpr mode_t kSafePermission = S_IRUSR | S_IWUSR | S_IRGRP;
 class FileUtils {
- public:
-  template <typename T>
-  static Status OpenWithSafePermission(T& filestream, const std::string& filename,
-                                        std::ios_base::openmode mode = std::ios_base::in | std::ios_base::out);
-  static bool IsFileAccessedWithSafePermission(const std::string& filepath);
-  static bool IsFileExist(const std::string& path);
+public:
+    template <typename T>
+    static Status OpenWithSafePermission(T& filestream, const std::string& filename,
+                                         std::ios_base::openmode mode = std::ios_base::in | std::ios_base::out);
+    static bool IsFileAccessedWithSafePermission(const std::string& filepath);
+    static bool IsFileExist(const std::string& path);
 
- private:
-  FileUtils() = default;
-  ~FileUtils() = default;
-  static int32_t Open(const std::string& path, const int32_t flags, const mode_t mode);
+private:
+    FileUtils() = default;
+    ~FileUtils() = default;
+    static int32_t Open(const std::string& path, const int32_t flags, const mode_t mode);
 };
-}  // namespace RuntimeKb
+} // namespace RuntimeKb
 #endif

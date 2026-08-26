@@ -24,41 +24,40 @@
 
 namespace RuntimeKb {
 class Configuration {
- public:
-  Configuration(const Configuration&) = delete;
+public:
+    Configuration(const Configuration&) = delete;
 
-  Configuration& operator=(const Configuration&) = delete;
+    Configuration& operator=(const Configuration&) = delete;
 
-  static Configuration& Instance();
+    static Configuration& Instance();
 
-  Status Initialize();
+    Status Initialize();
 
-  std::string GetBuiltInBankPath() const;
+    std::string GetBuiltInBankPath() const;
 
-  std::string GetTuneBankPath() const;
+    std::string GetTuneBankPath() const;
 
-  std::string GetAscendHomePath() const;
+    std::string GetAscendHomePath() const;
 
-  std::string GetHomePath() const;
+    std::string GetHomePath() const;
 
-  std::string GetAscendCachePath() const;
+    std::string GetAscendCachePath() const;
 
-  std::string GetCannKbLibPath() const;
+    std::string GetCannKbLibPath() const;
 
-  void Finalize();
+    void Finalize();
 
- private:
-  Configuration() : is_init_(false), cann_kb_libpath_() {
-  }
-  ~Configuration(){};
-  Status InitCannKbLibPath();
-  Status InitEnvPath(const char* env, std::string& real_path) const;
-  bool is_init_;
-  std::string cann_kb_libpath_;
-  std::string tune_bank_path_;
-  std::string ascend_cache_path_;
-  std::string home_path_;
-  std::mutex mtx_;
+private:
+    Configuration() : is_init_(false), cann_kb_libpath_() {}
+    ~Configuration() {};
+    Status InitCannKbLibPath();
+    Status InitEnvPath(const char* env, std::string& real_path) const;
+    bool is_init_;
+    std::string cann_kb_libpath_;
+    std::string tune_bank_path_;
+    std::string ascend_cache_path_;
+    std::string home_path_;
+    std::mutex mtx_;
 };
-}  // namespace RuntimeKb
+} // namespace RuntimeKb
 #endif

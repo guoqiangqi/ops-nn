@@ -26,20 +26,19 @@ constexpr uint32_t kTwoBitShift = 2U;
 constexpr uint32_t kEightBitShift = 8U;
 constexpr uint32_t kSixtennBitShift = 16U;
 constexpr uint32_t kHashSeed = 271828U;
-}  // namespace
+} // namespace
 
 template <typename T>
 struct Hash {
-  size_t operator()(const T& tt) const {
-    return std::hash<T>()(tt);
-  }
+    size_t operator()(const T& tt) const { return std::hash<T>()(tt); }
 };
 
 template <typename T>
-inline void HashCombine(const T& val, uint32_t& out) {
-  out ^= Hash<T>()(val) + kGoldenRatio + (out << kSixBitShift) + (out >> kTwoBitShift);
+inline void HashCombine(const T& val, uint32_t& out)
+{
+    out ^= Hash<T>()(val) + kGoldenRatio + (out << kSixBitShift) + (out >> kTwoBitShift);
 }
 
 uint32_t CommonHash(const void* src, uint32_t len, uint32_t seed = kHashSeed);
-}  // namespace RuntimeKb
+} // namespace RuntimeKb
 #endif

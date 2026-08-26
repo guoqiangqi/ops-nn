@@ -19,12 +19,12 @@
 #include "kb_log.h"
 
 namespace RuntimeKb {
-template<typename T, typename... Args>
+template <typename T, typename... Args>
 inline std::shared_ptr<T> MakeShared(Args&&... args)
 {
     try {
         return std::make_shared<T>(std::forward<Args>(args)...);
-    } catch(const std::bad_alloc &) {
+    } catch (const std::bad_alloc&) {
         CANNKB_LOGE("Make shared failed");
         return nullptr;
     }
@@ -32,11 +32,11 @@ inline std::shared_ptr<T> MakeShared(Args&&... args)
 }
 
 #define RTKB_CHECK(cond, logFunc, returnExpr) \
-  do {                                        \
-    if ((cond)) {                             \
-      logFunc;                                \
-      returnExpr;                             \
-    }                                         \
-  } while (false)
-}  // namespace RuntimeKb
+    do {                                      \
+        if ((cond)) {                         \
+            logFunc;                          \
+            returnExpr;                       \
+        }                                     \
+    } while (false)
+} // namespace RuntimeKb
 #endif
