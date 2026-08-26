@@ -52,7 +52,9 @@ struct GetDstType<float> {
     using Type = float;
 };
 
-#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+// DAV_5162 上 Cube 输出(L0cT)固定为 int32：fp16 输入累加输出也是 int32
+// 非 5162 平台（如 3510）行为与改动前完全一致，仅在 __FIXED_POINT_ONLY_CUBE_TO_L0C__ 时 fp16 -> int32
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)) || __FIXED_POINT_ONLY_CUBE_TO_L0C__
 template <>
 struct GetDstType<half> {
     using Type = int32_t;
@@ -66,7 +68,7 @@ struct GetDstType<half> {
 
 template <>
 struct GetDstType<int8_t> {
-    using Type = int32_t;
+    using Type = int32_t; // DAV_5162 上 int8_t Cube 输出(L0cT)同样固定为 int32
 };
 
 template <>

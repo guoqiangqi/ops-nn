@@ -107,6 +107,7 @@ protected:
     void Reset();
     ge::graphStatus GetShapeAttrsInfoBase();
     ge::graphStatus SetCoreMemSizeInfo();
+    void ForceV516BufferSize();
     bool GetShapeFormatInfo();
     bool AnalyzeDtype() const;
     ge::graphStatus GetPublicShapeAttrsInfo();

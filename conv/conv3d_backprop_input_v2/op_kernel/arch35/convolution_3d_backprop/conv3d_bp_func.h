@@ -212,6 +212,10 @@ __aicore__ inline void InitParamsPart3(Intf* self)
     self->ctx.midHi_ = 0;
     self->ctx.tailWi_ = 0;
     self->ctx.curBackPropPadUp_ = 0;
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    // 5162：仅 B 侧搬运用 dstB2Stride_/startAddrOffset_（headWi_/midHi_/tailWi_/curBackPropPadUp_ 为 kernel-split 专用，5162 不实例化，不初始化）
+    self->ctx.dstB2Stride_ = 0;
+    self->ctx.startAddrOffset_ = 0;
 #endif
     if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
         self->ctx.groupIterIdx_ = 0;
@@ -315,24 +319,38 @@ __aicore__ inline void InitParams(Intf* self)
     } else {
         InitParamsForNormal<Intf>(self);
     }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5162)) || __DAV_35_FAMILY__
     self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
     self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
     self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
     self->ctx.diHiWi_ = self->ctx.tiling_->di * self->ctx.hiWi_;
     self->ctx.realWoSize_ = self->ctx.tiling_->wo;
     InitFullLoadFlag<Intf>(self);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
     InitC04Params<Intf>(self);
+#endif
 #endif
     self->ctx.hoExpand_ = self->ctx.tiling_->hoExpand;
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
     self->ctx.l0PingPongFlag_ = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
+    self->ctx.kSCoutFullLoad_ = 0; // 5162 无 kernel-split，恒走 ComputeForKIter<...,false>
+    self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
+    self->ctx.load3d_.mStartPt = 0; // 5162 无 L0A（跳过 InitLoadToA2Params），load3d 仅作几何变量使用，mStartPt 恒 0（窗自行首起）
+    self->ctx.l1ResPingPongFlag_ = 0; // K 累加双缓冲半区计数器，每 K 循环 ++
+#else
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
     self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
     self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
+#endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    // TODO(5162): 5162 跳过 InitLoadToA2Params（A 直读 L1，不经 L0A）；B 侧 InitLoadToB2Params 保留
+#else
     InitLoadToA2Params<Intf>(self);
+#endif
     InitLoadToB2Params<Intf>(self);
     InitParamsPart2<Intf>(self);
     InitParamsPart3<Intf>(self);
@@ -427,6 +445,15 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162: 无 L0A/L0C，A 直读 L1（A1 队列），不建 L0C 队列。
+        //       结果缓冲 = 一块 256K 硬编码 CO1（5162 上 CO1 实际指向 L1 缓冲），由
+        //       wholeL1ResTensor_（最终结果 DstT 视角）/ wholeCl0Tensor_（中间累加 int32 视角）
+        //       两个指针复用（裸 LocalTensor + [offset] 模型，见 V516ConvToL1Local 5 种 ConvFix 形态）。
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cBuf_, 256 * 1024);
+        self->ctx.wholeL1ResTensor_ = self->ctx.l0cBuf_.template Get<typename Intf::DstT>();
+        self->ctx.wholeCl0Tensor_ = self->ctx.l0cBuf_.template Get<typename Intf::L0cT>();
+#else
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
@@ -435,6 +462,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
+#endif
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
         if (unlikely(hasBias)) {
             InitBiasTque(self);
@@ -503,13 +531,37 @@ template <class Intf>
 static __aicore__ inline void ComputeStart(Intf* self, LocalTensor<typename Intf::L0cT>& l0c)
 {
     if ASCEND_IS_AIC_SCALAR {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // TODO(5162): 5162 无 L0A：跳过 InitMmadParams/UpdateLoadToA2ParamsM；CONV_TO_L1 参数在循环外统一配置
+        UpdateLoadToB2ParamsN<Intf>(self);
+        // l1ResPingPongFlag_ 不在此清零，由 FreeTensorC1Buf（FixPipe 后）设为 FixPipe 刚读的半区，
+        // 使下一 tile K=0 的 WaitFlag<FIX_M> 必定匹配（无论是否有 bias-only）
+        // 5162: CONV 主体参数（ConvKernelParams/ConvFMatrixStepPosParams/ConvStrideParams/ConvFixParams）
+        //       每轮 Iterate 配置一次；k 循环内的首/末轮特殊项（bias/depend）与 5 种 ConvFix 调用形态
+        //       由 V516ConvToL1Local 按 ctx.curKIdx_/kIter_ 处理。
+        V516ConvParams<Intf>(self);
+#else
         InitMmadParams<Intf>(self);
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
+#endif
         if (self->ctx.l0cPingPongFlag_) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            // 5162: 结果缓冲为裸 LocalTensor(l0cBuf_) + [offset]，不再经 TQue AllocTensor；
+            //       l0c 参数仅为共享函数签名占位，结果区指针由 ctx.wholeL1ResTensor_/wholeCl0Tensor_ 表达，
+            //       ComputeForKIter/ComputeForBias 5162 分支直接传 wholeL1ResTensor_ 给 V516ConvToL1Local。
+            (void)l0c;
+            l0c = self->ctx.wholeL1ResTensor_;
+#else
             l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
+#endif
         } else {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            (void)l0c;
+            l0c = self->ctx.wholeL1ResTensor_;
+#else
             l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
+#endif
         }
     }
 
@@ -521,9 +573,18 @@ static __aicore__ inline void ComputeEnd(Intf* self, LocalTensor<typename Intf::
 {
     if ASCEND_IS_AIC_SCALAR {
         if (self->ctx.l0cPingPongFlag_) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            // 5162: 结果区为 256K 固定裸缓冲（l0cBuf_），无需 EnQue；(void) 占位。
+            (void)l0c;
+#else
             self->ctx.l0cPing_.EnQue(l0c);
+#endif
         } else {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            (void)l0c;
+#else
             self->ctx.l0cPong_.EnQue(l0c);
+#endif
         }
     }
 
@@ -1149,10 +1210,14 @@ struct End {
         self->ctx.inQueL1A_.FreeAllEvent();
         self->ctx.inQueL1B_.FreeAllEvent();
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162: 结果缓冲为裸 LocalTensor（l0cBuf_，TBuf 无队列事件），无需 FreeAllEvent
+#else
         self->ctx.l0cPing_.FreeAllEvent();
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPong_.FreeAllEvent();
         }
+#endif
 
         if (unlikely(self->ctx.hasBias_)) {
             self->ctx.biasL1Que_.FreeAllEvent();

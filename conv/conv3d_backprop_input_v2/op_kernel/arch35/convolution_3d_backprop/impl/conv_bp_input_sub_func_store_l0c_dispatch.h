@@ -29,11 +29,20 @@ static __aicore__ inline void FreeTensorC1Buf(Intf* self, LocalTensor<typename I
 {
     if ASCEND_IS_AIC_SCALAR {
         // l0c不搬运数据，需释放l0c的空间，否则会等待卡死
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162: 结果区为裸 LocalTensor（256K l0cBuf_），无 TQue 可 FreeTensor，删除队列释放逻辑；(void) 占位
+        (void)useC1Buf;
+        // FixPipe 刚读完最后一轮 CONV 的半区 (l1ResPingPongFlag_ - 1) & 1，
+        // 将 l1ResPingPongFlag_ 设为此值，使下一 tile K=0 从同一半区开始，
+        // WaitFlag<FIX_M> 必定匹配上一 tile 的 SetFlag<FIX_M>（无论是否有 bias-only）
+        self->ctx.l1ResPingPongFlag_ = (self->ctx.l1ResPingPongFlag_ - 1) & 1;
+#else
         if (self->ctx.l0cPingPongFlag_) {
             self->ctx.l0cPing_.FreeTensor(useC1Buf);
         } else {
             self->ctx.l0cPong_.FreeTensor(useC1Buf);
         }
+#endif
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPingPongFlag_ = !self->ctx.l0cPingPongFlag_;
         }
@@ -48,15 +57,32 @@ static __aicore__ inline void L0CDeQue(Intf* self, LocalTensor<typename Intf::L0
     }
 
     if (self->ctx.l0cPingPongFlag_) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162: 结果区为裸 LocalTensor（256K l0cBuf_），无 TQue 可 DeQue；
+        //       useC1Buf = wholeL1ResTensor_（最终结果指针；类型同为 LocalTensor<L0cT>，直接赋值），
+        //       半区偏移（(flag&1)*128K）由 V516StoreL1Result 内部按 flag 计算
+        useC1Buf = self->ctx.wholeL1ResTensor_;
+#else
         useC1Buf = self->ctx.l0cPing_.template DeQue<typename Intf::L0cT>();
+#endif
     } else {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162: 同左分支；半区由 V516StoreL1Result 内部按 flag 计算（不在此切偏移）
+        useC1Buf = self->ctx.wholeL1ResTensor_;
+#else
         useC1Buf = self->ctx.l0cPong_.template DeQue<typename Intf::L0cT>();
+#endif
     }
 }
 
 template <class Intf>
 static __aicore__ inline void SetEnAtomic(Intf* self, uint8_t enAtomic)
 {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    // TODO(5162): 5162 Cube 结果固定 int32，累加语义待确认（int32 AtomicAdd / None），按 dType 与累加场景核对后再填充
+    (void)enAtomic;
+    (void)self;
+#else
     if constexpr (std::is_same<typename Intf::DstT, float>::value) {
         if (enAtomic == 1) {
             SetAtomicAdd<typename Intf::DstT>();
@@ -80,6 +106,7 @@ static __aicore__ inline void SetEnAtomic(Intf* self, uint8_t enAtomic)
             }
         }
     }
+#endif
 }
 
 template <class Intf>
@@ -124,16 +151,34 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
     SetEnAtomic<Intf>(self, enAtomic);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    // TODO(5162): 5162 下 prequant 已在 CONV 阶段（V516ConvToL1Local + ConvFix prequant）完成，
+    //             搬出（V516StoreL1Result FixPipe）不再做二次量化 → 跳过 VECTOR_QUANT 的 MTE2_FIX
+    //             同步；若工具链确认 FixPipe 仍需量化参数（下发 quantMode）再恢复该段。
+#else
     if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_FIX));
         SetFlag<HardEvent::MTE2_FIX>(eventId);
         WaitFlag<HardEvent::MTE2_FIX>(eventId);
     }
+#endif
     if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // TODO(5162): 5162 结果缓冲为裸 LocalTensor（l0cBuf_ 256K，wholeL1ResTensor_ 视角），
+        //              经 FixPipe 从 L1 搬出 + prequant，输出 NZ→目标布局
+        V516StoreL1Result<Intf>(self, output, useC1Buf, enAtomic, enSequentialWrite);
+#else
         LoadL0c2OutForNz2Dn<Intf>(self, output, useC1Buf);
+#endif
     } else {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // TODO(5162): 5162 结果缓冲为裸 LocalTensor（l0cBuf_ 256K，wholeL1ResTensor_ 视角），
+        //              经 FixPipe 从 L1 搬出 + prequant，输出 NZ→目标布局
+        V516StoreL1Result<Intf>(self, output, useC1Buf, enAtomic, enSequentialWrite);
+#else
 #if !__CUBE_VECTOR_FUSION_ONLY__
         LoadL0c2OutForNz2Nd<Intf>(self, output, useC1Buf);
+#endif
 #endif
     }
     if constexpr (std::is_same<typename Intf::DstT, float>::value ||

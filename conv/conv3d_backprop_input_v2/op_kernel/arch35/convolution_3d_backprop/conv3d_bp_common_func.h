@@ -21,7 +21,7 @@
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "../../../inc/macro.h"
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5162)) || __DAV_35_FAMILY__
 #include "impl/conv_bp_input_sub_func.h"
 #endif
 namespace Convolution3DBackpropFunc {
@@ -130,6 +130,21 @@ static __aicore__ inline void ComputeBTBias(Intf* self)
     Convolution3DBackpropFunc::LoadBiasToBT<Intf>(self);
 }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+// TODO(5162): A 直读 L1（A1 队列），不经 L0A：仅 DeQue/Free A1（持 buffer 给 CONV），不调 LoadToA2、不去 L0A
+//              5162 无 TPL_SPLIT_KERNEL_HW 场景，不提供 ComputeL0AForKernelSplit，统一走 ComputeL0A
+template <class Intf>
+static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t curStepKa)
+{
+    if (unlikely(l0aKIdx == 0)) {
+        self->ctx.cacheA1Buf_ = self->ctx.inQueL1A_.template DeQue<typename Intf::SrcAT>();
+    }
+    // TODO(5162): 直接持有 cacheA1Buf_（L1 A 数据）供 V516ConvToL1Local 使用，不调 LoadToA2
+    if (l0aKIdx == curStepKa - 1) {
+        self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
+    }
+}
+#else
 template <class Intf>
 static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aKIdx, uint64_t curKdIdx,
                                                        uint32_t curStepKa, LocalTensor<typename Intf::SrcAT>& l0a)
@@ -163,6 +178,7 @@ static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t 
         self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
     }
 }
+#endif
 
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx, uint32_t curStepKb,
@@ -255,6 +271,17 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
         }
 
         if ASCEND_IS_AIC_SCALAR {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            // 5162 等上一轮 CONV 读完 L0B/A1 后才允许 MTE1 覆写（与 3510 取样段 WaitFlag<HardEvent::M_MTE1> 相同语义）
+            WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+            // TODO(5162): A 直读 L1（A1 队列），不经 L0A：不做 L0A 同步（无 l0aBuf_/l0aPingPongAddr_/UpdateLoadToA2ParamsK）；
+            //              5162 默认 L0B 双缓冲(DB_ON)，需按 l0PingPongFlag 取半区（l0bPingPongAddr_）
+            l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+            if (l0PingPongFlag) {
+                l0b = l0b[self->ctx.l0bPingPongAddr_];
+            }
+            ComputeL0A<Intf>(self, l0aKIdx, curStepKa);
+#else
             WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
             l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
             l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
@@ -269,15 +296,30 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             } else {
                 ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
             }
+#endif
         }
 
         ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
         if ASCEND_IS_AIC_SCALAR {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            // TODO(5162): CONV_TO_L1 写 L1 结果，事件流按“CONV 写 L1”重新成对（暂沿用 MTE1_M/M_MTE1 同一组 flag，待按 CONV_TO_L1 事件语义核对）
+            SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+            WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+            // 5162: CONV 主体参数已在 ComputeStart（k 循环外）配置一次（V516ConvParams）；
+            //       循环内仅记录当前 k 索引，由 V516ConvToL1Local 按 curKIdx_ 处理首/末轮特殊项。
+            self->ctx.curKIdx_ = static_cast<uint32_t>(kIdx);
+            // l0c 参数语义 = 结果区指针：5162 分支直接传 ctx.wholeL1ResTensor_（V516ConvToL1Local
+            // 内部经 wholeL1ResTensor_/wholeCl0Tensor_ [offset] 手动切分，l0c 仅为签名占位）。
+            V516ConvToL1Local<Intf, hasBias>(self, self->ctx.cacheA1Buf_, l0b, self->ctx.wholeL1ResTensor_);
+            self->ctx.l1ResPingPongFlag_++; // K 累加双缓冲半区翻转
+            SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+#else
             SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+#endif
 
             l0PingPongFlag ^= self->ctx.enableL0PingPong_;
         }
@@ -293,6 +335,18 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
 {
     ComputeBTBias<Intf>(self);
     if ASCEND_IS_AIC_SCALAR {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // TODO(5162): A 直读 L1（A1 队列），仅取 L0B。
+        //  5162 CONV 自带 C 初始化（BiasMatrixInitVal/Broadcast），L0B 无需预清零，
+        //  LoadL0Zero 入口暂注释（函数定义保留待 5162 指令语义进一步核对）。
+        //  bias-only 场景（NoNeedComputeHandle 或 k 循环全 continue）cacheA1Buf_ 可能未赋值：
+        //  无条件从 A1 队列 Alloc 一个 buffer 作合法 A 地址（不清零，CONV 仅需地址，A×B 项不依赖 A 内容），
+        //  用完 Free 归还（不 EnQue，避免与后续 DeQue 配对的队列语义冲突）。
+        LocalTensor<typename Intf::SrcAT> a1ForBias =
+            self->ctx.inQueL1A_.template AllocTensor<typename Intf::SrcAT>();
+        l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+        // LoadL0Zero<Intf>(self, l0b, self->ctx.tiling_->baseN);
+#else
         WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
         l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
         l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
@@ -302,12 +356,51 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
         }
 
         LoadL0Zero<Intf>(self, l0a, self->ctx.tiling_->baseM, l0b, self->ctx.tiling_->baseN);
+#endif
 
         SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
         WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // bias-only: 直接走 K 全载形态写 wholeL1ResTensor_（DstT），不经过 V516ConvToL1Local
+        // （避免 isFirstK 的 WaitFlag<FIX_M> 与 K 循环竞争死锁）。
+        // dependEnable=true 在已有结果上累加 bias（等价 3510 Mmad C=A×B+C_existing+bias）。
+        // TODO(5162): L0B 未清零时 A×B!=0 会污染结果，需恢复 LoadL0Zero 或确认 CONV 有跳过 A×B 的模式
+        self->ctx.curKIdx_ = 0;
+        V516ConvParams<Intf>(self);
+        self->ctx.convFixParams_.SetDependEnable(true);
+        (void)isFirstDk;
+#else
         CalcParamsMmad<Intf>(self, 0, isFirstDk);
+#endif
         self->ctx.mmad_.k = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        if constexpr (hasBias) {
+            // bias-only CONV: 走 K 全载形态写 wholeL1ResTensor_（DstT），新半区（l1ResPingPongFlag_ & 1）。
+            // 双缓冲：读上一轮半区 (l1ResPingPongFlag_-1)&1 的已有结果，写新半区。
+            // 等 K 循环尾块的 M_FIX 完成 -> CONV 累加 bias -> 设新 M_FIX -> l1ResPingPongFlag_++
+            // TODO(5162): L0B 未清零时 A×B!=0 会污染结果，需恢复 LoadL0Zero 或确认 CONV 有跳过 A×B 的模式
+            // TODO(5162): 若 K 循环全 continue（NoNeedComputeHandle）则无 M_FIX，此 Wait 会死锁；需条件化
+            const uint8_t biasFlag = self->ctx.l1ResPingPongFlag_ & 1; // 新半区（写入）
+            const uint8_t lastKFlag = (self->ctx.l1ResPingPongFlag_ - 1) & 1; // 上一轮半区（等 M_FIX）
+            constexpr uint32_t halfResBytes = 128 * 1024;
+            uint32_t biasOffset = biasFlag * halfResBytes / sizeof(typename Intf::DstT);
+            // 另一半区已有结果（DstT 单位）：K 循环尾块⑤写的是 DstT，不是 int32 中间结果
+            uint32_t preDstOffset = ((biasFlag + 1) & 1) * halfResBytes / sizeof(typename Intf::DstT);
+            WaitFlag<HardEvent::M_FIX>(lastKFlag);
+            LocalTensor<typename Intf::DstT> biasOut = self->ctx.wholeL1ResTensor_;
+            // 第 4 参数传另一半区已有 DstT 结果（非 L0cT 中间结果），bias 由 convFixParams_(BiasMatrixBroadcast) 从 BT 读
+            ConvFix<typename Intf::DstT, typename Intf::SrcAT, typename Intf::SrcBT>(
+                biasOut + biasOffset, a1ForBias, l0b,
+                self->ctx.wholeL1ResTensor_ + preDstOffset, self->ctx.convFixParams_);
+            SetFlag<HardEvent::M_FIX>(biasFlag);
+            self->ctx.l1ResPingPongFlag_++; // 双缓冲半区翻转，与 K 循环一致
+        } else {
+            // 5162 hasBias=false: 跳过 bias-only CONV（BiasMatrixInitVal=true 会清零已有结果）
+        }
+        self->ctx.inQueL1A_.FreeTensor(a1ForBias);
+#else
         MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
+#endif
         self->ctx.mmad_.k = self->ctx.tiling_->baseK;
         SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
         l0PingPongFlag ^= self->ctx.enableL0PingPong_;

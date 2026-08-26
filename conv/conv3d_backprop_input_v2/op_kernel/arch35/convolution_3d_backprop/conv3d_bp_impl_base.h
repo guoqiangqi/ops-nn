@@ -27,7 +27,7 @@ using AscendC::LoadData3DParamsV2;
 using AscendC::MmadParams;
 using AscendC::TPipe;
 using AscendC::TQue;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5162)) || __DAV_35_FAMILY__
 using AscendC::LoadData2DParamsV2;
 #endif
 
@@ -74,14 +74,34 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tailK_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1A_, TPosition::A1, 2); // 有Preload, 队列深度2
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1B_, TPosition::B1, 2);
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5162)
+        // 3510: L0C 结果缓冲（5162 无 L0C，不定义）
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPing_, TPosition::CO1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPong_, TPosition::CO1, 1);
+#endif
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasL1Que_, TPosition::A1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, scaleL1Que_, TPosition::A1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasBTQue_, TPosition::C2, 1);
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5162)
+        // 3510: A 矩阵 L0A 缓冲（5162 无 L0A，A 直读 L1，不定义）
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
+#endif
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0bBuf_, TPosition::B2);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162: 无 L0A/L0C，Cube 结果固定 int32 落 L1（NZ 排布）。
+        // 结果缓冲改为「裸 LocalTensor + 偏移」模型（推翻上一轮 TQue 双缓冲队列模型）：
+        //   一块 256K 硬编码的 CO1 缓冲 l0cBuf_（5162 无 L0C，CO1 实际指向 L1 缓冲）；
+        //   wholeL1ResTensor_（最终结果 DstT 视角）/ wholeCl0Tensor_（中间累加 L0cT=int32 视角）
+        //   均从 l0cBuf_ 起始地址 Get，后续全部用 [offset] 手动切分（重叠/分时复用同一块，见
+        //   V516ConvToL1Local 5 种 ConvFix 调用形态的 tempOffset/tempPreOffset）。
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0cBuf_, TPosition::CO1);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::DstT>, wholeL1ResTensor_);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::L0cT>, wholeCl0Tensor_);
+        // K 累加双缓冲半区翻转计数器：每次 K 循环后 ++，取低 1 位选半区。
+        // 5162 上 M_FIX/FIX_M 事件也用此 flag（与半区统一），不再用 l0cPingPongFlag_。
+        DEFINE_STUCT_FIELD(uint8_t, l1ResPingPongFlag_);
+#endif
         DEFINE_STUCT_FIELD(uint32_t, curLoadKbl1_);
         DEFINE_STUCT_FIELD(uint32_t, curNIdx_);
         DEFINE_STUCT_FIELD(uint64_t, curMIdx_);
@@ -215,6 +235,35 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, l0aPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, l0bPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, realWoSize_);
+#endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162 无 L0A/L0C，A 直读 L1；所需 ctx 字段单独定义，不侵入 3510 守卫（不影响其他芯片）
+        DEFINE_STUCT_FIELD(uint32_t, l0bPingPongAddr_);
+        // 5162 无 kernel-split / splitDk / UB 累加，以下三个字段仅为共享模板（3510 路径）
+        // 编译期存在性需要（splitk_cast.h / ComputeForNoTilingHWk 的运行期 if），运行期不触碰。
+        // 定义方式与类型对齐 3510 守卫内同名字段。
+        DEFINE_STUCT_FIELD(uint32_t, kSCoutFullLoad_);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, vecBuf_, TPosition::VECIN);
+        DEFINE_STUCT_FIELD(LocalTensor<float>, castVecTensor_);
+        DEFINE_STUCT_FIELD(LoadData2DParamsV2, load2dv2_);
+        DEFINE_STUCT_FIELD(uint64_t, curStepKa_);
+        DEFINE_STUCT_FIELD(uint64_t, curStepKb_);
+        DEFINE_STUCT_FIELD(uint64_t, hiWi_);
+        DEFINE_STUCT_FIELD(uint64_t, diHiWi_);
+        DEFINE_STUCT_FIELD(uint64_t, hoWo_);
+        DEFINE_STUCT_FIELD(uint64_t, doHoWo_);
+        DEFINE_STUCT_FIELD(uint32_t, dstB2Stride_);
+        DEFINE_STUCT_FIELD(uint64_t, startAddrOffset_);
+        DEFINE_STUCT_FIELD(uint32_t, realWoSize_);
+        // 5162 CONV_TO_L1 参数：
+        // curKIdx_: 当前 k 循环索引。ComputeForKIter 每轮进入 V516ConvToL1Local 前赋值；
+        //           V516ConvToL1Local 据此判断首（bias/depend）/末（stride/prequant）轮特殊项。
+        DEFINE_STUCT_FIELD(uint32_t, curKIdx_);
+        // convFixParams_: 循环外（V516ConvParams@ComputeStart）配置主体、循环内（V516ConvToL1Local）更新首末轮特殊项。
+        // TODO(5162): ConvFixParams 类型来自用户本地 5162 工具链（头文件未上传，本仓库无定义 → 当前 5162 目标不可编译）。
+        //             类型就位后需在 conv3d_bp_impl_base.h 顶部 include 工具链头（如 conv_instr_params.h）；
+        //             若其在 AscendC 命名空间，参照上方 using AscendC::MmadParams; 补 using AscendC::ConvFixParams;
+        DEFINE_STUCT_FIELD(ConvFixParams, convFixParams_);
 #endif
     };
 };

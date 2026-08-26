@@ -57,7 +57,8 @@ namespace Conv {
 
 ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
+    auto npuArch = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch;
+    if (npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_5162) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -96,7 +97,8 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2BasicBlockTiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
+    auto npuArch = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch;
+    if (npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_5162) {
         return false;
     }
     enableKernelSplit_ = CheckKernelSplitEnable();

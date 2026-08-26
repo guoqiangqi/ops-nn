@@ -226,7 +226,8 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetPlatformInfo() { return ge::GRAP
 
 ge::graphStatus Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
+    auto npuArch = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch;
+    if (npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_5162) {
         return ge::GRAPH_SUCCESS;
     }
     opName_ = context_->GetNodeName();
@@ -237,7 +238,8 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo()
 
 bool Conv3DBackpropInputV2Tiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
+    auto npuArch = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch;
+    if (npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_5162) {
         return false;
     }
     return true;

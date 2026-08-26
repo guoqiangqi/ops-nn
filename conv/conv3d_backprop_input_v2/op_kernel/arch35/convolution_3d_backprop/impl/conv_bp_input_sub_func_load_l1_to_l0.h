@@ -20,6 +20,8 @@
 
 namespace Convolution3DBackpropFunc {
 
+// LoadToA2 系列：5162 无 L0A，A 矩阵直读 L1（A1 队列）供 CONV_TO_L1，LoadToA2/Load3D 指令 5162 下不参与编译
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5162)
 // 计算Load2A2的指令参数
 template <class Intf>
 static __aicore__ inline void InitLoadToA2Params(Intf* self)
@@ -94,6 +96,7 @@ static __aicore__ inline void UpdateLoadToA2ParamsK(Intf* self, uint32_t kPos)
     // posK
     self->ctx.load3d_.kStartPt = kPos * self->ctx.tiling_->baseK;
 }
+#endif // !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5162)
 
 // 计算B2参数
 template <class Intf>
@@ -302,6 +305,8 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
 }
 
 // 数据从A1加载到A2
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5162)
+// TODO(5162): 5162 无 L0A：A 直读 L1（A1 队列）供 CONV_TO_L1，LoadToA2 不参与编译
 template <class Intf>
 static __aicore__ inline void LoadToA2(Intf* self, const LocalTensor<typename Intf::SrcAT>& l1A1Matrix,
                                        LocalTensor<typename Intf::SrcAT>& l0a)
@@ -312,6 +317,7 @@ static __aicore__ inline void LoadToA2(Intf* self, const LocalTensor<typename In
     LoadData(l0a, l1A1Matrix, self->ctx.load3d_);
 #endif
 }
+#endif // !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5162)
 
 } // namespace Convolution3DBackpropFunc
 

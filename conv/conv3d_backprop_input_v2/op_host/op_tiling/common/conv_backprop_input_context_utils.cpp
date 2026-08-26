@@ -181,7 +181,8 @@ bool CheckRangeInt64(int64_t value, int32_t value_low, int32_t value_up)
 
 static bool IsArchAfter35(const gert::TilingContext* context)
 {
-    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510;
+    auto npuArch = context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch;
+    return npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_5162;
 }
 
 static bool IsSupportedDtypeForOutputPadding(const ge::DataType dtype)
@@ -2636,6 +2637,11 @@ bool IsSocVersionFuse(const gert::TilingContext* context)
         return true;
     }
     return false;
+}
+
+bool IsSocVersionV516(const gert::TilingContext* context)
+{
+    return context->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_5162;
 }
 
 bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 opType)
