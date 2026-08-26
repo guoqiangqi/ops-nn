@@ -21,10 +21,10 @@
  * 计算公式（对齐 TBE canndev in_training_reduce_grad.py）：
  *   data_sqrt = sqrt(variance + eps)
  *   multiplier = -res_gamma / (num * data_sqrt)
- *   addend = (mean / data_sqrt) * (res_gamma / num) - res_beta / num
- *   coef = dy + multiplier * x + addend
- *   mul_scale = gamma / data_sqrt
- *   pd_x = coef * mul_scale
+ *   diff = x - mean
+ *   neg_res_beta_num = -res_beta / num
+ *   coef = dy + multiplier * diff + neg_res_beta_num
+ *   pd_x = (coef * gamma) / data_sqrt
  *
  * dtype 升精度策略：
  *   - FP32: 原生计算，无需 Cast
@@ -37,7 +37,10 @@
 #include "in_training_reduce_grad_tiling_key.h"
 
 // ---------------------------------------------------------------------------
-// CoefVF: coef = dy + multiplier * x + addend
+// CoefVF: coef = dy + multiplier * diff + negResBetaNum
+//   where diff = x - mean, negResBetaNum = -res_beta / num
+//   Mathematically equivalent to dy + multiplier*x + addend but avoids
+//   catastrophic cancellation when x ≈ mean (multiplier*x and addend cancel).
 // VF chain length 3 <= 7, non-Cast, fusible
 // ---------------------------------------------------------------------------
 template <typename T>
@@ -76,13 +79,13 @@ __aicore__ inline void GetCoreRange(int64_t coreId, int64_t tilesMain, int64_t c
     }
 }
 
-__aicore__ inline int64_t GetUBSplitRange(int64_t aOOff, int64_t a_o, int64_t a_i, int64_t aITail)
+__aicore__ inline int64_t GetUBSplitRange(int64_t aOOff, int64_t aO, int64_t aI, int64_t aITail)
 {
     return (aOOff == aO - 1) ? aITail : aI;
 }
 
 __aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* maxBroShape, int64_t rank, int64_t splitAxis,
-                                            int64_t a_i, int64_t a_o, int64_t* effCoord)
+                                            int64_t aI, int64_t aO, int64_t* effCoord)
 {
     for (int64_t d = 0; d < rank; d++)
         effCoord[d] = 0;
@@ -233,9 +236,9 @@ public:
         float negNumRec = -1.0f / static_cast<float>(td_->numElements);
 
         for (int64_t flat = start; flat < end; flat++) {
-            int64_t aISeg = GetUBSplitRange(flat % td_->split.a_o, td_->split.a_o, td_->split.a_i, td_->split.aITail);
+            int64_t aISeg = GetUBSplitRange(flat % td_->split.aO, td_->split.aO, td_->split.aI, td_->split.aITail);
             int64_t count = aISeg * innerCount;
-            FlatToEffectiveCoord(flat, td_->maxBroShape, RANK, td_->split.axis, td_->split.a_i, td_->split.a_o, coord);
+            FlatToEffectiveCoord(flat, td_->maxBroShape, RANK, td_->split.axis, td_->split.aI, td_->split.aO, coord);
 
             if (flat != start)
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
@@ -249,11 +252,11 @@ public:
             AscendC::Adds(buf_[B0].Get<float>(), buf_[B0].Get<float>(), eps, count);
             AscendC::Sqrt(buf_[B0].Get<float>(), buf_[B0].Get<float>(), count);
 
-            // S2: res_gamma -> B3, scale_inv = res_gamma / num -> B2
-            CopyInBrc(coord, IN_RES_GAMMA, B3, aISeg);
+            // S2: res_gamma -> B5 (temp), scale_inv = res_gamma / num -> B2
+            CopyInBrc(coord, IN_RES_GAMMA, B5, aISeg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Muls(buf_[B2].Get<float>(), buf_[B3].Get<float>(), numRec, count);
+            AscendC::Muls(buf_[B2].Get<float>(), buf_[B5].Get<float>(), numRec, count);
 
             // S3: multiplier = -scale_inv / data_sqrt -> B1
             AscendC::Div(buf_[B1].Get<float>(), buf_[B2].Get<float>(), buf_[B0].Get<float>(), count);
@@ -261,35 +264,24 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
-            // S4: mean -> B3 (reuse)
+            // S4: mean -> B3 (KEEP for coef: diff = x - mean)
             CopyInBrc(coord, IN_MEAN, B3, aISeg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
 
-            // S5: addend_mul = (mean / data_sqrt) * scale_inv -> B4
-            AscendC::Div(buf_[B4].Get<float>(), buf_[B3].Get<float>(), buf_[B0].Get<float>(), count);
-            AscendC::Mul(buf_[B4].Get<float>(), buf_[B4].Get<float>(), buf_[B2].Get<float>(), count);
-
-            // S6: res_beta -> B5
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+            // S5: res_beta -> B5, neg_res_beta_num = -res_beta / num -> B4
             CopyInBrc(coord, IN_RES_BETA, B5, aISeg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::Muls(buf_[B4].Get<float>(), buf_[B5].Get<float>(), negNumRec, count);
 
-            // S7: addend = addend_mul + (-res_beta/num) -> B4
-            AscendC::Muls(buf_[B5].Get<float>(), buf_[B5].Get<float>(), negNumRec, count);
-            AscendC::Add(buf_[B4].Get<float>(), buf_[B4].Get<float>(), buf_[B5].Get<float>(), count);
-
-            // S8: gamma -> B3 (reuse)
+            // S6: gamma -> B5 (reuse), save to B2 (overwrite scale_inv)
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_GAMMA, B3, aISeg);
+            CopyInBrc(coord, IN_GAMMA, B5, aISeg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-
-            // S9: Save gamma to B2 (overwrite mul_scale, no longer needed)
-            AscendC::Copy(buf_[B2].Get<float>(), buf_[B3].Get<float>(), count);
+            AscendC::Copy(buf_[B2].Get<float>(), buf_[B5].Get<float>(), count);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
@@ -307,10 +299,13 @@ public:
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             }
 
+            // S10b: diff = x - mean -> B0 (B3=mean consumed, B3 now free)
+            AscendC::Sub(buf_[B0].Get<float>(), buf_[B0].Get<float>(), buf_[B3].Get<float>(), count);
+
             // S11: dy -> B3 (fp32 direct or fp16 via B5 temp then Cast)
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             if constexpr (NEED_CAST) {
-                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
                 CopyInBrc(coord, IN_DY, B5, aISeg);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
@@ -321,7 +316,9 @@ public:
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             }
 
-            // S12: coef = dy + multiplier * x + addend -> B5 (VF)
+            // S12: coef = dy + multiplier * diff + neg_res_beta_num -> B5 (VF)
+            //     CoefVF computes: dst = dy + mul * diff + negResBetaNum
+            //     diff = x - mean avoids catastrophic cancellation when x ≈ mean
             uint16_t rep12 = AscendC::CeilDivision(count, VL_F32);
             asc_vf_call<CoefVF<float>>((__ubuf__ float*)buf_[B5].Get<float>().GetPhyAddr(),
                                        (__ubuf__ float*)buf_[B1].Get<float>().GetPhyAddr(),

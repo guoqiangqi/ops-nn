@@ -27,13 +27,13 @@ namespace ops {
 
 static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* context)
 {
-    constexpr size_t input_index_x = 1;
-    constexpr size_t output_index_pd_x = 0;
-    auto in_shape = context->GetInputShape(input_index_x);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
-    auto out_shape = context->GetOutputShape(output_index_pd_x);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
-    *out_shape = *in_shape;
+    constexpr size_t INPUT_INDEX_X = 1;
+    constexpr size_t OUTPUT_INDEX_PD_X = 0;
+    auto inShape = context->GetInputShape(INPUT_INDEX_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
+    auto outShape = context->GetOutputShape(OUTPUT_INDEX_PD_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
+    *outShape = *inShape;
     return ge::GRAPH_SUCCESS;
 }
 

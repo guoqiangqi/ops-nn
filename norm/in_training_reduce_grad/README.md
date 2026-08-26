@@ -4,7 +4,14 @@
 
 | 产品 | 是否支持 |
 |:-----|:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
+| <term>Ascend 950PR/Ascend 950DT</term>（Atlas 350 加速卡，ascend950 arch35） | √ |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>（ascend910_93 arch22） | √ |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>（ascend910b arch22） | √ |
+| <term>Atlas 200I/500 A2 推理产品</term>（ascend310b arch30） | √ |
+| <term>Atlas 推理系列产品</term>（ascend310p arch20） | √ |
+| <term>Atlas 训练系列产品</term>（ascend910 arch10） | √ |
+
+<!-- ascend950 仅支持 NCHW/NHWC 格式 -->
 
 ## 功能说明
 
@@ -56,7 +63,7 @@
 - variance、mean、res_gamma、res_beta、gamma 的 shape 必须一致，且为通道维度张量：NCHW 格式下 shape 为 [N, C, 1, 1]，NHWC 格式下 shape 为 [N, 1, 1, C]。
 - 输入 rank 必须为 4（仅支持 4D NCHW/NHWC）。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16（CAST_RINT），以保证梯度计算精度。
-- 支持空 Tensor（H×W=0），此时直接返回不执行计算。
+- 不支持空 Tensor（H×W=0，即 num=0），此时 Tiling 阶段报错并返回 GRAPH_FAILED。
 - 算子默认确定性实现，相同输入产生相同输出。
 
 ## 调用说明

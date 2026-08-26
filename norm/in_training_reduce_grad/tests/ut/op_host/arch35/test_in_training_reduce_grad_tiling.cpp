@@ -136,4 +136,28 @@ TEST_F(INTrainingReduceGradTilingTest, Reject_FormatUnsupported)
     ASSERT_FALSE(RunOneCase({2, 4, 8, 8}, {2, 4, 1, 1}, ge::DT_FLOAT, ge::FORMAT_ND, ge::GRAPH_FAILED, info));
 }
 
+TEST_F(INTrainingReduceGradTilingTest, Reject_NC_Mismatch_NCHW_N)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCase({2, 4, 8, 8}, {1, 4, 1, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(INTrainingReduceGradTilingTest, Reject_NC_Mismatch_NCHW_C)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCase({2, 4, 8, 8}, {2, 3, 1, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(INTrainingReduceGradTilingTest, Reject_NC_Mismatch_NHWC_N)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCase({2, 8, 8, 4}, {1, 1, 1, 4}, ge::DT_FLOAT, ge::FORMAT_NHWC, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(INTrainingReduceGradTilingTest, Reject_NC_Mismatch_NHWC_C)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCase({2, 8, 8, 4}, {2, 1, 1, 3}, ge::DT_FLOAT, ge::FORMAT_NHWC, ge::GRAPH_FAILED, info));
+}
+
 } // namespace INTrainingReduceGradTilingUT

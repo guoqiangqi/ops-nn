@@ -17,9 +17,9 @@
  * 实现 Host 侧 Tiling 方案：
  *   Step 1: 读取平台信息（coreNum, ubSize）
  *   Step 2: 读取输入 shape（7 输入 + 1 输出）
- *   Step 3: 校验 format（仅 NCHW / NHWC）
- *   Step 4: 校验 dtype（dy/x fp16|fp32，variance/mean/res_gamma/res_beta/gamma fp32）
- *   Step 5: 校验 shape（dy==x, variance 空间维=1, rank==4）
+ *   Step 3: 校验 format（仅 NCHW / NHWC，输入与输出一致）
+ *   Step 4: 校验 dtype（dy/x fp16|fp32 且一致，variance/mean/res_gamma/res_beta/gamma fp32，pd_x 与 dy 一致）
+ *   Step 5: 校验 shape（dy==x, variance 空间维=1, rank==4, N/C维匹配dy）
  *   Step 6: 空 tensor 短路（num=H*W=0）
  *   Step 7: PadAndSqueeze + FindSplitAxis + MultiCoreSplit + FillTilingData
  *   Step 8: SetBlockDim + ASCENDC_TPL_SEL_PARAM(RANK_4)
@@ -309,6 +309,15 @@ private:
             }
         }
 
+        auto pdxDesc = ctx_->GetOutputDesc(0);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, pdxDesc);
+        ge::Format pdxFmt = pdxDesc->GetFormat().GetStorageFormat();
+        if (pdxFmt != dyFmt) {
+            OP_LOGE(ctx_->GetNodeName(), "pd_x format (%d) != dy format (%d)", static_cast<int>(pdxFmt),
+                    static_cast<int>(dyFmt));
+            return ge::GRAPH_FAILED;
+        }
+
         format_ = (dyFmt == ge::FORMAT_NCHW) ? FORMAT_NCHW_VAL : FORMAT_NHWC_VAL;
         OP_LOGI(ctx_->GetNodeName(), "Format validated: %s (id=%d)", (format_ == FORMAT_NCHW_VAL) ? "NCHW" : "NHWC",
                 static_cast<int>(dyFmt));
@@ -337,6 +346,12 @@ private:
                 OP_LOGE(ctx_->GetNodeName(), "Input %d dtype must be fp32, got %d", i, (int)desc->GetDataType());
                 return ge::GRAPH_FAILED;
             }
+        }
+        auto pdxDesc = ctx_->GetOutputDesc(0);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, pdxDesc);
+        if (pdxDesc->GetDataType() != dyDtype) {
+            OP_LOGE(ctx_->GetNodeName(), "pd_x dtype (%d) != dy dtype (%d)", (int)pdxDesc->GetDataType(), (int)dyDtype);
+            return ge::GRAPH_FAILED;
         }
         dyDtype_ = dyDtype;
         return ge::GRAPH_SUCCESS;
@@ -377,11 +392,23 @@ private:
                         varShape[3]);
                 return ge::GRAPH_FAILED;
             }
+            if (varShape[0] != dy[0] || varShape[1] != dy[1]) {
+                OP_LOGE(ctx_->GetNodeName(),
+                        "NCHW: variance N,C must match dy, got var[N,C]=[%ld,%ld] dy[N,C]=[%ld,%ld]", varShape[0],
+                        varShape[1], dy[0], dy[1]);
+                return ge::GRAPH_FAILED;
+            }
         } else {
             if (varShape[1] != 1 || varShape[2] != 1) {
                 OP_LOGE(ctx_->GetNodeName(),
                         "NHWC: variance spatial dims (H,W) must be 1, got shape[1]=%ld shape[2]=%ld", varShape[1],
                         varShape[2]);
+                return ge::GRAPH_FAILED;
+            }
+            if (varShape[0] != dy[0] || varShape[3] != dy[3]) {
+                OP_LOGE(ctx_->GetNodeName(),
+                        "NHWC: variance N,C must match dy, got var[N,C]=[%ld,%ld] dy[N,C]=[%ld,%ld]", varShape[0],
+                        varShape[3], dy[0], dy[3]);
                 return ge::GRAPH_FAILED;
             }
         }
