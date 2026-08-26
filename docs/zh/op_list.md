@@ -2280,6 +2280,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/segment_sum/README.md">segment_sum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>segment_sum主要功能是对一个张量按有序分段求和。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/sparse_segment_mean/README.md">sparse_segment_mean</a></td>
     <td>✓</td>
     <td>✓</td>
