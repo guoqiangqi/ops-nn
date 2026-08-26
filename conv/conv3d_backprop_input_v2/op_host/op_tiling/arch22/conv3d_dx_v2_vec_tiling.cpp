@@ -101,11 +101,13 @@ ge::graphStatus Conv3DDXV2VecTiling::DoLibApiTiling()
 {
     // ComputeVecTiling 会设置 useVecMode_=true、loadB2Condition_=0
     // 并填充 tilingData_ 的所有 Vec 专用字段
-    ComputeVecTiling();
+    if (!ComputeVecTiling()) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv3DDXV2VecTiling::ComputeVecTiling()
+bool Conv3DDXV2VecTiling::ComputeVecTiling()
 {
     opName_ = context_->GetNodeName();
 
@@ -209,6 +211,23 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
     uint32_t ubNeeded = hwWindowSize * dtypeByte_ * 3;
     dx.useWholeWindow = (ubNeeded <= ubSize / 2) ? 1 : 0;
 
+    // BF16 vector path row-buffer UB budget check:
+    // rowAcc/prod (FP32) + gradRow/outH (BF16) + weightDilated (BF16).
+    // Fail fast with a clear error instead of overflowing UB in kernel InitBuffer.
+    if (vecDtype_ == ge::DT_BF16) {
+        const uint32_t alignedWi =
+            ((static_cast<uint32_t>(dx.wi) + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
+        uint64_t bf16UbNeed = static_cast<uint64_t>(alignedWi) * (sizeof(float) * 2 + sizeof(uint16_t) * 2) +
+                              static_cast<uint64_t>(dx.hk) * dx.alignedDilatedW * sizeof(uint16_t);
+        if (bf16UbNeed > ubSize / 2) {
+            CUBE_INNER_ERR_REPORT(opName_,
+                                  "vec BF16 row buffer %zuB exceeds UB budget %zuB, wi=%u, alignedWi=%u",
+                                  static_cast<size_t>(bf16UbNeed), static_cast<size_t>(ubSize / 2), dx.wi,
+                                  alignedWi);
+            return false;
+        }
+    }
+
     // 阶段D：多核分区（Phase1）+ 重置 Cube 字段
     // 归约维(co,dk)完整保留在单元内，按 gradInput 的 (n,ci,di,hi) 行分区，无竞争
     int32_t archCores = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
@@ -262,6 +281,7 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
             dx.batch, dx.dout, dx.ho, dx.wo, dx.cin, dx.di, dx.hi, dx.wi,
             dx.dk, dx.hk, dx.wk, dx.padHDx, dx.padUDx, dx.padLDx,
             dx.gradOutPadD, dx.gradOutPadH, dx.gradOutPadW);
+    return true;
 }
 
 ge::graphStatus Conv3DDXV2VecTiling::GetWorkspaceSize()
