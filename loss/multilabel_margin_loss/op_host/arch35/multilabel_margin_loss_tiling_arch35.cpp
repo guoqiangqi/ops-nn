@@ -245,7 +245,7 @@ ge::graphStatus DoMultilabelMarginLossTiling950(gert::TilingContext* context)
 }
 
 struct MultilabelMarginLossCompileInfo {};
-    
+
 static ge::graphStatus MultilabelMarginLossTilingFunc(gert::TilingContext* context)
 {
     return DoMultilabelMarginLossTiling950(context);
