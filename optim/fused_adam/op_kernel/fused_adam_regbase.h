@@ -251,24 +251,6 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::Process() {
     if (GetBlockIdx() >= usedCoreNum_) {
         return;
     }
-    // InitSingleTensorParam(0,0,8);
-    // PipeBarrier<PIPE_ALL>();
-    // if constexpr (std::is_same_v<T, float>) {
-    // Duplicate(powBuf1_.Get<float>(), 0.0f, BLOCK_SIZE_FOR_FLOAT32);
-    // PipeBarrier<PIPE_V>();
-    // event_t eventIdVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    // SetFlag<HardEvent::V_MTE3>(eventIdVToMTE3);
-    // WaitFlag<HardEvent::V_MTE3>(eventIdVToMTE3);
-    // // DataCopyPad(gmParams_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
-    // // DataCopyPad(gmExpAvg_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
-    // // DataCopyPad(gmExpAvgSqs_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
-    // // DataCopyPad(gmMaxExpAvgSqs_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
-    // // DataCopyPad(gmParamsOut_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
-    // // DataCopyPad(gmExpAvgOut_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
-    // // DataCopyPad(gmExpAvgSqsOut_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
-    // // DataCopyPad(gmMaxExpAvgSqsOut_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
-    // }
-    // PipeBarrier<PIPE_ALL>();
     if (this->useFoundInf_) {
         float foundInfValue = static_cast<float>(gmFoundInf_.GetValue(0));
         if (foundInfValue == 1.0f) {
@@ -316,10 +298,6 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
     uint64_t count = end - start;
     uint64_t loopNum = (count + SINGLE_BUFFER_COUNT -1) / SINGLE_BUFFER_COUNT;
     uint64_t lastLoopCount = count % SINGLE_BUFFER_COUNT;
-    // printf("fmt string int idx: %d\n", idx);
-    // printf("fmt string int count: %d\n", count);
-    // printf("fmt string int loopNum: %d\n", loopNum);
-    // printf("fmt string int lastLoopCount: %d\n", lastLoopCount);
     // param
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
@@ -346,7 +324,6 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
         uint16_t repeatTimes = CeilDivision(static_cast<uint32_t>(dataCount), oneRepeatSize);
         DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(float)), 0, 0};
         DataCopyPadParams padParams = {false, 0, 0, 0};
-        // printf("fmt string int dataCount: %d\n", dataCount);
 
         // init
         paramSyncID = pingpongflag ? EVENT_ID0 : EVENT_ID1;
@@ -559,7 +536,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP16BF16(uint32_t
             asc_vf_call<UpdateParamFP32>((__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)vBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, eps_, dataCount, oneRepeatSize, repeatTimes);
         }
         PipeBarrier<PIPE_V>();
-        Cast(mBuf, mBuf, RoundMode::CAST_RINT, dataCount);
+        Cast(mB16Buf, mBuf, RoundMode::CAST_RINT, dataCount);
         Cast(vB16Buf, vBuf, RoundMode::CAST_RINT, dataCount);
         if (amsgrad_) {
             Cast(maxvB16Buf, maxvBuf, RoundMode::CAST_RINT, dataCount);
