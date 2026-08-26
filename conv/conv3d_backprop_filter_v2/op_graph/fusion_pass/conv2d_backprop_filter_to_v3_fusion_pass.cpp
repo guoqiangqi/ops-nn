@@ -92,6 +92,21 @@ void Conv2DBackpropFilterToV3FusionPass::SetConv3DBackpropFilterAttrsAndDescs(
     SetNodeAttrs(outNode);
     outNode.SetAttr("from_depthwise", convBpAttr.from_depthwise);
 
+    // Conv3DBackpropFilter (non-V2) does not support non-zero output_padding
+    if (!convBpAttr.outputPadding.empty()) {
+        bool allZero = true;
+        for (const auto& v : convBpAttr.outputPadding) {
+            if (v != 0) {
+                allZero = false;
+                break;
+            }
+        }
+        if (!allZero) {
+            OP_LOGE(GetNodeType().GetString(),
+                    "Conv3DBackpropFilter (non-V2) does not support non-zero output_padding");
+        }
+    }
+
     outNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc);
     outNode.UpdateInputDesc(FILTER_SIZE_INDEX, input1Desc);
     outNode.UpdateInputDesc(OUT_BACKPROP_INDEX, unsqueezeGradOutputOutDesc);
