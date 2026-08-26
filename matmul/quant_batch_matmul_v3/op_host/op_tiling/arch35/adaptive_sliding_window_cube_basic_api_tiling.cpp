@@ -23,6 +23,8 @@
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 
 namespace {
+constexpr uint32_t STEP_K_TWO = 2U;
+
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
                                                static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::CUBE_BASIC_API_ASW;
@@ -190,13 +192,32 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4Cube()
 {
     tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * tilingData_.matmulTiling.baseK;
     tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
-    uint64_t kL1 = 0;
-    if (isAFullLoad_) {
-        kL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
-    } else {
-        uint64_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
-        kL1 = stepK * tilingData_.matmulTiling.baseK;
+    const uint32_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
+    const uint64_t currentKL1 = static_cast<uint64_t>(stepK) * tilingData_.matmulTiling.baseK;
+    const uint32_t currentEstimateStepK = isAFullLoad_ ? basicTiling_.stepKb : stepK;
+    const uint64_t currentEstimateKL1 = static_cast<uint64_t>(currentEstimateStepK) * tilingData_.matmulTiling.baseK;
+    if (CalcFourBufferUsedL1Size(currentEstimateKL1) <= aicoreParams_.l1Size) {
+        ApplyFourBufferL1Tiling(currentKL1);
+        return;
     }
+
+    // Match the MX strategy on DAV_3510: when the current double buffer cannot cover K, prefer four buffers with a
+    // smaller stepK over keeping stepK 3/4 with only two buffers.
+    const bool isCurrentTwoBufferNotOverK = currentEstimateKL1 * qmmv3_tiling_const::L1_TWO_BUFFER < inputParams_.kSize;
+    const uint64_t stepKTwoKL1 = static_cast<uint64_t>(STEP_K_TWO) * tilingData_.matmulTiling.baseK;
+    const bool canReduceStepK = compileInfo_.npuArch == NpuArch::DAV_3510 && isCurrentTwoBufferNotOverK &&
+                                (currentEstimateStepK == 3U || currentEstimateStepK == 4U) &&
+                                CanReduceStepKToTwo(stepKTwoKL1);
+    if (canReduceStepK && CalcFourBufferUsedL1Size(stepKTwoKL1) <= aicoreParams_.l1Size) {
+        ApplyFourBufferL1Tiling(stepKTwoKL1);
+        return;
+    }
+
+    tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_TWO_BUFFER;
+}
+
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::CalcFourBufferUsedL1Size(uint64_t kL1) const
+{
     uint64_t usedL1Size = 0UL;
     if (isBFullLoad_) {
         uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, inputParams_.transB ?
@@ -224,13 +245,32 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4Cube()
         usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) *
                       qmmv3_tiling_const::L1_FOUR_BUFFER;
     }
-    tilingData_.matmulTiling.nBufferNum = usedL1Size <= aicoreParams_.l1Size ? qmmv3_tiling_const::L1_FOUR_BUFFER :
-                                                                               qmmv3_tiling_const::L1_TWO_BUFFER;
-    if (tilingData_.matmulTiling.nBufferNum == qmmv3_tiling_const::L1_FOUR_BUFFER) {
-        tilingData_.matmulTiling.kAL1 = std::min(basicTiling_.stepKa, basicTiling_.stepKb) *
-                                        tilingData_.matmulTiling.baseK;
-        tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
-    }
+    return usedL1Size;
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::CanReduceStepKToTwo(uint64_t stepKTwoKL1) const
+{
+    const bool isAInnerKAligned = inputParams_.transA || GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype) %
+                                                                 qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE ==
+                                                             0UL;
+    const bool isBInnerKAligned = !inputParams_.transB || GetSizeWithDataType(inputParams_.kSize, inputParams_.bDtype) %
+                                                                  qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE ==
+                                                              0UL;
+    const bool isStepKTwoAInnerKAligned = inputParams_.transA || GetSizeWithDataType(stepKTwoKL1, inputParams_.aDtype) %
+                                                                         qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 ==
+                                                                     0UL;
+    const bool isStepKTwoBInnerKAligned = !inputParams_.transB ||
+                                          GetSizeWithDataType(stepKTwoKL1, inputParams_.bDtype) %
+                                                  qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 ==
+                                              0UL;
+    return isAInnerKAligned && isBInnerKAligned && isStepKTwoAInnerKAligned && isStepKTwoBInnerKAligned;
+}
+
+void AdaptiveSlidingWindowCubeBasicAPITiling::ApplyFourBufferL1Tiling(uint64_t kL1)
+{
+    tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(kL1);
+    tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
+    tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_FOUR_BUFFER;
 }
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
