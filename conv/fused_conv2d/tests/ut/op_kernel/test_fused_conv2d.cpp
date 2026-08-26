@@ -359,9 +359,14 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     // [chunksPerCore*i, min(chunkTotal, chunksPerCore*(i+1))), so full coverage
     // needs chunksPerCore * blockDim >= chunkTotal; without it some output rows
     // are never written and the written-element check below would fire as if the
-    // kernel were broken. Today 24 = 3 * 8 exactly, so no core is idle either.
+    // kernel were broken. Today 8 = 1 * 8 exactly, so no core is idle either.
+    //
+    // chunksPerCore is derived from the geometry rather than pinned to a literal:
+    // it moved 3 -> 1 when the band became one-per-core, and pinning it to a
+    // number just means this assert has to be edited every time the band changes
+    // -- which is exactly when you want it checking something real.
     ASSERT_EQ(td->chunkTotal, static_cast<uint32_t>(NCHUNK));
-    ASSERT_EQ(td->chunksPerCore, 3U);
+    ASSERT_EQ(td->chunksPerCore, static_cast<uint32_t>((NCHUNK + BLOCK_DIM - 1) / BLOCK_DIM));
     // blockDim is pinned to the part's 8 fused cores (see BLOCK_DIM above).
     // Asserted against the literal 8 AND against the value the kernel is
     // actually launched with, so the number recorded in the tiling blob and the

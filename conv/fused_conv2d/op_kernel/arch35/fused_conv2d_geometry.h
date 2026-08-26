@@ -158,13 +158,37 @@ constexpr int K2 = MID_C1 * KH * KW * C0; // 576
 // (int8 frees a lot of L1 -- 220 KB used of 512 instead of 439 KB -- but L1 was
 // never the binding constraint for HB, L0C was, so the extra room buys nothing.)
 // ---------------------------------------------------------------------------
-constexpr int HB = 6;                               // unchanged
-constexpr int NCHUNK = HO2 / HB;                    // 24, unchanged
-constexpr int MID_ROWS = HB + 2;                    // 8, unchanged (3x3 halo)
-constexpr int XROWS = STRIDE1 * (MID_ROWS - 1) + 3; // 17, unchanged
+constexpr int HB = 18;                              // CHANGED 6 -> 18：一核一个 band
+constexpr int NCHUNK = HO2 / HB;                    // 8  (was 24)
+constexpr int MID_ROWS = HB + 2;                    // 20 (was 8)  —— halo 仍是 +2，但只付 8 次
+constexpr int XROWS = STRIDE1 * (MID_ROWS - 1) + 3; // 41 (was 17)
 
-constexpr int M1 = MID_ROWS * WO1; // 448, unchanged. 16-aligned -> constraint (2) holds.
-constexpr int M2 = HB * WO2;       // 336, unchanged. 16-aligned -> img2col mStartPt legal.
+constexpr int M1 = MID_ROWS * WO1; // 1120。整块 mid 的 M —— 只用于 L1 尺寸和 fixpipe 的 dstStride，
+                                   // conv1 的 mmad 用的是下面的子块 M。16 对齐。
+
+// ---------------------------------------------------------------------------
+// conv1 的 M 子块。
+//
+// conv1 的输出行彼此独立：mid 的第 m 行只依赖 x 的 [2m-1, 2m+1]，和 mid 的其它行
+// 无关。所以把 conv1 的产出沿 M 切开、分几次 mmad 出来，块与块之间**不需要任何
+// 重算** —— 它们精确拼出连续的 mid。这就是"halo 按核付而不是按 band 付"的地基：
+// conv1 分块产出，conv2 只在一整段连续 mid 的两端各付一行 halo。
+//
+// 每个子块自己从 L0C 偏移 0 起算（各带一次 bias 初始化），只有 fixpipe 的**目标**
+// 带偏移，落进 mid 的对应行区间。dstStride 按整块 mid 的 M1 算，所以拼出来的 NZ
+// 和一次整块写完全一致。AscendC 的 Fixpipe 走 dst.GetPhyAddr()，偏移是认的
+// （kernel_operator_fixpipe_intf_impl.h:114）；设计文档里"切片被忽略、整块清零"
+// 那条说的是 easyasc 仿真器，不是这条路径。实测 mismatches = 0。
+//
+// 子块高度的上限由 L0A 定：Ceil16(M1T) * TILE_K1 <= 32,768，TILE_K1 = 64 时
+// M1T <= 512，即 <= 9.1 行；子块行数还必须是偶数（否则 rows*56 不是 16 的倍数）。
+// 于是上限取 8 行。MID_ROWS = 20 不是 8 的倍数，所以**末块允许短**：20 = 8 + 8 + 4。
+// 均匀切成 5 个 4 行的块也合法，但那样每块只用掉 L0A 的 44%，反而更慢。
+// ---------------------------------------------------------------------------
+constexpr int MID_TILE_ROWS_MAX = 8;
+constexpr int CONV1_M_TILES = (MID_ROWS + MID_TILE_ROWS_MAX - 1) / MID_TILE_ROWS_MAX; // 3
+constexpr int M1T_MAX = MID_TILE_ROWS_MAX * WO1;                                      // 448，16 对齐
+constexpr int M2 = HB * WO2;       // 1008 (was 336)。conv2 一次做完整条 band。16 对齐。
 
 // ---------------------------------------------------------------------------
 // Cin blocking -- CHANGED 2 -> 1, i.e. the split is REMOVED. Both NC1HWC0
@@ -253,7 +277,14 @@ constexpr int TILE_K1 = 64;
 //     TILE_K2 = 32 -> TILES2 = 18, L0A 336*32 = 10,752 B
 //     TILE_K2 = 64 -> TILES2 =  9, L0A 336*64 = 21,504 B   <- chosen
 //     TILE_K2 = 96 -> TILES2 =  6, L0A 336*96 = 32,256 B
-// CHANGED 64 -> 96. 96 was already listed as legal and fitting above; 64 was
+// CHANGED 96 -> 32 —— 被 M2 逼的，不是选的。conv2 现在一次做整条 band 的
+// M2 = 1008 行，L0A 的约束 Ceil16(M2) * TILE_K2 <= 32,768 给出 TILE_K2 <= 32.5，
+// 所以只剩 32。TILES2 从 6 变 18，但 conv2 的 M 块数从 24（每 band 一块）变成 8，
+// 乘起来 8 x 18 = 144，和改之前的 24 x 6 = 144 一样 —— L0A 是定值，内层次数守恒。
+// 这个方案换来的不是内层次数，是 conv1 的算术量（-17%）、x 的读取量（-20%）
+// 和 band 级开销（24 -> 8）。
+//
+// 历史注记：96 was already listed as legal and fitting above; 64 was
 // picked for slot headroom, but headroom is not what this kernel is short of.
 // 96 takes TILES2 from 9 to 6, which is another 33% off conv2's inner-loop
 // scalar work, L0B reloads and mmad issues, for 512 B of remaining slack in the
@@ -273,11 +304,11 @@ constexpr int TILE_K1 = 64;
 // that would have desynchronised the L0A/L0B ping-pong from chunk 1 onwards;
 // see constraint (3) in the file header for why it no longer can.
 // ---------------------------------------------------------------------------
-constexpr int TILE_K2 = 96;
+constexpr int TILE_K2 = 32;
 
 constexpr int TILES_PER_BLOCK = KBLK / TILE_K1; // 9  (576/64; was 288/32, same value)
 constexpr int TILES1 = K1 / TILE_K1;            // 9   (was 18: 576/32)
-constexpr int TILES2 = K2 / TILE_K2;            // 6   (was 9: 576/64)
+constexpr int TILES2 = K2 / TILE_K2;            // 18  (576/32；曾是 6，被 M2 逼回来的)
 
 // PLANE_IN -- value unchanged at 32,256. It is a ROW count in the
 // [C1*HI*WI, C0] GM layout, not a byte count, so it does not scale with C0.
@@ -311,8 +342,8 @@ constexpr int L0B_SLOT_BYTES = L0B_BYTES / 2; // 32,768
 
 // L0A holds align16(M) * TILE_K elements of 1 byte (img2col writes
 // nChunk = TILE_K/C0 fractals of align16(mExt)*C0).
-constexpr int L0A1_BYTES = geom_detail::Ceil16(M1) * TILE_K1 * (int)sizeof(FmT); // 448*64 = 28,672
-constexpr int L0A2_BYTES = geom_detail::Ceil16(M2) * TILE_K2 * (int)sizeof(FmT); // 336*96 = 32,256
+constexpr int L0A1_BYTES = geom_detail::Ceil16(M1T_MAX) * TILE_K1 * (int)sizeof(FmT); // 448*64 = 28,672
+constexpr int L0A2_BYTES = geom_detail::Ceil16(M2) * TILE_K2 * (int)sizeof(FmT); // 1008*32 = 32,256
 // L0B holds align16(Cout) * TILE_K elements of 1 byte.
 constexpr int L0B1_BYTES = geom_detail::Ceil16(COUT1) * TILE_K1 * (int)sizeof(WtT); // 64*32 = 2,048
 constexpr int L0B2_BYTES = geom_detail::Ceil16(COUT2) * TILE_K2 * (int)sizeof(WtT); // 64*64 = 4,096
@@ -324,9 +355,16 @@ constexpr int L0B_SLOT_ELEMS = L0B_SLOT_BYTES / (int)sizeof(WtT); // 32,768
 
 // L0C: two live tiles, int32. Unchanged from fp16 because fp32 and int32 are
 // both 4 bytes -- this is why the whole band schedule survives untouched.
-constexpr int L0C1_ELEMS = geom_detail::Ceil16(M1) * COUT1; // 28,672 -> 114,688 B
-constexpr int L0C2_ELEMS = geom_detail::Ceil16(M2) * COUT2; // 21,504 ->  86,016 B
-constexpr int L0C_USED_BYTES = (L0C1_ELEMS + L0C2_ELEMS) * (int)sizeof(AccT); // 200,704
+constexpr int L0C1_ELEMS = geom_detail::Ceil16(M1T_MAX) * COUT1; // 28,672 -> 114,688 B（最大的一个 M 子块）
+constexpr int L0C2_ELEMS = geom_detail::Ceil16(M2) * COUT2; // 64,512 -> 258,048 B
+
+// L0C 现在是**一块共享缓冲**，不是两块。conv1 的子块和 conv2 前后脚用同一块地址：
+// 28,672 + 64,512 = 93,184 个 int32 = 364 KB 装不下 256 KB 的 L0C，但两者在时间上
+// 互不重叠 —— conv1 的最后一个子块 fixpipe 出去之后 conv2 才开始写。按大的那个
+// （conv2）分配，conv1 用它的前缀。这也是 conv1 和 conv2 拆成两个阶段之后白拿的
+// 好处：以前两个累加器必须并存，把 HB 卡在 8 以内。
+constexpr int L0C_SHARED_ELEMS = L0C2_ELEMS > L0C1_ELEMS ? L0C2_ELEMS : L0C1_ELEMS;
+constexpr int L0C_USED_BYTES = L0C_SHARED_ELEMS * (int)sizeof(AccT); // 258,048
 
 // BT: DBuff of 512 int32 -> 2,048 B per slot, 4,096 B total. Exactly the cap.
 // Unchanged from fp16 (512 float). Only COUT entries of each slot are used.
@@ -402,6 +440,11 @@ static_assert(K2 % TILE_K2 == 0, "TILE_K2 must tile K2 exactly");
 
 // M alignment: img2col mStartPt/mExtension and the mmad M all want 16.
 static_assert(M1 % MMAD_M0 == 0, "M1 must be 16-aligned");
+static_assert(MID_TILE_ROWS_MAX % 2 == 0, "子块行数必须是偶数，否则 rows*56 不是 16 的倍数");
+static_assert(M1T_MAX % MMAD_M0 == 0, "M1T_MAX 必须 16 对齐 —— img2col 的 mStartPt 和 mExtension 都要");
+static_assert(MID_ROWS % 2 == 0, "末块行数 MID_ROWS % MID_TILE_ROWS_MAX 也必须是偶数");
+static_assert(CONV1_M_TILES * MID_TILE_ROWS_MAX >= MID_ROWS, "子块必须盖住整块 mid");
+static_assert((CONV1_M_TILES - 1) * MID_TILE_ROWS_MAX < MID_ROWS, "子块数多了，会有空块");
 static_assert(M2 % MMAD_M0 == 0, "M2 must be 16-aligned");
 static_assert(HB % 2 == 0, "HB must be even so that HB*56 and (HB+2)*56 are 16-aligned");
 static_assert(HO2 % HB == 0, "HB must divide Ho2 so no chunk is ragged");
@@ -423,7 +466,8 @@ static_assert(L0B1_BYTES <= L0B_SLOT_BYTES, "conv1 L0B tile does not fit a DBuff
 static_assert(L0B2_BYTES <= L0B_SLOT_BYTES, "conv2 L0B tile does not fit a DBuff slot");
 static_assert(L0A_SLOT_BYTES * 2 <= L0A_BYTES, "L0A DBuff exceeds the bank");
 static_assert(L0B_SLOT_BYTES * 2 <= L0B_BYTES, "L0B DBuff exceeds the bank");
-static_assert(L0C_USED_BYTES <= L0C_BYTES, "l0c1 + l0c2 exceed L0C -- both are live at the seam");
+static_assert(L0C_USED_BYTES <= L0C_BYTES, "共享的 L0C 缓冲装不下 conv2 那一整条 band");
+static_assert(L0C1_ELEMS <= L0C_SHARED_ELEMS, "conv1 的子块必须能放进共享 L0C 的前缀");
 static_assert(BT_SLOT_ELEMS * 2 * (int)sizeof(BiasT) <= BT_BYTES, "BT DBuff exceeds the bias table");
 static_assert(COUT1 <= BT_SLOT_ELEMS && COUT2 <= BT_SLOT_ELEMS, "bias row does not fit a BT slot");
 static_assert(L1_USED_BYTES <= L1_BYTES, "L1 residents exceed the bank");

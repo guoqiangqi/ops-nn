@@ -37,7 +37,7 @@ constexpr int64_t COUT = 64;
 constexpr int64_t HO = 144;
 constexpr int64_t WO = 56;
 constexpr int64_t KSIZE = 576; // C1*3*3*C0
-constexpr int64_t HB = 6;
+constexpr int64_t HB = 18;
 constexpr int64_t NCHUNK = HO / HB; // 24
 constexpr int64_t M_OUT = HO * WO;  // 8064
 } // namespace

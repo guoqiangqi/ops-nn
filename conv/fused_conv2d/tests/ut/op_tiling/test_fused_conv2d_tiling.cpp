@@ -29,7 +29,8 @@
  * WHAT IT CHECKS.
  *  1. TilingForFusedConv2d returns GRAPH_SUCCESS on the one shape family the
  *     kernel fixed L1/L0 geometry can serve, and emits the tiling the kernel UT
- *     hand-builds: chunkTotal 24, chunksPerCore 3, blockDim 8.
+ *     hand-builds: chunkTotal 8, chunksPerCore 1, blockDim 8.
+ *     (was 24 / 3 / 8 —— band 从每核 3 个变成每核 1 个之后的值)
  *  2. It REFUSES anything else. Tiling is the only thing standing between a
  *     caller with the wrong shape and a kernel that would read out of bounds,
  *     so the refusals are the load-bearing half. That includes the PART: this
@@ -258,8 +259,11 @@ TEST_F(FusedConv2dTiling, accepts_the_supported_int8_shape)
     // the kernel UT hand-builds. If this fires, the two have drifted.
     EXPECT_EQ(r.rawSize, sizeof(TilingBlob));
     // 24 chunks over 8 AI cores, 3 each: the split the kernel UT asserts.
-    EXPECT_EQ(r.data.chunkTotal, 24U);
-    EXPECT_EQ(r.data.chunksPerCore, 3U);
+    // 一核一个 band：NCHUNK = HO2 / HB = 144 / 18 = 8，8 个核正好一人一个。
+    // 这两个数是 halo 从"按 band 付"改成"按核付"之后的直接结果，钉死在这里正是
+    // 为了让 band 划分被改动时这个用例必须被一起看一眼。
+    EXPECT_EQ(r.data.chunkTotal, 8U);
+    EXPECT_EQ(r.data.chunksPerCore, 1U);
     EXPECT_EQ(r.data.blockDim, AIC_NUM_5102);
     EXPECT_EQ(r.blockDim, AIC_NUM_5102);
     // chunksPerCore * blockDim must cover chunkTotal or output rows go unwritten.
