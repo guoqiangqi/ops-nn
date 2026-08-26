@@ -17,6 +17,15 @@
 #include <cstdint>
 
 namespace AscendC {
+// Vec mode input/output dtype tag. Used by the kernel entry to instantiate the
+// correct `KernelConv3dBackpropInputVecImpl<T>` specialization at runtime.
+// `dtypeBytes` alone cannot distinguish FP16 from BF16 (both are 2 bytes).
+enum class Conv3DDxVecDtype : uint8_t {
+    FP16 = 0,
+    BF16 = 1,
+    FP32 = 2,
+};
+
 // TConv3DInputV2Tiling对齐到第33行
 // TConv3DInputV2Tiling对齐到第33行
 // TConv3DInputV2Tiling对齐到第33行
@@ -88,6 +97,27 @@ struct TConv3DInputV2Tiling {
     uint64_t singleCoreBatch = 1;
     uint64_t singleCoreM = 1;
     uint64_t singleCoreCin = 1;
+
+    // Vec mode fields (used when useVecMode=true)
+    int32_t padHDx = 0;
+    int32_t padTDx = 0;
+    int32_t padUDx = 0;
+    int32_t padDDx = 0;
+    int32_t padLDx = 0;
+    int32_t padRDx = 0;
+    uint32_t gradOutPadD = 1;
+    uint32_t gradOutPadH = 1;
+    uint32_t gradOutPadW = 1;
+    uint32_t dilatedHk = 1;
+    uint32_t dilatedWk = 1;
+    uint32_t useWholeWindow = 0;
+    uint32_t alignedWo = 1;
+    uint32_t alignedWoStride = 1;
+    uint32_t alignedDilatedW = 1;
+    uint32_t dataPerBlock = 16;
+    uint32_t blocksPerCore = 1;
+    uint8_t dtypeBytes = 2;
+    uint8_t vecDtype = static_cast<uint8_t>(Conv3DDxVecDtype::FP16);
 };
 
 struct Conv3DBackpropInputV2Params {
