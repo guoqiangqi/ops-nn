@@ -15,6 +15,7 @@
 #include "quant_matmul_activation_quant_helper.h"
 
 #include <string>
+#include "../quant_matmul_activation_quant_host_utils.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 
 namespace optiling {
@@ -92,7 +93,8 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CanIncreaseTailSplit(bool isPreSpl
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::IsAligned32(uint64_t value)
 {
-    return value != 0 && value % 32 == 0;
+    constexpr uint64_t kAlignSize = 32UL;
+    return value != 0 && value % kAlignSize == 0;
 }
 
 template <typename BaseT>

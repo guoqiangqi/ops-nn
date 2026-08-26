@@ -807,11 +807,12 @@ void WeightQuantBatchMatmulV2WeightNz::InitCompileInfo()
         return;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    compileInfoPtr_ = std::unique_ptr<WeightQuantBatchMatmulV2CompileInfo>(new (std::nothrow)
-                                                                               WeightQuantBatchMatmulV2CompileInfo());
-    OP_TILING_CHECK(compileInfoPtr_ == nullptr,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed to instantiate compile info"),
-                    return );
+    try {
+        compileInfoPtr_ = std::make_unique<WeightQuantBatchMatmulV2CompileInfo>();
+    } catch (const std::bad_alloc& e) {
+        OP_LOGE(context_->GetNodeName(), "failed to instantiate compile info");
+        return;
+    }
 
     compileInfoPtr_->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr_->aicNum = ascendcPlatform.GetCoreNumAic();

@@ -234,6 +234,8 @@ static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor
     return vecFinalResult;
 }
 
+namespace {
+
 const aclTensor* GetMatMulResult(const aclTensor* mat, const aclTensor* vec, int8_t cubeMathType,
                                  const aclScalar* alpha, aclOpExecutor* executor)
 {
@@ -319,6 +321,9 @@ const aclTensor* GetMulResult(const aclTensor* mat, const aclTensor* vec, const 
     OP_CHECK_NULL(vecResult, return nullptr);
     return vecResult;
 }
+
+} // namespace
+
 static inline bool IsMatMulSupportDtype(const aclTensor* mat, const aclTensor* vec)
 {
     auto promoteType = PromoteType(mat->GetDataType(), vec->GetDataType());

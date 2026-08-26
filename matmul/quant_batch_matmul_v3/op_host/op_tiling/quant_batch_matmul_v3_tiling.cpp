@@ -553,7 +553,6 @@ bool QuantBatchMatmulV3Tiling::CheckInputInBoundary() const
     }
     auto scaleShape = context_->GetInputShape(SCALE_INDEX)->GetOriginShape();
     auto pertokenShape = context_->GetOptionalInputShape(PERTOKEN_SCALE_INDEX);
-
     if (pertokenShape == nullptr) {
         return false;
     }

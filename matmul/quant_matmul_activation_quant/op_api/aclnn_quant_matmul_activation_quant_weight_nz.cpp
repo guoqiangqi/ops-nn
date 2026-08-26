@@ -451,7 +451,6 @@ static aclnnStatus CheckExpectedShapes(const QBMMActivationQuant::QuantMatmulAct
     auto& x2View = params.x2->GetViewShape();
     int64_t x1DimNum = x1View.GetDimNum();
     int64_t x2DimNum = x2View.GetDimNum();
-
     // 维度下限校验：x1/x2 此处均为 viewShape（ND 逻辑维度），下限与 x1 一致
     if (x1DimNum < MX_X1_DIM || x2DimNum < MX_X1_DIM) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "unsupported dim combination: x1DimNum=%ld, x2DimNum=%ld", x1DimNum, x2DimNum);
@@ -807,21 +806,21 @@ extern "C" {
 aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1ScaleOptional, const aclTensor* x2Scale,
     const aclTensor* biasOptional, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
-    const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, aclTensor* y, aclTensor* yScale,
+    const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, aclTensor* yOut, aclTensor* yScaleOut,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnQuantMatmulActivationQuantWeightNz,
                    DFX_IN(x1, x2, x1ScaleOptional, x2Scale, biasOptional, transposeX1, transposeX2, groupSize,
                           activationType, quantMode, roundMode, scaleAlg, dstTypeMax),
-                   DFX_OUT(y, yScale));
+                   DFX_OUT(yOut, yScaleOut));
 
     auto ret = CheckWeightNzParamsDAV3510(x1, x2);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto y_dtype = x1->GetDataType();
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{
-        x1,          x2,        x1ScaleOptional, x2Scale, biasOptional, y,         yScale,   transposeX1,
-        transposeX2, groupSize, activationType,  y_dtype, quantMode,    roundMode, scaleAlg, dstTypeMax};
+        x1,          x2,        x1ScaleOptional, x2Scale, biasOptional, yOut,      yScaleOut, transposeX1,
+        transposeX2, groupSize, activationType,  y_dtype, quantMode,    roundMode, scaleAlg,  dstTypeMax};
 
     // 空tensor 处理
     if (params.x1->IsEmpty() || params.x2->IsEmpty() || (params.x1Scale != nullptr && params.x1Scale->IsEmpty()) ||
