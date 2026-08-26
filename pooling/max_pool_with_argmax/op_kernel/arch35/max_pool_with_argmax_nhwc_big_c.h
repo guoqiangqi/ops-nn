@@ -21,6 +21,7 @@
 #include "../inc/platform.h"
 #include "max_pool_with_argmax_base.h"
 #include "max_pool_with_argmax_struct_common.h"
+#include "pool_utils/arch35/data_move/max_pool_with_argmax_data_move.h"
 
 namespace MaxPoolWithArgmaxNHWC {
 using namespace AscendC;
@@ -45,12 +46,10 @@ public:
         const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData& tilingData);
     __aicore__ inline void Process();
     __aicore__ inline void ScalarCompute(int64_t loopNum);
-    __aicore__ inline void CopyIn();
     __aicore__ inline void FillPadNegVF(__ubuf__ T1* xLocalAddr);
     __aicore__ inline void Compute(__ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal);
 
     __aicore__ inline void InitHelpBuf();
-    __aicore__ inline void CopyResultToUb(__ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal);
 
     template <const bool IS_SPLIT_KERNEL>
     __aicore__ inline void MaxPoolAndArgmaxVF(__ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal,
@@ -58,7 +57,6 @@ public:
     template <const bool IS_SPLIT_KERNEL>
     __aicore__ inline void MaxPoolAndArgmaxVFForPad(__ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal,
                                                     __ubuf__ T2* argmaxLocal);
-    __aicore__ inline void CopyOut();
 
     TPipe* pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
@@ -324,26 +322,6 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Ini
 }
 
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::CopyResultToUb(__ubuf__ T1* maxValueLocal,
-                                                                                            __ubuf__ T2* argmaxLocal)
-{
-    __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
-
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T1> vreg0;
-        AscendC::Reg::RegTensor<T2> argmaxUpdateVreg;
-        AscendC::Reg::MaskReg pregAllT1 = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::MaskReg pregAllT2 = AscendC::Reg::CreateMask<T2, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::LoadAlign(vreg0, maxValueHelp);
-        AscendC::Reg::LoadAlign(argmaxUpdateVreg, argmaxHelp);
-        AscendC::Reg::StoreAlign(maxValueLocal, vreg0, pregAllT1);
-        AscendC::Reg::StoreAlign(argmaxLocal, argmaxUpdateVreg, pregAllT2);
-    }
-}
-
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Process()
 {
     if (blockIdx_ >= usedCoreNum_) {
@@ -365,20 +343,35 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Pro
                     if (hInputActual_ <= 0 || wInputActual_ <= 0) {
                         continue;
                     }
-                    CopyIn();
+                    PoolUtils::DataMove::CopyIn(inputQue_, xGm_,
+                                    {nOutputActual_, hInputActual_, wInputActual_, cOutputActual_,
+                                     cOutputActualAlign_, cInput_, hInput_, wInput_, baseBlockTopOffsetInOcean_,
+                                     baseBlockDownOffsetInOcean_, baseBlockLeftOffsetInOcean_,
+                                     baseBlockRightOffsetInOcean_, nInputAxisOffset_, hInputAxisOffset_,
+                                     wInputAxisOffset_, cInputAxisOffset_, xLocalUbOffset});
                     Compute(maxValueAddr, argmaxAddr);
                 }
             }
-            CopyResultToUb(maxValueAddr, argmaxAddr);
+            __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
+            __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
+            PoolUtils::DataMove::CopyResultToUb(maxValueAddr, argmaxAddr, maxValueHelp, argmaxHelp);
         } else {
             ScalarCompute(loopNum);
-            CopyIn();
+            PoolUtils::DataMove::CopyIn(inputQue_, xGm_,
+                                    {nOutputActual_, hInputActual_, wInputActual_, cOutputActual_,
+                                     cOutputActualAlign_, cInput_, hInput_, wInput_, baseBlockTopOffsetInOcean_,
+                                     baseBlockDownOffsetInOcean_, baseBlockLeftOffsetInOcean_,
+                                     baseBlockRightOffsetInOcean_, nInputAxisOffset_, hInputAxisOffset_,
+                                     wInputAxisOffset_, cInputAxisOffset_, xLocalUbOffset});
             Compute(maxValueAddr, argmaxAddr);
         }
 
         maxValueQue_.EnQue(maxValueLocal);
         argmaxQue_.EnQue(argmaxLocal);
-        CopyOut();
+        PoolUtils::DataMove::CopyOut(maxValueQue_, argmaxQue_, yGm_, argmaxGm_,
+                              {nOutputActual_, hOutputActual_, wOutputActual_, cOutputActual_,
+                               cOutputActualAlign_, nOutputAxisOffset_, hOutputAxisOffset_, wOutputAxisOffset_,
+                               cOutputAxisOffset_});
     }
 }
 
@@ -667,36 +660,6 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Max
 }
 
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::CopyOut()
-{
-    LocalTensor<T1> maxValueLocal = maxValueQue_.DeQue<T1>();
-    LocalTensor<T2> argmaxLocal = argmaxQue_.DeQue<T2>();
-
-    {
-        DataCopyExtParams copyOutParamT;
-        copyOutParamT.blockCount = nOutputActual_ * hOutputActual_ * wOutputActual_;
-        copyOutParamT.blockLen = cOutputActual_ * sizeof(T1);
-        copyOutParamT.srcStride = (cOutputActualAlign_ - cOutputActual_) * sizeof(T1) / BLOCK_SIZE;
-        copyOutParamT.dstStride = 0;
-
-        DataCopyPad(yGm_[nOutputAxisOffset_ + hOutputAxisOffset_ + wOutputAxisOffset_ + cOutputAxisOffset_],
-                    maxValueLocal, copyOutParamT);
-    }
-
-    {
-        DataCopyExtParams copyOutParamT;
-        copyOutParamT.blockCount = nOutputActual_ * hOutputActual_ * wOutputActual_;
-        copyOutParamT.blockLen = cOutputActual_ * sizeof(T2);
-        copyOutParamT.srcStride = (cOutputActualAlign_ - cOutputActual_) * sizeof(T2) / BLOCK_SIZE;
-        copyOutParamT.dstStride = 0;
-        DataCopyPad(argmaxGm_[nOutputAxisOffset_ + hOutputAxisOffset_ + wOutputAxisOffset_ + cOutputAxisOffset_],
-                    argmaxLocal, copyOutParamT);
-    }
-    maxValueQue_.FreeTensor(maxValueLocal);
-    argmaxQue_.FreeTensor(argmaxLocal);
-}
-
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::FillPadNegVF(__ubuf__ T1* xLocalAddr)
 {
     int32_t top = baseBlockTopOffsetInOcean_;
@@ -768,41 +731,6 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Fil
             }
         }
     }
-}
-
-template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::CopyIn()
-{
-    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
-    __ubuf__ T1* xLocalAddr = (__ubuf__ T1*)xLocal.GetPhyAddr();
-
-    int64_t nOutputActual = nOutputActual_;
-    int64_t hInputWithPad = (hInputActual_ + baseBlockTopOffsetInOcean_ + baseBlockDownOffsetInOcean_);
-    int64_t wInputWithPad = (wInputActual_ + baseBlockLeftOffsetInOcean_ + baseBlockRightOffsetInOcean_);
-    int64_t cOutputActualAlign = cOutputActualAlign_;
-    int64_t xGmOffset = nInputAxisOffset_ + hInputAxisOffset_ + wInputAxisOffset_ + cInputAxisOffset_;
-
-    LoopModeParams loopParams;
-    loopParams.loop2Size = nOutputActual_;
-    loopParams.loop2SrcStride = hInput_ * wInput_ * cInput_ * sizeof(T1);
-    loopParams.loop2DstStride = hInputWithPad * wInputWithPad * cOutputActualAlign_ * sizeof(T1);
-
-    loopParams.loop1Size = hInputActual_;
-    loopParams.loop1SrcStride = wInput_ * cInput_ * sizeof(T1);
-    loopParams.loop1DstStride = wInputWithPad * cOutputActualAlign_ * sizeof(T1);
-
-    SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-    DataCopyExtParams copyExtParams;
-    copyExtParams.blockCount = wInputActual_;
-    copyExtParams.blockLen = cOutputActual_ * sizeof(T1);
-    copyExtParams.srcStride = (cInput_ - cOutputActual_) * sizeof(T1);
-    copyExtParams.dstStride = 0;
-    DataCopyPadExtParams<T1> copyPadExtparams;
-    copyPadExtparams.isPad = false;
-    DataCopyPad(xLocal[xLocalUbOffset], xGm_[xGmOffset], copyExtParams, copyPadExtparams);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-
-    inputQue_.EnQue(xLocal);
 }
 
 } // namespace MaxPoolWithArgmaxNHWC

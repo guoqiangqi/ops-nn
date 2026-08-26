@@ -180,9 +180,19 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::MaxPoolWithArg
                                                                               this->normalCoreProcessNum_;
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum; loopNum++) {
         this->ScalarCompute(loopNum);
-        this->CopyIn();
+        PoolUtils::DataMove::CopyIn(this->inputQue_, this->xGm_,
+                            {this->nOutputActual_, this->hInputActual_, this->wInputActual_,
+                             this->cOutputActual_, this->cOutputActualAlign_, this->cInput_, this->hInput_,
+                             this->wInput_, this->baseBlockTopOffsetInOcean_,
+                             this->baseBlockDownOffsetInOcean_, this->baseBlockLeftOffsetInOcean_,
+                             this->baseBlockRightOffsetInOcean_, this->nInputAxisOffset_,
+                             this->hInputAxisOffset_, this->wInputAxisOffset_, this->cInputAxisOffset_,
+                             this->xLocalUbOffset});
         MaxPoolWithArgmaxV3SmallCCompute();
-        this->CopyOut();
+        PoolUtils::DataMove::CopyOut(this->maxValueQue_, this->argmaxQue_, this->yGm_, this->argmaxGm_,
+                             {this->nOutputActual_, this->hOutputActual_, this->wOutputActual_,
+                              this->cOutputActual_, this->cOutputActualAlign_, this->nOutputAxisOffset_,
+                              this->hOutputAxisOffset_, this->wOutputAxisOffset_, this->cOutputAxisOffset_});
     }
 }
 
