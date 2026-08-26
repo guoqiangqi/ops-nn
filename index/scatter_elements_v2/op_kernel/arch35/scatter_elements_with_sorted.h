@@ -145,7 +145,7 @@ __aicore__ inline void WithSortedCopyDataToY(GM_ADDR data, GM_ADDR y, int64_t da
 
     // UB 中转缓冲：与本文件其余 UB 分配保持同一套 LocalMemAllocator 语义
     // （Stage-0 结束即 SyncAll，后续 phase 的 ubAlloc 可安全复用同一段地址）
-    LocalMemAllocator<Hardware::UB> ubAlloc;
+    LocalMemAllocator<AscendC::Hardware::UB> ubAlloc;
     LocalTensor<DATA_T> copyLocal =
         ubAlloc.Alloc<DATA_T>(static_cast<uint32_t>(WithSortedAlignAllocN(loopLength, sizeof(DATA_T))));
 
@@ -306,17 +306,25 @@ __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR u
     SyncAll();
 
     int32_t rank = td->rank;
-    int64_t indexStridesBuf[7];
-    int64_t dataStridesBuf[7];
-    int64_t updatesStridesBuf[7];
+    // 局部 stride 缓冲按 8 维宣告（UB 缓冲已按 WithSortedAlignAllocN(8,...) 预留 8 个，见下方分配）：
+    // rank==8 时 for(d < rank) 会触达 d==7（末列）。宿主 ComputeStride 仅填 rank_-1 个 stride
+    // （indicesStride_/dataStride_/updatesStride_ 属 TILING_ARRAY_LEN=7，rank=8 时填 [0..6]），
+    // 末列 stride 隐含为 1，与确定性模板 CalcOffset / 普通模板 SimtComputeDim8 的「末列 stride=1」
+    // 约定一致（dim7Idx/.. 直接作余数、不乘 stride）。
+    int64_t indexStridesBuf[8];
+    int64_t dataStridesBuf[8];
+    int64_t updatesStridesBuf[8];
     for (int32_t d = 0; d < 7; ++d) {
         indexStridesBuf[d] = static_cast<int64_t>(td->indicesStride[d]);
         dataStridesBuf[d] = static_cast<int64_t>(td->dataStride[d]);
         updatesStridesBuf[d] = static_cast<int64_t>(td->updatesStride[d]);
     }
+    indexStridesBuf[7] = 1;
+    dataStridesBuf[7] = 1;
+    updatesStridesBuf[7] = 1;
 
     // 准备 UB 参数（strides + magic/shift），scalar 写后 DataSyncBarrier
-    LocalMemAllocator<Hardware::UB> ubAlloc;
+    LocalMemAllocator<AscendC::Hardware::UB> ubAlloc;
     LocalTensor<int64_t> varStridesTensor = ubAlloc.Alloc<int64_t>(WithSortedAlignAllocN(8, sizeof(int64_t)));
     LocalTensor<int64_t> indexStridesTensor = ubAlloc.Alloc<int64_t>(WithSortedAlignAllocN(8, sizeof(int64_t)));
     LocalTensor<uint64_t> indexMagicTensor = ubAlloc.Alloc<uint64_t>(WithSortedAlignAllocN(8, sizeof(uint64_t)));
@@ -334,7 +342,15 @@ __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR u
         ubIndexStrides[d] = indexStridesBuf[d];
         uint64_t magic = 0;
         uint64_t shift = 0;
-        GetUintDivMagicAndShift<uint64_t>(magic, shift, static_cast<uint64_t>(indexStridesBuf[d]));
+        if (d < 7) {
+            GetUintDivMagicAndShift<uint64_t>(magic, shift, static_cast<uint64_t>(indexStridesBuf[d]));
+        } else {
+            // d==7（末列，仅 rank==8 触达）：stride 隐含为 1，快除参数为 magic=1/shift=0
+            // （UintDiv(x,1,0) == x）。不做 GetUintDivMagicAndShift——该函数在本路径/旧模板
+            // 仅对真实 stride(>=2) 调用，避免依赖其对 divisor=1 的行为。
+            magic = 1;
+            shift = 0;
+        }
         ubIndexMagic[d] = magic;
         ubIndexShift[d] = shift;
         if constexpr (IsSubset) {

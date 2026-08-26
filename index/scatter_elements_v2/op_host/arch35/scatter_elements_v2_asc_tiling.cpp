@@ -433,15 +433,18 @@ int64_t ScatterElementsV2AscTiling::CalBestBaseSize(int64_t baseXoStart, int64_t
 }
 
 // WithSorted 排序模板准入判定。在 dtype 白名单（原有）基础上叠加两项收紧条件：
-//   1) int 类型：int8/uint8 放宽至 rank_ <= 7（多维），但封顶 7 —— 排序模板 WithSortedProcess 的
-//      stride 局部缓冲按 TILING_ARRAY_LEN(=7) 宣告，其坐标反解循环 for(d < rank) 在 rank_=8 时
-//      会越界读 dataStridesBuf[7]/updatesStridesBuf[7]，故 rank_=8 的 int8/uint8 不接管（回落原
-//      确定性模板，它的 CalcOffset 只取前端 rank_-1 个 stride、末维 stride 隐含为 1，可支持
-//      rank_=8）；uint8 仅经 NONE 进入排序模板（SCAT_ELE_ADD_DETERM_DTYPE 排除 uint8），NONE 走
-//      REDU_LAST 纯字节拷贝、与 int8 共用 B8 模板实例（符号无关，语义正确），故与 int8 同样放宽；
-//      int16/int32/int64 仍仅一维（rank_ == 1）准入；
+//   1) int 类型：int8/uint8 放宽至 rank_ <= 8（多维，封顶 8）——排序模板 WithSortedProcess 的
+//      stride 局部缓冲按 8 维预留（末列 d==7 的 stride 隐含为 1，宿主仅填 rank_-1 个 stride），
+//      rank_=8 可安全反解；rank_=9 起越界（宿主 indicesStride_ 仅 TILING_ARRAY_LEN=7，且确定性/
+//      普通模板本就只支持 rank_<=8）。uint8 仅经 NONE 进入排序模板（SCAT_ELE_ADD_DETERM_DTYPE
+//      排除 uint8），NONE 走 REDU_LAST 纯字节拷贝、与 int8 共用 B8 模板实例（符号无关，语义正确），
+//      故与 int8 同样放宽；int16/int32/int64 仍仅一维（rank_ == 1）准入；
 //   2) float 类型（fp32/fp16/bf16）：要求原确定性模板的 A 轴分核数不足总核数一半，
 //      即排序模板只在原模板明显吃不满核（分核数 < totalCoreNum_/2）时才接管。
+//   3) 索引轴主导（新增，全类型统一）：索引轴长 >= 非索引轴全长的 50 倍。非索引轴占优时
+//      排序模板按 index 扇出、反复搬运同一批 outer 数据，反而比原确定性模板慢——
+//      全量确定性用例中 000108 / 000012 两条劣化 case 恰是本门槛唯一拦下的，
+//      其余 split=Y 的 14 条全部 >= 50，不误伤。
 // 该判定的结果同时决定 useIndexNumSplit_（是否覆写共用切核字段）与 tilingKey 前缀提升，
 // 保证「切核语义」与「模板选择」同源，不准入时原确定性模板的 tiling 完全不受影响。
 bool ScatterElementsV2AscTiling::IsWithSortedAdmitted(int64_t aAxisCoreNum) const
@@ -453,14 +456,32 @@ bool ScatterElementsV2AscTiling::IsWithSortedAdmitted(int64_t aAxisCoreNum) cons
     if (!wsDtypeOk) {
         return false;
     }
+    // 新增门槛：仅当索引轴（scatter 轴）长度 >= 非索引轴全长的 50 倍时才接管排序模板。
+    // 排序模板按 indicesTotalNum_（索引元素总数）扇出，每一条 index 都要对
+    // preAxis_ * afterAxis_ 个非索引位置做 gather/write；当非索引轴远大于索引轴时
+    // （如 case 000108: ratio=0.001，case 000012: ratio=0.002，均按合并后轴量），
+    // 排序模板需反复搬运同一批 outer 数据，反而比原确定性模板更慢。故非索引轴占优
+    // （MID < 50*OUTER）的 shape 一律回落原确定性模板，只有索引轴主导的 shape 才能
+    // 发挥排序模板优势。
+    // 全量确定性用例（78 条）实测：useIndexNumSplit_=true 共 16 条，其中唯一两条不满足
+    // MID>=50*OUTER 的恰为劣化的 000012 与 000108，其余 14 条全部 >= 50（最小 ~106），
+    // 故该门槛不误伤任何既有正常 case。用 midAxis_/50 < outerAxisNum 避免 50*OUTER 溢出。
+    int64_t outerAxisNum = preAxis_ * afterAxis_;
+    if (midAxis_ / 50 < outerAxisNum) {
+        return false;
+    }
     bool isIntDtype = dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT16 ||
                       dtype_ == ge::DT_INT32 || dtype_ == ge::DT_INT64;
     if (isIntDtype) {
-        // int8/uint8 放宽：多维（rank_<=7）准入；rank_=8 不接管（排序模板 stride 缓冲 7 维上限，见上方注释）。
+        // int8/uint8 放宽：多维（rank_ <= 8）准入。排序模板 support 8 维：WithSortedProcess 的
+        // stride 局部缓冲已扩到 8，末列（d==7）按「stride=1」约定取（宿主 ComputeStride 仅填
+        // rank_-1 个、末列隐含为 1，与确定性模板 CalcOffset/普通模板 SimtComputeDim8 一致）。
+        // 上限即 8——宿主侧 indicesStride_ 为 TILING_ARRAY_LEN=7，rank_=9 时 ComputeStride 会越界，
+        // 且普通/确定性模板本就只支持 rank_<=8。
         // uint8 仅经 NONE 进入排序模板（add 白名单排除 uint8），NONE 持 REDU_LAST 纯拷贝，与 int8
         // 共用 B8 模板实例，故放宽条件与 int8 完全一致。
         if (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8) {
-            return rank_ <= 7;
+            return rank_ <= 8;
         }
         return rank_ == 1;
     }

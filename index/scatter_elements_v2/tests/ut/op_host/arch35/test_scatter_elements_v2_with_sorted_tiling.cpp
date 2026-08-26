@@ -271,6 +271,41 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_index64)
 // ============================================================
 // 回退用例：非确定性 / 非 add / 小数据（方案A不触发）-> 保持 1xxxxxx
 // ============================================================
+// ============================================================
+// 8 维输入走排序模板（uint8 + none，axis=7）：验证 2xxxxxx 前缀与 rank=8
+// data=(1,1,1,1,1,1,1,16384) indices=updates=(1,1,1,1,1,1,1,8192)
+//   索引轴主导：preAxis_=1、midAxis_=8192（末维/索引轴）、afterAxis_=1，
+//   ratio = midAxis_/50 = 163 > outerAxisNum = 1，命中 50x 索引轴主导门槛。
+//   - ComputeShape：axisSame=0（末维 data(16384)!=indices(8192)），combAxis=max(0, 8)=8
+//     >= rank 而不触达合并分支 -> rank 保持 8（不再是 rank=1 的扁化 1D）
+//   - CombineIndicesAxis：preAxis_=1，midAxis_=8192，afterAxis_=1
+//     aSplitDim = max(pre, after) = 1
+//     indicesTypeSize_=4（int32），baseS_ = min(mid=8192, BASE_S_MAX/indicesTypeSize_=256/4=64) = 64，
+//     isPatternASA=false -> tmpSize=baseS_=64
+//     -> indicesNormBlockData_ = max(CeilDiv(1, usedCoreNum_=64)=1, UB_MIN_FACTOR/indicesTypeSize_/tmpSize=1024/4/64=4) = 4
+//     -> indicesUsedCoreNum_ = CeilDiv(1, 4) = 1
+//   - 准入：uint8 且 rank_=8 <= 8，none+uint8 在 isDetermType 白名单 -> isDeterministic_=1
+//   - 按 index-count 切核：normBlockDataNew = max(CeilDiv(8192, totalCoreNum_=64)=128, 1024) = 1024
+//     idxNumCoreNum = CeilDiv(8192, 1024) = 8 > aAxisCoreNum(1) -> useIndexNumSplit_ = true
+//     -> key 前缀 +1000000 = 2xxxxxx
+//   - 注意：2xxxxxx 会路由到 KernelScatterElementsWithSorted，即排序模板真正接管
+TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_uint8_dim8_none)
+{
+    // 8D 索引轴主导：前 7 维全 1（scatter 轴前无非索引维），末维为大索引轴。
+    // axis=7（末维），preAxis_=1、afterAxis_=1，索引轴/非索引轴 = 8192/1 >> 50，命中
+    // 排序模板 50x 索引轴主导门槛；合并后无尾维并入（data==indices==updates 位仅末维一致），
+    // rank_ 保持 8，验证 8 维 WithSortedProcess 的 stride 缓冲（8 维 + 末列 stride=1）。
+    gert::StorageShape data_shape = {{1, 1, 1, 1, 1, 1, 1, 16384}, {1, 1, 1, 1, 1, 1, 1, 16384}};
+    gert::StorageShape indices_shape = {{1, 1, 1, 1, 1, 1, 1, 8192}, {1, 1, 1, 1, 1, 1, 1, 8192}};
+    gert::StorageShape updates_shape = {{1, 1, 1, 1, 1, 1, 1, 8192}, {1, 1, 1, 1, 1, 1, 1, 8192}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_UINT8, ge::DT_INT32, ge::DT_UINT8, data_shape, indices_shape,
+                                     updates_shape, 7, "none", 1, r);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 2000001UL);  // UINT8 + NONE + IDX32 + WS 前缀（rank=8）
+    EXPECT_GT(r.indicesTotalNum, 0UL);
+}
+
 TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_not_deterministic)
 {
     gert::StorageShape data_shape = {{130000}, {130000}};
