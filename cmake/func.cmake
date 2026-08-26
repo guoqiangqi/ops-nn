@@ -133,19 +133,17 @@ function(add_tiling_modules)
       add_dependencies(${OPHOST_NAME}_tiling_obj json)
     endif()
     target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${OP_TILING_INCLUDE})
-    # 始终编译 QueryBank 知识库查询实现相关源文件（仅在源码存在时添加，ops-transformer 等外部仓可能无此源码）
-    if(EXISTS ${OPS_NN_DIR}/common/src/op_host/runtime_kb_api.cpp)
-      set(RUNTIME_KB_SRC
-          ${OPS_NN_DIR}/common/src/op_host/runtime_kb_api.cpp
-          ${OPS_NN_DIR}/common/src/op_host/runtime_bank_manager.cpp
-          ${OPS_NN_DIR}/common/src/op_host/op_runtime_bank.cpp
-          ${OPS_NN_DIR}/common/src/op_host/op_hash.cpp
-          ${OPS_NN_DIR}/common/src/op_host/configuration.cpp
-          ${OPS_NN_DIR}/common/src/op_host/file_utils.cpp
-          ${OPS_NN_DIR}/common/src/op_host/system_utils.cpp)
+    # 始终编译 QueryBank 知识库查询实现相关源文件（file GLOB 不存在的文件会被静默跳过）
+    file(GLOB RUNTIME_KB_SRC
+        ${OPS_NN_DIR}/common/src/op_host/runtime_kb_api.cpp
+        ${OPS_NN_DIR}/common/src/op_host/runtime_bank_manager.cpp
+        ${OPS_NN_DIR}/common/src/op_host/op_runtime_bank.cpp
+        ${OPS_NN_DIR}/common/src/op_host/op_hash.cpp
+        ${OPS_NN_DIR}/common/src/op_host/configuration.cpp
+        ${OPS_NN_DIR}/common/src/op_host/file_utils.cpp
+        ${OPS_NN_DIR}/common/src/op_host/system_utils.cpp)
+    if(RUNTIME_KB_SRC)
       target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${RUNTIME_KB_SRC})
-    else()
-      set(RUNTIME_KB_SRC "")
     endif()
 
     # 子包模式：额外编译需要 LegacyCommonMgr 的源文件
