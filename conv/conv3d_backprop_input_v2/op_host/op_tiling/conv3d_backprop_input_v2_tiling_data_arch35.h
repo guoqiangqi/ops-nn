@@ -116,6 +116,7 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputArch35TilingData);
 REGISTER_TILING_DATA_CLASS(Conv3DTransposeV2, Conv3DBackpropInputArch35TilingData);
 REGISTER_TILING_DATA_CLASS(ExtendConvTranspose, Conv3DBackpropInputArch35TilingData);
+REGISTER_TILING_DATA_CLASS(ExtendConvTransposeV2, Conv3DBackpropInputArch35TilingData);
 } // namespace optiling
 
 #endif // OPS_BUILT_IN_OP_TILING_RUNTIME_CONV3D_BACKPROP_INPUT_V2_TILING_DATA_ARCH35_H
