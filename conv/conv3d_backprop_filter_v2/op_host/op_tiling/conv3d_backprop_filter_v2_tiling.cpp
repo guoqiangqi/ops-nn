@@ -27,8 +27,7 @@ namespace Conv {
 
 static ge::graphStatus Conv3DBackpropFilterV2TilingFunc(gert::TilingContext* context)
 {
-    auto tilingRet = TilingRegistry::GetInstance().DoTilingImpl(context);
-    return tilingRet;
+    return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus TilingParseForConv3DBackpropFilterV2(gert::TilingParseContext* context)

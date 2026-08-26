@@ -28,8 +28,7 @@ namespace Conv {
 
 static ge::graphStatus Conv3DTransposeV2TilingFunc(gert::TilingContext* context)
 {
-    auto tilingRet = TilingRegistry::GetInstance().DoTilingImpl(context);
-    return tilingRet;
+    return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus TilingParseForConv3DTransposeV2(gert::TilingParseContext* context)
