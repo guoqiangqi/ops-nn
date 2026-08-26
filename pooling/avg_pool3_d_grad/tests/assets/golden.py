@@ -40,6 +40,20 @@ def avg_pool3_d_grad_golden(
     Returns:
         Output tensor
     """
+    if _is_arch35(kwargs.get("short_soc_version", "")):
+        return avg_pool3_d_grad_golden_arch35(
+            orig_input_shape,
+            grads,
+            ksize=ksize,
+            strides=strides,
+            pads=pads,
+            ceil_mode=ceil_mode,
+            count_include_pad=count_include_pad,
+            divisor_override=divisor_override,
+            data_format=data_format,
+            **kwargs,
+        )
+
     import tensorflow as tf
 
     tf.compat.v1.disable_eager_execution()
@@ -98,3 +112,189 @@ def avg_pool3_d_grad_golden(
         .astype(np.float16)
     )
     return res
+
+
+def _is_arch35(soc):
+    """Return True when the target SoC belongs to the arch35 (Ascend910B/910_93) series."""
+    s = str(soc).lower()
+    return any(k in s for k in ("ascend910b", "ascend910_93"))
+
+
+def _parse_pads(pads):
+    """Normalize pads to (d_front, d_back, h_top, h_bottom, w_left, w_right)."""
+    if len(pads) == 6:
+        return tuple(int(p) for p in pads)
+    if len(pads) == 3:
+        return (int(pads[0]), int(pads[0]), int(pads[1]), int(pads[1]), int(pads[2]), int(pads[2]))
+    val = int(pads[0])
+    return (val, val, val, val, val, val)
+
+
+def avg_pool3_d_grad_golden_arch35(
+    orig_input_shape,
+    grads,
+    *,
+    ksize,
+    strides,
+    pads,
+    ceil_mode=False,
+    count_include_pad=True,
+    divisor_override=0,
+    data_format="NDHWC",
+    **kwargs,
+):
+    """
+    arch35 golden for avg_pool3_d_grad (torch based).
+
+    Supports 4-dim (no batch) and 5-dim tensors in both NCDHW and NDHWC layouts,
+    matching the arch35 tiling which accepts 4/5-dim tensors.
+
+    Args:
+        **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
+                  full_soc_version, short_soc_version, testcase_name
+
+    Returns:
+        Output tensor
+    """
+    import torch
+    import torch.nn.functional as F
+
+    orig_shape = [int(v) for v in orig_input_shape]
+    ndim = len(orig_shape)
+
+    # Normalize grads to torch NCDHW 5D layout and resolve spatial size.
+    if data_format == "NCDHW":
+        spatial = (orig_shape[-3], orig_shape[-2], orig_shape[-1])
+        if ndim == 5:
+            grads_t = torch.from_numpy(grads)  # (N,C,D,H,W)
+        else:  # (C,D,H,W) -> (1,C,D,H,W)
+            grads_t = torch.from_numpy(grads).unsqueeze(0)
+    else:  # NDHWC
+        if ndim == 5:
+            spatial = (orig_shape[1], orig_shape[2], orig_shape[3])
+            grads_t = torch.from_numpy(grads).permute(0, 4, 1, 2, 3)  # (N,D,H,W,C) -> (N,C,D,H,W)
+        else:  # (D,H,W,C) -> (1,C,D,H,W)
+            spatial = (orig_shape[0], orig_shape[1], orig_shape[2])
+            grads_t = torch.from_numpy(grads).permute(3, 0, 1, 2).unsqueeze(0)
+
+    d, h, w = spatial
+    kd, kh, kw = int(ksize[0]), int(ksize[1]), int(ksize[2])
+    sd, sh, sw = int(strides[0]), int(strides[1]), int(strides[2])
+    d_front, d_back, h_top, h_bottom, w_left, w_right = _parse_pads(pads)
+
+    # Split non-symmetric padding: symmetric part feeds torch, extra part applied to input.
+    sym_d = min(d_front, d_back)
+    ex_d_f, ex_d_b = d_front - sym_d, d_back - sym_d
+    sym_h = min(h_top, h_bottom)
+    ex_h_t, ex_h_b = h_top - sym_h, h_bottom - sym_h
+    sym_w = min(w_left, w_right)
+    ex_w_l, ex_w_r = w_left - sym_w, w_right - sym_w
+
+    n, c = grads_t.shape[0], grads_t.shape[1]
+    input_t = torch.zeros((n, c, d, h, w), dtype=torch.float32, requires_grad=True)
+    padded_input = F.pad(input_t, (ex_w_l, ex_w_r, ex_h_t, ex_h_b, ex_d_f, ex_d_b))
+
+    divisor = None if divisor_override == 0 else int(divisor_override)
+    out = F.avg_pool3d(
+        padded_input,
+        kernel_size=(kd, kh, kw),
+        stride=(sd, sh, sw),
+        padding=(sym_d, sym_h, sym_w),
+        ceil_mode=bool(ceil_mode),
+        count_include_pad=bool(count_include_pad),
+        divisor_override=divisor,
+    )
+    out.backward(grads_t.to(torch.float32))
+    # padded_input is a non-leaf tensor; its gradient accumulates on the leaf
+    # input_t, which already holds the original (un-padded) spatial size.
+    grad_input = input_t.grad.detach()
+
+    # Back to the operator's layout.
+    if data_format == "NCDHW":
+        res = grad_input if ndim == 5 else grad_input[0]
+    else:
+        res = grad_input.permute(0, 2, 3, 4, 1) if ndim == 5 else grad_input[0].permute(1, 2, 3, 0)
+
+    res = res.numpy()
+    out_dtype = str(kwargs.get("output_dtypes", ["float32"])[0]).lower()
+    if out_dtype == "float16":
+        return res.astype(np.float16)
+    if "bfloat16" in out_dtype:
+        try:
+            from ml_dtypes import bfloat16
+            return res.astype(bfloat16)
+        except ImportError:
+            return res.astype(np.float32)
+    return res.astype(np.float32)
+
+
+# ---------------------------------------------------------------------------
+# E2E TestSpec (torch). Merged from avg_pool3_d_grad_graph_spec.py.
+# __spec__ is scanned by TestSpecManager; __golden__ above by CustomPluginManager,
+# the two loaders are independent, so both can live in this file.
+# ---------------------------------------------------------------------------
+import torch
+import torch.nn as nn
+
+try:
+    import cann_ops_nn  # noqa: F401  # ensure torch.ops.cann_ops_nn.avg_pool3_d_grad is registered
+except ImportError:
+    pass
+
+__spec__ = {
+    "torch.ops.aten.avg_pool3d_backward": "AvgPool3DGradTestSpec",
+    "torch.ops.cann_ops_nn.avg_pool3_d_grad": "CannOpsNnAvgPool3DGradTestSpec",
+}
+
+
+class AvgPool3DGradTestSpec:
+    @staticmethod
+    def golden(grad_output, self_tensor, kernel_size, stride, padding, ceil_mode,
+               count_include_pad, divisor_override, **kwargs):
+        orig_dtype = grad_output.dtype
+        out = torch.ops.aten.avg_pool3d_backward(
+            grad_output.float(),
+            self_tensor.float(),
+            kernel_size,
+            stride,
+            padding,
+            ceil_mode,
+            count_include_pad,
+            divisor_override,
+        )
+        return [out.to(orig_dtype)]
+
+
+class CannOpsNnAvgPool3DGradGraph(nn.Module):
+    def forward(self, grad_output, self_tensor, kernel_size, stride, padding,
+                ceil_mode, count_include_pad, divisor_override):
+        return torch.ops.cann_ops_nn.avg_pool3_d_grad(
+            grad_output,
+            self_tensor,
+            list(kernel_size),
+            list(stride),
+            list(padding),
+            ceil_mode,
+            count_include_pad,
+            divisor_override,
+        )
+
+
+class CannOpsNnAvgPool3DGradTestSpec:
+    torch_graph = CannOpsNnAvgPool3DGradGraph
+
+    @staticmethod
+    def golden(grad_output, self_tensor, kernel_size, stride, padding, ceil_mode,
+               count_include_pad, divisor_override, **kwargs):
+        orig_dtype = grad_output.dtype
+        out = torch.ops.aten.avg_pool3d_backward(
+            grad_output.float(),
+            self_tensor.float(),
+            kernel_size,
+            stride,
+            padding,
+            ceil_mode,
+            count_include_pad,
+            divisor_override,
+        )
+        return [out.to(orig_dtype)]

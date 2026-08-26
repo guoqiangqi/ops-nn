@@ -415,9 +415,17 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     bool isOnlyT = ((*ksizeFill)[1] == (*stridesFill)[1] && (*ksizeFill)[1] == 1) &&
                    ((*ksizeFill)[2] == (*stridesFill)[2] && (*ksizeFill)[2] == 1);
     bool enableBlock = CheckEnableBlock(gradOutput);
+    // Arch35 (DAV_3510) 的 4D 输入是 channels-first [C,D,H,W],须按 NCDHW 传递,
+    // 使新 tiling 能按 NCDHW 正确解析布局;老芯片(910B/910_93)保持原路径不变。
+    bool isArch35 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
+    bool is4d = selfContiguous->GetViewShape().GetDimNum() == DIM_NUM_4D;
+    // arch35(DAV_3510) 上 4D/5D 都按 NCDHW 传递，避免 orig_input_shape(NCDHW 序)
+    // 与 dataFormat(NDHWC) 不匹配导致 tiling 失败；老芯片(910B/910_93)保持原路径不变。
+    bool useNcdhw = isArch35;
 
+    const aclTensor* selfUsed = selfContiguous;
     const aclTensor* gradTrans = gradCDHW;
-    if (!isOnlyT && !enableBlock) {
+    if (!useNcdhw && !isOnlyT && !enableBlock) {
         // transdata to dhwnc
         std::vector<int64_t> transPreDim = {0, 2, 3, 4, 1};
         auto permPre = uniqueExecutor.get()->AllocIntArray(transPreDim.data(), transPreDim.size());
@@ -426,15 +434,34 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
         CHECK_RET(gradTrans != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    const aclTensor* shapeOrigInput = CopyShape2OneDim(selfContiguous, uniqueExecutor.get());
+    const aclTensor* shapeOrigInput = nullptr;
+    if (useNcdhw) {
+        if (is4d) {
+            // 4D channels-first [C,D,H,W] -> 5D NCDHW [1,C,D,H,W]
+            auto selfShape = op::ToShapeVector(selfContiguous->GetViewShape());
+            FVector<int64_t> selfNcdhwShape = {1, selfShape[0], selfShape[1], selfShape[2], selfShape[3]};
+            aclIntArray* selfShapeArray = uniqueExecutor.get()->AllocIntArray(selfNcdhwShape.data(),
+                                                                             selfNcdhwShape.size());
+            CHECK_RET(selfShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            selfUsed = l0op::Reshape(selfContiguous, selfShapeArray, uniqueExecutor.get());
+            CHECK_RET(selfUsed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            shapeOrigInput = CopyShape2OneDim(selfUsed, uniqueExecutor.get());
+        } else {
+            // 5D 已是 NCDHW，直接透传不 reshape，使 orig/grad/dataFormat 一致。
+            selfUsed = selfContiguous;
+            shapeOrigInput = CopyShape2OneDim(selfUsed, uniqueExecutor.get());
+        }
+    } else {
+        shapeOrigInput = CopyShape2OneDim(selfContiguous, uniqueExecutor.get());
+    }
     CHECK_RET(shapeOrigInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 调用l0op
-    std::string dataFormat = (isOnlyT || enableBlock) ? NCDHW_FORMAT : NDHWC_FORMAT;
-    auto avgPool3dBackwardResult = l0op::AvgPool3DGrad(selfContiguous, shapeOrigInput, gradTrans, ksizeFill,
+    std::string dataFormat = useNcdhw ? NCDHW_FORMAT : ((isOnlyT || enableBlock) ? NCDHW_FORMAT : NDHWC_FORMAT);
+    auto avgPool3dBackwardResult = l0op::AvgPool3DGrad(selfUsed, shapeOrigInput, gradTrans, ksizeFill,
                                                        stridesFill, padsFill, ceilMode, countIncludePad,
                                                        divisorOverride, dataFormat, uniqueExecutor.get());
     CHECK_RET(avgPool3dBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    if (!isOnlyT && !enableBlock) {
+    if (!useNcdhw && !isOnlyT && !enableBlock) {
         // transdata to ncdhw
         std::vector<int64_t> transAfterDim = {0, 4, 1, 2, 3};
         auto permAfter = uniqueExecutor.get()->AllocIntArray(transAfterDim.data(), transAfterDim.size());
