@@ -78,7 +78,8 @@ def gemm_v3_golden(a, b, c=None, *, transpose_a=False, transpose_b=False,
 
     mm_out = mm_out * alpha
 
-    if c is not None:
+    # Match PyTorch: if beta is 0, C is ignored and nan/inf in it must not propagate.
+    if c is not None and beta != 0:
         c = c.astype(comp_dtype)
         mm_out = mm_out + beta * c
 
