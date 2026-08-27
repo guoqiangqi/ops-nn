@@ -143,10 +143,6 @@ typename std::enable_if<std::is_integral<T>::value, T>::type CeilAlign(T x, T al
     return div * align;
 }
 
-template uint64_t FloorDiv<uint64_t>(uint64_t x, uint64_t y);
-template uint64_t CeilDiv<uint64_t>(uint64_t x, uint64_t y);
-template uint64_t CeilAlign<uint64_t>(uint64_t x, uint64_t align);
-
 bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
 {
     auto iter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_data_move_l12bt");
