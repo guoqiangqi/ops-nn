@@ -66,12 +66,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> add_rms_norm_dynamic_
     const c10::optional<at::Tensor>& x3, double epsilon, int64_t scale_alg, c10::string_view round_mode,
     int64_t dst_type, bool output_rstd)
 {
-    // 1. Device checks
     TORCH_CHECK(x1.device().type() == at::kPrivateUse1, "x1 must be on NPU device, but got ", x1.device());
     TORCH_CHECK(x2.device().type() == at::kPrivateUse1, "x2 must be on NPU device, but got ", x2.device());
     TORCH_CHECK(gamma.device().type() == at::kPrivateUse1, "gamma must be on NPU device, but got ", gamma.device());
 
-    // 2. Dimension checks
     TORCH_CHECK(x1.dim() >= 1 && x1.dim() <= 7, "x1 must be 1-7 dimensional, but got ", x1.dim());
     TORCH_CHECK(x1.sizes() == x2.sizes(), "x1 and x2 must have the same shape, but got ", x1.sizes(), " vs ",
                 x2.sizes());
@@ -79,14 +77,12 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> add_rms_norm_dynamic_
     TORCH_CHECK(gamma.size(0) == x1.size(-1), "gamma size (", gamma.size(0), ") must match x1 last dimension (",
                 x1.size(-1), ")");
 
-    // 3. Dtype checks
     auto input_dtype = x1.scalar_type();
     TORCH_CHECK(input_dtype == at::kHalf || input_dtype == at::kBFloat16,
                 "x1 dtype must be float16 or bfloat16, but got ", input_dtype);
     TORCH_CHECK(x2.scalar_type() == input_dtype, "x2 dtype must match x1 dtype: ", input_dtype, " vs ",
                 x2.scalar_type());
 
-    // 4. Optional input checks
     if (beta.has_value() && beta->defined()) {
         TORCH_CHECK(beta->device().type() == at::kPrivateUse1, "beta must be on NPU device");
         TORCH_CHECK(beta->dim() == 1, "beta must be 1-dimensional, but got ", beta->dim());
@@ -98,7 +94,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> add_rms_norm_dynamic_
         TORCH_CHECK(x3->scalar_type() == input_dtype, "x3 dtype must match x1");
     }
 
-    // 5. dst_type / round_mode constraints
     aclDataType y_acltype = GetAclDataTypeFromDstType(dst_type);
     at::ScalarType y_scalar = GetScalarTypeFromDstType(dst_type);
     if (IsFp4DstType(dst_type)) {
@@ -107,7 +102,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> add_rms_norm_dynamic_
     }
     char* round_mode_ptr = const_cast<char*>(round_mode.data());
 
-    // 6. Output shape computation
     auto y_shape = x1.sizes().vec();
     if (IsFp4DstType(dst_type)) {
         y_shape.back() /= 2; // Two FP4 values packed per uint8
@@ -127,7 +121,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> add_rms_norm_dynamic_
     auto rstd_shape = x1.sizes().vec();
     rstd_shape.back() = 1;
 
-    // 7. Allocate output tensors (no ACL format — raw ND)
+    // Output tensors use raw ND format (no ACL format).
     at::Tensor y = at::empty(y_shape, x1.options().dtype(y_scalar));
     at::Tensor x_out = at::empty(x_out_shape, x1.options());
     at::Tensor mxscale = at::empty(mxscale_shape, x1.options().dtype(at::ScalarType::Float8_e8m0fnu));

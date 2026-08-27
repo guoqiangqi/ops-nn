@@ -43,10 +43,8 @@ ASCENDC_TPL_ARGS_DECL(AddRmsNormDynamicMxQuant,
                                             Y_DATA_TYPE_FP4),
                       ASCENDC_TPL_UINT_DECL(HAS_X3, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, HAS_X3_FALSE, HAS_X3_TRUE));
 
-// HAS_X3=FALSE: reuse original binary (no x3 input), backward compatible
-// HAS_X3=TRUE:  new binary with x3 input support
 ASCENDC_TPL_SEL(
-    // === HAS_X3=FALSE: original variants (no x3) ===
+    // === HAS_X3=FALSE: original variants (no x3), backward compatible ===
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                          ASCENDC_TPL_UINT_SEL(COMPUTE_MODE, ASCENDC_TPL_UI_LIST, COMPUTE_MODE_FULL_LOAD),
                          ASCENDC_TPL_UINT_SEL(Y_DATA_TYPE, ASCENDC_TPL_UI_LIST, Y_DATA_TYPE_FP8),
