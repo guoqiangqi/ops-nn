@@ -24,6 +24,7 @@
 #include "quant_batch_matmul_v3_bf16_opt.h"
 #include "quant_batch_matmul_v3_pertoken.h"
 #include "quant_batch_matmul_v3_pertoken_basic.h"
+#include "quant_batch_matmul_v3_pertoken_basic_api.h"
 #include "quant_batch_matmul_v3_pertoken_opt.h"
 #endif
 #endif
@@ -146,6 +147,18 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Init(x1, x2, bias, scale, pertokenScale, y, user1, qBmmV3TilingData, &tPipe);                   \
         op.Process();                                                                                      \
         tPipe.Destroy();                                                                                   \
+    } while (0)
+
+#define INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_API_IMPL(transposeX1, transposeX2)                     \
+    do {                                                                                                        \
+        GET_TILING_DATA(tilingData, tiling);                                                                    \
+        const QuantBatchMatmulV3TilingData* qBmmV3TilingData = &tilingData;                                     \
+        BmmDequantPertokenBasicApi<DTYPE_X1, DTYPE_X2, FORMAT_X1, FORMAT_X2, DTYPE_SCALE, DTYPE_Y, transposeX1, \
+                                   transposeX2>                                                                 \
+            op;                                                                                                 \
+        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, qBmmV3TilingData, &tPipe);                        \
+        op.Process();                                                                                           \
+        tPipe.Destroy();                                                                                        \
     } while (0)
 
 #define INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(transposeX1, transposeX2)                      \
@@ -380,6 +393,13 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
         PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN &&
         OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) { // false false
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_OPT_IMPL(false, false);
+#if (defined(FORMAT_X1) && FORMAT_X1 != FORMAT_FRACTAL_NZ) && (defined(FORMAT_X2) && FORMAT_X2 != FORMAT_FRACTAL_NZ)
+    } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS &&
+                         KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_PPMATMUL &&
+                         PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN &&
+                         OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {
+        INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_API_IMPL(false, true);
+#endif
 #if (defined(FORMAT_X1) && FORMAT_X1 != FORMAT_FRACTAL_NZ)
     } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS &&
                          KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_OPT &&
@@ -527,6 +547,13 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
         PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN &&
         OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) { // false false
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_OPT_IMPL(false, false);
+#if (defined(FORMAT_X1) && FORMAT_X1 != FORMAT_FRACTAL_NZ) && (defined(FORMAT_X2) && FORMAT_X2 != FORMAT_FRACTAL_NZ)
+    } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS &&
+                         KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_PPMATMUL &&
+                         PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN &&
+                         OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {
+        INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_API_IMPL(false, true);
+#endif
 #if (defined(FORMAT_X1) && FORMAT_X1 != FORMAT_FRACTAL_NZ)
     } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS &&
                          KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_OPT &&

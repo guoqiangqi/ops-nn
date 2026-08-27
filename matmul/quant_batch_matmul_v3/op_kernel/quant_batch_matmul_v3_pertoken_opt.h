@@ -27,6 +27,7 @@ template <typename xType, typename wType, int fFormat, int wFormat, typename sca
 class BmmDequantPertokenOpt {
 public:
     __aicore__ inline BmmDequantPertokenOpt() {}
+    template <bool initMatmul = true>
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR y,
                                 GM_ADDR workSpace, const QuantBatchMatmulV3TilingData* __restrict tilingData,
                                 TPipe* tPipe)
@@ -37,9 +38,11 @@ public:
         if (blockIdx_ >= usedCoreNum_) {
             return;
         }
-        mm.SetSubBlockIdx(0);
-        mm.Init(&(tilingData->matmulTiling), tPipe);
-        SetMatmulOrgShape();
+        if constexpr (initMatmul) {
+            mm.SetSubBlockIdx(0);
+            mm.Init(&(tilingData->matmulTiling), tPipe);
+            SetMatmulOrgShape();
+        }
         pipe_ = tPipe;
 
         // init global buffer
