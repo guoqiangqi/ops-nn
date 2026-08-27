@@ -191,4 +191,55 @@ __aicore__ inline void ApplyCamePart3ReduceVector(AscendC::LocalTensor<float>& v
     AscendC::PipeBarrier<PIPE_V>();
 }
 
+// Preserve the roundoff discarded by each FP32 add. This follows the
+// high/low reduction used by ApplyCamePart1 for its scalar output.
+__aicore__ inline void ApplyCamePart3CompensatedReduce(AscendC::LocalTensor<float> high,
+                                                       AscendC::LocalTensor<float> low,
+                                                       AscendC::LocalTensor<float> sumTmp,
+                                                       AscendC::LocalTensor<float> recoveredTmp, uint64_t count)
+{
+    const uint64_t alignedCount = ApplyCamePart3Ceil(count, FP32_ONE_BLOCK_COUNT);
+    uint64_t currentCount = alignedCount;
+    while (currentCount > FP32_ONE_BLOCK_COUNT) {
+        const uint64_t leftCount = ApplyCamePart3Ceil(currentCount, 2 * FP32_ONE_BLOCK_COUNT) / 2;
+        const uint64_t pairCount = currentCount - leftCount;
+
+        AscendC::Add(sumTmp, high, high[leftCount], pairCount);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sub(recoveredTmp, sumTmp, high, pairCount);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sub(high[leftCount], high[leftCount], recoveredTmp, pairCount);
+        AscendC::Sub(recoveredTmp, sumTmp, recoveredTmp, pairCount);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sub(high, high, recoveredTmp, pairCount);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Add(high, high, high[leftCount], pairCount);
+        AscendC::Add(low, low, low[leftCount], pairCount);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Add(low, low, high, pairCount);
+        AscendC::Adds(high, sumTmp, static_cast<float>(0), pairCount);
+        AscendC::PipeBarrier<PIPE_V>();
+        currentCount = leftCount;
+    }
+
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S));
+    AscendC::SetFlag<AscendC::HardEvent::V_S>(eventIdVToS);
+    AscendC::WaitFlag<AscendC::HardEvent::V_S>(eventIdVToS);
+    while (currentCount > 1) {
+        const uint64_t rightCount = (currentCount + 1) / 2;
+        const uint64_t pairCount = currentCount - rightCount;
+        for (uint64_t index = 0; index < pairCount; ++index) {
+            const float left = high.GetValue(index);
+            const float right = high.GetValue(rightCount + index);
+            const float sum = left + right;
+            const float split = sum - left;
+            const float error = (left - (sum - split)) + (right - split);
+            const float lowSum = low.GetValue(index) + low.GetValue(rightCount + index) + error;
+            high.SetValue(index, sum);
+            low.SetValue(index, lowSum);
+        }
+        currentCount = rightCount;
+    }
+}
+
 #endif

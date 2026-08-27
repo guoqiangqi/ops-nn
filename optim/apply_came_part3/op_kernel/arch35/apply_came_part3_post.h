@@ -84,6 +84,10 @@ private:
     int64_t MAX_BLOCK_LEN_SIZE_FP32{16376};
     int64_t MAX_DATA_COPY_BLOCK_COUNT{4096};
     int64_t CAME_ONE_BLOCK_SIZE_FP32{8};
+    // inputBuf starts at a 32 KiB byte offset (8 KiB FP32 elements).  Four
+    // compensation planes must fit in the remaining 24 KiB elements.
+    int64_t COMPENSATED_REDUCE_SIZE{
+        (ONCE_HANDLE_NUM512 * ONCE_HANDLE_NUM64 - (MAX_BUF_SIZE * 2) / static_cast<int64_t>(sizeof(float))) / 4};
 
     constexpr static uint32_t SYNC_GLOBAL_WORKSPACE_SIZE = 16 * 1024;
 };
@@ -359,47 +363,38 @@ template <typename T>
 __aicore__ inline void ApplyCamePart3Post<T>::CalcSumURC()
 {
     LocalTensor<float> inputLocal = inputBuf.Get<float>(MAX_BUF_SIZE * 2);
-    LocalTensor<float> workLocal = inputLocal[MAX_BUF_SIZE];
-    float total = 0.0f;
+    LocalTensor<float> high = inputLocal;
+    LocalTensor<float> low = inputLocal[COMPENSATED_REDUCE_SIZE];
+    LocalTensor<float> sumTmp = inputLocal[COMPENSATED_REDUCE_SIZE * 2];
+    LocalTensor<float> recoveredTmp = inputLocal[COMPENSATED_REDUCE_SIZE * 3];
+    float totalHigh = 0.0f;
+    float totalLow = 0.0f;
 
-    uint64_t loop_time = DivCeil(curM, MAX_BLOCK_LEN_SIZE_FP32);
-    uint64_t pre_ele_num = DivCeil(curM, loop_time);
-    uint64_t last_ele_num = curM - pre_ele_num * (loop_time - 1);
-
-    // Derive the scalar from the finalized column reduction.  This keeps the
-    // two reduction outputs numerically consistent and avoids a second,
-    // differently ordered reduction over per-tile partials.
-    for (int64_t i = 0; i < loop_time - 1; i++) {
-        DataCopyPad(inputLocal, gmSumGradC_[i * pre_ele_num], {1, static_cast<uint16_t>(pre_ele_num * 4), 0, 0},
-                    {false, 0, 0, 0});
+    const uint64_t loopTime = DivCeil(curM, COMPENSATED_REDUCE_SIZE);
+    for (uint64_t loopIndex = 0; loopIndex < loopTime; ++loopIndex) {
+        const uint64_t offset = loopIndex * COMPENSATED_REDUCE_SIZE;
+        const uint64_t count = curM - offset < COMPENSATED_REDUCE_SIZE ? curM - offset : COMPENSATED_REDUCE_SIZE;
+        const uint64_t alignedCount = Ceil(count, FP32_ONE_BLOCK_COUNT);
+        const uint8_t rightPadding = alignedCount - count;
+        DataCopyPad(high, gmSumGradC_[offset], {1, static_cast<uint16_t>(count * sizeof(float)), 0, 0},
+                    {true, 0, rightPadding, 0});
+        Duplicate(low, static_cast<float>(0), alignedCount);
 
         event_t eventMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMte2V);
         WaitFlag<HardEvent::MTE2_V>(eventMte2V);
+        PipeBarrier<PIPE_V>();
+        ApplyCamePart3CompensatedReduce(high, low, sumTmp, recoveredTmp, count);
 
-        L0ReduceSum(inputLocal, inputLocal, workLocal, pre_ele_num);
-
-        event_t eventV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(eventV2S);
-        WaitFlag<HardEvent::V_S>(eventV2S);
-        total += inputLocal.GetValue(0);
+        const float chunkHigh = high.GetValue(0);
+        const float chunkLow = low.GetValue(0);
+        const float sum = totalHigh + chunkHigh;
+        const float split = sum - totalHigh;
+        const float error = (totalHigh - (sum - split)) + (chunkHigh - split);
+        totalHigh = sum;
+        totalLow += chunkLow + error;
     }
-
-    uint8_t rightPadding = Ceil(last_ele_num, CAME_ONE_BLOCK_SIZE_FP32) - last_ele_num;
-    DataCopyPad(inputLocal, gmSumGradC_[(loop_time - 1) * pre_ele_num],
-                {1, static_cast<uint16_t>(last_ele_num * 4), 0, 0}, {true, 0, rightPadding, 0});
-
-    event_t eventMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-    SetFlag<HardEvent::MTE2_V>(eventMte2V);
-    WaitFlag<HardEvent::MTE2_V>(eventMte2V);
-
-    L0ReduceSum(inputLocal, inputLocal, workLocal, last_ele_num);
-
-    event_t eventV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    SetFlag<HardEvent::V_S>(eventV2S);
-    WaitFlag<HardEvent::V_S>(eventV2S);
-    total += inputLocal.GetValue(0);
-    gmSumGradRC_.SetValue(0, total);
+    gmSumGradRC_.SetValue(0, totalHigh + totalLow);
     event_t eventSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
     SetFlag<HardEvent::S_MTE3>(eventSToMte3);
     WaitFlag<HardEvent::S_MTE3>(eventSToMte3);

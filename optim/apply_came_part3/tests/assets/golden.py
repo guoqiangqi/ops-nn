@@ -212,9 +212,7 @@ def _compute_third_party(
     m_output = updated_m if use_first_moment else m_tensor
     sum_u_r = torch.sum(squared, dim=-1)
     sum_u_c = torch.sum(squared, dim=-2)
-    # A2 and Ascend950 form the scalar through the column reduction.  Keep the
-    # GPU composition at the same two-stage arithmetic order for a fair ratio.
-    sum_u_rc = torch.sum(sum_u_c, dim=-1)
+    sum_u_rc = torch.sum(squared, dim=(-2, -1))
     return [
         m_output.to(m_dtype),
         sum_u_r.to(torch.float32),
