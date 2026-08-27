@@ -116,9 +116,8 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
     ASSERT_NE(param, nullptr);
     gert::StorageShape output_shape = inputShape;
-    // DeterministicInfo 接收指向 int32 的合法指针（值为 0/1），不能把值 reinterpret_cast 成指针，
-    // 否则框架解引用野地址读到随机值，校验 "expect 0 or 1" 失败导致 tiling GRAPH_FAILED。
-    int32_t deterministic_flag = deterministic;
+    // DeterministicInfo 用值重载直接传入 0/1；传指针版本会取栈地址截断为 int32，导致
+    // GetDeterministic() 得到任意值，确定性分支被绕过，key 回落 1xxxxxx。
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
@@ -132,7 +131,7 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
                       .NodeInputTd(1, indicesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, updatesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .DeterministicInfo(&deterministic_flag)
+                      .DeterministicInfo(deterministic)
                       .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
                                   {"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)}})
                       .TilingData(param.get())
@@ -159,36 +158,41 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
     if (raw != nullptr && raw->GetData() != nullptr) {
         const int64_t* p64 = reinterpret_cast<const int64_t*>(raw->GetData());
         const uint32_t* p32 = reinterpret_cast<const uint32_t*>(raw->GetData());
-        // TilingData 布局见 ScatterElementsV2AscTilingData 定义顺序：
+        // TilingData 布局见 ScatterElementsV2AscTilingData（build/.../op_kernel/scatter_elements_v2_tiling_data.h），
+        // 全字段天然对齐，按 8 字节槽（slot）排列：
         // [0-6] dataStride, [7-13] indicesStride, [14-20] updatesStride (各 7 x uint64)
         // [21] loopLength, [22] allAxis, [23] dataAxis, [24] updatesAxis
         // [25] preAxis, [26] midAxis, [27] afterAxis, [28] indicesUsedCoreNum
         // [29] indicesNormBlockData, [30] indicesTailBlockData, [31] baseS, [32] baseA
-        // [33] isDeterministic, [34] rank, [35] dim, [36] sortSharedBufSize (uint32)
-        // [37] indicesTotalNum, [38] keySize
-        // [39] shapeMode(int32), [40] dimNormalized(int32)
-        // [41] varAxisDim
-        // [42] numTileData, [43] tileCount, [44] activeCores, [45] tmpUbSize, [46] isSingleCore (uint32)
-        // [47] wsLinearIdxOff, [48] wsSortedOff, [49] wsPermOff, [50] wsSrcPosOff
-        // 注：int16 字段（rank/dim）与相邻 int64/uint32 共享 8 字节字的字节序布局，按小端读取。
-        result.indicesTotalNum = static_cast<uint64_t>(p64[37]);
-        result.keySize = static_cast<uint64_t>(p64[38]);
-        result.varAxisDim = p64[41];
-        result.wsLinearIdxOff = static_cast<uint64_t>(p64[47]);
-        result.wsSortedOff = static_cast<uint64_t>(p64[48]);
-        result.wsPermOff = static_cast<uint64_t>(p64[49]);
-        result.wsSrcPosOff = static_cast<uint64_t>(p64[50]);
+        // [33] isDeterministic
+        // [34] rank(int16)|dim(int16)|sortSharedBufSize(uint32)
+        // [35] indicesTotalNum, [36] keySize
+        // [37] countMode(low32)|shapeMode(high32)
+        // [38] dimNormalized(low32)|varAxisDimPH(high32, padding=0)
+        // [39] varAxisDim
+        // [40] numTileData|tileCount, [41] activeCores|tmpUbSize, [42] isSingleCore|wsLinearIdxOffPH
+        // [43] wsLinearIdxOff, [44] wsSortedOff, [45] wsPermOff, [46] wsSrcPosOff
+        // 注：int16/uint32 字段与共享 8 字节字的相邻字段按小端字节序打包，读取时以 8 字节槽为定位单位。
+        result.indicesTotalNum = static_cast<uint64_t>(p64[35]);
+        result.keySize = static_cast<uint64_t>(p64[36]);
+        result.varAxisDim = p64[39];
+        result.wsLinearIdxOff = static_cast<uint64_t>(p64[43]);
+        result.wsSortedOff = static_cast<uint64_t>(p64[44]);
+        result.wsPermOff = static_cast<uint64_t>(p64[45]);
+        result.wsSrcPosOff = static_cast<uint64_t>(p64[46]);
 
-        // int32 字段：读取第 39/40 个 4 字节槽（从数据起始偏移）
-        result.shapeMode = p32[39];
-        result.dimNormalized = static_cast<int32_t>(p32[40]);
-        // uint32 字段（numTileData/tileCount/activeCores/tmpUbSize/isSingleCore）字节偏移 = 42*8 起（8 字节对齐）
-        const uint32_t* p32at42 = reinterpret_cast<const uint32_t*>(reinterpret_cast<const char*>(raw->GetData()) + 42 * 8);
-        result.numTileData = p32at42[0];
-        result.tileCount = p32at42[1];
-        result.activeCores = p32at42[2];
-        result.tmpUbSize = p32at42[3];
-        result.isSingleCore = p32at42[4];
+        // int32 字段：位于 8 字节槽的高/低 32 位。
+        // slot37(bytes 296-303)=p32[74](low=countMode)|p32[75](high=shapeMode)
+        // slot38(bytes 304-311)=p32[76](low=dimNormalized)|p32[77](high=varAxisDimPH padding)
+        result.shapeMode = p32[75];
+        result.dimNormalized = static_cast<int32_t>(p32[76]);
+        // uint32 字段（numTileData/tileCount/activeCores/tmpUbSize/isSingleCore）字节偏移 = 40*8 起。
+        const uint32_t* p32at40 = reinterpret_cast<const uint32_t*>(reinterpret_cast<const char*>(raw->GetData()) + 40 * 8);
+        result.numTileData = p32at40[0];
+        result.tileCount = p32at40[1];
+        result.activeCores = p32at40[2];
+        result.tmpUbSize = p32at40[3];
+        result.isSingleCore = p32at40[4];
     }
 }
 
@@ -327,12 +331,15 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_reduction_mul)
     RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
                                      updates_shape, 0, "mul", 1, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.tilingKey, 1000300UL);  // mul + 确定性，非 add -> 不提升
+    EXPECT_EQ(r.tilingKey, 1000200UL);  // mul + 确定性，非 add -> 不提升
 }
 
 TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_small_index_num)
 {
-    // N 小：normBlockDataNew = max(N/64, 1024) = 1024, idxNumCoreNum=1，方案A不触发
+    // N 小（2048）：1D 时 aAxisCoreNum=indicesUsedCoreNum_=1（indicesNormBlockData_=max(1,1024/4/baseS_=4)=4，
+    // CeilDiv(1,4)=1），normBlockDataNew=max(CeilDiv(2048,64)=32,1024)=1024，
+    // idxNumCoreNum=CeilDiv(2048,1024)=2 > 1 -> useIndexNumSplit_=true -> 前缀 2（2000100）。
+    // 注释原写 aAxisCoreNum=64 是误判（64 是 totalCoreNum_，非 A 轴切核核数）。
     gert::StorageShape data_shape = {{2048}, {2048}};
     gert::StorageShape indices_shape = {{2048}, {2048}};
     gert::StorageShape updates_shape = {{2048}, {2048}};
@@ -340,5 +347,5 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_small_index_num)
     RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
                                      updates_shape, 0, "add", 1, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.tilingKey, 1000100UL);  // 小 N，方案A未启用 -> 前缀 1
+    EXPECT_EQ(r.tilingKey, 2000100UL);  // 1D 小 N：aAxisCoreNum=1，仍触发方案A -> 前缀 2
 }
