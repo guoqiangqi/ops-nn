@@ -370,7 +370,7 @@ def parse_pads(pads):
         return val, val, val, val, val, val
 
 
-def parse_output_padding(output_padding):
+def parse_output_padding(output_padding, data_format=NCDHW_FORMAT):
     """
     Parse output_padding parameter.
 
@@ -382,6 +382,8 @@ def parse_output_padding(output_padding):
     """
     if isinstance(output_padding, (list, tuple)):
         if len(output_padding) == 5:
+            if data_format == NDHWC_FORMAT:
+                return int(output_padding[1]), int(output_padding[2]), int(output_padding[3])
             return int(output_padding[2]), int(output_padding[3]), int(output_padding[4])
         elif len(output_padding) == 3:
             return int(output_padding[0]), int(output_padding[1]), int(output_padding[2])
@@ -452,10 +454,13 @@ def conv3d_transpose_v2_golden(input_size, x, filter, bias=None, offset_w=None,
     else:
         bias_np = None
 
-    # Parse strides
+    # Parse strides. Five-dimensional attributes follow data_format just like x/y.
     if isinstance(strides, (list, tuple)):
         if len(strides) == 5:
-            stride_d, stride_h, stride_w = int(strides[2]), int(strides[3]), int(strides[4])
+            if data_format == NDHWC_FORMAT:
+                stride_d, stride_h, stride_w = int(strides[1]), int(strides[2]), int(strides[3])
+            else:
+                stride_d, stride_h, stride_w = int(strides[2]), int(strides[3]), int(strides[4])
         elif len(strides) == 3:
             stride_d, stride_h, stride_w = int(strides[0]), int(strides[1]), int(strides[2])
         else:
@@ -463,10 +468,17 @@ def conv3d_transpose_v2_golden(input_size, x, filter, bias=None, offset_w=None,
     else:
         stride_d = stride_h = stride_w = int(strides)
 
-    # Parse dilations
+    # Parse dilations. Five-dimensional attributes follow data_format just like x/y.
     if isinstance(dilations, (list, tuple)):
         if len(dilations) == 5:
-            dilation_d, dilation_h, dilation_w = int(dilations[2]), int(dilations[3]), int(dilations[4])
+            if data_format == NDHWC_FORMAT:
+                dilation_d, dilation_h, dilation_w = (
+                    int(dilations[1]), int(dilations[2]), int(dilations[3])
+                )
+            else:
+                dilation_d, dilation_h, dilation_w = (
+                    int(dilations[2]), int(dilations[3]), int(dilations[4])
+                )
         elif len(dilations) == 3:
             dilation_d, dilation_h, dilation_w = int(dilations[0]), int(dilations[1]), int(dilations[2])
         else:
@@ -478,7 +490,7 @@ def conv3d_transpose_v2_golden(input_size, x, filter, bias=None, offset_w=None,
     pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right = parse_pads(pads)
 
     # Parse output_padding
-    out_pad_d, out_pad_h, out_pad_w = parse_output_padding(output_padding)
+    out_pad_d, out_pad_h, out_pad_w = parse_output_padding(output_padding, data_format)
 
     # Prepare tensors for conv_transpose3d
     input_torch = torch.from_numpy(x_np)

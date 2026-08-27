@@ -1,0 +1,510 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef CONV3D_BACKPROP_INPUT_1D_W_TILE_H
+#define CONV3D_BACKPROP_INPUT_1D_W_TILE_H
+
+#include <type_traits>
+
+#include "kernel_operator.h"
+#include "../convolution_3d_backprop/conv3d_bp_config_base.h"
+
+namespace AscendC {
+
+constexpr event_t ONE_DIM_W_TILE_L1_READY_EVENT = static_cast<event_t>(0);
+constexpr event_t ONE_DIM_W_TILE_L1_FREE_EVENT = static_cast<event_t>(1);
+constexpr event_t ONE_DIM_W_TILE_L0_READY_EVENT = static_cast<event_t>(2);
+constexpr event_t ONE_DIM_W_TILE_L0_FREE_EVENT = static_cast<event_t>(3);
+constexpr event_t ONE_DIM_W_TILE_C0_READY_EVENT = static_cast<event_t>(4);
+constexpr event_t ONE_DIM_W_TILE_C0_FREE_EVENT = static_cast<event_t>(5);
+constexpr uint64_t ONE_DIM_W_TILE_DQ_SCALAR_ONE = 0x3F800000;
+constexpr uint64_t ONE_DIM_W_TILE_DQ_SCALAR_QF_ONE = 0x37800000;
+constexpr uint8_t ONE_DIM_W_TILE_SHIFT_VALUE_LEN = 58;
+
+struct OneDimWTileWorkCoord {
+    uint32_t batch = 0;
+    uint32_t group = 0;
+    uint32_t wIdx = 0;
+};
+
+struct OneDimWTileGeometry {
+    uint64_t wStart = 0;
+    uint32_t curW = 0;
+    uint32_t localA1W = 0;
+    uint32_t innerMStart = 0;
+    uint32_t curM = 0;
+    uint32_t mAlign = 0;
+    uint32_t curN = 0;
+    uint32_t nAlign = 0;
+};
+
+template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat>
+class Conv3dDxOneDimWTile {
+public:
+    using L0cT = typename Convolution3DBackprop::GetDstType<dedyType>::Type;
+
+    __aicore__ inline Conv3dDxOneDimWTile() {}
+
+    __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
+                                const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr)
+    {
+        (void)workSpace;
+        (void)bias;
+        tiling_ = &tilingData;
+        filterGm_.SetGlobalBuffer(reinterpret_cast<__gm__ filterType*>(filter));
+        dedyGm_.SetGlobalBuffer(reinterpret_cast<__gm__ dedyType*>(dedy));
+        yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ yType*>(y));
+    }
+
+    __aicore__ inline void Process()
+    {
+        if constexpr (SUPPORTED_KERNEL) {
+            ProcessSupported();
+        }
+    }
+
+private:
+    static constexpr bool SAME_DTYPE = std::is_same<filterType, dedyType>::value &&
+                                       std::is_same<dedyType, yType>::value;
+    static constexpr bool FP32_DTYPE = std::is_same<dedyType, float>::value;
+    static constexpr bool FP16_DTYPE = std::is_same<dedyType, half>::value;
+    static constexpr bool BF16_DTYPE = std::is_same<dedyType, bfloat16_t>::value;
+    static constexpr bool HIF8_DTYPE = std::is_same<dedyType, hifloat8_t>::value;
+    static constexpr bool FP8_DTYPE = std::is_same<dedyType, fp8_e4m3fn_t>::value;
+    static constexpr bool SUPPORTED_DTYPE = SAME_DTYPE &&
+                                            (FP32_DTYPE || FP16_DTYPE || BF16_DTYPE || HIF8_DTYPE || FP8_DTYPE);
+    static constexpr bool NCDHW_IO = dedyFormat == FORMAT_NCDHW && yFormat == FORMAT_NCDHW;
+    static constexpr bool NDHWC_IO = dedyFormat == FORMAT_NDHWC && yFormat == FORMAT_NDHWC;
+    static constexpr bool SUPPORTED_FILTER_FORMAT = filterFormat == FORMAT_NCDHW || filterFormat == FORMAT_NDHWC ||
+                                                    filterFormat == FORMAT_DHWCN;
+    static constexpr bool SUPPORTED_KERNEL = SUPPORTED_DTYPE && (NCDHW_IO || NDHWC_IO) &&
+                                             SUPPORTED_FILTER_FORMAT &&
+                                             (!(HIF8_DTYPE || FP8_DTYPE) ||
+                                              (NCDHW_IO && filterFormat == FORMAT_NCDHW));
+
+    const Conv3DBackpropInputArch35TilingData* tiling_ = nullptr;
+    GlobalTensor<filterType> filterGm_;
+    GlobalTensor<dedyType> dedyGm_;
+    GlobalTensor<yType> yGm_;
+
+    __aicore__ inline static uint32_t MinU32(uint32_t left, uint32_t right)
+    {
+        return left < right ? left : right;
+    }
+
+    __aicore__ inline static uint32_t AlignUp16(uint32_t value)
+    {
+        return (value + 15U) & ~15U;
+    }
+
+    __aicore__ inline static uint32_t AlignUp(uint32_t value, uint32_t alignment)
+    {
+        return (value + alignment - 1U) / alignment * alignment;
+    }
+
+    __aicore__ inline static uint64_t CeilDivU64(uint64_t value, uint64_t divisor)
+    {
+        return value / divisor + static_cast<uint64_t>(value % divisor != 0U);
+    }
+
+    __aicore__ inline bool ValidateContract() const
+    {
+        return tiling_->batch != 0U && tiling_->group != 0U && tiling_->di == 1U && tiling_->hi == 1U &&
+               tiling_->dout == 1U && tiling_->ho == 1U && tiling_->dk == 1U && tiling_->hk == 1U &&
+               tiling_->cinG != 0U && tiling_->cinG <= 16U && tiling_->coutG != 0U &&
+               tiling_->coutG <= tiling_->c0 && tiling_->c0 * sizeof(dedyType) == ONE_BLK_SIZE &&
+               tiling_->c0 * sizeof(filterType) == ONE_BLK_SIZE && tiling_->baseM != 0U &&
+               tiling_->baseN == 16U && tiling_->baseK == GetAlignedCout() * tiling_->wk &&
+               tiling_->singleCoreM != 0U && tiling_->al1Pbuffer == 2U && tiling_->wk > 1U &&
+               tiling_->wk <= 255U && tiling_->dilationW != 0U && tiling_->dilationW <= 255U &&
+               tiling_->strideW != 0U && tiling_->strideW <= 65535U;
+    }
+
+    __aicore__ inline void ProcessSupported()
+    {
+        if ASCEND_IS_AIV_SHOULD_RETURN {
+            return;
+        }
+        const uint64_t usedCoreNum = tiling_->coreNum;
+        const uint64_t blockIdx = GetAicBlockIdx();
+        if (blockIdx >= usedCoreNum || usedCoreNum == 0U || !ValidateContract()) {
+            return;
+        }
+
+        SetFlag<HardEvent::MTE1_MTE2>(ONE_DIM_W_TILE_L1_FREE_EVENT);
+        SetFlag<HardEvent::M_MTE1>(ONE_DIM_W_TILE_L0_FREE_EVENT);
+        SetFlag<HardEvent::FIX_M>(ONE_DIM_W_TILE_C0_FREE_EVENT);
+
+        const uint64_t wTileCount = CeilDivU64(tiling_->wi, tiling_->singleCoreM);
+        const uint64_t workItems = static_cast<uint64_t>(tiling_->batch) * tiling_->group * wTileCount;
+        uint64_t rounds = workItems / usedCoreNum;
+        const uint64_t tailCount = workItems - rounds * usedCoreNum;
+        if (blockIdx < tailCount) {
+            ++rounds;
+        }
+        uint64_t basic = blockIdx;
+        for (uint64_t round = 0; round < rounds; ++round) {
+            OneDimWTileWorkCoord work;
+            DecodeWork(basic, wTileCount, work);
+            ComputeWork(work);
+            basic += usedCoreNum;
+        }
+
+        WaitFlag<HardEvent::MTE1_MTE2>(ONE_DIM_W_TILE_L1_FREE_EVENT);
+        WaitFlag<HardEvent::M_MTE1>(ONE_DIM_W_TILE_L0_FREE_EVENT);
+        WaitFlag<HardEvent::FIX_M>(ONE_DIM_W_TILE_C0_FREE_EVENT);
+    }
+
+    __aicore__ inline void DecodeWork(uint64_t basic, uint64_t wTileCount, OneDimWTileWorkCoord& work) const
+    {
+        work.wIdx = static_cast<uint32_t>(basic % wTileCount);
+        const uint64_t batchGroup = basic / wTileCount;
+        work.group = static_cast<uint32_t>(batchGroup % tiling_->group);
+        work.batch = static_cast<uint32_t>(batchGroup / tiling_->group);
+    }
+
+    __aicore__ inline void DeriveGeometry(const OneDimWTileWorkCoord& work, OneDimWTileGeometry& geometry) const
+    {
+        geometry.wStart = static_cast<uint64_t>(work.wIdx) * tiling_->singleCoreM;
+        geometry.curW = MinU32(static_cast<uint32_t>(tiling_->singleCoreM),
+                               static_cast<uint32_t>(tiling_->wi - geometry.wStart));
+        geometry.localA1W = AlignUp16(geometry.curW) + tiling_->kwDilation - 1U;
+        geometry.curN = tiling_->cinG;
+        geometry.nAlign = tiling_->baseN;
+    }
+
+    __aicore__ inline uint32_t GetAlignedCout() const
+    {
+        return AlignUp(tiling_->coutG, tiling_->c0);
+    }
+
+    __aicore__ inline uint32_t GetA1ElementCount() const
+    {
+        const uint64_t maxA1W = tiling_->singleCoreM + tiling_->kwDilation - 1U;
+        return static_cast<uint32_t>(maxA1W * GetAlignedCout());
+    }
+
+    __aicore__ inline uint32_t GetB1ElementCount() const
+    {
+        return tiling_->baseN * GetAlignedCout() * tiling_->wk;
+    }
+
+    __aicore__ inline uint32_t GetB1OffsetBytes() const
+    {
+        return tiling_->al1Pbuffer * GetA1ElementCount() * sizeof(dedyType);
+    }
+
+    template <typename dataType>
+    __aicore__ inline void ZeroL1Tensor(const LocalTensor<dataType>& tensor) const
+    {
+        const uint32_t len = tensor.GetSize() * sizeof(dataType);
+        if constexpr (std::is_same<dataType, hifloat8_t>::value ||
+                      std::is_same<dataType, fp8_e4m3fn_t>::value) {
+            Fill(tensor.template ReinterpretCast<uint16_t>(),
+                 {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, 0});
+        } else {
+            InitConstValueParams<dataType> params;
+            params.repeatTimes = 1;
+            params.blockNum = static_cast<uint16_t>(len / ONE_BLK_SIZE);
+            params.dstGap = 0;
+            params.initValue = static_cast<dataType>(0);
+            Fill(tensor, params);
+        }
+    }
+
+    __aicore__ inline void ZeroL1(LocalTensor<dedyType>& a1, LocalTensor<filterType>& b1) const
+    {
+        ZeroL1Tensor(a1);
+        ZeroL1Tensor(b1);
+        PipeBarrier<PIPE_MTE2>();
+    }
+
+    __aicore__ inline void LoadDedyToA1(const OneDimWTileWorkCoord& work, const OneDimWTileGeometry& geometry,
+                                        LocalTensor<dedyType>& a1) const
+    {
+        const int64_t planeStart =
+            static_cast<int64_t>(geometry.wStart) - static_cast<int64_t>(tiling_->backpropPadLeft);
+        const int64_t planeEnd = planeStart + static_cast<int64_t>(geometry.localA1W) - 1;
+        const int64_t validStart = planeStart > 0 ? planeStart : 0;
+        const int64_t maxExpanded = static_cast<int64_t>(tiling_->woExpand) - 1;
+        const int64_t validEnd = planeEnd < maxExpanded ? planeEnd : maxExpanded;
+        if (validStart > validEnd) {
+            return;
+        }
+
+        const uint32_t owStart =
+            static_cast<uint32_t>(CeilDivU64(static_cast<uint64_t>(validStart), tiling_->strideW));
+        const uint32_t owEnd = MinU32(tiling_->wo - 1U, static_cast<uint32_t>(validEnd / tiling_->strideW));
+        if (owStart > owEnd) {
+            return;
+        }
+        const uint32_t srcCols = owEnd - owStart + 1U;
+        const uint32_t dstCol =
+            static_cast<uint32_t>(static_cast<int64_t>(owStart) * tiling_->strideW - planeStart);
+        const uint32_t globalCoutStart = work.group * tiling_->coutG;
+        const uint32_t dstOffset = dstCol * tiling_->c0;
+
+        if constexpr (NCDHW_IO) {
+            const uint64_t srcOffset = static_cast<uint64_t>(work.batch) * tiling_->cout * tiling_->wo +
+                                       static_cast<uint64_t>(globalCoutStart) * tiling_->wo + owStart;
+            Dn2NzParams params;
+            params.dnNum = 1;
+            params.nValue = static_cast<uint16_t>(srcCols);
+            params.dValue = tiling_->coutG;
+            params.srcDnMatrixStride = tiling_->wo;
+            params.srcDValue = tiling_->wo;
+            params.dstNzMatrixStride = geometry.localA1W * tiling_->c0;
+            params.dstNzC0Stride = static_cast<uint16_t>(geometry.localA1W);
+            params.dstNzNStride = static_cast<uint16_t>(tiling_->strideW);
+            DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
+        } else {
+            const uint64_t srcOffset = static_cast<uint64_t>(work.batch) * tiling_->wo * tiling_->cout +
+                                       static_cast<uint64_t>(owStart) * tiling_->cout + globalCoutStart;
+            Nd2NzParams params;
+            params.ndNum = 1;
+            params.nValue = static_cast<uint16_t>(srcCols);
+            params.dValue = tiling_->coutG;
+            params.srcNdMatrixStride = tiling_->wo * tiling_->cout;
+            params.srcDValue = tiling_->cout;
+            params.dstNzMatrixStride = geometry.localA1W * tiling_->c0;
+            params.dstNzC0Stride = static_cast<uint16_t>(geometry.localA1W);
+            params.dstNzNStride = static_cast<uint16_t>(tiling_->strideW);
+            DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
+        }
+    }
+
+    __aicore__ inline void LoadFilterToB1(const OneDimWTileWorkCoord& work, const OneDimWTileGeometry& geometry,
+                                          LocalTensor<filterType>& b1) const
+    {
+        const uint32_t globalCoutStart = work.group * tiling_->coutG;
+        if constexpr (filterFormat == FORMAT_NCDHW) {
+            const uint64_t srcOffset = static_cast<uint64_t>(globalCoutStart) * tiling_->cinG * tiling_->wk;
+            Dn2NzParams params;
+            params.dnNum = static_cast<uint16_t>(geometry.curN);
+            params.nValue = static_cast<uint16_t>(tiling_->wk);
+            params.dValue = tiling_->coutG;
+            params.srcDnMatrixStride = tiling_->wk;
+            params.srcDValue = static_cast<uint64_t>(tiling_->cinG) * tiling_->wk;
+            params.dstNzMatrixStride = tiling_->c0;
+            params.dstNzC0Stride = static_cast<uint16_t>(tiling_->wk * geometry.nAlign);
+            params.dstNzNStride = static_cast<uint16_t>(geometry.nAlign);
+            DataCopy(b1, filterGm_[srcOffset], params);
+        } else if constexpr (filterFormat == FORMAT_NDHWC) {
+            const uint64_t srcOffset = static_cast<uint64_t>(globalCoutStart) * tiling_->wk * tiling_->cinG;
+            Dn2NzParams params;
+            params.dnNum = static_cast<uint16_t>(tiling_->wk);
+            params.nValue = static_cast<uint16_t>(geometry.curN);
+            params.dValue = tiling_->coutG;
+            params.srcDnMatrixStride = tiling_->cinG;
+            params.srcDValue = static_cast<uint64_t>(tiling_->wk) * tiling_->cinG;
+            params.dstNzMatrixStride = geometry.nAlign * tiling_->c0;
+            params.dstNzC0Stride = static_cast<uint16_t>(tiling_->wk * geometry.nAlign);
+            params.dstNzNStride = 1;
+            DataCopy(b1, filterGm_[srcOffset], params);
+        } else {
+            const uint64_t srcOffset = globalCoutStart;
+            Nd2NzParams params;
+            params.ndNum = static_cast<uint16_t>(tiling_->wk);
+            params.nValue = static_cast<uint16_t>(geometry.curN);
+            params.dValue = tiling_->coutG;
+            params.srcNdMatrixStride = static_cast<uint64_t>(tiling_->cinG) * tiling_->cout;
+            params.srcDValue = tiling_->cout;
+            params.dstNzMatrixStride = geometry.nAlign * tiling_->c0;
+            params.dstNzC0Stride = static_cast<uint16_t>(tiling_->wk * geometry.nAlign);
+            params.dstNzNStride = 1;
+            DataCopy(b1, filterGm_[srcOffset], params);
+        }
+    }
+
+    __aicore__ inline void LoadA1ToA2(const OneDimWTileGeometry& geometry, LocalTensor<dedyType>& a1,
+                                      LocalTensor<dedyType>& a2) const
+    {
+        const uint32_t fullK = GetAlignedCout() * tiling_->wk;
+        LoadData3DParamsV2<dedyType> params;
+        params.filterH = 1;
+        params.filterW = static_cast<uint8_t>(tiling_->wk);
+        params.filterSizeH = false;
+        params.filterSizeW = false;
+        params.dilationFilterH = 1;
+        params.dilationFilterW = static_cast<uint8_t>(tiling_->dilationW);
+        params.channelSize = static_cast<uint16_t>(GetAlignedCout());
+        params.l1H = 1;
+        params.l1W = static_cast<uint16_t>(geometry.localA1W);
+        params.padList[0] = 0;
+        params.padList[1] = 0;
+        params.padList[2] = 0;
+        params.padList[3] = 255;
+        params.strideH = 1;
+        params.strideW = 1;
+        params.mStartPt = static_cast<uint16_t>(geometry.innerMStart);
+        params.mExtension = static_cast<uint16_t>(geometry.mAlign);
+        params.kStartPt = 0;
+        params.kExtension = static_cast<uint16_t>(fullK);
+        params.enTranspose = false;
+        params.enSmallK = false;
+        params.fMatrixCtrl = false;
+
+        LoadDataRepeatParamWithStride repeat;
+        repeat.repeatStride = 0;
+        repeat.repeatTime = 1;
+        repeat.repeatMode = 0;
+        repeat.dstStride = static_cast<uint16_t>(CeilDivU64(geometry.mAlign, 16U));
+        SetLoadDataRepeatWithStride(repeat);
+        LoadDataWithStride(a2, a1, params);
+    }
+
+    __aicore__ inline void LoadB1ToB2(const OneDimWTileGeometry& geometry, LocalTensor<filterType>& b1,
+                                      LocalTensor<filterType>& b2) const
+    {
+        const uint32_t blockBaseN = geometry.nAlign / 16U;
+        const uint32_t blockSize = tiling_->c0 * 16U;
+        const uint32_t coutBlocks = GetAlignedCout() / tiling_->c0;
+        uint32_t dstOffset = 0;
+        LoadData2DParamsV2 params;
+        params.ifTranspose = false;
+        params.srcStride = -static_cast<int32_t>(blockBaseN);
+        params.mStep = static_cast<uint16_t>(blockBaseN);
+        params.dstStride = static_cast<uint16_t>(blockBaseN);
+        for (uint32_t coutBlock = 0; coutBlock < coutBlocks; ++coutBlock) {
+            const uint32_t groupBegin = coutBlock * tiling_->wk;
+            params.kStartPosition = groupBegin;
+            params.mStartPosition = (tiling_->wk - 1U) * blockBaseN;
+            params.kStep = static_cast<uint16_t>(tiling_->wk);
+            LoadData(b2[dstOffset], b1, params);
+            dstOffset += tiling_->wk * blockBaseN * blockSize;
+        }
+    }
+
+    __aicore__ inline void MmadTile(const OneDimWTileGeometry& geometry, LocalTensor<dedyType>& a2,
+                                    LocalTensor<filterType>& b2, LocalTensor<L0cT>& c0) const
+    {
+        MmadParams params;
+        params.m = static_cast<uint16_t>(geometry.mAlign);
+        params.n = static_cast<uint16_t>(geometry.nAlign);
+        params.k = static_cast<uint16_t>(GetAlignedCout() * tiling_->wk);
+        params.cmatrixSource = false;
+        params.cmatrixInitVal = true;
+        params.isBias = false;
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+        if constexpr (FP16_DTYPE) {
+            params.fixShiftVal = tiling_->fixedShiftVal;
+        }
+#endif
+        Mmad(c0, a2, b2, params);
+    }
+
+    template <CO2Layout layout>
+    __aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<layout>& params) const
+    {
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+        if constexpr (FP16_DTYPE) {
+            params.fixShiftVal = ONE_DIM_W_TILE_SHIFT_VALUE_LEN - static_cast<uint8_t>(tiling_->fixedShiftVal);
+        }
+#endif
+        if constexpr (BF16_DTYPE) {
+            params.quantPre = QuantMode_t::F322BF16;
+        } else if constexpr (FP16_DTYPE && std::is_same<L0cT, int32_t>::value) {
+            params.quantPre = QuantMode_t::DEQF16;
+            params.deqScalar = ONE_DIM_W_TILE_DQ_SCALAR_QF_ONE;
+        } else if constexpr (FP16_DTYPE) {
+            params.quantPre = QuantMode_t::F322F16;
+        } else if constexpr (HIF8_DTYPE) {
+            params.quantPre = QuantMode_t::QF322HIF8_PRE;
+            params.deqScalar = ONE_DIM_W_TILE_DQ_SCALAR_ONE;
+        } else if constexpr (FP8_DTYPE) {
+            params.quantPre = QuantMode_t::QF322FP8_PRE;
+            params.deqScalar = ONE_DIM_W_TILE_DQ_SCALAR_ONE;
+        } else {
+            params.quantPre = QuantMode_t::NoQuant;
+        }
+    }
+
+    __aicore__ inline void StoreResult(const OneDimWTileWorkCoord& work, const OneDimWTileGeometry& geometry,
+                                       LocalTensor<L0cT>& c0) const
+    {
+        const uint32_t globalCinStart = work.group * tiling_->cinG;
+        if constexpr (NCDHW_IO) {
+            FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params;
+            params.params.dnNum = 1;
+            params.params.srcNzMatrixStride = 0;
+            params.params.dstDnMatrixStride = 0;
+            params.params.srcNzC0Stride = 1;
+            params.mSize = static_cast<uint16_t>(geometry.curM);
+            params.nSize = static_cast<uint16_t>(geometry.curN);
+            params.srcStride = static_cast<uint16_t>(geometry.mAlign);
+            params.dstStride = tiling_->wi;
+            SetFixpipeQuant(params);
+            const uint64_t dstOffset = static_cast<uint64_t>(work.batch) * tiling_->cin * tiling_->wi +
+                                       static_cast<uint64_t>(globalCinStart) * tiling_->wi + geometry.wStart +
+                                       geometry.innerMStart;
+            Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
+        } else {
+            FixpipeParamsC310<CO2Layout::ROW_MAJOR> params;
+            params.params.ndNum = 1;
+            params.mSize = static_cast<uint16_t>(geometry.curM);
+            params.nSize = static_cast<uint16_t>(geometry.curN);
+            params.srcStride = static_cast<uint16_t>(geometry.mAlign);
+            params.dstStride = tiling_->cin;
+            SetFixpipeQuant(params);
+            const uint64_t dstOffset = static_cast<uint64_t>(work.batch) * tiling_->wi * tiling_->cin +
+                                       (geometry.wStart + geometry.innerMStart) * tiling_->cin + globalCinStart;
+            Fixpipe<yType, L0cT, CFG_ROW_MAJOR>(yGm_[dstOffset], c0, params);
+        }
+    }
+
+    __aicore__ inline void ComputeWork(const OneDimWTileWorkCoord& work) const
+    {
+        OneDimWTileGeometry geometry;
+        DeriveGeometry(work, geometry);
+
+        const uint32_t a1ElementCount = GetA1ElementCount();
+        const uint32_t b1ElementCount = GetB1ElementCount();
+        const uint32_t fullK = GetAlignedCout() * tiling_->wk;
+        LocalTensor<dedyType> a1(TPosition::A1, 0, a1ElementCount);
+        LocalTensor<filterType> b1(TPosition::B1, GetB1OffsetBytes(), b1ElementCount);
+        LocalTensor<dedyType> a2(TPosition::A2, 0, tiling_->baseM * fullK);
+        LocalTensor<filterType> b2(TPosition::B2, 0, tiling_->baseN * fullK);
+        LocalTensor<L0cT> c0(TPosition::CO1, 0, tiling_->baseM * tiling_->baseN);
+
+        WaitFlag<HardEvent::MTE1_MTE2>(ONE_DIM_W_TILE_L1_FREE_EVENT);
+        ZeroL1(a1, b1);
+        LoadDedyToA1(work, geometry, a1);
+        LoadFilterToB1(work, geometry, b1);
+        SetFlag<HardEvent::MTE2_MTE1>(ONE_DIM_W_TILE_L1_READY_EVENT);
+        WaitFlag<HardEvent::MTE2_MTE1>(ONE_DIM_W_TILE_L1_READY_EVENT);
+
+        for (uint32_t inner = 0; inner < geometry.curW; inner += tiling_->baseM) {
+            geometry.innerMStart = inner;
+            geometry.curM = MinU32(tiling_->baseM, geometry.curW - inner);
+            geometry.mAlign = AlignUp16(geometry.curM);
+
+            WaitFlag<HardEvent::M_MTE1>(ONE_DIM_W_TILE_L0_FREE_EVENT);
+            LoadA1ToA2(geometry, a1, a2);
+            LoadB1ToB2(geometry, b1, b2);
+            if (inner + tiling_->baseM >= geometry.curW) {
+                SetFlag<HardEvent::MTE1_MTE2>(ONE_DIM_W_TILE_L1_FREE_EVENT);
+            }
+            SetFlag<HardEvent::MTE1_M>(ONE_DIM_W_TILE_L0_READY_EVENT);
+            WaitFlag<HardEvent::MTE1_M>(ONE_DIM_W_TILE_L0_READY_EVENT);
+
+            WaitFlag<HardEvent::FIX_M>(ONE_DIM_W_TILE_C0_FREE_EVENT);
+            MmadTile(geometry, a2, b2, c0);
+            SetFlag<HardEvent::M_MTE1>(ONE_DIM_W_TILE_L0_FREE_EVENT);
+            SetFlag<HardEvent::M_FIX>(ONE_DIM_W_TILE_C0_READY_EVENT);
+            WaitFlag<HardEvent::M_FIX>(ONE_DIM_W_TILE_C0_READY_EVENT);
+            StoreResult(work, geometry, c0);
+            SetFlag<HardEvent::FIX_M>(ONE_DIM_W_TILE_C0_FREE_EVENT);
+        }
+    }
+};
+
+} // namespace AscendC
+
+#endif // CONV3D_BACKPROP_INPUT_1D_W_TILE_H
