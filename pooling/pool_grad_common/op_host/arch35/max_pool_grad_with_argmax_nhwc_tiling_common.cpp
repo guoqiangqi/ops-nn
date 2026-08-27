@@ -102,6 +102,11 @@ bool MaxPoolGradWithArgmaxNHWCTilingCommon::IsMeetTargetCoreNum() const
 bool MaxPoolGradWithArgmaxNHWCTilingCommon::IsMeetUBSize()
 {
     DoBufferCalculate();
+    if (baseData.inputBytes == FLOAT16_SIZE) {
+        // DataCopyGather index is uint16, block grad buffer element count must not exceed it.
+        return splitData.totalBufferSize <= baseData.availableUb &&
+               splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes + EXTRA_BUFFER_SIZE;
+    }
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 

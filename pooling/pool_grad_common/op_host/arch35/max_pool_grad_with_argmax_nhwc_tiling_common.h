@@ -19,8 +19,11 @@
 #include "../../op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include "max_pool_grad_with_argmax_tiling_common.h"
 
+#include <limits>
+
 namespace optiling {
 static constexpr int64_t T3_INT64 = 10;
+static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 struct MaxPoolGradWithArgmaxNHWCBaseInfo {
     int64_t vRegSize{0};
     int64_t ubBlockSize{0};
