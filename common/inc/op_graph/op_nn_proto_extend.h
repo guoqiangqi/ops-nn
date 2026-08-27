@@ -248,8 +248,8 @@ REG_OP(AdaptiveMaxPool2d)
  * @par Third-party framework compatibility
  * Compatible with the TensorFlow operator BatchMatmul.
  */
-#ifndef OPS_PROTO_DEF_MATMUL
-#define OPS_PROTO_DEF_MATMUL
+#ifndef OPS_PROTO_DEF_BATCHMATMUL
+#define OPS_PROTO_DEF_BATCHMATMUL
         REG_OP(BatchMatMul)
     .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
     .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
