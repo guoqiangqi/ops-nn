@@ -137,6 +137,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     DEvent<PIPE_MTE1, PIPE_M, false> l0Ready0;
     DEvent<PIPE_M, PIPE_MTE1, true> l0Free1;
     DEvent<PIPE_MTE1, PIPE_M, false> l0Ready1;
+    // M <-> MTE1 on the single L0B. 一个 band 两次：conv1 阶段装 w1 之前、conv2
+    // 阶段装 w2 之前各一次 wait，对应两次 set（各自阶段最后一条 mmad 之后）。
+    // 账：每 band 2 wait / 2 set，preset 补第一次，水位 1->0->1->0->1，不会为负。
+    SEvent<PIPE_M, PIPE_MTE1, true> l0bFree;
+    SEvent<PIPE_MTE1, PIPE_M, false> l0bReady;
     // FIX <-> M on L0C.
     SEvent<PIPE_FIX, PIPE_M, true> fixFree;
     SEvent<PIPE_M, PIPE_FIX, false> fixReady;
@@ -181,8 +186,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 32,768 B; the same 32,768 B slot is 32,768 int8 elements.
     DBuff<FmT, TPosition::A2> l0a;
     l0a.Init(L0A_SLOT_ELEMS);
-    DBuff<WtT, TPosition::B2> l0b;
-    l0b.Init(L0B_SLOT_ELEMS);
+    // L0B 常驻整套权重，不再按 K tile 重装。一个 band 里 conv1 阶段装 w1、conv2
+    // 阶段装 w2，各一次；mmad 按 k0 偏移去读。L0A 仍是 DBuff（fmap tile 每个 K
+    // tile 都在变）。见 geometry 里 L0B_FULL_BYTES 那段。
+    LocalTensor<WtT> l0b = AllocateLocalTensor<TPosition::B2, WtT>(L0B_FULL_ELEMS);
     DBuff<BiasT, TPosition::C2> bt;
     bt.Init(BT_SLOT_ELEMS);
     // 一块共享 L0C：conv1 的 M 子块用它的前缀，conv2 用整块。两者在时间上互不
@@ -283,6 +290,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // band，不是单个子块。
         midFree.wait();
 
+        // conv1 阶段的权重：整套 w1 一次装进 L0B，之后 9 x 3 条 mmad 都按 k0 偏移
+        // 去读，不再重装。
+        l0bFree.wait();
+        L0NZ2NZ(l0b, w1l1, COUT1, K1, COUT1, K1);
+        l0bReady.set();
+        l0bReady.wait();
+
         for (int ct = 0; ct < CONV1_M_TILES; ++ct) {
             // 这个子块产出 mid 的第 [ct*MID_TILE_ROWS_MAX, +rowsCt) 行。MID_ROWS = 20
             // 不是 8 的倍数，所以末块只有 4 行 —— 20 = 8 + 8 + 4。
@@ -318,16 +332,18 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 // TILE_K1 = 64 = 两个 C0 fractal，每个 tile 发两条 load3d。
                 L12L0A_IMG2COL(l0a.get(sl), fm, XROWS, WI, CI, KH, KW, PAD, PAD, padT1, 0, STRIDE1, STRIDE1, 1, 1, k0,
                                m0_1, TILE_K1, mCt);
-                L0NZ2NZ(l0b.get(sl), w1l1[k0 * COUT1], COUT1, TILE_K1, COUT1, K1);
+                // 权重不在这里装了。l0b[k0 * COUT1]：L0B 的 NZ 里第 j 个 K fractal
+                // 落在 j * Ceil16(COUT1) * 32 == (j*32) * COUT1 个元素处，所以 K 列
+                // k0 的偏移就是 k0 * COUT1 —— 和 L1 侧的表达式同形。
                 l0Ready1.set();
                 l0Ready1.wait();
                 if (g == 0) {
                     // 每个子块都要自己的 bias 初始化：它们是各自独立的一次累加，
                     // 不是同一个 L0C 的续算。
                     fixFree.wait();
-                    MMAD_BIAS(l0c, l0a.get(sl), l0b.get(sl), bt.get(0), mCt, TILE_K1, COUT1);
+                    MMAD_BIAS(l0c, l0a.get(sl), l0b[k0 * COUT1], bt.get(0), mCt, TILE_K1, COUT1);
                 } else {
-                    MMAD(l0c, l0a.get(sl), l0b.get(sl), mCt, TILE_K1, COUT1, false);
+                    MMAD(l0c, l0a.get(sl), l0b[k0 * COUT1], mCt, TILE_K1, COUT1, false);
                 }
                 PipeBarrier<PIPE_M>();
             }
@@ -355,6 +371,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         midReady.set();
         midReady.wait();
 
+        // conv1 的 mmad 全部完成，L0B 可以换成 w2 了。
+        l0bFree.set();
+        l0bFree.wait();
+        L0NZ2NZ(l0b, w2l1, COUT2, K2, COUT2, K2);
+        l0bReady.set();
+        l0bReady.wait();
+
         // ---- conv2: img2col straight out of L1, never touching GM ----
         for (int t = 0; t < TILES2; ++t) {
             int k0 = t * TILE_K2;
@@ -369,15 +392,15 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // L0B columns are contiguous.
             L12L0A_IMG2COL(l0a.get(sl), mid, MID_ROWS, WO1, COUT1, KH, KW, PAD, PAD, padT2, padB2, STRIDE2, STRIDE2, 1,
                            1, k0, m0_2, TILE_K2, M2);
-            L0NZ2NZ(l0b.get(sl), w2l1[k0 * COUT2], COUT2, TILE_K2, COUT2, K2);
+            // 权重已经整套常驻，按 k0 偏移读。
             l0Ready1.set();
             l0Ready1.wait();
             if (t == 0) {
                 // fixFree 的 credit 由 conv1 最后一个 M 子块的 fixpipe 给出。
                 fixFree.wait();
-                MMAD_BIAS(l0c, l0a.get(sl), l0b.get(sl), bt.get(1), M2, TILE_K2, COUT2);
+                MMAD_BIAS(l0c, l0a.get(sl), l0b[k0 * COUT2], bt.get(1), M2, TILE_K2, COUT2);
             } else {
-                MMAD(l0c, l0a.get(sl), l0b.get(sl), M2, TILE_K2, COUT2, false);
+                MMAD(l0c, l0a.get(sl), l0b[k0 * COUT2], M2, TILE_K2, COUT2, false);
             }
             PipeBarrier<PIPE_M>();
         }
@@ -394,6 +417,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
         l1Free1.set();
         l0Free1.set();
+        l0bFree.set();
         fixFree.set();
     }
 
