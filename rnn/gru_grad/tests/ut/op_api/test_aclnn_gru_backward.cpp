@@ -36,6 +36,7 @@ protected:
     static void TearDownTestCase() { std::cout << "GruBackwardApiTest TearDown" << std::endl; }
 };
 
+// 正例: 单层单向 FP32 无偏置, GetWorkspaceSize 返回 ACLNN_SUCCESS
 TEST_F(GruBackwardApiTest, case_single_layer_unidirectional_fp32_no_bias)
 {
     int64_t T = 2;
@@ -68,6 +69,8 @@ TEST_F(GruBackwardApiTest, case_single_layer_unidirectional_fp32_no_bias)
     auto dwhOut = TensorDesc({gateNum * H, H}, ACL_FLOAT, ACL_FORMAT_ND);
     auto dparamsOut = TensorListDesc({dwiOut, dwhOut});
 
+    // INPUT: input, hx, params, dy, dh, r, z, n, h_n, h, batchSizes(nullptr),
+    //        hasBias(false), numLayers(1), bidirectional(false), batchFirst(false)
     auto ut = OP_API_UT(
         aclnnGRUBackward,
         INPUT(input, hx, params, dy, dh, rList, zList, nList, hnList, hList, nullptr, false, 1, false, false),

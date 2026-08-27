@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "gru_grad_tiling_data.h"
 
+// 直接复用 op_kernel 中定义的普通结构体, 字段顺序与 host/kernel 完全一致
 using GruGradTilingDataTest = GruGradTilingData;
 
 inline void InitGruGradTilingDataTest(uint8_t* tiling, GruGradTilingDataTest* data)
