@@ -10,21 +10,23 @@
 
 /*!
  * \file quant_batch_matmul_v3_pertoken_basic_api.h
- * \brief Per-token quant batch matmul using basic MM APIs and the pertoken-opt vector epilogue.
+ * \brief Per-token quant batch matmul using basic MM APIs and an integrated vector epilogue.
  */
 
 #ifndef QUANT_BATCH_MATMUL_V3_PERTOKEN_BASIC_API_H
 #define QUANT_BATCH_MATMUL_V3_PERTOKEN_BASIC_API_H
 
-#include "quant_batch_matmul_v3_pertoken_opt.h"
+#include "quant_batch_matmul_v3_base.h"
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
 
 namespace AscendC {
 
 template <typename xType, typename wType, int fFormat, int wFormat, typename scaleType, typename yType, bool aTrans,
           bool bTrans>
-class BmmDequantPertokenBasicApi
-    : public BmmDequantPertokenOpt<xType, wType, fFormat, wFormat, scaleType, yType, aTrans, bTrans> {
-    using Base = BmmDequantPertokenOpt<xType, wType, fFormat, wFormat, scaleType, yType, aTrans, bTrans>;
+class BmmDequantPertokenBasicApi {
+    static constexpr CubeFormat aFormat = DequantBmm::GetFormat(fFormat);
+    static constexpr CubeFormat bFormat = DequantBmm::GetFormat(wFormat);
     static constexpr uint32_t BLOCK_SIZE = 16;
     static constexpr uint32_t C0_INT8 = 32;
     static constexpr uint32_t FRACTAL_ELEMENTS_INT8 = BLOCK_SIZE * C0_INT8;
@@ -48,14 +50,19 @@ public:
     {
         static_assert(IsSameType<xType, int8_t>::value && IsSameType<wType, int8_t>::value,
                       "The pertoken basic-api template only supports int8 inputs.");
-        static_assert(Base::aFormat == CubeFormat::ND, "The pertoken basic-api template only supports ND A.");
-        static_assert((bTrans && Base::bFormat == CubeFormat::ND) || (!bTrans && Base::bFormat == CubeFormat::NZ),
+        static_assert(aFormat == CubeFormat::ND, "The pertoken basic-api template only supports ND A.");
+        static_assert((bTrans && bFormat == CubeFormat::ND) || (!bTrans && bFormat == CubeFormat::NZ),
                       "The pertoken basic-api template only supports transposed ND B or non-transposed NZ B.");
         static_assert(!aTrans, "The pertoken basic-api template does not support transposed A.");
 
-        // Reuse all address calculation and vector-buffer initialization from pertoken-opt, but do not initialize
-        // MatmulImpl. The cube path below is entirely composed from GM/L1/L0/Mmad/Fixpipe basic APIs.
-        Base::template Init<false>(x1, x2, bias, scale, pertokenScale, y, workSpace, tilingData, tPipe);
+        blockIdx_ = GetBlockIdx() / GetTaskRation();
+        InitTilingData(tilingData);
+        if (blockIdx_ >= usedCoreNum_) {
+            return;
+        }
+        pipe_ = tPipe;
+        UpdateGlobalAddr(x1, x2, bias, scale, pertokenScale, y, workSpace);
+        InitVectorBuffers();
         baseK_ = tilingData->matmulTiling.baseK;
         if ASCEND_IS_AIC {
             InitCubeBuffers();
@@ -65,35 +72,35 @@ public:
 
     __aicore__ inline void Process()
     {
-        uint32_t batchDim = DequantBmm::CeilDiv(Base::batch_, Base::singleCoreBatch_);
-        uint32_t mDim = DequantBmm::CeilDiv(Base::m_, Base::singleCoreM_);
-        uint32_t nDim = DequantBmm::CeilDiv(Base::n_, Base::singleCoreN_);
-        if (Base::blockIdx_ >= Base::usedCoreNum_) {
+        uint32_t batchDim = DequantBmm::CeilDiv(batch_, singleCoreBatch_);
+        uint32_t mDim = DequantBmm::CeilDiv(m_, singleCoreM_);
+        uint32_t nDim = DequantBmm::CeilDiv(n_, singleCoreN_);
+        if (blockIdx_ >= usedCoreNum_) {
             return;
         }
 
-        uint32_t divideBatchcoreNum = Base::usedCoreNum_ / batchDim;
-        uint32_t mCoreIndx = (Base::blockIdx_ % divideBatchcoreNum) % mDim;
-        uint32_t nCoreIndx = (Base::blockIdx_ % divideBatchcoreNum) / mDim;
-        uint32_t batchCoreIndx = Base::blockIdx_ / divideBatchcoreNum;
+        uint32_t divideBatchcoreNum = usedCoreNum_ / batchDim;
+        uint32_t mCoreIndx = (blockIdx_ % divideBatchcoreNum) % mDim;
+        uint32_t nCoreIndx = (blockIdx_ % divideBatchcoreNum) / mDim;
+        uint32_t batchCoreIndx = blockIdx_ / divideBatchcoreNum;
 
-        uint32_t gmUseBatch = Base::batch_ - batchCoreIndx * Base::singleCoreBatch_;
-        uint32_t singleCoreBatchUpdate = gmUseBatch < Base::singleCoreBatch_ ? gmUseBatch : Base::singleCoreBatch_;
-        uint32_t gmUseM = Base::m_ - mCoreIndx * Base::singleCoreM_;
-        uint32_t singleCoreMUpdate = gmUseM < Base::singleCoreM_ ? gmUseM : Base::singleCoreM_;
-        uint32_t gmUseN = Base::n_ - nCoreIndx * Base::singleCoreN_;
-        uint32_t singleCoreNUpdate = gmUseN < Base::singleCoreN_ ? gmUseN : Base::singleCoreN_;
+        uint32_t gmUseBatch = batch_ - batchCoreIndx * singleCoreBatch_;
+        uint32_t singleCoreBatchUpdate = gmUseBatch < singleCoreBatch_ ? gmUseBatch : singleCoreBatch_;
+        uint32_t gmUseM = m_ - mCoreIndx * singleCoreM_;
+        uint32_t singleCoreMUpdate = gmUseM < singleCoreM_ ? gmUseM : singleCoreM_;
+        uint32_t gmUseN = n_ - nCoreIndx * singleCoreN_;
+        uint32_t singleCoreNUpdate = gmUseN < singleCoreN_ ? gmUseN : singleCoreN_;
 
-        uint32_t mLoops = DequantBmm::CeilDiv(singleCoreMUpdate, Base::baseM_);
-        uint32_t nLoops = DequantBmm::CeilDiv(singleCoreNUpdate, Base::baseN_);
+        uint32_t mLoops = DequantBmm::CeilDiv(singleCoreMUpdate, baseM_);
+        uint32_t nLoops = DequantBmm::CeilDiv(singleCoreNUpdate, baseN_);
         for (uint32_t batchIdx = 0; batchIdx < singleCoreBatchUpdate; ++batchIdx) {
-            Base::CalcOffset(batchIdx, batchCoreIndx, mCoreIndx, nCoreIndx);
+            CalcOffset(batchIdx, batchCoreIndx, mCoreIndx, nCoreIndx);
             for (uint32_t mIdx = 0; mIdx < mLoops; ++mIdx) {
-                uint32_t singleM = mIdx == mLoops - 1 ? singleCoreMUpdate - (mLoops - 1) * Base::baseM_ : Base::baseM_;
-                Base::CalcMAxisOffset(mIdx, nLoops);
+                uint32_t singleM = mIdx == mLoops - 1 ? singleCoreMUpdate - (mLoops - 1) * baseM_ : baseM_;
+                CalcMAxisOffset(mIdx, nLoops);
                 if ASCEND_IS_AIV {
                     if (GetSubBlockIdx() == 0) {
-                        Base::PertokenGm2Ub(singleM);
+                        PertokenGm2Ub(singleM);
                     }
                 }
                 bool isNotFirst = batchIdx != 0 || mIdx != 0;
@@ -106,7 +113,7 @@ public:
             EndCubeEvents();
         }
         if ASCEND_IS_AIV {
-            Base::vecQuePertokenScale_.FreeTensor(Base::pertokenScaleLocal_);
+            vecQuePertokenScale_.FreeTensor(pertokenScaleLocal_);
         }
     }
 
@@ -118,13 +125,173 @@ private:
     __aicore__ inline uint32_t Align32(uint32_t value) const { return (value + C0_INT8 - 1) / C0_INT8 * C0_INT8; }
     __aicore__ inline uint32_t Align256Bytes(uint32_t value) const { return (value + 255U) / 256U * 256U; }
 
+    __aicore__ inline void InitTilingData(const QuantBatchMatmulV3TilingData* tilingData)
+    {
+        hasBias_ = tilingData->matmulTiling.isBias;
+        isPerTensor_ = tilingData->params.isPerTensor;
+        biasDtype_ = tilingData->params.biasDtype;
+        biasDtypeSize_ = (biasDtype_ == DT_INT32 || biasDtype_ == DT_FLOAT) ? sizeof(int32_t) : sizeof(half);
+        batchA_ = tilingData->params.batchA;
+        batchB_ = tilingData->params.batchB;
+        batch_ = tilingData->params.batchC;
+        singleCoreBatch_ = tilingData->params.singleCoreBatch;
+        biasThreeDim_ = tilingData->params.biasThreeDim;
+        m_ = tilingData->matmulTiling.M;
+        n_ = tilingData->matmulTiling.N;
+        k_ = tilingData->matmulTiling.Ka;
+        singleCoreM_ = tilingData->params.realSingleCoreM;
+        singleCoreN_ = tilingData->params.realSingleCoreN;
+        singleCoreK_ = tilingData->matmulTiling.singleCoreK;
+        usedCoreNum_ = tilingData->matmulTiling.usedCoreNum;
+        baseM_ = tilingData->matmulTiling.baseM;
+        baseN_ = tilingData->matmulTiling.baseN;
+        ubCalcM_ = tilingData->params.ubCalcM;
+        ubCalcN_ = tilingData->params.ubCalcN;
+    }
+
+    __aicore__ inline void UpdateGlobalAddr(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR scale, GM_ADDR pertokenScale,
+                                            GM_ADDR y, GM_ADDR workSpace)
+    {
+        xGm_.SetGlobalBuffer((__gm__ xType*)x1);
+        weightGm_.SetGlobalBuffer((__gm__ wType*)x2);
+        if (m_ <= baseM_) {
+            weightGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+        }
+        if (biasDtype_ == DT_BF16) {
+            biasGmBf16_.SetGlobalBuffer((__gm__ bfloat16_t*)bias);
+        } else if (biasDtype_ == DT_FLOAT16) {
+            biasGmFp16_.SetGlobalBuffer((__gm__ half*)bias);
+        } else if (biasDtype_ == DT_FLOAT) {
+            biasGmFp32_.SetGlobalBuffer((__gm__ float*)bias);
+        } else if (hasBias_ != 0U) {
+            biasGmInt32_.SetGlobalBuffer((__gm__ int32_t*)bias);
+        }
+        yGm_.SetGlobalBuffer((__gm__ yType*)y);
+        scaleGm_.SetGlobalBuffer((__gm__ scaleType*)scale);
+        if (isPerTensor_) {
+            if constexpr (IsSameType<scaleType, bfloat16_t>::value) {
+                scaleScalar_ = ToFloat(scaleGm_.GetValue(0));
+            } else {
+                scaleScalar_ = scaleGm_.GetValue(0);
+            }
+        }
+        pertokenScaleGm_.SetGlobalBuffer((__gm__ float*)pertokenScale);
+        uint64_t singleCoreOffset = static_cast<uint64_t>(baseM_) * DequantBmm::Align(singleCoreN_, baseN_);
+        mmOutGm_.SetGlobalBuffer((__gm__ int32_t*)workSpace, usedCoreNum_ * singleCoreOffset);
+    }
+
+    __aicore__ inline void InitVectorBuffers()
+    {
+        pipe_->InitBuffer(vecQueSrc_, BUFFER_NUM, ubCalcM_ * ubCalcN_ * sizeof(int32_t));
+        pipe_->InitBuffer(vecQueOut_, BUFFER_NUM, ubCalcM_ * ubCalcN_ * sizeof(yType));
+        pipe_->InitBuffer(vecFp32Src_, ubCalcM_ * ubCalcN_ * sizeof(float));
+        if (biasDtype_ != DT_INT32) {
+            pipe_->InitBuffer(biasFp32Tmp_, ubCalcN_ * sizeof(float));
+            pipe_->InitBuffer(vecQueBias_, BUFFER_NUM, ubCalcN_ * biasDtypeSize_);
+        }
+        if (!isPerTensor_) {
+            pipe_->InitBuffer(vecQueScale_, BUFFER_NUM, ubCalcN_ * sizeof(scaleType));
+            if constexpr (IsSameType<scaleType, bfloat16_t>::value) {
+                pipe_->InitBuffer(vecFp32Scale_, ubCalcN_ * sizeof(float));
+            }
+        }
+        pipe_->InitBuffer(vecQuePertokenScale_, 1, DequantBmm::Align(baseM_, 8U) * sizeof(float));
+        pipe_->InitBuffer(broadcastFp32Tmp_, baseM_ * ubCalcN_ * sizeof(float));
+        pertokenScaleLocal_ = vecQuePertokenScale_.AllocTensor<float>();
+    }
+
+    __aicore__ inline void CalcOffset(uint32_t batchIndex, uint32_t batchCoreIndx, uint32_t mCoreIndx,
+                                      uint32_t nCoreIndx)
+    {
+        uint64_t batchAOffset = static_cast<uint64_t>((batchCoreIndx * singleCoreBatch_ + batchIndex) % batchA_);
+        uint64_t batchBOffset = static_cast<uint64_t>((batchCoreIndx * singleCoreBatch_ + batchIndex) % batchB_);
+        uint64_t batchCOffset = static_cast<uint64_t>(batchCoreIndx * singleCoreBatch_ + batchIndex);
+        uint64_t nOffset = static_cast<uint64_t>(nCoreIndx) * singleCoreN_;
+        uint64_t mOffset = static_cast<uint64_t>(mCoreIndx) * singleCoreM_;
+
+        if constexpr (aFormat == CubeFormat::ND) {
+            offsetA_ = aTrans ? batchAOffset * static_cast<uint64_t>(k_) * m_ + mOffset :
+                                batchAOffset * static_cast<uint64_t>(k_) * m_ + mOffset * k_;
+        } else if constexpr (aTrans) {
+            offsetA_ = batchAOffset * DequantBmm::Align(k_, BMM_BLOCK_NUM) * DequantBmm::Align(m_, K0_INT8) +
+                       DequantBmm::Align(mOffset, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
+        } else {
+            offsetA_ = batchAOffset * DequantBmm::Align(m_, BMM_BLOCK_NUM) * DequantBmm::Align(k_, K0_INT8) +
+                       DequantBmm::Align(mOffset, BMM_BLOCK_NUM) * K0_INT8;
+        }
+
+        if constexpr (bFormat == CubeFormat::ND) {
+            offsetB_ = batchBOffset * static_cast<uint64_t>(k_) * n_ + (bTrans ? nOffset * k_ : nOffset);
+        } else if constexpr (bTrans) {
+            offsetB_ = DequantBmm::Align(nOffset, BMM_BLOCK_NUM) * K0_INT8 +
+                       batchBOffset * DequantBmm::Align(n_, BMM_BLOCK_NUM) * DequantBmm::Align(k_, K0_INT8);
+        } else {
+            offsetB_ = nOffset * DequantBmm::Align(k_, BMM_BLOCK_NUM) +
+                       batchBOffset * DequantBmm::Align(n_, K0_INT8) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
+        }
+
+        offsetC_ = static_cast<uint64_t>(blockIdx_) * baseM_ * DequantBmm::Align(singleCoreN_, baseN_);
+        offsetY_ = batchCOffset * static_cast<uint64_t>(m_) * n_ + mOffset * n_ + nOffset;
+        offsetBias_ = nOffset;
+        offsetScale_ = nOffset;
+        offsetPertokenScale_ = mOffset;
+        if (biasThreeDim_) {
+            offsetBias_ += batchCOffset * n_;
+        }
+    }
+
+    __aicore__ inline void CalcMAxisOffset(uint32_t loopIdx, uint32_t nLoops)
+    {
+        if (loopIdx == 0) {
+            return;
+        }
+        if constexpr (aFormat == CubeFormat::ND) {
+            offsetA_ += aTrans ? baseM_ : baseM_ * k_;
+        } else {
+            offsetA_ += aTrans ? baseM_ * k_ : baseM_ * K0_INT8;
+        }
+        offsetPertokenScale_ += baseM_;
+
+        uint64_t nOffset = static_cast<uint64_t>(baseN_) * (nLoops - 1);
+        offsetY_ = offsetY_ - nOffset + static_cast<uint64_t>(baseM_) * n_;
+        if (nLoops > 1) {
+            if constexpr (bFormat == CubeFormat::ND) {
+                offsetB_ -= bTrans ? nOffset * k_ : nOffset;
+            } else if constexpr (bTrans) {
+                offsetB_ -= DequantBmm::Align(nOffset, BMM_BLOCK_NUM) * K0_INT8;
+            } else {
+                offsetB_ -= nOffset * DequantBmm::Align(k_, BMM_BLOCK_NUM);
+            }
+            offsetBias_ -= nOffset;
+            offsetScale_ -= nOffset;
+        }
+    }
+
+    __aicore__ inline void CalcNAxisOffset(uint32_t loopIdx)
+    {
+        if (loopIdx == 0) {
+            return;
+        }
+        if constexpr (bFormat == CubeFormat::ND) {
+            offsetB_ += bTrans ? static_cast<uint64_t>(baseN_) * k_ : baseN_;
+        } else if constexpr (bTrans) {
+            offsetB_ += DequantBmm::Align(baseN_, BMM_BLOCK_NUM) * K0_INT8;
+        } else {
+            offsetB_ += static_cast<uint64_t>(baseN_) * DequantBmm::Align(k_, BMM_BLOCK_NUM);
+        }
+        offsetC_ += static_cast<uint64_t>(baseM_) * baseN_;
+        offsetY_ += baseN_;
+        offsetBias_ += baseN_;
+        offsetScale_ += baseN_;
+    }
+
     __aicore__ inline void InitCubeBuffers()
     {
-        uint32_t aL1Bytes = Align256Bytes(Base::baseM_ * baseK_ * sizeof(xType));
-        uint32_t bL1Bytes = Align256Bytes(Base::baseN_ * baseK_ * sizeof(wType));
+        uint32_t aL1Bytes = Align256Bytes(baseM_ * baseK_ * sizeof(xType));
+        uint32_t bL1Bytes = Align256Bytes(baseN_ * baseK_ * sizeof(wType));
         l1A_ = LocalTensor<xType>(TPosition::A1, 0, aL1Bytes / sizeof(xType));
         l1B_ = LocalTensor<wType>(TPosition::A1, aL1Bytes, bL1Bytes / sizeof(wType));
-        l1Bias_ = LocalTensor<int32_t>(TPosition::A1, aL1Bytes + bL1Bytes, Base::baseN_);
+        l1Bias_ = LocalTensor<int32_t>(TPosition::A1, aL1Bytes + bL1Bytes, baseN_);
         l0A_ = LocalTensor<xType>(TPosition::A2, 0, L0AB_HALF_ELEMENTS * DOUBLE_BUFFER_NUM);
         l0B_ = LocalTensor<wType>(TPosition::B2, 0, L0AB_HALF_ELEMENTS * DOUBLE_BUFFER_NUM);
         l0C_ = LocalTensor<int32_t>(TPosition::CO1, 0, L0C_HALF_ELEMENTS * DOUBLE_BUFFER_NUM);
@@ -156,10 +323,10 @@ private:
     __aicore__ inline void CopyTileA(const GlobalTensor<xType>& src, uint32_t mActual, uint32_t mAlign,
                                      uint32_t kActual, uint32_t kAlign)
     {
-        if (Base::m_ == 1 || mActual == 1) {
+        if (m_ == 1 || mActual == 1) {
             DataCopy(l1A_, src, DataCopyParams(1, (mActual * kActual + C0_INT8 - 1) / C0_INT8, 0, 0));
         } else {
-            CopyNdToNz(l1A_, src, mActual, mAlign, kActual, Base::k_);
+            CopyNdToNz(l1A_, src, mActual, mAlign, kActual, k_);
         }
     }
 
@@ -169,7 +336,7 @@ private:
         if constexpr (bTrans) {
             // transB maps the logical N x K tile directly to NZ in one Nd2Nz DataCopy whenever the hardware stride
             // is representable. This mirrors CMCT and avoids decomposing the common path into K instructions.
-            CopyNdToNz(l1B_, src, nActual, nAlign, kActual, Base::k_);
+            CopyNdToNz(l1B_, src, nActual, nAlign, kActual, k_);
         } else {
             // B[K, N] is already NZ: (n1, k1, k0, n0). Copy one K slice from every 32-column N block and pad the
             // L1 K stride from the NZ K alignment (16) to the int8 cube alignment (32).
@@ -177,7 +344,7 @@ private:
             DataCopyExtParams copyParams;
             copyParams.blockCount = static_cast<uint16_t>(nAlign / C0_INT8);
             copyParams.blockLen = kNzAlign * C0_INT8;
-            copyParams.srcStride = (Align16(Base::k_) - kNzAlign) * C0_INT8;
+            copyParams.srcStride = (Align16(k_) - kNzAlign) * C0_INT8;
             copyParams.dstStride = kAlign - kNzAlign;
             DataCopyPadExtParams<uint8_t> padParams;
             DataCopyPad(l1B_.template ReinterpretCast<uint8_t>(), src.template ReinterpretCast<uint8_t>(), copyParams,
@@ -202,7 +369,7 @@ private:
 
     __aicore__ inline void LoadTileA(const LocalTensor<xType>& dst, uint32_t mActual, uint32_t mAlign, uint32_t kAlign)
     {
-        if (Base::m_ == 1 || (mActual == 1 && !aTrans)) {
+        if (m_ == 1 || (mActual == 1 && !aTrans)) {
             LoadData(dst, l1A_, LoadData2dParams(0, kAlign / C0_INT8, 1, 0, 0, false, 0));
             return;
         }
@@ -237,7 +404,7 @@ private:
         WaitFlag<HardEvent::MTE1_MTE2>(BIAS_L1_EVENT);
         DataCopyParams gmToL1Params{1, static_cast<uint16_t>(nActual * sizeof(int32_t)), 0, 0};
         DataCopyPadParams padParams;
-        DataCopyPad(l1Bias_, Base::biasGmInt32_[Base::offsetBias_], gmToL1Params, padParams);
+        DataCopyPad(l1Bias_, biasGmInt32_[offsetBias_], gmToL1Params, padParams);
         SetFlag<HardEvent::MTE2_MTE1>(BIAS_L1_EVENT);
         WaitFlag<HardEvent::MTE2_MTE1>(BIAS_L1_EVENT);
         uint16_t burstLength = static_cast<uint16_t>(((nAlign / 8U) + 1U) / 2U * 2U);
@@ -249,11 +416,11 @@ private:
     {
         uint32_t mAlign = Align16(singleM);
         uint32_t nAlign = bTrans ? Align16(singleN) : Align32(singleN);
-        uint32_t kLoops = DequantBmm::CeilDiv(Base::singleCoreK_, baseK_);
+        uint32_t kLoops = DequantBmm::CeilDiv(singleCoreK_, baseK_);
         uint16_t l0cEvent = l0cPingPong_ & 1U;
         uint32_t l0cOffset = l0cEvent * L0C_HALF_ELEMENTS;
-        uint32_t biasBtOffset = l0cEvent * Base::baseN_;
-        bool withInt32Bias = Base::hasBias_ != 0U && Base::biasDtype_ == DT_INT32;
+        uint32_t biasBtOffset = l0cEvent * baseN_;
+        bool withInt32Bias = hasBias_ != 0U && biasDtype_ == DT_INT32;
 
         WaitFlag<HardEvent::FIX_M>(l0cEvent);
         if (withInt32Bias) {
@@ -261,17 +428,17 @@ private:
         }
 
         for (uint32_t kIdx = 0; kIdx < kLoops; ++kIdx) {
-            uint32_t kActual = kIdx == kLoops - 1 ? Base::singleCoreK_ - (kLoops - 1) * baseK_ : baseK_;
+            uint32_t kActual = kIdx == kLoops - 1 ? singleCoreK_ - (kLoops - 1) * baseK_ : baseK_;
             uint32_t kAlign = Align32(kActual);
             uint64_t kOffset = static_cast<uint64_t>(kIdx) * baseK_;
-            uint64_t aOffset = aTrans ? kOffset * Base::m_ : kOffset;
+            uint64_t aOffset = aTrans ? kOffset * m_ : kOffset;
             uint64_t bOffset = bTrans ? kOffset : kOffset * C0_INT8;
 
             WaitFlag<HardEvent::MTE1_MTE2>(A_L1_EVENT);
-            CopyTileA(Base::xGm_[Base::offsetA_ + aOffset], singleM, mAlign, kActual, kAlign);
+            CopyTileA(xGm_[offsetA_ + aOffset], singleM, mAlign, kActual, kAlign);
             SetFlag<HardEvent::MTE2_MTE1>(A_L1_EVENT);
             WaitFlag<HardEvent::MTE1_MTE2>(B_L1_EVENT);
-            CopyTileB(Base::weightGm_[Base::offsetB_ + bOffset], singleN, nAlign, kActual, kAlign);
+            CopyTileB(weightGm_[offsetB_ + bOffset], singleN, nAlign, kActual, kAlign);
             SetFlag<HardEvent::MTE2_MTE1>(B_L1_EVENT);
 
             uint16_t l0Event = kIdx & 1U;
@@ -309,16 +476,184 @@ private:
         FixpipeParamsV220 fixpipeParams(singleN, singleM, mAlign, singleN, false);
         fixpipeParams.quantPre = QuantMode_t::NoQuant;
         fixpipeParams.unitFlag = UNIT_FLAG_FINAL;
-        Fixpipe<int32_t, int32_t, CFG_ROW_MAJOR>(Base::mmOutGm_[Base::offsetC_], l0C_[l0cOffset], fixpipeParams);
+        Fixpipe<int32_t, int32_t, CFG_ROW_MAJOR>(mmOutGm_[offsetC_], l0C_[l0cOffset], fixpipeParams);
         SetFlag<HardEvent::FIX_M>(l0cEvent);
         ++l0cPingPong_;
+    }
+
+    __aicore__ inline void PertokenGm2Ub(uint32_t singleM)
+    {
+        DataCopyParams copyParams{1, static_cast<uint16_t>(singleM * sizeof(float)), 0, 0};
+        DataCopyPadParams padParams;
+        DataCopyPad(pertokenScaleLocal_, pertokenScaleGm_[offsetPertokenScale_], copyParams, padParams);
+        SetFlag<HardEvent::MTE2_V>(EVENT_ID5);
+        WaitFlag<HardEvent::MTE2_V>(EVENT_ID5);
+    }
+
+    __aicore__ inline void ScaleGm2Ub(uint32_t curAivN)
+    {
+        LocalTensor<scaleType> scaleLocal = vecQueScale_.AllocTensor<scaleType>();
+        DataCopyParams copyParams{1, static_cast<uint16_t>(curAivN * sizeof(scaleType)), 0, 0};
+        DataCopyPadParams padParams;
+        DataCopyPad(scaleLocal, scaleGm_[offsetScale_], copyParams, padParams);
+        vecQueScale_.EnQue<scaleType>(scaleLocal);
+    }
+
+    __aicore__ inline void BiasGm2Ub(uint32_t curAivN)
+    {
+        DataCopyParams copyParams{1, static_cast<uint16_t>(curAivN * biasDtypeSize_), 0, 0};
+        DataCopyPadParams padParams;
+        if (biasDtype_ == DT_BF16) {
+            LocalTensor<bfloat16_t> biasLocal = vecQueBias_.AllocTensor<bfloat16_t>();
+            DataCopyPad(biasLocal, biasGmBf16_[offsetBias_], copyParams, padParams);
+            vecQueBias_.EnQue<bfloat16_t>(biasLocal);
+        } else if (biasDtype_ == DT_FLOAT16) {
+            LocalTensor<half> biasLocal = vecQueBias_.AllocTensor<half>();
+            DataCopyPad(biasLocal, biasGmFp16_[offsetBias_], copyParams, padParams);
+            vecQueBias_.EnQue<half>(biasLocal);
+        } else if (biasDtype_ == DT_FLOAT) {
+            LocalTensor<float> biasLocal = vecQueBias_.AllocTensor<float>();
+            DataCopyPad(biasLocal, biasGmFp32_[offsetBias_], copyParams, padParams);
+            vecQueBias_.EnQue<float>(biasLocal);
+        }
+    }
+
+    __aicore__ inline void CastBiasToFp32(LocalTensor<float>& biasFp32, uint32_t computedAivN)
+    {
+        if (biasDtype_ == DT_INT32) {
+            return;
+        }
+        biasFp32 = biasFp32Tmp_.Get<float>();
+        if (biasDtype_ == DT_BF16) {
+            LocalTensor<bfloat16_t> biasLocal = vecQueBias_.DeQue<bfloat16_t>();
+            Cast(biasFp32, biasLocal, RoundMode::CAST_NONE, computedAivN);
+            PipeBarrier<PIPE_V>();
+            vecQueBias_.FreeTensor(biasLocal);
+        } else if (biasDtype_ == DT_FLOAT16) {
+            LocalTensor<half> biasLocal = vecQueBias_.DeQue<half>();
+            Cast(biasFp32, biasLocal, RoundMode::CAST_NONE, computedAivN);
+            PipeBarrier<PIPE_V>();
+            vecQueBias_.FreeTensor(biasLocal);
+        } else if (biasDtype_ == DT_FLOAT) {
+            LocalTensor<float> biasLocal = vecQueBias_.DeQue<float>();
+            biasFp32 = biasLocal;
+            PipeBarrier<PIPE_V>();
+            vecQueBias_.FreeTensor(biasLocal);
+        }
+    }
+
+    __aicore__ inline void AddBias(const LocalTensor<float>& dstLocal, const LocalTensor<float>& biasLocal,
+                                   uint32_t curAivM, uint32_t computedAivN)
+    {
+        for (uint32_t mIdx = 0; mIdx < curAivM; ++mIdx) {
+            Add(dstLocal[mIdx * computedAivN], dstLocal[mIdx * computedAivN], biasLocal, computedAivN);
+        }
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void MulPertokenAndScale(LocalTensor<float>& broadcastFp32,
+                                               const LocalTensor<float>& scaleLocalFp32,
+                                               const uint32_t (&broadcastShape)[M_N_TWO_DIMS], uint32_t calCount)
+    {
+        uint32_t singleM = broadcastShape[0];
+        uint32_t computedAivN = broadcastShape[1];
+        for (uint32_t mIdx = 0; mIdx < singleM; ++mIdx) {
+            Mul(broadcastFp32[computedAivN * mIdx], broadcastFp32[computedAivN * mIdx], scaleLocalFp32, calCount);
+        }
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void BroadcastPertoken(LocalTensor<float>& broadcastFp32, uint32_t singleM, uint32_t computedAivN)
+    {
+        const uint32_t dstShape[M_N_TWO_DIMS] = {singleM, computedAivN};
+        const uint32_t srcShape[M_N_TWO_DIMS] = {singleM, 1};
+        BroadCast<float, M_N_TWO_DIMS, 1>(broadcastFp32, pertokenScaleLocal_, dstShape, srcShape);
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void PreUbProcess(LocalTensor<float>& broadcastFp32, uint32_t singleM, uint32_t curAicN)
+    {
+        uint32_t computedAivN = DequantBmm::Align(curAicN);
+        const uint32_t broadcastShape[M_N_TWO_DIMS] = {singleM, computedAivN};
+        BroadcastPertoken(broadcastFp32, singleM, computedAivN);
+
+        if (isPerTensor_) {
+            Muls(broadcastFp32, broadcastFp32, scaleScalar_, singleM * computedAivN);
+            PipeBarrier<PIPE_V>();
+        } else {
+            ScaleGm2Ub(curAicN);
+            LocalTensor<scaleType> scaleLocal = vecQueScale_.DeQue<scaleType>();
+            if constexpr (IsSameType<scaleType, bfloat16_t>::value) {
+                LocalTensor<float> scaleLocalFp32 = vecFp32Scale_.Get<float>();
+                Cast(scaleLocalFp32, scaleLocal, RoundMode::CAST_NONE, computedAivN);
+                PipeBarrier<PIPE_V>();
+                MulPertokenAndScale(broadcastFp32, scaleLocalFp32, broadcastShape, DequantBmm::Align(curAicN));
+            } else {
+                MulPertokenAndScale(broadcastFp32, scaleLocal, broadcastShape, DequantBmm::Align(curAicN, 8U));
+            }
+            vecQueScale_.FreeTensor(scaleLocal);
+        }
+        if (biasDtype_ != DT_INT32) {
+            BiasGm2Ub(curAicN);
+        }
+    }
+
+    __aicore__ inline void PostUbProcess(LocalTensor<float>& resFp32, uint32_t curAicM, uint32_t curAicN)
+    {
+        LocalTensor<float> biasFp32;
+        uint32_t curAivM = DequantBmm::Min(ubCalcM_, curAicM);
+        uint32_t mUbLoops = DequantBmm::CeilDiv(curAicM, ubCalcM_);
+        DataCopyParams gmToUbParams{static_cast<uint16_t>(curAivM), static_cast<uint16_t>(curAicN * sizeof(int32_t)), 0,
+                                    0};
+        DataCopyExtParams ubToGmParams{static_cast<uint16_t>(curAivM), static_cast<uint32_t>(curAicN * sizeof(yType)),
+                                       0, static_cast<uint32_t>((n_ - curAicN) * sizeof(yType)), 0};
+        DataCopyPadParams padParams;
+        uint32_t computedAivN = DequantBmm::Align(curAicN);
+        if (computedAivN != DequantBmm::Align(curAicN, 8U)) {
+            gmToUbParams.dstStride = 1;
+        }
+        CastBiasToFp32(biasFp32, computedAivN);
+
+        for (uint32_t mUbLoopIdx = 0; mUbLoopIdx < mUbLoops; ++mUbLoopIdx) {
+            if (mUbLoopIdx != 0 && mUbLoopIdx == mUbLoops - 1) {
+                curAivM = curAicM - ubCalcM_ * (mUbLoops - 1);
+                gmToUbParams.blockCount = curAivM;
+                ubToGmParams.blockCount = curAivM;
+            }
+            LocalTensor<int32_t> srcLocal = vecQueSrc_.AllocTensor<int32_t>();
+            LocalTensor<float> srcFp32 = vecFp32Src_.AllocTensor<float>();
+            LocalTensor<yType> dstLocal = vecQueOut_.AllocTensor<yType>();
+
+            uint64_t srcOffset = offsetC_ + static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * curAicN;
+            DataCopyPad(srcLocal, mmOutGm_[srcOffset], gmToUbParams, padParams);
+            vecQueSrc_.EnQue<int32_t>(srcLocal);
+            srcLocal = vecQueSrc_.DeQue<int32_t>();
+            Cast(srcFp32, srcLocal, RoundMode::CAST_RINT, curAivM * computedAivN);
+            PipeBarrier<PIPE_V>();
+
+            uint32_t scaleOffset = mUbLoopIdx * ubCalcM_ * computedAivN;
+            LocalTensor<float> curResFp32 = resFp32[scaleOffset];
+            Mul(curResFp32, curResFp32, srcFp32, curAivM * computedAivN);
+            PipeBarrier<PIPE_V>();
+            if (biasDtype_ != DT_INT32) {
+                AddBias(curResFp32, biasFp32, curAivM, computedAivN);
+            }
+
+            Cast(dstLocal, curResFp32, RoundMode::CAST_RINT, curAivM * computedAivN);
+            vecQueOut_.EnQue<yType>(dstLocal);
+            vecQueSrc_.FreeTensor(srcLocal);
+            uint64_t yOffset = offsetY_ + static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * n_;
+            dstLocal = vecQueOut_.DeQue<yType>();
+            DataCopyPad(yGm_[yOffset], dstLocal, ubToGmParams);
+            vecQueOut_.FreeTensor(dstLocal);
+        }
     }
 
     __aicore__ inline void MMDequantCompute(uint32_t singleM, uint32_t singleN, bool isNotFirstBatch,
                                             bool isNotLastBatch)
     {
-        uint32_t fixpNTimes = DequantBmm::CeilDiv(singleN, Base::baseN_);
-        uint32_t curAicN = Base::baseN_;
+        uint32_t fixpNTimes = DequantBmm::CeilDiv(singleN, baseN_);
+        uint32_t curAicN = baseN_;
         uint32_t fixpNInnerTimes = 15;
         uint32_t fixpNOuterTimes = DequantBmm::CeilDiv(fixpNTimes, fixpNInnerTimes);
         uint32_t realFixpInnerIdx = 0;
@@ -331,23 +666,23 @@ private:
 
             for (uint32_t fixpInnerIdx = 0; fixpInnerIdx < fixpNInnerTimes; ++fixpInnerIdx) {
                 if (realFixpInnerIdx == fixpNTimes - 1) {
-                    curAicN = singleN - Base::baseN_ * (fixpNTimes - 1);
+                    curAicN = singleN - baseN_ * (fixpNTimes - 1);
                     fixpNInnerTimes = fixpInnerIdx;
                 }
-                Base::CalcNAxisOffset(realFixpInnerIdx);
+                CalcNAxisOffset(realFixpInnerIdx);
                 if ASCEND_IS_AIC {
                     BasicApiMMCompute(singleM, curAicN);
                     NotifyEvent<PIPE_FIX>(0x4);
                 }
 
                 if ASCEND_IS_AIV {
-                    LocalTensor<float> broadcastFp32 = Base::broadcastFp32Tmp_.template Get<float>();
+                    LocalTensor<float> broadcastFp32 = broadcastFp32Tmp_.Get<float>();
                     if (GetSubBlockIdx() == 0) {
-                        Base::PreUbProcess(broadcastFp32, singleM, curAicN);
+                        PreUbProcess(broadcastFp32, singleM, curAicN);
                     }
                     WaitEvent(0x4);
                     if (GetSubBlockIdx() == 0) {
-                        Base::PostUbProcess(broadcastFp32, singleM, curAicN);
+                        PostUbProcess(broadcastFp32, singleM, curAicN);
                     }
                 }
                 ++realFixpInnerIdx;
@@ -362,6 +697,60 @@ private:
     }
 
 private:
+    GlobalTensor<xType> xGm_;
+    GlobalTensor<wType> weightGm_;
+    GlobalTensor<int32_t> biasGmInt32_;
+    GlobalTensor<bfloat16_t> biasGmBf16_;
+    GlobalTensor<half> biasGmFp16_;
+    GlobalTensor<float> biasGmFp32_;
+    GlobalTensor<yType> yGm_;
+    GlobalTensor<scaleType> scaleGm_;
+    GlobalTensor<float> pertokenScaleGm_;
+    GlobalTensor<int32_t> mmOutGm_;
+
+    TPipe* pipe_;
+    TQue<QuePosition::VECIN, 1> vecQueSrc_;
+    TQue<QuePosition::VECIN, 1> vecQueScale_;
+    TQue<QuePosition::VECIN, 1> vecQuePertokenScale_;
+    TQue<QuePosition::VECIN, 1> vecQueBias_;
+    TQue<QuePosition::VECOUT, 1> vecQueOut_;
+    TBuf<TPosition::VECCALC> vecFp32Src_;
+    TBuf<TPosition::VECCALC> broadcastFp32Tmp_;
+    TBuf<TPosition::VECCALC> vecFp32Scale_;
+    TBuf<TPosition::VECCALC> biasFp32Tmp_;
+    LocalTensor<float> pertokenScaleLocal_;
+
+    uint32_t blockIdx_{0};
+    uint32_t hasBias_{0};
+    uint32_t biasDtype_{0};
+    uint32_t biasDtypeSize_{0};
+    float scaleScalar_{0.0F};
+    uint64_t offsetA_{0};
+    uint64_t offsetB_{0};
+    uint64_t offsetC_{0};
+    uint64_t offsetY_{0};
+    uint64_t offsetBias_{0};
+    uint64_t offsetScale_{0};
+    uint64_t offsetPertokenScale_{0};
+
+    uint32_t isPerTensor_{0};
+    uint32_t biasThreeDim_{0};
+    uint32_t batch_{0};
+    uint32_t batchA_{0};
+    uint32_t batchB_{0};
+    uint32_t singleCoreBatch_{0};
+    uint32_t m_{0};
+    uint32_t n_{0};
+    uint32_t k_{0};
+    uint32_t singleCoreM_{0};
+    uint32_t singleCoreN_{0};
+    uint32_t singleCoreK_{0};
+    uint32_t usedCoreNum_{0};
+    uint32_t baseM_{0};
+    uint32_t baseN_{0};
+    uint32_t ubCalcM_{0};
+    uint32_t ubCalcN_{0};
+
     LocalTensor<xType> l1A_;
     LocalTensor<wType> l1B_;
     LocalTensor<int32_t> l1Bias_;
