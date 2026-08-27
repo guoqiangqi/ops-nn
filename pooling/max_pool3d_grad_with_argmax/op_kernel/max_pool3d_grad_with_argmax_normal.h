@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "impl/dav_c220/kernel_operator_reg_others_impl.h"
 #include "max_pool3d_grad_with_argmax_common.h"
+#include "pool_utils/compute/max_pool3d_grad_normal_common.h"
 
 namespace MaxPool3DGradWithArgmax {
 using namespace AscendC;
@@ -735,51 +736,12 @@ public:
         for (uint64_t loopIndex = 0; loopIndex < totalLoops; loopIndex++) {
             if (GetBlockIdx() == loopIndex % GetBlockNum()) {
                 uint64_t calcNum = (loopIndex == totalLoops - 1) ? calcTail : maxCalcNum;
-                CopyInWorkspace(loopIndex * maxCalcNum, calcNum);
-                ComputeCast(calcNum);
-                CopyOutCast(loopIndex * maxCalcNum, calcNum);
+                PoolUtils::Compute::CopyInWorkspace(wsQue, workspaceGm, loopIndex * maxCalcNum,
+                                                    calcNum);
+                PoolUtils::Compute::ComputeCast<TY>(wsQue, yQue, calcNum);
+                PoolUtils::Compute::CopyOutCast<TY>(yQue, yGm, loopIndex * maxCalcNum, calcNum);
             }
         }
-    }
-
-    __aicore__ inline void CopyInWorkspace(uint64_t gmOffset, uint64_t calcNum)
-    {
-        LocalTensor<float> fp32Ub = wsQue.AllocTensor<float>();
-
-        DataCopyExtParams copyParamsWs;
-        copyParamsWs.blockCount = 1;
-        copyParamsWs.blockLen = calcNum * sizeof(float);
-        copyParamsWs.srcStride = 0;
-        copyParamsWs.dstStride = 0;
-        DataCopyPadExtParams<float> padWs{false, 0, 0, 0};
-        DataCopyPad(fp32Ub, workspaceGm[gmOffset], copyParamsWs, padWs);
-
-        wsQue.EnQue(fp32Ub);
-    }
-
-    __aicore__ inline void ComputeCast(uint64_t calcNum)
-    {
-        LocalTensor<float> fp32Ub = wsQue.DeQue<float>();
-        LocalTensor<TY> b16Ub = yQue.AllocTensor<TY>();
-        if constexpr (is_same<TY, half>::value) {
-            Cast(b16Ub, fp32Ub, RoundMode::CAST_NONE, calcNum); // 也可以只cast valid
-        } else if constexpr (is_same<TY, bfloat16_t>::value) {
-            Cast(b16Ub, fp32Ub, RoundMode::CAST_RINT, calcNum);
-        }
-        wsQue.FreeTensor(fp32Ub);
-        yQue.EnQue(b16Ub);
-    }
-
-    __aicore__ inline void CopyOutCast(uint64_t gmOffset, uint64_t calcNum)
-    {
-        LocalTensor<TY> yUb = yQue.DeQue<TY>();
-        DataCopyExtParams copyParamsY;
-        copyParamsY.blockCount = 1;
-        copyParamsY.blockLen = calcNum * sizeof(TY);
-        copyParamsY.srcStride = 0;
-        copyParamsY.dstStride = 0;
-        DataCopyPad(yGm[gmOffset], yUb, copyParamsY);
-        yQue.FreeTensor(yUb);
     }
 
 public:

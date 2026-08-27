@@ -240,7 +240,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::DupBuffe
                                                                                         uint16_t loop, uint32_t tail)
 {
     Reg::RegTensor<T1> v0;
-    DuplicateNegInfReg<T1>(v0);
+    PoolUtils::Compute::DuplicateNegInfReg<T1>(v0);
     Reg::MaskReg preg = Reg::CreateMask<T1, Reg::MaskPattern::ALL>();
     uint32_t maskCount = tail;
     for (uint16_t i = 0; i < loop; i++) {
@@ -360,7 +360,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::ProcessW
     Reg::UnalignRegForStore u0;
 
     __ubuf__ T1* maxValueAddrLocal = maxValueAddr + outputOffset;
-    DuplicateNegInfReg<T1>(maxReg);
+    PoolUtils::Compute::DuplicateNegInfReg<T1>(maxReg);
     Reg::Adds(maxIndexReg, indexReg, hOffset, allMaskU32);
     for (uint16_t i = 0; i < hKernel; i++) {
         for (uint16_t j = 0; j < wKernel; j++) {
@@ -493,7 +493,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::MultiRow
         Reg::RegTensor<T2> maxIndexConvertReg;
         Reg::UnalignRegForStore u1;
         __ubuf__ T2* argmaxAddrLocal = argmaxAddr;
-        GenGatterIndex2D<int32_t>(indexReg, rate2D, wOutputActual, wStride);
+        PoolUtils::Index::GenGatterIndex2D<int32_t>(indexReg, rate2D, wOutputActual, wStride);
         for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
             int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
             for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
@@ -556,7 +556,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::MultiNcG
         Reg::RegTensor<T2> maxIndexConvertReg;
         Reg::UnalignRegForStore u1;
         __ubuf__ T2* argmaxAddrLocal = argmaxAddr;
-        GenGatterIndex3D<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+        PoolUtils::Index::GenGatterIndex3D<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
         for (uint16_t nc = 0; nc < ncLoopTimes; nc++) {
             uint32_t wOffset = nc * ncBatchCount * hInputActualPad * wInputActualAlignedPad;
             uint32_t wOutputOffset = nc * ncBatchCount * hOutputActual * wOutputActual;

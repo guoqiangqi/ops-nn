@@ -23,8 +23,6 @@
 
 namespace MaxPoolGradNCHWSmallKernelNameSpace {
 using namespace AscendC;
-using ::DuplicateNegInfRegVF;
-using ::GenGatterIndex3DVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDiv;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDivVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDivVF;
@@ -356,7 +354,7 @@ __simd_callee__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>
     Reg::MaskReg gtMask;
     Reg::MaskReg tmpMask;
     Reg::UnalignReg u0;
-    DuplicateNegInfRegVF<TYPE_ORIG_X>(maxReg);
+    PoolUtils::Compute::DuplicateNegInfRegVF<TYPE_ORIG_X>(maxReg);
 
     Reg::Adds(maxIndexReg, indexReg, hOffset, allMaskU32);
     for (int32_t hIndex = 0; hIndex < hKernel; hIndex++) {
@@ -525,8 +523,8 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Mul
         Reg::RegTensor<int32_t> maxIndexConvertReg;
         Reg::UnalignReg u1;
         __local_mem__ int32_t* argmaxAddrLocal = argmaxAddr;
-        GenGatterIndex2D<int32_t>(indexReg, static_cast<int32_t>(rate2D), static_cast<int32_t>(wOutputActual),
-                                  static_cast<int32_t>(wStride));
+        PoolUtils::Index::GenGatterIndex2D<int32_t>(indexReg, static_cast<int32_t>(rate2D),
+                                                    static_cast<int32_t>(wOutputActual), static_cast<int32_t>(wStride));
         for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
             int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
             for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
@@ -563,7 +561,7 @@ __simd_vf__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Pr
     Reg::RegTensor<int32_t> maxIndexConvertReg;
     Reg::UnalignReg u1;
 
-    GenGatterIndex3DVF<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+    PoolUtils::Index::GenGatterIndex3DVF<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
 
     ProcessW((__local_mem__ TYPE_ORIG_X*)computeAddr, hOffset, wInputActualAlignedPad, indexReg, hKernel, wKernel,
              repeatsElem, maxIndexReg, hDilation, wDilation);
