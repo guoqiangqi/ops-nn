@@ -231,14 +231,14 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::CopyResultToUb(int64_t 
 
     __VEC_SCOPE__
     {
-        Reg::RegTensor<T> res;
-        Reg::UnalignRegForLoad u0;
-        Reg::LoadUnAlignPre(u0, srcAddr);
-        Reg::LoadUnAlign(res, u0, srcAddr, ONE);
+        MicroAPI::RegTensor<T> res;
+        MicroAPI::UnalignRegForLoad u0;
+        MicroAPI::LoadUnAlignPre(u0, srcAddr);
+        MicroAPI::LoadUnAlign(res, u0, srcAddr, ONE);
 
-        Reg::UnalignRegForStore u1;
-        Reg::StoreUnAlign(dstAddr, res, u1, ONE);
-        Reg::StoreUnAlignPost(dstAddr, u1, 0);
+        MicroAPI::UnalignRegForStore u1;
+        MicroAPI::StoreUnAlign(dstAddr, res, u1, ONE);
+        MicroAPI::StoreUnAlignPost(dstAddr, u1, 0);
     }
 }
 
@@ -408,20 +408,20 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::InitOutLocal(int32_t lo
     __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
     __VEC_SCOPE__
     {
-        Reg::RegTensor<T> v0;
+        MicroAPI::RegTensor<T> v0;
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             uint16_t value = (OP_TYPE == OP_TYPE_MAX_POOL_3D) ? BFLOAT16_NEG_INF : 0;
-            Reg::Duplicate((Reg::RegTensor<uint16_t>&)v0, value);
+            MicroAPI::Duplicate((MicroAPI::RegTensor<uint16_t>&)v0, value);
         } else {
-            Reg::Duplicate(v0, padValue);
+            MicroAPI::Duplicate(v0, padValue);
         }
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
+            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
             if constexpr (sizeof(T) == B64) {
-                Reg::StoreAlign(addr + i * repeatElm, v0, p0);
+                MicroAPI::StoreAlign(addr + i * repeatElm, v0, p0);
             } else {
-                Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, repeatElm);
-                Reg::StoreAlign(addr, v0, offsetReg, p0);
+                MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, repeatElm);
+                MicroAPI::StoreAlign(addr, v0, offsetReg, p0);
             }
         }
     }

@@ -293,19 +293,19 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::InitOutLocal(int32_t localCurIdx)
     __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
     __VEC_SCOPE__
     {
-        Reg::RegTensor<T> v0;
+        MicroAPI::RegTensor<T> v0;
         if constexpr (IsSame<T, bfloat16_t>::value) {
-            Reg::Duplicate((Reg::RegTensor<uint16_t>&)v0, BFLOAT16_NEG_INF);
+            MicroAPI::Duplicate((MicroAPI::RegTensor<uint16_t>&)v0, BFLOAT16_NEG_INF);
         } else {
-            Reg::Duplicate(v0, negInf);
+            MicroAPI::Duplicate(v0, negInf);
         }
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
+            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
             if constexpr (sizeof(T) == B64) {
-                Reg::StoreAlign(addr + i * repeatElm, v0, p0);
+                MicroAPI::StoreAlign(addr + i * repeatElm, v0, p0);
             } else {
-                Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, repeatElm);
-                Reg::StoreAlign(addr, v0, offsetReg, p0);
+                MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, repeatElm);
+                MicroAPI::StoreAlign(addr, v0, offsetReg, p0);
             }
         }
     }
@@ -327,23 +327,23 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::ComputeSingle(int32_t localCurIdx,
     __VEC_SCOPE__
     {
         DuplicateNegInf<T>(xLocalAddr, padNum, dataCount);
-        Reg::RegTensor<T> vd0;
-        Reg::RegTensor<T> res;
-        Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+        MicroAPI::RegTensor<T> vd0;
+        MicroAPI::RegTensor<T> res;
+        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
         if constexpr (IsSame<T, bfloat16_t>::value) {
-            Reg::Duplicate((Reg::RegTensor<uint16_t>&)res, BFLOAT16_NEG_INF);
+            MicroAPI::Duplicate((MicroAPI::RegTensor<uint16_t>&)res, BFLOAT16_NEG_INF);
         } else {
-            Reg::Duplicate(res, negInf);
+            MicroAPI::Duplicate(res, negInf);
         }
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
+            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
             if constexpr (sizeof(T) == B64) {
-                Reg::LoadAlign(vd0, xLocalAddr + i * repeatElm);
+                MicroAPI::LoadAlign(vd0, xLocalAddr + i * repeatElm);
             } else {
-                Reg::AddrReg offset = Reg::CreateAddrReg<T>(i, repeatElm);
-                Reg::LoadAlign(vd0, xLocalAddr, offset);
+                MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatElm);
+                MicroAPI::LoadAlign(vd0, xLocalAddr, offset);
             }
-            Reg::Max(res, vd0, res, maskAll);
+            MicroAPI::Max(res, vd0, res, maskAll);
         }
         ReduceMaxAll<T>(res, res, maskAll);
         if constexpr (MERGE) {

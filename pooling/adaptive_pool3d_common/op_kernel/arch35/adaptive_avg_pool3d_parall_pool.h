@@ -49,10 +49,10 @@ struct BlockSplitParam {
     int64_t wiDataLen;
     int64_t xOffset;
 };
-constexpr AscendC::Reg::CastTrait castTraitI32Fp32 = {
-    AscendC::Reg::RegLayout::UNKNOWN,
-    AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING,
+constexpr AscendC::MicroAPI::CastTrait castTraitI32Fp32 = {
+    AscendC::MicroAPI::RegLayout::UNKNOWN,
+    AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
 
@@ -112,8 +112,9 @@ protected:
     BlockSplitParam blockPara_;
     const AdaptivePool3DTiling::AdaptivePool3dParaKernelTilingData tilingData_;
     using IndexRegType = typename std::conditional<
-        IsSameType<ID_T, int64_t>::value, typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
-        typename AscendC::Reg::RegTensor<int32_t>>::type;
+        IsSameType<ID_T, int64_t>::value,
+        typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
+        typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
 };
 
 template <typename T, typename ID_T>
@@ -356,39 +357,39 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CalKernelSize(int64_t
         IndexRegType kerSizeReg;
         IndexRegType dupReg;
         IndexRegType gblStIdxReg;
-        Reg::RegTensor<int32_t> startDstReg;
-        Reg::RegTensor<int32_t> kSizeDstReg;
-        Reg::MaskReg calMask;
+        MicroAPI::RegTensor<int32_t> startDstReg;
+        MicroAPI::RegTensor<int32_t> kSizeDstReg;
+        MicroAPI::MaskReg calMask;
 
         ID_T globalStartIdx = kernelIdx * dimIn / dimOut;
-        Reg::Duplicate(dupReg, static_cast<ID_T>(dimOut));
-        Reg::Duplicate(gblStIdxReg, globalStartIdx);
+        MicroAPI::Duplicate(dupReg, static_cast<ID_T>(dimOut));
+        MicroAPI::Duplicate(gblStIdxReg, globalStartIdx);
         for (uint16_t i = 0; i < loopSize; i++) {
             if constexpr (IsSameType<ID_T, int64_t>::value) {
-                calMask = Reg::UpdateMask<ID_T, Reg::RegTraitNumTwo>(dataLen);
+                calMask = MicroAPI::UpdateMask<ID_T, MicroAPI::RegTraitNumTwo>(dataLen);
             } else {
-                calMask = Reg::UpdateMask<ID_T>(dataLen);
+                calMask = MicroAPI::UpdateMask<ID_T>(dataLen);
             }
             auto startIdx = kernelIdx + i * vfLen;
-            Reg::Arange(startIdxReg, startIdx);
-            Reg::Adds(endIdxReg, startIdxReg, static_cast<ID_T>(1), calMask);
-            Reg::Muls(startIdxReg, startIdxReg, static_cast<ID_T>(dimIn), calMask);
-            Reg::Muls(endIdxReg, endIdxReg, static_cast<ID_T>(dimIn), calMask);
-            Reg::Adds(endIdxReg, endIdxReg, static_cast<ID_T>(dimOut - 1), calMask);
+            MicroAPI::Arange(startIdxReg, startIdx);
+            MicroAPI::Adds(endIdxReg, startIdxReg, static_cast<ID_T>(1), calMask);
+            MicroAPI::Muls(startIdxReg, startIdxReg, static_cast<ID_T>(dimIn), calMask);
+            MicroAPI::Muls(endIdxReg, endIdxReg, static_cast<ID_T>(dimIn), calMask);
+            MicroAPI::Adds(endIdxReg, endIdxReg, static_cast<ID_T>(dimOut - 1), calMask);
 
-            Reg::Div(startIdxReg, startIdxReg, dupReg, calMask);
-            Reg::Div(endIdxReg, endIdxReg, dupReg, calMask);
-            Reg::Sub(kerSizeReg, endIdxReg, startIdxReg, calMask);
-            Reg::Sub(startIdxReg, startIdxReg, gblStIdxReg, calMask);
+            MicroAPI::Div(startIdxReg, startIdxReg, dupReg, calMask);
+            MicroAPI::Div(endIdxReg, endIdxReg, dupReg, calMask);
+            MicroAPI::Sub(kerSizeReg, endIdxReg, startIdxReg, calMask);
+            MicroAPI::Sub(startIdxReg, startIdxReg, gblStIdxReg, calMask);
 
             if constexpr (IsSameType<ID_T, int64_t>::value) {
-                startDstReg = (AscendC::Reg::RegTensor<int32_t>&)startIdxReg.reg[0];
-                kSizeDstReg = (AscendC::Reg::RegTensor<int32_t>&)kerSizeReg.reg[0];
-                Reg::StoreAlign(startIdxAddr + i * vfLen, startDstReg, calMask);
-                Reg::StoreAlign(kernelSizeAddr + i * vfLen, kSizeDstReg, calMask);
+                startDstReg = (AscendC::MicroAPI::RegTensor<int32_t>&)startIdxReg.reg[0];
+                kSizeDstReg = (AscendC::MicroAPI::RegTensor<int32_t>&)kerSizeReg.reg[0];
+                MicroAPI::StoreAlign(startIdxAddr + i * vfLen, startDstReg, calMask);
+                MicroAPI::StoreAlign(kernelSizeAddr + i * vfLen, kSizeDstReg, calMask);
             } else {
-                Reg::StoreAlign(startIdxAddr + i * vfLen, startIdxReg, calMask);
-                Reg::StoreAlign(kernelSizeAddr + i * vfLen, kerSizeReg, calMask);
+                MicroAPI::StoreAlign(startIdxAddr + i * vfLen, startIdxReg, calMask);
+                MicroAPI::StoreAlign(kernelSizeAddr + i * vfLen, kerSizeReg, calMask);
             }
         }
     }
@@ -408,10 +409,10 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CustomSelect(LocalTen
     int64_t vfLenFp32 = platform::GetVRegSize() / sizeof(float);
     __VEC_SCOPE__
     {
-        Reg::RegTensor<float> inputReg;
-        Reg::RegTensor<float> sumReg;
+        MicroAPI::RegTensor<float> inputReg;
+        MicroAPI::RegTensor<float> sumReg;
 
-        Reg::MaskReg calMask = Reg::CreateMask<int32_t>();
+        MicroAPI::MaskReg calMask = MicroAPI::CreateMask<int32_t>();
         for (uint16_t i = 0; i < repeatTimes; i++) {
             auto srcStrideOfset = i * srcStride * vfLen;
             auto dstStrideOfset = i * vfLen;
@@ -421,17 +422,17 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CustomSelect(LocalTen
             ops::LoadOneTensorForDtypeT<U>(srcOfset, sumReg, calMask, 0);
             for (uint16_t k = 1; k < kernelSize; k++) {
                 ops::LoadOneTensorForDtypeT<U>(srcOfset, inputReg, calMask, k * vfLen);
-                Reg::Add(sumReg, inputReg, sumReg, calMask);
+                MicroAPI::Add(sumReg, inputReg, sumReg, calMask);
             }
-            Reg::StoreAlign(dstOfset, sumReg, calMask);
+            MicroAPI::StoreAlign(dstOfset, sumReg, calMask);
 
             if constexpr (!IsSameType<T, float>::value) {
                 ops::LoadOneTensorForDtypeT<U>(srcOfset, sumReg, calMask, vfLenFp32);
                 for (uint16_t k = 1; k < kernelSize; k++) {
                     ops::LoadOneTensorForDtypeT<U>(srcOfset, inputReg, calMask, k * vfLen + vfLenFp32);
-                    Reg::Add(sumReg, inputReg, sumReg, calMask);
+                    MicroAPI::Add(sumReg, inputReg, sumReg, calMask);
                 }
-                Reg::StoreAlign(dstOfset + vfLenFp32, sumReg, calMask);
+                MicroAPI::StoreAlign(dstOfset + vfLenFp32, sumReg, calMask);
             }
         }
     }
@@ -536,11 +537,11 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CalAvg(int64_t doNum,
 
     __VEC_SCOPE__
     {
-        Reg::RegTensor<float> sumReg;
-        Reg::RegTensor<float> avgReg;
-        Reg::RegTensor<float> cntReg;
-        Reg::RegTensor<int32_t> cntRegInt;
-        Reg::MaskReg calMask = Reg::CreateMask<int32_t>();
+        MicroAPI::RegTensor<float> sumReg;
+        MicroAPI::RegTensor<float> avgReg;
+        MicroAPI::RegTensor<float> cntReg;
+        MicroAPI::RegTensor<int32_t> cntRegInt;
+        MicroAPI::MaskReg calMask = MicroAPI::CreateMask<int32_t>();
 
         for (uint16_t dIdx = 0; dIdx < static_cast<uint16_t>(doNum); dIdx++) {
             int32_t dSize = dKerSizeAddr[dIdx];
@@ -552,16 +553,16 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::CalAvg(int64_t doNum,
                     int32_t wSize = wKerSizeAddr[wIdx];
                     auto srcOfset = sumAddr + (dOfset + hOfset + wIdx) * vlNum_;
                     int32_t kerSize = dSize * hSize * wSize;
-                    Reg::Duplicate(cntRegInt, kerSize);
-                    Reg::Cast<float, int32_t, castTraitI32Fp32>(cntReg, cntRegInt, calMask);
-                    Reg::LoadAlign(sumReg, srcOfset);
-                    Reg::Div(avgReg, sumReg, cntReg, calMask);
-                    Reg::StoreAlign(srcOfset, avgReg, calMask);
+                    MicroAPI::Duplicate(cntRegInt, kerSize);
+                    MicroAPI::Cast<float, int32_t, castTraitI32Fp32>(cntReg, cntRegInt, calMask);
+                    MicroAPI::LoadAlign(sumReg, srcOfset);
+                    MicroAPI::Div(avgReg, sumReg, cntReg, calMask);
+                    MicroAPI::StoreAlign(srcOfset, avgReg, calMask);
                     if constexpr (!IsSameType<T, float>::value) {
                         srcOfset += vfLenFp32;
-                        Reg::LoadAlign(sumReg, srcOfset);
-                        Reg::Div(avgReg, sumReg, cntReg, calMask);
-                        Reg::StoreAlign(srcOfset, avgReg, calMask);
+                        MicroAPI::LoadAlign(sumReg, srcOfset);
+                        MicroAPI::Div(avgReg, sumReg, cntReg, calMask);
+                        MicroAPI::StoreAlign(srcOfset, avgReg, calMask);
                     }
                 }
             }

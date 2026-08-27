@@ -40,22 +40,20 @@ public:
     __aicore__ inline void CopyIn();
     __aicore__ inline void Compute();
     __aicore__ inline void Process();
-    __aicore__ inline void ConvertIndexWithoutPadAlign(Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
+    __aicore__ inline void ConvertIndexWithoutPadAlign(MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
                                                        uint32_t hInputActualPad, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
                                                        TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput,
-                                                       TYPE_ARGMAX dIndexBase, Reg::RegTensor<TYPE_ARGMAX>& dstReg,
+                                                       TYPE_ARGMAX dIndexBase, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg,
                                                        int32_t ncInputOffset);
     __aicore__ inline void ProcessW(__local_mem__ TYPE_ORIG_X* computeAddr, int32_t hOffset, uint16_t wStrideOffset,
-                                    uint16_t hInputActualPad, Reg::RegTensor<int32_t>& indexReg, uint16_t dKernel,
+                                    uint16_t hInputActualPad, MicroAPI::RegTensor<int32_t>& indexReg, uint16_t dKernel,
                                     uint16_t hKernel, uint16_t wKernel, uint16_t repeatElem,
-                                    Reg::RegTensor<int32_t>& maxIndexReg, uint32_t dDilation, uint32_t hDilation,
+                                    MicroAPI::RegTensor<int32_t>& maxIndexReg, uint32_t dDilation, uint32_t hDilation,
                                     uint32_t wDilation);
-    __aicore__ inline void ConvertIndexWithoutPadAlignNc(Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
-                                                         int32_t hInputActualPad, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
-                                                         TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput,
-                                                         TYPE_ARGMAX dIndexBase, Reg::RegTensor<TYPE_ARGMAX>& dstReg,
-                                                         int32_t ncInputOffset, int32_t ncOutputCount,
-                                                         int32_t inputNcSize);
+    __aicore__ inline void ConvertIndexWithoutPadAlignNc(
+        MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t hInputActualPad, TYPE_ARGMAX left,
+        TYPE_ARGMAX wInput, TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, TYPE_ARGMAX dIndexBase,
+        MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg, int32_t ncInputOffset, int32_t ncOutputCount, int32_t inputNcSize);
     __aicore__ inline void MultiNcGather(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void MultiDepGather(__local_mem__ TYPE_ORIG_X* computeAddr,
                                           __local_mem__ TYPE_ARGMAX* argmaxAddr);

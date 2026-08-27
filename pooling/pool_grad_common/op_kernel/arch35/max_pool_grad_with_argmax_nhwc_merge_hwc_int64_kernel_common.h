@@ -76,28 +76,30 @@ public:
 
         __VEC_SCOPE__
         {
-            AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-            AscendC::Reg::RegTensor<uint32_t> initialRegIndexOne;
-            GenInitial3DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
+            GenInitial3DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
                                 wArgmaxActual, wFullBatchCount, cOutputActual, cOutputAligned);
-            Gen3DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxActual,
+            Gen3DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxActual,
                           cOutputActual, cOutputAligned);
 
-            AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::DataCopy(helpAddr, initialRegIndex, allMask);
-            AscendC::Reg::DataCopy(helpAddr + this->V_REG_SIZE / sizeof(uint32_t), initialRegIndexOne, allMask);
+            AscendC::MicroAPI::MaskReg
+                allMask = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::DataCopy(helpAddr, initialRegIndex, allMask);
+            AscendC::MicroAPI::DataCopy(helpAddr + this->V_REG_SIZE / sizeof(uint32_t), initialRegIndexOne, allMask);
         }
 
         for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
             uint32_t nOffset = nIdx * hSize;
             __VEC_SCOPE__
             {
-                AscendC::Reg::RegTensor<int64_t> wOutputConstReg;
-                AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
-                AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-                AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-                AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-                AscendC::Reg::DataCopy(initialRegIndex, helpAddr);
+                AscendC::MicroAPI::RegTensor<int64_t> wOutputConstReg;
+                AscendC::MicroAPI::Duplicate(wOutputConstReg, int64_t(wOutput));
+                AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+                AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+                AscendC::MicroAPI::MaskReg
+                    allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                 for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; hIdx++) {
                     uint32_t hIdxOffset = hIdx * wOffset;
                     uint32_t nArgmaxOffset = nIdx * hArgmaxActual * wArgmaxActual * cOutputAligned;
@@ -107,7 +109,7 @@ public:
                         // 整batch
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                             T2 offset = (wBatchIdx + hOffset) * cOutputAligned + nArgmaxOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                            AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                             DoMulCNhwc<T1, T2, int64_t, IS_CHECK_RANGE, VER>(
                                 yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask0, curHIndex, curWIndex,
                                 wOutputActual, hOutputActual, cOutputAligned, 0, nOffset, cOutputActual,
@@ -122,12 +124,13 @@ public:
             uint32_t nOffset = nIdx * hSize;
             __VEC_SCOPE__
             {
-                AscendC::Reg::RegTensor<int64_t> wOutputConstReg;
-                AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
-                AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-                AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-                AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-                AscendC::Reg::DataCopy(initialRegIndex, helpAddr + this->V_REG_SIZE / sizeof(uint32_t));
+                AscendC::MicroAPI::RegTensor<int64_t> wOutputConstReg;
+                AscendC::MicroAPI::Duplicate(wOutputConstReg, int64_t(wOutput));
+                AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+                AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+                AscendC::MicroAPI::MaskReg
+                    allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr + this->V_REG_SIZE / sizeof(uint32_t));
                 for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; hIdx++) {
                     uint32_t hIdxOffset = hIdx * wOffset;
                     uint32_t nArgmaxOffset = nIdx * hArgmaxActual * wArgmaxActual * cOutputAligned;
@@ -138,7 +141,7 @@ public:
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                             T2 offset = (wBatchIdx + wSize + hBatch + hIdx * wOffset) * cOutputAligned + nArgmaxOffset;
 
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                            AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                             DoMulCNhwc<T1, T2, int64_t, IS_CHECK_RANGE, VER>(
                                 yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask1, curHIndex, curWIndex,
                                 wOutputActual, hOutputActual, cOutputAligned, 0, nOffset, cOutputActual,
@@ -151,12 +154,13 @@ public:
 
         __VEC_SCOPE__
         {
-            AscendC::Reg::RegTensor<int64_t> wOutputConstReg;
-            AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
-            AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-            AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::DataCopy(initialRegIndex, helpAddr);
+            AscendC::MicroAPI::RegTensor<int64_t> wOutputConstReg;
+            AscendC::MicroAPI::Duplicate(wOutputConstReg, int64_t(wOutput));
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+            AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+            AscendC::MicroAPI::MaskReg
+                allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
             for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
                 uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
                 uint32_t nArgmaxOffset = nIdx * hArgmaxActual * wArgmaxActual * cOutputAligned;
@@ -167,7 +171,7 @@ public:
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset = (wBatchIdx + hBatch) * cOutputAligned + nArgmaxOffset;
 
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                        AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         DoMulCNhwc<T1, T2, int64_t, IS_CHECK_RANGE, VER>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask2, curHIndex, curWIndex, wOutputActual,
                             hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
@@ -177,12 +181,13 @@ public:
         }
         __VEC_SCOPE__
         {
-            AscendC::Reg::RegTensor<int64_t> wOutputConstReg;
-            AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
-            AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-            AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::DataCopy(initialRegIndex, helpAddr + this->V_REG_SIZE / sizeof(uint32_t));
+            AscendC::MicroAPI::RegTensor<int64_t> wOutputConstReg;
+            AscendC::MicroAPI::Duplicate(wOutputConstReg, int64_t(wOutput));
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+            AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+            AscendC::MicroAPI::MaskReg
+                allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr + this->V_REG_SIZE / sizeof(uint32_t));
             for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
                 uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
                 uint32_t nArgmaxOffset = nIdx * hArgmaxActual * wArgmaxActual * cOutputAligned;
@@ -194,7 +199,7 @@ public:
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                         T2 offset = (wBatchIdx + wSize + hBatch) * cOutputAligned + nArgmaxOffset;
 
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                        AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         DoMulCNhwc<T1, T2, int64_t, IS_CHECK_RANGE, VER>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask3, curHIndex, curWIndex, wOutputActual,
                             hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
@@ -204,12 +209,13 @@ public:
         }
         __VEC_SCOPE__
         {
-            AscendC::Reg::RegTensor<int64_t> wOutputConstReg;
-            AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
-            AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-            AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::DataCopy(initialRegIndex, helpAddr);
+            AscendC::MicroAPI::RegTensor<int64_t> wOutputConstReg;
+            AscendC::MicroAPI::Duplicate(wOutputConstReg, int64_t(wOutput));
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+            AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+            AscendC::MicroAPI::MaskReg
+                allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
             for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
                 uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
                 uint32_t nArgmaxOffset = nIdx * hArgmaxActual * wArgmaxActual * cOutputAligned;
@@ -218,7 +224,7 @@ public:
                     uint32_t hOffset = hProBatchIdx * wArgmaxActual;
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset = (wBatchIdx + hOffset + hProSize) * cOutputAligned + nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                        AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         DoMulCNhwc<T1, T2, int64_t, IS_CHECK_RANGE, VER>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask4, curHIndex, curWIndex, wOutputActual,
                             hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
@@ -228,12 +234,13 @@ public:
         }
         __VEC_SCOPE__
         {
-            AscendC::Reg::RegTensor<int64_t> wOutputConstReg;
-            AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
-            AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-            AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::DataCopy(initialRegIndex, helpAddr + this->V_REG_SIZE / sizeof(uint32_t));
+            AscendC::MicroAPI::RegTensor<int64_t> wOutputConstReg;
+            AscendC::MicroAPI::Duplicate(wOutputConstReg, int64_t(wOutput));
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+            AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+            AscendC::MicroAPI::MaskReg
+                allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr + this->V_REG_SIZE / sizeof(uint32_t));
             for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
                 uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
                 uint32_t nArgmaxOffset = nIdx * hArgmaxActual * wArgmaxActual * cOutputAligned;
@@ -244,7 +251,7 @@ public:
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                         T2 offset = (wBatchIdx + hOffset + hRemainOffset + hProBlockSize) * cOutputAligned +
                                     nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                        AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         DoMulCNhwc<T1, T2, int64_t, IS_CHECK_RANGE, VER>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask5, curHIndex, curWIndex, wOutputActual,
                             hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
