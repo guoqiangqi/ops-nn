@@ -2,11 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may obtain a copy of the License at
- * LICENSE in the root of the software repository.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See the License for the specific language governing permissions and limitations under the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -189,6 +188,36 @@ int BuildGraph(ge::Graph& graph, std::vector<ge::Tensor>& input, std::vector<ge:
     return kSuccess;
 }
 
+int ExecuteGraph(ge::Graph& graph, const std::vector<ge::Tensor>& input, const std::vector<ge::Operator>& inputs,
+                 const std::vector<ge::Operator>& outputs, const std::vector<float>& expectedM,
+                 const std::vector<float>& expectedRow, const std::vector<float>& expectedCol,
+                 const std::vector<float>& expectedAll)
+{
+    graph.SetInputs(inputs).SetOutputs(outputs);
+    const std::map<ge::AscendString, ge::AscendString> options;
+    ge::Session session(options);
+    const uint32_t graphId = 0;
+    if (session.AddGraph(graphId, graph, options) != ge::SUCCESS) {
+        std::cerr << "Session::AddGraph failed: " << ge::GEGetErrorMsgV2().GetString() << std::endl;
+        return kFailed;
+    }
+    std::vector<ge::Tensor> output;
+    if (session.RunGraph(graphId, input, output) != ge::SUCCESS) {
+        std::cerr << "Session::RunGraph failed: " << ge::GEGetErrorMsgV2().GetString() << std::endl;
+        return kFailed;
+    }
+    if (output.size() != 4U) {
+        std::cerr << "Expected four outputs, got " << output.size() << std::endl;
+        return kFailed;
+    }
+    return VerifyTensor(output[0], {kRows, kCols}, expectedM, "m") &&
+                   VerifyTensor(output[1], {kRows}, expectedRow, "sum_u_r") &&
+                   VerifyTensor(output[2], {kCols}, expectedCol, "sum_u_c") &&
+                   VerifyTensor(output[3], {1}, expectedAll, "sum_u_rc") ?
+               kSuccess :
+               kFailed;
+}
+
 int Run()
 {
     const std::map<ge::AscendString, ge::AscendString> globalOptions = {
@@ -215,25 +244,7 @@ int Run()
             kSuccess) {
             std::cerr << "BuildGraph failed" << std::endl;
         } else {
-            graph.SetInputs(inputs).SetOutputs(outputs);
-            const std::map<ge::AscendString, ge::AscendString> options;
-            ge::Session session(options);
-            const uint32_t graphId = 0;
-            if (session.AddGraph(graphId, graph, options) != ge::SUCCESS) {
-                std::cerr << "Session::AddGraph failed: " << ge::GEGetErrorMsgV2().GetString() << std::endl;
-            } else {
-                std::vector<ge::Tensor> output;
-                if (session.RunGraph(graphId, input, output) != ge::SUCCESS) {
-                    std::cerr << "Session::RunGraph failed: " << ge::GEGetErrorMsgV2().GetString() << std::endl;
-                } else if (output.size() != 4U) {
-                    std::cerr << "Expected four outputs, got " << output.size() << std::endl;
-                } else if (VerifyTensor(output[0], {kRows, kCols}, expectedM, "m") &&
-                           VerifyTensor(output[1], {kRows}, expectedRow, "sum_u_r") &&
-                           VerifyTensor(output[2], {kCols}, expectedCol, "sum_u_c") &&
-                           VerifyTensor(output[3], {1}, expectedAll, "sum_u_rc")) {
-                    result = kSuccess;
-                }
-            }
+            result = ExecuteGraph(graph, input, inputs, outputs, expectedM, expectedRow, expectedCol, expectedAll);
         }
     }
 
