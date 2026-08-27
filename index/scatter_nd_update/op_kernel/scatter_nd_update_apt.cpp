@@ -31,10 +31,6 @@ struct GetComputeType {
 template <typename T>
 __aicore__ inline void PrintIndicesAtAptEntry(GM_ADDR indices, const ScatterNdUpdateRegBaseTilingData& tilingData)
 {
-    if (GetBlockIdx() != 0) {
-        return;
-    }
-
     AscendC::printf("[ScatterNdUpdate][APT] indicesShapeDimNum=%u\n", tilingData.indicesShapeDimNum);
     const uint32_t printedShapeDimNum = tilingData.indicesShapeDimNum < MAX_SHAPE_RANK
                                             ? tilingData.indicesShapeDimNum
@@ -59,8 +55,8 @@ __aicore__ inline void PrintIndicesAtAptEntry(GM_ADDR indices, const ScatterNdUp
     AscendC::printf("[ScatterNdUpdate][APT] indicesElementCount=%ld\n",
                     static_cast<int64_t>(tilingData.indicesElementCount));
     for (uint64_t i = 0; i < tilingData.indicesElementCount; ++i) {
-        AscendC::printf("[ScatterNdUpdate][APT] indices[%ld]=%ld\n", static_cast<int64_t>(i),
-                        static_cast<int64_t>(indicesGm.GetValue(i)));
+        AscendC::printf("[ScatterNdUpdate][APT] i=%ld indices[%ld]=%ld\n", static_cast<int64_t>(i),
+                        static_cast<int64_t>(i), static_cast<int64_t>(indicesGm.GetValue(i)));
     }
 }
 
@@ -80,8 +76,8 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
             static_cast<int32_t>(tilingData.isMask),
             static_cast<int32_t>(tilingData.isDeterminstic), static_cast<int32_t>(tilingData.isDeterminSimt),
             static_cast<int32_t>(tilingData.isSimdNonDeterminstic));
+        PrintIndicesAtAptEntry<DTYPE_INDICES>(indices, tilingData);
     }
-    PrintIndicesAtAptEntry<DTYPE_INDICES>(indices, tilingData);
     if (TILING_KEY_IS(TILING_KEY_NOT_EXCEED_INT32)) {
         if (tilingData.isMask == 1) {
             ScatterNdUpdateSimdMask<updateType, DTYPE_INDICES> op(tilingData, pipe);
