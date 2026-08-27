@@ -19,6 +19,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "adaptive_max_pool3d_grad_common.h"
+#include "pool_utils/compute/max_pool3d_grad_normal_common.h"
 
 namespace AdaptiveMaxPool3DGrad {
 using namespace AscendC;
@@ -167,9 +168,9 @@ public:
         uint64_t doCoreIdx = core_.doCntIndex * params_.singleCoreDo;
         uint64_t hoCoreIdx = core_.hoCntIndex * params_.singleCoreHo;
         uint64_t woCoreIdx = core_.woCntIndex * params_.singleCoreWo;
-        uint64_t incoreDCnt = CeilDiv(core_.doShape, params_.baseDo);
-        uint64_t incoreHCnt = CeilDiv(core_.hoShape, params_.baseHo);
-        uint64_t incoreWCnt = CeilDiv(core_.woShape, params_.baseWo);
+        uint64_t incoreDCnt = ops::CeilDiv<uint64_t>(core_.doShape, params_.baseDo);
+        uint64_t incoreHCnt = ops::CeilDiv<uint64_t>(core_.hoShape, params_.baseHo);
+        uint64_t incoreWCnt = ops::CeilDiv<uint64_t>(core_.woShape, params_.baseWo);
         block_.ncShape = params_.singleCoreNc;
         block_.doShape = params_.baseDo;
         block_.hoShape = params_.baseHo;
@@ -191,8 +192,10 @@ public:
                     }
                     block_.startD = FloorDiv(doBlockIdx * params_.diDim, params_.doDim);
                     block_.startH = FloorDiv(hoBlockIdx * params_.hiDim, params_.hoDim);
-                    block_.deltaD = CeilDiv((doBlockIdx + 1) * params_.diDim, params_.doDim) - block_.startD;
-                    block_.deltaH = CeilDiv((hoBlockIdx + 1) * params_.hiDim, params_.hoDim) - block_.startH;
+                    block_.deltaD = ops::CeilDiv<uint64_t>((doBlockIdx + 1) * params_.diDim, params_.doDim) -
+                                    block_.startD;
+                    block_.deltaH = ops::CeilDiv<uint64_t>((hoBlockIdx + 1) * params_.hiDim, params_.hoDim) -
+                                    block_.startH;
                     block_.offsetArgmax = ncCoreIdx * params_.doDim * params_.hoDim * params_.woDim +
                                           doBlockIdx * params_.hoDim * params_.woDim + hoBlockIdx * params_.woDim +
                                           woBlockIdx;
@@ -235,7 +238,7 @@ public:
         for (uint64_t woCntIndex = 0; woCntIndex < block_.woShape; woCntIndex++) {
             uint64_t curWoBlockIdx = woBlockIdx + woCntIndex;
             block_.startW = FloorDiv(curWoBlockIdx * params_.wiDim, params_.woDim);
-            block_.deltaW = CeilDiv((curWoBlockIdx + 1) * params_.wiDim, params_.woDim) - block_.startW;
+            block_.deltaW = ops::CeilDiv<uint64_t>((curWoBlockIdx + 1) * params_.wiDim, params_.woDim) - block_.startW;
 
             block_.offsetY = ncCoreIdx * params_.diHiWiLen + block_.startD * params_.hiDim * params_.wiDim +
                              block_.startH * params_.wiDim + block_.startW;
@@ -503,7 +506,7 @@ public:
     {
         LocalTensor<T> yUb = yQue.DeQue<T>();
         uint64_t kWAlignDtype = AlignUp(block_.deltaW, BLOCK_SIZE / sizeof(T));
-        uint64_t maxKwAlign = CeilDiv(block_.deltaW, kWAlignDtype) * kWAlignDtype;
+        uint64_t maxKwAlign = ops::CeilDiv<uint64_t>(block_.deltaW, kWAlignDtype) * kWAlignDtype;
         uint64_t hiwiLen = params_.hiDim * params_.wiDim;
         if constexpr (IsOverlap) {
             SetAtomicAdd<T>();
@@ -536,56 +539,16 @@ public:
     __aicore__ inline void ProcessCast()
     {
         uint64_t maxCalcNum = params_.ubSize / (sizeof(half) + sizeof(float));
-        uint64_t totalLoops = CeilDiv(params_.ncDim * params_.diHiWiLen, maxCalcNum);
+        uint64_t totalLoops = ops::CeilDiv<uint64_t>(params_.ncDim * params_.diHiWiLen, maxCalcNum);
         uint64_t calcTail = params_.ncDim * params_.diHiWiLen - (totalLoops - 1) * maxCalcNum;
         for (uint64_t loopIndex = 0; loopIndex < totalLoops; loopIndex++) {
             if (GetBlockIdx() == loopIndex % GetBlockNum()) {
                 uint64_t calcNum = (loopIndex == totalLoops - 1) ? calcTail : maxCalcNum;
-                CopyInWorkspace(loopIndex * maxCalcNum, calcNum);
-                ComputeCast(calcNum);
-                CopyOutCast(loopIndex * maxCalcNum, calcNum);
+                PoolUtils::Compute::CopyInWorkspace(wsQue, workspaceGm, loopIndex * maxCalcNum, calcNum);
+                PoolUtils::Compute::ComputeCast<TY>(wsQue, yQue, calcNum);
+                PoolUtils::Compute::CopyOutCast<TY>(yQue, yGm, loopIndex * maxCalcNum, calcNum);
             }
         }
-    }
-
-    __aicore__ inline void CopyInWorkspace(uint64_t gmOffset, uint64_t calcNum)
-    {
-        LocalTensor<float> fp32Ub = wsQue.AllocTensor<float>();
-
-        DataCopyExtParams copyParamsWs;
-        copyParamsWs.blockCount = 1;
-        copyParamsWs.blockLen = calcNum * sizeof(float);
-        copyParamsWs.srcStride = 0;
-        copyParamsWs.dstStride = 0;
-        DataCopyPadExtParams<float> padWs{false, 0, 0, 0};
-        DataCopyPad(fp32Ub, workspaceGm[gmOffset], copyParamsWs, padWs);
-
-        wsQue.EnQue(fp32Ub);
-    }
-
-    __aicore__ inline void ComputeCast(uint64_t calcNum)
-    {
-        LocalTensor<float> fp32Ub = wsQue.DeQue<float>();
-        LocalTensor<TY> b16Ub = yQue.AllocTensor<TY>();
-        if constexpr (is_same<TY, half>::value) {
-            Cast(b16Ub, fp32Ub, RoundMode::CAST_NONE, calcNum);
-        } else if constexpr (is_same<TY, bfloat16_t>::value) {
-            Cast(b16Ub, fp32Ub, RoundMode::CAST_RINT, calcNum);
-        }
-        wsQue.FreeTensor(fp32Ub);
-        yQue.EnQue(b16Ub);
-    }
-
-    __aicore__ inline void CopyOutCast(uint64_t gmOffset, uint64_t calcNum)
-    {
-        LocalTensor<TY> yUb = yQue.DeQue<TY>();
-        DataCopyExtParams copyParamsY;
-        copyParamsY.blockCount = 1;
-        copyParamsY.blockLen = calcNum * sizeof(TY);
-        copyParamsY.srcStride = 0;
-        copyParamsY.dstStride = 0;
-        DataCopyPad(yGm[gmOffset], yUb, copyParamsY);
-        yQue.FreeTensor(yUb);
     }
 
 public:

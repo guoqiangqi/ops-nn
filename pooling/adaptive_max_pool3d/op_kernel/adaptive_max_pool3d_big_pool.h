@@ -17,18 +17,13 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "pool_utils/compute/max_pool3d_big_pool_common.h"
 
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 1;
 constexpr int64_t BLOCK_DATA = 32;
 constexpr int64_t REPEAT_DATA = 256;
-
-constexpr uint16_t FP16_EXPONENT_ALL_1_MASK = 0x7C00;    // 指数位全为1的掩码（5位指数位）
-constexpr uint16_t FP16_MANTISSA_NON_ZERO_MASK = 0x03FF; // 尾数位非0的掩码（10位尾数位）
-
-constexpr uint32_t FP32_EXPONENT_ALL_1_MASK = 0x7F800000;    // 指数位全为1的掩码（8位指数位）
-constexpr uint32_t FP32_MANTISSA_NON_ZERO_MASK = 0x007FFFFF; // 尾数位非0的掩码（23位尾数位）
 
 template <typename T>
 class InnerComputer {
@@ -99,12 +94,7 @@ public:
 private:
     __aicore__ inline void Prepare(int64_t curIdx);
     __aicore__ inline void BaseCompute(int64_t curIdx);
-    __aicore__ inline int64_t dhwCopyInput(int64_t offset, int64_t blockLen);
-    __aicore__ inline int64_t hwCopyInput(int64_t offset, int64_t blockLen, int64_t blockCount);
-    __aicore__ inline int64_t wCopyInput(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t dLen);
     __aicore__ inline int32_t Compute(int64_t dataCount);
-    __aicore__ inline int64_t RestoreIndex(int32_t index, int64_t dLen, int64_t hLen, int64_t wLen);
-    __aicore__ inline void CopyMaxOut(int64_t curIdx);
     __aicore__ inline void CopyIndicesOut(int64_t maxIndex, int64_t curIdx);
     __aicore__ inline void NaNIndicesInit(LocalTensor<float> indicesLocal);
     __aicore__ inline void GetIndexWithLastNan(LocalTensor<uint16_t> maskNanLocal, int64_t dataCount, int32_t& index);
@@ -112,7 +102,6 @@ private:
     __aicore__ inline int64_t hwContinueProcess();
     __aicore__ inline int64_t wContinueProcess();
     __aicore__ inline void UpdateMax(int64_t curMaxIndex, T2& maxValue, int64_t& maxIndice);
-    __aicore__ inline int32_t kernelRealIndex(int32_t index, int64_t blockLen);
 
     __aicore__ inline int64_t CeilValue(int64_t inputValue, int64_t upperValue)
     {
@@ -149,39 +138,6 @@ private:
         int64_t r = inLen - q * outLen;
         int64_t rem = (idx + 1) * r;
         return (idx + 1) * q + (rem == 0 ? 0 : (rem - 1) / outLen + 1);
-    }
-
-    /*
-     * 功能：判断输入值是否为NaN
-     * 说明：
-     *    NaN定义：符号位取值无关紧要，指数位全为1，小数部分不全为0，表示为NaN
-     *    INF定义：符号为代表正负，指数位全为1，小数部分全为0，表示为INF
-     *    以Float16为例，其表达式为 Sign*1 + exponent*5 + fraction*10，
-     *                符号位为0，NaN的最小值为0111110000000001，unint16为31745
-     *                符号位为0，NaN的最大值为011111111111111，unint16为32767
-     *                符号位为1，其表示为NaN的最小值为1111110000000001，unint16为64513
-     *                INF为 0111110000000000，unint16为31744
-     *                -INF为1111110000000000，unint16为64512
-     *
-     *    以Float32为例，其表达式为 Sign*1 + exponent*8 + fraction*23，
-     *                符号位为0，NaN的最小值为01111111100000000000000000000001，int32为2139095041
-     *                符号位为0，NaN的最大值为01111111111111111111111111111111，int32为2147483647
-     *                符号位为1，NaN的最大值为11111111100000000000000000000001，int32为-2139095041
-     *                INF为  01111111100000000000000000000000 int32为2139095040
-     *                -INF为 11111111100000000000000000000000 int32为-2139095040
-     */
-    __aicore__ inline bool isnan(T2 value)
-    {
-        if (inputDataTypeKey == 1) { // 输入数据为fp16
-            uint16_t nan = *reinterpret_cast<uint16_t*>(&value);
-            return (nan & FP16_EXPONENT_ALL_1_MASK) == FP16_EXPONENT_ALL_1_MASK &&
-                   (nan & FP16_MANTISSA_NON_ZERO_MASK) != 0;
-        } else { // 输入数据为fp32或bf16
-            uint32_t nan = *reinterpret_cast<uint32_t*>(&value);
-            return (nan & FP32_EXPONENT_ALL_1_MASK) == FP32_EXPONENT_ALL_1_MASK &&
-                   (nan & FP32_MANTISSA_NON_ZERO_MASK) != 0;
-        }
-        return false;
     }
 
     TPipe* pipe;
@@ -382,101 +338,9 @@ __aicore__ inline void AdaptiveMaxPool3dBigPool<T1, T2>::BaseCompute(int64_t cur
     }
 
     // 3、将max拷出到gm
-    CopyMaxOut(curIdx);
+    PoolUtils::BigPool::CopyMaxOut<T1>(maxUB, maxGm, curIdx, inputDataTypeKey);
     // 4、将indices拷出到gm
     CopyIndicesOut(realIndex, curIdx);
-}
-
-template <typename T1, typename T2>
-__aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::dhwCopyInput(int64_t offset, int64_t blockLen)
-{
-    LocalTensor<T1> xLocal = inputQue.AllocTensor<T1>();
-    int64_t blockLenAlign = CeilValue(blockLen, BLOCK_NUM_T1);
-    int64_t alignNum = blockLenAlign - blockLen;
-    DataCopyPadExtParams<T1> padExtParams;
-    padExtParams.isPad = alignNum != 0;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = padExtParams.isPad ? alignNum : 0;
-    padExtParams.paddingValue = minT1;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T1);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm[offset], extParams, padExtParams);
-    inputQue.EnQue(xLocal);
-    return blockLenAlign;
-}
-
-template <typename T1, typename T2>
-__aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::hwCopyInput(int64_t offset, int64_t blockLen,
-                                                                        int64_t blockCount)
-{
-    LocalTensor<T1> xLocal = inputQue.AllocTensor<T1>();
-    int64_t blockLenAlign = CeilValue(blockLen, BLOCK_NUM_T1);
-    int64_t alignNum = blockLenAlign - blockLen;
-    DataCopyPadExtParams<T1> padExtParams;
-    padExtParams.isPad = alignNum != 0;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = padExtParams.isPad ? alignNum : 0;
-    padExtParams.paddingValue = minT1;
-
-    if (UINT32_MAX >= (inHW - blockLen) * sizeof(T1)) {
-        DataCopyExtParams extParams;
-        extParams.blockCount = blockCount;
-        extParams.blockLen = blockLen * sizeof(T1);
-        extParams.srcStride = (inHW - blockLen) * sizeof(T1);
-        extParams.dstStride = 0;
-        DataCopyPad(xLocal, xGm[offset], extParams, padExtParams);
-    } else {
-        DataCopyExtParams extParams;
-        extParams.blockCount = 1;
-        extParams.blockLen = blockLen * sizeof(T1);
-        extParams.srcStride = 0;
-        extParams.dstStride = 0;
-        for (int i = 0; i < blockCount; i++) {
-            DataCopyPad(xLocal[i * blockLenAlign], xGm[offset + i * inHW], extParams, padExtParams);
-        }
-    }
-    inputQue.EnQue(xLocal);
-    return blockLenAlign * blockCount;
-}
-
-template <typename T1, typename T2>
-__aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::wCopyInput(int64_t offset, int64_t blockLen,
-                                                                       int64_t blockCount, int64_t dLen)
-{
-    LocalTensor<T1> xLocal = inputQue.AllocTensor<T1>();
-    int64_t blockLenAlign = CeilValue(blockLen, BLOCK_NUM_T1);
-    int64_t alignNum = blockLenAlign - blockLen;
-    DataCopyPadExtParams<T1> padExtParams;
-    padExtParams.isPad = alignNum != 0;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = padExtParams.isPad ? alignNum : 0;
-    padExtParams.paddingValue = minT1;
-
-    if (UINT32_MAX >= (w - blockLen) * sizeof(T1)) {
-        DataCopyExtParams extParams;
-        extParams.blockCount = blockCount;
-        extParams.blockLen = blockLen * sizeof(T1);
-        extParams.srcStride = (w - blockLen) * sizeof(T1);
-        extParams.dstStride = 0;
-        for (int i = 0; i < dLen; i++) {
-            DataCopyPad(xLocal[i * blockLenAlign * blockCount], xGm[offset + i * inHW], extParams, padExtParams);
-        }
-    } else {
-        DataCopyExtParams extParams;
-        extParams.blockCount = 1;
-        extParams.blockLen = blockLen * sizeof(T1);
-        extParams.srcStride = 0;
-        extParams.dstStride = 0;
-        for (int i = 0; i < dLen * blockCount; i++) {
-            DataCopyPad(xLocal[i * blockLenAlign], xGm[offset + i * w], extParams, padExtParams);
-        }
-    }
-    inputQue.EnQue(xLocal);
-    return blockLenAlign * blockCount * dLen;
 }
 
 template <typename T1, typename T2>
@@ -502,7 +366,7 @@ __aicore__ inline int32_t AdaptiveMaxPool3dBigPool<T1, T2>::Compute(int64_t data
         index = static_cast<int32_t>(indexInt16);
 
         half maxValue = maxOutLocal.GetValue(0);
-        if (isnan(maxValue)) {
+        if (PoolUtils::BigPool::IsNan<T2>(maxValue, inputDataTypeKey)) {
             computer.GetMask(xLocal, castToFP32, maskNanLocal, dataCount);
             GetIndexWithLastNan(maskNanLocal, dataCount, index);
         }
@@ -512,7 +376,7 @@ __aicore__ inline int32_t AdaptiveMaxPool3dBigPool<T1, T2>::Compute(int64_t data
         float maxIndex = maxOutLocal.GetValue(1);
         index = *reinterpret_cast<int32_t*>(&maxIndex);
         float maxValue = maxOutLocal.GetValue(0);
-        if (isnan(maxValue)) {
+        if (PoolUtils::BigPool::IsNan<T2>(maxValue, inputDataTypeKey)) {
             computer.GetMask(xLocal, castToFP32, maskNanLocal, dataCount);
             GetIndexWithLastNan(maskNanLocal, dataCount, index);
         }
@@ -545,45 +409,6 @@ __aicore__ inline void AdaptiveMaxPool3dBigPool<T1, T2>::GetIndexWithLastNan(Loc
 /*
  * 功能：计算所求max值在该nc中的真实Index
  */
-template <typename T1, typename T2>
-__aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::RestoreIndex(int32_t index, int64_t dLen, int64_t hLen,
-                                                                         int64_t wLen)
-{
-    int64_t realIndex = 0;
-    if (wLen == w && hLen == h) {
-        realIndex = curOriginIndex + index; // 数据连续，直接加偏移量
-    } else if (wLen == w) {
-        realIndex = curOriginIndex + index / (wLen * hLen) * inHW +
-                    index % (wLen * hLen); // hw连续，根据index计算kernel内的d和h
-    } else {
-        realIndex = curOriginIndex + index / (hLen * wLen) * inHW + index % (hLen * wLen) / wLen * w +
-                    index % wLen; // w连续，根据index计算kernel内d、h、w
-    }
-    return realIndex;
-}
-
-template <typename T1, typename T2>
-__aicore__ inline void AdaptiveMaxPool3dBigPool<T1, T2>::CopyMaxOut(int64_t curIdx)
-{
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = 1 * sizeof(T1);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    if (inputDataTypeKey == 2) {
-        LocalTensor<float> maxfloat32 = maxUB.Get<float>();
-        LocalTensor<bfloat16_t> maxbfloat16 = maxUB.Get<bfloat16_t>();
-        PipeBarrier<PIPE_ALL>();
-        Cast(maxbfloat16, maxfloat32, RoundMode::CAST_RINT, 8);
-        PipeBarrier<PIPE_V>();
-        event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-        WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-    }
-    LocalTensor<T1> maxOutLocal = maxUB.Get<T1>();
-    DataCopyPad(maxGm[curIdx], maxOutLocal[0], extParams);
-}
-
 template <typename T1, typename T2>
 __aicore__ inline void AdaptiveMaxPool3dBigPool<T1, T2>::CopyIndicesOut(int64_t maxIndex, int64_t curIdx)
 {
@@ -637,9 +462,10 @@ __aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::dhwContinueProcess()
     T2 maxValue = minT2;
     int64_t maxIndex = 0;
     if (AlignkDHW <= maxCount) {
-        int32_t dataCount = dhwCopyInput(curInOffset, curkDHW);
+        int32_t dataCount = PoolUtils::BigPool::DhwCopyInput<T1>(inputQue, xGm, curInOffset, curkDHW, minT1,
+                                                                 BLOCK_NUM_T1);
         int32_t index = Compute(dataCount);
-        realIndex = RestoreIndex(index, curkD, curkH, curkW);
+        realIndex = PoolUtils::BigPool::RestoreIndex(index, curkD, curkH, curkW, w, h, inHW, curOriginIndex);
     } else {
         int64_t dhwLoops = (curkDHW + maxCount - 1) / maxCount;
         int32_t dhwFactor = maxCount;
@@ -649,13 +475,14 @@ __aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::dhwContinueProcess()
         }
         for (int32_t dhwLoop = 0; dhwLoop < dhwLoops; dhwLoop++) {
             int32_t curFactor = dhwLoop == dhwLoops - 1 ? dhwTail : dhwFactor;
-            int32_t dataCount = dhwCopyInput(inputOffset, curFactor);
+            int32_t dataCount = PoolUtils::BigPool::DhwCopyInput<T1>(inputQue, xGm, inputOffset, curFactor, minT1,
+                                                                     BLOCK_NUM_T1);
             int32_t index = Compute(dataCount);
             UpdateMax(kernelOffset + index, maxValue, maxIndex);
             inputOffset += curFactor;
             kernelOffset += curFactor;
         }
-        realIndex = RestoreIndex(maxIndex, curkD, curkH, curkW);
+        realIndex = PoolUtils::BigPool::RestoreIndex(maxIndex, curkD, curkH, curkW, w, h, inHW, curOriginIndex);
         LocalTensor<T2> maxOutLocal = maxUB.Get<T2>();
         maxOutLocal.SetValue(0, maxValue);
         event_t eventIDSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
@@ -678,10 +505,11 @@ __aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::hwContinueProcess()
     T2 maxValue = minT2;
     int64_t maxIndex = 0;
     if (curkD * AlignkHW <= maxCount) {
-        int32_t dataCount = hwCopyInput(curInOffset, curkHW, curkD);
+        int32_t dataCount = PoolUtils::BigPool::HwCopyInput<T1>(inputQue, xGm, curInOffset, curkHW, curkD, minT1,
+                                                                BLOCK_NUM_T1, inHW);
         int32_t index = Compute(dataCount);
-        index = kernelRealIndex(index, curkHW);
-        realIndex = RestoreIndex(index, curkD, curkH, curkW);
+        index = PoolUtils::BigPool::KernelRealIndex(index, curkHW, BLOCK_NUM_T1);
+        realIndex = PoolUtils::BigPool::RestoreIndex(index, curkD, curkH, curkW, w, h, inHW, curOriginIndex);
     } else {
         if (AlignkHW > maxCount) {
             int32_t dLoops = curkD;
@@ -697,9 +525,10 @@ __aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::hwContinueProcess()
             for (int32_t dLoop = 0; dLoop < dLoops; dLoop++) {
                 for (int32_t hwLoop = 0; hwLoop < hwLoops; hwLoop++) {
                     int32_t curFactor = hwLoop == hwLoops - 1 ? hwTail : hwFactor;
-                    int32_t dataCount = hwCopyInput(inputOffset, curFactor, 1);
+                    int32_t dataCount = PoolUtils::BigPool::HwCopyInput<T1>(inputQue, xGm, inputOffset, curFactor, 1,
+                                                                            minT1, BLOCK_NUM_T1, inHW);
                     int32_t index = Compute(dataCount);
-                    index = kernelRealIndex(index, curFactor);
+                    index = PoolUtils::BigPool::KernelRealIndex(index, curFactor, BLOCK_NUM_T1);
                     UpdateMax(kernelOffset + index, maxValue, maxIndex);
                     inputOffset += curFactor;
                     kernelOffset += curFactor;
@@ -718,15 +547,16 @@ __aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::hwContinueProcess()
             int32_t hwTail = 0;
             for (int32_t dLoop = 0; dLoop < dLoops; dLoop++) {
                 int32_t curdFactor = dLoop == dLoops - 1 ? dTail : dFactor;
-                int32_t dataCount = hwCopyInput(inputOffset, hwFactor, curdFactor);
+                int32_t dataCount = PoolUtils::BigPool::HwCopyInput<T1>(inputQue, xGm, inputOffset, hwFactor,
+                                                                        curdFactor, minT1, BLOCK_NUM_T1, inHW);
                 int32_t index = Compute(dataCount);
-                index = kernelRealIndex(index, hwFactor);
+                index = PoolUtils::BigPool::KernelRealIndex(index, hwFactor, BLOCK_NUM_T1);
                 UpdateMax(kernelOffset + index, maxValue, maxIndex);
                 inputOffset = curInOffset + curdFactor * inHW * (dLoop + 1);
                 kernelOffset += curdFactor * hwFactor;
             }
         }
-        realIndex = RestoreIndex(maxIndex, curkD, curkH, curkW);
+        realIndex = PoolUtils::BigPool::RestoreIndex(maxIndex, curkD, curkH, curkW, w, h, inHW, curOriginIndex);
         LocalTensor<T2> maxOutLocal = maxUB.Get<T2>();
         maxOutLocal.SetValue(0, maxValue);
         event_t eventIDSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
@@ -749,10 +579,11 @@ __aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::wContinueProcess()
     T2 maxValue = minT2;
     int64_t maxIndex = 0;
     if (curkD * curkH * AlignkW <= maxCount) {
-        int32_t dataCount = wCopyInput(curInOffset, curkW, curkH, curkD);
+        int32_t dataCount = PoolUtils::BigPool::WCopyInput<T1>(inputQue, xGm, curInOffset, curkW, curkH, curkD, minT1,
+                                                               BLOCK_NUM_T1, inHW, w);
         int32_t index = Compute(dataCount);
-        index = kernelRealIndex(index, curkW);
-        realIndex = RestoreIndex(index, curkD, curkH, curkW);
+        index = PoolUtils::BigPool::KernelRealIndex(index, curkW, BLOCK_NUM_T1);
+        realIndex = PoolUtils::BigPool::RestoreIndex(index, curkD, curkH, curkW, w, h, inHW, curOriginIndex);
     } else {
         if (AlignkW > maxCount) {
             int64_t dLoops = curkD;
@@ -772,9 +603,10 @@ __aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::wContinueProcess()
                     inputOffset = curInOffset + dLoop * inHW + hLoop * w;
                     for (int32_t wLoop = 0; wLoop < wLoops; wLoop++) {
                         int32_t curFactor = wLoop == wLoops - 1 ? wTail : wFactor;
-                        int32_t dataCount = dhwCopyInput(inputOffset, curFactor);
+                        int32_t dataCount = PoolUtils::BigPool::DhwCopyInput<T1>(inputQue, xGm, inputOffset, curFactor,
+                                                                                 minT1, BLOCK_NUM_T1);
                         int32_t index = Compute(dataCount);
-                        index = kernelRealIndex(index, curFactor);
+                        index = PoolUtils::BigPool::KernelRealIndex(index, curFactor, BLOCK_NUM_T1);
                         UpdateMax(kernelOffset + index, maxValue, maxIndex);
                         inputOffset += curFactor;
                         kernelOffset += curFactor;
@@ -799,9 +631,10 @@ __aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::wContinueProcess()
                 for (int32_t hLoop = 0; hLoop < hLoops; hLoop++) {
                     int32_t curhFactor = hLoop == hLoops - 1 ? hTail : hFactor;
                     int32_t curFactor = hLoop == hLoops - 1 ? hTail * wFactor : hFactor * wFactor;
-                    int32_t dataCount = wCopyInput(inputOffset, wFactor, curhFactor, 1);
+                    int32_t dataCount = PoolUtils::BigPool::WCopyInput<T1>(inputQue, xGm, inputOffset, wFactor,
+                                                                           curhFactor, 1, minT1, BLOCK_NUM_T1, inHW, w);
                     int32_t index = Compute(dataCount);
-                    index = kernelRealIndex(index, wFactor);
+                    index = PoolUtils::BigPool::KernelRealIndex(index, wFactor, BLOCK_NUM_T1);
                     UpdateMax(kernelOffset + index, maxValue, maxIndex);
                     inputOffset += curhFactor * w;
                     kernelOffset += curFactor;
@@ -823,15 +656,16 @@ __aicore__ inline int64_t AdaptiveMaxPool3dBigPool<T1, T2>::wContinueProcess()
             for (int32_t dLoop = 0; dLoop < dLoops; dLoop++) {
                 int32_t curdFactor = dLoop == dLoops - 1 ? dTail : dFactor;
                 int32_t curFactor = dLoop == dLoops - 1 ? dTail * hFactor * wFactor : dFactor * hFactor * wFactor;
-                int32_t dataCount = wCopyInput(inputOffset, wFactor, hFactor, curdFactor);
+                int32_t dataCount = PoolUtils::BigPool::WCopyInput<T1>(inputQue, xGm, inputOffset, wFactor, hFactor,
+                                                                       curdFactor, minT1, BLOCK_NUM_T1, inHW, w);
                 int32_t index = Compute(dataCount);
-                index = kernelRealIndex(index, wFactor);
+                index = PoolUtils::BigPool::KernelRealIndex(index, wFactor, BLOCK_NUM_T1);
                 UpdateMax(kernelOffset + index, maxValue, maxIndex);
                 inputOffset = curInOffset + curdFactor * inHW * (dLoop + 1);
                 kernelOffset += curFactor;
             }
         }
-        realIndex = RestoreIndex(maxIndex, curkD, curkH, curkW);
+        realIndex = PoolUtils::BigPool::RestoreIndex(maxIndex, curkD, curkH, curkW, w, h, inHW, curOriginIndex);
         LocalTensor<T2> maxOutLocal = maxUB.Get<T2>();
         maxOutLocal.SetValue(0, maxValue);
         event_t eventIDSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
@@ -846,7 +680,9 @@ __aicore__ inline void AdaptiveMaxPool3dBigPool<T1, T2>::UpdateMax(int64_t curMa
 {
     LocalTensor<T2> maxOutLocal = maxUB.Get<T2>();
     T2 curMaxValue = maxOutLocal.GetValue(0);
-    if (isnan(curMaxValue) || (!isnan(maxValue) && (static_cast<float>(curMaxValue) > static_cast<float>(maxValue)))) {
+    if (PoolUtils::BigPool::IsNan<T2>(curMaxValue, inputDataTypeKey) ||
+        (!PoolUtils::BigPool::IsNan<T2>(maxValue, inputDataTypeKey) &&
+         (static_cast<float>(curMaxValue) > static_cast<float>(maxValue)))) {
         maxIndex = curMaxIndex;
         maxValue = curMaxValue;
     }
@@ -858,15 +694,4 @@ __aicore__ inline void AdaptiveMaxPool3dBigPool<T1, T2>::UpdateMax(int64_t curMa
  *    在CopyInput操作中，因DataCopyPad要求拷入数据需要对齐，故对拷入数据做了pad处理。此函数反向计算pad数量
  *    计算所求Max值在kernel中的真实Index
  */
-template <typename T1, typename T2>
-__aicore__ inline int32_t AdaptiveMaxPool3dBigPool<T1, T2>::kernelRealIndex(int32_t index, int64_t blockLen)
-{
-    int64_t blockLenAlign = CeilValue(blockLen, BLOCK_NUM_T1);
-    int64_t alignNum = blockLenAlign - blockLen;
-    if (alignNum != 0) {
-        return index - alignNum * (index / blockLenAlign);
-    } else {
-        return index;
-    }
-}
 #endif // ADAPTIVE_MAX_POOL3D_BIG_POOL_H_
