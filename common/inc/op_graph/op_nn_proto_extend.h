@@ -35,7 +35,6 @@ REG_OP(AdaptiveMaxPool2d)
     .REQUIRED_ATTR(output_size, ListInt)
     .OP_END_FACTORY_REG(AdaptiveMaxPool2d)
 
-
     /**
      * @brief Anti quantizes the input . \n
      * @par Inputs:
@@ -468,29 +467,32 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(modulated, Bool, true)
     .OP_END_FACTORY_REG(DeformableConv2D)
 
-    /**
-     * @brief Computes GlobalLpPool, GlobalLpPool consumes an input tensor X and applies lp pool pooling across the
-     * values in the same channel.
-     * @par Inputs:
-     * x: A 4D or 5D Tensor of type float16 or float32, with format ND. \n
-     * @par Attributes:
-     * @li p: p value of the Lp norm used to pool over the input data. Must be one of the following types: float32.
-     * Defaults to 2.0. \n
-     * @par Outputs:
-     * y: A 4D or 5D Tensor. Has the same type and format as "x".
-     * When x is a 4D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1].
-     * When x is a 5D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1,1].
-     * @par Third-party framework compatibility
-     * Compatible with the onnx operator GlobalLpPool.
-     * @par Restrictions:
-     * Warning: THIS FUNCTION IS DEPRECATED.
-     * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
-     */
-    REG_OP(GlobalLpPool)
+/**
+ * @brief Computes GlobalLpPool, GlobalLpPool consumes an input tensor X and applies lp pool pooling across the
+ * values in the same channel.
+ * @par Inputs:
+ * x: A 4D or 5D Tensor of type float16 or float32, with format ND. \n
+ * @par Attributes:
+ * @li p: p value of the Lp norm used to pool over the input data. Must be one of the following types: float32.
+ * Defaults to 2.0. \n
+ * @par Outputs:
+ * y: A 4D or 5D Tensor. Has the same type and format as "x".
+ * When x is a 4D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1].
+ * When x is a 5D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1,1].
+ * @par Third-party framework compatibility
+ * Compatible with the onnx operator GlobalLpPool.
+ * @par Restrictions:
+ * Warning: THIS FUNCTION IS DEPRECATED.
+ * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+ */
+#ifndef OPS_PROTO_DEF_GLOBALLPPOOL
+#define OPS_PROTO_DEF_GLOBALLPPOOL
+        REG_OP(GlobalLpPool)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(p, Float, 2.0)
     .OP_END_FACTORY_REG(GlobalLpPool)
+#endif
 
     /**
      *@brief GroupNorm and Reul operator \n
