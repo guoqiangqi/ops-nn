@@ -19,86 +19,9 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
+#include "pool_utils/arch35/index/max_pool_3d_gather_index.h"
 
 using namespace AscendC;
-
-template <typename T>
-__aicore__ inline void CalGatterIndex2D(Reg::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
-{
-    AscendC::Reg::Arange(indexReg, 0);
-    AscendC::Reg::RegTensor<T> segScalarReg;
-    AscendC::Reg::RegTensor<T> tmpReg;
-    AscendC::Reg::RegTensor<T> constReg;
-    AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::Duplicate(constReg, T(num1D));
-    AscendC::Reg::Div(segScalarReg, indexReg, constReg, preg);
-    AscendC::Reg::Muls(tmpReg, segScalarReg, T(num1D), preg);
-    AscendC::Reg::Sub(indexReg, indexReg, tmpReg, preg);
-    AscendC::Reg::Muls(indexReg, indexReg, T(rate1D), preg);
-    AscendC::Reg::Muls(segScalarReg, segScalarReg, T(rate2D), preg);
-    AscendC::Reg::Add(indexReg, indexReg, segScalarReg, preg);
-}
-
-template <typename T>
-__aicore__ inline void CalGatterIndex3D(Reg::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
-{
-    AscendC::Reg::Arange(indexReg, 0);
-    AscendC::Reg::RegTensor<T> segScalarReg;
-    AscendC::Reg::RegTensor<T> segScalarReg2;
-    AscendC::Reg::RegTensor<T> tmpReg;
-    AscendC::Reg::RegTensor<T> constReg;
-    AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::Duplicate(constReg, T(num2D));
-    AscendC::Reg::Div(segScalarReg2, indexReg, constReg, preg);
-    AscendC::Reg::Muls(tmpReg, segScalarReg2, T(num2D), preg);
-    AscendC::Reg::Sub(indexReg, indexReg, tmpReg, preg);
-    AscendC::Reg::Muls(segScalarReg2, segScalarReg2, T(rate3D), preg);
-
-    AscendC::Reg::Duplicate(constReg, T(num1D));
-    AscendC::Reg::Div(segScalarReg, indexReg, constReg, preg);
-    AscendC::Reg::Muls(tmpReg, segScalarReg, T(num1D), preg);
-    AscendC::Reg::Sub(indexReg, indexReg, tmpReg, preg);
-    AscendC::Reg::Muls(indexReg, indexReg, T(rate1D), preg);
-    AscendC::Reg::Muls(segScalarReg, segScalarReg, T(rate2D), preg);
-
-    AscendC::Reg::Add(indexReg, indexReg, segScalarReg, preg);
-    AscendC::Reg::Add(indexReg, indexReg, segScalarReg2, preg);
-}
-
-template <typename T>
-__aicore__ inline void CalGatterIndex4D(Reg::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D, T rate2D,
-                                        T num1D, T rate1D = 1)
-{
-    AscendC::Reg::Arange(indexReg, 0);
-    AscendC::Reg::RegTensor<T> segScalarReg;
-    AscendC::Reg::RegTensor<T> segScalarReg2;
-    AscendC::Reg::RegTensor<T> segScalarReg3;
-    AscendC::Reg::RegTensor<T> tmpReg;
-    AscendC::Reg::RegTensor<T> constReg;
-    AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::Duplicate(constReg, T(num3D));
-    AscendC::Reg::Div(segScalarReg3, indexReg, constReg, preg);
-    AscendC::Reg::Muls(tmpReg, segScalarReg3, T(num3D), preg);
-    AscendC::Reg::Sub(indexReg, indexReg, tmpReg, preg);
-    AscendC::Reg::Muls(segScalarReg3, segScalarReg3, T(rate4D), preg);
-
-    AscendC::Reg::Duplicate(constReg, T(num2D));
-    AscendC::Reg::Div(segScalarReg2, indexReg, constReg, preg);
-    AscendC::Reg::Muls(tmpReg, segScalarReg2, T(num2D), preg);
-    AscendC::Reg::Sub(indexReg, indexReg, tmpReg, preg);
-    AscendC::Reg::Muls(segScalarReg2, segScalarReg2, T(rate3D), preg);
-
-    AscendC::Reg::Duplicate(constReg, T(num1D));
-    AscendC::Reg::Div(segScalarReg, indexReg, constReg, preg);
-    AscendC::Reg::Muls(tmpReg, segScalarReg, T(num1D), preg);
-    AscendC::Reg::Sub(indexReg, indexReg, tmpReg, preg);
-    AscendC::Reg::Muls(indexReg, indexReg, T(rate1D), preg);
-    AscendC::Reg::Muls(segScalarReg, segScalarReg, T(rate2D), preg);
-
-    AscendC::Reg::Add(indexReg, indexReg, segScalarReg, preg);
-    AscendC::Reg::Add(indexReg, indexReg, segScalarReg2, preg);
-    AscendC::Reg::Add(indexReg, indexReg, segScalarReg3, preg);
-}
 
 template <typename T>
 __aicore__ inline void SetNegInfReg(Reg::RegTensor<T>& negInfReg)
