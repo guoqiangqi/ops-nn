@@ -227,4 +227,30 @@ TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_unpaired_y_origin)
     ExecuteInferShapeCase(testCase);
 }
 
+TEST_F(SwigluGroupGradInferShapeTest, infershape_dyn_weight_unknown_last_dim)
+{
+    // grad_y 前导维已知、weight 含未知维度（-1）：跳过静态校验，应成功
+    InferShapeCase testCase;
+    testCase.gradYShape = {8, 128};
+    testCase.xShape = {8, 256};
+    testCase.hasWeight = true;
+    testCase.hasYOrigin = true;
+    testCase.weightShape = {8, -1};   // 未知维度
+    testCase.expectedStatus = ge::GRAPH_SUCCESS;
+    ExecuteInferShapeCase(testCase);
+}
+
+TEST_F(SwigluGroupGradInferShapeTest, infershape_dyn_y_origin_unknown_grad_y_last_dim)
+{
+    // grad_y 尾轴未知（-1）且 y_origin 尾轴已知：应跳过比较，成功
+    InferShapeCase testCase;
+    testCase.gradYShape = {8, -1};
+    testCase.xShape = {8, 256};
+    testCase.hasWeight = true;
+    testCase.hasYOrigin = true;
+    testCase.weightShape = {8, 1};
+    testCase.expectedStatus = ge::GRAPH_SUCCESS;
+    ExecuteInferShapeCase(testCase);
+}
+
 } // namespace
