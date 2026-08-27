@@ -9,6 +9,9 @@
 
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(scatter_elements_v2 "ascend910B1" "-DDTYPE_VAR=float -DDTYPE_INDICES=int32_t")
+    # sort_lib 依赖必须写在首次调用上：AddOpTestCase 内的 kernel_src_copy 以
+    # ascendc_kernel_ut_src_copy_${opName} 为 target 名做 NOT TARGET 判重，同一算子的
+    # 第二次调用会整体跳过拷贝，依赖列表不再生效，导致 build/tbe/ascendc/sort_lib 缺失。
+    AddOpTestCase(scatter_elements_v2 "ascend910B1" "-DDTYPE_VAR=float -DDTYPE_INDICES=int32_t" sort_lib)
     AddOpTestCase(scatter_elements_v2 "ascend950pr_9599" "-DDTYPE_VAR=float -DDTYPE_INDICES=int32_t" sort_lib)
 endif()
