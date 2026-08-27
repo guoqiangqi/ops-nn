@@ -1735,53 +1735,55 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(scales, ListFloat, {0.0f, 0.0f})
     .OP_END_FACTORY_REG(ResizeNearestNeighborV2)
 
-    /**
-    * @brief Resize the input tensor. \n
-    currently, only support resize image tensor using nearest neighbor and linear interpolation.
+/**
+* @brief Resize the input tensor. \n
+currently, only support resize image tensor using nearest neighbor and linear interpolation.
 
-    * @par Inputs:
-    * Input x must be a 4-D tensor. Inputs include: \n
-    * @li x: A Tensor. Must be one of the following types: uint8, int8, int16, \n
-    int32, int64, float16, float, double. 4-D with shape [batch, height, width, channels] \n
-    or shape [batch, channels, height, width].
-    * @li roi: A 1-D float Tensor. Only takes effect when attr coordinate_transformation_mode \n
-    is "tf_crop_and_resize". Must be one of the following types: float16, float, double.
-    * @li scales: A 1-D float Tensor, the scale array along each dimension, Only one of \n
-    'scales' and 'sizes' can be specified. Must be float type.
-    * @li sizes: A 1-D int64 Tensor, The size of the output tensor. Only one of \n
-    'scales' and 'sizes' can be specified.  If 'size' is specified, then set scales \n
-    to empty data (zero shape) in this operator's input list. Must be one of \n
-    the following types: int32, int64.
+* @par Inputs:
+* Input x must be a 4-D tensor. Inputs include: \n
+* @li x: A Tensor. Must be one of the following types: uint8, int8, int16, \n
+int32, int64, float16, float, double. 4-D with shape [batch, height, width, channels] \n
+or shape [batch, channels, height, width].
+* @li roi: A 1-D float Tensor. Only takes effect when attr coordinate_transformation_mode \n
+is "tf_crop_and_resize". Must be one of the following types: float16, float, double.
+* @li scales: A 1-D float Tensor, the scale array along each dimension, Only one of \n
+'scales' and 'sizes' can be specified. Must be float type.
+* @li sizes: A 1-D int64 Tensor, The size of the output tensor. Only one of \n
+'scales' and 'sizes' can be specified.  If 'size' is specified, then set scales \n
+to empty data (zero shape) in this operator's input list. Must be one of \n
+the following types: int32, int64.
 
-    * @par Attributes:
-    * @li coordinate_transformation_mode: An optional String. how to transform \n
-    the coordinate in the resized tensor to the coordinate in the original tensor. \n
-    options: pytorch_half_pixel, align_corners, asymmetric, \n
-    tf_crop_and_resize.
-    * @li cubic_coeff_a: An optional Float. Defaults to -0.75, only used in cubic interpolation. \n
-    other optional: -0.5
-    * @li exclude_outside: An optional Int. Defaults to 0, If set to 1, the weight of sampling \n
-    locations outside the tensor will be set to 0 and the weight will be renormalized \n
-    so that their sum is 1.0.
-    * @li extrapolation_value: An optional Float. Defaults to 0.0f. When coordinate_transformation_mode \n
-    is "tf_crop_and_resize" and x_original is outside the range [0, length_original - 1], \n
-    this value is used as the corresponding output value.
-    * @li mode: An optional String. Defaults to nearest. Three interpolation modes: nearest (default), \n
-    linear and cubic.
-    * @li nearest_mode: An optional String. Defaults to round_prefer_floor. Four modes: round_prefer_floor, \n
-    round_prefer_ceil, floor, ceil. Only used by nearest interpolation.
+* @par Attributes:
+* @li coordinate_transformation_mode: An optional String. how to transform \n
+the coordinate in the resized tensor to the coordinate in the original tensor. \n
+options: pytorch_half_pixel, align_corners, asymmetric, \n
+tf_crop_and_resize.
+* @li cubic_coeff_a: An optional Float. Defaults to -0.75, only used in cubic interpolation. \n
+other optional: -0.5
+* @li exclude_outside: An optional Int. Defaults to 0, If set to 1, the weight of sampling \n
+locations outside the tensor will be set to 0 and the weight will be renormalized \n
+so that their sum is 1.0.
+* @li extrapolation_value: An optional Float. Defaults to 0.0f. When coordinate_transformation_mode \n
+is "tf_crop_and_resize" and x_original is outside the range [0, length_original - 1], \n
+this value is used as the corresponding output value.
+* @li mode: An optional String. Defaults to nearest. Three interpolation modes: nearest (default), \n
+linear and cubic.
+* @li nearest_mode: An optional String. Defaults to round_prefer_floor. Four modes: round_prefer_floor, \n
+round_prefer_ceil, floor, ceil. Only used by nearest interpolation.
 
-    * @par Outputs:
-    * y: A Tensor. Has the same type as x.
+* @par Outputs:
+* y: A Tensor. Has the same type as x.
 
-    * @attention Constraints: \n
-    * Input x must be a 4-D tensor.
+* @attention Constraints: \n
+* Input x must be a 4-D tensor.
 
-    * @par Third-party framework compatibility
-    * Compatible with tensorflow ResizeNearestNeighborV2 operator.
-    */
+* @par Third-party framework compatibility
+* Compatible with tensorflow ResizeNearestNeighborV2 operator.
+*/
 
-    REG_OP(Resize)
+#ifndef OPS_PROTO_DEF_RESIZE
+#define OPS_PROTO_DEF_RESIZE
+        REG_OP(Resize)
     .INPUT(x, TensorType({DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_INT64, DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
     .OPTIONAL_INPUT(roi, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
     .OPTIONAL_INPUT(scales, TensorType({DT_FLOAT}))
@@ -1795,6 +1797,7 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(mode, String, "nearest")
     .ATTR(nearest_mode, String, "round_prefer_floor")
     .OP_END_FACTORY_REG(Resize)
+#endif
 
     /**
     * @brief According to the indices and indices_mask, return the value.
@@ -1846,35 +1849,37 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .OUTPUT(y, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_BFLOAT16}))
     .OP_END_FACTORY_REG(SparseSegmentMeanGrad)
 
-    /**
-    * @brief Gather slices from "params" according to "indices"."indices" must be
-        an integer tensor of any dimension(usually 0-D or 1-D).
-        Produces an output tensor with shape "indices.shape + params.shape[1:]" .
+/**
+* @brief Gather slices from "params" according to "indices"."indices" must be
+    an integer tensor of any dimension(usually 0-D or 1-D).
+    Produces an output tensor with shape "indices.shape + params.shape[1:]" .
 
-    * @par Inputs:
-    * Two inputs, including:
-    * @li x: A Tensor. Must be one of the following types: complex128, complex64, float64, float32, float16,
-    *     int16, int32, int64, int8, qint16, qint32, qint8, quint16, quint8, uint16, uint32, uint64, uint8,
-    *     bool, bfloat16.
-    * @li indices: A Tensor of type int32 or int64 .
+* @par Inputs:
+* Two inputs, including:
+* @li x: A Tensor. Must be one of the following types: complex128, complex64, float64, float32, float16,
+*     int16, int32, int64, int8, qint16, qint32, qint8, quint16, quint8, uint16, uint32, uint64, uint8,
+*     bool, bfloat16.
+* @li indices: A Tensor of type int32 or int64 .
 
-    * @par Attributes:
-    * @li validate_indices: Whether to verify the values of indices, not enabled currently.
-    * @li batch_dims: An optional int. Defaults to 0.
-    * @li is_preprocessed: An optional bool. Whether to preprocess. Defaults to false.
-    * @li negative_index_support: An optional bool. Defaults to false.
+* @par Attributes:
+* @li validate_indices: Whether to verify the values of indices, not enabled currently.
+* @li batch_dims: An optional int. Defaults to 0.
+* @li is_preprocessed: An optional bool. Whether to preprocess. Defaults to false.
+* @li negative_index_support: An optional bool. Defaults to false.
 
-    * @par Outputs:
-    * y: A Tensor. Has the same type as "x" .
+* @par Outputs:
+* y: A Tensor. Has the same type as "x" .
 
-    * @attention Constraints:
-    * "indices" is in the range [0, x.shape[0]) .
+* @attention Constraints:
+* "indices" is in the range [0, x.shape[0]) .
 
-    * @par Third-party framework compatibility
-    * Compatible with the TensorFlow operator Gather .
+* @par Third-party framework compatibility
+* Compatible with the TensorFlow operator Gather .
 
-    */
-    REG_OP(Gather)
+*/
+#ifndef OPS_PROTO_DEF_GATHER
+#define OPS_PROTO_DEF_GATHER
+        REG_OP(Gather)
     .INPUT(x, TensorType({DT_COMPLEX128, DT_COMPLEX64, DT_DOUBLE, DT_FLOAT,  DT_FLOAT16, DT_INT16,   DT_INT32,
                           DT_INT64,      DT_INT8,      DT_QINT16, DT_QINT32, DT_QINT8,   DT_QUINT16, DT_QUINT8,
                           DT_UINT16,     DT_UINT32,    DT_UINT64, DT_UINT8,  DT_BOOL,    DT_BF16}))
@@ -1887,37 +1892,41 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(is_preprocessed, Bool, false)
     .ATTR(negative_index_support, Bool, false)
     .OP_END_FACTORY_REG(Gather)
+#endif
 
-    /**
-    * @brief Applies sparse addition to individual values or slices in a Variable .
+/**
+* @brief Applies sparse addition to individual values or slices in a Variable .
 
-    * @par Inputs:
-    * Three inputs, including:
-    * @li x: An ND Tensor. \n
+* @par Inputs:
+* Three inputs, including:
+* @li x: An ND Tensor. \n
 
-    * Must be one of the following types: float16, float32, int32, int8, uint8
-    * @li indices: An ND Tensor. \n
+* Must be one of the following types: float16, float32, int32, int8, uint8
+* @li indices: An ND Tensor. \n
 
-    * Must be one of the following types: int32
-    * @li updates: An ND Tensor. \n
+* Must be one of the following types: int32
+* @li updates: An ND Tensor. \n
 
-    * Must be one of the following types: float16, float32, int32, int8, uint8
+* Must be one of the following types: float16, float32, int32, int8, uint8
 
-    * @par Outputs:
-    * y: A Tensor. Has the same type and format as input "x" . \n
+* @par Outputs:
+* y: A Tensor. Has the same type and format as input "x" . \n
 
-    * @par Third-party framework compatibility
-    * Compatible with the TensorFlow operator TensorScatterAdd.
+* @par Third-party framework compatibility
+* Compatible with the TensorFlow operator TensorScatterAdd.
 
-    * @par Restrictions:
-    * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
-    */
-    REG_OP(TensorScatterAdd)
+* @par Restrictions:
+* Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+*/
+#ifndef OPS_PROTO_DEF_TENSORSCATTERADD
+#define OPS_PROTO_DEF_TENSORSCATTERADD
+        REG_OP(TensorScatterAdd)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_INT8, DT_UINT8}))
     .INPUT(indices, TensorType::IndexNumberType())
     .INPUT(updates, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_INT8, DT_UINT8}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32, DT_INT8, DT_UINT8}))
     .OP_END_FACTORY_REG(TensorScatterAdd)
+#endif
 
     /**
     * @brief Choose the value of X with value according to mask.
@@ -3310,57 +3319,6 @@ REG_OP(ApplyAdamWithAmsgradV2)
 
     * @par Inputs:
     * Seven inputs, including:
-    * @li grads: A 4D tensor of type float16 or float32 or bfloat16, for the gradient, with format NHWC or NCHW.
-    * The gradient of the loss function with respect to the output of the batch normalization layer.
-    * @li x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW.
-    * It represents the data input to the batch normalization layer during the forward pass.
-    * Has the same type, format and shape as "grads".
-    * @li diff_scale: A 1D tensor of type float32, the shape is same as dim C of input grads.
-    * Indicates the gradient of the loss function to the scaling parameter "scale".
-    * Has the same format as "grads".
-    * @li diff_offset: A 1D tensor of type float32, the shape is same as dim C of input grads.
-    * Represents the gradient of the loss function to the offset parameter.
-    * Has the same format as "grads".
-    * @li scale: A 1D tensor of type float32, the shape is same as dim C of input grads.
-    * The scaling parameter in batch normalization, used to adjust the normalized output.
-    * Has the same format as "grads".
-    * @li batch_mean: A 1D tensor of type float32, the shape is same as dim C of input grads, for the mean of "x".
-    * Has the same format as "grads".
-    * @li batch_variance: A 1D tensor of type float32, the shape is same as dim C of input grads, for the variance of
-    "x".
-    * Has the same format as "grads". \n
-
-    * @par Attributes:
-    * epsilon: An optional float32. Defaults to "0.0001".
-    * Represents a small positive number added to the variance of "x" to prevent division by zero. \n
-
-    * @par Outputs:
-    * y: A Tensor of type float16, float32 or bfloat16, with format NHWC or NCHW.
-    * It represents the gradient of the loss function with respect to the input data x.
-    * Has the same type, format and shape as "grads". \n
-
-    * @attention Constraints:
-    * The preceding layer of this operator must be BNTrainingUpdateGrad . \n
-
-    * @see BNTrainingUpdateGrad
-    */
-    REG_OP(BNTrainingReduceGrad)
-    .INPUT(grads, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(diff_scale, TensorType({DT_FLOAT}))
-    .INPUT(diff_offset, TensorType({DT_FLOAT}))
-    .INPUT(scale, TensorType({DT_FLOAT}))
-    .INPUT(batch_mean, TensorType({DT_FLOAT}))
-    .INPUT(batch_variance, TensorType({DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(epsilon, Float, 0.0001)
-    .OP_END_FACTORY_REG(BNTrainingReduceGrad)
-
-    /**
-    * @brief Performs the backpropagation of BatchNorm .
-
-    * @par Inputs:
-    * Seven inputs, including:
     * @li grads: A 5Dtensor of type float16 or float32 or bfloat16, for the gradient, with format NDHWC or NCDHW.
     * @li x: A 5D tensor of type float16 or float32 or bfloat16, with format NDHWC or NCDHW.
     * @li diff_scale: A 1D tensor of type float32,
@@ -3595,36 +3553,6 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
     .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(INTrainingUpdateV2)
-
-    /**
-    *@brief Performs the backpropagation of InstanceNorm. \n
-
-    *@par Inputs:
-    * Seven inputs, including:
-    *@li dy: A 4D tensor of type float16 or float32, format [NCHW, NHWC].
-    *@li x: A 4D tensor of type float16 or float32, format [NCHW, NHWC].
-    *@li variance: A 4D tensor of type float32, for the variance of "x", format [NCHW, NHWC] and HW=1.
-    *@li mean: A 4D tensor of type float32, for the mean of "x", format [NCHW, NHWC] and HW=1.
-    *@li res_gamma: A 4D tensor of type float32, format [NCHW, NHWC] and HW=1.
-    *@li res_beta: A 4D tensor of type float32, format [NCHW, NHWC] and HW=1.
-    *@li gamma: A 4D tensor of type float32, format [NCHW, NHWC] and HW=1. \n
-
-    *@par Outputs:
-    *pd_x: A 4D tensor of type float16 or float32, for the offset of "x", format [NCHW, NHWC]. \n
-
-    *@attention Constraints:
-    * The preceding layer of this operator must be INTrainingUpdateGrad. \n
-    */
-    REG_OP(INTrainingReduceGrad)
-    .INPUT(dy, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(variance, TensorType({DT_FLOAT}))
-    .INPUT(mean, TensorType({DT_FLOAT}))
-    .INPUT(res_gamma, TensorType({DT_FLOAT}))
-    .INPUT(res_beta, TensorType({DT_FLOAT}))
-    .INPUT(gamma, TensorType({DT_FLOAT}))
-    .OUTPUT(pd_x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OP_END_FACTORY_REG(INTrainingReduceGrad)
 
     /**
     *@brief Performs the backpropagation of InstanceNorm. \n
