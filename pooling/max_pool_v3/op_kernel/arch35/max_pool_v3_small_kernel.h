@@ -18,6 +18,7 @@
 #include "max_pool_v3_common.h"
 #include "pool_utils/arch35/data_move/pool_2d_nchw_small_kernel_data_move.h"
 #include "pool_utils/arch35/index/pool_2d_nchw_small_kernel_index.h"
+#include "pool_utils/arch35/data_move/pool_2d_row_data_move.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;
@@ -46,8 +47,6 @@ public:
 private:
     template <typename M, typename U, int32_t GATHER_MODE>
     __aicore__ inline void BaseCompute();
-    __aicore__ inline void CopyInMultiRowsSparse(int64_t offset, const ComputeParam& param, int32_t inCols,
-                                                 int64_t colsInUb, int64_t channelStride);
     template <typename M, typename U>
     __aicore__ inline void ComputeMultiRow(const ComputeParam& param);
     template <typename M, typename U>
@@ -167,7 +166,10 @@ __aicore__ inline void MaxPoolV3SmallKernel<T>::BaseCompute()
         if (isSparse) {
             inRows = outUbFactorH * kH;
             param.inRows = outUbFactorH * kH;
-            CopyInMultiRowsSparse(srcOffset, param, inCols, colsInUb, batchElementsIn);
+            PoolUtils::DataMove::SmallKernel::CopyInMultiRowsSparse<T, BUFFER_NUM>(
+                inputQue_, xGm_, srcOffset, param.n, param.outRows, inCols, colsInUb, batchElementsIn,
+                tilingData_->splitMode, SPLIT_COLS, tilingData_->kH, tilingData_->sH, tilingData_->wInDim,
+                tilingData_->hInDim);
             param.sH = kH;
         } else {
             PoolUtils::DataMove::NoPad::CopyInMultiRows(inputQue_, xGm_, srcOffset, n, inRows, inCols, colsInUb,
@@ -184,53 +186,6 @@ __aicore__ inline void MaxPoolV3SmallKernel<T>::BaseCompute()
         }
         PoolUtils::DataMove::CopyMaxOut(maxUBOutput_, maxGm_, dstOffset, n, rows, cols);
     }
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3SmallKernel<T>::CopyInMultiRowsSparse(int64_t offset, const ComputeParam& param,
-                                                                      int32_t inCols, int64_t colsInUb,
-                                                                      int64_t channelStride)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    DataCopyExtParams extParams;
-    DataCopyPadExtParams<T> padExtParams;
-    LoopModeParams loopParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-    if (tilingData_->splitMode != SPLIT_COLS) {
-        uint32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
-        extParams.blockCount = param.outRows;
-        extParams.blockLen = tilingData_->kH * tilingData_->wInDim * sizeof(T);
-        extParams.srcStride = (tilingData_->sH - tilingData_->kH) * tilingData_->wInDim * sizeof(T);
-        extParams.dstStride = 0;
-        loopParams.loop2Size = 1;
-        loopParams.loop1Size = param.n;
-        loopParams.loop2SrcStride = 0;
-        loopParams.loop2DstStride = 0;
-        loopParams.loop1SrcStride = tilingData_->wInDim * tilingData_->hInDim * sizeof(T);
-        loopParams.loop1DstStride = channelStride * sizeof(T);
-        SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-        DataCopyPad<T, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    } else {
-        uint32_t dstStride = (colsInUb - inCols) * sizeof(T) / Ops::Base::GetUbBlockSize();
-        extParams.blockCount = tilingData_->kH;
-        extParams.blockLen = inCols * sizeof(T);
-        extParams.srcStride = (tilingData_->wInDim - inCols) * sizeof(T);
-        extParams.dstStride = dstStride;
-        loopParams.loop2Size = param.n;
-        loopParams.loop1Size = param.outRows;
-        loopParams.loop2SrcStride = tilingData_->wInDim * tilingData_->hInDim * sizeof(T);
-        loopParams.loop2DstStride = param.outRows * tilingData_->kH * colsInUb * sizeof(T);
-        loopParams.loop1SrcStride = tilingData_->wInDim * tilingData_->sH * sizeof(T);
-        loopParams.loop1DstStride = tilingData_->kH * colsInUb * sizeof(T);
-        SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    }
-    inputQue_.EnQue(xLocal);
 }
 
 template <typename T>

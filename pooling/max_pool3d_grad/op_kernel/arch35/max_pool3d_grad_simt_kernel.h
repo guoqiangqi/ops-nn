@@ -21,6 +21,7 @@
 #include "max_pool3d_grad_struct.h"
 
 #include "simt_api/asc_simt.h"
+#include "pool_utils/arch35/compute/max_pool_simt_cycle_update.h"
 #ifdef __CCE_KT_TEST__
 #define LAUNCH_BOUND(threads)
 #endif
@@ -44,15 +45,6 @@ constexpr static uint32_t MAGIC_STRIDE_D_IDX = 8;
 constexpr static uint32_t MAGIC_STRIDE_H_IDX = 10;
 constexpr static uint32_t MAGIC_STRIDE_W_IDX = 12;
 
-template <typename VALUE_T, typename PROCESS_T>
-__simt_callee__ __aicore__ inline static void CycleUpdate(VALUE_T val, PROCESS_T idxOffset, VALUE_T* maxVal,
-                                                          PROCESS_T* maxIdx)
-{
-    if ((static_cast<VALUE_T>(val) > *maxVal) || isnan(static_cast<float>(val))) {
-        *maxIdx = idxOffset;
-        *maxVal = val;
-    }
-}
 template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, typename OFFSET_T>
 class MaxPool3DGradSimtKernel {
 public:
@@ -142,7 +134,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNcdhw(
                 for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                     PROCESS_T idxOffset = d * height * width + h * width + w;
                     VAL_T val = static_cast<VAL_T>(firData[idxOffset]);
-                    CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
+                    PoolUtils::Compute::Simt::CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
                 }
             }
         }
@@ -195,7 +187,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNdhwc(
                 for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                     PROCESS_T idxOffset = d * height * width + h * width + w;
                     VAL_T val = static_cast<VAL_T>(firData[idxOffset * channels]);
-                    CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
+                    PoolUtils::Compute::Simt::CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
                 }
             }
         }

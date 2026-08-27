@@ -17,6 +17,7 @@
 #include "../inc/platform.h"
 #include "../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include "max_pool_grad_struct.h"
+#include "pool_utils/arch35/compute/max_pool_simt_cycle_update.h"
 
 #ifdef __CCE_KT_TEST__
 #define LAUNCH_BOUND(threads)
@@ -35,16 +36,6 @@ enum SimtParamIndex {
     MAGIC_STRIDE_W_IDX = 8,
     SIMT_PARAMS_NUM = 10
 };
-
-template <typename VALUE_T, typename PROCESS_T>
-__simt_callee__ __aicore__ inline static void CycleUpdate(VALUE_T val, PROCESS_T idxOffset, VALUE_T* maxVal,
-                                                          PROCESS_T* maxIdx)
-{
-    if ((static_cast<VALUE_T>(val) > *maxVal) || isnan(static_cast<float>(val))) {
-        *maxIdx = idxOffset;
-        *maxVal = val;
-    }
-}
 
 template <typename PROCESS_T>
 __simt_callee__ __aicore__ inline static void CalcPoolWindowBounds(PROCESS_T ph, PROCESS_T pw, int32_t strideH,
@@ -135,7 +126,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNchw(
             for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                 PROCESS_T idxOffset = h * width + w;
                 VAL_T val = static_cast<VAL_T>(firData[idxOffset]);
-                CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
+                PoolUtils::Compute::Simt::CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
             }
         }
         topMask[index] = static_cast<IDX_T>(maxIdx);
@@ -168,7 +159,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNhwc(
             for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                 PROCESS_T idxOffset = h * width + w;
                 VAL_T val = static_cast<VAL_T>(firData[idxOffset * channels]);
-                CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
+                PoolUtils::Compute::Simt::CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
             }
         }
         topMask[index] = static_cast<IDX_T>(maxIdx);

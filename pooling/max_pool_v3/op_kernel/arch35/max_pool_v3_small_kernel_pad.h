@@ -18,6 +18,7 @@
 #include "max_pool_v3_common.h"
 #include "pool_utils/arch35/data_move/pool_2d_nchw_small_kernel_data_move.h"
 #include "pool_utils/arch35/index/pool_2d_nchw_small_kernel_index.h"
+#include "pool_utils/arch35/data_move/pool_2d_row_data_move.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;
@@ -33,7 +34,6 @@ public:
 private:
     template <typename M, typename U, int32_t GATHER_MODE>
     __aicore__ inline void BaseCompute();
-    __aicore__ inline void CopyInMultiRowsCompact(int64_t offset, int64_t n, int64_t blockCount, int64_t blockLen);
     __aicore__ inline void CopyMaxOut(int64_t offset, int64_t n, int64_t blockCount, int64_t blockLen);
     template <typename M, typename U>
     __aicore__ inline void ComputeMultiRow(int64_t n, int64_t inRows, int64_t inCols, int64_t outRows, int64_t outCols,
@@ -164,7 +164,8 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::BaseCompute()
         int64_t rowStart = expectRowStart >= tilingData_->tPad ? 0 : tilingData_->tPad - expectRowStart;
         int64_t colStart = expectColStart >= tilingData_->lPad ? 0 : tilingData_->lPad - expectColStart;
         if (tilingData_->copyMode == SCATTER_MULTI_ROW) {
-            CopyInMultiRowsCompact(srcOffset, n, realRows, realCols);
+            PoolUtils::DataMove::SmallKernel::CopyInMultiRowsCompact<T, BUFFER_NUM>(
+                inputQue_, xGm_, srcOffset, n, realRows, realCols, tilingData_->wInDim, tilingData_->hInDim);
         } else {
             PoolUtils::DataMove::Pad::CopyInMultiRows(inputQue_, xGm_, srcOffset, n, realRows, realCols,
                                                       tilingData_->wInDim, tilingData_->hInDim);
@@ -180,38 +181,6 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::BaseCompute()
         }
         CopyMaxOut(dstOffset, n, rows, cols);
     }
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3SmallPadKernel<T>::CopyInMultiRowsCompact(int64_t offset, int64_t n, int64_t blockCount,
-                                                                          int64_t blockLen)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-    int32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
-    int64_t channelStride = Ops::Base::CeilAlign(static_cast<int32_t>(blockCount * blockLen), elemNum);
-    DataCopyExtParams extParams;
-    extParams.blockCount = blockCount;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T);
-    extParams.dstStride = 0;
-
-    LoopModeParams loopParams;
-    loopParams.loop2Size = 1;
-    loopParams.loop1Size = n;
-    loopParams.loop2SrcStride = 0;
-    loopParams.loop2DstStride = 0;
-    loopParams.loop1SrcStride = tilingData_->wInDim * tilingData_->hInDim * sizeof(T);
-    loopParams.loop1DstStride = channelStride * sizeof(T);
-    SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-    DataCopyPad<T, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-
-    inputQue_.EnQue(xLocal);
 }
 
 template <typename T>
