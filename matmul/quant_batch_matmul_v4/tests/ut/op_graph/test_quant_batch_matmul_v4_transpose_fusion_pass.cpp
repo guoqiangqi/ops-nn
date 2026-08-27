@@ -604,3 +604,186 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, Non2DShape_ShouldNotFuse)
     EXPECT_TRUE(result.hasTranspose);
     EXPECT_TRUE(result.hasQuantBmmv4);
 }
+
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, NullGraph_ShouldReturnGraphNotChanged)
+{
+    std::shared_ptr<Graph> nullGraph = nullptr;
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(nullGraph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, X2Non2DShape_ShouldNotFuse)
+{
+    auto graphBuilder = es::EsGraphBuilder("x2_non_2d_shape");
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, {DIM_128, DIM_256});
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, {DIM_1, DIM_64, DIM_256});
+    auto x2Scale = graphBuilder.CreateInput(2, "x2_scale", DT_FLOAT, FORMAT_ND, {DIM_64, DIM_1});
+
+    auto transposeX2 = CreateTranspose(graphBuilder, x2);
+    auto transposeX2Scale = CreateTranspose(graphBuilder, x2Scale);
+    auto quantBmmv4 = es::QuantBatchMatmulV4(x1, transposeX2, nullptr, nullptr, transposeX2Scale, es::EsTensorHolder(),
+                                             nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false, BLOCK_SIZE);
+
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
+    ASSERT_NE(graph, nullptr);
+
+    SetupShapesForTransposeFusion(graph, {{DT_FLOAT8_E4M3FN, {DIM_128, DIM_256}},
+                                          {DT_FLOAT4_E2M1, {DIM_1, DIM_64, DIM_256}},
+                                          {DT_FLOAT, {DIM_64, DIM_1}}});
+
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    auto result = CheckFusionResult(graph);
+    EXPECT_TRUE(result.hasTranspose);
+    EXPECT_TRUE(result.hasQuantBmmv4);
+}
+
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, InvalidGatherInReshape_ShouldNotFuse)
+{
+    auto graphBuilder = es::EsGraphBuilder("invalid_gather_in_reshape");
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, {DIM_128, DIM_256});
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, {DIM_64, DIM_256});
+    auto x2Scale = graphBuilder.CreateInput(2, "x2_scale", DT_FLOAT, FORMAT_ND, {DIM_64, DIM_1});
+    auto notGather = graphBuilder.CreateInput(3, "not_gather", DT_INT32, FORMAT_ND, {DIM_1});
+
+    auto transposeX2 = CreateTranspose(graphBuilder, x2);
+    auto packX2Scale = es::Pack(std::vector<es::EsTensorHolder>({notGather}));
+    auto reshapeX2Scale = es::Reshape(x2Scale, packX2Scale);
+    auto quantBmmv4 = es::QuantBatchMatmulV4(x1, transposeX2, nullptr, nullptr, reshapeX2Scale, es::EsTensorHolder(),
+                                             nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false, BLOCK_SIZE);
+
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
+    ASSERT_NE(graph, nullptr);
+
+    SetupShapesForTransposeFusion(graph, {{DT_FLOAT8_E4M3FN, {DIM_128, DIM_256}},
+                                          {DT_FLOAT4_E2M1, {DIM_64, DIM_256}},
+                                          {DT_FLOAT, {DIM_64, DIM_1}},
+                                          {DT_INT32, {DIM_1}}});
+
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, TransposeWithOtherConsumers_ShouldFuseButKeepTranspose)
+{
+    auto graphBuilder = es::EsGraphBuilder("transpose_with_other_consumers");
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, {DIM_128, DIM_256});
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, {DIM_64, DIM_256});
+    auto x2Scale = graphBuilder.CreateInput(2, "x2_scale", DT_FLOAT, FORMAT_ND, {DIM_64, DIM_1});
+
+    auto transposeX2 = CreateTranspose(graphBuilder, x2);
+    auto transposeX2Scale = CreateTranspose(graphBuilder, x2Scale);
+    std::vector<int64_t> reshapeShape{2};
+    auto reshapeTensor = graphBuilder.CreateConst(std::vector<int32_t>({256, 64}), reshapeShape, DT_INT32, FORMAT_ND);
+    auto otherConsumer = es::Reshape(transposeX2, reshapeTensor);
+    auto quantBmmv4 = es::QuantBatchMatmulV4(x1, transposeX2, nullptr, nullptr, transposeX2Scale, es::EsTensorHolder(),
+                                             nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false, BLOCK_SIZE);
+
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4, otherConsumer});
+    ASSERT_NE(graph, nullptr);
+
+    SetupShapesForTransposeFusion(
+        graph,
+        {{DT_FLOAT8_E4M3FN, {DIM_128, DIM_256}}, {DT_FLOAT4_E2M1, {DIM_64, DIM_256}}, {DT_FLOAT, {DIM_64, DIM_1}}});
+
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    bool findTranspose = false;
+    bool findQuantBmmv4 = false;
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        std::string typeStr(type.GetString());
+        if (typeStr == "Transpose" || typeStr == "TransposeD") {
+            findTranspose = true;
+        } else if (typeStr == "QuantBatchMatmulV4") {
+            findQuantBmmv4 = true;
+        }
+    }
+    EXPECT_TRUE(findTranspose);
+    EXPECT_TRUE(findQuantBmmv4);
+}
+
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, X2ScaleEdgeRemoved_ShouldFail)
+{
+    auto graphBuilder = es::EsGraphBuilder("x2scale_edge_removed");
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, {DIM_128, DIM_256});
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, {DIM_64, DIM_256});
+    auto x2Scale = graphBuilder.CreateInput(2, "x2_scale", DT_FLOAT, FORMAT_ND, {DIM_64, DIM_1});
+
+    auto transposeX2 = CreateTranspose(graphBuilder, x2);
+    auto transposeX2Scale = CreateTranspose(graphBuilder, x2Scale);
+    auto quantBmmv4 = es::QuantBatchMatmulV4(x1, transposeX2, nullptr, nullptr, transposeX2Scale, es::EsTensorHolder(),
+                                             nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false, BLOCK_SIZE);
+
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
+    ASSERT_NE(graph, nullptr);
+
+    SetupShapesForTransposeFusion(
+        graph,
+        {{DT_FLOAT8_E4M3FN, {DIM_128, DIM_256}}, {DT_FLOAT4_E2M1, {DIM_64, DIM_256}}, {DT_FLOAT, {DIM_64, DIM_1}}});
+
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (std::string(type.GetString()) == "QuantBatchMatmulV4") {
+            auto x2ScaleTrans = node.GetInDataNodesAndPortIndexs(4).first;
+            if (x2ScaleTrans) {
+                auto dataNode = x2ScaleTrans->GetInDataNodesAndPortIndexs(0).first;
+                if (dataNode) {
+                    graph->RemoveEdge(*dataNode, 0, *x2ScaleTrans, 0);
+                }
+            }
+            break;
+        }
+    }
+
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), FAILED);
+}
+
+TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, X2EdgeRemoved_ShouldFail)
+{
+    auto graphBuilder = es::EsGraphBuilder("x2_edge_removed");
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, {DIM_128, DIM_256});
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, {DIM_64, DIM_256});
+    auto x2Scale = graphBuilder.CreateInput(2, "x2_scale", DT_FLOAT, FORMAT_ND, {DIM_64, DIM_1});
+
+    auto transposeX2 = CreateTranspose(graphBuilder, x2);
+    auto transposeX2Scale = CreateTranspose(graphBuilder, x2Scale);
+    auto quantBmmv4 = es::QuantBatchMatmulV4(x1, transposeX2, nullptr, nullptr, transposeX2Scale, es::EsTensorHolder(),
+                                             nullptr, nullptr, nullptr, nullptr, DT_BF16, -1, false, false, BLOCK_SIZE);
+
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
+    ASSERT_NE(graph, nullptr);
+
+    SetupShapesForTransposeFusion(
+        graph,
+        {{DT_FLOAT8_E4M3FN, {DIM_128, DIM_256}}, {DT_FLOAT4_E2M1, {DIM_64, DIM_256}}, {DT_FLOAT, {DIM_64, DIM_1}}});
+
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (std::string(type.GetString()) == "QuantBatchMatmulV4") {
+            auto x2Trans = node.GetInDataNodesAndPortIndexs(1).first;
+            if (x2Trans) {
+                auto dataNode = x2Trans->GetInDataNodesAndPortIndexs(0).first;
+                if (dataNode) {
+                    graph->RemoveEdge(*dataNode, 0, *x2Trans, 0);
+                }
+            }
+            break;
+        }
+    }
+
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), FAILED);
+}

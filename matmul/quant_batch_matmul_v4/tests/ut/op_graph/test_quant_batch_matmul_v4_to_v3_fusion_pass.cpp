@@ -20,6 +20,7 @@
 
 #include <gtest/gtest.h>
 #include "es_nn_ops.h"
+#include "es_Cast.h"
 #include "ge/es_graph_builder.h"
 #include "register/register_custom_pass.h"
 #include "../../../op_graph/fusion_pass/quant_batch_matmul_v4_to_v3_fusion_pass.h"
@@ -393,3 +394,133 @@ TEST_P(QuantBatchMatmulV4ToV3FusionPassTest, RunFusionPass)
 
 INSTANTIATE_TEST_CASE_P(QuantBatchMatmulV4ToV3FusionPass, QuantBatchMatmulV4ToV3FusionPassTest,
                         testing::ValuesIn(GetParams()), TestName);
+
+class TestableToV3Pass : public ops::QuantBatchMatmulV4ToV3FusionPass {
+public:
+    using ops::QuantBatchMatmulV4ToV3FusionPass::MeetRequirements;
+    using ops::QuantBatchMatmulV4ToV3FusionPass::Replacement;
+};
+
+static std::unique_ptr<ge::fusion::Pattern> MakeTestPattern()
+{
+    auto graphBuilder = ge::es::EsGraphBuilder("test_pattern");
+    auto inputs = graphBuilder.CreateInputs<V4_INPUT_NUM>();
+    int dtype = -1;
+    auto y = ge::es::QuantBatchMatmulV4(inputs[V4_X1_INDEX], inputs[V4_X2_INDEX], nullptr, nullptr, nullptr, nullptr,
+                                        nullptr, nullptr, nullptr, nullptr, dtype);
+    auto graph = graphBuilder.BuildAndReset({y});
+    auto pattern = std::make_unique<ge::fusion::Pattern>(std::move(*graph));
+    pattern->CaptureTensor({*y.GetProducer(), 0});
+    return pattern;
+}
+
+class QuantBatchMatmulV4ToV3FusionPassErrorTest : public testing::Test {};
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassErrorTest, EmptyMatchResult_MeetRequirementsFails)
+{
+    auto pattern = MakeTestPattern();
+    auto matchResult = std::make_unique<ge::fusion::MatchResult>(pattern.get());
+    TestableToV3Pass pass;
+    EXPECT_FALSE(pass.MeetRequirements(matchResult));
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassErrorTest, EmptyMatchResult_ReplacementReturnsNull)
+{
+    auto pattern = MakeTestPattern();
+    auto matchResult = std::make_unique<ge::fusion::MatchResult>(pattern.get());
+    TestableToV3Pass pass;
+    EXPECT_EQ(pass.Replacement(matchResult), nullptr);
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassErrorTest, DataNodeAsMatch_MeetRequirementsFails)
+{
+    auto pattern = MakeTestPattern();
+    std::vector<ge::fusion::NodeIo> captured;
+    pattern->GetCapturedTensors(captured);
+    ASSERT_FALSE(captured.empty());
+    auto graphBuilder = ge::es::EsGraphBuilder("data_node_match");
+    auto dataInput = graphBuilder.CreateInput(0, "data", DT_INT8, FORMAT_ND, {16, 16});
+    auto graph = graphBuilder.BuildAndReset({dataInput});
+    auto matchResult = std::make_unique<ge::fusion::MatchResult>(pattern.get());
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (std::string(type.GetString()) == "Data") {
+            ge::fusion::NodeIo matchedIo{node, 0};
+            matchResult->AppendNodeMatchPair(captured[0], matchedIo);
+            break;
+        }
+    }
+    TestableToV3Pass pass;
+    EXPECT_FALSE(pass.MeetRequirements(matchResult));
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassErrorTest, SingleInputNodeAsMatch_MeetRequirementsFails)
+{
+    auto pattern = MakeTestPattern();
+    std::vector<ge::fusion::NodeIo> captured;
+    pattern->GetCapturedTensors(captured);
+    ASSERT_FALSE(captured.empty());
+    auto graphBuilder = ge::es::EsGraphBuilder("single_input_match");
+    auto input = graphBuilder.CreateInput(0, "input", DT_FLOAT, FORMAT_ND, {16, 16});
+    auto cast = es::Cast(input, DT_INT8);
+    auto graph = graphBuilder.BuildAndReset({cast});
+    auto matchResult = std::make_unique<ge::fusion::MatchResult>(pattern.get());
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (std::string(type.GetString()) == "Cast") {
+            ge::fusion::NodeIo matchedIo{node, 0};
+            matchResult->AppendNodeMatchPair(captured[0], matchedIo);
+            break;
+        }
+    }
+    TestableToV3Pass pass;
+    EXPECT_FALSE(pass.MeetRequirements(matchResult));
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassErrorTest, DefaultGNode_MeetRequirementsFails)
+{
+    auto pattern = MakeTestPattern();
+    std::vector<ge::fusion::NodeIo> captured;
+    pattern->GetCapturedTensors(captured);
+    ASSERT_FALSE(captured.empty());
+    auto matchResult = std::make_unique<ge::fusion::MatchResult>(pattern.get());
+    GNode emptyNode;
+    ge::fusion::NodeIo matchedIo{emptyNode, 0};
+    matchResult->AppendNodeMatchPair(captured[0], matchedIo);
+    TestableToV3Pass pass;
+    EXPECT_FALSE(pass.MeetRequirements(matchResult));
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassErrorTest, GNodeWithInputsNoOutput_MeetRequirementsFails)
+{
+    auto pattern = MakeTestPattern();
+    std::vector<ge::fusion::NodeIo> captured;
+    pattern->GetCapturedTensors(captured);
+    ASSERT_FALSE(captured.empty());
+    auto matchResult = std::make_unique<ge::fusion::MatchResult>(pattern.get());
+    GNode node;
+    node.UpdateInputDesc(0, MakeTensorDesc(DT_INT8, 2));
+    node.UpdateInputDesc(1, MakeTensorDesc(DT_INT8, 2));
+    ge::fusion::NodeIo matchedIo{node, 0};
+    matchResult->AppendNodeMatchPair(captured[0], matchedIo);
+    TestableToV3Pass pass;
+    EXPECT_FALSE(pass.MeetRequirements(matchResult));
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassErrorTest, GNodeWithInputsNoOutput_ReplacementReturnsNull)
+{
+    auto pattern = MakeTestPattern();
+    std::vector<ge::fusion::NodeIo> captured;
+    pattern->GetCapturedTensors(captured);
+    ASSERT_FALSE(captured.empty());
+    auto matchResult = std::make_unique<ge::fusion::MatchResult>(pattern.get());
+    GNode node;
+    node.UpdateInputDesc(0, MakeTensorDesc(DT_INT8, 2));
+    node.UpdateInputDesc(1, MakeTensorDesc(DT_INT8, 2));
+    ge::fusion::NodeIo matchedIo{node, 0};
+    matchResult->AppendNodeMatchPair(captured[0], matchedIo);
+    TestableToV3Pass pass;
+    EXPECT_EQ(pass.Replacement(matchResult), nullptr);
+}

@@ -456,3 +456,550 @@ TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_get_transpose_attr_swap_case)
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w8_yoffset_notnull_yscale_null_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({32, 16}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulV5,
+        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 0),
+        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w8_out_max_dim_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({32, 16}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc bias_desc = TensorDesc({1, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 1, 1, 1, 1, 1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulV5,
+        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+              (aclTensor*)nullptr, (aclTensor*)nullptr, bias_desc, false, false, 0),
+        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w8_m_zero_ok)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({0, 32}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({32, 16}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulV5,
+        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, false, 0),
+        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w8_x2scale_int64_cast)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({32, 16}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
+    TensorDesc bias_desc = TensorDesc({1, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulV5,
+        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+              (aclTensor*)nullptr, (aclTensor*)nullptr, bias_desc, false, false, 0),
+        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w4f_tcg_out_dtype_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16, 2}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc yscale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_INT8, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x2scale_desc, yscale_desc, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w4f_tcg_x2_3d_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({1, 16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16, 2}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc yscale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x2scale_desc, yscale_desc, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w4f_tcg_bias_3d_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16, 2}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc yscale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc bias_desc = TensorDesc({1, 1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x2scale_desc, yscale_desc, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, bias_desc, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w4f_tcg_x2scale_shape_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({8, 2}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc yscale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x2scale_desc, yscale_desc, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w4f_tcg_yscale_shape_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16, 2}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc yscale_desc = TensorDesc({2, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x2scale_desc, yscale_desc, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_mxa8w4_x1scale_dim_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({16, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_mxa8w4_x2scale_shape_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({8, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_mxa8w4_k_unalign_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 60}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({16, 60}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_mxa8w4_bias_shape_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc bias_desc = TensorDesc({2, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, bias_desc, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w4f_m_zero_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16, 2}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc yscale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x2scale_desc, yscale_desc, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w4f_k_zero_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 0}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({0, 16}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16, 2}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc yscale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x2scale_desc, yscale_desc, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4f_unsupported_arch_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16, 2}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc yscale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x2scale_desc, yscale_desc, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_RUNTIME_ERROR);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w4int_unsupported_arch_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 256),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_RUNTIME_ERROR);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_x2scale_3d_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({1, 1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 256),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_x1scale_dim_mismatch_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 256),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_yoffset_2d_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({1, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 256),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_k_unalign_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 255}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({255, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_k_overrange_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 30000}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({30000, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_x1scale_pergroup_shape_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({2, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({1, 16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 256),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_x2scale_perchannel_shape_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_yoffset_shape_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({128}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_x2scale_empty_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({0}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({128}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_x1scale_perchannel_shape_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({128}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({128}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_a8w8_perblock_float_scale_eval)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({32, 16}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({16, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({32, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_x2scale_int64_shape_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({8192, 128}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({128}, ACL_INT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({128}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend310P_a8w8_pertoken_transpose_x1)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND310P);
+    TensorDesc x1_desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({32, 16}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, true, false, 0),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_nz_tcg_transposeX2_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_FRACTAL_NZ);
+    TensorDesc x2scale_desc = TensorDesc({16}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulV5,
+        INPUT(x1_desc, x2_desc, (aclTensor*)nullptr, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, true, 256),
+        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_a8w4int_nz_mx_transposeX2_false_err)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x1_desc = TensorDesc({1, 256}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({256, 16}, ACL_INT32, ACL_FORMAT_FRACTAL_NZ);
+    TensorDesc x1scale_desc = TensorDesc({1}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({16}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc yoffset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, yoffset_desc, (aclTensor*)nullptr, false, false, 256),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_950, ascend950_mxa8w4_4d_scale_batch_contiguous)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x1_desc = TensorDesc({2, 16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2_desc = TensorDesc({2, 16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc x1scale_desc = TensorDesc({2, 16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, {32, 2, 32, 1});
+    TensorDesc x2scale_desc = TensorDesc({2, 16, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({2, 16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV5,
+                        INPUT(x1_desc, x2_desc, x1scale_desc, x2scale_desc, (aclTensor*)nullptr, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, false, true, 32),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}

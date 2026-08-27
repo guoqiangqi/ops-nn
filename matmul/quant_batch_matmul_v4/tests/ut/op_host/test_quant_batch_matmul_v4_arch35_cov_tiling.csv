@@ -1,0 +1,10 @@
+caseName,tilingResult
+# CSV-driven coverage cases for arch35 tiling — go through the standard tiling flow
+# PER_TENSOR quant type (group=0, x2Scale shape={1})
+cov-pertensor_Ascend950_128_128_128_0_1_0_ND_ND_FP8-E4M3_FP4-E2M1_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64,GRAPH_FAILED
+# PER_CHANNEL quant type (group=-1, x2Scale shape={n})
+cov-perchannel_Ascend950_128_128_128_0_1_-1_ND_ND_FP8-E4M3_FP4-E2M1_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64,GRAPH_FAILED
+# transA=true branch
+cov-transA_Ascend950_128_128_128_1_1_32_ND_ND_FP8-E4M3_FP4-E2M1_BF16_FP8-E8M0_FP8-E8M0_UINT64_NULL_BF16_32_64,GRAPH_FAILED
+# no x2Scale (x2ScaleDtype=NULL)
+cov-nox2scale_Ascend950_128_128_128_0_1_32_ND_ND_FP8-E4M3_FP4-E2M1_BF16_FP8-E8M0_NULL_UINT64_NULL_BF16_32_64,GRAPH_FAILED
