@@ -56,25 +56,27 @@ constexpr uint32_t OFF_NDIM      = 16;
 constexpr uint32_t OFF_CDIM      = 17;
 constexpr uint32_t PARAMS_UB_ELEMS = 24;  // 24 * 8B = 192B, 32B aligned
 
-// half -inf 位模式
-constexpr uint16_t FLOAT16_NEG_INF_BITS = 0xFC00;
-// float -inf 位模式
-constexpr uint32_t FLOAT32_NEG_INF_BITS = 0xFF800000u;
+// half -FLT_MAX 位模式: 0xFBFF (65504.0 的负值)
+constexpr uint16_t FLOAT16_NEG_FLTMAX_BITS = 0xFBFF;
+// float -FLT_MAX 位模式: 0xFF7FFFFF (-3.4028235e+38)
+constexpr uint32_t FLOAT32_NEG_FLTMAX_BITS = 0xFF7FFFFFu;
 
 /*!
  * \brief 获取类型最小值（padding 填充值），确保不干扰 max 结果
- *        float/half 返回 -inf，整数返回类型最小值，无符号返回 0
+ *        float/half 返回 -FLT_MAX，整数返回类型最小值，无符号返回 0
+ *        使用 -FLT_MAX 而非 -inf，与 tf.nn.max_pool2d 行为一致：
+ *        当输入全为 -inf 时，输出 -FLT_MAX 而非 -inf
  */
 template <typename T>
 __simt_callee__ __aicore__ inline T GetNegInfValue()
 {
     if constexpr (std::is_same_v<T, float>) {
         union { uint32_t bits; float val; } u;
-        u.bits = FLOAT32_NEG_INF_BITS;
+        u.bits = FLOAT32_NEG_FLTMAX_BITS;
         return u.val;
     } else if constexpr (std::is_same_v<T, half>) {
         union { uint16_t bits; half val; } u;
-        u.bits = FLOAT16_NEG_INF_BITS;
+        u.bits = FLOAT16_NEG_FLTMAX_BITS;
         return u.val;
     } else if constexpr (std::is_same_v<T, int8_t>) {
         return static_cast<T>(-128);
