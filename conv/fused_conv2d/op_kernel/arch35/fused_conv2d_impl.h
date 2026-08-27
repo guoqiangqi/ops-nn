@@ -242,6 +242,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // counter that advances with the waits makes the invariant hold by
     // construction, for any TILES1/TILES2, and it survives the conv1 -> conv2
     // seam and the chunk boundary without a compensating set/wait pair.
+    //
+    // 与之配套的一条不变量，破了就是死锁而不是错数：每个 chunk 里 l0Free1 的
+    // wait 次数和 set 次数只允许差 1（那一个由 preset 补），无论 conv1 被切成
+    // 几个 M 子块。见 conv1 内层循环里 `ct > 0 || g > 0` 的注释。
     int l0Slot = 0;
 
     for (int chunk = cLo; chunk < cHi; ++chunk) {
@@ -289,7 +293,24 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             const int m0_1 = ct * MID_TILE_ROWS_MAX * WO1;
             for (int g = 0; g < TILES1; ++g) {
                 int k0 = g * TILE_K1;
-                if (g > 0) {
+                // `ct > 0 || g > 0`，不是 `g > 0`。这一个条件就是 AI Core 超时死锁的
+                // 全部内容，值得把账算给后来人看。
+                //
+                // l0Free1 是 DEvent，preset 给 2 个信用（两个 L0A/L0B 槽）。写成
+                // `g > 0` 时每个 ct 有 TILES1 次 wait 但只有 TILES1-1 次 set —— 每
+                // 进一个 ct 就欠 1 个。conv1 只有一个 M 块时欠 1，两个时欠 2，都被
+                // preset 的 2 个盖住；**到 3 个就欠 3**，第三个子块的 g==0 那次
+                // wait 永远等不到 set，MTE1 流水挂死。8 个核跑同一段代码，所以 8 个
+                // 核会整齐地停在同一条指令上，表现为 aicore timeout（retCode=0x25）
+                // 而不是任何访存异常 —— cube/mte error info 全是 0。
+                //
+                // 只有整个 chunk 的第一条 tile 该跳过 set：那一个缺口由 preset 补。
+                // 之后每次 wait 都必须有配对的 set，跨 ct 边界也不例外 —— 上一个 ct
+                // 的最后一条 mmad 同样把槽用完了，该还就得还。
+                //
+                // 这个 bug 在 CPU 仿真里是隐形的：功能模型不真的按 flag 阻塞，
+                // 账不平也照样算出正确结果。只有真机会挂。
+                if (ct > 0 || g > 0) {
                     l0Free1.set();
                 }
                 l0Free1.wait();
