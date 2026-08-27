@@ -1,16 +1,16 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
- * \file test_upsample_nearest.cpp
- * \brief
+ * \file test_flat_quant.cpp
+ * \brief opkernel UT for TPL flat_quant (CPU sim, explicit template instantiation)
  */
 
 #include <array>
@@ -19,15 +19,26 @@
 #include <string>
 #include <cstdint>
 #include "gtest/gtest.h"
+
+#ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
-#include "data_utils.h"
 #include "flat_quant_tiling_def.h"
+#include "flat_quant.cpp"
+#include "data_utils.h"
 #include "kernel_ut_data_helper.h"
 #include "kernel_ut_data_executor.h"
+#endif
 
-extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR kronecker_p2,
-                                                 GM_ADDR group_list, GM_ADDR out, GM_ADDR quant_scale,
-                                                 GM_ADDR workspace, GM_ADDR tiling);
+#include "kernel_tiling/kernel_tiling.h"
+
+using namespace std;
+
+#define FLAT_QUANT_WRAPPER(VERSION, KERNEL_TYPE, OUT_DTYPE, SHAPE_MODE)                                             \
+    [](GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR kronecker_p2, GM_ADDR group_list, GM_ADDR out, GM_ADDR quant_scale, \
+       GM_ADDR workspace, GM_ADDR tiling) {                                                                         \
+        ::flat_quant<VERSION, KERNEL_TYPE, OUT_DTYPE, SHAPE_MODE>(x, kronecker_p1, kronecker_p2, group_list, out,   \
+                                                                  quant_scale, workspace, tiling);                  \
+    }
 
 class flat_quant_test : public testing::Test {
 protected:
@@ -68,9 +79,10 @@ TEST_F(flat_quant_test, test_case_float16_1)
     tilingDatafromBin->N = 128;
 
     uint32_t blockDim = 1;
-    ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
+    auto flat_quant_wrapper = FLAT_QUANT_WRAPPER(FLAT_QUANT_ARCH22, FLAT_QUANT_KERNEL_BASIC, FLAT_QUANT_OUT_INT4,
+                                                 FLAT_QUANT_SHAPE_DEFAULT);
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -118,9 +130,10 @@ TEST_F(flat_quant_test, test_case_float16_2)
     tilingDatafromBin->N = 16;
 
     uint32_t blockDim = 8;
-    ICPU_SET_TILING_KEY(2);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
+    auto flat_quant_wrapper = FLAT_QUANT_WRAPPER(FLAT_QUANT_ARCH22, FLAT_QUANT_KERNEL_BASIC, FLAT_QUANT_OUT_INT4,
+                                                 FLAT_QUANT_SHAPE_DOUBLE);
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -169,9 +182,10 @@ TEST_F(flat_quant_test, test_case_float16_3)
     tilingDatafromBin->N = 128;
 
     uint32_t blockDim = 1;
-    ICPU_SET_TILING_KEY(3);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
+    auto flat_quant_wrapper = FLAT_QUANT_WRAPPER(FLAT_QUANT_ARCH22, FLAT_QUANT_KERNEL_BASIC, FLAT_QUANT_OUT_INT4,
+                                                 FLAT_QUANT_SHAPE_SPLIT);
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -268,9 +282,10 @@ TEST_F(flat_quant_test, test_case_float16_4)
     tilingDatafromBin->matmulTilingR.singleBatchN = 1;
     tilingDatafromBin->matmulTilingR.transLength = 0;
     uint32_t blockDim = 1;
-    ICPU_SET_TILING_KEY(4);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
+    auto flat_quant_wrapper = FLAT_QUANT_WRAPPER(FLAT_QUANT_ARCH22, FLAT_QUANT_KERNEL_HIGH_API, FLAT_QUANT_OUT_INT4,
+                                                 FLAT_QUANT_SHAPE_DEFAULT);
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -318,9 +333,10 @@ TEST_F(flat_quant_test, test_case_float16_5)
     tilingDatafromBin->N = 16;
 
     uint32_t blockDim = 1;
-    ICPU_SET_TILING_KEY(5);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
+    auto flat_quant_wrapper = FLAT_QUANT_WRAPPER(FLAT_QUANT_ARCH22, FLAT_QUANT_KERNEL_BASIC, FLAT_QUANT_OUT_INT4,
+                                                 FLAT_QUANT_SHAPE_ONE);
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -372,9 +388,10 @@ TEST_F(flat_quant_test, test_case_float16_6)
     tilingDatafromBin->N = 16;
 
     uint32_t blockDim = 1;
-    ICPU_SET_TILING_KEY(5);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace,
+    auto flat_quant_wrapper = FLAT_QUANT_WRAPPER(FLAT_QUANT_ARCH22, FLAT_QUANT_KERNEL_BASIC, FLAT_QUANT_OUT_INT4,
+                                                 FLAT_QUANT_SHAPE_ONE);
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
