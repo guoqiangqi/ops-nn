@@ -179,15 +179,15 @@ __aicore__ inline void KernelBNLL<T_IN, T_COMPUTE, BUFFER_MODE>::Compute(int64_t
     //   log_u = log(u)      (Ln)
     //   result = log_u * e / v  (Mul then Div, avoids dst=src1 aliasing in Div)
     //   select(mask1, e, result)
-    Adds(work2, work3, static_cast<T_COMPUTE>(1), elemCount);  // work2 = u = 1 + e
+    Adds(work2, work3, static_cast<T_COMPUTE>(1), elemCount); // work2 = u = 1 + e
 
     Duplicate<T_COMPUTE>(work1, static_cast<T_COMPUTE>(1), elemCount);
-    Compare(cmpMask, work2, work1, CMPMODE::EQ, alignedCount);  // mask1 = (u == 1.0)
+    Compare(cmpMask, work2, work1, CMPMODE::EQ, alignedCount); // mask1 = (u == 1.0)
 
-    Adds(work1, work2, static_cast<T_COMPUTE>(-1), elemCount);  // work1 = v = u - 1
-    Ln(work2, work2, elemCount);                                 // work2 = log(u)
-    Mul(work2, work2, work3, elemCount);                         // work2 = log(u) * e
-    Div(work2, work2, work1, elemCount);                         // work2 = log(u) * e / v
+    Adds(work1, work2, static_cast<T_COMPUTE>(-1), elemCount); // work1 = v = u - 1
+    Ln(work2, work2, elemCount);                               // work2 = log(u)
+    Mul(work2, work2, work3, elemCount);                       // work2 = log(u) * e
+    Div(work2, work2, work1, elemCount);                       // work2 = log(u) * e / v
     Select(work2, cmpMask, work3, work2, SELMODE::VSEL_TENSOR_TENSOR_MODE, elemCount);
 
     // -- Step 4: work2 now holds accurate log1p(exp(-|x|)) for all elements --
