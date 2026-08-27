@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -40,7 +40,6 @@ function(add_opbase_modules)
     ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/elewise/*.cpp
     ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/broadcast/*.cpp
     ${OPBASE_SOURCE_PATH}/src/op_common/atvoss/reduce/*.cpp
-    ${OPBASE_SOURCE_PATH}/src/op_common/op_host/tiling_util.cpp
   )
 
   file(GLOB_RECURSE OPS_BASE_UTIL_SRC
@@ -147,7 +146,6 @@ function(add_tiling_modules)
       ${OPHOST_NAME}_tiling_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="OP_TILING" OP_SUBMOD_NAME="OPS_NN"
                                         $<$<BOOL:${ENABLE_TEST}>:ASCEND_OPTILING_UT> LOG_CPP
                                         $<$<BOOL:${ENABLE_DLOPEN_LEGACY}>:NN_ENABLE_DLOPEN_LEGACY>
-                                        ASCEND_COMPUTE_UNIT="${ASCEND_COMPUTE_UNIT}"
       )
     target_compile_options(
       ${OPHOST_NAME}_tiling_obj PRIVATE $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
@@ -195,7 +193,6 @@ function(add_opapi_modules)
     target_compile_definitions(${OPHOST_NAME}_opapi_obj PRIVATE
                                LOG_CPP
                                $<$<BOOL:${ENABLE_DLOPEN_LEGACY}>:NN_ENABLE_DLOPEN_LEGACY>
-                               ASCEND_COMPUTE_UNIT="${ASCEND_COMPUTE_UNIT}"
     )
     target_link_libraries(
       ${OPHOST_NAME}_opapi_obj
@@ -311,12 +308,12 @@ function(add_aicpu_host_kernel_modules host_target_name)
               $<BUILD_INTERFACE:dlog_headers>
               Eigen3::Eigen
     )
-
+    
     get_property(_host_targets GLOBAL PROPERTY AICPU_HOST_OBJ_TARGETS)
     if (NOT host_target_name IN_LIST _host_targets)
       set_property(GLOBAL APPEND PROPERTY
         AICPU_HOST_OBJ_TARGETS ${host_target_name})
-      message(STATUS "Aicpu register host target: ${host_target_name}")
+      message(STATUS "Aicpu regist host target: ${host_target_name}")
     else()
       message(STATUS "Skip duplicate target: ${host_target_name}")
     endif()
@@ -330,17 +327,16 @@ function(add_graph_plugin_modules)
     else()
       add_library(${GRAPH_PLUGIN_NAME}_obj OBJECT)
     endif()
-    add_dependencies(${GRAPH_PLUGIN_NAME}_obj json)
-    target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE
+    target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE 
       ${OP_PROTO_INCLUDE}
-      ${JSON_INCLUDE}
       ${PROJECT_SOURCE_DIR}/common/inc
-      ${PROJECT_SOURCE_DIR}/common/inc/op_graph
+      ${PROJECT_SOURCE_DIR}/common/graph_fusion
       ${ASCEND_DIR}/include
       ${ASCEND_DIR}/include/external
       ${ASCEND_DIR}/include/exe_graph
       ${ASCEND_DIR}/include/base/context_builder
       ${ASCEND_DIR}/include/ge
+      ${ASCEND_DIR}/include/aclnn
     )
     target_compile_definitions(${GRAPH_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="GRAPH_PLUGIN" LOG_CPP)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -484,7 +480,7 @@ endfunction()
 # usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
 # COMPUTE_UNIT 设置支持芯片版本号，必须与TILING_DIR一一对应，示例：ascend910b ascend950
-# TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch22 arch35
+# TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch32 arch35
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
 # 需一一对应
 function(add_modules_sources)
@@ -515,10 +511,7 @@ function(add_modules_sources)
 
   # op_api目录已移出的算子，SOURCE_DIR为算子根目录路径，路径不以op_host结尾；移出前SOURCE_DIR为算子op_host目录路径
   if(NOT "${SOURCE_DIR}" MATCHES "/op_host$")
-    set(_OP_ROOT ${SOURCE_DIR})
     set(SOURCE_DIR ${SOURCE_DIR}/op_host)
-  else()
-    get_filename_component(_OP_ROOT ${SOURCE_DIR} DIRECTORY)
   endif()
 
   # 获取算子层级目录名称
@@ -538,18 +531,7 @@ function(add_modules_sources)
   endif()
 
   add_tf_plugin_sources()
-
-  # op_graph: 从算子根目录下的 op_graph/ 递归收集所有 .cpp
-  file(GLOB_RECURSE OP_GRAPH_SRCS ${_OP_ROOT}/op_graph/*.cpp)
-  if(OP_GRAPH_SRCS)
-    add_graph_plugin_modules()
-    target_sources(${GRAPH_PLUGIN_NAME}_obj PRIVATE ${OP_GRAPH_SRCS})
-  endif()
-  file(GLOB OP_GRAPH_PROTO_HEADERS ${_OP_ROOT}/op_graph/*_proto*.h)
-  if(OP_GRAPH_PROTO_HEADERS)
-    target_sources(${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE ${OP_GRAPH_PROTO_HEADERS})
-  endif()
-
+  add_graph_plugin_sources()
   add_onnx_plugin_sources()
 
   file(GLOB OPINFER_SRCS ${SOURCE_DIR}/*_infershape*.cpp)
@@ -593,7 +575,7 @@ function(add_modules_sources)
       elseif(${AclnnType} STREQUAL "no_need_aclnn")
         message(STATUS "aicpu or host aicpu no need aclnn.")
       else()
-        message(FATAL_ERROR "ACLNN TYPE UNSUPPORTED, ONLY SUPPORT aclnn/aclnn_inner/aclnn_exclude")
+        message(FATAL_ERROR "ACLNN TYPE UNSPPORTED, ONLY SUPPORT aclnn/aclnn_inner/aclnn_exclude")
       endif()
     endforeach()
   else()
@@ -638,7 +620,7 @@ endfunction()
 # [COMPUTE_UNITS ascendxx]          soc版本，支持配置多个unit，缺省为配置所有的soc（支持单独配置soc，单独配置优先级更高）
 # [SIMPLIFIED_KEY 0/None]           缺省为0，最终的编译参数则是--simplified_key_mode=0，若设置为None，则不会携带该参数
 # [AUTO_SYNC false]                 同步选项，缺省为true
-# [IMPL_MODE high_performance]      高性能模式，缺省为high_performance[,optional] [optional]是可选的
+# [IMPL_MODE high_performance]      高性能模式，缺省为high_performance[,optional] [optional]是可选的 
 # [OPTIONS "option1" "option2"]     其他编译选项
 function(add_kernel_sources)
   if(PREPROCESS_ONLY)
@@ -649,12 +631,7 @@ function(add_kernel_sources)
   set(multiValueArgs COMPUTE_UNITS OPTIONS)
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
-  # 兼容两种调用位置：在 op_kernel 目录内调用（旧）或在算子顶层调用（新）
-  if(CMAKE_CURRENT_SOURCE_DIR MATCHES "/op_kernel$")
-    set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
-  else()
-    set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel)
-  endif()
+  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
   get_filename_component(OP_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(op_name ${OP_DIR} NAME)
 
@@ -733,7 +710,7 @@ function(add_kernel_sources)
   set(kernel_src_list ${kernel_src_list} CACHE INTERNAL "kernel_src")
   set(simplified_key_list ${simplified_key_list} CACHE INTERNAL "simplified_key")
   set(impl_mode_list ${impl_mode_list} CACHE INTERNAL "impl_mode")
-
+  
   if(auto_sync_option STREQUAL "false")
     list(APPEND auto_sync_list "${op_type} ${target_compute_units} ${auto_sync_option}")
     set(auto_sync_list ${auto_sync_list} CACHE INTERNAL "auto_sync")
@@ -759,8 +736,12 @@ function(add_graph_plugin_sources)
   # 获取算子层级目录名称，判断是否编译该算子
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(OP_NAME ${PARENT_DIR} NAME)
-
-  file(GLOB_RECURSE GRAPH_PLUGIN_SRCS ${SOURCE_DIR}/*.cpp)
+  
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    file(GLOB GRAPH_PLUGIN_SRCS ${SOURCE_DIR}/*_graph*.cpp ${SOURCE_DIR}/fusion_pass/*_pass.cpp)
+  else()
+ 	  file(GLOB GRAPH_PLUGIN_SRCS ${SOURCE_DIR}/*_graph*.cpp)
+ 	endif()
   if(GRAPH_PLUGIN_SRCS)
     add_graph_plugin_modules()
     target_sources(${GRAPH_PLUGIN_NAME}_obj PRIVATE ${GRAPH_PLUGIN_SRCS})
@@ -909,7 +890,7 @@ function(protobuf_generate_external comp c_var h_var)
 
     if (_add_target)
       add_custom_target(
-        ${comp} DEPENDS ${${c_var}} ${${h_var}})
+        ${comp} DEPENDS ${${c_var}} ${${h_var}}) 
     endif()
 
     set_source_files_properties(${${c_var}} ${${h_var}} PROPERTIES GENERATED TRUE)
@@ -922,7 +903,7 @@ function(add_onnx_plugin_modules)
   if (NOT TARGET ${ONNX_PLUGIN_NAME}_obj)
     set(ge_onnx_proto_srcs
       ${ASCEND_DIR}/include/proto/ge_onnx.proto)
-
+    
     protobuf_generate_external(onnx ge_onnx_proto_cc ge_onnx_proto_h ${ge_onnx_proto_srcs})
 
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -976,38 +957,38 @@ function(add_cube_utils_plugin_modules)
       CXX_STANDARD_REQUIRED ON
       CXX_EXTENSIONS OFF
     )
-
+    
     # 设置头文件包含路径
-    target_include_directories(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE
-      ${OP_PROTO_INCLUDE}
+    target_include_directories(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+      ${OP_PROTO_INCLUDE} 
       ${ASCEND_DIR}/include
-      ${PROJECT_SOURCE_DIR}/common/inc/op_graph
+      ${CMAKE_CURRENT_SOURCE_DIR}
       ${PROJECT_SOURCE_DIR}/common/inc
     )
-
+    
     # 设置编译定义
-    target_compile_definitions(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE
-      OPS_UTILS_LOG_SUB_MOD_NAME="CUBE_UTILS_PLUGIN"
+    target_compile_definitions(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+      OPS_UTILS_LOG_SUB_MOD_NAME="CUBE_UTILS_PLUGIN" 
       LOG_CPP
     )
 
     # 设置编译选项
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
       target_compile_options(
-        ${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE
-          -Dgoogle=ascend_private
-          -fvisibility=hidden
-          -Wno-shadow
+        ${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+          -Dgoogle=ascend_private 
+          -fvisibility=hidden 
+          -Wno-shadow 
           -Wno-unused-parameter
           -Wno-deprecated-declarations
       )
     else()
       target_compile_options(
-        ${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE
-          $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1>
+        ${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE 
+          $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> 
           -Dgoogle=ascend_private
-          -fvisibility=hidden
-          -Wno-shadow
+          -fvisibility=hidden 
+          -Wno-shadow 
           -Wno-unused-parameter
       )
     endif()
@@ -1015,7 +996,7 @@ function(add_cube_utils_plugin_modules)
     # 设置链接库
     target_link_libraries(
       ${CUBE_UTILS_PLUGIN_NAME}_obj
-      PRIVATE
+      PRIVATE 
         $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx14>>
         $<BUILD_INTERFACE:dlog_headers>
         eager_style_graph_builder_base
@@ -1045,7 +1026,7 @@ function(init_tf_plugin_modules)
     return()
   endif()
 
-  # 条件满足，生成 TF protobuf
+  # 条件满足，生成 TF protobuf  
   set(tf_proto_srcs
     ${ASCEND_DIR}/include/proto/ge_ir.proto
   )
@@ -1108,8 +1089,10 @@ endfunction()
 
 # 添加 cube_utils 插件源文件
 macro(add_cube_utils_plugin_sources)
-  # 收集当前目录（cube_utils 源码目录）下所有 .cc 文件
-  file(GLOB CUBE_UTILS_PLUGIN_SRCS ${CMAKE_CURRENT_SOURCE_DIR}/*.cc)
+  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+
+  # 收集所有 cube_utils/*.cc 文件
+  file(GLOB CUBE_UTILS_PLUGIN_SRCS ${SOURCE_DIR}/cube_utils/*.cc)
   if(CUBE_UTILS_PLUGIN_SRCS)
     add_cube_utils_plugin_modules()
     target_sources(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE ${CUBE_UTILS_PLUGIN_SRCS})
@@ -1147,7 +1130,7 @@ function(set_build_dependencies pkg_name depend)
   if(NOT depend)
       message(FATAL_ERROR "The depend parameter is not set in set_build_dependencies.")
   endif()
-
+  
   list(APPEND CANN_VERSION_BUILD_DEPS "${pkg_name}" "${depend}")
   set(CANN_VERSION_BUILD_DEPS "${CANN_VERSION_BUILD_DEPS}" PARENT_SCOPE)
 endfunction()
@@ -1163,7 +1146,7 @@ function(set_run_dependencies pkg_name depend)
   if(NOT depend)
       message(FATAL_ERROR "The depend parameter is not set in set_run_dependencies.")
   endif()
-
+  
   list(APPEND CANN_VERSION_RUN_DEPS "${pkg_name}" "${depend}")
   set(CANN_VERSION_RUN_DEPS "${CANN_VERSION_RUN_DEPS}" PARENT_SCOPE)
 endfunction()
@@ -1199,7 +1182,7 @@ endfunction()
 macro(add_sources)
     # 解析参数
     set(CUSTOM_SOURCES "")  # 第一个参数为自定义源文件列表（可选）
-
+    
     # 检查是否有第一个参数
     if(${ARGC} GREATER 0)
         set(CUSTOM_SOURCES "${ARGV0}")
@@ -1239,7 +1222,7 @@ macro(add_sources)
             endif()
         endforeach()
     endif()
-
+    
     message(STATUS "SOURCE FILES: ${SOURCE_FILES}")
     if(SOURCE_FILES STREQUAL "")
         message(FATAL_ERROR "No source files found")
@@ -1268,49 +1251,33 @@ endmacro()
 # usage: add_all_modules_sources([OPTYPE] ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP)
 # 收编算子顶层 CMakeLists 的统一入口，自适应 op_api 目录位置（算子根或 op_host 下），
 # 内部复用 add_modules_sources 既有逻辑，并触发 add_all_ut_sources 收集 UT 源。
-# 格式如下所示：
-# [OPTYPE op_name]              算子类型名称，缺省自动取算子目录名；显式传入时以用户设置为准
-# ACLNNTYPE aclnn_type          aclnn类型，必填，支持 aclnn/aclnn_inner/aclnn_exclude
-# [DEPENDENCIES dep_op...]      依赖的算子名称列表，缺省为空
-# [COMPUTE_UNIT ascendxx...]    支持的芯片版本号，必须与TILING_DIR一一对应，缺省为配置所有的soc
-# [TILING_DIR archxx...]        每种芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，缺省为空
-# [DISABLE_IN_OPP TRUE/FALSE]   是否在opp包中编译tiling文件，缺省为FALSE
 macro(add_all_modules_sources)
   set(oneValueArgs DISABLE_IN_OPP)
   set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR)
-
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-
-  # 自适应 DIR：op_api 在算子根目录（模式B）则 DIR=算子根；否则 DIR=算子根/op_host（模式A）
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/op_api")
     set(_HOST_DIR ${CMAKE_CURRENT_SOURCE_DIR})
   else()
     set(_HOST_DIR ${CMAKE_CURRENT_SOURCE_DIR}/op_host)
   endif()
-
   get_filename_component(_OP_NAME ${CMAKE_CURRENT_SOURCE_DIR} NAME)
-
-  # OPTYPE 未传入时，自动取算子目录名
   if(NOT MODULE_OPTYPE)
     set(MODULE_OPTYPE ${_OP_NAME})
   endif()
-
   add_modules_sources(DIR ${_HOST_DIR} OPTYPE ${MODULE_OPTYPE} ACLNNTYPE ${MODULE_ACLNNTYPE}
       DEPENDENCIES ${MODULE_DEPENDENCIES} COMPUTE_UNIT ${MODULE_COMPUTE_UNIT}
       TILING_DIR ${MODULE_TILING_DIR} DISABLE_IN_OPP ${MODULE_DISABLE_IN_OPP})
-
   add_all_ut_sources(OP_NAME ${_OP_NAME})
   unset(_HOST_DIR)
   unset(_OP_NAME)
 endmacro()
 
 # usage: add_all_ut_sources(OP_NAME op_name)
-# 收集算子各类型 UT 源；op_api UT 同时扫描 tests/ut/op_api 与 tests/ut/op_host 两处位置以兼容历史。
+# 收集算子各类型 UT 源
 macro(add_all_ut_sources)
   set(oneValueArgs OP_NAME)
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "" ${ARGN})
   set(_UT_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/tests/ut)
-
   if(UT_TEST_ALL OR OP_API_UT)
     if(EXISTS "${_UT_ROOT}/op_api")
       add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_api)
@@ -1318,28 +1285,23 @@ macro(add_all_ut_sources)
     if(EXISTS "${_UT_ROOT}/op_host")
       add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_host)
     endif()
-    # 兼容历史：部分算子 aclnn 测试放在 tests/ut/op_host/op_api 下
     if(EXISTS "${_UT_ROOT}/op_host/op_api")
       add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_host/op_api)
     endif()
   endif()
-
   if(UT_TEST_ALL OR OP_HOST_UT)
     if(EXISTS "${_UT_ROOT}/op_host")
       add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_host)
       add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_host)
     endif()
-    # onnx 插件（framework）解析逻辑属 host 侧，目录结构与 tiling/infershape 逻辑类似
     if(DEFINED OP_FRAMEWORK_MODULE_NAME AND EXISTS "${_UT_ROOT}/framework")
       add_modules_ut_sources(HOSTNAME ${OP_FRAMEWORK_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/framework)
     endif()
   endif()
-
   if(UT_TEST_ALL OR OP_GRAPH_UT)
     if(EXISTS "${_UT_ROOT}/op_graph")
       add_modules_ut_sources(HOSTNAME ${OP_GRAPH_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_graph)
     endif()
   endif()
-
   unset(_UT_ROOT)
 endmacro()
