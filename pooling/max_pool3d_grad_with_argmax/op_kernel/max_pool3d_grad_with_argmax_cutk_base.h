@@ -306,7 +306,7 @@ public:
         uint64_t curBlockData = GetBlockIdx() < (params_.usedCoreNum - 1) ? singleBlockDataNum : tailBlockDataNum;
         yCastNum = (params_.ubSize - RESERVED_UB_SIZE) / sizeof(float);
         yCastNumTail = curBlockData % yCastNum;
-        carryLoop = CeilDiv(curBlockData, yCastNum);
+        carryLoop = ops::CeilDiv<uint64_t>(curBlockData, yCastNum);
         blockOffset = GetBlockIdx() * singleBlockDataNum;
         pipe->InitBuffer(yCastQue, 1, yCastNum * sizeof(float));
     }

@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "impl/dav_c220/kernel_operator_reg_others_impl.h"
 #include "max_pool3d_grad_with_argmax_common.h"
+#include "pool_utils/compute/max_pool3d_grad_normal_common.h"
 
 namespace MaxPool3DGradWithArgmax {
 using namespace AscendC;
@@ -269,7 +270,7 @@ public:
     {
         uint64_t maxCalcNum = para_.ubSize / sizeof(T);
         uint64_t totalNum = para_.ncDim * para_.diDim * para_.hiDim * para_.wiDim;
-        uint64_t totalLoops = CeilDiv(totalNum, maxCalcNum);
+        uint64_t totalLoops = ops::CeilDiv<uint64_t>(totalNum, maxCalcNum);
         uint64_t calcTail = totalNum - (totalLoops - 1) * maxCalcNum;
         LocalTensor<T> totalUb = totalBuf.Get<T>();
         Duplicate(totalUb, (T)0, maxCalcNum); // 也可以根据实际数据dump对应值
@@ -298,9 +299,9 @@ public:
 
     __aicore__ inline void SubProcess()
     {
-        uint64_t incoreDCnt = CeilDiv(core_.doShape, para_.baseDo);
-        uint64_t incoreHCnt = CeilDiv(core_.hoShape, para_.baseHo);
-        uint64_t incoreWCnt = CeilDiv(core_.woShape, para_.baseWo);
+        uint64_t incoreDCnt = ops::CeilDiv<uint64_t>(core_.doShape, para_.baseDo);
+        uint64_t incoreHCnt = ops::CeilDiv<uint64_t>(core_.hoShape, para_.baseHo);
+        uint64_t incoreWCnt = ops::CeilDiv<uint64_t>(core_.woShape, para_.baseWo);
         uint64_t incoreDoTail = core_.doShape - (incoreDCnt - 1) * para_.baseDo;
         uint64_t incoreHoTail = core_.hoShape - (incoreHCnt - 1) * para_.baseHo;
         uint64_t incoreWoTail = core_.woShape - (incoreWCnt - 1) * para_.baseWo;
@@ -561,7 +562,7 @@ public:
                        core_.ncCntIndex * para_.singleCoreNc * para_.diDim * para_.hiDim * para_.wiDim -
                        para_.padGmOffset;
         uint64_t mask = block_.ncShape; // 256 / sizeof(T)
-        uint64_t loopRepeatTimes = CeilDiv(block_.woShape, MAX_REP_NUM);
+        uint64_t loopRepeatTimes = ops::CeilDiv<uint64_t>(block_.woShape, MAX_REP_NUM);
         uint64_t tailReatTimes = block_.woShape - (loopRepeatTimes - 1) * MAX_REP_NUM;
         if (likely(para_.sw < 32)) { // para_.sw * 8 <= 255, 255 is maximum of uint8
             uint8_t baseRepStride = para_.baseNc / 8;
@@ -616,7 +617,7 @@ public:
     __aicore__ inline void Col2ImgPart(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal)
     {
         uint64_t mask = block_.ncShape; // 256 / sizeof(T)
-        uint64_t loopRepeatTimes = CeilDiv(block_.woShape, MAX_REP_NUM);
+        uint64_t loopRepeatTimes = ops::CeilDiv<uint64_t>(block_.woShape, MAX_REP_NUM);
         uint64_t tailReatTimes = block_.woShape - (loopRepeatTimes - 1) * MAX_REP_NUM;
         if (likely(para_.sw < 32)) { // para_.sw * 8 <= 255, 255 is maximum of uint8
             uint8_t baseRepStride = para_.baseNc / 8;
@@ -730,56 +731,16 @@ public:
     __aicore__ inline void ProcessCast()
     {
         uint64_t maxCalcNum = para_.ubSize / (sizeof(half) + sizeof(float));
-        uint64_t totalLoops = CeilDiv(para_.ncDim * para_.diDim * para_.hiDim * para_.wiDim, maxCalcNum);
+        uint64_t totalLoops = ops::CeilDiv<uint64_t>(para_.ncDim * para_.diDim * para_.hiDim * para_.wiDim, maxCalcNum);
         uint64_t calcTail = para_.ncDim * para_.diDim * para_.hiDim * para_.wiDim - (totalLoops - 1) * maxCalcNum;
         for (uint64_t loopIndex = 0; loopIndex < totalLoops; loopIndex++) {
             if (GetBlockIdx() == loopIndex % GetBlockNum()) {
                 uint64_t calcNum = (loopIndex == totalLoops - 1) ? calcTail : maxCalcNum;
-                CopyInWorkspace(loopIndex * maxCalcNum, calcNum);
-                ComputeCast(calcNum);
-                CopyOutCast(loopIndex * maxCalcNum, calcNum);
+                PoolUtils::Compute::CopyInWorkspace(wsQue, workspaceGm, loopIndex * maxCalcNum, calcNum);
+                PoolUtils::Compute::ComputeCast<TY>(wsQue, yQue, calcNum);
+                PoolUtils::Compute::CopyOutCast<TY>(yQue, yGm, loopIndex * maxCalcNum, calcNum);
             }
         }
-    }
-
-    __aicore__ inline void CopyInWorkspace(uint64_t gmOffset, uint64_t calcNum)
-    {
-        LocalTensor<float> fp32Ub = wsQue.AllocTensor<float>();
-
-        DataCopyExtParams copyParamsWs;
-        copyParamsWs.blockCount = 1;
-        copyParamsWs.blockLen = calcNum * sizeof(float);
-        copyParamsWs.srcStride = 0;
-        copyParamsWs.dstStride = 0;
-        DataCopyPadExtParams<float> padWs{false, 0, 0, 0};
-        DataCopyPad(fp32Ub, workspaceGm[gmOffset], copyParamsWs, padWs);
-
-        wsQue.EnQue(fp32Ub);
-    }
-
-    __aicore__ inline void ComputeCast(uint64_t calcNum)
-    {
-        LocalTensor<float> fp32Ub = wsQue.DeQue<float>();
-        LocalTensor<TY> b16Ub = yQue.AllocTensor<TY>();
-        if constexpr (is_same<TY, half>::value) {
-            Cast(b16Ub, fp32Ub, RoundMode::CAST_NONE, calcNum); // 也可以只cast valid
-        } else if constexpr (is_same<TY, bfloat16_t>::value) {
-            Cast(b16Ub, fp32Ub, RoundMode::CAST_RINT, calcNum);
-        }
-        wsQue.FreeTensor(fp32Ub);
-        yQue.EnQue(b16Ub);
-    }
-
-    __aicore__ inline void CopyOutCast(uint64_t gmOffset, uint64_t calcNum)
-    {
-        LocalTensor<TY> yUb = yQue.DeQue<TY>();
-        DataCopyExtParams copyParamsY;
-        copyParamsY.blockCount = 1;
-        copyParamsY.blockLen = calcNum * sizeof(TY);
-        copyParamsY.srcStride = 0;
-        copyParamsY.dstStride = 0;
-        DataCopyPad(yGm[gmOffset], yUb, copyParamsY);
-        yQue.FreeTensor(yUb);
     }
 
 public:
