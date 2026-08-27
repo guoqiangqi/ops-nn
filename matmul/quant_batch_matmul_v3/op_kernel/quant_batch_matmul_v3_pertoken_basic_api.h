@@ -48,10 +48,10 @@ public:
     {
         static_assert(IsSameType<xType, int8_t>::value && IsSameType<wType, int8_t>::value,
                       "The pertoken basic-api template only supports int8 inputs.");
-        static_assert(Base::aFormat == CubeFormat::ND && Base::bFormat == CubeFormat::ND,
-                      "The pertoken basic-api template only supports ND inputs.");
+        static_assert(Base::aFormat == CubeFormat::ND, "The pertoken basic-api template only supports ND A.");
+        static_assert((bTrans && Base::bFormat == CubeFormat::ND) || (!bTrans && Base::bFormat == CubeFormat::NZ),
+                      "The pertoken basic-api template only supports transposed ND B or non-transposed NZ B.");
         static_assert(!aTrans, "The pertoken basic-api template does not support transposed A.");
-        static_assert(bTrans, "The pertoken basic-api template is enabled for transposed B only.");
 
         // Reuse all address calculation and vector-buffer initialization from pertoken-opt, but do not initialize
         // MatmulImpl. The cube path below is entirely composed from GM/L1/L0/Mmad/Fixpipe basic APIs.
@@ -166,9 +166,23 @@ private:
     __aicore__ inline void CopyTileB(const GlobalTensor<wType>& src, uint32_t nActual, uint32_t nAlign,
                                      uint32_t kActual, uint32_t kAlign)
     {
-        // transB maps the logical N x K tile directly to NZ in one Nd2Nz DataCopy whenever the hardware stride is
-        // representable. This mirrors CMCT and avoids decomposing the common B-transpose path into K instructions.
-        CopyNdToNz(l1B_, src, nActual, nAlign, kActual, Base::k_);
+        if constexpr (bTrans) {
+            // transB maps the logical N x K tile directly to NZ in one Nd2Nz DataCopy whenever the hardware stride
+            // is representable. This mirrors CMCT and avoids decomposing the common path into K instructions.
+            CopyNdToNz(l1B_, src, nActual, nAlign, kActual, Base::k_);
+        } else {
+            // B[K, N] is already NZ: (n1, k1, k0, n0). Copy one K slice from every 32-column N block and pad the
+            // L1 K stride from the NZ K alignment (16) to the int8 cube alignment (32).
+            uint32_t kNzAlign = Align16(kActual);
+            DataCopyExtParams copyParams;
+            copyParams.blockCount = static_cast<uint16_t>(nAlign / C0_INT8);
+            copyParams.blockLen = kNzAlign * C0_INT8;
+            copyParams.srcStride = (Align16(Base::k_) - kNzAlign) * C0_INT8;
+            copyParams.dstStride = kAlign - kNzAlign;
+            DataCopyPadExtParams<uint8_t> padParams;
+            DataCopyPad(l1B_.template ReinterpretCast<uint8_t>(), src.template ReinterpretCast<uint8_t>(), copyParams,
+                        padParams);
+        }
     }
 
     template <typename dataType>
@@ -200,10 +214,22 @@ private:
 
     __aicore__ inline void LoadTileB(const LocalTensor<wType>& dst, uint32_t nAlign, uint32_t kAlign)
     {
-        // For transposed B this specialization emits exactly one non-transpose LoadData for the complete basic block.
-        LoadData(
-            dst, l1B_,
-            LoadData2dParams(0, static_cast<uint16_t>(nAlign * kAlign / FRACTAL_ELEMENTS_INT8), 1, 0, 0, false, 0));
+        if constexpr (bTrans) {
+            // For transposed B this emits exactly one non-transpose LoadData for the complete basic block.
+            LoadData(
+                dst, l1B_,
+                LoadData2dParams(0, static_cast<uint16_t>(nAlign * kAlign / FRACTAL_ELEMENTS_INT8), 1, 0, 0, false, 0));
+        } else {
+            // Convert the NZ weight layout (n1, k1, k0, n0) to the L0B layout in one transposed LoadData, matching
+            // CMCT's non-transposed weight-NZ path.
+            LoadData2DParamsV2 params;
+            params.mStep = kAlign / BLOCK_SIZE;
+            params.kStep = nAlign / C0_INT8;
+            params.srcStride = kAlign / BLOCK_SIZE;
+            params.dstStride = nAlign / BLOCK_SIZE;
+            params.ifTranspose = true;
+            LoadData(dst, l1B_, params);
+        }
     }
 
     __aicore__ inline void CopyBiasToBt(uint32_t nActual, uint32_t nAlign, uint32_t btOffset)
@@ -222,7 +248,7 @@ private:
     __aicore__ inline void BasicApiMMCompute(uint32_t singleM, uint32_t singleN)
     {
         uint32_t mAlign = Align16(singleM);
-        uint32_t nAlign = Align16(singleN);
+        uint32_t nAlign = bTrans ? Align16(singleN) : Align32(singleN);
         uint32_t kLoops = DequantBmm::CeilDiv(Base::singleCoreK_, baseK_);
         uint16_t l0cEvent = l0cPingPong_ & 1U;
         uint32_t l0cOffset = l0cEvent * L0C_HALF_ELEMENTS;
@@ -239,7 +265,7 @@ private:
             uint32_t kAlign = Align32(kActual);
             uint64_t kOffset = static_cast<uint64_t>(kIdx) * baseK_;
             uint64_t aOffset = aTrans ? kOffset * Base::m_ : kOffset;
-            uint64_t bOffset = kOffset; // bTrans is required by this template.
+            uint64_t bOffset = bTrans ? kOffset : kOffset * C0_INT8;
 
             WaitFlag<HardEvent::MTE1_MTE2>(A_L1_EVENT);
             CopyTileA(Base::xGm_[Base::offsetA_ + aOffset], singleM, mAlign, kActual, kAlign);
@@ -264,7 +290,7 @@ private:
             bool firstK = kIdx == 0;
             MmadParams params;
             params.m = singleM;
-            params.n = singleN;
+            params.n = bTrans ? singleN : nAlign;
             params.k = kActual;
             params.disableGemv = true;
             params.unitFlag = kIdx == kLoops - 1 ? UNIT_FLAG_FINAL : UNIT_FLAG_NON_FINAL;
