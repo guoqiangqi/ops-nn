@@ -16,15 +16,15 @@
 #ifndef POOL_UTILS_ARCH35_INDEX_MAX_POOL_3D_SCATTER_INDEX_H_
 #define POOL_UTILS_ARCH35_INDEX_MAX_POOL_3D_SCATTER_INDEX_H_
 
+#include <cstdint>
+
 #include "kernel_operator.h"
 
 namespace PoolUtils {
 namespace Index {
 
-using namespace AscendC;
-
 template <typename T>
-__aicore__ inline void GenInitial3DIndices(Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
+__aicore__ inline void GenInitial3DIndices(AscendC::Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
                                            int64_t colGenRate, int64_t fullBatchRowNum, int64_t rowNumCount,
                                            int64_t fullBatchColNum, int64_t colNumAligned)
 {
@@ -56,7 +56,7 @@ __aicore__ inline void GenInitial3DIndices(Reg::RegTensor<T>& indexReg, int64_t 
 }
 
 template <typename T>
-__aicore__ inline void Gen3DIndexOne(Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
+__aicore__ inline void Gen3DIndexOne(AscendC::Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
                                      int64_t colNumAligned, int64_t fullBatchRowNum, int64_t rowNumCount)
 {
     AscendC::Reg::Arange(indexReg, 0);
@@ -80,9 +80,9 @@ __aicore__ inline void Gen3DIndexOne(Reg::RegTensor<T>& indexReg, int64_t dGenRa
 }
 
 template <typename T>
-__aicore__ inline void GenInitial3DHighIndices(Reg::RegTensor<T>& indexReg, int64_t highStride, int64_t colGenRate,
-                                               int64_t rowGenRate, int64_t colNumAligned, int64_t fullBatchColNum,
-                                               int64_t fullBatchRowNum)
+__aicore__ inline void GenInitial3DHighIndices(AscendC::Reg::RegTensor<T>& indexReg, int64_t highStride,
+                                               int64_t colGenRate, int64_t rowGenRate, int64_t colNumAligned,
+                                               int64_t fullBatchColNum, int64_t fullBatchRowNum)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> constReg;
@@ -117,7 +117,7 @@ __aicore__ inline void GenInitial3DHighIndices(Reg::RegTensor<T>& indexReg, int6
 }
 
 template <typename T>
-__aicore__ inline void Gen3DHighIndexOne(Reg::RegTensor<T>& indexReg, int64_t highStride, int64_t rowGenRate,
+__aicore__ inline void Gen3DHighIndexOne(AscendC::Reg::RegTensor<T>& indexReg, int64_t highStride, int64_t rowGenRate,
                                          int64_t colNumAligned, int64_t fullBatchRowNum)
 {
     AscendC::Reg::Arange(indexReg, 0);
@@ -141,7 +141,7 @@ __aicore__ inline void Gen3DHighIndexOne(Reg::RegTensor<T>& indexReg, int64_t hi
 }
 
 template <typename T>
-__aicore__ inline void GenInitial4DIndices(Reg::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
+__aicore__ inline void GenInitial4DIndices(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
                                            int64_t colNumAligned, int64_t fullBatchColNum, int64_t fullBatchRowNum,
                                            int64_t fullBatchDepthNum, int64_t depthStride, int64_t highStride)
 {
@@ -187,7 +187,7 @@ __aicore__ inline void GenInitial4DIndices(Reg::RegTensor<T>& indexReg, int64_t 
 }
 
 template <typename T>
-__aicore__ inline void Gen4DIndexOne(Reg::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned,
+__aicore__ inline void Gen4DIndexOne(AscendC::Reg::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned,
                                      int64_t fullBatchRowNum, int64_t fullBatchDepthNum, int64_t depthStride,
                                      int64_t highStride)
 {

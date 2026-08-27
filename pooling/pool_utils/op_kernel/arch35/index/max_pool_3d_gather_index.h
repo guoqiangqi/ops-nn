@@ -21,10 +21,8 @@
 namespace PoolUtils {
 namespace Index {
 
-using namespace AscendC;
-
 template <typename T>
-__aicore__ inline void CalGatterIndex2D(Reg::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
+__aicore__ inline void CalGatterIndex2D(AscendC::Reg::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segScalarReg;
@@ -41,7 +39,8 @@ __aicore__ inline void CalGatterIndex2D(Reg::RegTensor<T>& indexReg, T rate2D, T
 }
 
 template <typename T>
-__aicore__ inline void CalGatterIndex3D(Reg::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
+__aicore__ inline void CalGatterIndex3D(AscendC::Reg::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
+                                        T rate1D = 1)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segScalarReg;
@@ -67,8 +66,8 @@ __aicore__ inline void CalGatterIndex3D(Reg::RegTensor<T>& indexReg, T rate3D, T
 }
 
 template <typename T>
-__aicore__ inline void CalGatterIndex4D(Reg::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D, T rate2D,
-                                        T num1D, T rate1D = 1)
+__aicore__ inline void CalGatterIndex4D(AscendC::Reg::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D,
+                                        T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segScalarReg;

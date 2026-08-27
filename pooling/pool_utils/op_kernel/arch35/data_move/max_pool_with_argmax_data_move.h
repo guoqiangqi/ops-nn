@@ -10,19 +10,19 @@
 
 /*!
  * \file max_pool_with_argmax_data_move.h
- * \brief
+ * \brief MaxPoolWithArgmax 系列算子共用的输入搬入、结果搬出与 UB 内结果回写接口。
  */
 
-#ifndef MAX_POOL_WITH_ARGMAX_DATA_MOVE_H_
-#define MAX_POOL_WITH_ARGMAX_DATA_MOVE_H_
+#ifndef POOL_UTILS_ARCH35_DATA_MOVE_MAX_POOL_WITH_ARGMAX_DATA_MOVE_H_
+#define POOL_UTILS_ARCH35_DATA_MOVE_MAX_POOL_WITH_ARGMAX_DATA_MOVE_H_
+
+#include <cstdint>
 
 #include "op_kernel/platform_util.h"
 #include "kernel_operator.h"
 
 namespace PoolUtils {
 namespace DataMove {
-
-using namespace AscendC;
 
 struct MaxPoolWithArgmaxCopyInParams {
     int64_t nOutputActual;
@@ -57,10 +57,10 @@ struct MaxPoolWithArgmaxCopyOutParams {
 };
 
 template <typename T1>
-__aicore__ inline void CopyIn(TQue<QuePosition::VECIN, 2>& inputQue, const GlobalTensor<T1>& xGm,
-                              const MaxPoolWithArgmaxCopyInParams& params)
+__aicore__ inline void CopyIn(AscendC::TQue<AscendC::QuePosition::VECIN, 2>& inputQue,
+                              const AscendC::GlobalTensor<T1>& xGm, const MaxPoolWithArgmaxCopyInParams& params)
 {
-    LocalTensor<T1> xLocal = inputQue.AllocTensor<T1>();
+    AscendC::LocalTensor<T1> xLocal = inputQue.AllocTensor<T1>();
 
     int64_t nOutputActual = params.nOutputActual;
     int64_t hInputWithPad = (params.hInputActual + params.topOffset + params.downOffset);
@@ -69,7 +69,7 @@ __aicore__ inline void CopyIn(TQue<QuePosition::VECIN, 2>& inputQue, const Globa
     int64_t xGmOffset = params.nInputAxisOffset + params.hInputAxisOffset + params.wInputAxisOffset +
                         params.cInputAxisOffset;
 
-    LoopModeParams loopParams;
+    AscendC::LoopModeParams loopParams;
     loopParams.loop2Size = params.nOutputActual;
     loopParams.loop2SrcStride = params.hInput * params.wInput * params.cInput * sizeof(T1);
     loopParams.loop2DstStride = hInputWithPad * wInputWithPad * params.cOutputActualAlign * sizeof(T1);
@@ -78,51 +78,52 @@ __aicore__ inline void CopyIn(TQue<QuePosition::VECIN, 2>& inputQue, const Globa
     loopParams.loop1SrcStride = params.wInput * params.cInput * sizeof(T1);
     loopParams.loop1DstStride = wInputWithPad * params.cOutputActualAlign * sizeof(T1);
 
-    SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-    DataCopyExtParams copyExtParams;
+    AscendC::SetLoopModePara(loopParams, AscendC::DataCopyMVType::OUT_TO_UB);
+    AscendC::DataCopyExtParams copyExtParams;
     copyExtParams.blockCount = params.wInputActual;
     copyExtParams.blockLen = params.cOutputActual * sizeof(T1);
     copyExtParams.srcStride = (params.cInput - params.cOutputActual) * sizeof(T1);
     copyExtParams.dstStride = 0;
-    DataCopyPadExtParams<T1> copyPadExtparams;
+    AscendC::DataCopyPadExtParams<T1> copyPadExtparams;
     copyPadExtparams.isPad = false;
-    DataCopyPad(xLocal[params.xLocalUbOffset], xGm[xGmOffset], copyExtParams, copyPadExtparams);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
+    AscendC::DataCopyPad(xLocal[params.xLocalUbOffset], xGm[xGmOffset], copyExtParams, copyPadExtparams);
+    AscendC::ResetLoopModePara(AscendC::DataCopyMVType::OUT_TO_UB);
 
     inputQue.EnQue(xLocal);
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void CopyOut(TQue<QuePosition::VECOUT, 2>& maxValueQue, TQue<QuePosition::VECOUT, 2>& argmaxQue,
-                               const GlobalTensor<T1>& yGm, const GlobalTensor<T2>& argmaxGm,
+__aicore__ inline void CopyOut(AscendC::TQue<AscendC::QuePosition::VECOUT, 2>& maxValueQue,
+                               AscendC::TQue<AscendC::QuePosition::VECOUT, 2>& argmaxQue,
+                               const AscendC::GlobalTensor<T1>& yGm, const AscendC::GlobalTensor<T2>& argmaxGm,
                                const MaxPoolWithArgmaxCopyOutParams& params)
 {
-    LocalTensor<T1> maxValueLocal = maxValueQue.DeQue<T1>();
-    LocalTensor<T2> argmaxLocal = argmaxQue.DeQue<T2>();
+    AscendC::LocalTensor<T1> maxValueLocal = maxValueQue.DeQue<T1>();
+    AscendC::LocalTensor<T2> argmaxLocal = argmaxQue.DeQue<T2>();
 
     {
-        DataCopyExtParams copyOutParamT;
+        AscendC::DataCopyExtParams copyOutParamT;
         copyOutParamT.blockCount = params.nOutputActual * params.hOutputActual * params.wOutputActual;
         copyOutParamT.blockLen = params.cOutputActual * sizeof(T1);
         copyOutParamT.srcStride =
             (params.cOutputActualAlign - params.cOutputActual) * sizeof(T1) / Ops::Base::GetUbBlockSize();
         copyOutParamT.dstStride = 0;
 
-        DataCopyPad(yGm[params.nOutputAxisOffset + params.hOutputAxisOffset + params.wOutputAxisOffset +
-                        params.cOutputAxisOffset],
-                    maxValueLocal, copyOutParamT);
+        AscendC::DataCopyPad(yGm[params.nOutputAxisOffset + params.hOutputAxisOffset + params.wOutputAxisOffset +
+                                 params.cOutputAxisOffset],
+                             maxValueLocal, copyOutParamT);
     }
 
     {
-        DataCopyExtParams copyOutParamT;
+        AscendC::DataCopyExtParams copyOutParamT;
         copyOutParamT.blockCount = params.nOutputActual * params.hOutputActual * params.wOutputActual;
         copyOutParamT.blockLen = params.cOutputActual * sizeof(T2);
         copyOutParamT.srcStride =
             (params.cOutputActualAlign - params.cOutputActual) * sizeof(T2) / Ops::Base::GetUbBlockSize();
         copyOutParamT.dstStride = 0;
-        DataCopyPad(argmaxGm[params.nOutputAxisOffset + params.hOutputAxisOffset + params.wOutputAxisOffset +
-                             params.cOutputAxisOffset],
-                    argmaxLocal, copyOutParamT);
+        AscendC::DataCopyPad(argmaxGm[params.nOutputAxisOffset + params.hOutputAxisOffset + params.wOutputAxisOffset +
+                                      params.cOutputAxisOffset],
+                             argmaxLocal, copyOutParamT);
     }
     maxValueQue.FreeTensor(maxValueLocal);
     argmaxQue.FreeTensor(argmaxLocal);
@@ -148,4 +149,4 @@ __aicore__ inline void CopyResultToUb(__ubuf__ T1* maxValueLocal, __ubuf__ T2* a
 } // namespace DataMove
 } // namespace PoolUtils
 
-#endif // MAX_POOL_WITH_ARGMAX_DATA_MOVE_H_
+#endif // POOL_UTILS_ARCH35_DATA_MOVE_MAX_POOL_WITH_ARGMAX_DATA_MOVE_H_
