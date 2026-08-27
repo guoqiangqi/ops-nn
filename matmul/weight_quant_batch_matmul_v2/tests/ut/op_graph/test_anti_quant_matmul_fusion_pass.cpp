@@ -276,6 +276,87 @@ TEST_F(AntiQuantMatMulFusionPassTest, AntiQuantMulMatMulFusion)
     EXPECT_EQ(r.weightQuantCount, 1);
 }
 
+// scaleN mismatch: Mul const shape product != 1 and != nDim
+TEST_F(AntiQuantMatMulFusionPassTest, AntiQuantMulScaleNMismatchNoFusion)
+{
+    es::EsGraphBuilder gb("anti_quant_mul_scale_n_mismatch");
+    auto graphPtr = gb.GetCGraphBuilder()->GetGraph();
+    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto scaleConst = MakeScaleConst(gb, 2);
+    auto antiNode = BuildAscendAntiQuant(graphPtr, "anti", 2.0F, 0.0F, 0, false);
+    auto mulNode = BuildMulNode(graphPtr, "mul");
+    auto mmNode = BuildMatMulV2Node(graphPtr, "matmul", false, false, false);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *w.GetProducer(), 0, antiNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, antiNode, 0, mulNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *scaleConst.GetProducer(), 0, mulNode, 1);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), 0, mmNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, mulNode, 0, mmNode, 1);
+    x.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    w.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    antiNode.UpdateInputDesc(0, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    antiNode.UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mulNode.UpdateInputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mulNode.UpdateInputDesc(1, MakeTD({2}, DT_FLOAT));
+    mulNode.UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mmNode.UpdateInputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    mmNode.UpdateInputDesc(1, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mmNode.UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    es::EsGraphBuilder::SetOutput(x, 0);
+    std::shared_ptr<Graph> graph = gb.BuildAndReset();
+    ASSERT_NE(graph, nullptr);
+    SetGraphOutput(mmNode, graph);
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    auto r = CheckFusionResult(graph);
+    EXPECT_FALSE(r.hasWeightQuant);
+}
+
+// offsetN mismatch: Add const shape product != 1 and != nDim
+TEST_F(AntiQuantMatMulFusionPassTest, AntiQuantAddMulOffsetNMismatchNoFusion)
+{
+    es::EsGraphBuilder gb("anti_quant_add_mul_offset_n_mismatch");
+    auto graphPtr = gb.GetCGraphBuilder()->GetGraph();
+    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto offsetConst = MakeOffsetConst(gb, 2);
+    auto scaleConst = MakeScaleConst(gb, DIM_N);
+    auto antiNode = BuildAscendAntiQuant(graphPtr, "anti", 2.0F, 1.0F, 0, false);
+    auto addNode = BuildAddNode(graphPtr, "add");
+    auto mulNode = BuildMulNode(graphPtr, "mul");
+    auto mmNode = BuildMatMulV2Node(graphPtr, "matmul", false, false, false);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *w.GetProducer(), 0, antiNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, antiNode, 0, addNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *offsetConst.GetProducer(), 0, addNode, 1);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, addNode, 0, mulNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *scaleConst.GetProducer(), 0, mulNode, 1);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), 0, mmNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, mulNode, 0, mmNode, 1);
+    x.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    w.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    antiNode.UpdateInputDesc(0, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    antiNode.UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    addNode.UpdateInputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    addNode.UpdateInputDesc(1, MakeTD({2}, DT_FLOAT));
+    addNode.UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mulNode.UpdateInputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mulNode.UpdateInputDesc(1, MakeTD({DIM_N}, DT_FLOAT));
+    mulNode.UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mmNode.UpdateInputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    mmNode.UpdateInputDesc(1, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mmNode.UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    es::EsGraphBuilder::SetOutput(x, 0);
+    std::shared_ptr<Graph> graph = gb.BuildAndReset();
+    ASSERT_NE(graph, nullptr);
+    SetGraphOutput(mmNode, graph);
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    auto r = CheckFusionResult(graph);
+    EXPECT_FALSE(r.hasWeightQuant);
+}
+
 // AscendAntiQuant -> Add -> Mul -> MatMulV2
 TEST_F(AntiQuantMatMulFusionPassTest, AntiQuantAddMulMatMulFusion)
 {
