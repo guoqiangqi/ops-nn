@@ -56,10 +56,14 @@ static inline bool IsHIFP8(const ge::DataType& dtypeX1, const ge::DataType& dtyp
 static bool CheckDtypeValid(const ge::DataType& dtypeX1, const ge::DataType& dtypeX2, const ge::DataType& dtypeX1Scale,
                             const ge::DataType& dtypeX2Scale)
 {
-    // MXFP8
+    // MXFP8 / MXFP4
     if (IsMicroScaling(dtypeX1Scale, dtypeX2Scale)) {
-        CHECK(dtypeX1 != ge::DT_FLOAT8_E4M3FN || dtypeX2 != ge::DT_FLOAT8_E4M3FN,
-              CUBE_INNER_ERR_REPORT("TQBMM", "the dtype of input only supports FLOAT8_E4M3FN."), return false);
+        bool isMxFp4 = (dtypeX1 == ge::DT_FLOAT4_E2M1 && dtypeX2 == ge::DT_FLOAT4_E2M1);
+        bool isMxFp8 = (dtypeX1 == ge::DT_FLOAT8_E4M3FN && dtypeX2 == ge::DT_FLOAT8_E4M3FN);
+        CHECK(!isMxFp4 && !isMxFp8,
+              CUBE_INNER_ERR_REPORT("TQBMM",
+                                    "the dtype of input is only supported FLOAT8_E4M3FN or FLOAT4_E2M1 in MX mode."),
+              return false);
         // FP8
     } else if (!IsHIFP8(dtypeX1, dtypeX2)) {
         CHECK((dtypeX1 != ge::DT_FLOAT8_E4M3FN && dtypeX1 != ge::DT_FLOAT8_E5M2) ||
@@ -211,9 +215,12 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
                                 Ops::Base::ToString(shapeX2Transposed).c_str()),
           return ge::GRAPH_FAILED);
 
+    // batchSplitFactor should not be null
+    CHECK(batchSplitFactor == nullptr, CUBE_INNER_ERR_REPORT(nameOp, "[Infershape] batchSplitFactor is null."),
+          return ge::GRAPH_FAILED);
     // batchSplitFactor only support 1
-    CHECK(batchSplitFactor != nullptr && *batchSplitFactor != VALID_BATCH_SPLIT_FACTOR,
-          CUBE_INNER_ERR_REPORT(nameOp, "batchSplitFactor should be 1."), return ge::GRAPH_FAILED);
+    CHECK(*batchSplitFactor != VALID_BATCH_SPLIT_FACTOR, CUBE_INNER_ERR_REPORT(nameOp, "batchSplitFactor should be 1."),
+          return ge::GRAPH_FAILED);
 
     // Set shapeY
     ge::graphStatus ret = SetShapeY(*shapeY, shapeX1Transposed, shapeX2Transposed, *permY, *batchSplitFactor);

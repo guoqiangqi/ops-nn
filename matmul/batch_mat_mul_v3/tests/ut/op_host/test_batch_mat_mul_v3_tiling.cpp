@@ -2151,6 +2151,26 @@ TEST_F(BatchMatMulV3IterBatchTilingTest, DoOpTiling_EnableMultiBatch)
     EXPECT_EQ(tiling->GetRunInfoBatchOutNum(), 0UL);
 }
 
+TEST_F(BatchMatMulV3IterBatchTilingTest, GetNumBlocks)
+{
+    SetShape(64, 128, 512);
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling->GetNumBlocks(), compileInfo_.aicNum);
+}
+
+TEST_F(BatchMatMulV3IterBatchTilingTest, GetTilingData)
+{
+    SetShape(64, 128, 512);
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    TilingResult result;
+    auto ret = tiling->GetTilingData(result);
+    EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+    EXPECT_NE(result.tilingData, nullptr);
+    EXPECT_EQ(result.tilingDataSize, sizeof(BatchMatMulV3TilingData));
+}
+
 TEST_F(BatchMatMulV3IterBatchTilingTest, DoOpTiling_DisableMultiBatch)
 {
     SetShape(1024, 2048, 512);
@@ -2358,6 +2378,29 @@ TEST_F(DebugTilingTestForMatmulCommon, DebugTilingContext_WithInputsAndOutputs)
     EXPECT_NE(str.find("(ori_shape:"), string::npos);
     EXPECT_NE(str.find("(format:"), string::npos);
     EXPECT_NE(str.find("(ori_format:"), string::npos);
+}
+
+TEST_F(DebugTilingTestForMatmulCommon, DebugTilingContext_NullInputShape)
+{
+    // 构造正常 context 后显式置空 input0 的输入 Chain 指针，使 GetInputShape(0) 返回 nullptr，
+    // 命中 TensorDesc2String 的 null 分支，子串输出 "nil "
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto holder = BuildDebugTilingTestContext(reinterpret_cast<gert::TilingData*>(tilingData.get()));
+    auto context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+
+    // 显式置空 input0 对应的输入 Chain 指针，构造“有输入但 shape 为 null 的场景”，
+    // 使 DebugTilingContext 内 TensorDesc2String(GetInputShape(0), ...) 命中 null 分支
+    context->GetContext()->values[0] = nullptr;
+
+    string str = Ops::NN::DebugTilingContext(context);
+    EXPECT_NE(str.find("input0"), string::npos);
+    EXPECT_NE(str.find("nil "), string::npos);
+    // 其余输入仍在正常分支，精确覆盖 null + 正常两个分支
+    EXPECT_NE(str.find("input1"), string::npos);
+    EXPECT_NE(str.find("input2"), string::npos);
+    EXPECT_NE(str.find("(dtype:"), string::npos);
+    EXPECT_NE(str.find("(shape:"), string::npos);
 }
 
 TEST_F(DebugTilingTestForMatmulCommon, DebugTilingData_WithInt32Values)
