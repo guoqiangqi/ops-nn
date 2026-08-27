@@ -131,42 +131,6 @@ void QuantBatchMatmulV3Tiling::Reset()
 
 ge::graphStatus QuantBatchMatmulV3Tiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
-bool QuantBatchMatmulV3Tiling::IsMixAic11Case() const
-{
-    return inputParams_.cDtype == ge::DT_BF16 || inputParams_.isPertoken;
-}
-
-bool QuantBatchMatmulV3Tiling::CanUseBasicAicAiv12() const
-{
-    // MIX_AIC_1_1 改写到 basic MIX_AIC_1_2。BASIC mix kernel 仅编译 X1=ND。
-    if (!IsMixAic11Case() || !compileInfo_.supportL0c2Out) {
-        return false;
-    }
-    if (inputParams_.aFormat == ge::FORMAT_FRACTAL_NZ) {
-        return false;
-    }
-    // 非 pertoken 的 BASIC mix 仅编译 X1=INT8。
-    if (!inputParams_.isPertoken && inputParams_.aDtype != ge::DT_INT8) {
-        return false;
-    }
-    // 非 INT8 的 pertoken BASIC 仅编译 NN/NT。
-    if (inputParams_.isPertoken && inputParams_.aDtype != ge::DT_INT8 && inputParams_.transA) {
-        return false;
-    }
-    return true;
-}
-
-bool QuantBatchMatmulV3Tiling::IsCapable()
-{
-    // 原 MIX_AIC_1_1 且能走 basic 1:2 的 case，跳过 TBE/OPT，改走 Basic。
-    // MC2（isTilingOut_）仍走原 TBE 路径。
-    if (!isTilingOut_ && CanUseBasicAicAiv12()) {
-        OP_LOGI(inputParams_.opName, "Remap MIX_AIC_1_1 to basic MIX_AIC_1_2, skip TBE/OPT tiling.");
-        return false;
-    }
-    return true;
-}
-
 ge::graphStatus QuantBatchMatmulV3Tiling::GetShapeAttrsInfo()
 {
     tilingDataSize_ = sizeof(QuantBatchMatmulV3TilingData);
@@ -1013,13 +977,6 @@ ge::graphStatus QuantBatchMatmulV3Tiling::DoLibApiTiling()
  */
 uint64_t QuantBatchMatmulV3Tiling::GetTilingKey(bool isBasicTiling) const
 {
-    // 原 MIX_AIC_1_1 改写为 basic 1:2，TRANS/PERTOKEN 保持真实属性。
-    if (isBasicTiling && CanUseBasicAicAiv12()) {
-        uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
-        return GET_TPL_TILING_KEY(trans, QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC,
-                                  static_cast<uint64_t>(inputParams_.isPertoken),
-                                  QUANT_BATCH_MATMUL_V3_IS_AICAIV_1_2);
-    }
     uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
     uint64_t kernelTemplateType = (static_cast<uint64_t>(isBf16Opt_) << 1) | static_cast<uint64_t>(isBasicTiling);
     uint64_t optionAttrs = 0;

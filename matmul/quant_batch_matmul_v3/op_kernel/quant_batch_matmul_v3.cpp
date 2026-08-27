@@ -160,6 +160,18 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         tPipe.Destroy();                                                                                     \
     } while (0)
 
+#define INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_AIV12_IMPL(transposeX1, transposeX2)                \
+    do {                                                                                                     \
+        GET_TILING_DATA(tilingData, tiling);                                                                 \
+        const QuantBatchMatmulV3TilingData* qBmmV3TilingData = &tilingData;                                  \
+        BmmDequantPertokenBasic<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, FORMAT_X1, FORMAT_X2, transposeX1, \
+                                transposeX2, QuantBatchMatmulV3Update, EpilogueDequant, false>                \
+            op;                                                                                              \
+        op.Init(x1, x2, scale, bias, pertokenScale, y, user1, qBmmV3TilingData, &tPipe);                     \
+        op.Process();                                                                                        \
+        tPipe.Destroy();                                                                                     \
+    } while (0)
+
 #define INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(transposeX1, transposeX2)                                  \
     do {                                                                                                              \
         GET_TILING_DATA(tilingData, tiling);                                                                          \
@@ -170,31 +182,6 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Init(x1, x2, scale, bias, y, user1, qBmmV3TilingData, &tPipe);                                             \
         op.Process();                                                                                                 \
         tPipe.Destroy();                                                                                              \
-    } while (0)
-
-#define INVOKE_QBMMV3_BASIC_AICAIV_1_2()                                                                             \
-    do {                                                                                                             \
-        if constexpr (PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN) {                                                \
-            if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_NOT_TRANS) {                                                 \
-                INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, false);                                  \
-            } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS) {                                            \
-                INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, true);                                   \
-            } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_A_TRANS) {                                            \
-                INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(true, false);                                   \
-            } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_ALL_TRANS) {                                          \
-                INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(true, true);                                    \
-            }                                                                                                        \
-        } else {                                                                                                     \
-            if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_NOT_TRANS) {                                                 \
-                INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(false, false);                                     \
-            } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS) {                                            \
-                INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(false, true);                                      \
-            } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_A_TRANS) {                                            \
-                INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(true, false);                                      \
-            } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V3_ALL_TRANS) {                                          \
-                INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(true, true);                                       \
-            }                                                                                                        \
-        }                                                                                                            \
     } while (0)
 
 #define INVOKE_QUANT_BATCH_MATMUL_DEQUANT_SPLITK_IMPL(transposeX1, transposeX2)                                    \
@@ -374,12 +361,6 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
 #endif
     }
 #else
-#if (defined(FORMAT_X1) && FORMAT_X1 != FORMAT_FRACTAL_NZ)
-    if constexpr (KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
-                  OPTIONATTR == QUANT_BATCH_MATMUL_V3_IS_AICAIV_1_2) {
-        INVOKE_QBMMV3_BASIC_AICAIV_1_2();
-    } else
-#endif
     if constexpr (
 #if ORIG_DTYPE_X1 == DT_INT8
         TRANS == QUANT_BATCH_MATMUL_V3_NOT_TRANS &&
@@ -456,13 +437,14 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
 #endif
 #endif
 #else //  bf16
-#if (defined(FORMAT_X1) && FORMAT_X1 != FORMAT_FRACTAL_NZ)
-    if constexpr (KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
-                  OPTIONATTR == QUANT_BATCH_MATMUL_V3_IS_AICAIV_1_2) {
-        INVOKE_QBMMV3_BASIC_AICAIV_1_2();
-    } else
-#endif
     if constexpr (
+#if (defined(FORMAT_X1) && FORMAT_X1 != FORMAT_FRACTAL_NZ) && (defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ)
+        TRANS == QUANT_BATCH_MATMUL_V3_NOT_TRANS &&
+        KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_BASIC &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_IS_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_IS_AICAIV_1_2) {
+        INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_AIV12_IMPL(false, false);
+    } else if constexpr (
+#endif
 #if ORIG_DTYPE_X1 == DT_INT8
         TRANS == QUANT_BATCH_MATMUL_V3_NOT_TRANS &&
         KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_TBE &&

@@ -35,6 +35,7 @@ public:
             return;
         }
         pipe_ = tPipe;
+        mm_.SetSubBlockIdx(0);
         mm_.Init(&(tilingData->matmulTiling), pipe_);
         InitTilingData(tilingData);
         InitGlobalBuffers(x1, x2, scale, bias, y, workSpace);
@@ -173,6 +174,7 @@ private:
 
         if ASCEND_IS_AIV {
             WaitEvent(c2vSyncFlag);
+            // MIX 1:2 启动两个 AIV，原 1:1 vector 逻辑只在 sub_block 0 执行，sub_block 1 空转但参与 CV 同步。
             if (GetSubBlockIdx() == 0) {
                 BasicDequantCompute(mmOutGm_, basicM, basicN);
             }

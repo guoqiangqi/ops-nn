@@ -36,10 +36,11 @@ public:
                                 GM_ADDR workSpace, const QuantBatchMatmulV3TilingData* __restrict tilingData,
                                 TPipe* tPipe)
     {
-        blockIdx_ = GetBlockIdx();
+        blockIdx_ = GetBlockIdx(); // MIX_AIC_1_2，vector 仅 sub_block 0 工作
         blockIdx_ /= GetTaskRation();
 
         InitTilingData(tilingData);
+        mm.SetSubBlockIdx(0);
         if (blockIdx_ >= usedCoreNum_ || GetSubBlockIdx() == 1) {
             return;
         }
@@ -590,13 +591,16 @@ protected:
     __aicore__ inline void MMDequantCompute(uint32_t singleM, uint32_t singleN)
     {
         MMCompute(singleM, singleN);
-        uint32_t fixpMtimes = DequantBmm::CeilDiv(singleM, baseM_);
-        uint32_t fixpNTimes = DequantBmm::CeilDiv(singleN, baseN_);
-        // iterateOrder: 0: M-N, 1: N-M
-        if (isMouter_) {
-            DequantMOuterSplit(singleM, singleN, fixpMtimes, fixpNTimes);
-        } else {
-            DequantNOuterSplit(singleM, singleN, fixpMtimes, fixpNTimes);
+        // MIX 1:2 下第二个 AIV 空转，保持原 1:1 vector 计算。
+        if (GetSubBlockIdx() == 0) {
+            uint32_t fixpMtimes = DequantBmm::CeilDiv(singleM, baseM_);
+            uint32_t fixpNTimes = DequantBmm::CeilDiv(singleN, baseN_);
+            // iterateOrder: 0: M-N, 1: N-M
+            if (isMouter_) {
+                DequantMOuterSplit(singleM, singleN, fixpMtimes, fixpNTimes);
+            } else {
+                DequantNOuterSplit(singleM, singleN, fixpMtimes, fixpNTimes);
+            }
         }
 
         mm.End();

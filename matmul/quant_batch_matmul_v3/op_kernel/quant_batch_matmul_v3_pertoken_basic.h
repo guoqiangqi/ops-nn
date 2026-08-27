@@ -34,7 +34,7 @@ struct EpilogueTypeTraits<FusedOpType::GELU_ERF> {
     using Type = EpilogueDequantGeluErf;
 };
 
-template <TemplateBasicTypeForClass>
+template <TemplateBasicTypeForClass, bool idleSecondAiv = true>
 class BmmDequantPertokenBasic {
 public:
     __aicore__ inline BmmDequantPertokenBasic() {}
@@ -254,8 +254,12 @@ private:
 
         if ASCEND_IS_AIV {
             WaitEvent(c2vSyncFlag);
-            auto epilogueParams = InitEpilogueParams(CurAicM, CurAicN);
-            epilogue_.Process(epilogueParams);
+            // 原 MIX 1:1 改为 1:2 后，idleSecondAiv=true：只让 sub_block 0 做 vector，sub_block 1 空转但参与同步。
+            // 既有 IS_AICAIV_1_2 双 vector 路径 idleSecondAiv=false，保持两核都算。
+            if (!idleSecondAiv || GetSubBlockIdx() == 0) {
+                auto epilogueParams = InitEpilogueParams(CurAicM, CurAicN);
+                epilogue_.Process(epilogueParams);
+            }
             NotifyEvent<PIPE_MTE2>(v2cSyncFlag);
         }
     }

@@ -288,11 +288,6 @@ bool QuantBatchMatmulV3BasicTiling::CheckUseBasicTiling()
 {
     QuantBatchMatmulRunParas runParams_;
     SetQuantBatchMatmulRunParas(runParams_, inputParams_);
-    // 原 MIX_AIC_1_1 且可映射到 basic 1:2 的 case，强制走基础模板（去掉 shape 门槛）。
-    if (CanUseBasicAicAiv12()) {
-        OP_LOGI(inputParams_.opName, "Force MIX_AIC_1_1 case into basic MIX_AIC_1_2 tiling.");
-        return true;
-    }
     if (CheckSupportConditionQbmm(QbmmType::Pertoken, runParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out)) {
         return false;
     }
@@ -1383,6 +1378,14 @@ ge::graphStatus QuantBatchMatmulV3BasicTiling::DoLibApiTiling()
 
 uint64_t QuantBatchMatmulV3BasicTiling::GetTilingKey() const
 {
+    if (inputParams_.cDtype == ge::DT_BF16 && IsPertokenBasicSwitchCondition()) {
+        uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
+        bool isBasicTiling = true;
+        uint64_t kernelTemplateType = (static_cast<uint64_t>(isBf16Opt_) << 1) | static_cast<uint64_t>(isBasicTiling);
+        uint64_t optionAttrs = static_cast<uint64_t>(isAicAiv1_2) << 1;
+        return GET_TPL_TILING_KEY(trans, kernelTemplateType, static_cast<uint64_t>(inputParams_.isPertoken),
+                                  optionAttrs);
+    }
     return QuantBatchMatmulV3Tiling::GetTilingKey(true);
 }
 
