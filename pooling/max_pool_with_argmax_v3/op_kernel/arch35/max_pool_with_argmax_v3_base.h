@@ -21,44 +21,10 @@
 #include "../inc/platform.h"
 #include "../pool_3d_common/arch35/pool_3d_common.h"
 #include "pool_utils/arch35/index/max_pool_with_argmax_index.h"
+#include "pool_utils/arch35/compute/max_pool_negative_value.h"
 
 using namespace AscendC;
 using Pool3D::FastDivImpl;
-
-template <typename T>
-__aicore__ inline void DuplicateNegInfReg(Reg::RegTensor<T>& negInfReg)
-{
-    // -inf
-    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
-    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
-    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
-    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
-
-    if constexpr (std::is_same<T, float>::value) {
-        AscendC::Reg::Duplicate((AscendC::Reg::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
-    } else if constexpr (std::is_same<T, half>::value) {
-        AscendC::Reg::Duplicate((AscendC::Reg::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
-    } else {
-        AscendC::Reg::Duplicate((AscendC::Reg::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
-    }
-}
-
-template <typename T>
-__simd_callee__ inline void DuplicateNegInfRegVF(Reg::RegTensor<T>& negInfReg)
-{
-    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
-    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
-    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
-    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
-
-    if constexpr (std::is_same<T, float>::value) {
-        Reg::Duplicate((Reg::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
-    } else if constexpr (std::is_same<T, half>::value) {
-        Reg::Duplicate((Reg::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
-    } else {
-        Reg::Duplicate((Reg::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
-    }
-}
 
 /**
  * \brief Fill buffer with negative infinity values (vectorized)
@@ -71,7 +37,7 @@ template <typename T>
 __aicore__ inline void DupBufferNegInfCommon(__ubuf__ T* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail)
 {
     Reg::RegTensor<T> v0;
-    DuplicateNegInfReg<T>(v0);
+    PoolUtils::Compute::DuplicateNegInfReg<T>(v0);
     Reg::MaskReg preg = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
     for (uint16_t i = 0; i < loop; i++) {
         Reg::StoreAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);

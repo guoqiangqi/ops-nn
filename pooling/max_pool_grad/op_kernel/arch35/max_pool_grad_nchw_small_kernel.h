@@ -23,7 +23,6 @@
 
 namespace MaxPoolGradNCHWSmallKernelNameSpace {
 using namespace AscendC;
-using ::DuplicateNegInfRegVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDiv;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDivVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDivVF;
@@ -355,7 +354,7 @@ __simd_callee__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>
     Reg::MaskReg gtMask;
     Reg::MaskReg tmpMask;
     Reg::UnalignReg u0;
-    DuplicateNegInfRegVF<TYPE_ORIG_X>(maxReg);
+    PoolUtils::Compute::DuplicateNegInfRegVF<TYPE_ORIG_X>(maxReg);
 
     Reg::Adds(maxIndexReg, indexReg, hOffset, allMaskU32);
     for (int32_t hIndex = 0; hIndex < hKernel; hIndex++) {

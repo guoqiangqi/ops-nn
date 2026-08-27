@@ -240,7 +240,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::DupBuffe
                                                                                         uint16_t loop, uint32_t tail)
 {
     Reg::RegTensor<T1> v0;
-    DuplicateNegInfReg<T1>(v0);
+    PoolUtils::Compute::DuplicateNegInfReg<T1>(v0);
     Reg::MaskReg preg = Reg::CreateMask<T1, Reg::MaskPattern::ALL>();
     uint32_t maskCount = tail;
     for (uint16_t i = 0; i < loop; i++) {
@@ -360,7 +360,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::ProcessW
     Reg::UnalignRegForStore u0;
 
     __ubuf__ T1* maxValueAddrLocal = maxValueAddr + outputOffset;
-    DuplicateNegInfReg<T1>(maxReg);
+    PoolUtils::Compute::DuplicateNegInfReg<T1>(maxReg);
     Reg::Adds(maxIndexReg, indexReg, hOffset, allMaskU32);
     for (uint16_t i = 0; i < hKernel; i++) {
         for (uint16_t j = 0; j < wKernel; j++) {

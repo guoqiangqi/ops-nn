@@ -95,7 +95,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     Reg::MaskReg tmpMask;
     Reg::UnalignReg u0;
 
-    SetNegInfReg<TYPE_ORIG_X>(maxReg);
+    PoolUtils::Compute::SetNegInfReg<TYPE_ORIG_X>(maxReg);
 
     Reg::Adds(maxIndexReg, indexReg, hOffset, allMaskU32);
 
@@ -445,7 +445,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     __local_mem__ TYPE_ORIG_X* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail)
 {
     Reg::RegTensor<TYPE_ORIG_X> v0;
-    SetNegInfReg<TYPE_ORIG_X>(v0);
+    PoolUtils::Compute::SetNegInfReg<TYPE_ORIG_X>(v0);
     Reg::MaskReg preg = Reg::CreateMask<TYPE_ORIG_X, Reg::MaskPattern::ALL>();
     uint32_t maskCount = tail;
     for (uint16_t i = 0; i < loop; i++) {

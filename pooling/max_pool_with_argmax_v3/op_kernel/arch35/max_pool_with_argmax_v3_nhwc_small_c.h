@@ -60,7 +60,7 @@ __aicore__ inline void MaxPoolWithArgMaxV3GatherImpl(
     AscendC::Reg::MaskReg gtMaskT2;
     AscendC::Reg::MaskReg gtMaskT4;
 
-    DuplicateNegInfReg<T1>(vd0);
+    PoolUtils::Compute::DuplicateNegInfReg<T1>(vd0);
 
     uint32_t numU32 = count;
     uint32_t numT1 = count;
@@ -179,7 +179,22 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::MaxPoolWithArg
     int64_t curCoreProcessNum = (this->blockIdx_ + 1 == this->usedCoreNum_) ? this->tailCoreProcessNum_ :
                                                                               this->normalCoreProcessNum_;
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum; loopNum++) {
-        this->ScalarCompute(loopNum);
+        PoolUtils::Compute::ScalarCompute<T1, IS_PAD>(
+            loopNum, this->blockIdx_, this->normalCoreProcessNum_, this->hOutputOuter_, this->wOutputOuter_,
+            this->cOutputOuter_, this->nOutputOuter_, this->nOutputTail_, this->nOutputInner_, this->hOutputTail_,
+            this->hOutputInner_, this->wOutputTail_, this->wOutputInner_, this->cOutputTail_, this->cOutputInner_,
+            this->hStride_, this->wStride_, this->hKernel_, this->wKernel_, this->cInput_, this->wInput_,
+            this->hInput_, this->hOutput_, this->wOutput_, this->wKernelIndex_, this->wKernelInner_,
+            this->hKernelIndex_, this->hKernelInner_,
+            this->isSplitKernel_, this->wKernelOuter_, this->wKernelTail_, this->hKernelOuter_, this->hKernelTail_,
+            this->padTop_, this->padLeft_, this->nAxisIndex_, this->hAxisIndex_, this->wAxisIndex_, this->cAxisIndex_,
+            this->nOutputActual_, this->hOutputActual_, this->wOutputActual_, this->cOutputActual_,
+            this->cOutputActualAlign_, this->hInputActual_, this->wInputActual_, this->cInputAxisOffset_,
+            this->wInputAxisOffset_, this->hInputAxisOffset_, this->nInputAxisOffset_, this->cOutputAxisOffset_,
+            this->wOutputAxisOffset_, this->hOutputAxisOffset_, this->nOutputAxisOffset_, this->hKernelActual_,
+            this->wKernelActual_, this->hInputActualPad_, this->wInputActualPad_, this->baseBlockLeftOffsetInOcean_,
+            this->baseBlockRightOffsetInOcean_, this->baseBlockTopOffsetInOcean_, this->baseBlockDownOffsetInOcean_,
+            this->xLocalUbOffset, this->indexWHplanOffset_);
         PoolUtils::DataMove::CopyIn(this->inputQue_, this->xGm_,
                             {this->nOutputActual_, this->hInputActual_, this->wInputActual_,
                              this->cOutputActual_, this->cOutputActualAlign_, this->cInput_, this->hInput_,
@@ -210,7 +225,11 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::MaxPoolWithArg
     __ubuf__ uint32_t* helpAddr = (__ubuf__ uint32_t*)helpTensor.GetPhyAddr();
 
     if constexpr (IS_PAD == 1) {
-        this->FillPadNegVF(xAddr);
+        PoolUtils::Compute::FillPadNegVF<T1>(xAddr, this->baseBlockTopOffsetInOcean_, this->baseBlockLeftOffsetInOcean_,
+                                             this->baseBlockRightOffsetInOcean_, this->baseBlockDownOffsetInOcean_,
+                                             this->wInputActual_, this->hInputActual_, this->cOutputActualAlign_,
+                                             this->hOutputActual_, this->hStride_, this->hKernel_,
+                                             this->wOutputActual_, this->wStride_, this->wKernel_, this->nOutputActual_);
     }
 
     uint16_t repeatElm = platform::GetVRegSize() / sizeof(T2);

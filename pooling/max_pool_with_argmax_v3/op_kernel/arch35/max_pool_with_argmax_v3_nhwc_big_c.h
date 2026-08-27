@@ -21,6 +21,7 @@
 #include "../inc/platform.h"
 #include "max_pool_with_argmax_v3_base.h"
 #include "pool_utils/arch35/data_move/max_pool_with_argmax_data_move.h"
+#include "pool_utils/arch35/compute/max_pool_with_argmax_nhwc_big_c_compute.h"
 
 namespace MaxPoolWithArgmaxV3NHWC {
 using namespace AscendC;
@@ -42,8 +43,6 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR argmax);
     __aicore__ inline void ParseTilingData(const MaxPoolWithArgmaxV3NhwcTilingData& tilingData);
     __aicore__ inline void Process();
-    __aicore__ inline void ScalarCompute(int64_t loopNum);
-    __aicore__ inline void FillPadNegVF(__ubuf__ T1* xLocalAddr);
     __aicore__ inline void Compute(__ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal);
 
     __aicore__ inline void InitHelpBuf();
@@ -231,79 +230,6 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Init(GM_AD
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::ScalarCompute(int64_t loopNum)
-{
-    int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
-    int64_t hwc = hOutputOuter_ * wOutputOuter_ * cOutputOuter_;
-    int64_t wc = wOutputOuter_ * cOutputOuter_;
-
-    nAxisIndex_ = baseBlockIdx / hwc;
-    baseBlockIdx = baseBlockIdx % hwc;
-    hAxisIndex_ = baseBlockIdx / wc;
-    baseBlockIdx = baseBlockIdx % wc;
-    wAxisIndex_ = baseBlockIdx / cOutputOuter_;
-    cAxisIndex_ = baseBlockIdx % cOutputOuter_;
-
-    nOutputActual_ = nAxisIndex_ == (nOutputOuter_ - 1) ? nOutputTail_ : nOutputInner_;
-    hOutputActual_ = hAxisIndex_ == (hOutputOuter_ - 1) ? hOutputTail_ : hOutputInner_;
-    wOutputActual_ = wAxisIndex_ == (wOutputOuter_ - 1) ? wOutputTail_ : wOutputInner_;
-    cOutputActual_ = cAxisIndex_ == (cOutputOuter_ - 1) ? cOutputTail_ : cOutputInner_;
-
-    cOutputActualAlign_ = ops::Aligned(cOutputActual_, int64_t(BLOCK_SIZE / sizeof(T1)));
-
-    hInputActual_ = (hOutputActual_ - 1) * hStride_ + hKernel_;
-    wInputActual_ = (wOutputActual_ - 1) * wStride_ + wKernel_;
-    // 输入相对偏移
-    cInputAxisOffset_ = cAxisIndex_ * cOutputInner_;
-    wInputAxisOffset_ = (wAxisIndex_ * wStride_ * wOutputInner_ + wKernelIndex_ * wKernelInner_) * cInput_;
-    hInputAxisOffset_ = (hAxisIndex_ * hStride_ * hOutputInner_ + hKernelIndex_ * hKernelInner_) * wInput_ * cInput_;
-    nInputAxisOffset_ = nAxisIndex_ * nOutputInner_ * hInput_ * wInput_ * cInput_;
-
-    // 输出相对偏移
-    cOutputAxisOffset_ = cAxisIndex_ * cOutputInner_;
-    wOutputAxisOffset_ = wAxisIndex_ * wOutputInner_ * cInput_;
-    hOutputAxisOffset_ = hAxisIndex_ * hOutputInner_ * wOutput_ * cInput_;
-    nOutputAxisOffset_ = nAxisIndex_ * nOutputInner_ * hOutput_ * wOutput_ * cInput_;
-
-    hKernelActual_ = hKernel_;
-    wKernelActual_ = wKernel_;
-
-    // kernel切分
-    if (isSplitKernel_ == 1) {
-        wInputActual_ = wKernelIndex_ == (wKernelOuter_ - 1) ? wKernelTail_ : wKernelInner_;
-        hInputActual_ = hKernelIndex_ == (hKernelOuter_ - 1) ? hKernelTail_ : hKernelInner_;
-        hKernelActual_ = hInputActual_;
-        wKernelActual_ = wInputActual_;
-    }
-    hInputActualPad_ = hInputActual_;
-    wInputActualPad_ = wInputActual_;
-
-    if constexpr (IS_PAD == 1) {
-        int64_t topOffset = hAxisIndex_ * hOutputInner_ * hStride_ + hKernelIndex_ * hKernelInner_ - padTop_;
-        int64_t downOffset = hAxisIndex_ * hOutputInner_ * hStride_ + hKernelIndex_ * hKernelInner_ +
-                             (hOutputActual_ - 1) * hStride_ + hKernelActual_ - hInput_ - padTop_;
-        int64_t leftOffset = wAxisIndex_ * wOutputInner_ * wStride_ + wKernelIndex_ * wKernelInner_ - padLeft_;
-        int64_t rightOffset = wAxisIndex_ * wOutputInner_ * wStride_ + wKernelIndex_ * wKernelInner_ +
-                              (wOutputActual_ - 1) * wStride_ + wKernelActual_ - wInput_ - padLeft_;
-
-        baseBlockLeftOffsetInOcean_ = leftOffset >= 0 ? 0 : -leftOffset;
-        baseBlockRightOffsetInOcean_ = rightOffset >= 0 ? rightOffset : 0;
-        baseBlockTopOffsetInOcean_ = topOffset >= 0 ? 0 : -topOffset;
-        baseBlockDownOffsetInOcean_ = downOffset >= 0 ? downOffset : 0;
-        // PAD时输入偏移
-        xLocalUbOffset = baseBlockTopOffsetInOcean_ * wInputActual_ * cOutputActualAlign_ +
-                         baseBlockLeftOffsetInOcean_ * cOutputActualAlign_;
-
-        hInputActual_ = hInputActual_ - baseBlockTopOffsetInOcean_ - baseBlockDownOffsetInOcean_;
-        wInputActual_ = wInputActual_ - baseBlockLeftOffsetInOcean_ - baseBlockRightOffsetInOcean_;
-
-        hInputAxisOffset_ = baseBlockTopOffsetInOcean_ == 0 ? hInputAxisOffset_ - padTop_ * wInput_ * cInput_ : 0;
-        wInputAxisOffset_ = baseBlockLeftOffsetInOcean_ == 0 ? wInputAxisOffset_ - padLeft_ * cInput_ : 0;
-    }
-    indexWHplanOffset_ = (hInputAxisOffset_ + wInputAxisOffset_) / cInput_;
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::InitHelpBuf()
 {
     __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
@@ -313,7 +239,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::InitHelpBu
     {
         AscendC::Reg::RegTensor<T1> negInfReg;
         AscendC::Reg::RegTensor<T2> negOne;
-        DuplicateNegInfReg(negInfReg);
+        PoolUtils::Compute::DuplicateNegInfReg<T1>(negInfReg);
         AscendC::Reg::Duplicate(negOne, 0);
         AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg pregAllT2 = AscendC::Reg::CreateMask<T2, AscendC::Reg::MaskPattern::ALL>();
@@ -340,7 +266,18 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Process()
             InitHelpBuf();
             for (hKernelIndex_ = 0; hKernelIndex_ < tilingData_->hKernelOuter; ++hKernelIndex_) {
                 for (wKernelIndex_ = 0; wKernelIndex_ < tilingData_->wKernelOuter; ++wKernelIndex_) {
-                    ScalarCompute(loopNum);
+                    PoolUtils::Compute::ScalarCompute<T1, IS_PAD>(
+                        loopNum, blockIdx_, normalCoreProcessNum_, hOutputOuter_, wOutputOuter_, cOutputOuter_,
+                        nOutputOuter_, nOutputTail_, nOutputInner_, hOutputTail_, hOutputInner_, wOutputTail_,
+                        wOutputInner_, cOutputTail_, cOutputInner_, hStride_, wStride_, hKernel_, wKernel_, cInput_,
+                        wInput_, hInput_, hOutput_, wOutput_, wKernelIndex_, wKernelInner_, hKernelIndex_, hKernelInner_, isSplitKernel_,
+                        wKernelOuter_, wKernelTail_, hKernelOuter_, hKernelTail_, padTop_, padLeft_, nAxisIndex_,
+                        hAxisIndex_, wAxisIndex_, cAxisIndex_, nOutputActual_, hOutputActual_, wOutputActual_,
+                        cOutputActual_, cOutputActualAlign_, hInputActual_, wInputActual_, cInputAxisOffset_,
+                        wInputAxisOffset_, hInputAxisOffset_, nInputAxisOffset_, cOutputAxisOffset_,
+                        wOutputAxisOffset_, hOutputAxisOffset_, nOutputAxisOffset_, hKernelActual_, wKernelActual_,
+                        hInputActualPad_, wInputActualPad_, baseBlockLeftOffsetInOcean_, baseBlockRightOffsetInOcean_,
+                        baseBlockTopOffsetInOcean_, baseBlockDownOffsetInOcean_, xLocalUbOffset, indexWHplanOffset_);
                     if (hInputActual_ <= 0 || wInputActual_ <= 0) {
                         continue;
                     }
@@ -357,7 +294,18 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Process()
             __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
             PoolUtils::DataMove::CopyResultToUb(maxValueAddr, argmaxAddr, maxValueHelp, argmaxHelp);
         } else {
-            ScalarCompute(loopNum);
+            PoolUtils::Compute::ScalarCompute<T1, IS_PAD>(
+                loopNum, blockIdx_, normalCoreProcessNum_, hOutputOuter_, wOutputOuter_, cOutputOuter_,
+                nOutputOuter_, nOutputTail_, nOutputInner_, hOutputTail_, hOutputInner_, wOutputTail_, wOutputInner_,
+                cOutputTail_, cOutputInner_, hStride_, wStride_, hKernel_, wKernel_, cInput_, wInput_, hInput_, hOutput_, wOutput_,
+                wKernelIndex_, wKernelInner_, hKernelIndex_, hKernelInner_, isSplitKernel_, wKernelOuter_, wKernelTail_,
+                hKernelOuter_, hKernelTail_, padTop_, padLeft_, nAxisIndex_, hAxisIndex_, wAxisIndex_, cAxisIndex_,
+                nOutputActual_, hOutputActual_, wOutputActual_, cOutputActual_, cOutputActualAlign_, hInputActual_,
+                wInputActual_, cInputAxisOffset_, wInputAxisOffset_, hInputAxisOffset_, nInputAxisOffset_,
+                cOutputAxisOffset_, wOutputAxisOffset_, hOutputAxisOffset_, nOutputAxisOffset_, hKernelActual_,
+                wKernelActual_, hInputActualPad_, wInputActualPad_, baseBlockLeftOffsetInOcean_,
+                baseBlockRightOffsetInOcean_, baseBlockTopOffsetInOcean_, baseBlockDownOffsetInOcean_, xLocalUbOffset,
+                indexWHplanOffset_);
             PoolUtils::DataMove::CopyIn(inputQue_, xGm_,
                                     {nOutputActual_, hInputActual_, wInputActual_, cOutputActual_,
                                      cOutputActualAlign_, cInput_, hInput_, wInput_, baseBlockTopOffsetInOcean_,
@@ -641,80 +589,6 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::FillPadNegVF(__ubuf__ T1* xLocalAddr)
-{
-    int32_t top = baseBlockTopOffsetInOcean_;
-    int32_t left = baseBlockLeftOffsetInOcean_;
-    int32_t right = baseBlockRightOffsetInOcean_;
-    int32_t down = baseBlockDownOffsetInOcean_;
-    int64_t wInputActual = wInputActual_;
-    int64_t hInputActual = hInputActual_;
-    int32_t cOutputActualAlign = cOutputActualAlign_;
-    int32_t hInputActualAmend = (hOutputActual_ - 1) * hStride_ + hKernel_;
-    int32_t wInputActualAmend = (wOutputActual_ - 1) * wStride_ + wKernel_;
-    uint32_t computeSize = platform::GetVRegSize() / sizeof(T1);
-
-    uint32_t topCount = top * wInputActualAmend * cOutputActualAlign;
-    uint16_t topRepeatTimes = (topCount + computeSize - 1) / computeSize;
-
-    int32_t leftSingleRowCount = left * cOutputActualAlign;
-    uint16_t leftSingleRowRepeatTimes = (leftSingleRowCount + computeSize - 1) / computeSize;
-    int32_t leftStartOffset = topCount;
-
-    int32_t rightSingleRowCount = right * cOutputActualAlign;
-    uint16_t rightSingleRowRepeatTimes = (rightSingleRowCount + computeSize - 1) / computeSize;
-    int32_t rightStartOffset = topCount + (wInputActual + left) * cOutputActualAlign;
-
-    uint32_t downCount = down * wInputActualAmend * cOutputActualAlign;
-    uint16_t downRepeatTimes = (downCount + computeSize - 1) / computeSize;
-    int32_t downStartOffset = (hInputActual + top) * wInputActualAmend * cOutputActualAlign;
-    uint16_t nOutputActual = nOutputActual_;
-    int32_t nStartOffset = hInputActualAmend * wInputActualAmend * cOutputActualAlign;
-    __VEC_SCOPE__
-
-    {
-        AscendC::Reg::RegTensor<T1> negInfReg;
-        DuplicateNegInfReg(negInfReg);
-        for (uint16_t n = 0; n < nOutputActual; n++) {
-            int32_t nOffset = n * nStartOffset;
-            // top
-            uint32_t topCountTmp = topCount;
-            for (uint16_t i = 0; i < topRepeatTimes; i++) {
-                AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(topCountTmp);
-                AscendC::Reg::StoreAlign(xLocalAddr + nOffset + i * computeSize, negInfReg, preg);
-            }
-
-            // left
-            for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
-                int32_t leftOffset = hIndex * wInputActualAmend * cOutputActualAlign + leftStartOffset;
-                uint32_t leftCount = leftSingleRowCount;
-                for (uint16_t i = 0; i < leftSingleRowRepeatTimes; i++) {
-                    AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(leftCount);
-                    AscendC::Reg::StoreAlign(xLocalAddr + nOffset + leftOffset + i * computeSize, negInfReg, preg);
-                }
-            }
-
-            // right
-            for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
-                int32_t rightOffset = hIndex * wInputActualAmend * cOutputActualAlign + rightStartOffset;
-                uint32_t rightCount = rightSingleRowCount;
-                for (uint16_t i = 0; i < rightSingleRowRepeatTimes; i++) {
-                    AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(rightCount);
-                    AscendC::Reg::StoreAlign(xLocalAddr + nOffset + rightOffset + i * computeSize, negInfReg, preg);
-                }
-            }
-
-            // down
-            uint32_t downCountTmp = downCount;
-            for (uint16_t i = 0; i < downRepeatTimes; i++) {
-                AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(downCountTmp);
-                AscendC::Reg::StoreAlign(xLocalAddr + nOffset + downStartOffset + i * computeSize, negInfReg, preg);
             }
         }
     }
