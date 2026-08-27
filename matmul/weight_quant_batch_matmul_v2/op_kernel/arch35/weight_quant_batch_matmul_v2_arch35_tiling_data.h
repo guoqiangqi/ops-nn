@@ -124,8 +124,7 @@ struct WqbmmV2AswBasicTilingData {
     uint32_t nBaseTailSplitCnt = 1;
     uint32_t mTailMain = 1;
     uint32_t nTailMain = 1;
-    uint8_t mmadParam = 0;
-    // 5102 平台为 fixedShiftValue，其余平台为 isHf32Flag
+    uint8_t shiftValue = 0; // 5102 平台为 fixedShiftValue
     uint8_t l1BufferNum = 0;
     uint8_t l0cDB = 1;                                          // 默认不开db为1
     uint8_t ubDB = 1;                                           // 默认不开db为1

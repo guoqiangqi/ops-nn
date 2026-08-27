@@ -58,10 +58,6 @@ public:
     int64_t baseM_{0};
     int64_t baseN_{0};
     int64_t baseK_{0};
-    uint8_t mmadParam_{0};
-    uint8_t l1BufNum_{0};
-    uint8_t l0cDB_{1};
-    uint8_t ubDB_{1};
     bool aL2CacheDisable_{false};
     bool bL2CacheDisable_{false};
     int64_t mL1NormCnt_{0};
@@ -103,10 +99,6 @@ public:
         baseM_ = tilingData->baseM;
         baseN_ = tilingData->baseN;
         baseK_ = tilingData->baseK;
-        mmadParam_ = tilingData->mmadParam; // 5102 场景为 shiftValue
-        l1BufNum_ = tilingData->l1BufferNum;
-        l0cDB_ = tilingData->l0cDB;
-        ubDB_ = tilingData->ubDB;
         mTileNum_ = CeilDiv(shape.m, mL1_);
         nTileNum_ = CeilDiv(shape.n, nL1_);
         perCoreBlockNum_ = CeilDiv(mTileNum_ * nTileNum_ * batch_, blockNum_);
@@ -140,12 +132,6 @@ public:
 
     __aicore__ inline int64_t GetTileNum() { return tileNum_ * batch_; }
 
-    __aicore__ inline uint8_t GetShiftValue() { return static_cast<uint8_t>(mmadParam_); }
-
-    __aicore__ inline uint64_t GetL1BuferNum() { return static_cast<uint64_t>(l1BufNum_); }
-
-    __aicore__ inline bool GetL0cDB() { return l0cDB_ > 1; }
-
     __aicore__ inline bool GetAL2CacheDisable() { return aL2CacheDisable_; }
 
     __aicore__ inline bool GetBL2CacheDisable() { return bL2CacheDisable_; }
@@ -160,7 +146,7 @@ public:
         return {baseM_, baseN_, baseK_, 1};
     }
 
-    __aicore__ inline int64_t GetBlockNum(ProblemShape shape, int64_t blockNum)
+    __aicore__ inline int64_t GetBlockNum(int64_t blockNum)
     {
         if (tileNum_ * batch_ < blockNum) {
             return tileNum_ * batch_;
@@ -247,7 +233,7 @@ private:
             mTileIdx_ = mainRow_ * mainWindow_ + tailIndex % tailWindow_;
             nTileIdx_ = (tailIndex / tailWindow_) % nTileNum_;
         }
-        if (rowIdx % 2 != 0) { // 偶数窗口行需要反向扫描
+        if ((rowIdx & 1) != 0) { // 奇数窗口行需要反向扫描
             nTileIdx_ = nTileNum_ - 1 - nTileIdx_;
         }
     }

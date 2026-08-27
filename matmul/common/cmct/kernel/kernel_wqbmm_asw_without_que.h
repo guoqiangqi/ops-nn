@@ -11,7 +11,7 @@
 /*!
  * \file kernel_wqbmm_asw_without_que.h
  * \brief wqbmmv2 ASW 路径的 kernel 层：初始化 GlobalTensor，实例化 scheduler + mmad，
- *        按 tile -> m -> n 循环驱动计算。
+ *        按 tile 循环驱动计算。
  */
 #pragma once
 
@@ -22,45 +22,51 @@
 #include "kernel_operator.h"
 #endif
 
-#include "cmct/utils/common_utils.h"
-#include "cmct/utils/tuple_utils.h"
-#include "cmct/utils/device_utils.h"
-#include "cmct/utils/coord_utils.h"
-#include "cmct/policy/dispatch_policy.h"
+#include "cmct/block/block_mmad_a16w8_fixpipe_antiquant.h"
 #include "cmct/block/block_scheduler_wqbmm_asw.h"
-#include "cmct/block/block_mmad_wqbmm_asw_builder.h"
+#include "cmct/policy/dispatch_policy.h"
+#include "cmct/utils/common_utils.h"
+#include "cmct/utils/coord_utils.h"
+#include "cmct/utils/device_utils.h"
+#include "cmct/utils/tuple_utils.h"
 
 namespace Cmct::Gemm::Kernel {
 
-template <class ProblemShape_, class BlockMmadBuilder_, class BlockScheduler_>
+template <class ProblemShape_, class BlockMmad_, class BlockScheduler_, class L1TileShape_, class L0TileShape_>
 class WqbmmKernelMatmul {
 public:
     using ProblemShape = ProblemShape_;
-    using BlockMmadBuilder = BlockMmadBuilder_;
+    using BlockMmadOp = BlockMmad_;
     using BlockScheduler = BlockScheduler_;
 
-    static constexpr bool transA = BlockMmadBuilder::transA;
-    static constexpr bool transB = BlockMmadBuilder::transB;
+    static constexpr bool transA = BlockMmadOp::transA;
+    static constexpr bool transB = BlockMmadOp::transB;
     // 经公共 Selector 两段式挂钩解析调度器本体
-    using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
-        ProblemShape, typename BlockMmadBuilder::L1TileShape, typename BlockMmadBuilder::L0TileShape, BlockScheduler,
-        transA, transB>::SchedulerOp;
-    using BlockMmadOp = typename BlockMmadBuilder::BlockMmadOp;
-    using BlockMmadParams = typename BlockMmadBuilder::Params;
-    using AType = typename BlockMmadBuilder::AType;
-    using BType = typename BlockMmadBuilder::BType;
-    using CType = typename BlockMmadBuilder::CType;
-    using BiasType = typename BlockMmadBuilder::BiasType;
+    using BlockSchedulerOp = typename Block::BlockSchedulerSelector<ProblemShape, L1TileShape_, L0TileShape_,
+                                                                    BlockScheduler, transA, transB>::SchedulerOp;
+    using AType = typename BlockMmadOp::A_T;
+    using BType = typename BlockMmadOp::B_T;
+    using CType = typename BlockMmadOp::C_T;
+    using BiasType = typename BlockMmadOp::Bias_T;
 
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using TupleL1L0Shape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
 
+    // GM 地址参数
+    struct Arguments {
+        GM_ADDR aGM{nullptr};
+        GM_ADDR bGM{nullptr};
+        GM_ADDR cGM{nullptr};
+        GM_ADDR biasGM{nullptr};
+        GM_ADDR scaleGM{nullptr}; // antiquantScale：per-tensor 指向 8 字节标量，per-channel 指向 uint64 向量
+    };
+
     // TilingData 由调用方（算子入口）指定，scheduler 经模板 Params 以 duck typing 读取字段
     template <class TilingData>
     struct Params {
         ProblemShape problemShape;
-        BlockMmadParams mmadParams;
+        Arguments mmadParams;
         typename BlockSchedulerOp::template Params<TilingData> schParams;
     };
 
@@ -68,6 +74,10 @@ public:
     __aicore__ inline void operator()(const Params<TilingData>& params)
     {
         if ASCEND_IS_AIV {
+            return;
+        }
+        // 空 shape 直接返回，避免 scheduler 构造时除零
+        if (params.problemShape.m == 0 || params.problemShape.n == 0 || params.problemShape.k == 0) {
             return;
         }
         int64_t curBlockIdx = AscendC::GetBlockIdx();
@@ -89,45 +99,33 @@ public:
         int64_t tileNum = bs.GetTileNum();
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
-        int64_t realBlockNum = bs.GetBlockNum(params.problemShape, blockNum);
+        int64_t realBlockNum = bs.GetBlockNum(blockNum);
         if (curBlockIdx >= realBlockNum) {
             return;
         }
 
         AscendC::SetMMLayoutTransform(true);
-        blockMmadOp.Init(problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum(), bs.GetL0cDB(), bs.GetShiftValue());
+        // shiftValue/l1BufferNum/l0cDB 是 block mmad 内部参数，直接从 tiling 读取，不经 scheduler 转发
+        const TilingData* tilingData = params.schParams.tilingData;
+        blockMmadOp.Init(problemShape_, tileL1, tileL0, isBias_, tilingData->l1BufferNum, tilingData->l0cDB > 1,
+                         tilingData->shiftValue);
         if constexpr (BlockMmadOp::antiQuantMode == WqbmmAntiQuantMode::PER_TENSOR) {
             blockMmadOp.CacheQuantScalar(LoadQuantScalarFromGm(params.mmadParams.scaleGM));
         }
-        uint64_t curML1 = static_cast<uint64_t>(Get<MNK_M>(tileL1));
-        uint64_t curNL1 = static_cast<uint64_t>(Get<MNK_N>(tileL1));
-        int64_t n = Get<MNK_N>(problemShape_);
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-            // mIter（ASW stepM/stepN 恒为 1，循环通常只执行一次）
-            for (uint64_t mOffset = 0; mOffset < curML1; mOffset += Get<0>(tileL0)) {
-                // nIter
-                for (uint64_t nOffset = 0; nOffset < curNL1; nOffset += Get<1>(tileL0)) {
-                    TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx, mOffset, nOffset);
-                    if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
-                        AscendC::SetMMLayoutTransform(false);
-                        return;
-                    }
-                    BlockCoord blockCoord = bs.GetBlockCoord(tileIdx);
-                    // {0, 1, 1} = sliceM 0 / srcNdStride 1 / innerBatch 1，本路径不存在非连续 ND 与 splitK
-                    auto blockOffset = GetOffsetForNDLayout(blockCoord, problemShape_, transA, transB, isBias_,
-                                                            {0, 1, 1}, blockShape, false);
-                    int64_t offsetA = Get<0>(blockOffset);
-                    int64_t offsetB = Get<1>(blockOffset);
-                    int64_t offsetC = Get<2>(blockOffset);
-                    int64_t offsetBias = Get<3>(blockOffset);
-                    offsetC += mOffset * n + nOffset;
-                    // scale 的 N 向 GM 偏移独立于 bias（offsetBias 无 bias 时恒为 0），需叠加 nIter 的 nOffset
-                    int64_t offsetScale = Get<1>(blockCoord) + nOffset;
-                    blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB],
-                                biasGlobal_[offsetBias + nOffset], scaleGlobal_[offsetScale], blockShape,
-                                tileIdx == curBlockIdx);
-                }
+            // ASW stepM/stepN 恒为 1，L1 tile 内不再迭代 m/n
+            TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx, 0, 0);
+            if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
+                AscendC::SetMMLayoutTransform(false);
+                return;
             }
+            BlockCoord blockCoord = bs.GetBlockCoord(tileIdx);
+            // {0, 1, 1} = sliceM 0 / srcNdStride 1 / innerBatch 1，本路径不存在非连续 ND 与 splitK
+            auto blockOffset = GetOffsetForNDLayout(blockCoord, problemShape_, transA, transB, isBias_, {0, 1, 1},
+                                                    blockShape, false);
+            blockMmadOp(cGlobal_[Get<2>(blockOffset)], aGlobal_[Get<0>(blockOffset)], bGlobal_[Get<1>(blockOffset)],
+                        biasGlobal_[Get<3>(blockOffset)], scaleGlobal_[Get<1>(blockCoord)], blockShape,
+                        tileIdx == curBlockIdx);
         }
         AscendC::SetMMLayoutTransform(false);
     }

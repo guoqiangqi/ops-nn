@@ -30,6 +30,43 @@
 
 namespace Cmct::Gemm::Block {
 
+// 数据类型 + 转置标记（ASW 仅 ND 格式，format 恒为 ND，不再携带）
+template <class T_, bool IsTrans_>
+struct WqbmmTensorType {
+    using T = T_;
+    static constexpr bool isTrans = IsTrans_;
+};
+
+// Fixpipe 随路量化/反量化模式映射：per-channel 用向量模式（V 前缀），per-tensor 用标量模式
+template <bool PerChannel, typename C>
+struct FixpipeQuantMode {
+    static constexpr QuantMode_t value = QuantMode_t::NoQuant;
+};
+template <>
+struct FixpipeQuantMode<true, int8_t> {
+    static constexpr QuantMode_t value = QuantMode_t::VREQ8;
+};
+template <>
+struct FixpipeQuantMode<true, half> {
+    static constexpr QuantMode_t value = QuantMode_t::VDEQF16;
+};
+template <>
+struct FixpipeQuantMode<true, bfloat16_t> {
+    static constexpr QuantMode_t value = QuantMode_t::VQS322BF16_PRE;
+};
+template <>
+struct FixpipeQuantMode<false, int8_t> {
+    static constexpr QuantMode_t value = QuantMode_t::REQ8;
+};
+template <>
+struct FixpipeQuantMode<false, half> {
+    static constexpr QuantMode_t value = QuantMode_t::DEQF16;
+};
+template <>
+struct FixpipeQuantMode<false, bfloat16_t> {
+    static constexpr QuantMode_t value = QuantMode_t::QS322BF16_PRE;
+};
+
 template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class BType_, class CType_,
           class BiasType_>
 class WqbmmBlockMmad {
@@ -66,7 +103,7 @@ public:
     constexpr static uint16_t L0_MTE1_M_FLAG = 6;      // MTE1_M: 6/7 为 L0 双缓冲
     constexpr static uint16_t SCALE_FIX_MTE2_FLAG = 0; // FIX_MTE2 / MTE2_FIX: 0/1 为 scale L1 双缓冲
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
+    constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W8 = 29;
 #endif
 
     __aicore__ inline WqbmmBlockMmad()
@@ -159,19 +196,17 @@ public:
         // per-channel scale：随 tile 的 nOffset 滚动加载（GM 地址已带 nOffset），双缓冲
         uint16_t scaleBufId = scaleLoopCnt_ & 0x1;
         if constexpr (perChannelScale) {
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + scaleBufId);
             CopyScaleL1(scaleGlobal, curNL1, scaleBufId);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(SCALE_FIX_MTE2_FLAG + scaleBufId);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(SCALE_FIX_MTE2_FLAG + scaleBufId);
         }
         // bias：每 tile 加载一次到 L1，双缓冲
         uint16_t biasBufId = biasLoopCnt_ & 0x1;
         if (isBias_) {
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_L1_FLAG_BASE + biasBufId);
             CopyBiasL1(biasGlobal, curNL1, biasBufId);
         }
-
-        AscendC::MmadParams mmadParams;
-        mmadParams.m = curML0;
-        mmadParams.n = curNL0;
-        mmadParams.disableGemv = true;
-        mmadParams.unitFlag = 0; // 不使用 unitflag，通过 M_FIX 显式同步
 
         uint64_t kL1 = Min(k_, kL1_);
         uint64_t curKL1Iter = kL1Iter_;
@@ -216,15 +251,24 @@ public:
                 CopyInA2(l0aLocal_[l0Parity * HALF_L0A_ELEMS], aL1ByteOffset, kL1Offset, curML1, curKL1, curML0, curK0);
                 bool needBias = isBias_ && iter0 == 0 && iter1 == 0;
                 if (needBias) {
-                    CopyBiasBt(biasBufId, Align(mmadParams.n, static_cast<uint64_t>(AscendC::BLOCK_CUBE)));
+                    CopyBiasBt(biasBufId, Align(curNL0, static_cast<uint64_t>(AscendC::BLOCK_CUBE)));
                     // bias 在 L1 上的空间随 MTE1 读完成即可释放
                     AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_L1_FLAG_BASE + biasBufId);
                 }
                 CopyInB2(l0bLocal_[l0Parity * HALF_L0B_ELEMS], bL1ByteOffset, kL1Offset, curNL1, curKL1, curNL0, curK0);
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(L0_MTE1_M_FLAG + l0Parity);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(L0_MTE1_M_FLAG + l0Parity);
+                AscendC::MmadParams mmadParams;
+                mmadParams.m = curML0;
+                mmadParams.n = curNL0;
                 mmadParams.k = curK0;
+                mmadParams.disableGemv = true;
+                mmadParams.unitFlag = 0; // 不使用 unitflag，通过 M_FIX 显式同步
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
+                mmadParams.cmatrixSource = needBias;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+                mmadParams.fixShiftVal = shiftValue_;
+#endif
                 MmadCompute(mmadParams, l0cOffset, l0Parity, biasBufId, needBias);
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(mte1Flag);
                 l0PingPong_++;
@@ -239,7 +283,7 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cFlag);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cFlag);
         // Fixpipe L0C -> GM，随路反量化
-        CopyOut(cGlobal, l0cOffset, mmadParams.m, mmadParams.n, scaleBufId);
+        CopyOut(cGlobal, l0cOffset, curML0, curNL0, scaleBufId);
         if constexpr (perChannelScale) {
             // scale 已被 fixpipe 读取，释放 L1 空间
             AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + scaleBufId);
@@ -293,19 +337,15 @@ private:
     __aicore__ inline void CopyScaleL1(const AscendC::GlobalTensor<uint64_t>& scaleGlobal, uint64_t curNL1,
                                        uint16_t scaleBufId)
     {
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + scaleBufId);
         AscendC::DataCopyPadParams padParams;
         AscendC::DataCopyParams scaleParam{1, static_cast<uint16_t>(curNL1 * sizeof(uint64_t)), 0, 0};
         uint64_t scaleL1ByteOffset = scaleL1Base_ + scaleBufId * scaleL1BufBytes_;
         AscendC::DataCopyPad(scaleL1Local_[scaleL1ByteOffset / sizeof(uint64_t)], scaleGlobal, scaleParam, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(SCALE_FIX_MTE2_FLAG + scaleBufId);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(SCALE_FIX_MTE2_FLAG + scaleBufId);
     }
 
     __aicore__ inline void CopyBiasL1(const AscendC::GlobalTensor<Bias_T>& biasGlobal, uint64_t curNL1,
                                       uint16_t biasBufId)
     {
-        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_L1_FLAG_BASE + biasBufId);
         AscendC::DataCopyPadParams padParams;
         // blockLen 单位为 Byte
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(curNL1 * sizeof(Bias_T)), 0, 0};
@@ -392,28 +432,23 @@ private:
     __aicore__ inline void CopyBiasBt(uint16_t biasBufId, uint64_t nL0Align)
     {
         // s32 场景要对齐到 2，因此是 align(n / biasC0, 16 / biasC0)
-        uint64_t btAlign = static_cast<uint64_t>(AscendC::BLOCK_CUBE) / C0_SIZE_BIAS;
+        constexpr uint64_t btAlign = static_cast<uint64_t>(AscendC::BLOCK_CUBE) / C0_SIZE_BIAS;
         uint16_t burstLen = Align(nL0Align / C0_SIZE_BIAS, btAlign);
         AscendC::DataCopyParams biasParam{1, burstLen, 0, 0};
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        biasParam.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+        biasParam.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W8 - shiftValue_;
 #endif
         uint64_t biasL1ByteOffset = biasL1Base_ + biasBufId * biasL1BufBytes_;
         AscendC::DataCopy(biasBtLocal_[baseN_ * biasBufId], biasL1Local_[biasL1ByteOffset / sizeof(Bias_T)], biasParam);
     }
 
-    __aicore__ inline void MmadCompute(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0Parity,
+    __aicore__ inline void MmadCompute(const AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0Parity,
                                        uint16_t biasBufId, bool needBias)
     {
-        mmadParams.cmatrixSource = needBias;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        mmadParams.fixShiftVal = shiftValue_;
-#endif
         if (needBias) {
             AscendC::Mmad(cL0Local_[l0cOffset], l0aLocal_[l0Parity * HALF_L0A_ELEMS],
                           l0bLocal_[l0Parity * HALF_L0B_ELEMS], biasBtLocal_[baseN_ * biasBufId], mmadParams);
         } else {
-            mmadParams.cmatrixSource = false;
             AscendC::Mmad(cL0Local_[l0cOffset], l0aLocal_[l0Parity * HALF_L0A_ELEMS],
                           l0bLocal_[l0Parity * HALF_L0B_ELEMS], mmadParams);
         }
@@ -427,33 +462,15 @@ private:
         fixpipeParams.mSize = curML0;
         fixpipeParams.dstStride = n_;
         fixpipeParams.srcStride = Align(curML0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-        if constexpr (perChannelScale) {
-            if constexpr (AscendC::IsSameType<C_T, int8_t>::value) {
-                fixpipeParams.quantPre = QuantMode_t::VREQ8;
-            } else if constexpr (AscendC::IsSameType<C_T, half>::value) {
-                fixpipeParams.quantPre = QuantMode_t::VDEQF16;
-            } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
-                fixpipeParams.quantPre = QuantMode_t::VQS322BF16_PRE;
-            } else {
-                fixpipeParams.quantPre = QuantMode_t::NoQuant;
-            }
-        } else {
-            if constexpr (AscendC::IsSameType<C_T, int8_t>::value) {
-                fixpipeParams.quantPre = QuantMode_t::REQ8;
-            } else if constexpr (AscendC::IsSameType<C_T, half>::value) {
-                fixpipeParams.quantPre = QuantMode_t::DEQF16;
-            } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
-                fixpipeParams.quantPre = QuantMode_t::QS322BF16_PRE;
-            } else {
-                fixpipeParams.quantPre = QuantMode_t::NoQuant;
-            }
+        fixpipeParams.quantPre = FixpipeQuantMode<perChannelScale, C_T>::value;
+        if constexpr (!perChannelScale) {
             fixpipeParams.deqScalar = quantScalar_;
         }
         fixpipeParams.unitFlag = 0;
         fixpipeParams.params = {1, 1, 1};
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         if constexpr (AscendC::IsSameType<A_T, half>::value && AscendC::IsSameType<B_T, half>::value) {
-            fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+            fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W8 - shiftValue_;
         }
 #endif
         if constexpr (perChannelScale) {
@@ -493,7 +510,7 @@ private:
     uint64_t scaleLoopCnt_{0};
     uint64_t biasLoopCnt_{0};
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    uint8_t shiftValue_{42};
+    uint8_t shiftValue_{13}; // 与 host 侧默认 shiftValue 一致
 #endif
 
     // 静态偏移视图，无 allocator；L1 上 A/B/scale/bias 共用 A1 空间，按字节偏移索引

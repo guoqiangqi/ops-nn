@@ -30,8 +30,6 @@ struct AswBasicRunInfo {
     uint64_t stepN = 1;
     uint64_t stepKa = 1;
     uint64_t stepKb = 1;
-    uint64_t depthA1 = 1;
-    uint64_t depthB1 = 1;
     uint64_t dbL0c = 1;
     uint64_t ubDb = 1;
     uint64_t l1BufferNum = 2;

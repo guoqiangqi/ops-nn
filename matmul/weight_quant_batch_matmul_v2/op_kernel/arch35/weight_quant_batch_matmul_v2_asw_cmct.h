@@ -27,10 +27,9 @@
 #include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 #include "cmct/utils/common_utils.h"
 #include "cmct/utils/integral_constant.h"
-#include "cmct/utils/layout_utils.h"
 #include "cmct/policy/dispatch_policy.h"
 #include "cmct/block/block_scheduler_policy.h"
-#include "cmct/block/block_mmad_wqbmm_asw_builder.h"
+#include "cmct/block/block_mmad_a16w8_fixpipe_antiquant.h"
 #include "cmct/kernel/kernel_wqbmm_asw_without_que.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
@@ -83,10 +82,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel<LOCAL_TEMPLATE_FUNC
     }
     // mmad 不实现 antiquantOffset 路径，host 侧保证 ASW 场景无 offset
     static_assert(!hasAntiQuantOffset, "WQBMMV2 ASW cmct kernel does not support antiquantOffset");
-    // layout tag 由 trans 推导（仅 ND 格式）
-    using LayoutA = AscendC::Std::conditional_t<aTrans, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor>;
-    using LayoutB = AscendC::Std::conditional_t<bTrans, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor>;
-    using LayoutC = Cmct::Gemm::layout::RowMajor;
     // antiQuantType 映射 AntiQuantMode
     static constexpr Cmct::Gemm::WqbmmAntiQuantMode antiQuantMode = (antiQuantType == QuantType::PER_TENSOR) ?
                                                                         Cmct::Gemm::WqbmmAntiQuantMode::PER_TENSOR :
@@ -98,11 +93,15 @@ __aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel<LOCAL_TEMPLATE_FUNC
     using BlockScheduler = Cmct::Gemm::WqbmmAswtScheduler;
     using DispatchPolicy = Cmct::Gemm::WqbmmMatmulWithoutQuePolicy<
         AscendC::Shape<Cmct::Gemm::_0, Cmct::Gemm::_0, Cmct::Gemm::_0, Cmct::Gemm::_0>, antiQuantMode>;
-    // 类型胶水 + kernel 层
-    using BlockMmad = Cmct::Gemm::Block::WqbmmBlockMmadBuilder<xType, LayoutA, wType, LayoutB, yType, LayoutC, biasType,
-                                                               LayoutC, L1TileShape, L0TileShape, BlockScheduler,
-                                                               DispatchPolicy>;
-    using MatmulKernel = Cmct::Gemm::Kernel::WqbmmKernelMatmul<Cmct::Gemm::MatmulShape, BlockMmad, BlockScheduler>;
+    // block mmad 与 kernel 层直接组装（ASW 仅 ND 格式，转置标记由模板参数给出）
+    using ATensorType = Cmct::Gemm::Block::WqbmmTensorType<xType, aTrans>;
+    using BTensorType = Cmct::Gemm::Block::WqbmmTensorType<wType, bTrans>;
+    using CTensorType = Cmct::Gemm::Block::WqbmmTensorType<yType, false>;
+    using BiasTensorType = Cmct::Gemm::Block::WqbmmTensorType<biasType, false>;
+    using BlockMmad = Cmct::Gemm::Block::WqbmmBlockMmad<DispatchPolicy, L1TileShape, L0TileShape, ATensorType,
+                                                        BTensorType, CTensorType, BiasTensorType>;
+    using MatmulKernel = Cmct::Gemm::Kernel::WqbmmKernelMatmul<Cmct::Gemm::MatmulShape, BlockMmad, BlockScheduler,
+                                                               L1TileShape, L0TileShape>;
     using Params = typename MatmulKernel::template Params<wqbmmv2_tiling::WqbmmV2AswBasicTilingData>;
     const wqbmmv2_tiling::WqbmmV2AswBasicTilingData& basicTiling = tiling_->matMulTilingData;
     // L2 cache 关闭枚举 -> bool（比较逻辑留在算子侧，公共库不依赖本算子枚举类型）

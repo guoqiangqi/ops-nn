@@ -110,7 +110,11 @@ double GetL2BW(fe::PlatFormInfos* platformInfo)
 }
 } // namespace
 
-bool WeightQuantBatchMatmulV2TilingAswCmct::IsCapable() { return true; }
+bool WeightQuantBatchMatmulV2TilingAswCmct::IsCapable()
+{
+    // 空 shape 不承接本模板，避免 kernel 侧调度器构造时除零
+    return matmulInfoPtr_->mSize != 0 && matmulInfoPtr_->nSize != 0 && matmulInfoPtr_->kSize != 0;
+}
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::DoOpTiling()
 {
@@ -187,8 +191,6 @@ void WeightQuantBatchMatmulV2TilingAswCmct::ResetBaseTiling()
     runInfo_.stepN = 1;
     runInfo_.stepKa = 1;
     runInfo_.stepKb = 1;
-    runInfo_.depthA1 = DB_SIZE;
-    runInfo_.depthB1 = DB_SIZE;
     runInfo_.dbL0c = 1;
     runInfo_.ubDb = 1;
     runInfo_.l1BufferNum = DB_SIZE;
@@ -213,7 +215,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::CalRebalanceBlock()
     uint64_t nSize = matmulInfoPtr_->nSize;
     uint64_t kSize = matmulInfoPtr_->kSize;
     // balanceRateEdge用于判断是否取得最优解，进行减枝, 默认0.9
-    double cmr = (static_cast<double>(mSize) + nSize) / (static_cast<double>(mSize) * nSize);
+    double cubeMemRatio = (static_cast<double>(mSize) + nSize) / (static_cast<double>(mSize) * nSize);
     double computePower = singleCoreComputePower * compileInfoPtr_->aicNum;
 
     // 切K场景，要求输出size同时小于L0C和UB
@@ -226,8 +228,9 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::CalRebalanceBlock()
     double inputSize = static_cast<double>(batchNum) *
                        static_cast<double>(GetSizeWithDataType(mSize * kSize, matmulInfoPtr_->aDtype) +
                                            GetSizeWithDataType(nSize * kSize, matmulInfoPtr_->bDtype));
-    double l2CacheUsage = std::max(inputSize / compileInfoPtr_->l2Size, 1.0);
-    runInfo_.cubeBoundEdge = (l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr -
+    // l2Size 在部分环境（如未提供 L2 规格的平台）可能为 0，此时按无 L2 缓存收益处理，避免除零
+    double l2CacheUsage = compileInfoPtr_->l2Size == 0 ? 1.0 : std::max(inputSize / compileInfoPtr_->l2Size, 1.0);
+    runInfo_.cubeBoundEdge = (l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cubeMemRatio -
                              (1 + l2BW / hbmBW) / kSize;
     uint64_t baseMBest = std::min(ops::CeilAlign(mSize, static_cast<uint64_t>(CUBE_BLOCK)),
                                   static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
@@ -319,6 +322,7 @@ uint64_t WeightQuantBatchMatmulV2TilingAswCmct::GetMaxBaseWithLimit(uint64_t bas
     uint64_t kAlignValue = ops::CeilAlign(matmulInfoPtr_->kSize, static_cast<uint64_t>(CUBE_BLOCK));
     uint64_t kLimitValue = isMemoryBound ? CUBE_BLOCK : GetShapeWithDataType(BASIC_BLOCK_K_128_BYTE, dtype);
     uint64_t minKL0 = GetSizeWithDataType(std::min(kLimitValue, kAlignValue), dtype);
+    OP_TILING_CHECK(minKL0 == 0, OP_LOGE(opName_, "minKL0 is 0"), return 0);
     // L0 buffer限制
     uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_L0C / CUBE_BLOCK;
     uint64_t maxBaseBlock = std::min(l0Size / DB_SIZE / minKL0, maxBaseMNWithBuffer);
@@ -480,8 +484,6 @@ void WeightQuantBatchMatmulV2TilingAswCmct::CalL1Tiling()
     }
     runInfo_.stepKa = resKL1 / runInfo_.baseK;
     runInfo_.stepKb = resKL1 / runInfo_.baseK;
-    runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
-    runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
 }
 
 // l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
@@ -584,11 +586,10 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::SetTilingData()
     basicTiling.nBaseTailSplitCnt = 1;
     basicTiling.mTailMain = 0;
     basicTiling.nTailMain = 0;
-    // mmadParam 在 5102 平台承载 shiftValue，该字段为 uint8_t，取值不能超过 255
-    OP_TILING_CHECK(shiftValue_ > UINT8_MAX,
-                    OP_LOGE(opName_, "shiftValue[%u] exceeds the max value 255 supported by mmadParam", shiftValue_),
+    // shiftValue 在 5102 平台承载 fixedShiftValue，该字段为 uint8_t，取值不能超过 255
+    OP_TILING_CHECK(shiftValue_ > UINT8_MAX, OP_LOGE(opName_, "shiftValue[%u] exceeds the max value 255", shiftValue_),
                     return ge::GRAPH_FAILED);
-    basicTiling.mmadParam = static_cast<uint8_t>(shiftValue_);
+    basicTiling.shiftValue = static_cast<uint8_t>(shiftValue_);
     basicTiling.l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
     basicTiling.l0cDB = static_cast<uint8_t>(runInfo_.dbL0c);
     basicTiling.ubDB = static_cast<uint8_t>(runInfo_.ubDb);
