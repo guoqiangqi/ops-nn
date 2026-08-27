@@ -36,16 +36,16 @@ inline ge::graphStatus CheckRmsNormGradQuantOffsetAndOutputDtypes(gert::TilingCo
     const auto dxDtype = dxDesc->GetDataType();
     OP_CHECK_IF((dxDtype != ge::DataType::DT_HIFLOAT8 && dxDtype != ge::DataType::DT_INT8),
                 OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "dx", Ops::Base::ToString(dxDtype).c_str(),
-                                           "HIFLOAT8 or INT8"),
+                                          "HIFLOAT8 or INT8"),
                 return ge::GRAPH_FAILED);
 
     auto dgammaDesc = context->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, dgammaDesc);
     const auto dgammaDtype = dgammaDesc->GetDataType();
-    OP_CHECK_IF((dgammaDtype != ge::DataType::DT_FLOAT),
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "dgamma", Ops::Base::ToString(dgammaDtype).c_str(),
-                                           "FLOAT"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (dgammaDtype != ge::DataType::DT_FLOAT),
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "dgamma", Ops::Base::ToString(dgammaDtype).c_str(), "FLOAT"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

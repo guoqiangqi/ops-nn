@@ -112,14 +112,14 @@ static bool CheckGradDtypeValid(const aclTensor* gradInput, const aclTensor* gra
                                 const aclBoolArray* outputMask)
 {
     return BatchNormBackwardDtypeCheck::CheckGradOutputs(gradInput, gradWeight, gradBias, outputMask,
-                                                          GetDtypeSupportList());
+                                                         GetDtypeSupportList());
 }
 
 static bool CheckOtherDtypeValid(const aclTensor* weight, const aclTensor* runningMean, const aclTensor* runningVar,
                                  const aclTensor* saveMean, const aclTensor* saveInvstd)
 {
     return BatchNormBackwardDtypeCheck::CheckOptionalInputs(weight, runningMean, runningVar, saveMean, saveInvstd,
-                                                             GetDtypeSupportList());
+                                                            GetDtypeSupportList());
 }
 
 static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const aclTensor* gradInput,

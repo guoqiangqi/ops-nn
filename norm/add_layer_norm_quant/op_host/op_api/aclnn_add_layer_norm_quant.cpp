@@ -116,8 +116,10 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
             OP_CHECK_DTYPE_NOT_SUPPORT(scales1Optional, REGBASE_DTYPE_SUPPORT_LIST_STC, return false);
         }
         CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(scales2Optional, scales1Optional->GetDataType()), false);
-        CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(zeroPoints1Optional, scales1Optional->GetDataType()), false);
-        CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(zeroPoints2Optional, scales1Optional->GetDataType()), false);
+        CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(zeroPoints1Optional, scales1Optional->GetDataType()),
+                  false);
+        CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(zeroPoints2Optional, scales1Optional->GetDataType()),
+                  false);
     }
     return true;
 }

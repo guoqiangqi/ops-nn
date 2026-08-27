@@ -178,9 +178,9 @@ __aicore__ inline void ReduceSumCustom(const LocalTensor<float>& dst_local, cons
 
 template <typename T>
 __aicore__ inline void ComputeRstdForAddRmsNorm(LocalTensor<T> xLocal, LocalTensor<float> rstdLocal,
-                                                 LocalTensor<float> xFp32, LocalTensor<float> sqx,
-                                                 LocalTensor<float> reduceBuf, uint32_t numColAlign, uint32_t numCol,
-                                                 float avgFactor, float epsilon, uint32_t calcRowNum)
+                                                LocalTensor<float> xFp32, LocalTensor<float> sqx,
+                                                LocalTensor<float> reduceBuf, uint32_t numColAlign, uint32_t numCol,
+                                                float avgFactor, float epsilon, uint32_t calcRowNum)
 {
     Cast(xFp32, xLocal, RoundMode::CAST_NONE, calcRowNum * numColAlign);
     PipeBarrier<PIPE_V>();
