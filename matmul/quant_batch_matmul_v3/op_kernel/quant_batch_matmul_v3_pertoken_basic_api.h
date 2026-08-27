@@ -342,9 +342,8 @@ private:
             copyParams.blockLen = kNzAlign * C0_INT8;
             copyParams.srcStride = (Align16(k_) - kNzAlign) * C0_INT8;
             copyParams.dstStride = kAlign - kNzAlign;
-            DataCopyPadExtParams<uint8_t> padParams;
-            DataCopyPad(l1B_.template ReinterpretCast<uint8_t>(), src.template ReinterpretCast<uint8_t>(), copyParams,
-                        padParams);
+            DataCopyPadExtParams<wType> padParams;
+            DataCopyPad(l1B_, src, copyParams, padParams);
         }
     }
 
