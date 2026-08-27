@@ -338,20 +338,41 @@ constexpr int BT_BYTES = 4 * 1024;
 
 // L0A/L0B are DBuff (two slots each), so a slot is half the bank.
 constexpr int L0A_SLOT_BYTES = L0A_BYTES / 2; // 32,768
-constexpr int L0B_SLOT_BYTES = L0B_BYTES / 2; // 32,768
+// L0A 仍是 DBuff（两个槽）；L0B 不再是。
 
 // L0A holds align16(M) * TILE_K elements of 1 byte (img2col writes
 // nChunk = TILE_K/C0 fractals of align16(mExt)*C0).
 constexpr int L0A1_BYTES = geom_detail::Ceil16(M1T_MAX) * TILE_K1 * (int)sizeof(FmT); // 448*64 = 28,672
 constexpr int L0A2_BYTES = geom_detail::Ceil16(M2) * TILE_K2 * (int)sizeof(FmT); // 1008*32 = 32,256
 // L0B holds align16(Cout) * TILE_K elements of 1 byte.
-constexpr int L0B1_BYTES = geom_detail::Ceil16(COUT1) * TILE_K1 * (int)sizeof(WtT); // 64*32 = 2,048
-constexpr int L0B2_BYTES = geom_detail::Ceil16(COUT2) * TILE_K2 * (int)sizeof(WtT); // 64*64 = 4,096
+// ---------------------------------------------------------------------------
+// L0B 现在常驻整套权重，不再按 K tile 重装 -- CHANGED.
+//
+// int8 下一套 filter 是 Ceil16(Cout) * K = 64 * 576 = 36,864 B。真芯片的 L0B 是
+// 65,536 B（platform_config: l0_b_size = 65536），单缓冲装得下一整套；开深度 2 的
+// ping-pong 之后槽只有 32,768 B，装不下，所以以前**每个 K tile 都要重装一次**：
+//     conv1 3 个 M 子块 x 9 个 K tile + conv2 18 个 K tile = 45 次 / band
+//     改后 conv1 1 次 + conv2 1 次                        =  2 次 / band
+// 每张图 360 次变 16 次。搬运的字节数一分没少，少掉的是 344 条 load2d 指令、
+// 它们的地址运算和配套的事件往返 —— 5102 实测里 scalar 是单项最大回退
+// （+2.887 us，占总时间 21%），这一刀正是冲它去的。
+//
+// 能这么做是"按核分 band"那次改动白送的：以前 conv1 / conv2 在每个 band 里交替，
+// 两套权重 73,728 B 塞不进 65,536 B 的 L0B；现在两者是前后两个阶段，同一时刻只
+// 需要一套。
+//
+// 不给 L0B 做 ping-pong 的代价是权重装载不能和 mmad 重叠 —— 但一个 band 只发生
+// 两次，可以忽略。L0A 仍然是 DBuff，因为 fmap tile 每个 K tile 都在变。
+// ---------------------------------------------------------------------------
+constexpr int L0B1_BYTES = geom_detail::Ceil16(COUT1) * K1 * (int)sizeof(WtT); // 64*576 = 36,864（整套 w1）
+constexpr int L0B2_BYTES = geom_detail::Ceil16(COUT2) * K2 * (int)sizeof(WtT); // 64*576 = 36,864（整套 w2）
+// 两个阶段共用同一块，按大的那套分配。
+constexpr int L0B_FULL_BYTES = L0B1_BYTES > L0B2_BYTES ? L0B1_BYTES : L0B2_BYTES;
 // Slot sizes to pass to DBuff::Init (in ELEMENTS, which for int8 == bytes).
 // The fp16 kernel passed 128*128 = 16,384 half = 32,768 B; the same 32,768 B
 // slot is 32,768 int8 elements.
 constexpr int L0A_SLOT_ELEMS = L0A_SLOT_BYTES / (int)sizeof(FmT); // 32,768
-constexpr int L0B_SLOT_ELEMS = L0B_SLOT_BYTES / (int)sizeof(WtT); // 32,768
+constexpr int L0B_FULL_ELEMS = L0B_FULL_BYTES / (int)sizeof(WtT); // 36,864
 
 // L0C: two live tiles, int32. Unchanged from fp16 because fp32 and int32 are
 // both 4 bytes -- this is why the whole band schedule survives untouched.
@@ -462,10 +483,10 @@ static_assert(MID_L1_ELEMS == MID_C1 * MID_ROWS * WO1 * C0,
 // Bank capacities.
 static_assert(L0A1_BYTES <= L0A_SLOT_BYTES, "conv1 L0A tile does not fit a DBuff slot");
 static_assert(L0A2_BYTES <= L0A_SLOT_BYTES, "conv2 L0A tile does not fit a DBuff slot");
-static_assert(L0B1_BYTES <= L0B_SLOT_BYTES, "conv1 L0B tile does not fit a DBuff slot");
-static_assert(L0B2_BYTES <= L0B_SLOT_BYTES, "conv2 L0B tile does not fit a DBuff slot");
+static_assert(L0B_FULL_BYTES <= L0B_BYTES,
+              "整套权重放不进 L0B —— 那就只能退回按 K tile 重装的老写法");
 static_assert(L0A_SLOT_BYTES * 2 <= L0A_BYTES, "L0A DBuff exceeds the bank");
-static_assert(L0B_SLOT_BYTES * 2 <= L0B_BYTES, "L0B DBuff exceeds the bank");
+
 static_assert(L0C_USED_BYTES <= L0C_BYTES, "共享的 L0C 缓冲装不下 conv2 那一整条 band");
 static_assert(L0C1_ELEMS <= L0C_SHARED_ELEMS, "conv1 的子块必须能放进共享 L0C 的前缀");
 static_assert(BT_SLOT_ELEMS * 2 * (int)sizeof(BiasT) <= BT_BYTES, "BT DBuff exceeds the bias table");
