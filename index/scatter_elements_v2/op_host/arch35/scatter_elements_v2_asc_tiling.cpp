@@ -146,23 +146,29 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    // 确定性判定：add 走 FP/int 白名单；none 的 int 类型也放寛（实验：走排序模板最后写者赢）
-    // none 的 FP 类型（float32/16/bf16）不参与——排序模板对 none 无舍入确定性价值
-    bool isDetermType = (reduction_ == REDUCTION_ADD &&
-                         SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end()) ||
-                        (reduction_ == REDUCTION_NONE &&
-                         (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
-                          dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
-    if (context_->GetDeterministic() && isDetermType) {
+    // 确定性判定（仅决定 isDeterministic_，即是否走确定性语义）：
+    //   add  —— FP16/FP32/BF16 + int8/int16/int32（SCAT_ELE_ADD_DETERM_DTYPE）；
+    //   none —— 仅 int 类型（写覆盖顺序需确定），FP 类型对 none 无舍入确定性价值故不参与。
+    // 注意：这里**不**判定排序模板准入——排序模板的准入条件独立收敛在 IsSortTemplateAdmitted()，
+    // 两套模板的准入互不复用，避免条件纠缠。
+    bool isDetermDtype = (reduction_ == REDUCTION_ADD &&
+                          SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end()) ||
+                         (reduction_ == REDUCTION_NONE &&
+                          (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
+                           dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
+    if (context_->GetDeterministic() && isDetermDtype) {
         isDeterministic_ = 1;
     }
 
-    // === WithSorted 预计算（linear_index/srcPos 统一按 max(data, updates) 元素数定 key 宽）===
+    // === 排序模板预计算（linear_index/srcPos 统一按 max(data, updates) 元素数定 key 宽）===
     indicesTotalNum_ = allAxis_;
     int64_t maxElem = dataAxis_ > updatesAxis_ ? dataAxis_ : updatesAxis_;
     keySize_ = (maxElem <= 32767) ? 2 : (maxElem <= MAX_INT32_NUM) ? 4 : 8;
     keyDtype_ = (keySize_ == 2) ? ge::DT_INT16 : (keySize_ == 4) ? ge::DT_INT32 : ge::DT_INT64;
     countMode_ = SortLib::IsInt32Safe(indicesTotalNum_) ? 0 : 1;
+    // perm（排序索引）位宽跟随计数模式：countMode_=0 即元素数 <= 2^30，int32 可安全表示 [0, N)；
+    // 否则用 int64 perm，避免索引截断。
+    permSize_ = (countMode_ == 0) ? 4 : 8;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -325,8 +331,6 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckInputShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, dataShapePtr);
     auto dataShape = dataShapePtr->GetStorageShape();
     dataAxis_ = dataShape.GetShapeSize();
-    // data 在 scatter 轴的尺寸（WithSorted：index 负值归一化 + clamp 界，跨 SAME/SUBSET 均用 data 自身 shape）
-    varAxisDim_ = static_cast<int64_t>(dataShape.GetDim(dim_));
 
     auto indicesShapePtr = context_->GetInputShape(INDICES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indicesShapePtr);
@@ -431,62 +435,85 @@ int64_t ScatterElementsV2AscTiling::CalBestBaseSize(int64_t baseXoStart, int64_t
     return baseXoStart;
 }
 
-// WithSorted 排序模板准入判定。在 dtype 白名单（原有）基础上叠加两项收紧条件：
-//   1) int 类型：int8/uint8 放宽至 rank_ <= 8（多维，封顶 8）——排序模板 WithSortedProcess 的
-//      stride 局部缓冲按 8 维预留（末列 d==7 的 stride 隐含为 1，宿主仅填 rank_-1 个 stride），
-//      rank_=8 可安全反解；rank_=9 起越界（宿主 indicesStride_ 仅 TILING_ARRAY_LEN=7，且确定性/
-//      普通模板本就只支持 rank_<=8）。uint8 仅经 NONE 进入排序模板（SCAT_ELE_ADD_DETERM_DTYPE
-//      排除 uint8），NONE 走 REDU_LAST 纯字节拷贝、与 int8 共用 B8 模板实例（符号无关，语义正确），
-//      故与 int8 同样放宽；int16/int32/int64 仍仅一维（rank_ == 1）准入；
-//   2) float 类型（fp32/fp16/bf16）：要求原确定性模板的 A 轴分核数不足总核数一半，
-//      即排序模板只在原模板明显吃不满核（分核数 < totalCoreNum_/2）时才接管。
-//   3) 索引轴主导（新增，全类型统一）：索引轴长 >= 非索引轴全长的 50 倍。非索引轴占优时
-//      排序模板按 index 扇出、反复搬运同一批 outer 数据，反而比原确定性模板慢——
-//      全量确定性用例中 000108 / 000012 两条劣化 case 恰是本门槛唯一拦下的，
-//      其余 split=Y 的 14 条全部 >= 50，不误伤。
-// 该判定的结果同时决定 useIndexNumSplit_（是否覆写共用切核字段）与 tilingKey 前缀提升，
-// 保证「切核语义」与「模板选择」同源，不准入时原确定性模板的 tiling 完全不受影响。
-bool ScatterElementsV2AscTiling::IsWithSortedAdmitted(int64_t aAxisCoreNum) const
+// 排序模板准入 —— 整型分支。
+// int8/uint8：放宽至多维（rank_ <= 8）。排序模板 WithSortedProcess 的 stride 局部缓冲按 8 维预留，
+//   末列（d==7）按「stride=1」约定取（宿主 ComputeStride 仅填 rank_-1 个、末列隐含为 1，与确定性
+//   模板 CalcOffset / 普通模板 SimtComputeDim8 一致），rank_=8 可安全反解。上限即 8——宿主侧
+//   indicesStride_ 为 TILING_ARRAY_LEN=7，rank_=9 时 ComputeStride 会越界，且普通/确定性模板本就
+//   只支持 rank_<=8。uint8 仅经 NONE 进入排序模板（add 白名单 SCAT_ELE_ADD_DETERM_DTYPE 排除 uint8），
+//   NONE 走 REDU_LAST 纯字节拷贝、与 int8 共用 B8 模板实例（符号无关，语义正确），故与 int8 同条件。
+//   多维已由 8 维全量确定性用例验证通过，故此处不收紧为 rank_ == 1。
+// int16/int32/int64：仍仅一维（rank_ == 1）准入。
+bool ScatterElementsV2AscTiling::IsSortAdmittedInt() const
 {
-    bool wsDtypeOk = SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end() ||
-                     (reduction_ == REDUCTION_NONE &&
-                      (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
-                       dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
-    if (!wsDtypeOk) {
+    if (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8) {
+        return rank_ <= 8;
+    }
+    return rank_ == 1;
+}
+
+// 排序模板准入 —— 浮点分支（fp32/fp16/bf16）。
+// 语义：只有当原确定性模板明显吃不满核（A 轴分核数 < 总核数一半）时，排序模板才接管。
+// 这里用**纯 shape 条件**表达，不依赖 DoOpTiling 里才算出的分核结果：
+// 原确定性模板按 aSplitDim = max(preAxis_, afterAxis_) 切 A 轴，
+// indicesUsedCoreNum_ = CeilDiv(aSplitDim, indicesNormBlockData_) 且 indicesNormBlockData_ >= 1，
+// 故恒有 aAxisCoreNum <= aSplitDim。因此 aSplitDim * 2 < totalCoreNum_ 是
+// 「aAxisCoreNum * 2 < totalCoreNum_」的充分条件，且可在任意 tiling 阶段独立求值。
+bool ScatterElementsV2AscTiling::IsSortAdmittedFloat() const
+{
+    int64_t aSplitDim = std::max(preAxis_, afterAxis_);
+    return aSplitDim * 2 < totalCoreNum_; // 乘 2 比较避免整除截断
+}
+
+// 排序模板（tilingKey 前缀 2xxxxxx）总准入。四段条件依次为：
+//   1) dtype 白名单：add 走 SCAT_ELE_ADD_DETERM_DTYPE；none 仅 int 类型；
+//   2) 索引轴主导：索引轴长 >= 非索引轴全长的 50 倍（全类型统一）；
+//   3) 整型 / 浮点各自的形状条件（见上面两个子函数）；
+//   4) index-count 切核收益：按索引总数切核得到的核数要多于原确定性模板的 A 轴切核核数，
+//      否则换模板没有并行度收益。
+// 本函数无入参、只读 shape/dtype/平台信息，可独立求值。
+bool ScatterElementsV2AscTiling::IsSortTemplateAdmitted() const
+{
+    bool sortDtypeOk = SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end() ||
+                       (reduction_ == REDUCTION_NONE &&
+                        (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
+                         dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
+    if (!sortDtypeOk) {
         return false;
     }
-    // 新增门槛：仅当索引轴（scatter 轴）长度 >= 非索引轴全长的 50 倍时才接管排序模板。
-    // 排序模板按 indicesTotalNum_（索引元素总数）扇出，每一条 index 都要对
-    // preAxis_ * afterAxis_ 个非索引位置做 gather/write；当非索引轴远大于索引轴时
-    // （如 case 000108: ratio=0.001，case 000012: ratio=0.002，均按合并后轴量），
-    // 排序模板需反复搬运同一批 outer 数据，反而比原确定性模板更慢。故非索引轴占优
-    // （MID < 50*OUTER）的 shape 一律回落原确定性模板，只有索引轴主导的 shape 才能
-    // 发挥排序模板优势。
-    // 全量确定性用例（78 条）实测：useIndexNumSplit_=true 共 16 条，其中唯一两条不满足
-    // MID>=50*OUTER 的恰为劣化的 000012 与 000108，其余 14 条全部 >= 50（最小 ~106），
-    // 故该门槛不误伤任何既有正常 case。用 midAxis_/50 < outerAxisNum 避免 50*OUTER 溢出。
+    // 索引轴主导门槛：排序模板按 indicesTotalNum_（索引元素总数）扇出，每一条 index 都要对
+    // preAxis_ * afterAxis_ 个非索引位置做 gather/write；当非索引轴远大于索引轴时，排序模板
+    // 需反复搬运同一批 outer 数据，反而比原确定性模板更慢。故非索引轴占优（MID < 50*OUTER）
+    // 的 shape 一律回落原确定性模板。
+    // 全量确定性用例（78 条）实测：启用排序模板共 16 条，其中唯一两条不满足 MID>=50*OUTER 的
+    // 恰为劣化的 000012 与 000108，其余 14 条全部 >= 50（最小 ~106），该门槛不误伤既有正常 case。
+    // 用 midAxis_/50 < outerAxisNum 避免 50*OUTER 溢出。
     int64_t outerAxisNum = preAxis_ * afterAxis_;
     if (midAxis_ / 50 < outerAxisNum) {
         return false;
     }
     bool isIntDtype = dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT16 ||
                       dtype_ == ge::DT_INT32 || dtype_ == ge::DT_INT64;
-    if (isIntDtype) {
-        // int8/uint8 放宽：多维（rank_ <= 8）准入。排序模板 support 8 维：WithSortedProcess 的
-        // stride 局部缓冲已扩到 8，末列（d==7）按「stride=1」约定取（宿主 ComputeStride 仅填
-        // rank_-1 个、末列隐含为 1，与确定性模板 CalcOffset/普通模板 SimtComputeDim8 一致）。
-        // 上限即 8——宿主侧 indicesStride_ 为 TILING_ARRAY_LEN=7，rank_=9 时 ComputeStride 会越界，
-        // 且普通/确定性模板本就只支持 rank_<=8。
-        // uint8 仅经 NONE 进入排序模板（add 白名单排除 uint8），NONE 持 REDU_LAST 纯拷贝，与 int8
-        // 共用 B8 模板实例，故放宽条件与 int8 完全一致。
-        if (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8) {
-            return rank_ <= 8;
-        }
-        return rank_ == 1;
-    }
     bool isFloatDtype = dtype_ == ge::DT_FLOAT || dtype_ == ge::DT_FLOAT16 || dtype_ == ge::DT_BF16;
-    // 条件2：float 需原确定性模板分核数 < 总核数一半（乘 2 比较避免整除截断）
-    return isFloatDtype && aAxisCoreNum * 2 < totalCoreNum_;
+    if (isIntDtype) {
+        if (!IsSortAdmittedInt()) {
+            return false;
+        }
+    } else if (isFloatDtype) {
+        if (!IsSortAdmittedFloat()) {
+            return false;
+        }
+    } else {
+        return false;
+    }
+    // index-count 切核收益判定：按索引总数切核的核数须多于原确定性模板 A 轴切核的核数。
+    // A 轴核数用其上界 aSplitDim = max(preAxis_, afterAxis_) 的保守估计（同 IsSortAdmittedFloat
+    // 的推导：aAxisCoreNum <= aSplitDim），使本函数不依赖 DoOpTiling 的中间结果。
+    int64_t normBlockData =
+        std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_), static_cast<int64_t>(UB_MIN_FACTOR));
+    int64_t idxNumCoreNum = Ops::Base::CeilDiv(indicesTotalNum_, normBlockData);
+    int64_t aAxisCoreNumUpper = std::min(std::max(preAxis_, afterAxis_), totalCoreNum_);
+    return idxNumCoreNum > aAxisCoreNumUpper;
 }
 
 ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
@@ -552,53 +579,43 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         int64_t sortDim = baseS_ * baseA_;
         sortSharedBufSize_ = GetMaxSortTmpBuf(sortDim);
 
-        // === WithSorted：准入判定 + 方案A判定 + SortLib 预算 + workspace 布局 ===
-        // aAxisCoreNum = indicesUsedCoreNum_（原确定性模板 A 轴切核核数，上方公式刚算出）
-        // 【准入必须在此判定，不能滞后到 GetTilingKey】：下方 useIndexNumSplit_ 分支会把
-        // indicesNormBlockData_/indicesUsedCoreNum_/indicesTailBlockData_ 覆写成 index-count
-        // 切核语义，而这三个字段为 WithSorted 与原确定性模板共用。若准入在 GetTilingKey 里
-        // 单独判，会出现「字段已被覆写、key 却回落 1xxxxxx」的错配，原确定性模板按错误块
-        // 大小寻址（ProcessPatternASA 的 blockOffset）直接越界。
-        // 实验放寛：add 与 none 均启用（none 走排序模板的「最后写者赢」确定性验证）
-        int64_t aAxisCoreNum = indicesUsedCoreNum_;
-        if ((reduction_ == REDUCTION_ADD || reduction_ == REDUCTION_NONE) && IsWithSortedAdmitted(aAxisCoreNum)) {
-            int64_t normBlockDataNew = std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_),
-                                                static_cast<int64_t>(UB_MIN_FACTOR));
-            int64_t idxNumCoreNum = Ops::Base::CeilDiv(indicesTotalNum_, normBlockDataNew);
-            useIndexNumSplit_ = idxNumCoreNum > aAxisCoreNum;
-            if (useIndexNumSplit_) {
-                // SortLib 单核/多核自动切换：总元素数小且能塞下则 isSingleCore，否则多核 radix。
-                // 库版 SortTilingCompute 内部已显式扣 DCACHE_SIZE（32K），此处额外扣 STATIC_UB_ESTIMATE
-                // 仅为 SIMT strides/参数缓冲留余量（tiling 预算保守估计，与官方 PR 8922 一致）。
-                sortR_ = SortLib::SortTilingCompute(indicesTotalNum_, totalCoreNum_,
-                                                    static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
-                                                    static_cast<uint32_t>(keySize_), 4U, countMode_ == 0, keyDtype_);
-                if (sortR_.errCode != SortLib::SORT_TILING_OK) {
-                    // 库报错（UB 不足最小内核）时回退方案A：保持 A 轴切核（1xxxxxx 前缀），
-                    // 避免无效核数/workspace 泄漏。
-                    useIndexNumSplit_ = false;
-                    sortR_ = SortLib::SortTilingResult{};
-                }
+        // === 排序模板：准入判定 + SortLib 预算 + workspace 布局 ===
+        // 准入完全收敛在 IsSortTemplateAdmitted()（dtype 白名单 + 索引轴主导 + 整型/浮点形状条件
+        // + index-count 切核收益），不再依赖上方刚算出的 A 轴分核结果，也不再覆写
+        // indicesUsedCoreNum_/indicesNormBlockData_/indicesTailBlockData_ ——
+        // 那三个字段是原确定性模板专用（见 scatter_elements_deterministic.h），
+        // 排序模板改用自己的 sortTiling 与 sortUsedCoreNum_，两套模板的切核状态彻底隔离。
+        if (IsSortTemplateAdmitted()) {
+            isSortDeterm_ = true;
+            // SortLib 单核/多核自动切换：总元素数小且能塞下则 isSingleCore，否则多核 radix。
+            // 库版 SortTilingCompute 内部已显式扣 DCACHE_SIZE（32K），此处额外扣 STATIC_UB_ESTIMATE
+            // 仅为 SIMT strides/参数缓冲留余量（tiling 预算保守估计）。
+            sortR_ = SortLib::SortTilingCompute(indicesTotalNum_, totalCoreNum_,
+                                                static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
+                                                static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_),
+                                                countMode_ == 0, keyDtype_);
+            if (sortR_.errCode != SortLib::SORT_TILING_OK) {
+                // 库报错（UB 不足最小内核）时回落原确定性模板（1xxxxxx 前缀），
+                // 避免无效核数/workspace 泄漏。
+                isSortDeterm_ = false;
+                sortR_ = SortLib::SortTilingResult{};
             }
-            if (useIndexNumSplit_) {
-                multiSortWsBytes_ = sortR_.workspaceBytes;
-                // 按索引总数切核：复用 A 轴切核字段承载 index-count 分核（设计文档 §2.4.2.3）
-                indicesNormBlockData_ = normBlockDataNew;
-                indicesUsedCoreNum_ = (sortR_.coreNumNeed > 0) ? sortR_.coreNumNeed : 1;
-                indicesTailBlockData_ = indicesTotalNum_ - (indicesUsedCoreNum_ - 1) * indicesNormBlockData_;
+        }
+        if (isSortDeterm_) {
+            multiSortWsBytes_ = sortR_.workspaceBytes;
+            sortUsedCoreNum_ = (sortR_.coreNumNeed > 0) ? static_cast<int64_t>(sortR_.coreNumNeed) : 1;
 
-                // workspace 布局（PR MDE §4.3，各段 128B 对齐，与 kernel Init 严格对应）
-                int64_t n = indicesTotalNum_;
-                wsLinearIdxOff_ = WithSortedAlignUp128(multiSortWsBytes_);
-                wsSortedOff_ = WithSortedAlignUp128(wsLinearIdxOff_ + n * keySize_);
-                wsPermOff_ = WithSortedAlignUp128(wsSortedOff_ + n * keySize_);
-                wsUserSize_ = wsPermOff_ + n * 4; // linearIdx + sorted + perm 基准
-                if (shapeMode_ == 1) {
-                    wsSrcPosOff_ = WithSortedAlignUp128(wsUserSize_);
-                    wsUserSize_ = wsSrcPosOff_ + n * keySize_;
-                } else {
-                    wsSrcPosOff_ = 0;
-                }
+            // workspace 布局（各段 128B 对齐，与 kernel Init 严格对应）
+            int64_t n = indicesTotalNum_;
+            wsLinearIdxOff_ = WithSortedAlignUp128(multiSortWsBytes_);
+            wsSortedOff_ = WithSortedAlignUp128(wsLinearIdxOff_ + n * keySize_);
+            wsPermOff_ = WithSortedAlignUp128(wsSortedOff_ + n * keySize_);
+            wsUserSize_ = wsPermOff_ + n * permSize_; // linearIdx + sorted + perm 基准
+            if (shapeMode_ == 1) {
+                wsSrcPosOff_ = WithSortedAlignUp128(wsUserSize_);
+                wsUserSize_ = wsSrcPosOff_ + n * keySize_;
+            } else {
+                wsSrcPosOff_ = 0;
             }
         }
     }
@@ -651,11 +668,10 @@ uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
     }
 
     tilingKey += factorStart * factor * factor * wanDigit;
-    // WithSorted 前缀提升：1xxxxxx → 2xxxxxx，触发 KernelScatterElementsWithSorted 模板路径。
-    // useIndexNumSplit_ 仅在 DoOpTiling 的 isDeterministic_ && (add||none) && IsWithSortedAdmitted()
-    // 分支内置真，已蕴含全部准入条件；此处直接复用而不重复判定，确保「共用切核字段是否被
-    // 覆写为 index-count 语义」与「key 前缀」严格一致——否则原确定性模板会按错误块大小越界。
-    if (useIndexNumSplit_) {
+    // 排序模板前缀提升：1xxxxxx → 2xxxxxx，触发 KernelScatterElementsWithSorted 模板路径。
+    // isSortDeterm_ 仅在 DoOpTiling 的 isDeterministic_ && IsSortTemplateAdmitted() && SortLib
+    // tiling 成功时置真，已蕴含全部准入条件，此处直接复用而不重复判定。
+    if (isSortDeterm_) {
         tilingKey += 1000000;
     }
     return tilingKey;
@@ -664,15 +680,17 @@ uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
 ge::graphStatus ScatterElementsV2AscTiling::GetWorkspaceSize()
 {
     workspaceSize_ = ASCENDC_TOOLS_WORKSPACE;
-    int64_t dataWsSize = 0;
-    int64_t updatesWsSize = 0;
-    if (castTypeSize_ != 0) {
-        dataWsSize = Ops::Base::CeilAlign(dataAxis_ * castTypeSize_, GM_ALIGN);
-        updatesWsSize = Ops::Base::CeilAlign(updatesAxis_ * castTypeSize_, GM_ALIGN);
+    // 两条路径的 userWs 互斥计入：
+    //   排序模板走 WithSortedAccType 在寄存器内升精度，完全不使用 cast workspace；
+    //   而 GetCastTypeSize() 对 add + {int8,uint8,int16,bool} 会置 castTypeSize_ != 0，
+    //   与排序模板 dtype 白名单（含 int8/int16）有交集。若两段都加，既会多算 workspace，
+    //   又让 cast ws 与排序模板的 usrWs+0 基址重叠、语义含混。
+    if (isSortDeterm_) {
+        workspaceSize_ += wsUserSize_; // 排序模板 userWs（SortLib ws + linearIdx/sorted/perm[+srcPos]）
+    } else if (castTypeSize_ != 0) {
+        int64_t dataWsSize = Ops::Base::CeilAlign(dataAxis_ * castTypeSize_, GM_ALIGN);
+        int64_t updatesWsSize = Ops::Base::CeilAlign(updatesAxis_ * castTypeSize_, GM_ALIGN);
         workspaceSize_ += dataWsSize + updatesWsSize;
-    }
-    if (useIndexNumSplit_) {
-        workspaceSize_ += wsUserSize_; // WithSorted userWs（SortLib ws + linearIdx/sorted/perm[+srcPos]）
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -684,14 +702,14 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
     workspaces[0] = workspaceSize_;
     tilingKey_ = GetTilingKey();
     context_->SetTilingKey(tilingKey_);
-    if (useIndexNumSplit_) {
+    if (isSortDeterm_) {
         // 各阶段核数：Phase1/Phase3 按索引总数（每核至少 PHASE_THREAD_NUM），Sort 用 sortR.coreNumNeed
         int64_t phaseCores = Ops::Base::CeilDiv(indicesTotalNum_, PHASE_THREAD_NUM);
         phaseCores = std::min(phaseCores, totalCoreNum_);
         if (phaseCores < 1) {
             phaseCores = 1;
         }
-        int64_t blockDim = std::max(phaseCores, indicesUsedCoreNum_);
+        int64_t blockDim = std::max(phaseCores, sortUsedCoreNum_);
         if (blockDim < 1) {
             blockDim = 1;
         }
@@ -705,22 +723,24 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubSize_", std::to_string(ubSize_).c_str(),
                                               "SetLocalMemorySize failed");
     }
-    // === WithSorted 新增字段（SortLib 参数 / workspace 偏移 / key / shapeMode，kernel Init 对应读取）===
-    tilingData_.set_indicesTotalNum(indicesTotalNum_);
-    tilingData_.set_keySize(keySize_);
-    tilingData_.set_countMode(countMode_);
-    tilingData_.set_shapeMode(shapeMode_);
-    tilingData_.set_dimNormalized(dim_);
-    tilingData_.set_varAxisDim(varAxisDim_);
-    tilingData_.set_numTileData(sortR_.numTileData);
-    tilingData_.set_tileCount(sortR_.tileCount);
-    tilingData_.set_activeCores(sortR_.activeCores);
-    tilingData_.set_tmpUbSize(sortR_.tmpUbSize);
-    tilingData_.set_isSingleCore(sortR_.isSingleCore);
-    tilingData_.set_wsLinearIdxOff(wsLinearIdxOff_);
-    tilingData_.set_wsSortedOff(wsSortedOff_);
-    tilingData_.set_wsPermOff(wsPermOff_);
-    tilingData_.set_wsSrcPosOff(wsSrcPosOff_);
+    // === 排序模板 tilingdata（嵌套 sortTiling：SortLib 参数 / workspace 偏移 / key & perm 位宽 /
+    //     shapeMode，kernel WithSortedProcess 对应读取）===
+    tilingData_.sortTiling.set_indicesTotalNum(indicesTotalNum_);
+    tilingData_.sortTiling.set_keySize(keySize_);
+    tilingData_.sortTiling.set_permSize(permSize_);
+    tilingData_.sortTiling.set_countMode(countMode_);
+    tilingData_.sortTiling.set_shapeMode(shapeMode_);
+    tilingData_.sortTiling.set_dimNormalized(dim_);
+    tilingData_.sortTiling.set_sortUsedCoreNum(static_cast<uint32_t>(sortUsedCoreNum_));
+    tilingData_.sortTiling.set_numTileData(sortR_.numTileData);
+    tilingData_.sortTiling.set_tileCount(sortR_.tileCount);
+    tilingData_.sortTiling.set_activeCores(sortR_.activeCores);
+    tilingData_.sortTiling.set_tmpUbSize(sortR_.tmpUbSize);
+    tilingData_.sortTiling.set_isSingleCore(sortR_.isSingleCore);
+    tilingData_.sortTiling.set_wsLinearIdxOff(wsLinearIdxOff_);
+    tilingData_.sortTiling.set_wsSortedOff(wsSortedOff_);
+    tilingData_.sortTiling.set_wsPermOff(wsPermOff_);
+    tilingData_.sortTiling.set_wsSrcPosOff(wsSrcPosOff_);
 
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
@@ -750,9 +770,11 @@ void ScatterElementsV2AscTiling::DumpTilingInfo()
     info << ", baseA: " << tilingData_.get_baseA();
     info << ", sortSharedBufSize: " << tilingData_.get_sortSharedBufSize();
     info << ", isDeterministic: " << tilingData_.get_isDeterministic();
-    info << ", useIndexNumSplit: " << useIndexNumSplit_;
+    info << ", isSortDeterm: " << isSortDeterm_;
+    info << ", sortUsedCoreNum: " << sortUsedCoreNum_;
     info << ", shapeMode: " << shapeMode_;
     info << ", keySize: " << keySize_;
+    info << ", permSize: " << permSize_;
     info << ", indicesTotalNum: " << indicesTotalNum_;
     info << ", wsUserSize: " << wsUserSize_;
     info << ", tilingKey_: " << tilingKey_;

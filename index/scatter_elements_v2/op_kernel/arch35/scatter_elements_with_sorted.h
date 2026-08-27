@@ -48,6 +48,13 @@ constexpr uint32_t WITH_SORTED_THREAD_NUM = 1024;
 constexpr int64_t WITH_SORTED_UB_ALIGN = 32;
 constexpr int64_t WITH_SORTED_UB_ALIGN_MASK = WITH_SORTED_UB_ALIGN - 1;
 
+// Stage-0 拷贝队：单缓冲（loopLength 已按整 UB 预算，双缓冲会翻倍 UB 需求）
+constexpr int64_t WITH_SORTED_COPY_DB_BUFFER = 1;
+// Phase1 参数项数：rank 最多 8 维，每维 5 个参数
+constexpr int64_t WITH_SORTED_PARAM_NUM = 8;
+
+using WithSortedCopyQue = TQueBind<QuePosition::VECIN, QuePosition::VECOUT, WITH_SORTED_COPY_DB_BUFFER>;
+
 __aicore__ inline int64_t WithSortedAlignAllocN(int64_t n, int64_t elemSize)
 {
     int64_t totalBytes = n * elemSize;
@@ -112,63 +119,59 @@ __simt_callee__ inline T WithSortedFromAcc(typename WithSortedAccType<T>::type x
 // ============================================================
 // 硬件无 GM->GM 直连通路，必须经 UB 中转：DataCopyPad 仅提供
 // GM->UB(MTE2, 4 参数带 padParams) 与 UB->GM(MTE3, 3 参数) 两种形态。
-// 单块缓冲 + MTE3/MTE2 事件对保证读写不相互覆盖，与确定性路径 CopyToY 一致。
-template <typename DATA_T>
-__aicore__ inline void WithSortedCopyDataToY(GM_ADDR data, GM_ADDR y, int64_t dataAxis, int64_t loopLength)
-{
-    uint32_t blockIdx = GetBlockIdx();
-    uint32_t blockNum = GetBlockNum();
+// UB 由调用方的 TPipe 统一管理（TQueBind 的 EnQue/DeQue/FreeTensor 自带 MTE2/MTE3 事件，
+// 无需手写事件对）。切核与循环结构对齐 scatter_elements_deterministic.h 的
+// CopyToY/CopyDataToY：单段搬运独立成函数，外层只做切核 + 「整除循环 + 尾块」。
 
+// 单段搬运（对应 KernelScatterElementsDeterm::CopyToY）
+template <typename DATA_T>
+__aicore__ inline void WithSortedCopyToY(WithSortedCopyQue& copyQueue, const GlobalTensor<DATA_T>& dataGm,
+                                         const GlobalTensor<DATA_T>& yGm, int64_t offset, int64_t dataLen)
+{
+    DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(DATA_T)),
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyPadExtParams<DATA_T> padParams = {false, static_cast<uint8_t>(0), static_cast<uint8_t>(0),
+                                              static_cast<DATA_T>(0)};
+    LocalTensor<DATA_T> xLocal = copyQueue.AllocTensor<DATA_T>();
+    DataCopyPad(xLocal, dataGm[offset], copyParams, padParams);
+    copyQueue.EnQue(xLocal);
+
+    LocalTensor<DATA_T> yLocal = copyQueue.DeQue<DATA_T>();
+    DataCopyPad(yGm[offset], yLocal, copyParams);
+    copyQueue.FreeTensor(yLocal);
+}
+
+// 切核 + 分段循环（对应 KernelScatterElementsDeterm::CopyDataToY）
+template <typename DATA_T>
+__aicore__ inline void WithSortedCopyDataToY(WithSortedCopyQue& copyQueue, GM_ADDR data, GM_ADDR y,
+                                             int64_t dataAxis, int64_t loopLength)
+{
     GlobalTensor<DATA_T> dataGm;
     GlobalTensor<DATA_T> yGm;
     dataGm.SetGlobalBuffer(reinterpret_cast<__gm__ DATA_T*>(data));
     yGm.SetGlobalBuffer(reinterpret_cast<__gm__ DATA_T*>(y));
 
-    int64_t normBlockData = (dataAxis + blockNum - 1) / blockNum;
-    if (normBlockData < 1) {
-        normBlockData = 1;
-    }
-    int64_t usedCoreNum = (dataAxis + normBlockData - 1) / normBlockData;
-    if (usedCoreNum < 1) {
-        usedCoreNum = 1;
-    }
+    int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
+    int64_t blockNum = static_cast<int64_t>(GetBlockNum());
+
+    // dataAxis >= 1、loopLength >= 1 由宿主 tiling 保证（同确定性模板，不再重复钳位）
+    int64_t normBlockData = ops::CeilDiv(dataAxis, blockNum);
+    int64_t usedCoreNum = ops::CeilDiv(dataAxis, normBlockData);
     int64_t tailBlockData = dataAxis - (usedCoreNum - 1) * normBlockData;
-    if (blockIdx >= usedCoreNum) {
-        return;
-    }
-    int64_t curCoreData = (blockIdx != (usedCoreNum - 1)) ? normBlockData : tailBlockData;
-    int64_t offset = static_cast<int64_t>(blockIdx) * normBlockData;
+    int64_t curCoreData = blockIdx != (usedCoreNum - 1) ? normBlockData : tailBlockData;
+    int64_t loopNum = curCoreData / loopLength;
+    int64_t tailLoopLength = curCoreData - loopNum * loopLength;
 
-    if (loopLength < 1) {
-        loopLength = 1;
-    }
+    if (blockIdx < usedCoreNum) {
+        int64_t offset = 0;
+        for (int64_t idx = 0; idx < loopNum; idx++) {
+            offset = blockIdx * normBlockData + idx * loopLength;
+            WithSortedCopyToY<DATA_T>(copyQueue, dataGm, yGm, offset, loopLength);
+        }
 
-    // UB 中转缓冲：与本文件其余 UB 分配保持同一套 LocalMemAllocator 语义
-    // （Stage-0 结束即 SyncAll，后续 phase 的 ubAlloc 可安全复用同一段地址）
-    LocalMemAllocator<AscendC::Hardware::UB> ubAlloc;
-    LocalTensor<DATA_T> copyLocal = ubAlloc.Alloc<DATA_T>(
-        static_cast<uint32_t>(WithSortedAlignAllocN(loopLength, sizeof(DATA_T))));
-
-    event_t eventMte2ToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
-    event_t eventMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
-
-    // GM->UB->GM 逐段搬运，一次最多 loopLength 个元素（tiling 已按 UB 容量对齐）
-    while (curCoreData > 0) {
-        int64_t copyLen = (curCoreData > loopLength) ? loopLength : curCoreData;
-        DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(copyLen * sizeof(DATA_T)),
-                                        static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-        DataCopyPadExtParams<DATA_T> padParams = {false, static_cast<uint8_t>(0), static_cast<uint8_t>(0),
-                                                  static_cast<DATA_T>(0)};
-        DataCopyPad(copyLocal, dataGm[offset], copyParams, padParams);
-        SetFlag<HardEvent::MTE2_MTE3>(eventMte2ToMte3);
-        WaitFlag<HardEvent::MTE2_MTE3>(eventMte2ToMte3);
-        DataCopyPad(yGm[offset], copyLocal, copyParams);
-        offset += copyLen;
-        curCoreData -= copyLen;
-        if (curCoreData > 0) {
-            // 下一轮复用同一块 UB，需等本轮 MTE3 读完再被 MTE2 覆写
-            SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
-            WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
+        if (tailLoopLength > 0) {
+            offset = blockIdx * normBlockData + loopNum * loopLength;
+            WithSortedCopyToY<DATA_T>(copyQueue, dataGm, yGm, offset, tailLoopLength);
         }
     }
 }
@@ -178,7 +181,7 @@ __aicore__ inline void WithSortedCopyDataToY(GM_ADDR data, GM_ADDR y, int64_t da
 // ============================================================
 template <typename IdxT, bool IsSubset, typename KeyT>
 __simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM) inline void WithSortedPhase1LinearIdxKernel(
-    int64_t totalIndexNum, int32_t dimNormalized, int32_t rank, int64_t varAxisDim, __gm__ const IdxT* index,
+    int64_t totalIndexNum, int32_t dimNormalized, int32_t rank, __gm__ const IdxT* index,
     __gm__ KeyT* linearIdxOut, __gm__ volatile KeyT* srcPosOut, __ubuf__ const int64_t* varStrides,
     __ubuf__ const int64_t* indexStrides, __ubuf__ const uint64_t* indexDivMagic,
     __ubuf__ const uint64_t* indexDivShift, __ubuf__ const int64_t* srcStrides)
@@ -199,17 +202,11 @@ __simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM) inline void Wit
                 srcPos += static_cast<int64_t>(coord) * srcStrides[d];
             }
         }
-        // 2. 读取索引并负值归一化（补 varAxisDim=scatter 轴 data 尺寸），越界 clamp 防越界访存
+        // 2. 读取索引替换 dim 维，拼合线性索引。
+        //    与其它 arch35 模板一致，本路径不做负值归一化/越界 clamp：
+        //    负索引在 op_api/aclnn_scatter.cpp 已被归一化，越界与否由前置校验保证，
+        //    此处直接使用原始索引值（与 scatter_elements_deterministic.h CalcOffset 语义一致）。
         int64_t j = static_cast<int64_t>(index[pos]);
-        if (j < 0) {
-            j += varAxisDim;
-        }
-        if (j < 0) {
-            j = 0;
-        } else if (j >= varAxisDim) {
-            j = varAxisDim - 1;
-        }
-        // 3. dim 维替换为 j，拼合线性索引
         lin += j * varStrides[dimNormalized];
         linearIdxOut[pos] = static_cast<KeyT>(lin);
         if constexpr (IsSubset) {
@@ -222,10 +219,10 @@ __simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM) inline void Wit
 // Phase 3: 分段归约（段首线程单写者，无原子操作）
 // ReduMode: REDU_ADD=求和累加（add 确定性核心）；REDU_LAST=最后写者赢（none）
 // ============================================================
-template <typename T, bool IsSubset, typename KeyT, int ReduMode>
+template <typename T, bool IsSubset, typename KeyT, typename PermT, int ReduMode>
 __simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM) inline void WithSortedPhase3ScatterAddKernel(
     int64_t totalIndexNum, __gm__ const T* src, __gm__ T* output, __gm__ const KeyT* sortedLinearIdx,
-    __gm__ const int32_t* perm, __gm__ const KeyT* srcPos)
+    __gm__ const PermT* perm, __gm__ const KeyT* srcPos)
 {
     using AccT = typename WithSortedAccType<T>::type;
     for (int64_t pos = static_cast<int64_t>(blockIdx.x) * WITH_SORTED_THREAD_NUM + static_cast<int64_t>(threadIdx.x);
@@ -269,39 +266,50 @@ __simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM) inline void Wit
 }
 
 // ============================================================
-// 三段式 Process<CountT, IsSubset, KeyT>
+// 三段式 Process<CountT, IsSubset, KeyT, PermT>
 // ============================================================
-template <typename T, typename IdxT, typename CountT, bool IsSubset, typename KeyT, int ReduMode = REDU_ADD>
-__aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output,
-                                         GM_ADDR workspace, const ScatterElementsV2AscTilingData* td)
+// UB 使用与 SortLib 的约定保持一致：各阶段互斥占用 UB，阶段转移处显式 pipe.Reset()。
+//   Stage-0  用满 UB 做 data->y 拷贝（loopLength 按整块 UB 预算）；
+//   Phase 1  只需小幅参数缓冲（stride + 快除 magic/shift）；
+//   Phase 2  SortInvoke 需要满 UB；
+//   Phase 3  SIMT 仅访 GM，无需 UB。
+// 因此各队列/TBuf 均函数局部声明，随阶段结束即被 Reset() 释放，全程不超 UB 预算。
+template <typename T, typename IdxT, typename CountT, bool IsSubset, typename KeyT, typename PermT,
+          int ReduMode = REDU_ADD>
+__aicore__ inline void WithSortedProcess(AscendC::TPipe* pipe, GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                         GM_ADDR output, GM_ADDR workspace,
+                                         const ScatterElementsV2AscTilingData* td)
 {
-    TPipe pipe;
-
-    __gm__ T* varGm = reinterpret_cast<__gm__ T*>(var);
     __gm__ IdxT* idxGm = reinterpret_cast<__gm__ IdxT*>(indices);
     __gm__ T* srcGm = reinterpret_cast<__gm__ T*>(updates);
     __gm__ T* yGm = reinterpret_cast<__gm__ T*>(output);
     __gm__ char* usrWs = reinterpret_cast<__gm__ char*>(AscendC::GetUserWorkspace(workspace));
 
-    if (td->indicesTotalNum == 0 || td->dataAxis == 0) {
+    int64_t indicesTotalNum = td->sortTiling.indicesTotalNum;
+    int64_t dataAxis = td->dataAxis;
+    if (indicesTotalNum == 0 || dataAxis == 0) {
         return;
     }
 
     // === Stage-0: data(var) -> y(output) 全量拷贝（非 inplace 基数） ===
-    WithSortedCopyDataToY<T>(var, output, td->dataAxis, td->loopLength);
-    // 拷贝末尾由 MTE3 写 y，需等 MTE3 落盘后再放行核内后续访问；
-    // SyncAll 保证跨核可见（各核拷贝块可能被别核 Phase3 读）
-    event_t eventMte3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-    SetFlag<HardEvent::MTE3_S>(eventMte3ToS);
-    WaitFlag<HardEvent::MTE3_S>(eventMte3ToS);
+    // 拷贝队列为满 UB 分配，需 pipe.Reset() 释放后再进入 Phase 1 的小幅参数缓冲。
+    {
+        WithSortedCopyQue copyQueue;
+        pipe->InitBuffer(copyQueue, WITH_SORTED_COPY_DB_BUFFER,
+                         static_cast<uint32_t>(td->loopLength * sizeof(T)));
+        WithSortedCopyDataToY<T>(copyQueue, var, output, dataAxis, td->loopLength);
+        pipe->Reset();
+    }
+    // 拷贝末尾 MTE3 写 y 后，各核段互不重叠但可能被别核 Phase3 读，故需全核同步；
+    // 与 scatter_elements_deterministic.h CopyDataToY 后 SyncAll 一致，无需额外 MTE3_S 事件。
     SyncAll();
 
     int32_t rank = td->rank;
-    // 局部 stride 缓冲按 8 维宣告（UB 缓冲已按 WithSortedAlignAllocN(8,...) 预留 8 个，见下方分配）：
-    // rank==8 时 for(d < rank) 会触达 d==7（末列）。宿主 ComputeStride 仅填 rank_-1 个 stride
-    // （indicesStride_/dataStride_/updatesStride_ 属 TILING_ARRAY_LEN=7，rank=8 时填 [0..6]），
-    // 末列 stride 隐含为 1，与确定性模板 CalcOffset / 普通模板 SimtComputeDim8 的「末列 stride=1」
-    // 约定一致（dim7Idx/.. 直接作余数、不乘 stride）。
+    int32_t dimNormalized = td->sortTiling.dimNormalized;
+    // 局部 stride 缓冲按 8 维宣告（rank==8 时 for(d < rank) 会触达 d==7（末列）。
+    // 宿主 ComputeStride 仅填 rank_-1 个 stride（indicesStride_/dataStride_/updatesStride_ 属
+    // TILING_ARRAY_LEN=7，rank=8 时填 [0..6]），末列 stride 隐含为 1，与确定性模板 CalcOffset /
+    // 普通模板 SimtComputeDim8 的「末列 stride=1」约定一致（dim7Idx/.. 直接作余数、不乘 stride）。
     int64_t indexStridesBuf[8];
     int64_t dataStridesBuf[8];
     int64_t updatesStridesBuf[8];
@@ -314,80 +322,93 @@ __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR u
     dataStridesBuf[7] = 1;
     updatesStridesBuf[7] = 1;
 
-    // 准备 UB 参数（strides + magic/shift），scalar 写后 DataSyncBarrier
-    LocalMemAllocator<AscendC::Hardware::UB> ubAlloc;
-    LocalTensor<int64_t> varStridesTensor = ubAlloc.Alloc<int64_t>(WithSortedAlignAllocN(8, sizeof(int64_t)));
-    LocalTensor<int64_t> indexStridesTensor = ubAlloc.Alloc<int64_t>(WithSortedAlignAllocN(8, sizeof(int64_t)));
-    LocalTensor<uint64_t> indexMagicTensor = ubAlloc.Alloc<uint64_t>(WithSortedAlignAllocN(8, sizeof(uint64_t)));
-    LocalTensor<uint64_t> indexShiftTensor = ubAlloc.Alloc<uint64_t>(WithSortedAlignAllocN(8, sizeof(uint64_t)));
-    LocalTensor<int64_t> srcStridesTensor = ubAlloc.Alloc<int64_t>(WithSortedAlignAllocN(8, sizeof(int64_t)));
-
-    __ubuf__ int64_t* ubVarStrides = reinterpret_cast<__ubuf__ int64_t*>(varStridesTensor.GetPhyAddr());
-    __ubuf__ int64_t* ubIndexStrides = reinterpret_cast<__ubuf__ int64_t*>(indexStridesTensor.GetPhyAddr());
-    __ubuf__ uint64_t* ubIndexMagic = reinterpret_cast<__ubuf__ uint64_t*>(indexMagicTensor.GetPhyAddr());
-    __ubuf__ uint64_t* ubIndexShift = reinterpret_cast<__ubuf__ uint64_t*>(indexShiftTensor.GetPhyAddr());
-    __ubuf__ int64_t* ubSrcStrides = reinterpret_cast<__ubuf__ int64_t*>(srcStridesTensor.GetPhyAddr());
-
-    for (int32_t d = 0; d < rank; d++) {
-        ubVarStrides[d] = dataStridesBuf[d];
-        ubIndexStrides[d] = indexStridesBuf[d];
-        uint64_t magic = 0;
-        uint64_t shift = 0;
-        if (d < 7) {
-            GetUintDivMagicAndShift<uint64_t>(magic, shift, static_cast<uint64_t>(indexStridesBuf[d]));
-        } else {
-            // d==7（末列，仅 rank==8 触达）：stride 隐含为 1，快除参数为 magic=1/shift=0
-            // （UintDiv(x,1,0) == x）。不做 GetUintDivMagicAndShift——该函数在本路径/旧模板
-            // 仅对真实 stride(>=2) 调用，避免依赖其对 divisor=1 的行为。
-            magic = 1;
-            shift = 0;
-        }
-        ubIndexMagic[d] = magic;
-        ubIndexShift[d] = shift;
-        if constexpr (IsSubset) {
-            ubSrcStrides[d] = updatesStridesBuf[d];
-        }
-    }
-    DataSyncBarrier<MemDsbT::UB>();
-
-    __gm__ KeyT* linearIdxGm = reinterpret_cast<__gm__ KeyT*>(usrWs + td->wsLinearIdxOff);
-    __gm__ KeyT* srcPosGm = linearIdxGm; // SAME 场景 dummy；SUBSET 场景指向 srcPos 段
-    if constexpr (IsSubset) {
-        srcPosGm = reinterpret_cast<__gm__ KeyT*>(usrWs + td->wsSrcPosOff);
-    }
-
     // === Phase 1: 计算 linear_idx（workspace 段2；SUBSET 额外写 srcPos） ===
-    asc_vf_call<WithSortedPhase1LinearIdxKernel<IdxT, IsSubset, KeyT>>(
-        dim3(WITH_SORTED_THREAD_NUM), td->indicesTotalNum, td->dimNormalized, rank, td->varAxisDim, idxGm,
-        (__gm__ KeyT*)linearIdxGm, (__gm__ volatile KeyT*)srcPosGm, ubVarStrides, ubIndexStrides, ubIndexMagic,
-        ubIndexShift, ubSrcStrides);
+    // strides + magic/shift 参数缓冲（非满 UB），放同一 pipe 下，用完即 Reset。
+    {
+        // UB 侧 TBuf 统一带 Ub 前缀：与上面同名语义的宿主标量数组（indexStridesBuf 等）区分，
+        // 避免内层声明遮蔽外层数组导致取错源数据。
+        TBuf<QuePosition::VECCALC> ubVarStridesBuf;
+        TBuf<QuePosition::VECCALC> ubIndexStridesBuf;
+        TBuf<QuePosition::VECCALC> ubIndexMagicBuf;
+        TBuf<QuePosition::VECCALC> ubIndexShiftBuf;
+        TBuf<QuePosition::VECCALC> ubSrcStridesBuf;
+        constexpr uint32_t PARAM_ELEM_BYTES = WITH_SORTED_PARAM_NUM * sizeof(int64_t);
+        pipe->InitBuffer(ubVarStridesBuf, PARAM_ELEM_BYTES);
+        pipe->InitBuffer(ubIndexStridesBuf, PARAM_ELEM_BYTES);
+        pipe->InitBuffer(ubIndexMagicBuf, WITH_SORTED_PARAM_NUM * sizeof(uint64_t));
+        pipe->InitBuffer(ubIndexShiftBuf, WITH_SORTED_PARAM_NUM * sizeof(uint64_t));
+        pipe->InitBuffer(ubSrcStridesBuf, PARAM_ELEM_BYTES);
+
+        __ubuf__ int64_t* ubVarStrides =
+            reinterpret_cast<__ubuf__ int64_t*>(ubVarStridesBuf.Get<int64_t>().GetPhyAddr());
+        __ubuf__ int64_t* ubIndexStrides =
+            reinterpret_cast<__ubuf__ int64_t*>(ubIndexStridesBuf.Get<int64_t>().GetPhyAddr());
+        __ubuf__ uint64_t* ubIndexMagic =
+            reinterpret_cast<__ubuf__ uint64_t*>(ubIndexMagicBuf.Get<uint64_t>().GetPhyAddr());
+        __ubuf__ uint64_t* ubIndexShift =
+            reinterpret_cast<__ubuf__ uint64_t*>(ubIndexShiftBuf.Get<uint64_t>().GetPhyAddr());
+        __ubuf__ int64_t* ubSrcStrides =
+            reinterpret_cast<__ubuf__ int64_t*>(ubSrcStridesBuf.Get<int64_t>().GetPhyAddr());
+
+        for (int32_t d = 0; d < rank; d++) {
+            ubVarStrides[d] = dataStridesBuf[d];
+            ubIndexStrides[d] = indexStridesBuf[d];
+            uint64_t magic = 0;
+            uint64_t shift = 0;
+            if (d < 7) {
+                GetUintDivMagicAndShift<uint64_t>(magic, shift, static_cast<uint64_t>(indexStridesBuf[d]));
+            } else {
+                // d==7（末列，仅 rank==8 触达）：stride 隐含为 1，快除参数为 magic=1/shift=0
+                // （UintDiv(x,1,0) == x）。不做 GetUintDivMagicAndShift——该函数在本路径/旧模板
+                // 仅对真实 stride(>=2) 调用，避免依赖其对 divisor=1 的行为。
+                magic = 1;
+                shift = 0;
+            }
+            ubIndexMagic[d] = magic;
+            ubIndexShift[d] = shift;
+            if constexpr (IsSubset) {
+                ubSrcStrides[d] = updatesStridesBuf[d];
+            }
+        }
+        DataSyncBarrier<MemDsbT::UB>();
+        // DataSyncBarrier 后，TQue/TBuf 的 phy 地址仍有效；SIMT 读 UB 经 DataSyncBarrier 保证可见。
+        asc_vf_call<WithSortedPhase1LinearIdxKernel<IdxT, IsSubset, KeyT>>(
+            dim3(WITH_SORTED_THREAD_NUM), indicesTotalNum, dimNormalized, rank, idxGm,
+            (__gm__ KeyT*)(usrWs + td->sortTiling.wsLinearIdxOff),
+            (__gm__ volatile KeyT*)(usrWs + td->sortTiling.wsSrcPosOff), ubVarStrides, ubIndexStrides,
+            ubIndexMagic, ubIndexShift, ubSrcStrides);
+        pipe->Reset();
+    }
     SetFlag<HardEvent::V_S>(0);
     WaitFlag<HardEvent::V_S>(0);
     SyncAll();
 
     // === Phase 2: SortLib radix sort（升序排序 linear_idx） ===
     SortLib::SortParams p;
-    p.numTileData = td->numTileData;
-    p.tileCount = td->tileCount;
-    p.activeCores = td->activeCores;
-    p.tmpUbSize = td->tmpUbSize;
-    p.totalElements = td->indicesTotalNum;
-    p.isSingleCore = td->isSingleCore;
-
-    __gm__ KeyT* sortedGm = reinterpret_cast<__gm__ KeyT*>(usrWs + td->wsSortedOff);
-    __gm__ int32_t* permGm = reinterpret_cast<__gm__ int32_t*>(usrWs + td->wsPermOff);
+    p.numTileData = td->sortTiling.numTileData;
+    p.tileCount = td->sortTiling.tileCount;
+    p.activeCores = td->sortTiling.activeCores;
+    p.tmpUbSize = td->sortTiling.tmpUbSize;
+    p.totalElements = indicesTotalNum;
+    p.isSingleCore = td->sortTiling.isSingleCore;
 
     // SortLib 的 workspace 基 = usrWs + 0（host wsLinearIdxOff 已跳过 multiSortWsBytes）
-    SortLib::SortInvoke<KeyT, int32_t, CountT, false>(&pipe, (__gm__ KeyT*)linearIdxGm, (__gm__ KeyT*)sortedGm,
-                                                      (__gm__ int32_t*)permGm, (__gm__ char*)(usrWs + 0), p);
+    pipe->Reset(); // 调用前释放此前占用的 UB，保证本接口可用满 UB
+    SortLib::SortInvoke<KeyT, PermT, CountT, false>(pipe, (__gm__ KeyT*)(usrWs + td->sortTiling.wsLinearIdxOff),
+                                                    (__gm__ KeyT*)(usrWs + td->sortTiling.wsSortedOff),
+                                                    (__gm__ PermT*)(usrWs + td->sortTiling.wsPermOff),
+                                                    (__gm__ char*)(usrWs + 0), p);
+    pipe->Reset(); // 调用后释放本接口占用的 UB，保证后续接口可用
     SyncAll();
 
     // === Phase 3: 分段归约（REDU_ADD 累加 / REDU_LAST 最后写者赢，读 y 基数写回 y） ===
-    asc_vf_call<WithSortedPhase3ScatterAddKernel<T, IsSubset, KeyT, ReduMode>>(
-        dim3(WITH_SORTED_THREAD_NUM), td->indicesTotalNum, (__gm__ const T*)srcGm, (__gm__ T*)yGm,
-        (__gm__ const KeyT*)sortedGm, (__gm__ const int32_t*)permGm, (__gm__ const KeyT*)srcPosGm);
-    SetFlag<HardEvent::V_S>(0);
-    WaitFlag<HardEvent::V_S>(0);
+    asc_vf_call<WithSortedPhase3ScatterAddKernel<T, IsSubset, KeyT, PermT, ReduMode>>(
+        dim3(WITH_SORTED_THREAD_NUM), indicesTotalNum, (__gm__ const T*)srcGm, (__gm__ T*)yGm,
+        (__gm__ const KeyT*)(usrWs + td->sortTiling.wsSortedOff),
+        (__gm__ const PermT*)(usrWs + td->sortTiling.wsPermOff),
+        (__gm__ const KeyT*)(usrWs + td->sortTiling.wsSrcPosOff));
+    // Phase 3 是本模板最后一段计算，SIMT 只写 GM、核内无后续 scalar 读其结果，
+    // 故不再需要 V_S 事件对（与 scatter_elements_deterministic.h 各 asc_vf_call 后的写法一致）。
 }
 
 // ============================================================
@@ -413,40 +434,51 @@ public:
 
     __aicore__ inline void Process()
     {
-        const int32_t countMode = tilingData_->countMode;                   // 0=uint32, 1=int64 计数
-        const int32_t shapeMode = tilingData_->shapeMode;                   // 0=SAME, 1=SUBSET
-        const int32_t keySize = static_cast<int32_t>(tilingData_->keySize); // 2/4/8
+        const int32_t countMode = tilingData_->sortTiling.countMode;                 // 0=uint32, 1=int64 计数
+        const int32_t shapeMode = tilingData_->sortTiling.shapeMode;                 // 0=SAME, 1=SUBSET
+        const int32_t keySize = static_cast<int32_t>(tilingData_->sortTiling.keySize);   // 2/4/8
+        const int32_t permSize = static_cast<int32_t>(tilingData_->sortTiling.permSize); // 4=int32, 8=int64
 
-        // 按 countMode × shapeMode × keySize 组合 dispatch（编译期实例化，避免运行时 SIMT 分支开销）
+        // 按 countMode × shapeMode × keySize × permSize 组合 dispatch（编译期实例化，避免运行时 SIMT 分支开销）
         if (countMode == 0) { // uint32_t 计数
             if (shapeMode == 0) {
-                DispatchKey<false, uint32_t>(keySize);
+                DispatchKey<false, uint32_t>(keySize, permSize);
             } else {
-                DispatchKey<true, uint32_t>(keySize);
+                DispatchKey<true, uint32_t>(keySize, permSize);
             }
         } else { // int64_t 计数
             if (shapeMode == 0) {
-                DispatchKey<false, int64_t>(keySize);
+                DispatchKey<false, int64_t>(keySize, permSize);
             } else {
-                DispatchKey<true, int64_t>(keySize);
+                DispatchKey<true, int64_t>(keySize, permSize);
             }
         }
     }
 
 private:
     template <bool IsSubset, typename CountT>
-    __aicore__ inline void DispatchKey(int32_t keySize)
+    __aicore__ inline void DispatchKey(int32_t keySize, int32_t permSize)
     {
-        // keySize = td->keySize（2=int16, 4=int32, 8=int64）
+        // keySize = sortTiling.keySize（2=int16, 4=int32, 8=int64）
         if (keySize == 2) {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, int16_t, ReduMode>(var_, indices_, updates_, y_, workspace_,
-                                                                             tilingData_);
+            DispatchPerm<int16_t, IsSubset, CountT>(permSize);
         } else if (keySize == 4) {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, int32_t, ReduMode>(var_, indices_, updates_, y_, workspace_,
-                                                                             tilingData_);
+            DispatchPerm<int32_t, IsSubset, CountT>(permSize);
         } else {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, int64_t, ReduMode>(var_, indices_, updates_, y_, workspace_,
-                                                                             tilingData_);
+            DispatchPerm<int64_t, IsSubset, CountT>(permSize);
+        }
+    }
+
+    template <typename KeyT, bool IsSubset, typename CountT>
+    __aicore__ inline void DispatchPerm(int32_t permSize)
+    {
+        // permSize = sortTiling.permSize（4=int32, 8=int64，host 按 countMode 决定）
+        if (permSize == 4) {
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, KeyT, int32_t, ReduMode>(pipe_, var_, indices_, updates_,
+                                                                                    y_, workspace_, tilingData_);
+        } else {
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, KeyT, int64_t, ReduMode>(pipe_, var_, indices_, updates_,
+                                                                                   y_, workspace_, tilingData_);
         }
     }
 

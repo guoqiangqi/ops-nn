@@ -49,9 +49,10 @@ struct WithSortedTilingResult {
     size_t workspaceSize = 0;
     uint64_t indicesTotalNum = 0;
     uint64_t keySize = 0;
+    uint64_t permSize = 0;
     int32_t shapeMode = -1;
     int32_t dimNormalized = -1;
-    int64_t varAxisDim = 0;
+    uint32_t sortUsedCoreNum = 0;
     uint32_t numTileData = 0;
     uint32_t tileCount = 0;
     uint32_t activeCores = 0;
@@ -164,26 +165,27 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
         // [29] indicesNormBlockData, [30] indicesTailBlockData, [31] baseS, [32] baseA
         // [33] isDeterministic
         // [34] rank(int16)|dim(int16)|sortSharedBufSize(uint32)
-        // [35] indicesTotalNum, [36] keySize
-        // [37] countMode(low32)|shapeMode(high32)
-        // [38] dimNormalized(low32)|varAxisDimPH(high32, padding=0)
-        // [39] varAxisDim
-        // [40] numTileData|tileCount, [41] activeCores|tmpUbSize, [42] isSingleCore|wsLinearIdxOffPH
+        // --- 以下为嵌套 struct sortTiling（ScatterElementsV2SortTilingData，起始 byte 280 已 8 字节对齐）---
+        // [35] indicesTotalNum, [36] keySize, [37] permSize
+        // [38] countMode(low32)|shapeMode(high32)
+        // [39] dimNormalized(low32)|sortUsedCoreNum(high32)
+        // [40] numTileData|tileCount, [41] activeCores|tmpUbSize, [42] isSingleCore|padding(4B)
         // [43] wsLinearIdxOff, [44] wsSortedOff, [45] wsPermOff, [46] wsSrcPosOff
         // 注：int16/uint32 字段与共享 8 字节字的相邻字段按小端字节序打包，读取时以 8 字节槽为定位单位。
         result.indicesTotalNum = static_cast<uint64_t>(p64[35]);
         result.keySize = static_cast<uint64_t>(p64[36]);
-        result.varAxisDim = p64[39];
+        result.permSize = static_cast<uint64_t>(p64[37]);
         result.wsLinearIdxOff = static_cast<uint64_t>(p64[43]);
         result.wsSortedOff = static_cast<uint64_t>(p64[44]);
         result.wsPermOff = static_cast<uint64_t>(p64[45]);
         result.wsSrcPosOff = static_cast<uint64_t>(p64[46]);
 
         // int32 字段：位于 8 字节槽的高/低 32 位。
-        // slot37(bytes 296-303)=p32[74](low=countMode)|p32[75](high=shapeMode)
-        // slot38(bytes 304-311)=p32[76](low=dimNormalized)|p32[77](high=varAxisDimPH padding)
-        result.shapeMode = p32[75];
-        result.dimNormalized = static_cast<int32_t>(p32[76]);
+        // slot38(bytes 304-311)=p32[76](low=countMode)|p32[77](high=shapeMode)
+        // slot39(bytes 312-319)=p32[78](low=dimNormalized)|p32[79](high=sortUsedCoreNum)
+        result.shapeMode = p32[77];
+        result.dimNormalized = static_cast<int32_t>(p32[78]);
+        result.sortUsedCoreNum = p32[79];
         // uint32 字段（numTileData/tileCount/activeCores/tmpUbSize/isSingleCore）字节偏移 = 40*8 起。
         const uint32_t* p32at40 = reinterpret_cast<const uint32_t*>(reinterpret_cast<const char*>(raw->GetData()) +
                                                                     40 * 8);
@@ -214,7 +216,8 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_subset)
     EXPECT_EQ(r.keySize, 4UL); // 100000 <= INT32_MAX -> keySize=4
     EXPECT_EQ(r.shapeMode, 1); // 130000 != 100000 -> SUBSET
     EXPECT_EQ(r.dimNormalized, 0);
-    EXPECT_EQ(r.varAxisDim, 130000); // data 在 scatter 轴尺寸
+    EXPECT_EQ(r.permSize, 4UL);      // N=100000 int32 安全 -> countMode=0 -> permSize=4
+    EXPECT_GT(r.sortUsedCoreNum, 0U); // 排序模板用核数由 SortLib coreNumNeed 给出
     EXPECT_GT(r.wsSrcPosOff, 0UL);   // shapeMode=1(SUBSET) 时有 srcPos 段
 }
 
@@ -290,7 +293,7 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_index64)
 //     -> indicesUsedCoreNum_ = CeilDiv(1, 4) = 1
 //   - 准入：uint8 且 rank_=8 <= 8，none+uint8 在 isDetermType 白名单 -> isDeterministic_=1
 //   - 按 index-count 切核：normBlockDataNew = max(CeilDiv(8192, totalCoreNum_=64)=128, 1024) = 1024
-//     idxNumCoreNum = CeilDiv(8192, 1024) = 8 > aAxisCoreNum(1) -> useIndexNumSplit_ = true
+//     idxNumCoreNum = CeilDiv(8192, 1024) = 8 > aAxisCoreNum(1) -> isSortDeterm_ = true
 //     -> key 前缀 +1000000 = 2xxxxxx
 //   - 注意：2xxxxxx 会路由到 KernelScatterElementsWithSorted，即排序模板真正接管
 TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_uint8_dim8_none)
@@ -338,7 +341,7 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_small_index_num)
 {
     // N 小（2048）：1D 时 aAxisCoreNum=indicesUsedCoreNum_=1（indicesNormBlockData_=max(1,1024/4/baseS_=4)=4，
     // CeilDiv(1,4)=1），normBlockDataNew=max(CeilDiv(2048,64)=32,1024)=1024，
-    // idxNumCoreNum=CeilDiv(2048,1024)=2 > 1 -> useIndexNumSplit_=true -> 前缀 2（2000100）。
+    // idxNumCoreNum=CeilDiv(2048,1024)=2 > 1 -> isSortDeterm_=true -> 前缀 2（2000100）。
     // 注释原写 aAxisCoreNum=64 是误判（64 是 totalCoreNum_，非 A 轴切核核数）。
     gert::StorageShape data_shape = {{2048}, {2048}};
     gert::StorageShape indices_shape = {{2048}, {2048}};
