@@ -35,7 +35,6 @@ REG_OP(AdaptiveMaxPool2d)
     .REQUIRED_ATTR(output_size, ListInt)
     .OP_END_FACTORY_REG(AdaptiveMaxPool2d)
 
-
     /**
      * @brief Anti quantizes the input . \n
      * @par Inputs:
@@ -1802,30 +1801,33 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(y, TensorType::UnaryDataType())
     .OP_END_FACTORY_REG(Rsqrt)
 
-    /**
-    *@brief Add tensor with value.
+/**
+*@brief Add tensor with value.
 
-    *@par Inputs:
-    *One input, including: \n
-    * x: A ND Tensor. Must be one of the following types:int32,int16, float16, float32, bfloat16,int64. \n
+*@par Inputs:
+*One input, including: \n
+* x: A ND Tensor. Must be one of the following types:int32,int16, float16, float32, bfloat16,int64. \n
 
-    *@par Attributes:
-    *value: A scale. Must be float. \n
+*@par Attributes:
+*value: A scale. Must be float. \n
 
-    *@par Outputs:
-    *y: A ND Tensor. Has the same dtype and shape as "x1". \n
+*@par Outputs:
+*y: A ND Tensor. Has the same dtype and shape as "x1". \n
 
-    *@par Third-party framework compatibility:
-    * Compatible with the PyTorch operator adds.
-    *@attention Constraints:
-    * For parameters of the float32 type, there is no precision loss. For INT32 and INT64 parameters,
-    * precision loss occurs when the parameter value exceeds 2^24. it is recommended to use Add.
-    */
-    REG_OP(Adds)
+*@par Third-party framework compatibility:
+* Compatible with the PyTorch operator adds.
+*@attention Constraints:
+* For parameters of the float32 type, there is no precision loss. For INT32 and INT64 parameters,
+* precision loss occurs when the parameter value exceeds 2^24. it is recommended to use Add.
+*/
+#ifndef OPS_PROTO_DEF_ADDS
+#define OPS_PROTO_DEF_ADDS
+        REG_OP(Adds)
     .INPUT(x, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
     .OUTPUT(y, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
     .REQUIRED_ATTR(value, Float)
     .OP_END_FACTORY_REG(Adds)
+#endif
 
     /**
     *@brief Layernorm operator interface implementation \n
