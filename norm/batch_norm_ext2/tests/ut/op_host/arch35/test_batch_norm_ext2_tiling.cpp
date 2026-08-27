@@ -488,7 +488,6 @@ TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_infer_nchw_float32_core8_
 }
 
 // NCHW 4D：(B0, A, B1) = (N, C, H*W)。B0 在 small-ab1 阈值(blockDim*2)两侧的边界行为。
-// 原 batch_norm 用例为 NCDHW 5D，本算子仅支持 NCHW/NHWC 4D，故折算为同 (B0, A, B1) 的 NCHW。
 TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_infer_nchw_small_ab1_b0_boundary)
 {
     BatchNormExt2InferTilingDataForUt tilingData{};
@@ -674,7 +673,6 @@ TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_infer_nhwc_continuous_a)
 // 历史上 FullReduce / RARBlockSplitR 的 IsCapable 只收 NCHW/NCDHW，这类 shape 会落到
 // 兜底的 Welford(300000)，而 Welford 不支持 r1*r0 <= vlFp32 的归约长度。
 // 训练 NCHW：(r1, a, r0) = (N, C, H*W)。r0 > 1 时走 FullReduce(200000)。
-// 原 batch_norm 用例为 ND 3D，本算子仅支持 NCHW/NHWC 4D，故折算为同 (r1, a, r0) 的 NCHW。
 TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_nchw_r0_gt_one_full_reduce_arch35)
 {
     // r1*r0 = 32 < vlFp32(64)
@@ -719,7 +717,6 @@ TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_nchw_spatial_split_equiva
 
 // r1*r0 足够大、FullReduce 的 UB 判据过不去时，仍应落到 Welford(300000)，
 // 确认 Welford 的 IsCapable 守卫没有把它本该承接的场景一起挡掉。
-// 原 batch_norm 用例为 ND 3D，本算子仅支持 NCHW/NHWC 4D，故折算为 NCHW。
 TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_large_reduce_still_welford_arch35)
 {
     gert::StorageShape nchwShape = {{2048, 32, 16, 1}, {2048, 32, 16, 1}};

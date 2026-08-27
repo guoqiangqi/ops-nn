@@ -11,10 +11,6 @@
 |  <term>Atlas 推理系列产品</term>    |     √    |
 |  <term>Atlas 训练系列产品</term>    |     √    |
 
-> 注：本算子为既有算子，A2 家族（ascend910/910b/910_93/310p/310b 等）已有实现
-> （canndev op_info_cfg + binary_config）；本仓为 arch35/Ascend950（A5）实现，
-> 支持 NCDHW/NDHWC 双布局（A2 侧为 NDC1HWC0/NCDHW，见参数说明的布局差异）。
-
 ## 功能说明
 
 - 算子功能：BN3DTrainingReduceGrad是3D Batch Normalization（BN3D，对5D张量按通道归一化）训练反向传播的elementwise收尾算子。该算子将1D通道参数张量沿通道轴广播到5D，把损失对BN前向输出y的梯度grads、前置归约段BN3DTrainingUpdateGrad产出的diff_scale/diff_offset以及前向统计量scale/batch_mean/batch_variance逐元素合成，得到损失对前向输入x的梯度dx（输出y）。支持NCDHW与NDHWC双布局（通道轴分别位于dim1与dim4），常用于BN3D训练反向链的最后一环。本算子无跨元素归约。
@@ -128,6 +124,6 @@
 
 ## 调用说明
 
-| 调用方式   | 调用样例           | 说明                                         |
-| ---------------- | --------------------------- | --------------------------------------------------- |
+| 调用方式 | 调用样例 | 说明 |
+| ---------------- | --------------- | ----------- |
 | GE图模式 | [test_geir_bn3_d_training_reduce_grad](examples/arch35/test_geir_bn3_d_training_reduce_grad.cpp) | 通过[算子IR](op_graph/bn3_d_training_reduce_grad_proto.h)构图方式调用BN3DTrainingReduceGrad算子 |
