@@ -1428,11 +1428,14 @@ REG_OP(ApplyAdamWithAmsgradV2)
     * For parameters of the float32 type, there is no precision loss. For INT32 and INT64 parameters,
     * precision loss occurs when the parameter value exceeds 2^24. it is recommended to use Add.
     */
+#ifndef OPS_PROTO_DEF_ADDS
+#define OPS_PROTO_DEF_ADDS
     REG_OP(Adds)
     .INPUT(x, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
     .OUTPUT(y, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
     .REQUIRED_ATTR(value, Float)
     .OP_END_FACTORY_REG(Adds)
+#endif
 
     /**
     * @brief Performs max pooling on the input .
