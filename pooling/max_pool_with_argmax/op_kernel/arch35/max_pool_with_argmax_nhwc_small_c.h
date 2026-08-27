@@ -193,10 +193,35 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::MaxPool
     int64_t curCoreProcessNum = (this->blockIdx_ + 1 == this->usedCoreNum_) ? this->tailCoreProcessNum_ :
                                                                               this->normalCoreProcessNum_;
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum; loopNum++) {
-        this->ScalarCompute(loopNum);
-        this->CopyIn();
+        PoolUtils::Compute::ScalarCompute<T1, IS_PAD>(
+            loopNum, this->blockIdx_, this->normalCoreProcessNum_, this->hOutputOuter_, this->wOutputOuter_,
+            this->cOutputOuter_, this->nOutputOuter_, this->nOutputTail_, this->nOutputInner_, this->hOutputTail_,
+            this->hOutputInner_, this->wOutputTail_, this->wOutputInner_, this->cOutputTail_, this->cOutputInner_,
+            this->hStride_, this->wStride_, this->hKernel_, this->wKernel_, this->cInput_, this->wInput_,
+            this->hInput_, this->hOutput_, this->wOutput_, this->wKernelIndex_, this->wKernelInner_,
+            this->hKernelIndex_, this->hKernelInner_,
+            this->isSplitKernel_, this->wKernelOuter_, this->wKernelTail_, this->hKernelOuter_, this->hKernelTail_,
+            this->padTop_, this->padLeft_, this->nAxisIndex_, this->hAxisIndex_, this->wAxisIndex_, this->cAxisIndex_,
+            this->nOutputActual_, this->hOutputActual_, this->wOutputActual_, this->cOutputActual_,
+            this->cOutputActualAlign_, this->hInputActual_, this->wInputActual_, this->cInputAxisOffset_,
+            this->wInputAxisOffset_, this->hInputAxisOffset_, this->nInputAxisOffset_, this->cOutputAxisOffset_,
+            this->wOutputAxisOffset_, this->hOutputAxisOffset_, this->nOutputAxisOffset_, this->hKernelActual_,
+            this->wKernelActual_, this->hInputActualPad_, this->wInputActualPad_, this->baseBlockLeftOffsetInOcean_,
+            this->baseBlockRightOffsetInOcean_, this->baseBlockTopOffsetInOcean_, this->baseBlockDownOffsetInOcean_,
+            this->xLocalUbOffset, this->indexWHplanOffset_);
+        PoolUtils::DataMove::CopyIn(this->inputQue_, this->xGm_,
+                            {this->nOutputActual_, this->hInputActual_, this->wInputActual_,
+                             this->cOutputActual_, this->cOutputActualAlign_, this->cInput_, this->hInput_,
+                             this->wInput_, this->baseBlockTopOffsetInOcean_,
+                             this->baseBlockDownOffsetInOcean_, this->baseBlockLeftOffsetInOcean_,
+                             this->baseBlockRightOffsetInOcean_, this->nInputAxisOffset_,
+                             this->hInputAxisOffset_, this->wInputAxisOffset_, this->cInputAxisOffset_,
+                             this->xLocalUbOffset});
         MaxPoolWithArgmaxSmallCCompute();
-        this->CopyOut();
+        PoolUtils::DataMove::CopyOut(this->maxValueQue_, this->argmaxQue_, this->yGm_, this->argmaxGm_,
+                             {this->nOutputActual_, this->hOutputActual_, this->wOutputActual_,
+                              this->cOutputActual_, this->cOutputActualAlign_, this->nOutputAxisOffset_,
+                              this->hOutputAxisOffset_, this->wOutputAxisOffset_, this->cOutputAxisOffset_});
     }
 }
 
@@ -214,7 +239,11 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::MaxPool
     __ubuf__ uint32_t* helpAddr = (__ubuf__ uint32_t*)helpTensor.GetPhyAddr();
 
     if constexpr (IS_PAD == 1) {
-        this->FillPadNegVF(xAddr);
+        PoolUtils::Compute::FillPadNegVF<T1>(xAddr, this->baseBlockTopOffsetInOcean_, this->baseBlockLeftOffsetInOcean_,
+                                             this->baseBlockRightOffsetInOcean_, this->baseBlockDownOffsetInOcean_,
+                                             this->wInputActual_, this->hInputActual_, this->cOutputActualAlign_,
+                                             this->hOutputActual_, this->hStride_, this->hKernel_,
+                                             this->wOutputActual_, this->wStride_, this->wKernel_, this->nOutputActual_);
     }
 
     uint16_t repeatElm = V_REG_SIZE / sizeof(T2);
@@ -302,13 +331,16 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
         Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
 
-        GenGatterIndex4D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D, num2D, rate2D,
-                                  num1D);
-        GenGatterIndex4D<T2>(argmaxCStart, 0, argNum3D, 0, argNum2D, 0, argNum1D); // 其他方向为0，C方向索引
-        GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0); // 其他方向为0，W方向索引
-        GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, static_cast<T2>(hStride), argNum2D,
-                             0); // 其他方向为0，H方向索引
-        GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D, scatterIdxNum1D);
+        PoolUtils::Index::GenGatterIndex4D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D,
+                                                    num2D, rate2D, num1D);
+        PoolUtils::Index::GenGatterIndex4D<T2>(argmaxCStart, 0, argNum3D, 0, argNum2D, 0,
+                                               argNum1D); // 其他方向为0，C方向索引
+        PoolUtils::Index::GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D,
+                                               0); // 其他方向为0，W方向索引
+        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, static_cast<T2>(hStride), argNum2D,
+                                               0); // 其他方向为0，H方向索引
+        PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                    scatterIdxNum1D);
 
         for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
             // 校正N
@@ -397,9 +429,9 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         Reg::RegTensor<T2> argmaxHStart;
         Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
-        GenGatterIndex4D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D, num2D, rate2D,
-                                  num1D);
-        GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, hStride, argNum2D, 0);
+        PoolUtils::Index::GenGatterIndex4D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D,
+                                                    num2D, rate2D, num1D);
+        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, hStride, argNum2D, 0);
 
         Reg::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
         Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), (Reg::RegTensor<uint32_t>&)argmaxHStart, maskAllU32);
@@ -412,9 +444,10 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         Reg::RegTensor<uint32_t> scatterStartIdx;
         Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
-        GenGatterIndex4D<T2>(argmaxCStart, 0, argNum3D, 0, argNum2D, 0, argNum1D);
-        GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0);
-        GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D, scatterIdxNum1D);
+        PoolUtils::Index::GenGatterIndex4D<T2>(argmaxCStart, 0, argNum3D, 0, argNum2D, 0, argNum1D);
+        PoolUtils::Index::GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0);
+        PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                    scatterIdxNum1D);
 
         Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE, (Reg::RegTensor<uint32_t>&)argmaxWStart,
                         maskAllU32);
@@ -533,11 +566,13 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
         Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
 
-        GenGatterIndex3D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D, num1D);
-        GenGatterIndex3D<T2>(argmaxCStart, 0, argMaxNum2D, 0, argmaxNum1D);
-        GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
-        GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
-        GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D, scatterIdxNum1D);
+        PoolUtils::Index::GenGatterIndex3D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D,
+                                                    num1D);
+        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxCStart, 0, argMaxNum2D, 0, argmaxNum1D);
+        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
+        PoolUtils::Index::GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
+        PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                    scatterIdxNum1D);
 
         for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
             // 校正N
@@ -623,8 +658,10 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         Reg::RegTensor<uint32_t> scatterStartIdx;
         Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
-        GenGatterIndex3D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D, num1D);
-        GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D, scatterIdxNum1D);
+        PoolUtils::Index::GenGatterIndex3D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D,
+                                                    num1D);
+        PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                    scatterIdxNum1D);
 
         Reg::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
         Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), scatterStartIdx, maskAllU32);
@@ -637,9 +674,9 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
         Reg::RegTensor<T2> argmaxWStart;
         Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
-        GenGatterIndex3D<T2>(argmaxCStart, 0, argMaxNum2D, 0, argmaxNum1D);
-        GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
-        GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
+        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxCStart, 0, argMaxNum2D, 0, argmaxNum1D);
+        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
+        PoolUtils::Index::GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
 
         Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE, (Reg::RegTensor<uint32_t>&)argmaxHStart,
                         maskAllU32);
@@ -759,11 +796,12 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
             Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
             Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
 
-            GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate2D, num1D);
-            GenGatterIndex2D<T2>(argmaxCStart, 0, static_cast<T2>(argmaxNum1D));
-            GenGatterIndex2D<T2>(argmaxWStart, argmaxRate2D, static_cast<T2>(argmaxNum1D), 0);
+            PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate2D, num1D);
+            PoolUtils::Index::GenGatterIndex2D<T2>(argmaxCStart, 0, static_cast<T2>(argmaxNum1D));
+            PoolUtils::Index::GenGatterIndex2D<T2>(argmaxWStart, argmaxRate2D, static_cast<T2>(argmaxNum1D), 0);
             Reg::Duplicate(argmaxHStart, 0);
-            GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D, scatterIdxNum1D);
+            PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                        scatterIdxNum1D);
 
             Reg::Adds(gatterStartIdx, gatterStartIdx, nIdex * ubNumHWC, maskAllU32);
             Reg::Adds(scatterStartIdx, scatterStartIdx, nIdex * oneNOutScatterElements, maskAllU32);
