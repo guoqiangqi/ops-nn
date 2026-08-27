@@ -45,18 +45,14 @@ __aicore__ inline void PrintIndicesAtAptEntry(GM_ADDR indices, const ScatterNdUp
     }
 
     AscendC::printf("[ScatterNdUpdate][APT] indexRankSize=%ld\n", tilingData.indexRankSize);
-    for (int64_t dim = 0; dim < tilingData.indexRankSize; ++dim) {
-        AscendC::printf(
-            "[ScatterNdUpdate][APT] stride[%ld]=%ld\n", dim, static_cast<int64_t>(tilingData.strideList[dim]));
-    }
-
     AscendC::GlobalTensor<T> indicesGm;
     indicesGm.SetGlobalBuffer((__gm__ T*)indices);
     AscendC::printf("[ScatterNdUpdate][APT] indicesElementCount=%ld\n",
                     static_cast<int64_t>(tilingData.indicesElementCount));
     for (uint64_t i = 0; i < tilingData.indicesElementCount; ++i) {
-        AscendC::printf("[ScatterNdUpdate][APT] i=%ld indices[%ld]=%ld\n", static_cast<int64_t>(i),
-                        static_cast<int64_t>(i), static_cast<int64_t>(indicesGm.GetValue(i)));
+        AscendC::printf("[ScatterNdUpdate][APT] i=%ld indices[%ld]=%ld stride[0]=%ld\n", static_cast<int64_t>(i),
+                        static_cast<int64_t>(i), static_cast<int64_t>(indicesGm.GetValue(i)),
+                        static_cast<int64_t>(tilingData.strideList[0]));
     }
 }
 
