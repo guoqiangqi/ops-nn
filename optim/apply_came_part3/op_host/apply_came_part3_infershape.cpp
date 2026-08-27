@@ -71,14 +71,14 @@ static ge::graphStatus InferShape4ApplyCamePart3(gert::InferShapeContext* contex
     }
     if (uShape->GetDimNum() != kRank || mInShape->GetDimNum() != kRank || uShape->GetDim(0) != mInShape->GetDim(0) ||
         uShape->GetDim(1) != mInShape->GetDim(1)) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "u/m_in", "rank or dimensions",
-                                              "u and m_in must be rank-2 tensors with equal shapes");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "u/m", "rank or dimensions",
+                                              "u and m must be rank-2 tensors with equal shapes");
         return ge::GRAPH_FAILED;
     }
     for (size_t i = 0; i < kRank; ++i) {
         if (uShape->GetDim(i) == 0 || mInShape->GetDim(i) == 0) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "u/m_in", "zero dimension",
-                                                  "u and m_in dimensions must be greater than zero");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "u/m", "zero dimension",
+                                                  "u and m dimensions must be greater than zero");
             return ge::GRAPH_FAILED;
         }
     }
@@ -102,5 +102,14 @@ static ge::graphStatus InferShape4ApplyCamePart3(gert::InferShapeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyCamePart3).InferShape(InferShape4ApplyCamePart3);
+static ge::graphStatus InferDataType4ApplyCamePart3(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(kMOutIndex, context->GetInputDataType(kMInIndex));
+    context->SetOutputDataType(kSumURIndex, ge::DT_FLOAT);
+    context->SetOutputDataType(kSumUCIndex, ge::DT_FLOAT);
+    context->SetOutputDataType(kSumURCIndex, ge::DT_FLOAT);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(ApplyCamePart3).InferShape(InferShape4ApplyCamePart3).InferDataType(InferDataType4ApplyCamePart3);
 } // namespace ops

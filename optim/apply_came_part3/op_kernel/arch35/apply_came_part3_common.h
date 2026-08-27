@@ -30,6 +30,13 @@ constexpr int64_t MAX_POST_BUFFER_SIZE = 16384;
 constexpr uint32_t DET_WORKSPACE_SIZE = 392;  // 8 * 49
 constexpr uint32_t DET_WORKSPACE_BYTE = 1568; // 32B * 49
 
+__aicore__ inline void ApplyCamePart3WaitMte3ToS()
+{
+    event_t eventIdMte3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S));
+    AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(eventIdMte3ToS);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(eventIdMte3ToS);
+}
+
 struct CamePart3InOut {
     GM_ADDR u;
     GM_ADDR mIn;
@@ -124,6 +131,63 @@ __aicore__ inline void ApplyCamePart3CalcSumUC(AscendC::LocalTensor<float>& ubLo
     if (hasTail) {
         AscendC::Add(ubLocal4, ubLocal3[tailOffset], ubLocal4, baseM);
     }
+    AscendC::PipeBarrier<PIPE_V>();
+}
+
+// Reduce a row-major [rowCount, rowWidth] tile without assuming that the
+// row width is vector-block aligned.  Workspace C stores compact rows, so the
+// reduction stride must be the actual element count rather than an aligned
+// byte width.
+__aicore__ inline void ApplyCamePart3ReduceRows(AscendC::LocalTensor<float>& values, int64_t rowCount, int64_t rowWidth)
+{
+    if (rowCount <= 1 || rowWidth <= 0) {
+        return;
+    }
+    int64_t activeRows = rowCount;
+    while (activeRows > 1) {
+        const int64_t pairRows = activeRows / 2;
+        for (int64_t row = 0; row < pairRows; ++row) {
+            const int64_t dstOffset = row * rowWidth;
+            const int64_t leftOffset = (row * 2) * rowWidth;
+            const int64_t rightOffset = leftOffset + rowWidth;
+            AscendC::Add(values[dstOffset], values[leftOffset], values[rightOffset], rowWidth);
+        }
+        if (activeRows % 2 != 0) {
+            const int64_t dstOffset = pairRows * rowWidth;
+            const int64_t srcOffset = (activeRows - 1) * rowWidth;
+            AscendC::Muls(values[dstOffset], values[srcOffset], static_cast<float>(1.0), rowWidth);
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+        activeRows = pairRows + (activeRows % 2);
+    }
+}
+
+__aicore__ inline void ApplyCamePart3ReduceVector(AscendC::LocalTensor<float>& values,
+                                                  AscendC::LocalTensor<float>& input, int64_t count)
+{
+    const int64_t alignedCount = ApplyCamePart3Ceil(count, FP32_ONE_BLOCK_COUNT);
+    AscendC::Duplicate(values, static_cast<float>(0.0), alignedCount);
+    AscendC::PipeBarrier<PIPE_V>();
+    AscendC::Muls(values, input, static_cast<float>(1.0), count);
+    AscendC::PipeBarrier<PIPE_V>();
+
+    int64_t activeCount = alignedCount;
+    while (activeCount > FP32_ONE_BLOCK_COUNT) {
+        const int64_t leftCount = ApplyCamePart3Ceil(activeCount, 2 * FP32_ONE_BLOCK_COUNT) / 2;
+        const int64_t pairCount = activeCount - leftCount;
+        AscendC::Add(values, values[leftCount], values, pairCount);
+        AscendC::PipeBarrier<PIPE_V>();
+        activeCount = leftCount;
+    }
+
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S));
+    AscendC::SetFlag<AscendC::HardEvent::V_S>(eventIdVToS);
+    AscendC::WaitFlag<AscendC::HardEvent::V_S>(eventIdVToS);
+    float sum = 0.0f;
+    for (int64_t index = 0; index < activeCount; ++index) {
+        sum += values.GetValue(index);
+    }
+    AscendC::Duplicate(values, sum, 1);
     AscendC::PipeBarrier<PIPE_V>();
 }
 

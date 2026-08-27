@@ -189,6 +189,7 @@ __aicore__ inline void ApplyCamePart3FP32::Process()
 {
     if (GetBlockIdx() < usedCoreNum) {
         ProcessNormal();
+        ApplyCamePart3WaitMte3ToS();
         SyncAll();
     }
 }
@@ -243,7 +244,9 @@ __aicore__ inline void ApplyCamePart3FP32::CopyInTensorInput(LocalTensor<float>&
     LocalTensor<float> ubLocalIn = inQueue.AllocTensor<float>();
     if (baseM % FP32_ONE_BLOCK_COUNT || baseN % FP32_ONE_BLOCK_COUNT) {
         Duplicate<float>(ubLocalIn, 0.0, bufSize);
-        PipeBarrier<PIPE_V>();
+        event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+        WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
     }
 
     if (baseM % FP32_ONE_BLOCK_COUNT) {
@@ -272,6 +275,12 @@ __aicore__ inline void ApplyCamePart3FP32::CopyInTensorInput(LocalTensor<float>&
 
     inQueue.EnQue(ubLocalIn);
     ubLocalIn = inQueue.DeQue<float>();
+    // Make the tile's DMA visible before the first vector operation.  Narrow
+    // tiles are sensitive to a stale first vector when this dependency is
+    // left implicit.
+    event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+    WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
     Muls(ubLocal, ubLocalIn, static_cast<float>(1.0), bufSize);
     PipeBarrier<PIPE_V>();
     inQueue.FreeTensor(ubLocalIn);
@@ -412,37 +421,7 @@ __aicore__ inline void ApplyCamePart3FP32::CalcSumUR(LocalTensor<float>& ubLocal
 
 __aicore__ inline void ApplyCamePart3FP32::CalcSumURC(LocalTensor<float>& ubLocal4, LocalTensor<float>& ubLocal3)
 {
-    uint64_t mask = ONE_VECTOR_FP32_SIZE;
-    if (baseM < ONE_VECTOR_FP32_SIZE) {
-        mask = baseM;
-    }
-    int64_t calcSize = baseM + 1;
-    Muls(ubLocal3, ubLocal4, static_cast<float>(1.0), baseM);
-    PipeBarrier<PIPE_V>();
-    if (baseM > ONE_VECTOR_FP32_SIZE && baseM % ONE_VECTOR_FP32_SIZE) {
-        int64_t tailOffset = baseM / ONE_VECTOR_FP32_SIZE * ONE_VECTOR_FP32_SIZE;
-        Add(ubLocal4, ubLocal3, ubLocal4[tailOffset], baseM % ONE_VECTOR_FP32_SIZE);
-        calcSize = tailOffset;
-    }
-    while (calcSize > ONE_VECTOR_FP32_SIZE && (calcSize / SPLIT_PART) % FP32_ONE_BLOCK_COUNT == 0) {
-        calcSize /= SPLIT_PART;
-        PipeBarrier<PIPE_V>();
-        Add(ubLocal4, ubLocal3[calcSize], ubLocal4, calcSize);
-        PipeBarrier<PIPE_V>();
-        Muls(ubLocal3, ubLocal4, static_cast<float>(1.0), calcSize);
-    }
-    if (calcSize > ONE_VECTOR_FP32_SIZE) {
-        int64_t tailSize = calcSize - ONE_VECTOR_FP32_SIZE;
-        calcSize = ONE_VECTOR_FP32_SIZE;
-        PipeBarrier<PIPE_V>();
-        Add(ubLocal4, ubLocal3[calcSize], ubLocal4, tailSize);
-    }
-    if (calcSize < mask) {
-        mask = calcSize;
-    }
-    PipeBarrier<PIPE_V>();
-    WholeReduceSum<float>(ubLocal3, ubLocal4, mask, 1, 1, 1, REP_BLOCK_STRIDE);
-    PipeBarrier<PIPE_V>();
+    ApplyCamePart3ReduceVector(ubLocal3, ubLocal4, baseM);
 }
 
 __aicore__ inline void ApplyCamePart3FP32::CalcAddEps(LocalTensor<float>& ubLocal2)
@@ -546,19 +525,8 @@ __aicore__ inline void ApplyCamePart3FP32::SetNM()
         globalM = ubLocal2.GetValue(1);
         inQueue.FreeTensor(ubLocalIn);
     } else {
-        LocalTensor<int64_t> ubLocalIn = inQueue.AllocTensor<int64_t>();
-        ubLocalIn.SetValue(0, curN);
-        ubLocalIn.SetValue(1, curM);
-        event_t eventIdSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(eventIdSToV);
-        WaitFlag<HardEvent::S_V>(eventIdSToV);
-        Cast(ubLocal2, ubLocalIn, RoundMode::CAST_ROUND, INT64_ONE_BLOCK_COUNT);
-        event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(eventIdVToS);
-        WaitFlag<HardEvent::V_S>(eventIdVToS);
-        globalN = ubLocal2.GetValue(0);
-        globalM = ubLocal2.GetValue(1);
-        inQueue.FreeTensor(ubLocalIn);
+        globalN = static_cast<float>(curN);
+        globalM = static_cast<float>(curM);
     }
 }
 
@@ -583,18 +551,24 @@ __aicore__ inline void ApplyCamePart3FP32::CopyOut(GlobalTensor<float>& outGloba
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
     WaitPreBlock(gmDetWorkspace, ubDetWorkspace);
 #endif
-    SetAtomicAdd<float>();
-
     if (size == 1) {
-        DataCopyParams copyParams{1, 1 * sizeof(float), 0, 0};
-        DataCopyPad(outGlobal[offset], tmp, copyParams);
-    } else if (size % FP32_ONE_BLOCK_COUNT == 0) {
-        DataCopy(outGlobal[offset], tmp, size);
+        event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventIdVToS);
+        WaitFlag<HardEvent::V_S>(eventIdVToS);
+        AtomicAdd(outGlobal.GetPhyAddr(static_cast<uint64_t>(offset)), tmp.GetValue(0));
+        event_t eventIdSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+        SetFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+        WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
     } else {
-        DataCopyParams copyParams{1, static_cast<uint16_t>(size * sizeof(float)), 0, 0};
-        DataCopyPad(outGlobal[offset], tmp, copyParams);
+        SetAtomicAdd<float>();
+        if (size % FP32_ONE_BLOCK_COUNT == 0) {
+            DataCopy(outGlobal[offset], tmp, size);
+        } else {
+            DataCopyParams copyParams{1, static_cast<uint16_t>(size * sizeof(float)), 0, 0};
+            DataCopyPad(outGlobal[offset], tmp, copyParams);
+        }
+        SetAtomicNone();
     }
-    SetAtomicNone();
 
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
     NotifyNextBlock(gmDetWorkspace, ubDetWorkspace);
@@ -636,6 +610,36 @@ __aicore__ inline void ApplyCamePart3FP32::CopyOutM(GlobalTensor<float>& outGlob
     MoveOut(ubLocal, bufSize);
     auto tmp = outQueue.DeQue<float>();
 
+    if (baseM < FP32_ONE_BLOCK_COUNT) {
+        event_t eventVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventVToS);
+        WaitFlag<HardEvent::V_S>(eventVToS);
+        const int64_t sourceRowStride = Ceil(baseM, FP32_ONE_BLOCK_COUNT);
+        for (int64_t row = 0; row < baseN; ++row) {
+            for (int64_t column = 0; column < baseM; ++column) {
+                outGlobal.SetValue(offset + row * curM + column, tmp.GetValue(row * sourceRowStride + column));
+            }
+        }
+        event_t eventSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+        SetFlag<HardEvent::S_MTE3>(eventSToMte3);
+        WaitFlag<HardEvent::S_MTE3>(eventSToMte3);
+        outQueue.FreeTensor(tmp);
+        return;
+    }
+
+    if (baseM % FP32_ONE_BLOCK_COUNT != 0) {
+        const int64_t sourceRowStride = Ceil(baseM, FP32_ONE_BLOCK_COUNT);
+        DataCopyParams rowCopyParams{1, static_cast<uint16_t>(baseM * sizeof(float)), 0, 0};
+        for (int64_t row = 0; row < baseN; ++row) {
+            DataCopyPad(outGlobal[offset + row * curM], tmp[row * sourceRowStride], rowCopyParams);
+        }
+        event_t eventMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+        SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
+        WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
+        outQueue.FreeTensor(tmp);
+        return;
+    }
+
     DataCopyParams intriParams;
     intriParams.blockCount = baseN;
     intriParams.blockLen = baseM * sizeof(float);
@@ -643,6 +647,11 @@ __aicore__ inline void ApplyCamePart3FP32::CopyOutM(GlobalTensor<float>& outGlob
     intriParams.dstStride = (curM - baseM) * sizeof(float);
     DataCopyPad(outGlobal[offset], tmp, intriParams);
 
+    // The output may alias m input. Ensure the GM write is visible before the
+    // tensor is released and a following tile can read the same buffer.
+    event_t eventMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+    SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
+    WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
     outQueue.FreeTensor(tmp);
 }
 

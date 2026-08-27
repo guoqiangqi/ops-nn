@@ -219,8 +219,18 @@ def _compute_third_party(
 
 
 class _ApplyCamePart3Compose:
+    _compiled = None
+    _compile_failed = False
+
     def __init__(self, **kwargs):
-        pass
+        cls = type(self)
+        if cls._compiled is None and not cls._compile_failed:
+            try:
+                cls._compiled = torch.compile(
+                    _compute_third_party, fullgraph=True, dynamic=False
+                )
+            except Exception:
+                cls._compile_failed = True
 
     def __call__(
         self,
@@ -234,7 +244,7 @@ class _ApplyCamePart3Compose:
         use_first_moment=False,
         **kwargs,
     ):
-        outputs = _compute_third_party(
+        args = (
             u,
             m,
             eps,
@@ -244,7 +254,14 @@ class _ApplyCamePart3Compose:
             global_shape,
             use_first_moment,
         )
-        return outputs
+        cls = type(self)
+        if cls._compiled is not None:
+            try:
+                return cls._compiled(*args)
+            except Exception:
+                cls._compiled = None
+                cls._compile_failed = True
+        return _compute_third_party(*args)
 
 
 class ApplyCamePart3KernelSpec:

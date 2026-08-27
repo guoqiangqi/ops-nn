@@ -20,6 +20,7 @@
 namespace optiling {
 namespace {
 constexpr int64_t kVectorBlockBytes = 256;
+constexpr int64_t kGmCacheLineBytes = 64;
 constexpr int64_t kFp32Bytes = 4;
 constexpr int64_t kFp32PerVectorBlock = kVectorBlockBytes / kFp32Bytes;
 constexpr int64_t kWorkspaceBytes = 20 * 1024 * 1024;
@@ -71,7 +72,7 @@ bool CheckInputParams(const gert::TilingContext* context, const gert::CompileTim
     OP_TILING_CHECK(
         uShape.GetDimNum() != 2 || mShape.GetDimNum() != 2 || uShape.GetDim(0) <= 0 || uShape.GetDim(1) <= 0 ||
             uShape.GetDim(0) > kMaxSupportedDimension || uShape.GetDim(1) > kMaxSupportedDimension || mShape != uShape,
-        VECTOR_INNER_ERR_REPORT_TILIING(context, "u and m_in must be equal non-empty rank-2 shapes"), return false);
+        VECTOR_INNER_ERR_REPORT_TILIING(context, "u and m must be equal non-empty rank-2 shapes"), return false);
     for (int32_t i = 2; i <= 5; ++i) {
         const auto* shape = context->GetInputShape(i);
         OPS_CHECK_NULL_WITH_CONTEXT(context, shape);
@@ -127,9 +128,16 @@ bool ComputeTileShape(const gert::TilingContext* context, ApplyCamePart3TilingDa
     data.cNumCalc = CeilAlign(CeilDiv(data.curM, data.cCoreNum), kFp32PerVectorBlock);
     data.cNumCalc = std::min(data.cNumCalc, data.curM);
     data.cCoreNum = CeilDiv(data.curM, data.cNumCalc);
+    const int64_t bytesPerElement = mDesc->GetDataType() == ge::DT_FLOAT ? 4 : 2;
+    // The first-moment output can alias m. If a row is not cache-line aligned,
+    // column cores would write different parts of the same GM cache line and
+    // could overwrite each other. Keep each row on one column core.
+    if (data.useFirstMoment != 0 && data.curM * bytesPerElement % kGmCacheLineBytes != 0) {
+        data.cCoreNum = 1;
+        data.cNumCalc = data.curM;
+    }
     data.baseN = data.rNumCalc;
     data.baseM = data.cNumCalc;
-    const int64_t bytesPerElement = mDesc->GetDataType() == ge::DT_FLOAT ? 4 : 2;
     const int64_t maxUbElements = static_cast<int64_t>(ubSize) / (5 * kFp32Bytes);
     while (CeilAlign(data.baseM, bytesPerElement == 4 ? 8 : 16) * CeilAlign(data.baseN, bytesPerElement == 4 ? 8 : 16) >
            maxUbElements) {

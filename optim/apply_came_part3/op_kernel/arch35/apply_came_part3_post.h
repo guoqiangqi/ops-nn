@@ -35,6 +35,7 @@ private:
     __aicore__ inline int64_t Ceil(int64_t a, int64_t b);
     __aicore__ inline void L0ReduceSum(LocalTensor<float> dst, LocalTensor<float> src, LocalTensor<float> worklocal,
                                        int64_t size);
+    __aicore__ inline void StoreAccumulated(LocalTensor<float> inputLocal, int64_t outputOffset, int64_t count);
 
 private:
     TPipe pipe;
@@ -156,6 +157,44 @@ __aicore__ inline void ApplyCamePart3Post<T>::Init(CamePart3InOut camePart3InOut
 }
 
 template <typename T>
+__aicore__ inline void ApplyCamePart3Post<T>::StoreAccumulated(LocalTensor<float> inputLocal, int64_t outputOffset,
+                                                               int64_t count)
+{
+    // Only block 0 executes the post stage.  Use atomic block copies for the
+    // aligned body and scalar atomics for the prefix/tail so no DMA writes
+    // outside the logical output tensor.
+    event_t eventVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventVToS);
+    WaitFlag<HardEvent::V_S>(eventVToS);
+    int64_t i = 0;
+    while (i < count && (outputOffset + i) % FP32_ONE_BLOCK_COUNT != 0) {
+        AtomicAdd(gmSumGradC_.GetPhyAddr(outputOffset + i), inputLocal.GetValue(i));
+        ++i;
+    }
+    const int64_t alignedCount = (count - i) / FP32_ONE_BLOCK_COUNT * FP32_ONE_BLOCK_COUNT;
+    if (alignedCount > 0) {
+        SetAtomicAdd<float>();
+        for (int64_t copied = 0; copied < alignedCount; copied += MAX_BLOCK_LEN_SIZE_FP32) {
+            const int64_t copyCount = alignedCount - copied < MAX_BLOCK_LEN_SIZE_FP32 ? alignedCount - copied :
+                                                                                        MAX_BLOCK_LEN_SIZE_FP32;
+            DataCopy(gmSumGradC_[outputOffset + i + copied], inputLocal[i + copied], copyCount);
+        }
+        SetAtomicNone();
+        event_t eventMte3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+        SetFlag<HardEvent::MTE3_S>(eventMte3ToS);
+        WaitFlag<HardEvent::MTE3_S>(eventMte3ToS);
+    }
+    i += alignedCount;
+    while (i < count) {
+        AtomicAdd(gmSumGradC_.GetPhyAddr(outputOffset + i), inputLocal.GetValue(i));
+        ++i;
+    }
+    event_t eventSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+    SetFlag<HardEvent::S_MTE3>(eventSToMte3);
+    WaitFlag<HardEvent::S_MTE3>(eventSToMte3);
+}
+
+template <typename T>
 __aicore__ inline void ApplyCamePart3Post<T>::L0ReduceSum(LocalTensor<float> dst, LocalTensor<float> src,
                                                           LocalTensor<float> worklocal, int64_t size)
 {
@@ -179,6 +218,10 @@ __aicore__ inline void ApplyCamePart3Post<T>::L0ReduceSum(LocalTensor<float> dst
 template <typename T>
 __aicore__ inline void ApplyCamePart3Post<T>::Process()
 {
+    // The producer phase writes partial C/RC values from every active block.
+    // Keep the post phase behind a device-wide barrier so dynamic and binary
+    // launches observe the same completed workspace contents.
+    SyncAll();
     if (GetBlockIdx() != 0) {
         return;
     }
@@ -267,46 +310,49 @@ __aicore__ inline void ApplyCamePart3Post<T>::CalcSumC(LocalTensor<float> inputL
     if (calcSize > MAX_BLOCK_LEN) {
         int64_t loop = calcM / MAX_BLOCK_LEN_SIZE_FP32;
         int64_t tail = calcM - loop * MAX_BLOCK_LEN_SIZE_FP32;
-
-        for (int32_t i = 0; i < loop; i++) {
-            DataCopy(inputLocal[i * MAX_BLOCK_LEN_SIZE_FP32],
-                     workspaceSumGradC_[gmOffsets + idx * preN * calcM + i * MAX_BLOCK_LEN_SIZE_FP32],
-                     MAX_BLOCK_LEN_SIZE_FP32);
+        // Each workspace C row spans the complete logical M dimension.  The
+        // post kernel processes one M tile at a time, so the row stride is
+        // curM rather than the tile width calcM.
+        for (int64_t row = 0; row < calcN; ++row) {
+            const int64_t rowOffset = (idx * preN + row) * curM + gmOffsets;
+            for (int32_t i = 0; i < loop; i++) {
+                DataCopy(inputLocal[i * MAX_BLOCK_LEN_SIZE_FP32],
+                         workspaceSumGradC_[rowOffset + i * MAX_BLOCK_LEN_SIZE_FP32], MAX_BLOCK_LEN_SIZE_FP32);
+            }
+            DataCopyPad(inputLocal[loop * MAX_BLOCK_LEN_SIZE_FP32],
+                        workspaceSumGradC_[rowOffset + loop * MAX_BLOCK_LEN_SIZE_FP32],
+                        {static_cast<uint16_t>(1), static_cast<uint16_t>(tail * sizeof(float)), 0, 0},
+                        {false, 0, 0, 0});
+            event_t eventMte2toMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
+            SetFlag<HardEvent::MTE2_MTE3>(eventMte2toMte3);
+            WaitFlag<HardEvent::MTE2_MTE3>(eventMte2toMte3);
+            StoreAccumulated(inputLocal, gmOffsets, calcM);
+            event_t eventMte3toMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+            SetFlag<HardEvent::MTE3_MTE2>(eventMte3toMte2);
+            WaitFlag<HardEvent::MTE3_MTE2>(eventMte3toMte2);
         }
-        DataCopyPad(inputLocal[loop * MAX_BLOCK_LEN_SIZE_FP32],
-                    workspaceSumGradC_[gmOffsets + idx * preN * calcM + loop * MAX_BLOCK_LEN_SIZE_FP32],
-                    {static_cast<uint16_t>(1), static_cast<uint16_t>(tail * sizeof(float)), 0, 0}, {false, 0, 0, 0});
-
-        event_t eventMte2toMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
-        SetFlag<HardEvent::MTE2_MTE3>(eventMte2toMte3);
-        WaitFlag<HardEvent::MTE2_MTE3>(eventMte2toMte3);
-
-        SetAtomicAdd<float>();
-        for (int32_t i = 0; i < loop; i++) {
-            DataCopy(gmSumGradC_[i * MAX_BLOCK_LEN_SIZE_FP32], inputLocal[i * MAX_BLOCK_LEN_SIZE_FP32],
-                     MAX_BLOCK_LEN_SIZE_FP32);
-        }
-        DataCopyPad(gmSumGradC_[gmOffsets + loop * MAX_BLOCK_LEN_SIZE_FP32], inputLocal[loop * MAX_BLOCK_LEN_SIZE_FP32],
-                    {1, static_cast<uint16_t>(tail * sizeof(float)), 0, 0});
-        SetAtomicNone();
     } else {
-        uint8_t rightPadding = Ceil(calcM, CAME_ONE_BLOCK_SIZE_FP32) - calcM;
-        DataCopyPad(inputLocal, workspaceSumGradC_[gmOffsets + idx * preN * calcM],
-                    {static_cast<uint16_t>(calcN), static_cast<uint16_t>(calcSize), 0, 0}, {true, 0, rightPadding, 0});
+        const int64_t alignedM = Ceil(calcM, CAME_ONE_BLOCK_SIZE_FP32);
+        const uint8_t rightPadding = alignedM - calcM;
+        // Vector reduction needs an aligned row stride.  Copy each logical row
+        // from its full-M workspace row into its padded UB slot explicitly.
+        for (int64_t row = 0; row < calcN; ++row) {
+            const int64_t rowOffset = (idx * preN + row) * curM + gmOffsets;
+            DataCopyPad(inputLocal[row * alignedM], workspaceSumGradC_[rowOffset],
+                        {1, static_cast<uint16_t>(calcSize), 0, 0}, {true, 0, rightPadding, 0});
+        }
 
         event_t eventMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMte2V);
         WaitFlag<HardEvent::MTE2_V>(eventMte2V);
 
-        ReduceAdd(inputLocal, preN, Ceil(calcM, CAME_ONE_BLOCK_SIZE_FP32));
+        ReduceAdd(inputLocal, calcN, alignedM);
 
         event_t eventV2Mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventV2Mte3);
         WaitFlag<HardEvent::V_MTE3>(eventV2Mte3);
 
-        SetAtomicAdd<float>();
-        DataCopyPad(gmSumGradC_[gmOffsets], inputLocal, {1, static_cast<uint16_t>(calcSize), 0, 0});
-        SetAtomicNone();
+        StoreAccumulated(inputLocal, gmOffsets, calcM);
     }
 }
 
@@ -315,6 +361,7 @@ __aicore__ inline void ApplyCamePart3Post<T>::CalcSumURC()
 {
     LocalTensor<float> inputLocal = inputBuf.Get<float>(MAX_BUF_SIZE * 2);
     LocalTensor<float> workLocal = inputLocal[MAX_BUF_SIZE];
+    float total = 0.0f;
 
     uint64_t loop_time = DivCeil(baseRCSize, MAX_BUF_SIZE);
     uint64_t pre_ele_num = DivCeil(baseRCSize, loop_time);
@@ -331,17 +378,10 @@ __aicore__ inline void ApplyCamePart3Post<T>::CalcSumURC()
 
         L0ReduceSum(inputLocal, inputLocal, workLocal, pre_ele_num);
 
-        event_t eventV2Mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(eventV2Mte3);
-        WaitFlag<HardEvent::V_MTE3>(eventV2Mte3);
-
-        SetAtomicAdd<float>();
-        DataCopyPad(gmSumGradRC_, inputLocal, {1, static_cast<uint16_t>(1 * 4), 0, 0});
-        SetAtomicNone();
-
-        event_t eventMte3toMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
-        SetFlag<HardEvent::MTE3_MTE2>(eventMte3toMte2);
-        WaitFlag<HardEvent::MTE3_MTE2>(eventMte3toMte2);
+        event_t eventV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventV2S);
+        WaitFlag<HardEvent::V_S>(eventV2S);
+        total += inputLocal.GetValue(0);
     }
 
     uint8_t rightPadding = Ceil(last_ele_num, CAME_ONE_BLOCK_SIZE_FP32) - last_ele_num;
@@ -354,26 +394,20 @@ __aicore__ inline void ApplyCamePart3Post<T>::CalcSumURC()
 
     L0ReduceSum(inputLocal, inputLocal, workLocal, last_ele_num);
 
-    event_t eventV2Mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(eventV2Mte3);
-    WaitFlag<HardEvent::V_MTE3>(eventV2Mte3);
-
-    SetAtomicAdd<float>();
-    DataCopyPad(gmSumGradRC_, inputLocal, {1, static_cast<uint16_t>(1 * 4), 0, 0});
-    SetAtomicNone();
-
-    event_t eventMte3toMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
-    SetFlag<HardEvent::MTE3_MTE2>(eventMte3toMte2);
-    WaitFlag<HardEvent::MTE3_MTE2>(eventMte3toMte2);
+    event_t eventV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventV2S);
+    WaitFlag<HardEvent::V_S>(eventV2S);
+    total += inputLocal.GetValue(0);
+    gmSumGradRC_.SetValue(0, total);
+    event_t eventSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+    SetFlag<HardEvent::S_MTE3>(eventSToMte3);
+    WaitFlag<HardEvent::S_MTE3>(eventSToMte3);
 }
 
 template <typename T>
 __aicore__ inline void ApplyCamePart3Post<T>::ReduceAdd(LocalTensor<float> accuUb, int64_t n, int64_t m)
 {
-    for (int32_t j = 1; j < n; j *= 2) {
-        Add(accuUb[0], accuUb[n * m / 2 / j], accuUb[0], n * m / 2 / j);
-        PipeBarrier<PIPE_V>();
-    }
+    ApplyCamePart3ReduceRows(accuUb, n, m);
 }
 
 #endif // _ASCENDC_APPLY_CAME_PART3_POST_H_
