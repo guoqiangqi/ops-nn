@@ -951,7 +951,7 @@ TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKKeepsByteAlignmentWhe
     EXPECT_NE(result.singleCoreK % result.baseK, 0UL);
 }
 
-TEST(QuantBatchMatmulV3StreamKCostModel, MatchesKernelAivPartitionAndMeasuredCoefficients)
+TEST(QuantBatchMatmulV3StreamKCostModel, MatchesKernelAivPartitionAndPeakPercentageModel)
 {
     streamk_cost_model::AivCostModelInput input;
     input.m = 768UL;
@@ -978,11 +978,11 @@ TEST(QuantBatchMatmulV3StreamKCostModel, MatchesKernelAivPartitionAndMeasuredCoe
     EXPECT_EQ(result.fixpipeTimeNs, 1702UL);
     EXPECT_EQ(result.totalMte2TimeNs, 1362UL);
     EXPECT_EQ(result.workspaceMte2TimeNs, 1362UL);
-    EXPECT_EQ(result.reduceTimeNs, 491UL);
-    EXPECT_EQ(result.writebackTimeNs, 679UL);
-    EXPECT_EQ(result.centerTimeNs, 3302UL);
+    EXPECT_EQ(result.reduceTimeNs, 418UL);
+    EXPECT_EQ(result.writebackTimeNs, 438UL);
+    EXPECT_EQ(result.centerTimeNs, 2988UL);
     EXPECT_EQ(result.marginTimeNs, 1110UL);
-    EXPECT_EQ(result.gateTimeNs, 4412UL);
+    EXPECT_EQ(result.gateTimeNs, 4098UL);
 }
 
 TEST(QuantBatchMatmulV3StreamKCostModel, UsesHalfPeakFixpipeBandwidthForUnalignedNTile)
@@ -1046,9 +1046,9 @@ TEST(QuantBatchMatmulV3StreamKCostModel, UsesMeasuredTa0Tb1UnderpredictionMargin
     const auto result = streamk_cost_model::EstimateAivCost(input);
 
     ASSERT_TRUE(result.valid);
-    EXPECT_EQ(result.centerTimeNs, 3302UL);
+    EXPECT_EQ(result.centerTimeNs, 2988UL);
     EXPECT_EQ(result.marginTimeNs, 2260UL);
-    EXPECT_EQ(result.gateTimeNs, 5562UL);
+    EXPECT_EQ(result.gateTimeNs, 5248UL);
 }
 
 TEST(QuantBatchMatmulV3StreamKCostModel, RejectsInconsistentMnCount)
