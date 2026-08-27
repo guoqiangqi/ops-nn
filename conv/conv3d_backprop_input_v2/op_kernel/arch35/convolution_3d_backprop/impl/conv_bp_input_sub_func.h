@@ -209,6 +209,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
     LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Tbuf_.template Get<typename Intf::BiasT>();
     uint16_t blockBytes = self->ctx.singleShapeCin_ * sizeof(typename Intf::BiasT);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1);
     }
@@ -219,7 +220,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
 #endif
-    PipeBarrier<PIPE_MTE2>();
+    SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_L1);
     self->ctx.biasL1Buf_ = useBiasL1;
 
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTbuf_.template Get<typename Intf::L0cT>();
@@ -229,8 +230,10 @@ __aicore__ inline void FullLoadBias(Intf* self)
         dataCopyParams.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(self->ctx.tiling_->fixedShiftVal);
     }
 #endif
+    WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_L1);
     WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
+    SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
     SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     self->ctx.biasBTBuf_ = useBT;
@@ -246,6 +249,7 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
                                                                            self->ctx.baseUseN_;
     LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Tbuf_.template Get<typename Intf::BiasT>();
     uint16_t blockBytes = btCinSize * sizeof(typename Intf::BiasT);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1);
     }
@@ -256,13 +260,15 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
-    PipeBarrier<PIPE_MTE2>();
+    SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_L1);
     self->ctx.biasL1Buf_ = useBiasL1;
 
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTbuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
+    WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_L1);
     WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
+    SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
     SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     self->ctx.biasBTBuf_ = useBT;

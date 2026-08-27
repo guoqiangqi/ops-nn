@@ -460,6 +460,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if (unlikely(hasBias)) {
             InitBiasTque(self);
             SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
         }
         InitScaleTque(self);
     }
@@ -1190,6 +1191,12 @@ struct End {
         }
 
         // TQue→TBuf: biasL1Tbuf_/biasBTTbuf_/scaleL1Tbuf_ 无需 FreeAllEvent
+        if ASCEND_IS_AIC_SCALAR {
+            if (unlikely(self->ctx.hasBias_)) {
+                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
+            }
+        }
 
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);
