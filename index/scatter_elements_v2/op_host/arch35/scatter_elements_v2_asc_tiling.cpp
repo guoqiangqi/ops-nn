@@ -509,8 +509,8 @@ bool ScatterElementsV2AscTiling::IsSortTemplateAdmitted() const
     // index-count 切核收益判定：按索引总数切核的核数须多于原确定性模板 A 轴切核的核数。
     // A 轴核数用其上界 aSplitDim = max(preAxis_, afterAxis_) 的保守估计（同 IsSortAdmittedFloat
     // 的推导：aAxisCoreNum <= aSplitDim），使本函数不依赖 DoOpTiling 的中间结果。
-    int64_t normBlockData =
-        std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_), static_cast<int64_t>(UB_MIN_FACTOR));
+    int64_t normBlockData = std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_),
+                                     static_cast<int64_t>(UB_MIN_FACTOR));
     int64_t idxNumCoreNum = Ops::Base::CeilDiv(indicesTotalNum_, normBlockData);
     int64_t aAxisCoreNumUpper = std::min(std::max(preAxis_, afterAxis_), totalCoreNum_);
     return idxNumCoreNum > aAxisCoreNumUpper;
@@ -590,10 +590,9 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
             // SortLib 单核/多核自动切换：总元素数小且能塞下则 isSingleCore，否则多核 radix。
             // 库版 SortTilingCompute 内部已显式扣 DCACHE_SIZE（32K），此处额外扣 STATIC_UB_ESTIMATE
             // 仅为 SIMT strides/参数缓冲留余量（tiling 预算保守估计）。
-            sortR_ = SortLib::SortTilingCompute(indicesTotalNum_, totalCoreNum_,
-                                                static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
-                                                static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_),
-                                                countMode_ == 0, keyDtype_);
+            sortR_ = SortLib::SortTilingCompute(
+                indicesTotalNum_, totalCoreNum_, static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
+                static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_), countMode_ == 0, keyDtype_);
             if (sortR_.errCode != SortLib::SORT_TILING_OK) {
                 // 库报错（UB 不足最小内核）时回落原确定性模板（1xxxxxx 前缀），
                 // 避免无效核数/workspace 泄漏。

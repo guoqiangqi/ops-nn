@@ -141,7 +141,7 @@ private:
     uint64_t tilingKey_ = 0;
     uint32_t sortSharedBufSize_ = 0;
     // === 排序模板 host 侧内部状态 ===
-    bool isSortDeterm_ = false;            // 排序模板启用标志（准入通过且 SortLib tiling 成功）
+    bool isSortDeterm_ = false;                // 排序模板启用标志（准入通过且 SortLib tiling 成功）
     int32_t shapeMode_ = 0;                    // 0=SAME, 1=SUBSET
     ge::DataType keyDtype_ = ge::DT_UNDEFINED; // Sort key dtype
     int32_t countMode_ = 0;                    // 0=uint32, 1=int64 计数

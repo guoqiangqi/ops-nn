@@ -143,8 +143,8 @@ __aicore__ inline void WithSortedCopyToY(WithSortedCopyQue& copyQueue, const Glo
 
 // 切核 + 分段循环（对应 KernelScatterElementsDeterm::CopyDataToY）
 template <typename DATA_T>
-__aicore__ inline void WithSortedCopyDataToY(WithSortedCopyQue& copyQueue, GM_ADDR data, GM_ADDR y,
-                                             int64_t dataAxis, int64_t loopLength)
+__aicore__ inline void WithSortedCopyDataToY(WithSortedCopyQue& copyQueue, GM_ADDR data, GM_ADDR y, int64_t dataAxis,
+                                             int64_t loopLength)
 {
     GlobalTensor<DATA_T> dataGm;
     GlobalTensor<DATA_T> yGm;
@@ -181,10 +181,9 @@ __aicore__ inline void WithSortedCopyDataToY(WithSortedCopyQue& copyQueue, GM_AD
 // ============================================================
 template <typename IdxT, bool IsSubset, typename KeyT>
 __simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM) inline void WithSortedPhase1LinearIdxKernel(
-    int64_t totalIndexNum, int32_t dimNormalized, int32_t rank, __gm__ const IdxT* index,
-    __gm__ KeyT* linearIdxOut, __gm__ volatile KeyT* srcPosOut, __ubuf__ const int64_t* varStrides,
-    __ubuf__ const int64_t* indexStrides, __ubuf__ const uint64_t* indexDivMagic,
-    __ubuf__ const uint64_t* indexDivShift, __ubuf__ const int64_t* srcStrides)
+    int64_t totalIndexNum, int32_t dimNormalized, int32_t rank, __gm__ const IdxT* index, __gm__ KeyT* linearIdxOut,
+    __gm__ volatile KeyT* srcPosOut, __ubuf__ const int64_t* varStrides, __ubuf__ const int64_t* indexStrides,
+    __ubuf__ const uint64_t* indexDivMagic, __ubuf__ const uint64_t* indexDivShift, __ubuf__ const int64_t* srcStrides)
 {
     for (int64_t pos = static_cast<int64_t>(blockIdx.x) * WITH_SORTED_THREAD_NUM + static_cast<int64_t>(threadIdx.x);
          pos < totalIndexNum; pos += static_cast<int64_t>(gridDim.x) * WITH_SORTED_THREAD_NUM) {
@@ -277,8 +276,7 @@ __simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM) inline void Wit
 template <typename T, typename IdxT, typename CountT, bool IsSubset, typename KeyT, typename PermT,
           int ReduMode = REDU_ADD>
 __aicore__ inline void WithSortedProcess(AscendC::TPipe* pipe, GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
-                                         GM_ADDR output, GM_ADDR workspace,
-                                         const ScatterElementsV2AscTilingData* td)
+                                         GM_ADDR output, GM_ADDR workspace, const ScatterElementsV2AscTilingData* td)
 {
     __gm__ IdxT* idxGm = reinterpret_cast<__gm__ IdxT*>(indices);
     __gm__ T* srcGm = reinterpret_cast<__gm__ T*>(updates);
@@ -295,8 +293,7 @@ __aicore__ inline void WithSortedProcess(AscendC::TPipe* pipe, GM_ADDR var, GM_A
     // 拷贝队列为满 UB 分配，需 pipe.Reset() 释放后再进入 Phase 1 的小幅参数缓冲。
     {
         WithSortedCopyQue copyQueue;
-        pipe->InitBuffer(copyQueue, WITH_SORTED_COPY_DB_BUFFER,
-                         static_cast<uint32_t>(td->loopLength * sizeof(T)));
+        pipe->InitBuffer(copyQueue, WITH_SORTED_COPY_DB_BUFFER, static_cast<uint32_t>(td->loopLength * sizeof(T)));
         WithSortedCopyDataToY<T>(copyQueue, var, output, dataAxis, td->loopLength);
         pipe->Reset();
     }
@@ -339,16 +336,16 @@ __aicore__ inline void WithSortedProcess(AscendC::TPipe* pipe, GM_ADDR var, GM_A
         pipe->InitBuffer(ubIndexShiftBuf, WITH_SORTED_PARAM_NUM * sizeof(uint64_t));
         pipe->InitBuffer(ubSrcStridesBuf, PARAM_ELEM_BYTES);
 
-        __ubuf__ int64_t* ubVarStrides =
-            reinterpret_cast<__ubuf__ int64_t*>(ubVarStridesBuf.Get<int64_t>().GetPhyAddr());
-        __ubuf__ int64_t* ubIndexStrides =
-            reinterpret_cast<__ubuf__ int64_t*>(ubIndexStridesBuf.Get<int64_t>().GetPhyAddr());
-        __ubuf__ uint64_t* ubIndexMagic =
-            reinterpret_cast<__ubuf__ uint64_t*>(ubIndexMagicBuf.Get<uint64_t>().GetPhyAddr());
-        __ubuf__ uint64_t* ubIndexShift =
-            reinterpret_cast<__ubuf__ uint64_t*>(ubIndexShiftBuf.Get<uint64_t>().GetPhyAddr());
-        __ubuf__ int64_t* ubSrcStrides =
-            reinterpret_cast<__ubuf__ int64_t*>(ubSrcStridesBuf.Get<int64_t>().GetPhyAddr());
+        __ubuf__ int64_t* ubVarStrides = reinterpret_cast<__ubuf__ int64_t*>(
+            ubVarStridesBuf.Get<int64_t>().GetPhyAddr());
+        __ubuf__ int64_t* ubIndexStrides = reinterpret_cast<__ubuf__ int64_t*>(
+            ubIndexStridesBuf.Get<int64_t>().GetPhyAddr());
+        __ubuf__ uint64_t* ubIndexMagic = reinterpret_cast<__ubuf__ uint64_t*>(
+            ubIndexMagicBuf.Get<uint64_t>().GetPhyAddr());
+        __ubuf__ uint64_t* ubIndexShift = reinterpret_cast<__ubuf__ uint64_t*>(
+            ubIndexShiftBuf.Get<uint64_t>().GetPhyAddr());
+        __ubuf__ int64_t* ubSrcStrides = reinterpret_cast<__ubuf__ int64_t*>(
+            ubSrcStridesBuf.Get<int64_t>().GetPhyAddr());
 
         for (int32_t d = 0; d < rank; d++) {
             ubVarStrides[d] = dataStridesBuf[d];
@@ -375,8 +372,8 @@ __aicore__ inline void WithSortedProcess(AscendC::TPipe* pipe, GM_ADDR var, GM_A
         asc_vf_call<WithSortedPhase1LinearIdxKernel<IdxT, IsSubset, KeyT>>(
             dim3(WITH_SORTED_THREAD_NUM), indicesTotalNum, dimNormalized, rank, idxGm,
             (__gm__ KeyT*)(usrWs + td->sortTiling.wsLinearIdxOff),
-            (__gm__ volatile KeyT*)(usrWs + td->sortTiling.wsSrcPosOff), ubVarStrides, ubIndexStrides,
-            ubIndexMagic, ubIndexShift, ubSrcStrides);
+            (__gm__ volatile KeyT*)(usrWs + td->sortTiling.wsSrcPosOff), ubVarStrides, ubIndexStrides, ubIndexMagic,
+            ubIndexShift, ubSrcStrides);
         pipe->Reset();
     }
     SetFlag<HardEvent::V_S>(0);
@@ -394,10 +391,9 @@ __aicore__ inline void WithSortedProcess(AscendC::TPipe* pipe, GM_ADDR var, GM_A
 
     // SortLib 的 workspace 基 = usrWs + 0（host wsLinearIdxOff 已跳过 multiSortWsBytes）
     pipe->Reset(); // 调用前释放此前占用的 UB，保证本接口可用满 UB
-    SortLib::SortInvoke<KeyT, PermT, CountT, false>(pipe, (__gm__ KeyT*)(usrWs + td->sortTiling.wsLinearIdxOff),
-                                                    (__gm__ KeyT*)(usrWs + td->sortTiling.wsSortedOff),
-                                                    (__gm__ PermT*)(usrWs + td->sortTiling.wsPermOff),
-                                                    (__gm__ char*)(usrWs + 0), p);
+    SortLib::SortInvoke<KeyT, PermT, CountT, false>(
+        pipe, (__gm__ KeyT*)(usrWs + td->sortTiling.wsLinearIdxOff), (__gm__ KeyT*)(usrWs + td->sortTiling.wsSortedOff),
+        (__gm__ PermT*)(usrWs + td->sortTiling.wsPermOff), (__gm__ char*)(usrWs + 0), p);
     pipe->Reset(); // 调用后释放本接口占用的 UB，保证后续接口可用
     SyncAll();
 
@@ -434,8 +430,8 @@ public:
 
     __aicore__ inline void Process()
     {
-        const int32_t countMode = tilingData_->sortTiling.countMode;                 // 0=uint32, 1=int64 计数
-        const int32_t shapeMode = tilingData_->sortTiling.shapeMode;                 // 0=SAME, 1=SUBSET
+        const int32_t countMode = tilingData_->sortTiling.countMode;                     // 0=uint32, 1=int64 计数
+        const int32_t shapeMode = tilingData_->sortTiling.shapeMode;                     // 0=SAME, 1=SUBSET
         const int32_t keySize = static_cast<int32_t>(tilingData_->sortTiling.keySize);   // 2/4/8
         const int32_t permSize = static_cast<int32_t>(tilingData_->sortTiling.permSize); // 4=int32, 8=int64
 
@@ -474,11 +470,11 @@ private:
     {
         // permSize = sortTiling.permSize（4=int32, 8=int64，host 按 countMode 决定）
         if (permSize == 4) {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, KeyT, int32_t, ReduMode>(pipe_, var_, indices_, updates_,
-                                                                                    y_, workspace_, tilingData_);
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, KeyT, int32_t, ReduMode>(pipe_, var_, indices_, updates_, y_,
+                                                                                   workspace_, tilingData_);
         } else {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, KeyT, int64_t, ReduMode>(pipe_, var_, indices_, updates_,
-                                                                                   y_, workspace_, tilingData_);
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, KeyT, int64_t, ReduMode>(pipe_, var_, indices_, updates_, y_,
+                                                                                   workspace_, tilingData_);
         }
     }
 

@@ -216,9 +216,9 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_subset)
     EXPECT_EQ(r.keySize, 4UL); // 100000 <= INT32_MAX -> keySize=4
     EXPECT_EQ(r.shapeMode, 1); // 130000 != 100000 -> SUBSET
     EXPECT_EQ(r.dimNormalized, 0);
-    EXPECT_EQ(r.permSize, 4UL);      // N=100000 int32 安全 -> countMode=0 -> permSize=4
+    EXPECT_EQ(r.permSize, 4UL);       // N=100000 int32 安全 -> countMode=0 -> permSize=4
     EXPECT_GT(r.sortUsedCoreNum, 0U); // 排序模板用核数由 SortLib coreNumNeed 给出
-    EXPECT_GT(r.wsSrcPosOff, 0UL);   // shapeMode=1(SUBSET) 时有 srcPos 段
+    EXPECT_GT(r.wsSrcPosOff, 0UL);    // shapeMode=1(SUBSET) 时有 srcPos 段
 }
 
 TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp16_dim1_subset)
