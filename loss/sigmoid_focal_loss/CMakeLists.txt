@@ -16,6 +16,13 @@ add_all_modules_sources(
     DISABLE_IN_OPP TRUE
 )
 
+add_kernel_sources(
+    KERNEL_SRC sigmoid_focal_loss.cpp
+    COMPUTE_UNITS ascend950
+    AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush"
+)
+
 if(TARGET ${OPHOST_NAME}_tiling_obj)
     target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${SIGMOID_FOCAL_LOSS_ASC_INCLUDE})
 endif()
