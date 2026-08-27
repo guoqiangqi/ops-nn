@@ -46,12 +46,12 @@ constexpr uint16_t MIN_BFLOAT16 = 0xFF80;    // bfloat16's -inf
 constexpr int32_t HALF_OVERFLOW_MODE_CTRL = 48;
 constexpr int32_t ALIGN_BLOCK = 32;
 
-constexpr MicroAPI::CastTrait CASTB4TOB2 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-constexpr MicroAPI::CastTrait CASTB2TOB4 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-constexpr MicroAPI::CastTrait CASTB4TOB8 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait CASTB4TOB2 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                       RoundMode::CAST_RINT};
+constexpr Reg::CastTrait CASTB2TOB4 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                       RoundMode::UNKNOWN};
+constexpr Reg::CastTrait CASTB4TOB8 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                       RoundMode::UNKNOWN};
 
 /*!
  * \brief Common base for adaptive pooling big kernel (2D and 3D).
@@ -240,7 +240,7 @@ __aicore__ inline void AdaptivePoolBigKernelBase<T, TilingDataT, IS_POOL_3D>::Ca
 
 template <typename T, typename TilingDataT, bool IS_POOL_3D>
 __aicore__ inline void AdaptivePoolBigKernelBase<T, TilingDataT, IS_POOL_3D>::CalcBatchWindowSize(int64_t startOutIdx,
-                                                                                                 int64_t endOutIdx)
+                                                                                                  int64_t endOutIdx)
 {
     // placeholder for batch window size calculation, to be implemented by derived classes if needed
     (void)startOutIdx;

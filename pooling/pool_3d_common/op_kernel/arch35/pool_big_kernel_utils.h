@@ -16,17 +16,17 @@
 
 namespace PoolBigKernelUtils {
 using namespace AscendC;
-using AdaptivePoolOp::StoreOneValue;
+using AdaptivePoolOp::CASTB2TOB4;
+using AdaptivePoolOp::CASTB4TOB2;
+using AdaptivePoolOp::CASTB4TOB8;
 using AdaptivePoolOp::LoadOneValue;
 using AdaptivePoolOp::LoadXLocalToReg;
-using AdaptivePoolOp::CASTB4TOB2;
-using AdaptivePoolOp::CASTB2TOB4;
-using AdaptivePoolOp::CASTB4TOB8;
+using AdaptivePoolOp::StoreOneValue;
 
 constexpr int32_t FOUR = 4;
 
 template <typename T>
-__aicore__ inline void DuplicateNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
+__aicore__ inline void DuplicateNegInfReg(Reg::RegTensor<T>& negInfReg)
 {
     constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
     constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
@@ -34,24 +34,24 @@ __aicore__ inline void DuplicateNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
     using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
 
     if constexpr (std::is_same<T, float>::value) {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, FLOAT32_NEG_INF);
+        Reg::Duplicate((Reg::RegTensor<computeType>&)negInfReg, FLOAT32_NEG_INF);
     } else if constexpr (std::is_same<T, half>::value) {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, FLOAT16_NEG_INF);
+        Reg::Duplicate((Reg::RegTensor<computeType>&)negInfReg, FLOAT16_NEG_INF);
     } else {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, BFLOAT16_NEG_INF);
+        Reg::Duplicate((Reg::RegTensor<computeType>&)negInfReg, BFLOAT16_NEG_INF);
     }
 }
 
 template <typename T>
 __aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
-    MicroAPI::RegTensor<T> v0;
-    MicroAPI::UnalignRegForStore u0;
+    Reg::RegTensor<T> v0;
+    Reg::UnalignRegForStore u0;
     DuplicateNegInfReg<T>(v0);
     __ubuf__ T* addr = (__ubuf__ T*)dstAddr + offset;
-    MicroAPI::StoreUnAlign(addr, v0, u0, calNum);
-    MicroAPI::StoreUnAlignPost(addr, u0, 0);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+    Reg::StoreUnAlign(addr, v0, u0, calNum);
+    Reg::StoreUnAlignPost(addr, u0, 0);
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
 }
 
 template <typename T, bool SPLITKW>
@@ -62,7 +62,7 @@ __aicore__ inline void CalcRealIndex(Reg::RegTensor<T>& resIndex, Reg::RegTensor
 
     Reg::RegTensor<T> indexCast;
     if constexpr (IsSameType<T, int64_t>::value) {
-        MicroAPI::Cast<int64_t, int32_t, CASTB4TOB8>(indexCast, index, pregOneIndex);
+        Reg::Cast<int64_t, int32_t, CASTB4TOB8>(indexCast, index, pregOneIndex);
     } else {
         Reg::Move(indexCast, index, pregOneIndex);
     }
@@ -83,8 +83,8 @@ __aicore__ inline void CalcRealIndex(Reg::RegTensor<T>& resIndex, Reg::RegTensor
 }
 
 template <typename T>
-__aicore__ inline void ReduceMaxWithIndex(MicroAPI::RegTensor<T>& dst, MicroAPI::RegTensor<int32_t>& dstIndex,
-                                          MicroAPI::RegTensor<T>& src, MicroAPI::RegTensor<int32_t>& srcIndex,
+__aicore__ inline void ReduceMaxWithIndex(Reg::RegTensor<T>& dst, Reg::RegTensor<int32_t>& dstIndex,
+                                          Reg::RegTensor<T>& src, Reg::RegTensor<int32_t>& srcIndex,
                                           int32_t indexPadValue)
 {
     Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();

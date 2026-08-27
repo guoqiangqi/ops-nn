@@ -26,10 +26,10 @@ using namespace AscendC;
 using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using PoolBigKernelUtils::CalcRealIndex;
 using PoolBigKernelUtils::DuplicateNegInf;
+using PoolBigKernelUtils::LoadOneValue;
 using PoolBigKernelUtils::LoadXLocalToReg;
 using PoolBigKernelUtils::ReduceMaxWithIndex;
 using PoolBigKernelUtils::StoreOneValue;
-using PoolBigKernelUtils::LoadOneValue;
 
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int32_t MERGE_BUF_ALIGN = 32;
@@ -314,13 +314,13 @@ private:
 
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<float> negInfVal;
-            MicroAPI::Duplicate(negInfVal, negInf);
-            MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
+            Reg::RegTensor<float> negInfVal;
+            Reg::Duplicate(negInfVal, negInf);
+            Reg::MaskReg pregOne = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             StoreOneValue<float, float>(maxValAddr, negInfVal, pregOne, 0);
 
-            MicroAPI::RegTensor<int32_t> initResIndex;
-            MicroAPI::Duplicate(initResIndex, static_cast<int32_t>(initIndex));
+            Reg::RegTensor<int32_t> initResIndex;
+            Reg::Duplicate(initResIndex, static_cast<int32_t>(initIndex));
             StoreOneValue<int32_t, int32_t>(argmaxAddr, initResIndex, pregOne, bufferOffset);
         }
         PipeBarrier<PIPE_ALL>();
@@ -367,8 +367,8 @@ private:
 
             for (uint16_t i = 0; i < repeatTimes; ++i) {
                 uint32_t maskNum = num;
-                MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<float>(maskNum);
-                MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
+                Reg::MaskReg p0 = Reg::UpdateMask<float>(maskNum);
+                Reg::AddrReg offset = Reg::CreateAddrReg<T1>(i, repeatElm);
                 LoadXLocalToReg<T1>(xLocalAddr, vd0, p0, offset);
 
                 Reg::Compare<float, CMPMODE::NE>(nanMaskReg, vd0, vd0, maskAll);
@@ -387,10 +387,10 @@ private:
             CalcRealIndex<int32_t, SPLITKW>(realResIndex, index, curKw, Base::wOutput_, curOriginIndex);
 
             if constexpr (MERGE) {
-                MicroAPI::RegTensor<int32_t> lastResIndex;
+                Reg::RegTensor<int32_t> lastResIndex;
                 LoadOneValue<int32_t>(argmaxAddr, lastResIndex, pregOne, bufferOffset);
 
-                MicroAPI::RegTensor<float> lastRes;
+                Reg::RegTensor<float> lastRes;
                 LoadOneValue<float>(maxValAddr, lastRes, pregOne, 0);
 
                 Reg::MaskReg curNanMaskReg;
