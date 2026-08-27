@@ -28,6 +28,34 @@ struct GetComputeType {
     using type = typename std::conditional<sizeof(T) == B8, int8_t, T>::type;
 };
 
+__aicore__ inline uint64_t GetIndicesElementCount(const ScatterNdUpdateRegBaseTilingData& tilingData)
+{
+    if (tilingData.sliceSize == 0) {
+        return 0;
+    }
+
+    uint64_t indicesRowCount = 0;
+    if (tilingData.isDeterminstic == 1 || tilingData.isSimdNonDeterminstic == 1 || tilingData.isMask == 1) {
+        if (tilingData.isSplitAfterAxis == 1) {
+            // Split afterAxis: every core traverses all index rows.
+            indicesRowCount = static_cast<uint64_t>((tilingData.indicesLoopSize - 1) * tilingData.indicesFactor +
+                                                    tilingData.indiceTailNum);
+        } else {
+            // Split indices: rebuild the global row count from normal cores and the tail core.
+            indicesRowCount = static_cast<uint64_t>((tilingData.usedCoreNumBefore - 1) *
+                                                        tilingData.eachCoreIndexCount +
+                                                    tilingData.tailCoreIndexCount);
+        }
+    } else {
+        const uint64_t blockDataCount =
+            (tilingData.blockNum - 1) * tilingData.blockTilingSize + tilingData.tailBlockTilingSize;
+        // SIMT Sort blocks count index rows; ordinary SIMT blocks count update elements.
+        indicesRowCount =
+            tilingData.isSimtWithSort == 1 ? blockDataCount : blockDataCount / tilingData.sliceSize;
+    }
+    return indicesRowCount * tilingData.rankSize;
+}
+
 template <typename T>
 __aicore__ inline void PrintIndicesAtAptEntry(GM_ADDR indices, const ScatterNdUpdateRegBaseTilingData& tilingData)
 {
@@ -45,11 +73,11 @@ __aicore__ inline void PrintIndicesAtAptEntry(GM_ADDR indices, const ScatterNdUp
     }
 
     AscendC::printf("[ScatterNdUpdate][APT] indexRankSize=%ld\n", tilingData.indexRankSize);
+    const uint64_t indicesElementCount = GetIndicesElementCount(tilingData);
     AscendC::GlobalTensor<T> indicesGm;
     indicesGm.SetGlobalBuffer((__gm__ T*)indices);
-    AscendC::printf("[ScatterNdUpdate][APT] indicesElementCount=%ld\n",
-                    static_cast<int64_t>(tilingData.indicesElementCount));
-    for (uint64_t i = 0; i < tilingData.indicesElementCount; ++i) {
+    AscendC::printf("[ScatterNdUpdate][APT] indicesElementCount=%ld\n", static_cast<int64_t>(indicesElementCount));
+    for (uint64_t i = 0; i < indicesElementCount; ++i) {
         AscendC::printf("[ScatterNdUpdate][APT] i=%ld indices[%ld]=%ld stride[0]=%ld\n", static_cast<int64_t>(i),
                         static_cast<int64_t>(i), static_cast<int64_t>(indicesGm.GetValue(i)),
                         static_cast<int64_t>(tilingData.strideList[0]));

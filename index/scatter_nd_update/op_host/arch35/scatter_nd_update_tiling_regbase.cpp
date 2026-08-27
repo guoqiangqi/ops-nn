@@ -147,7 +147,6 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(const gert::Tensor* i
         return ge::GRAPH_FAILED;
     }
     indicesShapeDimNum_ = static_cast<uint32_t>(indiceDims);
-    indicesElementCount_ = indiceShapeSize;
     uint32_t storedShapeDimNum = std::min(indicesShapeDimNum_, static_cast<uint32_t>(MAX_SHAPE_RANK));
     for (uint32_t i = 0; i < storedShapeDimNum; ++i) {
         indicesShape_[i] = static_cast<uint64_t>(indiceShape.GetDim(i));
@@ -1010,7 +1009,6 @@ void ScatterNdUpdateTiling::SetTilingData()
     for (int32_t i = 0; i < MAX_SHAPE_RANK; i++) {
         tilingData->indicesShape[i] = indicesShape_[i];
     }
-    tilingData->indicesElementCount = indicesElementCount_;
     for (int32_t i = 0; i < MAX_SHAPE_RANK; i++) {
         tilingData->strideList[i] = strideList[i];
     }

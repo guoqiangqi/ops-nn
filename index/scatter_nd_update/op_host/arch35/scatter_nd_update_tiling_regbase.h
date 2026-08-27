@@ -105,7 +105,6 @@ private:
     uint32_t rankSize_{0};
     uint32_t indicesShapeDimNum_{0};
     uint64_t indicesShape_[MAX_SHAPE_RANK] = {0};
-    uint64_t indicesElementCount_{0};
     uint64_t sliceSize{0};
     uint64_t strideList[MAX_SHAPE_RANK] = {0};
     uint64_t outPutShape[MAX_SHAPE_RANK] = {0};

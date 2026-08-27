@@ -25,7 +25,6 @@ public:
     uint32_t rankSize;
     uint32_t indicesShapeDimNum;
     uint64_t indicesShape[MAX_SHAPE_RANK];
-    uint64_t indicesElementCount;
     uint64_t blockTilingSize;
     uint64_t tailBlockTilingSize;
     uint32_t ubTilingSize;
