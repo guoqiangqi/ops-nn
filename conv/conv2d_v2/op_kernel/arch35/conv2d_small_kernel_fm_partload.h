@@ -25,7 +25,7 @@ constexpr uint32_t FMP_BLOCK_BYTES = 32; // DataCopy block size in bytes
 //   4. dtype: FP16*FP16 and INT8*INT8 only (FP16*INT8 not supported)
 // Requirements:
 //   - tiling supports M mode and HW mode
-//   - multi-batch uses four FM buffers when L1 permits, otherwise falls back to serial execution
+//   - multi-batch reuses the two FM ping-pong buffers after the current batch releases A1
 //   - supports both conv2dv2 and extendconv2d (via ExtendParams)
 //   - format supports NHWC and NCHW for both input and output
 //   - FM chunked loading (shared with Conv2dSmallKernelParallelism)
@@ -127,8 +127,8 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     this->al1BufBytes_ = this->tiling_->aL1SpaceSize;
     this->al1ElemPerBuf_ = this->tiling_->aL1SpaceSize / sizeof(FmapType);
 
-    // L1 layout: [FM pingpong 2/4 bufs][Weight fullload][Bias][Scale0][ReluWeight0][Scale1][ReluWeight1]
-    // Four FM buffers overlap adjacent batches; fall back to two buffers when the complete layout exceeds L1.
+    // L1 layout: [FM pingpong 2 bufs][Weight fullload][Bias][Scale0][ReluWeight0][Scale1][ReluWeight1]
+    // Adjacent batches reuse the same two buffers after the current batch finishes consuming A1.
     this->SetupL1SplitLayout();
 }
 
@@ -198,8 +198,7 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
         this->LoadBiasToBT();
     }
 
-    // Stage 3: Execute batches. Each batch owns two Cin ping-pong buffers. When four buffers fit in L1,
-    // prefetch the next batch's first Cin block into the alternate buffer pair.
+    // Stage 3: Execute batches. Adjacent batches reuse the same two Cin ping-pong buffers.
     this->innerBatchIter_ = 0;
     this->curBatchIdx_ = this->batchStart_;
     this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
@@ -243,26 +242,24 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
                                     EVT_BATCH_PREFETCH0);
         SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
         for (this->innerBatchIter_ = 0; this->innerBatchIter_ < this->singleCoreBatch_; this->innerBatchIter_++) {
-            uint32_t curBufBase = (this->innerBatchIter_ % 2) * 2;
-            uint32_t nextBufBase = ((this->innerBatchIter_ + 1) % 2) * 2;
             event_t curBatchEv = (this->innerBatchIter_ % 2 == 0) ? EVT_BATCH_PREFETCH0 : EVT_BATCH_PREFETCH1;
             event_t nextBatchEv = (this->innerBatchIter_ % 2 == 0) ? EVT_BATCH_PREFETCH1 : EVT_BATCH_PREFETCH0;
 
             this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_;
             this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
+
+            WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+            ProcessOneBatch(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full, 0, true, curBatchEv);
             if (this->innerBatchIter_ + 1 < this->singleCoreBatch_) {
                 uint32_t savedBatchIdx = this->curBatchIdx_;
                 this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_ + 1;
                 this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
-                this->PrefetchFirstCinBlock(kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff,
-                                            nextBufBase, nextBatchEv);
+                this->PrefetchFirstCinBlock(kernelHxW, firstCurHi, firstHiLoadOff, firstCurWi, firstWiLoadOff, 0,
+                                            nextBatchEv);
                 this->curBatchIdx_ = savedBatchIdx;
                 this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
             }
 
-            WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
-            ProcessOneBatch(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full, curBufBase, true,
-                            curBatchEv);
             SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
         }
         WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
@@ -420,6 +417,14 @@ Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, 
                                                         int32_t padRight, bool loadWeight, uint32_t batchBufBase,
                                                         bool firstCinPrefetched, event_t batchEv)
 {
+    if (this->enableBatchDoubleBuffer_) {
+        BaseT::ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff, curWi,
+                                wiLoadOff, curM, setupMOff, setupWoOff, padLeft, padRight, loadWeight, batchBufBase,
+                                firstCinPrefetched, batchEv);
+        return;
+    }
+
+    // Preserve the original single-batch and serial FM path.
     if (!firstCinPrefetched) {
         SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
     }
