@@ -888,6 +888,17 @@
     <td>分配8个float32零值的Tensor，用于NPU溢出状态检测。</td>
   </tr>
   <tr>
+    <td>control</td>
+    <td><a href="../../control/npu_clear_float_status/README.md">npu_clear_float_status</a></td>
+    <td>√</td>
+    <td>×</td>
+    <td>×</td>
+    <td>√</td>
+    <td>√</td>
+    <td>AI Core</td>
+    <td>清除NPU浮点溢出状态寄存器，输出固定8个float32零值。</td>
+  </tr>
+  <tr>
     <td>conv</td>
     <td><a href="../../conv/conv3d_backprop_filter_v2/README.md">conv3d_backprop_filter_v2</a></td>
     <td>✓</td>
@@ -3359,6 +3370,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/bn_inference/README.md">bn_inference</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行Batch Normalization推理，根据均值、方差和动量计算折叠系数，并对输入进行归一化及可选仿射变换。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/bn_training_reduce/README.md">bn_training_reduce</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3425,6 +3446,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>批归一化训练反向的update阶段。给定反向梯度grads、前向输入x以及逐通道统计量batch_mean/batch_variance，计算缩放因子与偏置的梯度diff_scale/diff_offset（fp32）。与BNTrainingUpdate配套使用。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/bn3_d_training_reduce_grad/README.md">bn3_d_training_reduce_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算3D Batch Normalization训练反传的收尾梯度：将损失对BN输出的梯度与逐通道统计量合成损失对输入x的梯度，支持NCDHW/NDHWC布局。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3996,8 +4027,18 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现Adagrad V2优化器单步参数更新功能，原地更新权重参数var及梯度累加器accum。</td>
-  </tr>
-  <tr>
+   </tr>
+   <tr>
+    <td>optim</td>
+    <td><a href="../../optim/inplace_apply_ftrl_v2/README.md">inplace_apply_ftrl_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>FTRL-Proximal在线学习优化算法的单步参数更新算子，原地更新var/accum/linear三个状态张量。</td>
+   </tr>
+   <tr>
     <td>optim</td>
     <td><a href="../../optim/inplace_apply_proximal_adagrad/README.md">inplace_apply_proximal_adagrad</a></td>
     <td>✓</td>
@@ -4096,6 +4137,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>执行AdaMax优化器的单步参数更新，基于无穷范数的Adam变种，根据当前梯度更新一阶矩m和无穷范数v，原地更新权重参数var以及m、v。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_came_part4/README.md">apply_came_part4</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>CAME优化器第4段（参数更新段）：按CAME更新规则，利用置信因子r、c对参数param进行更新，回写更新后的param、r、c；sum_r与global_shape为可选输入，缺省时kernel内归约并取本地形状。</td>
   </tr>
   <tr>
     <td>optim</td>
@@ -4699,6 +4750,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/ascend_requant/README.md">ascend_requant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>INT8静态量化推理链路中的反量化再量化算子，将上游Conv/MatMul在INT8权重下产生的INT32累加结果，按反量化缩放因子重新量化回INT8，作为下一层INT8计算的输入。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/dequant_bias/README.md">dequant_bias</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4929,7 +4990,7 @@
   </tr>
   <tr>
     <td>quant</td>
-    <td><a href="../../quant/flat_quant/README.md">flat_quant</a></td>
+    <td><a href="../../matmul/flat_quant/README.md">flat_quant</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
