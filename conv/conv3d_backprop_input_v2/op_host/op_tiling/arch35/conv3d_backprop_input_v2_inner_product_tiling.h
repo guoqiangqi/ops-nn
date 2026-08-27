@@ -162,6 +162,12 @@ protected:
     size_t GetSysWorkspaceSize();
 
     bool GetTilingFromRepo();
+    bool IsJointLocalWSplitCapable() const;
+    bool TryJointLocalWSplit();
+    uint64_t GetLocalWSplitL1Width(uint64_t baseM) const;
+    bool IsDynamicWSplitCapable(uint64_t kSCnt, bool fromRepo);
+    bool ApplyDynamicWSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params, uint64_t kSCnt);
+    bool ApplyDynamicWSplitFromRepo();
     std::shared_ptr<tuningtiling::TuningTilingDef> GetKnowledgeTiling();
     bool GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize);
     void TranslateRunInfoData();
@@ -191,6 +197,8 @@ protected:
     uint8_t loadB1Condition_ = 0;
     uint8_t kernelSplitMode_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+    bool enableLocalWSplit_ = false;
+    uint64_t localWSplitTileW_ = 0;
     int32_t coreNum_ = 1;
     int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
