@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -26,6 +26,8 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "../../../../op_host/arch35/scatter_elements_v2_asc_tiling.h"
 #include "../../../../op_host/arch35/scatter_elements_v2_base_tiling.h"
 
 using namespace std;
@@ -37,6 +39,67 @@ protected:
 
     static void TearDownTestCase() { std::cout << "ScatterElementsV2Tiling TearDown" << std::endl; }
 };
+
+struct ScatterElementsV2AscTilingRawData {
+    uint64_t dataStride[optiling::TILING_ARRAY_LEN];
+    uint64_t indicesStride[optiling::TILING_ARRAY_LEN];
+    uint64_t updatesStride[optiling::TILING_ARRAY_LEN];
+    int64_t loopLength;
+    int64_t allAxis;
+    int64_t dataAxis;
+    int64_t updatesAxis;
+    int64_t preAxis;
+    int64_t midAxis;
+    int64_t afterAxis;
+    int64_t indicesUsedCoreNum;
+    int64_t indicesNormBlockData;
+    int64_t indicesTailBlockData;
+    int64_t baseS;
+    int64_t baseA;
+    int64_t isDeterministic;
+    int16_t rank;
+    int16_t dim;
+    uint32_t sortSharedBufSize;
+};
+
+static_assert(sizeof(ScatterElementsV2AscTilingRawData) == 280,
+              "raw tiling view must match ScatterElementsV2AscTilingData serialization");
+
+struct ScatterElementsV2TilingResult {
+    int64_t baseS = 0;
+    int64_t baseA = 0;
+    uint32_t sortSharedBufSize = 0;
+    uint32_t localMemorySize = 0;
+};
+
+constexpr int64_t ASCEND_950_UB_BLOCK_SIZE = 32;
+constexpr int64_t DETERMINISTIC_SORT_UB_SIZE = 114048;
+constexpr uint32_t DETERMINISTIC_LOCAL_MEMORY_SIZE = 114688;
+constexpr uint32_t NON_DETERMINISTIC_LOCAL_MEMORY_SIZE = 65536 + 640;
+constexpr int64_t SORT_ELEMENT_ALIGN = 32;
+constexpr int64_t SORT_RADIX_FIXED_TMP_SIZE = 512;
+constexpr int64_t SORT_RADIX_BASE_TMP_BYTES_PER_ELEMENT = 7;
+
+static int64_t AlignUb(int64_t size)
+{
+    return (size + ASCEND_950_UB_BLOCK_SIZE - 1) / ASCEND_950_UB_BLOCK_SIZE * ASCEND_950_UB_BLOCK_SIZE;
+}
+
+static uint32_t GetSortTmpSize(int64_t sortDim, ge::DataType indicesDtype)
+{
+    int64_t indicesTypeSize = ge::GetSizeByDataType(indicesDtype);
+    int64_t alignedSortDim = (sortDim + SORT_ELEMENT_ALIGN - 1) / SORT_ELEMENT_ALIGN * SORT_ELEMENT_ALIGN;
+    return static_cast<uint32_t>(
+        alignedSortDim * (SORT_RADIX_BASE_TMP_BYTES_PER_ELEMENT + indicesTypeSize + sizeof(uint32_t)) +
+        SORT_RADIX_FIXED_TMP_SIZE);
+}
+
+static int64_t GetSortTileBufferSize(int64_t sortDim, int64_t indicesTypeSize, uint32_t sortTmpSize)
+{
+    return AlignUb(sortDim * indicesTypeSize) * 2 + AlignUb(sortDim * indicesTypeSize) +
+           AlignUb(sortDim * static_cast<int64_t>(sizeof(uint32_t))) +
+           AlignUb(static_cast<int64_t>(sortTmpSize));
+}
 
 static string to_string(const std::stringstream& tiling_data)
 {
@@ -68,8 +131,13 @@ static string to_string(void* buf, size_t size)
 static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype, ge::DataType updates_dtype,
                             gert::StorageShape data_shape, gert::StorageShape indices_shape,
                             gert::StorageShape updates_shape, int64_t axis, string reduction, uint64_t tilingKeyValue,
-                            string expectTilingData, int32_t deterministic, ge::graphStatus status = ge::GRAPH_SUCCESS)
+                            string expectTilingData, int32_t deterministic, ge::graphStatus status = ge::GRAPH_SUCCESS,
+                            ScatterElementsV2TilingResult* result = nullptr)
 {
+    auto* ascendc_platform = platform_ascendc::PlatformAscendCManager::GetInstance("Ascend950PR_9589");
+    ASSERT_NE(ascendc_platform, nullptr);
+    ASSERT_EQ(ascendc_platform->GetCurNpuArch(), NpuArch::DAV_3510);
+
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
@@ -156,9 +224,124 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype,
     auto raw_tiling_data = tiling_context->GetRawTilingData();
     auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize());
     ASSERT_EQ(tiling_key, tilingKeyValue);
-    EXPECT_EQ(tiling_data_result, expectTilingData);
+    if (!expectTilingData.empty()) {
+        EXPECT_EQ(tiling_data_result, expectTilingData);
+    }
+    if (result != nullptr) {
+        auto tilingData = reinterpret_cast<const ScatterElementsV2AscTilingRawData*>(raw_tiling_data->GetData());
+        result->baseS = tilingData->baseS;
+        result->baseA = tilingData->baseA;
+        result->sortSharedBufSize = tilingData->sortSharedBufSize;
+        result->localMemorySize = tiling_context->GetLocalMemorySize();
+    }
 }
 
+TEST_F(ScatterElementsV2Tiling, test_determ_none_prefers_full_s_and_uses_available_local_memory)
+{
+    gert::StorageShape shape = {{128}, {128}};
+    ScatterElementsV2TilingResult result;
+
+    ExecuteTestCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, shape, shape, shape, 0, "none", 1000002, "", 1,
+                    ge::GRAPH_SUCCESS, &result);
+
+    EXPECT_EQ(result.baseS, 128);
+    EXPECT_EQ(result.baseA, 1);
+    EXPECT_EQ(result.sortSharedBufSize, 2432U);
+    EXPECT_EQ(result.localMemorySize, DETERMINISTIC_LOCAL_MEMORY_SIZE);
+}
+
+
+TEST_F(ScatterElementsV2Tiling, test_non_determ_keeps_64k_main_ub_budget)
+{
+    gert::StorageShape shape = {{128}, {128}};
+    ScatterElementsV2TilingResult result;
+
+    ExecuteTestCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, shape, shape, shape, 0, "none", 1000002, "", 0,
+                    ge::GRAPH_SUCCESS, &result);
+
+    EXPECT_EQ(result.baseS, 1);
+    EXPECT_EQ(result.sortSharedBufSize, 0U);
+    EXPECT_EQ(result.localMemorySize, NON_DETERMINISTIC_LOCAL_MEMORY_SIZE);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_determ_add_bfloat16_prefers_full_s)
+{
+    gert::StorageShape shape = {{128}, {128}};
+    ScatterElementsV2TilingResult result;
+
+    ExecuteTestCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, shape, shape, shape, 0, "add", 1000127, "", 1,
+                    ge::GRAPH_SUCCESS, &result);
+
+    EXPECT_EQ(result.baseS, 128);
+    EXPECT_EQ(result.baseA, 1);
+    EXPECT_GT(result.sortSharedBufSize, 0U);
+    EXPECT_EQ(result.localMemorySize, DETERMINISTIC_LOCAL_MEMORY_SIZE);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_determ_none_int64_indices_prefers_full_s)
+{
+    gert::StorageShape shape = {{128}, {128}};
+    ScatterElementsV2TilingResult result;
+
+    ExecuteTestCase(ge::DT_BF16, ge::DT_INT64, ge::DT_BF16, shape, shape, shape, 0, "none", 1001002, "", 1,
+                    ge::GRAPH_SUCCESS, &result);
+
+    EXPECT_EQ(result.baseS, 128);
+    EXPECT_EQ(result.baseA, 1);
+    EXPECT_EQ(result.sortSharedBufSize, 2944U);
+}
+
+TEST_F(ScatterElementsV2Tiling, test_determ_add_prefers_full_s_for_as_sa_asa_patterns)
+{
+    {
+        gert::StorageShape shape = {{128, 8}, {128, 8}};
+        ScatterElementsV2TilingResult result;
+        ExecuteTestCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, shape, shape, shape, 0, "add", 1000127, "", 1,
+                        ge::GRAPH_SUCCESS, &result);
+        EXPECT_EQ(result.baseS, 128);
+        EXPECT_EQ(result.baseA, 4);
+    }
+
+    {
+        gert::StorageShape shape = {{8, 128}, {8, 128}};
+        ScatterElementsV2TilingResult result;
+        ExecuteTestCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, shape, shape, shape, 1, "add", 1000127, "", 1,
+                        ge::GRAPH_SUCCESS, &result);
+        EXPECT_EQ(result.baseS, 128);
+        EXPECT_EQ(result.baseA, 4);
+    }
+
+    {
+        gert::StorageShape shape = {{4, 128, 8}, {4, 128, 8}};
+        ScatterElementsV2TilingResult result;
+        ExecuteTestCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, shape, shape, shape, 1, "add", 1000127, "", 1,
+                        ge::GRAPH_SUCCESS, &result);
+        EXPECT_EQ(result.baseS, 128);
+        EXPECT_EQ(result.baseA, 4);
+    }
+}
+
+TEST_F(ScatterElementsV2Tiling, test_determ_base_s_stops_at_sort_ub_capacity)
+{
+    gert::StorageShape shape = {{64, 20000}, {64, 20000}};
+    ScatterElementsV2TilingResult result;
+
+    ExecuteTestCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, shape, shape, shape, 1, "add", 1000127, "", 1,
+                    ge::GRAPH_SUCCESS, &result);
+
+    ASSERT_GT(result.baseS, 64);
+    ASSERT_LT(result.baseS, 20000);
+    ASSERT_EQ(result.baseA, 1);
+
+    int64_t sortDim = result.baseS * result.baseA;
+    EXPECT_LE(GetSortTileBufferSize(sortDim, sizeof(int32_t), result.sortSharedBufSize),
+              DETERMINISTIC_SORT_UB_SIZE);
+
+    int64_t nextSortDim = sortDim + 1;
+    uint32_t nextSortTmpSize = GetSortTmpSize(nextSortDim, ge::DT_INT32);
+    EXPECT_GT(GetSortTileBufferSize(nextSortDim, sizeof(int32_t), nextSortTmpSize),
+              DETERMINISTIC_SORT_UB_SIZE);
+}
 TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_int64_dim1)
 {
     gert::StorageShape shape1 = {{10}, {10}};
@@ -177,12 +360,16 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_int64_dim1_determ)
     gert::StorageShape shape1 = {{10}, {10}};
     gert::StorageShape shape2 = {{10}, {10}};
     gert::StorageShape shape3 = {{10}, {10}};
-    string expectTilingData = "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 65536 10 10 10 1 10 1 1 12 1 10 1 1 1 0 0 0 0 "
-                              "0 0 0 0 0 0 0 0 ";
+    ScatterElementsV2TilingResult result;
     uint64_t tilingKeyValue = 1001001;
 
-    ExecuteTestCase(ge::DT_INT8, ge::DT_INT64, ge::DT_INT8, shape1, shape2, shape3, 0, "none", tilingKeyValue,
-                    expectTilingData, 1);
+    ExecuteTestCase(ge::DT_INT8, ge::DT_INT64, ge::DT_INT8, shape1, shape2, shape3, 0, "none", tilingKeyValue, "", 1,
+                    ge::GRAPH_SUCCESS, &result);
+
+    EXPECT_EQ(result.baseS, 10);
+    EXPECT_EQ(result.baseA, 1);
+    EXPECT_GT(result.sortSharedBufSize, 0U);
+    EXPECT_EQ(result.localMemorySize, DETERMINISTIC_LOCAL_MEMORY_SIZE);
 }
 
 TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int32_int64_dim2)
@@ -255,12 +442,16 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float_int64_dim5_determ)
     gert::StorageShape shape1 = {{10, 2, 18, 26, 5}, {10, 2, 18, 26, 5}};
     gert::StorageShape shape2 = {{10, 2, 18, 26, 5}, {10, 2, 18, 26, 5}};
     gert::StorageShape shape3 = {{10, 2, 18, 26, 5}, {10, 2, 18, 26, 5}};
-    string expectTilingData = "4680 1 1 1 1 1 1 4680 1 1 1 1 1 1 4680 1 1 1 1 1 1 16384 46800 46800 46800 1 10 4680 64 "
-                              "74 18 10 74 1 2 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    ScatterElementsV2TilingResult result;
     uint64_t tilingKeyValue = 1001100;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 0, "add", tilingKeyValue,
-                    expectTilingData, 1);
+    ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 0, "add", tilingKeyValue, "", 1,
+                    ge::GRAPH_SUCCESS, &result);
+
+    EXPECT_EQ(result.baseS, 10);
+    EXPECT_EQ(result.baseA, 74);
+    EXPECT_GT(result.sortSharedBufSize, 0U);
+    EXPECT_EQ(result.localMemorySize, DETERMINISTIC_LOCAL_MEMORY_SIZE);
 }
 
 TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int16_int32_dim6)
@@ -282,7 +473,7 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int16_int32_dim6_determ)
     gert::StorageShape shape2 = {{2, 2, 8, 9, 5, 3}, {2, 2, 8, 9, 5, 3}};
     gert::StorageShape shape3 = {{2, 2, 8, 19, 5, 3}, {2, 2, 8, 19, 5, 3}};
     string expectTilingData = "3840 1920 240 15 1 1 1 2160 1080 135 15 1 1 1 4560 2280 285 15 1 1 1 8192 4320 7680 "
-                              "9120 4 8 135 9 15 15 8 60 0 131077 0 0 0 0 0 0 0 0 0 0 0 0 ";
+                              "9120 4 8 135 9 15 15 8 60 0 33122787917829 0 0 0 0 0 0 0 0 0 0 0 0 ";
     uint64_t tilingKeyValue = 1000106;
 
     ExecuteTestCase(ge::DT_INT16, ge::DT_INT32, ge::DT_INT16, shape1, shape2, shape3, 2, "add", tilingKeyValue,

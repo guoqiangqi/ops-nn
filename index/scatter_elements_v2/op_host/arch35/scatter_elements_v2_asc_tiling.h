@@ -103,12 +103,14 @@ protected:
     void GetCastTypeSize();
     void CombineIndicesAxis();
     uint32_t GetMaxSortTmpBuf(int64_t sortDim);
-    int64_t CalBestBaseSize(int64_t baseXoStart, int64_t baseXoEnd);
     // 排序模板准入：dtype 白名单 + 索引轴主导 + 整型/浮点各自的形状条件 + index-count 切核收益
     // aAxisCoreNum：DoOpTiling 先行算出的实际 A 轴切核核数 indicesUsedCoreNum_
     bool IsSortTemplateAdmitted(int64_t aAxisCoreNum) const;
     bool IsSortAdmittedInt() const;
     bool IsSortAdmittedFloat(int64_t aAxisCoreNum) const;
+    int64_t GetSortTileBufferSize(int64_t sortDim, uint32_t* sortSharedBufSize = nullptr);
+    bool CanFitSortDim(int64_t sortDim, uint32_t* sortSharedBufSize = nullptr);
+    int64_t FindMaxBaseSize(int64_t baseSizeStart, int64_t baseSizeEnd, int64_t fixedFactor);
 
 private:
     int16_t dim_ = 0;
