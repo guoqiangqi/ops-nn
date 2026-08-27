@@ -169,7 +169,7 @@ static void CheckShape(const aclTensor* self, const aclTensorList* indices)
     }
     bool indicesSizeInvalid = (selfDimNum > 0 && indicesSize > selfDimNum);
     if (indicesSizeInvalid) {
-        OP_LOGW("indices size must not greater than self dim nums, bug got indices size %zu and self dim nums %zu",
+        OP_LOGW("indices size must not greater than self dim nums, but got indices size %zu and self dim nums %zu",
                 indicesSize, selfDimNum);
     }
 }
