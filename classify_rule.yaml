@@ -1452,8 +1452,13 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/batch_norm_v3/op_kernel/batch_norm_v3_welford.h
         - ops/ops-nn/norm/batch_norm/CMakeLists.txt
         - ops/ops-nn/norm/bn_training_reduce/
-        - ops/ops-nn/norm/deep_norm/
-        - ops/ops-nn/norm/deep_norm_grad/
+        - ops/ops-nn/norm/deep_norm/op_host/
+        - ops/ops-nn/norm/deep_norm_grad/op_host/
+        - ops/ops-nn/norm/deep_norm_grad/op_kernel/deep_norm_grad.cpp
+        - ops/ops-nn/norm/deep_norm_grad/op_kernel/deep_norm_grad_common.h
+        - ops/ops-nn/norm/deep_norm_grad/op_kernel/deep_norm_grad_cut_d.h
+        - ops/ops-nn/norm/deep_norm_grad/op_kernel/deep_norm_grad_large_n_small_d.h
+        - ops/ops-nn/norm/deep_norm_grad/op_kernel/deep_norm_grad_merge_n.h
         - ops/ops-nn/norm/dua_quantize_add_layer_norm/
         - ops/ops-nn/norm/gemma_rms_norm/op_graph/gemma_rms_norm_proto.h
         - ops/ops-nn/norm/gemma_rms_norm/op_host/gemma_rms_norm_def.cpp
@@ -1583,30 +1588,10 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/rms_norm_grad/op_kernel/rms_norm_grad_whole_reduce_n.h
         - ops/ops-nn/norm/rms_norm_grad_quant/
         - ops/ops-nn/norm/rms_norm_quant/
-        - ops/ops-nn/norm/sync_batch_norm_backward_elemt/
-        - ops/ops-nn/norm/sync_batch_norm_backward_reduce/
-        - ops/ops-nn/norm/sync_batch_norm_gather_stats/
+        - ops/ops-nn/norm/sync_batch_norm_backward_elemt/op_api/
+        - ops/ops-nn/norm/sync_batch_norm_backward_reduce/op_api/
+        - ops/ops-nn/norm/sync_batch_norm_gather_stats/op_api/
         - ops/ops-nn/norm/sync_batch_norm_gather_stats_with_counts/
-        - ops/ops-nn/norm/group_norm_swish_grad/op_kernel/arch35/group_norm_swish_grad.h
-        - ops/ops-nn/norm/group_norm_swish_grad/op_host/config/ascend950/group_norm_swish_grad_simplified_key.ini
-        - ops/ops-nn/norm/group_norm_swish_grad/op_kernel/group_norm_swish_grad_apt.cpp
-        - ops/ops-nn/norm/group_norm_swish_grad/op_host/config/ascend950/group_norm_swish_grad_binary.json
-        - ops/ops-nn/norm/group_norm_swish_grad/op_host/group_norm_swish_grad_def.cpp
-        - ops/ops-nn/norm/group_norm_swish_grad/docs/aclnnGroupNormSwishGrad.md
-        - ops/ops-nn/norm/group_norm_swish/op_kernel/arch35/group_norm_swish_base.h
-        - ops/ops-nn/norm/group_norm_swish/op_kernel/arch35/group_norm_swish_hw1_b16.h
-        - ops/ops-nn/norm/group_norm_swish/op_kernel/arch35/group_norm_swish_hw1_b32.h
-        - ops/ops-nn/norm/group_norm_swish/op_kernel/arch35/group_norm_swish_large_b16.h
-        - ops/ops-nn/norm/group_norm_swish/op_kernel/arch35/group_norm_swish_large_b32.h
-        - ops/ops-nn/norm/group_norm_swish/op_kernel/arch35/group_norm_swish_norm_b16.h
-        - ops/ops-nn/norm/group_norm_swish/op_kernel/arch35/group_norm_swish_norm_b32.h
-        - ops/ops-nn/norm/group_norm_swish/op_kernel/arch35/group_norm_swish_small_b16.h
-        - ops/ops-nn/norm/group_norm_swish/op_kernel/arch35/group_norm_swish_small_b32.h
-        - ops/ops-nn/norm/group_norm_swish/op_kernel/group_norm_swish_apt.cpp
-        - ops/ops-nn/norm/group_norm_swish/op_host/config/ascend950/
-        - ops/ops-nn/norm/group_norm_swish/op_host/group_norm_swish_def.cpp
-        - ops/ops-nn/norm/group_norm_swish/docs/aclnnGroupNormSwish.md
-        - ops/ops-nn/norm/group_norm_swish/README.md
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling_310P.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling_310P.h
@@ -1619,6 +1604,12 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/*/tests/
         - ops/ops-nn/conv/deformable_conv2d/examples/
         - ops/ops-nn/conv/deformable_conv2d/tests/
+        - ops/ops-nn/norm/rms_norm_quant/examples/
+        - ops/ops-nn/norm/rms_norm_quant/tests/
+        - ops/ops-nn/norm/sync_batch_norm_gather_stats_with_counts/examples/
+        - ops/ops-nn/norm/sync_batch_norm_gather_stats_with_counts/tests/
+        - ops/ops-nn/norm/rms_norm_grad_quant/examples/
+        - ops/ops-nn/norm/rms_norm_grad_quant/tests/
       non_delivery: null
       open_source: null
 
