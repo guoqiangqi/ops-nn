@@ -36,7 +36,7 @@ protected:
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
 private:
-    ge::graphStatus GetTilingDataProcess(FusedMatMulTilingData& tilingData) const;
+    ge::graphStatus GetTilingDataProcess(FusedMatMulTilingData& tilingData) const override;
 };
 } // namespace fused_matmul
 } // namespace optiling
