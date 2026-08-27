@@ -579,8 +579,9 @@ protected:
             WaitEvent(0x4);
             uint32_t fixpMtimes = DequantBmm::CeilDiv(singleM, baseM_);
             uint32_t fixpNTimes = DequantBmm::CeilDiv(singleN, baseN_);
-            // iterateOrder: 0: M-N, 1: N-M
+            // MIX 1:2 启动两个 AIV，原 1:1 vector 逻辑只在 sub_block 0 执行，sub_block 1 空转。
             if (GetSubBlockIdx() == 0) {
+                // iterateOrder: 0: M-N, 1: N-M
                 if (isMouter_) {
                     DequantMOuterSplit(singleM, singleN, fixpMtimes, fixpNTimes);
                 } else {

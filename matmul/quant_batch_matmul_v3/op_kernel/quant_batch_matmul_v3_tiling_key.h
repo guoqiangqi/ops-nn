@@ -46,8 +46,9 @@
         ASCENDC_TPL_UINT_SEL(PERTOKEN, ASCENDC_TPL_UI_LIST, QUANT_BATCH_MATMUL_V3_##pertoken),                  \
         ASCENDC_TPL_UINT_SEL(OPTION_ATTRS, ASCENDC_TPL_UI_LIST, QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE),
 
+// 原 MIX_AIC_1_1 改为 MIX_AIC_1_2：启动 2 个 AIV，vector 逻辑仍按 1:1 只在 sub_block 0 执行。
 #define SET_CV11_ATTR_NONE(trans, kernel_template_type, pertoken)                                                  \
-    ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1), ASCENDC_TPL_UINT_SEL(TRANS, ASCENDC_TPL_UI_LIST, trans), \
+    ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), ASCENDC_TPL_UINT_SEL(TRANS, ASCENDC_TPL_UI_LIST, trans), \
         ASCENDC_TPL_UINT_SEL(KERNEL_TEMPLATE_TYPE, ASCENDC_TPL_UI_LIST,                                            \
                              QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_##kernel_template_type),                   \
         ASCENDC_TPL_UINT_SEL(PERTOKEN, ASCENDC_TPL_UI_LIST, QUANT_BATCH_MATMUL_V3_##pertoken),                     \

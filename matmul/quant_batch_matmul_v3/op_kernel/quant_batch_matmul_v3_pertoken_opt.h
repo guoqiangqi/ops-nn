@@ -134,6 +134,7 @@ public:
                 uint32_t singleM = j == mLoops - 1 ? singleCoreMUpdate - (mLoops - 1) * baseM_ : baseM_;
                 CalcMAxisOffset(j, nLoops);
                 if ASCEND_IS_AIV {
+                    // MIX 1:2 下第二个 AIV 空转，pertoken 搬入只在 sub_block 0。
                     if (GetSubBlockIdx() == 0) {
                         PertokenGm2Ub(singleM);
                     }
@@ -630,6 +631,7 @@ protected:
 
                 if ASCEND_IS_AIV {
                     LocalTensor<float> broadcastFp32 = broadcastFp32Tmp_.Get<float>();
+                    // MIX 1:2 启动两个 AIV，原 1:1 vector 逻辑只在 sub_block 0 执行，sub_block 1 空转但参与 CV 同步。
                     if (GetSubBlockIdx() == 0) {
                         PreUbProcess(broadcastFp32, singleM, curAicN);
                     }
