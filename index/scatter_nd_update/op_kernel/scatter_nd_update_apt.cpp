@@ -28,6 +28,62 @@ struct GetComputeType {
     using type = typename std::conditional<sizeof(T) == B8, int8_t, T>::type;
 };
 
+__aicore__ inline uint64_t GetIndicesElementCount(const ScatterNdUpdateRegBaseTilingData& tilingData)
+{
+    if (tilingData.sliceSize == 0) {
+        return 0;
+    }
+
+    uint64_t indicesRowCount = 0;
+    if (tilingData.isDeterminstic == 1 || tilingData.isSimdNonDeterminstic == 1 || tilingData.isMask == 1) {
+        if (tilingData.isSplitAfterAxis == 1) {
+            // Split afterAxis: every core traverses all index rows.
+            indicesRowCount = static_cast<uint64_t>((tilingData.indicesLoopSize - 1) * tilingData.indicesFactor +
+                                                    tilingData.indiceTailNum);
+        } else {
+            // Split indices: rebuild the global row count from normal cores and the tail core.
+            indicesRowCount = static_cast<uint64_t>((tilingData.usedCoreNumBefore - 1) *
+                                                        tilingData.eachCoreIndexCount +
+                                                    tilingData.tailCoreIndexCount);
+        }
+    } else {
+        const uint64_t blockDataCount =
+            (tilingData.blockNum - 1) * tilingData.blockTilingSize + tilingData.tailBlockTilingSize;
+        // SIMT Sort blocks count index rows; ordinary SIMT blocks count update elements.
+        indicesRowCount =
+            tilingData.isSimtWithSort == 1 ? blockDataCount : blockDataCount / tilingData.sliceSize;
+    }
+    return indicesRowCount * tilingData.rankSize;
+}
+
+template <typename T>
+__aicore__ inline void PrintIndicesAtAptEntry(GM_ADDR indices, const ScatterNdUpdateRegBaseTilingData& tilingData)
+{
+    AscendC::printf("[ScatterNdUpdate][APT] indicesShapeDimNum=%u\n", tilingData.indicesShapeDimNum);
+    const uint32_t printedShapeDimNum = tilingData.indicesShapeDimNum < MAX_SHAPE_RANK
+                                            ? tilingData.indicesShapeDimNum
+                                            : static_cast<uint32_t>(MAX_SHAPE_RANK);
+    for (uint32_t dim = 0; dim < printedShapeDimNum; ++dim) {
+        const uint64_t dimSize = tilingData.indicesShape[dim];
+        AscendC::printf("[ScatterNdUpdate][APT] indicesShape[%u]=%ld\n", dim, static_cast<int64_t>(dimSize));
+    }
+    if (tilingData.indicesShapeDimNum > MAX_SHAPE_RANK) {
+        AscendC::printf("[ScatterNdUpdate][APT] indicesShape is truncated to %u dimensions\n",
+                        static_cast<uint32_t>(MAX_SHAPE_RANK));
+    }
+
+    AscendC::printf("[ScatterNdUpdate][APT] indexRankSize=%ld\n", tilingData.indexRankSize);
+    const uint64_t indicesElementCount = GetIndicesElementCount(tilingData);
+    AscendC::GlobalTensor<T> indicesGm;
+    indicesGm.SetGlobalBuffer((__gm__ T*)indices);
+    AscendC::printf("[ScatterNdUpdate][APT] indicesElementCount=%ld\n", static_cast<int64_t>(indicesElementCount));
+    for (uint64_t i = 0; i < indicesElementCount; ++i) {
+        AscendC::printf("[ScatterNdUpdate][APT] i=%ld indices[%ld]=%ld stride[0]=%ld\n", static_cast<int64_t>(i),
+                        static_cast<int64_t>(i), static_cast<int64_t>(indicesGm.GetValue(i)),
+                        static_cast<int64_t>(tilingData.strideList[0]));
+    }
+}
+
 using namespace ScatterNdUpdate;
 
 extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR varRef,
@@ -38,6 +94,9 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
     TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     using updateType = typename GetComputeType<DTYPE_UPDATES>::type;
+    if (GetBlockIdx() == 0) {
+        PrintIndicesAtAptEntry<DTYPE_INDICES>(indices, tilingData);
+    }
     if (TILING_KEY_IS(TILING_KEY_NOT_EXCEED_INT32)) {
         if (tilingData.isMask == 1) {
             ScatterNdUpdateSimdMask<updateType, DTYPE_INDICES> op(tilingData, pipe);

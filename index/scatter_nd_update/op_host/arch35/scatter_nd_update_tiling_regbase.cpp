@@ -141,12 +141,17 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(const gert::Tensor* i
 
     indiceShape = indices->GetStorageShape();
     indiceDims = indiceShape.GetDimNum();
-    rankSize_ = indiceShape.GetDim(indiceDims - 1);
     if (indiceDims < TWO) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, "indices", std::to_string(indiceDims).c_str(),
                                                  "The number of dimensions must be >= 2");
         return ge::GRAPH_FAILED;
     }
+    indicesShapeDimNum_ = static_cast<uint32_t>(indiceDims);
+    uint32_t storedShapeDimNum = std::min(indicesShapeDimNum_, static_cast<uint32_t>(MAX_SHAPE_RANK));
+    for (uint32_t i = 0; i < storedShapeDimNum; ++i) {
+        indicesShape_[i] = static_cast<uint64_t>(indiceShape.GetDim(i));
+    }
+    rankSize_ = indiceShape.GetDim(indiceDims - 1);
 
     if (RANK_MIN_VALUE > static_cast<uint16_t>(rankSize_) || static_cast<uint16_t>(rankSize_) > RANK_MAX_VALUE) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "rankSize", std::to_string(rankSize_).c_str(),
@@ -1000,6 +1005,10 @@ void ScatterNdUpdateTiling::SetTilingData()
     tilingData->ubTilingSize = ubTilingSize;
     tilingData->sliceSize = sliceSize;
     tilingData->rankSize = rankSize_;
+    tilingData->indicesShapeDimNum = indicesShapeDimNum_;
+    for (int32_t i = 0; i < MAX_SHAPE_RANK; i++) {
+        tilingData->indicesShape[i] = indicesShape_[i];
+    }
     for (int32_t i = 0; i < MAX_SHAPE_RANK; i++) {
         tilingData->strideList[i] = strideList[i];
     }

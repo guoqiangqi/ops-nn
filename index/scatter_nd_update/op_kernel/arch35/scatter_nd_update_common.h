@@ -179,6 +179,11 @@ public:
         uint32_t indicesLenTimes = Ops::Base::CeilDiv(dataLen, vfLen);
         uint16_t loopCnt = static_cast<uint16_t>(indicesLenTimes);
         uint16_t rankSizeLoops = static_cast<uint16_t>(rankSize);
+        if (GetBlockIdx() == 0) {
+            AscendC::printf(
+                "[ScatterNdUpdate][Common][ComputeOutOfset] indicesLen=%d rankSize=%d vfLen=%u loopCnt=%u\n",
+                indicesLen, rankSize, vfLen, static_cast<uint32_t>(loopCnt));
+        }
 
         __VEC_SCOPE__
         {
@@ -496,6 +501,11 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     varIdxGm.SetGlobalBuffer((__gm__ TYPE_T*)workspace + (tiling_.varStorageInAxis + 1));
 
     InitMaskGm(tiling_.varInAxis, workspace);
+    if (blockIdx == 0) {
+        AscendC::printf(
+            "[ScatterNdUpdate][Common][InitBase] sliceSize=%ld calcMaskUsedCoreNum=%d indicesUbFactor=%ld\n",
+            static_cast<int64_t>(tiling_.sliceSize), tiling_.calcMaskUsedCoreNum, tiling_.indicesUbFactor);
+    }
     if (blockIdx >= tiling_.calcMaskUsedCoreNum) {
         return;
     }
@@ -522,6 +532,13 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     if (blockIdx == tiling_.calcMaskUsedCoreNum - 1) {
         indicesBlockLoop_ = tiling_.tailBlockLoop;
         indicesTailLoopSize_ = tiling_.tailBlockTail;
+    }
+    if (blockIdx == 0) {
+        AscendC::printf(
+            "[ScatterNdUpdate][Common][InitBase] currBlockHandleIdx=%ld indiceBlockOffSet=%ld "
+            "indicesBlockLoop=%ld indicesTailLoopSize=%ld\n",
+            static_cast<int64_t>(currBlockHandleIdx), static_cast<int64_t>(indiceBlockOffSet),
+            static_cast<int64_t>(indicesBlockLoop_), static_cast<int64_t>(indicesTailLoopSize_));
     }
 
     pipe_.InitBuffer(this->sortIndicesQue_,
@@ -592,6 +609,11 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
             indicesCount = indicesTailLoopSize_;
         }
         uint64_t indicesStartGmOffset = blockIdx * tiling_.normCoreHandleIdx + idx * tiling_.indicesUbFactor;
+        if (blockIdx == 0) {
+            AscendC::printf(
+                "[ScatterNdUpdate][Common][CalcMask] idx=%ld indicesCount=%u indicesStartGmOffset=%ld\n",
+                static_cast<int64_t>(idx), indicesCount, static_cast<int64_t>(indicesStartGmOffset));
+        }
 
         LocalTensor<OFFSET_T> flatOfstLocal;
 
