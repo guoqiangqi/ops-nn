@@ -116,7 +116,7 @@ __aicore__ inline void InvokeLayerNormGradV3TransposeRegBaseImpl(GM_ADDR dy, GM_
     if (tilingData->pdxIsRequire) {
         PRELOAD(4);
         TPipe pipeIn;
-        LayerNormGradV3TransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE, LayerNormGradV3TilingDataTransposeRegBase>
+        LayerNormGradV3TransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE>
             opBackward;
         opBackward.Init(dy, x, rstd, mean, gamma, pd_x, workspace, tilingData, &pipeIn);
         opBackward.Process();
@@ -126,7 +126,7 @@ __aicore__ inline void InvokeLayerNormGradV3TransposeRegBaseImpl(GM_ADDR dy, GM_
     if (tilingData->pdbetaIsRequire || tilingData->pdgammaIsRequire) {
         PRELOAD(4);
         TPipe pipeGammaBetaBackward;
-        LayerNormGradV3TransposeGammaBeta<DY_TYPE, PD_GAMMA_TYPE, LayerNormGradV3TilingDataTransposeRegBase>
+        LayerNormGradV3TransposeGammaBeta<DY_TYPE, PD_GAMMA_TYPE>
             opGammaBetaBackward;
         opGammaBetaBackward.Init(dy, x, rstd, mean, pd_gamma, pd_beta, workspace, tilingData, &pipeGammaBetaBackward);
         opGammaBetaBackward.Process();
