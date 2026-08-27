@@ -77,100 +77,71 @@ ge::graphStatus OpSelectFormat([[maybe_unused]] const ge::Operator& op, ge::Asce
 } // namespace optiling
 
 namespace ops {
+namespace {
+constexpr std::initializer_list<ge::DataType> kRnnDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
+constexpr std::initializer_list<ge::DataType> kMaskDtypes = {ge::DT_UINT8, ge::DT_UINT8};
+constexpr std::initializer_list<ge::Format> kNdFormats = {ge::FORMAT_ND, ge::FORMAT_ND};
+
+void AddRequiredInput(OpDef& op, const char* name)
+{
+    op.Input(name).ParamType(REQUIRED).DataType(kRnnDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+}
+
+void AddOptionalInput(OpDef& op, const char* name)
+{
+    op.Input(name).ParamType(OPTIONAL).DataType(kRnnDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+}
+
+void AddOptionalMaskInput(OpDef& op, const char* name)
+{
+    op.Input(name).ParamType(OPTIONAL).DataType(kMaskDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+}
+
+void AddRequiredOutput(OpDef& op, const char* name)
+{
+    op.Output(name).ParamType(REQUIRED).DataType(kRnnDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+}
+
+void AddAicoreConfig(OpDef& op)
+{
+    op.AICore().SetOpSelectFormat(optiling::OpSelectFormat);
+
+    OpAICoreConfig aicore_config;
+    aicore_config.DynamicCompileStaticFlag(true)
+        .DynamicFormatFlag(true)
+        .DynamicRankSupportFlag(true)
+        .DynamicShapeSupportFlag(true)
+        .ExtendCfgInfo("opInterface.value", "dynamic_rnn")
+        .ExtendCfgInfo("opFile.value", "dynamic_rnn_910b");
+
+    op.AICore().AddConfig("ascend910b", aicore_config);
+    op.AICore().AddConfig("ascend910_93", aicore_config);
+    op.AICore().AddConfig("ascend950", aicore_config);
+}
+} // namespace
+
 class DynamicRNN : public OpDef {
 public:
     explicit DynamicRNN(const char* name) : OpDef(name)
     {
-        this->Input("x")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("w")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("b")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("seq_length")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("init_h")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("init_c")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("wci")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("wcf")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("wco")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("mask")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_UINT8, ge::DT_UINT8})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("y")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("output_h")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("output_c")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("i")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("j")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("f")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("o")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("tanhc")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+        AddRequiredInput(*this, "x");
+        AddRequiredInput(*this, "w");
+        AddRequiredInput(*this, "b");
+        AddOptionalInput(*this, "seq_length");
+        AddOptionalInput(*this, "init_h");
+        AddOptionalInput(*this, "init_c");
+        AddOptionalInput(*this, "wci");
+        AddOptionalInput(*this, "wcf");
+        AddOptionalInput(*this, "wco");
+        AddOptionalMaskInput(*this, "mask");
+        AddRequiredOutput(*this, "y");
+        AddRequiredOutput(*this, "output_h");
+        AddRequiredOutput(*this, "output_c");
+        AddRequiredOutput(*this, "i");
+        AddRequiredOutput(*this, "j");
+        AddRequiredOutput(*this, "f");
+        AddRequiredOutput(*this, "o");
+        AddRequiredOutput(*this, "tanhc");
         this->Attr("cell_type").AttrType(REQUIRED).String("LSTM");
         this->Attr("direction").AttrType(REQUIRED).String("UNIDIRECTIONAL");
         this->Attr("cell_depth").AttrType(REQUIRED).Int(1);
@@ -183,19 +154,7 @@ public:
         this->Attr("forget_bias").AttrType(REQUIRED).Float(0.0);
         this->Attr("gate_order").AttrType(REQUIRED).String("ifjo");
         this->Attr("is_training").AttrType(REQUIRED).Bool(true);
-        this->AICore().SetOpSelectFormat(optiling::OpSelectFormat);
-
-        OpAICoreConfig aicore_config;
-        aicore_config.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opInterface.value", "dynamic_rnn")
-            .ExtendCfgInfo("opFile.value", "dynamic_rnn_910b");
-
-        this->AICore().AddConfig("ascend910b", aicore_config);
-        this->AICore().AddConfig("ascend910_93", aicore_config);
-        this->AICore().AddConfig("ascend950", aicore_config);
+        AddAicoreConfig(*this);
     }
 };
 

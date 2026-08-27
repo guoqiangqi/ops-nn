@@ -17,6 +17,17 @@
 namespace {
 constexpr int32_t DYNAMIC_DIM = -1;
 constexpr int32_t UNKNOW_DIM = -2;
+
+const std::string kXFormat = "\"FRACTAL_NZ,FRACTAL_NZ,FRACTAL_NZ,FRACTAL_NZ\"";
+const std::string kWFormat = "\"FRACTAL_ZN_RNN,FRACTAL_ZN_RNN,FRACTAL_ZN_RNN,FRACTAL_ZN_RNN\"";
+const std::string kBFormat = "\"ND_RNN_BIAS,ND_RNN_BIAS,ND_RNN_BIAS,ND_RNN_BIAS\"";
+const std::string kSeqFormat = "\"ND,ND,FRACTAL_NZ,FRACTAL_NZ\"";
+const std::string kMaskFormat = "\"ND,ND,ND,ND\"";
+const std::string kXDtype = "\"float16,float16,float16,float16\"";
+const std::string kBDtype = "\"float32,float16,float32,float16\"";
+const std::string kSeqDtype = "\"int32,int32,float16,float16\"";
+const std::string kMaskDtype = "\"uint8,uint8,uint8,uint8\"";
+
 template <typename T>
 std::string TbeGetName(const T& op)
 {
@@ -29,128 +40,128 @@ std::string TbeGetName(const T& op)
     return op_ascend_name.GetString();
 }
 
+bool IsDynamicShape(const ge::Shape& inputShape)
+{
+    size_t dimNum = inputShape.GetDimNum();
+    for (size_t i = 0; i < dimNum; i++) {
+        if (inputShape.GetDim(i) == DYNAMIC_DIM || inputShape.GetDim(i) == UNKNOW_DIM) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string GetDynamicFormatJson()
+{
+    return "{\"input0\":{\"name\":\"x\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"input1\":{\"name\":\"weight_input\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"input2\":{\"name\":\"weight_hidden\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"input3\":{\"name\":\"b\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"input4\":{\"name\":\"seq_length\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"input5\":{\"name\":\"init_h\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"input6\":{\"name\":\"init_c\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"input7\":{\"name\":\"wci\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"input8\":{\"name\":\"wcf\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"input9\":{\"name\":\"wco\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"input10\":{\"name\":\"mask\", \"dtype\":\"uint8,uint8\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"output0\":{\"name\":\"y\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"output1\":{\"name\":\"output_h\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"output2\":{\"name\":\"output_c\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"output3\":{\"name\":\"i\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"output4\":{\"name\":\"j\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"output5\":{\"name\":\"f\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"output6\":{\"name\":\"o\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"},"
+           "\"output7\":{\"name\":\"tanhc\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
+           "\"unknownshape_format\":\"ND,ND\"}}";
+}
+
+std::string GetStaticInputsJson()
+{
+    return "{\"input0\":{\"name\":\"x\", \"dtype\":" + kXDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"input1\":{\"name\":\"weight_input\", \"dtype\":" +
+           kXDtype + ", \"format\":" + kWFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"input2\":{\"name\":\"weight_hidden\", \"dtype\":" +
+           kXDtype + ", \"format\":" + kWFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"input3\":{\"name\":\"b\", \"dtype\":" +
+           kBDtype + ", \"format\":" + kBFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"input4\":{\"name\":\"seq_length\", \"dtype\":" +
+           kSeqDtype + ", \"format\":" + kSeqFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"input5\":{\"name\":\"init_h\", \"dtype\":" +
+           kXDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"input6\":{\"name\":\"init_c\", \"dtype\":" +
+           kBDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"input7\":{\"name\":\"wci\", \"dtype\":" +
+           kXDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"input8\":{\"name\":\"wcf\", \"dtype\":" +
+           kXDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"input9\":{\"name\":\"wco\", \"dtype\":" +
+           kXDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"input10\":{\"name\":\"mask\", \"dtype\":" +
+           kMaskDtype + ", \"format\":" + kMaskFormat + ", \"unknownshape_format\":\"ND,ND,ND,ND\"},";
+}
+
+std::string GetStaticOutputsJson()
+{
+    return "\"output0\":{\"name\":\"y\", \"dtype\":" + kBDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"output1\":{\"name\":\"output_h\", \"dtype\":" +
+           kXDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"output2\":{\"name\":\"output_c\", \"dtype\":" +
+           kBDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"output3\":{\"name\":\"i\", \"dtype\":" +
+           kBDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"output4\":{\"name\":\"j\", \"dtype\":" +
+           kBDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"output5\":{\"name\":\"f\", \"dtype\":" +
+           kBDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"output6\":{\"name\":\"o\", \"dtype\":" +
+           kBDtype + ", \"format\":" + kXFormat +
+           ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
+           "\"output7\":{\"name\":\"tanhc\", \"dtype\":" +
+           kBDtype + ", \"format\":" + kXFormat + ", \"unknownshape_format\":\"ND,ND,ND,ND\"}}";
+}
+
+std::string GetStaticFormatJson() { return GetStaticInputsJson() + GetStaticOutputsJson(); }
+
 } // namespace
 namespace optiling {
 ge::graphStatus OpSelectFormatRnnV2(const ge::Operator& op, ge::AscendString& result)
 {
     ge::Shape inputShape = op.GetInputDesc(0).GetShape();
-    size_t dimNum = inputShape.GetDimNum();
-    bool isDynamic = false;
-    for (size_t i = 0; i < dimNum; i++) {
-        if (inputShape.GetDim(i) == DYNAMIC_DIM || inputShape.GetDim(i) == UNKNOW_DIM) {
-            isDynamic = true;
-            break;
-        }
-    }
-    std::string resJsonStr;
-    if (isDynamic) {
-        resJsonStr = "{\"input0\":{\"name\":\"x\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"input1\":{\"name\":\"weight_input\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"input2\":{\"name\":\"weight_hidden\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"input3\":{\"name\":\"b\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"input4\":{\"name\":\"seq_length\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"input5\":{\"name\":\"init_h\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"input6\":{\"name\":\"init_c\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"input7\":{\"name\":\"wci\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"input8\":{\"name\":\"wcf\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"input9\":{\"name\":\"wco\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"input10\":{\"name\":\"mask\", \"dtype\":\"uint8,uint8\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"output0\":{\"name\":\"y\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"output1\":{\"name\":\"output_h\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"output2\":{\"name\":\"output_c\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"output3\":{\"name\":\"i\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"output4\":{\"name\":\"j\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"output5\":{\"name\":\"f\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"output6\":{\"name\":\"o\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"},"
-                     "\"output7\":{\"name\":\"tanhc\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", "
-                     "\"unknownshape_format\":\"ND,ND\"}}";
-    } else {
-        std::string xFormat = "\"FRACTAL_NZ,FRACTAL_NZ,FRACTAL_NZ,FRACTAL_NZ\"";
-        std::string wFormat = "\"FRACTAL_ZN_RNN,FRACTAL_ZN_RNN,FRACTAL_ZN_RNN,FRACTAL_ZN_RNN\"";
-        std::string bFormat = "\"ND_RNN_BIAS,ND_RNN_BIAS,ND_RNN_BIAS,ND_RNN_BIAS\"";
-        std::string seqFormat = "\"ND,ND,FRACTAL_NZ,FRACTAL_NZ\"";
-        std::string maskFormat = "\"ND,ND,ND,ND\"";
-
-        std::string xDtype = "\"float16,float16,float16,float16\"";
-        std::string bDtype = "\"float32,float16,float32,float16\"";
-        std::string seqDtype = "\"int32,int32,float16,float16\"";
-        std::string maskDtype = "\"uint8,uint8,uint8,uint8\"";
-
-        resJsonStr = "{\"input0\":{\"name\":\"x\", \"dtype\":" + xDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"input1\":{\"name\":\"weight_input\", \"dtype\":" +
-                     xDtype + ", \"format\":" + wFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"input2\":{\"name\":\"weight_hidden\", \"dtype\":" +
-                     xDtype + ", \"format\":" + wFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"input3\":{\"name\":\"b\", \"dtype\":" +
-                     bDtype + ", \"format\":" + bFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"input4\":{\"name\":\"seq_length\", \"dtype\":" +
-                     seqDtype + ", \"format\":" + seqFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"input5\":{\"name\":\"init_h\", \"dtype\":" +
-                     xDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"input6\":{\"name\":\"init_c\", \"dtype\":" +
-                     bDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"input7\":{\"name\":\"wci\", \"dtype\":" +
-                     xDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"input8\":{\"name\":\"wcf\", \"dtype\":" +
-                     xDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"input9\":{\"name\":\"wco\", \"dtype\":" +
-                     xDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"input10\":{\"name\":\"mask\", \"dtype\":" +
-                     maskDtype + ", \"format\":" + maskFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-
-                     "\"output0\":{\"name\":\"y\", \"dtype\":" +
-                     bDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"output1\":{\"name\":\"output_h\", \"dtype\":" +
-                     xDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"output2\":{\"name\":\"output_c\", \"dtype\":" +
-                     bDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"output3\":{\"name\":\"i\", \"dtype\":" +
-                     bDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"output4\":{\"name\":\"j\", \"dtype\":" +
-                     bDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"output5\":{\"name\":\"f\", \"dtype\":" +
-                     bDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"output6\":{\"name\":\"o\", \"dtype\":" +
-                     bDtype + ", \"format\":" + xFormat +
-                     ", \"unknownshape_format\":\"ND,ND,ND,ND\"},"
-                     "\"output7\":{\"name\":\"tanhc\", \"dtype\":" +
-                     bDtype + ", \"format\":" + xFormat + ", \"unknownshape_format\":\"ND,ND,ND,ND\"}}";
-    }
+    std::string resJsonStr = IsDynamicShape(inputShape) ? GetDynamicFormatJson() : GetStaticFormatJson();
     result = ge::AscendString(resJsonStr.c_str());
 
     return ge::GRAPH_SUCCESS;
@@ -158,87 +169,69 @@ ge::graphStatus OpSelectFormatRnnV2(const ge::Operator& op, ge::AscendString& re
 } // namespace optiling
 
 namespace ops {
+namespace {
+constexpr std::initializer_list<ge::DataType> kRnnDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
+constexpr std::initializer_list<ge::DataType> kMaskDtypes = {ge::DT_UINT8, ge::DT_UINT8};
+constexpr std::initializer_list<ge::Format> kNdFormats = {ge::FORMAT_ND, ge::FORMAT_ND};
+
+void AddRequiredInput(OpDef& op, const char* name)
+{
+    op.Input(name).ParamType(REQUIRED).DataType(kRnnDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+}
+
+void AddOptionalInput(OpDef& op, const char* name)
+{
+    op.Input(name).ParamType(OPTIONAL).DataType(kRnnDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+}
+
+void AddOptionalMaskInput(OpDef& op, const char* name)
+{
+    op.Input(name).ParamType(OPTIONAL).DataType(kMaskDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+}
+
+void AddRequiredOutput(OpDef& op, const char* name)
+{
+    op.Output(name).ParamType(REQUIRED).DataType(kRnnDtypes).Format(kNdFormats).UnknownShapeFormat(kNdFormats);
+}
+
+void AddAicoreConfig(OpDef& op)
+{
+    OpAICoreConfig aicore_config;
+    aicore_config.DynamicCompileStaticFlag(true)
+        .DynamicFormatFlag(true)
+        .DynamicRankSupportFlag(true)
+        .DynamicShapeSupportFlag(true)
+        .ExtendCfgInfo("opInterface.value", "dynamic_rnn_v2")
+        .ExtendCfgInfo("opFile.value", "dynamic_rnn_v2_910b");
+
+    op.AICore().AddConfig("ascend910b", aicore_config);
+    op.AICore().AddConfig("ascend910_93", aicore_config);
+}
+} // namespace
 
 class DynamicRNNV2 : public OpDef {
 public:
     explicit DynamicRNNV2(const char* name) : OpDef(name)
     {
-        this->Input("x")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("weight_input")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("weight_hidden")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("b")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("seq_length")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("init_h")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("init_c")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("wci")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("wcf")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("wco")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Input("mask")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_UINT8, ge::DT_UINT8})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("y")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("output_h")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("output_c")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("i")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("j")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("f")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("o")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("tanhc")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
+        AddRequiredInput(*this, "x");
+        AddRequiredInput(*this, "weight_input");
+        AddRequiredInput(*this, "weight_hidden");
+        AddOptionalInput(*this, "b");
+        AddOptionalInput(*this, "seq_length");
+        AddOptionalInput(*this, "init_h");
+        AddOptionalInput(*this, "init_c");
+        AddOptionalInput(*this, "wci");
+        AddOptionalInput(*this, "wcf");
+        AddOptionalInput(*this, "wco");
+        AddOptionalMaskInput(*this, "mask");
+        AddRequiredOutput(*this, "y");
+        AddRequiredOutput(*this, "output_h");
+        AddRequiredOutput(*this, "output_c");
+        AddRequiredOutput(*this, "i");
+        AddRequiredOutput(*this, "j");
+        AddRequiredOutput(*this, "f");
+        AddRequiredOutput(*this, "o");
+        AddRequiredOutput(*this, "tanhc");
         this->Attr("cell_type").AttrType(REQUIRED).String("LSTM");
         this->Attr("direction").AttrType(REQUIRED).String("UNIDIRECTIONAL");
         this->Attr("cell_depth").AttrType(REQUIRED).Int(1);
@@ -254,18 +247,7 @@ public:
         this->Attr("stateful").AttrType(REQUIRED).Bool(false);
         this->Attr("merge_mode").AttrType(REQUIRED).String("concat");
         this->Attr("is_training").AttrType(REQUIRED).Bool(true);
-        this->AICore().SetOpSelectFormat(optiling::OpSelectFormatRnnV2);
-
-        OpAICoreConfig aicore_config;
-        aicore_config.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opInterface.value", "dynamic_rnn_v2")
-            .ExtendCfgInfo("opFile.value", "dynamic_rnn_v2_910b");
-
-        this->AICore().AddConfig("ascend910b", aicore_config);
-        this->AICore().AddConfig("ascend910_93", aicore_config);
+        AddAicoreConfig(*this);
     }
 };
 
