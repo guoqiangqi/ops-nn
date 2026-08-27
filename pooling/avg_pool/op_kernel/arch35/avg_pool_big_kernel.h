@@ -19,6 +19,7 @@
 #include "op_kernel/math_util.h"
 #include "avg_pool_struct.h"
 #include "pool_utils/arch35/data_move/pool_2d_row_data_move.h"
+#include "pool_utils/arch35/data_move/pool_big_kernel_result_data_move.h"
 
 namespace AvgPool {
 using namespace AscendC;
@@ -38,7 +39,6 @@ private:
     __aicore__ inline void CalcKernelSize(int64_t curIdx, int64_t& curkH, int64_t& curkW, int64_t& curInOffset);
     template <bool SPLIT_KERNEL>
     __aicore__ inline void BaseCompute(int64_t beginIdx, int64_t endIdx, int64_t maxCount);
-    __aicore__ inline void CopyResultToUb(int64_t curIdx);
     __aicore__ inline void CopyAvgOut(int64_t curIdx);
     __aicore__ inline void NoSplitKernelProcess(int32_t localCurIdx, int64_t curkH, int64_t curkW, int64_t curInOffset,
                                                 int64_t maxCount);
@@ -162,30 +162,8 @@ __aicore__ inline void AvgPoolBigKernel<T>::BaseCompute(int64_t beginIdx, int64_
             InitOutLocal<false>(localCurIdx);
             NoSplitKernelProcess(localCurIdx, curkH, curkW, curInOffset, maxCount);
         }
-        CopyResultToUb(localCurIdx);
+        PoolUtils::DataMove::BigKernel::CopyResultToUb<T>(uBOutput_, ubLoopResult_, localCurIdx, ONE);
         CopyAvgOut(idx);
-    }
-}
-
-template <typename T>
-__aicore__ inline void AvgPoolBigKernel<T>::CopyResultToUb(int64_t curIdx)
-{
-    LocalTensor<T> uboutLocal = uBOutput_.Get<T>();
-    __ubuf__ T* dstAddr = (__ubuf__ T*)uboutLocal.GetPhyAddr() + curIdx;
-
-    LocalTensor<T> ubResult = ubLoopResult_.Get<T>();
-    __ubuf__ T* srcAddr = (__ubuf__ T*)ubResult.GetPhyAddr();
-
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> res;
-        Reg::UnalignRegForLoad u0;
-        Reg::LoadUnAlignPre(u0, srcAddr);
-        Reg::LoadUnAlign(res, u0, srcAddr, ONE);
-
-        Reg::UnalignRegForStore u1;
-        Reg::StoreUnAlign(dstAddr, res, u1, ONE);
-        Reg::StoreUnAlignPost(dstAddr, u1, 0);
     }
 }
 

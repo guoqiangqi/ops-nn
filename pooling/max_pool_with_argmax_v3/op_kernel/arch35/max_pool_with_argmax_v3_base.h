@@ -22,6 +22,7 @@
 #include "../pool_3d_common/arch35/pool_3d_common.h"
 #include "pool_utils/arch35/index/max_pool_with_argmax_index.h"
 #include "pool_utils/arch35/compute/max_pool_negative_value.h"
+#include "pool_utils/arch35/compute/pool_fast_div.h"
 
 using namespace AscendC;
 using Pool3D::FastDivImpl;
@@ -212,7 +213,8 @@ __aicore__ inline void ConvertIndexWithoutPadAlignCommonFastDiv(Reg::RegTensor<i
     Reg::Duplicate(magicReg, magic);
     Reg::Adds(srcReg, srcReg, -ncInputOffset, allMaskB32);
 
-    FastDivImpl(divResultU32, (Reg::RegTensor<uint32_t>&)srcReg, magicReg, static_cast<int16_t>(shift), allMaskB32);
+    PoolUtils::Compute::FastDivImpl(divResultU32, (Reg::RegTensor<uint32_t>&)srcReg, magicReg,
+                                    static_cast<int16_t>(shift), allMaskB32);
 
     Reg::Adds(hIndexReg, (Reg::RegTensor<int32_t>&)divResultU32, hIndexBase, allMaskB32);
 
@@ -248,8 +250,8 @@ __aicore__ inline void ConvertIndexWithoutPadAlignNcCommonFastDiv(
 
     Reg::Duplicate(magicReg, magicNc);
     Reg::Arange(ncIndexReg, static_cast<int32_t>(0));
-    FastDivImpl(divResultU32, (Reg::RegTensor<uint32_t>&)ncIndexReg, magicReg, static_cast<int16_t>(shiftNc),
-                allMaskB32);
+    PoolUtils::Compute::FastDivImpl(divResultU32, (Reg::RegTensor<uint32_t>&)ncIndexReg, magicReg,
+                                    static_cast<int16_t>(shiftNc), allMaskB32);
     Reg::Muls(ncIndexReg, (Reg::RegTensor<int32_t>&)divResultU32, inputNcSize, allMaskB32);
     Reg::Sub(srcReg, srcReg, ncIndexReg, allMaskB32);
 

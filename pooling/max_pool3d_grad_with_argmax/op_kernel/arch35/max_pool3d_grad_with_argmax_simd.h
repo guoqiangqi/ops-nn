@@ -21,6 +21,7 @@
 #include "../inc/platform.h"
 #include "max_pool3d_grad_with_argmax_struct.h"
 #include "../pool_3d_common/arch35/pool_3d_common.h"
+#include "pool_utils/arch35/compute/pool_fast_div.h"
 
 using namespace AscendC;
 using Pool3D::FastDivImpl;
@@ -136,11 +137,11 @@ __aicore__ inline void IndexConvNcdhwFastDiv(Reg::RegTensor<int32_t>& argmaxReg,
     Reg::MaskReg allMask = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
     Reg::RegTensor<uint32_t> remU32;
 
-    FastDivImpl(dTmpReg, (Reg::RegTensor<uint32_t>&)argmaxReg, magicHWReg, shiftHW, allMask);
+    PoolUtils::Compute::FastDivImpl(dTmpReg, (Reg::RegTensor<uint32_t>&)argmaxReg, magicHWReg, shiftHW, allMask);
     Reg::Muls(remU32, dTmpReg, uint32_t(hwOutput), allMask);
     Reg::Sub(remU32, (Reg::RegTensor<uint32_t>&)argmaxReg, remU32, allMask);
 
-    FastDivImpl(hTmpReg, remU32, magicWReg, shiftW, allMask);
+    PoolUtils::Compute::FastDivImpl(hTmpReg, remU32, magicWReg, shiftW, allMask);
     Reg::Muls(wTmpReg, hTmpReg, uint32_t(wOutput), allMask);
     Reg::Sub(wTmpReg, remU32, wTmpReg, allMask);
 
@@ -155,8 +156,8 @@ __aicore__ inline void IndexConvNcdhwFastDiv(Reg::RegTensor<int32_t>& argmaxReg,
         Reg::RegTensor<int32_t> highIncRegI32;
         Reg::Arange(highIncRegI32, 0);
         Reg::RegTensor<uint32_t> highIncReg;
-        FastDivImpl((Reg::RegTensor<uint32_t>&)highIncReg, (Reg::RegTensor<uint32_t>&)highIncRegI32, magicHighReg,
-                    shiftHigh, allMask);
+        PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)highIncReg,
+                                        (Reg::RegTensor<uint32_t>&)highIncRegI32, magicHighReg, shiftHigh, allMask);
         Reg::Muls(highIncRegI32, (Reg::RegTensor<int32_t>&)highIncReg, highOutputPlaneActual, allMask);
         Reg::Add(argmaxReg, argmaxReg, highIncRegI32, allMask);
     }
@@ -396,7 +397,7 @@ __aicore__ inline void FastDivInt32(Reg::RegTensor<int32_t>& res, Reg::RegTensor
     Reg::RegTensor<uint32_t> magicReg;
     Reg::Duplicate(magicReg, dm.magic);
     Reg::MaskReg allMask = Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-    FastDivImpl(tmp, (Reg::RegTensor<uint32_t>&)src, magicReg, dm.shift, allMask);
+    PoolUtils::Compute::FastDivImpl(tmp, (Reg::RegTensor<uint32_t>&)src, magicReg, dm.shift, allMask);
     res = (Reg::RegTensor<int32_t>&)tmp;
 }
 

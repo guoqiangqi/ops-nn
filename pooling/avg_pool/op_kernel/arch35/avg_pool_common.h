@@ -20,6 +20,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "pool_utils/arch35/index/pool_2d_gather_scatter_index.h"
+#include "pool_utils/arch35/compute/pool_fast_div.h"
 
 namespace AvgPool {
 using namespace AscendC;
@@ -559,15 +560,6 @@ __aicore__ inline void AvgPoolSplitBatch(__ubuf__ Z* dstLocalAddr, __ubuf__ T* s
     Reg::StoreUnAlignPost(dstAddr, u0, 0);
 }
 
-__aicore__ inline void FastDivImpl(Reg::RegTensor<uint32_t>& res, Reg::RegTensor<uint32_t>& src,
-                                   Reg::RegTensor<uint32_t>& magic, int16_t shift, Reg::MaskReg& mask)
-{
-    Reg::RegTensor<uint32_t> tmp;
-    Reg::Mull(tmp, res, src, magic, mask);
-    Reg::Add(tmp, src, res, mask);
-    Reg::ShiftRights(res, tmp, shift, mask);
-}
-
 template <typename T, bool INCLUDE_PAD, typename RegT>
 __aicore__ inline void CalcWindowSize(Reg::RegTensor<float>& res, RegT& src, T kD, T sD, T negFrontPad, T dIn,
                                       T dInAndBackendPad, Reg::MaskReg& mask)
@@ -648,12 +640,13 @@ __aicore__ inline void ComputeDivisorImplB32(__ubuf__ float* divAddr, const Calc
             Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg);
             if constexpr (PAD_MULTI_BATCH) {
                 Reg::Duplicate(v3, oneBatchOut, p0);
-                FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic1, shift1, p0);
+                PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic1,
+                                                shift1, p0);
                 Reg::Mul(vd2, vd1, v3, p0);
                 Reg::Sub(v0, v0, vd2, p0);
             }
-            FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic0, shift0,
-                        p0); // (i / outhw) -> hidx
+            PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic0,
+                                            shift0, p0); // (i / outhw) -> hidx
             Reg::Mul(vd2, vd1, v1, p0);
             Reg::Sub(vd3, v0, vd2, p0);
 

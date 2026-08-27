@@ -17,6 +17,7 @@
 #define MAX_POOL_GRAD_WITH_ARGMAX_SIMD_FULL_LOAD_H_
 
 #include "max_pool3d_grad_with_argmax_simd.h"
+#include "pool_utils/arch35/compute/pool_fast_div.h"
 using namespace AscendC;
 namespace MaxPool3DGradWithArgmaxNCDHWNameSpace {
 
@@ -408,7 +409,8 @@ __aicore__ inline void IndexConvNcNcdhwFullLoad(Reg::RegTensor<T>& argmaxReg, in
     AscendC::Reg::RegTensor<int32_t> localIndexIncReg;
     AscendC::Reg::Arange(localIndexIncReg, 0);
     AscendC::Reg::RegTensor<uint32_t> ncIndexIncRegU32;
-    FastDivImpl(ncIndexIncRegU32, (Reg::RegTensor<uint32_t>&)localIndexIncReg, magicHighReg, shiftHigh, pregT3);
+    PoolUtils::Compute::FastDivImpl(ncIndexIncRegU32, (Reg::RegTensor<uint32_t>&)localIndexIncReg, magicHighReg,
+                                    shiftHigh, pregT3);
 
     AscendC::Reg::Muls((Reg::RegTensor<int32_t>&)ncIndexIncRegU32, (Reg::RegTensor<int32_t>&)ncIndexIncRegU32,
                        highOutputSize, pregT3);
