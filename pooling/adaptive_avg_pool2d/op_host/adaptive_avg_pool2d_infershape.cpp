@@ -19,7 +19,7 @@
 #include "util/shape_util.h"
 #include "platform/platform_info.h"
 
-using namespace ge;
+using namespace ge; 
 namespace ops {
 constexpr int LENS_TWO = 2;
 constexpr int MIN_INPUT_DIMS = 3;
