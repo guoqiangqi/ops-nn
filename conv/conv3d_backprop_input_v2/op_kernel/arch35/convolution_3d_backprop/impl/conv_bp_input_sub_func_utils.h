@@ -26,6 +26,52 @@ using AscendC::LocalTensor;
 using AscendC::NdDmaConfig;
 
 namespace Convolution3DBackpropFunc {
+
+constexpr event_t EVENT_ID_L1_A1_PING = static_cast<event_t>(0);
+constexpr event_t EVENT_ID_L1_A1_PONG = static_cast<event_t>(1);
+constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
+constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
+constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(4);
+constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(5);
+constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(7);
+constexpr event_t EVENT_ID_BIAS_L1 = static_cast<event_t>(7);
+
+template <class Intf>
+__aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, bool flag)
+{
+    return flag ? self->ctx.a1Ping_.template Get<typename Intf::SrcAT>() :
+                  self->ctx.a1Pong_.template Get<typename Intf::SrcAT>();
+}
+
+template <class Intf>
+__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, bool flag)
+{
+    return flag ? self->ctx.b1Ping_.template Get<typename Intf::SrcBT>() :
+                  self->ctx.b1Pong_.template Get<typename Intf::SrcBT>();
+}
+
+template <class Intf>
+__aicore__ inline LocalTensor<typename Intf::L0cT> GetL0cTbufByFlag(Intf* self, bool flag)
+{
+    return flag ? self->ctx.l0cPing_.template Get<typename Intf::L0cT>() :
+                  self->ctx.l0cPong_.template Get<typename Intf::L0cT>();
+}
+
+__aicore__ inline event_t GetA1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_A1_PING : EVENT_ID_L1_A1_PONG; }
+
+__aicore__ inline event_t GetB1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_B1_PING : EVENT_ID_L1_B1_PONG; }
+
+__aicore__ inline event_t GetL0cEventIdByFlag(bool flag) { return flag ? EVENT_ID_L0C_PING : EVENT_ID_L0C_PONG; }
+
+template <class Intf>
+__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
+{
+    bool flag = true;
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+        flag = (1 + kIdx / self->ctx.tiling_->stepKb) & 1;
+    }
+    return GetB1TbufByFlag<Intf>(self, flag);
+}
 const static uint64_t DQ_SCALAR_ONE = 0x3F800000;    // float 1.0
 const static uint64_t DQ_SCALAR_QF_ONE = 0x37800000; // 1 / 2 ^ 16
 constexpr uint8_t FLAG_MTE1_ID_1 = 6;
@@ -138,22 +184,6 @@ __aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf
         Fill(buf, initConstValueParams);
     }
     PipeBarrier<PIPE_MTE2>();
-}
-
-template <class Intf>
-__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
-{
-    bool b1PingPongFlag = true;
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
-        b1PingPongFlag = (1 + kIdx / self->ctx.tiling_->stepKb) & 1;
-    }
-    LocalTensor<typename Intf::SrcBT> useB1Tbuf;
-    if (b1PingPongFlag) {
-        useB1Tbuf = self->ctx.b1UbPing_.template Get<typename Intf::SrcBT>();
-    } else {
-        useB1Tbuf = self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
-    }
-    return useB1Tbuf;
 }
 
 } // namespace Convolution3DBackpropFunc

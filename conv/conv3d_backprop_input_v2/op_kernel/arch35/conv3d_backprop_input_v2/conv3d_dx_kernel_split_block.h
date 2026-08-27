@@ -297,37 +297,44 @@ protected:
 
     __aicore__ inline void CalBasicBlockCoreForSplitH(uint64_t blockIdx, uint64_t blockNum)
     {
-        uint32_t splitBaseHk = DivCeil(this->tiling_->hk, this->tiling_->strideH);
-        uint32_t splitTailHk = this->tiling_->hk / this->tiling_->strideH;
-        uint32_t baseHkIter = splitTailHk == splitBaseHk ? this->tiling_->strideH :
-                                                           this->tiling_->hk - splitTailHk * this->tiling_->strideH;
-        uint32_t kernelStartIdx = this->tiling_->padUp % this->tiling_->strideH;
-        kernelStartIdx = kernelStartIdx == 0 ? 0 : this->tiling_->strideH - kernelStartIdx;
-        uint32_t kSTailIdx = this->tiling_->hi - (this->tiling_->hi / this->tiling_->strideH) * this->tiling_->strideH;
+        const auto* tiling = this->tiling_;
+        const uint32_t hk = tiling->hk;
+        const uint32_t strideH = tiling->strideH;
+        const uint32_t hi = tiling->hi;
+        const int32_t padUp = tiling->padUp;
+        const uint64_t calRound = this->calRound_;
+        const uint64_t singleShapeM = this->singleShapeM_;
+        const bool hasBias = this->hasBias_;
+
+        uint32_t splitBaseHk = DivCeil(hk, strideH);
+        uint32_t splitTailHk = hk / strideH;
+        uint32_t baseHkIter = splitTailHk == splitBaseHk ? strideH : hk - splitTailHk * strideH;
+        uint32_t kernelStartIdx = padUp % strideH;
+        kernelStartIdx = kernelStartIdx == 0 ? 0 : strideH - kernelStartIdx;
+        uint32_t kSTailIdx = hi - (hi / strideH) * strideH;
         uint64_t mCoreUse = 0;
-        this->kSTailM_ = (static_cast<uint64_t>(this->tiling_->hi) / this->tiling_->strideH) * this->tiling_->wi;
+        this->kSTailM_ = (static_cast<uint64_t>(hi) / strideH) * tiling->wi;
         this->CrossCoreWaitVecTrans();
         bool firstloadbias = false;
-        for (uint64_t j = 0; j < this->calRound_; ++j) {
+        for (uint64_t j = 0; j < calRound; ++j) {
             CalBasicBlockIdx(j * blockNum + blockIdx);
             uint32_t kernelIdx = this->kSCoreIdx_ + kernelStartIdx;
-            if (kernelIdx >= this->tiling_->strideH) {
-                // 等于strideH时，说明此时输出位置在首地址处
-                kernelIdx = kernelIdx - (kernelIdx / this->tiling_->strideH) * this->tiling_->strideH;
+            if (kernelIdx >= strideH) {
+                kernelIdx = kernelIdx - (kernelIdx / strideH) * strideH;
             }
             ReCalcMInfo(kSTailIdx, kernelIdx);
 
             if (kSTailIdx != 0 && kernelIdx >= kSTailIdx) {
                 if (this->mCoreIdx_ >= this->kSTailMCnt_) {
-                    continue; // 当切换子kernel后，mcnt可能会变小
+                    continue;
                 }
-                mCoreUse = (this->mCoreIdx_ == (this->kSTailMCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+                mCoreUse = (this->mCoreIdx_ == (this->kSTailMCnt_ - 1)) ? this->mCoreTail_ : singleShapeM;
             } else {
-                mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+                mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : singleShapeM;
             }
             this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
 
-            if (unlikely(this->hasBias_)) {
+            if (unlikely(hasBias)) {
                 this->IterateAllForBias(firstloadbias);
             } else {
                 this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
