@@ -39,12 +39,15 @@ struct AivCostModelInput {
 
 struct AivCostModelResult {
     bool valid = false;
+    bool allFixpipeNTilesAligned = true;
     uint64_t activeAivCnt = 0UL;
     uint64_t maxBurstLen = 0UL;
     uint64_t criticalOutputElements = 0UL;
     uint64_t criticalAddElements = 0UL;
     uint64_t criticalWorkspaceBytes = 0UL;
     uint64_t totalWorkspaceBytes = 0UL;
+    uint64_t fixpipeWriteBytes = 0UL;
+    uint64_t fixpipeTimeNs = 0UL;
     uint64_t criticalMte2TimeNs = 0UL;
     uint64_t totalMte2TimeNs = 0UL;
     uint64_t workspaceMte2TimeNs = 0UL;

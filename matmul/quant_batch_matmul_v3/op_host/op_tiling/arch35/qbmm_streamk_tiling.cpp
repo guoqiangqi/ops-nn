@@ -49,9 +49,9 @@ using optiling::qmmv3_tiling_const::MX_GROUP_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
 using optiling::qmmv3_tiling_const::NUM_HALF;
-// The measured AIV model is calibrated from 609 DAV_3510 MX StreamK cases. Sizes are bytes/elements, time is ns,
-// and bandwidth is bytes/ns. The critical-path bandwidth, linear Reduce/writeback coefficients, and one-sided
-// margins come from paired S0-S7 single-op measurements. ta0tb1 uses its measured P95 underprediction margin.
+// The measured model is calibrated from 609 DAV_3510 MX StreamK cases. Sizes are bytes/elements, time is ns,
+// and bandwidth is bytes/ns. Fixpipe uses 80% of 5.2 TB/s for aligned N tiles and 50% when any workspace-writing
+// N tile is unaligned. The other coefficients and one-sided margins come from paired S0-S7 measurements.
 constexpr uint64_t STREAMK_RPC_WORKSPACE_SIZE = STREAMK_RPC_WORKSPACE_MB * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
 constexpr uint64_t LEGACY_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
@@ -65,6 +65,8 @@ constexpr uint64_t LEGACY_TIME_SAFETY_DEN = 5UL;
 
 constexpr uint64_t MODEL_TOTAL_MTE2_BW_BYTES_PER_NS = 5200UL;
 constexpr uint64_t MODEL_CRITICAL_MTE2_BW_BYTES_PER_NS = 325UL;
+constexpr uint64_t MODEL_FIXPIPE_ALIGNED_BW_BYTES_PER_NS = MODEL_TOTAL_MTE2_BW_BYTES_PER_NS * 80UL / 100UL;
+constexpr uint64_t MODEL_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS = MODEL_TOTAL_MTE2_BW_BYTES_PER_NS * 50UL / 100UL;
 constexpr uint64_t MODEL_AIV_TASK_RATIO = 2UL;
 constexpr uint64_t MODEL_MAIN_WINDOW = 4UL;
 constexpr uint64_t MODEL_ROW_GAP_UNIT = 32UL;
@@ -481,8 +483,10 @@ bool BuildActualStreamKCandidate(const optiling::QuantBatchMatmulInfo& inputPara
 struct BenefitExtraCost {
     bool valid = true;
     bool useMeasuredModel = false;
+    bool allFixpipeNTilesAligned = true;
     uint64_t workspaceReadBytes = 0UL;
     uint64_t outputWriteBytes = 0UL;
+    uint64_t fixpipeWriteBytes = 0UL;
     uint64_t criticalWorkspaceBytes = 0UL;
     uint64_t criticalAddElements = 0UL;
     uint64_t criticalOutputElements = 0UL;
@@ -491,6 +495,7 @@ struct BenefitExtraCost {
     uint64_t workspaceTimeNs = 0UL;
     uint64_t reduceTimeNs = 0UL;
     uint64_t writebackTimeNs = 0UL;
+    uint64_t fixpipeTimeNs = 0UL;
     uint64_t fixedOverheadNs = LEGACY_STREAMK_FIXED_OVERHEAD_NS;
     uint64_t centerTimeNs = 0UL;
     uint64_t marginTimeNs = 0UL;
@@ -539,7 +544,9 @@ BenefitExtraCost EstimateMeasuredStreamKExtraCost(const BenefitCandidate& candid
 
     cost.valid = true;
     cost.useMeasuredModel = true;
+    cost.allFixpipeNTilesAligned = model.allFixpipeNTilesAligned;
     cost.workspaceReadBytes = model.totalWorkspaceBytes;
+    cost.fixpipeWriteBytes = model.fixpipeWriteBytes;
     cost.criticalWorkspaceBytes = model.criticalWorkspaceBytes;
     cost.criticalAddElements = model.criticalAddElements;
     cost.criticalOutputElements = model.criticalOutputElements;
@@ -548,6 +555,7 @@ BenefitExtraCost EstimateMeasuredStreamKExtraCost(const BenefitCandidate& candid
     cost.workspaceTimeNs = model.workspaceMte2TimeNs;
     cost.reduceTimeNs = model.reduceTimeNs;
     cost.writebackTimeNs = model.writebackTimeNs;
+    cost.fixpipeTimeNs = model.fixpipeTimeNs;
     cost.fixedOverheadNs = model.controlTimeNs;
     cost.centerTimeNs = model.centerTimeNs;
     cost.marginTimeNs = model.marginTimeNs;
@@ -573,7 +581,9 @@ struct BenefitGateEval {
     uint64_t savedMte2Bytes = 0UL;
     bool extraCostValid = true;
     bool useMeasuredModel = false;
+    bool allFixpipeNTilesAligned = true;
     uint64_t workspaceExtraBytes = 0UL;
+    uint64_t fixpipeWriteBytes = 0UL;
     uint64_t criticalWorkspaceBytes = 0UL;
     uint64_t criticalAddElements = 0UL;
     uint64_t criticalOutputElements = 0UL;
@@ -583,6 +593,7 @@ struct BenefitGateEval {
     uint64_t workspaceTimeNs = 0UL;
     uint64_t reduceTimeNs = 0UL;
     uint64_t writebackTimeNs = 0UL;
+    uint64_t fixpipeTimeNs = 0UL;
     uint64_t modelMarginTimeNs = 0UL;
     uint64_t modelCenterTimeNs = 0UL;
     uint64_t requiredSavedBytes = 0UL;
@@ -660,7 +671,9 @@ void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams
     eval.skMte2Bytes = actualSk.mte2Bytes;
     eval.extraCostValid = extraCost.valid;
     eval.useMeasuredModel = extraCost.useMeasuredModel;
+    eval.allFixpipeNTilesAligned = extraCost.allFixpipeNTilesAligned;
     eval.workspaceExtraBytes = extraCost.workspaceReadBytes;
+    eval.fixpipeWriteBytes = extraCost.fixpipeWriteBytes;
     eval.criticalWorkspaceBytes = extraCost.criticalWorkspaceBytes;
     eval.criticalAddElements = extraCost.criticalAddElements;
     eval.criticalOutputElements = extraCost.criticalOutputElements;
@@ -670,6 +683,7 @@ void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams
     eval.workspaceTimeNs = extraCost.workspaceTimeNs;
     eval.reduceTimeNs = extraCost.reduceTimeNs;
     eval.writebackTimeNs = extraCost.writebackTimeNs;
+    eval.fixpipeTimeNs = extraCost.fixpipeTimeNs;
     eval.modelMarginTimeNs = extraCost.marginTimeNs;
     eval.modelCenterTimeNs = extraCost.centerTimeNs;
     eval.extraCostTimeNs = extraCost.totalTimeNs;
@@ -708,7 +722,7 @@ void FillMte2SavingEval(const BenefitGateTilingResult& result, BenefitGateEval& 
     if (eval.useMeasuredModel) {
         // Floor the estimated saving and keep all modeled costs rounded up, making the comparison conservative.
         eval.savedMte2TimeNs = eval.savedMte2Bytes / MODEL_TOTAL_MTE2_BW_BYTES_PER_NS;
-        eval.requiredSavedTimeNs = eval.extraCostTimeNs;
+        eval.requiredSavedTimeNs = SaturatingAdd(eval.extraCostTimeNs, eval.fixpipeTimeNs);
         eval.requiredSavedBytes = SaturatingMul(eval.requiredSavedTimeNs, MODEL_TOTAL_MTE2_BW_BYTES_PER_NS);
     } else {
         eval.savedMte2TimeNs = CalcTransferTimeNs(eval.savedMte2Bytes, LEGACY_MTE2_BW_BYTES_PER_NS);
@@ -830,6 +844,16 @@ bool GetAivTileShape(const optiling::streamk_cost_model::AivCostModelInput& inpu
 bool AccumulateAivTileCost(const optiling::streamk_cost_model::AivCostModelInput& input, const AivTileShape& shape,
                            optiling::streamk_cost_model::AivCostModelResult& result)
 {
+    uint64_t fixpipeWriteElements = 0UL;
+    uint64_t fixpipeWriteBytes = 0UL;
+    if (!CheckedMul(shape.m, shape.n, fixpipeWriteElements) ||
+        !CheckedMul(fixpipeWriteElements, input.splitK, fixpipeWriteElements) ||
+        !CheckedMul(fixpipeWriteElements, MODEL_WORKSPACE_ELEMENT_BYTES, fixpipeWriteBytes) ||
+        !CheckedAdd(result.fixpipeWriteBytes, fixpipeWriteBytes, result.fixpipeWriteBytes)) {
+        return false;
+    }
+    result.allFixpipeNTilesAligned = result.allFixpipeNTilesAligned && shape.n % MODEL_ROW_GAP_UNIT == 0UL;
+
     uint64_t splitTaskCnt = 0UL;
     if (!CheckedMul(input.splitK, MODEL_AIV_TASK_RATIO, splitTaskCnt) || splitTaskCnt == 0UL) {
         return false;
@@ -873,12 +897,15 @@ bool FinalizeAivCost(const optiling::streamk_cost_model::AivCostModelInput& inpu
     result.criticalAddElements = SaturatingMul(result.maxBurstLen, input.splitK - 1UL);
     result.criticalWorkspaceBytes = SaturatingMul(SaturatingMul(result.maxBurstLen, input.splitK),
                                                   MODEL_WORKSPACE_ELEMENT_BYTES);
-    if (result.activeAivCnt == UINT64_SATURATED || result.maxBurstLen == 0UL ||
+    if (result.activeAivCnt == UINT64_SATURATED || result.maxBurstLen == 0UL || result.fixpipeWriteBytes == 0UL ||
         result.criticalOutputElements == UINT64_SATURATED || result.criticalAddElements == UINT64_SATURATED ||
         result.criticalWorkspaceBytes == UINT64_SATURATED || result.totalWorkspaceBytes == UINT64_SATURATED) {
         return false;
     }
 
+    const uint64_t fixpipeBw = result.allFixpipeNTilesAligned ? MODEL_FIXPIPE_ALIGNED_BW_BYTES_PER_NS :
+                                                                MODEL_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS;
+    result.fixpipeTimeNs = CalcTransferTimeNs(result.fixpipeWriteBytes, fixpipeBw);
     result.criticalMte2TimeNs = CalcTransferTimeNs(result.criticalWorkspaceBytes, MODEL_CRITICAL_MTE2_BW_BYTES_PER_NS);
     result.totalMte2TimeNs = CalcTransferTimeNs(result.totalWorkspaceBytes, MODEL_TOTAL_MTE2_BW_BYTES_PER_NS);
     result.workspaceMte2TimeNs = std::max(result.criticalMte2TimeNs, result.totalMte2TimeNs);
@@ -907,6 +934,7 @@ void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo
             "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
             "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu savedMte2Permille=%lu "
             "activeAivCnt=%lu maxBurstLen=%lu criticalWorkspaceBytes=%lu totalWorkspaceBytes=%lu "
+            "fixpipeWriteBytes=%lu allFixpipeNTilesAligned=%d fixpipeTimeNs=%lu "
             "criticalAddElements=%lu criticalOutputElements=%lu controlTimeNs=%lu workspaceTimeNs=%lu "
             "reduceTimeNs=%lu writebackTimeNs=%lu modelCenterTimeNs=%lu modelMarginTimeNs=%lu "
             "requiredSavedBytes=%lu requiredSavedPermille=%lu savedMte2TimeNs=%lu requiredSavedTimeNs=%lu.",
@@ -919,6 +947,8 @@ void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo
             benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
             benefitGate.savedMte2Bytes, benefitGate.savedMte2Permille, benefitGate.activeAivCnt,
             benefitGate.maxBurstLen, benefitGate.criticalWorkspaceBytes, benefitGate.workspaceExtraBytes,
+            benefitGate.fixpipeWriteBytes, static_cast<int32_t>(benefitGate.allFixpipeNTilesAligned),
+            benefitGate.fixpipeTimeNs,
             benefitGate.criticalAddElements, benefitGate.criticalOutputElements, benefitGate.fixedOverheadNs,
             benefitGate.workspaceTimeNs, benefitGate.reduceTimeNs, benefitGate.writebackTimeNs,
             benefitGate.modelCenterTimeNs, benefitGate.modelMarginTimeNs, benefitGate.requiredSavedBytes,
