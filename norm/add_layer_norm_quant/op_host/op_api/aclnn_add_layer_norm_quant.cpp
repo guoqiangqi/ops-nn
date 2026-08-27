@@ -24,6 +24,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include "../../../norm_common/op_host/op_api/aclnn_dtype_check_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -49,15 +50,6 @@ static inline bool CheckPlatform()
         Ops::NN::AclnnUtil::IsRegbase(curArch),
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for npuArch %u is not implemented.", static_cast<uint32_t>(curArch)),
         return false);
-    return true;
-}
-
-static inline bool CheckOptInputDtype(const aclTensor* tensorPtr, op::DataType dtype)
-{
-    if (tensorPtr == nullptr) {
-        return true;
-    }
-    OP_CHECK_DTYPE_NOT_MATCH(tensorPtr, dtype, return false);
     return true;
 }
 
@@ -108,7 +100,7 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     OP_CHECK_DTYPE_NOT_MATCH(x2, x1->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(gamma, x1->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(beta, x1->GetDataType(), return false);
-    CHECK_RET(CheckOptInputDtype(biasOptional, x1->GetDataType()), false);
+    CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(biasOptional, x1->GetDataType()), false);
 
     OP_CHECK_DTYPE_NOT_MATCH(y1Out, op::DataType::DT_INT8, return false);
     OP_CHECK_DTYPE_NOT_MATCH(y2Out, op::DataType::DT_INT8, return false);
@@ -119,13 +111,15 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     if (nullptr != scales1Optional) {
         if (isDynQuant) {
             OP_CHECK_DTYPE_NOT_SUPPORT(scales1Optional, REGBASE_DTYPE_SUPPORT_LIST_DYN, return false);
-            CHECK_RET(CheckOptInputDtype(scales1Optional, x1->GetDataType()), false);
+            CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(scales1Optional, x1->GetDataType()), false);
         } else {
             OP_CHECK_DTYPE_NOT_SUPPORT(scales1Optional, REGBASE_DTYPE_SUPPORT_LIST_STC, return false);
         }
-        CHECK_RET(CheckOptInputDtype(scales2Optional, scales1Optional->GetDataType()), false);
-        CHECK_RET(CheckOptInputDtype(zeroPoints1Optional, scales1Optional->GetDataType()), false);
-        CHECK_RET(CheckOptInputDtype(zeroPoints2Optional, scales1Optional->GetDataType()), false);
+        CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(scales2Optional, scales1Optional->GetDataType()), false);
+        CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(zeroPoints1Optional, scales1Optional->GetDataType()),
+                  false);
+        CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(zeroPoints2Optional, scales1Optional->GetDataType()),
+                  false);
     }
     return true;
 }

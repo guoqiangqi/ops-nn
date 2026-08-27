@@ -24,6 +24,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include "../../../norm_common/op_host/op_api/aclnn_dtype_check_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -91,15 +92,6 @@ inline static bool CheckNotNull(const aclTensor* x, const aclTensor* gamma, cons
     return true;
 }
 
-static inline bool CheckOptInputDtype(const aclTensor* tensorPtr, op::DataType dtype)
-{
-    if (tensorPtr == nullptr) {
-        return true;
-    }
-    OP_CHECK_DTYPE_NOT_MATCH(tensorPtr, dtype, return false);
-    return true;
-}
-
 static bool CheckDtype(const aclTensor* x, const aclTensor* gamma, const aclTensor* beta, const aclTensor* scale,
                        const aclTensor* zeroPointsOptional, const aclTensor* res)
 {
@@ -109,7 +101,7 @@ static bool CheckDtype(const aclTensor* x, const aclTensor* gamma, const aclTens
     OP_CHECK_DTYPE_NOT_MATCH(beta, x->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(scale, x->GetDataType(), return false);
 
-    CHECK_RET(CheckOptInputDtype(zeroPointsOptional, op::DataType::DT_INT8), false);
+    CHECK_RET(ops::NormCommon::CheckOptionalTensorDtype(zeroPointsOptional, op::DataType::DT_INT8), false);
 
     OP_CHECK_DTYPE_NOT_MATCH(res, op::DataType::DT_INT8, return false);
     return true;

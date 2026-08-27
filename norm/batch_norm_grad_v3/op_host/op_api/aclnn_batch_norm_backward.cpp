@@ -34,6 +34,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
 #include "norm/common/op_api/batch_norm_backward.h"
+#include "aclnn_batch_norm_backward_dtype_check.h"
 #include "aclnn_batch_norm_backward.h"
 
 using namespace op;
@@ -89,16 +90,7 @@ static bool CheckMaskNotNull(const aclTensor* gradInput, const aclTensor* gradWe
             return false;
         }
     }
-    if ((*outputMask)[0]) {
-        OP_CHECK_NULL(gradInput, return false);
-    }
-    if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
-        OP_CHECK_NULL(gradWeight, return false);
-    }
-    if ((*outputMask)[GRAD_BIAS_INDEX]) {
-        OP_CHECK_NULL(gradBias, return false);
-    }
-    return true;
+    return BatchNormBackwardDtypeCheck::CheckGradOutputsNotNull(gradInput, gradWeight, gradBias, outputMask);
 }
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
@@ -113,51 +105,21 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
 
 static bool CheckDtypeValid(const aclTensor* gradOut, const aclTensor* input)
 {
-    const auto& supportList = GetDtypeSupportList();
-    OP_CHECK_DTYPE_NOT_SUPPORT(gradOut, supportList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(input, supportList, return false);
-    OP_CHECK_DTYPE_NOT_SAME(input, gradOut, return false);
-
-    return true;
+    return BatchNormBackwardDtypeCheck::CheckInput(gradOut, input, GetDtypeSupportList());
 }
 
 static bool CheckGradDtypeValid(const aclTensor* gradInput, const aclTensor* gradWeight, const aclTensor* gradBias,
                                 const aclBoolArray* outputMask)
 {
-    const auto& supportList = GetDtypeSupportList();
-    if ((*outputMask)[0]) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(gradInput, supportList, return false);
-    }
-    if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(gradWeight, supportList, return false);
-    }
-    if ((*outputMask)[GRAD_BIAS_INDEX]) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(gradBias, supportList, return false);
-    }
-
-    return true;
+    return BatchNormBackwardDtypeCheck::CheckGradOutputs(gradInput, gradWeight, gradBias, outputMask,
+                                                         GetDtypeSupportList());
 }
 
 static bool CheckOtherDtypeValid(const aclTensor* weight, const aclTensor* runningMean, const aclTensor* runningVar,
                                  const aclTensor* saveMean, const aclTensor* saveInvstd)
 {
-    const auto& supportList = GetDtypeSupportList();
-    if (weight != nullptr) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(weight, supportList, return false);
-    }
-    if (runningMean != nullptr) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(runningMean, supportList, return false);
-    }
-    if (runningVar != nullptr) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(runningVar, supportList, return false);
-    }
-    if (saveMean != nullptr) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(saveMean, supportList, return false);
-    }
-    if (saveInvstd != nullptr) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(saveInvstd, supportList, return false);
-    }
-    return true;
+    return BatchNormBackwardDtypeCheck::CheckOptionalInputs(weight, runningMean, runningVar, saveMean, saveInvstd,
+                                                            GetDtypeSupportList());
 }
 
 static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const aclTensor* gradInput,
@@ -220,27 +182,7 @@ static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const a
 static bool CheckOtherShape(int dimC, const aclTensor* weight, const aclTensor* runningMean,
                             const aclTensor* runningVar)
 {
-    if (weight != nullptr && (weight->GetViewShape().GetDimNum() != 1 || weight->GetViewShape()[0] != dimC)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Dim of weight should be one and shape is channel num of input[%d], but got [%s].", dimC,
-                op::ToString(weight->GetViewShape()).GetString());
-        return false;
-    }
-    if (runningMean != nullptr &&
-        (runningMean->GetViewShape().GetDimNum() != 1 || runningMean->GetViewShape()[0] != dimC)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Dim of runningMean should be one and shape is channel num of input[%d], but got [%s].", dimC,
-                op::ToString(runningMean->GetViewShape()).GetString());
-        return false;
-    }
-    if (runningVar != nullptr &&
-        (runningVar->GetViewShape().GetDimNum() != 1 || runningVar->GetViewShape()[0] != dimC)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Dim of runningVar should be one and shape is channel num of input[%d], but got [%s].", dimC,
-                op::ToString(runningVar->GetViewShape()).GetString());
-        return false;
-    }
-    return true;
+    return BatchNormBackwardDtypeCheck::CheckOptionalInputShapes(dimC, weight, runningMean, runningVar);
 }
 
 static bool CheckSaveMeanSaveInvstdShape(int dimC, const aclTensor* saveMean, const aclTensor* saveInvstd,

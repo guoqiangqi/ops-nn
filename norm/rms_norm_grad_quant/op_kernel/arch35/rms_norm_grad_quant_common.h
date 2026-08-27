@@ -59,6 +59,23 @@ constexpr uint32_t UB_FACTOR_DX_SPLIT_D = 4096;
 constexpr uint32_t BLOCKSIZE = platform::GetUbBlockSize();
 constexpr uint32_t BLOCKSIZEB32 = platform::GetUbBlockSize() / sizeof(float);
 
+struct DxProcessRange {
+    uint32_t coreIdx;
+    int64_t calcRowNum;
+};
+
+__aicore__ inline bool GetDxProcessRange(uint32_t usedCoreNum, int64_t rows, int64_t blockFactor,
+                                         DxProcessRange& processRange)
+{
+    processRange.coreIdx = GetBlockIdx();
+    if (processRange.coreIdx >= usedCoreNum) {
+        return false;
+    }
+    const int64_t blockTail = rows - (usedCoreNum - 1) * blockFactor;
+    processRange.calcRowNum = processRange.coreIdx == usedCoreNum - 1 ? blockTail : blockFactor;
+    return true;
+}
+
 constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::UNKNOWN,

@@ -82,8 +82,8 @@ public:
     }
     __aicore__ inline void Process()
     {
-        uint32_t coreIdx = GetBlockIdx();
-        if (coreIdx >= usedCoreNum_) {
+        DxProcessRange processRange;
+        if (!GetDxProcessRange(usedCoreNum_, rows_, blockFactor_, processRange)) {
             return;
         }
         // copyInScalesX
@@ -91,15 +91,13 @@ public:
         if constexpr (HAS_OFFSET_X) {
             CopyInOffsetX();
         }
-        int64_t blockTail = rows_ - (usedCoreNum_ - 1) * blockFactor_;
-        int64_t calcRowNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
-        int64_t calcRowNumRemain = calcRowNum;
-        for (int64_t rowIdx = 0; rowIdx < calcRowNum; rowIdx += ubFactorN_) {
+        int64_t calcRowNumRemain = processRange.calcRowNum;
+        for (int64_t rowIdx = 0; rowIdx < processRange.calcRowNum; rowIdx += ubFactorN_) {
             int64_t calcRowNumSub = Min(ubFactorN_, calcRowNumRemain);
             SubProcess(rowIdx, calcRowNumSub);
             calcRowNumRemain -= ubFactorN_;
         }
-        if (calcRowNum > 0) {
+        if (processRange.calcRowNum > 0) {
             inQueueGamma_.FreeTensor(gammaLocal_);
         }
         inQueueScalesX_.FreeTensor(scalesXLocal_);
