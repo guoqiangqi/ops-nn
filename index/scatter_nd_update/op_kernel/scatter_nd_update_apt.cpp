@@ -95,13 +95,6 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     using updateType = typename GetComputeType<DTYPE_UPDATES>::type;
     if (GetBlockIdx() == 0) {
-        int32_t tilingKey = 0;
-        if (TILING_KEY_IS(TILING_KEY_NOT_EXCEED_INT32)) {
-            tilingKey = TILING_KEY_NOT_EXCEED_INT32;
-        } else if (TILING_KEY_IS(TILING_KEY_EXCEED_INT32)) {
-            tilingKey = TILING_KEY_EXCEED_INT32;
-        }
-        PrintTilingControlParams(tilingData, tilingKey);
         PrintIndicesAtAptEntry<DTYPE_INDICES>(indices, tilingData);
     }
     if (TILING_KEY_IS(TILING_KEY_NOT_EXCEED_INT32)) {

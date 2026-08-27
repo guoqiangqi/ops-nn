@@ -53,57 +53,6 @@ constexpr uint32_t THREAD_NUM_DETERMINISTIC = 1024;
 
 static constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
 
-__aicore__ inline void PrintTilingControlParams(const ScatterNdUpdateRegBaseTilingData& tilingData, int32_t tilingKey)
-{
-    AscendC::printf("[ScatterNdUpdate][APT][Control] blockIdx=%u tilingKey=%d\n", GetBlockIdx(), tilingKey);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] isMask=%ld isDeterminstic=%ld isDeterminSimt=%ld "
-        "isSimdNonDeterminstic=%ld\n",
-        tilingData.isMask, tilingData.isDeterminstic, tilingData.isDeterminSimt,
-        tilingData.isSimdNonDeterminstic);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] isSimtWithSort=%ld isSimdWithSort=%ld isSplitAfterAxis=%ld "
-        "isSplitOneLine=%ld IsContiguous=%ld\n",
-        tilingData.isSimtWithSort, tilingData.isSimdWithSort, tilingData.isSplitAfterAxis,
-        tilingData.isSplitOneLine, tilingData.IsContiguous);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] rankSize=%u indexRankSize=%ld sliceSize=%ld afterAxis=%ld\n",
-        tilingData.rankSize, tilingData.indexRankSize, static_cast<int64_t>(tilingData.sliceSize),
-        tilingData.afterAxis);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] outputStorageShapeSize=%ld varInAxis=%ld varStorageInAxis=%ld\n",
-        static_cast<int64_t>(tilingData.outputStorageShapeSize), tilingData.varInAxis, tilingData.varStorageInAxis);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] blockNum=%ld blockTilingSize=%ld tailBlockTilingSize=%ld "
-        "ubTilingSize=%u\n",
-        static_cast<int64_t>(tilingData.blockNum), static_cast<int64_t>(tilingData.blockTilingSize),
-        static_cast<int64_t>(tilingData.tailBlockTilingSize), tilingData.ubTilingSize);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] usedCoreNumBefore=%ld eachCoreIndexCount=%ld "
-        "tailCoreIndexCount=%ld indicesFactor=%ld\n",
-        tilingData.usedCoreNumBefore, tilingData.eachCoreIndexCount, tilingData.tailCoreIndexCount,
-        tilingData.indicesFactor);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] indicesLoopSize=%ld indiceTailNum=%ld indicesUbFactor=%ld\n",
-        tilingData.indicesLoopSize, tilingData.indiceTailNum, tilingData.indicesUbFactor);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] afterAxisFactor=%ld eachCoreAfterAxisCount=%ld "
-        "tailCoreAfterAxisCount=%ld\n",
-        tilingData.afterAxisFactor, tilingData.eachCoreAfterAxisCount, tilingData.tailCoreAfterAxisCount);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] updateLoopSize=%ld updateTailNum=%ld tailUpdateLoopSize=%ld "
-        "tailUpdateAxisNum=%ld\n",
-        tilingData.updateLoopSize, tilingData.updateTailNum, tilingData.tailUpdateLoopSize,
-        tilingData.tailUpdateAxisNum);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] calcMaskUsedCoreNum=%d normCoreHandleIdx=%ld tailCoreHandleIdx=%ld\n",
-        tilingData.calcMaskUsedCoreNum, tilingData.normCoreHandleIdx, tilingData.tailCoreHandleIdx);
-    AscendC::printf(
-        "[ScatterNdUpdate][APT][Control] normBlockLoop=%ld normBlockTail=%ld tailBlockLoop=%ld "
-        "tailBlockTail=%ld\n",
-        tilingData.normBlockLoop, tilingData.normBlockTail, tilingData.tailBlockLoop, tilingData.tailBlockTail);
-}
-
 template <typename OFFSET_T>
 __simd_vf__ inline void ComputeUniqueIdNumVf(__ubuf__ OFFSET_T* indicesAddr, __ubuf__ int32_t* uniqueIdCountsAddr,
                                              int64_t vfLen, uint16_t loopCnt, uint32_t counter)
@@ -234,6 +183,11 @@ public:
         uint32_t indicesLenTimes = Ops::Base::CeilDiv(dataLen, vfLen);
         uint16_t loopCnt = static_cast<uint16_t>(indicesLenTimes);
         uint16_t rankSizeLoops = static_cast<uint16_t>(rankSize);
+        if (GetBlockIdx() == 0) {
+            AscendC::printf(
+                "[ScatterNdUpdate][Common][ComputeOutOfset] indicesLen=%d rankSize=%d vfLen=%u loopCnt=%u\n",
+                indicesLen, rankSize, vfLen, static_cast<uint32_t>(loopCnt));
+        }
 
         __VEC_SCOPE__
         {
@@ -551,6 +505,11 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     varIdxGm.SetGlobalBuffer((__gm__ TYPE_T*)workspace + (tiling_.varStorageInAxis + 1));
 
     InitMaskGm(tiling_.varInAxis, workspace);
+    if (blockIdx == 0) {
+        AscendC::printf(
+            "[ScatterNdUpdate][Common][InitBase] sliceSize=%ld calcMaskUsedCoreNum=%d indicesUbFactor=%ld\n",
+            static_cast<int64_t>(tiling_.sliceSize), tiling_.calcMaskUsedCoreNum, tiling_.indicesUbFactor);
+    }
     if (blockIdx >= tiling_.calcMaskUsedCoreNum) {
         return;
     }
@@ -577,6 +536,13 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     if (blockIdx == tiling_.calcMaskUsedCoreNum - 1) {
         indicesBlockLoop_ = tiling_.tailBlockLoop;
         indicesTailLoopSize_ = tiling_.tailBlockTail;
+    }
+    if (blockIdx == 0) {
+        AscendC::printf(
+            "[ScatterNdUpdate][Common][InitBase] currBlockHandleIdx=%ld indiceBlockOffSet=%ld "
+            "indicesBlockLoop=%ld indicesTailLoopSize=%ld\n",
+            static_cast<int64_t>(currBlockHandleIdx), static_cast<int64_t>(indiceBlockOffSet),
+            static_cast<int64_t>(indicesBlockLoop_), static_cast<int64_t>(indicesTailLoopSize_));
     }
 
     pipe_.InitBuffer(this->sortIndicesQue_,
@@ -647,6 +613,11 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
             indicesCount = indicesTailLoopSize_;
         }
         uint64_t indicesStartGmOffset = blockIdx * tiling_.normCoreHandleIdx + idx * tiling_.indicesUbFactor;
+        if (blockIdx == 0) {
+            AscendC::printf(
+                "[ScatterNdUpdate][Common][CalcMask] idx=%ld indicesCount=%u indicesStartGmOffset=%ld\n",
+                static_cast<int64_t>(idx), indicesCount, static_cast<int64_t>(indicesStartGmOffset));
+        }
 
         LocalTensor<OFFSET_T> flatOfstLocal;
 
