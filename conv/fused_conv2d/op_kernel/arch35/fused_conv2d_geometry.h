@@ -188,7 +188,50 @@ constexpr int M1 = MID_ROWS * WO1; // 1120。整块 mid 的 M —— 只用于 L
 constexpr int MID_TILE_ROWS_MAX = 8;
 constexpr int CONV1_M_TILES = (MID_ROWS + MID_TILE_ROWS_MAX - 1) / MID_TILE_ROWS_MAX; // 3
 constexpr int M1T_MAX = MID_TILE_ROWS_MAX * WO1;                                      // 448，16 对齐
+
+// ---------------------------------------------------------------------------
+// conv1 的 M 子块排布 —— CHANGED 8/8/4 -> 4/8/8。
+//
+// 首块故意做小。探针（FC2D_PROBE）测出 43% 的核内时间既不属于 conv1 也不属于
+// conv2，其中 mte2 有 98% 是固定的：`l1Ready1.wait()` 卡在所有计算前面，要等整个
+// 294 KB 的 fm 落 L1，而 chunksPerCore = 1 意味着没有别的 band 的计算能盖住它。
+//
+// 但 conv1 的第一个子块并不需要整块 fm。子块覆盖 mid 行 [r0, r0+n) 时，最后一行
+// mid 读 x 的 2(r0+n-1) .. 2(r0+n-1)+2 行，所以只需要 2(r0+n-1)+3 行 fm：
+//
+//     首块 8 行 -> 需要 17 行 fm（41 行的 41%）
+//     首块 4 行 -> 需要  9 行 fm（41 行的 22%）   <- 选这个
+//
+// 子块总数和 mmad 条数都不变（3 x TILES1 = 27），M1T_MAX 仍是 8 行，所以 L0A /
+// L0C 的静态尺寸一个都不动 —— 只有首块用掉的 L0A 少一半，那部分本来就是空的。
+// 行数必须是偶数，否则 rows * WO1 不是 16 的倍数。
+// ---------------------------------------------------------------------------
+constexpr int CONV1_TILE_ROWS[CONV1_M_TILES] = {4, 8, 8};
+// 每个子块在 mid 里的起始行（CONV1_TILE_ROWS 的前缀和）。
+constexpr int CONV1_TILE_ROW0[CONV1_M_TILES] = {0, 4, 12};
+// 跑完第 ct 个子块所需要的 fm 行数 = 2 * (row0 + rows - 1) + 3。
+constexpr int CONV1_FM_ROWS[CONV1_M_TILES] = {9, 25, 41};
+
+// ---------------------------------------------------------------------------
+// conv2 的 M 分块 —— 默认关。
+//
+// 打开后 conv2 的 M 从「一次 18 行」变成「8 行 + 10 行」，前半块算完就能开始往 GM
+// 写，盖住收尾那 0.9 us 的 fixpipe。代价是每条 mmad 的 M 深度从 63 个 M fractal
+// 降到 28/35 个，而 v1 -> v2 的实测说明**喂饱 cube 的是 M 深度**（M 从 336 涨到
+// 1008 时 mac 效率从 7.70 升到 8.71 M/us）。所以这一项有回归风险，单独开关、单独
+// 测，不要和 fm 分段灌混在一起看。
+//
+// 8 和 10 都是偶数，rows * WO2 = 448 / 560，都 16 对齐。
+// ---------------------------------------------------------------------------
+#ifndef FC2D_CONV2_MSPLIT
+#define FC2D_CONV2_MSPLIT 0
+#endif
 constexpr int M2 = HB * WO2;       // 1008 (was 336)。conv2 一次做完整条 band。16 对齐。
+constexpr int CONV2_M_TILES = FC2D_CONV2_MSPLIT ? 2 : 1;
+constexpr int CONV2_TILE_ROWS[2] = {FC2D_CONV2_MSPLIT ? 8 : HB, FC2D_CONV2_MSPLIT ? 10 : 0};
+constexpr int CONV2_TILE_ROW0[2] = {0, 8};
+constexpr int CONV2_TILE_ROWS_MAX = FC2D_CONV2_MSPLIT ? 10 : HB;
+constexpr int M2T_MAX = CONV2_TILE_ROWS_MAX * WO2;  // 560 或 1008，都 16 对齐
 
 // ---------------------------------------------------------------------------
 // Cin blocking -- CHANGED 2 -> 1, i.e. the split is REMOVED. Both NC1HWC0
@@ -343,7 +386,7 @@ constexpr int L0A_SLOT_BYTES = L0A_BYTES / 2; // 32,768
 // L0A holds align16(M) * TILE_K elements of 1 byte (img2col writes
 // nChunk = TILE_K/C0 fractals of align16(mExt)*C0).
 constexpr int L0A1_BYTES = geom_detail::Ceil16(M1T_MAX) * TILE_K1 * (int)sizeof(FmT); // 448*64 = 28,672
-constexpr int L0A2_BYTES = geom_detail::Ceil16(M2) * TILE_K2 * (int)sizeof(FmT); // 1008*32 = 32,256
+constexpr int L0A2_BYTES = geom_detail::Ceil16(M2T_MAX) * TILE_K2 * (int)sizeof(FmT); // 1008*32 = 32,256
 // L0B holds align16(Cout) * TILE_K elements of 1 byte.
 // ---------------------------------------------------------------------------
 // L0B 现在常驻整套权重，不再按 K tile 重装 -- CHANGED.
@@ -377,7 +420,7 @@ constexpr int L0B_FULL_ELEMS = L0B_FULL_BYTES / (int)sizeof(WtT); // 36,864
 // L0C: two live tiles, int32. Unchanged from fp16 because fp32 and int32 are
 // both 4 bytes -- this is why the whole band schedule survives untouched.
 constexpr int L0C1_ELEMS = geom_detail::Ceil16(M1T_MAX) * COUT1; // 28,672 -> 114,688 B（最大的一个 M 子块）
-constexpr int L0C2_ELEMS = geom_detail::Ceil16(M2) * COUT2; // 64,512 -> 258,048 B
+constexpr int L0C2_ELEMS = geom_detail::Ceil16(M2T_MAX) * COUT2; // 64,512 -> 258,048 B
 
 // L0C 现在是**一块共享缓冲**，不是两块。conv1 的子块和 conv2 前后脚用同一块地址：
 // 28,672 + 64,512 = 93,184 个 int32 = 364 KB 装不下 256 KB 的 L0C，但两者在时间上
@@ -486,6 +529,30 @@ static_assert(MID_TILE_ROWS_MAX % 2 == 0, "子块行数必须是偶数，否则 
 static_assert(M1T_MAX % MMAD_M0 == 0, "M1T_MAX 必须 16 对齐 —— img2col 的 mStartPt 和 mExtension 都要");
 static_assert(MID_ROWS % 2 == 0, "末块行数 MID_ROWS % MID_TILE_ROWS_MAX 也必须是偶数");
 static_assert(CONV1_M_TILES * MID_TILE_ROWS_MAX >= MID_ROWS, "子块必须盖住整块 mid");
+static_assert(CONV1_M_TILES == 3, "下面三张排布表是按 3 个子块手写的");
+static_assert(CONV1_TILE_ROWS[0] + CONV1_TILE_ROWS[1] + CONV1_TILE_ROWS[2] == MID_ROWS,
+              "conv1 的 M 子块必须正好盖住 MID_ROWS 行");
+static_assert(CONV1_TILE_ROWS[0] % 2 == 0 && CONV1_TILE_ROWS[1] % 2 == 0 && CONV1_TILE_ROWS[2] % 2 == 0,
+              "每个子块的行数必须是偶数，否则 rows * WO1 不是 16 的倍数");
+static_assert(CONV1_TILE_ROWS[0] <= MID_TILE_ROWS_MAX && CONV1_TILE_ROWS[1] <= MID_TILE_ROWS_MAX &&
+                  CONV1_TILE_ROWS[2] <= MID_TILE_ROWS_MAX,
+              "子块行数超过 M1T_MAX 所依据的上限，L0A / L0C 会装不下");
+static_assert(CONV1_TILE_ROW0[0] == 0 && CONV1_TILE_ROW0[1] == CONV1_TILE_ROWS[0] &&
+                  CONV1_TILE_ROW0[2] == CONV1_TILE_ROWS[0] + CONV1_TILE_ROWS[1],
+              "CONV1_TILE_ROW0 必须是 CONV1_TILE_ROWS 的前缀和");
+static_assert(CONV1_FM_ROWS[0] == STRIDE1 * (CONV1_TILE_ROW0[0] + CONV1_TILE_ROWS[0] - 1) + 3 &&
+                  CONV1_FM_ROWS[1] == STRIDE1 * (CONV1_TILE_ROW0[1] + CONV1_TILE_ROWS[1] - 1) + 3 &&
+                  CONV1_FM_ROWS[2] == STRIDE1 * (CONV1_TILE_ROW0[2] + CONV1_TILE_ROWS[2] - 1) + 3,
+              "CONV1_FM_ROWS 必须等于该子块最后一行 mid 所需要的 x 行数");
+static_assert(CONV1_FM_ROWS[CONV1_M_TILES - 1] == XROWS, "最后一个子块必须用满整个 fm 窗口");
+static_assert(CONV1_FM_ROWS[0] <= CONV1_FM_ROWS[1] && CONV1_FM_ROWS[1] <= CONV1_FM_ROWS[2],
+              "分段灌是递增的，行区间不能回退");
+static_assert(CONV2_TILE_ROWS[0] + (CONV2_M_TILES > 1 ? CONV2_TILE_ROWS[1] : 0) == HB,
+              "conv2 的 M 子块必须正好盖住 HB 行");
+static_assert(CONV2_TILE_ROWS[0] % 2 == 0 && (CONV2_M_TILES == 1 || CONV2_TILE_ROWS[1] % 2 == 0),
+              "conv2 子块行数必须是偶数，否则 rows * WO2 不是 16 的倍数");
+static_assert(CONV2_M_TILES == 1 || CONV2_TILE_ROW0[1] == CONV2_TILE_ROWS[0],
+              "CONV2_TILE_ROW0 必须是 CONV2_TILE_ROWS 的前缀和");
 static_assert((CONV1_M_TILES - 1) * MID_TILE_ROWS_MAX < MID_ROWS, "子块数多了，会有空块");
 static_assert(M2 % MMAD_M0 == 0, "M2 must be 16-aligned");
 static_assert(HB % 2 == 0, "HB must be even so that HB*56 and (HB+2)*56 are 16-aligned");

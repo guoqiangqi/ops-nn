@@ -120,6 +120,26 @@
 
 namespace FusedConv2d {
 
+// ---------------------------------------------------------------------------
+// fm 的分段灌：把 band 窗口的第 [r0, r1) 行（窗口第 0 行是 GM 的第 b 行）搬进 L1。
+// 两个 NC1HWC0 strip 各搬一次。
+//
+// 为什么可以随便切行：Nd2Nz 的 dValue 传的是 C0 = 32，正好是一个 C0 组，所以
+// NZ 里元素 (n, d) 就落在 n*C0 + d —— 行 n 的落点只跟 n 有关，与这一批搬了几行
+// 无关。于是第 r0 行的目标偏移就是 r0*WI*C0，分几次搬结果完全一样。
+//
+// dstStride 仍传整块的 XROWS*WI：img2col 按 mStartPt 自己算行偏移，它不知道也
+// 不需要知道数据是分几次到的。
+// ---------------------------------------------------------------------------
+__aicore__ inline void LoadFmRows(LocalTensor<FmT> fm, GlobalTensor<FmT> x, int b, int r0, int r1)
+{
+    const int rows = r1 - r0;
+    for (int strip = 0; strip < C1; ++strip) {
+        GM2L1_ND2NZ(fm[strip * C0 * (XROWS * WI) + r0 * WI * C0], x[(WI * (b + r0) + strip * PLANE_IN) * C0],
+                    rows * WI, C0, C0, XROWS * WI);
+    }
+}
+
 __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR s1_, GM_ADDR w2_, GM_ADDR b2_,
                                          GM_ADDR s2_, GM_ADDR y_, uint32_t chunksPerCore, uint32_t chunkTotal)
 {
@@ -130,6 +150,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // strips, which are reloaded for every cin block of every chunk.
     SEvent<PIPE_MTE1, PIPE_MTE2, true> l1Free0;
     SEvent<PIPE_MTE2, PIPE_MTE1, false> l1Ready0;
+    // w2 单独一本账：它只有 conv2 要用，所以把它的 GM->L1 挪进 band 里、排在 fm
+    // 首段之后，让这 36,864 B 和 conv1 的计算重叠，而不是压在串行前缀里。
+    SEvent<PIPE_MTE2, PIPE_MTE1, false> l1Ready0b;
     SEvent<PIPE_MTE1, PIPE_MTE2, true> l1Free1;
     SEvent<PIPE_MTE2, PIPE_MTE1, false> l1Ready1;
     // M <-> MTE1 on the double-buffered L0A/L0B pair.
@@ -209,7 +232,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // units, so align16(Cout) is right for int8 exactly as it was for fp16, and
     // K-column j lands at j * align16(Cout) * C0 elements == (j*C0) * Cout.
     GM2L1_ND2NZ(w1l1, w1, COUT1, K1, K1, COUT1);
-    GM2L1_ND2NZ(w2l1, w2, COUT2, K2, K2, COUT2);
+    // w2 不在这里灌 —— 见下面 band 里的注释。串行前缀因此少 36,864 B。
     // bias is int32 now, not fp32 -- same 4 bytes, so the same burst length.
     GM2L1PAD(b1l1, b1, 1, COUT1 * (int)sizeof(BiasT), 0, 0);
     GM2L1PAD(b2l1, b2, 1, COUT2 * (int)sizeof(BiasT), 0, 0);
@@ -256,7 +279,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     int l0Slot = 0;
 
     for (int chunk = cLo; chunk < cHi; ++chunk) {
-        PipeBarrier<PIPE_ALL>();
+        // 第一个 chunk 不需要：上面刚做过一次全排空，中间只有几条标量运算。
+        // chunksPerCore = 1 时这一条整个消失。
+        if (chunk > cLo) {
+            PipeBarrier<PIPE_ALL>();
+        }
 
         // First conv1 output row this chunk stages, clamped to the image.
         int a = Min(Max(0, HB * chunk - 1), A_LAST);
@@ -275,16 +302,29 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         //
         // CIN_BLOCKS 已经是 1，两个 NC1HWC0 strip 一次灌完 —— 这是 64 宽的 K tile
         // 可以跨 c1 接缝的前提。
+        // fm 分段灌 —— 这是这一轮最主要的改动。
+        //
+        // 改之前：一次灌满 41 行（294 KB），l1Ready1.wait() 卡在所有计算前面。
+        // chunksPerCore = 1 意味着此刻没有任何别的 band 的计算能盖住这段 mte2，
+        // 探针量出来它占核内时间的 19%，且 98% 是「固定」的（不属于任何一个卷积）。
+        //
+        // 改之后：只灌 CONV1_FM_ROWS[0] = 9 行（64 KB）就放 conv1 开工，剩下的
+        // 32 行在 ct 循环里边算边灌。串行前缀 294 KB -> 64 KB。
+        //
+        // dstStride 仍然传整块的 XROWS*WI —— NZ 布局必须是整个 fm 缓冲的，img2col
+        // 按 mStartPt 自己算行偏移，不知道数据是分几次到的。
         l1Free1.wait();
-        for (int strip = 0; strip < C1; ++strip) {
-            // dst  fm[strip * C0 * (XROWS*WI)]  = strip * 60,928，缓冲 XROWS*WI*CI
-            //      = 121,856 int8，两个 strip 精确占满。
-            // src  x[(WI*b + strip*PLANE_IN) * C0]：GM 上是 [C1*HI*WI, C0]。
-            GM2L1_ND2NZ(fm[strip * C0 * (XROWS * WI)], x[(WI * b + strip * PLANE_IN) * C0], XROWS * WI, C0, C0,
-                        XROWS * WI);
-        }
+        LoadFmRows(fm, x, b, 0, CONV1_FM_ROWS[0]);
         l1Ready1.set();
-        l1Ready1.wait();
+
+        // w2 排在 fm 首段之后：conv1 一旦开工，这 36,864 B 就在后台走，conv2 之前
+        // 才 wait。放在这里而不是 kernel 前缀，是为了不挡住 fm 首段 —— MTE2 是顺序
+        // 发射的，排在 fm 前面的任何东西都会加长串行前缀。
+        //
+        // 每个 band 都重灌一次。chunksPerCore = 1 时这就是「恰好一次」；真要 > 1
+        // 也只是多灌几遍，账仍然是每 band 1 set / 1 wait。
+        GM2L1_ND2NZ(w2l1, w2, COUT2, K2, K2, COUT2);
+        l1Ready0b.set();
 
         // mid 整块由 FIX 写、由 MTE1（conv2 的 img2col）读，所以这一对守的是整条
         // band，不是单个子块。
@@ -299,13 +339,26 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
         for (int rep1 = 0; rep1 < REP1; ++rep1) {  // FC2D_PROBE==1 时跑两遍
         for (int ct = 0; ct < CONV1_M_TILES; ++ct) {
-            // 这个子块产出 mid 的第 [ct*MID_TILE_ROWS_MAX, +rowsCt) 行。MID_ROWS = 20
-            // 不是 8 的倍数，所以末块只有 4 行 —— 20 = 8 + 8 + 4。
-            const int rowsCt = Min(MID_TILE_ROWS_MAX, MID_ROWS - ct * MID_TILE_ROWS_MAX);
-            const int mCt = rowsCt * WO1;              // 448 / 448 / 224，都 16 对齐
+            // 子块排布查表，不再是等分：4 / 8 / 8。见 geometry 里 CONV1_TILE_ROWS。
+            const int rowsCt = CONV1_TILE_ROWS[ct];
+            const int mCt = rowsCt * WO1;              // 224 / 448 / 448，都 16 对齐
             // img2col 的 mStartPt 就是子块在 conv1 输出里的 M 偏移；fm 窗口、padT1
             // 都不变 —— 硬件按 mStartPt 自己算该读哪几行 x。
-            const int m0_1 = ct * MID_TILE_ROWS_MAX * WO1;
+            const int m0_1 = CONV1_TILE_ROW0[ct] * WO1;
+
+            // 等本子块要的 fm 行到位，然后立刻把下一段发出去 —— MTE2 在本子块算的
+            // 时候跑，这就是重叠的全部内容。
+            //
+            // 账：set 3 次（首段 1 + 循环里 2），wait 3 次。任一时刻最多 1 段在飞，
+            // 所以单个 SEvent 够用。rep1 > 0（探针）时 fm 早就全在 L1 了，一次都
+            // 不能再做，否则 wait 6 次 / set 5 次直接死锁。
+            if (rep1 == 0) {
+                l1Ready1.wait();
+                if (ct + 1 < CONV1_M_TILES) {
+                    LoadFmRows(fm, x, b, CONV1_FM_ROWS[ct], CONV1_FM_ROWS[ct + 1]);
+                    l1Ready1.set();
+                }
+            }
             for (int g = 0; g < TILES1; ++g) {
                 int k0 = g * TILE_K1;
                 // `ct > 0 || g > 0`，不是 `g > 0`。这一个条件就是 AI Core 超时死锁的
@@ -364,7 +417,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 整块清零"那条说的是 easyasc 仿真器，不是这条 AscendC 路径。
             fixReady.set();
             fixReady.wait();
-            L0C2L1_VREQ8(mid[ct * MID_TILE_ROWS_MAX * WO1 * C0], l0c, s1l1, mCt, COUT1, M1, mCt);
+            L0C2L1_VREQ8(mid[CONV1_TILE_ROW0[ct] * WO1 * C0], l0c, s1l1, mCt, COUT1, M1, mCt);
             // 把 L0C 还给 M 流水：下一个子块，或者 conv2。
             fixFree.set();
         }
@@ -373,7 +426,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         midReady.set();
         midReady.wait();
 
-        // conv1 的 mmad 全部完成，L0B 可以换成 w2 了。
+        // conv1 的 mmad 全部完成，L0B 可以换成 w2 了。w2 的 GM->L1 是在 fm 首段之后
+        // 发出去的，到这里应该早就落完了 —— 这个 wait 正常情况下不花时间。
+        l1Ready0b.wait();
         l0bFree.set();
         l0bFree.wait();
         L0NZ2NZ(l0b, w2l1, COUT2, K2, COUT2, K2);
@@ -382,6 +437,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
         // ---- conv2: img2col straight out of L1, never touching GM ----
         for (int rep2 = 0; rep2 < REP2; ++rep2) {  // FC2D_PROBE==2 时跑两遍
+        for (int q = 0; q < CONV2_M_TILES; ++q) {
+            // FC2D_CONV2_MSPLIT = 0 时 CONV2_M_TILES = 1，rowsQ = HB，这个循环只转
+            // 一圈，生成的代码和分块前完全一样。
+            const int rowsQ = CONV2_TILE_ROWS[q];
+            const int mQ = rowsQ * WO2;
+            const int mOff = CONV2_TILE_ROW0[q] * WO2;
         for (int t = 0; t < TILES2; ++t) {
             int k0 = t * TILE_K2;
             l0Free1.set();
@@ -394,35 +455,39 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // harmless -- each call carries its own kStartPt and the matching
             // L0B columns are contiguous.
             L12L0A_IMG2COL(l0a.get(sl), mid, MID_ROWS, WO1, COUT1, KH, KW, PAD, PAD, padT2, padB2, STRIDE2, STRIDE2, 1,
-                           1, k0, m0_2, TILE_K2, M2);
+                           1, k0, m0_2 + mOff, TILE_K2, mQ);
             // 权重已经整套常驻，按 k0 偏移读。
             l0Ready1.set();
             l0Ready1.wait();
             if (t == 0) {
-                // fixFree 的 credit 由 conv1 最后一个 M 子块的 fixpipe 给出。
-                if (rep2 == 0) { fixFree.wait(); }  // L0C 只在第一遍占用，fixFree 账不变 4/4
-                MMAD_BIAS(l0c, l0a.get(sl), l0b[k0 * COUT2], bt.get(1), M2, TILE_K2, COUT2);
+                // 每个 M 子块都要自己的 bias 初始化 —— 和 conv1 的 ct 循环同构。
+                // 这也是探针第二遍能算出同样结果的原因：MMAD_BIAS 重置 L0C，不是
+                // 在上一遍的结果上累加。
+                fixFree.wait();
+                MMAD_BIAS(l0c, l0a.get(sl), l0b[k0 * COUT2], bt.get(1), mQ, TILE_K2, COUT2);
             } else {
-                MMAD(l0c, l0a.get(sl), l0b[k0 * COUT2], M2, TILE_K2, COUT2, false);
+                MMAD(l0c, l0a.get(sl), l0b[k0 * COUT2], mQ, TILE_K2, COUT2, false);
             }
             PipeBarrier<PIPE_M>();
+        }
+            // Output store: int32 L0C -> per-channel requant -> int8 GM, NZ2ND.
+            // y is [Ho2*Wo2, Cout2] = [8064, 64] int8, M-major，本 band 的第一行落在
+            // 元素 M2*chunk*COUT2，ND 行距是 COUT2 个元素。分块时第 q 块再偏 mOff 行。
+            //
+            // 分块打开后这条写出发生在后半块还在算的时候，收尾那 0.9 us 的 fixpipe
+            // 就被盖住了；关掉时它就是原来那一条整块写出。
+            fixReady.set();
+            fixReady.wait();
+            L0C2GM_NZ2ND_VREQ8(y[(M2 * chunk + mOff) * COUT2], l0c, s2l1, mQ, COUT2, COUT2, mQ);
+            // 把 L0C 还给 M 流水：下一个 M 子块，或者下一个 band。
+            fixFree.set();
         }
         }  // rep2
 
         midFree.set();
-        fixReady.set();
-        fixReady.wait();
-        // Output store: int32 L0C -> per-channel requant -> int8 GM, NZ2ND.
-        // y is [Ho2*Wo2, Cout2] = [8064, 64] int8, M-major, so this chunk's
-        // M2 = 336 rows start at element M2*chunk*COUT2 and the ND row pitch is
-        // COUT2 elements. Same scale-entry encoding as the fusion point, from
-        // the caller's scale2 table.
-        L0C2GM_NZ2ND_VREQ8(y[M2 * chunk * COUT2], l0c, s2l1, M2, COUT2, COUT2, M2);
-
         l1Free1.set();
         l0Free1.set();
         l0bFree.set();
-        fixFree.set();
     }
 
     l1Free0.set();
