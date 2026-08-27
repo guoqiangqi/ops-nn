@@ -17,7 +17,6 @@
 
 #include "transpose_batch_mat_mul_tiling.h"
 #include "op_host/tiling_base.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "pp_matmul_default.h"
 
 namespace optiling {

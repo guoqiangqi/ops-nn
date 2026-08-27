@@ -124,12 +124,7 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& qu
     auto& x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     auto& x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto& x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto& x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
-    auto& yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto& bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
-    auto& x3 = std::get<INDEX_X3_IN_FUSED_TUPLE>(fusedTensors);
-    const char* fusedOpType = std::get<INDEX_FUSEDOPTYPE_IN_FUSED_TUPLE>(fusedTensors);
-    int64_t groupSize = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors);
     bool transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
     bool transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
 
@@ -327,9 +322,9 @@ aclnnStatus aclnnFusedQuantMatmulWeightNzGetWorkspaceSize(
     OP_CHECK_NULL(x1, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(x2, return ACLNN_ERR_PARAM_NULLPTR);
 
-    int64_t viewDimNum = x2->GetViewShape().GetDimNum();
+    size_t viewDimNum = x2->GetViewShape().GetDimNum();
     if (viewDimNum < MIN_DIM_NUM_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2's view dimNum should greater than 1, but is %ld.", viewDimNum);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2's view dimNum should greater than 1, but is %zu.", viewDimNum);
         return ACLNN_ERR_PARAM_INVALID;
     }
     bool transposeX1 = IsTransposeLastTwoDims(x1);

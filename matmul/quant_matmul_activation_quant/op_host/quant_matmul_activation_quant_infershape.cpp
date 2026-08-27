@@ -146,7 +146,6 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         int64_t x2Idx = static_cast<int64_t>(i) - static_cast<int64_t>(batchDimNum - x2BatchCount);
         int64_t dim_a_val = (x1Idx >= 0) ? shape_x1->GetDim(static_cast<size_t>(x1Idx)) : 1;
         int64_t dim_b_val = (x2Idx >= 0) ? shape_x2->GetDim(static_cast<size_t>(x2Idx)) : 1;
-
         if (dim_a_val != UNKNOWN_DIM && dim_b_val != UNKNOWN_DIM && dim_a_val != dim_b_val && dim_a_val != 1 &&
             dim_b_val != 1) {
             OP_LOGE(opName, "Batch dimension broadcast mismatch at dim %zu: x1=%ld, x2=%ld", i, dim_a_val, dim_b_val);

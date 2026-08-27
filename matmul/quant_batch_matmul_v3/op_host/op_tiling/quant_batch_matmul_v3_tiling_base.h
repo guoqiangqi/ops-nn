@@ -16,7 +16,6 @@
 #ifndef QUANT_BATCH_MATMUL_V3_TILING_BASE_H
 #define QUANT_BATCH_MATMUL_V3_TILING_BASE_H
 #include <memory>
-#include <set>
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "quant_batch_matmul_v3_compile_info.h"

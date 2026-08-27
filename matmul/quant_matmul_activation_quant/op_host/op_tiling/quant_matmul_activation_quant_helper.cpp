@@ -160,7 +160,8 @@ uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetTailSplitState(bool isPreSp
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::IsAligned32(uint64_t value) const
 {
-    return value != 0 && value % 32 == 0;
+    constexpr uint64_t kAlignSize = 32UL;
+    return value != 0 && value % kAlignSize == 0;
 }
 
 template <typename BaseT>
