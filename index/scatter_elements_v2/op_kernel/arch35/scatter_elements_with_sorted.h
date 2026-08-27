@@ -146,8 +146,8 @@ __aicore__ inline void WithSortedCopyDataToY(GM_ADDR data, GM_ADDR y, int64_t da
     // UB 中转缓冲：与本文件其余 UB 分配保持同一套 LocalMemAllocator 语义
     // （Stage-0 结束即 SyncAll，后续 phase 的 ubAlloc 可安全复用同一段地址）
     LocalMemAllocator<AscendC::Hardware::UB> ubAlloc;
-    LocalTensor<DATA_T> copyLocal =
-        ubAlloc.Alloc<DATA_T>(static_cast<uint32_t>(WithSortedAlignAllocN(loopLength, sizeof(DATA_T))));
+    LocalTensor<DATA_T> copyLocal = ubAlloc.Alloc<DATA_T>(
+        static_cast<uint32_t>(WithSortedAlignAllocN(loopLength, sizeof(DATA_T))));
 
     event_t eventMte2ToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
     event_t eventMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
@@ -177,18 +177,14 @@ __aicore__ inline void WithSortedCopyDataToY(GM_ADDR data, GM_ADDR y, int64_t da
 // Phase 1: 计算 linear_index（单维索引 + dim + 前段子集）
 // ============================================================
 template <typename IdxT, bool IsSubset, typename KeyT>
-__simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM)
-inline void WithSortedPhase1LinearIdxKernel(
-    int64_t totalIndexNum, int32_t dimNormalized, int32_t rank, int64_t varAxisDim,
-    __gm__ const IdxT* index, __gm__ KeyT* linearIdxOut, __gm__ volatile KeyT* srcPosOut,
-    __ubuf__ const int64_t* varStrides,
+__simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM) inline void WithSortedPhase1LinearIdxKernel(
+    int64_t totalIndexNum, int32_t dimNormalized, int32_t rank, int64_t varAxisDim, __gm__ const IdxT* index,
+    __gm__ KeyT* linearIdxOut, __gm__ volatile KeyT* srcPosOut, __ubuf__ const int64_t* varStrides,
     __ubuf__ const int64_t* indexStrides, __ubuf__ const uint64_t* indexDivMagic,
     __ubuf__ const uint64_t* indexDivShift, __ubuf__ const int64_t* srcStrides)
 {
-    for (int64_t pos = static_cast<int64_t>(blockIdx.x) * WITH_SORTED_THREAD_NUM +
-                       static_cast<int64_t>(threadIdx.x);
-         pos < totalIndexNum;
-         pos += static_cast<int64_t>(gridDim.x) * WITH_SORTED_THREAD_NUM) {
+    for (int64_t pos = static_cast<int64_t>(blockIdx.x) * WITH_SORTED_THREAD_NUM + static_cast<int64_t>(threadIdx.x);
+         pos < totalIndexNum; pos += static_cast<int64_t>(gridDim.x) * WITH_SORTED_THREAD_NUM) {
         // 1. 坐标反解：pos -> index 行主序坐标 coord[0..rank-1]（indexStrides 快除）
         uint64_t rem = static_cast<uint64_t>(pos);
         int64_t lin = 0;
@@ -227,18 +223,13 @@ inline void WithSortedPhase1LinearIdxKernel(
 // ReduMode: REDU_ADD=求和累加（add 确定性核心）；REDU_LAST=最后写者赢（none）
 // ============================================================
 template <typename T, bool IsSubset, typename KeyT, int ReduMode>
-__simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM)
-inline void WithSortedPhase3ScatterAddKernel(
-    int64_t totalIndexNum,
-    __gm__ const T* src, __gm__ T* output,
-    __gm__ const KeyT* sortedLinearIdx, __gm__ const int32_t* perm,
-    __gm__ const KeyT* srcPos)
+__simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM) inline void WithSortedPhase3ScatterAddKernel(
+    int64_t totalIndexNum, __gm__ const T* src, __gm__ T* output, __gm__ const KeyT* sortedLinearIdx,
+    __gm__ const int32_t* perm, __gm__ const KeyT* srcPos)
 {
     using AccT = typename WithSortedAccType<T>::type;
-    for (int64_t pos = static_cast<int64_t>(blockIdx.x) * WITH_SORTED_THREAD_NUM +
-                       static_cast<int64_t>(threadIdx.x);
-         pos < totalIndexNum;
-         pos += static_cast<int64_t>(gridDim.x) * WITH_SORTED_THREAD_NUM) {
+    for (int64_t pos = static_cast<int64_t>(blockIdx.x) * WITH_SORTED_THREAD_NUM + static_cast<int64_t>(threadIdx.x);
+         pos < totalIndexNum; pos += static_cast<int64_t>(gridDim.x) * WITH_SORTED_THREAD_NUM) {
         int64_t target = static_cast<int64_t>(sortedLinearIdx[pos]);
         // 段首判据：pos 是该 target 段的第一个元素（全局判据，与核边界无关）
         if (pos > 0 && static_cast<int64_t>(sortedLinearIdx[pos - 1]) == target) {
@@ -359,8 +350,7 @@ __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR u
     }
     DataSyncBarrier<MemDsbT::UB>();
 
-    __gm__ KeyT* linearIdxGm =
-        reinterpret_cast<__gm__ KeyT*>(usrWs + td->wsLinearIdxOff);
+    __gm__ KeyT* linearIdxGm = reinterpret_cast<__gm__ KeyT*>(usrWs + td->wsLinearIdxOff);
     __gm__ KeyT* srcPosGm = linearIdxGm; // SAME 场景 dummy；SUBSET 场景指向 srcPos 段
     if constexpr (IsSubset) {
         srcPosGm = reinterpret_cast<__gm__ KeyT*>(usrWs + td->wsSrcPosOff);
@@ -368,10 +358,9 @@ __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR u
 
     // === Phase 1: 计算 linear_idx（workspace 段2；SUBSET 额外写 srcPos） ===
     asc_vf_call<WithSortedPhase1LinearIdxKernel<IdxT, IsSubset, KeyT>>(
-        dim3(WITH_SORTED_THREAD_NUM), td->indicesTotalNum, td->dimNormalized, rank, td->varAxisDim,
-        idxGm, (__gm__ KeyT*)linearIdxGm, (__gm__ volatile KeyT*)srcPosGm,
-        ubVarStrides, ubIndexStrides, ubIndexMagic, ubIndexShift,
-        ubSrcStrides);
+        dim3(WITH_SORTED_THREAD_NUM), td->indicesTotalNum, td->dimNormalized, rank, td->varAxisDim, idxGm,
+        (__gm__ KeyT*)linearIdxGm, (__gm__ volatile KeyT*)srcPosGm, ubVarStrides, ubIndexStrides, ubIndexMagic,
+        ubIndexShift, ubSrcStrides);
     SetFlag<HardEvent::V_S>(0);
     WaitFlag<HardEvent::V_S>(0);
     SyncAll();
@@ -385,23 +374,18 @@ __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR u
     p.totalElements = td->indicesTotalNum;
     p.isSingleCore = td->isSingleCore;
 
-    __gm__ KeyT* sortedGm =
-        reinterpret_cast<__gm__ KeyT*>(usrWs + td->wsSortedOff);
-    __gm__ int32_t* permGm =
-        reinterpret_cast<__gm__ int32_t*>(usrWs + td->wsPermOff);
+    __gm__ KeyT* sortedGm = reinterpret_cast<__gm__ KeyT*>(usrWs + td->wsSortedOff);
+    __gm__ int32_t* permGm = reinterpret_cast<__gm__ int32_t*>(usrWs + td->wsPermOff);
 
     // SortLib 的 workspace 基 = usrWs + 0（host wsLinearIdxOff 已跳过 multiSortWsBytes）
-    SortLib::SortInvoke<KeyT, int32_t, CountT, false>(&pipe,
-        (__gm__ KeyT*)linearIdxGm, (__gm__ KeyT*)sortedGm, (__gm__ int32_t*)permGm,
-        (__gm__ char*)(usrWs + 0), p);
+    SortLib::SortInvoke<KeyT, int32_t, CountT, false>(&pipe, (__gm__ KeyT*)linearIdxGm, (__gm__ KeyT*)sortedGm,
+                                                      (__gm__ int32_t*)permGm, (__gm__ char*)(usrWs + 0), p);
     SyncAll();
 
     // === Phase 3: 分段归约（REDU_ADD 累加 / REDU_LAST 最后写者赢，读 y 基数写回 y） ===
     asc_vf_call<WithSortedPhase3ScatterAddKernel<T, IsSubset, KeyT, ReduMode>>(
-        dim3(WITH_SORTED_THREAD_NUM), td->indicesTotalNum,
-        (__gm__ const T*)srcGm, (__gm__ T*)yGm,
-        (__gm__ const KeyT*)sortedGm, (__gm__ const int32_t*)permGm,
-        (__gm__ const KeyT*)srcPosGm);
+        dim3(WITH_SORTED_THREAD_NUM), td->indicesTotalNum, (__gm__ const T*)srcGm, (__gm__ T*)yGm,
+        (__gm__ const KeyT*)sortedGm, (__gm__ const int32_t*)permGm, (__gm__ const KeyT*)srcPosGm);
     SetFlag<HardEvent::V_S>(0);
     WaitFlag<HardEvent::V_S>(0);
 }
@@ -415,7 +399,8 @@ class KernelScatterElementsWithSorted {
 public:
     __aicore__ inline KernelScatterElementsWithSorted(const ScatterElementsV2AscTilingData* tilingData,
                                                       AscendC::TPipe* pipe)
-        : tilingData_(tilingData), pipe_(pipe) {}
+        : tilingData_(tilingData), pipe_(pipe)
+    {}
 
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace)
     {
@@ -428,9 +413,9 @@ public:
 
     __aicore__ inline void Process()
     {
-        const int32_t countMode = tilingData_->countMode;   // 0=uint32, 1=int64 计数
-        const int32_t shapeMode = tilingData_->shapeMode;   // 0=SAME, 1=SUBSET
-        const int32_t keySize = static_cast<int32_t>(tilingData_->keySize);  // 2/4/8
+        const int32_t countMode = tilingData_->countMode;                   // 0=uint32, 1=int64 计数
+        const int32_t shapeMode = tilingData_->shapeMode;                   // 0=SAME, 1=SUBSET
+        const int32_t keySize = static_cast<int32_t>(tilingData_->keySize); // 2/4/8
 
         // 按 countMode × shapeMode × keySize 组合 dispatch（编译期实例化，避免运行时 SIMT 分支开销）
         if (countMode == 0) { // uint32_t 计数
@@ -454,14 +439,14 @@ private:
     {
         // keySize = td->keySize（2=int16, 4=int32, 8=int64）
         if (keySize == 2) {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, int16_t, ReduMode>(
-                var_, indices_, updates_, y_, workspace_, tilingData_);
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, int16_t, ReduMode>(var_, indices_, updates_, y_, workspace_,
+                                                                             tilingData_);
         } else if (keySize == 4) {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, int32_t, ReduMode>(
-                var_, indices_, updates_, y_, workspace_, tilingData_);
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, int32_t, ReduMode>(var_, indices_, updates_, y_, workspace_,
+                                                                             tilingData_);
         } else {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, int64_t, ReduMode>(
-                var_, indices_, updates_, y_, workspace_, tilingData_);
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, int64_t, ReduMode>(var_, indices_, updates_, y_, workspace_,
+                                                                             tilingData_);
         }
     }
 

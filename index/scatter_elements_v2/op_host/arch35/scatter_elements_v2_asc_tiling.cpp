@@ -47,7 +47,7 @@ constexpr int64_t BASE_S_MAX = 256;
 constexpr int64_t UB_MIN_FACTOR = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
 constexpr uint32_t MAX_SORT_SPACE = 10240;
-constexpr int64_t PHASE_THREAD_NUM = 1024; // Phase1/Phase3 每核 stride-loop 粒度（按索引总数切核）
+constexpr int64_t PHASE_THREAD_NUM = 1024;  // Phase1/Phase3 每核 stride-loop 粒度（按索引总数切核）
 constexpr int64_t STATIC_UB_ESTIMATE = 512; // WithSorted SIMT strides/参数缓冲（SortLib tiling 预算扣除）
 
 static const std::set<ge::DataType> SCAT_ELE_NONE_DTYPE = {ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
@@ -58,8 +58,8 @@ static const std::set<ge::DataType> SCAT_ELE_ADD_DTYPE = {ge::DT_FLOAT, ge::DT_F
                                                           ge::DT_INT8,  ge::DT_UINT8,   ge::DT_BOOL};
 // 确定性 add 走 WithSorted 的 dtype 白名单：FP16/FP32/BF16 + int8/int16/int32（实验放寛）
 // 排除 uint8/int64：uint8 无符号 key 需字节序变换、int64 key 超 radix 上限
-static const std::set<ge::DataType> SCAT_ELE_ADD_DETERM_DTYPE = {ge::DT_FLOAT,    ge::DT_FLOAT16, ge::DT_BF16,
-                                                                 ge::DT_INT8,     ge::DT_INT16,   ge::DT_INT32};
+static const std::set<ge::DataType> SCAT_ELE_ADD_DETERM_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,
+                                                                 ge::DT_INT8,  ge::DT_INT16,   ge::DT_INT32};
 static const std::set<ge::DataType> SCAT_ELE_MUL_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                           ge::DT_INT32, ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8};
 
@@ -148,12 +148,11 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
 
     // 确定性判定：add 走 FP/int 白名单；none 的 int 类型也放寛（实验：走排序模板最后写者赢）
     // none 的 FP 类型（float32/16/bf16）不参与——排序模板对 none 无舍入确定性价值
-    bool isDetermType =
-        (reduction_ == REDUCTION_ADD &&
-         SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end()) ||
-        (reduction_ == REDUCTION_NONE && (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 ||
-                                          dtype_ == ge::DT_INT32 || dtype_ == ge::DT_UINT8 ||
-                                          dtype_ == ge::DT_INT64));
+    bool isDetermType = (reduction_ == REDUCTION_ADD &&
+                         SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end()) ||
+                        (reduction_ == REDUCTION_NONE &&
+                         (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
+                          dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
     if (context_->GetDeterministic() && isDetermType) {
         isDeterministic_ = 1;
     }
@@ -563,19 +562,17 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         // 实验放寛：add 与 none 均启用（none 走排序模板的「最后写者赢」确定性验证）
         int64_t aAxisCoreNum = indicesUsedCoreNum_;
         if ((reduction_ == REDUCTION_ADD || reduction_ == REDUCTION_NONE) && IsWithSortedAdmitted(aAxisCoreNum)) {
-            int64_t normBlockDataNew =
-                std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_), static_cast<int64_t>(UB_MIN_FACTOR));
+            int64_t normBlockDataNew = std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_),
+                                                static_cast<int64_t>(UB_MIN_FACTOR));
             int64_t idxNumCoreNum = Ops::Base::CeilDiv(indicesTotalNum_, normBlockDataNew);
             useIndexNumSplit_ = idxNumCoreNum > aAxisCoreNum;
             if (useIndexNumSplit_) {
                 // SortLib 单核/多核自动切换：总元素数小且能塞下则 isSingleCore，否则多核 radix。
                 // 库版 SortTilingCompute 内部已显式扣 DCACHE_SIZE（32K），此处额外扣 STATIC_UB_ESTIMATE
                 // 仅为 SIMT strides/参数缓冲留余量（tiling 预算保守估计，与官方 PR 8922 一致）。
-                sortR_ = SortLib::SortTilingCompute(
-                    indicesTotalNum_, totalCoreNum_,
-                    static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
-                    static_cast<uint32_t>(keySize_),
-                    4U, countMode_ == 0, keyDtype_);
+                sortR_ = SortLib::SortTilingCompute(indicesTotalNum_, totalCoreNum_,
+                                                    static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
+                                                    static_cast<uint32_t>(keySize_), 4U, countMode_ == 0, keyDtype_);
                 if (sortR_.errCode != SortLib::SORT_TILING_OK) {
                     // 库报错（UB 不足最小内核）时回退方案A：保持 A 轴切核（1xxxxxx 前缀），
                     // 避免无效核数/workspace 泄漏。
@@ -588,8 +585,7 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
                 // 按索引总数切核：复用 A 轴切核字段承载 index-count 分核（设计文档 §2.4.2.3）
                 indicesNormBlockData_ = normBlockDataNew;
                 indicesUsedCoreNum_ = (sortR_.coreNumNeed > 0) ? sortR_.coreNumNeed : 1;
-                indicesTailBlockData_ =
-                    indicesTotalNum_ - (indicesUsedCoreNum_ - 1) * indicesNormBlockData_;
+                indicesTailBlockData_ = indicesTotalNum_ - (indicesUsedCoreNum_ - 1) * indicesNormBlockData_;
 
                 // workspace 布局（PR MDE §4.3，各段 128B 对齐，与 kernel Init 严格对应）
                 int64_t n = indicesTotalNum_;

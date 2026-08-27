@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -64,11 +63,10 @@ struct WithSortedTilingResult {
     uint64_t wsSrcPosOff = 0;
 };
 
-static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indicesDtype,
-                                    ge::DataType updatesDtype, gert::StorageShape& inputShape,
-                                    gert::StorageShape& indicesShape, gert::StorageShape& updatesShape, int64_t axis,
-                                    const std::string& reduction, int32_t deterministic,
-                                    WithSortedTilingResult& result)
+static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indicesDtype, ge::DataType updatesDtype,
+                                    gert::StorageShape& inputShape, gert::StorageShape& indicesShape,
+                                    gert::StorageShape& updatesShape, int64_t axis, const std::string& reduction,
+                                    int32_t deterministic, WithSortedTilingResult& result)
 {
     std::string op_type("ScatterElementsV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -187,7 +185,8 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
         result.shapeMode = p32[75];
         result.dimNormalized = static_cast<int32_t>(p32[76]);
         // uint32 字段（numTileData/tileCount/activeCores/tmpUbSize/isSingleCore）字节偏移 = 40*8 起。
-        const uint32_t* p32at40 = reinterpret_cast<const uint32_t*>(reinterpret_cast<const char*>(raw->GetData()) + 40 * 8);
+        const uint32_t* p32at40 = reinterpret_cast<const uint32_t*>(reinterpret_cast<const char*>(raw->GetData()) +
+                                                                    40 * 8);
         result.numTileData = p32at40[0];
         result.tileCount = p32at40[1];
         result.activeCores = p32at40[2];
@@ -205,18 +204,18 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_subset)
     gert::StorageShape indices_shape = {{100000}, {100000}};
     gert::StorageShape updates_shape = {{100000}, {100000}};
     WithSortedTilingResult r;
-    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
-                                     updates_shape, 0, "add", 1, r);
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape, updates_shape, 0,
+                            "add", 1, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.tilingKey, 2000100UL);  // UINT32/IDX32/ADD/FP32 + WS 前缀
+    EXPECT_EQ(r.tilingKey, 2000100UL); // UINT32/IDX32/ADD/FP32 + WS 前缀
     EXPECT_GT(r.blockDim, 1U);
     EXPECT_GT(r.workspaceSize, 0UL);
     EXPECT_EQ(r.indicesTotalNum, 100000UL);
-    EXPECT_EQ(r.keySize, 4UL);          // 100000 <= INT32_MAX -> keySize=4
-    EXPECT_EQ(r.shapeMode, 1);          // 130000 != 100000 -> SUBSET
+    EXPECT_EQ(r.keySize, 4UL); // 100000 <= INT32_MAX -> keySize=4
+    EXPECT_EQ(r.shapeMode, 1); // 130000 != 100000 -> SUBSET
     EXPECT_EQ(r.dimNormalized, 0);
-    EXPECT_EQ(r.varAxisDim, 130000);    // data 在 scatter 轴尺寸
-    EXPECT_GT(r.wsSrcPosOff, 0UL);      // shapeMode=1(SUBSET) 时有 srcPos 段
+    EXPECT_EQ(r.varAxisDim, 130000); // data 在 scatter 轴尺寸
+    EXPECT_GT(r.wsSrcPosOff, 0UL);   // shapeMode=1(SUBSET) 时有 srcPos 段
 }
 
 TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp16_dim1_subset)
@@ -225,10 +224,10 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp16_dim1_subset)
     gert::StorageShape indices_shape = {{100000}, {100000}};
     gert::StorageShape updates_shape = {{100000}, {100000}};
     WithSortedTilingResult r;
-    RunWithSortedTilingCase(ge::DT_FLOAT16, ge::DT_INT32, ge::DT_FLOAT16, data_shape, indices_shape,
-                                     updates_shape, 0, "add", 1, r);
+    RunWithSortedTilingCase(ge::DT_FLOAT16, ge::DT_INT32, ge::DT_FLOAT16, data_shape, indices_shape, updates_shape, 0,
+                            "add", 1, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.tilingKey, 2000101UL);  // FP16
+    EXPECT_EQ(r.tilingKey, 2000101UL); // FP16
     EXPECT_EQ(r.shapeMode, 1);
 }
 
@@ -238,10 +237,10 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_bf16_dim1_subset)
     gert::StorageShape indices_shape = {{100000}, {100000}};
     gert::StorageShape updates_shape = {{100000}, {100000}};
     WithSortedTilingResult r;
-    RunWithSortedTilingCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, data_shape, indices_shape,
-                                     updates_shape, 0, "add", 1, r);
+    RunWithSortedTilingCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, data_shape, indices_shape, updates_shape, 0, "add",
+                            1, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.tilingKey, 2000127UL);  // BF16
+    EXPECT_EQ(r.tilingKey, 2000127UL); // BF16
     EXPECT_EQ(r.shapeMode, 1);
 }
 
@@ -251,11 +250,11 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_same)
     gert::StorageShape indices_shape = {{100000}, {100000}};
     gert::StorageShape updates_shape = {{100000}, {100000}};
     WithSortedTilingResult r;
-    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
-                                     updates_shape, 0, "add", 1, r);
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape, updates_shape, 0,
+                            "add", 1, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.tilingKey, 2000100UL);
-    EXPECT_EQ(r.shapeMode, 0);          // 各维相等 -> SAME -> 无 srcPos 段
+    EXPECT_EQ(r.shapeMode, 0); // 各维相等 -> SAME -> 无 srcPos 段
     EXPECT_EQ(r.wsSrcPosOff, 0UL);
 }
 
@@ -265,10 +264,10 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_index64)
     gert::StorageShape indices_shape = {{100000}, {100000}};
     gert::StorageShape updates_shape = {{100000}, {100000}};
     WithSortedTilingResult r;
-    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, data_shape, indices_shape,
-                                     updates_shape, 0, "add", 1, r);
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, data_shape, indices_shape, updates_shape, 0,
+                            "add", 1, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.tilingKey, 2001100UL);  // IDX64 -> 千位+1
+    EXPECT_EQ(r.tilingKey, 2001100UL); // IDX64 -> 千位+1
     EXPECT_EQ(r.shapeMode, 1);
 }
 
@@ -286,7 +285,8 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_index64)
 //     aSplitDim = max(pre, after) = 1
 //     indicesTypeSize_=4（int32），baseS_ = min(mid=8192, BASE_S_MAX/indicesTypeSize_=256/4=64) = 64，
 //     isPatternASA=false -> tmpSize=baseS_=64
-//     -> indicesNormBlockData_ = max(CeilDiv(1, usedCoreNum_=64)=1, UB_MIN_FACTOR/indicesTypeSize_/tmpSize=1024/4/64=4) = 4
+//     -> indicesNormBlockData_ = max(CeilDiv(1, usedCoreNum_=64)=1, UB_MIN_FACTOR/indicesTypeSize_/tmpSize=1024/4/64=4)
+//     = 4
 //     -> indicesUsedCoreNum_ = CeilDiv(1, 4) = 1
 //   - 准入：uint8 且 rank_=8 <= 8，none+uint8 在 isDetermType 白名单 -> isDeterministic_=1
 //   - 按 index-count 切核：normBlockDataNew = max(CeilDiv(8192, totalCoreNum_=64)=128, 1024) = 1024
@@ -303,10 +303,10 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_uint8_dim8_none)
     gert::StorageShape indices_shape = {{1, 1, 1, 1, 1, 1, 1, 8192}, {1, 1, 1, 1, 1, 1, 1, 8192}};
     gert::StorageShape updates_shape = {{1, 1, 1, 1, 1, 1, 1, 8192}, {1, 1, 1, 1, 1, 1, 1, 8192}};
     WithSortedTilingResult r;
-    RunWithSortedTilingCase(ge::DT_UINT8, ge::DT_INT32, ge::DT_UINT8, data_shape, indices_shape,
-                                     updates_shape, 7, "none", 1, r);
+    RunWithSortedTilingCase(ge::DT_UINT8, ge::DT_INT32, ge::DT_UINT8, data_shape, indices_shape, updates_shape, 7,
+                            "none", 1, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.tilingKey, 2000001UL);  // UINT8 + NONE + IDX32 + WS 前缀（rank=8）
+    EXPECT_EQ(r.tilingKey, 2000001UL); // UINT8 + NONE + IDX32 + WS 前缀（rank=8）
     EXPECT_GT(r.indicesTotalNum, 0UL);
 }
 
@@ -316,10 +316,10 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_not_deterministic)
     gert::StorageShape indices_shape = {{100000}, {100000}};
     gert::StorageShape updates_shape = {{100000}, {100000}};
     WithSortedTilingResult r;
-    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
-                                     updates_shape, 0, "add", 0, r);
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape, updates_shape, 0,
+                            "add", 0, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.tilingKey, 1000100UL);  // 未提升前缀
+    EXPECT_EQ(r.tilingKey, 1000100UL); // 未提升前缀
 }
 
 TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_reduction_mul)
@@ -328,10 +328,10 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_reduction_mul)
     gert::StorageShape indices_shape = {{100000}, {100000}};
     gert::StorageShape updates_shape = {{100000}, {100000}};
     WithSortedTilingResult r;
-    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
-                                     updates_shape, 0, "mul", 1, r);
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape, updates_shape, 0,
+                            "mul", 1, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.tilingKey, 1000200UL);  // mul + 确定性，非 add -> 不提升
+    EXPECT_EQ(r.tilingKey, 1000200UL); // mul + 确定性，非 add -> 不提升
 }
 
 TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_small_index_num)
@@ -344,8 +344,8 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_small_index_num)
     gert::StorageShape indices_shape = {{2048}, {2048}};
     gert::StorageShape updates_shape = {{2048}, {2048}};
     WithSortedTilingResult r;
-    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
-                                     updates_shape, 0, "add", 1, r);
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape, updates_shape, 0,
+                            "add", 1, r);
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.tilingKey, 2000100UL);  // 1D 小 N：aAxisCoreNum=1，仍触发方案A -> 前缀 2
+    EXPECT_EQ(r.tilingKey, 2000100UL); // 1D 小 N：aAxisCoreNum=1，仍触发方案A -> 前缀 2
 }
