@@ -41,7 +41,7 @@ private:
     bool CheckDstDtype(ge::DataType outDtype) const;
     bool CheckDstTypeMax(ge::DataType outDtype) const;
 
-    enum class Arch35Mode { INT4_HIGH, MXFP4_HIGH, MXFP4_CMCT };
+    enum class Arch35Mode { INT4_HIGH, MXFP4_TENSOR };
     Arch35Mode arch35Mode_ = Arch35Mode::INT4_HIGH;
     uint8_t mmMode_ = MM_HIGH_MODE;
 };

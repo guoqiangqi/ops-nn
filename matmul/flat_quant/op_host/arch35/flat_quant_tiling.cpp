@@ -50,15 +50,9 @@ void FlatQuantArch35Tiling::DetermineMmMode(ge::DataType outDtype)
 
     if (outDtype == ge::DT_FLOAT4_E2M1) {
         outDtypeKey = FlatQuantOutDtype::MXFP4;
-        if ((N % CEIL_SIZE == 0) && (M % CEIL_SIZE == 0)) {
-            kernelType = FlatQuantKernelType::CMCT;
-            mmMode_ = MM_HIGH_MODE_ALIGN;
-            arch35Mode_ = Arch35Mode::MXFP4_CMCT;
-        } else {
-            kernelType = FlatQuantKernelType::HIGH_API;
-            mmMode_ = MM_HIGH_MODE;
-            arch35Mode_ = Arch35Mode::MXFP4_HIGH;
-        }
+        kernelType = FlatQuantKernelType::TENSOR_API;
+        mmMode_ = MM_HIGH_MODE_ALIGN;
+        arch35Mode_ = Arch35Mode::MXFP4_TENSOR;
     } else {
         outDtypeKey = FlatQuantOutDtype::INT4;
         kernelType = FlatQuantKernelType::HIGH_API;
