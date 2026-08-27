@@ -157,7 +157,7 @@ static ge::graphStatus InferShape4SparseTensorDenseMatMul(gert::InferShapeContex
         innerRight != innerLeft,
         OP_LOGE(
             context->GetNodeName(),
-            "Cannot multiply x1 and x2 because inner dimension does not match: %ld vs %ld. Did you forget a transpose?"
+            "Cannot multiply x1 and x2 because inner dimension does not match: %ld vs %ld. Did you forget a transpose? "
             "Dimension of x1:(%ld, %ld), Dimensions of x2: (%ld, %ld).",
             innerLeft, innerRight, x1ShapeValue[0], x1ShapeValue[1], x2ShapeDims[0], x2ShapeDims[1]),
         return ge::GRAPH_FAILED);
