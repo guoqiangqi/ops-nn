@@ -53,8 +53,12 @@ def main():
     # Non-finite values only have to agree on the IEEE class: a quiet NaN's payload is not fixed
     # (hardware emits 0x7FFF where numpy emits 0x7E00), and the CPU simulator's scalar fp32->fp16 cast
     # saturates non-finite values to FP16_MAX (0x7BFF) instead of propagating them, which hardware does not do.
-    got_scale = got[:, packed : packed + SCALE_BYTES].copy().view(np.float16).reshape(-1)
-    exp_scale = exp[:, packed : packed + SCALE_BYTES].copy().view(np.float16).reshape(-1)
+    got_scale = (
+        got[:, packed : packed + SCALE_BYTES].copy().view(np.float16).reshape(-1)
+    )
+    exp_scale = (
+        exp[:, packed : packed + SCALE_BYTES].copy().view(np.float16).reshape(-1)
+    )
     FP16_MAX = np.float16(65504.0)
 
     bad = []

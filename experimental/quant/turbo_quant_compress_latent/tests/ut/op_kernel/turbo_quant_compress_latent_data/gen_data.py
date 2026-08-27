@@ -41,9 +41,9 @@ def build_input(num_tokens, dist, rng, centroids=None):
             raise ValueError("all_centroids requires the production centroids")
         unit = np.empty(HEAD_DIM, dtype=np.float32)
         unit[:N_CENT] = centroids
-        tail_square = (np.float32(1.0) - np.sum(centroids * centroids, dtype=np.float32)) / (
-            HEAD_DIM - N_CENT
-        )
+        tail_square = (
+            np.float32(1.0) - np.sum(centroids * centroids, dtype=np.float32)
+        ) / (HEAD_DIM - N_CENT)
         unit[N_CENT:] = np.sqrt(tail_square).astype(np.float32)
         latent = np.tile(unit, (num_tokens, 1))
         codes, _ = golden_nibbles(latent, centroids)

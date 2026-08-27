@@ -200,13 +200,13 @@ private:
             // Keep scalar thresholds as compile-time floating constants: the A2 bisheng
             // frontend rejects converting a loop variable from unsigned to float in an
             // aicore function, although the simulator accepts it.
-#define TQ_SELECT_CENTROID(C) \
-            CompareScalar(mask, nib, static_cast<float>(C), CMPMODE::GE, elems); \
-            PipeBarrier<PIPE_V>(); \
-            Duplicate(sel, cent.GetValue(C), elems); \
-            PipeBarrier<PIPE_V>(); \
-            Select(tmp, mask, sel, tmp, SELMODE::VSEL_TENSOR_TENSOR_MODE, elems); \
-            PipeBarrier<PIPE_V>();
+#define TQ_SELECT_CENTROID(C)                                             \
+    CompareScalar(mask, nib, static_cast<float>(C), CMPMODE::GE, elems);  \
+    PipeBarrier<PIPE_V>();                                                \
+    Duplicate(sel, cent.GetValue(C), elems);                              \
+    PipeBarrier<PIPE_V>();                                                \
+    Select(tmp, mask, sel, tmp, SELMODE::VSEL_TENSOR_TENSOR_MODE, elems); \
+    PipeBarrier<PIPE_V>();
             TQ_SELECT_CENTROID(1)
             TQ_SELECT_CENTROID(2)
             TQ_SELECT_CENTROID(3)
