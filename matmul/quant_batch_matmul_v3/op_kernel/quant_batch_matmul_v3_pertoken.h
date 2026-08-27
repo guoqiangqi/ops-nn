@@ -40,7 +40,6 @@ public:
         blockIdx_ /= GetTaskRation();
 
         InitTilingData(tilingData);
-        mm.SetSubBlockIdx(0);
         if (blockIdx_ >= usedCoreNum_ || GetSubBlockIdx() == 1) {
             return;
         }
