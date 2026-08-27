@@ -65,8 +65,8 @@ __aicore__ inline void DoScatterForDhwParallel(
                     AscendC::MicroAPI::Adds(wCurIndexReg, wIndexReg, static_cast<int32_t>(wKIdx), pregRes);
                     AscendC::MicroAPI::Adds(hCurIndexReg, hIndexReg, static_cast<int32_t>(hKIdx), pregRes);
                     AscendC::MicroAPI::Adds(dCurIndexReg, dIndexReg, static_cast<int32_t>(dKIdx), pregRes);
-                    FilterMask3D(pregRes, dCurIndexReg, hCurIndexReg, wCurIndexReg, zeroConstReg, dMaxReg,
-                                             hMaxReg, wMaxReg);
+                    FilterMask3D(pregRes, dCurIndexReg, hCurIndexReg, wCurIndexReg, zeroConstReg, dMaxReg, hMaxReg,
+                                 wMaxReg);
                 }
                 GradientAcc(yAddr, gradReg, scatterIndexReg, divisorReg, pregRes);
             }

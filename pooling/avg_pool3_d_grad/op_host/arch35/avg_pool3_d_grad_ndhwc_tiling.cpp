@@ -35,8 +35,7 @@ bool AvgPool3DGradNDHWCTiling::IsCapable()
     }
     InitializationVars();
     // all dhw overlapped: fall back to simt.
-    if (baseData.dProBatchSize >= inputData.gradShape[D_DIM] &&
-        baseData.hProBatchSize >= inputData.gradShape[H_DIM] &&
+    if (baseData.dProBatchSize >= inputData.gradShape[D_DIM] && baseData.hProBatchSize >= inputData.gradShape[H_DIM] &&
         baseData.wProBatchSize >= inputData.gradShape[W_DIM]) {
         return false;
     }
@@ -428,16 +427,16 @@ void AvgPool3DGradNDHWCTiling::DoBlockTiling()
                                   splitData.hOutputOuter * splitData.wOutputOuter;
     splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
     splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
-    splitData.tailCoreProcessNum =
-        splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
+    splitData.tailCoreProcessNum = splitData.totalBaseBlockNum -
+                                   splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }
 
 void AvgPool3DGradNDHWCTiling::SetTilingData()
 {
     AvgPool3DGradNDHWCTilingData* tilingData = context_->GetTilingData<AvgPool3DGradNDHWCTilingData>();
-    if (tilingData == nullptr) { 
-         OP_LOGE(context_->GetNodeName(), "tilingData is nullptr!"); 
-         return; 
+    if (tilingData == nullptr) {
+        OP_LOGE(context_->GetNodeName(), "tilingData is nullptr!");
+        return;
     }
     tilingData->nTotal = inputData.batches;
     tilingData->dGrad = inputData.gradShape[D_DIM];

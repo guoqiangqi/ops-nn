@@ -510,7 +510,8 @@ template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t I
 __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::CopyIn()
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
-    int64_t gradGmOffset = nOutputGradOffset_ + dAxisGradOffset_ + hAxisGradOffset_ + wAxisGradOffset_ + cAxisGradOffset_;
+    int64_t gradGmOffset = nOutputGradOffset_ + dAxisGradOffset_ + hAxisGradOffset_ + wAxisGradOffset_ +
+                           cAxisGradOffset_;
     MultiCopyLoopInfo<DIGIT_FIVE> loopInfo;
     loopInfo.loopSize[ZERO] = cOutputActual_;
     loopInfo.loopSize[DIGIT_ONE] = wGradActual_;
@@ -708,8 +709,8 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                         AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
                         AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
                         GenDivisor3D<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
-                            divisorReg, outDStart, outHStart, outWStart, zeroConstRegT, dOutput, hOutput, wOutput,
-                            padD, padH, padW, padBackD, padDownH, padRightW, kD, kH, kW, divisorOverride,
+                            divisorReg, outDStart, outHStart, outWStart, zeroConstRegT, dOutput, hOutput, wOutput, padD,
+                            padH, padW, padBackD, padDownH, padRightW, kD, kH, kW, divisorOverride,
                             uint32_t(computeSizeFP32));
 
                         for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
@@ -730,9 +731,9 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                                                       cOutputAligned +
                                                   cOffset;
                             DoSingleCNdhwc<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
-                                yAddr, gradAddr, gradOffset, cRemain, dOutputActual, hOutputActual,
-                                wOutputActual, cOutputAligned, cOffset, nOffset, dkStart, dkEnd, hkStart, hkEnd,
-                                wkStart, wkEnd, divisorReg, dIndex, hIndex, wIndex);
+                                yAddr, gradAddr, gradOffset, cRemain, dOutputActual, hOutputActual, wOutputActual,
+                                cOutputAligned, cOffset, nOffset, dkStart, dkEnd, hkStart, hkEnd, wkStart, wkEnd,
+                                divisorReg, dIndex, hIndex, wIndex);
                         }
                     }
                 }
