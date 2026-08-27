@@ -1,0 +1,338 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file lstm_tiling.cpp
+ * \brief Lstm tiling (arch35 / dav_3510).
+ *
+ * EVERY CAPACITY DECISION IS MADE HERE, over the same layout objects the kernel constructs
+ * (fwd::Layout via lstm_budget.h). The kernel performs no capacity test at all. A kernel that tests
+ * on device and returns when a shape does not fit leaves the caller's output buffers at whatever
+ * they already held -- a result indistinguishable from a precision bug. A host refusal costs one
+ * error code and cannot be mistaken for anything else.
+ *
+ * A REFUSAL MUST SAY WHY. The framework collapses any GRAPH_FAILED from here into one message
+ * (EZ1008 / 561002 "Failed to execute tiling function"), which is identical for a shape that does
+ * not fit, an attribute that is not supported, and a bug in this function. Every return path below
+ * therefore logs which check failed.
+ */
+
+#include "register/op_def_registry.h"
+#include <cstring>
+#include <string>
+#include "op_common/log/log.h"
+#include "op_common/op_host/util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "../../op_kernel/arch35/lstm_tiling_data.h"
+#include "lstm_budget.h"
+
+namespace optiling {
+namespace {
+
+constexpr size_t IDX_IN_X = 0;
+constexpr size_t IDX_IN_W = 1;
+constexpr size_t IDX_IN_B = 2;
+constexpr size_t IDX_IN_INIT_H = 3;
+constexpr size_t IDX_IN_INIT_C = 4;
+constexpr size_t IDX_IN_SEQ_LENGTH = 5;
+
+constexpr size_t ATTR_DIRECTION = 0;
+constexpr size_t ATTR_GATE_ORDER = 1;
+
+constexpr size_t X_RANK = 3;
+constexpr size_t STATE_RANK = 2;
+constexpr size_t W_RANK = 2;
+constexpr size_t B_RANK = 1;
+
+constexpr size_t WORKSPACE_NUM = 1;
+/* Fallback only, used when the platform info is absent. The real figure comes from the platform:
+ * a constant that is merely >= the true reserve wastes device memory silently, and one that is <
+ * it faults. */
+constexpr size_t WS_SYS_FALLBACK = 16UL * 1024 * 1024;
+
+/* The only direction and gate order this kernel implements. Both are REFUSED rather than ignored
+ * when they differ: a silently ignored non-default value trains a plausible wrong model, whereas a
+ * refusal costs the caller one error message. `gate_order` in particular selects the column order
+ * of `w` and `b`, and "ifjo" against "ijfo" is a permutation that leaves the result smooth and
+ * well conditioned -- nothing downstream would report it. */
+constexpr const char* SUPPORTED_DIRECTION = "UNIDIRECTIONAL";
+constexpr const char* SUPPORTED_GATE_ORDER = "ifjo";
+
+struct LstmCompileInfo {
+    uint64_t sysWorkspaceSize = 0;
+};
+
+ge::graphStatus CheckAttrs(gert::TilingContext* context)
+{
+    const auto* attrs = context->GetAttrs();
+    if (attrs == nullptr) {
+        return ge::GRAPH_SUCCESS; // both attributes are optional and default to the supported value
+    }
+    const char* direction = attrs->GetAttrPointer<char>(ATTR_DIRECTION);
+    if (direction != nullptr && std::strcmp(direction, SUPPORTED_DIRECTION) != 0) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "direction '%s' is not implemented and is refused rather than ignored; "
+                               "only '%s' is supported. Run the reverse pass as a second Lstm node "
+                               "over a time-reversed input.",
+                               direction, SUPPORTED_DIRECTION);
+        return ge::GRAPH_FAILED;
+    }
+    const char* gateOrder = attrs->GetAttrPointer<char>(ATTR_GATE_ORDER);
+    if (gateOrder != nullptr && std::strcmp(gateOrder, SUPPORTED_GATE_ORDER) != 0) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "gate_order '%s' is not implemented and is refused rather than ignored; "
+                               "only '%s' is supported. It selects the column order of w and b, and a "
+                               "wrong permutation stays numerically plausible.",
+                               gateOrder, SUPPORTED_GATE_ORDER);
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CheckDtypes(gert::TilingContext* context)
+{
+    /* fp32 only. The gate arithmetic is fp32 throughout and the fractal parameters in
+     * ch::SplitB differ between 2-byte and 4-byte operands, so a half path is a separate
+     * implementation rather than a dtype switch. Refused, not silently promoted. */
+    const size_t inputs[] = {IDX_IN_X, IDX_IN_W, IDX_IN_B, IDX_IN_INIT_H, IDX_IN_INIT_C};
+    const char* names[] = {"x", "w", "b", "init_h", "init_c"};
+    for (size_t k = 0; k < sizeof(inputs) / sizeof(inputs[0]); ++k) {
+        const auto* desc = context->GetInputDesc(inputs[k]);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        if (desc->GetDataType() != ge::DT_FLOAT) {
+            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "input '%s' must be DT_FLOAT on this SoC; got dtype %d",
+                                   names[k], static_cast<int32_t>(desc->GetDataType()));
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+/* seq_length. It reaches tiling only if the caller materialised its VALUE on the host; a CANN input
+ * carries no host-memory pinning, so the data may well still be on device. A blind dereference
+ * segfaults INSIDE GetWorkspaceSize with an empty log, which reads as a kernel crash and is not
+ * one. So: attempt the read, verify the range, and fall back to T. The tail-zeroing path this feeds
+ * has not been exercised by a test with a short sequence, and that is stated rather than assumed
+ * away. */
+uint32_t ResolveSeqLenMax(gert::TilingContext* context, uint32_t timeStep)
+{
+    /* GetOptionalInputTensor, NOT GetInputTensor. The latter is indexed by INSTANTIATED input, so
+     * when a graph omits this trailing optional input the index is out of range and the pointer it
+     * hands back is not a tensor -- dereferencing it segfaults inside tiling, which surfaces as a
+     * crash with no message rather than as a missing input. The optional accessor is indexed by IR
+     * position and returns nullptr both for an invalid index and for an input that was not
+     * instantiated. */
+    const gert::Tensor* tensor = context->GetOptionalInputTensor(IDX_IN_SEQ_LENGTH);
+    if (tensor == nullptr || tensor->GetShapeSize() < 1) {
+        return timeStep;
+    }
+    const int64_t* data = tensor->GetData<int64_t>();
+    if (data == nullptr || *data < 0 || *data > static_cast<int64_t>(timeStep)) {
+        return timeStep;
+    }
+    return static_cast<uint32_t>(*data);
+}
+
+size_t ResolveSysWorkspace(gert::TilingContext* context)
+{
+    if (context->GetPlatformInfo() != nullptr) {
+        auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+        return static_cast<size_t>(platform.GetLibApiWorkSpaceSize());
+    }
+    const auto* compileInfo = context->GetCompileInfo<LstmCompileInfo>();
+    if (compileInfo != nullptr && compileInfo->sysWorkspaceSize != 0) {
+        return static_cast<size_t>(compileInfo->sysWorkspaceSize);
+    }
+    return WS_SYS_FALLBACK;
+}
+
+} // namespace
+
+static ge::graphStatus LstmTilingFunc(gert::TilingContext* context)
+{
+    auto* tilingData = context->GetTilingData<LstmTilingData>();
+    /* The framework sizes this buffer from the REGISTERED TilingDef, not from the struct this
+     * function casts to. With no registration the capacity is a few bytes and GetTilingData<T>()
+     * returns nullptr the instant sizeof(T) exceeds it -- with the tiling function never having run
+     * a line of its own logic. See LstmTilingDataRaw in lstm_def.cpp. */
+    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
+    *tilingData = LstmTilingData{};
+
+    if (CheckAttrs(context) != ge::GRAPH_SUCCESS || CheckDtypes(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    const auto* xShape = context->GetInputShape(IDX_IN_X);
+    const auto* wShape = context->GetInputShape(IDX_IN_W);
+    const auto* bShape = context->GetInputShape(IDX_IN_B);
+    const auto* hShape = context->GetInputShape(IDX_IN_INIT_H);
+    const auto* cShape = context->GetInputShape(IDX_IN_INIT_C);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, wShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, bShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, hShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, cShape);
+
+    const gert::Shape& x = xShape->GetStorageShape();
+    const gert::Shape& w = wShape->GetStorageShape();
+    const gert::Shape& bias = bShape->GetStorageShape();
+    const gert::Shape& h0 = hShape->GetStorageShape();
+    const gert::Shape& c0 = cShape->GetStorageShape();
+
+    if (x.GetDimNum() != X_RANK || w.GetDimNum() != W_RANK || bias.GetDimNum() != B_RANK ||
+        h0.GetDimNum() != STATE_RANK || c0.GetDimNum() != STATE_RANK) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "expected ranks x=3 w=2 b=1 init_h=2 init_c=2; got %zu %zu %zu %zu %zu", x.GetDimNum(),
+                               w.GetDimNum(), bias.GetDimNum(), h0.GetDimNum(), c0.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+
+    const int64_t tDim = x.GetDim(0);
+    const int64_t bDim = x.GetDim(1);
+    const int64_t iDim = x.GetDim(2);
+    const int64_t hDim = h0.GetDim(1);
+    if (tDim <= 0 || bDim <= 0 || iDim <= 0 || hDim <= 0) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "T / B / input_size / hidden_size must all be positive; got %ld %ld %ld %ld", tDim, bDim,
+                               iDim, hDim);
+        return ge::GRAPH_FAILED;
+    }
+
+    const uint32_t timeStep = static_cast<uint32_t>(tDim);
+    const uint32_t batch = static_cast<uint32_t>(bDim);
+    const uint32_t inputSize = static_cast<uint32_t>(iDim);
+    const uint32_t hidden = static_cast<uint32_t>(hDim);
+    const int64_t gates4H = static_cast<int64_t>(lstmtiling::GATES) * hDim;
+
+    /* w is the FUSED weight [I+H, 4H], with rows [0, I) the input weight and rows [I, I+H) the
+     * hidden weight already TRANSPOSED -- which is exactly the operand the recurrence's cube wants,
+     * so nothing is copied or transposed on device. Its transpose is a different matrix and would
+     * produce plausible wrong numbers, so the shape is checked rather than inferred. */
+    if (w.GetDim(0) != iDim + hDim || w.GetDim(1) != gates4H) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "w must be [input_size + hidden_size, 4 * hidden_size] = [%ld, %ld]; got [%ld, %ld]",
+                               iDim + hDim, gates4H, w.GetDim(0), w.GetDim(1));
+        return ge::GRAPH_FAILED;
+    }
+    if (bias.GetDim(0) != gates4H) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "b must be [4 * hidden_size] = [%ld]; got [%ld]", gates4H,
+                               bias.GetDim(0));
+        return ge::GRAPH_FAILED;
+    }
+    if (h0.GetDim(0) != bDim || c0.GetDim(0) != bDim || c0.GetDim(1) != hDim) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "init_h and init_c must both be [batch, hidden_size] = [%ld, %ld]", bDim, hDim);
+        return ge::GRAPH_FAILED;
+    }
+
+    /* input_size and hidden_size must be multiples of the fp32 fractal width. This is a hardware
+     * constraint, not a shortcut: every strided UB copy in the epilogue states its row pitch in
+     * 32-BYTE BLOCKS and C0F elements is exactly one block, so a pitch that is not a whole number
+     * of blocks is not expressible -- row 0 comes out right and the rest is garbage. BATCH carries
+     * no such constraint and is handled exactly in-kernel; see the tail contract in cube_helper.h. */
+    if (inputSize % fwd::C0F != 0 || hidden % fwd::C0F != 0) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "input_size and hidden_size must be multiples of %u on this SoC; got %u and %u. "
+                               "Pad the weights and slice the output instead.",
+                               fwd::C0F, inputSize, hidden);
+        return ge::GRAPH_FAILED;
+    }
+
+    /* Batch rows are the ONLY axis the recurrence can be partitioned on -- the only one with no
+     * cross-cluster dependency. mBlk must divide B exactly: a ragged tail would make SplitA's
+     * srcStride differ between the full blocks and the last one. */
+    const uint32_t rowsPerBlock = fwd::PickRowsPerBlock(batch, lstmtiling::MAX_CLUSTERS);
+    if (rowsPerBlock == 0 || batch % rowsPerBlock != 0) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "no rows-per-cluster divides batch %u exactly", batch);
+        return ge::GRAPH_FAILED;
+    }
+
+    if (!lstmtiling::RecurrenceFits(batch, hidden, timeStep, rowsPerBlock)) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "the persistent recurrence does not fit on chip at hidden_size %u. One gate's "
+                               "[H, H] fp32 tile must fit L0B (64 KB), so hidden_size is bounded near 128.",
+                               hidden);
+        return ge::GRAPH_FAILED;
+    }
+    uint32_t tChunk = 0;
+    uint32_t kChunk = 0;
+    if (!lstmtiling::PickProjTiling(rowsPerBlock, inputSize, hidden, timeStep, &tChunk, &kChunk)) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "the input projection does not fit on chip at (T=%u, B=%u, I=%u, H=%u)", timeStep, batch,
+                               inputSize, hidden);
+        return ge::GRAPH_FAILED;
+    }
+
+    tilingData->batch = batch;
+    tilingData->inputSize = inputSize;
+    tilingData->hiddenSize = hidden;
+    tilingData->timeStep = timeStep;
+    tilingData->seqLenMax = ResolveSeqLenMax(context, timeStep);
+    tilingData->rowsPerBlock = rowsPerBlock;
+    tilingData->blockDim = batch / rowsPerBlock;
+    tilingData->tChunk = tChunk;
+    tilingData->kChunk = kChunk;
+
+    /* Workspace, in fp32 elements. igates is phase A's output and phase B's input; hAll and cAll
+     * carry slot 0 = init_h / init_c so the backward can take h_prev / c_prev as [:-1] and h / c as
+     * [1:] without a copy. */
+    uint32_t offset = 0;
+    tilingData->offIgates = offset;
+    offset += timeStep * batch * lstmtiling::GATES * hidden;
+    tilingData->offHAll = offset;
+    offset += (timeStep + 1) * batch * hidden;
+    tilingData->offCAll = offset;
+    offset += (timeStep + 1) * batch * hidden;
+    tilingData->offStore = offset;
+    offset += timeStep * batch * lstmtiling::GATES * hidden;
+
+    context->SetBlockDim(tilingData->blockDim);
+    context->SetTilingKey(0);
+    /* BATCH SCHEDULING. A cross-core wait only holds if the AIC and its two AIVs are dispatched as
+     * a batch; without it the wait can be posted with nobody to answer it. A reference measurement
+     * on another recurrent operator reports 3 hangs in 49 runs without it and 0 in 240 with,
+     * concentrated on small shapes. Every timestep of this kernel rides that handshake, so it is
+     * set. This has not been verified on this path here -- the equivalent measurement available to
+     * us was on a raw launch, where 360 runs showed no difference, and that experiment has no power
+     * against a rare hang. */
+    (void)context->SetScheduleMode(1U);
+
+    /* THE SYSTEM RESERVE IS REQUESTED HERE AND CONSUMED BY THE FRAMEWORK BEFORE THE KERNEL RUNS.
+     * GetWorkspaceSizes is the TOTAL the caller must allocate; the framework then hands the kernel
+     * a pointer PAST its own reserve, so the kernel treats `workspace` as the base of this
+     * operator's area and adds nothing. Getting that backwards -- reserve at the front, kernel skips
+     * it -- puts every AIV exactly one reserve past the end of the allocation: 507015, "The DDR
+     * address of the MTE instruction is out of range". */
+    size_t* workspaces = context->GetWorkspaceSizes(WORKSPACE_NUM);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+    workspaces[0] = ResolveSysWorkspace(context) + static_cast<size_t>(offset) * sizeof(float);
+
+    OP_LOGD(context->GetNodeName(),
+            "Lstm tiling: T=%u B=%u I=%u H=%u seqLenMax=%u mBlk=%u blockDim=%u tChunk=%u kChunk=%u ws=%zu", timeStep,
+            batch, inputSize, hidden, tilingData->seqLenMax, rowsPerBlock, tilingData->blockDim, tChunk, kChunk,
+            workspaces[0]);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TilingParseForLstm(gert::TilingParseContext* context)
+{
+    auto* compileInfo = context->GetCompiledInfo<LstmCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    auto* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto platform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    compileInfo->sysWorkspaceSize = static_cast<uint64_t>(platform.GetLibApiWorkSpaceSize());
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(Lstm).Tiling(LstmTilingFunc).TilingParse<LstmCompileInfo>(TilingParseForLstm);
+
+} // namespace optiling
