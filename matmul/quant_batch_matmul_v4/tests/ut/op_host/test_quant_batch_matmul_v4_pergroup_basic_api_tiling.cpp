@@ -37,6 +37,7 @@ struct PergroupBasicApiShapeGuardCase {
     uint64_t expectedTilingKey;
     uint32_t expectedNumBlocks;
     bool checkTilingMeta;
+    std::string variant;
 };
 
 struct PergroupBasicApiCaseResult {
@@ -86,6 +87,7 @@ static std::vector<PergroupBasicApiShapeGuardCase> GetParams()
         param.expectedTilingKey = std::stoull(Trim(cols[5]));
         param.expectedNumBlocks = static_cast<uint32_t>(std::stoul(Trim(cols[6])));
         param.checkTilingMeta = ParseBool(cols[7]);
+        param.variant = cols.size() > 8UL ? Trim(cols[8]) : "valid";
         params.push_back(param);
     }
     return params;
@@ -97,13 +99,54 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
     const int64_t m = param.x1Dims[0];
     const int64_t k = param.x1Dims[1];
     const int64_t n = param.x2Dims[0];
-    constexpr int64_t groupSize = 256;
+    int64_t groupSize = 256;
+    bool transA = false;
+    bool transB = true;
+    ge::DataType x1Dtype = ge::DT_INT4;
+    ge::DataType x2Dtype = ge::DT_INT4;
+    ge::DataType x1ScaleDtype = ge::DT_FLOAT;
+    ge::DataType x2ScaleDtype = ge::DT_FLOAT;
+    ge::DataType x2OffsetDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_BF16;
+    ge::Format x1Format = ge::FORMAT_ND;
+    bool hasBias = false;
     auto x1Shape = MakeStorageShape(param.x1Dims);
     auto x2Shape = MakeStorageShape(param.x2Dims);
     auto x1ScaleShape = MakeStorageShape({m, 1});
-    auto x2ScaleShape = MakeStorageShape({k / groupSize, n});
-    auto x2OffsetShape = MakeStorageShape({k / groupSize, n});
+    auto x2ScaleShape = MakeStorageShape({k / 256, n});
+    auto x2OffsetShape = MakeStorageShape({k / 256, n});
+    gert::StorageShape biasShape({1, n}, {1, n});
     gert::StorageShape outputShape({m, n}, {m, n});
+    const std::string& v = param.variant;
+    if (v == "err-transA") {
+        transA = true;
+    } else if (v == "err-transB") {
+        transB = false;
+    } else if (v == "err-groupK") {
+        groupSize = 128;
+    } else if (v == "err-x1dtype") {
+        x1Dtype = ge::DT_INT8;
+    } else if (v == "err-x2dtype") {
+        x2Dtype = ge::DT_INT8;
+    } else if (v == "err-x1scale") {
+        x1ScaleDtype = ge::DT_BF16;
+    } else if (v == "err-x2scale") {
+        x2ScaleDtype = ge::DT_BF16;
+    } else if (v == "err-x2offset") {
+        x2OffsetDtype = ge::DT_FLOAT;
+    } else if (v == "err-ydtype") {
+        yDtype = ge::DT_INT8;
+    } else if (v == "err-bias") {
+        hasBias = true;
+    } else if (v == "err-x1scale-shape") {
+        x1ScaleShape = MakeStorageShape({m, 2});
+    } else if (v == "err-x2scale-shape") {
+        x2ScaleShape = MakeStorageShape({1, n});
+    } else if (v == "err-x2offset-shape") {
+        x2OffsetShape = MakeStorageShape({1, n});
+    } else if (v == "err-format") {
+        x1Format = ge::FORMAT_FRACTAL_NZ;
+    }
 
     std::string compileInfoStr;
     if (param.socVersion == "Ascend910B") {
@@ -178,26 +221,26 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(10, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape, nullptr, nullptr,
-                                    &x2OffsetShape, nullptr, nullptr})
+                      .InputShapes({&x1Shape, &x2Shape, hasBias ? &biasShape : nullptr, &x1ScaleShape, &x2ScaleShape,
+                                    nullptr, nullptr, &x2OffsetShape, nullptr, nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                      .NodeInputTd(0, ge::DT_INT4, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT4, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, x1Dtype, x1Format, x1Format)
+                      .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(7, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(7, x2OffsetDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(8, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(9, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
                                   {"compute_type", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)

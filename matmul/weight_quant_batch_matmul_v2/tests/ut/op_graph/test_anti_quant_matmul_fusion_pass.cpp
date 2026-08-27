@@ -558,6 +558,96 @@ TEST_F(AntiQuantMatMulFusionPassTest, DtypeMismatchNoFusion)
     EXPECT_FALSE(r.hasWeightQuant);
 }
 
+// matmul input x dtype mismatch (not float16)
+TEST_F(AntiQuantMatMulFusionPassTest, MmInDtypeMismatchNoFusion)
+{
+    es::EsGraphBuilder gb("mm_in_dtype_mismatch");
+    auto graphPtr = gb.GetCGraphBuilder()->GetGraph();
+    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto antiNode = BuildAscendAntiQuant(graphPtr, "anti", 1.0F, 0.0F, 0, false);
+    auto mmNode = BuildMatMulV2Node(graphPtr, "matmul", false, false, false);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *w.GetProducer(), 0, antiNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), 0, mmNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, antiNode, 0, mmNode, 1);
+    x.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    w.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    antiNode.UpdateInputDesc(0, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    antiNode.UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mmNode.UpdateInputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT));
+    mmNode.UpdateInputDesc(1, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mmNode.UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    es::EsGraphBuilder::SetOutput(x, 0);
+    std::shared_ptr<Graph> graph = gb.BuildAndReset();
+    ASSERT_NE(graph, nullptr);
+    SetGraphOutput(mmNode, graph);
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    auto r = CheckFusionResult(graph);
+    EXPECT_FALSE(r.hasWeightQuant);
+}
+
+// AscendAntiQuant input dtype mismatch (not int8)
+TEST_F(AntiQuantMatMulFusionPassTest, AntiQuantInDtypeMismatchNoFusion)
+{
+    es::EsGraphBuilder gb("anti_in_dtype_mismatch");
+    auto graphPtr = gb.GetCGraphBuilder()->GetGraph();
+    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto antiNode = BuildAscendAntiQuant(graphPtr, "anti", 1.0F, 0.0F, 0, false);
+    auto mmNode = BuildMatMulV2Node(graphPtr, "matmul", false, false, false);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *w.GetProducer(), 0, antiNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), 0, mmNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, antiNode, 0, mmNode, 1);
+    x.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    w.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    antiNode.UpdateInputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    antiNode.UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mmNode.UpdateInputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    mmNode.UpdateInputDesc(1, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mmNode.UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    es::EsGraphBuilder::SetOutput(x, 0);
+    std::shared_ptr<Graph> graph = gb.BuildAndReset();
+    ASSERT_NE(graph, nullptr);
+    SetGraphOutput(mmNode, graph);
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    auto r = CheckFusionResult(graph);
+    EXPECT_FALSE(r.hasWeightQuant);
+}
+
+// AscendAntiQuant output dtype mismatch (not float16)
+TEST_F(AntiQuantMatMulFusionPassTest, AntiQuantOutDtypeMismatchNoFusion)
+{
+    es::EsGraphBuilder gb("anti_out_dtype_mismatch");
+    auto graphPtr = gb.GetCGraphBuilder()->GetGraph();
+    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto antiNode = BuildAscendAntiQuant(graphPtr, "anti", 1.0F, 0.0F, 0, false);
+    auto mmNode = BuildMatMulV2Node(graphPtr, "matmul", false, false, false);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *w.GetProducer(), 0, antiNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), 0, mmNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, antiNode, 0, mmNode, 1);
+    x.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    w.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    antiNode.UpdateInputDesc(0, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    antiNode.UpdateOutputDesc(0, MakeTD({DIM_K, DIM_N}, DT_FLOAT));
+    mmNode.UpdateInputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    mmNode.UpdateInputDesc(1, MakeTD({DIM_K, DIM_N}, DT_FLOAT16));
+    mmNode.UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    es::EsGraphBuilder::SetOutput(x, 0);
+    std::shared_ptr<Graph> graph = gb.BuildAndReset();
+    ASSERT_NE(graph, nullptr);
+    SetGraphOutput(mmNode, graph);
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    auto r = CheckFusionResult(graph);
+    EXPECT_FALSE(r.hasWeightQuant);
+}
+
 // with bias: AscendAntiQuant -> MatMulV2(with bias)
 TEST_F(AntiQuantMatMulFusionPassTest, AntiQuantMatMulWithBiasFusion)
 {
