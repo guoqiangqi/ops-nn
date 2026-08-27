@@ -9,6 +9,7 @@
  */
 
 #include "avg_pool1d_avg_matrix_aicpu.h"
+#include "aicpu/nn_aicpu_register.h"
 
 #include <algorithm>
 #include <vector>
@@ -220,5 +221,5 @@ uint32_t AvgPool1DAvgMatrixCpuKernel::Compute(CpuKernelContext& ctx)
     return KERNEL_STATUS_OK;
 }
 
-REGISTER_CPU_KERNEL(kAvgPool1DAvgMatrix, AvgPool1DAvgMatrixCpuKernel);
+OPS_NN_REGISTER_CPU_KERNELV2(kAvgPool1DAvgMatrix, AvgPool1DAvgMatrixCpuKernel);
 } // namespace aicpu

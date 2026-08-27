@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "where_aicpu.h"
+#include "aicpu/nn_aicpu_register.h"
 #include <vector>
 #include <numeric>
 #include <algorithm>
@@ -166,5 +167,5 @@ uint32_t WhereCpuKernel::Compute(CpuKernelContext& ctx)
     return KERNEL_STATUS_OK;
 }
 
-REGISTER_CPU_KERNEL(kWhere, WhereCpuKernel);
+OPS_NN_REGISTER_CPU_KERNELV2(kWhere, WhereCpuKernel);
 } // namespace aicpu
