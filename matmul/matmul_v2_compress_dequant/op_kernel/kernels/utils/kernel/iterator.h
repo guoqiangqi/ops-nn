@@ -10,12 +10,12 @@
 #ifndef INCLUDE_ITERTOR_H
 #define INCLUDE_ITERTOR_H
 
-#include "common_func.h"
+#include "../../../../transpose_batch_mat_mul/utils/common_func.h"
 #include "hardware.h"
 #include "kernel_operator.h"
-#include "layout.h"
+#include "../../../../transpose_batch_mat_mul/utils/layout.h"
 #include "mem.h"
-
+using namespace PpMatMulNS;
 /////////////////////////////////////////////////////
 // gm_to_l1
 /////////////////////////////////////////////////////

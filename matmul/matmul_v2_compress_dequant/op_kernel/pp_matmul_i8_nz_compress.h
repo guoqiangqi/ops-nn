@@ -11,11 +11,11 @@
 #ifndef PP_MATMUL_I8_NZ_COMPRESS_H
 #define PP_MATMUL_I8_NZ_COMPRESS_H
 
-#include "kernels/utils/kernel/common.h"
+#include "../transpose_batch_mat_mul/utils/common.h"
 #include "kernels/utils/kernel/mem.h"
 #include "kernels/utils/kernel/iterator.h"
 #include "kernels/utils/kernel/mma.h"
-#include "kernels/utils/kernel/utils.h"
+#include "../transpose_batch_mat_mul/utils/utils.h"
 #include "kernels/utils/kernel/simd.h"
 
 constexpr uint32_t BLOCK_SIZE_32 = 32;
