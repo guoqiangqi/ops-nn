@@ -212,6 +212,10 @@ __aicore__ inline void InitParamsPart3(Intf* self)
     self->ctx.midHi_ = 0;
     self->ctx.tailWi_ = 0;
     self->ctx.curBackPropPadUp_ = 0;
+    self->ctx.localWoStart_ = 0;
+    self->ctx.localL1W_ = 0;
+    self->ctx.localPadLeft_ = 0;
+    self->ctx.localPadRight_ = 0;
 #endif
     if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
         self->ctx.groupIterIdx_ = 0;
@@ -364,6 +368,11 @@ __aicore__ inline void CalcMatrixByteSize(Intf* self, uint32_t& aMatrixByteSize,
                               self->ctx.curHoSize_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.tiling_->strideW * C04_COUT_SIZE *
+                              sizeof(typename Intf::SrcAT);
+        } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_LOCAL_W) {
+            uint32_t localL1W = self->ctx.tiling_->baseM + self->ctx.tiling_->kwDilation - 1;
+            aMatrixByteSize = localL1W *
+                              DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK) *
                               sizeof(typename Intf::SrcAT);
         } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             // 不加载L1不加载完整的hkwk时, wo无需搬一整行
@@ -564,12 +573,45 @@ static __aicore__ inline void Compute(Intf* self)
     LocalTensor<typename Intf::L0cT> l0c;
     ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 ||
+                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_LOCAL_W) {
         ComputeForNoTilingHWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
     } else {
         ComputeForTilingHkWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
     }
     ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
+}
+
+template <class Intf>
+static __aicore__ inline void UpdateLocalWLoadInfo(Intf* self, uint64_t globalMStart)
+{
+    const int64_t strideW = self->ctx.tiling_->strideW;
+    const int64_t wo = self->ctx.tiling_->wo;
+    const int64_t expandedW = (wo - 1) * strideW + 1;
+    const int64_t needStart = static_cast<int64_t>(globalMStart) - self->ctx.tiling_->backpropPadLeft;
+    const int64_t needEnd = static_cast<int64_t>(globalMStart) + self->ctx.baseUseM_ -
+                            self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->kwDilation - 1;
+    const int64_t clippedStart = needStart > 0 ? needStart : 0;
+    const int64_t clippedEnd = needEnd < expandedW ? needEnd : expandedW;
+    int64_t firstWo = (clippedStart + strideW - 1) / strideW;
+    int64_t lastWo = (clippedEnd + strideW - 1) / strideW;
+    firstWo = firstWo < wo ? firstWo : wo - 1;
+    lastWo = lastWo <= wo ? lastWo : wo;
+    // The provider gate requires effective Kw >= strideW, so every non-empty
+    // M block intersects at least one real expanded-W point.
+    lastWo = lastWo > firstWo ? lastWo : firstWo + 1;
+
+    const int64_t realWo = lastWo - firstWo;
+    const int64_t expandedOrigin = firstWo * strideW;
+    const int64_t localL1W = (realWo - 1) * strideW + 1;
+    const int64_t localPadLeft = expandedOrigin - needStart;
+    const int64_t localPadRight = needEnd - expandedOrigin - localL1W;
+    self->ctx.localWoStart_ = static_cast<uint32_t>(firstWo);
+    self->ctx.realWoSize_ = static_cast<uint32_t>(realWo);
+    self->ctx.localL1W_ = static_cast<uint32_t>(localL1W);
+    self->ctx.localPadLeft_ = static_cast<uint32_t>(localPadLeft > 0 ? localPadLeft : 0);
+    self->ctx.localPadRight_ = static_cast<uint32_t>(localPadRight > 0 ? localPadRight : 0);
+    self->ctx.load3d_.mStartPt = 0;
 }
 
 template <class Intf>
@@ -603,6 +645,9 @@ static __aicore__ inline void UpdateCurHoSize(Intf* self)
                    (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->dilationH);
     }
     UpdateCurHoSizeCore<Intf>(self, endHoIdx);
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_LOCAL_W) {
+        UpdateLocalWLoadInfo<Intf>(self, curMIdx);
+    }
 }
 
 template <class Intf>
@@ -628,7 +673,8 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
     }
 
     self->ctx.needComputeFlag_ = isKNeedCompute;
-    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1 &&
+                  Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1_LOCAL_W) {
         UpdateHkComputeStatus<Intf>(self);
     }
 }
