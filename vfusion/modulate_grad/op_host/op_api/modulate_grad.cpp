@@ -34,8 +34,17 @@ std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> ModulateGrad(co
         grad_shift = executor->AllocTensor(grad_shiftShape, shift->GetDataType());
     }
     const aclTensor* grad_input = executor->AllocTensor(grad_inputShape, grad_output->GetDataType());
+    // Allocate non-null placeholders for optional outputs so the framework's
+    // IsNullptr check does not print a generic "[tensor]" diagnostic.  The
+    // kernel skips writing to these tensors when has_scale_/has_shift_ is 0.
+    const aclTensor* launcher_grad_scale = grad_scale != nullptr ?
+                                               grad_scale :
+                                               executor->AllocTensor(op::Shape({1}), grad_output->GetDataType());
+    const aclTensor* launcher_grad_shift = grad_shift != nullptr ?
+                                               grad_shift :
+                                               executor->AllocTensor(op::Shape({1}), grad_output->GetDataType());
     ADD_TO_LAUNCHER_LIST_AICORE(ModulateGrad, OP_INPUT(grad_output, input, scale, shift),
-                                OP_OUTPUT(grad_input, grad_scale, grad_shift));
+                                OP_OUTPUT(grad_input, launcher_grad_scale, launcher_grad_shift));
     return std::make_tuple(grad_input, grad_scale, grad_shift);
 }
 } // namespace l0op
