@@ -1,11 +1,11 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -46,12 +46,33 @@ main() {
 
     start_timestamp=$(date '+%Y-%m-%d %H:%M:%S')
     echo "[$start_timestamp] Build started: ${cmd_task}" > "$log_file"
-    timeout --foreground 2h ${cmd_task} >> "$log_file" 2>&1
+
+    echo "[INFO] Memory before compile (MB):" >> "$log_file"
+    free -m >> "$log_file" 2>&1
+
+    if [[ -n "${KERNEL_MEM_LIMIT}" ]]; then
+      ulimit -v $((KERNEL_MEM_LIMIT * 1024 * 1024))
+      echo "[INFO] Virtual memory limited to ${KERNEL_MEM_LIMIT}GB" >> "$log_file"
+    fi
+
+    if [[ "${STRACE_KERNEL}" == "1" ]]; then
+      strace_log="${output_path}/build_logs/${key}.strace"
+      timeout --foreground 2h strace -f -tt -e trace=unlink,unlinkat,rmdir,rename,renameat2 \
+        -o "${strace_log}" ${cmd_task} >> "$log_file" 2>&1
+    else
+      timeout --foreground 2h ${cmd_task} >> "$log_file" 2>&1
+    fi
     compile_rc=$?
     set -e
     end_time=$(date +%s)
     exe_time=$((end_time - start_time))
+
+    echo "[INFO] Memory after compile (MB):" >> "$log_file"
+    free -m >> "$log_file" 2>&1
+
     if [ ${compile_rc} -ne 0 ]; then
+      echo "[INFO] OOM check (dmesg):" >> "$log_file"
+      dmesg 2>/dev/null | grep -i "killed\|oom" | tail -5 >> "$log_file" || true
       if [ ${compile_rc} -eq 124 ]; then
         echo "[ERROR] exe_task: build kernel TIMEOUT, op name: ${key}. Run this command again for debug:"
         echo "[ERROR] ${cmd_task}"
