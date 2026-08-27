@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -18,6 +18,11 @@
 #include "kernel_operator.h"
 
 using namespace AscendC;
+
+#if __CCE_AICORE__ != 220
+#define bfloat16_t int16_t
+#endif
+
 namespace ApplyTopPWithSortedOp {
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;    // -inf 64512
 constexpr uint16_t BF16_NEG_INF = 0xFF80;       // -inf 65408
