@@ -18,6 +18,13 @@
 #include "kernel_operator.h"
 
 using namespace AscendC;
+
+#if __CCE_AICORE__ == 200
+#ifndef bfloat16_t
+#define bfloat16_t int16_t
+#endif
+#endif
+
 namespace ApplyTopPWithSortedOp {
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;    // -inf 64512
 constexpr uint16_t BF16_NEG_INF = 0xFF80;       // -inf 65408
