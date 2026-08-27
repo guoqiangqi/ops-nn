@@ -7,7 +7,7 @@
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     √    |
 |  <term>Atlas 推理系列产品</term>     |     √    |
 |  <term>Atlas 训练系列产品</term>    |     √    |
 
@@ -85,7 +85,7 @@
 
 ## 约束说明
 
-- 本算子仅支持<term>Ascend 950PR/Ascend 950DT</term>（DAV_3510/arch35），不支持其他芯片。
+- Ascend 950由本仓arch35实现提供；其他已标记支持产品由CANN内置AI Core实现提供。
 - 输入tensor支持的数据类型为FLOAT16和FLOAT，输出与输入数据类型一致。
 - 输入tensor的格式必须为ND。
 - alpha2属性必须大于0，否则可能导致除零或数值不稳定。
