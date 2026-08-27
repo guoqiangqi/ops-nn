@@ -133,7 +133,7 @@ public:
     __aicore__ inline void ProcessCast()
     {
         uint64_t maxCalcNum = this->params_.ubSize / (sizeof(half) + sizeof(float));
-        uint64_t totalLoops = CeilDiv(this->params_.initLen, maxCalcNum);
+        uint64_t totalLoops = ops::CeilDiv<uint64_t>(this->params_.initLen, maxCalcNum);
         uint64_t calcTail = this->params_.initLen - (totalLoops - 1) * maxCalcNum;
 
         for (uint64_t loopIndex = 0; loopIndex < totalLoops; loopIndex++) {
