@@ -698,11 +698,13 @@ void QuantBatchMatmulV3Tiling::ProcessMSmall()
                                   baseN * baseK <= aicoreParams_.l0bSize / NUM_DB &&
                                   baseM * baseN * sizeof(int32_t) * NUM_DB <= aicoreParams_.l0cSize &&
                                   l1Bytes <= aicoreParams_.l1Size && biasTableFits;
-        // Start with the bias-free NT case. Bias and other transpose/layout combinations keep using pertoken-opt.
-        bool usePertokenBasicApi = !inputParams_.hasBias && !inputParams_.transA && inputParams_.transB &&
-                                   inputParams_.aFormat == ge::FORMAT_ND && inputParams_.bFormat == ge::FORMAT_ND &&
-                                   inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
-                                   basicApiBuffersFit;
+        // Start with bias-free ND/ND NT and ND/NZ NN. Other transpose/layout combinations keep using pertoken-opt.
+        bool supportedBLayout = (inputParams_.transB && inputParams_.bFormat == ge::FORMAT_ND) ||
+                                (!inputParams_.transB && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
+                                 baseN % INT_REDUCE_FACTOR == 0);
+        bool usePertokenBasicApi = !inputParams_.hasBias && !inputParams_.transA && supportedBLayout &&
+                                   inputParams_.aFormat == ge::FORMAT_ND && inputParams_.aDtype == ge::DT_INT8 &&
+                                   inputParams_.bDtype == ge::DT_INT8 && basicApiBuffersFit;
         if (usePertokenBasicApi) {
             tbeTiling_.db_l0c = NUM_DB;
         }
@@ -1008,10 +1010,13 @@ uint64_t QuantBatchMatmulV3Tiling::GetTilingKey(bool isBasicTiling) const
                                       NUM_DB <=
                                   aicoreParams_.l0cSize &&
                               l1Bytes <= aicoreParams_.l1Size && biasTableFits;
+    bool supportedBLayout = (inputParams_.transB && inputParams_.bFormat == ge::FORMAT_ND) ||
+                            (!inputParams_.transB && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
+                             matmulTiling.baseN % INT_REDUCE_FACTOR == 0);
     bool usePertokenBasicApi = !isBasicTiling && isBf16Opt_ && inputParams_.isPertoken && !inputParams_.hasBias &&
-                               !inputParams_.transA && inputParams_.transB && inputParams_.aFormat == ge::FORMAT_ND &&
-                               inputParams_.bFormat == ge::FORMAT_ND && inputParams_.aDtype == ge::DT_INT8 &&
-                               inputParams_.bDtype == ge::DT_INT8 && matmulTiling.dbL0C == NUM_DB && basicApiBuffersFit;
+                               !inputParams_.transA && supportedBLayout && inputParams_.aFormat == ge::FORMAT_ND &&
+                               inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
+                               matmulTiling.dbL0C == NUM_DB && basicApiBuffersFit;
     if (usePertokenBasicApi) {
         kernelTemplateType = QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_PPMATMUL;
     }
