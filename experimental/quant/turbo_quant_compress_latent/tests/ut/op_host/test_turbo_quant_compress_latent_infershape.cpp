@@ -61,7 +61,10 @@ TEST_F(TurboQuantCompressLatentInferShapeTest, head_dim_512) { RunInferShape({12
 
 TEST_F(TurboQuantCompressLatentInferShapeTest, single_token) { RunInferShape({1, 512}, {1, 320}); }
 
-TEST_F(TurboQuantCompressLatentInferShapeTest, default_output_mode) { RunInferShape({8, 512}, {8, 320}, 0, false); }
+TEST_F(TurboQuantCompressLatentInferShapeTest, default_output_mode)
+{
+    RunInferShape({8, 512}, {8, 320}, 0, false);
+}
 
 TEST_F(TurboQuantCompressLatentInferShapeTest, compact_corrected) { RunInferShape({128, 512}, {128, 258}, 1); }
 

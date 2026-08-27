@@ -46,7 +46,6 @@ constexpr float NORM_EPS = 1e-16f;
 constexpr float NIBBLE_SIGN_THRESHOLD = 8.0f;
 constexpr float NIBBLE_SIGN_OFFSET = -16.0f;
 constexpr uint32_t OUTPUT_MODE_COMPACT_CORRECTED = 1;
-constexpr float CENTROID_BYTE_STRIDE = sizeof(float);
 
 __aicore__ inline uint32_t AlignUpTo(uint32_t value, uint32_t align) { return (value + align - 1) / align * align; }
 
@@ -191,15 +190,9 @@ private:
             // The read side reconstructs centroid[nibble] * scale. Correct the original latent norm by
             // the selected codebook vector norm so the reconstructed row retains the intended magnitude.
             LocalTensor<float> cent = centBuf_.Get<float>();
-            // Select the codebook value through vector masks.  Ascend C Gather
-            // interprets its index tensor as a byte-offset stream on some
-            // CANN 9.0.1 simulator paths and rejects the compact 16-entry
-            // source buffer; mask/select has the same semantics without that
-            // ABI-dependent offset requirement.
+            // Select the codebook value through vector masks so the index remains a vector value.
             Duplicate(tmp, cent.GetValue(0), elems);
-            // Keep scalar thresholds as compile-time floating constants: the A2 bisheng
-            // frontend rejects converting a loop variable from unsigned to float in an
-            // aicore function, although the simulator accepts it.
+            // Keep scalar thresholds as compile-time constants for aicore compilation.
 #define TQ_SELECT_CENTROID(C)                                             \
     CompareScalar(mask, nib, static_cast<float>(C), CMPMODE::GE, elems);  \
     PipeBarrier<PIPE_V>();                                                \

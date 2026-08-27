@@ -41,27 +41,29 @@ public:
 } // namespace Ops
 
 namespace ops {
-template <typename T>
-static T CeilAlign(T num1, T num2)
+// Keep the second type independent so graph fusion integral overloads are
+// preferred for same-type calls while preserving the existing host API.
+template <typename T, typename U = T>
+static T CeilAlign(T num1, U num2)
 {
-    return Ops::Base::CeilAlign(num1, num2);
+    return Ops::Base::CeilAlign(num1, static_cast<T>(num2));
 }
 
-template <typename T>
-static T FloorAlign(T num1, T num2)
+template <typename T, typename U = T>
+static T FloorAlign(T num1, U num2)
 {
-    return Ops::Base::FloorAlign(num1, num2);
+    return Ops::Base::FloorAlign(num1, static_cast<T>(num2));
 }
 
-template <typename T>
-static T FloorDiv(T num1, T num2)
+template <typename T, typename U = T>
+static T FloorDiv(T num1, U num2)
 {
-    return Ops::Base::FloorDiv(num1, num2);
+    return Ops::Base::FloorDiv(num1, static_cast<T>(num2));
 }
 
-template <typename T>
-static T CeilDiv(T num1, T num2)
+template <typename T, typename U = T>
+static T CeilDiv(T num1, U num2)
 {
-    return Ops::Base::CeilDiv(num1, num2);
+    return Ops::Base::CeilDiv(num1, static_cast<T>(num2));
 }
 } // namespace ops
