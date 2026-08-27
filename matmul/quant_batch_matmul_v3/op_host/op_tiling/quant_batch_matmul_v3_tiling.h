@@ -41,6 +41,7 @@ protected:
     ge::graphStatus GetPlatformInfo() override;
     // 2、获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
+    bool IsCapable() override;
     // 3、计算数据切分TilingData
     ge::graphStatus DoOpTiling() override;
     // 4、计算高阶API的TilingData，mc2使用的直接接口
@@ -53,6 +54,10 @@ protected:
     ge::graphStatus PostTiling() override;
 
     void Reset();
+    // MIX_AIC_1_1 场景：Y=BF16 或 pertoken（对应 kernel SET_CV11_ATTR_NONE）。
+    bool IsMixAic11Case() const;
+    // 可改写为 basic MIX_AIC_1_2 的 MIX_AIC_1_1 场景（X1=ND 的 BASIC mix）。
+    bool CanUseBasicAicAiv12() const;
     bool CheckDtypeOnOnlyL0c2ub() const;
     bool CheckDtypeOnOnlyL0c2out() const;
     bool CheckDtypeOnOnlyL0c2outForSupportedList() const;
