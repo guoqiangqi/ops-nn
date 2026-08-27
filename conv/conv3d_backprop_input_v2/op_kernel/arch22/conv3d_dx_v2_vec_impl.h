@@ -117,8 +117,24 @@ public:
             pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+        } else if constexpr (std::is_same<T, float>::value) {
+            // FP32 与 FP16/BF16 共用 FP32 累加向量路径：strideW==1 走 W 维向量化快路径
+            // （消除逐 tap 标量 GM 读改写，大 shape 不再 AI core 超时）；strideW>1 或
+            // pad 超限时降级 ComputeRowScalarAcc，只需 rowAcc/outH 两个缓冲（省一半 UB）。
+            if (vecScalarOnly) {
+                // 极端大 wi 时 tiling 已降级：仅保留 weightDilated，走 ComputeRow 标量路径
+            } else if (CanUseBf16VecRow()) {
+                pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
+                pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            } else {
+                pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            }
         }
-        if constexpr (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
+        if constexpr (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value ||
+                      std::is_same<T, float>::value) {
             // F1 fix: 事件 ID 一次性获取、循环内复用。禁止在热循环里反复
             // FetchEventID（EventID 数量有限，且连续 Set 同一 ID 是未定义行为）。
             evtVToMte2_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
@@ -161,6 +177,17 @@ public:
                 } else {
                     ComputeRowScalarAcc(r);
                 }
+            } else if constexpr (std::is_same<T, float>::value) {
+                // FP32 原生 fp32 累加，数值语义与 ComputeRow 完全一致（同累加顺序、无中间
+                // 舍入），向量化后无精度变化；向量快路径把 W 维从逐元素标量变成向量指令，
+                // 33~67M 元素大 shape 不再因纯标量 ComputeRow 导致 AI core 超时。
+                if (vecScalarOnly) {
+                    ComputeRow(r);
+                } else if (CanUseBf16VecRow()) {
+                    ComputeRowBf16Vec(r);
+                } else {
+                    ComputeRowScalarAcc(r);
+                }
             } else {
                 ComputeRow(r);
             }
@@ -188,6 +215,17 @@ private:
             return false;
         }
         if (dilatedWk > 255 || gradInW == 0 || gradOutW == 0 || dataPerBlock == 0) {
+            return false;
+        }
+        // DataCopyPad 的左右填充区按字节计不能超过 32B（元素级 uint8 上限对 bf16/fp16 不够）。
+        // 左填充最大为 padLDx 个元素；右填充最大为 gradInW - gradOutW + padLeft 个元素
+        // （padLeft = (kernelW-1)*dilationW - padLDx，见 AccumulateBf16Tap 的 rightPad 上界）。
+        if (static_cast<int64_t>(padLDx) * sizeof(T) > 32) {
+            return false;
+        }
+        const int64_t rightPadMax = static_cast<int64_t>(gradInW) - static_cast<int64_t>(gradOutW) +
+                                    (static_cast<int64_t>(kernelW) - 1) * dilationW - padLDx;
+        if (rightPadMax > 0 && rightPadMax * sizeof(T) > 32) {
             return false;
         }
         return alignedWi <= 0xFFFFU;
@@ -236,6 +274,11 @@ private:
                 if (first > 255 || static_cast<int32_t>(kAligned) - endExclusive > 255) {
                     return false;
                 }
+                // DataCopyPad 左填充区按字节计不能超过 32B（bf16 下 16 元素即达上限），
+                // 否则降级标量路径；右填充在 AccumulateBf16TapClass 内按字节上限置 0 处理。
+                if (first * static_cast<int32_t>(sizeof(T)) > 32) {
+                    return false;
+                }
             }
         }
         return true;
@@ -279,13 +322,32 @@ private:
         SetFlag<HardEvent::MTE2_V>(evtMte2ToV_);
         WaitFlag<HardEvent::MTE2_V>(evtMte2ToV_);
 
-        Cast(prod, gradRow, RoundMode::CAST_NONE, alignedWi);
+        if constexpr (std::is_same<T, float>::value) {
+            // 同型 Cast 不被 AscendC 支持（CheckFunVecBinaryScalarDiffType 校验源/目标
+            // 类型必须不同）：fp32 下 gradRow 已是 fp32，用 Adds+0 等价拷贝到 prod，
+            // 后续 Muls/Add 与 FP16/BF16 路径完全一致。
+            Adds(prod, gradRow, 0.0f, alignedWi);
+        } else {
+            Cast(prod, gradRow, RoundMode::CAST_NONE, alignedWi);
+        }
         SetFlag<HardEvent::V_S>(evtVToS_);   // 屏障1: Cast 完成后 Muls 才能读 prod（缺失会读到旧 prod）
         WaitFlag<HardEvent::V_S>(evtVToS_);
         Muls(prod, prod, wv, alignedWi);
         SetFlag<HardEvent::V_S>(evtVToS_);   // 屏障2: Muls 完成后 Add 才能读 prod（缺失=未加权累加）
         WaitFlag<HardEvent::V_S>(evtVToS_);
         Add(rowAcc, rowAcc, prod, alignedWi);
+    }
+
+    // FP32 下 Cast 同型不被 AscendC 支持：CAST_RINT(fp32→fp32) 本为恒等，
+    // 用 Adds+0 等价拷贝，语义与 CAST_RINT 一致。
+    __aicore__ inline void CastRowAccToOutH(const LocalTensor<float>& rowAcc, const LocalTensor<T>& outH,
+                                            uint32_t len)
+    {
+        if constexpr (std::is_same<T, float>::value) {
+            Adds(outH, rowAcc, 0.0f, len);
+        } else {
+            Cast(outH, rowAcc, RoundMode::CAST_RINT, len);
+        }
     }
 
     // 相位分解的 tap 累加：与 AccumulateBf16Tap 同构，但作用于紧凑类缓冲。
@@ -313,6 +375,10 @@ private:
             return;
         }
         const uint32_t rightPad = alignedLen - endExclusive;
+        // DataCopyPad 填充区按字节计不能超过 32B（元素级 255 上限对 bf16 不够，
+        // 例如 k9/dil2/pad0 时 rightPad 可达 20 元素 = 40B，会触发 MTE2 aicore 异常）。
+        // 超限时置 0：尾部零值已由上方 Duplicate 预置，结果与带 rightPad 填充完全一致。
+        const uint32_t copyRightPad = (rightPad * static_cast<uint32_t>(sizeof(T)) > 32U) ? 0U : rightPad;
         const uint32_t srcStart = delta > 0 ? static_cast<uint32_t>(delta) : 0;
         if (srcStart >= gradOutW) {
             return;
@@ -323,7 +389,7 @@ private:
         WaitFlag<HardEvent::V_MTE2>(evtVToMte2_);
         DataCopyExtParams tapParams(1, validLen * sizeof(T), 0, 0, 0);
         DataCopyPadExtParams<T> tapPad(true, static_cast<uint8_t>(leftPad),
-                                       static_cast<uint8_t>(rightPad), static_cast<T>(0));
+                                       static_cast<uint8_t>(copyRightPad), static_cast<T>(0));
         DataCopyPad<T>(gradRow, gradOutputGm[goRowBase + srcStart], tapParams, tapPad);
         SetFlag<HardEvent::MTE2_V>(evtMte2ToV_);
         WaitFlag<HardEvent::MTE2_V>(evtMte2ToV_);
@@ -409,7 +475,7 @@ private:
         }
 
 
-        Cast(outH, rowAcc, RoundMode::CAST_RINT, alignedWi);
+        CastRowAccToOutH(rowAcc, outH, alignedWi);
         SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
         WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
 
@@ -626,7 +692,7 @@ private:
         SetFlag<HardEvent::S_V>(evtSToV_);
         WaitFlag<HardEvent::S_V>(evtSToV_);
 
-        Cast(outH, rowAcc, RoundMode::CAST_RINT, alignedWi);
+        CastRowAccToOutH(rowAcc, outH, alignedWi);
         SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
         WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
 

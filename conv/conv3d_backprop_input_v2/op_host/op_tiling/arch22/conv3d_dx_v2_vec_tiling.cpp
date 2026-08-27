@@ -236,6 +236,31 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
         }
     }
 
+    // FP32 vector path UB budget check（与 kernel InitBuffer 一致的口径）：
+    //   向量快路径（CanUseBf16VecRow 同款条件）行缓冲 rowAcc/prod/gradRow/outH = alignedWi*16B；
+    //   strideW>1 或 pad 超限时降级 ComputeRowScalarAcc，只需 rowAcc/outH = alignedWi*8B；
+    //   weightDilated 按 dilatedHk*alignedDilatedW*4B。超限降级为纯标量 ComputeRow。
+    if (vecDtype_ == ge::DT_FLOAT) {
+        const uint32_t alignedWi =
+            ((static_cast<uint32_t>(dx.wi) + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
+        const int64_t rightPadMax = static_cast<int64_t>(dx.wi) - static_cast<int64_t>(dx.wo) +
+                                    (static_cast<int64_t>(dx.wk) - 1) * dx.dilationW - dx.padLDx;
+        const bool canVecRow = dx.strideW == 1 && dx.padLDx >= 0 && dx.padLDx <= 255 &&
+                               dx.dilatedWk <= 255 && dx.wi > 0 && dx.wo > 0 &&
+                               static_cast<int64_t>(dx.padLDx) * sizeof(float) <= 32 &&
+                               (rightPadMax <= 0 || rightPadMax * sizeof(float) <= 32) &&
+                               alignedWi <= 0xFFFFU;
+        uint64_t fp32UbNeed = static_cast<uint64_t>(alignedWi) * (canVecRow ? 16 : 8) +
+                              static_cast<uint64_t>(dx.dilatedHk) * dx.alignedDilatedW * sizeof(float);
+        if (fp32UbNeed > ubSize / 2) {
+            OP_LOGI(opName_, "vec FP32 row buffer %uKB exceeds UB budget %uKB (wi=%u, strideW=%u, "
+                             "dilatedHk=%u): degrade to scalar-only path",
+                    static_cast<uint32_t>(fp32UbNeed / 1024), static_cast<uint32_t>((ubSize / 2) / 1024),
+                    dx.wi, dx.strideW, dx.dilatedHk);
+            dx.vecScalarOnly = 1;
+        }
+    }
+
     // 阶段D：多核分区（Phase1）+ 重置 Cube 字段
     // 归约维(co,dk)完整保留在单元内，按 gradInput 的 (n,ci,di,hi) 行分区，无竞争
     int32_t archCores = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
