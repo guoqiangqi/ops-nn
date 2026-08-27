@@ -39,8 +39,8 @@ protected:
     static void TearDownTestCase() { std::cout << "turbo_quant_compress_latent_test TearDown\n" << std::endl; }
 };
 
-static void RunCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensPerBatch,
-                    const char* dist = "gauss_lat", uint32_t outputMode = 0)
+static void RunCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensPerBatch, const char* dist = "gauss_lat",
+                    uint32_t outputMode = 0)
 {
     const uint32_t blockDim = numTokens == 0 ? 1 : (numTokens + tokensPerCore - 1) / tokensPerCore;
 
@@ -87,8 +87,8 @@ static void RunCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensP
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    std::string cmpCmd = std::string("cd ") + DATA_DIR + " && python3 compare_data.py " +
-                         std::to_string(numTokens) + " " + std::to_string(outputMode);
+    std::string cmpCmd = std::string("cd ") + DATA_DIR + " && python3 compare_data.py " + std::to_string(numTokens) +
+                         " " + std::to_string(outputMode);
     EXPECT_EQ(system(cmpCmd.c_str()), 0);
 }
 

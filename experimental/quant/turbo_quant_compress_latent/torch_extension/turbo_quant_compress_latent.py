@@ -49,7 +49,9 @@ class TurboQuantCompressLatentOpBuilder(OpBuilder):
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
         def turbo_quant_compress_latent_meta(
-            latent: torch.Tensor, centroids: torch.Tensor, output_mode: int = OUTPUT_PADDED
+            latent: torch.Tensor,
+            centroids: torch.Tensor,
+            output_mode: int = OUTPUT_PADDED,
         ) -> torch.Tensor:
             torch._check(
                 latent.dim() == 2,
@@ -77,7 +79,9 @@ class TurboQuantCompressLatentOpBuilder(OpBuilder):
                 lambda: f"output_mode only supports 0 or 1, but got {output_mode}",
             )
             return torch.empty(
-                (num_tokens, slot_size(head_dim, output_mode)), dtype=torch.uint8, device="meta"
+                (num_tokens, slot_size(head_dim, output_mode)),
+                dtype=torch.uint8,
+                device="meta",
             )
 
 

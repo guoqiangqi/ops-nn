@@ -98,7 +98,8 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                               shape.data(), shape.size(), *deviceAddr);
     CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed. dtype=%d, rank=%zu, bytes=%ld\n",
-                                           static_cast<int>(dataType), shape.size(), size); return 1);
+                                            static_cast<int>(dataType), shape.size(), size);
+              return 1);
     return 0;
 }
 
@@ -112,7 +113,8 @@ int main(int argc, char* argv[])
         outputMode = std::strtol(outputModeEnv, nullptr, 10);
     }
     CHECK_RET(outputMode == 0 || outputMode == 1,
-              LOG_PRINT("output_mode only supports 0 or 1, but got %ld\n", outputMode); return 1);
+              LOG_PRINT("output_mode only supports 0 or 1, but got %ld\n", outputMode);
+              return 1);
     const int64_t slotSize = outputMode == 1 ? COMPACT_SLOT_SIZE : LEGACY_SLOT_SIZE;
     int64_t numTokens = 2;
     if (const char* value = std::getenv("TQ_NUM_TOKENS")) {
@@ -182,8 +184,7 @@ int main(int argc, char* argv[])
     aclOpExecutor* executor;
 
     // 调用aclnnTurboQuantCompressLatent第一段接口
-    ret = aclnnTurboQuantCompressLatentGetWorkspaceSize(
-        latent, centroids, outputMode, slot, &workspaceSize, &executor);
+    ret = aclnnTurboQuantCompressLatentGetWorkspaceSize(latent, centroids, outputMode, slot, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTurboQuantCompressLatentGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 

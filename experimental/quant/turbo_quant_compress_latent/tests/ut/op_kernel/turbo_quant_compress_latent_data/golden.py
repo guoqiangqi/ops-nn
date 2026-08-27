@@ -75,5 +75,7 @@ def golden_compress(latent, centroids, output_mode=0):
             np.sum(selected * selected, axis=1, dtype=np.float32) + NORM_EPS
         ).astype(np.float32)
         scale = (norm / centroid_norm).astype(np.float32)
-    out[:, packed : packed + SCALE_BYTES] = scale.astype(np.float16).view(np.uint8).reshape(num_tokens, SCALE_BYTES)
+    out[:, packed : packed + SCALE_BYTES] = (
+        scale.astype(np.float16).view(np.uint8).reshape(num_tokens, SCALE_BYTES)
+    )
     return out
