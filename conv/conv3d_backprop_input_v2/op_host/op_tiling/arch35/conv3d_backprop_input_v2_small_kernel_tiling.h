@@ -43,6 +43,7 @@ protected:
 
 private:
     void SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
+    void InitSmallKernelL0ABTiling(L0TilingParams& l0Params, uint64_t kTotal) const;
     uint64_t CalcSmallKernelMaxMByL0C(uint64_t cinAlign, uint32_t cl0Pbuffer) const;
     uint64_t CalcSmallKernelMaxMByL0A(uint32_t al0Pbuffer) const;
     uint64_t CalcSmallKernelCandidateM(uint64_t hwI, uint64_t mCnt, uint64_t maxMByBuffer, uint64_t m0) const;
@@ -50,8 +51,8 @@ private:
     uint64_t SelectSmallKernelCoreM(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
                                     uint64_t maxMByBuffer) const;
     uint64_t SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
-                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C,
-                                                 uint64_t singleCoreCin, bool& enableA1Db) const;
+                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C, uint64_t singleCoreCin,
+                                                 bool& enableA1Db) const;
     bool HasSupportedSmallKernelDimensions() const;
     bool HasSupportedSmallKernelFormats() const;
     bool HasSupportedSmallKernelGroupProfile() const;
