@@ -379,9 +379,8 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
     SetUsedCoreNum(context, tiling, totalElements, needBroadcast);
     ASCENDC_TPL_SEL_PARAM(context, schMode);
 
-    OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%ld, blockFormer=%ld, ubFormer=%ld, needBroadcast=%d, shapeLen=%d, innerSize=%ld, totalRows=%ld, innerChunkSize=%ld, numInnerChunks=%d",
-            tiling->totalElements, tiling->blockFormer, tiling->ubFormer, tiling->needBroadcast,
-            tiling->shapeLen, tiling->innerSize, tiling->totalRows, tiling->innerChunkSize, tiling->numInnerChunks);
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%ld, blockFormer=%ld, ubFormer=%ld",
+            tiling->totalElements, tiling->blockFormer, tiling->ubFormer);
     return ge::GRAPH_SUCCESS;
 }
 
