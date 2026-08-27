@@ -184,7 +184,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>quantScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的scale。</td>
-      <td><ul><li>不支持空Tensor。</li><li>quant_type为static时必选，shape为(H,)或(1,)。</li><li>quant_type为dynamic时可选，作为smoothScale使用。</li><li>仅INT8使用。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>`quantTypeOptional`为static时必选，shape为(H,)或(1,)。</li><li>`quantTypeOptional`为dynamic时可选，作为smoothScale使用。</li><li>仅INT8使用。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -194,7 +194,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>quantOffsetOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的offset。</td>
-      <td><ul><li>不支持空Tensor。</li><li>当quant_type为static时必选，shape同"quantScaleOptional"。</li><li>quant_type为dynamic时可选。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>当`quantTypeOptional`为static时必选，shape同`quantScaleOptional`。</li><li>当`quantTypeOptional`为dynamic时可选。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -264,7 +264,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>yScaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>动态量化的scale。</td>
-      <td><ul><li>不支持空Tensor。</li><li>INT8: shape为x.shape[:-1]；其他: shape为[M]。</li><li>quant_type为static时输出无意义值。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>INT8: shape为x.shape[:-1]；其他: shape为[M]。</li><li>`quantTypeOptional`为static时输出无意义值。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1-7</td>
@@ -324,7 +324,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <td>INT32时weightScaleOptional或activationScaleOptional为空指针。</td>
   </tr>
   <tr>
-    <td>quant_type为static时quantScaleOptional为空指针。</td>
+    <td>`quantTypeOptional`为static时，`quantScaleOptional`为空指针。</td>
   </tr>
   <tr>
     <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
@@ -403,11 +403,11 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 - x的最后一维需要是2的倍数。
 - 当x的数据类型为INT8时，x维度≥2维；当x的数据类型为INT32/BF16/FLOAT16时，x维度为2维。
 - beta参数不能为0。
-- INT8：必须提供weight_scale，禁止activation_scale和group_index。
-- INT32：必须提供weight_scale和activation_scale，禁止quant_scale和quant_offset。
+- INT8：必须提供`weightScaleOptional`，禁止`activationScaleOptional`和`groupIndexOptional`。
+- INT32：必须提供`weightScaleOptional`和`activationScaleOptional`，禁止`quantScaleOptional`和`quantOffsetOptional`。
 - BF16/FLOAT16：所有可选输入均不使用（预反量化模式）。
-- 当quant_type为static时，quant_scale必须提供。
-- 当quant_type为dynamic时，quant_scale可选（作为smoothScale使用）。
+- 当`quantTypeOptional`为static时，`quantScaleOptional`必须提供。
+- 当`quantTypeOptional`为dynamic时，`quantScaleOptional`可选（作为smoothScale使用）。
 
 ## 调用示例
 
