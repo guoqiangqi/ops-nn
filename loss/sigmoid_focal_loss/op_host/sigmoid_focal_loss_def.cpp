@@ -42,7 +42,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "sigmoid_focal_loss_apt");
+            .ExtendCfgInfo("opFile.value", "sigmoid_focal_loss");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

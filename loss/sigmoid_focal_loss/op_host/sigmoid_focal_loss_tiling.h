@@ -13,7 +13,7 @@
 #define SIGMOID_FOCAL_LOSS_TILING_H_
 
 #include <cstdint>
-#include "../op_kernel/sigmoid_focal_loss_tiling_data.h"
+#include "../op_kernel/arch35/sigmoid_focal_loss_tiling_data.h"
 
 namespace optiling {
 

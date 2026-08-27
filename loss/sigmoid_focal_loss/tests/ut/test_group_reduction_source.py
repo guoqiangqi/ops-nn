@@ -14,6 +14,7 @@ import unittest
 KERNEL = (
     pathlib.Path(__file__).resolve().parents[2]
     / "op_kernel"
+    / "arch35"
     / "sigmoid_focal_loss_kernel.h"
 )
 

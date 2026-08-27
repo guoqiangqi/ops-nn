@@ -25,8 +25,8 @@
 #include "register/op_def_registry.h"
 #include "securec.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "../op_kernel/sigmoid_focal_loss_tiling_key.h"
-#include "../op_kernel/sigmoid_focal_loss_tiling_data.h"
+#include "../op_kernel/arch35/sigmoid_focal_loss_struct.h"
+#include "../op_kernel/arch35/sigmoid_focal_loss_tiling_data.h"
 
 namespace optiling {
 

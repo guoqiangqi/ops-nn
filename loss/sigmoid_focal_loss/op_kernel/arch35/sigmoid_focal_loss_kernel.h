@@ -15,7 +15,7 @@
 #include "kernel_operator.h"
 #include "adv_api/math/power.h"
 #include "adv_api/reduce/reduce.h"
-#include "sigmoid_focal_loss_tiling_key.h"
+#include "sigmoid_focal_loss_struct.h"
 #include "sigmoid_focal_loss_tiling_data.h"
 
 namespace SigmoidFocalLoss {
