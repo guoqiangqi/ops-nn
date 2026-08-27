@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file transpose_quant_batch_mat_mul_tiling.cpp
+ * \file transpose_quant_batch_mat_mul_tiling.cc
  * \brief
  */
 

@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_matmul_v3_asw_bl1_full_load_basic_tiling.cpp
+ * \file batch_matmul_v3_asw_bl1_full_load_basic_tiling.cc
  * \brief
  */
 

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file matmul_v3_tiling.cpp
+ * \file matmul_v3_tiling.cc
  * \brief
  */
 #include "matmul_v3_tiling.h"

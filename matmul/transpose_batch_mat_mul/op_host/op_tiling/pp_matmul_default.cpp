@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file pp_matmul_default.cpp
+ * \file pp_matmul_default.cc
  * \brief
  */
 #include "pp_matmul_default.h"

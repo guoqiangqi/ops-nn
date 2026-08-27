@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_matmul_v3_tiling_key.cpp
+ * \file batch_matmul_v3_tiling_key.cc
  * \brief
  */
 

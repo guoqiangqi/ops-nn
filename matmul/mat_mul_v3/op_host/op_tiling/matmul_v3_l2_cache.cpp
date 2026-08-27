@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file matmul_v3_l2_cache.cpp
+ * \file matmul_v3_l2_cache.cc
  * \brief
  */
 #include "matmul_v3_l2_cache.h"

@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_matmul_v3_mergebatch_basicapi_tiling.cpp
+ * \file batch_matmul_v3_mergebatch_basicapi_tiling.cc
  * \brief
  */
 #include <cmath>

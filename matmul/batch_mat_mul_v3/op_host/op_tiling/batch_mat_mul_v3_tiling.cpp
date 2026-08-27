@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file batch_mat_mul_v3_tiling.cpp
+ * \file batch_mat_mul_v3_tiling.cc
  * \brief
  */
 #include "batch_mat_mul_v3_tiling.h"

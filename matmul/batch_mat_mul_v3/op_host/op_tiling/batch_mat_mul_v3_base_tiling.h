@@ -125,7 +125,7 @@ protected:
     void CalcBatchDimAll();
     bool CheckNd2NzOnTheFlyLimit();
     void DoMultiBatchAndL1FullLoadTiling();
-    bool CheckBMMTilingDataIsValid() const;
+    bool CheckBMMTilingDataIsVaild() const;
     void DoTilingKeyCustom();
     void DoUnAlignCommonTiling();
     void DoMultiBatchTiling();

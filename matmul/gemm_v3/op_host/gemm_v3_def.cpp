@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gemm_v3_def.cpp
+ * \file gemm_v3.cpp
  * \brief
  */
 #include "register/op_def_registry.h"

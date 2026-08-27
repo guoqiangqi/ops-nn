@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_matmul_v3_iterbatch_basicapi_tiling.cpp
+ * \file batch_matmul_v3_iterbatch_basicapi_tiling.cc
  * \brief
  */
 
