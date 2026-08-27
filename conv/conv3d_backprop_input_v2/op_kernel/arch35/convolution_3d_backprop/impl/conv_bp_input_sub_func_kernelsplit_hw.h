@@ -97,6 +97,7 @@ static __aicore__ inline void LoadL0c2UbForKernelSplitInner(
     Intf* self, const LocalTensor<typename Intf::L0cT>& useC1Buf,
     FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& fixPipeParams, const uint32_t crossBlockNum)
 {
+    self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
     uint32_t align32Byte = 4; // 4: b16 需要对齐到16，2的4次方
     if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value ||
                   std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
@@ -166,7 +167,7 @@ static __aicore__ inline void LoadL0c2OutForKernelSplitHW(Intf* self, const Loca
     SetFixPipeQuantVal<Intf>(self, fixPipeParams);
     fixPipeParams.params.srcNzC0Stride = 1;    // src M stride, loop0_src_stride (unit: 32B)
     fixPipeParams.nSize = self->ctx.baseUseN_; // N: cin
-    fixPipeParams.reluEn = self->ctx.tiling_->enRelu;
+    fixPipeParams.reluEn = Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu0;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     fixPipeParams.preReluMode = static_cast<ReluMode>(Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 :
                                                                              self->ctx.tiling_->enRelu0);
