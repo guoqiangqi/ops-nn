@@ -12,6 +12,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <thread>
 #include <vector>
@@ -1203,10 +1204,13 @@ Conv3DBpFilterV2TilingTestParam milan_binary_params[] =
          "16 16 16 1 1 4 4 1 16384 0 1 1 256 16 1 0 16 0 1 20 256 64 256 0 2 4 "},
 };
 
+static mutex tilingTestMutex;
+
 static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam* params, size_t testcase_num, size_t thread_idx,
                        size_t thread_num)
 {
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
+        lock_guard<mutex> lock(tilingTestMutex);
         TestOneParamCase(params[idx]);
     }
 }

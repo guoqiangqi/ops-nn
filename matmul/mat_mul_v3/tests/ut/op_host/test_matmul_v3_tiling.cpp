@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <mutex>
 #include <vector>
 #include <thread>
 #include <nlohmann/json.hpp>
@@ -3045,9 +3046,12 @@ INSTANTIATE_TEST_CASE_P(MatMulV3Ascend910B, MatMulV3TilingRuntime, testing::Valu
 INSTANTIATE_TEST_CASE_P(MatMulV3Ascend310P, MatMulV3TilingRuntime, testing::ValuesIn(ascend310P_cases_params));
 INSTANTIATE_TEST_CASE_P(MatMulV3Ascend950, MatMulV3TilingRuntime, testing::ValuesIn(ascend950_cases_params));
 
+static mutex tilingTestMutex;
+
 static void ThreadFunc(const TilingTestParam* params, size_t testcase_num, size_t thread_idx, size_t thread_num)
 {
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
+        lock_guard<mutex> lock(tilingTestMutex);
         TestOneParamCase(params[idx]);
     }
 }
