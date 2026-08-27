@@ -976,6 +976,7 @@ TEST(QuantBatchMatmulV3StreamKCostModel, MatchesKernelAivPartitionAndMeasuredCoe
     EXPECT_TRUE(result.allFixpipeNTilesAligned);
     EXPECT_EQ(result.fixpipeWriteBytes, 7077888UL);
     EXPECT_EQ(result.fixpipeTimeNs, 1702UL);
+    EXPECT_EQ(result.totalMte2TimeNs, 1362UL);
     EXPECT_EQ(result.workspaceMte2TimeNs, 1362UL);
     EXPECT_EQ(result.reduceTimeNs, 491UL);
     EXPECT_EQ(result.writebackTimeNs, 679UL);
@@ -1003,6 +1004,29 @@ TEST(QuantBatchMatmulV3StreamKCostModel, UsesHalfPeakFixpipeBandwidthForUnaligne
     EXPECT_FALSE(result.allFixpipeNTilesAligned);
     EXPECT_EQ(result.fixpipeWriteBytes, 5500880UL);
     EXPECT_EQ(result.fixpipeTimeNs, 2116UL);
+}
+
+TEST(QuantBatchMatmulV3StreamKCostModel, UsesOnlyAggregateBandwidthForWorkspaceMte2)
+{
+    streamk_cost_model::AivCostModelInput input;
+    input.m = 4UL;
+    input.n = 256UL;
+    input.baseM = 16UL;
+    input.baseN = 256UL;
+    input.mCnt = 1UL;
+    input.nCnt = 1UL;
+    input.mnCnt = 1UL;
+    input.splitK = 32UL;
+    input.coreNum = 32UL;
+
+    const auto result = streamk_cost_model::EstimateAivCost(input);
+
+    ASSERT_TRUE(result.valid);
+    EXPECT_EQ(result.activeAivCnt, 4UL);
+    EXPECT_EQ(result.criticalWorkspaceBytes, 32768UL);
+    EXPECT_EQ(result.totalWorkspaceBytes, 131072UL);
+    EXPECT_EQ(result.totalMte2TimeNs, 26UL);
+    EXPECT_EQ(result.workspaceMte2TimeNs, 26UL);
 }
 
 TEST(QuantBatchMatmulV3StreamKCostModel, UsesMeasuredTa0Tb1UnderpredictionMargin)

@@ -48,7 +48,6 @@ struct AivCostModelResult {
     uint64_t totalWorkspaceBytes = 0UL;
     uint64_t fixpipeWriteBytes = 0UL;
     uint64_t fixpipeTimeNs = 0UL;
-    uint64_t criticalMte2TimeNs = 0UL;
     uint64_t totalMte2TimeNs = 0UL;
     uint64_t workspaceMte2TimeNs = 0UL;
     uint64_t reduceTimeNs = 0UL;

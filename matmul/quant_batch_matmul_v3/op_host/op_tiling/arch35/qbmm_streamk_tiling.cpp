@@ -50,8 +50,9 @@ using optiling::qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
 using optiling::qmmv3_tiling_const::NUM_HALF;
 // The measured model is calibrated from 609 DAV_3510 MX StreamK cases. Sizes are bytes/elements, time is ns,
-// and bandwidth is bytes/ns. Fixpipe uses 80% of 5.2 TB/s for aligned N tiles and 50% when any workspace-writing
-// N tile is unaligned. The other coefficients and one-sided margins come from paired S0-S7 measurements.
+// and bandwidth is bytes/ns. Input MTE2 savings and workspace MTE2 use the aggregate 5.2 TB/s L2 bandwidth.
+// Fixpipe uses 80% of 5.2 TB/s for aligned N tiles and 50% when any workspace-writing N tile is unaligned.
+// The other coefficients and one-sided margins come from paired S0-S7 measurements.
 constexpr uint64_t STREAMK_RPC_WORKSPACE_SIZE = STREAMK_RPC_WORKSPACE_MB * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
 constexpr uint64_t LEGACY_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
@@ -64,7 +65,6 @@ constexpr uint64_t LEGACY_TIME_SAFETY_NUM = 6UL;
 constexpr uint64_t LEGACY_TIME_SAFETY_DEN = 5UL;
 
 constexpr uint64_t MODEL_TOTAL_MTE2_BW_BYTES_PER_NS = 5200UL;
-constexpr uint64_t MODEL_CRITICAL_MTE2_BW_BYTES_PER_NS = 325UL;
 constexpr uint64_t MODEL_FIXPIPE_ALIGNED_BW_BYTES_PER_NS = MODEL_TOTAL_MTE2_BW_BYTES_PER_NS * 80UL / 100UL;
 constexpr uint64_t MODEL_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS = MODEL_TOTAL_MTE2_BW_BYTES_PER_NS * 50UL / 100UL;
 constexpr uint64_t MODEL_AIV_TASK_RATIO = 2UL;
@@ -906,9 +906,8 @@ bool FinalizeAivCost(const optiling::streamk_cost_model::AivCostModelInput& inpu
     const uint64_t fixpipeBw = result.allFixpipeNTilesAligned ? MODEL_FIXPIPE_ALIGNED_BW_BYTES_PER_NS :
                                                                 MODEL_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS;
     result.fixpipeTimeNs = CalcTransferTimeNs(result.fixpipeWriteBytes, fixpipeBw);
-    result.criticalMte2TimeNs = CalcTransferTimeNs(result.criticalWorkspaceBytes, MODEL_CRITICAL_MTE2_BW_BYTES_PER_NS);
     result.totalMte2TimeNs = CalcTransferTimeNs(result.totalWorkspaceBytes, MODEL_TOTAL_MTE2_BW_BYTES_PER_NS);
-    result.workspaceMte2TimeNs = std::max(result.criticalMte2TimeNs, result.totalMte2TimeNs);
+    result.workspaceMte2TimeNs = result.totalMte2TimeNs;
     result.reduceTimeNs = SaturatingAdd(
         MODEL_REDUCE_FIXED_TIME_NS,
         SaturatingMulCeilDiv(result.criticalAddElements, MODEL_REDUCE_SLOPE_NUM, MODEL_LINEAR_SLOPE_DEN));
