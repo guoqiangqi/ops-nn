@@ -14,7 +14,6 @@ pool_with_argmax_common/
 └── op_kernel/
     └── arch35/
         ├── max_pool_with_argmax_simt.h        # 统一的 SIMT 内核（NDIM=2/3）
-        ├── max_pool_with_argmax_gather.h      # 统一的 gather 内核（NDIM=2/3）
         └── max_pool_with_argmax_gather_base.h # gather 公共帮助函数 + 参数桥接结构
 ```
 
