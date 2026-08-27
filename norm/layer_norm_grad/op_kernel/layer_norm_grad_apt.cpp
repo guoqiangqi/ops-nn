@@ -115,7 +115,7 @@ __aicore__ inline void InvokeLayerNormGradTransposeRegBaseImpl(GM_ADDR dy, GM_AD
 
     PRELOAD(4);
     TPipe pipeIn;
-    LayerNormGradTransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE, LayerNormGradTilingDataTransposeRegBase>
+    LayerNormGradTransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE>
         opBackward;
     opBackward.Init(dy, x, var, mean, gamma, pd_x, workspace, tilingData, &pipeIn);
     opBackward.Process();
@@ -123,7 +123,7 @@ __aicore__ inline void InvokeLayerNormGradTransposeRegBaseImpl(GM_ADDR dy, GM_AD
 
     PRELOAD(4);
     TPipe pipeGammaBetaBackward;
-    LayerNormGradTransposeGammaBeta<DY_TYPE, PD_GAMMA_TYPE, LayerNormGradTilingDataTransposeRegBase>
+    LayerNormGradTransposeGammaBeta<DY_TYPE, PD_GAMMA_TYPE>
         opGammaBetaBackward;
     opGammaBetaBackward.Init(dy, x, var, mean, pd_gamma, pd_beta, workspace, tilingData, &pipeGammaBetaBackward);
     opGammaBetaBackward.Process();
