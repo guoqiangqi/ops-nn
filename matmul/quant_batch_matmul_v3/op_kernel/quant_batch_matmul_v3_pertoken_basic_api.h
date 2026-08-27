@@ -17,8 +17,6 @@
 #define QUANT_BATCH_MATMUL_V3_PERTOKEN_BASIC_API_H
 
 #include "quant_batch_matmul_v3_pertoken_opt.h"
-#include "../../transpose_batch_mat_mul/op_kernel/utils/iterator.h"
-#include "../../transpose_batch_mat_mul/op_kernel/utils/mem.h"
 
 namespace AscendC {
 
@@ -27,20 +25,11 @@ template <typename xType, typename wType, int fFormat, int wFormat, typename sca
 class BmmDequantPertokenBasicApi
     : public BmmDequantPertokenOpt<xType, wType, fFormat, wFormat, scaleType, yType, aTrans, bTrans> {
     using Base = BmmDequantPertokenOpt<xType, wType, fFormat, wFormat, scaleType, yType, aTrans, bTrans>;
-    using OcBuffer = PpMatMulNS::OnChipBuffer<PpMatMulNS::ArchType::ASCEND_V220>;
-    using CopyGmToL1 = PpMatMulNS::gm_to_l1<PpMatMulNS::ArchType::ASCEND_V220, xType, PpMatMulNS::DataFormat::ND,
-                                            PpMatMulNS::DataFormat::NZ>;
-    using CopyGmToL1Vector = PpMatMulNS::gm_to_l1<PpMatMulNS::ArchType::ASCEND_V220, xType, PpMatMulNS::DataFormat::ND,
-                                                  PpMatMulNS::DataFormat::ND>;
-    using LoadL1ToL0A = PpMatMulNS::l1_to_l0_a<PpMatMulNS::ArchType::ASCEND_V220, xType, aTrans,
-                                               PpMatMulNS::DataFormat::ZN, PpMatMulNS::DataFormat::ZZ>;
-    using LoadL1ToL0AVector = PpMatMulNS::l1_to_l0_a<PpMatMulNS::ArchType::ASCEND_V220, xType, false,
-                                                     PpMatMulNS::DataFormat::VECTOR, PpMatMulNS::DataFormat::VECTOR>;
-    using LoadL1ToL0B = PpMatMulNS::l1_to_l0_b<PpMatMulNS::ArchType::ASCEND_V220, wType, bTrans,
-                                               PpMatMulNS::DataFormat::ZN, PpMatMulNS::DataFormat::NZ>;
-
     static constexpr uint32_t BLOCK_SIZE = 16;
     static constexpr uint32_t C0_INT8 = 32;
+    static constexpr uint32_t FRACTAL_ELEMENTS_INT8 = BLOCK_SIZE * C0_INT8;
+    static constexpr uint32_t STRIDE_LIMIT = 65536;
+    static constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
     static constexpr uint32_t L0AB_HALF_ELEMENTS = 32 * 1024;
     static constexpr uint32_t L0C_HALF_ELEMENTS = 16 * 1024;
     static constexpr uint32_t BIAS_BT_ELEMENTS = 256;
@@ -133,12 +122,12 @@ private:
     {
         uint32_t aL1Bytes = Align256Bytes(Base::baseM_ * baseK_ * sizeof(xType));
         uint32_t bL1Bytes = Align256Bytes(Base::baseN_ * baseK_ * sizeof(wType));
-        l1A_ = onChipBuffer_.template GetBuffer<PpMatMulNS::BufferType::ASCEND_CB, xType>(0);
-        l1B_ = onChipBuffer_.template GetBuffer<PpMatMulNS::BufferType::ASCEND_CB, wType>(aL1Bytes);
-        l1Bias_ = onChipBuffer_.template GetBuffer<PpMatMulNS::BufferType::ASCEND_CB, int32_t>(aL1Bytes + bL1Bytes);
-        l0A_ = onChipBuffer_.template GetBuffer<PpMatMulNS::BufferType::ASCEND_L0A, xType>(0);
-        l0B_ = onChipBuffer_.template GetBuffer<PpMatMulNS::BufferType::ASCEND_L0B, wType>(0);
-        l0C_ = onChipBuffer_.template GetBuffer<PpMatMulNS::BufferType::ASCEND_L0C, int32_t>(0);
+        l1A_ = LocalTensor<xType>(TPosition::A1, 0, aL1Bytes / sizeof(xType));
+        l1B_ = LocalTensor<wType>(TPosition::A1, aL1Bytes, bL1Bytes / sizeof(wType));
+        l1Bias_ = LocalTensor<int32_t>(TPosition::A1, aL1Bytes + bL1Bytes, Base::baseN_);
+        l0A_ = LocalTensor<xType>(TPosition::A2, 0, L0AB_HALF_ELEMENTS * DOUBLE_BUFFER_NUM);
+        l0B_ = LocalTensor<wType>(TPosition::B2, 0, L0AB_HALF_ELEMENTS * DOUBLE_BUFFER_NUM);
+        l0C_ = LocalTensor<int32_t>(TPosition::CO1, 0, L0C_HALF_ELEMENTS * DOUBLE_BUFFER_NUM);
     }
 
     __aicore__ inline void InitCubeEvents()
@@ -168,11 +157,9 @@ private:
                                      uint32_t kActual, uint32_t kAlign)
     {
         if (Base::m_ == 1 || mActual == 1) {
-            CopyGmToL1Vector(l1A_, src, mActual, mAlign, Base::m_, kActual, kAlign, Base::k_);
-        } else if constexpr (aTrans) {
-            CopyGmToL1(l1A_, src, kActual, kAlign, Base::k_, mActual, mAlign, Base::m_);
+            DataCopy(l1A_, src, DataCopyParams(1, (mActual * kActual + C0_INT8 - 1) / C0_INT8, 0, 0));
         } else {
-            CopyGmToL1(l1A_, src, mActual, mAlign, Base::m_, kActual, kAlign, Base::k_);
+            CopyNdToNz(l1A_, src, mActual, mAlign, kActual, Base::k_);
         }
     }
 
@@ -181,24 +168,42 @@ private:
     {
         // transB maps the logical N x K tile directly to NZ in one Nd2Nz DataCopy whenever the hardware stride is
         // representable. This mirrors CMCT and avoids decomposing the common B-transpose path into K instructions.
-        CopyGmToL1(l1B_, src, nActual, nAlign, Base::n_, kActual, kAlign, Base::k_);
+        CopyNdToNz(l1B_, src, nActual, nAlign, kActual, Base::k_);
+    }
+
+    template <typename dataType>
+    __aicore__ inline void CopyNdToNz(const LocalTensor<dataType>& dst, const GlobalTensor<dataType>& src,
+                                      uint32_t rowActual, uint32_t rowAlign, uint32_t columnActual,
+                                      uint32_t srcRowStride)
+    {
+        if (srcRowStride < STRIDE_LIMIT) {
+            DataCopy(dst, src, Nd2NzParams(1, rowActual, columnActual, 0, srcRowStride, rowAlign, 1, 0));
+            return;
+        }
+        for (uint32_t rowIdx = 0; rowIdx < rowActual; ++rowIdx) {
+            DataCopy(dst[rowIdx * C0_INT8], src[rowIdx * srcRowStride],
+                     Nd2NzParams(1, 1, columnActual, 0, 0, rowAlign, 0, 0));
+        }
     }
 
     __aicore__ inline void LoadTileA(const LocalTensor<xType>& dst, uint32_t mActual, uint32_t mAlign, uint32_t kAlign)
     {
         if (Base::m_ == 1 || (mActual == 1 && !aTrans)) {
-            LoadL1ToL0AVector(dst, l1A_, 0, kAlign / C0_INT8, 0, 1, 0, 0);
-        } else if constexpr (aTrans) {
-            LoadL1ToL0A(dst, l1A_, mAlign, kAlign, kAlign / BLOCK_SIZE, 1, kAlign / C0_INT8, 1);
-        } else {
-            LoadL1ToL0A(dst, l1A_, mAlign, kAlign, 1, mAlign / BLOCK_SIZE, kAlign / C0_INT8, 1);
+            LoadData(dst, l1A_, LoadData2dParams(0, kAlign / C0_INT8, 1, 0, 0, false, 0));
+            return;
+        }
+        for (uint32_t mBlockIdx = 0; mBlockIdx < mAlign / BLOCK_SIZE; ++mBlockIdx) {
+            LoadData(dst[mBlockIdx * kAlign / C0_INT8 * FRACTAL_ELEMENTS_INT8], l1A_[mBlockIdx * FRACTAL_ELEMENTS_INT8],
+                     LoadData2dParams(0, static_cast<uint16_t>(kAlign / C0_INT8), mAlign / BLOCK_SIZE, 0, 0, false, 0));
         }
     }
 
     __aicore__ inline void LoadTileB(const LocalTensor<wType>& dst, uint32_t nAlign, uint32_t kAlign)
     {
         // For transposed B this specialization emits exactly one non-transpose LoadData for the complete basic block.
-        LoadL1ToL0B(dst, l1B_, nAlign, kAlign, 1, nAlign / BLOCK_SIZE, 1, kAlign / C0_INT8);
+        LoadData(
+            dst, l1B_,
+            LoadData2dParams(0, static_cast<uint16_t>(nAlign * kAlign / FRACTAL_ELEMENTS_INT8), 1, 0, 0, false, 0));
     }
 
     __aicore__ inline void CopyBiasToBt(uint32_t nActual, uint32_t nAlign, uint32_t btOffset)
@@ -331,7 +336,6 @@ private:
     }
 
 private:
-    OcBuffer onChipBuffer_;
     LocalTensor<xType> l1A_;
     LocalTensor<wType> l1B_;
     LocalTensor<int32_t> l1Bias_;
