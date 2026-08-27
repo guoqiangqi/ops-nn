@@ -228,7 +228,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
     }
 
     if (opType_ == "scale_add") {
-        const auto* compileInfo = reinterpret_cast<const MatmulV3CompileInfo*>(context_->GetCompileInfo());
+        const auto* compileInfo = dynamic_cast<const MatmulV3CompileInfo*>(context_->GetCompileInfo());
         OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
         const auto& x3Shape = context_->GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
         const auto& yShape = context_->GetOutputShape(0)->GetOriginShape();
