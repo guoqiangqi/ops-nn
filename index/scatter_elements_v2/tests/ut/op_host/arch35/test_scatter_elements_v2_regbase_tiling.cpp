@@ -26,6 +26,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "../../../../op_host/arch35/scatter_elements_v2_asc_tiling.h"
 #include "../../../../op_host/arch35/scatter_elements_v2_base_tiling.h"
 
@@ -132,6 +133,11 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype,
                             string expectTilingData, int32_t deterministic, ge::graphStatus status = ge::GRAPH_SUCCESS,
                             ScatterElementsV2TilingResult* result = nullptr)
 {
+    auto* ascendc_platform =
+        platform_ascendc::PlatformAscendCManager::GetInstance("Ascend950PR_9589");
+    ASSERT_NE(ascendc_platform, nullptr);
+    ASSERT_EQ(ascendc_platform->GetCurNpuArch(), NpuArch::DAV_3510);
+
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
