@@ -106,7 +106,7 @@ void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
                                                  MXFP_MULTI_BASE_SIZE) *
                                       runInfo_.baseN *
                                       ge::GetSizeByDataType(
-                                          context_->GetOptionalInputDesc(SCALE_X1_IDX)->GetDataType());
+                                          context_->GetOptionalInputDesc(SCALE_X2_IDX)->GetDataType());
     uint64_t baseL1Size = baseASize + baseBSize + baseScaleASize + baseScaleBSize;
     uint64_t depthInit = GetDepthA1B1(leftL1Size, baseL1Size, 1UL);
     uint64_t leftL1SizeByDepthInit = leftL1Size - depthInit * (baseL1Size);
