@@ -28,6 +28,42 @@ struct GetComputeType {
     using type = typename std::conditional<sizeof(T) == B8, int8_t, T>::type;
 };
 
+template <typename T>
+__aicore__ inline void PrintIndicesAtAptEntry(GM_ADDR indices, const ScatterNdUpdateRegBaseTilingData& tilingData)
+{
+    if (GetBlockIdx() != 0) {
+        return;
+    }
+
+    AscendC::printf("[ScatterNdUpdate][APT] indicesShapeDimNum=%u\n", tilingData.indicesShapeDimNum);
+    const uint32_t printedShapeDimNum = tilingData.indicesShapeDimNum < MAX_SHAPE_RANK
+                                            ? tilingData.indicesShapeDimNum
+                                            : static_cast<uint32_t>(MAX_SHAPE_RANK);
+    for (uint32_t dim = 0; dim < printedShapeDimNum; ++dim) {
+        const uint64_t dimSize = tilingData.indicesShape[dim];
+        AscendC::printf("[ScatterNdUpdate][APT] indicesShape[%u]=%ld\n", dim, static_cast<int64_t>(dimSize));
+    }
+    if (tilingData.indicesShapeDimNum > MAX_SHAPE_RANK) {
+        AscendC::printf("[ScatterNdUpdate][APT] indicesShape is truncated to %u dimensions\n",
+                        static_cast<uint32_t>(MAX_SHAPE_RANK));
+    }
+
+    AscendC::printf("[ScatterNdUpdate][APT] indexRankSize=%ld\n", tilingData.indexRankSize);
+    for (int64_t dim = 0; dim < tilingData.indexRankSize; ++dim) {
+        AscendC::printf(
+            "[ScatterNdUpdate][APT] stride[%ld]=%ld\n", dim, static_cast<int64_t>(tilingData.strideList[dim]));
+    }
+
+    AscendC::GlobalTensor<T> indicesGm;
+    indicesGm.SetGlobalBuffer((__gm__ T*)indices);
+    AscendC::printf("[ScatterNdUpdate][APT] indicesElementCount=%ld\n",
+                    static_cast<int64_t>(tilingData.indicesElementCount));
+    for (uint64_t i = 0; i < tilingData.indicesElementCount; ++i) {
+        AscendC::printf("[ScatterNdUpdate][APT] indices[%ld]=%ld\n", static_cast<int64_t>(i),
+                        static_cast<int64_t>(indicesGm.GetValue(i)));
+    }
+}
+
 using namespace ScatterNdUpdate;
 
 extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR varRef,
@@ -45,6 +81,7 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
             static_cast<int32_t>(tilingData.isDeterminstic), static_cast<int32_t>(tilingData.isDeterminSimt),
             static_cast<int32_t>(tilingData.isSimdNonDeterminstic));
     }
+    PrintIndicesAtAptEntry<DTYPE_INDICES>(indices, tilingData);
     if (TILING_KEY_IS(TILING_KEY_NOT_EXCEED_INT32)) {
         if (tilingData.isMask == 1) {
             ScatterNdUpdateSimdMask<updateType, DTYPE_INDICES> op(tilingData, pipe);

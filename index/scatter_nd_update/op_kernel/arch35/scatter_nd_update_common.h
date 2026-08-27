@@ -607,18 +607,6 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         this->ComputeOutOfset(indicesLocal, flatOfstLocal, indicesCount, rankSize_);
-        if (this->tiling_.isDeterminSimt != 1 && rankSize_ == INDICE_RANK_TWO) {
-            event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventIdVToS);
-            WaitFlag<HardEvent::V_S>(eventIdVToS);
-            for (uint32_t i = 0; i < indicesCount; i++) {
-                AscendC::printf(
-                    "[ScatterNdUpdate][DeterministicSimd] block=%u index=(%ld,%ld) stridedIndex=%ld\n",
-                    GetBlockIdx(), static_cast<int64_t>(indicesLocal.GetValue(i * rankSize_)),
-                    static_cast<int64_t>(indicesLocal.GetValue(i * rankSize_ + 1)),
-                    static_cast<int64_t>(flatOfstLocal.GetValue(i)));
-            }
-        }
         indicesQue_.FreeTensor(indicesLocal);
 
         LocalTensor<float> hashLocal = this->maxScoreBuf_.template Get<float>();
