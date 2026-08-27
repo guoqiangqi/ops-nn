@@ -61,6 +61,7 @@ constexpr int64_t DILATION_45 = 45;
 constexpr int64_t MIN_KL0_FP32 = 2;
 constexpr int64_t PAD_SIDE_MULTIPLIER = 2;
 constexpr int64_t PAD_DIM_SIMPLE = 2;
+constexpr int64_t REDUCE_SUM_THRESHOLD = 4000000;
 const std::vector<DataType> REDUCESUM_SUPPORTED_DTYPES = {DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16};
 static bool IsInputSupportFp32Local()
 {
@@ -2480,6 +2481,15 @@ static bool Is1x1DwBatchNTransToMm(const ConvolutionBackwardInputTensor& inputTe
     }
     // 是否是超大shape,超过l2cache(128MB)进行拦截
     if (IsGreaterL2CacheForDw1x1(inputTensor)) {
+        return false;
+    }
+    // N*Co*Cin过大时ReduceSum开销显著，跳过batchN matmul路径
+    int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
+    int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
+    int64_t batchDim = inputTensor.input->GetViewShape().GetDim(NCDHW_N_DIM);
+    if (batchDim * cOutDim * cInDim > REDUCE_SUM_THRESHOLD) {
+        OP_LOGD("dw 1x1 batchN: ReduceSum intermediate size=%ld > %ld, N=%ld, Co=%ld, Cin=%ld, skip",
+                batchDim * cOutDim * cInDim, REDUCE_SUM_THRESHOLD, batchDim, cOutDim, cInDim);
         return false;
     }
     return true;
