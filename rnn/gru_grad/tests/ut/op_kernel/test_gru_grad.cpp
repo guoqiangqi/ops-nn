@@ -156,7 +156,6 @@ void FreeBuffers(GruGradBuffers& b)
 #undef SAFE_GM_FREE
 }
 
-// 单核跑完整 (M,N,K) 的 matmul tiling, 限制 usedCoreNum=1 使 matmul 仅在 0 号核执行
 void InitTCubeTiling(TCubeTiling* t, int64_t m, int64_t n, int64_t k)
 {
     t->usedCoreNum = 1;
@@ -224,7 +223,6 @@ void InitGruGradTiling(GruGradTilingDataTest* t, uint64_t batchSize, uint64_t ti
     t->isBias = 1;
     t->isSeqLength = 0;
 
-    // vector 分块: 每核每次处理 1 行, 整个 hidden 维一次处理
     t->singleCoreM = 1;
     t->singleCoreMTail = 1;
     t->singleCoreN = static_cast<int64_t>(hiddenSize);
@@ -234,7 +232,6 @@ void InitGruGradTiling(GruGradTilingDataTest* t, uint64_t batchSize, uint64_t ti
     t->mCnt = static_cast<int64_t>(batchSize);
     t->nCnt = 1;
 
-    // reduce: 对 [TB, 3H] 沿 TB 归约得到 [3H] bias 梯度
     t->singleCoreReduceN = 8;
     t->singleCoreReduceNTail = threeH % 8 == 0 ? 8 : threeH % 8;
     t->baseReduceN = 8;
@@ -247,7 +244,6 @@ void InitGruGradTiling(GruGradTilingDataTest* t, uint64_t batchSize, uint64_t ti
     t->hiddenSizeAligned = static_cast<int64_t>(hiddenSize);
     t->oneLineAligned = static_cast<int64_t>(inputSize) + static_cast<int64_t>(hiddenSize);
 
-    // 4 个 matmul (顺序: dwIh, dwHh, dgate, dx)
     // dgateMM: grad_h_prev = d_gh @ w_hh   M=B, N=H, K=3H
     // dwIhMM : dw_ih = d_gi^T @ x           M=3H, N=I, K=T*B
     // dwHhMM : dw_hh = d_gh^T @ h_prev      M=3H, N=H, K=T*B
@@ -277,7 +273,6 @@ void TestGruGradKernel(uint64_t batchSize, uint64_t timeStep, uint64_t inputSize
     FreeBuffers(buffers);
 }
 
-// FP32 单步小形状 (kernel 由 CMake 以 -DDTYPE_X=float 编译, 故仅 float 用例)
 TEST_F(GruGradKernel, gru_grad_case_float_single_step)
 {
     uint64_t workspaceSize = 4 * 1024 * 1024;
