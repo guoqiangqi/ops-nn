@@ -33,7 +33,7 @@ constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
 constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
 constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(4);
 constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(5);
-constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(10);
+constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(7);
 
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, bool flag)
