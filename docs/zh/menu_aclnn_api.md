@@ -36,6 +36,7 @@
 - [aclnnApplyAdamW](../../optim/apply_adam_w/docs/aclnnApplyAdamW.md)
 - [aclnnApplyAdamWQuant](../../optim/apply_adam_w_quant/docs/aclnnApplyAdamWQuant.md)
 - [aclnnApplyAdamWV2](../../optim/apply_adam_w_v2/docs/aclnnApplyAdamWV2.md)
+- [aclnnApplyCamePart3](../../optim/apply_came_part3/docs/aclnnApplyCamePart3.md)
 - [aclnnApplyFusedEmaAdam](../../optim/apply_fused_ema_adam/docs/aclnnApplyFusedEmaAdam.md)
 - [aclnnApplyTopKTopP](../../index/apply_top_k_top_p_with_sorted/docs/aclnnApplyTopKTopP.md)
 - [aclnnAscendAntiQuant](../../quant/ascend_anti_quant_v2/docs/aclnnAscendAntiQuant.md)
