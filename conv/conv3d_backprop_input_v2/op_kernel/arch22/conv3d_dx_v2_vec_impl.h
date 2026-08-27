@@ -93,11 +93,13 @@ public:
         gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalGradIn);
 
         pipe.InitBuffer(tmpBufWeightDilated, dilatedHk * alignedDilatedW * sizeof(T));
+        // BF16/FP16 共用：W 维向量化快路径（DataCopyPad + FP32 rowAcc）+ 标量 FP32 累加兜底；
+        // vecScalarOnly / strideW>1 相位分解类缓冲仅 BF16 使用（tiling 只对 BF16 置 vecScalarOnly）。
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             if (vecScalarOnly) {
-                // 极端大 wi 时 tiling 已降级：仅保留 weightDilated，走 ComputeRow 标量路径
+                // 极端大 wi 时 tiling 已降级（仅 BF16）：仅保留 weightDilated，走 ComputeRow 标量路径
             } else if (CanUseBf16VecStridedRow()) {
-                // strideW>1 相位分解向量化：只需类缓冲（约 gradInW/strideW 宽）
+                // strideW>1 相位分解向量化（仅 BF16）：只需类缓冲（约 gradInW/strideW 宽）
                 pipe.InitBuffer(tmpBufRowAccP, classAlignedWi * sizeof(float));
                 pipe.InitBuffer(tmpBufProdP, classAlignedWi * sizeof(float));
                 pipe.InitBuffer(tmpBufGradRowP, classAlignedWi * sizeof(T));
@@ -109,6 +111,14 @@ public:
                 pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
                 pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
             }
+        } else if constexpr (std::is_same<T, half>::value) {
+            // FP16 与 BF16 共用 FP32 累加路径：strideW==1 快路径或标量兜底均需全行缓冲
+            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
+            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+        }
+        if constexpr (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
             // F1 fix: 事件 ID 一次性获取、循环内复用。禁止在热循环里反复
             // FetchEventID（EventID 数量有限，且连续 Set 同一 ID 是未定义行为）。
             evtVToMte2_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
@@ -140,7 +150,16 @@ public:
                 } else if (CanUseBf16VecStridedRow()) {
                     ComputeRowBf16VecStrided(r);
                 } else {
-                    ComputeRowBf16ScalarAcc(r);
+                    ComputeRowScalarAcc(r);
+                }
+            } else if constexpr (std::is_same<T, half>::value) {
+                // FP16 与 BF16 共用 FP32 累加：strideW==1 走 W 维向量化快路径（FP32 rowAcc，
+                // 末尾单次 CAST_RINT 舍入），其余场景走标量 FP32 累加兜底。消除逐点半精度
+                // 舍入漂移，大 kernel 归约精度满足 L2。
+                if (CanUseBf16VecRow()) {
+                    ComputeRowBf16Vec(r);
+                } else {
+                    ComputeRowScalarAcc(r);
                 }
             } else {
                 ComputeRow(r);
@@ -409,7 +428,7 @@ private:
     // 的贡献，且 wo = delta + k 为连续序列 → 每个 tap 一条连续 DataCopyPad；
     // rowAcc 用紧凑类缓冲全程 fp32，末尾单次 CAST_RINT 后按类回写 GM
     // （类内位置在行内间隔 strideW，用标量写回，写回量 = gradInW/行，与标量路径的
-    //  累加量相比可忽略）。舍入口径与 ComputeRowBf16Vec/ComputeRowBf16ScalarAcc 一致。
+    //  累加量相比可忽略）。舍入口径与 ComputeRowBf16Vec/ComputeRowScalarAcc 一致。
     __aicore__ inline void ComputeRowBf16VecStrided(uint64_t r)
     {
         uint64_t rest = r;
@@ -513,14 +532,16 @@ private:
         }
     }
 
-    // BF16 fallback path: used when the vector fast-path conditions are not met
+    // BF16/FP16 fallback path: used when the vector fast-path conditions are not met
     // (strideW != 1, padLDx out of range, or row width out of range).
     // Keeps the same rounding semantics as ComputeRowBf16Vec: FP32 row accumulation
     // in UB and a single rounding at the row end (CAST_RINT), which eliminates the
-    // per-tap BF16 rounding drift and per-tap GM writeback of the old scalar path.
+    // per-tap BF16/FP16 rounding drift and per-tap GM writeback of the old scalar path.
     // gradOutput is still read via scalar GM access, but the writeback becomes a
     // per-row bulk copy (segmented to satisfy DataCopyPad length limits).
-    __aicore__ inline void ComputeRowBf16ScalarAcc(uint64_t r)
+    // Shared by BF16 and FP16: for half the input/output stay FP16 while rowAcc
+    // accumulates in FP32, so FP16 large-kernel reductions meet L2 precision.
+    __aicore__ inline void ComputeRowScalarAcc(uint64_t r)
     {
         uint64_t rest = r;
         const uint32_t hi = rest % gradInH; rest /= gradInH;
