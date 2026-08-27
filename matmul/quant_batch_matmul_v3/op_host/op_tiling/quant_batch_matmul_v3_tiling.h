@@ -41,6 +41,7 @@ protected:
     ge::graphStatus GetPlatformInfo() override;
     // 2、获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
+    bool IsCapable() override;
     // 3、计算数据切分TilingData
     ge::graphStatus DoOpTiling() override;
     // 4、计算高阶API的TilingData，mc2使用的直接接口
@@ -53,6 +54,9 @@ protected:
     ge::graphStatus PostTiling() override;
 
     void Reset();
+    // 临时规避：屏蔽 MIX_AIC_1_1 的 TBE/OPT 走入，能匹配 BASIC kernel 时退化到基础模板。
+    bool IsMixAic11Case() const;
+    bool CanFallbackMixAic11ToBasic() const;
     bool CheckDtypeOnOnlyL0c2ub() const;
     bool CheckDtypeOnOnlyL0c2out() const;
     bool CheckDtypeOnOnlyL0c2outForSupportedList() const;

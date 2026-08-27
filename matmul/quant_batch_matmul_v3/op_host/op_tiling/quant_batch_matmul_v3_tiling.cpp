@@ -131,6 +131,39 @@ void QuantBatchMatmulV3Tiling::Reset()
 
 ge::graphStatus QuantBatchMatmulV3Tiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
+bool QuantBatchMatmulV3Tiling::IsMixAic11Case() const
+{
+    return inputParams_.cDtype == ge::DT_BF16 || inputParams_.isPertoken;
+}
+
+bool QuantBatchMatmulV3Tiling::CanFallbackMixAic11ToBasic() const
+{
+    // tiling_key.h 中 BASIC MIX kernel 仅编译 X1=ND、X1=INT8 的组合。
+    if (inputParams_.aFormat == ge::FORMAT_FRACTAL_NZ || inputParams_.aDtype != ge::DT_INT8) {
+        return false;
+    }
+    // 基础模板 mix 仅 milan（L0c2out）；非 milan 仍走 TBE。
+    if (!compileInfo_.supportL0c2Out) {
+        return false;
+    }
+    // 多 batch 基础模板未覆盖，暂不强制退化。
+    if (inputParams_.batchC != 1UL) {
+        return false;
+    }
+    return true;
+}
+
+bool QuantBatchMatmulV3Tiling::IsCapable()
+{
+    // 临时规避：registry 路径跳过 MIX_AIC_1_1 的 TBE/OPT，改走基础模板。
+    // MC2 通过 isTilingOut_ 直接构造本类，保持原 TBE 路径。
+    if (!isTilingOut_ && IsMixAic11Case() && CanFallbackMixAic11ToBasic()) {
+        OP_LOGI(inputParams_.opName, "Temporary workaround: skip MIX_AIC_1_1 TBE/OPT tiling, fallback to basic template.");
+        return false;
+    }
+    return true;
+}
+
 ge::graphStatus QuantBatchMatmulV3Tiling::GetShapeAttrsInfo()
 {
     tilingDataSize_ = sizeof(QuantBatchMatmulV3TilingData);

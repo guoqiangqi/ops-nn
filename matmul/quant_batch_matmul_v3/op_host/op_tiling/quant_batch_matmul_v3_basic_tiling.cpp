@@ -288,6 +288,11 @@ bool QuantBatchMatmulV3BasicTiling::CheckUseBasicTiling()
 {
     QuantBatchMatmulRunParas runParams_;
     SetQuantBatchMatmulRunParas(runParams_, inputParams_);
+    // 临时规避：原走 MIX_AIC_1_1 TBE/OPT 的 BF16/pertoken 场景强制进基础模板。
+    if (IsMixAic11Case() && CanFallbackMixAic11ToBasic()) {
+        OP_LOGI(inputParams_.opName, "Temporary workaround: force MIX_AIC_1_1 case into basic tiling template.");
+        return true;
+    }
     if (CheckSupportConditionQbmm(QbmmType::Pertoken, runParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out)) {
         return false;
     }
