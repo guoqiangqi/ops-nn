@@ -9,8 +9,10 @@
 # -----------------------------------------------------------------------------------------------------------
 
 from .quant_matmul_activation_quant import quant_matmul_activation_quant
+from .flat_quant import flat_quant
 
 
 __all__ = [
     "quant_matmul_activation_quant",
+    "flat_quant",
 ]

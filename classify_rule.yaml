@@ -395,6 +395,7 @@ convolution_backprop@ops-nn:
   src:
     release:
       style:
+        - ops/ops-nn/conv/common/op_host/op_tiling/convbp_tiling_debug_util.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2_arch35.h
@@ -1642,9 +1643,7 @@ HPTG5@ops-nn:
       opensource_style: null
       kernel_style: null
     unrelease:
-      test_code:
-        - ops/ops-nn/activation/swiglu_group_quant/tests/
-        - ops/ops-nn/activation/swiglu_group_quant/examples/
+      test_code: null
       non_delivery: null
       open_source: null
 
@@ -2182,8 +2181,8 @@ VC1@ops-nn:
         - ops/ops-nn/quant/dynamic_mx_quant_with_dual_axis/tests/
         - ops/ops-nn/quant/dynamic_block_mx_quant/examples/
         - ops/ops-nn/quant/dynamic_block_mx_quant/tests/
-        - ops/ops-nn/quant/flat_quant/examples/
-        - ops/ops-nn/quant/flat_quant/tests/
+        - ops/ops-nn/matmul/flat_quant/examples/
+        - ops/ops-nn/matmul/flat_quant/tests/
         - ops/ops-nn/quant/grouped_dynamic_block_quant/examples/
         - ops/ops-nn/quant/anti_mx_quant/examples/
         - ops/ops-nn/quant/anti_mx_quant/tests/
