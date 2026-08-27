@@ -84,4 +84,4 @@ $$
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式 | - | 通过[算子IR](op_graph/scatter_non_aliasing_add_proto.h)接口方式调用ScatterNonAliasingAdd算子。 |
+| 图模式 | [test_geir_scatter_non_aliasing_add](examples/test_geir_scatter_non_aliasing_add.cpp) | 通过[算子IR](op_graph/scatter_non_aliasing_add_proto.h)接口方式调用ScatterNonAliasingAdd算子。 |
