@@ -299,22 +299,27 @@ public:
     __aicore__ inline void InitGroup(GM_ADDR x, GM_ADDR sum, GM_ADDR squareSum, GM_ADDR workspace,
                                      const BNTrainingReduceTilingData* td)
     {
+        // 输出初始化用 Fill，接口约束要求 Fill 必须在内存分配（Init 内 InitBuffer）之前调用；
+        // 故先挂 GM 输出地址并算 aTotal_，Fill 后再 Init
+        sumGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(sum));
+        squareSumGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(squareSum));
+        aTotal_ = 1;
+        for (int32_t i = 0; i < td->axisNum; i += 2) {
+            aTotal_ *= td->axisShape[i];
+        }
+        if constexpr (!isDeterministic) {
+            if (GetBlockIdx() == 0) {
+                // 两次 Fill 值相同（0.0F），中转缓冲复用无差异，无需接口间 V→MTE3 同步
+                Fill<float>(sumGm_, static_cast<uint64_t>(aTotal_), 0.0F);
+                Fill<float>(squareSumGm_, static_cast<uint64_t>(aTotal_), 0.0F);
+            }
+            SyncAll();
+        }
         Init(x, sum, squareSum, td);
         if constexpr (isDeterministic) {
             wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
         }
         rGroupCnt_ = td->rGroupCnt;
-        aTotal_ = 1;
-        for (int32_t i = 0; i < axisNum_; i += 2) {
-            aTotal_ *= axisShape_[i];
-        }
-        if constexpr (!isDeterministic) {
-            if (GetBlockIdx() == 0) {
-                InitOutput<float>(sumGm_, aTotal_, 0.0F);
-                InitOutput<float>(squareSumGm_, aTotal_, 0.0F);
-            }
-            SyncAll();
-        }
     }
 
     __aicore__ inline void Process(int32_t outputIdx)
