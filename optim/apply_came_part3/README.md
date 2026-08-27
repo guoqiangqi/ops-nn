@@ -165,4 +165,4 @@
 
 | 调用方式 | 调用样例 | 说明 |
 |---|---|---|
-| 图模式调用 | [算子IR](./op_graph/apply_came_part3_proto.h) | 通过GE构图方式调用ApplyCamePart3算子。 |
+| 图模式调用 | [test_geir_apply_came_part3.cpp](./examples/test_geir_apply_came_part3.cpp) | 通过[算子IR](./op_graph/apply_came_part3_proto.h)构图方式调用ApplyCamePart3算子。 |
