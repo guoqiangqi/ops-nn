@@ -24,16 +24,16 @@ using namespace Ops::Base;
 
 class SwishGradTiling {
 public:
-    explicit SwishGradTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit SwishGradTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus RunTiling();
     SwishGradTilingData* tiling = nullptr;
 
 protected:
     ge::graphStatus CalcOutputDtype();
     ge::graphStatus CalcInputDtype();
-    ge::graphStatus CheckShape() const;
+    ge::graphStatus CheckShape();
     ge::graphStatus SetTilingData() const;
-    ge::graphStatus SetAttr() const;
+    ge::graphStatus SetAttr();
 
 private:
     gert::TilingContext* tilingContext;

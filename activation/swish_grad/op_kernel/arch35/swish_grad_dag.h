@@ -38,8 +38,8 @@ constexpr static AscendC::MicroAPI::CastTrait castTrait1 = {
 namespace SwishGradDag1 {
 template <class T>
 struct SwishGradCustom : public Ops::Base::Vec::ElemwiseTernaryOP<T, T, T, float> {
-    __aicore__ inline SwishGradCustom(LocalTensor<T>& dst, const LocalTensor<T>& src, const LocalTensor<T>& src2,
-                                      float scale1, uint32_t count)
+    __aicore__ inline SwishGradCustom(LocalTensor<T>& dst, LocalTensor<T>& src, LocalTensor<T>& src2, float scale1,
+                                      uint32_t count)
     {
 #ifdef __CCE_AICORE__
         uint32_t dtypeSize = sizeof(float);

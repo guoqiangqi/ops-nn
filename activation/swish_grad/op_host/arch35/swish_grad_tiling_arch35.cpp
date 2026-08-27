@@ -76,7 +76,7 @@ ge::graphStatus SwishGradTiling::CalcInputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwishGradTiling::CheckShape() const
+ge::graphStatus SwishGradTiling::CheckShape()
 {
     auto gradStorageShape = tilingContext->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, gradStorageShape);
@@ -127,7 +127,7 @@ ge::graphStatus SwishGradTiling::CalcOutputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwishGradTiling::SetAttr() const
+ge::graphStatus SwishGradTiling::SetAttr()
 {
     OP_LOGD(tilingContext->GetNodeName(), "SwishGradTiling SetAttr enter.");
     auto attrs = tilingContext->GetAttrs();
