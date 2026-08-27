@@ -19,6 +19,7 @@
 #include "pool_utils/arch35/data_move/pool_2d_multi_channel_data_move.h"
 #include "pool_utils/arch35/data_move/pool_2d_nhwc_small_kernel_data_move.h"
 #include "pool_utils/arch35/index/pool_2d_nhwc_small_kernel_index.h"
+#include "pool_utils/arch35/data_move/pool_2d_row_data_move.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;
@@ -34,7 +35,6 @@ public:
 private:
     template <typename M, typename U, int32_t GATHER_MODE>
     __aicore__ inline void BaseCompute();
-    __aicore__ inline void CopyInSingleRow(int64_t offset, int64_t blockLen);
     template <typename M, typename U>
     __aicore__ inline void ComputeMultiRow(int64_t n, int64_t inRows, int64_t inColsElms, int64_t outRows,
                                            int64_t outCols);
@@ -173,26 +173,6 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::BaseCompute()
             PoolUtils::DataMove::CopyMaxOut(maxUBOutput_, maxGm_, dstOffset, n, rows, cols, channels);
         }
     }
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::CopyInSingleRow(int64_t offset, int64_t blockLen)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
 }
 
 template <typename T>
