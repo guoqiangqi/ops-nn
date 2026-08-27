@@ -43,7 +43,7 @@ protected:
 private:
     void InitSplitWOI();
 
-    void AdjustSmallCaseBaseBlockForStreamK(uint64_t totalCnt, uint64_t nBlockCnt);
+    void AdjustSmallCaseBaseBlockForStreamK(uint64_t nBlockCnt);
 
     void AdjustSmallCaseBaseBlockForSingleCoreN();
 

@@ -118,16 +118,8 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForStreamK(uint64_t totalCnt, uint64_t nBlockCnt)
+void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForStreamK(uint64_t nBlockCnt)
 {
-    // 若HWout和BatchDout不满足StreamK的分核，则不调整基本块
-    uint64_t splitCoreNum = platformInfo_.core_num / totalCnt;
-    if ((platformInfo_.core_num % totalCnt == 0) &&
-        ((static_cast<uint64_t>(runInfo_.batch * runInfo_.dout) >= splitCoreNum) ||
-         (static_cast<uint64_t>(runInfo_.ho) >= splitCoreNum))) {
-        return;
-    }
-
     int64_t mCntMax = std::min(Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(BLOCK_CUBE)),
                                static_cast<uint64_t>(platformInfo_.core_num)) /
                       runInfo_.kd / runInfo_.real_g / nBlockCnt;
@@ -230,8 +222,16 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlock()
         return;
     }
 
+    // 若HWout和BatchDout不满足StreamK的分核，则不调整基本块
+    uint64_t splitCoreNum = platformInfo_.core_num / totalCnt;
+    if ((platformInfo_.core_num % totalCnt == 0) &&
+        ((static_cast<uint64_t>(runInfo_.batch * runInfo_.dout) >= splitCoreNum) ||
+         (static_cast<uint64_t>(runInfo_.ho) >= splitCoreNum))) {
+        return;
+    }
+
     // 调整baseM，使核间切K时能分满核
-    AdjustSmallCaseBaseBlockForStreamK(totalCnt, nBlockCnt);
+    AdjustSmallCaseBaseBlockForStreamK(nBlockCnt);
     // 调整baseN，是core_num/2 < totalCnt < core_num场景下能更多分满核
     AdjustSmallCaseBaseBlockForSingleCoreN();
     // 调整baseM/baseN，使totalCnt < core_num/2走一轮纯主轮且核利用率超90%
