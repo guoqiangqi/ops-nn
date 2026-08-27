@@ -1,18 +1,9 @@
-# ----------------------------------------------------------------------------
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-# CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
-# See LICENSE in the root of the software repository for the full text of the License.
-# ----------------------------------------------------------------------------
+# (copyright header)
 
-# MIX_AIC_1_2 kernel: same flags as the forward.
-set(FWD_COMMON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../block_lstm/op_kernel/arch35")
+# MIX_AIC_1_2 kernel: FP32 + FP16. FP16 detected via __inputs__ dtype in generated Python.
 add_kernel_sources(
     KERNEL_SRC arch35/block_lstm_grad.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
-    OPTIONS "-DENABLE_CV_COMM_VIA_SSBUF=1" "-D__MIX_CORE_AIC_RATION__=2"
+    OPTIONS "-DENABLE_CV_COMM_VIA_SSBUF=1" "-D__MIX_CORE_AIC_RATION__=2" "-DBWD_LOOP_NO_ENTRY=1"
 )

@@ -47,17 +47,17 @@ public:
     explicit BlockLstmGrad(const char* name) : OpDef(name)
     {
         this->Input("seq_len_max")
-            .ParamType(REQUIRED).DataType({ge::DT_INT64})
-            .Format({ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND})
+            .ParamType(REQUIRED).DataType({ge::DT_INT64, ge::DT_INT64})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .ValueDepend(OPTIONAL);
 
         auto in = [this](const char* n) -> OpParamDef& {
-            return this->Input(n).ParamType(REQUIRED).DataType({ge::DT_FLOAT})
-                .Format({ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND});
+            return this->Input(n).ParamType(REQUIRED).DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .Format({ge::FORMAT_ND, ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         };
         auto out = [this](const char* n) -> OpParamDef& {
-            return this->Output(n).ParamType(REQUIRED).DataType({ge::DT_FLOAT})
-                .Format({ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND});
+            return this->Output(n).ParamType(REQUIRED).DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .Format({ge::FORMAT_ND, ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         };
 
         in("x"); in("cs_prev"); in("h_prev"); in("w");
@@ -74,7 +74,7 @@ public:
         this->SetInferShape(ge::InferShape4BlockLstmGradDef).SetInferDataType(ge::InferDataType4BlockLstmGradDef);
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
+        aicoreConfig.DynamicCompileStaticFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig);

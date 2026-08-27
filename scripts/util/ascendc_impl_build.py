@@ -207,6 +207,11 @@ def {}({}, kernel_name="{}", impl_mode=""):
     custom_all_compile_options_soc = get_shortsoc_compile_option(custom_all_compile_options[0], soc_short)
     options += custom_all_compile_options_soc
     options += custom_compile_options_soc
+    for _inp in __inputs__:
+        if isinstance(_inp, dict) and _inp.get('dtype') == 'float16':
+            if '-DKERNEL_USE_FP16=1' not in options:
+                options.append('-DKERNEL_USE_FP16=1')
+            break
 
     origin_func_name = "{}"
     ascendc_src_dir_ex = "{}"
@@ -244,6 +249,14 @@ REPLAY_OP_API = '''
 COMPILE_OP_API = '''
     # check for prebuilt binary kernel before online compilation
     _bin_info_cfg = os.path.join(PYF_PATH, "..", "..", "kernel", "config", soc_short, "binary_info_config.json")
+    if not os.path.exists(_bin_info_cfg):
+        _cfg_root = os.path.join(PYF_PATH, "..", "..", "kernel", "config")
+        if os.path.isdir(_cfg_root):
+            for _d in os.listdir(_cfg_root):
+                _alt = os.path.join(_cfg_root, _d, "binary_info_config.json")
+                if os.path.exists(_alt):
+                    _bin_info_cfg = _alt
+                    break
     if os.path.exists(_bin_info_cfg):
         try:
             import json as _json
@@ -252,18 +265,41 @@ COMPILE_OP_API = '''
             _op_bin = _bin_cfg.get("{}", {{}})
             _bin_list = _op_bin.get("binaryList", [])
             if _bin_list:
-                _json_rel = _bin_list[0].get("jsonPath", "")
+                _has_fp16 = any(isinstance(_i, dict) and _i.get('dtype') == 'float16' for _i in __inputs__)
+                _json_rel = ""
+                for _entry in _bin_list:
+                    _jp = _entry.get("jsonPath", "")
+                    if _has_fp16 and "fp16" in _jp:
+                        _json_rel = _jp
+                        break
+                    if not _has_fp16 and "fp16" not in _jp:
+                        _json_rel = _jp
+                        break
+                if not _json_rel:
+                    _json_rel = _bin_list[0].get("jsonPath", "")
                 _bin_json = os.path.join(PYF_PATH, "..", "..", "kernel", _json_rel)
                 _bin_json = os.path.abspath(_bin_json)
                 if os.path.exists(_bin_json):
                     from asc_op_compile_base.common.context import get_context as _get_ctx
+                    from asc_op_compile_base.common.context.op_context import OpContext as _OpCtx, _get_contexts as _get_ctxs
                     _ctx = _get_ctx()
-                    if _ctx is not None:
-                        _ctx.add_build_res("json_file_path", _bin_json)
-                        print("use prebuilt binary kernel: " + _bin_json)
-                        return
+                    if _ctx is None:
+                        _ctx = _OpCtx()
+                        _get_ctxs().append(_ctx)
+                    _ctx.add_build_res("json_file_path", _bin_json)
+                    _km = os.environ.get("KERNEL_META_PATH") or os.path.join(os.getcwd(), "kernel_meta")
+                    if os.path.isdir(_km):
+                        import shutil as _sh
+                        _sh.copy2(_bin_json, os.path.join(_km, kernel_name + ".json"))
+                        _bin_o = os.path.splitext(_bin_json)[0] + ".o"
+                        if os.path.exists(_bin_o):
+                            _sh.copy2(_bin_o, os.path.join(_km, kernel_name + ".o"))
+                    import sys as _sys
+                    print("use prebuilt binary kernel: " + _bin_json, file=_sys.stderr)
+                    return _bin_json
         except Exception as _e:
-            print("binary kernel check failed: " + str(_e))
+            import sys as _sys
+            print("binary kernel check failed: " + str(_e), file=_sys.stderr)
     print("start compile Ascend C operator {}. kernel name is " + kernel_name)
     op_type = "{}"
     code_channel = get_code_channel(src, kernel_name, op_type, options)
@@ -381,6 +417,13 @@ class AdpBuilder(opdesc_parser.OpDesc):
             else:
                 src_file = os.path.join(impl_path, self.op_file, self.kernel_src + ".cpp")
             if not os.path.exists(src_file):
+                for arch in ["arch35", "arch22", "arch20"]:
+                    alt = os.path.join(impl_path, self.op_file, arch, self.op_file + ".cpp")
+                    if os.path.exists(alt):
+                        self.kernel_src = f"{arch}/{self.op_file}"
+                        src_file = alt
+                        break
+            if not os.path.exists(src_file):
                 print(f"[WARNING]: operator: {self.op_file} source file: {src_file} does not found, please check.")
                 return
         out_path = os.path.abspath(path)
@@ -401,6 +444,15 @@ class AdpBuilder(opdesc_parser.OpDesc):
                 self._write_cap('get_op_specific_info', fd)
             if self.op_range_limit == 'limited' or self.op_range_limit == 'dynamic':
                 self._write_glz(fd)
+
+        parent_dir = os.path.dirname(os.path.abspath(adpfile))
+        if os.path.basename(parent_dir) == 'dynamic':
+            wrapper_dir = os.path.dirname(parent_dir)
+            wrapper_file = os.path.join(wrapper_dir, self.op_file + '.py')
+            if not os.path.exists(wrapper_file):
+                pkg_name = os.path.basename(wrapper_dir)
+                with os.fdopen(os.open(wrapper_file, const_var.WFLAGS, const_var.WMODES), 'w') as wfd:
+                    wfd.write(f'from .dynamic.{self.op_file} import *  # noqa\n')
 
 
     def _gen_op_compile_option(self: any, op_compile_option_all: list = None):
@@ -682,6 +734,29 @@ def parse_args(argv):
     return parser.parse_args(argv)
 
 
+def parse_kernel_options(opsinfo_dir: List[str]) -> dict:
+    """Parse kernel-options-*.ini files to build op_compile_option dict."""
+    import configparser
+    result = {}
+    for _dir in opsinfo_dir:
+        for ini_file in glob.glob(f'{_dir}/kernel-options-*.ini'):
+            cp = configparser.ConfigParser()
+            cp.read(ini_file)
+            for section in cp.sections():
+                opts_str = cp.get(section, 'options', fallback='')
+                auto_sync = cp.get(section, 'auto_sync', fallback='')
+                if opts_str or auto_sync:
+                    opt_dict = {}
+                    if opts_str:
+                        opt_list = opts_str.split(',')
+                        soc = ini_file.split('kernel-options-')[1].replace('.ini', '')
+                        opt_dict['compile_options'] = {soc: opt_list}
+                    if auto_sync:
+                        opt_dict['auto_sync'] = (auto_sync == 'true')
+                    result[section] = opt_dict
+    return result
+
+
 if __name__ == '__main__':
     args = parse_args(sys.argv)
 
@@ -702,8 +777,10 @@ if __name__ == '__main__':
         ops_infos.extend(get_ops_info_files(args.opsinfo_dir))
         if not ops_infos:
             raise OpFileNotExistsError(args.opsinfo_dir)
+        op_compile_opts = parse_kernel_options(args.opsinfo_dir)
     else:
         ops_infos.append(args.argv[1])
+        op_compile_opts = None
 
     for ops_info in ops_infos:
-        write_scripts(cfgfile=ops_info, cfgs=rep_cfg, dirs=cfg_dir)
+        write_scripts(cfgfile=ops_info, cfgs=rep_cfg, dirs=cfg_dir, op_compile_option=op_compile_opts)

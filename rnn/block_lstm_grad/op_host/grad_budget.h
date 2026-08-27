@@ -17,7 +17,7 @@
 #ifndef GRAD_BUDGET_H
 #define GRAD_BUDGET_H
 
-#include "../op_kernel/arch35/blstm_grad_layout.h"
+#include "../op_kernel/arch35/block_lstm_grad_tiling.h"
 
 namespace blg {
 

@@ -15,9 +15,12 @@
  * partials and sums them in a fixed order, producing a deterministic result. This replaces the
  * non-deterministic atomic-add approach.
  */
-#include "kernel_operator.h"
-#include "block_lstm_grad_tiling.h"
-#include "blstm_grad_impl.h"
+#include "block_lstm_grad_impl.h"
+#ifdef KERNEL_USE_FP16
+using DTYPE = half;
+#else
+using DTYPE = float;
+#endif
 
 extern "C" __global__ __aicore__ void block_lstm_grad(
     GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
@@ -46,42 +49,42 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
         return;
     }
 
-    __gm__ float* ws = (__gm__ float*)workspace;
+    __gm__ DTYPE* ws = (__gm__ DTYPE*)workspace;
 
-    AscendC::GlobalTensor<float> xGM, csPrevGM, hPrevGM, wGM, fiGM, fcsGM, ffGM, foGM, fciGM, fcoGM,
+    AscendC::GlobalTensor<DTYPE> xGM, csPrevGM, hPrevGM, wGM, fiGM, fcsGM, ffGM, foGM, fciGM, fcoGM,
         fhGM, csGradGM, hGradGM, dgGM, xhTGM, oXGM, oCspGM, oHpGM, oWGM, oBGM;
-    AscendC::GlobalTensor<float> wciGM, wcfGM, wcoGM, oWciG, oWcfG, oWcoG;
-    AscendC::GlobalTensor<float> wParGM, bParGM;
-    xGM.SetGlobalBuffer((__gm__ float*)x);
-    csPrevGM.SetGlobalBuffer((__gm__ float*)cs_prev);
-    hPrevGM.SetGlobalBuffer((__gm__ float*)h_prev);
-    wGM.SetGlobalBuffer((__gm__ float*)w);
-    wciGM.SetGlobalBuffer((__gm__ float*)wci);
-    wcfGM.SetGlobalBuffer((__gm__ float*)wcf);
-    wcoGM.SetGlobalBuffer((__gm__ float*)wco);
-    fiGM.SetGlobalBuffer((__gm__ float*)in_i);
-    fcsGM.SetGlobalBuffer((__gm__ float*)in_cs);
-    ffGM.SetGlobalBuffer((__gm__ float*)in_f);
-    foGM.SetGlobalBuffer((__gm__ float*)in_o);
-    fciGM.SetGlobalBuffer((__gm__ float*)in_ci);
-    fcoGM.SetGlobalBuffer((__gm__ float*)in_co);
-    fhGM.SetGlobalBuffer((__gm__ float*)in_h);
-    csGradGM.SetGlobalBuffer((__gm__ float*)cs_grad);
-    hGradGM.SetGlobalBuffer((__gm__ float*)h_grad);
+    AscendC::GlobalTensor<DTYPE> wciGM, wcfGM, wcoGM, oWciG, oWcfG, oWcoG;
+    AscendC::GlobalTensor<DTYPE> wParGM, bParGM;
+    xGM.SetGlobalBuffer((__gm__ DTYPE*)x);
+    csPrevGM.SetGlobalBuffer((__gm__ DTYPE*)cs_prev);
+    hPrevGM.SetGlobalBuffer((__gm__ DTYPE*)h_prev);
+    wGM.SetGlobalBuffer((__gm__ DTYPE*)w);
+    wciGM.SetGlobalBuffer((__gm__ DTYPE*)wci);
+    wcfGM.SetGlobalBuffer((__gm__ DTYPE*)wcf);
+    wcoGM.SetGlobalBuffer((__gm__ DTYPE*)wco);
+    fiGM.SetGlobalBuffer((__gm__ DTYPE*)in_i);
+    fcsGM.SetGlobalBuffer((__gm__ DTYPE*)in_cs);
+    ffGM.SetGlobalBuffer((__gm__ DTYPE*)in_f);
+    foGM.SetGlobalBuffer((__gm__ DTYPE*)in_o);
+    fciGM.SetGlobalBuffer((__gm__ DTYPE*)in_ci);
+    fcoGM.SetGlobalBuffer((__gm__ DTYPE*)in_co);
+    fhGM.SetGlobalBuffer((__gm__ DTYPE*)in_h);
+    csGradGM.SetGlobalBuffer((__gm__ DTYPE*)cs_grad);
+    hGradGM.SetGlobalBuffer((__gm__ DTYPE*)h_grad);
     dgGM.SetGlobalBuffer(ws + tdp->offDg);
     xhTGM.SetGlobalBuffer(ws + tdp->offXhT + (size_t)cluster * (L.in + L.hid) * L.kTot);
-    oXGM.SetGlobalBuffer((__gm__ float*)x_grad);
-    oCspGM.SetGlobalBuffer((__gm__ float*)cs_prev_grad);
-    oHpGM.SetGlobalBuffer((__gm__ float*)h_prev_grad);
-    oWGM.SetGlobalBuffer((__gm__ float*)w_grad);
-    oBGM.SetGlobalBuffer((__gm__ float*)b_grad);
-    oWciG.SetGlobalBuffer((__gm__ float*)wci_grad);
-    oWcfG.SetGlobalBuffer((__gm__ float*)wcf_grad);
-    oWcoG.SetGlobalBuffer((__gm__ float*)wco_grad);
+    oXGM.SetGlobalBuffer((__gm__ DTYPE*)x_grad);
+    oCspGM.SetGlobalBuffer((__gm__ DTYPE*)cs_prev_grad);
+    oHpGM.SetGlobalBuffer((__gm__ DTYPE*)h_prev_grad);
+    oWGM.SetGlobalBuffer((__gm__ DTYPE*)w_grad);
+    oBGM.SetGlobalBuffer((__gm__ DTYPE*)b_grad);
+    oWciG.SetGlobalBuffer((__gm__ DTYPE*)wci_grad);
+    oWcfG.SetGlobalBuffer((__gm__ DTYPE*)wcf_grad);
+    oWcoG.SetGlobalBuffer((__gm__ DTYPE*)wco_grad);
 
     wParGM.SetGlobalBuffer(ws + tdp->offWPar + (size_t)cluster * (L.in + L.hid) * L.n4);
 
-    AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.recCub, L.rowsMax * L.hid);
+    AscendC::LocalTensor<DTYPE> cUB(AscendC::TPosition::VECOUT, L.recCub, L.rowsMax * L.hid);
 
     if ASCEND_IS_AIC {
 #ifndef BLG_ONLY_C
@@ -93,20 +96,20 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
     if ASCEND_IS_AIV {
         const uint32_t sub = AscendC::GetSubBlockIdx();
         bParGM.SetGlobalBuffer(ws + tdp->offBPar + (size_t)(cluster * 2 + sub) * L.n4);
-        AscendC::LocalTensor<float> dbAcc(AscendC::TPosition::VECCALC, L.db, L.n4);
-        AscendC::LocalTensor<float> zbuf(AscendC::TPosition::VECCALC, L.zbuf, L.in);
-        AscendC::Duplicate(dbAcc, 0.0f, L.n4);
-        AscendC::Duplicate(zbuf, 0.0f, L.in);
+        AscendC::LocalTensor<DTYPE> dbAcc(AscendC::TPosition::VECCALC, L.db, L.n4);
+        AscendC::LocalTensor<DTYPE> zbuf(AscendC::TPosition::VECCALC, L.zbuf, L.in);
+        AscendC::Duplicate<DTYPE>(dbAcc, static_cast<DTYPE>(0), L.n4);
+        AscendC::Duplicate<DTYPE>(zbuf, static_cast<DTYPE>(0), L.in);
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        AscendC::GlobalTensor<float> peepParGM;
+        AscendC::GlobalTensor<DTYPE> peepParGM;
         if (tdp->usePeephole) {
             const size_t peepOff = (size_t)(cluster * 2 + sub) * 3 * L.hid;
             oWciG.SetGlobalBuffer(ws + tdp->offPeepPar + peepOff);
             oWcfG.SetGlobalBuffer(ws + tdp->offPeepPar + peepOff + L.hid);
             oWcoG.SetGlobalBuffer(ws + tdp->offPeepPar + peepOff + 2 * L.hid);
-            AscendC::LocalTensor<float> zero(AscendC::TPosition::VECCALC, L.t3, L.hid);
-            AscendC::Duplicate(zero, 0.0f, L.hid);
+            AscendC::LocalTensor<DTYPE> zero(AscendC::TPosition::VECCALC, L.t3, L.hid);
+            AscendC::Duplicate<DTYPE>(zero, static_cast<DTYPE>(0), L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::DataCopy(oWciG, zero, L.hid);
             AscendC::DataCopy(oWcfG, zero, L.hid);
@@ -141,26 +144,26 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
         AscendC::DataCopy(bParGM, dbAcc, L.n4);
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
+        AscendC::DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
         AscendC::PipeBarrier<PIPE_ALL>();
 
         AscendC::SyncAll<true>();
 
         if (cluster == 0 && sub == 0) {
-            AscendC::GlobalTensor<float> wsGM;
+            AscendC::GlobalTensor<DTYPE> wsGM;
             wsGM.SetGlobalBuffer(ws);
             blg::ReduceWGrad(oWGM, wsGM, tdp, L);
             blg::ReduceBGrad(oBGM, wsGM, tdp, L);
             if (tdp->usePeephole) {
-                blg::ReducePeepGrad((__gm__ float*)wci_grad, (__gm__ float*)wcf_grad,
-                                    (__gm__ float*)wco_grad, wsGM, tdp, L);
+                blg::ReducePeepGrad((__gm__ DTYPE*)wci_grad, (__gm__ DTYPE*)wcf_grad,
+                                    (__gm__ DTYPE*)wco_grad, wsGM, tdp, L);
             } else {
-                AscendC::LocalTensor<float> zero(AscendC::TPosition::VECCALC, L.db, L.hid);
-                AscendC::Duplicate(zero, 0.0f, L.hid);
+                AscendC::LocalTensor<DTYPE> zero(AscendC::TPosition::VECCALC, L.db, L.hid);
+                AscendC::Duplicate<DTYPE>(zero, static_cast<DTYPE>(0), L.hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
-                oWciG.SetGlobalBuffer((__gm__ float*)wci_grad);
-                oWcfG.SetGlobalBuffer((__gm__ float*)wcf_grad);
-                oWcoG.SetGlobalBuffer((__gm__ float*)wco_grad);
+                oWciG.SetGlobalBuffer((__gm__ DTYPE*)wci_grad);
+                oWcfG.SetGlobalBuffer((__gm__ DTYPE*)wcf_grad);
+                oWcoG.SetGlobalBuffer((__gm__ DTYPE*)wco_grad);
                 AscendC::DataCopy(oWciG, zero, L.hid);
                 AscendC::DataCopy(oWcfG, zero, L.hid);
                 AscendC::DataCopy(oWcoG, zero, L.hid);

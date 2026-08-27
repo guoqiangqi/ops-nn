@@ -47,7 +47,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         BLSTM_REFUSE("a zero extent in T / B / I / H");
     }
     if (ws->GetStorageShape().GetDim(0) != (int64_t)(I + H) ||
-        ws->GetStorageShape().GetDim(1) != (int64_t)(blv2::GATES * H)) {
+        ws->GetStorageShape().GetDim(1) != (int64_t)(fwd::GATES * H)) {
         BLSTM_REFUSE("w is not [I+H, 4H]");
     }
 
@@ -84,15 +84,25 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
     }
 
+    // Detect input dtype for correct buffer sizing
+    uint32_t dtypeSize = 4;  // default float32
+    auto* inputDesc1 = context->GetInputDesc(1);
+    if (inputDesc1 != nullptr) {
+        auto dt = inputDesc1->GetDataType();
+        if (dt == ge::DT_FLOAT16) {
+            dtypeSize = 2;
+        }
+    }
+
     const uint32_t mBlk = fwd::PickRowsPerBlock(B, blv2::MAX_CLUSTERS);
     if (mBlk == 0 || B % mBlk != 0) {
         BLSTM_REFUSE("no rows-per-cluster that divides B exactly");
     }
-    if (!blv2::RecurrenceFits(B, H, T, mBlk)) {
+    if (!blv2::RecurrenceFits(B, H, T, mBlk, dtypeSize)) {
         BLSTM_REFUSE("the persistent recurrence does not fit on chip at this H");
     }
     uint32_t tChunk = 0, kChunk = 0;
-    if (!blv2::PickProjTiling(mBlk, I, H, T, &tChunk, &kChunk)) {
+    if (!blv2::PickProjTiling(mBlk, I, H, T, &tChunk, &kChunk, dtypeSize)) {
         BLSTM_REFUSE("the input projection does not fit on chip");
     }
 
@@ -111,10 +121,10 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->gateOrder = gateOrder;
 
     uint32_t off = 0;
-    td->offIgates = off; off += T * B * blv2::GATES * H;
+    td->offIgates = off; off += T * B * fwd::GATES * H;
     td->offHAll   = off; off += (T + 1) * B * H;
     td->offCAll   = off; off += (T + 1) * B * H;
-    td->offStore  = off; off += T * B * blv2::GATES * H;
+    td->offStore  = off; off += T * B * fwd::GATES * H;
 
     context->SetBlockDim(td->blockDim);
     (void)context->SetScheduleMode(1U);
@@ -127,7 +137,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (wsSizes == nullptr) {
         BLSTM_REFUSE("the tiling context returned no workspace slot");
     }
-    wsSizes[0] = sysWs + (size_t)off * sizeof(float);
+    wsSizes[0] = sysWs + (size_t)off * dtypeSize;
     return ge::GRAPH_SUCCESS;
 }
 

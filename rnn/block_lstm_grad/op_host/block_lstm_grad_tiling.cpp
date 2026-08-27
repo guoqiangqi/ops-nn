@@ -48,7 +48,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         BLSTM_REFUSE("a zero extent in T / B / I / H");
     }
     if (ws->GetStorageShape().GetDim(0) != (int64_t)(I + H) ||
-        ws->GetStorageShape().GetDim(1) != (int64_t)(blv2::GATES * H)) {
+        ws->GetStorageShape().GetDim(1) != (int64_t)(fwd::GATES * H)) {
         BLSTM_REFUSE("w is not [I+H, 4H]");
     }
 
@@ -104,12 +104,12 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->gateOrder = gateOrder;
 
     td->offDg = 0;
-    td->offXhT = T * B * blv2::GATES * H;
+    td->offXhT = T * B * fwd::GATES * H;
 
     const size_t xhTSize = (size_t)td->blockDim * (I + H) * T * mBlk;
     td->offWPar = td->offXhT + xhTSize;
-    td->offBPar = td->offWPar + (size_t)td->blockDim * (I + H) * blv2::GATES * H;
-    td->offPeepPar = td->offBPar + (size_t)td->blockDim * 2 * blv2::GATES * H;
+    td->offBPar = td->offWPar + (size_t)td->blockDim * (I + H) * fwd::GATES * H;
+    td->offPeepPar = td->offBPar + (size_t)td->blockDim * 2 * fwd::GATES * H;
 
     const size_t wsFloats = (size_t)td->offPeepPar + (size_t)td->blockDim * 2 * 3 * H;
     context->SetBlockDim(td->blockDim);

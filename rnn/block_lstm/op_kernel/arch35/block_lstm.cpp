@@ -1,42 +1,44 @@
 /*!
  * \file block_lstm.cpp
- * \brief Kernel entry for unified TF BlockLSTM (V1+V2) -- forward, fp32, one launch.
+ * \brief Kernel entry for unified TF BlockLSTM (V1+V2) -- forward, one launch.
  *
- *   phase A   igates = x @ w[0:I] + b            proj_impl.h
- *   phase B   the whole T-step recurrence        fwd_loop_impl.h
+ *   phase A   igates = x @ w[0:I] + b            (input projection)
+ *   phase B   the whole T-step recurrence        (forward loop)
  *   phase C   scatter into the seven TF planes
  *
  * V1+V2 unified via gate_order attribute: "icfo" (V1) / "ifco" (V2).
  * Supports peephole, forget_bias, cell_clip.
  */
-#include "kernel_operator.h"
-#include "block_lstm_tiling.h"
-#include "fwd_loop_impl.h"
-#include "proj_impl.h"
+#include "block_lstm_impl.h"
+#ifdef KERNEL_USE_FP16
+using DTYPE = half;
+#else
+using DTYPE = float;
+#endif
 
 namespace {
 
 __aicore__ inline void ScatterPlanes(const ch::RowStripe& stripe, uint32_t blockBase,
-                                     AscendC::GlobalTensor<float> hAllGM,
-                                     AscendC::GlobalTensor<float> cAllGM,
-                                     AscendC::GlobalTensor<float> storeGM,
-                                     AscendC::GlobalTensor<float> outI, AscendC::GlobalTensor<float> outCs,
-                                     AscendC::GlobalTensor<float> outF, AscendC::GlobalTensor<float> outO,
-                                     AscendC::GlobalTensor<float> outCi, AscendC::GlobalTensor<float> outH,
+                                     AscendC::GlobalTensor<DTYPE> hAllGM,
+                                     AscendC::GlobalTensor<DTYPE> cAllGM,
+                                     AscendC::GlobalTensor<DTYPE> storeGM,
+                                     AscendC::GlobalTensor<DTYPE> outI, AscendC::GlobalTensor<DTYPE> outCs,
+                                     AscendC::GlobalTensor<DTYPE> outF, AscendC::GlobalTensor<DTYPE> outO,
+                                     AscendC::GlobalTensor<DTYPE> outCi, AscendC::GlobalTensor<DTYPE> outH,
                                      const fwd::Layout& L, uint32_t seqLenMax)
 {
     if (stripe.count == 0) {
         return;
     }
-    AscendC::LocalTensor<float> buf(AscendC::TPosition::VECCALC, L.t1, L.plane);
-    AscendC::LocalTensor<float> zero(AscendC::TPosition::VECCALC, L.t2, L.plane);
+    AscendC::LocalTensor<DTYPE> buf(AscendC::TPosition::VECCALC, L.t1, L.plane);
+    AscendC::LocalTensor<DTYPE> zero(AscendC::TPosition::VECCALC, L.t2, L.plane);
 
     const uint32_t work = stripe.count * L.hid;
     const uint32_t gRow = blockBase + stripe.base;
-    AscendC::Duplicate(zero, 0.0f, work);
+    AscendC::Duplicate<DTYPE>(zero, static_cast<DTYPE>(0), work);
     AscendC::PipeBarrier<PIPE_ALL>();
 
-    AscendC::GlobalTensor<float> gate[4] = {outI, outF, outCi, outO};
+    AscendC::GlobalTensor<DTYPE> gate[4] = {outI, outF, outCi, outO};
 
     for (uint32_t t = 0; t < L.steps; ++t) {
         const uint32_t off = (t * L.mAll + gRow) * L.hid;
@@ -71,13 +73,13 @@ __aicore__ inline void ScatterPlanes(const ch::RowStripe& stripe, uint32_t block
 }
 
 __aicore__ inline void ClearCoTail(const ch::RowStripe& stripe, uint32_t blockBase,
-                                   AscendC::GlobalTensor<float> outCo, const fwd::Layout& L,
+                                   AscendC::GlobalTensor<DTYPE> outCo, const fwd::Layout& L,
                                    uint32_t seqLenMax)
 {
     if (stripe.count == 0 || seqLenMax >= L.steps) {
         return;
     }
-    AscendC::LocalTensor<float> zero(AscendC::TPosition::VECCALC, L.t2, L.plane);
+    AscendC::LocalTensor<DTYPE> zero(AscendC::TPosition::VECCALC, L.t2, L.plane);
     const uint32_t work = stripe.count * L.hid;
     const uint32_t gRow = blockBase + stripe.base;
     for (uint32_t t = seqLenMax; t < L.steps; ++t) {
@@ -113,39 +115,45 @@ extern "C" __global__ __aicore__ void block_lstm(
         return;
     }
 
-    __gm__ float* ws = (__gm__ float*)workspace;
+    __gm__ DTYPE* ws = (__gm__ DTYPE*)workspace;
 
-    AscendC::GlobalTensor<float> xGM, wGM, bGM, h0GM, c0GM, igGM, hAllGM, cAllGM, storeGM;
-    AscendC::GlobalTensor<float> wciGM, wcfGM, wcoGM;
-    AscendC::GlobalTensor<float> oI, oCs, oF, oO, oCi, oCo, oH;
-    xGM.SetGlobalBuffer((__gm__ float*)x);
-    wGM.SetGlobalBuffer((__gm__ float*)w);
-    bGM.SetGlobalBuffer((__gm__ float*)b);
-    h0GM.SetGlobalBuffer((__gm__ float*)h_prev);
-    c0GM.SetGlobalBuffer((__gm__ float*)cs_prev);
+    AscendC::GlobalTensor<DTYPE> xGM, wGM, bGM
+    AscendC::GlobalTensor<float> bBiasGM, h0GM, c0GM, igGM, hAllGM, cAllGM, storeGM;
+    AscendC::GlobalTensor<float> bBiasGM;
+    AscendC::GlobalTensor<DTYPE> wciGM, wcfGM, wcoGM;
+    AscendC::GlobalTensor<DTYPE> oI, oCs, oF, oO, oCi, oCo, oH;
+    AscendC::GlobalTensor<float> bBiasGM;
+    xGM.SetGlobalBuffer((__gm__ DTYPE*)x);
+    wGM.SetGlobalBuffer((__gm__ DTYPE*)w);
+    bGM.SetGlobalBuffer((__gm__ DTYPE*)b);
+    bBiasGM.SetGlobalBuffer((__gm__ float*)b);
+    bBiasGM.SetGlobalBuffer((__gm__ float*)b);
+    bBiasGM.SetGlobalBuffer((__gm__ float*)b);
+    h0GM.SetGlobalBuffer((__gm__ DTYPE*)h_prev);
+    c0GM.SetGlobalBuffer((__gm__ DTYPE*)cs_prev);
     igGM.SetGlobalBuffer(ws + tdp->offIgates);
     hAllGM.SetGlobalBuffer(ws + tdp->offHAll);
     cAllGM.SetGlobalBuffer(ws + tdp->offCAll);
     storeGM.SetGlobalBuffer(ws + tdp->offStore);
-    wciGM.SetGlobalBuffer((__gm__ float*)wci);
-    wcfGM.SetGlobalBuffer((__gm__ float*)wcf);
-    wcoGM.SetGlobalBuffer((__gm__ float*)wco);
-    oI.SetGlobalBuffer((__gm__ float*)out_i);
-    oCs.SetGlobalBuffer((__gm__ float*)out_cs);
-    oF.SetGlobalBuffer((__gm__ float*)out_f);
-    oO.SetGlobalBuffer((__gm__ float*)out_o);
-    oCi.SetGlobalBuffer((__gm__ float*)out_ci);
-    oCo.SetGlobalBuffer((__gm__ float*)out_co);
-    oH.SetGlobalBuffer((__gm__ float*)out_h);
+    wciGM.SetGlobalBuffer((__gm__ DTYPE*)wci);
+    wcfGM.SetGlobalBuffer((__gm__ DTYPE*)wcf);
+    wcoGM.SetGlobalBuffer((__gm__ DTYPE*)wco);
+    oI.SetGlobalBuffer((__gm__ DTYPE*)out_i);
+    oCs.SetGlobalBuffer((__gm__ DTYPE*)out_cs);
+    oF.SetGlobalBuffer((__gm__ DTYPE*)out_f);
+    oO.SetGlobalBuffer((__gm__ DTYPE*)out_o);
+    oCi.SetGlobalBuffer((__gm__ DTYPE*)out_ci);
+    oCo.SetGlobalBuffer((__gm__ DTYPE*)out_co);
+    oH.SetGlobalBuffer((__gm__ DTYPE*)out_h);
 
     const proj::Layout PL(mBlk, tdp->tChunk, tdp->kChunk, I, H, B, T);
     const fwd::Layout L(B, H, T, mBlk);
 
     if ASCEND_IS_AIC {
-        proj::CubeProject(xGM, wGM, bGM, blockBase, PL);
+        proj::CubeProject(xGM, wGM, bBiasGM, blockBase, PL);
         proj::CubeBoundary();
-        AscendC::GlobalTensor<float> wHhT;
-        wHhT.SetGlobalBuffer((__gm__ float*)w + (size_t)I * fwd::GATES * H);
+        AscendC::GlobalTensor<DTYPE> wHhT;
+        wHhT.SetGlobalBuffer((__gm__ DTYPE*)w + (size_t)I * fwd::GATES * H);
         fwd::CubeLoop(wHhT, L);
     }
     if ASCEND_IS_AIV {
