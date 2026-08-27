@@ -28,7 +28,7 @@ constexpr int64_t ALIGN_32B_FP32_MASK = 7;
 constexpr int64_t ALIGN_32B_FP32 = 8;
 constexpr int64_t GATE_IDX_NEW = 2;
 constexpr int64_t AIV_PER_AIC = 2;
-// 跨核事件同步 (替代全局 SyncAll): mode 2 = sub-block (AIC↔AIV 配对), flag 为硬件事件 ID
+// 跨核事件同步: mode 2 = sub-block (AIC↔AIV 配对), flag 为硬件事件 ID
 constexpr uint8_t SYNC_MODE2 = 2;
 constexpr uint16_t SYNC_AIV_AIC_FLAG = 6;
 constexpr uint16_t SYNC_AIC_AIV_FLAG = 8;
@@ -78,7 +78,6 @@ public:
 
     __aicore__ inline void Process()
     {
-        // MM1 (dgateMM) 的 B 矩阵(w_hh)和 tail 不随时间步变化, 预配置一次以降低 scalar 开销
         if (GetBlockIdx() < this->dgateMMTiling.usedCoreNum) {
             this->dgateMM.SetTensorB(this->inputGm.wHiddenGm[this->dgateOffsets.BOffset], false);
             if (!this->tiling->isSeqLength) {
@@ -127,7 +126,7 @@ public:
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>>
         dwHhMM;
 
-    // MM3: dx = d_gi × w_input^T  [T*B,3H]×[3H,I]=[T*B,I]  -> 直接写回 dx 输出
+    // MM3: dx = d_gi × w_input^T  [T*B,3H]×[3H,I]=[T*B,I]
     matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, DTYPE>,
@@ -205,7 +204,6 @@ private:
     int64_t totalSteps_{0};
     __aicore__ inline int64_t Ceil(int64_t x, int64_t y) { return (y == 0) ? x : (x + y - 1) / y; }
 
-    // 计算紧凑布局下 seqIdx 之前所有时间步的有效 batch 总和 (PackedSequence row offset)
     __aicore__ inline int64_t GetCompactRowOffset(int64_t seqIdx)
     {
         int64_t offset = 0;
@@ -283,6 +281,23 @@ private:
         }
     }
 
+    __aicore__ inline void InitWorkBuffers(__gm__ DTYPE* ws)
+    {
+        int64_t off = 0;
+        int64_t TS = totalSteps_;
+        this->workGm.dGhGm.SetGlobalBuffer(ws + off, TS * H * GRU_GATE_SIZE);
+        off += TS * H * GRU_GATE_SIZE;
+        this->workGm.dGiGm.SetGlobalBuffer(ws + off, TS * H * GRU_GATE_SIZE);
+        off += TS * H * GRU_GATE_SIZE;
+        this->workGm.hPrevWsGm.SetGlobalBuffer(ws + off, TS * H);
+        off += TS * H;
+        this->workGm.xRevWsGm.SetGlobalBuffer(ws + off, TS * I);
+        off += TS * I;
+        this->workGm.dhPrevWsGm.SetGlobalBuffer(ws + off, B * H);
+        off += B * H;
+        this->workGm.dhFromHGm.SetGlobalBuffer(ws + off, B * H);
+    }
+
     __aicore__ inline void InitGlobalBuffers(GM_ADDR x, GM_ADDR w_input, GM_ADDR w_hidden, GM_ADDR init_h,
                                              GM_ADDR output_h, GM_ADDR reset_gate, GM_ADDR update_gate,
                                              GM_ADDR new_gate, GM_ADDR h_n, GM_ADDR dy, GM_ADDR dh, GM_ADDR batch_sizes,
@@ -323,29 +338,15 @@ private:
             this->outputGm.dbHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(db_hidden), H * GRU_GATE_SIZE);
         }
 
-        // 绑定 batch_sizes (int64, 不定长时使用)
         if (this->tiling->isSeqLength) {
             this->inputGm.batchSizesGm.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(batch_sizes), T);
         }
 
         auto ws = reinterpret_cast<__gm__ DTYPE*>(workspace);
-        int64_t off = 0;
-        int64_t TS = totalSteps_;
-        this->workGm.dGhGm.SetGlobalBuffer(ws + off, TS * H * GRU_GATE_SIZE);
-        off += TS * H * GRU_GATE_SIZE;
-        this->workGm.dGiGm.SetGlobalBuffer(ws + off, TS * H * GRU_GATE_SIZE);
-        off += TS * H * GRU_GATE_SIZE;
-        this->workGm.hPrevWsGm.SetGlobalBuffer(ws + off, TS * H);
-        off += TS * H;
-        this->workGm.xRevWsGm.SetGlobalBuffer(ws + off, TS * I);
-        off += TS * I;
-        this->workGm.dhPrevWsGm.SetGlobalBuffer(ws + off, B * H);
-        off += B * H;
-        this->workGm.dhFromHGm.SetGlobalBuffer(ws + off, B * H);
+        this->InitWorkBuffers(ws);
     }
 
     // MM1: grad_h_prev = d_gh × w_hh  [curBatch,3H]×[3H,H]=[curBatch,H]
-    // 不定长时 host 用最大 B 做 tiling, device 每步通过 SetTail 动态裁剪 M
     __aicore__ inline void ProcessDgateMM(int64_t tIdx)
     {
         if (GetBlockIdx() >= this->dgateMMTiling.usedCoreNum) {
@@ -357,7 +358,6 @@ private:
         int64_t tAOff = 0;
 
         if (this->tiling->isSeqLength) {
-            // 紧凑布局: dGh 中 gateIdx 之前所有步的 batch 累积偏移
             int64_t compactRow = this->GetCompactRowOffset(gateIdx);
             tAOff = compactRow * this->H * GRU_GATE_SIZE;
         } else {
@@ -367,7 +367,6 @@ private:
         this->dgateMM.SetTensorA(this->workGm.dGhGm[tAOff + this->dgateOffsets.AOffset], false);
 
         if (this->tiling->isSeqLength) {
-            // 读取当前时间步的有效 batch 大小, 动态 SetTail
             int64_t curBatch = this->inputGm.batchSizesGm.GetValue(gateIdx);
             int64_t coreStartM = this->dgateTail.mCoreIndx * this->dgateMMTiling.singleCoreM;
             if (coreStartM >= curBatch) {
@@ -468,7 +467,6 @@ private:
         return (mCnt > 0 && mStart < this->B);
     }
 
-    // 以下数据搬运与 vector 计算方法体拆分到 gru_grad_vector.h (被 include 在类内部展开, 保持每个头文件 <500 行)
 #include "gru_grad_vector.h"
 };
 
