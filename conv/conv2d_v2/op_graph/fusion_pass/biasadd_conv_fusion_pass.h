@@ -27,6 +27,7 @@ namespace BiasaddConvFusion {
 
 const std::string FUSION_NAME = "AABiasaddConvFusion";
 const std::string INTRINSIC_FIX_PIPE_L0C2OUT = "Intrinsic_fix_pipe_l0c2out";
+// Single-output R mode does not rebuild the Reshape, so the matched Reshape node will be removed.
 const std::string RESHAPE_SINGLE_OUTPUT_PATTERN = "AABiasaddConvFusion_Conv3D_Add_R_single_output";
 const std::string RESHAPE_DUAL_OUTPUT_PATTERN = "AABiasaddConvFusion_Conv3D_Add_R_dual_output";
 

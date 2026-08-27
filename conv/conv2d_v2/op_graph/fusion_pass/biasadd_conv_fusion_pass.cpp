@@ -474,11 +474,7 @@ bool AABiasaddConvFusion::MeetRequirements(const std::unique_ptr<MatchResult>& m
                       OP_LOGD(FUSION_NAME, "Conv already has bias, no fusion."), return false);
     PlatformInfo platformInfo;
     FUSION_PASS_CHECK_NOLOG(!QueryPlatform(platformInfo), return false);
-    if (isReshapeMode) {
-        NodeIo reshapeOutput;
-        matchResult->GetCapturedTensor(RESHAPE_CAPTURE, reshapeOutput);
-        return CheckReshapeBias(reshapeOutput.node);
-    }
+
     AscendString convType;
     conv.GetType(convType);
     const auto bias = addNode.GetInDataNodesAndPortIndexs(1).first;
@@ -493,6 +489,13 @@ bool AABiasaddConvFusion::MeetRequirements(const std::unique_ptr<MatchResult>& m
         OP_LOGD(FUSION_NAME, "Variable bias meets requirements, fuse in training mode.");
         return true;
     }
+
+    if (isReshapeMode) {
+        NodeIo reshapeOutput;
+        matchResult->GetCapturedTensor(RESHAPE_CAPTURE, reshapeOutput);
+        return CheckReshapeBias(reshapeOutput.node);
+    }
+
     if (IsConstCandidate(addNode, 1)) {
         return CheckConstBias(conv, addNode, convType);
     }
