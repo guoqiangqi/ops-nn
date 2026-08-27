@@ -321,13 +321,9 @@ private:
     }
 
     __aicore__ inline void CopyTileA(const GlobalTensor<xType>& src, uint32_t mActual, uint32_t mAlign,
-                                     uint32_t kActual, uint32_t kAlign)
+                                     uint32_t kActual)
     {
-        if (m_ == 1 || mActual == 1) {
-            DataCopy(l1A_, src, DataCopyParams(1, (mActual * kActual + C0_INT8 - 1) / C0_INT8, 0, 0));
-        } else {
-            CopyNdToNz(l1A_, src, mActual, mAlign, kActual, k_);
-        }
+        CopyNdToNz(l1A_, src, mActual, mAlign, kActual, k_);
     }
 
     __aicore__ inline void CopyTileB(const GlobalTensor<wType>& src, uint32_t nActual, uint32_t nAlign,
@@ -367,12 +363,8 @@ private:
         }
     }
 
-    __aicore__ inline void LoadTileA(const LocalTensor<xType>& dst, uint32_t mActual, uint32_t mAlign, uint32_t kAlign)
+    __aicore__ inline void LoadTileA(const LocalTensor<xType>& dst, uint32_t mAlign, uint32_t kAlign)
     {
-        if (m_ == 1 || (mActual == 1 && !aTrans)) {
-            LoadData(dst, l1A_, LoadData2dParams(0, kAlign / C0_INT8, 1, 0, 0, false, 0));
-            return;
-        }
         for (uint32_t mBlockIdx = 0; mBlockIdx < mAlign / BLOCK_SIZE; ++mBlockIdx) {
             LoadData(dst[mBlockIdx * kAlign / C0_INT8 * FRACTAL_ELEMENTS_INT8], l1A_[mBlockIdx * FRACTAL_ELEMENTS_INT8],
                      LoadData2dParams(0, static_cast<uint16_t>(kAlign / C0_INT8), mAlign / BLOCK_SIZE, 0, 0, false, 0));
@@ -435,7 +427,7 @@ private:
             uint64_t bOffset = bTrans ? kOffset : kOffset * C0_INT8;
 
             WaitFlag<HardEvent::MTE1_MTE2>(A_L1_EVENT);
-            CopyTileA(xGm_[offsetA_ + aOffset], singleM, mAlign, kActual, kAlign);
+            CopyTileA(xGm_[offsetA_ + aOffset], singleM, mAlign, kActual);
             SetFlag<HardEvent::MTE2_MTE1>(A_L1_EVENT);
             WaitFlag<HardEvent::MTE1_MTE2>(B_L1_EVENT);
             CopyTileB(weightGm_[offsetB_ + bOffset], singleN, nAlign, kActual, kAlign);
@@ -446,7 +438,7 @@ private:
             LocalTensor<wType> l0BTile = l0B_[l0Event * L0AB_HALF_ELEMENTS];
             WaitFlag<HardEvent::M_MTE1>(l0Event);
             WaitFlag<HardEvent::MTE2_MTE1>(A_L1_EVENT);
-            LoadTileA(l0ATile, singleM, mAlign, kAlign);
+            LoadTileA(l0ATile, mAlign, kAlign);
             SetFlag<HardEvent::MTE1_MTE2>(A_L1_EVENT);
             WaitFlag<HardEvent::MTE2_MTE1>(B_L1_EVENT);
             LoadTileB(l0BTile, nAlign, kAlign);
