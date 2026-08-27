@@ -11,13 +11,17 @@
 #ifndef NN_MATMUL_BIASADD_FUSION_PASS_H
 #define NN_MATMUL_BIASADD_FUSION_PASS_H
 
-#include "ge/fusion/pass/fusion_base_pass.h"
+#include "ge/fusion/pass/pattern_fusion_pass.h"
 
 namespace ops {
 
-class __attribute__((visibility("default"))) MatMulBiasAddOpenFusionPass : public ge::fusion::FusionBasePass {
+class __attribute__((visibility("default"))) MatMulBiasAddFusionPass : public ge::fusion::PatternFusionPass {
 protected:
-    ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext) override;
+    std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
+
+    bool MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
+
+    std::unique_ptr<ge::Graph> Replacement(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
 };
 
 } // namespace ops

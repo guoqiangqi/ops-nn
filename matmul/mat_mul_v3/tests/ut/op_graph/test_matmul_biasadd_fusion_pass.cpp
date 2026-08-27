@@ -28,7 +28,7 @@ using namespace ops;
 
 namespace {
 
-constexpr char kPassName[] = "MatMulBiasAddOpenFusionPass";
+constexpr char kPassName[] = "MatMulBiasAddFusionPass";
 
 void SetPlatformInfo950()
 {
@@ -243,7 +243,7 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulBiasAddFp16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "BiasAdd"), 0);
@@ -258,7 +258,7 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddMmFirstFp16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
@@ -273,7 +273,7 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddMmSecondFp16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
@@ -288,7 +288,7 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulAddNot1DBiasFail)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
@@ -300,7 +300,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmFirstFp16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
@@ -315,7 +315,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmSecondFp16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
@@ -331,7 +331,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulBiasAddFp16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "BiasAdd"), 0);
@@ -346,7 +346,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddBf16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
@@ -360,7 +360,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddDynamicShapeFusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
@@ -374,7 +374,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulV2AddFp16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
@@ -389,7 +389,7 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulV2AddFp16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
@@ -404,7 +404,7 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulV2BiasAddBf16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "BiasAdd"), 0);
@@ -418,7 +418,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddBiasDimMismatchFail)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
@@ -489,7 +489,7 @@ TEST_F(MatMulBiasAddFusionPassTest, batchMatMulBiasAddWithReluFp16FusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graphPtr, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graphPtr, "BiasAdd"), 0);
@@ -555,7 +555,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAlreadyHasBiasFail)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graphPtr, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
@@ -626,7 +626,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulOutputToMultipleNodesFail)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graphPtr, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
@@ -638,7 +638,7 @@ TEST_F(MatMulBiasAddFusionPassTest, addNon1DBiasMmFirstFail)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
@@ -650,7 +650,7 @@ TEST_F(MatMulBiasAddFusionPassTest, addNon1DBiasMmSecondFail)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
@@ -662,7 +662,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmFirstNon2DOutputFail)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
@@ -674,7 +674,7 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulAddMmSecondNon2DOutputFail)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
@@ -756,7 +756,7 @@ TEST_F(MatMulBiasAddFusionPassTest, biasAddOutputToMultipleNodesFusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graphPtr, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graphPtr, "Add"), 0);
@@ -834,39 +834,50 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulBiasAddWithCtrlEdgesFusionSuccess)
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
-    MatMulBiasAddOpenFusionPass pass;
+    MatMulBiasAddFusionPass pass;
     Status status = pass.Run(graphPtr, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graphPtr, "BiasAdd"), 0);
     CheckHasBiasAttr(graphPtr, "MatMul", true);
 
-    // 验证 OUT 控制边转移到 matmul: matmul -> relu
     GNode matmulAfterFuse;
     ASSERT_TRUE(FindFirstNodeByOpType(graphPtr, "MatMul", matmulAfterFuse));
     auto outCtrlNodes = matmulAfterFuse.GetOutControlNodes();
-    bool hasReluCtrl = false;
-    for (auto& ctrlNode : outCtrlNodes) {
-        if (ctrlNode != nullptr) {
-            AscendString ctrlType;
-            ctrlNode->GetType(ctrlType);
-            if (ctrlType == "Relu") {
-                hasReluCtrl = true;
-            }
-        }
-    }
-    EXPECT_TRUE(hasReluCtrl);
-
-    // 验证 IN 控制边转移到 matmul: dataX2 -> matmul
     auto inCtrlNodes = matmulAfterFuse.GetInControlNodes();
+    EXPECT_EQ(inCtrlNodes.size(), 1U);
+    EXPECT_EQ(outCtrlNodes.size(), 1U);
+
     bool hasDataX2Ctrl = false;
     for (auto& ctrlNode : inCtrlNodes) {
-        if (ctrlNode != nullptr) {
-            AscendString ctrlName;
-            ctrlNode->GetName(ctrlName);
-            if (std::string(ctrlName.GetString()) == "dataX2") {
-                hasDataX2Ctrl = true;
+        if (ctrlNode == nullptr) {
+            continue;
+        }
+        for (auto& srcNode : ctrlNode->GetInControlNodes()) {
+            if (srcNode != nullptr) {
+                AscendString ctrlName;
+                srcNode->GetName(ctrlName);
+                if (std::string(ctrlName.GetString()) == "dataX2") {
+                    hasDataX2Ctrl = true;
+                }
             }
         }
     }
     EXPECT_TRUE(hasDataX2Ctrl);
+
+    bool hasReluCtrl = false;
+    for (auto& ctrlNode : outCtrlNodes) {
+        if (ctrlNode == nullptr) {
+            continue;
+        }
+        for (auto& dstNode : ctrlNode->GetOutControlNodes()) {
+            if (dstNode != nullptr) {
+                AscendString ctrlType;
+                dstNode->GetType(ctrlType);
+                if (ctrlType == "Relu") {
+                    hasReluCtrl = true;
+                }
+            }
+        }
+    }
+    EXPECT_TRUE(hasReluCtrl);
 }
