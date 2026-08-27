@@ -15,15 +15,19 @@
 #include "kernel_operator.h"
 #include "adv_api/math/power.h"
 #include "adv_api/reduce/reduce.h"
-#include "sigmoid_focal_loss_struct.h"
+#include "sigmoid_focal_loss_tiling_key.h"
 #include "sigmoid_focal_loss_tiling_data.h"
 
 namespace SigmoidFocalLoss {
 
 using namespace AscendC;
 
-constexpr uint32_t kVlF32 = 64;
-constexpr float kFp32Min = 1.17549435e-38f;
+constexpr uint32_t FP32_VECTOR_LENGTH = 64U;
+constexpr float FP32_MIN_NORMAL = 1.17549435e-38F;
+constexpr int PRECOMPUTED_POWER = -1;
+constexpr int GENERIC = 0;
+constexpr int SQUARE = 2;
+constexpr int FIFTH_POWER = 5;
 
 constexpr Reg::CastTrait kCastToFp32{Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
                                      RoundMode::CAST_NONE};
@@ -103,20 +107,20 @@ __simd_vf__ inline void CastInputsVf(__ubuf__ DType* pred, __ubuf__ int32_t* tar
 {
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kVlF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> xReg, targetF32Reg;
+        Reg::RegTensor<float> logitReg, targetF32Reg;
         Reg::RegTensor<int32_t> targetReg;
         if constexpr (IsSameType<DType, float>::value) {
-            Reg::LoadAlign(xReg, reinterpret_cast<__ubuf__ float*>(pred) + off);
+            Reg::LoadAlign(logitReg, reinterpret_cast<__ubuf__ float*>(pred) + off);
         } else {
             Reg::RegTensor<DType> predReg;
             Reg::LoadAlign<DType, Reg::LoadDist::DIST_UNPACK_B16>(predReg, pred + off);
-            Reg::Cast<float, DType, kCastToFp32>(xReg, predReg, mask);
+            Reg::Cast<float, DType, kCastToFp32>(logitReg, predReg, mask);
         }
         Reg::LoadAlign(targetReg, target + off);
         Reg::Cast<float, int32_t, kCastI32ToFp32>(targetF32Reg, targetReg, mask);
-        Reg::StoreAlign(predF32 + off, xReg, mask);
+        Reg::StoreAlign(predF32 + off, logitReg, mask);
         Reg::StoreAlign(targetF32 + off, targetF32Reg, mask);
     }
 }
@@ -126,12 +130,12 @@ __simd_vf__ inline void StableSigmoidVf(__ubuf__ float* pred, __ubuf__ float* pr
 {
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kVlF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
         Reg::MaskReg nonNegative;
-        Reg::RegTensor<float> xReg, expReg, denominatorReg, positiveReg, negativeReg, zeroReg;
-        Reg::LoadAlign(xReg, pred + off);
-        Reg::Abs(negativeReg, xReg, mask);
+        Reg::RegTensor<float> logitReg, expReg, denominatorReg, positiveReg, negativeReg, zeroReg;
+        Reg::LoadAlign(logitReg, pred + off);
+        Reg::Abs(negativeReg, logitReg, mask);
         Reg::Muls(expReg, negativeReg, -1.0f, mask);
         Reg::Exp(expReg, expReg, mask);
         RefineMidrangeExp(expReg, negativeReg, mask);
@@ -140,7 +144,7 @@ __simd_vf__ inline void StableSigmoidVf(__ubuf__ float* pred, __ubuf__ float* pr
         Reg::Div<float, &kDivPrecisionMode>(positiveReg, positiveReg, denominatorReg, mask);
         Reg::Mul(negativeReg, expReg, positiveReg, mask);
         Reg::Duplicate(zeroReg, 0.0f, mask);
-        Reg::Compare<float, CMPMODE::GE>(nonNegative, xReg, zeroReg, mask);
+        Reg::Compare<float, CMPMODE::GE>(nonNegative, logitReg, zeroReg, mask);
         Reg::Select<float>(positiveReg, positiveReg, negativeReg, nonNegative);
         Reg::StoreAlign(probability + off, positiveReg, mask);
     }
@@ -151,55 +155,55 @@ __simd_vf__ inline void BcePtVf(__ubuf__ float* target, __ubuf__ float* probabil
 {
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kVlF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> tReg, pReg, qReg, oneMinusTReg, minReg;
+        Reg::RegTensor<float> targetReg, pReg, qReg, oneMinusTReg, minReg;
         Reg::RegTensor<float> logPReg, logQReg, firstReg, secondReg;
-        Reg::LoadAlign(tReg, target + off);
+        Reg::LoadAlign(targetReg, target + off);
         Reg::LoadAlign(pReg, probability + off);
         Reg::Duplicate(qReg, 1.0f, mask);
         Reg::Sub(qReg, qReg, pReg, mask);
         Reg::Duplicate(oneMinusTReg, 1.0f, mask);
-        Reg::Sub(oneMinusTReg, oneMinusTReg, tReg, mask);
-        Reg::Duplicate(minReg, kFp32Min, mask);
+        Reg::Sub(oneMinusTReg, oneMinusTReg, targetReg, mask);
+        Reg::Duplicate(minReg, FP32_MIN_NORMAL, mask);
         Reg::Max(logPReg, pReg, minReg, mask);
         Reg::Max(logQReg, qReg, minReg, mask);
         Reg::Log(logPReg, logPReg, mask);
         Reg::Log(logQReg, logQReg, mask);
         RefineLogNearOne(logPReg, qReg, mask);
         RefineLogNearOne(logQReg, pReg, mask);
-        Reg::Mul(firstReg, tReg, logPReg, mask);
+        Reg::Mul(firstReg, targetReg, logPReg, mask);
         Reg::Mul(secondReg, oneMinusTReg, logQReg, mask);
         Reg::Add(firstReg, firstReg, secondReg, mask);
         Reg::Muls(firstReg, firstReg, -1.0f, mask);
         Reg::StoreAlign(bce + off, firstReg, mask);
-        Reg::Mul(firstReg, qReg, tReg, mask);
+        Reg::Mul(firstReg, qReg, targetReg, mask);
         Reg::Mul(secondReg, pReg, oneMinusTReg, mask);
         Reg::Add(firstReg, firstReg, secondReg, mask);
         Reg::StoreAlign(pt + off, firstReg, mask);
     }
 }
 
-template <int GammaInteger>
+template <int gammaMode>
 __simd_vf__ inline void FocalLossVf(__ubuf__ float* target, __ubuf__ float* bce, __ubuf__ float* pt,
                                     __ubuf__ float* loss, float alpha, float gamma, uint32_t count, uint16_t repeat)
 {
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kVlF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> tReg, bceReg, ptReg, minReg;
+        Reg::RegTensor<float> targetReg, bceReg, ptReg, minReg;
         Reg::RegTensor<float> oneMinusTReg, alphaReg, otherAlphaReg;
-        Reg::LoadAlign(tReg, target + off);
+        Reg::LoadAlign(targetReg, target + off);
         Reg::LoadAlign(bceReg, bce + off);
         Reg::LoadAlign(ptReg, pt + off);
-        Reg::Duplicate(minReg, kFp32Min, mask);
+        Reg::Duplicate(minReg, FP32_MIN_NORMAL, mask);
         Reg::Max(ptReg, ptReg, minReg, mask);
-        if constexpr (GammaInteger == -1) {
+        if constexpr (gammaMode == PRECOMPUTED_POWER) {
             // pt already contains the high-precision Power result.
-        } else if constexpr (GammaInteger == 2) {
+        } else if constexpr (gammaMode == SQUARE) {
             Reg::Mul(ptReg, ptReg, ptReg, mask);
-        } else if constexpr (GammaInteger == 5) {
+        } else if constexpr (gammaMode == FIFTH_POWER) {
             Reg::Mul(otherAlphaReg, ptReg, ptReg, mask);
             Reg::Mul(minReg, otherAlphaReg, otherAlphaReg, mask);
             Reg::Mul(ptReg, minReg, ptReg, mask);
@@ -209,8 +213,8 @@ __simd_vf__ inline void FocalLossVf(__ubuf__ float* target, __ubuf__ float* bce,
             Reg::Exp(ptReg, ptReg, mask);
         }
         Reg::Duplicate(oneMinusTReg, 1.0f, mask);
-        Reg::Sub(oneMinusTReg, oneMinusTReg, tReg, mask);
-        Reg::Muls(alphaReg, tReg, alpha, mask);
+        Reg::Sub(oneMinusTReg, oneMinusTReg, targetReg, mask);
+        Reg::Muls(alphaReg, targetReg, alpha, mask);
         Reg::Muls(otherAlphaReg, oneMinusTReg, 1.0f - alpha, mask);
         Reg::Add(alphaReg, alphaReg, otherAlphaReg, mask);
         Reg::Mul(bceReg, bceReg, alphaReg, mask);
@@ -224,7 +228,7 @@ __simd_vf__ inline void ApplyWeightVf(__ubuf__ DType* weight, __ubuf__ float* lo
 {
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kVlF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
         Reg::RegTensor<float> weightF32Reg, lossReg;
         if constexpr (IsSameType<DType, float>::value) {
@@ -245,7 +249,7 @@ __simd_vf__ inline void CastOutputVf(__ubuf__ float* loss, __ubuf__ DType* outpu
 {
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kVlF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
         Reg::RegTensor<float> lossReg;
         Reg::LoadAlign(lossReg, loss + off);
@@ -259,77 +263,77 @@ __simd_vf__ inline void CastOutputVf(__ubuf__ float* loss, __ubuf__ DType* outpu
     }
 }
 
-template <typename DType, int GammaInteger>
+template <typename DType, int gammaMode>
 __simd_vf__ inline void FocalPreElewiseVf(__ubuf__ DType* pred, __ubuf__ int32_t* target, __ubuf__ float* loss,
                                           float alpha, float gamma, uint32_t count, uint16_t repeat)
 {
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kVlF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> xReg, tReg, value0, value1, value2, value3;
+        Reg::RegTensor<float> logitReg, targetReg, scratchReg0, scratchReg1, scratchReg2, scratchReg3;
         if constexpr (IsSameType<DType, float>::value) {
-            Reg::LoadAlign(xReg, reinterpret_cast<__ubuf__ float*>(pred) + off);
+            Reg::LoadAlign(logitReg, reinterpret_cast<__ubuf__ float*>(pred) + off);
         } else {
             Reg::RegTensor<DType> predReg;
             Reg::LoadAlign<DType, Reg::LoadDist::DIST_UNPACK_B16>(predReg, pred + off);
-            Reg::Cast<float, DType, kCastToFp32>(xReg, predReg, mask);
+            Reg::Cast<float, DType, kCastToFp32>(logitReg, predReg, mask);
         }
-        Reg::RegTensor<int32_t> targetReg;
-        Reg::LoadAlign(targetReg, target + off);
-        Reg::Cast<float, int32_t, kCastI32ToFp32>(tReg, targetReg, mask);
+        Reg::RegTensor<int32_t> targetI32Reg;
+        Reg::LoadAlign(targetI32Reg, target + off);
+        Reg::Cast<float, int32_t, kCastI32ToFp32>(targetReg, targetI32Reg, mask);
 
-        Reg::Abs(value3, xReg, mask);
-        Reg::Muls(value0, value3, -1.0f, mask);
-        Reg::Exp(value0, value0, mask);
-        RefineMidrangeExp(value0, value3, mask);
-        Reg::Adds(value1, value0, 1.0f, mask);
-        Reg::Duplicate(value2, 1.0f, mask);
-        Reg::Div<float, &kDivPrecisionMode>(value2, value2, value1, mask);
-        Reg::Mul(value3, value0, value2, mask);
-        Reg::Duplicate(value1, 0.0f, mask);
+        Reg::Abs(scratchReg3, logitReg, mask);
+        Reg::Muls(scratchReg0, scratchReg3, -1.0f, mask);
+        Reg::Exp(scratchReg0, scratchReg0, mask);
+        RefineMidrangeExp(scratchReg0, scratchReg3, mask);
+        Reg::Adds(scratchReg1, scratchReg0, 1.0f, mask);
+        Reg::Duplicate(scratchReg2, 1.0f, mask);
+        Reg::Div<float, &kDivPrecisionMode>(scratchReg2, scratchReg2, scratchReg1, mask);
+        Reg::Mul(scratchReg3, scratchReg0, scratchReg2, mask);
+        Reg::Duplicate(scratchReg1, 0.0f, mask);
         Reg::MaskReg nonNegative;
-        Reg::Compare<float, CMPMODE::GE>(nonNegative, xReg, value1, mask);
-        Reg::Select<float>(value2, value2, value3, nonNegative);
+        Reg::Compare<float, CMPMODE::GE>(nonNegative, logitReg, scratchReg1, mask);
+        Reg::Select<float>(scratchReg2, scratchReg2, scratchReg3, nonNegative);
 
-        Reg::Duplicate(value0, 1.0f, mask);
-        Reg::Sub(value0, value0, value2, mask);
-        Reg::Duplicate(value1, 1.0f, mask);
-        Reg::Sub(value1, value1, tReg, mask);
-        Reg::Duplicate(value3, kFp32Min, mask);
-        Reg::Max(xReg, value2, value3, mask);
-        Reg::Log(xReg, xReg, mask);
-        Reg::Max(value3, value0, value3, mask);
-        Reg::Log(value3, value3, mask);
-        RefineLogNearOne(xReg, value0, mask);
-        RefineLogNearOne(value3, value2, mask);
-        Reg::Mul(xReg, tReg, xReg, mask);
-        Reg::Mul(value3, value1, value3, mask);
-        Reg::Add(xReg, xReg, value3, mask);
-        Reg::Muls(xReg, xReg, -1.0f, mask);
+        Reg::Duplicate(scratchReg0, 1.0f, mask);
+        Reg::Sub(scratchReg0, scratchReg0, scratchReg2, mask);
+        Reg::Duplicate(scratchReg1, 1.0f, mask);
+        Reg::Sub(scratchReg1, scratchReg1, targetReg, mask);
+        Reg::Duplicate(scratchReg3, FP32_MIN_NORMAL, mask);
+        Reg::Max(logitReg, scratchReg2, scratchReg3, mask);
+        Reg::Log(logitReg, logitReg, mask);
+        Reg::Max(scratchReg3, scratchReg0, scratchReg3, mask);
+        Reg::Log(scratchReg3, scratchReg3, mask);
+        RefineLogNearOne(logitReg, scratchReg0, mask);
+        RefineLogNearOne(scratchReg3, scratchReg2, mask);
+        Reg::Mul(logitReg, targetReg, logitReg, mask);
+        Reg::Mul(scratchReg3, scratchReg1, scratchReg3, mask);
+        Reg::Add(logitReg, logitReg, scratchReg3, mask);
+        Reg::Muls(logitReg, logitReg, -1.0f, mask);
 
-        Reg::Mul(value3, value0, tReg, mask);
-        Reg::Mul(value0, value2, value1, mask);
-        Reg::Add(value3, value3, value0, mask);
-        Reg::Duplicate(value0, kFp32Min, mask);
-        Reg::Max(value3, value3, value0, mask);
-        if constexpr (GammaInteger == 2) {
-            Reg::Mul(value3, value3, value3, mask);
-        } else if constexpr (GammaInteger == 5) {
-            Reg::Mul(value0, value3, value3, mask);
-            Reg::Mul(value2, value0, value0, mask);
-            Reg::Mul(value3, value2, value3, mask);
+        Reg::Mul(scratchReg3, scratchReg0, targetReg, mask);
+        Reg::Mul(scratchReg0, scratchReg2, scratchReg1, mask);
+        Reg::Add(scratchReg3, scratchReg3, scratchReg0, mask);
+        Reg::Duplicate(scratchReg0, FP32_MIN_NORMAL, mask);
+        Reg::Max(scratchReg3, scratchReg3, scratchReg0, mask);
+        if constexpr (gammaMode == SQUARE) {
+            Reg::Mul(scratchReg3, scratchReg3, scratchReg3, mask);
+        } else if constexpr (gammaMode == FIFTH_POWER) {
+            Reg::Mul(scratchReg0, scratchReg3, scratchReg3, mask);
+            Reg::Mul(scratchReg2, scratchReg0, scratchReg0, mask);
+            Reg::Mul(scratchReg3, scratchReg2, scratchReg3, mask);
         } else {
-            Reg::Log(value3, value3, mask);
-            Reg::Muls(value3, value3, gamma, mask);
-            Reg::Exp(value3, value3, mask);
+            Reg::Log(scratchReg3, scratchReg3, mask);
+            Reg::Muls(scratchReg3, scratchReg3, gamma, mask);
+            Reg::Exp(scratchReg3, scratchReg3, mask);
         }
-        Reg::Muls(value2, tReg, alpha, mask);
-        Reg::Muls(value1, value1, 1.0f - alpha, mask);
-        Reg::Add(value2, value2, value1, mask);
-        Reg::Mul(xReg, xReg, value2, mask);
-        Reg::Mul(xReg, xReg, value3, mask);
-        Reg::StoreAlign(loss + off, xReg, mask);
+        Reg::Muls(scratchReg2, targetReg, alpha, mask);
+        Reg::Muls(scratchReg1, scratchReg1, 1.0f - alpha, mask);
+        Reg::Add(scratchReg2, scratchReg2, scratchReg1, mask);
+        Reg::Mul(logitReg, logitReg, scratchReg2, mask);
+        Reg::Mul(logitReg, logitReg, scratchReg3, mask);
+        Reg::StoreAlign(loss + off, logitReg, mask);
     }
 }
 
@@ -354,7 +358,7 @@ __simd_vf__ inline void ClearExtensionVf(__ubuf__ float* loss, uint32_t count, u
     Reg::Duplicate(zero, 0.0f);
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kVlF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
         Reg::StoreAlign(loss + off, zero, mask);
     }
@@ -364,7 +368,7 @@ __simd_vf__ inline void MergeReductionSlotsVf(__ubuf__ float* lhs, __ubuf__ floa
 {
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kVlF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
         Reg::RegTensor<float> lhsReg, rhsReg;
         Reg::LoadAlign(lhsReg, lhs + off);
@@ -380,7 +384,7 @@ __simd_vf__ inline void ClearCacheTreeVf(__ubuf__ float* cache, uint32_t count, 
     Reg::Duplicate(zero, 0.0f);
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
-        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kVlF32);
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
         Reg::StoreAlign(cache + off, zero, mask);
     }
@@ -417,30 +421,28 @@ __simd_vf__ inline void PostElewiseVf(__ubuf__ float* src, __ubuf__ DType* outpu
     }
 }
 
-template <typename DType, uint32_t templateType>
+template <typename DType, uint32_t kernelMode>
 class Kernel {
 public:
-    using D_T = DType;
-
     __aicore__ inline void Init(GM_ADDR pred, GM_ADDR target, GM_ADDR weight, GM_ADDR y,
                                 const SigmoidFocalLossTilingData* tilingData)
     {
         td_ = tilingData;
-        predGm_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(pred));
+        predGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DType*>(pred));
         targetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(target));
         if (td_->hasWeight != 0) {
-            weightGm_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(weight));
+            weightGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DType*>(weight));
         }
-        yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(y));
-        if constexpr (templateType == SIGMOID_FOCAL_LOSS_ELEWISE) {
+        yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DType*>(y));
+        if constexpr (kernelMode == SIGMOID_FOCAL_LOSS_ELEWISE) {
             elewiseTile_ = td_->elewiseTile;
             const uint32_t tile = static_cast<uint32_t>(elewiseTile_);
-            pipe_.InitBuffer(predQue_, 1, tile * sizeof(D_T));
+            pipe_.InitBuffer(predQue_, 1, tile * sizeof(DType));
             pipe_.InitBuffer(targetQue_, 1, tile * sizeof(int32_t));
-            pipe_.InitBuffer(weightQue_, 1, tile * sizeof(D_T));
+            pipe_.InitBuffer(weightQue_, 1, tile * sizeof(DType));
             pipe_.InitBuffer(tmpBuf_, 4U * tile * sizeof(float));
             pipe_.InitBuffer(powerTmpBuf_, td_->powerTmpBufferSize);
-            pipe_.InitBuffer(outQue_, 1, tile * sizeof(D_T));
+            pipe_.InitBuffer(outQue_, 1, tile * sizeof(DType));
         } else {
             pipe_.InitBuffer(predQue_, 2, td_->preReduceUbSize);
             pipe_.InitBuffer(targetQue_, 1, td_->preReduceUbSize);
@@ -463,7 +465,7 @@ public:
         if (blockIdx >= td_->usedCoreNum) {
             return;
         }
-        if constexpr (templateType == SIGMOID_FOCAL_LOSS_ELEWISE) {
+        if constexpr (kernelMode == SIGMOID_FOCAL_LOSS_ELEWISE) {
             const bool isTailBlock = blockIdx + 1 == td_->blockNum;
             const int64_t blockElements = isTailBlock ? td_->blockTail : td_->blockFormer;
             const int64_t loops = (blockElements + elewiseTile_ - 1) / elewiseTile_;
@@ -529,7 +531,7 @@ private:
         params.blockLen = count * sizeof(T);
         params.srcStride = 0;
         params.dstStride = 0;
-        const uint32_t alignElements = 32 / sizeof(T);
+        const uint32_t alignElements = DATA_COPY_BLOCK_BYTES / sizeof(T);
         const uint8_t rightPad = static_cast<uint8_t>((alignElements - count % alignElements) % alignElements);
         DataCopyPadExtParams<T> pad{true, 0, rightPad, static_cast<T>(0)};
         DataCopyPad(local, global[offset], params, pad);
@@ -537,14 +539,14 @@ private:
 
     __aicore__ inline void CopyIn(int64_t offset, uint32_t count)
     {
-        LocalTensor<D_T> pred = predQue_.AllocTensor<D_T>();
+        LocalTensor<DType> pred = predQue_.AllocTensor<DType>();
         LocalTensor<int32_t> target = targetQue_.AllocTensor<int32_t>();
         CopyInTensor(pred, predGm_, offset, count);
         CopyInTensor(target, targetGm_, offset, count);
         predQue_.EnQue(pred);
         targetQue_.EnQue(target);
         if (td_->hasWeight != 0) {
-            LocalTensor<D_T> weight = weightQue_.AllocTensor<D_T>();
+            LocalTensor<DType> weight = weightQue_.AllocTensor<DType>();
             CopyInTensor(weight, weightGm_, offset, count);
             weightQue_.EnQue(weight);
         }
@@ -552,43 +554,46 @@ private:
 
     __aicore__ inline void Compute(uint32_t count)
     {
-        LocalTensor<D_T> pred = predQue_.DeQue<D_T>();
+        LocalTensor<DType> pred = predQue_.DeQue<DType>();
         LocalTensor<int32_t> target = targetQue_.DeQue<int32_t>();
-        LocalTensor<D_T> output = outQue_.AllocTensor<D_T>();
+        LocalTensor<DType> output = outQue_.AllocTensor<DType>();
         LocalTensor<float> scratch = tmpBuf_.Get<float>();
         const uint32_t tile = static_cast<uint32_t>(elewiseTile_);
         __ubuf__ float* scratchPtr = reinterpret_cast<__ubuf__ float*>(scratch.GetPhyAddr());
-        __ubuf__ float* value0 = scratchPtr;
-        __ubuf__ float* value1 = scratchPtr + tile;
-        __ubuf__ float* value2 = scratchPtr + 2 * tile;
-        __ubuf__ float* value3 = scratchPtr + 3 * tile;
-        __ubuf__ D_T* predPtr = reinterpret_cast<__ubuf__ D_T*>(pred.GetPhyAddr());
+        __ubuf__ float* scratchReg0 = scratchPtr;
+        __ubuf__ float* scratchReg1 = scratchPtr + tile;
+        __ubuf__ float* scratchReg2 = scratchPtr + 2 * tile;
+        __ubuf__ float* scratchReg3 = scratchPtr + 3 * tile;
+        __ubuf__ DType* predPtr = reinterpret_cast<__ubuf__ DType*>(pred.GetPhyAddr());
         __ubuf__ int32_t* targetPtr = reinterpret_cast<__ubuf__ int32_t*>(target.GetPhyAddr());
-        const uint16_t repeat = static_cast<uint16_t>((count + kVlF32 - 1) / kVlF32);
+        const uint16_t repeat = static_cast<uint16_t>((count + FP32_VECTOR_LENGTH - 1U) / FP32_VECTOR_LENGTH);
 
-        asc_vf_call<CastInputsVf<D_T>>(predPtr, targetPtr, value0, value1, count, repeat);
-        asc_vf_call<StableSigmoidVf>(value0, value2, count, repeat);
-        asc_vf_call<BcePtVf>(value1, value2, value0, value3, count, repeat);
+        asc_vf_call<CastInputsVf<DType>>(predPtr, targetPtr, scratchReg0, scratchReg1, count, repeat);
+        asc_vf_call<StableSigmoidVf>(scratchReg0, scratchReg2, count, repeat);
+        asc_vf_call<BcePtVf>(scratchReg1, scratchReg2, scratchReg0, scratchReg3, count, repeat);
         if (td_->gamma == 2.0f) {
-            asc_vf_call<FocalLossVf<2>>(value1, value0, value3, value2, td_->alpha, td_->gamma, count, repeat);
+            asc_vf_call<FocalLossVf<SQUARE>>(scratchReg1, scratchReg0, scratchReg3, scratchReg2, td_->alpha, td_->gamma,
+                                             count, repeat);
         } else if (td_->gamma == 5.0f) {
-            asc_vf_call<FocalLossVf<5>>(value1, value0, value3, value2, td_->alpha, td_->gamma, count, repeat);
+            asc_vf_call<FocalLossVf<FIFTH_POWER>>(scratchReg1, scratchReg0, scratchReg3, scratchReg2, td_->alpha,
+                                                  td_->gamma, count, repeat);
         } else {
             LocalTensor<float> power = scratch[static_cast<int32_t>(2U * tile)];
             LocalTensor<float> pt = scratch[static_cast<int32_t>(3U * tile)];
             LocalTensor<uint8_t> powerTmp = powerTmpBuf_.Get<uint8_t>();
             AscendC::Power<float, false, kPowerPrecisionConfig>(power, pt, td_->gamma, powerTmp, count);
-            asc_vf_call<FocalLossVf<-1>>(value1, value0, value2, value3, td_->alpha, td_->gamma, count, repeat);
+            asc_vf_call<FocalLossVf<PRECOMPUTED_POWER>>(scratchReg1, scratchReg0, scratchReg2, scratchReg3, td_->alpha,
+                                                        td_->gamma, count, repeat);
         }
-        __ubuf__ float* lossPtr = td_->gamma == 2.0f || td_->gamma == 5.0f ? value2 : value3;
+        __ubuf__ float* lossPtr = td_->gamma == 2.0f || td_->gamma == 5.0f ? scratchReg2 : scratchReg3;
         if (td_->hasWeight != 0) {
-            LocalTensor<D_T> weight = weightQue_.DeQue<D_T>();
-            __ubuf__ D_T* weightPtr = reinterpret_cast<__ubuf__ D_T*>(weight.GetPhyAddr());
-            asc_vf_call<ApplyWeightVf<D_T>>(weightPtr, lossPtr, count, repeat);
+            LocalTensor<DType> weight = weightQue_.DeQue<DType>();
+            __ubuf__ DType* weightPtr = reinterpret_cast<__ubuf__ DType*>(weight.GetPhyAddr());
+            asc_vf_call<ApplyWeightVf<DType>>(weightPtr, lossPtr, count, repeat);
             weightQue_.FreeTensor(weight);
         }
-        __ubuf__ D_T* outputPtr = reinterpret_cast<__ubuf__ D_T*>(output.GetPhyAddr());
-        asc_vf_call<CastOutputVf<D_T>>(lossPtr, outputPtr, count, repeat);
+        __ubuf__ DType* outputPtr = reinterpret_cast<__ubuf__ DType*>(output.GetPhyAddr());
+        asc_vf_call<CastOutputVf<DType>>(lossPtr, outputPtr, count, repeat);
         predQue_.FreeTensor(pred);
         targetQue_.FreeTensor(target);
         outQue_.EnQue(output);
@@ -596,10 +601,10 @@ private:
 
     __aicore__ inline void CopyOut(int64_t offset, uint32_t count)
     {
-        LocalTensor<D_T> output = outQue_.DeQue<D_T>();
+        LocalTensor<DType> output = outQue_.DeQue<DType>();
         DataCopyExtParams params{};
         params.blockCount = 1;
-        params.blockLen = count * sizeof(D_T);
+        params.blockLen = count * sizeof(DType);
         params.srcStride = 0;
         params.dstStride = 0;
         DataCopyPad(yGm_[offset], output, params);
@@ -611,51 +616,56 @@ private:
         const int64_t offset = chunkIndex * td_->rUbFactor;
         const int64_t remaining = td_->totalElements - offset;
         const uint32_t count = static_cast<uint32_t>(remaining < td_->rUbFactor ? remaining : td_->rUbFactor);
-        LocalTensor<D_T> pred = predQue_.AllocTensor<D_T>();
+        LocalTensor<DType> pred = predQue_.AllocTensor<DType>();
         LocalTensor<int32_t> target = targetQue_.AllocTensor<int32_t>();
         CopyInTensor(pred, predGm_, offset, count);
         CopyInTensor(target, targetGm_, offset, count);
         predQue_.EnQue(pred);
         targetQue_.EnQue(target);
-        LocalTensor<D_T> predInput = predQue_.DeQue<D_T>();
+        LocalTensor<DType> predInput = predQue_.DeQue<DType>();
         LocalTensor<int32_t> targetInput = targetQue_.DeQue<int32_t>();
 
         LocalTensor<float> scratch = tmpBuf_.Get<float>();
         const uint32_t slotElements = static_cast<uint32_t>(td_->tmpBufUbSize / sizeof(float));
         __ubuf__ float* loss = reinterpret_cast<__ubuf__ float*>(scratch.GetPhyAddr()) + slot * slotElements;
-        __ubuf__ D_T* predPtr = reinterpret_cast<__ubuf__ D_T*>(predInput.GetPhyAddr());
+        __ubuf__ DType* predPtr = reinterpret_cast<__ubuf__ DType*>(predInput.GetPhyAddr());
         __ubuf__ int32_t* targetPtr = reinterpret_cast<__ubuf__ int32_t*>(targetInput.GetPhyAddr());
-        const uint16_t repeat = static_cast<uint16_t>((count + kVlF32 - 1U) / kVlF32);
+        const uint16_t repeat = static_cast<uint16_t>((count + FP32_VECTOR_LENGTH - 1U) / FP32_VECTOR_LENGTH);
         if (td_->gamma == 2.0f) {
-            asc_vf_call<FocalPreElewiseVf<D_T, 2>>(predPtr, targetPtr, loss, td_->alpha, td_->gamma, count, repeat);
+            asc_vf_call<FocalPreElewiseVf<DType, SQUARE>>(predPtr, targetPtr, loss, td_->alpha, td_->gamma, count,
+                                                          repeat);
         } else if (td_->gamma == 5.0f) {
-            asc_vf_call<FocalPreElewiseVf<D_T, 5>>(predPtr, targetPtr, loss, td_->alpha, td_->gamma, count, repeat);
+            asc_vf_call<FocalPreElewiseVf<DType, FIFTH_POWER>>(predPtr, targetPtr, loss, td_->alpha, td_->gamma, count,
+                                                               repeat);
         } else {
-            asc_vf_call<FocalPreElewiseVf<D_T, 0>>(predPtr, targetPtr, loss, td_->alpha, td_->gamma, count, repeat);
+            asc_vf_call<FocalPreElewiseVf<DType, GENERIC>>(predPtr, targetPtr, loss, td_->alpha, td_->gamma, count,
+                                                           repeat);
         }
         predQue_.FreeTensor(predInput);
         targetQue_.FreeTensor(targetInput);
 
         if (td_->hasWeight != 0) {
-            LocalTensor<D_T> weight = predQue_.AllocTensor<D_T>();
+            LocalTensor<DType> weight = predQue_.AllocTensor<DType>();
             CopyInTensor(weight, weightGm_, offset, count);
             predQue_.EnQue(weight);
-            LocalTensor<D_T> weightInput = predQue_.DeQue<D_T>();
-            __ubuf__ D_T* weightPtr = reinterpret_cast<__ubuf__ D_T*>(weightInput.GetPhyAddr());
-            asc_vf_call<ApplyWeightVf<D_T>>(weightPtr, loss, count, repeat);
+            LocalTensor<DType> weightInput = predQue_.DeQue<DType>();
+            __ubuf__ DType* weightPtr = reinterpret_cast<__ubuf__ DType*>(weightInput.GetPhyAddr());
+            asc_vf_call<ApplyWeightVf<DType>>(weightPtr, loss, count, repeat);
             predQue_.FreeTensor(weightInput);
         }
 
         const uint32_t padded = static_cast<uint32_t>(td_->rUbFactorAlign);
         if (count < padded) {
-            const uint32_t alignedStart = count / 8U * 8U;
-            const uint32_t alignedEnd = (count + 7U) / 8U * 8U;
+            const uint32_t alignedStart = count / REDUCTION_SLOT_ELEMENTS * REDUCTION_SLOT_ELEMENTS;
+            const uint32_t alignedEnd = (count + REDUCTION_SLOT_ELEMENTS - 1U) / REDUCTION_SLOT_ELEMENTS *
+                                        REDUCTION_SLOT_ELEMENTS;
             if (count < alignedEnd) {
                 asc_vf_call<ClearHeadPadVf>(loss, alignedStart, count - alignedStart, alignedEnd - alignedStart);
             }
             if (alignedEnd < padded) {
                 const uint32_t extension = padded - alignedEnd;
-                const uint16_t clearRepeat = static_cast<uint16_t>((extension + kVlF32 - 1U) / kVlF32);
+                const uint16_t clearRepeat = static_cast<uint16_t>((extension + FP32_VECTOR_LENGTH - 1U) /
+                                                                   FP32_VECTOR_LENGTH);
                 asc_vf_call<ClearExtensionVf>(loss + alignedEnd, extension, clearRepeat);
             }
         }
@@ -667,7 +677,7 @@ private:
         __ubuf__ float* first = reinterpret_cast<__ubuf__ float*>(scratch.GetPhyAddr());
         __ubuf__ float* second = first + td_->tmpBufUbSize / sizeof(float);
         const uint32_t count = static_cast<uint32_t>(td_->rUbFactorAlign);
-        const uint16_t repeat = static_cast<uint16_t>((count + kVlF32 - 1U) / kVlF32);
+        const uint16_t repeat = static_cast<uint16_t>((count + FP32_VECTOR_LENGTH - 1U) / FP32_VECTOR_LENGTH);
         asc_vf_call<MergeReductionSlotsVf>(first, second, count, repeat);
     }
 
@@ -685,16 +695,17 @@ private:
         __ubuf__ float* source = reinterpret_cast<__ubuf__ float*>(
             scratch[static_cast<int32_t>(td_->tmpBufUbSize / sizeof(float))].GetPhyAddr());
         __ubuf__ float* cache = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr());
-        constexpr uint32_t levelStride = 8U;
-        asc_vf_call<DoCachingVf>(source, cache, levelStride,
-                                 static_cast<int32_t>(cacheId) * static_cast<int32_t>(levelStride), cacheId);
+        asc_vf_call<DoCachingVf>(source, cache, REDUCTION_SLOT_ELEMENTS,
+                                 static_cast<int32_t>(cacheId) * static_cast<int32_t>(REDUCTION_SLOT_ELEMENTS),
+                                 cacheId);
     }
 
     __aicore__ inline void ProcessReductionRange(int64_t rStart, int64_t rEnd)
     {
         __ubuf__ float* cache = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr());
         const uint32_t cacheElements = static_cast<uint32_t>(td_->cacheBufUbSize / sizeof(float));
-        const uint16_t clearRepeat = static_cast<uint16_t>((cacheElements + kVlF32 - 1U) / kVlF32);
+        const uint16_t clearRepeat = static_cast<uint16_t>((cacheElements + FP32_VECTOR_LENGTH - 1U) /
+                                                           FP32_VECTOR_LENGTH);
         asc_vf_call<ClearCacheTreeVf>(cache, cacheElements, clearRepeat);
 
         const int64_t rCount = rEnd - rStart;
@@ -734,9 +745,8 @@ private:
         }
 
         ProcessReductionRange(rStart, rEnd);
-        constexpr uint32_t levelStride = 8U;
         const uint64_t bisectionPosition = FindNearestPower2(static_cast<uint64_t>(rEnd - rStart));
-        const int32_t rootOffset = static_cast<int32_t>(CalLog2(bisectionPosition) * levelStride);
+        const int32_t rootOffset = static_cast<int32_t>(CalLog2(bisectionPosition) * REDUCTION_SLOT_ELEMENTS);
         LocalTensor<float> cache = cacheBuf_.Get<float>();
         event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventId);
@@ -762,26 +772,26 @@ private:
         inParams.blockLen = sizeof(float);
         inParams.srcStride = 0;
         inParams.dstStride = 0;
-        DataCopyPadExtParams<float> padParams{true, 0, 7, 0.0f};
+        DataCopyPadExtParams<float> padParams{true, 0, REDUCTION_SLOT_ELEMENTS - 1U, 0.0f};
         DataCopyPad(workspace, workspaceGm_[0], inParams, padParams);
         predQue_.EnQue(workspace);
         LocalTensor<float> workspaceInput = predQue_.DeQue<float>();
 
         LocalTensor<float> reduced = tmpBuf_.Get<float>();
-        uint32_t srcShape[2] = {static_cast<uint32_t>(td_->rGroupCnt), 8U};
+        uint32_t srcShape[2] = {static_cast<uint32_t>(td_->rGroupCnt), REDUCTION_SLOT_ELEMENTS};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(reduced, workspaceInput, srcShape, true);
         predQue_.FreeTensor(workspaceInput);
-        LocalTensor<D_T> output = outQue_.AllocTensor<D_T>();
+        LocalTensor<DType> output = outQue_.AllocTensor<DType>();
         __ubuf__ float* reducedPtr = reinterpret_cast<__ubuf__ float*>(reduced.GetPhyAddr());
-        __ubuf__ D_T* outputPtr = reinterpret_cast<__ubuf__ D_T*>(output.GetPhyAddr());
-        const float scale = td_->reductionMode == 2 ? td_->invRTotal : 1.0F;
-        asc_vf_call<PostElewiseVf<D_T>>(reducedPtr, outputPtr, scale);
+        __ubuf__ DType* outputPtr = reinterpret_cast<__ubuf__ DType*>(output.GetPhyAddr());
+        const float scale = td_->reductionMode == REDUCTION_MEAN ? td_->invRTotal : 1.0F;
+        asc_vf_call<PostElewiseVf<DType>>(reducedPtr, outputPtr, scale);
         outQue_.EnQue(output);
 
-        LocalTensor<D_T> scalar = outQue_.DeQue<D_T>();
+        LocalTensor<DType> scalar = outQue_.DeQue<DType>();
         DataCopyExtParams outParams{};
         outParams.blockCount = 1;
-        outParams.blockLen = sizeof(D_T);
+        outParams.blockLen = sizeof(DType);
         outParams.srcStride = 0;
         outParams.dstStride = 0;
         DataCopyPad(yGm_[0], scalar, outParams);
@@ -790,29 +800,28 @@ private:
 
     __aicore__ inline void PostElewiseAndCopyOut()
     {
-        constexpr uint32_t levelStride = 8U;
         const uint64_t bisectionPosition = FindNearestPower2(static_cast<uint64_t>(td_->rLoopCntTotal));
-        const uint32_t rootOffset = static_cast<uint32_t>(CalLog2(bisectionPosition) * levelStride);
+        const uint32_t rootOffset = static_cast<uint32_t>(CalLog2(bisectionPosition) * REDUCTION_SLOT_ELEMENTS);
         __ubuf__ float* root = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr()) + rootOffset;
-        LocalTensor<D_T> output = outQue_.AllocTensor<D_T>();
-        __ubuf__ D_T* outputPtr = reinterpret_cast<__ubuf__ D_T*>(output.GetPhyAddr());
-        const float scale = td_->reductionMode == 2 ? td_->invRTotal : 1.0F;
-        asc_vf_call<PostElewiseVf<D_T>>(root, outputPtr, scale);
+        LocalTensor<DType> output = outQue_.AllocTensor<DType>();
+        __ubuf__ DType* outputPtr = reinterpret_cast<__ubuf__ DType*>(output.GetPhyAddr());
+        const float scale = td_->reductionMode == REDUCTION_MEAN ? td_->invRTotal : 1.0F;
+        asc_vf_call<PostElewiseVf<DType>>(root, outputPtr, scale);
         outQue_.EnQue(output);
-        LocalTensor<D_T> scalar = outQue_.DeQue<D_T>();
+        LocalTensor<DType> scalar = outQue_.DeQue<DType>();
         DataCopyExtParams params{};
         params.blockCount = 1;
-        params.blockLen = sizeof(D_T);
+        params.blockLen = sizeof(DType);
         params.srcStride = 0;
         params.dstStride = 0;
         DataCopyPad(yGm_[0], scalar, params);
         outQue_.FreeTensor(scalar);
     }
 
-    GlobalTensor<D_T> predGm_;
+    GlobalTensor<DType> predGm_;
     GlobalTensor<int32_t> targetGm_;
-    GlobalTensor<D_T> weightGm_;
-    GlobalTensor<D_T> yGm_;
+    GlobalTensor<DType> weightGm_;
+    GlobalTensor<DType> yGm_;
     GlobalTensor<float> workspaceGm_;
     TPipe pipe_;
     TQue<QuePosition::VECIN, 2> predQue_;
@@ -828,5 +837,5 @@ private:
 
 } // namespace SigmoidFocalLoss
 
-template <typename DType, uint32_t templateType>
-using SigmoidFocalLossKernel = SigmoidFocalLoss::Kernel<DType, templateType>;
+template <typename DType, uint32_t kernelMode>
+using SigmoidFocalLossKernel = SigmoidFocalLoss::Kernel<DType, kernelMode>;

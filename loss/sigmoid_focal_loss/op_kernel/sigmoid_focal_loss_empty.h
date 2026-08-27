@@ -53,7 +53,7 @@ public:
             return;
         }
         auto output = outQue_.AllocTensor<DType>();
-        const float value = td_->reductionMode == 2 ? AscendC::NumericLimits<float>::QuietNaN() : 0.0f;
+        const float value = td_->reductionMode == REDUCTION_MEAN ? AscendC::NumericLimits<float>::QuietNaN() : 0.0f;
         asc_vf_call<DuplicateEmptyROutputVf<DType>>(reinterpret_cast<__ubuf__ DType*>(output.GetPhyAddr()), value, 1U);
         outQue_.EnQue(output);
 

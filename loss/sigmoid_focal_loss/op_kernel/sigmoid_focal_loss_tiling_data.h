@@ -14,12 +14,24 @@
 #include <cstdint>
 
 constexpr int32_t MAX_PATTERN_RANK = 2;
-constexpr int64_t SIGMOID_FOCAL_LOSS_CACHE_BYTES = 16 * 1024;
+constexpr int32_t REDUCTION_NONE = 0;
+constexpr int32_t REDUCTION_SUM = 1;
+constexpr int32_t REDUCTION_MEAN = 2;
+constexpr uint64_t TILING_KEY_ELEWISE = 0;
+constexpr uint64_t TILING_KEY_EMPTY_ELEWISE = 1;
+constexpr uint64_t TILING_KEY_REDUCE_NORMAL = 2;
+constexpr uint64_t TILING_KEY_EMPTY_REDUCTION = 3;
+constexpr uint64_t TILING_KEY_REDUCE_GROUP = 4;
+constexpr uint32_t SCHEDULE_MODE_NORMAL = 0;
+constexpr uint32_t SCHEDULE_MODE_GROUP = 1;
+constexpr uint64_t REDUCTION_CACHE_BYTES = 16U * 1024U;
+constexpr uint32_t REDUCTION_SLOT_ELEMENTS = 8U;
+constexpr uint32_t DATA_COPY_BLOCK_BYTES = 32U;
 
 struct SigmoidFocalLossTilingData {
     // Common semantic fields.
     int64_t totalElements = 0;
-    int32_t reductionMode = 0;
+    int32_t reductionMode = REDUCTION_NONE;
     int32_t hasWeight = 0;
     float gamma = 0.0f;
     float alpha = 0.0f;

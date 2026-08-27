@@ -4,19 +4,19 @@
 ## 产品支持情况
 
 | 产品 | 是否支持 |
-| :--- | :---: |
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| ---- | :----: |
+| Ascend 950PR/Ascend 950DT | √ |
+| Atlas A3 训练系列产品/Atlas A3 推理系列产品 | √ |
+| Atlas A2 训练系列产品/Atlas A2 推理系列产品 | √ |
+| Atlas 200I/500 A2 推理产品 | × |
+| Atlas 推理系列产品 | × |
+| Atlas 训练系列产品 | × |
 
 ## 功能说明
 
-SigmoidFocalLoss面向目标检测等二分类或逐类别独立二分类训练场景，将logits的Sigmoid二元交叉熵、类别平衡因子和难样本聚焦因子组合为逐元素损失，并支持对全部元素求均值、求和或不归约；可选输入`weight`在归约前进行逐元素加权。
+- 算子功能：SigmoidFocalLoss面向目标检测等二分类或逐类别独立二分类训练场景，将logits的Sigmoid二元交叉熵、类别平衡因子和难样本聚焦因子组合为逐元素损失；可选输入`weight`在归约前进行逐元素加权。
 
-设$x=\operatorname{FP32}(pred)$、$t=\operatorname{FP32}(target)$、$p=\sigma(x)$、$\varepsilon=1.17549435\times10^{-38}$，则每个元素的损失为：
+- 计算公式：设$x=\operatorname{FP32}(pred)$、$t=\operatorname{FP32}(target)$、$p=\sigma(x)$、$\varepsilon=1.17549435\times10^{-38}$，则每个元素的损失为：
 
 $$
 \operatorname{BCE}(x,t)=-t\log(\max(p,\varepsilon))-(1-t)\log(\max(1-p,\varepsilon))
@@ -34,7 +34,7 @@ weight,&\text{提供weight},\\
 \end{cases}
 $$
 
-`reduction`为`none`时输出逐元素损失，为`sum`时输出损失之和，为`mean`时输出损失的算术平均。输出dtype与`pred`相同。
+- 输出规则：`reduction`为`none`时输出逐元素损失，为`sum`时输出损失之和，为`mean`时输出损失的算术平均。输出dtype与`pred`相同。
 
 ## 参数说明
 
@@ -70,11 +70,12 @@ $$
 
 ## 调用说明
 
+### Ascend 950PR/Ascend 950DT
+
 <table style="table-layout: fixed; width: 1000px">
 <colgroup><col style="width: 180px"><col style="width: 120px"><col style="width: 700px"></colgroup>
-<thead><tr><th>调用方式</th><th>样例代码</th><th>说明</th></tr></thead>
+<thead><tr><th>调用方式</th><th>调用样例</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td>aclnn API</td><td>-</td><td>通过<a href="docs/aclnnSigmoidFocalLoss.md">aclnnSigmoidFocalLoss接口文档</a>调用，包含aclnnSigmoidFocalLossGetWorkspaceSize与aclnnSigmoidFocalLoss两段式接口及完整调用示例。算子随ops-nn仓库统一构建。</td></tr>
-<tr><td>GE图模式</td><td>-</td><td>通过<a href="op_graph/sigmoid_focal_loss_proto.h">SigmoidFocalLoss算子IR定义</a>接入GE图模式。</td></tr>
+<tr><td>GE图模式</td><td><a href="examples/arch35/test_geir_sigmoid_focal_loss.cpp">静态shape样例</a>、<a href="examples/arch35/test_geir_sigmoid_focal_loss_dynamic.cpp">动态shape样例</a></td><td>通过<a href="op_graph/sigmoid_focal_loss_proto.h">算子IR</a>构图调用SigmoidFocalLoss算子。</td></tr>
 </tbody>
 </table>
