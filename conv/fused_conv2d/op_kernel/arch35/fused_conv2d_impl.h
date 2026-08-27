@@ -297,6 +297,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         l0bReady.set();
         l0bReady.wait();
 
+        for (int rep1 = 0; rep1 < REP1; ++rep1) {  // FC2D_PROBE==1 时跑两遍
         for (int ct = 0; ct < CONV1_M_TILES; ++ct) {
             // 这个子块产出 mid 的第 [ct*MID_TILE_ROWS_MAX, +rowsCt) 行。MID_ROWS = 20
             // 不是 8 的倍数，所以末块只有 4 行 —— 20 = 8 + 8 + 4。
@@ -324,7 +325,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 //
                 // 这个 bug 在 CPU 仿真里是隐形的：功能模型不真的按 flag 阻塞，
                 // 账不平也照样算出正确结果。只有真机会挂。
-                if (ct > 0 || g > 0) {
+                if (rep1 > 0 || ct > 0 || g > 0) {
                     l0Free1.set();
                 }
                 l0Free1.wait();
@@ -367,6 +368,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 把 L0C 还给 M 流水：下一个子块，或者 conv2。
             fixFree.set();
         }
+        }  // rep1
 
         midReady.set();
         midReady.wait();
@@ -379,6 +381,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         l0bReady.wait();
 
         // ---- conv2: img2col straight out of L1, never touching GM ----
+        for (int rep2 = 0; rep2 < REP2; ++rep2) {  // FC2D_PROBE==2 时跑两遍
         for (int t = 0; t < TILES2; ++t) {
             int k0 = t * TILE_K2;
             l0Free1.set();
@@ -397,13 +400,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             l0Ready1.wait();
             if (t == 0) {
                 // fixFree 的 credit 由 conv1 最后一个 M 子块的 fixpipe 给出。
-                fixFree.wait();
+                if (rep2 == 0) { fixFree.wait(); }  // L0C 只在第一遍占用，fixFree 账不变 4/4
                 MMAD_BIAS(l0c, l0a.get(sl), l0b[k0 * COUT2], bt.get(1), M2, TILE_K2, COUT2);
             } else {
                 MMAD(l0c, l0a.get(sl), l0b[k0 * COUT2], M2, TILE_K2, COUT2, false);
             }
             PipeBarrier<PIPE_M>();
         }
+        }  // rep2
 
         midFree.set();
         fixReady.set();

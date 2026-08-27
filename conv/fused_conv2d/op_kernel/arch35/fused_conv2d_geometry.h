@@ -412,6 +412,27 @@ constexpr int L1_USED_BYTES = FM_L1_ELEMS * (int)sizeof(FmT) + MID_L1_ELEMS * (i
                               B1_L1_ELEMS * (int)sizeof(BiasT) + B2_L1_ELEMS * (int)sizeof(BiasT); // 225,792
 
 // Cube fractal shape for int8 on 5102: MC62CM12AA.ini [DtypeMKN] DT_INT8 = 16,32,16.
+// ---------------------------------------------------------------------------
+// 性能探针开关 —— 只用于定位 mac 的 1.119 us 效率缺口，定位完就撤掉。
+//
+//   0 = 正常
+//   1 = conv1 阶段跑两遍  -> mac 增量 = 我们自己 conv1 的 mac
+//   2 = conv2 阶段跑两遍  -> mac 增量 = 我们自己 conv2 的 mac
+//
+// 两个探针都保证输出 **bit 不变**：conv1 第二遍把同样的 mid 重写一次；conv2 第二
+// 遍靠 t==0 的 MMAD_BIAS 重新初始化 L0C，所以最终 y 一样。于是 UT 能验证探针本身
+// 没写错 —— 这是选"重复一个阶段"而不是"删掉另一个阶段"的全部理由：删代码要动事件
+// 账，而事件账正是上次 AI Core 超时死锁的来源。
+//
+// tiling 一行都不用改：REP1/REP2 是 constexpr，chunkTotal / chunksPerCore /
+// blockDim 三个真正过 tiling 的值都不受影响。
+// ---------------------------------------------------------------------------
+#ifndef FC2D_PROBE
+#define FC2D_PROBE 0
+#endif
+constexpr int REP1 = (FC2D_PROBE == 1) ? 2 : 1;
+constexpr int REP2 = (FC2D_PROBE == 2) ? 2 : 1;
+
 constexpr int MMAD_M0 = 16;
 constexpr int MMAD_K0 = 32; // <- the reason TILE_K2 = 48 is illegal
 constexpr int MMAD_N0 = 16;
