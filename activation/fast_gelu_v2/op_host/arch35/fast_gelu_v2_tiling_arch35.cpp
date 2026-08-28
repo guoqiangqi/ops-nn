@@ -164,6 +164,7 @@ static ge::graphStatus FastGeluV2TilingFunc(gert::TilingContext* context)
         context->SetBlockDim(1);
         OP_LOGI(context->GetNodeName(), "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld",
                 tiling->totalNum, tiling->blockFactor, tiling->ubFactor);
+        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), 0U);
         return ge::GRAPH_SUCCESS;
     }
 
