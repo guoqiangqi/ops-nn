@@ -752,22 +752,26 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
     }
     // === 排序模板 tilingdata（嵌套 sortTiling：SortLib 参数 / workspace 偏移 / key & perm 位宽 /
     //     shapeMode，kernel WithSortedProcess 对应读取）===
-    tilingData_.sortTiling.set_indicesTotalNum(indicesTotalNum_);
-    tilingData_.sortTiling.set_keySize(keySize_);
-    tilingData_.sortTiling.set_permSize(permSize_);
-    tilingData_.sortTiling.set_countMode(countMode_);
-    tilingData_.sortTiling.set_shapeMode(shapeMode_);
-    tilingData_.sortTiling.set_dimNormalized(dim_);
-    tilingData_.sortTiling.set_sortUsedCoreNum(static_cast<uint32_t>(sortUsedCoreNum_));
-    tilingData_.sortTiling.set_numTileData(sortR_.numTileData);
-    tilingData_.sortTiling.set_tileCount(sortR_.tileCount);
-    tilingData_.sortTiling.set_activeCores(sortR_.activeCores);
-    tilingData_.sortTiling.set_tmpUbSize(sortR_.tmpUbSize);
-    tilingData_.sortTiling.set_isSingleCore(sortR_.isSingleCore);
-    tilingData_.sortTiling.set_wsLinearIdxOff(wsLinearIdxOff_);
-    tilingData_.sortTiling.set_wsSortedOff(wsSortedOff_);
-    tilingData_.sortTiling.set_wsPermOff(wsPermOff_);
-    tilingData_.sortTiling.set_wsSrcPosOff(wsSrcPosOff_);
+    // 仅排序模板启用时写入：sortTiling 只被 _WS 前缀内核读取，非排序案例保持默认全 0，
+    // 避免无条件写入无效数据（该嵌套 struct 经 sortTiling{nullptr} 默认初始化，无脏值）。
+    if (isSortDeterm_) {
+        tilingData_.sortTiling.set_indicesTotalNum(indicesTotalNum_);
+        tilingData_.sortTiling.set_keySize(keySize_);
+        tilingData_.sortTiling.set_permSize(permSize_);
+        tilingData_.sortTiling.set_countMode(countMode_);
+        tilingData_.sortTiling.set_shapeMode(shapeMode_);
+        tilingData_.sortTiling.set_dimNormalized(dim_);
+        tilingData_.sortTiling.set_sortUsedCoreNum(static_cast<uint32_t>(sortUsedCoreNum_));
+        tilingData_.sortTiling.set_numTileData(sortR_.numTileData);
+        tilingData_.sortTiling.set_tileCount(sortR_.tileCount);
+        tilingData_.sortTiling.set_activeCores(sortR_.activeCores);
+        tilingData_.sortTiling.set_tmpUbSize(sortR_.tmpUbSize);
+        tilingData_.sortTiling.set_isSingleCore(sortR_.isSingleCore);
+        tilingData_.sortTiling.set_wsLinearIdxOff(wsLinearIdxOff_);
+        tilingData_.sortTiling.set_wsSortedOff(wsSortedOff_);
+        tilingData_.sortTiling.set_wsPermOff(wsPermOff_);
+        tilingData_.sortTiling.set_wsSrcPosOff(wsSrcPosOff_);
+    }
 
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
