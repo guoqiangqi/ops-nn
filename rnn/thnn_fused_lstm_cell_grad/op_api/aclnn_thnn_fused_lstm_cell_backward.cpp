@@ -33,8 +33,6 @@ extern "C" {
 #endif
 
 namespace {
-constexpr int64_t DIM_ZERO = 0;
-constexpr int64_t DIM_ONE = 1;
 constexpr int64_t DIM_TWO = 2;
 constexpr int64_t GATE_COUNT = 4; // i, f, j, o 四个门
 constexpr int64_t BATCH_DIM = 0;
@@ -163,6 +161,9 @@ static bool CheckShapeValid(const aclTensor* gradHyOptional, const aclTensor* gr
 {
     OP_CHECK_WRONG_DIMENSION(gradHyOptional, DIM_TWO, return false);
     auto dhyShape = gradHyOptional->GetViewShape();
+    if (dhyShape.GetDimNum() != DIM_TWO) {
+        return false;
+    }
     int64_t hiddenSize = dhyShape[HIDDEN_DIM];
     int64_t batch = dhyShape[BATCH_DIM];
     CHECK_RET(hiddenSize > 0 && batch > 0, false);
