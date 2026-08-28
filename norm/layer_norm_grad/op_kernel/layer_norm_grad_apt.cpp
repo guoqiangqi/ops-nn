@@ -113,6 +113,7 @@ __aicore__ inline void InvokeLayerNormGradTransposeRegBaseImpl(GM_ADDR dy, GM_AD
     GET_TILING_DATA_WITH_STRUCT(LayerNormGradTilingDataTransposeRegBase, tiling_data_in, tiling);
     const LayerNormGradTilingDataTransposeRegBase* __restrict tilingData = &tiling_data_in;
 
+    // 两段使用独立TPipe, backward计算完销毁后再起gamma_beta
     PRELOAD(4);
     TPipe pipeIn;
     LayerNormGradTransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE>
@@ -121,6 +122,7 @@ __aicore__ inline void InvokeLayerNormGradTransposeRegBaseImpl(GM_ADDR dy, GM_AD
     opBackward.Process();
     pipeIn.Destroy();
 
+    // gamma_beta依赖SyncAll做核间同步, 复用workspace
     PRELOAD(4);
     TPipe pipeGammaBetaBackward;
     LayerNormGradTransposeGammaBeta<DY_TYPE, PD_GAMMA_TYPE>

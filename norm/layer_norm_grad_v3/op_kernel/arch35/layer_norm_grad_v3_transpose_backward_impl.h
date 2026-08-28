@@ -107,11 +107,11 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Init(
         return;
     }
 
-    // 主核每核mPerCore行，尾核(最后一个核)mTailCore行；loop/tail由本核M行数推导
+    // 主核每核mPerCore行，尾核mTailCore行
     int64_t isTail = (blockIdx == blockDim - 1) ? 1 : 0;
     int64_t currentBlockFactor = isTail ? mTailCore : mPerCore;
-    currentMLoop = currentBlockFactor / MfactorAlign;
-    currentMTail = currentBlockFactor % MfactorAlign;
+    currentMLoop = currentBlockFactor / MfactorAlign; // 整块迭代次数
+    currentMTail = currentBlockFactor % MfactorAlign;  // 不足一块的尾块大小
 
     int64_t gmOffset = blockIdx * mPerCore * N;
     int64_t dyShape = currentBlockFactor * N;
@@ -119,6 +119,7 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Init(
     xInTensorGM.SetGlobalBuffer((__gm__ T*)x + gmOffset, dyShape);
     pdXOutTensorGM.SetGlobalBuffer((__gm__ T*)pdX + gmOffset, dyShape);
 
+    // rstd/mean每核一个标量, gamma全局共享不切分
     int64_t paramOffset = blockIdx * mPerCore;
     rstdInTensorGM.SetGlobalBuffer((__gm__ float*)rstd + paramOffset, currentBlockFactor);
     meanInTensorGM.SetGlobalBuffer((__gm__ float*)mean + paramOffset, currentBlockFactor);
@@ -145,7 +146,9 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Process()
         return;
     }
 
-    LoadGamma();
+    // gamma全局共享, 仅加载一次, 全程复用
+    LoadGamma(); 
+    // 搬运第一组数据块
     CopyInData(0, currentMLoop > 0 ? MfactorAlign : currentMTail);
     xNorm_ = xNormBuffer.Get<float>();
 
@@ -154,11 +157,11 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Process()
     for (mi = 0; mi < totalTiles - 1; ++mi) {
         int64_t nextMfactor = (mi + 1 < currentMLoop) ? MfactorAlign : currentMTail;
         int64_t curMfactor = (mi < currentMLoop) ? MfactorAlign : currentMTail;
-        CopyInData(mi + 1, nextMfactor);
-        Compute(curMfactor);
-        CopyOutData(mi, curMfactor);
+        CopyInData(mi + 1, nextMfactor); // 预取下一块
+        Compute(curMfactor);             // 计算当前块
+        CopyOutData(mi, curMfactor);     // 搬出当前块
     }
-
+    // 处理最后一个数据块
     int64_t lastMfactor = (mi < currentMLoop && totalTiles != 0) ? MfactorAlign : currentMTail;
     Compute(lastMfactor);
     CopyOutData(mi, lastMfactor);
@@ -188,8 +191,9 @@ template <typename T, typename U>
 __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::CopyInData(const int64_t mi,
                                                                                  const int64_t mfactor)
 {
-    int64_t offset = mi * MfactorAlign;
+    int64_t offset = mi * MfactorAlign; // 第mi块的M方向偏移
 
+    // mean/rstd按M轴一维搬运
     LocalTensor<float> mean = inQueueMean.template AllocTensor<float>();
     CopyIn(mean, meanInTensorGM[offset], mfactor);
     inQueueMean.EnQue(mean);
@@ -198,12 +202,13 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::CopyInData
     CopyIn(rstd, rstdInTensorGM[offset], mfactor);
     inQueueRstd.EnQue(rstd);
 
-    int64_t gmOffset = offset * N;
+    int64_t gmOffset = offset * N; // GM中dy/x的偏移(行主序, 每行N)
 
     LocalTensor<float> dyMain = inQueueDy.template AllocTensor<float>();
     if constexpr (IsSameType<T, float>::value) {
         CopyInTranspose<T>(dyMain.ReinterpretCast<T>(), dyInTensorGM[gmOffset], mfactor, N, MfactorAlign);
     } else {
+        // 非float: T数据落在[Mfactor]偏移处, cast融合到ComputeDyMulGammaXNorm中用
         LocalTensor<T> dyCastTemp = dyMain.template ReinterpretCast<T>()[MfactorAlign];
         CopyInTranspose<T>(dyCastTemp, dyInTensorGM[gmOffset], mfactor, N, 2 * MfactorAlign);
     }
@@ -227,14 +232,16 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Compute(co
     LocalTensor<float> mean = inQueueMean.template DeQue<float>();
     LocalTensor<float> rstd = inQueueRstd.template DeQue<float>();
 
+    // 步骤1: VF计算 dy_mul_gamma 与 x_norm, 结果写回dyMain/xMain/xNorm
     ComputeDyMulGammaXNorm(xNorm_, dyMain, xMain, gammaMain_, mean, rstd, N, mfactor, MfactorAlign);
     inQueueMean.FreeTensor(mean);
 
     LocalTensor<T> dxOut = outQueueDx.template AllocTensor<T>();
     LocalTensor<float> sumBufferTensor = sumBuffer.Get<float>();
-    LocalTensor<float> sum1 = sumBufferTensor;
-    LocalTensor<float> sum2 = sumBufferTensor[MfactorAlign];
+    LocalTensor<float> sum1 = sumBufferTensor;                      // sum(dy*gamma)
+    LocalTensor<float> sum2 = sumBufferTensor[MfactorAlign];        // sum(x_norm*dy*gamma)
 
+    // ReduceSum RA模式 tmp复用dxOut空间
     uint32_t srcShape[2] = {static_cast<uint32_t>(N), static_cast<uint32_t>(MfactorAlign)};
 
     AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(sum2, xMain,
@@ -245,12 +252,14 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Compute(co
     AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(sum1, dyMain,
         dxOut.template ReinterpretCast<uint8_t>(), srcShape, false);
 
+    // 步骤2: VF计算dx, 结果按dtype T写入xNorm_(仍为转置布局)
     ComputeDx(xNorm_.template ReinterpretCast<T>(), dyMain, xNorm_, sum1, sum2, rstd,
                                      N, mfactor, MfactorAlign, N);
 
     inQueueDy.FreeTensor(dyMain);
     inQueueRstd.FreeTensor(rstd);
 
+    // 步骤3: 将xNorm_从[N][M]转置布局转回[M][N]写入dxOut
     LocalTensor<T> xNormT = xNorm_.template ReinterpretCast<T>();
     DoPostTranspose(dxOut, xNormT, mfactor);
     outQueueDx.EnQue(dxOut);
@@ -270,6 +279,7 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ComputeDyM
     uint16_t innerLoopTimes = static_cast<uint16_t>(
         CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(GetVRegSize())));
     uint32_t outerLoopStride = static_cast<uint32_t>(stride);
+    // stride字节数不变，dtype变小需要让stride翻倍
     uint32_t outerLoopStrideDtypeT = (IsSameType<T, float>::value) ? outerLoopStride : outerLoopStride * NUM_TWO;
     uint32_t inputDataOffset = (IsSameType<T, float>::value) ? 0 : static_cast<uint32_t>(MfactorAlign);
     uint32_t innerLoopStride = VL_FP32;
@@ -427,7 +437,7 @@ template <typename T, typename U>
 __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::DoPostTranspose(
     LocalTensor<T>& dstTensor, LocalTensor<T>& srcTensor, const int64_t mfactor)
 {
-    constexpr static int64_t DATA_BLOCK_COUNT = 16;
+    constexpr static int64_t DATA_BLOCK_COUNT = 16; // TransDataTo5HD单次16个分形
     int64_t rTileBase;
     if constexpr (IsSameType<T, float>::value) {
         rTileBase = B32_ALIGN;

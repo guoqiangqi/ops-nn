@@ -113,6 +113,8 @@ __aicore__ inline void InvokeLayerNormGradV3TransposeRegBaseImpl(GM_ADDR dy, GM_
     GET_TILING_DATA_WITH_STRUCT(LayerNormGradV3TilingDataTransposeRegBase, tiling_data_in, tiling);
     const LayerNormGradV3TilingDataTransposeRegBase* __restrict tilingData = &tiling_data_in;
 
+    // V3按需计算: 只在需要dx时跑backward, 只在需要dgamma/dbeta时跑gamma_beta
+    // 两段使用独立TPipe, backward计算完销毁后再起gamma_beta
     if (tilingData->pdxIsRequire) {
         PRELOAD(4);
         TPipe pipeIn;
@@ -124,6 +126,7 @@ __aicore__ inline void InvokeLayerNormGradV3TransposeRegBaseImpl(GM_ADDR dy, GM_
     }
 
     if (tilingData->pdbetaIsRequire || tilingData->pdgammaIsRequire) {
+        // gamma_beta依赖SyncAll做核间同步, 复用workspace
         PRELOAD(4);
         TPipe pipeGammaBetaBackward;
         LayerNormGradV3TransposeGammaBeta<DY_TYPE, PD_GAMMA_TYPE>

@@ -912,8 +912,10 @@ __aicore__ inline void LayerNormGradBase::LoadTensorForDtypeT(const __ubuf__ T* 
                                                                  AscendC::Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
+        // float类型: 直接对齐加载, 无需cast
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
     } else {
+        // 非float(bf16/half): 先按B16解包加载到T寄存器, 再Cast到fp32寄存器
         AscendC::Reg::RegTensor<T> tmpReg;
         LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(tmpReg, (__ubuf__ T*)src + offset);
         Cast<float, T, castTraitB162B32>(dst, tmpReg, preg);
@@ -926,15 +928,17 @@ __aicore__ inline void LayerNormGradBase::CopyInTranspose(const LocalTensor<T>& 
                                                           const int64_t rowSize, const int64_t colSize,
                                                           const int64_t dstStride)
 {
+    // 二维转置搬运: 内层(第0维)取colSize个连续元素, 外层(第1维)跨rowSize行
+    // src行步长=colSize, dst行步长=dstStride, 实现src[M][N] -> dst[N][M]转置
     static constexpr uint32_t CONST_TWO_DIM = 2;
     static constexpr MultiCopyConfig config = {false};
     MultiCopyLoopInfo<CONST_TWO_DIM> copyLoopInfo;
-    copyLoopInfo.loopSrcStride[0] = 1;
-    copyLoopInfo.loopSrcStride[1] = static_cast<uint32_t>(colSize);
-    copyLoopInfo.loopDstStride[0] = static_cast<uint32_t>(dstStride);
-    copyLoopInfo.loopDstStride[1] = 1;
-    copyLoopInfo.loopSize[0] = static_cast<uint32_t>(colSize);
-    copyLoopInfo.loopSize[1] = static_cast<uint32_t>(rowSize);
+    copyLoopInfo.loopSrcStride[0] = 1;                               // 内层连续, 步长1
+    copyLoopInfo.loopSrcStride[1] = static_cast<uint32_t>(colSize);  // 外层src跨一行
+    copyLoopInfo.loopDstStride[0] = static_cast<uint32_t>(dstStride);// 外层dst跨一列(转置后行)
+    copyLoopInfo.loopDstStride[1] = 1;                               // 内层dst连续
+    copyLoopInfo.loopSize[0] = static_cast<uint32_t>(colSize);       // 内层元素数
+    copyLoopInfo.loopSize[1] = static_cast<uint32_t>(rowSize);      // 外层元素数(行数)
     MultiCopyParams<T, CONST_TWO_DIM> params = {copyLoopInfo, 0};
     DataCopy<T, CONST_TWO_DIM, config>(dstTensor, srcTensor, params);
 }

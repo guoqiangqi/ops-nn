@@ -248,19 +248,22 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(LayerNormGradV3_600, LayerNormGradV3TilingDataGroupedReduceBigM)
 
 // LayerNormGradV3TilingDataTransposeRegBase
+// Transpose RegBase tiling数据, 分基础/backward(dx)/gamma_beta(dgamma,dbeta)三组
+// V3支持按需计算: 通过pdxIsRequire/pdgammaIsRequire/pdbetaIsRequire控制
 BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataTransposeRegBase)
+// 基础字段: 行列数 + 三个输出需求标志(0/1)
 TILING_DATA_FIELD_DEF(int64_t, row);
 TILING_DATA_FIELD_DEF(int64_t, col);
-TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
-TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
-TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
-// Backward (dx) fields
+TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);    // 是否需要计算pd_x
+TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire); // 是否需要计算pd_gamma
+TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);   // 是否需要计算pd_beta
+// Backward (dx) fields: 数据转置为[N,M]布局, 单核按mFactorAlign切M轴
 TILING_DATA_FIELD_DEF(int64_t, backwardNAlign); // N轴对齐后大小
 TILING_DATA_FIELD_DEF(int64_t, backwardMAlign); // M轴tile大小（mFactorAlign）
 TILING_DATA_FIELD_DEF(int64_t, backwardMPerCore); // 主核每核M行数
 TILING_DATA_FIELD_DEF(int64_t, backwardUsedCoreNum); // backward实际使用核数
 TILING_DATA_FIELD_DEF(int64_t, backwardMTailCore); // 尾核M行数
-// Transpose gamma_beta (dgamma/dbeta) fields
+// Transpose gamma_beta (dgamma/dbeta) fields: 两阶段(核内二分cache+核间RA)
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaNAlign); // N轴对齐后大小
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaMAlign); // 单个数据块M大小（2的幂，64~512）
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaMPerCore); // 主核每核M行数
@@ -273,7 +276,7 @@ TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainCoreBasicBlock); // 主核二分累�
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailCoreBasicBlock); // 尾核二分累加basicBlockLoop
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_800, LayerNormGradV3TilingDataTransposeRegBase)
+REGISTER_TILING_DATA_CLASS(LayerNormGradV3_800, LayerNormGradV3TilingDataTransposeRegBase) // TilingKey=800
 
 // LayerNormGradV3TilingDataGroupedReduceBigN
 BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataGroupedReduceBigN)

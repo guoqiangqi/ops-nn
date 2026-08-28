@@ -19,13 +19,13 @@
 #include "tiling/tiling_api.h"
 
 namespace optiling {
-constexpr static int64_t M_TILE_MIN_SIZE = 16;
-constexpr static int64_t TRANSPOSE_128B_LIMIT = 128;
-constexpr static int64_t TRANSPOSE_M_THRESHOLD = 256;
-constexpr static int64_t GAMMA_BETA_M_ALIGN_MAX = 512;
-constexpr static int64_t GAMMA_BETA_M_ALIGN_MIN = 64;
-constexpr static int64_t TRANSPOSE_ALIGN_LIMIT = 16;
-constexpr static int64_t M_FACTOR_ALIGN_MAX = 2048;
+constexpr static int64_t M_TILE_MIN_SIZE = 16;          // M最小块大小
+constexpr static int64_t TRANSPOSE_128B_LIMIT = 128;    // 模板路由字节数上限
+constexpr static int64_t TRANSPOSE_M_THRESHOLD = 256;   // 模板路由行数下限
+constexpr static int64_t GAMMA_BETA_M_ALIGN_MAX = 512;  // gamma_beta mFactorAlign上限(预留)
+constexpr static int64_t GAMMA_BETA_M_ALIGN_MIN = 64;   // gamma_beta mFactorAlign下限(预留)
+constexpr static int64_t TRANSPOSE_ALIGN_LIMIT = 16;    // TransdataTo5HD对齐粒度约束(16元素)
+constexpr static int64_t M_FACTOR_ALIGN_MAX = 2048;     // gamma_beta mFactorAlign搜索上界(2的幂)
 
 bool LayerNormGradV3TransposeRegBaseTiling::IsCapable()
 {
@@ -45,16 +45,13 @@ bool LayerNormGradV3TransposeRegBaseTiling::IsCapable()
 }
 
 // 给定mFactorAlign候选，计算UB空间限制下的MMax
-// MMax = (UB - 16*N - 8*N*cacheBufferCount) / (28*N + 24)，cacheBufferCount由totalRounds推导（totalRounds依赖mFactorAlign）
 int64_t LayerNormGradV3TransposeRegBaseTiling::CalcGammaBetaMMax(
     int64_t mFactorAlign, int64_t mPerCore, int64_t nAlign, int64_t ubSize)
 {
     // 主核按mFactorAlign切mPerCore，主核总迭代轮数
     int64_t totalRounds = ops::CeilDiv(mPerCore, mFactorAlign);
-
-    // mainFactorNum为totalRounds向下取最近的2的幂
+    // mainFactorNum为totalRounds向下取最近的2的幂，得到主块的数量
     int64_t mainFactorNum = FindNearestPower2(totalRounds);
-    // cacheBufferCount为UB中cache buffer的存活层数（二分累加所需）
     int64_t cacheBufferCount = 1;
     if (mainFactorNum != 0) {
         cacheBufferCount = ULONG_BIT_LEN - static_cast<int64_t>(
@@ -73,32 +70,29 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::GammaBetaKernelTiling()
     int64_t ubSize = static_cast<int64_t>(commonParams.ubSizePlatForm);
     int64_t vlFp32 = static_cast<int64_t>(commonParams.vlFp32);
 
-    // 首先分核计算每个核多少M，以及主核尾核各多少
+    // 分核计算每个核多少M
     int64_t mPerCore = ops::CeilDiv(row, coreNum);
     mPerCore = std::max(mPerCore, vlFp32); // 限制单个核最少64
     // 计算使用多少个核
     int64_t usedCoreNum = ops::CeilDiv(row, mPerCore);
-    // 计算尾核大小 (只有一个尾核，其余都是主核)
+    // 计算尾核大小
     int64_t mTailCore = row - mPerCore * (usedCoreNum - 1);
 
 
-    // Step1: N轴对齐，对齐粒度 = blockSize/dtypeSize（blockSize取自commonParams，底层来自平台接口）
+    // Step1: N轴对齐，对齐粒度 = blockSize/dtypeSize
     int64_t dtypeSize = (commonParams.dyDtype == ge::DT_FLOAT16 || commonParams.dyDtype == ge::DT_BF16)
                             ? static_cast<int64_t>(HALF_SIZE) : static_cast<int64_t>(FLOAT_SIZE);
     int64_t nAlign = ops::CeilAlign(col, commonParams.blockSize / dtypeSize);
 
     // Step2: 从搜索上界开始按2的幂递减寻找最大可行mFactorAlign
-    // 循环依赖：MMax = (UB - 16*N - 8*N*cacheBufferCount) / (28*N + 24)，其中cacheBufferCount依赖mFactorAlign
-    // 解法：对每个候选mFactorAlign，先算多核切分得到主核totalRounds，再算mainFactorNum和cacheBufferCount，
-    //       最后用cacheBufferCount代入公式算mFactorMax，验证mFactorMax >= 候选是否成立，取首个可行值（即最大）
-    // mFactorAlign下界 = vlFp32（VL/fp32，取自commonParams），上界 = 人为定位的
+    // mFactorAlign下界 = vlFp32，上界 = 人为设定2048
     int64_t mFactorAlignMin = vlFp32;
     int64_t mFactorAlignMax = M_FACTOR_ALIGN_MAX;
     int64_t mFactorAlign = 0;
     for (int64_t candidate = mFactorAlignMax; candidate >= mFactorAlignMin; candidate /= 2) {
         int64_t mFactorMax = CalcGammaBetaMMax(candidate, mPerCore, nAlign, ubSize);
         if (mFactorMax >= candidate) {
-            mFactorAlign = candidate; // 首个可行即最大可行，结束搜索
+            mFactorAlign = candidate;
             break;
         }
     }
@@ -112,27 +106,31 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::GammaBetaKernelTiling()
     }
 
     // Step3: 分别计算主核和尾核的buffercount和resultid
-    int64_t mainCoreLoop = mPerCore / mFactorAlign;
-    int64_t mainCoreTail = mPerCore - mainCoreLoop * mFactorAlign;
-    int64_t tailCoreLoop = mTailCore / mFactorAlign;
-    int64_t tailCoreTail = mTailCore - tailCoreLoop * mFactorAlign;
+    // 将每核M行切成mFactorAlign大小的块, 余数为tail
+    int64_t mainCoreLoop = mPerCore / mFactorAlign;                // 主核满块数
+    int64_t mainCoreTail = mPerCore - mainCoreLoop * mFactorAlign; // 主核尾块
+    int64_t tailCoreLoop = mTailCore / mFactorAlign;                // 尾核满块数
+    int64_t tailCoreTail = mTailCore - tailCoreLoop * mFactorAlign; // 尾核尾块
 
+    // 总轮数 = 满块数 + (有尾块则+1)
     int64_t MainTotalRound = mainCoreLoop + (mainCoreTail > 0 ? 1 : 0);
     int64_t TailTotalRound = tailCoreLoop + (tailCoreTail > 0 ? 1 : 0);
 
     // 主核
     int64_t cacheBufferCount = 0;
     int64_t mainResultCacheID = 0;
+    // 计算二分累加折叠点
     int64_t mainCoreBasicBlock = FindNearestPower2(MainTotalRound);
     if (mainCoreBasicBlock != 0) {
+        // cacheBufferCount = log2(basicBlock)+1, 即二分树需要的cache层数
         cacheBufferCount = ULONG_BIT_LEN - static_cast<int64_t>(__builtin_clzl(static_cast<uint64_t>(mainCoreBasicBlock)));
+        // 结果cacheID = 二分树最后一层对应的ID(basicBlock-1轮的cacheID)
         mainResultCacheID = GetCacheID(mainCoreBasicBlock - 1);
     } else {
-        cacheBufferCount = 1;
+        cacheBufferCount = 1; // 仅1轮时cache只需1层
         mainResultCacheID = 0;
     }
 
-    // 尾核
     int64_t tailResultCacheID = 0;
     int64_t tailCoreBasicBlock = FindNearestPower2(TailTotalRound);
     if (tailCoreBasicBlock != 0) {
@@ -164,12 +162,13 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::BackwardKernelTiling()
     int64_t vlFp32 = static_cast<int64_t>(commonParams.vlFp32);
     int64_t blockSize = static_cast<int64_t>(commonParams.blockSize);
 
-    // Step1: N轴对齐，对齐粒度 = blockSize/dtypeSize（blockSize取自commonParams，底层来自平台接口）
+    // Step1: N轴对齐，对齐粒度 = blockSize/dtypeSize
     int64_t dtypeSize = (commonParams.dyDtype == ge::DT_FLOAT16 || commonParams.dyDtype == ge::DT_BF16)
                             ? static_cast<int64_t>(HALF_SIZE) : static_cast<int64_t>(FLOAT_SIZE);
     int64_t nAlign = ops::CeilAlign(col, blockSize / dtypeSize);
 
 
+    // backward UB空间公式
     int64_t mFactorMax = (ubSize - 4 * nAlign) / (28 * nAlign + 28);
     if (mFactorMax < TRANSPOSE_ALIGN_LIMIT) {
         OP_LOGI(context_->GetNodeName(),
@@ -178,11 +177,13 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::BackwardKernelTiling()
         return ge::GRAPH_PARAM_INVALID;
     }
 
+    // mFactorAlign向下对齐到16, 保证TransDataTo5HD的C0=16对齐
     int64_t mFactorAlign = ops::FloorAlign(mFactorMax, TRANSPOSE_ALIGN_LIMIT);
     if (mFactorAlign < TRANSPOSE_ALIGN_LIMIT) {
-        mFactorAlign = TRANSPOSE_ALIGN_LIMIT;
+        mFactorAlign = TRANSPOSE_ALIGN_LIMIT; // 兜底至少16
     }
 
+    // 多核切分: 每核mPerCore行, 尾核mTailCore行
     int64_t mPerCore = ops::CeilDiv(row, coreNum);
     mPerCore = std::max(mPerCore, vlFp32); // 限制单个核最少vlFp32
     int64_t usedCoreNum = ops::CeilDiv(row, mPerCore);
@@ -194,15 +195,15 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::BackwardKernelTiling()
     td_.set_backwardMPerCore(mPerCore);
     td_.set_backwardMTailCore(mTailCore);
 
-    // ReduceSum tmp buffer check: API maxValue vs kernel actual dxOut buffer size
+    // ReduceSum tmp buffer check: 比较API要求的maxTmpSize与kernel实际可用的dxOut空间
     std::vector<int64_t> reduceDims = {static_cast<int64_t>(col), mFactorAlign};
     ge::Shape reduceShape(reduceDims);
     uint32_t maxTmpSize = 0;
     uint32_t minTmpSize = 0;
     AscendC::GetReduceSumMaxMinTmpSize(reduceShape, ge::DT_FLOAT, AscendC::ReducePattern::RA,
-                                      false, false, maxTmpSize, minTmpSize);
+                                       false, false, maxTmpSize, minTmpSize);
     int64_t actualTmpSize = nAlign * mFactorAlign * static_cast<int64_t>(FLOAT_SIZE);
-    if (static_cast<int64_t>(maxTmpSize) > actualTmpSize) {
+    if (static_cast<int64_t>(maxTmpSize) > actualTmpSize) { // API要求超过实际空间则不达标
         OP_LOGI(context_->GetNodeName(),
                 "Transpose RegBase backward tmp buffer insufficient. maxRequired: %u, actual: %ld, col: %ld, mFactorAlign: %ld",
                 maxTmpSize, actualTmpSize, col, mFactorAlign);
@@ -251,6 +252,7 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::GetWorkspaceSize()
 
 ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::PostTiling()
 {
+    // blockDim取gamma_beta/backward较大核数下发
     int64_t gammaBetaUsedCoreNum = td_.get_gammaBetaUsedCoreNum();
     int64_t backwardUsedCoreNum = td_.get_backwardUsedCoreNum();
     int64_t numBlocks = std::max(gammaBetaUsedCoreNum, backwardUsedCoreNum);

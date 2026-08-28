@@ -59,7 +59,6 @@ private:
     constexpr static int64_t DOUBLE_BUFFER = 2;
     constexpr static int64_t TRIPLE_BUFFER = 3;
 
-    // tiling 临时变量
     int64_t N = 0;
     int64_t NAlign = 0;
     int64_t MAlign = 0;
@@ -69,7 +68,6 @@ private:
     int64_t mainFoldCount = 0;
     int64_t resultCacheID = 0;
 
-    // GM Tensor
     GlobalTensor<T> dyInTensorGM;
     GlobalTensor<T> xInTensorGM;
     GlobalTensor<float> rstdInTensorGM;
@@ -82,7 +80,6 @@ private:
     GM_ADDR savedPdGammaAddr = nullptr;
     GM_ADDR savedPdBetaAddr = nullptr;
 
-    // Queue: dy/x/mean/rstd depth=3, dgamma/dbeta depth=2
     TQue<QuePosition::VECIN, TRIPLE_BUFFER> inQueueDy;
     TQue<QuePosition::VECIN, TRIPLE_BUFFER> inQueueX;
     TQue<QuePosition::VECIN, TRIPLE_BUFFER> inQueueMean;
@@ -90,13 +87,11 @@ private:
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueDgamma;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueDbeta;
 
-    // Buffer
     TBuf<> dbetaCacheBuffer;
     TBuf<> dgammaCacheBuffer;
     TBuf<> reduceSumBuffer;
     TBuf<> tmpDataBuffer;
 
-    // Local Tensor (成员变量保持)
     LocalTensor<float> dyMain_;
     LocalTensor<float> xMain_;
     LocalTensor<float> dbetaCache;
@@ -119,22 +114,21 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Init
         return;
     }
 
-    // 主核每核mPerCore行，尾核(最后一个核)mTailCore行；
+    // 主核每核mPerCore行，尾核mTailCore行
     int64_t mPerCore = td_->gammaBetaMPerCore;
     int64_t mTailCore = td_->gammaBetaMTailCore;
 
-    // 单核
     int64_t isTail = (blockIdx == usedCoreNum - 1) ? 1 : 0;
     int64_t oneCoreM = isTail ? mTailCore : mPerCore;
+    // basicBlock: 二分累加的主块轮数; resultCacheID: 二分树最终结果所在cache层
     basicBlockLoop = isTail ? td_->gammaBetaTailCoreBasicBlock : td_->gammaBetaMainCoreBasicBlock;
     resultCacheID = isTail ? td_->gammaBetaTailResultCacheID : td_->gammaBetaMainResultCacheID;
 
     // 总数据块数量
-    currentLoop = oneCoreM / MAlign;
-    currentMTail = oneCoreM % MAlign;
-    mainFoldCount = currentLoop - basicBlockLoop;
+    currentLoop = oneCoreM / MAlign;              // 整块的块数
+    currentMTail = oneCoreM % MAlign;             // 尾块的大小
+    mainFoldCount = currentLoop - basicBlockLoop; // 二分折叠块数
 
-    // GM Tensor 设置
     int64_t dyShape = oneCoreM * N;
     int64_t gmOffsetM = blockIdx * mPerCore;
     int64_t gmOffsetMN = gmOffsetM * N;
@@ -143,6 +137,7 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Init
     rstdInTensorGM.SetGlobalBuffer((__gm__ float*)rstd + gmOffsetM, oneCoreM);
     meanInTensorGM.SetGlobalBuffer((__gm__ float*)mean + gmOffsetM, oneCoreM);
 
+    // workspace分两段: 前半段dbeta, 后半段dgamma, 每核占NAlign个元素
     savedWorkspaceAddr = workspace;
     savedPdGammaAddr = pdGamma;
     savedPdBetaAddr = pdBeta;
@@ -152,7 +147,6 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Init
 
     pipe_ = pipeIn;
 
-    // Queue 分配: dy/x/mean/rstd depth=3, dgamma/dbeta depth=2
     int64_t dyBufSize = NAlign * MAlign * sizeof(float);
     int64_t paramBufSize = MAlign * sizeof(float);
     int64_t outBufSize = NAlign * sizeof(float);
@@ -163,7 +157,6 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Init
     pipe_->InitBuffer(outQueueDgamma, DOUBLE_BUFFER, outBufSize);
     pipe_->InitBuffer(outQueueDbeta, DOUBLE_BUFFER, outBufSize);
 
-    // Buffer 分配
     int64_t cacheBufferCount = td_->gammaBetaCacheBufferCount;
     int64_t cacheBufSize = cacheBufferCount * NAlign * sizeof(float);
     pipe_->InitBuffer(dbetaCacheBuffer, cacheBufSize);
@@ -216,7 +209,7 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Stag
         if (basicBlockLoop != 0 &&
             ((i < mainFoldCount) || (i == mainFoldCount && currentMTail > 0 && currentLoop != 0))) {
             int64_t foldMfactor = (i < mainFoldCount) ? MAlign : currentMTail;
-            int64_t foldIdx = i + basicBlockLoop;
+            int64_t foldIdx = i + basicBlockLoop; // 折叠块紧跟主块之后
 
             LocalTensor<float> foldDy;
             LocalTensor<float> foldX;
@@ -228,7 +221,7 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Stag
             if (pdbetaIsRequire) {
                 VectorAdd(dyMain_, dyMain_, foldDy, NAlign, foldMfactor, MAlign);
             }
-            // dgamma: 融合VF计算fold块 dy_mul_x_norm 并累加到xMain
+            // dgamma: dy*xNorm 并累加到xMain
             if (pdgammaIsRequire) {
                 ComputeDyMulXNormFold(foldDy, foldX, foldRstd, foldMean, xMain_, NAlign, foldMfactor, MAlign);
             }
@@ -250,19 +243,18 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Stag
             LastReduceSum(dbetaSum, dyMain_, tmpData, NAlign, curMfactor, MAlign);
             UpdateCache(dbetaCache, dbetaSum, cacheID, NAlign, NAlign);
         }
-
         if (pdgammaIsRequire) {
             LastReduceSum(dgammaSum, xMain_, tmpData, NAlign, curMfactor, MAlign);
             UpdateCache(dgammaCache, dgammaSum, cacheID, NAlign, NAlign);
         }
 
-        // 释放 dy x mean rstd
         inQueueMean.FreeTensor(mean);
         inQueueRstd.FreeTensor(rstd);
         inQueueDy.FreeTensor(dyMain_);
         inQueueX.FreeTensor(xMain_);
     }
 
+    // 结果搬出到GM workspace
     CopyOutData();
 }
 
@@ -289,9 +281,11 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Stag
         uint32_t srcShape[2] = {static_cast<uint32_t>(usedCoreNum), static_cast<uint32_t>(NAlign)};
         LocalTensor<PD_GAMMA_TYPE> dbetaOut = outQueueDbeta.template AllocTensor<PD_GAMMA_TYPE>();
         if constexpr (IsSameType<PD_GAMMA_TYPE, float>::value) {
+            // 输出即float, ReduceSum直接写入dbetaOut
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
                 dbetaOut, dbetaData, tmpData.template ReinterpretCast<uint8_t>(), srcShape, false);
         } else {
+            // 输出非float: 先归约到reduceSumTensor, 再cast到目标dtype并写入dbetaOut
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
                 reduceSumTensor, dbetaData, tmpData.template ReinterpretCast<uint8_t>(), srcShape, false);
             CopyUB2UBWithCast<PD_GAMMA_TYPE>(dbetaOut, reduceSumTensor, N);
@@ -303,7 +297,7 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Stag
         outQueueDbeta.FreeTensor(dbetaOut);
     }
 
-    // dgamma: 从workspace搬运到dy buffer, ReduceSum RA, cast, CopyOut
+    // dgamma与dbeta一致
     if (td_->pdgammaIsRequire) {
         LocalTensor<float> dgammaData = inQueueDy.template AllocTensor<float>();
         CopyIn(dgammaData, dgammaWorkspaceGM, usedCoreNum * NAlign);
@@ -337,7 +331,6 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Copy
     int64_t offset = mi * MAlign;
     int64_t gmOffset = offset * N;
 
-    // mean/rstd 直接 CopyIn (1D)
     meanOut = inQueueMean.template AllocTensor<float>();
     CopyIn(meanOut, meanInTensorGM[offset], mfactor);
     inQueueMean.EnQue(meanOut);
@@ -348,13 +341,13 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Copy
     inQueueRstd.EnQue(rstdOut);
     rstdOut = inQueueRstd.template DeQue<float>();
 
-    // dy/x 用 NDDMA 转置搬运，随路cast到fp32
     LocalTensor<float> dyMain = inQueueDy.template AllocTensor<float>();
     if constexpr (IsSameType<T, float>::value) {
         CopyInTranspose<T>(dyMain.ReinterpretCast<T>(), dyInTensorGM[gmOffset], mfactor, N, MAlign);
         inQueueDy.EnQue(dyMain);
         dyOut = inQueueDy.template DeQue<float>();
     } else {
+        // 非float: 搬入后原地Cast到fp32
         LocalTensor<T> dyCastTemp = dyMain.template ReinterpretCast<T>()[MAlign];
         CopyInTranspose<T>(dyCastTemp, dyInTensorGM[gmOffset], mfactor, N, 2 * MAlign);
         inQueueDy.EnQue(dyMain);
@@ -379,7 +372,6 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Copy
 template <typename T, typename PD_GAMMA_TYPE>
 __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::CopyOutData()
 {
-    // 取cache里的结果，搬运到GM的workspace上
     if (td_->pdbetaIsRequire) {
         LocalTensor<float> dbetaResult = outQueueDbeta.template AllocTensor<float>();
         CopyUB2UB(dbetaResult, dbetaCache[resultCacheID * NAlign], NAlign);
@@ -405,8 +397,6 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Comp
     const LocalTensor<float>& rstdTensor, const LocalTensor<float>& meanTensor,
     const int64_t rowSize, const int64_t colSize, const int64_t stride)
 {
-    // 转置布局 [NAlign, MAlign]: 每行i是第i个N元素，每列j是第j个M元素
-    // mean/rstd shape是[M]，按M轴用LoadAlign加载向量
     if (rowSize <= 0 || colSize <= 0) {
         return;
     }
@@ -470,9 +460,6 @@ __aicore__ inline void LayerNormGradV3TransposeGammaBeta<T, PD_GAMMA_TYPE>::Comp
     LocalTensor<float>& xMainTensor,
     const int64_t rowSize, const int64_t colSize, const int64_t stride)
 {
-    // 转置布局 [NAlign, MAlign]: 每行i是第i个N元素，每列j是第j个M元素
-    // mean/rstd shape是[M]，按M轴用LoadAlign加载向量
-    // 融合: result = (x - mean) * rstd * dy, 然后 xMain += result
     if (rowSize <= 0 || colSize <= 0) {
         return;
     }
