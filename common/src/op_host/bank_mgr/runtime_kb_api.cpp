@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "op_host/runtime_kb_api.h"
+#include "runtime_kb_api.h"
 #include "runtime_bank_manager.h"
 #include "kb_log.h"
 
