@@ -33,7 +33,7 @@ class BmmDequantPertokenBasicApi {
     static constexpr uint32_t STRIDE_LIMIT = 65536;
     static constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
     static constexpr uint32_t L0AB_HALF_ELEMENTS = 32 * 1024;
-    static constexpr uint32_t L0C_HALF_ELEMENTS = 16 * 1024;
+    static constexpr uint32_t L0C_HALF_ELEMENTS = TOTAL_L0C_SIZE / DOUBLE_BUFFER_NUM / sizeof(int32_t);
     static constexpr uint32_t BIAS_BT_ELEMENTS = 256;
     static constexpr uint16_t B_L1_EVENT_BASE = EVENT_ID0;
     static constexpr uint16_t A_L1_READY_EVENT = EVENT_ID2;
