@@ -31,11 +31,6 @@
 #define FORMAT_SCALE FORMAT_MAX // FORMAT_MAX意为数据格式不支持，用以表达不带scale输入场景
 #endif
 
-#ifndef DTYPE_SCALE0
-#define DTYPE_SCALE0 uint64_t
-#define FORMAT_SCALE0 FORMAT_MAX // FORMAT_MAX意为数据格式不支持，用以表达不带scale0输入场景
-#endif
-
 namespace AscendC {
 using Conv3dConfig = typename Convolution3DBackprop::Conv3dConfig;
 

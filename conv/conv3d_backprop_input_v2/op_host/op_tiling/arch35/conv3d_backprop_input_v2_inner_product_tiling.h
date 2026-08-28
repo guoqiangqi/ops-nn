@@ -113,6 +113,7 @@ protected:
     bool GetShapeFormatInfo();
     bool AnalyzeDtype() const;
     ge::graphStatus GetPublicShapeAttrsInfo();
+    void SetFuseTilingRunInfo();
     bool CheckDtypeFormatAttrs(size_t aMatrixesIndex, size_t bMatrixesIndex, bool hif8flag, bool fp8e4m3flag) const;
     void EqualL1MatchStepMNKCore(L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t curHiWiSize,
                                  bool isNeedShrinkStepKa = false);

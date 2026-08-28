@@ -367,7 +367,8 @@ conv_forward_ascendc@ops-nn:
       opensource_style: null
       kernel_style: null
     unrelease:
-      test_code: null
+      test_code:
+        - ops/ops-nn/conv/extend_conv_transpose_v2/tests/
       non_delivery: null
       open_source: null
   llt:

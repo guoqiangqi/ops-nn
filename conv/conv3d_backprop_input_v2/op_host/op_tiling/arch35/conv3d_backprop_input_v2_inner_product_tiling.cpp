@@ -203,6 +203,25 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
     return ge::GRAPH_SUCCESS;
 }
 
+void Conv3DDXV2InnerProductTiling::SetFuseTilingRunInfo()
+{
+    const auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
+    const auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 :
+                                                                    DEFAULT_FIXED_SHIFT_VAL;
+    if (fixedShiftVal == nullptr || *fixedShiftVal <= 0 ||
+        *fixedShiftVal > static_cast<int64_t>(fixedShiftValDefault)) {
+        runInfo_.fixedShiftVal = fixedShiftValDefault;
+    } else {
+        runInfo_.fixedShiftVal = static_cast<uint8_t>(*fixedShiftVal);
+    }
+
+    if (opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) {
+        const auto dualOutput = context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
+        hasDualOutput_ = dualOutput != nullptr && *dualOutput;
+        tilingData_.set_dualOutput(hasDualOutput_);
+    }
+}
+
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 {
     // 输入输出 dtype校验等
@@ -237,20 +256,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
     runInfo_.fixedShiftVal = 0;
     if (IsSocVersionFuse(context_)) {
-        const auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
-        auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 :
-                                                                  DEFAULT_FIXED_SHIFT_VAL;
-        if (fixedShiftVal == nullptr || *fixedShiftVal <= 0 ||
-            *fixedShiftVal > static_cast<int64_t>(fixedShiftValDefault)) {
-            runInfo_.fixedShiftVal = fixedShiftValDefault;
-        } else {
-            runInfo_.fixedShiftVal = static_cast<uint8_t>(*fixedShiftVal);
-        }
-        if (opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) {
-            const auto dualOutput = context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
-            hasDualOutput_ = dualOutput != nullptr && *dualOutput;
-            tilingData_.set_dualOutput(hasDualOutput_);
-        }
+        SetFuseTilingRunInfo();
     }
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;

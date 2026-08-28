@@ -36,9 +36,6 @@ using namespace std;
 using namespace ge;
 
 namespace {
-extern std::string GetTestSuiteName();
-extern std::string GetTestCaseName();
-
 struct ExtendConvTransposeV2TilingTestParam {
     string case_name;
     string soc_version;
@@ -100,110 +97,66 @@ protected:
     static void TearDownTestCase() { std::cout << "ExtendConvTransposeV2TilingRunTime TearDown" << std::endl; }
 };
 
+constexpr size_t TILING_DATA_START_OFFSET = 0U;
+constexpr size_t PARALLEL_DIM_FIELD_COUNT = 6U;
+constexpr size_t CORE_NUM_FIELD_COUNT = 1U;
+constexpr size_t BASE_FLAG_FIELD_COUNT = 16U;
+constexpr size_t SHAPE_FIELD_COUNT = 29U;
+constexpr size_t BACKPROP_PAD_FIELD_COUNT = 5U;
+constexpr size_t BASE_TILING_FIELD_COUNT = 13U;
+constexpr size_t UINT32_ALIGNMENT_FIELD_COUNT = 1U;
+constexpr size_t SPLIT_K_VALUE_FIELD_COUNT = 6U;
+constexpr size_t SPLIT_K_FLAG_FIELD_COUNT = 2U;
+constexpr size_t OFFSET_X_FIELD_COUNT = 1U;
+constexpr size_t UINT8_ALIGNMENT_FIELD_COUNT = 1U;
+constexpr size_t KERNEL_SPLIT_FIELD_COUNT = 6U;
+constexpr size_t KERNEL_SHAPE_FIELD_COUNT = 2U;
+constexpr size_t FIXED_SHIFT_FIELD_COUNT = 1U;
+
+template <typename T>
+static void AppendTilingFields(const void* data, size_t& offset, size_t fieldCount, string& result)
+{
+    const auto fields = reinterpret_cast<const T*>(reinterpret_cast<const uint8_t*>(data) + offset);
+    for (size_t fieldIndex = 0; fieldIndex < fieldCount; ++fieldIndex) {
+        result += std::to_string(fields[fieldIndex]);
+        result += " ";
+    }
+    offset += fieldCount * sizeof(T);
+}
+
 static string TilingData2Str(const gert::TilingData* tiling_data)
 {
-    auto data = tiling_data->GetData();
+    const auto data = tiling_data->GetData();
     string result;
+    size_t offset = TILING_DATA_START_OFFSET;
 
-    // 6个u32类型的值: batchDim, groupDim, mDim, kDim, nDim, dDim
-    uint32_t startField = 0;
-    uint32_t endField = 6 * sizeof(uint32_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
-        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
-        result += " ";
-    }
-
-    // 1个u64类型的值: coreNum
-    startField = endField;
-    endField += 1 * sizeof(uint64_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
-        result += std::to_string((reinterpret_cast<const uint64_t*>(tiling_data->GetData())[i / sizeof(uint64_t)]));
-        result += " ";
-    }
-
-    // 16个u8类型的值
-    startField = endField;
-    endField += 16 * sizeof(uint8_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint8_t)) {
-        result += std::to_string((reinterpret_cast<const uint8_t*>(tiling_data->GetData())[i / sizeof(uint8_t)]));
-        result += " ";
-    }
-
-    // 29个u32类型的值
-    startField = endField;
-    endField += 29 * sizeof(uint32_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
-        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
-        result += " ";
-    }
-
-    // 5个int32类型的值
-    startField = endField;
-    endField += 5 * sizeof(int32_t);
-    for (size_t i = startField; i < endField; i += sizeof(int32_t)) {
-        result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
-        result += " ";
-    }
-
-    // 13个u32类型的值(后面有4字节地址对齐不需要打印)
-    startField = endField;
-    endField += 13 * sizeof(uint32_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
-        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
-        result += " ";
-    }
-    endField += 1 * sizeof(uint32_t);
-
-    // 6个u64类型的值
-    startField = endField;
-    endField += 6 * sizeof(uint64_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
-        result += std::to_string((reinterpret_cast<const uint64_t*>(tiling_data->GetData())[i / sizeof(uint64_t)]));
-        result += " ";
-    }
-
-    // 2个bool类型的值
-    startField = endField;
-    endField += 2 * sizeof(uint8_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint8_t)) {
-        result += std::to_string(
-            static_cast<int>((reinterpret_cast<const uint8_t*>(tiling_data->GetData())[i / sizeof(uint8_t)])));
-        result += " ";
-    }
-
-    // 1个int8类型的值(后面有1字节地址对齐)
-    startField = endField;
-    endField += 1 * sizeof(int8_t);
-    for (size_t i = startField; i < endField; i += sizeof(int8_t)) {
-        result += std::to_string((reinterpret_cast<const int8_t*>(tiling_data->GetData())[i / sizeof(int8_t)]));
-        result += " ";
-    }
-    endField += 1 * sizeof(uint8_t);
-
-    // 6个u32类型的值: kSCoutFullLoad, kSUseWorkSpace, khDilation, kwDilation, hoExpand, woExpand
-    startField = endField;
-    endField += 6 * sizeof(uint32_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
-        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
-        result += " ";
-    }
-    endField += 1 * sizeof(uint32_t);
-
-    // 2个u64类型的值: dkHkWk, hkWk
-    startField = endField;
-    endField += 2 * sizeof(uint64_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
-        result += std::to_string((reinterpret_cast<const uint64_t*>(tiling_data->GetData())[i / sizeof(uint64_t)]));
-        result += " ";
-    }
-
-    // 1个u8类型的值: fixedShiftVal
-    startField = endField;
-    endField += 1 * sizeof(uint8_t);
-    for (size_t i = startField; i < endField; i += sizeof(uint8_t)) {
-        result += std::to_string((reinterpret_cast<const uint8_t*>(tiling_data->GetData())[i / sizeof(uint8_t)]));
-        result += " ";
-    }
+    // 核间并行维度
+    AppendTilingFields<uint32_t>(data, offset, PARALLEL_DIM_FIELD_COUNT, result);
+    // 核数
+    AppendTilingFields<uint64_t>(data, offset, CORE_NUM_FIELD_COUNT, result);
+    // 基础标志和切分参数
+    AppendTilingFields<uint8_t>(data, offset, BASE_FLAG_FIELD_COUNT, result);
+    // 输入输出形状参数
+    AppendTilingFields<uint32_t>(data, offset, SHAPE_FIELD_COUNT, result);
+    // 反向 padding 参数
+    AppendTilingFields<int32_t>(data, offset, BACKPROP_PAD_FIELD_COUNT, result);
+    // 基础 tiling 参数
+    AppendTilingFields<uint32_t>(data, offset, BASE_TILING_FIELD_COUNT, result);
+    offset += UINT32_ALIGNMENT_FIELD_COUNT * sizeof(uint32_t);
+    // SplitK 计算参数
+    AppendTilingFields<uint64_t>(data, offset, SPLIT_K_VALUE_FIELD_COUNT, result);
+    // SplitK 标志
+    AppendTilingFields<uint8_t>(data, offset, SPLIT_K_FLAG_FIELD_COUNT, result);
+    // 输入偏移
+    AppendTilingFields<int8_t>(data, offset, OFFSET_X_FIELD_COUNT, result);
+    offset += UINT8_ALIGNMENT_FIELD_COUNT * sizeof(uint8_t);
+    // Kernel Split 参数
+    AppendTilingFields<uint32_t>(data, offset, KERNEL_SPLIT_FIELD_COUNT, result);
+    offset += UINT32_ALIGNMENT_FIELD_COUNT * sizeof(uint32_t);
+    // 卷积核形状参数
+    AppendTilingFields<uint64_t>(data, offset, KERNEL_SHAPE_FIELD_COUNT, result);
+    // 定点偏移参数
+    AppendTilingFields<uint8_t>(data, offset, FIXED_SHIFT_FIELD_COUNT, result);
 
     return result;
 }

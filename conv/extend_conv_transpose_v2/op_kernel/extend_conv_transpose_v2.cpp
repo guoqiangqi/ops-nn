@@ -20,31 +20,17 @@
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
 
+#ifndef DTYPE_SCALE0
+#define DTYPE_SCALE0 uint64_t
+#define FORMAT_SCALE0 FORMAT_MAX
+#endif
+
 #ifndef DTYPE_SCALE1
 #define DTYPE_SCALE1 uint64_t
 #define FORMAT_SCALE1 FORMAT_MAX
 #endif
 
 using namespace AscendC;
-
-using ExtendConvTransposeV2Y1Type = DTYPE_Y1;
-#define EXTEND_CONV_TRANSPOSE_V2_INIT_OP(op) op.Init(filter, x, y0, workSpace, tilingData, bias, scale0, y1, scale1)
-#define EXTEND_CONV_TRANSPOSE_V2_DUAL_TAIL , ExtendConvTransposeV2Y1Type, DTYPE_SCALE1, FORMAT_SCALE1
-
-#define EXTEND_CONV_TRANSPOSE_V2_RUN_OP(...)  \
-    do {                                      \
-        __VA_ARGS__ op;                       \
-        EXTEND_CONV_TRANSPOSE_V2_INIT_OP(op); \
-        op.Process();                         \
-    } while (0)
-
-#define EXTEND_CONV_TRANSPOSE_V2_RUN_OP_VECTRANSPOSE(...)   \
-    do {                                                    \
-        __VA_ARGS__ opVecTranspose;                         \
-        opVecTranspose.Init(filter, workSpace, tilingData); \
-        opVecTranspose.Process();                           \
-        opVecTranspose.Destroy();                           \
-    } while (0)
 
 template <uint8_t loadB2Condition, uint8_t kernelSplitMode, uint8_t groupConvMode, bool isBasicBlockTiling,
           uint8_t loadB1Condition>
@@ -54,62 +40,58 @@ __global__ __aicore__ void extend_conv_transpose_v2(GM_ADDR input_size, GM_ADDR 
 {
     GET_TILING_DATA(tilingData, tiling);
 
-#if __CUBE_VECTOR_FUSION_ONLY__
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-#else
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-#endif
 
     if (tilingData.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
         Conv3dDxInitOutput<DTYPE_Y> opInitOutput0;
         opInitOutput0.Init(y0, tilingData);
         opInitOutput0.Process(y0);
         opInitOutput0.Destroy();
-        if (tilingData.dualOutput != 0 && y1 != nullptr) {
-            Conv3dDxInitOutput<ExtendConvTransposeV2Y1Type> opInitOutput1;
-            opInitOutput1.Init(y1, tilingData);
-            opInitOutput1.Process(y1);
-            opInitOutput1.Destroy();
-        }
+        Conv3dDxInitOutput<DTYPE_Y1> opInitOutput1;
+        opInitOutput1.Init(y1, tilingData);
+        opInitOutput1.Process(y1);
+        opInitOutput1.Destroy();
     }
 
-#if __CUBE_VECTOR_FUSION_ONLY__
     if (tilingData.enableVecTrans) {
         // VecTranspose
-        EXTEND_CONV_TRANSPOSE_V2_RUN_OP_VECTRANSPOSE(DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER>);
+        DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER> opVecTranspose;
+        opVecTranspose.Init(filter, workSpace, tilingData);
+        opVecTranspose.Process();
+        opVecTranspose.Destroy();
     }
-#else
-    if ASCEND_IS_AIV {
-        if (tilingData.enableVecTrans) {
-            // VecTranspose
-            EXTEND_CONV_TRANSPOSE_V2_RUN_OP_VECTRANSPOSE(DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER>);
-        }
-    }
-#endif
 
     if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL && groupConvMode == TPL_GROUP_MODE_ORIGIN &&
                   isBasicBlockTiling == true && loadB1Condition == TPL_SMALL_KERNEL) {
-        EXTEND_CONV_TRANSPOSE_V2_RUN_OP(
-            Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS,
-                                FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false,
-                                DTYPE_SCALE0, FORMAT_SCALE0 EXTEND_CONV_TRANSPOSE_V2_DUAL_TAIL>);
+        Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
+                            loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false, DTYPE_SCALE0,
+                            FORMAT_SCALE0, DTYPE_Y1, DTYPE_SCALE1, FORMAT_SCALE1>
+            op;
+        op.Init(filter, x, y0, workSpace, tilingData, bias, scale0, y1, scale1);
+        op.Process();
         return;
     }
 
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        EXTEND_CONV_TRANSPOSE_V2_RUN_OP(
-            Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
-                            loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false, DTYPE_SCALE0,
-                            FORMAT_SCALE0 EXTEND_CONV_TRANSPOSE_V2_DUAL_TAIL>);
+        Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
+                        loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false, DTYPE_SCALE0,
+                        FORMAT_SCALE0, DTYPE_Y1, DTYPE_SCALE1, FORMAT_SCALE1>
+            op;
+        op.Init(filter, x, y0, workSpace, tilingData, bias, scale0, y1, scale1);
+        op.Process();
     } else if constexpr ((isBasicBlockTiling == true) && (loadB1Condition == TPL_VEC_TO_L1_C04)) {
-        EXTEND_CONV_TRANSPOSE_V2_RUN_OP(
-            Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
-                             loadB2Condition, kernelSplitMode, groupConvMode, TPL_GM_TO_L1, true, DTYPE_SCALE0,
-                             FORMAT_SCALE0 EXTEND_CONV_TRANSPOSE_V2_DUAL_TAIL>);
+        Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
+                         loadB2Condition, kernelSplitMode, groupConvMode, TPL_GM_TO_L1, true, DTYPE_SCALE0,
+                         FORMAT_SCALE0, DTYPE_Y1, DTYPE_SCALE1, FORMAT_SCALE1>
+            op;
+        op.Init(filter, x, y0, workSpace, tilingData, bias, scale0, y1, scale1);
+        op.Process();
     } else {
-        EXTEND_CONV_TRANSPOSE_V2_RUN_OP(
-            Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
-                             loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false, DTYPE_SCALE0,
-                             FORMAT_SCALE0 EXTEND_CONV_TRANSPOSE_V2_DUAL_TAIL>);
+        Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
+                         loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false, DTYPE_SCALE0,
+                         FORMAT_SCALE0, DTYPE_Y1, DTYPE_SCALE1, FORMAT_SCALE1>
+            op;
+        op.Init(filter, x, y0, workSpace, tilingData, bias, scale0, y1, scale1);
+        op.Process();
     }
 }
