@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,7 +20,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def_nn.h"
+#include "op_api/op_api_def.h"
 #include "activation/common/op_api/threshold.h"
 #include "aclnn_threshold.h"
 
@@ -47,8 +47,8 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     }
 }
 
-static bool CheckNotNull(const aclTensor* self, const aclScalar* threshold, const aclScalar* value,
-                         const aclTensor* out)
+static bool CheckNotNull(
+    const aclTensor* self, const aclScalar* threshold, const aclScalar* value, const aclTensor* out)
 {
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(out, return false);
@@ -81,8 +81,8 @@ static bool CheckShape(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* threshold, const aclScalar* value,
-                               const aclTensor* out)
+static aclnnStatus CheckParams(
+    const aclTensor* self, const aclScalar* threshold, const aclScalar* value, const aclTensor* out)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, threshold, value, out), ACLNN_ERR_PARAM_NULLPTR);
@@ -96,8 +96,9 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* threshold
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus ExecThresholdGetWorkspaceSize(const aclTensor* self, const aclScalar* threshold, const aclScalar* value,
-                                          aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus ExecThresholdGetWorkspaceSize(
+    const aclTensor* self, const aclScalar* threshold, const aclScalar* value, aclTensor* out, uint64_t* workspaceSize,
+    aclOpExecutor** executor)
 {
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -142,8 +143,9 @@ aclnnStatus ExecThresholdGetWorkspaceSize(const aclTensor* self, const aclScalar
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnThresholdGetWorkspaceSize(const aclTensor* self, const aclScalar* threshold, const aclScalar* value,
-                                           aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnThresholdGetWorkspaceSize(
+    const aclTensor* self, const aclScalar* threshold, const aclScalar* value, aclTensor* out, uint64_t* workspaceSize,
+    aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
@@ -158,9 +160,9 @@ aclnnStatus aclnnThreshold(void* workspace, uint64_t workspaceSize, aclOpExecuto
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnInplaceThresholdGetWorkspaceSize(aclTensor* selfRef, const aclScalar* threshold,
-                                                  const aclScalar* value, uint64_t* workspaceSize,
-                                                  aclOpExecutor** executor)
+aclnnStatus aclnnInplaceThresholdGetWorkspaceSize(
+    aclTensor* selfRef, const aclScalar* threshold, const aclScalar* value, uint64_t* workspaceSize,
+    aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
