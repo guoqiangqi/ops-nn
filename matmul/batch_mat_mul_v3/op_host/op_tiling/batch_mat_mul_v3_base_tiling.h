@@ -23,12 +23,13 @@ namespace optiling {
 namespace batch_mat_mul_v3 {
 struct BatchShapeInfo {
     uint64_t batchA = 1;
+    // a0 is tensor dim0 (8D outermost); a5 is the batch axis nearest M. Missing axes pad 1.
     uint64_t batchA0 = 1;
     uint64_t batchA1 = 1;
     uint64_t batchA2 = 1;
     uint64_t batchA3 = 1;
-    uint64_t batchA4 = 1; // rank>=7, dim(rank-7)
-    uint64_t batchA5 = 1; // rank>=8, dim(rank-8), outermost
+    uint64_t batchA4 = 1;
+    uint64_t batchA5 = 1;
     uint64_t batchB = 1;
     uint64_t batchB0 = 1;
     uint64_t batchB1 = 1;
