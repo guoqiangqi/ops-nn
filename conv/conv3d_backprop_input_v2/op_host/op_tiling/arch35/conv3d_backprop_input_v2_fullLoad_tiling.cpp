@@ -229,8 +229,6 @@ void Conv3DDXV2FullLoadTiling::SetSingleCoreInfo(CoreTilingParams& coreParams, L
         uint32_t depthFactor = MathUtil::GetGcd(runInfo_.dedx_d, remainFactor);
         coreParams.singleCoreDin = runInfo_.dedx_d / depthFactor;
         coreParams.singleCoreM = static_cast<uint64_t>(runInfo_.dedx_h) * depthFactor / remainFactor * runInfo_.dedx_w;
-        batchDepthGroupCnt = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d * runInfo_.real_g /
-                             coreParams.singleCoreDin;
     } else {
         AdjustSingleCoreInfo(coreParams, batchDepthGroupCnt, nCnt);
     }
