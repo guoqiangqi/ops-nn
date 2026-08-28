@@ -66,6 +66,9 @@ private:
                                             uint32_t padTop, uint32_t padBottom, uint32_t hiLoadOff, uint32_t curWi,
                                             uint32_t wiLoadOff, uint32_t curM, uint32_t setupMOff, uint32_t setupWoOff,
                                             int32_t padLeft, int32_t padRight, bool loadWeight);
+
+    // FM L1 double buffering (pingpong): tiling-side pBufferFlag AL1 bit.
+    bool fmapPingPong_ = false;
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -120,9 +123,16 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     this->al1BufBytes_ = this->tiling_->aL1SpaceSize;
     this->al1ElemPerBuf_ = this->tiling_->aL1SpaceSize / sizeof(FmapType);
 
-    // L1 layout: [FM pingpong 2 bufs][Weight fullload][Bias][Scale0][ReluWeight0][Scale1][ReluWeight1]
-    // Reuse SetupL1SplitLayout from parent (identical layout computation).
-    this->SetupL1SplitLayout();
+    // FM L1 double buffering (pingpong) is tiling-decided via the AL1 bit of
+    // pBufferFlag (same encoding as InitBufferWithDoubleBuf).
+    this->fmapPingPong_ = ((this->tiling_->pBufferFlag & conv::AL1_DB_IDX) >> conv::AL1_DB_OFFSET) != 0;
+
+    // L1 layout: [FM 1/2 bufs][Weight fullload][Bias][Scale0][ReluWeight0][Scale1][ReluWeight1]
+    // singleCoreBatch == 1 (entry constraint), so there is no batch double buffering;
+    // the FM buffer count is decided purely by the pingpong flag.
+    this->bl1ElemCount_ = this->k1Total_ * this->n1PerCore_ * GN0 * this->GK0;
+    this->enableBatchDoubleBuffer_ = false;
+    this->ApplyL1SplitLayout(this->fmapPingPong_ ? 2 : 1);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -332,42 +342,95 @@ Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, 
                                                         uint32_t setupMOff, uint32_t setupWoOff, int32_t padLeft,
                                                         int32_t padRight, bool loadWeight)
 {
-    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
-    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
     uint32_t batchBufBase = 0;
-    for (uint32_t kl1 = 0; kl1 < this->cinL1Blocks_; kl1++) {
-        uint32_t cinOff;
-        uint32_t curCin;
-        uint32_t curCinOri;
-        uint32_t kOff;
-        uint32_t curKL1;
-        uint32_t kl1Buf;
-        event_t kl1Ev;
-        this->PrepareCinBlock(kl1, kernelHxW, batchBufBase, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
+    uint32_t cinOff;
+    uint32_t curCin;
+    uint32_t curCinOri;
+    uint32_t kOff;
+    uint32_t curKL1;
+    uint32_t kl1Buf;
+    event_t kl1Ev;
 
+    if (this->fmapPingPong_) {
+        // === FM L1 pingpong: overlap the GM->L1 load of block kl1+1 with the compute of block kl1. ===
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+
+        // Pre-loop: load the first cin block (PING) into its buffer.
+        this->PrepareCinBlock(0, kernelHxW, batchBufBase, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
         WaitFlag<HardEvent::MTE1_MTE2>(kl1Ev);
-
         this->LoadFmapL1Chunk(kl1Buf, curHi, hiLoadOff, padTop, padBottom, curWi, wiLoadOff, cinOff, curCinOri);
         if (loadWeight) {
             this->LoadWeightL1Block(kOff, curKL1);
         }
-
         SetFlag<HardEvent::MTE2_MTE1>(kl1Ev);
-        WaitFlag<HardEvent::MTE2_MTE1>(kl1Ev);
 
-        this->SetupLoad3DForChunk(curHi, setupMOff, curM, padTop, padBottom, setupWoOff, padLeft, padRight, curWi,
-                                  curCin);
+        for (uint32_t kl1 = 0; kl1 < this->cinL1Blocks_; kl1++) {
+            this->PrepareCinBlock(kl1, kernelHxW, batchBufBase, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
 
-        uint32_t al1ElemCount = curHi * curWi * curCin;
-        uint32_t al1BufOff = kl1Buf * this->al1BufBytes_;
-        LocalTensor<FmapType> al1(TPosition::A1, al1BufOff, al1ElemCount);
+            // Preload the next cin block (PONG) into the alternate buffer.
+            if (kl1 + 1 < this->cinL1Blocks_) {
+                uint32_t nextCinOff;
+                uint32_t nextCurCin;
+                uint32_t nextCurCinOri;
+                uint32_t nextKOff;
+                uint32_t nextCurKL1;
+                uint32_t nextKl1Buf;
+                event_t nextKl1Ev;
+                this->PrepareCinBlock(kl1 + 1, kernelHxW, batchBufBase, nextCinOff, nextCurCin, nextCurCinOri, nextKOff,
+                                      nextCurKL1, nextKl1Buf, nextKl1Ev);
 
-        this->RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1, kl1, kL0, kL0Iters);
+                WaitFlag<HardEvent::MTE1_MTE2>(nextKl1Ev);
+                this->LoadFmapL1Chunk(nextKl1Buf, curHi, hiLoadOff, padTop, padBottom, curWi, wiLoadOff, nextCinOff,
+                                      nextCurCinOri);
+                if (loadWeight) {
+                    this->LoadWeightL1Block(nextKOff, nextCurKL1);
+                }
+                SetFlag<HardEvent::MTE2_MTE1>(nextKl1Ev);
+            }
 
-        SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+            // Consume the current block.
+            WaitFlag<HardEvent::MTE2_MTE1>(kl1Ev);
+
+            this->SetupLoad3DForChunk(curHi, setupMOff, curM, padTop, padBottom, setupWoOff, padLeft, padRight, curWi,
+                                      curCin);
+
+            uint32_t al1ElemCount = curHi * curWi * curCin;
+            uint32_t al1BufOff = kl1Buf * this->al1BufBytes_;
+            LocalTensor<FmapType> al1(TPosition::A1, al1BufOff, al1ElemCount);
+
+            this->RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1, kl1, kL0, kL0Iters);
+
+            SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+        }
+
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+    } else {
+        // === Single FM buffer: serial load -> compute (no L1 pingpong). ===
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+        for (uint32_t kl1 = 0; kl1 < this->cinL1Blocks_; kl1++) {
+            this->PrepareCinBlock(kl1, kernelHxW, batchBufBase, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
+
+            WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+            this->LoadFmapL1Chunk(0, curHi, hiLoadOff, padTop, padBottom, curWi, wiLoadOff, cinOff, curCinOri);
+            if (loadWeight) {
+                this->LoadWeightL1Block(kOff, curKL1);
+            }
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_FMAP_BUF0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVT_FMAP_BUF0);
+
+            this->SetupLoad3DForChunk(curHi, setupMOff, curM, padTop, padBottom, setupWoOff, padLeft, padRight, curWi,
+                                      curCin);
+
+            uint32_t al1ElemCount = curHi * curWi * curCin;
+            LocalTensor<FmapType> al1(TPosition::A1, 0, al1ElemCount);
+
+            this->RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1, kl1, kL0, kL0Iters);
+
+            SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+        }
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
     }
-
-    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
-    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
 }
 #endif // CONV2D_SMALL_KERNEL_FM_PARTLOAD_H
