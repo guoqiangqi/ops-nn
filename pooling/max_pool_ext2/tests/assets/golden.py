@@ -41,7 +41,6 @@ os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 
 __spec__ = {
     "max_pool_ext2": "MaxPoolExt2KernelSpec",
-    "aclnnMaxPoolExt2": "AclnnMaxPoolExt2Spec",
     "tf.nn.max_pool2d": "TfMaxPoolExt2Spec",
 }
 
@@ -267,38 +266,6 @@ class MaxPoolExt2KernelSpec:
 
     third_party = {"tf": ThirdPartyImpl}
     tolerance = _TOLERANCE
-
-
-class AclnnMaxPoolExt2Spec:
-    """ACLNN 流程 — golden 收到 torch.Tensor（已在设备上），转 numpy 后调 tf.nn.max_pool2d 计算。
-
-    ACLNN 通路无 aclnn 接口（aclnn_exclude），注册名按命名规则推断为 aclnnMaxPoolExt2。
-    TF 仅在 CPU 运行，需从 device 取回 CPU 计算，计算后转回原设备和原始 dtype。
-    """
-
-    def golden(x, ksize, strides, padding, data_format, y, **kwargs):
-        """Aclnn golden for aclnnMaxPoolExt2.
-
-        Args:
-            x: torch.Tensor, input tensor (on device)
-            ksize: pooling window size
-            strides: sliding stride
-            padding: "SAME"/"VALID"
-            data_format: "NHWC"/"NCHW"
-            y: output tensor (for shape/dtype info, not used in computation)
-            **kwargs: framework metadata
-
-        Returns:
-            [torch.Tensor]
-        """
-        x_np = x.cpu().numpy()
-        y_np = _tf_max_pool_core(x_np, ksize, strides, padding, data_format if data_format else "NHWC")
-        y_tensor = torch.from_numpy(y_np).to(x.device).to(x.dtype)
-        return [y_tensor]
-
-    third_party = {"tf": MaxPoolExt2KernelSpec.ThirdPartyImpl}
-    tolerance = _TOLERANCE
-
 
 class TfMaxPoolExt2Spec:
     """E2E 流程 — golden 收到 torch.Tensor（已在设备上），转 numpy 后调 tf.nn.max_pool2d 计算。

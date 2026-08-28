@@ -118,7 +118,11 @@ string GetTime()
     time_t timep;
     time(&timep);
     char tmp[64];
-    strftime(tmp, sizeof(tmp), "%Y-%m-%d %H:%M:%S,000", localtime(&timep));
+    struct tm* tm_info = localtime(&timep);
+    if (tm_info == nullptr) {
+        return "unknown";
+    }
+    strftime(tmp, sizeof(tmp), "%Y-%m-%d %H:%M:%S,000", tm_info);
     return tmp;
 }
 
@@ -150,6 +154,8 @@ uint32_t GetDataTypeSize(DataType dt)
         dilation = eightByte;
     } else if (dt == ge::DT_INT8) {
         dilation = oneByte;
+    } else if (dt == ge::DT_UINT8) {
+        dilation = oneByte;
     }
     return dilation;
 }
@@ -164,6 +170,10 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
     uint32_t byteSizeFloat32 = 4;
     uint32_t data_len = size * byteSizeFloat32;
     float* pData = new (std::nothrow) float[size];
+    if (pData == nullptr) {
+        printf("%s - ERROR - [XIR]: get pData failed\n", GetTime().c_str());
+        return FAILED;
+    }
 
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = value;
@@ -182,6 +192,10 @@ int32_t GenOnesData(
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
     int32_t* pData = new (std::nothrow) int32_t[data_len];
+    if (pData == nullptr) {
+        printf("%s - ERROR - [XIR]: get pData failed\n", GetTime().c_str());
+        return FAILED;
+    }
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
