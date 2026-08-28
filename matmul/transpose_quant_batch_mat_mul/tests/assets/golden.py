@@ -195,6 +195,7 @@ def _nz_to_nd(data, dtype_str, ori_shape=None):
     n1 = shape[batch_dims + 0]
     n0_actual = shape[batch_dims + 3]
     data = data.reshape(*shape[:batch_dims], m1 * m0_actual, n1 * n0_actual)
+    
     if ori_shape is not None:
         target_M = ori_shape[-2]
         target_N = ori_shape[-1]

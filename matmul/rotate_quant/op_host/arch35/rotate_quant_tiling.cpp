@@ -377,6 +377,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
                     OP_LOGE(inputParams_.opName, "Input x rank[%zu] should be in [%d, %d].", MIN_X_DIM_NUM,
                             MAX_X_DIM_NUM, xShape.GetDimNum()),
                     return ge::GRAPH_FAILED);
+                    
 
     OP_TILING_CHECK(
         inputParams_.axis != DEFAULT_AXIS && inputParams_.axis != static_cast<int32_t>(xShape.GetDimNum() - 1),
