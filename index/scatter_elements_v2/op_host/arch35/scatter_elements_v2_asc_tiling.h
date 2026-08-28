@@ -30,11 +30,6 @@ namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 constexpr int16_t TILING_ARRAY_LEN = 7;
 
-// ///////////////////////////////////
-// tilingdata define
-// ///////////////////////////////////
-// 排序模板（tilingKey 前缀 2xxxxxx）专用 tilingdata：与原确定性/普通模板的切核字段完全隔离，
-// 避免两套模板共用同一批字段而产生语义错配。
 BEGIN_TILING_DATA_DEF(ScatterElementsV2SortTilingData)
 TILING_DATA_FIELD_DEF(int64_t, indicesTotalNum);  // 索引总数 N（排序模板切核依据）
 TILING_DATA_FIELD_DEF(int64_t, keySize);          // Sort key 字节宽 2/4/8
@@ -125,7 +120,9 @@ private:
     int64_t dataAxis_ = 1;
     int64_t updatesAxis_ = 1;
     int64_t castTypeSize_ = 0;
-    int64_t isDeterministic_ = 0;
+    int64_t isDeterministic_ = 0;       // 原确定性模板语义开关（add 且 dtype∈SCAT_ELE_ADD_DETERM_DTYPE）
+    int64_t isSortDeterministic_ = 0;   // 排序模板 dtype 资格（add 且 ∈SORT_DETERM / none 且 int），
+                                        // 最终启用仍需 IsSortTemplateAdmitted() 通过
     int64_t preAxis_ = 1;
     int64_t midAxis_ = 1;
     int64_t afterAxis_ = 1;
