@@ -109,20 +109,27 @@ __aicore__ inline void BatchMatMulCommonBaseBlock::InitBatchCount()
 {
     params_.isHf32 = batchMatmulTilingData_->matmulTiling.matmulRunInfo.isHf32;
     // Locals a0..a5 = tensor dim0..dim5. Blob Dim* are slots: a0=D5, a1=D4, a2=D0 .. a5=D3.
-    params_.batchA0 = batchMatmulTilingData_->multiBatchInfo.aBatchDim5;
-    params_.batchA1 = batchMatmulTilingData_->multiBatchInfo.aBatchDim4;
+    // Dim4/5 are appended; callers that omit them leave 0 (loop skip / divide-by-zero). Treat as missing axis (=1).
+    params_.batchA0 = batchMatmulTilingData_->multiBatchInfo.aBatchDim5 == 0 ? 1 :
+                      batchMatmulTilingData_->multiBatchInfo.aBatchDim5;
+    params_.batchA1 = batchMatmulTilingData_->multiBatchInfo.aBatchDim4 == 0 ? 1 :
+                      batchMatmulTilingData_->multiBatchInfo.aBatchDim4;
     params_.batchA2 = batchMatmulTilingData_->multiBatchInfo.aBatchDim0;
     params_.batchA3 = batchMatmulTilingData_->multiBatchInfo.aBatchDim1;
     params_.batchA4 = batchMatmulTilingData_->multiBatchInfo.aBatchDim2;
     params_.batchA5 = batchMatmulTilingData_->multiBatchInfo.aBatchDim3;
-    params_.batchB0 = batchMatmulTilingData_->multiBatchInfo.bBatchDim5;
-    params_.batchB1 = batchMatmulTilingData_->multiBatchInfo.bBatchDim4;
+    params_.batchB0 = batchMatmulTilingData_->multiBatchInfo.bBatchDim5 == 0 ? 1 :
+                      batchMatmulTilingData_->multiBatchInfo.bBatchDim5;
+    params_.batchB1 = batchMatmulTilingData_->multiBatchInfo.bBatchDim4 == 0 ? 1 :
+                      batchMatmulTilingData_->multiBatchInfo.bBatchDim4;
     params_.batchB2 = batchMatmulTilingData_->multiBatchInfo.bBatchDim0;
     params_.batchB3 = batchMatmulTilingData_->multiBatchInfo.bBatchDim1;
     params_.batchB4 = batchMatmulTilingData_->multiBatchInfo.bBatchDim2;
     params_.batchB5 = batchMatmulTilingData_->multiBatchInfo.bBatchDim3;
-    params_.batchC0 = batchMatmulTilingData_->multiBatchInfo.cBatchDim5;
-    params_.batchC1 = batchMatmulTilingData_->multiBatchInfo.cBatchDim4;
+    params_.batchC0 = batchMatmulTilingData_->multiBatchInfo.cBatchDim5 == 0 ? 1 :
+                      batchMatmulTilingData_->multiBatchInfo.cBatchDim5;
+    params_.batchC1 = batchMatmulTilingData_->multiBatchInfo.cBatchDim4 == 0 ? 1 :
+                      batchMatmulTilingData_->multiBatchInfo.cBatchDim4;
     params_.batchC2 = batchMatmulTilingData_->multiBatchInfo.cBatchDim0;
     params_.batchC3 = batchMatmulTilingData_->multiBatchInfo.cBatchDim1;
     params_.batchC4 = batchMatmulTilingData_->multiBatchInfo.cBatchDim2;
