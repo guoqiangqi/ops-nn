@@ -128,26 +128,26 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
-// 校验是否不为NZ格式
+// 校验是否为ND格式
 static bool CheckFormat(const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3,
                         const aclTensor* y)
 {
-    if (x->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ || x2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
-        y->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
+    if (x->GetStorageFormat() != Format::FORMAT_ND || x2->GetStorageFormat() != Format::FORMAT_ND ||
+        y->GetStorageFormat() != Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1, x2 and y only support ND format");
         return false;
     }
 
     if (bias != nullptr) {
-        if (bias->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
+        if (bias->GetStorageFormat() != Format::FORMAT_ND) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias only supports ND format");
             return false;
         }
     }
 
     if (x3 != nullptr) {
-        if (x3->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
+        if (x3->GetStorageFormat() != Format::FORMAT_ND) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x3 only supports ND format");
             return false;
         }
     }
@@ -316,6 +316,18 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "x dimension and y dimension should be the same, but x dimension is %d, y dimension is %d.",
                 x->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
+        return false;
+    }
+
+    const auto& xShape = x->GetViewShape();
+    const auto& x2Shape = x2->GetViewShape();
+    const int64_t xDimNum = xShape.GetDimNum();
+    const int64_t x2DimNum = x2Shape.GetDimNum();
+    const int64_t xKDim = IsTransposeLastTwoDims(x) ? xShape[xDimNum - DIM_LEN_MIN] : xShape[xDimNum - 1];
+    const int64_t x2KDim = IsTransposeLastTwoDims(x2) ? x2Shape[x2DimNum - 1] : x2Shape[x2DimNum - DIM_LEN_MIN];
+    if (xKDim != x2KDim) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different, x1 Kdim[%ld], x2 Kdim[%ld].",
+                xKDim, x2KDim);
         return false;
     }
 
