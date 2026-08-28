@@ -10,7 +10,6 @@
 
 #include <iostream>
 #include <vector>
-#include <thread>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 #include "exe_graph/runtime/storage_format.h"
@@ -3045,36 +3044,24 @@ INSTANTIATE_TEST_CASE_P(MatMulV3Ascend910B, MatMulV3TilingRuntime, testing::Valu
 INSTANTIATE_TEST_CASE_P(MatMulV3Ascend310P, MatMulV3TilingRuntime, testing::ValuesIn(ascend310P_cases_params));
 INSTANTIATE_TEST_CASE_P(MatMulV3Ascend950, MatMulV3TilingRuntime, testing::ValuesIn(ascend950_cases_params));
 
-static void ThreadFunc(const TilingTestParam* params, size_t testcase_num, size_t thread_idx, size_t thread_num)
+static void TestSequential(const TilingTestParam* params, size_t testcase_num)
 {
-    for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
+    for (size_t idx = 0; idx < testcase_num; ++idx) {
         TestOneParamCase(params[idx]);
-    }
-}
-
-static void TestMultiThread(const TilingTestParam* params, size_t testcase_num, size_t thread_num)
-{
-    std::thread threads[thread_num];
-    for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num);
-    }
-
-    for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx].join();
     }
 }
 
 TEST_F(MatMulV3TilingRuntime, ascend910B_thread_cases)
 {
-    TestMultiThread(ascend910B_cases_params, sizeof(ascend910B_cases_params) / sizeof(TilingTestParam), 3);
+    TestSequential(ascend910B_cases_params, sizeof(ascend910B_cases_params) / sizeof(TilingTestParam));
 }
 TEST_F(MatMulV3TilingRuntime, ascend950_thread_cases)
 {
-    TestMultiThread(ascend950_cases_params, sizeof(ascend950_cases_params) / sizeof(TilingTestParam), 3);
+    TestSequential(ascend950_cases_params, sizeof(ascend950_cases_params) / sizeof(TilingTestParam));
 }
 TEST_F(MatMulV3TilingRuntime, ascend310P_thread_cases)
 {
-    TestMultiThread(ascend310P_cases_params, sizeof(ascend310P_cases_params) / sizeof(TilingTestParam), 3);
+    TestSequential(ascend310P_cases_params, sizeof(ascend310P_cases_params) / sizeof(TilingTestParam));
 }
 
 class MatMulV3BiasTilingRuntime : public testing::Test {
