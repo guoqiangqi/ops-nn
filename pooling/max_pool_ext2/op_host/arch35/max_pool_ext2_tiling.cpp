@@ -35,6 +35,15 @@ constexpr uint32_t STATIC_UB_ESTIMATE = 0;
 constexpr size_t SHAPE_NHWC_SIZE = 4;
 constexpr size_t INSHAPE_DIM_NUM = 4;
 
+// 4D shape 维度索引: N=0, H/W/C 随 data_format 变化
+constexpr size_t DIM_N = 0;
+constexpr size_t DIM_H_NHWC = 1;
+constexpr size_t DIM_W_NHWC = 2;
+constexpr size_t DIM_C_NHWC = 3;
+constexpr size_t DIM_C_NCHW = 1;
+constexpr size_t DIM_H_NCHW = 2;
+constexpr size_t DIM_W_NCHW = 3;
+
 // MaxPoolExt2 ATTR 索引: ksize(0), strides(1), padding(2), data_format(3)
 constexpr size_t EXT2_INDEX_KSIZE = 0;
 constexpr size_t EXT2_INDEX_STRIDES = 1;
@@ -96,9 +105,9 @@ static ge::graphStatus ValidateAttrs(gert::TilingContext* context, size_t hDim, 
     auto ksizeData = static_cast<const int64_t*>(ksize->GetData());
     kH = ksizeData[hDim];
     kW = ksizeData[wDim];
-    OP_CHECK_IF(ksizeData[0] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "ksize[0]",
-                std::to_string(ksizeData[0]).c_str(), "ksize[0] must be 1"), return ge::GRAPH_FAILED);
-    size_t cDim = (hDim == 1) ? 3 : 1;
+    OP_CHECK_IF(ksizeData[DIM_N] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "ksize[0]",
+                std::to_string(ksizeData[DIM_N]).c_str(), "ksize[0] must be 1"), return ge::GRAPH_FAILED);
+    size_t cDim = (hDim == DIM_H_NHWC) ? DIM_C_NHWC : DIM_C_NCHW;
     OP_CHECK_IF(ksizeData[cDim] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "ksize[C_dim]",
                 std::to_string(ksizeData[cDim]).c_str(), "ksize[C_dim] must be 1"), return ge::GRAPH_FAILED);
 
@@ -119,9 +128,9 @@ static ge::graphStatus ValidateAttrs(gert::TilingContext* context, size_t hDim, 
                     (std::to_string(sH) + ", " + std::to_string(sW)).c_str(),
                     "strides must be greater than 0"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(stridesData[0] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "strides[0]",
-                std::to_string(stridesData[0]).c_str(), "strides[0] must be 1"), return ge::GRAPH_FAILED);
-    size_t sCDim = (hDim == 1) ? 3 : 1;
+    OP_CHECK_IF(stridesData[DIM_N] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "strides[0]",
+                std::to_string(stridesData[DIM_N]).c_str(), "strides[0] must be 1"), return ge::GRAPH_FAILED);
+    size_t sCDim = (hDim == DIM_H_NHWC) ? DIM_C_NHWC : DIM_C_NCHW;
     OP_CHECK_IF(stridesData[sCDim] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "strides[C_dim]",
                 std::to_string(stridesData[sCDim]).c_str(), "strides[C_dim] must be 1"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -191,26 +200,26 @@ static ge::graphStatus Tiling4MaxPoolExt2(gert::TilingContext* context)
     auto dataFormat = attrs->GetAttrPointer<char>(EXT2_INDEX_DATA_FORMAT);
     std::string fmtStr = (dataFormat != nullptr) ? std::string(dataFormat) : "NHWC";
     bool isNHWC = (fmtStr == "NHWC");
-    int64_t hDim = isNHWC ? 1 : 2;
-    int64_t wDim = isNHWC ? 2 : 3;
+    int64_t hDim = isNHWC ? DIM_H_NHWC : DIM_H_NCHW;
+    int64_t wDim = isNHWC ? DIM_W_NHWC : DIM_W_NCHW;
 
-    int64_t N = inputShape.GetDim(0);
-    int64_t C = inputShape.GetDim(isNHWC ? 3 : 1);
+    int64_t N = inputShape.GetDim(DIM_N);
+    int64_t C = inputShape.GetDim(isNHWC ? DIM_C_NHWC : DIM_C_NCHW);
     int64_t H = inputShape.GetDim(hDim);
     int64_t W = inputShape.GetDim(wDim);
 
-    // 4. 校验属性并提取 ksize/strides
+    // 5. 校验属性并提取 ksize/strides
     int64_t kH, kW, sH, sW;
     OP_CHECK_IF(ValidateAttrs(context, hDim, wDim, kH, kW, sH, sW) != ge::GRAPH_SUCCESS,
                 OP_LOGE(opName_, "ValidateAttrs error"), return ge::GRAPH_FAILED);
 
-    // 5. 计算输出 H/W 和 padding
+    // 6. 计算输出 H/W 和 padding
     int64_t outH, outW, tPad = 0, lPad = 0;
     OP_CHECK_IF(ComputeOutputShapeAndPadding(context, H, W, kH, kW, sH, sW,
-                                             outH, outW, tPad, lPad) != ge::GRAPH_SUCCESS,
+                                              outH, outW, tPad, lPad) != ge::GRAPH_SUCCESS,
                 OP_LOGE(opName_, "ComputeOutputShapeAndPadding error"), return ge::GRAPH_FAILED);
 
-    // 6. 计算多核切分（MDE §2.1 两步法 + Step 1.5 下限保护）
+    // 7. 计算多核切分（MDE §2.1 两步法 + Step 1.5 下限保护）
     constexpr int64_t PER_CORE_MIN = 1024;  // 下限保护，对齐到 32（warp 大小），避免小 shape 启动过多核导致线程空转
     int64_t totalElements = N * C * outH * outW;
     int64_t perCoreElements = (totalElements > 0) ? Ops::Base::CeilDiv(totalElements, coreNum) : 0;
@@ -222,7 +231,7 @@ static ge::graphStatus Tiling4MaxPoolExt2(gert::TilingContext* context)
     int64_t blockFactor = (totalElements > 0) ? Ops::Base::CeilDiv(totalElements, needCoreNum) : 0;
     int64_t blockTail = (totalElements > 0) ? (totalElements - blockFactor * (needCoreNum - 1)) : 0;
 
-    // 7. 设置 TilingData
+    // 8. 设置 TilingData
     auto tiling = context->GetTilingData<MaxPoolExt2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(MaxPoolExt2TilingData), 0, sizeof(MaxPoolExt2TilingData)) != EOK,
@@ -245,21 +254,21 @@ static ge::graphStatus Tiling4MaxPoolExt2(gert::TilingContext* context)
     tiling->blockFactor = blockFactor;
     tiling->blockTail = blockTail;
 
-    // 8. 设置 BlockDim 和 TilingKey
+    // 9. 设置 BlockDim 和 TilingKey
     context->SetBlockDim(needCoreNum);
     uint64_t tilingKey = isNHWC ?
         GET_TPL_TILING_KEY(MAX_POOL_EXT2_FORMAT_NHWC) :
         GET_TPL_TILING_KEY(MAX_POOL_EXT2_FORMAT_NCHW);
     context->SetTilingKey(tilingKey);
 
-    // 9. 设置 workspace（仅系统 workspace）
+    // 10. 设置 workspace（仅系统 workspace）
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
     ws[0] = static_cast<size_t>(sysWorkspaceSize);
 
-    // 10. 设置 LocalMemory（UB）
+    // 11. 设置 LocalMemory（UB）
     OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
                 OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
                 return ge::GRAPH_FAILED);

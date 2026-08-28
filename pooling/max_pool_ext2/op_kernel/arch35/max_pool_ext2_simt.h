@@ -58,10 +58,16 @@ constexpr uint32_t OFF_NDIM      = 16;
 constexpr uint32_t OFF_CDIM      = 17;
 constexpr uint32_t PARAMS_UB_ELEMS = 24;  // 24 * 8B = 192B, 32B aligned
 
-// half -FLT_MAX 位模式: 0xFBFF (65504.0 的负值)
+// half -FLT_MAX 位模式
 constexpr uint16_t FLOAT16_NEG_FLTMAX_BITS = 0xFBFF;
-// float -FLT_MAX 位模式: 0xFF7FFFFF (-3.4028235e+38)
+// float -FLT_MAX 位模式
 constexpr uint32_t FLOAT32_NEG_FLTMAX_BITS = 0xFF7FFFFFu;
+
+// 各整数类型最小值（位宽感知）
+constexpr int8_t INT8_MIN_VAL = -128;
+constexpr int16_t INT16_MIN_VAL = -32768;
+constexpr int32_t INT32_MIN_VAL = -2147483647 - 1;
+constexpr int64_t INT64_MIN_VAL = -9223372036854775807LL - 1;
 
 /*!
  * \brief 获取类型最小值（padding 填充值），确保不干扰 max 结果
@@ -81,19 +87,18 @@ __simt_callee__ __aicore__ inline T GetNegInfValue()
         u.bits = FLOAT16_NEG_FLTMAX_BITS;
         return u.val;
     } else if constexpr (std::is_same_v<T, int8_t>) {
-        return static_cast<T>(-128);
+        return static_cast<T>(INT8_MIN_VAL);
     } else if constexpr (std::is_same_v<T, int16_t>) {
-        return static_cast<T>(-32768);
+        return static_cast<T>(INT16_MIN_VAL);
     } else if constexpr (std::is_same_v<T, int32_t>) {
-        return static_cast<T>(-2147483648LL);
+        return static_cast<T>(INT32_MIN_VAL);
     } else if constexpr (std::is_same_v<T, int64_t>) {
-        return static_cast<T>(-9223372036854775807LL - 1);
-    } else if constexpr (std::is_same_v<T, uint8_t>) {
-        return static_cast<T>(0);
-    } else if constexpr (std::is_same_v<T, uint16_t>) {
+        return static_cast<T>(INT64_MIN_VAL);
+    } else {
+        static_assert(std::is_same_v<T, uint8_t> || std::is_same_v<T, uint16_t>,
+                      "GetNegInfValue supports: float, half, int8/16/32/64, uint8/16");
         return static_cast<T>(0);
     }
-    return static_cast<T>(0);
 }
 
 /*!
