@@ -56,25 +56,18 @@
 
 ## 约束说明
 
-> 下列约束对齐 `operator-artifacts/apply_came_part2/spec.yaml`（L0 数学约束）与 `REQUIREMENTS.md`。
-
-- **形状约束**（`spec.yaml` `shape_constraints`）：
-  - `rank(grad) == 2`，shape `[N, M]`；`rank(r) == 1`、`rank(c) == 1`。
-  - `grad.shape[0] == r.shape[0] == sum_grad_r.shape[0] == N`；`grad.shape[1] == c.shape[0] == sum_grad_c.shape[0] == M`。
-  - `N、M` 为非负整数；`N=0` 或 `M=0` 时为空 Tensor，返回空结果（见下"空 Tensor"条，对齐 REQUIREMENTS「n 或 m 为 0 时结果空」）。
-  - 形状不匹配（如 `r` 长度与 `grad` 行数不符）或 `grad` rank 非 2 时报错（`raises_error`，`error_type: shape_mismatch`）。
-- **数据类型**（`spec.yaml` `dtype_policy`）：`grad`/`r`/`c` 支持 float16/float32/bfloat16，promotion 为 `same_as_first_input`（三者须同 dtype）；`u`/`sum_square_u` 强制 float32；`sum_grad_r`/`sum_grad_c`/`sum_grad_rc`/`beta2`/`sum_r` 为 float32；`global_shape` 为 int64。
-- **原地输出**（`spec.yaml` `aliasing`）：`r` 输出 `inplace_with(r)`、`c` 输出 `inplace_with(c)`——框架将同一 GM 地址传给 kernel 的输入/输出参数；kernel 先读输入再写输出，并在 `SyncAll` 后读取更新值，原地语义正确。
-- **可选输入**：`sum_r` 为 null 时由 `ApplyCamePart2Pre` 内部计算 `sum(r)`（多一次全核同步）；`global_shape` 为 null 时取 grad 的 `[N, M]`。
-- **确定性与精度**（`spec.yaml` `determinism`/`numerical_tolerance`）：多核切分仅切行/列维，`sum_square_u` 跨核归约顺序固定，`bitwise_reproducible: true`；数值容差 float32 `rtol=atol=1e-5`、float16 `1e-3`、bfloat16 `4e-3`（max_relative）。
-- **不变量**（`spec.yaml` `invariants`）：全零梯度时输出为 0（`zero_grad_zero_update`）；`sum_square_u >= 0`（`sum_square_u_nonneg`）。
-- **空 Tensor**（`N=0` 或 `M=0`）：返回空结果（`u` 为空、`sum_square_u=0`），不报错（对齐 spec `boundary_conditions returns_empty`；tiling 已放开 `n/m>0` 校验，kernel 通过 `rCoreNumToUse`/`cCoreNumToUse`/`rRcCoreNumToUse` 置 0 使 `ProcessR`/`ProcessC`/`ProcessU` 全核提前返回，`Post` 归约空 workspace 得 0）。
-- **含 size-1 维广播**（`N=1` 或 `M=1`，如 `grad=[1,M]`）：spec 允许并匹配 oracle，`r*c` 退化为单行/单列广播。
+- grad 必须为二维张量（shape `[N, M]`），r/c/sum_grad_r/sum_grad_c/sum_grad_rc 必须为一维张量。
+- grad.shape[0] == r.shape[0] == sum_grad_r.shape[0] == N，grad.shape[1] == c.shape[0] == sum_grad_c.shape[0] == M。
+- grad/r/c 三者数据类型须一致，支持 FLOAT16、FLOAT32、BFLOAT16。
+- u 和 sum_square_u 强制输出 FLOAT32；sum_grad_r/sum_grad_c/sum_grad_rc/beta2/sum_r 为 FLOAT32；global_shape 为 INT64。
+- r 和 c 为原地更新，输出与输入共享内存地址。
+- sum_r 为可选输入，缺省时算子内部计算 $\sum r$；global_shape 为可选输入，缺省时取 grad 的 shape。
+- 支持空 Tensor（N=0 或 M=0 时返回空结果，sum_square_u=0），不报错。
+- 支持含 size-1 维广播（N=1 或 M=1）。
+- 全零梯度时输出为 0，sum_square_u 始终非负。
 
 ## 调用说明
 
 | 调用方式 | 调用样例 | 说明 |
 |:--------|:--------|:-----|
 | 图模式调用 | [test_geir_apply_came_part2](examples/test_geir_apply_came_part2.cpp) | 通过[算子IR](op_graph/apply_came_part2_proto.h)构图方式调用 ApplyCamePart2 算子。 |
-| 图模式调用（静态数值校验） | [test_geir_apply_came_part2](examples/arch35/test_geir_apply_came_part2.cpp) | 构图运行并与 CPU golden 逐值比对 r/c/u/sum_square_u。 |
-| 图模式调用（动态 shape） | [test_geir_apply_came_part2_dynamic](examples/arch35/test_geir_apply_came_part2_dynamic.cpp) | 动态维度（-1）与动态 rank（-2）多组 shape 校验。 |
