@@ -22,36 +22,37 @@
  * in padded units; the eight GM outputs are written back at REAL extents, byte-granular on the
  * write side. The pad columns are zero and the weights' pad columns are zero, so every gate
  * gradient's pad lane is exactly zero and nothing leaks across the pad boundary.
+ *
+ * ⚠ SINGLE TU, TWO DTYPES, RUNTIME DISPATCH -- the layer_norm_v3 / dynamic_rnn style. TilingFunc
+ * encodes the input dtype into the tiling key (1 = fp16, 0 = fp32); the entry decodes it and
+ * instantiates block_lstm_grad_impl<T> exactly once per dtype. No build-system dtype macros.
  */
 #include "block_lstm_grad_impl.h"
-#ifdef KERNEL_USE_FP16
-using DTYPE = half;
-#else
-using DTYPE = float;
-#endif
 
 namespace {
 
 /* Byte-granular GM->UB read of n REAL elements (pads tails itself with zeros via the caller's
  * Duplicate). 4-arg pad form; DataCopyPadExtParams{} = no auto padding, byte units. */
-__aicore__ inline void PadIn(AscendC::LocalTensor<DTYPE> ub,
-                             const AscendC::GlobalTensor<DTYPE>& gm, uint32_t n)
+template <typename T>
+__aicore__ inline void PadIn(AscendC::LocalTensor<T> ub,
+                             AscendC::GlobalTensor<T> gm, uint32_t n)
 {
     AscendC::DataCopyExtParams p;
     p.blockCount = 1;
-    p.blockLen = n * sizeof(DTYPE);
+    p.blockLen = n * sizeof(T);
     p.srcStride = 0;
     p.dstStride = 0;
-    AscendC::DataCopyPad(ub, gm, p, AscendC::DataCopyPadExtParams<DTYPE>());
+    AscendC::DataCopyPad(ub, gm, p, AscendC::DataCopyPadExtParams<T>());
 }
 
 /* Byte-granular UB->GM write of n elements at a REAL-strided GM offset. */
-__aicore__ inline void PadOut(AscendC::GlobalTensor<DTYPE> gm,
-                              const AscendC::LocalTensor<DTYPE>& ub, uint32_t n)
+template <typename T>
+__aicore__ inline void PadOut(AscendC::GlobalTensor<T> gm,
+                              const AscendC::LocalTensor<T>& ub, uint32_t n)
 {
     AscendC::DataCopyExtParams p;
     p.blockCount = 1;
-    p.blockLen = n * sizeof(DTYPE);
+    p.blockLen = n * sizeof(T);
     p.srcStride = 0;
     p.dstStride = 0;
     AscendC::DataCopyPad(gm, ub, p);
@@ -59,19 +60,20 @@ __aicore__ inline void PadOut(AscendC::GlobalTensor<DTYPE> gm,
 
 /* One [T,B,W] plane -> padded ws copy, this cluster's rows [r0,r1), this subcore's t parity.
  * A plain function, NOT a lambda: bisheng's device pass does not accept lambdas here. */
-__aicore__ inline void PadTBW(__gm__ DTYPE* ws, uint32_t off, AscendC::GlobalTensor<DTYPE> src,
+template <typename T>
+__aicore__ inline void PadTBW(__gm__ T* ws, uint32_t off, AscendC::GlobalTensor<T> src,
                               uint32_t wReal, uint32_t wPad, uint32_t sub, uint32_t r0,
-                              uint32_t r1, uint32_t T, uint32_t B,
-                              AscendC::LocalTensor<DTYPE>& stage)
+                              uint32_t r1, uint32_t Tsteps, uint32_t B,
+                              AscendC::LocalTensor<T>& stage)
 {
-    AscendC::GlobalTensor<DTYPE> dst;
+    AscendC::GlobalTensor<T> dst;
     dst.SetGlobalBuffer(ws + off);
-    for (uint32_t t = sub; t < T; t += 2) {
+    for (uint32_t t = sub; t < Tsteps; t += 2) {
         for (uint32_t r = r0; r < r1; ++r) {
             PadIn(stage, src[(size_t)(t * B + r) * wReal], wReal);
             AscendC::PipeBarrier<PIPE_ALL>();
             if (wPad > wReal) {
-                AscendC::Duplicate<DTYPE>(stage[wReal], static_cast<DTYPE>(0), wPad - wReal);
+                AscendC::Duplicate<T>(stage[wReal], static_cast<T>(0), wPad - wReal);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
             PadOut(dst[(size_t)(t * B + r) * wPad], stage, wPad);
@@ -89,67 +91,68 @@ __aicore__ inline void PadTBW(__gm__ DTYPE* ws, uint32_t off, AscendC::GlobalTen
  *   - w [I+H,4H] and peep [3,H]: cluster 0 only, sub0 does w, sub1 does peep.
  * Each plane row is read with its REAL length, the tail is zeroed in UB, and the padded row is
  * written with a byte-granular burst -- no access ever touches bytes past the user tensor. */
-__aicore__ inline void PadGradInputs(__gm__ DTYPE* ws, const BlockLstmGradTilingData& tdp,
+template <typename T>
+__aicore__ inline void PadGradInputs(__gm__ T* ws, const BlockLstmGradTilingData& tdp,
                                      uint32_t cluster, uint32_t sub, uint32_t blockBase,
                                      uint32_t mBlk, uint32_t B, uint32_t I, uint32_t H,
-                                     uint32_t padI, uint32_t padH, uint32_t T,
-                                     AscendC::GlobalTensor<DTYPE> xGM,
-                                     AscendC::GlobalTensor<DTYPE> wGM,
-                                     AscendC::GlobalTensor<DTYPE> wciGM,
-                                     AscendC::GlobalTensor<DTYPE> wcfGM,
-                                     AscendC::GlobalTensor<DTYPE> wcoGM,
-                                     AscendC::GlobalTensor<DTYPE> in_i,
-                                     AscendC::GlobalTensor<DTYPE> in_f,
-                                     AscendC::GlobalTensor<DTYPE> in_o,
-                                     AscendC::GlobalTensor<DTYPE> in_ci,
-                                     AscendC::GlobalTensor<DTYPE> in_co,
-                                     AscendC::GlobalTensor<DTYPE> in_h,
-                                     AscendC::GlobalTensor<DTYPE> in_cs,
-                                     AscendC::GlobalTensor<DTYPE> csGradGM,
-                                     AscendC::GlobalTensor<DTYPE> hGradGM,
-                                     AscendC::GlobalTensor<DTYPE> csPrevGM,
-                                     AscendC::GlobalTensor<DTYPE> hPrevGM)
+                                     uint32_t padI, uint32_t padH, uint32_t Tsteps,
+                                     AscendC::GlobalTensor<T> xReal,
+                                     AscendC::GlobalTensor<T> wReal,
+                                     AscendC::GlobalTensor<T> wciReal,
+                                     AscendC::GlobalTensor<T> wcfReal,
+                                     AscendC::GlobalTensor<T> wcoReal,
+                                     AscendC::GlobalTensor<T> iReal,
+                                     AscendC::GlobalTensor<T> fReal,
+                                     AscendC::GlobalTensor<T> oReal,
+                                     AscendC::GlobalTensor<T> ciReal,
+                                     AscendC::GlobalTensor<T> coReal,
+                                     AscendC::GlobalTensor<T> hReal,
+                                     AscendC::GlobalTensor<T> csReal,
+                                     AscendC::GlobalTensor<T> csGradReal,
+                                     AscendC::GlobalTensor<T> hGradReal,
+                                     AscendC::GlobalTensor<T> csPrevReal,
+                                     AscendC::GlobalTensor<T> hPrevReal)
 {
     const uint32_t r0 = blockBase;
     const uint32_t r1 = (blockBase + mBlk < B) ? (blockBase + mBlk) : B;
-    const uint32_t wRow = GATES * padH;               // padded w row length
+    const uint32_t wRow = blg::GATES * padH;               // padded w row length
     uint32_t stageElems = (padI > padH) ? padI : padH;
     if (wRow > stageElems) { stageElems = wRow; }
-    AscendC::LocalTensor<DTYPE> stage(AscendC::TPosition::VECCALC, 0, stageElems);
+    AscendC::LocalTensor<T> stage(AscendC::TPosition::VECCALC, 0, stageElems);
 
     /* the 7 forward gate planes live in ONE padded region [7, T, B, padH], internal order
      * i, f, o, ci, co, h, cs (the order RecVector consumes them in). */
-    const uint32_t gateT = (size_t)T * B * padH;
-    PadTBW(ws, tdp.offPadX, xGM, I, padI, sub, r0, r1, T, B, stage);
-    PadTBW(ws, tdp.offPadGates + 0 * gateT, in_i, H, padH, sub, r0, r1, T, B, stage);
-    PadTBW(ws, tdp.offPadGates + 1 * gateT, in_f, H, padH, sub, r0, r1, T, B, stage);
-    PadTBW(ws, tdp.offPadGates + 2 * gateT, in_o, H, padH, sub, r0, r1, T, B, stage);
-    PadTBW(ws, tdp.offPadGates + 3 * gateT, in_ci, H, padH, sub, r0, r1, T, B, stage);
-    PadTBW(ws, tdp.offPadGates + 4 * gateT, in_co, H, padH, sub, r0, r1, T, B, stage);
-    PadTBW(ws, tdp.offPadGates + 5 * gateT, in_h, H, padH, sub, r0, r1, T, B, stage);
-    PadTBW(ws, tdp.offPadGates + 6 * gateT, in_cs, H, padH, sub, r0, r1, T, B, stage);
-    PadTBW(ws, tdp.offPadCsG, csGradGM, H, padH, sub, r0, r1, T, B, stage);
-    PadTBW(ws, tdp.offPadHG, hGradGM, H, padH, sub, r0, r1, T, B, stage);
+    const uint32_t gateT = (size_t)Tsteps * B * padH;
+    PadTBW(ws, tdp.offPadX, xReal, I, padI, sub, r0, r1, Tsteps, B, stage);
+    PadTBW(ws, tdp.offPadGates + 0 * gateT, iReal, H, padH, sub, r0, r1, Tsteps, B, stage);
+    PadTBW(ws, tdp.offPadGates + 1 * gateT, fReal, H, padH, sub, r0, r1, Tsteps, B, stage);
+    PadTBW(ws, tdp.offPadGates + 2 * gateT, oReal, H, padH, sub, r0, r1, Tsteps, B, stage);
+    PadTBW(ws, tdp.offPadGates + 3 * gateT, ciReal, H, padH, sub, r0, r1, Tsteps, B, stage);
+    PadTBW(ws, tdp.offPadGates + 4 * gateT, coReal, H, padH, sub, r0, r1, Tsteps, B, stage);
+    PadTBW(ws, tdp.offPadGates + 5 * gateT, hReal, H, padH, sub, r0, r1, Tsteps, B, stage);
+    PadTBW(ws, tdp.offPadGates + 6 * gateT, csReal, H, padH, sub, r0, r1, Tsteps, B, stage);
+    PadTBW(ws, tdp.offPadCsG, csGradReal, H, padH, sub, r0, r1, Tsteps, B, stage);
+    PadTBW(ws, tdp.offPadHG, hGradReal, H, padH, sub, r0, r1, Tsteps, B, stage);
 
     /* [B, H] pair, rows split by subcore parity */
     {
-        AscendC::GlobalTensor<DTYPE> dstC, dstH;
+        AscendC::GlobalTensor<T> dstC, dstH;
         dstC.SetGlobalBuffer(ws + tdp.offPadCsP);
         dstH.SetGlobalBuffer(ws + tdp.offPadHp);
         for (uint32_t r = r0 + sub; r < r1; r += 2) {
-            PadIn(stage, csPrevGM[(size_t)r * H], H);
+            PadIn(stage, csPrevReal[(size_t)r * H], H);
             AscendC::PipeBarrier<PIPE_ALL>();
             if (padH > H) {
-                AscendC::Duplicate<DTYPE>(stage[H], static_cast<DTYPE>(0), padH - H);
+                AscendC::Duplicate<T>(stage[H], static_cast<T>(0), padH - H);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
             PadOut(dstC[(size_t)r * padH], stage, padH);
             AscendC::PipeBarrier<PIPE_ALL>();
 
-            PadIn(stage, hPrevGM[(size_t)r * H], H);
+            PadIn(stage, hPrevReal[(size_t)r * H], H);
             AscendC::PipeBarrier<PIPE_ALL>();
             if (padH > H) {
-                AscendC::Duplicate<DTYPE>(stage[H], static_cast<DTYPE>(0), padH - H);
+                AscendC::Duplicate<T>(stage[H], static_cast<T>(0), padH - H);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
             PadOut(dstH[(size_t)r * padH], stage, padH);
@@ -160,23 +163,23 @@ __aicore__ inline void PadGradInputs(__gm__ DTYPE* ws, const BlockLstmGradTiling
     if (blockBase == 0) {
         if (sub == 0) {
             /* w: [I+H, 4H] -> [padI+padH, 4*padH] */
-            AscendC::GlobalTensor<DTYPE> dst;
+            AscendC::GlobalTensor<T> dst;
             dst.SetGlobalBuffer(ws + tdp.offPadW);
             const uint32_t rowsReal = I + H;
             const uint32_t rowsPad = padI + padH;
             for (uint32_t row = 0; row < rowsReal; ++row) {
-                PadIn(stage, wGM[(size_t)row * GATES * H], GATES * H);
+                PadIn(stage, wReal[(size_t)row * blg::GATES * H], blg::GATES * H);
                 AscendC::PipeBarrier<PIPE_ALL>();
                 if (padH > H) {
-                    AscendC::Duplicate<DTYPE>(stage[GATES * H], static_cast<DTYPE>(0),
-                                              (size_t)GATES * (padH - H));
+                    AscendC::Duplicate<T>(stage[blg::GATES * H], static_cast<T>(0),
+                                          (size_t)blg::GATES * (padH - H));
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
                 PadOut(dst[(size_t)row * wRow], stage, wRow);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
             if (rowsPad > rowsReal) {
-                AscendC::Duplicate<DTYPE>(stage, static_cast<DTYPE>(0), wRow);
+                AscendC::Duplicate<T>(stage, static_cast<T>(0), wRow);
                 AscendC::PipeBarrier<PIPE_ALL>();
                 for (uint32_t row = rowsReal; row < rowsPad; ++row) {
                     PadOut(dst[(size_t)row * wRow], stage, wRow);
@@ -185,14 +188,14 @@ __aicore__ inline void PadGradInputs(__gm__ DTYPE* ws, const BlockLstmGradTiling
             }
         } else {
             /* peephole weights: [3, H] -> [3, padH] */
-            const AscendC::GlobalTensor<DTYPE>* src[3] = {&wciGM, &wcfGM, &wcoGM};
-            AscendC::GlobalTensor<DTYPE> dst;
+            const AscendC::GlobalTensor<T>* src[3] = {&wciReal, &wcfReal, &wcoReal};
+            AscendC::GlobalTensor<T> dst;
             dst.SetGlobalBuffer(ws + tdp.offPadPeep);
             for (uint32_t p = 0; p < 3; ++p) {
                 PadIn(stage, *src[p], H);
                 AscendC::PipeBarrier<PIPE_ALL>();
                 if (padH > H) {
-                    AscendC::Duplicate<DTYPE>(stage[H], static_cast<DTYPE>(0), padH - H);
+                    AscendC::Duplicate<T>(stage[H], static_cast<T>(0), padH - H);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
                 PadOut(dst[p * padH], stage, padH);
@@ -202,16 +205,15 @@ __aicore__ inline void PadGradInputs(__gm__ DTYPE* ws, const BlockLstmGradTiling
     }
 }
 
-}   // namespace
-
-extern "C" __global__ __aicore__ void block_lstm_grad(
+/* The whole operator body for one operand dtype T. */
+template <typename T>
+__aicore__ inline void block_lstm_grad_impl(
     GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
     GM_ADDR wcf, GM_ADDR wco, GM_ADDR b, GM_ADDR in_i, GM_ADDR in_cs, GM_ADDR in_f, GM_ADDR in_o,
     GM_ADDR in_ci, GM_ADDR in_co, GM_ADDR in_h, GM_ADDR cs_grad, GM_ADDR h_grad, GM_ADDR x_grad,
     GM_ADDR cs_prev_grad, GM_ADDR h_prev_grad, GM_ADDR w_grad, GM_ADDR wci_grad, GM_ADDR wcf_grad,
     GM_ADDR wco_grad, GM_ADDR b_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(BlockLstmGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(BlockLstmGradTilingData, tdp, tiling);
     AscendC::InitSocState();
@@ -249,33 +251,33 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
         return;
     }
 
-    __gm__ DTYPE* ws = (__gm__ DTYPE*)workspace;
+    __gm__ T* ws = (__gm__ T*)workspace;
 
-    AscendC::GlobalTensor<DTYPE> xGM, csPrevGM, hPrevGM, wGM, fiGM, fcsGM, ffGM, foGM, fciGM, fcoGM,
+    AscendC::GlobalTensor<T> xGM, csPrevGM, hPrevGM, wGM, fiGM, fcsGM, ffGM, foGM, fciGM, fcoGM,
         fhGM, csGradGM, hGradGM, dgGM, xhTGM, oXGM, oCspGM, oHpGM, oWGM, oBGM;
-    AscendC::GlobalTensor<DTYPE> wciGM, wcfGM, wcoGM, oWciG, oWcfG, oWcoG;
-    AscendC::GlobalTensor<DTYPE> wParGM, bParGM;
+    AscendC::GlobalTensor<T> wciGM, wcfGM, wcoGM, oWciG, oWcfG, oWcoG;
+    AscendC::GlobalTensor<T> wParGM, bParGM;
 
     /* REAL user tensors -- read ONLY by phase 0 (PadGradInputs), never by a compute phase. */
-    AscendC::GlobalTensor<DTYPE> xReal, csPrevReal, hPrevReal, wReal, wciReal, wcfReal, wcoReal;
-    AscendC::GlobalTensor<DTYPE> iReal, fReal, oReal, ciReal, coReal, hReal, csReal;
-    AscendC::GlobalTensor<DTYPE> csGradReal, hGradReal;
-    xReal.SetGlobalBuffer((__gm__ DTYPE*)x);
-    csPrevReal.SetGlobalBuffer((__gm__ DTYPE*)cs_prev);
-    hPrevReal.SetGlobalBuffer((__gm__ DTYPE*)h_prev);
-    wReal.SetGlobalBuffer((__gm__ DTYPE*)w);
-    wciReal.SetGlobalBuffer((__gm__ DTYPE*)wci);
-    wcfReal.SetGlobalBuffer((__gm__ DTYPE*)wcf);
-    wcoReal.SetGlobalBuffer((__gm__ DTYPE*)wco);
-    iReal.SetGlobalBuffer((__gm__ DTYPE*)in_i);
-    fReal.SetGlobalBuffer((__gm__ DTYPE*)in_f);
-    oReal.SetGlobalBuffer((__gm__ DTYPE*)in_o);
-    ciReal.SetGlobalBuffer((__gm__ DTYPE*)in_ci);
-    coReal.SetGlobalBuffer((__gm__ DTYPE*)in_co);
-    hReal.SetGlobalBuffer((__gm__ DTYPE*)in_h);
-    csReal.SetGlobalBuffer((__gm__ DTYPE*)in_cs);
-    csGradReal.SetGlobalBuffer((__gm__ DTYPE*)cs_grad);
-    hGradReal.SetGlobalBuffer((__gm__ DTYPE*)h_grad);
+    AscendC::GlobalTensor<T> xReal, csPrevReal, hPrevReal, wReal, wciReal, wcfReal, wcoReal;
+    AscendC::GlobalTensor<T> iReal, fReal, oReal, ciReal, coReal, hReal, csReal;
+    AscendC::GlobalTensor<T> csGradReal, hGradReal;
+    xReal.SetGlobalBuffer((__gm__ T*)x);
+    csPrevReal.SetGlobalBuffer((__gm__ T*)cs_prev);
+    hPrevReal.SetGlobalBuffer((__gm__ T*)h_prev);
+    wReal.SetGlobalBuffer((__gm__ T*)w);
+    wciReal.SetGlobalBuffer((__gm__ T*)wci);
+    wcfReal.SetGlobalBuffer((__gm__ T*)wcf);
+    wcoReal.SetGlobalBuffer((__gm__ T*)wco);
+    iReal.SetGlobalBuffer((__gm__ T*)in_i);
+    fReal.SetGlobalBuffer((__gm__ T*)in_f);
+    oReal.SetGlobalBuffer((__gm__ T*)in_o);
+    ciReal.SetGlobalBuffer((__gm__ T*)in_ci);
+    coReal.SetGlobalBuffer((__gm__ T*)in_co);
+    hReal.SetGlobalBuffer((__gm__ T*)in_h);
+    csReal.SetGlobalBuffer((__gm__ T*)in_cs);
+    csGradReal.SetGlobalBuffer((__gm__ T*)cs_grad);
+    hGradReal.SetGlobalBuffer((__gm__ T*)h_grad);
 
     /* PADDED workspace copies -- what every compute phase actually reads. */
     {
@@ -301,18 +303,18 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
     }
 
     /* REAL GM outputs. */
-    oXGM.SetGlobalBuffer((__gm__ DTYPE*)x_grad);
-    oCspGM.SetGlobalBuffer((__gm__ DTYPE*)cs_prev_grad);
-    oHpGM.SetGlobalBuffer((__gm__ DTYPE*)h_prev_grad);
-    oWGM.SetGlobalBuffer((__gm__ DTYPE*)w_grad);
-    oBGM.SetGlobalBuffer((__gm__ DTYPE*)b_grad);
-    oWciG.SetGlobalBuffer((__gm__ DTYPE*)wci_grad);
-    oWcfG.SetGlobalBuffer((__gm__ DTYPE*)wcf_grad);
-    oWcoG.SetGlobalBuffer((__gm__ DTYPE*)wco_grad);
+    oXGM.SetGlobalBuffer((__gm__ T*)x_grad);
+    oCspGM.SetGlobalBuffer((__gm__ T*)cs_prev_grad);
+    oHpGM.SetGlobalBuffer((__gm__ T*)h_prev_grad);
+    oWGM.SetGlobalBuffer((__gm__ T*)w_grad);
+    oBGM.SetGlobalBuffer((__gm__ T*)b_grad);
+    oWciG.SetGlobalBuffer((__gm__ T*)wci_grad);
+    oWcfG.SetGlobalBuffer((__gm__ T*)wcf_grad);
+    oWcoG.SetGlobalBuffer((__gm__ T*)wco_grad);
 
     wParGM.SetGlobalBuffer(ws + tdp.offWPar + (size_t)cluster * (padI + padH) * L.n4);
 
-    AscendC::LocalTensor<DTYPE> cUB(AscendC::TPosition::VECOUT, L.recCub, L.rowsMax * L.hid);
+    AscendC::LocalTensor<T> cUB(AscendC::TPosition::VECOUT, L.recCub, L.rowsMax * L.hid);
 
     if ASCEND_IS_AIV {
         /* Phase 0: padded restage. padW/padPeep are written by cluster 0 but read by every
@@ -322,12 +324,12 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
          * exactly, so every launched AIV arrives at the barrier. */
         const uint32_t sub = AscendC::GetSubBlockIdx();
         PadGradInputs(ws, tdp, cluster, sub, blockBase, L.mBlk, B, I, H, padI, padH, tdp.timeStep,
-                      xReal, wReal, wciReal, wcfReal, wcoReal, iReal, fReal, oReal, ciReal, coReal,
-                      hReal, csReal, csGradReal, hGradReal, csPrevReal, hPrevReal);
+                      xReal, wReal, wciReal, wcfReal, wcoReal, iReal, fReal, oReal, ciReal,
+                      coReal, hReal, csReal, csGradReal, hGradReal, csPrevReal, hPrevReal);
         {
-            AscendC::GlobalTensor<DTYPE> padXGM;
+            AscendC::GlobalTensor<T> padXGM;
             padXGM.SetGlobalBuffer(ws + tdp.offPadX);
-            AscendC::DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(padXGM);
+            AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(padXGM);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::SyncAll<true>();
@@ -350,20 +352,19 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
     if ASCEND_IS_AIV {
         const uint32_t sub = AscendC::GetSubBlockIdx();
         bParGM.SetGlobalBuffer(ws + tdp.offBPar + (size_t)(cluster * 2 + sub) * L.n4);
-        AscendC::LocalTensor<DTYPE> dbAcc(AscendC::TPosition::VECCALC, L.db, L.n4);
-        AscendC::LocalTensor<DTYPE> zbuf(AscendC::TPosition::VECCALC, L.zbuf, L.in);
-        AscendC::Duplicate<DTYPE>(dbAcc, static_cast<DTYPE>(0), L.n4);
-        AscendC::Duplicate<DTYPE>(zbuf, static_cast<DTYPE>(0), L.in);
+        AscendC::LocalTensor<T> dbAcc(AscendC::TPosition::VECCALC, L.db, L.n4);
+        AscendC::LocalTensor<T> zbuf(AscendC::TPosition::VECCALC, L.zbuf, L.in);
+        AscendC::Duplicate<T>(dbAcc, static_cast<T>(0), L.n4);
+        AscendC::Duplicate<T>(zbuf, static_cast<T>(0), L.in);
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        AscendC::GlobalTensor<DTYPE> peepParGM;
         if (tdp.usePeephole) {
             const size_t peepOff = (size_t)(cluster * 2 + sub) * 3 * L.hid;
             oWciG.SetGlobalBuffer(ws + tdp.offPeepPar + peepOff);
             oWcfG.SetGlobalBuffer(ws + tdp.offPeepPar + peepOff + L.hid);
             oWcoG.SetGlobalBuffer(ws + tdp.offPeepPar + peepOff + 2 * L.hid);
-            AscendC::LocalTensor<DTYPE> zero(AscendC::TPosition::VECCALC, L.t3, L.hid);
-            AscendC::Duplicate<DTYPE>(zero, static_cast<DTYPE>(0), L.hid);
+            AscendC::LocalTensor<T> zero(AscendC::TPosition::VECCALC, L.t3, L.hid);
+            AscendC::Duplicate<T>(zero, static_cast<T>(0), L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::DataCopy(oWciG, zero, L.hid);
             AscendC::DataCopy(oWcfG, zero, L.hid);
@@ -390,34 +391,34 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
 
         blg::DxVector(oXGM, blockBase, sub, L, I);
 #endif
-        blg::BuildXhT(xGM, hPrevGM, fhGM, xhTGM, ch::DrainStripe(L.mBlk, blg::SPLIT, sub), blockBase,
-                      L);
+        blg::BuildXhT(xGM, hPrevGM, fhGM, xhTGM, ch::DrainStripe(L.mBlk, blg::SPLIT, sub),
+                      blockBase, L);
         blg::DwVector(wParGM, sub, L, tdp.gateOrder);
 
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::DataCopy(bParGM, dbAcc, L.n4);
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        AscendC::DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
+        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
         AscendC::PipeBarrier<PIPE_ALL>();
 
         AscendC::SyncAll<true>();
 
         if (cluster == 0 && sub == 0) {
-            AscendC::GlobalTensor<DTYPE> wsGM;
+            AscendC::GlobalTensor<T> wsGM;
             wsGM.SetGlobalBuffer(ws);
             blg::ReduceWGrad(oWGM, wsGM, tdp, L);
             blg::ReduceBGrad(oBGM, wsGM, tdp, L);
             if (tdp.usePeephole) {
-                blg::ReducePeepGrad((__gm__ DTYPE*)wci_grad, (__gm__ DTYPE*)wcf_grad,
-                                    (__gm__ DTYPE*)wco_grad, wsGM, tdp, L);
+                blg::ReducePeepGrad((__gm__ T*)wci_grad, (__gm__ T*)wcf_grad,
+                                    (__gm__ T*)wco_grad, wsGM, tdp, L);
             } else {
-                AscendC::LocalTensor<DTYPE> zero(AscendC::TPosition::VECCALC, L.db, L.hid);
-                AscendC::Duplicate<DTYPE>(zero, static_cast<DTYPE>(0), L.hid);
+                AscendC::LocalTensor<T> zero(AscendC::TPosition::VECCALC, L.db, L.hid);
+                AscendC::Duplicate<T>(zero, static_cast<T>(0), L.hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
-                oWciG.SetGlobalBuffer((__gm__ DTYPE*)wci_grad);
-                oWcfG.SetGlobalBuffer((__gm__ DTYPE*)wcf_grad);
-                oWcoG.SetGlobalBuffer((__gm__ DTYPE*)wco_grad);
+                oWciG.SetGlobalBuffer((__gm__ T*)wci_grad);
+                oWcfG.SetGlobalBuffer((__gm__ T*)wcf_grad);
+                oWcoG.SetGlobalBuffer((__gm__ T*)wco_grad);
                 PadOut(oWciG, zero, H);
                 PadOut(oWcfG, zero, H);
                 PadOut(oWcoG, zero, H);
@@ -426,4 +427,29 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
         }
     }
     AscendC::PipeBarrier<PIPE_ALL>();
+}
+
+}   // namespace
+
+extern "C" __global__ __aicore__ void block_lstm_grad(
+    GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
+    GM_ADDR wcf, GM_ADDR wco, GM_ADDR b, GM_ADDR in_i, GM_ADDR in_cs, GM_ADDR in_f, GM_ADDR in_o,
+    GM_ADDR in_ci, GM_ADDR in_co, GM_ADDR in_h, GM_ADDR cs_grad, GM_ADDR h_grad, GM_ADDR x_grad,
+    GM_ADDR cs_prev_grad, GM_ADDR h_prev_grad, GM_ADDR w_grad, GM_ADDR wci_grad, GM_ADDR wcf_grad,
+    GM_ADDR wco_grad, GM_ADDR b_grad, GM_ADDR workspace, GM_ADDR tiling)
+{
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+    /* TilingKey: 1 = fp16, 0 = fp32 (set by TilingFunc from the input desc). The template
+     * instantiation below is the ONLY dtype decision point. */
+    if (TILING_KEY_IS(1)) {
+        block_lstm_grad_impl<half>(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
+                                   in_i, in_cs, in_f, in_o, in_ci, in_co, in_h, cs_grad, h_grad,
+                                   x_grad, cs_prev_grad, h_prev_grad, w_grad, wci_grad, wcf_grad,
+                                   wco_grad, b_grad, workspace, tiling);
+    } else {
+        block_lstm_grad_impl<float>(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
+                                    in_i, in_cs, in_f, in_o, in_ci, in_co, in_h, cs_grad, h_grad,
+                                    x_grad, cs_prev_grad, h_prev_grad, w_grad, wci_grad, wcf_grad,
+                                    wco_grad, b_grad, workspace, tiling);
+    }
 }

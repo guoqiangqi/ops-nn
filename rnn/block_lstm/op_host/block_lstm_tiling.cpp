@@ -22,10 +22,6 @@ struct BlockLstmCompileInfo {};
 
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
-    {
-        FILE* f = fopen("/tmp/opencode/tiling_func_called.log", "a");
-        if (f) { fprintf(f, "TilingFunc CALLED\n"); fclose(f); }
-    }
     auto* td = context->GetTilingData<BlockLstmTilingData>();
     const gert::StorageShape* xs = context->GetInputShape(1);
     const gert::StorageShape* cs = context->GetInputShape(2);
@@ -105,6 +101,10 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
     const uint32_t padI = (I + c0 - 1) / c0 * c0;
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
+
+    /* TilingKey: 1 = fp16, 0 = fp32. The kernel entry decodes this to pick the
+     * template instantiation -- single TU, no build-time dtype macros. */
+    (void)context->SetTilingKey(dtypeSize == 2 ? 1 : 0);
 
     const uint32_t mBlk = fwd::PickRowsPerBlock(B, blv2::MAX_CLUSTERS);
     if (mBlk == 0 || B % mBlk != 0) {

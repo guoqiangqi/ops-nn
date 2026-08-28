@@ -5,7 +5,8 @@
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/../op_host/block_lstm_tiling.h
      DESTINATION ${CMAKE_BINARY_DIR}/tbe/ascendc/block_lstm/arch35)
 
-# MIX_AIC_1_2 kernel: FP32 + FP16. FP16 detected via __inputs__ dtype in generated Python.
+# MIX_AIC_1_2 kernel, SINGLE TU: fp32/fp16 both instantiated in block_lstm.cpp and
+# selected at runtime by tiling key (set from the input dtype in TilingFunc).
 add_kernel_sources(
     KERNEL_SRC arch35/block_lstm.cpp
     COMPUTE_UNITS ascend950

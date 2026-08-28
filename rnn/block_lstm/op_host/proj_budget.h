@@ -113,7 +113,7 @@ inline bool RecurrenceFits(uint32_t B, uint32_t H, uint32_t T, uint32_t mBlk, ui
     }
     /* H is the PADDED extent here (caller passes padH). The Layout math itself is
      * CeilDiv-based and needs no gate. */
-    const fwd::Layout L(B, H, T, mBlk);
+    const fwd::Layout L(B, H, T, mBlk, dtypeSize);
     return L.aElems * dtypeSize <= ch::CAP_L0A && L.bElems * dtypeSize <= ch::CAP_L0B &&
            L.cElems * dtypeSize <= ch::CAP_L0C && L.l1Bytes <= ch::CAP_L1 &&
            L.ubBytes <= ch::CAP_UB;

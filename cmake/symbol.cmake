@@ -267,7 +267,6 @@ function(gen_cust_optiling_symbol)
            $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
            $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
            $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
-           $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
     )
 
   target_link_libraries(
@@ -306,7 +305,6 @@ function(gen_cust_proto_symbol)
     cust_proto
     PUBLIC $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
            $<$<TARGET_EXISTS:${GRAPH_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_NAME}_obj>>
-           $<$<TARGET_EXISTS:${CUBE_UTILS_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${CUBE_UTILS_PLUGIN_NAME}_obj>>
            $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
            $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
     PRIVATE 
@@ -482,9 +480,6 @@ function(gen_tf_plugin_symbol)
     $<$<TARGET_EXISTS:${TF_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${TF_PLUGIN_NAME}_obj>>
   )
 
-  set_target_properties(${TF_PLUGIN_NAME} PROPERTIES
-    LINK_FLAGS "-Wl,--whole-archive")
-
   target_link_libraries(
     ${TF_PLUGIN_NAME}
     PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
@@ -492,6 +487,7 @@ function(gen_tf_plugin_symbol)
             -Wl,--no-as-needed
             register
             -Wl,--as-needed
+            -Wl,--whole-archive
             rt2_registry_static
             -Wl,--no-whole-archive
             $<$<CONFIG:Release>:-s>
@@ -584,8 +580,6 @@ function(gen_cust_symbol)
   gen_cust_optiling_symbol()
 
   gen_cust_proto_symbol()
-
-  gen_tf_plugin_symbol()
 
   gen_aicpu_json_symbol(FALSE)
 

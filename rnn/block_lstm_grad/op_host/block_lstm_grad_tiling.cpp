@@ -92,6 +92,10 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     const uint32_t padI = (I + c0 - 1) / c0 * c0;
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
 
+    /* TilingKey: 1 = fp16, 0 = fp32. The kernel entry decodes this to pick the template
+     * instantiation -- single TU, no build-time dtype macros. */
+    (void)context->SetTilingKey(dtypeSize == 2 ? 1 : 0);
+
     const uint32_t mBlk = fwd::PickRowsPerBlock(B, blg::MAX_CLUSTERS);
     uint32_t tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
     if (mBlk == 0 || B % mBlk != 0) {

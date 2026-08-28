@@ -8,11 +8,9 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#ifdef KERNEL_USE_FP16
-using DTYPE = half;
-#else
-using DTYPE = float;
-#endif
+/* ⚠ NO GLOBAL T. Single-TU dual-dtype: blg:: functions are templates on the operand
+ * type; the entry (block_lstm_grad.cpp) instantiates <float> / <half> by tiling key --
+ * the layer_norm_v3 / dynamic_rnn style. No build-system dtype macros. */
 #include "block_lstm_grad_tiling.h"
 
 /* cube_helper.h -- the AIC-side datapath of the raw Ascend 950PR (dav_3510) kernels.
@@ -188,8 +186,8 @@ CH_BOTH PassSlots MakePassSlots(uint32_t nPass, const uint32_t* kPass, uint32_t 
     s.elemsBt = BtElems(n);
     s.bytesA = s.elemsA * sizeof(TOp);
     s.bytesB = s.elemsB * sizeof(TOp);
-    s.bytesC = s.elemsC * sizeof(DTYPE);
-    s.bytesBt = s.elemsBt * sizeof(DTYPE);
+    s.bytesC = s.elemsC * sizeof(float);    // L0C / bias table are ALWAYS fp32
+    s.bytesBt = s.elemsBt * sizeof(float);
     return s;
 }
 
@@ -476,12 +474,13 @@ __aicore__ inline void SplitBFromNK(const AscendC::LocalTensor<T>& l0b,
  * table broadcasts one bias row over all M rows in hardware, so the "replicate bias across baseM
  * rows in UB" block of a 310P kernel gets DELETED, not translated.
  * ⚠ `copy_cbuf_to_bt` asserts blockLen is EVEN for 4-byte types. */
-__aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<DTYPE>& bt,
-                                    const AscendC::LocalTensor<DTYPE>& l1Bias, uint32_t n)
+template <typename T>
+__aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<float>& bt,
+                                    const AscendC::LocalTensor<T>& l1Bias, uint32_t n)
 {
     AscendC::DataCopyParams cp;
     cp.blockCount = 1;
-    cp.blockLen = CeilAlign(n * sizeof(DTYPE), BT_ALIGN) / AscendC::ONE_BLK_SIZE;
+    cp.blockLen = CeilAlign(n * sizeof(T), BT_ALIGN) / AscendC::ONE_BLK_SIZE;
     cp.srcStride = 0;
     cp.dstStride = 0;
     AscendC::DataCopy(bt, l1Bias, cp);
@@ -489,7 +488,7 @@ __aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<DTYPE>& bt,
 
 CH_BOTH uint32_t BtElems(uint32_t n)
 {
-    return CeilAlign(n * sizeof(DTYPE), BT_ALIGN) / sizeof(DTYPE);
+    return CeilAlign(n * sizeof(float), BT_ALIGN) / sizeof(float);
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -535,7 +534,7 @@ template <typename TC, typename TA, typename TB>
 __aicore__ inline void MmadBias(const AscendC::LocalTensor<TC>& l0c,
                                 const AscendC::LocalTensor<TA>& l0a,
                                 const AscendC::LocalTensor<TB>& l0b,
-                                const AscendC::LocalTensor<DTYPE>& bt, uint32_t m, uint32_t n,
+                                const AscendC::LocalTensor<float>& bt, uint32_t m, uint32_t n,
                                 uint32_t k)
 {
     AscendC::MmadParams mp;
@@ -615,7 +614,8 @@ __aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c,
  * encodes exactly this; the two must be read together. */
 constexpr AscendC::FixpipeConfig CFG_ROW_MAJOR_UB = {AscendC::CO2Layout::ROW_MAJOR, true};
 
-__aicore__ inline void DrainToUB(const AscendC::LocalTensor<DTYPE>& ub,
+template <typename T>
+__aicore__ inline void DrainToUB(const AscendC::LocalTensor<T>& ub,
                                  const AscendC::LocalTensor<float>& l0c, uint32_t m, uint32_t n,
                                  bool splitM)
 {
@@ -631,7 +631,7 @@ __aicore__ inline void DrainToUB(const AscendC::LocalTensor<DTYPE>& ub,
         fp.dualDstCtl = 0b00;
         fp.subBlockId = false;
     }
-    AscendC::Fixpipe<DTYPE, float, CFG_ROW_MAJOR_UB>(ub, l0c, fp);
+    AscendC::Fixpipe<T, float, CFG_ROW_MAJOR_UB>(ub, l0c, fp);
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -749,14 +749,15 @@ namespace vh {
  * ------------------------------------------------------------------------------------------- */
 
 /* sigmoid(x) = 1/(1+exp(-x)), IN PLACE on dst[0:n]; t1, t2 are scratch (>= n each). */
-__aicore__ inline void SigmoidVec(const AscendC::LocalTensor<DTYPE>& dst,
-                                  const AscendC::LocalTensor<DTYPE>& t1,
-                                  const AscendC::LocalTensor<DTYPE>& t2, uint32_t n)
+template <typename T>
+__aicore__ inline void SigmoidVec(const AscendC::LocalTensor<T>& dst,
+                                  const AscendC::LocalTensor<T>& t1,
+                                  const AscendC::LocalTensor<T>& t2, uint32_t n)
 {
-    AscendC::Muls(t1, dst, static_cast<DTYPE>(-1.0), n);
+    AscendC::Muls(t1, dst, static_cast<T>(-1.0), n);
     AscendC::Exp(t1, t1, n);
-    AscendC::Adds(t1, t1, static_cast<DTYPE>(1.0), n);
-    AscendC::Duplicate<DTYPE>(t2, static_cast<DTYPE>(1.0), n);
+    AscendC::Adds(t1, t1, static_cast<T>(1.0), n);
+    AscendC::Duplicate<T>(t2, static_cast<T>(1.0), n);
     AscendC::Div(dst, t2, t1, n);
 }
 
@@ -785,36 +786,37 @@ __aicore__ inline void SigmoidVec(const AscendC::LocalTensor<DTYPE>& dst,
  * form away from it (no cancellation there -- the answer is not near zero), joined by a Select.
  * Coefficients are the vendor's own minimax set with their 0.55 cutoff: the numerics were already
  * solved in the devkit, just not wired to the default. Measured 2 ULP on real Ascend 950PR. */
-__aicore__ inline void TanhVec(const AscendC::LocalTensor<DTYPE>& dst,
-                               const AscendC::LocalTensor<DTYPE>& src,
-                               const AscendC::LocalTensor<DTYPE>& t1,
-                               const AscendC::LocalTensor<DTYPE>& t2,
-                               const AscendC::LocalTensor<DTYPE>& t3,
+template <typename T>
+__aicore__ inline void TanhVec(const AscendC::LocalTensor<T>& dst,
+                               const AscendC::LocalTensor<T>& src,
+                               const AscendC::LocalTensor<T>& t1,
+                               const AscendC::LocalTensor<T>& t2,
+                               const AscendC::LocalTensor<T>& t3,
                                const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
 {
     // --- near zero: tanh(x) = x + x^3 * P(x^2), minimax P (tanh_3510_impl.h's constants) --------
     AscendC::Mul(t1, src, src, n);                          // t1 = x^2
-    AscendC::Muls(t2, t1, static_cast<DTYPE>(0.0157296831), n);
-    AscendC::Adds(t2, t2, static_cast<DTYPE>(-0.0523029624), n);
+    AscendC::Muls(t2, t1, static_cast<T>(0.0157296831), n);
+    AscendC::Adds(t2, t2, static_cast<T>(-0.0523029624), n);
     AscendC::Mul(t2, t2, t1, n);
-    AscendC::Adds(t2, t2, static_cast<DTYPE>(0.133152977), n);
+    AscendC::Adds(t2, t2, static_cast<T>(0.133152977), n);
     AscendC::Mul(t2, t2, t1, n);
-    AscendC::Adds(t2, t2, static_cast<DTYPE>(-0.333327681), n);
+    AscendC::Adds(t2, t2, static_cast<T>(-0.333327681), n);
     AscendC::Mul(t2, t2, t1, n);                            // t2 = x^2 * P
     AscendC::Mul(t2, t2, src, n);                           // t2 = x^3 * P
     AscendC::Add(t2, t2, src, n);                           // t2 = x + x^3 * P
 
     // --- away from zero: the exp form, which is fine because the answer is not near zero --------
-    AscendC::Muls(t3, src, static_cast<DTYPE>(2.0), n);
-    AscendC::Mins(t3, t3, static_cast<DTYPE>(20.0), n);                  // e^{2x} overflows fp32 past ~44
+    AscendC::Muls(t3, src, static_cast<T>(2.0), n);
+    AscendC::Mins(t3, t3, static_cast<T>(20.0), n);                  // e^{2x} overflows fp32 past ~44
     AscendC::Exp(t3, t3, n);
-    AscendC::Adds(t1, t3, static_cast<DTYPE>(1.0), n);                   // t1 is free again
-    AscendC::Adds(t3, t3, static_cast<DTYPE>(-1.0), n);
+    AscendC::Adds(t1, t3, static_cast<T>(1.0), n);                   // t1 is free again
+    AscendC::Adds(t3, t3, static_cast<T>(-1.0), n);
     AscendC::Div(t3, t3, t1, n);
 
     // --- join ---------------------------------------------------------------------------------
     AscendC::Abs(t1, src, n);
-    AscendC::Compares(msk, t1, static_cast<DTYPE>(0.55), AscendC::CMPMODE::LT, n);
+    AscendC::Compares(msk, t1, static_cast<T>(0.55), AscendC::CMPMODE::LT, n);
     AscendC::Select(dst, msk, t2, t3, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 }
 
@@ -833,14 +835,15 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<DTYPE>& dst,
  * accumulator is fp32 (C0 = 8) while the recurrent operand is fp16 (C0 = 16), so the feedback
  * re-blocking grows from 4 copies to 8 and eats the saving exactly. See
  * paradigms/rnn/references/rnn-fractal-layouts-and-cute.md. */
-__aicore__ inline void GatherPlane(const AscendC::LocalTensor<DTYPE>& dst,
-                                   const AscendC::LocalTensor<DTYPE>& tile, uint32_t k,
+template <typename T>
+__aicore__ inline void GatherPlane(const AscendC::LocalTensor<T>& dst,
+                                   const AscendC::LocalTensor<T>& tile, uint32_t k,
                                    uint32_t rows, uint32_t width, uint32_t gates)
 {
     AscendC::DataCopyParams cp;
     cp.blockCount = (uint16_t)rows;
-    cp.blockLen = (uint16_t)(width * sizeof(DTYPE) / AscendC::ONE_BLK_SIZE);
-    cp.srcStride = (uint16_t)((gates * width - width) * sizeof(DTYPE) / AscendC::ONE_BLK_SIZE);
+    cp.blockLen = (uint16_t)(width * sizeof(T) / AscendC::ONE_BLK_SIZE);
+    cp.srcStride = (uint16_t)((gates * width - width) * sizeof(T) / AscendC::ONE_BLK_SIZE);
     cp.dstStride = 0;
     AscendC::DataCopy(dst, tile[k * width], cp);
 }
@@ -861,16 +864,17 @@ __aicore__ inline void GatherPlane(const AscendC::LocalTensor<DTYPE>& dst,
  * ⚠ Passing `hh` for `co` is legal and is exactly what the 11-argument overload below does: h is
  * written last, so tanh(c) may live in it until then. A caller that wants to KEEP tanh(c) must pass
  * a distinct plane -- with `co == hh` the `Mul` overwrites it. */
-__aicore__ inline void LstmGates(const AscendC::LocalTensor<DTYPE>& gi,
-                                 const AscendC::LocalTensor<DTYPE>& gf,
-                                 const AscendC::LocalTensor<DTYPE>& gg,
-                                 const AscendC::LocalTensor<DTYPE>& go,
-                                 const AscendC::LocalTensor<DTYPE>& cc,
-                                 const AscendC::LocalTensor<DTYPE>& hh,
-                                 const AscendC::LocalTensor<DTYPE>& co,
-                                 const AscendC::LocalTensor<DTYPE>& t1,
-                                 const AscendC::LocalTensor<DTYPE>& t2,
-                                 const AscendC::LocalTensor<DTYPE>& t3,
+template <typename T>
+__aicore__ inline void LstmGates(const AscendC::LocalTensor<T>& gi,
+                                 const AscendC::LocalTensor<T>& gf,
+                                 const AscendC::LocalTensor<T>& gg,
+                                 const AscendC::LocalTensor<T>& go,
+                                 const AscendC::LocalTensor<T>& cc,
+                                 const AscendC::LocalTensor<T>& hh,
+                                 const AscendC::LocalTensor<T>& co,
+                                 const AscendC::LocalTensor<T>& t1,
+                                 const AscendC::LocalTensor<T>& t2,
+                                 const AscendC::LocalTensor<T>& t3,
                                  const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
 {
     SigmoidVec(gi, t1, t2, n);              // i
@@ -886,18 +890,19 @@ __aicore__ inline void LstmGates(const AscendC::LocalTensor<DTYPE>& gi,
 
 /* The form that does NOT keep tanh(c): it lands in `hh` and is immediately consumed. Bit-identical
  * to the above with co == hh, which is how it is implemented rather than said. */
-__aicore__ inline void LstmGates(const AscendC::LocalTensor<DTYPE>& gi,
-                                 const AscendC::LocalTensor<DTYPE>& gf,
-                                 const AscendC::LocalTensor<DTYPE>& gg,
-                                 const AscendC::LocalTensor<DTYPE>& go,
-                                 const AscendC::LocalTensor<DTYPE>& cc,
-                                 const AscendC::LocalTensor<DTYPE>& hh,
-                                 const AscendC::LocalTensor<DTYPE>& t1,
-                                 const AscendC::LocalTensor<DTYPE>& t2,
-                                 const AscendC::LocalTensor<DTYPE>& t3,
+template <typename T>
+__aicore__ inline void LstmGates(const AscendC::LocalTensor<T>& gi,
+                                 const AscendC::LocalTensor<T>& gf,
+                                 const AscendC::LocalTensor<T>& gg,
+                                 const AscendC::LocalTensor<T>& go,
+                                 const AscendC::LocalTensor<T>& cc,
+                                 const AscendC::LocalTensor<T>& hh,
+                                 const AscendC::LocalTensor<T>& t1,
+                                 const AscendC::LocalTensor<T>& t2,
+                                 const AscendC::LocalTensor<T>& t3,
                                  const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
 {
-    LstmGates(gi, gf, gg, go, cc, hh, hh, t1, t2, t3, msk, n);
+    LstmGates<T>(gi, gf, gg, go, cc, hh, hh, t1, t2, t3, msk, n);
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -1107,460 +1112,6 @@ __aicore__ inline void CubeWaitVec()
 }   // namespace sh
 
 
-/* bwd_loop_impl.h -- device half of the persistent LSTM backward sweep, shared by two callers.
- *
- * Split out of lstm_bwd_loop_raw.asc so a consumer outside this paradigm can launch the SAME kernel the
- * probe verifies, rather than a copy of it. `<<<>>>` is bisheng-only sugar and requires kernel and
- * launcher in one translation unit, so each caller supplies its own host half and includes this.
- *
- * ⚠ Compile with -DENABLE_CV_COMM_VIA_SSBUF=1 -D__MIX_CORE_AIC_RATION__=2. They assert AIC:AIV==2,
- * i.e. they are part of BEING a __mix__(1,2) kernel, not a tuning knob. Without them the L0C->UB
- * drain silently no-ops AND CopyUbufToCbuf degrades to a GM round trip plus a cross-core RPC --
- * both of which read as "the fusion bought nothing", not as an error.
- */
-
-/* THE KERNEL. Originally and still verified by lstm_bwd_loop_raw.asc -- the LSTM BACKWARD sweep as ONE persistent __mix__(1,2) kernel on Ascend 950PR.
- *
- * WHY THIS EXISTS
- * ---------------
- * A per-timestep dispatch of this backward spends 38% of its device time in 68 T-serial GEMMs of ~4 us each, and they
- * cannot be batched away: `dh_{t-1} = dG_t @ W_hh` is the recurrence. The only way to remove them
- * is to stop launching them -- put the whole reverse sweep in one kernel with W_hh resident.
- *
- * PERSISTENCE IS THE PRECONDITION, NOT THE OPTIMISATION. Keeping W_hh in L1 only pays if the L1
- * tile survives across timesteps; a per-step launch re-stages it every time and gains nothing. The
- * same goes for dc, which here never leaves UB.
- *
- * ⚠ It is only LEGAL to do this because the recurrence is per-row independent: dh_t[b] depends
- * only on dh_{t+1}[b], and W_hh is read-only and shared. So no cross-block barrier is ever needed
- * -- and the cheapest synchronisation is the kind that never happens. ⚠ An earlier version of this
- * note said `AscendC::SyncAll()` was a measured no-op under a raw <<<>>> launch; that was WRONG and
- * is corrected in ../references/rnn-launch-economics.md. It is a real grid barrier (~0.30 us). The
- * conclusion is unchanged and the reason is different: a design partitioned on any other axis would
- * need one of those PER TIMESTEP, so its cost would scale with T. This file keeps blockDim=1 to isolate the recurrence from the multicore axis, the
- * same way lstm_loop_raw.asc does; batch-row partitioning is the separate, sync-free step.
- *
- * WHAT STAYS OUTSIDE, AND WHY
- * ---------------------------
- * dW_ih / dW_hh / dX are ONE GEMM each over all T, and db one reduction (proved as an identity in
- * a double-precision CPU reference). They reduce across batch AND time, i.e. across blocks -- exactly
- * the barrier that does not exist. They stay as 4 aten calls. Only dG_t is written to GM here.
- *
- * OPERANDS ARE FP32, AND THAT COST A WHOLE PROBE
- * ----------------------------------------------
- * This kernel agrees with a CPU reference to ~2e-07; fp16 cube operands would take that to ~1e-03. Everything in
- * this directory is fp16 operands, and fp32 did not work on the raw path until ch::SplitB was
- * fixed to dispatch on sizeof(T). ⚠ Both of that dispatch's frac-gap parameters are FORMULAS (`kFrac-1` and `nRep-1`), and each
- * first read as the constant 1 because it is 1 at the shape it was pinned on -- see cube_helper.h.
- *
- * SHAPE, AND WHY K IS TILED BY GATE
- * ---------------------------------
- * The GEMM is dG_t[B, 4H] @ W_hh[4H, H]: M=B, K=4H, N=H. At fp32, L0A would need B*4H*4 and L0B
- * 4H*H*4 -- 128 KB and 256 KB at B=64/H=128, against 64 KB each. So K is tiled, and the natural
- * tile is ONE GATE (K=H): dh = sum_g dG_t[:, gH:(g+1)H] @ W_hh[gH:(g+1)H, :]. Four Mmads
- * accumulating into one L0C.
- *
- * Both slices are free, which is why this tiling and no other:
- *   A  the gate is a COLUMN range of [B,4H], i.e. whole NZ column blocks -> a plain sub-tensor
- *   B  the gate is a ROW range of [4H,H], which is NOT contiguous in NZ -- so W_hh is staged as
- *      FOUR compact [H,H] NZ tiles, one per gate, and each SplitB is then a self-contained call.
- *      Slicing rows out of one big NZ tile instead would need the PARENT's srcStride, which
- *      ch::SplitB derives from its own `k` argument and would therefore get wrong.
- *
- * SYNC (the AIV leads, as it does in the forward)
- * -------------------------------------------------------------------------
- *   AIV   compute dG_t -> feed back to L1 -> VecSignalCube -> VecWaitCube -> read dh from cUB
- *   AIC   CubeWaitVec -> SplitA/SplitB/Mmad x4 -> drain L0C->UB -> CubeSignalVec
- * Both AIVs must set the V2C flag (it is a barrier, not a counter) and the cube consumes it once.
- * A subcore owning no rows still rides every round.
- *
- *   ./build_raw.sh --npu lstm_bwd_loop_raw            # then run the binary with B I H T as argv
- */
-
-#ifndef SPLITM
-#define SPLITM 1
-#endif
-#ifndef DEFB
-#define DEFB 64
-#endif
-#ifndef DEFH
-#define DEFH 128
-#endif
-#ifndef DEFT
-#define DEFT 4
-#endif
-static constexpr bool SPLIT = (SPLITM != 0);
-static constexpr uint32_t GATES = 4;
-static constexpr uint32_t C0F = ch::C0_BYTES / sizeof(DTYPE);   // 8 for fp32
-
-/* One [rows, H] plane of a gate-minor [rows, GATES*H] block in GM, and its inverse. Doing this
- * with a strided DataCopy rather than a contiguous load plus vh::GatherPlane is what keeps the UB
- * budget in range: the interleaved [rows, 4H] staging buffer would cost 4 planes on the way in and
- * 4 more on the way out, and the budget below has no room for eight. */
-__aicore__ inline void LoadGatePlane(const AscendC::LocalTensor<DTYPE>& dst,
-                                     const AscendC::GlobalTensor<DTYPE>& gm, uint32_t rows,
-                                     uint32_t hid, uint32_t g)
-{
-    AscendC::DataCopyParams cp;
-    cp.blockCount = (uint16_t)rows;
-    cp.blockLen = (uint16_t)(hid * sizeof(DTYPE) / AscendC::ONE_BLK_SIZE);
-    cp.srcStride = (uint16_t)((GATES * hid - hid) * sizeof(DTYPE) / AscendC::ONE_BLK_SIZE);
-    cp.dstStride = 0;
-    AscendC::DataCopy(dst, gm[g * hid], cp);
-}
-
-__aicore__ inline void StoreGatePlane(const AscendC::GlobalTensor<DTYPE>& gm,
-                                      const AscendC::LocalTensor<DTYPE>& src, uint32_t rows,
-                                      uint32_t hid, uint32_t g)
-{
-    AscendC::DataCopyParams cp;
-    cp.blockCount = (uint16_t)rows;
-    cp.blockLen = (uint16_t)(hid * sizeof(DTYPE) / AscendC::ONE_BLK_SIZE);
-    cp.srcStride = 0;
-    cp.dstStride = (uint16_t)((GATES * hid - hid) * sizeof(DTYPE) / AscendC::ONE_BLK_SIZE);
-    AscendC::DataCopy(gm[g * hid], src, cp);
-}
-
-
-/* Rows per cluster: the largest divisor of B that keeps the cluster count at or below `maxBlocks`
- * and leaves at least 2 rows (one per AIV under SplitM). Exact division on purpose -- see the
- * Layout note. */
-CH_BOTH uint32_t PickRowsPerBlock(uint32_t b, uint32_t maxBlocks)
-{
-    if (b < 2) {
-        return b;
-    }
-    uint32_t hi = (b / 2 < maxBlocks) ? (b / 2) : maxBlocks;
-    for (uint32_t nb = hi; nb >= 1; --nb) {
-        if (b % nb == 0) {
-            return b / nb;
-        }
-    }
-    return b;
-}
-
-/* ---------------------------------------------------------------------------------------------
- * Layout. Both cores construct this from the same scalars, which is how they agree on every
- * address without exchanging any.
- * ------------------------------------------------------------------------------------------- */
-struct Layout {
-    uint32_t b, hid, steps;
-    uint32_t mAll;             // FULL batch -- GM row stride. Distinct from `m` on purpose.
-    uint32_t m, k, n;          // the GEMM as ONE BLOCK sees it: [mBlk, 4H] x [4H, H]
-    uint32_t rowsMax, plane;   // per-AIV allocation
-    uint32_t aElems, bElems, cElems;
-    uint32_t bOff[GATES], l1Bytes;
-    uint32_t dh, dc, cprev, ccur, gi, gf, gg, go, tc, t1, t2, t3, msk, ubBytes;
-
-    /* ⚠ `mBlk` is the rows ONE CLUSTER owns, and every on-chip extent below is built from it, not
-     * from the batch. Getting blockDim=1 measured first was the point: the persistent kernel at
-     * one cluster cost 666 us against the 268 us of per-step launches it replaced, because it used
-     * 1 of 36 clusters. Removing launches does not pay if it also removes the machine.
-     * ⚠ mBlk MUST divide the batch exactly. A ragged tail would make SplitA's srcStride differ
-     * between the full blocks and the last one -- the same parent-vs-child stride confusion that
-     * broke ch::SplitB for fp32; the host picks a divisor instead. */
-    CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk)
-        : b(bIn), hid(hIn), steps(tIn), mAll(bIn), m(mBlk), k(GATES * hIn), n(hIn),
-          rowsMax(SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk),
-          plane((SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk) * hIn)
-    {
-        // per-gate chunk footprints (K = hid), NOT the full K -- see the header note on tiling
-        aElems = ch::CeilDiv(hid, C0F) * ch::CeilAlign(m, ch::CUBE_BLOCK) * C0F;
-        bElems = ch::CeilDiv(n, C0F) * ch::CeilAlign(hid, ch::CUBE_BLOCK) * C0F;
-        cElems = ch::CeilAlign(m, ch::CUBE_BLOCK) * ch::CeilAlign(n, ch::CUBE_BLOCK);
-
-        ch::Bump l1;
-        l1.TakeT<DTYPE>(ch::CeilDiv(k, C0F) * ch::CeilAlign(m, ch::CUBE_BLOCK) * C0F);   // A at 0
-        for (uint32_t g = 0; g < GATES; ++g) {
-            bOff[g] = l1.TakeT<DTYPE>(bElems);
-        }
-        l1Bytes = l1.cur;
-
-        ch::Bump ub(ch::CeilAlign(rowsMax * n * sizeof(DTYPE), ch::C0_BYTES));   // cUB sits at 0
-        dh = ub.TakeT<DTYPE>(plane);
-        dc = ub.TakeT<DTYPE>(plane);
-        cprev = ub.TakeT<DTYPE>(plane);
-        ccur = ub.TakeT<DTYPE>(plane);
-        gi = ub.TakeT<DTYPE>(plane);
-        gf = ub.TakeT<DTYPE>(plane);
-        gg = ub.TakeT<DTYPE>(plane);
-        go = ub.TakeT<DTYPE>(plane);
-        tc = ub.TakeT<DTYPE>(plane);
-        t1 = ub.TakeT<DTYPE>(plane);
-        t2 = ub.TakeT<DTYPE>(plane);
-        t3 = ub.TakeT<DTYPE>(plane);
-        msk = ub.TakeT<uint8_t>(plane);
-        ubBytes = ub.cur;
-    }
-};
-
-/* The shared L1 A-tile, [B, 4H] NZ. Gate g owns column blocks [g*H/C0F, (g+1)*H/C0F).
- * ⚠ H must be a multiple of C0F or two gates share a column block and the writers collide. */
-__aicore__ inline ch::NzLayout ATileLayout(const Layout& L)
-{
-    return ch::NzLayout(L.m, L.k, C0F, L.m);
-}
-
-/* ---------------------------------------------------------------------------------------------
- * Cube half
- * ------------------------------------------------------------------------------------------- */
-__aicore__ inline void CubeLoop(AscendC::GlobalTensor<DTYPE> wGM, AscendC::LocalTensor<DTYPE> cUB,
-                                const Layout& L)
-{
-    AscendC::LocalTensor<DTYPE> a1(AscendC::TPosition::A1, 0, ch::CeilDiv(L.k, C0F) * ch::CeilAlign(L.m, ch::CUBE_BLOCK) * C0F);
-    AscendC::LocalTensor<DTYPE> a2(AscendC::TPosition::A2, 0, L.aElems);
-    AscendC::LocalTensor<DTYPE> b2(AscendC::TPosition::B2, 0, L.bElems);
-    AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, 0, L.cElems);
-    const ch::NzLayout aLay = ATileLayout(L);
-
-    /* Hoisted out of the timestep loop: W_hh reaches L1 once for the whole sequence. This is the
-     * entire point of the kernel being persistent. Four compact [H,H] NZ tiles, because a gate is
-     * a ROW range of [4H,H] and row ranges are not contiguous in NZ. */
-    for (uint32_t g = 0; g < GATES; ++g) {
-        AscendC::LocalTensor<DTYPE> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
-        ch::CopyInNd2Nz<DTYPE>(b1, wGM[g * L.hid * L.n], L.hid, L.n, L.n, L.hid);
-    }
-    sh::WaitMte2ToMte1();
-
-    for (uint32_t s = 0; s < L.steps; ++s) {
-        sh::CubeWaitVec();   // dG_t has landed in L1 (and the AIVs are done reading cUB)
-
-        for (uint32_t g = 0; g < GATES; ++g) {
-            AscendC::LocalTensor<DTYPE> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
-            ch::SplitA<DTYPE>(a2, a1[aLay.ColBlock(g * L.hid / C0F)], L.m, L.hid);
-            ch::SplitB<DTYPE>(b2, b1, L.hid, L.n);
-            sh::WaitMte1ToM();
-            if (g == 0) {
-                ch::MmadPlain(c, a2, b2, L.m, L.n, L.hid);
-            } else {
-                ch::MmadAccum(c, a2, b2, L.m, L.n, L.hid);
-            }
-            /* ⚠ The next gate reuses L0A/L0B, so its MTE1 loads must not overtake this Mmad's
-             * reads. Without this the last gate silently wins parts of the earlier ones. */
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
-        sh::WaitMToFix();
-        ch::DrainToUB(cUB, c, L.m, L.n, SPLIT);
-        sh::CubeSignalVec();
-    }
-}
-
-/* ---------------------------------------------------------------------------------------------
- * Vector half. Gate order is PyTorch's i, f, g, o; `store` holds them POST-activation.
- * ------------------------------------------------------------------------------------------- */
-__aicore__ inline void VectorLoop(AscendC::LocalTensor<DTYPE> cUB, const ch::RowStripe& stripe,
-                                  uint32_t blockBase,
-                                  AscendC::GlobalTensor<DTYPE> gyGM, AscendC::GlobalTensor<DTYPE> ghnGM,
-                                  AscendC::GlobalTensor<DTYPE> gcnGM, AscendC::GlobalTensor<DTYPE> cPrevGM,
-                                  AscendC::GlobalTensor<DTYPE> cCurGM, AscendC::GlobalTensor<DTYPE> storeGM,
-                                  AscendC::GlobalTensor<DTYPE> dgGM, AscendC::GlobalTensor<DTYPE> dh0GM,
-                                  AscendC::GlobalTensor<DTYPE> dc0GM, AscendC::GlobalTensor<DTYPE> gcsGM,
-                                  AscendC::GlobalTensor<DTYPE> coGM,
-                                  uint32_t wantCsGrad, uint32_t haveCo, const Layout& L)
-{
-    AscendC::LocalTensor<DTYPE> dh(AscendC::TPosition::VECCALC, L.dh, L.plane);
-    AscendC::LocalTensor<DTYPE> dc(AscendC::TPosition::VECCALC, L.dc, L.plane);
-    AscendC::LocalTensor<DTYPE> cprev(AscendC::TPosition::VECCALC, L.cprev, L.plane);
-    AscendC::LocalTensor<DTYPE> ccur(AscendC::TPosition::VECCALC, L.ccur, L.plane);
-    AscendC::LocalTensor<DTYPE> gi(AscendC::TPosition::VECCALC, L.gi, L.plane);
-    AscendC::LocalTensor<DTYPE> gf(AscendC::TPosition::VECCALC, L.gf, L.plane);
-    AscendC::LocalTensor<DTYPE> gg(AscendC::TPosition::VECCALC, L.gg, L.plane);
-    AscendC::LocalTensor<DTYPE> go(AscendC::TPosition::VECCALC, L.go, L.plane);
-    AscendC::LocalTensor<DTYPE> tc(AscendC::TPosition::VECCALC, L.tc, L.plane);
-    AscendC::LocalTensor<DTYPE> t1(AscendC::TPosition::VECCALC, L.t1, L.plane);
-    AscendC::LocalTensor<DTYPE> t2(AscendC::TPosition::VECCALC, L.t2, L.plane);
-    AscendC::LocalTensor<DTYPE> t3(AscendC::TPosition::VECCALC, L.t3, L.plane);
-    AscendC::LocalTensor<uint8_t> msk(AscendC::TPosition::VECCALC, L.msk, L.plane);
-    AscendC::LocalTensor<DTYPE> a1(AscendC::TPosition::A1, 0, ch::CeilDiv(L.k, C0F) * ch::CeilAlign(L.m, ch::CUBE_BLOCK) * C0F);
-
-    const uint32_t work = stripe.count * L.hid;
-    const uint32_t gRow = blockBase + stripe.base;    // GLOBAL row this AIV starts at
-    const uint32_t rowOff = gRow * L.hid;
-    const ch::NzLayout aLay = ATileLayout(L);
-
-    /* ⚠ A subcore that owns no rows still has to ride EVERY round: the V2C flag is a barrier and
-     * needs both subcores, or the cube waits forever -- measured: a subcore that skips the barrier stalls its partner. */
-    if (stripe.count == 0) {
-        for (uint32_t s = 0; s < L.steps; ++s) {
-            sh::VecSignalCube();
-            sh::VecWaitCube();
-        }
-        return;
-    }
-
-    // dh and dc are seeded once and then carried in UB for the whole sweep -- no GM round trip.
-    AscendC::DataCopy(dh, ghnGM[rowOff], work);
-    AscendC::DataCopy(dc, gcnGM[rowOff], work);
-    AscendC::PipeBarrier<PIPE_ALL>();
-
-    for (uint32_t s = 0; s < L.steps; ++s) {
-        const uint32_t t = L.steps - 1 - s;            // REVERSE sweep
-        const uint32_t gOff = (t * L.mAll + gRow) * L.hid;
-        const uint32_t sOff = (t * L.mAll + gRow) * GATES * L.hid;
-
-        AscendC::DataCopy(t1, gyGM[gOff], work);
-        /* ⚠ PER-STEP grad on c, distinct from the `gcn` SEED. torch only ever hands a gradient at
-         * the far end (`grad_cy`), so dc is seeded once and carried; TF's BlockLSTMGrad instead
-         * takes a whole `cs_grad[T,B,H]` and does `dcs_in = carry + cs_grad[t]` every step. That
-         * is not expressible through the seed, hence this arm. Loaded HERE, in the same MTE2 group
-         * as gy, so it costs one barrier-free extra copy rather than a stall in the middle of the
-         * vector chain. `t2` is free until TanhVec below reuses it. */
-        if (wantCsGrad != 0) {
-            AscendC::DataCopy(t2, gcsGM[gOff], work);
-        }
-        AscendC::DataCopy(cprev, cPrevGM[gOff], work);
-        /* ⚠ STORE-vs-RECOMPUTE, and it is NOT a trade of bandwidth for arithmetic. `c_t` is loaded
-         * for exactly one purpose -- feeding the tanh below -- so when the forward already saved
-         * `co = tanh(c_t)`, reading it REPLACES the `c_t` load rather than adding to it. Same bytes
-         * on MTE2, minus the whole TanhVec. The cost sits on the forward, which then has to write
-         * the `co` plane every step; both halves have to be weighed together. */
-        if (haveCo != 0) {
-            AscendC::DataCopy(tc, coGM[gOff], work);
-        } else {
-            AscendC::DataCopy(ccur, cCurGM[gOff], work);
-        }
-        LoadGatePlane(gi, storeGM[sOff], stripe.count, L.hid, 0);
-        LoadGatePlane(gf, storeGM[sOff], stripe.count, L.hid, 1);
-        LoadGatePlane(gg, storeGM[sOff], stripe.count, L.hid, 2);
-        LoadGatePlane(go, storeGM[sOff], stripe.count, L.hid, 3);
-        AscendC::PipeBarrier<PIPE_ALL>();
-
-        AscendC::Add(dh, dh, t1, work);                       // dh_t = dh_carry + gy[t]
-        if (wantCsGrad != 0) {
-            AscendC::Add(dc, dc, t2, work);                   // dcs_in = dc_carry + cs_grad[t]
-        }
-        if (haveCo == 0) {
-            vh::TanhVec(tc, ccur, t1, t2, t3, msk, work);
-        }
-        AscendC::PipeBarrier<PIPE_ALL>();
-
-        /* dc_t = dc + dh * o * (1 - tanh(c_t)^2).  Must happen BEFORE `go` is overwritten. */
-        AscendC::Mul(t1, tc, tc, work);
-        AscendC::Muls(t1, t1, -1.0f, work);
-        AscendC::Adds(t1, t1, 1.0f, work);
-        AscendC::Mul(t1, t1, go, work);
-        AscendC::Mul(t1, t1, dh, work);
-        AscendC::Add(dc, dc, t1, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
-
-        /* dGo = dh * tanh(c_t) * o * (1-o)  -- lands in `go`, whose o is dead afterwards. */
-        AscendC::Mul(t1, dh, tc, work);
-        AscendC::Muls(t2, go, -1.0f, work);
-        AscendC::Adds(t2, t2, 1.0f, work);
-        AscendC::Mul(t2, t2, go, work);
-        AscendC::Mul(go, t1, t2, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
-
-        /* dGg = dc_t * i * (1 - g^2)  -> t1     and     dGi = dc_t * g * i * (1-i)  -> t2.
-         * ⚠ Both read i AND g, so neither may be written in place; that is why these two need
-         * temporaries while dGo and dGf do not. */
-        AscendC::Mul(t1, gg, gg, work);
-        AscendC::Muls(t1, t1, -1.0f, work);
-        AscendC::Adds(t1, t1, 1.0f, work);
-        AscendC::Mul(t1, t1, gi, work);
-        AscendC::Mul(t1, t1, dc, work);
-        AscendC::Muls(t2, gi, -1.0f, work);
-        AscendC::Adds(t2, t2, 1.0f, work);
-        AscendC::Mul(t2, t2, gi, work);
-        AscendC::Mul(t2, t2, gg, work);
-        AscendC::Mul(t2, t2, dc, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
-
-        /* dGf = dc_t * c_prev * f * (1-f) -> t3, then dc_{t-1} = dc_t * f. Order matters: `gf`
-         * still has to hold f for the second line. */
-        AscendC::Muls(t3, gf, -1.0f, work);
-        AscendC::Adds(t3, t3, 1.0f, work);
-        AscendC::Mul(t3, t3, gf, work);
-        AscendC::Mul(t3, t3, cprev, work);
-        AscendC::Mul(t3, t3, dc, work);
-        AscendC::Mul(dc, dc, gf, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
-
-        // dG_t in gate order i, f, g, o -> t2, t3, t1, go
-        StoreGatePlane(dgGM[sOff], t2, stripe.count, L.hid, 0);
-        StoreGatePlane(dgGM[sOff], t3, stripe.count, L.hid, 1);
-        StoreGatePlane(dgGM[sOff], t1, stripe.count, L.hid, 2);
-        StoreGatePlane(dgGM[sOff], go, stripe.count, L.hid, 3);
-
-        /* The SAME stripe the drain handed us -- L1 has no write arbitration, so that identity is
-         * the only thing keeping the two AIVs off each other's bytes (ch::RowStripe). */
-        vh::FeedbackToL1<DTYPE>(a1, t2, aLay, L.hid, 0 * L.hid / C0F, stripe);
-        vh::FeedbackToL1<DTYPE>(a1, t3, aLay, L.hid, 1 * L.hid / C0F, stripe);
-        vh::FeedbackToL1<DTYPE>(a1, t1, aLay, L.hid, 2 * L.hid / C0F, stripe);
-        vh::FeedbackToL1<DTYPE>(a1, go, aLay, L.hid, 3 * L.hid / C0F, stripe);
-
-        sh::VecSignalCube();
-        sh::VecWaitCube();
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::DataCopy(dh, cUB, work);   // dh for the next (earlier) timestep
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
-
-    // After the last round dh holds dG_0 @ W_hh (= grad of h0) and dc holds grad of c0.
-    AscendC::DataCopy(dh0GM[rowOff], dh, work);
-    AscendC::DataCopy(dc0GM[rowOff], dc, work);
-}
-
-/* ------------------------------------------------------------------------------------------- */
-
-#ifndef BWD_LOOP_NO_ENTRY
-__global__ __mix__(1, 2) void lstm_bwd_loop_raw(__gm__ uint8_t* gy, __gm__ uint8_t* ghn,
-                                                __gm__ uint8_t* gcn, __gm__ uint8_t* cPrev,
-                                                __gm__ uint8_t* cCur, __gm__ uint8_t* store,
-                                                __gm__ uint8_t* w, __gm__ uint8_t* dg,
-                                                __gm__ uint8_t* dh0, __gm__ uint8_t* dc0,
-                                                __gm__ uint8_t* gcs, __gm__ uint8_t* co,
-                                                uint32_t bSz, uint32_t hSz,
-                                                uint32_t tSz, uint32_t mBlk, uint32_t wantCsGrad,
-                                                uint32_t haveCo)
-{
-    const Layout L(bSz, hSz, tSz, mBlk);
-    AscendC::InitSocState();
-
-    /* ⚠ Ascend 950PR core-index convention, NOT the A2 one. On Ascend 950PR an AIV's GetBlockIdx() is ALREADY the flat
-     * subcore index, so the A2 idiom blockIdx*subBlockNum + subBlockIdx yields {0,3,4,7,...} and
-     * half the clusters silently process nothing measured on this part. */
-    /* ⚠ ASCEND_IS_AIV expands to `constexpr(g_coreType == AscendC::AIV)`, so it is ONLY usable as
-     * `if ASCEND_IS_AIV`. Writing `ASCEND_IS_AIV ? a : b` does not compile. */
-    uint32_t cluster;
-    if ASCEND_IS_AIV {
-        cluster = AscendC::GetBlockIdx() / AscendC::GetTaskRation();
-    } else {
-        cluster = AscendC::GetBlockIdx();
-    }
-    const uint32_t blockBase = cluster * mBlk;
-    if (blockBase >= bSz) {
-        return;   // no rows: this cluster shares no flag with any other, so leaving is safe
-    }
-
-    AscendC::GlobalTensor<DTYPE> gyGM, ghnGM, gcnGM, cPrevGM, cCurGM, storeGM, wGM, dgGM, dh0GM,
-        dc0GM, gcsGM, coGM;
-    gyGM.SetGlobalBuffer((__gm__ DTYPE*)gy);
-    ghnGM.SetGlobalBuffer((__gm__ DTYPE*)ghn);
-    gcnGM.SetGlobalBuffer((__gm__ DTYPE*)gcn);
-    cPrevGM.SetGlobalBuffer((__gm__ DTYPE*)cPrev);
-    cCurGM.SetGlobalBuffer((__gm__ DTYPE*)cCur);
-    storeGM.SetGlobalBuffer((__gm__ DTYPE*)store);
-    wGM.SetGlobalBuffer((__gm__ DTYPE*)w);
-    dgGM.SetGlobalBuffer((__gm__ DTYPE*)dg);
-    dh0GM.SetGlobalBuffer((__gm__ DTYPE*)dh0);
-    dc0GM.SetGlobalBuffer((__gm__ DTYPE*)dc0);
-    gcsGM.SetGlobalBuffer((__gm__ DTYPE*)gcs);
-    coGM.SetGlobalBuffer((__gm__ DTYPE*)co);
-
-    AscendC::LocalTensor<DTYPE> cUB(AscendC::TPosition::VECOUT, 0, L.rowsMax * L.n);
-
-    if ASCEND_IS_AIC {
-        CubeLoop(wGM, cUB, L);
-    }
-    if ASCEND_IS_AIV {
-        VectorLoop(cUB, ch::DrainStripe(L.m, SPLIT, AscendC::GetSubBlockIdx()), blockBase, gyGM,
-                   ghnGM, gcnGM, cPrevGM, cCurGM, storeGM, dgGM, dh0GM, dc0GM, gcsGM, coGM,
-                   wantCsGrad, haveCo, L);
-    }
-    AscendC::PipeBarrier<PIPE_ALL>();
-}
-#endif  // BWD_LOOP_NO_ENTRY
 
 /* blstm_grad_impl.h -- the three phases of BlockLstmGradV2, device side.
  *
@@ -1601,34 +1152,40 @@ namespace blg {
  * extent padded to 16 has identical 8-granular and 16-granular element counts. ADDRESSING --
  * every NzLayout, ColBlock index and NZ row offset -- must use the real fractal width or the
  * fp16 TU reads the wrong bytes while still passing every budget check. */
-static constexpr uint32_t C0K = ch::C0_BYTES / sizeof(DTYPE);
+template <typename T>
+struct DtypeTraits {
+    static constexpr uint32_t C0K = ch::C0_BYTES / sizeof(T);   // fractal width IN ELEMENTS
+};
 
 /* One [rows, H] plane of a gate-minor [rows, 4H] block in GM. Same pair as the torch-side backward
  * uses; a strided DataCopy rather than a contiguous load plus a gather, because the interleaved
  * staging buffer would cost four planes in and four out and the UB budget has no room for eight. */
-__aicore__ inline void StoreGatePlane(const AscendC::GlobalTensor<DTYPE>& gm,
-                                      const AscendC::LocalTensor<DTYPE>& src, uint32_t rows,
+template <typename T>
+__aicore__ inline void StoreGatePlane(const AscendC::GlobalTensor<T>& gm,
+                                      const AscendC::LocalTensor<T>& src, uint32_t rows,
                                       uint32_t hid, uint32_t g)
 {
     AscendC::DataCopyParams cp;
     cp.blockCount = (uint16_t)rows;
-    cp.blockLen = (uint16_t)(hid * sizeof(DTYPE) / AscendC::ONE_BLK_SIZE);
+    cp.blockLen = (uint16_t)(hid * sizeof(T) / AscendC::ONE_BLK_SIZE);
     cp.srcStride = 0;
-    cp.dstStride = (uint16_t)((GATES * hid - hid) * sizeof(DTYPE) / AscendC::ONE_BLK_SIZE);
+    cp.dstStride = (uint16_t)((GATES * hid - hid) * sizeof(T) / AscendC::ONE_BLK_SIZE);
     AscendC::DataCopy(gm[g * hid], src, cp);
 }
 
 /* The shared L1 A-tile of phase A: [mBlk, 4H] NZ, gate g owning column blocks [gH/c0, (g+1)H/c0).
  * ⚠ H must be a multiple of c0 or two gates share a column block and their writers collide. */
+template <typename T>
 __aicore__ inline ch::NzLayout RecATile(const Layout& L)
 {
-    return ch::NzLayout(L.mBlk, L.n4, C0K, L.mBlk);
+    return ch::NzLayout(L.mBlk, L.n4, DtypeTraits<T>::C0K, L.mBlk);
 }
 /* ⚠ Parameterised by the CHUNK's row count, not the allocation's: see the note at phase C's
  * SplitA. mNow < mX whenever tChunkX does not divide seqLenMax, and the mismatch is silent. */
+template <typename T>
 __aicore__ inline ch::NzLayout DxATile(uint32_t mNow, const Layout& L)
 {
-    return ch::NzLayout(mNow, L.n4, C0K, mNow);
+    return ch::NzLayout(mNow, L.n4, DtypeTraits<T>::C0K, mNow);
 }
 
 /* =============================================================================================
@@ -1639,15 +1196,16 @@ __aicore__ inline ch::NzLayout DxATile(uint32_t mNow, const Layout& L)
  * The recurrence needs `dh[b,h] = sum_n dG[b,n] * w[I+h, n]`, whose B operand is the TRANSPOSE of
  * the [H, 4H] block TF hands us. `ch::SplitBFromNK` takes that transpose inside the L1 -> L0B move,
  * so `w` is read where it lies and no workspace copy exists to go stale. */
-__aicore__ inline void RecCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::LocalTensor<DTYPE> cUB,
+template <typename T>
+__aicore__ inline void RecCube(AscendC::GlobalTensor<T> wGM, AscendC::LocalTensor<T> cUB,
                                const Layout& L, uint32_t gateOrder)
 {
     (void)gateOrder;
-    AscendC::LocalTensor<DTYPE> a1(AscendC::TPosition::A1, 0, L.recA1);
-    AscendC::LocalTensor<DTYPE> a2(AscendC::TPosition::A2, 0, L.recA2);
-    AscendC::LocalTensor<DTYPE> b2(AscendC::TPosition::B2, 0, L.recB);
+    AscendC::LocalTensor<T> a1(AscendC::TPosition::A1, 0, L.recA1);
+    AscendC::LocalTensor<T> a2(AscendC::TPosition::A2, 0, L.recA2);
+    AscendC::LocalTensor<T> b2(AscendC::TPosition::B2, 0, L.recB);
     AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, 0, L.recC);
-    const ch::NzLayout aLay = RecATile(L);
+    const ch::NzLayout aLay = RecATile<T>(L);
     const uint32_t wHhBase = L.in * L.n4;
 
     // dG is stored in our internal order [i, f, g, o].
@@ -1657,17 +1215,17 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::LocalT
     if (gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
 
     for (uint32_t g = 0; g < GATES; ++g) {
-        AscendC::LocalTensor<DTYPE> b1(AscendC::TPosition::B1, L.recBOff[g], L.recB);
-        ch::CopyInNd2Nz<DTYPE>(b1, wGM[wHhBase + gCol[g] * L.hid], L.hid, L.hid, L.n4, L.hid);
+        AscendC::LocalTensor<T> b1(AscendC::TPosition::B1, L.recBOff[g], L.recB);
+        ch::CopyInNd2Nz<T>(b1, wGM[wHhBase + gCol[g] * L.hid], L.hid, L.hid, L.n4, L.hid);
     }
     sh::WaitMte2ToMte1();
 
     for (uint32_t s = 0; s < L.seqMax; ++s) {
         sh::CubeWaitVec();   // dG_t has landed in L1 (and the AIVs are done reading cUB)
         for (uint32_t g = 0; g < GATES; ++g) {
-            AscendC::LocalTensor<DTYPE> b1(AscendC::TPosition::B1, L.recBOff[g], L.recB);
-            ch::SplitA<DTYPE>(a2, a1[aLay.ColBlock(g * L.hid / C0K)], L.mBlk, L.hid);
-            ch::SplitBFromNK<DTYPE>(b2, b1, L.hid, L.hid);
+            AscendC::LocalTensor<T> b1(AscendC::TPosition::B1, L.recBOff[g], L.recB);
+            ch::SplitA<T>(a2, a1[aLay.ColBlock(g * L.hid / DtypeTraits<T>::C0K)], L.mBlk, L.hid);
+            ch::SplitBFromNK<T>(b2, b1, L.hid, L.hid);
             sh::WaitMte1ToM();
             if (g == 0) {
                 ch::MmadPlain(c, a2, b2, L.mBlk, L.hid, L.hid);
@@ -1698,43 +1256,44 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::LocalT
  * gradient INSIDE the loop every step (`dh = carry + h_grad[t]`); the final step is not a special
  * case. Seeding from `h_grad[T-1]` instead would double-count it.
  */
-__aicore__ inline void RecVector(AscendC::LocalTensor<DTYPE> cUB, const ch::RowStripe& stripe,
-                                 uint32_t blockBase, AscendC::GlobalTensor<DTYPE> fiGM,
-                                 AscendC::GlobalTensor<DTYPE> fcsGM, AscendC::GlobalTensor<DTYPE> ffGM,
-                                 AscendC::GlobalTensor<DTYPE> foGM, AscendC::GlobalTensor<DTYPE> fciGM,
-                                 AscendC::GlobalTensor<DTYPE> fcoGM, AscendC::GlobalTensor<DTYPE> csPrevGM,
-                                 AscendC::GlobalTensor<DTYPE> csGradGM, AscendC::GlobalTensor<DTYPE> hGradGM,
-                                 AscendC::GlobalTensor<DTYPE> dgGM, AscendC::GlobalTensor<DTYPE> oCspGM,
-                                 AscendC::GlobalTensor<DTYPE> oHpGM, const Layout& L,
-                                 AscendC::GlobalTensor<DTYPE> wciGM, AscendC::GlobalTensor<DTYPE> wcfGM,
-                                 AscendC::GlobalTensor<DTYPE> wcoGM,
-                                 AscendC::GlobalTensor<DTYPE> oWciG, AscendC::GlobalTensor<DTYPE> oWcfG,
-                                 AscendC::GlobalTensor<DTYPE> oWcoG,
+template <typename T>
+__aicore__ inline void RecVector(AscendC::LocalTensor<T> cUB, const ch::RowStripe& stripe,
+                                 uint32_t blockBase, AscendC::GlobalTensor<T> fiGM,
+                                 AscendC::GlobalTensor<T> fcsGM, AscendC::GlobalTensor<T> ffGM,
+                                 AscendC::GlobalTensor<T> foGM, AscendC::GlobalTensor<T> fciGM,
+                                 AscendC::GlobalTensor<T> fcoGM, AscendC::GlobalTensor<T> csPrevGM,
+                                 AscendC::GlobalTensor<T> csGradGM, AscendC::GlobalTensor<T> hGradGM,
+                                 AscendC::GlobalTensor<T> dgGM, AscendC::GlobalTensor<T> oCspGM,
+                                 AscendC::GlobalTensor<T> oHpGM, const Layout& L,
+                                 AscendC::GlobalTensor<T> wciGM, AscendC::GlobalTensor<T> wcfGM,
+                                 AscendC::GlobalTensor<T> wcoGM,
+                                 AscendC::GlobalTensor<T> oWciG, AscendC::GlobalTensor<T> oWcfG,
+                                 AscendC::GlobalTensor<T> oWcoG,
                                  uint32_t usePeephole, uint32_t gateOrder, uint32_t hidReal)
 {
-    AscendC::LocalTensor<DTYPE> dbAcc(AscendC::TPosition::VECCALC, L.db, L.n4);
-    AscendC::LocalTensor<DTYPE> dh(AscendC::TPosition::VECCALC, L.dh, L.plane);
-    AscendC::LocalTensor<DTYPE> dc(AscendC::TPosition::VECCALC, L.dc, L.plane);
-    AscendC::LocalTensor<DTYPE> cprev(AscendC::TPosition::VECCALC, L.cprev, L.plane);
-    AscendC::LocalTensor<DTYPE> gi(AscendC::TPosition::VECCALC, L.gi, L.plane);
-    AscendC::LocalTensor<DTYPE> gf(AscendC::TPosition::VECCALC, L.gf, L.plane);
-    AscendC::LocalTensor<DTYPE> gg(AscendC::TPosition::VECCALC, L.gg, L.plane);
-    AscendC::LocalTensor<DTYPE> go(AscendC::TPosition::VECCALC, L.go, L.plane);
-    AscendC::LocalTensor<DTYPE> gco(AscendC::TPosition::VECCALC, L.gco, L.plane);
-    AscendC::LocalTensor<DTYPE> t1(AscendC::TPosition::VECCALC, L.t1, L.plane);
-    AscendC::LocalTensor<DTYPE> t2(AscendC::TPosition::VECCALC, L.t2, L.plane);
-    AscendC::LocalTensor<DTYPE> t3(AscendC::TPosition::VECCALC, L.t3, L.plane);
-    AscendC::LocalTensor<DTYPE> dwciAcc(AscendC::TPosition::VECCALC, L.dwci, L.hid);
-    AscendC::LocalTensor<DTYPE> dwcfAcc(AscendC::TPosition::VECCALC, L.dwcf, L.hid);
-    AscendC::LocalTensor<DTYPE> dwcoAcc(AscendC::TPosition::VECCALC, L.dwco, L.hid);
-    AscendC::LocalTensor<DTYPE> wciUB(AscendC::TPosition::VECCALC, L.wciUB, L.hid);
-    AscendC::LocalTensor<DTYPE> wcfUB(AscendC::TPosition::VECCALC, L.wcfUB, L.hid);
-    AscendC::LocalTensor<DTYPE> wcoUB(AscendC::TPosition::VECCALC, L.wcoUB, L.hid);
-    AscendC::LocalTensor<DTYPE> a1(AscendC::TPosition::A1, 0, L.recA1);
+    AscendC::LocalTensor<T> dbAcc(AscendC::TPosition::VECCALC, L.db, L.n4);
+    AscendC::LocalTensor<T> dh(AscendC::TPosition::VECCALC, L.dh, L.plane);
+    AscendC::LocalTensor<T> dc(AscendC::TPosition::VECCALC, L.dc, L.plane);
+    AscendC::LocalTensor<T> cprev(AscendC::TPosition::VECCALC, L.cprev, L.plane);
+    AscendC::LocalTensor<T> gi(AscendC::TPosition::VECCALC, L.gi, L.plane);
+    AscendC::LocalTensor<T> gf(AscendC::TPosition::VECCALC, L.gf, L.plane);
+    AscendC::LocalTensor<T> gg(AscendC::TPosition::VECCALC, L.gg, L.plane);
+    AscendC::LocalTensor<T> go(AscendC::TPosition::VECCALC, L.go, L.plane);
+    AscendC::LocalTensor<T> gco(AscendC::TPosition::VECCALC, L.gco, L.plane);
+    AscendC::LocalTensor<T> t1(AscendC::TPosition::VECCALC, L.t1, L.plane);
+    AscendC::LocalTensor<T> t2(AscendC::TPosition::VECCALC, L.t2, L.plane);
+    AscendC::LocalTensor<T> t3(AscendC::TPosition::VECCALC, L.t3, L.plane);
+    AscendC::LocalTensor<T> dwciAcc(AscendC::TPosition::VECCALC, L.dwci, L.hid);
+    AscendC::LocalTensor<T> dwcfAcc(AscendC::TPosition::VECCALC, L.dwcf, L.hid);
+    AscendC::LocalTensor<T> dwcoAcc(AscendC::TPosition::VECCALC, L.dwco, L.hid);
+    AscendC::LocalTensor<T> wciUB(AscendC::TPosition::VECCALC, L.wciUB, L.hid);
+    AscendC::LocalTensor<T> wcfUB(AscendC::TPosition::VECCALC, L.wcfUB, L.hid);
+    AscendC::LocalTensor<T> wcoUB(AscendC::TPosition::VECCALC, L.wcoUB, L.hid);
+    AscendC::LocalTensor<T> a1(AscendC::TPosition::A1, 0, L.recA1);
 
     const uint32_t work = stripe.count * L.hid;
     const uint32_t gRow = blockBase + stripe.base;
-    const ch::NzLayout aLay = RecATile(L);
+    const ch::NzLayout aLay = RecATile<T>(L);
 
     if (stripe.count == 0) {
         for (uint32_t s = 0; s < L.seqMax; ++s) {
@@ -1744,15 +1303,15 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<DTYPE> cUB, const ch::RowS
         return;
     }
 
-    AscendC::Duplicate<DTYPE>(dh, static_cast<DTYPE>(0), work);
-    AscendC::Duplicate<DTYPE>(dc, static_cast<DTYPE>(0), work);
+    AscendC::Duplicate<T>(dh, static_cast<T>(0), work);
+    AscendC::Duplicate<T>(dc, static_cast<T>(0), work);
     if (usePeephole) {
         AscendC::DataCopy(wciUB, wciGM, L.hid);
         AscendC::DataCopy(wcfUB, wcfGM, L.hid);
         AscendC::DataCopy(wcoUB, wcoGM, L.hid);
-        AscendC::Duplicate<DTYPE>(dwciAcc, static_cast<DTYPE>(0), L.hid);
-        AscendC::Duplicate<DTYPE>(dwcfAcc, static_cast<DTYPE>(0), L.hid);
-        AscendC::Duplicate<DTYPE>(dwcoAcc, static_cast<DTYPE>(0), L.hid);
+        AscendC::Duplicate<T>(dwciAcc, static_cast<T>(0), L.hid);
+        AscendC::Duplicate<T>(dwcfAcc, static_cast<T>(0), L.hid);
+        AscendC::Duplicate<T>(dwcoAcc, static_cast<T>(0), L.hid);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 
@@ -1899,10 +1458,10 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<DTYPE> cUB, const ch::RowS
 
         /* The SAME stripe the drain handed us -- L1 has no write arbitration, so that identity is
          * the only thing keeping the two AIVs off each other's bytes. */
-        vh::FeedbackToL1<DTYPE>(a1, t2, aLay, L.hid, 0 * L.hid / C0K, stripe);
-        vh::FeedbackToL1<DTYPE>(a1, t3, aLay, L.hid, 1 * L.hid / C0K, stripe);
-        vh::FeedbackToL1<DTYPE>(a1, t1, aLay, L.hid, 2 * L.hid / C0K, stripe);
-        vh::FeedbackToL1<DTYPE>(a1, go, aLay, L.hid, 3 * L.hid / C0K, stripe);
+        vh::FeedbackToL1<T>(a1, t2, aLay, L.hid, 0 * L.hid / DtypeTraits<T>::C0K, stripe);
+        vh::FeedbackToL1<T>(a1, t3, aLay, L.hid, 1 * L.hid / DtypeTraits<T>::C0K, stripe);
+        vh::FeedbackToL1<T>(a1, t1, aLay, L.hid, 2 * L.hid / DtypeTraits<T>::C0K, stripe);
+        vh::FeedbackToL1<T>(a1, go, aLay, L.hid, 3 * L.hid / DtypeTraits<T>::C0K, stripe);
 
         sh::VecSignalCube();
         sh::VecWaitCube();
@@ -1916,7 +1475,7 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<DTYPE> cUB, const ch::RowS
     for (uint32_t r = 0; r < stripe.count; ++r) {
         AscendC::DataCopyExtParams po;
         po.blockCount = 1;
-        po.blockLen = hidReal * sizeof(DTYPE);
+        po.blockLen = hidReal * sizeof(T);
         po.srcStride = 0;
         po.dstStride = 0;
         AscendC::DataCopyPad(oHpGM[(gRow + r) * hidReal], dh[r * L.hid], po);
@@ -1936,7 +1495,7 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<DTYPE> cUB, const ch::RowS
     /* ⚠ FLUSH ON THE PRODUCER, for the buffer this core WROTE. Phases B and C re-read dG from the
      * CUBE's MTE2, and the cube's tiles do not follow this AIV's row split. Doing this on the
      * consumer instead has been measured, repeatedly, to be worse than doing nothing. */
-    AscendC::DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
+    AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
 }
 
 /* =============================================================================================
@@ -1951,15 +1510,16 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<DTYPE> cUB, const ch::RowS
  * with the recurrence's row split), and t-major has the property that a SHORT LAST CHUNK leaves no
  * holes -- so tChunk need not divide T.
  * =========================================================================================== */
-__aicore__ inline void DxCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::GlobalTensor<DTYPE> dgGM,
+template <typename T>
+__aicore__ inline void DxCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTensor<T> dgGM,
                               uint32_t blockBase, const Layout& L, uint32_t gateOrder)
 {
     (void)gateOrder;
-    AscendC::LocalTensor<DTYPE> a1(AscendC::TPosition::A1, 0, L.dxA1);
-    AscendC::LocalTensor<DTYPE> a2(AscendC::TPosition::A2, 0, L.dxA2);
-    AscendC::LocalTensor<DTYPE> b2(AscendC::TPosition::B2, 0, L.dxB);
+    AscendC::LocalTensor<T> a1(AscendC::TPosition::A1, 0, L.dxA1);
+    AscendC::LocalTensor<T> a2(AscendC::TPosition::A2, 0, L.dxA2);
+    AscendC::LocalTensor<T> b2(AscendC::TPosition::B2, 0, L.dxB);
     AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, 0, L.dxC);
-    AscendC::LocalTensor<DTYPE> cub(AscendC::TPosition::VECOUT, L.dxCub, L.rowsMaxX * L.iChunk);
+    AscendC::LocalTensor<T> cub(AscendC::TPosition::VECOUT, L.dxCub, L.rowsMaxX * L.iChunk);
 
     uint32_t gCol[4] = {0, 1, 2, 3};
     if (gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
@@ -1967,8 +1527,8 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::GlobalT
     for (uint32_t i0 = 0; i0 < L.in; i0 += L.iChunk) {
         const uint32_t iSz = (L.in - i0 < L.iChunk) ? (L.in - i0) : L.iChunk;
         for (uint32_t g = 0; g < GATES; ++g) {
-            AscendC::LocalTensor<DTYPE> b1(AscendC::TPosition::B1, L.dxBOff[g], L.dxB);
-            ch::CopyInNd2Nz<DTYPE>(b1, wGM[i0 * L.n4 + gCol[g] * L.hid], iSz, L.hid, L.n4, L.iChunk);
+            AscendC::LocalTensor<T> b1(AscendC::TPosition::B1, L.dxBOff[g], L.dxB);
+            ch::CopyInNd2Nz<T>(b1, wGM[i0 * L.n4 + gCol[g] * L.hid], iSz, L.hid, L.n4, L.iChunk);
         }
         sh::WaitMte2ToMte1();
 
@@ -1985,16 +1545,16 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::GlobalT
                 /* ⚠ THE ROW OFFSET IS IN ELEMENTS AND ONE NZ ROW IS c0 OF THEM. Writing
                  * `t * mBlk` here (a row count used as an element offset) folds every chunk onto
                  * the first 1/c0 of its slot: it builds, it runs, and dX is wrong by O(1). */
-                ch::CopyInNd2Nz<DTYPE>(a1[t * L.mBlk * C0K],
+                ch::CopyInNd2Nz<T>(a1[t * L.mBlk * DtypeTraits<T>::C0K],
                                        dgGM[((t0 + t) * L.mAll + blockBase) * L.n4], L.mBlk, L.n4,
                                        L.n4, mNow);
             }
             sh::WaitMte2ToMte1();
             for (uint32_t g = 0; g < GATES; ++g) {
-                AscendC::LocalTensor<DTYPE> b1(AscendC::TPosition::B1, L.dxBOff[g], L.dxB);
+                AscendC::LocalTensor<T> b1(AscendC::TPosition::B1, L.dxBOff[g], L.dxB);
                 /* ⚠ mNow on ALL THREE of: the tile's parent extent above, SplitA, and Mmad. */
-                ch::SplitA<DTYPE>(a2, a1[DxATile(mNow, L).ColBlock(g * L.hid / C0K)], mNow, L.hid);
-                ch::SplitBFromNK<DTYPE>(b2, b1, iSz, L.hid);
+                ch::SplitA<T>(a2, a1[DxATile<T>(mNow, L).ColBlock(g * L.hid / DtypeTraits<T>::C0K)], mNow, L.hid);
+                ch::SplitBFromNK<T>(b2, b1, iSz, L.hid);
                 sh::WaitMte1ToM();
                 if (g == 0) {
                     ch::MmadPlain(c, a2, b2, mNow, iSz, L.hid);
@@ -2010,10 +1570,11 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::GlobalT
     }
 }
 
-__aicore__ inline void DxVector(AscendC::GlobalTensor<DTYPE> oXGM, uint32_t blockBase,
+template <typename T>
+__aicore__ inline void DxVector(AscendC::GlobalTensor<T> oXGM, uint32_t blockBase,
                                 uint32_t subIdx, const Layout& L, uint32_t iReal)
 {
-    AscendC::LocalTensor<DTYPE> cub(AscendC::TPosition::VECOUT, L.dxCub, L.rowsMaxX * L.iChunk);
+    AscendC::LocalTensor<T> cub(AscendC::TPosition::VECOUT, L.dxCub, L.rowsMaxX * L.iChunk);
 
     for (uint32_t i0 = 0; i0 < L.in; i0 += L.iChunk) {
         const uint32_t iSz = (L.in - i0 < L.iChunk) ? (L.in - i0) : L.iChunk;
@@ -2039,7 +1600,7 @@ __aicore__ inline void DxVector(AscendC::GlobalTensor<DTYPE> oXGM, uint32_t bloc
                 }
                 AscendC::DataCopyExtParams px;
                 px.blockCount = 1;
-                px.blockLen = len * sizeof(DTYPE);
+                px.blockLen = len * sizeof(T);
                 px.srcStride = 0;
                 px.dstStride = 0;
                 AscendC::DataCopyPad(oXGM[((t0 + t) * L.mAll + blockBase + rr) * iReal + i0],
@@ -2061,21 +1622,22 @@ __aicore__ inline void DxVector(AscendC::GlobalTensor<DTYPE> oXGM, uint32_t bloc
  * ⚠ A strided DataCopyPad cannot replace the gather either: its source stride counts 32-BYTE
  * blocks, and the source pitch here is `I` floats, which is not a whole number of them in general.
  */
-__aicore__ inline void BuildXhT(AscendC::GlobalTensor<DTYPE> xGM, AscendC::GlobalTensor<DTYPE> hPrevGM,
-                                AscendC::GlobalTensor<DTYPE> fhGM, AscendC::GlobalTensor<DTYPE> xhTGM,
+template <typename T>
+__aicore__ inline void BuildXhT(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTensor<T> hPrevGM,
+                                AscendC::GlobalTensor<T> fhGM, AscendC::GlobalTensor<T> xhTGM,
                                 const ch::RowStripe& stripe, uint32_t blockBase, const Layout& L)
 {
     if (stripe.count == 0) {
         return;
     }
-    AscendC::LocalTensor<DTYPE> tmp(AscendC::TPosition::VECCALC, L.xtmp,
+    AscendC::LocalTensor<T> tmp(AscendC::TPosition::VECCALC, L.xtmp,
                                     L.rowsMax * Max2(L.in, L.hid));
-    AscendC::LocalTensor<DTYPE> gat(AscendC::TPosition::VECCALC, L.xgat, L.rowsMax);
+    AscendC::LocalTensor<T> gat(AscendC::TPosition::VECCALC, L.xgat, L.rowsMax);
     const uint32_t gRow = blockBase + stripe.base;
 
     AscendC::DataCopyExtParams cp;
     cp.blockCount = 1;
-    cp.blockLen = (uint32_t)(stripe.count * sizeof(DTYPE));   // exact bytes, not 32B multiples
+    cp.blockLen = (uint32_t)(stripe.count * sizeof(T));   // exact bytes, not 32B multiples
     cp.srcStride = 0;
     cp.dstStride = 0;
 
@@ -2108,7 +1670,7 @@ __aicore__ inline void BuildXhT(AscendC::GlobalTensor<DTYPE> xGM, AscendC::Globa
     }
     /* ⚠ Flush on the PRODUCER, for the buffer this core wrote -- the cube reads it next, and its
      * tiles do not follow this AIV's row split. */
-    AscendC::DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(xhTGM);
+    AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(xhTGM);
 }
 
 /* =============================================================================================
@@ -2133,15 +1695,16 @@ __aicore__ inline void BuildXhT(AscendC::GlobalTensor<DTYPE> xGM, AscendC::Globa
  * is no concatenated `xh` buffer anywhere, and there does not need to be -- the halves are two
  * independent GEMMs over the same B operand.
  * =========================================================================================== */
-__aicore__ inline void DwCube(AscendC::GlobalTensor<DTYPE> xhTGM, AscendC::GlobalTensor<DTYPE> dgGM,
+template <typename T>
+__aicore__ inline void DwCube(AscendC::GlobalTensor<T> xhTGM, AscendC::GlobalTensor<T> dgGM,
                               uint32_t blockBase, const Layout& L)
 {
-    AscendC::LocalTensor<DTYPE> a1(AscendC::TPosition::A1, 0, L.dwA1);
-    AscendC::LocalTensor<DTYPE> b1(AscendC::TPosition::B1, L.dwBOff, L.dwB1);
-    AscendC::LocalTensor<DTYPE> a2(AscendC::TPosition::A2, 0, L.dwA2);
-    AscendC::LocalTensor<DTYPE> b2(AscendC::TPosition::B2, 0, L.dwB2);
+    AscendC::LocalTensor<T> a1(AscendC::TPosition::A1, 0, L.dwA1);
+    AscendC::LocalTensor<T> b1(AscendC::TPosition::B1, L.dwBOff, L.dwB1);
+    AscendC::LocalTensor<T> a2(AscendC::TPosition::A2, 0, L.dwA2);
+    AscendC::LocalTensor<T> b2(AscendC::TPosition::B2, 0, L.dwB2);
     AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, 0, L.dwC);
-    AscendC::LocalTensor<DTYPE> cub(AscendC::TPosition::VECOUT, L.dwCub,
+    AscendC::LocalTensor<T> cub(AscendC::TPosition::VECOUT, L.dwCub,
                                     ch::CeilDiv(L.jChunk, 2) * L.hid);
 
     for (uint32_t half = 0; half < 2; ++half) {
@@ -2162,11 +1725,11 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<DTYPE> xhTGM, AscendC::Globa
                     /* A comes out of the materialised xh^T -- ONE copy, because this cluster's
                      * (t, b) columns are contiguous there by construction. The B side still needs
                      * one copy per timestep: dG is [T, B, 4H] and only mBlk of its rows are ours. */
-                    ch::CopyInNd2Nz<DTYPE>(a1, xhTGM[(jBase + j0) * L.kTot + t0 * L.mBlk], jSz,
+                    ch::CopyInNd2Nz<T>(a1, xhTGM[(jBase + j0) * L.kTot + t0 * L.mBlk], jSz,
                                            kNow, L.kTot, jSz);
                     for (uint32_t t = 0; t < tc; ++t) {
                         const uint32_t tt = t0 + t;
-                        ch::CopyInNd2Nz<DTYPE>(b1[t * L.mBlk * C0K],
+                        ch::CopyInNd2Nz<T>(b1[t * L.mBlk * DtypeTraits<T>::C0K],
                                                dgGM[(tt * L.mAll + blockBase) * L.n4 + g * L.hid],
                                                L.mBlk, L.hid, L.n4, L.kW);
                     }
@@ -2185,8 +1748,8 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<DTYPE> xhTGM, AscendC::Globa
                      * jChunk) was exact to 1.9e-07 while the x half (jSz == 32) was off by 62%.
                      * ⚠ `ch::SplitB` is NOT symmetric here -- its L0B block stride is nRep*256,
                      * independent of k -- so passing it the parent `L.kW` is correct. */
-                    ch::SplitA<DTYPE>(a2, a1, jSz, kNow);
-                    ch::SplitB<DTYPE>(b2, b1, L.kW, L.hid);
+                    ch::SplitA<T>(a2, a1, jSz, kNow);
+                    ch::SplitB<T>(b2, b1, L.kW, L.hid);
                     sh::WaitMte1ToM();
                     if (first) {
                         ch::MmadPlain(c, a2, b2, jSz, L.hid, kNow);
@@ -2209,13 +1772,14 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<DTYPE> xhTGM, AscendC::Globa
     }
 }
 
-__aicore__ inline void DwVector(AscendC::GlobalTensor<DTYPE> wParGM, uint32_t subIdx, const Layout& L,
+template <typename T>
+__aicore__ inline void DwVector(AscendC::GlobalTensor<T> wParGM, uint32_t subIdx, const Layout& L,
                                 uint32_t gateOrder)
 {
     uint32_t gCol[4] = {0, 1, 2, 3};
     if (gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
 
-    AscendC::LocalTensor<DTYPE> cub(AscendC::TPosition::VECOUT, L.dwCub,
+    AscendC::LocalTensor<T> cub(AscendC::TPosition::VECOUT, L.dwCub,
                                     ch::CeilDiv(L.jChunk, 2) * L.hid);
 
     for (uint32_t half = 0; half < 2; ++half) {
@@ -2243,12 +1807,13 @@ __aicore__ inline void DwVector(AscendC::GlobalTensor<DTYPE> wParGM, uint32_t su
  * Each reads per-cluster partials from workspace and sums them in a fixed order.
  * =========================================================================================== */
 
-__aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<DTYPE> oWGM,
-                                    AscendC::GlobalTensor<DTYPE> wsGM,
+template <typename T>
+__aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWGM,
+                                    AscendC::GlobalTensor<T> wsGM,
                                     const BlockLstmGradTilingData& tdp, const Layout& L)
 {
-    AscendC::LocalTensor<DTYPE> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
-    AscendC::LocalTensor<DTYPE> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
+    AscendC::LocalTensor<T> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
+    AscendC::LocalTensor<T> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
 
     uint32_t gCol[4] = {0, 1, 2, 3};
     if (tdp.gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
@@ -2269,7 +1834,7 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<DTYPE> oWGM,
             }
             const uint32_t outRow = (half == 0) ? j : (iReal + j);
             for (uint32_t g = 0; g < GATES; ++g) {
-                AscendC::Duplicate<DTYPE>(acc, static_cast<DTYPE>(0), L.hid);
+                AscendC::Duplicate<T>(acc, static_cast<T>(0), L.hid);
                 for (uint32_t c = 0; c < tdp.blockDim; ++c) {
                     AscendC::DataCopy(tmp, wsGM[tdp.offWPar + (size_t)c * (L.in + L.hid) * L.n4 +
                                                (jBase + j) * L.n4 + gCol[g] * L.hid], L.hid);
@@ -2279,7 +1844,7 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<DTYPE> oWGM,
                 }
                 AscendC::DataCopyExtParams pw;
                 pw.blockCount = 1;
-                pw.blockLen = hReal * sizeof(DTYPE);
+                pw.blockLen = hReal * sizeof(T);
                 pw.srcStride = 0;
                 pw.dstStride = 0;
                 AscendC::DataCopyPad(oWGM[(size_t)outRow * GATES * hReal + gCol[g] * hReal],
@@ -2290,18 +1855,19 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<DTYPE> oWGM,
     AscendC::PipeBarrier<PIPE_ALL>();
 }
 
-__aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<DTYPE> oBGM,
-                                    AscendC::GlobalTensor<DTYPE> wsGM,
+template <typename T>
+__aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<T> oBGM,
+                                    AscendC::GlobalTensor<T> wsGM,
                                     const BlockLstmGradTilingData& tdp, const Layout& L)
 {
-    AscendC::LocalTensor<DTYPE> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
-    AscendC::LocalTensor<DTYPE> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
+    AscendC::LocalTensor<T> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
+    AscendC::LocalTensor<T> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
 
     uint32_t gCol[4] = {0, 1, 2, 3};
     if (tdp.gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
 
     for (uint32_t g = 0; g < GATES; ++g) {
-        AscendC::Duplicate<DTYPE>(acc, static_cast<DTYPE>(0), L.hid);
+        AscendC::Duplicate<T>(acc, static_cast<T>(0), L.hid);
         for (uint32_t c = 0; c < tdp.blockDim * 2; ++c) {
             AscendC::DataCopy(tmp, wsGM[tdp.offBPar + (size_t)c * L.n4 + g * L.hid], L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -2310,7 +1876,7 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<DTYPE> oBGM,
         }
         AscendC::DataCopyExtParams pb;
         pb.blockCount = 1;
-        pb.blockLen = tdp.hiddenSize * sizeof(DTYPE);
+        pb.blockLen = tdp.hiddenSize * sizeof(T);
         pb.srcStride = 0;
         pb.dstStride = 0;
         AscendC::DataCopyPad(oBGM[gCol[g] * tdp.hiddenSize], acc, pb);
@@ -2318,29 +1884,30 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<DTYPE> oBGM,
     }
 }
 
-__aicore__ inline void ReducePeepGrad(__gm__ DTYPE* wciOut, __gm__ DTYPE* wcfOut,
-                                      __gm__ DTYPE* wcoOut,
-                                      AscendC::GlobalTensor<DTYPE> wsGM,
+template <typename T>
+__aicore__ inline void ReducePeepGrad(__gm__ T* wciOut, __gm__ T* wcfOut,
+                                      __gm__ T* wcoOut,
+                                      AscendC::GlobalTensor<T> wsGM,
                                       const BlockLstmGradTilingData& tdp, const Layout& L)
 {
-    AscendC::LocalTensor<DTYPE> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
-    AscendC::LocalTensor<DTYPE> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
+    AscendC::LocalTensor<T> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
+    AscendC::LocalTensor<T> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
 
-    __gm__ DTYPE* peepOut[3] = {wciOut, wcfOut, wcoOut};
+    __gm__ T* peepOut[3] = {wciOut, wcfOut, wcoOut};
 
     for (uint32_t p = 0; p < 3; ++p) {
-        AscendC::Duplicate<DTYPE>(acc, static_cast<DTYPE>(0), L.hid);
+        AscendC::Duplicate<T>(acc, static_cast<T>(0), L.hid);
         for (uint32_t c = 0; c < tdp.blockDim * 2; ++c) {
             AscendC::DataCopy(tmp, wsGM[tdp.offPeepPar + (size_t)c * 3 * L.hid + p * L.hid], L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::Add(acc, acc, tmp, L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
-        AscendC::GlobalTensor<DTYPE> outGT;
+        AscendC::GlobalTensor<T> outGT;
         outGT.SetGlobalBuffer(peepOut[p]);
         AscendC::DataCopyExtParams pp;
         pp.blockCount = 1;
-        pp.blockLen = tdp.hiddenSize * sizeof(DTYPE);
+        pp.blockLen = tdp.hiddenSize * sizeof(T);
         pp.srcStride = 0;
         pp.dstStride = 0;
         AscendC::DataCopyPad(outGT, acc, pp);

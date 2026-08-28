@@ -193,17 +193,10 @@ function(add_ops_impl_target)
   endif()
 
   file(GLOB dynamic_impl ${OPIMPL_OUT_DIR}/dynamic/*.py)
-  file(GLOB wrapper_impl ${OPIMPL_OUT_DIR}/*.py)
   if(ENABLE_PACKAGE)
     install(
       FILES ${dynamic_impl}
       DESTINATION ${OPIMPL_INSTALL_DIR}
-      OPTIONAL
-    )
-    get_filename_component(wrapper_install_dir "${OPIMPL_INSTALL_DIR}" DIRECTORY)
-    install(
-      FILES ${wrapper_impl}
-      DESTINATION ${wrapper_install_dir}
       OPTIONAL
     )
   endif()

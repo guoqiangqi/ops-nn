@@ -123,13 +123,9 @@ namespace fwd {
 
 static constexpr bool SPLIT = (SPLITM != 0);
 static constexpr uint32_t GATES = 4;
-#ifdef KERNEL_USE_FP16
-static constexpr uint32_t C0F = 16;  // C0_BYTES / sizeof(half) = 32/2
-static constexpr uint32_t ELEM_SZ = 2;
-#else
-static constexpr uint32_t C0F = ch::C0_BYTES / sizeof(float);   // 8 for fp32
-static constexpr uint32_t ELEM_SZ = 4;
-#endif
+/* C0F / ELEM_SZ (the old KERNEL_USE_FP16 macro pair) are RETIRED: fwd::Layout now takes
+ * the element size as a ctor argument, so one definition serves both dtypes and both
+ * compilation contexts (host budget + kernel addressing) correctly. */
 
 /* Rows per cluster: the largest divisor of B that keeps the cluster count at or below `maxBlocks`
  * and leaves at least 2 rows (one per AIV under SplitM). Exact division on purpose -- see Layout. */
@@ -168,19 +164,27 @@ struct Layout {
      * does not pay if it also removes the machine.
      * ⚠ mBlk MUST divide the batch exactly: a ragged tail would make SplitA's srcStride differ
      * between the full blocks and the last one. The host picks a divisor instead. */
-    CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk)
+    /* dtypeSize personalises every on-chip footprint to the OPERAND dtype (4 = fp32,
+     * 2 = fp16). The host passes it from the input desc; the kernel passes sizeof(T).
+     * This ctor is where the old two-TU scheme's macro C0F/ELEM_SZ used to live -- a
+     * macro that silently evaluated to the FP32 pair in the HOST compilation unit
+     * regardless of the kernel TU's dtype, mis-sizing every fp16 layout. */
+    CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk,
+                   uint32_t dtypeSize = sizeof(float))
         : b(bIn), hid(hIn), steps(tIn), mAll(bIn), m(mBlk), k(hIn), n(hIn),
           rowsMax(SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk),
           plane((SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk) * hIn)
     {
-        aElems = ch::CeilDiv(hid, C0F) * ch::CeilAlign(m, ch::CUBE_BLOCK) * C0F;   // [m, H]
-        bElems = ch::CeilDiv(n, C0F) * ch::CeilAlign(hid, ch::CUBE_BLOCK) * C0F;   // [H, H] per gate
+        const uint32_t c0f = ch::C0_BYTES / dtypeSize;   // fractal width IN ELEMENTS
+        const uint32_t esz = dtypeSize;
+        aElems = ch::CeilDiv(hid, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f;   // [m, H]
+        bElems = ch::CeilDiv(n, c0f) * ch::CeilAlign(hid, ch::CUBE_BLOCK) * c0f;   // [H, H] per gate
         cElems = ch::CeilAlign(m, ch::CUBE_BLOCK) * ch::CeilAlign(n, ch::CUBE_BLOCK);
 
         ch::Bump l1;
-        l1.Take(aElems * ELEM_SZ);                       // the shared A tile, h_{t-1}, at offset 0
+        l1.Take(aElems * esz);                       // the shared A tile, h_{t-1}, at offset 0
         for (uint32_t g = 0; g < GATES; ++g) {
-            bOff[g] = l1.Take(bElems * ELEM_SZ);         // W_hh^T, gate by gate, resident
+            bOff[g] = l1.Take(bElems * esz);         // W_hh^T, gate by gate, resident
         }
         l1Bytes = l1.cur;
 
@@ -194,25 +198,25 @@ struct Layout {
 
         ch::Bump ub;
         for (uint32_t g = 0; g < GATES; ++g) {
-            cub[g] = ub.Take(plane * ELEM_SZ);            // drain destinations, one per gate
+            cub[g] = ub.Take(plane * esz);            // drain destinations, one per gate
         }
-        gi = ub.Take(plane * ELEM_SZ);
-        gf = ub.Take(plane * ELEM_SZ);
-        gg = ub.Take(plane * ELEM_SZ);
-        go = ub.Take(plane * ELEM_SZ);
-        cc = ub.Take(plane * ELEM_SZ);                    // carried across the whole sweep
-        hh = ub.Take(plane * ELEM_SZ);                    // ditto -- neither ever leaves UB
+        gi = ub.Take(plane * esz);
+        gf = ub.Take(plane * esz);
+        gg = ub.Take(plane * esz);
+        go = ub.Take(plane * esz);
+        cc = ub.Take(plane * esz);                    // carried across the whole sweep
+        hh = ub.Take(plane * esz);                    // ditto -- neither ever leaves UB
         /* tanh(c_t). A REAL plane rather than an alias of the dead `t4`: the bump allocator exists
          * to make silent aliasing unrepresentable, and 1 plane of 15 is not worth giving that up. */
-        co = ub.Take(plane * ELEM_SZ);
-        t1 = ub.Take(plane * ELEM_SZ);
-        t2 = ub.Take(plane * ELEM_SZ);
-        t3 = ub.Take(plane * ELEM_SZ);
-        t4 = ub.Take(plane * ELEM_SZ);
+        co = ub.Take(plane * esz);
+        t1 = ub.Take(plane * esz);
+        t2 = ub.Take(plane * esz);
+        t3 = ub.Take(plane * esz);
+        t4 = ub.Take(plane * esz);
         msk = ub.TakeT<uint8_t>(plane);
-        wci = ub.Take(hid * ELEM_SZ);
-        wcf = ub.Take(hid * ELEM_SZ);
-        wco = ub.Take(hid * ELEM_SZ);
+        wci = ub.Take(hid * esz);
+        wcf = ub.Take(hid * esz);
+        wco = ub.Take(hid * esz);
         ubBytes = ub.cur;
     }
 };
