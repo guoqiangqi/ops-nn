@@ -556,16 +556,19 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
     int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / typeSize_;
     loopLength_ = Ops::Base::FloorAlign(ubLength, oneBlockNum);
     // 公共基础：原确定性模板与排序模板都要 pre/mid/afterAxis 与 indices 基础字段。
-    // CombineIndicesAxis() / indicesTypeSize_ / ubBlockSize_ 幂等，两阶段共用，避免重复计算。
-    CombineIndicesAxis();
-    indicesTypeSize_ = ge::GetSizeByDataType(indicesDtype_);
-    if (indicesTypeSize_ <= 0) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "indices",
-                                              std::to_string(static_cast<int32_t>(indicesDtype_)).c_str(),
-                                              "the size of indices dtype is invalid");
-        return ge::GRAPH_FAILED;
+    // CombineIndicesAxis() / indicesTypeSize_ 仅在「可能启用原确定性或排序模板」时计算。
+    // 普通（非确定性、非排序）模板跳过：其 pre/mid/afterAxis 写盘保持默认 1（与原版一致），
+    // 且普通内核不读这三个字段与 indicesTypeSize_，无副作用。
+    if (isDeterministic_ || isSortDeterministic_) {
+        CombineIndicesAxis();
+        indicesTypeSize_ = ge::GetSizeByDataType(indicesDtype_);
+        if (indicesTypeSize_ <= 0) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "indices",
+                                                  std::to_string(static_cast<int32_t>(indicesDtype_)).c_str(),
+                                                  "the size of indices dtype is invalid");
+            return ge::GRAPH_FAILED;
+        }
     }
-    ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
 
     // === 排序模板：独立、优先准入（不再与 isDeterministic_ 互斥）===
     // isSortDeterministic_（GetShapeAttrsInfo 已达成的 dtype 资格，含 GetDeterministic() 全局闸门）
@@ -611,6 +614,7 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
     // 排序模板接管时，下方字段虽被写盘但排序 kernel 不读取（排序 kernel 只用 sortTiling），
     // 故两套模板共享这些成员变量是安全的；原确定性模板的 A 轴语义保持不变。
     if (isDeterministic_) {
+        ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
         baseS_ = std::min(midAxis_, static_cast<int64_t>(BASE_S_MAX / indicesTypeSize_));
         int64_t aSplitDim = afterAxis_;
         if (preAxis_ > afterAxis_) {
