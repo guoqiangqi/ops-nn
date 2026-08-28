@@ -238,12 +238,12 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Compute(co
     uint32_t srcShape[2] = {static_cast<uint32_t>(N), static_cast<uint32_t>(MfactorAlign)};
 
     AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(sum2, xMain,
-        dxOut.template ReinterpretCast<uint8_t>(), srcShape);
-        
+        dxOut.template ReinterpretCast<uint8_t>(), srcShape, false);
+
     inQueueX.FreeTensor(xMain);
 
     AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(sum1, dyMain,
-        dxOut.template ReinterpretCast<uint8_t>(), srcShape);
+        dxOut.template ReinterpretCast<uint8_t>(), srcShape, false);
 
     ComputeDx(xNorm_.template ReinterpretCast<T>(), dyMain, xNorm_, sum1, sum2, rstd,
                                      N, mfactor, MfactorAlign, N);
@@ -251,7 +251,8 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Compute(co
     inQueueDy.FreeTensor(dyMain);
     inQueueRstd.FreeTensor(rstd);
 
-    DoPostTranspose(dxOut, xNorm_.template ReinterpretCast<T>(), mfactor);
+    LocalTensor<T> xNormT = xNorm_.template ReinterpretCast<T>();
+    DoPostTranspose(dxOut, xNormT, mfactor);
     outQueueDx.EnQue(dxOut);
 }
 
