@@ -34,7 +34,7 @@ using namespace Ops::Base;
 
 namespace optiling {
 
-ge::graphStatus ThresholdV2Tiling::CalcInputDtype()
+ge::graphStatus ThresholdTiling::CalcInputDtype()
 {
     OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling CalcInputDtype enter.");
 
@@ -79,7 +79,7 @@ ge::graphStatus ThresholdV2Tiling::CalcInputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ThresholdV2Tiling::CalcOutputDtype()
+ge::graphStatus ThresholdTiling::CalcOutputDtype()
 {
     OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling CalcOutputDtype enter.");
     auto outputDesc = tilingContext->GetOutputDesc(0);
@@ -97,7 +97,7 @@ ge::graphStatus ThresholdV2Tiling::CalcOutputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ThresholdV2Tiling::CheckShape()
+ge::graphStatus ThresholdTiling::CheckShape()
 {
     OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling CheckShape enter.");
     auto xStorageShape = tilingContext->GetInputShape(0);
@@ -120,7 +120,7 @@ ge::graphStatus ThresholdV2Tiling::CheckShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ThresholdV2Tiling::ValidateParams()
+ge::graphStatus ThresholdTiling::ValidateParams()
 {
     if (CalcInputDtype() == ge::GRAPH_FAILED || CalcOutputDtype() == ge::GRAPH_FAILED ||
         CheckShape() == ge::GRAPH_FAILED) {
@@ -129,7 +129,7 @@ ge::graphStatus ThresholdV2Tiling::ValidateParams()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ThresholdV2Tiling::RunTiling()
+ge::graphStatus ThresholdTiling::RunTiling()
 {
     if (ValidateParams() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
@@ -177,17 +177,17 @@ ge::graphStatus ThresholdV2Tiling::RunTiling()
     return res;
 }
 
-ge::graphStatus TilingForThresholdV2(gert::TilingContext* tilingContext)
+ge::graphStatus TilingForThreshold(gert::TilingContext* tilingContext)
 {
-    OP_LOGD(tilingContext->GetNodeName(), "TilingForThresholdV2 arch35 is running");
+    OP_LOGD(tilingContext->GetNodeName(), "TilingForThreshold arch35 is running");
     auto compileInfo = tilingContext->GetCompileInfo<ThresholdV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
-    ThresholdV2Tiling baseOpTiling(tilingContext);
+    ThresholdTiling baseOpTiling(tilingContext);
     OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling RunTiling start.");
     return baseOpTiling.RunTiling();
 }
 
-ge::graphStatus TilingPrepareForThresholdV2(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepareForThreshold(gert::TilingParseContext* context)
 {
     auto compileInfoPtr = context->GetCompiledInfo<ThresholdV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
@@ -199,6 +199,6 @@ ge::graphStatus TilingPrepareForThresholdV2(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(ThresholdV2).Tiling(TilingForThresholdV2).TilingParse<ThresholdV2CompileInfo>(TilingPrepareForThresholdV2);
+IMPL_OP_OPTILING(ThresholdV2).Tiling(TilingForThreshold).TilingParse<ThresholdV2CompileInfo>(TilingPrepareForThreshold);
 
 } // namespace optiling
