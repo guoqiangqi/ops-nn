@@ -126,10 +126,10 @@ TILING_DATA_FIELD_DEF(int64_t, gammaBetaMBasicBlockLoopStg2);
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaMMainFoldCountStg2);
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaMResultCacheIDStg2);
 
-    TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
-    TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
-    TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
-    TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormGrad_600, LayerNormGradTilingDataGroupedReduceBigM)
@@ -140,20 +140,20 @@ TILING_DATA_FIELD_DEF(int64_t, row);
 TILING_DATA_FIELD_DEF(int64_t, col);
 TILING_DATA_FIELD_DEF(float, epsilon);
 // Backward (dx) fields
-TILING_DATA_FIELD_DEF(int64_t, backwardNAlign);       // N轴对齐后大小
-TILING_DATA_FIELD_DEF(int64_t, backwardMAlign);        // M轴tile大小（mFactorAlign）
-TILING_DATA_FIELD_DEF(int64_t, backwardMPerCore);      // 主核每核M行数
-TILING_DATA_FIELD_DEF(int64_t, backwardUsedCoreNum);   // backward实际使用核数
-TILING_DATA_FIELD_DEF(int64_t, backwardMTailCore);     // 尾核M行数
+TILING_DATA_FIELD_DEF(int64_t, backwardNAlign); // N轴对齐后大小
+TILING_DATA_FIELD_DEF(int64_t, backwardMAlign); // M轴tile大小（mFactorAlign）
+TILING_DATA_FIELD_DEF(int64_t, backwardMPerCore); // 主核每核M行数
+TILING_DATA_FIELD_DEF(int64_t, backwardUsedCoreNum); // backward实际使用核数
+TILING_DATA_FIELD_DEF(int64_t, backwardMTailCore); // 尾核M行数
 // Transpose gamma_beta (dgamma/dbeta) fields
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaNAlign);                       // N轴对齐后大小
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaMAlign);                       // 单个数据块M大小（2的幂，64~512）
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaMPerCore);            // 主核每核M行数
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaUsedCoreNum);        // gamma_beta实际使用核数
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaMTailCore);           // 尾核M行数
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaCacheBufferCount);   // cache buffer存活层数（统一按主核）
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainResultCacheID);  // 主核二分累加结果cache ID
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailResultCacheID);  // 尾核二分累加结果cache ID
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNAlign); // N轴对齐后大小
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMAlign); // 单个数据块M大小（2的幂，64~512）
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMPerCore); // 主核每核M行数
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaUsedCoreNum); // gamma_beta实际使用核数
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMTailCore); // 尾核M行数
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaCacheBufferCount); // cache buffer存活层数（统一按主核）
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainResultCacheID); // 主核二分累加结果cache ID
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailResultCacheID); // 尾核二分累加结果cache ID
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainCoreBasicBlock); // 主核二分累加basicBlockLoop
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailCoreBasicBlock); // 尾核二分累加basicBlockLoop
 END_TILING_DATA_DEF;
