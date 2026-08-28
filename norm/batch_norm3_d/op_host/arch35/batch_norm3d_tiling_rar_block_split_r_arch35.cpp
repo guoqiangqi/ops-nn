@@ -218,13 +218,13 @@ ge::graphStatus BatchNorm3DRARBlockSplitRTiling::DoOpTiling()
     // Step1: ubsize减去固定ubffer大小部分，得到ubSizeCanUse
     int64_t elemSize = FP32_BYTE;
     int64_t T2ElemSize = FP32_BYTE;
-    if (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) {
+    if (xDtype_ == ge::DT_FLOAT16) {
         elemSize = FP16_BYTE;
     }
     auto weightDesc = context_->GetInputDesc(WEIGHT_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, weightDesc);
     auto weightDataType = weightDesc->GetDataType();
-    if (weightDataType == ge::DT_FLOAT16 || weightDataType == ge::DT_BF16) {
+    if (weightDataType == ge::DT_FLOAT16) {
         T2ElemSize = FP16_BYTE;
     }
 
