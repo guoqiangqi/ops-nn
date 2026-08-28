@@ -160,6 +160,24 @@ static const string COMPILE_INFO_950 = R"({
     "CORE_NUM": 32, "socVersion": "Ascend950"}
 })";
 
+static const string COMPILE_INFO_910B = R"({
+    "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown",
+    "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false,
+    "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true,
+    "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288,
+    "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+    "CORE_NUM": 24, "socVersion": "Ascend910B"}
+})";
+
+static const string COMPILE_INFO_910_93 = R"({
+    "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown",
+    "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false,
+    "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true,
+    "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288,
+    "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+    "CORE_NUM": 24, "socVersion": "ASCEND910_93"}
+})";
+
 static MatmulEmuSplitWeightTilingDataParam tiling_cases[] = {
     // 0: BF16 input + FP32 output, normal shape
     {"bf16_fp32_128_256_128",
@@ -283,6 +301,48 @@ static MatmulEmuSplitWeightTilingDataParam tiling_cases[] = {
      ge::DT_BF16,
      ge::DT_FLOAT,
      0.00390625f,
+     false,
+     false,
+     0,
+     ge::GRAPH_FAILED},
+    // 9: Atlas A2 / 910B success
+    {"a2_bf16_fp32_128_256_128",
+     COMPILE_INFO_910B,
+     {{128, 256}, {128, 256}},
+     {{256, 128}, {256, 128}},
+     {{256, 128}, {256, 128}},
+     {{128, 128}, {128, 128}},
+     ge::DT_BF16,
+     ge::DT_FLOAT,
+     0.00390625f,
+     false,
+     false,
+     0,
+     ge::GRAPH_SUCCESS},
+    // 10: Atlas A3 / 910_93 success
+    {"a3_bf16_fp32_128_256_128",
+     COMPILE_INFO_910_93,
+     {{128, 256}, {128, 256}},
+     {{256, 128}, {256, 128}},
+     {{256, 128}, {256, 128}},
+     {{128, 128}, {128, 128}},
+     ge::DT_BF16,
+     ge::DT_FLOAT,
+     0.00390625f,
+     false,
+     false,
+     0,
+     ge::GRAPH_SUCCESS},
+    // 11: Atlas A2 invalid scale
+    {"a2_invalid_scale_fail",
+     COMPILE_INFO_910B,
+     {{128, 256}, {128, 256}},
+     {{256, 128}, {256, 128}},
+     {{256, 128}, {256, 128}},
+     {{128, 128}, {128, 128}},
+     ge::DT_BF16,
+     ge::DT_FLOAT,
+     0.01f,
      false,
      false,
      0,
