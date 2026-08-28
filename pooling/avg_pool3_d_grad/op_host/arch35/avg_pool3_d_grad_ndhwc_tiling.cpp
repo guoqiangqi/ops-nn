@@ -14,8 +14,6 @@
  *        Logic modeled on avg_pool_v2_grad_nhwc_tiling.cpp, extended to D/H/W.
  */
 
-#include <string>
-
 #include "op_host/tiling_templates_registry.h"
 #include "avg_pool3_d_grad_ndhwc_tiling.h"
 
@@ -43,7 +41,7 @@ bool AvgPool3DGradNDHWCTiling::IsCapable()
         return false;
     }
 
-    int64_t  batchSize = baseData.dProBatchSize * baseData.hProBatchSize * baseData.wProBatchSize;
+    int64_t batchSize = baseData.dProBatchSize * baseData.hProBatchSize * baseData.wProBatchSize;
     if (batchSize >= BATCH_LIMIT) {
         OP_LOGI(context_->GetNodeName(), "The batch is too large.");
         return false;
@@ -495,70 +493,12 @@ void AvgPool3DGradNDHWCTiling::SetTilingData()
     tilingData->tilingKey = GetTilingKey();
 }
 
-void AvgPool3DGradNDHWCTiling::DumpTilingInfo()
-{
-    AvgPool3DGradNDHWCTilingData* tilingData = context_->GetTilingData<AvgPool3DGradNDHWCTilingData>();
-    if (tilingData == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "tilingData is nullptr!");
-        return;
-    }
-    std::string str;
-    str += "nTotal:" + std::to_string(tilingData->nTotal);
-    str += ",dGrad:" + std::to_string(tilingData->dGrad);
-    str += ",hGrad:" + std::to_string(tilingData->hGrad);
-    str += ",wGrad:" + std::to_string(tilingData->wGrad);
-    str += ",cOutput:" + std::to_string(tilingData->cOutput);
-    str += ",dOutput:" + std::to_string(tilingData->dOutput);
-    str += ",hOutput:" + std::to_string(tilingData->hOutput);
-    str += ",wOutput:" + std::to_string(tilingData->wOutput);
-    str += ",dKernel:" + std::to_string(tilingData->dKernel);
-    str += ",hKernel:" + std::to_string(tilingData->hKernel);
-    str += ",wKernel:" + std::to_string(tilingData->wKernel);
-    str += ",dStride:" + std::to_string(tilingData->dStride);
-    str += ",hStride:" + std::to_string(tilingData->hStride);
-    str += ",wStride:" + std::to_string(tilingData->wStride);
-    str += ",padFront:" + std::to_string(tilingData->padFront);
-    str += ",padBack:" + std::to_string(tilingData->padBack);
-    str += ",padTop:" + std::to_string(tilingData->padTop);
-    str += ",padBottom:" + std::to_string(tilingData->padBottom);
-    str += ",padLeft:" + std::to_string(tilingData->padLeft);
-    str += ",padRight:" + std::to_string(tilingData->padRight);
-    str += ",nOutputInner:" + std::to_string(tilingData->nOutputInner);
-    str += ",nOutputTail:" + std::to_string(tilingData->nOutputTail);
-    str += ",nOutputOuter:" + std::to_string(tilingData->nOutputOuter);
-    str += ",dOutputInner:" + std::to_string(tilingData->dOutputInner);
-    str += ",dOutputTail:" + std::to_string(tilingData->dOutputTail);
-    str += ",dOutputOuter:" + std::to_string(tilingData->dOutputOuter);
-    str += ",hOutputInner:" + std::to_string(tilingData->hOutputInner);
-    str += ",hOutputTail:" + std::to_string(tilingData->hOutputTail);
-    str += ",hOutputOuter:" + std::to_string(tilingData->hOutputOuter);
-    str += ",wOutputInner:" + std::to_string(tilingData->wOutputInner);
-    str += ",wOutputTail:" + std::to_string(tilingData->wOutputTail);
-    str += ",wOutputOuter:" + std::to_string(tilingData->wOutputOuter);
-    str += ",cOutputInner:" + std::to_string(tilingData->cOutputInner);
-    str += ",cOutputTail:" + std::to_string(tilingData->cOutputTail);
-    str += ",cOutputOuter:" + std::to_string(tilingData->cOutputOuter);
-    str += ",normalCoreProcessNum:" + std::to_string(tilingData->normalCoreProcessNum);
-    str += ",tailCoreProcessNum:" + std::to_string(tilingData->tailCoreProcessNum);
-    str += ",usedCoreNum:" + std::to_string(tilingData->usedCoreNum);
-    str += ",outputBufferSize:" + std::to_string(tilingData->outputBufferSize);
-    str += ",inputGradBufferSize:" + std::to_string(tilingData->inputGradBufferSize);
-    str += ",dProBatchSize:" + std::to_string(tilingData->dProBatchSize);
-    str += ",hProBatchSize:" + std::to_string(tilingData->hProBatchSize);
-    str += ",wProBatchSize:" + std::to_string(tilingData->wProBatchSize);
-    str += ",divisorOverride:" + std::to_string(tilingData->divisorOverride);
-    str += ",countIncludePad:" + std::to_string(tilingData->countIncludePad);
-    str += ",tilingKey:" + std::to_string(tilingData->tilingKey);
-    OP_LOGI(context_->GetNodeName(), "%s", str.c_str());
-}
-
 ge::graphStatus AvgPool3DGradNDHWCTiling::DoOpTiling()
 {
     InitializationVars();
     DoUBTiling();
     DoBlockTiling();
     SetTilingData();
-    DumpTilingInfo();
     return ge::GRAPH_SUCCESS;
 }
 
