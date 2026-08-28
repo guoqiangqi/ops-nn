@@ -34,7 +34,7 @@ using namespace Ops::Base;
 
 namespace optiling {
 
-ge::graphStatus ThresholdTiling::CalcInputDtype()
+ge::graphStatus ThresholdV2Tiling::CalcInputDtype()
 {
     OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling CalcInputDtype enter.");
 
@@ -79,7 +79,7 @@ ge::graphStatus ThresholdTiling::CalcInputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ThresholdTiling::CalcOutputDtype()
+ge::graphStatus ThresholdV2Tiling::CalcOutputDtype()
 {
     OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling CalcOutputDtype enter.");
     auto outputDesc = tilingContext->GetOutputDesc(0);
@@ -97,7 +97,7 @@ ge::graphStatus ThresholdTiling::CalcOutputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ThresholdTiling::CheckShape()
+ge::graphStatus ThresholdV2Tiling::CheckShape()
 {
     OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling CheckShape enter.");
     auto xStorageShape = tilingContext->GetInputShape(0);
@@ -120,7 +120,7 @@ ge::graphStatus ThresholdTiling::CheckShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ThresholdTiling::ValidateParams()
+ge::graphStatus ThresholdV2Tiling::ValidateParams()
 {
     if (CalcInputDtype() == ge::GRAPH_FAILED || CalcOutputDtype() == ge::GRAPH_FAILED ||
         CheckShape() == ge::GRAPH_FAILED) {
@@ -129,7 +129,7 @@ ge::graphStatus ThresholdTiling::ValidateParams()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ThresholdTiling::RunTiling()
+ge::graphStatus ThresholdV2Tiling::RunTiling()
 {
     if (ValidateParams() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
@@ -182,7 +182,7 @@ ge::graphStatus TilingForThresholdV2(gert::TilingContext* tilingContext)
     OP_LOGD(tilingContext->GetNodeName(), "TilingForThresholdV2 arch35 is running");
     auto compileInfo = tilingContext->GetCompileInfo<ThresholdV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
-    ThresholdTiling baseOpTiling(tilingContext);
+    ThresholdV2Tiling baseOpTiling(tilingContext);
     OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling RunTiling start.");
     return baseOpTiling.RunTiling();
 }
