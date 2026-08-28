@@ -11,7 +11,7 @@
 #include "aclnn_foreach_div_scalar.h"
 #include "foreach_div_scalar_v2.h"
 #include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -46,7 +46,7 @@ static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* o
 {
     for (uint64_t i = 0; i < self->Size(); i++) {
         if (IsPrivateFormat((*out)[i]->GetStorageFormat()) || IsPrivateFormat((*self)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND、NCHW、NHWC、HWCN、NDHWC、NCDHW.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
             return false;
         }
     }

@@ -284,7 +284,7 @@ static aclnnStatus CheckInnerPrecise(int innerPrecise)
 {
     // innerPrecise取值只能为1或0. 0:高精度 1:高性能
     if (innerPrecise != 0 && innerPrecise != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cannot support innerPrecise[%d]。only support 0 or 1.", innerPrecise);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cannot support innerPrecise[%d]. only support 0 or 1.", innerPrecise);
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -390,7 +390,7 @@ static bool CheckAntiquantParamShape(const aclTensor* weight, const aclTensor* a
     }
     if (!IsViewShapeSame(antiquantOffsetOptional, antiquantScale)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The ViewShape of antiquant offset must same with scale when it is not null, "
+                "The ViewShape of antiquant offset must be the same as scale when it is not null, "
                 "but they are %s and %s",
                 op::ToString(antiquantOffsetOptional->GetViewShape()).GetString(),
                 op::ToString(antiquantScale->GetViewShape()).GetString());
@@ -517,8 +517,8 @@ static bool CheckXWeight(const aclTensor* x, const aclTensor* weight, bool trans
     bool transposeX = IsTransposeLastTwoDims(x);
 
     if (kX != kWeight) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x's k and weight's k should be equal, actual x'k is %ld, weight's k is %ld.",
-                kX, kWeight);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "x's k and weight's k should be equal, actual x's k is %ld, weight's k is %ld.", kX, kWeight);
         return false;
     }
 
@@ -832,10 +832,16 @@ static aclnnStatus CheckNzSocValid()
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus IsNzFormat(const aclTensor* weight)
+static bool IsNzFormat(const aclTensor* weight)
 {
     return weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
-           weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2;
+           weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2 ||
+           weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_16;
+}
+
+static bool Is4BitCompactWeightDtype(const aclTensor* weight)
+{
+    return weight->GetDataType() == DataType::DT_INT4 || weight->GetDataType() == DataType::DT_FLOAT4_E2M1;
 }
 
 static bool CheckNotNull(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
@@ -851,6 +857,8 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* weight, const aclT
 static bool CheckWeightFormat(const aclTensor* weight)
 {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        // 950 上 V2/V3 仅支持 ND weight；NZ（含 4-bit 紧凑 NZ_C0_16）统一走
+        // aclnnWeightQuantBatchMatmulNz 接口
         if (weight->GetStorageFormat() != op::Format::FORMAT_ND) {
             OP_LOGE_FOR_INVALID_FORMAT(kOpName, "weight", op::ToString(weight->GetStorageFormat()).GetString(),
                                        "FORMAT_ND");
@@ -865,7 +873,7 @@ static bool CheckOptionalNotNull(const aclTensor* quantScaleOptional, const aclT
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P ||
         op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         if (quantScaleOptional != nullptr || quantOffsetOptional != nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "Current Soc do not support quantScaleOptional or quantOffsetOptional");
+            OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "Current Soc does not support quantScaleOptional or quantOffsetOptional");
             return false;
         }
     }
@@ -1009,7 +1017,7 @@ static bool CheckBiasDtypeValid(const aclTensor* x, const aclTensor* weight, con
 
     if (x->GetDataType() == DataType::DT_FLOAT16 && biasOptional->GetDataType() != DataType::DT_FLOAT16) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When x dtype is [DF_FLOAT16], biasOptional's dtype should be [DT_FLOAT16], actual is [%s].",
+                "When x dtype is [DT_FLOAT16], biasOptional's dtype should be [DT_FLOAT16], actual is [%s].",
                 op::ToString(biasOptional->GetDataType()).GetString());
         return false;
     }
@@ -1136,7 +1144,7 @@ static bool CheckQuantScale(const aclTensor* quantScaleOptional, const aclTensor
 {
     if (quantScaleOptional == nullptr && quantOffsetOptional != nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The sence quantScaleOptional is null and quantOffsetOptional is't null can't support.");
+                "The scene quantScaleOptional is null and quantOffsetOptional isn't null can't support.");
         return false;
     }
     if (quantScaleOptional == nullptr) {
@@ -1471,6 +1479,8 @@ static aclnnStatus ModifyTensorDtype(const aclTensor*& tensorRef, aclTensor* ten
 
 static aclnnStatus SetNZC0FormatToNZFormat(aclTensor* input)
 {
+    // 仅服务 INT32/FLOAT 载体的 legacy 打包路径；NZ_C0_16 为 4-bit 紧凑排布专用，
+    // 由 TensorPreProcess 的 4-bit 分支单独处理，不会进入此函数
     if (input->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2) {
         input->SetViewFormat(op::Format::FORMAT_ND);
         input->SetOriginalFormat(op::Format::FORMAT_ND);
@@ -1487,7 +1497,7 @@ static aclnnStatus PackedWeightPreProcess(const aclTensor* weight, const aclTens
     auto viewShapeDim = viewShape.GetDimNum();
     bool transposeWeight = IsTransLastTwoDims(weight);
     if (transposeWeight) {
-        // 2含义：当transposeWeIsTransLastTwoDimsight=true时，shape的倒数第2维要放大8倍， 即(k/8, n) -> (k, n)
+        // 2含义：当transposeWeight=true时，shape的倒数第2维要放大8倍， 即(k/8, n) -> (k, n)
         viewShape[viewShapeDim - 2] = viewShape[viewShapeDim - 2] * INT4_NUMS_IN_INT32;
     } else {
         // 当transposeWeight=false时，shape的最后一维要放大8倍， 即(k, n/8) -> (k, n)
@@ -1536,6 +1546,17 @@ static aclnnStatus TensorPreProcess(TupleTensor mandatoryTensors, TupleTensor op
         (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
          weight->GetDataType() == DataType::DT_FLOAT)) {
         CHECK_RET(PackedWeightPreProcess(weight, tensorWeight, executor) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    } else if (Is4BitCompactWeightDtype(weight) && weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_16 &&
+               op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        auto weightTemp = executor->CreateView(weight, weight->GetViewShape(), weight->GetViewOffset());
+        CHECK_RET(weightTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // NZ_C0_16 由非转置 preprocess 路径产生，无需像存量 NZ 分支一样按转置交换 OriginalShape；
+        // kernel 按 storage shape 访问内存，view strides 保持原样透传
+        weightTemp->SetViewStrides(weight->GetViewStrides());
+        weightTemp->SetStorageShape(weight->GetStorageShape());
+        weightTemp->SetOriginalShape(weight->GetViewShape());
+        weightTemp->SetStorageFormat(Format::FORMAT_FRACTAL_NZ);
+        tensorWeight = weightTemp;
     } else if (weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
                (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                 GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
@@ -1597,7 +1618,7 @@ aclnnStatus CheckContiguous(const aclTensor*& x, const aclTensor*& weight, const
         CHECK_RET(CreateContiguous(antiquantScale, executor), ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(CreateContiguous(antiquantOffsetOptional, executor), ACLNN_ERR_INNER_NULLPTR);
     } else {
-        if (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ) {
+        if (!IsNzFormat(weight)) {
             CHECK_RET(TensorContiguousProcess(weight, transposeWeight, executor), ACLNN_ERR_INNER_NULLPTR);
         }
         CHECK_RET(TensorContiguousProcess(antiquantScale, transposeWeight, executor), ACLNN_ERR_INNER_NULLPTR);
