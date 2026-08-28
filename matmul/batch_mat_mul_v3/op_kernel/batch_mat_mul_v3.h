@@ -120,6 +120,7 @@ __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_T
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || \
     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     const TCubeTiling& tiling = tilingPtr_->matmulTiling.matmulTiling;
+    // Locals a0..a5 = tensor dim0..dim5. Blob Dim* are slots: a0=D5, a1=D4, a2=D0 .. a5=D3.
     uint32_t batchA0 = tilingPtr_->multiBatchInfo.aBatchDim5;
     uint32_t batchA1 = tilingPtr_->multiBatchInfo.aBatchDim4;
     uint32_t batchA2 = tilingPtr_->multiBatchInfo.aBatchDim0;

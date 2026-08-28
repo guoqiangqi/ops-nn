@@ -23,7 +23,7 @@ namespace optiling {
 namespace batch_mat_mul_v3 {
 struct BatchShapeInfo {
     uint64_t batchA = 1;
-    // a0 is tensor dim0 (8D outermost); a5 is the batch axis nearest M. Missing axes pad 1.
+    // a0..a5 = tensor dim0..dim5 (nearest-M is a5). Not blob aBatchDim0..5; mapping in SetBatchDimInfo.
     uint64_t batchA0 = 1;
     uint64_t batchA1 = 1;
     uint64_t batchA2 = 1;
