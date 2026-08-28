@@ -209,13 +209,15 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
     uint32_t ubNeeded = hwWindowSize * dtypeByte_ * 3;
     dx.useWholeWindow = (ubNeeded <= ubSize / 2) ? 1 : 0;
 
-    // BF16 vector path UB budget check（与 kernel InitBuffer 一致的口径）：
-    //   行缓冲 rowAcc/prod(FP32) + gradRow/outH(BF16) = alignedWi*12B；
-    //   strideW>1 相位分解路径只分配类缓冲（≈alignedWi/strideW*12B）；
+    // BF16/FP16 vector path UB budget check（与 kernel InitBuffer 一致的口径）：
+    //   strideW==1 向量快路径：行缓冲 rowAcc/prod(FP32) + gradRow/outH = alignedWi*12B；
+    //   strideW>1 相位分解路径（仅 BF16）：类缓冲 ≈ classAlignedWi*12B；
+    //   标量 FP32 累加兜底（ComputeRowScalarAcc）：rowAcc/outH = alignedWi*8B；
     //   weightDilated 按 dilatedHk*alignedDilatedW（不能用 hk，dilationH>1 会低估）。
-    // 超限不再 GRAPH_FAILED：降级为标量路径（vecScalarOnly=1，kernel 只保留
-    // weightDilated 缓冲），保证大 shape 用例可正常执行而不在 tiling 处被拦截。
-    if (vecDtype_ == ge::DT_BF16) {
+    // 超限不再 GRAPH_FAILED：优先降级到 FP32 累加标量兜底（useScalarAcc=1，精度口径不变），
+    // 仅当 rowAcc/outH 也放不下时才降级为纯标量 ComputeRow（useScalarAcc=0），
+    // 保证大 shape 用例可正常执行而不在 tiling 处被拦截、也不损失精度。
+    if (vecDtype_ == ge::DT_BF16 || vecDtype_ == ge::DT_FLOAT16) {
         const uint32_t alignedWi =
             ((static_cast<uint32_t>(dx.wi) + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
         const uint32_t sW = static_cast<uint32_t>(dx.strideW > 1 ? dx.strideW : 1);
@@ -224,15 +226,74 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
                         dx.dataPerBlock) *
                            dx.dataPerBlock
                      : 0;
-        uint64_t bf16UbNeed = static_cast<uint64_t>(alignedWi) * 12 +
-                              static_cast<uint64_t>(classAlignedWi) * 12 +
-                              static_cast<uint64_t>(dx.dilatedHk) * dx.alignedDilatedW * sizeof(uint16_t);
-        if (bf16UbNeed > ubSize / 2) {
-            OP_LOGI(opName_, "vec BF16 row buffer %uKB exceeds UB budget %uKB (wi=%u, strideW=%u, "
-                             "dilatedHk=%u): degrade to scalar-only path",
-                    static_cast<uint32_t>(bf16UbNeed / 1024), static_cast<uint32_t>((ubSize / 2) / 1024),
-                    dx.wi, dx.strideW, dx.dilatedHk);
+        const uint64_t weightUb = static_cast<uint64_t>(dx.dilatedHk) * dx.alignedDilatedW * sizeof(uint16_t);
+        // 镜像 kernel 的 CanUseBf16VecRow（strideW==1 向量快路径；fp16/bf16 均为 2 字节）
+        const int64_t rightPadMax = static_cast<int64_t>(dx.wi) - static_cast<int64_t>(dx.wo) +
+                                    (static_cast<int64_t>(dx.wk) - 1) * dx.dilationW - dx.padLDx;
+        const bool vecRowOk = dx.strideW == 1 && dx.padLDx >= 0 && dx.padLDx <= 255 &&
+                              dx.dilatedWk <= 255 && dx.wi > 0 && dx.wo > 0 && dx.dataPerBlock > 0 &&
+                              static_cast<int64_t>(dx.padLDx) * 2 <= 32 &&
+                              (rightPadMax <= 0 || rightPadMax * 2 <= 32) && alignedWi <= 0xFFFFU;
+        // 镜像 kernel 的 CanUseBf16VecStridedRow（strideW>1 相位分解向量化，仅 BF16）
+        bool stridedOk = false;
+        if (vecDtype_ == ge::DT_BF16 && sW > 1 && dx.padLDx >= 0 && dx.padLDx <= 255 &&
+            dx.dilatedWk <= 255 && dx.wi > 0 && dx.wo > 0 && dx.dataPerBlock > 0 &&
+            classAlignedWi > 0 && classAlignedWi <= 0xFFFFU) {
+            stridedOk = true;
+            const int32_t gradOutWI = static_cast<int32_t>(dx.wo);
+            const int32_t gradInWI = static_cast<int32_t>(dx.wi);
+            for (int32_t p = 0; p < static_cast<int32_t>(sW); p++) {
+                const int32_t kMax = (gradInWI > p) ? (gradInWI - p + static_cast<int32_t>(sW) - 1) /
+                                                          static_cast<int32_t>(sW)
+                                                    : 0;
+                if (kMax == 0) {
+                    continue;
+                }
+                const uint32_t kAligned =
+                    ((static_cast<uint32_t>(kMax) + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
+                const int32_t dw0 = ((dx.padLDx - p) % static_cast<int32_t>(sW) + static_cast<int32_t>(sW)) %
+                                    static_cast<int32_t>(sW);
+                const int32_t c0 = (dw0 + p - dx.padLDx) / static_cast<int32_t>(sW);
+                for (int32_t dw = dw0; dw < static_cast<int32_t>(dx.dilatedWk); dw += static_cast<int32_t>(sW)) {
+                    const int32_t delta = c0 + (dw - dw0) / static_cast<int32_t>(sW);
+                    const int32_t first = delta < 0 ? -delta : 0;
+                    int32_t endExclusive = gradOutWI - delta;
+                    if (endExclusive > kMax) {
+                        endExclusive = kMax;
+                    }
+                    if (endExclusive <= first) {
+                        continue;
+                    }
+                    if (first > 255 || static_cast<int32_t>(kAligned) - endExclusive > 255 ||
+                        first * static_cast<int32_t>(sizeof(uint16_t)) > 32) {
+                        stridedOk = false;
+                        break;
+                    }
+                }
+                if (!stridedOk) {
+                    break;
+                }
+            }
+        }
+        uint64_t ubNeed = weightUb;
+        if (stridedOk) {
+            // 相位分解只分配类缓冲；取 max 覆盖 kernel 因镜像不一致落入 else 分支时的最坏分配
+            ubNeed += static_cast<uint64_t>(alignedWi) * 8 > static_cast<uint64_t>(classAlignedWi) * 12
+                          ? static_cast<uint64_t>(alignedWi) * 8
+                          : static_cast<uint64_t>(classAlignedWi) * 12;
+        } else if (vecRowOk) {
+            ubNeed += static_cast<uint64_t>(alignedWi) * 12;
+        } else {
+            ubNeed += static_cast<uint64_t>(alignedWi) * 8;
+        }
+        if (ubNeed > ubSize / 2) {
             dx.vecScalarOnly = 1;
+            dx.useScalarAcc = (weightUb + static_cast<uint64_t>(alignedWi) * 8 <= ubSize / 2) ? 1 : 0;
+            OP_LOGI(opName_, "vec %s row buffer %uKB exceeds UB budget %uKB (wi=%u, strideW=%u, "
+                             "dilatedHk=%u): degrade to scalar path (useScalarAcc=%u)",
+                    (vecDtype_ == ge::DT_BF16) ? "BF16" : "FP16",
+                    static_cast<uint32_t>(ubNeed / 1024), static_cast<uint32_t>((ubSize / 2) / 1024),
+                    dx.wi, dx.strideW, dx.dilatedHk, dx.useScalarAcc);
         }
     }
 

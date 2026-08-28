@@ -81,6 +81,7 @@ public:
         const uint32_t sW = strideW > 1 ? static_cast<uint32_t>(strideW) : 1;
         classAlignedWi = (((gradInW + sW - 1) / sW + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
         vecScalarOnly = dx.vecScalarOnly;
+        useScalarAcc = dx.useScalarAcc;
 
         blockDim = static_cast<uint32_t>(tilingData->params.coreNum);
 
@@ -93,30 +94,55 @@ public:
         gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalGradIn);
 
         pipe.InitBuffer(tmpBufWeightDilated, dilatedHk * alignedDilatedW * sizeof(T));
-        // BF16/FP16 共用：W 维向量化快路径（DataCopyPad + FP32 rowAcc）+ 标量 FP32 累加兜底；
-        // vecScalarOnly / strideW>1 相位分解类缓冲仅 BF16 使用（tiling 只对 BF16 置 vecScalarOnly）。
+        // BF16/FP16 共用：W 维向量化快路径（DataCopyPad + FP32 rowAcc）+ 标量 FP32 累加兜底。
+        // 缓冲分配与 tiling UB 预算按同一套路径口径核算：
+        //   vecScalarOnly=1 && useScalarAcc=1 → ComputeRowScalarAcc（rowAcc+outH，alignedWi*8B）
+        //   vecScalarOnly=1 && useScalarAcc=0 → 纯标量 ComputeRow（仅 weightDilated）
+        //   strideW>1 相位分解（BF16）       → 类缓冲（classAlignedWi*12B）
+        //   strideW==1 向量快路径            → 全行缓冲（alignedWi*12B）
+        //   其余（标量 FP32 累加兜底）        → rowAcc+outH（alignedWi*8B）
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             if (vecScalarOnly) {
-                // 极端大 wi 时 tiling 已降级（仅 BF16）：仅保留 weightDilated，走 ComputeRow 标量路径
+                if (useScalarAcc) {
+                    // 向量缓冲放不下但 rowAcc+outH 可容纳：降级 FP32 累加标量兜底，精度口径不变
+                    pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                    pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+                }
+                // useScalarAcc=0：极端大 wi，仅保留 weightDilated，走纯标量 ComputeRow
             } else if (CanUseBf16VecStridedRow()) {
                 // strideW>1 相位分解向量化（仅 BF16）：只需类缓冲（约 gradInW/strideW 宽）
                 pipe.InitBuffer(tmpBufRowAccP, classAlignedWi * sizeof(float));
                 pipe.InitBuffer(tmpBufProdP, classAlignedWi * sizeof(float));
                 pipe.InitBuffer(tmpBufGradRowP, classAlignedWi * sizeof(T));
                 pipe.InitBuffer(tmpBufOutHP, classAlignedWi * sizeof(T));
-            } else {
-                // strideW==1 快路径或标量兜底：全行缓冲
+            } else if (CanUseBf16VecRow()) {
+                // strideW==1 向量快路径：全行缓冲
                 pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
                 pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
                 pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
                 pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            } else {
+                // 其余场景（strideW==1 但 pad 超限 / strideW>1 但相位分解不可用）：
+                // 只走 ComputeRowScalarAcc，仅需 rowAcc+outH
+                pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
             }
         } else if constexpr (std::is_same<T, half>::value) {
-            // FP16 与 BF16 共用 FP32 累加路径：strideW==1 快路径或标量兜底均需全行缓冲
-            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
-            pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
-            pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
-            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            // FP16 与 BF16 共用 FP32 累加路径
+            if (vecScalarOnly) {
+                if (useScalarAcc) {
+                    pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                    pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+                }
+            } else if (CanUseBf16VecRow()) {
+                pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
+                pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            } else {
+                pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            }
         } else if constexpr (std::is_same<T, float>::value) {
             // FP32 与 FP16/BF16 共用 FP32 累加向量路径：strideW==1 走 W 维向量化快路径
             // （消除逐 tap 标量 GM 读改写，大 shape 不再 AI core 超时）；strideW>1 或
@@ -160,7 +186,13 @@ public:
         for (uint64_t r = start; r < end; r++) {
             if constexpr (std::is_same<T, bfloat16_t>::value) {
                 if (vecScalarOnly) {
-                    ComputeRow(r);
+                    // tiling 因 UB 预算降级：优先 FP32 累加标量兜底（精度口径不变），
+                    // 仅极端大 wi（rowAcc+outH 也放不下）才走逐点舍入的纯标量 ComputeRow。
+                    if (useScalarAcc) {
+                        ComputeRowScalarAcc(r);
+                    } else {
+                        ComputeRow(r);
+                    }
                 } else if (CanUseBf16VecRow()) {
                     ComputeRowBf16Vec(r);
                 } else if (CanUseBf16VecStridedRow()) {
@@ -172,7 +204,13 @@ public:
                 // FP16 与 BF16 共用 FP32 累加：strideW==1 走 W 维向量化快路径（FP32 rowAcc，
                 // 末尾单次 CAST_RINT 舍入），其余场景走标量 FP32 累加兜底。消除逐点半精度
                 // 舍入漂移，大 kernel 归约精度满足 L2。
-                if (CanUseBf16VecRow()) {
+                if (vecScalarOnly) {
+                    if (useScalarAcc) {
+                        ComputeRowScalarAcc(r);
+                    } else {
+                        ComputeRow(r);
+                    }
+                } else if (CanUseBf16VecRow()) {
                     ComputeRowBf16Vec(r);
                 } else {
                     ComputeRowScalarAcc(r);
@@ -393,6 +431,15 @@ private:
         DataCopyPad<T>(gradRow, gradOutputGm[goRowBase + srcStart], tapParams, tapPad);
         SetFlag<HardEvent::MTE2_V>(evtMte2ToV_);
         WaitFlag<HardEvent::MTE2_V>(evtMte2ToV_);
+
+        if (copyRightPad == 0 && rightPad > 0) {
+            // rightPad>32B 被截断为 0 时，尾部 [leftPad+validLen, alignedLen) 依赖拷贝前的
+            // Duplicate 零值。MTE2 拷贝引擎对最后不足 32B 的数据块可能越界写脏尾部（例如
+            // k9/dil2/pad0 下 rightPad=20 元素=40B，尾部 8 元素会被污染并累加进 rowAcc 的
+            // 有效类位置）。在拷贝完成后显式清零尾部，保证 Cast 读到的尾部一定为 0，
+            // 与带 rightPad 填充的结果完全一致。
+            Duplicate(gradRow[leftPad + validLen], static_cast<T>(0), alignedLen - leftPad - validLen);
+        }
 
         Cast(prod, gradRow, RoundMode::CAST_NONE, alignedLen);
         SetFlag<HardEvent::V_S>(evtVToS_);
@@ -799,6 +846,7 @@ private:
     uint32_t dilatedHk, dilatedWk, alignedDilatedW;
     uint32_t dataPerBlock, alignedWi, classAlignedWi;
     uint32_t vecScalarOnly = 0;
+    uint32_t useScalarAcc = 0;
     uint32_t blockDim;
 
     TPipe pipe;

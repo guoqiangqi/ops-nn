@@ -119,6 +119,7 @@ struct TConv3DInputV2Tiling {
     uint8_t dtypeBytes = 2;
     uint8_t vecDtype = static_cast<uint8_t>(Conv3DDxVecDtype::FP16);
     uint8_t vecScalarOnly = 0;
+    uint8_t useScalarAcc = 0;
 };
 
 struct Conv3DBackpropInputV2Params {
