@@ -394,22 +394,22 @@ REG_OP(ApplyAdamWithAmsgradV2)
 
 /**
  *@brief GroupNorm and Reul operator \n
-*  calculating: x, gamma, beta \n
-*  y = relu(gamma*((x - mean) / np.sqrt(variance + 0.001)) + beta)
-* @par Inputs:
-* Three inputs, including:
-* @li x: A Tensor. Must be one of the following types: float16, float32.
-* @li gamma: A Tensor. Must be one of the following types: float16, float32.
-* @li beta: A Tensor. Must be one of the following types: float16, float32 . \n
-* @par Attributes:
-* @li num_groups: A require attribute, the type is int32.
-* @li eps: A optional attribute, the type is float32. Defaults to 0.00001. \n
-* @par Outputs:
-* One outputs, including:
-* @li y: A Tensor. Must be one of the following types: float16, float32.
-* @par Restrictions:
-* Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use/
-*/
+    *  calculating: x, gamma, beta \n
+    *  y = relu(gamma*((x - mean) / np.sqrt(variance + 0.001)) + beta)
+    * @par Inputs:
+    * Three inputs, including:
+    * @li x: A Tensor. Must be one of the following types: float16, float32.
+    * @li gamma: A Tensor. Must be one of the following types: float16, float32.
+    * @li beta: A Tensor. Must be one of the following types: float16, float32 . \n
+    * @par Attributes:
+    * @li num_groups: A require attribute, the type is int32.
+    * @li eps: A optional attribute, the type is float32. Defaults to 0.00001. \n
+    * @par Outputs:
+    * One outputs, including:
+    * @li y: A Tensor. Must be one of the following types: float16, float32.
+    * @par Restrictions:
+    * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use/
+    */
 #ifndef OPS_PROTO_DEF_GROUPNORMRELU
 #define OPS_PROTO_DEF_GROUPNORMRELU
         REG_OP(GroupNormRelu)
@@ -468,22 +468,22 @@ REG_OP(ApplyAdamWithAmsgradV2)
 
 /**
  *@brief Hardmax(element in input, axis) = 1 if the element is the first maximum value along the specified axis, 0
-*otherwise The input does not need to explicitly be a 2D vector.The "axis" attribute indicates the dimension along
-*which Hardmax will be performed.The output tensor has the same shape and contains the Hardmax values of the
-*corresponding input.
-*
-*@par Inputs:
-*one input including:
-*x: input A ND Tensor.Must be one of the following types:float32,float16
-*
-*@par Attributes:
-*axis:A required int attribute that decides which dimension will be used to cal the hard_max
-*
-*@par Outputs:
-*one output including:
-*y:A ND Tensor of the same dtype as x
-*
-*/
+    *otherwise The input does not need to explicitly be a 2D vector.The "axis" attribute indicates the dimension along
+    *which Hardmax will be performed.The output tensor has the same shape and contains the Hardmax values of the
+    *corresponding input.
+    *
+    *@par Inputs:
+    *one input including:
+    *x: input A ND Tensor.Must be one of the following types:float32,float16
+    *
+    *@par Attributes:
+    *axis:A required int attribute that decides which dimension will be used to cal the hard_max
+    *
+    *@par Outputs:
+    *one output including:
+    *y:A ND Tensor of the same dtype as x
+    *
+    */
 #ifndef OPS_PROTO_DEF_HARDMAX
 #define OPS_PROTO_DEF_HARDMAX
         REG_OP(HardMax)
@@ -580,10 +580,10 @@ REG_OP(ApplyAdamWithAmsgradV2)
  * @li output_c:A Tensor. Must be one of the following types: float16, float32.
  *
  *@par Attributes:
-* time_major:An bool identifying the time major in the op. Default to false.
-* @par Restrictions:
-* Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
-*/
+    * time_major:An bool identifying the time major in the op. Default to false.
+    * @par Restrictions:
+    * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+    */
 #ifndef OPS_PROTO_DEF_LSTMP
 #define OPS_PROTO_DEF_LSTMP
         REG_OP(LSTMP)
