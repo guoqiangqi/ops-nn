@@ -23,6 +23,7 @@ struct CommonKernelBlockOffset {
 };
 
 struct CommonKernelBaseBlockArgs {
+    // a0..a5 = tensor dim0..dim5. Filled from blob slots D5,D4,D0,D1,D2,D3 (not DimN=aN).
     uint64_t batchA0;
     uint64_t batchA1;
     uint64_t batchA2;

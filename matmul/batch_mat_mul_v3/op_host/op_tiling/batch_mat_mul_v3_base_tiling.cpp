@@ -110,7 +110,7 @@ bool BatchMatmulV3BaseTiling::GetBatchInfo()
     if (args_.outFormat == ge::FORMAT_FRACTAL_NZ) {
         cDims = context_->GetOutputShape(0)->GetStorageShape().GetDimNum() - ND_NZ_DIM_DIFF;
     }
-    // a0..a5 = tensor dims from the left (8D: dim0..dim5). Blob aBatchDim0..3 stay fromEnd 6..3.
+    // Host a0..a5 = tensor dim0..dim5 (pad 1 if missing). Blob mapping is in SetBatchDimInfo.
     batchInfo_.batchA0 = GetBatchAxisFromEnd(aShape, aDims, 8);
     batchInfo_.batchA1 = GetBatchAxisFromEnd(aShape, aDims, 7);
     batchInfo_.batchA2 = GetBatchAxisFromEnd(aShape, aDims, 6);
@@ -328,7 +328,8 @@ void BatchMatmulV3BaseTiling::DoL2CacheAndCalOrderTiling()
 void BatchMatmulV3BaseTiling::SetBatchDimInfo()
 {
     bmmTilingData_.multiBatchInfo.batchUsedCoreNum = bmmTilingData_.matmulTiling.matmulTiling.usedCoreNum;
-    // Blob Dim0..3 = fromEnd 6..3 = host a2..a5; Dim4/5 = fromEnd 7/8 = host a1/a0.
+    // Host a0..a5 = tensor dim0..dim5. Blob Dim* are slots, not axis ids (aN != DimN).
+    //   a0->D5, a1->D4, a2->D0, a3->D1, a4->D2, a5->D3  (see MultiBatchInfo).
     bmmTilingData_.multiBatchInfo.aBatchDim0 = static_cast<uint32_t>(batchInfo_.batchA2);
     bmmTilingData_.multiBatchInfo.aBatchDim1 = static_cast<uint32_t>(batchInfo_.batchA3);
     bmmTilingData_.multiBatchInfo.aBatchDim2 = static_cast<uint32_t>(batchInfo_.batchA4);

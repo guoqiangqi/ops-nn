@@ -32,6 +32,11 @@ struct alignas(8) MultiBatchInfo {
     uint32_t aBatchDimAll;
     uint32_t bBatchDimAll;
     uint32_t cBatchDimAll;
+    // a0..a5 = tensor batch axes left-to-right (dim0=a0, nearest-M=a5). Missing axes pad 1.
+    // aBatchDim0..5 are blob SLOT names, not axis numbers. Do not assign DimN = aN.
+    //   tensor axis  a0  a1  a2  a3  a4  a5
+    //   blob slot    D5  D4  D0  D1  D2  D3
+    // Dim0..3 keep 6D offsets (8D's dim2..dim5). Dim4/5 are appended (8D dim1/dim0).
     uint32_t aBatchDim0;
     uint32_t bBatchDim0;
     uint32_t cBatchDim0;
@@ -50,8 +55,7 @@ struct alignas(8) MultiBatchInfo {
     uint32_t batchTileBlock;
     uint32_t aBatch;
     uint32_t bBatch;
-    // Dim0..3 = fromEnd 6..3 (8D tensor axes 2..5). Dim4/5 = fromEnd 7/8 (8D axes 1/0).
-    // Kernel locals map a0=Dim5, a1=Dim4, a2=Dim0 .. a5=Dim3 so names follow tensor dim0..dim5.
+    // Appended 8D slots: D4=a1, D5=a0. See table above aBatchDim0.
     uint32_t aBatchDim4;
     uint32_t bBatchDim4;
     uint32_t cBatchDim4;
