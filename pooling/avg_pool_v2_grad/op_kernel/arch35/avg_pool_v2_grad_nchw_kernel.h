@@ -408,14 +408,14 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                                                                       tilingData_->wOutputInner;
     wOutputAligned_ = (wOutputActual_ + DATA_NUM_IN_ONE_BLOCK - 1) / DATA_NUM_IN_ONE_BLOCK * DATA_NUM_IN_ONE_BLOCK;
 
-    hGradActualStart_ = PStart(hAxisIndex_ * tilingData_->hOutputInner, tilingData_->padTopH, tilingData_->hKernel,
-                               tilingData_->hStride);
-    int64_t hGradActualEnd = PEnd(hAxisIndex_ * tilingData_->hOutputInner + hOutputActual_ - 1, tilingData_->padTopH,
-                                  tilingData_->hStride, tilingData_->hGrad);
-    wGradActualStart_ = PStart(wAxisIndex_ * tilingData_->wOutputInner, tilingData_->padLeftW, tilingData_->wKernel,
-                               tilingData_->wStride);
-    int64_t wGradActualEnd = PEnd(wAxisIndex_ * tilingData_->wOutputInner + wOutputActual_ - 1, tilingData_->padLeftW,
-                                  tilingData_->wStride, tilingData_->wGrad);
+    hGradActualStart_ = AvgPStart(hAxisIndex_ * tilingData_->hOutputInner, tilingData_->padTopH, tilingData_->hKernel,
+                                  tilingData_->hStride);
+    int64_t hGradActualEnd = AvgPEnd(hAxisIndex_ * tilingData_->hOutputInner + hOutputActual_ - 1, tilingData_->padTopH,
+                                     tilingData_->hStride, tilingData_->hGrad);
+    wGradActualStart_ = AvgPStart(wAxisIndex_ * tilingData_->wOutputInner, tilingData_->padLeftW, tilingData_->wKernel,
+                                  tilingData_->wStride);
+    int64_t wGradActualEnd = AvgPEnd(wAxisIndex_ * tilingData_->wOutputInner + wOutputActual_ - 1,
+                                     tilingData_->padLeftW, tilingData_->wStride, tilingData_->wGrad);
     wGradActual_ = wGradActualEnd - wGradActualStart_;
     wGradAligned_ = (wGradActual_ + DATA_NUM_IN_ONE_BLOCK - 1) / DATA_NUM_IN_ONE_BLOCK * DATA_NUM_IN_ONE_BLOCK;
     hGradActual_ = hGradActualEnd - hGradActualStart_;
@@ -431,14 +431,7 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::Process()
 {
-    if (blockIdx_ >= tilingData_->usedCoreNum) {
-        return;
-    }
-
-    for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {
-        ScalarCompute(loopNum);
-        ProcessPerLoop();
-    }
+    ProcessCommon(*this);
 }
 
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>

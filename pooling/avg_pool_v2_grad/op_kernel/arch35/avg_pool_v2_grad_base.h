@@ -16,39 +16,23 @@
 #ifndef AVG_POOL_V2_GRAD_BASE_H_
 #define AVG_POOL_V2_GRAD_BASE_H_
 
+#include "../inc/platform.h"
+#include "../inc/kernel_utils.h"
+#include "../../pool_grad_common/arch35/max_pool_grad_with_argmax_base_common.h"
+
 namespace AvgPoolV2Grad {
 using namespace AscendC;
-constexpr uint32_t BUFFER_NUM = 2;
-constexpr int64_t DOUBLE = 2;
-constexpr uint32_t HELP_BUFFER = 1024;
+// BUFFER_NUM, DOUBLE, HELP_BUFFER, INDEX_TWO, INDEX_THREE, castTrait*, FilterMask, AvgPStart, AvgPEnd
+// 复用自 pool_grad_common/base_common.h
 constexpr uint32_t HELP_BUFFER_T3 = 2048;
-
-constexpr uint32_t INDEX_TWO = 2;
-constexpr uint32_t INDEX_THREE = 3;
 constexpr uint32_t INDEX_FOUR = 4;
 
 using computeType = float;
 
-constexpr AscendC::Reg::CastTrait castTraitT1ComputeType = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN,
-};
-
-constexpr AscendC::Reg::CastTrait castTraitI64I32 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_ROUND,
-};
-
-constexpr AscendC::Reg::CastTrait castTraitU32U16 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT,
-};
+// castTraitT1ComputeType / castTraitI64I32 / castTraitU32U16 复用自 pool_grad_common
+using ::castTraitI64I32;
+using ::castTraitT1ComputeType;
+using ::castTraitU32U16;
 
 constexpr AscendC::Reg::CastTrait castTraitI32F32 = {AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
                                                      AscendC::Reg::MaskMergeMode::ZEROING,
@@ -145,29 +129,18 @@ __aicore__ inline void GenGatterIndex3D(Reg::RegTensor<T, Trait>& indexReg, T ra
     AscendC::Reg::Add(indexReg, indexReg, segmentScalarReg2, preg);
 }
 
-__aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t stride)
+__aicore__ inline int64_t AvgPStart(int64_t index, int64_t pad, int64_t kernel, int64_t stride)
 {
     return (index + pad < kernel) ? 0 : ops::FloorDiv(index + pad - kernel, stride) + 1;
 }
-__aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize)
+__aicore__ inline int64_t AvgPEnd(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize)
 {
     int64_t tmp = ops::FloorDiv(index + pad, stride) + 1;
     return tmp < pooledSize ? tmp : pooledSize;
 }
 
-__aicore__ inline void FilterMask(Reg::MaskReg& preg, Reg::RegTensor<int32_t>& hIndexReg,
-                                  Reg::RegTensor<int32_t>& wIndexReg, Reg::RegTensor<int32_t>& zeroConstReg,
-                                  Reg::RegTensor<int32_t>& wMaxReg, Reg::RegTensor<int32_t>& hMaxReg)
-{
-    AscendC::Reg::MaskReg gtMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::Compare<int32_t, CMPMODE::GE>(gtMask, hIndexReg, zeroConstReg, gtMask);
-    AscendC::Reg::Compare<int32_t, CMPMODE::GT>(gtMask, hMaxReg, hIndexReg, gtMask);
-
-    AscendC::Reg::Compare<int32_t, CMPMODE::GE>(gtMask, wIndexReg, zeroConstReg, gtMask);
-    AscendC::Reg::Compare<int32_t, CMPMODE::GT>(gtMask, wMaxReg, wIndexReg, gtMask);
-    AscendC::Reg::And(preg, preg, gtMask, allMask);
-}
+// FilterMask 复用自 pool_grad_common
+using ::FilterMask;
 
 __aicore__ inline void FilterMaskForMergeW(Reg::MaskReg& preg, Reg::RegTensor<int32_t>& wIndexReg,
                                            Reg::RegTensor<int32_t>& zeroConstReg, Reg::RegTensor<int32_t>& wMaxReg)
@@ -211,6 +184,19 @@ __aicore__ inline void GetConCurrentInput(Reg::RegTensor<computeType>& gradReg, 
         AscendC::Reg::Cast<computeType, T1, castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
     } else {
         AscendC::Reg::Gather(gradReg, gradAddr, parallelRegIndex, pregT1);
+    }
+}
+
+// 公共 Process() 框架：NCHW/NHWC 共用（逐字相同），各 kernel 类通过 CRTP 或直接调用复用
+template <typename KernelT>
+__aicore__ inline void ProcessCommon(KernelT& kernel)
+{
+    if (kernel.blockIdx_ >= kernel.tilingData_->usedCoreNum) {
+        return;
+    }
+    for (int64_t loopNum = 0; loopNum < kernel.curCoreProcessNum_; loopNum++) {
+        kernel.ScalarCompute(loopNum);
+        kernel.ProcessPerLoop();
     }
 }
 } // namespace AvgPoolV2Grad
