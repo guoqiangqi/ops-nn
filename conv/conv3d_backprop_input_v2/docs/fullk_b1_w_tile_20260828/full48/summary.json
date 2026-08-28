@@ -1,0 +1,16 @@
+{
+  "case_count": 48,
+  "valid_count": 48,
+  "precision_pass_count": 48,
+  "ttk_native_precision_pass_count": 35,
+  "memory_pass_count": 48,
+  "fullk_selected_count": 12,
+  "fallback_count": 36,
+  "geomean_speedup_all48": 3.2681665262829585,
+  "geomean_speedup_fullk12": 15.862741472152521,
+  "geomean_speedup_fallback36": 1.9302467114757904,
+  "canonical20_valid_count": 20,
+  "canonical20_at_least_1_5x_count": 0,
+  "overall_3x_gate": true,
+  "canonical20_1_5x_gate": false
+}

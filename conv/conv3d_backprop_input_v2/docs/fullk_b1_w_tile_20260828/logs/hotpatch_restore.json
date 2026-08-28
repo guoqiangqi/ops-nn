@@ -1,0 +1,22 @@
+{
+  "event": "E009",
+  "utc": "2026-08-28T15:46:19Z",
+  "status": "restored",
+  "restored_targets": {
+    "libophost_nn.so": "e895f96029ffb38e66ea865b3acfa3b27f079f63f9d038e1e6a7b057203e0360",
+    "conv3d_transpose_v2_arch35.h": "49b25ce7c423cf28eaaf9d7b4cf2dad1fa98d3669e7ca77e8810529d6d4cc437",
+    "conv3d_transpose_v2_arch35_tiling_key.h": "026188f9b311a89d654f5c149d858589fc27f85147fa5f6f92a90eac15a7825d",
+    "Conv3DTransposeV2_NCDHW_NCDHW_BF16_BF16_NCDHW_high_performance.o": "d670a5765286d3a9ad8b9ab8aaf5f958e11b170caca1e673f50068388fe89d0e",
+    "Conv3DTransposeV2_NCDHW_NCDHW_BF16_BF16_NCDHW_high_performance.json": "2029b47fada5b2afa44261385cbb69d4891aea2d88e4fe2ff5c20941639ce72a"
+  },
+  "originally_absent_targets": {
+    "conv3d_dx_1d_w_tile.h": {
+      "installed_after_restore": false,
+      "recoverable_backup_sha256": "7366f22721088816c39151babc0a432528970e4dfc933cad21a1f562d9acb800"
+    },
+    "conv3d_backprop_input_v2_init_output_arch35.h": {
+      "installed_after_restore": false,
+      "recoverable_backup_sha256": "f69a90533fa78953a4f98827e77ecbbf6a0a4d544be6ead8bd12e8748192742f"
+    }
+  }
+}

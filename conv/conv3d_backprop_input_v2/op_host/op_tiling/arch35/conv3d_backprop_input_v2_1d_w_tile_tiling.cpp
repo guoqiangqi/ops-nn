@@ -84,8 +84,7 @@ bool Conv3DDXV2OneDimWTileTiling::HasSupportedContract() const
         return false;
     }
 
-    // The generic Conv3D backprop kernel toggles Cube HF32 mode in Init/End.  This dedicated kernel currently
-    // implements the standard FP32 path only, so preserve enable_hf32 semantics by falling back to that kernel.
+    // 本模板没有切换 Cube HF32 模式，开启 HF32 的 FP32 用例继续交给通用模板处理。
     if (isFp32 && runInfo_.hf32_flag) {
         return false;
     }
@@ -99,8 +98,7 @@ bool Conv3DDXV2OneDimWTileTiling::HasSupportedContract() const
         return false;
     }
 
-    // The actual Ascend 950 op definition and binary configurations only provide NCDHW for HiFloat8/Float8.
-    // The public Conv3DTransposeV2 contract permits NDHWC only for groups == 1.  Group convolution uses NCDHW.
+    // 当前 Ascend 950 二进制只为 8 bit 浮点提供 NCDHW 组合，禁止选择未生成的格式实例。
     if ((isHiFloat8 || isFloat8E4M3) && (!isNcdhwIo || runInfo_.filterFormat != ge::FORMAT_NCDHW)) {
         return false;
     }
@@ -115,6 +113,7 @@ bool Conv3DDXV2OneDimWTileTiling::HasSupportedContract() const
 
 bool Conv3DDXV2OneDimWTileTiling::HasLegacyContract() const
 {
+    // 既有分支只处理 group/no-bias 小通道场景，其准入范围保持不变。
     if (hasBiasFlag_) {
         return false;
     }
@@ -151,6 +150,7 @@ bool Conv3DDXV2OneDimWTileTiling::HasLegacyContract() const
 
 bool Conv3DDXV2OneDimWTileTiling::HasDenseFullKBiasContract() const
 {
+    // 新分支严格限定为 BF16、NCDHW、group=1、FP32 bias 的一维反卷积，其他组合回退原模板链。
     const auto* xDesc = context_->GetInputDesc(TRANSPOSE_X_INDEX);
     const auto* filterDesc = context_->GetInputDesc(TRANSPOSE_FILTER_INDEX);
     const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
@@ -197,6 +197,7 @@ bool Conv3DDXV2OneDimWTileTiling::SolveDenseFullKPlan(OneDimWTileDenseFullKPlan&
     const uint64_t outputW = static_cast<uint64_t>(runInfo_.dedx_w);
     const uint64_t kernelW = static_cast<uint64_t>(runInfo_.kernel_w);
     const uint64_t fullCout = AlignUp(cout, N0);
+    // K 维由完整 Cout 与 Wk 展平得到；FullK 全程不再切分，避免 split-K workspace 和二次归并。
     const uint64_t fullK = fullCout * kernelW;
     if (fullK == 0 || fullK > MMAD_FIELD_MAX || fullCout / N0 > UINT8_MAX_VALUE) {
         return false;
@@ -206,6 +207,7 @@ bool Conv3DDXV2OneDimWTileTiling::SolveDenseFullKPlan(OneDimWTileDenseFullKPlan&
     const uint64_t maxN = std::min(MAX_BASE_N, AlignUp(cin, N0));
     bool found = false;
     std::array<uint64_t, 7> bestScore{};
+    // 在 L1/L0/BT 和 MMAD 字段约束内枚举 N、M、Wtile，优先减少波次和核间尾块浪费。
     for (uint64_t baseN = N0; baseN <= maxN; baseN += N0) {
         if (kernelW * baseN > UINT16_MAX_VALUE) {
             break;
@@ -241,6 +243,7 @@ bool Conv3DDXV2OneDimWTileTiling::SolveDenseFullKPlan(OneDimWTileDenseFullKPlan&
                 if (singleBufferBiasOffset + biasL1Bytes + L1_SAFETY_BYTES > platformInfo_.l1_size) {
                     continue;
                 }
+                // 只有任务数超过一波且 L1 容量允许时才启用双 A1，避免无收益的容量占用。
                 if (workItems > static_cast<uint64_t>(coreNum_)) {
                     const uint64_t doubleBufferBiasOffset = AlignUp(2 * a1Bytes + b1Bytes, BIAS_L1_ALIGN_BYTES);
                     if (doubleBufferBiasOffset + biasL1Bytes + L1_SAFETY_BYTES <= platformInfo_.l1_size) {
@@ -293,6 +296,7 @@ bool Conv3DDXV2OneDimWTileTiling::IsCapable()
         return SolveDenseFullKPlan(plan);
     }
 
+    // 完整 A1+B1 可同时驻留 L1 时继续使用已有 full-load/small-kernel 模板。
     const uint64_t alignedCin = AlignUp(static_cast<uint64_t>(runInfo_.dedx_cin_g), N0);
     const uint64_t alignedCout = AlignUp(static_cast<uint64_t>(runInfo_.dedy_cout_g), blockSize_);
     const uint64_t effectiveW = static_cast<uint64_t>(runInfo_.kernel_w - 1) * runInfo_.dilation_w + 1;
@@ -300,14 +304,11 @@ bool Conv3DDXV2OneDimWTileTiling::IsCapable()
     const uint64_t wholeA1Bytes = wholeA1W * alignedCout * dtypeByteL0a_;
     const uint64_t fullB1Bytes = alignedCin * alignedCout * runInfo_.kernel_w * dtypeByteL0b_;
 
-    // Keep short-W and Wk=1 cases on the existing full-load/small-kernel templates. This template is only for
-    // shapes whose complete 1D A1 window cannot coexist with the full B1 in L1.
     if (wholeA1Bytes + fullB1Bytes + L1_SAFETY_BYTES <= platformInfo_.l1_size) {
         return false;
     }
 
-    // Reject resource-infeasible shapes during template selection. Returning GRAPH_FAILED later from
-    // DoLibApiTiling stops the template chain instead of falling back to the existing kernel-split templates.
+    // 在模板选择阶段完成容量判定，避免 DoLibApiTiling 失败后阻断后续模板回退。
     const uint64_t fullK = alignedCout * static_cast<uint64_t>(runInfo_.kernel_w);
     const uint64_t l0bBytes = alignedCin * fullK * dtypeByteL0b_;
     if (fullK == 0 || fullK > UINT16_MAX_VALUE || l0bBytes > platformInfo_.l0_ab_size ||
@@ -465,6 +466,7 @@ ge::graphStatus Conv3DDXV2OneDimWTileTiling::SetLegacyTiling()
 
 ge::graphStatus Conv3DDXV2OneDimWTileTiling::SetDenseFullKTiling(const OneDimWTileDenseFullKPlan& plan)
 {
+    // 与既有 1D W-tile 共用 tiling key/ABI，通过 isBiasFullLoad 和资源字段区分 dense FullK 子分支。
     const uint64_t alignedCout = AlignUp(static_cast<uint64_t>(runInfo_.dedy_cout), N0);
     const uint64_t fullK = alignedCout * static_cast<uint64_t>(runInfo_.kernel_w);
 
