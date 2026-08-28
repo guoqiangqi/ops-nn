@@ -26,10 +26,10 @@ using namespace AscendC;
 using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using PoolBigKernelUtils::CalcRealIndex;
 using PoolBigKernelUtils::DuplicateNegInf;
-using PoolBigKernelUtils::LoadOneValue;
-using PoolBigKernelUtils::LoadXLocalToReg;
+using PoolBigKernelUtils::LoadOneElement;
+using PoolBigKernelUtils::LoadOneTensor;
 using PoolBigKernelUtils::ReduceMaxWithIndex;
-using PoolBigKernelUtils::StoreOneValue;
+using PoolBigKernelUtils::StoreOneElement;
 
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int32_t MERGE_BUF_ALIGN = 32;
@@ -317,11 +317,11 @@ private:
             Reg::RegTensor<float> negInfVal;
             Reg::Duplicate(negInfVal, negInf);
             Reg::MaskReg pregOne = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-            StoreOneValue<float, float>(maxValAddr, negInfVal, pregOne, 0);
+            StoreOneElement<float, float>(maxValAddr, negInfVal, pregOne, 0);
 
             Reg::RegTensor<int32_t> initResIndex;
             Reg::Duplicate(initResIndex, static_cast<int32_t>(initIndex));
-            StoreOneValue<int32_t, int32_t>(argmaxAddr, initResIndex, pregOne, bufferOffset);
+            StoreOneElement<int32_t, int32_t>(argmaxAddr, initResIndex, pregOne, bufferOffset);
         }
         PipeBarrier<PIPE_ALL>();
     }
@@ -369,7 +369,7 @@ private:
                 uint32_t maskNum = num;
                 Reg::MaskReg p0 = Reg::UpdateMask<float>(maskNum);
                 Reg::AddrReg offset = Reg::CreateAddrReg<T1>(i, repeatElm);
-                LoadXLocalToReg<T1>(xLocalAddr, vd0, p0, offset);
+                LoadOneTensor<T1>(xLocalAddr, vd0, p0, offset);
 
                 Reg::Compare<float, CMPMODE::NE>(nanMaskReg, vd0, vd0, maskAll);
                 Reg::Compare<float, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);
@@ -388,10 +388,10 @@ private:
 
             if constexpr (MERGE) {
                 Reg::RegTensor<int32_t> lastResIndex;
-                LoadOneValue<int32_t>(argmaxAddr, lastResIndex, pregOne, bufferOffset);
+                LoadOneElement<int32_t, int32_t>(argmaxAddr, lastResIndex, pregOne, bufferOffset);
 
                 Reg::RegTensor<float> lastRes;
-                LoadOneValue<float>(maxValAddr, lastRes, pregOne, 0);
+                LoadOneElement<float, float>(maxValAddr, lastRes, pregOne, 0);
 
                 Reg::MaskReg curNanMaskReg;
                 Reg::MaskReg selReg;
@@ -406,9 +406,9 @@ private:
                 Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
             }
 
-            StoreOneValue<int32_t, int32_t>(argmaxAddr, realResIndex, pregOne, bufferOffset);
+            StoreOneElement<int32_t, int32_t>(argmaxAddr, realResIndex, pregOne, bufferOffset);
             if constexpr (MERGE) {
-                StoreOneValue<float, float>(maxValAddr, res, pregOne, 0);
+                StoreOneElement<float, float>(maxValAddr, res, pregOne, 0);
             }
         }
 
