@@ -16,6 +16,7 @@
 #include <iostream>
 #include <vector>
 #include "layer_norm_grad_tiling.h"
+#include "tiling/tiling_api.h"
 
 namespace optiling {
 constexpr static int64_t M_TILE_MIN_SIZE = 16;
@@ -190,6 +191,21 @@ ge::graphStatus LayerNormGradTransposeRegBaseTiling::BackwardKernelTiling()
     td_.set_backwardUsedCoreNum(usedCoreNum);
     td_.set_backwardMPerCore(mPerCore);
     td_.set_backwardMTailCore(mTailCore);
+
+    // ReduceSum tmp buffer check: API maxValue vs kernel actual dxOut buffer size
+    std::vector<int64_t> reduceDims = {static_cast<int64_t>(col), mFactorAlign};
+    ge::Shape reduceShape(reduceDims);
+    uint32_t maxTmpSize = 0;
+    uint32_t minTmpSize = 0;
+    AscendC::GetReduceSumMaxMinTmpSize(reduceShape, ge::DT_FLOAT, AscendC::ReducePattern::RA,
+                                      false, false, maxTmpSize, minTmpSize);
+    int64_t actualTmpSize = nAlign * mFactorAlign * static_cast<int64_t>(FLOAT_SIZE);
+    if (static_cast<int64_t>(maxTmpSize) > actualTmpSize) {
+        OP_LOGI(context_->GetNodeName(),
+                "Transpose RegBase backward tmp buffer insufficient. maxRequired: %u, actual: %ld, col: %ld, mFactorAlign: %ld",
+                maxTmpSize, actualTmpSize, col, mFactorAlign);
+        return ge::GRAPH_PARAM_INVALID;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
