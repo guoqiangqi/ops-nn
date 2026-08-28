@@ -527,7 +527,7 @@ static aclnnStatus CheckExpectedShapes(const QBMMActivationQuant::QuantMatmulAct
 
 static int64_t InferOutputShape(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
-    int64_t inferedOutbatchValue = 1;
+    int64_t inferredOutbatchValue = 1;
     auto x1DimNum = params.x1->GetViewShape().GetDimNum();
     auto x2DimNum = params.x2->GetViewShape().GetDimNum();
     auto outDimNum = std::max(x1DimNum, x2DimNum);
@@ -544,9 +544,9 @@ static int64_t InferOutputShape(const QBMMActivationQuant::QuantMatmulActivation
             return OUTPUT_INFER_FAIL;
         }
         int64_t curBatchValue = static_cast<int64_t>(std::max(shortDimValue, longDimValue));
-        inferedOutbatchValue = inferedOutbatchValue * curBatchValue;
+        inferredOutbatchValue = inferredOutbatchValue * curBatchValue;
     }
-    return inferedOutbatchValue;
+    return inferredOutbatchValue;
 }
 
 static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
@@ -589,11 +589,11 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
             CHECK_COND(params.bias->GetViewShape().GetDim(2) == nDim, ACLNN_ERR_PARAM_INVALID,
                        "bias 3rd dim should be equal to N dim %ld, but is %ld", nDim,
                        params.bias->GetViewShape().GetDim(2));
-            int64_t inferedOutbatchValue = InferOutputShape(params);
-            if (inferedOutbatchValue == OUTPUT_INFER_FAIL) {
+            int64_t inferredOutbatchValue = InferOutputShape(params);
+            if (inferredOutbatchValue == OUTPUT_INFER_FAIL) {
                 return ACLNN_ERR_PARAM_INVALID;
             }
-            CHECK_COND(params.bias->GetViewShape().GetDim(0) == inferedOutbatchValue, ACLNN_ERR_PARAM_INVALID,
+            CHECK_COND(params.bias->GetViewShape().GetDim(0) == inferredOutbatchValue, ACLNN_ERR_PARAM_INVALID,
                        "bias 1st dim should be batch, but is %ld", params.bias->GetViewShape().GetDim(0));
         }
     }
