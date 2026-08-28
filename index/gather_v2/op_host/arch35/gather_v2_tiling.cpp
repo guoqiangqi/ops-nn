@@ -603,10 +603,10 @@ bool Gatherv2TilingBase::IsPcieThrough()
 {
 #if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
     bool result = context_->GetPcieThroughFlag();
-    OP_LOGI(context_, "------------IsPcieThrough:%s", (result ? "true" : "false"));
+    OP_LOGD(context_, "IsPcieThrough:%s", (result ? "true" : "false"));
     return context_->GetPcieThroughFlag();
 #else
-    OP_LOGI(context_, "------------IsPcieThrough branch2");
+    OP_LOGD(context_, "IsPcieThrough:false");
     return false;
 #endif
 }

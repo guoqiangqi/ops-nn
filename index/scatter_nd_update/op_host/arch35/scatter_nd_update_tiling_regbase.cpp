@@ -858,8 +858,11 @@ void ScatterNdUpdateTiling::CalcDeterministicIndicesSplit(int64_t ubBlock)
 bool ScatterNdUpdateTiling::IsPcieThrough()
 {
 #if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
+    bool result = context_->GetPcieThroughFlag();
+    OP_LOGD(context_, "IsPcieThrough:%s", (result ? "true" : "false"));
     return context_->GetPcieThroughFlag();
 #else
+    OP_LOGD(context_, "IsPcieThrough:false");
     return false;
 #endif
 }
