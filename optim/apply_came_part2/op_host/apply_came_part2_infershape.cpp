@@ -69,10 +69,9 @@ static ge::graphStatus Infershape4ApplyCamePart2(gert::InferShapeContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
     size_t gradDimNum = gradShape->GetDimNum();
     OP_CHECK_IF(
-        gradDimNum > MAX_DIM_NUM,
-        OP_LOGE(
-            context->GetNodeName(), "%s",
-            ConcatString("Infershape failed. dim num:", gradDimNum, "of grad greater than", MAX_DIM_NUM, ".").c_str()),
+        gradDimNum != MAX_DIM_NUM,
+        OP_LOGE(context->GetNodeName(), "%s",
+                ConcatString("Infershape failed. dim num:", gradDimNum, "of grad must be", MAX_DIM_NUM, ".").c_str()),
         return GRAPH_FAILED);
 
     OP_CHECK_IF(CopyShapeInput2OutputWithIdxInApply(context, INDEX_IN_GRAD, INDEX_OUT_U) != GRAPH_SUCCESS,
