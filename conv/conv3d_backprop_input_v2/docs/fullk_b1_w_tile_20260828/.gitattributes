@@ -1,0 +1,4 @@
+# 原始 TTK 结果必须保持采集时的字节内容和哈希，不做换行归一化，也不展开为巨型文本 diff。
+full48/*.csv -text -diff
+full48/stdout.log -text -diff
+smoke/*.csv -text -diff
