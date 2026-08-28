@@ -35,8 +35,9 @@ class BmmDequantPertokenBasicApi {
     static constexpr uint32_t L0AB_HALF_ELEMENTS = 32 * 1024;
     static constexpr uint32_t L0C_HALF_ELEMENTS = 16 * 1024;
     static constexpr uint32_t BIAS_BT_ELEMENTS = 256;
-    static constexpr uint16_t A_L1_EVENT = EVENT_ID0;
-    static constexpr uint16_t B_L1_EVENT = EVENT_ID2;
+    static constexpr uint16_t B_L1_EVENT_BASE = EVENT_ID0;
+    static constexpr uint16_t A_L1_READY_EVENT = EVENT_ID2;
+    static constexpr uint16_t L0_EVENT_BASE = EVENT_ID3;
     static constexpr uint16_t BIAS_L1_EVENT = EVENT_ID4;
 
 public:
@@ -285,8 +286,9 @@ private:
 
     __aicore__ inline void InitCubeBuffers()
     {
-        uint32_t aL1Bytes = Align256Bytes(baseM_ * baseK_ * sizeof(xType));
-        uint32_t bL1Bytes = Align256Bytes(baseN_ * baseK_ * sizeof(wType));
+        uint32_t aL1Bytes = Align256Bytes(baseM_ * Align32(singleCoreK_) * sizeof(xType));
+        bL1BufferElements_ = Align256Bytes(baseN_ * baseK_ * sizeof(wType)) / sizeof(wType);
+        uint32_t bL1Bytes = bL1BufferElements_ * sizeof(wType) * DOUBLE_BUFFER_NUM;
         l1A_ = LocalTensor<xType>(TPosition::A1, 0, aL1Bytes / sizeof(xType));
         l1B_ = LocalTensor<wType>(TPosition::A1, aL1Bytes, bL1Bytes / sizeof(wType));
         l1Bias_ = LocalTensor<int32_t>(TPosition::A1, aL1Bytes + bL1Bytes, baseN_);
@@ -297,11 +299,11 @@ private:
 
     __aicore__ inline void InitCubeEvents()
     {
-        SetFlag<HardEvent::MTE1_MTE2>(A_L1_EVENT);
-        SetFlag<HardEvent::MTE1_MTE2>(B_L1_EVENT);
+        SetFlag<HardEvent::MTE1_MTE2>(B_L1_EVENT_BASE);
+        SetFlag<HardEvent::MTE1_MTE2>(B_L1_EVENT_BASE + 1U);
         SetFlag<HardEvent::MTE1_MTE2>(BIAS_L1_EVENT);
-        SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
-        SetFlag<HardEvent::M_MTE1>(EVENT_ID1);
+        SetFlag<HardEvent::M_MTE1>(L0_EVENT_BASE);
+        SetFlag<HardEvent::M_MTE1>(L0_EVENT_BASE + 1U);
         // Each half of L0C can be consumed by M only after its previous Fixpipe has completed.
         SetFlag<HardEvent::FIX_M>(EVENT_ID0);
         SetFlag<HardEvent::FIX_M>(EVENT_ID1);
@@ -309,28 +311,29 @@ private:
 
     __aicore__ inline void EndCubeEvents()
     {
-        WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
-        WaitFlag<HardEvent::M_MTE1>(EVENT_ID1);
-        WaitFlag<HardEvent::MTE1_MTE2>(A_L1_EVENT);
-        WaitFlag<HardEvent::MTE1_MTE2>(B_L1_EVENT);
+        WaitFlag<HardEvent::M_MTE1>(L0_EVENT_BASE);
+        WaitFlag<HardEvent::M_MTE1>(L0_EVENT_BASE + 1U);
+        WaitFlag<HardEvent::MTE1_MTE2>(B_L1_EVENT_BASE);
+        WaitFlag<HardEvent::MTE1_MTE2>(B_L1_EVENT_BASE + 1U);
         WaitFlag<HardEvent::MTE1_MTE2>(BIAS_L1_EVENT);
         WaitFlag<HardEvent::FIX_M>(EVENT_ID0);
         WaitFlag<HardEvent::FIX_M>(EVENT_ID1);
     }
 
-    __aicore__ inline void CopyTileA(const GlobalTensor<xType>& src, uint32_t mActual, uint32_t mAlign,
-                                     uint32_t kActual)
+    __aicore__ inline void CopyFullA(const GlobalTensor<xType>& src, uint32_t mActual, uint32_t mAlign)
     {
-        CopyNdToNz(l1A_, src, mActual, mAlign, kActual, k_);
+        CopyNdToNz(l1A_, src, mActual, mAlign, singleCoreK_, k_);
+        SetFlag<HardEvent::MTE2_MTE1>(A_L1_READY_EVENT);
+        WaitFlag<HardEvent::MTE2_MTE1>(A_L1_READY_EVENT);
     }
 
-    __aicore__ inline void CopyTileB(const GlobalTensor<wType>& src, uint32_t nActual, uint32_t nAlign,
-                                     uint32_t kActual, uint32_t kAlign)
+    __aicore__ inline void CopyTileB(const LocalTensor<wType>& dst, const GlobalTensor<wType>& src, uint32_t nActual,
+                                     uint32_t nAlign, uint32_t kActual, uint32_t kAlign)
     {
         if constexpr (bTrans) {
             // transB maps the logical N x K tile directly to NZ in one Nd2Nz DataCopy whenever the hardware stride
             // is representable. This mirrors CMCT and avoids decomposing the common path into K instructions.
-            CopyNdToNz(l1B_, src, nActual, nAlign, kActual, k_);
+            CopyNdToNz(dst, src, nActual, nAlign, kActual, k_);
         } else {
             // B[K, N] is already NZ: (n1, k1, k0, n0). Copy one K slice from every 32-column N block and pad the
             // L1 K stride from the NZ K alignment (16) to the int8 cube alignment (32).
@@ -341,7 +344,7 @@ private:
             copyParams.srcStride = (Align16(k_) - kNzAlign) * C0_INT8;
             copyParams.dstStride = kAlign - kNzAlign;
             DataCopyPadExtParams<wType> padParams;
-            DataCopyPad(l1B_, src, copyParams, padParams);
+            DataCopyPad(dst, src, copyParams, padParams);
         }
     }
 
@@ -360,20 +363,23 @@ private:
         }
     }
 
-    __aicore__ inline void LoadTileA(const LocalTensor<xType>& dst, uint32_t mAlign, uint32_t kAlign)
+    __aicore__ inline void LoadTileA(const LocalTensor<xType>& dst, uint32_t mAlign, uint32_t kAlign, uint32_t kOffset)
     {
+        uint32_t srcKOffset = kOffset / C0_INT8 * mAlign * C0_INT8;
         for (uint32_t mBlockIdx = 0; mBlockIdx < mAlign / BLOCK_SIZE; ++mBlockIdx) {
-            LoadData(dst[mBlockIdx * kAlign / C0_INT8 * FRACTAL_ELEMENTS_INT8], l1A_[mBlockIdx * FRACTAL_ELEMENTS_INT8],
+            LoadData(dst[mBlockIdx * kAlign / C0_INT8 * FRACTAL_ELEMENTS_INT8],
+                     l1A_[srcKOffset + mBlockIdx * FRACTAL_ELEMENTS_INT8],
                      LoadData2dParams(0, static_cast<uint16_t>(kAlign / C0_INT8), mAlign / BLOCK_SIZE, 0, 0, false, 0));
         }
     }
 
-    __aicore__ inline void LoadTileB(const LocalTensor<wType>& dst, uint32_t nAlign, uint32_t kAlign)
+    __aicore__ inline void LoadTileB(const LocalTensor<wType>& dst, const LocalTensor<wType>& src, uint32_t nAlign,
+                                     uint32_t kAlign)
     {
         if constexpr (bTrans) {
             // For transposed B this emits exactly one non-transpose LoadData for the complete basic block.
             LoadData(
-                dst, l1B_,
+                dst, src,
                 LoadData2dParams(0, static_cast<uint16_t>(nAlign * kAlign / FRACTAL_ELEMENTS_INT8), 1, 0, 0, false, 0));
         } else {
             // Convert the NZ weight layout (n1, k1, k0, n0) to the L0B layout in one transposed LoadData, matching
@@ -384,7 +390,7 @@ private:
             params.srcStride = kAlign / BLOCK_SIZE;
             params.dstStride = nAlign / BLOCK_SIZE;
             params.ifTranspose = true;
-            LoadData(dst, l1B_, params);
+            LoadData(dst, src, params);
         }
     }
 
@@ -399,6 +405,22 @@ private:
         uint16_t burstLength = static_cast<uint16_t>(((nAlign / 8U) + 1U) / 2U * 2U);
         DataCopy(biasBt_[btOffset], l1Bias_, DataCopyParams{1, burstLength, 0, 0});
         SetFlag<HardEvent::MTE1_MTE2>(BIAS_L1_EVENT);
+    }
+
+    __aicore__ inline void PrefetchTileB(uint32_t kIdx, uint32_t nActual, uint32_t nAlign)
+    {
+        uint32_t kLoops = DequantBmm::CeilDiv(singleCoreK_, baseK_);
+        uint32_t kActual = kIdx == kLoops - 1 ? singleCoreK_ - (kLoops - 1) * baseK_ : baseK_;
+        uint32_t kAlign = Align32(kActual);
+        uint64_t kOffset = static_cast<uint64_t>(kIdx) * baseK_;
+        uint64_t bOffset = bTrans ? kOffset : kOffset * C0_INT8;
+        uint16_t bL1BufferId = kIdx & 1U;
+        uint16_t bL1Event = B_L1_EVENT_BASE + bL1BufferId;
+        LocalTensor<wType> bL1Tile = l1B_[bL1BufferId * bL1BufferElements_];
+
+        WaitFlag<HardEvent::MTE1_MTE2>(bL1Event);
+        CopyTileB(bL1Tile, weightGm_[offsetB_ + bOffset], nActual, nAlign, kActual, kAlign);
+        SetFlag<HardEvent::MTE2_MTE1>(bL1Event);
     }
 
     __aicore__ inline void BasicApiMMCompute(uint32_t singleM, uint32_t singleN)
@@ -416,30 +438,27 @@ private:
             CopyBiasToBt(singleN, nAlign, biasBtOffset);
         }
 
+        PrefetchTileB(0, singleN, nAlign);
         for (uint32_t kIdx = 0; kIdx < kLoops; ++kIdx) {
             uint32_t kActual = kIdx == kLoops - 1 ? singleCoreK_ - (kLoops - 1) * baseK_ : baseK_;
             uint32_t kAlign = Align32(kActual);
-            uint64_t kOffset = static_cast<uint64_t>(kIdx) * baseK_;
-            uint64_t aOffset = aTrans ? kOffset * m_ : kOffset;
-            uint64_t bOffset = bTrans ? kOffset : kOffset * C0_INT8;
+            uint32_t kOffset = kIdx * baseK_;
+            uint16_t l0BufferId = kIdx & 1U;
+            uint16_t l0Event = L0_EVENT_BASE + l0BufferId;
+            uint16_t bL1BufferId = kIdx & 1U;
+            uint16_t bL1Event = B_L1_EVENT_BASE + bL1BufferId;
+            LocalTensor<xType> l0ATile = l0A_[l0BufferId * L0AB_HALF_ELEMENTS];
+            LocalTensor<wType> l0BTile = l0B_[l0BufferId * L0AB_HALF_ELEMENTS];
+            LocalTensor<wType> bL1Tile = l1B_[bL1BufferId * bL1BufferElements_];
 
-            WaitFlag<HardEvent::MTE1_MTE2>(A_L1_EVENT);
-            CopyTileA(xGm_[offsetA_ + aOffset], singleM, mAlign, kActual);
-            SetFlag<HardEvent::MTE2_MTE1>(A_L1_EVENT);
-            WaitFlag<HardEvent::MTE1_MTE2>(B_L1_EVENT);
-            CopyTileB(weightGm_[offsetB_ + bOffset], singleN, nAlign, kActual, kAlign);
-            SetFlag<HardEvent::MTE2_MTE1>(B_L1_EVENT);
-
-            uint16_t l0Event = kIdx & 1U;
-            LocalTensor<xType> l0ATile = l0A_[l0Event * L0AB_HALF_ELEMENTS];
-            LocalTensor<wType> l0BTile = l0B_[l0Event * L0AB_HALF_ELEMENTS];
+            if (kIdx + 1U < kLoops) {
+                PrefetchTileB(kIdx + 1U, singleN, nAlign);
+            }
             WaitFlag<HardEvent::M_MTE1>(l0Event);
-            WaitFlag<HardEvent::MTE2_MTE1>(A_L1_EVENT);
-            LoadTileA(l0ATile, mAlign, kAlign);
-            SetFlag<HardEvent::MTE1_MTE2>(A_L1_EVENT);
-            WaitFlag<HardEvent::MTE2_MTE1>(B_L1_EVENT);
-            LoadTileB(l0BTile, nAlign, kAlign);
-            SetFlag<HardEvent::MTE1_MTE2>(B_L1_EVENT);
+            LoadTileA(l0ATile, mAlign, kAlign, kOffset);
+            WaitFlag<HardEvent::MTE2_MTE1>(bL1Event);
+            LoadTileB(l0BTile, bL1Tile, nAlign, kAlign);
+            SetFlag<HardEvent::MTE1_MTE2>(bL1Event);
             SetFlag<HardEvent::MTE1_M>(l0Event);
             WaitFlag<HardEvent::MTE1_M>(l0Event);
 
@@ -653,6 +672,11 @@ private:
                 if (isNotFirstBatch || fixpOuterIdx > 0) {
                     WaitEvent(0x5);
                 }
+                if (fixpOuterIdx == 0) {
+                    // The previous M/batch has completed the C/V handshake before AL1 is overwritten. AL1 then
+                    // remains read-only for every N and K tile of the current M block.
+                    CopyFullA(xGm_[offsetA_], singleM, Align16(singleM));
+                }
             }
 
             for (uint32_t fixpInnerIdx = 0; fixpInnerIdx < fixpNInnerTimes; ++fixpInnerIdx) {
@@ -750,6 +774,7 @@ private:
     LocalTensor<int32_t> l0C_;
     LocalTensor<int32_t> biasBt_{TPosition::C2, 0, BIAS_BT_ELEMENTS};
     uint32_t baseK_{0};
+    uint32_t bL1BufferElements_{0};
     uint32_t l0cPingPong_{0};
 };
 } // namespace AscendC

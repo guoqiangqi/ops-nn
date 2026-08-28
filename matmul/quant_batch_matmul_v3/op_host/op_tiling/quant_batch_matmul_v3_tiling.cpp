@@ -58,6 +58,7 @@ constexpr uint32_t BIAS_INDEX = 4;
 constexpr uint32_t PERTOKEN_SCALE_INDEX = 5;
 
 constexpr uint64_t BIAS_TABLE_NUM = 256;
+constexpr uint64_t L1_BUFFER_ALIGN_BYTES = 256;
 constexpr uint64_t DATA_SIZE_FP32 = 4;
 constexpr uint64_t UB_EXTRE_BYTE = 8;
 
@@ -691,7 +692,10 @@ void QuantBatchMatmulV3Tiling::ProcessMSmall()
         tbeTiling_.m_al1 = 1;
         tbeTiling_.n_bl1 = 1;
         uint64_t baseK = static_cast<uint64_t>(tbeTiling_.k_l0) * INT_REDUCE_FACTOR;
-        uint64_t l1Bytes = (baseM + baseN) * baseK + baseN * sizeof(int32_t);
+        uint64_t aL1Bytes = ops::CeilAlign(baseM * ops::CeilAlign(inputParams_.kSize, INT_REDUCE_FACTOR),
+                                           L1_BUFFER_ALIGN_BYTES);
+        uint64_t bL1Bytes = ops::CeilAlign(baseN * baseK, L1_BUFFER_ALIGN_BYTES) * NUM_DB;
+        uint64_t l1Bytes = aL1Bytes + bL1Bytes + baseN * sizeof(int32_t);
         bool biasTableFits = !inputParams_.hasBias || inputParams_.biasDtype != ge::DT_INT32 ||
                              baseN * NUM_DB <= BIAS_TABLE_NUM;
         bool basicApiBuffersFit = baseM * baseK <= aicoreParams_.l0aSize / NUM_DB &&
@@ -704,7 +708,7 @@ void QuantBatchMatmulV3Tiling::ProcessMSmall()
                                  baseN % INT_REDUCE_FACTOR == 0);
         bool usePertokenBasicApi = !inputParams_.hasBias && !inputParams_.transA && supportedBLayout &&
                                    inputParams_.aFormat == ge::FORMAT_ND && inputParams_.aDtype == ge::DT_INT8 &&
-                                   inputParams_.bDtype == ge::DT_INT8 && basicApiBuffersFit;
+                                   inputParams_.bDtype == ge::DT_INT8 && tbeTiling_.k_dim == 1 && basicApiBuffersFit;
         if (usePertokenBasicApi) {
             tbeTiling_.db_l0c = NUM_DB;
         }
@@ -998,8 +1002,14 @@ uint64_t QuantBatchMatmulV3Tiling::GetTilingKey(bool isBasicTiling) const
     uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
     uint64_t kernelTemplateType = (static_cast<uint64_t>(isBf16Opt_) << 1) | static_cast<uint64_t>(isBasicTiling);
     const auto& matmulTiling = tilingData_.matmulTiling;
-    uint64_t l1Bytes = (static_cast<uint64_t>(matmulTiling.baseM) + matmulTiling.baseN) * matmulTiling.baseK +
-                       static_cast<uint64_t>(matmulTiling.baseN) * sizeof(int32_t);
+    uint64_t aL1Bytes = ops::CeilAlign(
+        static_cast<uint64_t>(matmulTiling.baseM) *
+            ops::CeilAlign(static_cast<uint64_t>(matmulTiling.singleCoreK), INT_REDUCE_FACTOR),
+        L1_BUFFER_ALIGN_BYTES);
+    uint64_t bL1Bytes = ops::CeilAlign(static_cast<uint64_t>(matmulTiling.baseN) * matmulTiling.baseK,
+                                       L1_BUFFER_ALIGN_BYTES) *
+                        NUM_DB;
+    uint64_t l1Bytes = aL1Bytes + bL1Bytes + static_cast<uint64_t>(matmulTiling.baseN) * sizeof(int32_t);
     bool biasTableFits = !inputParams_.hasBias || inputParams_.biasDtype != ge::DT_INT32 ||
                          static_cast<uint64_t>(matmulTiling.baseN) * NUM_DB <= BIAS_TABLE_NUM;
     bool basicApiBuffersFit = static_cast<uint64_t>(matmulTiling.baseM) * matmulTiling.baseK <=
@@ -1016,6 +1026,7 @@ uint64_t QuantBatchMatmulV3Tiling::GetTilingKey(bool isBasicTiling) const
     bool usePertokenBasicApi = !isBasicTiling && isBf16Opt_ && inputParams_.isPertoken && !inputParams_.hasBias &&
                                !inputParams_.transA && supportedBLayout && inputParams_.aFormat == ge::FORMAT_ND &&
                                inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
+                               static_cast<uint64_t>(matmulTiling.singleCoreK) == inputParams_.kSize &&
                                matmulTiling.dbL0C == NUM_DB && basicApiBuffersFit;
     if (usePertokenBasicApi) {
         kernelTemplateType = QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_PPMATMUL;
