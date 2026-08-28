@@ -931,15 +931,15 @@ __aicore__ inline void LayerNormGradBase::CopyInTranspose(const LocalTensor<T>& 
     // 二维转置搬运: 内层(第0维)取colSize个连续元素, 外层(第1维)跨rowSize行
     // src行步长=colSize, dst行步长=dstStride, 实现src[M][N] -> dst[N][M]转置
     static constexpr uint32_t CONST_TWO_DIM = 2;
-    static constexpr MultiCopyConfig config = {false};
-    MultiCopyLoopInfo<CONST_TWO_DIM> copyLoopInfo;
+    static constexpr NdDmaConfig config = {false};
+    NdDmaLoopInfo<CONST_TWO_DIM> copyLoopInfo;
     copyLoopInfo.loopSrcStride[0] = 1;                               // 内层连续, 步长1
     copyLoopInfo.loopSrcStride[1] = static_cast<uint32_t>(colSize);  // 外层src跨一行
     copyLoopInfo.loopDstStride[0] = static_cast<uint32_t>(dstStride);// 外层dst跨一列(转置后行)
     copyLoopInfo.loopDstStride[1] = 1;                               // 内层dst连续
     copyLoopInfo.loopSize[0] = static_cast<uint32_t>(colSize);       // 内层元素数
     copyLoopInfo.loopSize[1] = static_cast<uint32_t>(rowSize);      // 外层元素数(行数)
-    MultiCopyParams<T, CONST_TWO_DIM> params = {copyLoopInfo, 0};
+    NdDmaCopyParams<T, CONST_TWO_DIM> params = {copyLoopInfo, 0};
     DataCopy<T, CONST_TWO_DIM, config>(dstTensor, srcTensor, params);
 }
 

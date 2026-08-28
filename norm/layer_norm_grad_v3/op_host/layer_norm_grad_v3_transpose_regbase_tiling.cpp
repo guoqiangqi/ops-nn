@@ -221,15 +221,12 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::DoOpTiling()
     td_.set_pdgammaIsRequire(static_cast<int32_t>(commonParams.pdgammaIsRequire));
     td_.set_pdbetaIsRequire(static_cast<int32_t>(commonParams.pdbetaIsRequire));
 
-    if (commonParams.pdgammaIsRequire || commonParams.pdbetaIsRequire) {
-        ge::graphStatus statusGammaBeta = GammaBetaKernelTiling();
-        OP_TILING_CHECK(statusGammaBeta != ge::GRAPH_SUCCESS, , return statusGammaBeta);
-    }
+    // 两段无条件执行, 保证tilingdata字段始终完整初始化, 防止部分计算时出现异常初始值;
+    ge::graphStatus statusGammaBeta = GammaBetaKernelTiling();
+    OP_TILING_CHECK(statusGammaBeta != ge::GRAPH_SUCCESS, , return statusGammaBeta);
 
-    if (commonParams.pdxIsRequire) {
-        ge::graphStatus statusBackward = BackwardKernelTiling();
-        OP_TILING_CHECK(statusBackward != ge::GRAPH_SUCCESS, , return statusBackward);
-    }
+    ge::graphStatus statusBackward = BackwardKernelTiling();
+    OP_TILING_CHECK(statusBackward != ge::GRAPH_SUCCESS, , return statusBackward);
 
     return ge::GRAPH_SUCCESS;
 }
