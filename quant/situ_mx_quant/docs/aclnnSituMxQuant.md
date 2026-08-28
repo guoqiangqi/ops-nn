@@ -65,9 +65,9 @@ $$
 
 ```Cpp
 aclnnStatus aclnnSituMxQuantGetWorkspaceSize(
-    const aclTensor* x,
-    float             beta,
-    float             linearBeta,
+    const aclTensor*  x,
+    double            beta,
+    double            linearBeta,
     bool              activateLeft,
     int64_t           axis,
     int64_t           dstType,
@@ -123,7 +123,7 @@ aclnnStatus aclnnSituMxQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>beta（float）</td>
+      <td>beta（double）</td>
       <td>输入</td>
       <td>Situ激活的beta参数。</td>
       <td>不能为0。默认1.0。</td>
@@ -133,7 +133,7 @@ aclnnStatus aclnnSituMxQuant(
       <td>-</td>
     </tr>
     <tr>
-      <td>linearBeta（float）</td>
+      <td>linearBeta（double）</td>
       <td>输入</td>
       <td>Situ激活的linear_beta参数。</td>
       <td>当值≤0时不启用。默认0.0。</td>
@@ -445,8 +445,8 @@ int main()
     ret = CreateAclTensor(yScaleHostData, yScaleShape, &yScaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &yScale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    float beta = 1.0;
-    float linearBeta = 0.0;
+    double beta = 1.0;
+    double linearBeta = 0.0;
     bool activateLeft = false;
     int64_t axis = -1;
     int64_t dstType = 36;
