@@ -49,8 +49,7 @@ static ge::graphStatus InferShape4MaxPoolExt2(gert::InferShapeContext* context)
     }
 
     OP_CHECK_IF(inShape->GetDimNum() != INSHAPE_DIM_NUM,
-                OP_LOGE(opName_, "input shape dim must be 4, got %zu", inShape->GetDimNum()),
-                return GRAPH_FAILED);
+                OP_LOGE(opName_, "input shape dim must be 4, got %zu", inShape->GetDimNum()), return GRAPH_FAILED);
 
     *outShape = *inShape;
 
@@ -66,7 +65,7 @@ static ge::graphStatus InferShape4MaxPoolExt2(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
     if (static_cast<uint64_t>(ksize->GetSize()) != SHAPE_NHWC_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of ksize",
-                                      std::to_string(static_cast<uint64_t>(ksize->GetSize())).c_str(), "4");
+                                     std::to_string(static_cast<uint64_t>(ksize->GetSize())).c_str(), "4");
         return GRAPH_FAILED;
     }
     auto ksizeData = static_cast<const int64_t*>(ksize->GetData());
@@ -77,16 +76,16 @@ static ge::graphStatus InferShape4MaxPoolExt2(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
     if (static_cast<uint64_t>(strides->GetSize()) != SHAPE_NHWC_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides",
-                                      std::to_string(static_cast<uint64_t>(strides->GetSize())).c_str(), "4");
+                                     std::to_string(static_cast<uint64_t>(strides->GetSize())).c_str(), "4");
         return GRAPH_FAILED;
     }
     auto stridesData = static_cast<const int64_t*>(strides->GetData());
     int64_t hstrides = stridesData[hDim];
     int64_t wstrides = stridesData[wDim];
     if (hstrides <= 0 || wstrides <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            opName_, "strides[h,w]", (std::to_string(hstrides) + ", " + std::to_string(wstrides)).c_str(),
-            "strides must be greater than 0");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "strides[h,w]",
+                                              (std::to_string(hstrides) + ", " + std::to_string(wstrides)).c_str(),
+                                              "strides must be greater than 0");
         return GRAPH_FAILED;
     }
 
@@ -122,7 +121,6 @@ static ge::graphStatus InferDtype4MaxPoolExt2(gert::InferDataTypeContext* contex
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP(MaxPoolExt2)
-    .InferDataType(InferDtype4MaxPoolExt2);
+IMPL_OP(MaxPoolExt2).InferDataType(InferDtype4MaxPoolExt2);
 
 } // namespace ops

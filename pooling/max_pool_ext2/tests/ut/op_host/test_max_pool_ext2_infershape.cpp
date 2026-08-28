@@ -27,9 +27,10 @@ protected:
 };
 
 static void MaxPoolExt2InfershapeTestCase(std::initializer_list<int64_t> inputShape,
-    std::initializer_list<int64_t> expectedOutputShape, ge::DataType dtype, ge::Format originFormat,
-    vector<int64_t> ksize, vector<int64_t> strides, const string& padding,
-    const string& dataFormat, ge::graphStatus expectedStatus)
+                                          std::initializer_list<int64_t> expectedOutputShape, ge::DataType dtype,
+                                          ge::Format originFormat, vector<int64_t> ksize, vector<int64_t> strides,
+                                          const string& padding, const string& dataFormat,
+                                          ge::graphStatus expectedStatus)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolExt2")->infer_shape;
     gert::StorageShape inputShapeStorage = {inputShape, inputShape};
@@ -57,25 +58,25 @@ static void MaxPoolExt2InfershapeTestCase(std::initializer_list<int64_t> inputSh
 // NHWC SAME tests
 TEST_F(MaxPoolExt2InfershapeTest, nhwc_same_fp16_001)
 {
-    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {1, 4, 4, 3}, ge::DT_FLOAT16, ge::FORMAT_NHWC,
-        {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {1, 4, 4, 3}, ge::DT_FLOAT16, ge::FORMAT_NHWC, {1, 2, 2, 1},
+                                  {1, 2, 2, 1}, "SAME", "NHWC", ge::GRAPH_SUCCESS);
 }
 TEST_F(MaxPoolExt2InfershapeTest, nhwc_same_fp32_002)
 {
-    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {1, 4, 4, 3}, ge::DT_FLOAT, ge::FORMAT_NHWC,
-        {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {1, 4, 4, 3}, ge::DT_FLOAT, ge::FORMAT_NHWC, {1, 2, 2, 1}, {1, 2, 2, 1},
+                                  "SAME", "NHWC", ge::GRAPH_SUCCESS);
 }
 
 // NCHW VALID tests
 TEST_F(MaxPoolExt2InfershapeTest, nchw_valid_fp16_003)
 {
-    MaxPoolExt2InfershapeTestCase({1, 3, 8, 8}, {1, 3, 4, 4}, ge::DT_FLOAT16, ge::FORMAT_NCHW,
-        {1, 1, 2, 2}, {1, 1, 2, 2}, "VALID", "NCHW", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({1, 3, 8, 8}, {1, 3, 4, 4}, ge::DT_FLOAT16, ge::FORMAT_NCHW, {1, 1, 2, 2},
+                                  {1, 1, 2, 2}, "VALID", "NCHW", ge::GRAPH_SUCCESS);
 }
 TEST_F(MaxPoolExt2InfershapeTest, nchw_valid_int8_004)
 {
-    MaxPoolExt2InfershapeTestCase({1, 3, 8, 8}, {1, 3, 4, 4}, ge::DT_INT8, ge::FORMAT_NCHW,
-        {1, 1, 2, 2}, {1, 1, 2, 2}, "VALID", "NCHW", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({1, 3, 8, 8}, {1, 3, 4, 4}, ge::DT_INT8, ge::FORMAT_NCHW, {1, 1, 2, 2}, {1, 1, 2, 2},
+                                  "VALID", "NCHW", ge::GRAPH_SUCCESS);
 }
 
 // NHWC VALID tests
@@ -83,46 +84,46 @@ TEST_F(MaxPoolExt2InfershapeTest, nhwc_valid_int32_005)
 {
     // NHWC: H=6, W=6, kH=3, kW=3, sH=2, sW=2
     // VALID: out_H = (6-3+2)/2 = 2, out_W = (6-3+2)/2 = 2
-    MaxPoolExt2InfershapeTestCase({2, 6, 6, 4}, {2, 2, 2, 4}, ge::DT_INT32, ge::FORMAT_NHWC,
-        {1, 3, 3, 1}, {1, 2, 2, 1}, "VALID", "NHWC", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({2, 6, 6, 4}, {2, 2, 2, 4}, ge::DT_INT32, ge::FORMAT_NHWC, {1, 3, 3, 1}, {1, 2, 2, 1},
+                                  "VALID", "NHWC", ge::GRAPH_SUCCESS);
 }
 
 // NCHW SAME tests
 TEST_F(MaxPoolExt2InfershapeTest, nchw_same_int64_006)
 {
-    MaxPoolExt2InfershapeTestCase({1, 4, 10, 10}, {1, 4, 5, 5}, ge::DT_INT64, ge::FORMAT_NCHW,
-        {1, 1, 3, 3}, {1, 1, 2, 2}, "SAME", "NCHW", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({1, 4, 10, 10}, {1, 4, 5, 5}, ge::DT_INT64, ge::FORMAT_NCHW, {1, 1, 3, 3},
+                                  {1, 1, 2, 2}, "SAME", "NCHW", ge::GRAPH_SUCCESS);
 }
 
 // Additional dtype coverage
 TEST_F(MaxPoolExt2InfershapeTest, nhwc_same_int16_007)
 {
-    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {1, 4, 4, 3}, ge::DT_INT16, ge::FORMAT_NHWC,
-        {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {1, 4, 4, 3}, ge::DT_INT16, ge::FORMAT_NHWC, {1, 2, 2, 1}, {1, 2, 2, 1},
+                                  "SAME", "NHWC", ge::GRAPH_SUCCESS);
 }
 TEST_F(MaxPoolExt2InfershapeTest, nhwc_same_uint8_008)
 {
-    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {1, 4, 4, 3}, ge::DT_UINT8, ge::FORMAT_NHWC,
-        {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {1, 4, 4, 3}, ge::DT_UINT8, ge::FORMAT_NHWC, {1, 2, 2, 1}, {1, 2, 2, 1},
+                                  "SAME", "NHWC", ge::GRAPH_SUCCESS);
 }
 TEST_F(MaxPoolExt2InfershapeTest, nhwc_same_uint16_009)
 {
-    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {1, 4, 4, 3}, ge::DT_UINT16, ge::FORMAT_NHWC,
-        {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {1, 4, 4, 3}, ge::DT_UINT16, ge::FORMAT_NHWC, {1, 2, 2, 1},
+                                  {1, 2, 2, 1}, "SAME", "NHWC", ge::GRAPH_SUCCESS);
 }
 
 // Empty tensor test
 TEST_F(MaxPoolExt2InfershapeTest, empty_tensor_010)
 {
-    MaxPoolExt2InfershapeTestCase({1, 3, 0, 8}, {1, 3, 0, 4}, ge::DT_FLOAT16, ge::FORMAT_NCHW,
-        {1, 1, 2, 2}, {1, 1, 2, 2}, "VALID", "NCHW", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({1, 3, 0, 8}, {1, 3, 0, 4}, ge::DT_FLOAT16, ge::FORMAT_NCHW, {1, 1, 2, 2},
+                                  {1, 1, 2, 2}, "VALID", "NCHW", ge::GRAPH_SUCCESS);
 }
 
 // Uneven shape test
 TEST_F(MaxPoolExt2InfershapeTest, uneven_shape_011)
 {
-    MaxPoolExt2InfershapeTestCase({1, 3, 7, 5}, {1, 3, 4, 3}, ge::DT_FLOAT, ge::FORMAT_NCHW,
-        {1, 1, 3, 3}, {1, 1, 2, 2}, "SAME", "NCHW", ge::GRAPH_SUCCESS);
+    MaxPoolExt2InfershapeTestCase({1, 3, 7, 5}, {1, 3, 4, 3}, ge::DT_FLOAT, ge::FORMAT_NCHW, {1, 1, 3, 3}, {1, 1, 2, 2},
+                                  "SAME", "NCHW", ge::GRAPH_SUCCESS);
 }
 
 // InferDtype test
@@ -150,6 +151,6 @@ TEST_F(MaxPoolExt2InfershapeTest, infer_dtype_test_012)
 // Invalid strides test
 TEST_F(MaxPoolExt2InfershapeTest, invalid_strides_013)
 {
-    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {}, ge::DT_FLOAT, ge::FORMAT_NHWC,
-        {1, 2, 2, 1}, {1, 0, 2, 1}, "SAME", "NHWC", ge::GRAPH_FAILED);
+    MaxPoolExt2InfershapeTestCase({1, 8, 8, 3}, {}, ge::DT_FLOAT, ge::FORMAT_NHWC, {1, 2, 2, 1}, {1, 0, 2, 1}, "SAME",
+                                  "NHWC", ge::GRAPH_FAILED);
 }

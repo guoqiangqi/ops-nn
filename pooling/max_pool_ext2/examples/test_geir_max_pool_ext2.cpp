@@ -43,7 +43,7 @@ using std::map;
 using std::string;
 using std::vector;
 
-enum RunMode {RUN_MODE_S = 0, RUN_MODE_D = 1};
+enum RunMode { RUN_MODE_S = 0, RUN_MODE_D = 1 };
 
 struct CaseResult {
     std::string case_name;
@@ -57,15 +57,15 @@ struct CaseResult {
 #define ADD_INPUT_MODE(intputIndex, intputName, intputDtype, inputShape, mode)                                       \
     vector<int64_t> placeholder##intputIndex##_real_shape = inputShape;                                              \
     vector<int64_t> placeholder##intputIndex##_graph_shape = ((mode) == RUN_MODE_D) ?                                \
-                                                                   vector<int64_t>{-2} :                               \
-                                                                   placeholder##intputIndex##_real_shape;              \
+                                                                 vector<int64_t>{-2} :                               \
+                                                                 placeholder##intputIndex##_real_shape;              \
     auto placeholder##intputIndex = op::Data("placeholder" #intputIndex).set_attr_index(0);                          \
     TensorDesc placeholder##intputIndex##_desc_graph = TensorDesc(ge::Shape(placeholder##intputIndex##_graph_shape), \
-                                                                   FORMAT_ND, intputDtype);                           \
+                                                                  FORMAT_ND, intputDtype);                           \
     placeholder##intputIndex##_desc_graph.SetPlacement(ge::kPlacementHost);                                          \
     placeholder##intputIndex##_desc_graph.SetFormat(FORMAT_ND);                                                      \
     TensorDesc placeholder##intputIndex##_desc_real = TensorDesc(ge::Shape(placeholder##intputIndex##_real_shape),   \
-                                                                  FORMAT_ND, intputDtype);                            \
+                                                                 FORMAT_ND, intputDtype);                            \
     placeholder##intputIndex##_desc_real.SetPlacement(ge::kPlacementHost);                                           \
     placeholder##intputIndex##_desc_real.SetFormat(FORMAT_ND);                                                       \
     placeholder##intputIndex##_desc_real.SetRealDimCnt(placeholder##intputIndex##_real_shape.size());                \
@@ -83,32 +83,29 @@ struct CaseResult {
     add1.set_input_##intputName(placeholder##intputIndex);                                                           \
     inputs.push_back(placeholder##intputIndex);
 
-#define ADD_CONST_INPUT(intputIndex, intputName, intputDtype, inputShape)                                   \
-    vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                          \
-    auto placeholder##intputIndex = op::Const("placeholder" #intputIndex);                                  \
-    TensorDesc placeholder##intputIndex##_desc =                                                            \
-        TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, intputDtype);                    \
-    placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                       \
-    placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                   \
-    Tensor tensor_placeholder##intputIndex;                                                                 \
-    ret = GenOnesData(                                                                                      \
-        placeholder##intputIndex##_shape, tensor_placeholder##intputIndex, placeholder##intputIndex##_desc, \
-        intputDtype, 2);                                                                                    \
-    if (ret != SUCCESS) {                                                                                   \
-        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                      \
-        return FAILED;                                                                                      \
-    }                                                                                                       \
-    placeholder##intputIndex.SetAttr("value", tensor_placeholder##intputIndex);                             \
-    placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                         \
-    graph.AddOp(placeholder##intputIndex);                                                                  \
-    add1.set_input_##intputName(placeholder##intputIndex);                                                  \
-    add1.update_input_desc_##intputName(placeholder##intputIndex##_desc);                                   \
+#define ADD_CONST_INPUT(intputIndex, intputName, intputDtype, inputShape)                                           \
+    vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                                  \
+    auto placeholder##intputIndex = op::Const("placeholder" #intputIndex);                                          \
+    TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, \
+                                                            intputDtype);                                           \
+    placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
+    placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                           \
+    Tensor tensor_placeholder##intputIndex;                                                                         \
+    ret = GenOnesData(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                            \
+                      placeholder##intputIndex##_desc, intputDtype, 2);                                             \
+    if (ret != SUCCESS) {                                                                                           \
+        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                              \
+        return FAILED;                                                                                              \
+    }                                                                                                               \
+    placeholder##intputIndex.SetAttr("value", tensor_placeholder##intputIndex);                                     \
+    placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                                 \
+    graph.AddOp(placeholder##intputIndex);                                                                          \
+    add1.set_input_##intputName(placeholder##intputIndex);                                                          \
+    add1.update_input_desc_##intputName(placeholder##intputIndex##_desc);                                           \
     inputs.push_back(placeholder##intputIndex);
 
 #define ADD_OUTPUT_MODE(outputIndex, outputName, outputDtype, outputShape, mode)                                    \
-    vector<int64_t> output##outputIndex##_graph_shape = ((mode) == RUN_MODE_D) ?                                    \
-                                                            vector<int64_t>{-2} :                                     \
-                                                            outputShape;                                            \
+    vector<int64_t> output##outputIndex##_graph_shape = ((mode) == RUN_MODE_D) ? vector<int64_t>{-2} : outputShape; \
     TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(output##outputIndex##_graph_shape), FORMAT_ND, \
                                                            outputDtype);                                            \
     add1.update_output_desc_##outputName(outputName##outputIndex##_desc);
@@ -182,8 +179,8 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
     return SUCCESS;
 }
 
-int32_t GenOnesData(
-    vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type, int value)
+int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
+                    int value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
@@ -204,8 +201,8 @@ int32_t GenOnesData(
 }
 
 std::vector<int64_t> ComputeMaxPoolOutputShape(const std::vector<int64_t>& inputShape,
-    const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides,
-    const std::string& padding, const std::string& data_format)
+                                               const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides,
+                                               const std::string& padding, const std::string& data_format)
 {
     std::vector<int64_t> outputShape = inputShape;
     if (inputShape.size() == 4) {
@@ -230,10 +227,9 @@ std::vector<int64_t> ComputeMaxPoolOutputShape(const std::vector<int64_t>& input
 }
 
 int CreateOppInGraph(RunMode mode, DataType inDtype, const std::vector<int64_t>& xShape,
-    const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides,
-    const std::string& padding, const std::string& data_format,
-    std::vector<ge::Tensor>& input, std::vector<Operator>& inputs, std::vector<Operator>& outputs,
-    Graph& graph)
+                     const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides, const std::string& padding,
+                     const std::string& data_format, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
+                     std::vector<Operator>& outputs, Graph& graph)
 {
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
@@ -252,10 +248,9 @@ int CreateOppInGraph(RunMode mode, DataType inDtype, const std::vector<int64_t>&
     return SUCCESS;
 }
 
-CaseResult RunOneCase(ge::Session* session, uint32_t graph_id, RunMode mode,
-                      DataType dtype, const std::vector<int64_t>& shape,
-                      const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides,
-                      const std::string& padding, const std::string& data_format,
+CaseResult RunOneCase(ge::Session* session, uint32_t graph_id, RunMode mode, DataType dtype,
+                      const std::vector<int64_t>& shape, const std::vector<int64_t>& ksize,
+                      const std::vector<int64_t>& strides, const std::string& padding, const std::string& data_format,
                       const std::string& case_name)
 {
     CaseResult r;
@@ -272,7 +267,8 @@ CaseResult RunOneCase(ge::Session* session, uint32_t graph_id, RunMode mode,
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
-    Status ret = CreateOppInGraph(mode, dtype, shape, ksize, strides, padding, data_format, input, inputs, outputs, graph);
+    Status ret = CreateOppInGraph(mode, dtype, shape, ksize, strides, padding, data_format, input, inputs, outputs,
+                                  graph);
     if (ret != SUCCESS) {
         r.err_msg = "CreateOppInGraph failed";
         return r;
@@ -302,8 +298,8 @@ CaseResult RunOneCase(ge::Session* session, uint32_t graph_id, RunMode mode,
 
     for (size_t i = 0; i < output.size(); i++) {
         int64_t shape_size = output[i].GetTensorDesc().GetShape().GetShapeSize();
-        printf("  [%s] output[%zu] dtype=%d shape_size=%lld\n",
-               case_name.c_str(), i, output[i].GetTensorDesc().GetDataType(), (long long)shape_size);
+        printf("  [%s] output[%zu] dtype=%d shape_size=%lld\n", case_name.c_str(), i,
+               output[i].GetTensorDesc().GetDataType(), (long long)shape_size);
     }
 
     return r;
@@ -313,20 +309,17 @@ void PrintReport(const std::vector<CaseResult>& results)
 {
     printf("\n");
     printf("====================================================================================================\n");
-    printf("| %-22s | %-8s | %-9s | %-12s | %-7s | %-20s\n", "Case", "Build", "RunGraph",
-           "OutputExists", "OutCnt", "ErrMsg");
+    printf("| %-22s | %-8s | %-9s | %-12s | %-7s | %-20s\n", "Case", "Build", "RunGraph", "OutputExists", "OutCnt",
+           "ErrMsg");
     printf("----------------------------------------------------------------------------------------------------\n");
     int pass_cnt = 0;
     int total = results.size();
     for (const auto& r : results) {
         bool pass = r.build_ok && r.run_ok && r.output_exists;
-        if (pass) pass_cnt++;
-        printf("| %-22s | %-8s | %-9s | %-12s | %-7d | %-20s\n",
-               r.case_name.c_str(),
-               r.build_ok ? "OK" : "FAIL",
-               r.run_ok ? "OK" : "FAIL",
-               r.output_exists ? "OK" : "FAIL",
-               r.output_count,
+        if (pass)
+            pass_cnt++;
+        printf("| %-22s | %-8s | %-9s | %-12s | %-7d | %-20s\n", r.case_name.c_str(), r.build_ok ? "OK" : "FAIL",
+               r.run_ok ? "OK" : "FAIL", r.output_exists ? "OK" : "FAIL", r.output_count,
                r.err_msg.empty() ? "-" : r.err_msg.c_str());
     }
     printf("====================================================================================================\n");
@@ -350,16 +343,13 @@ int main(int argc, char* argv[])
     printf("%s - INFO - [XIR]: Initialize ge using ge global options success\n", GetTime().c_str());
 
     // dtype 矩阵（取自 reg_op.dtype_set）
-    struct DtypeEntry { DataType dt; std::string name; };
+    struct DtypeEntry {
+        DataType dt;
+        std::string name;
+    };
     std::vector<DtypeEntry> dtype_list = {
-        {DT_FLOAT16, "FP16"},
-        {DT_FLOAT,   "FP32"},
-        {DT_INT8,    "INT8"},
-        {DT_INT16,   "INT16"},
-        {DT_INT32,   "INT32"},
-        {DT_INT64,   "INT64"},
-        {DT_UINT8,   "UINT8"},
-        {DT_UINT16,  "UINT16"},
+        {DT_FLOAT16, "FP16"}, {DT_FLOAT, "FP32"},  {DT_INT8, "INT8"},   {DT_INT16, "INT16"},
+        {DT_INT32, "INT32"},  {DT_INT64, "INT64"}, {DT_UINT8, "UINT8"}, {DT_UINT16, "UINT16"},
     };
 
     // shape 场景矩阵（max pooling 要求 4D 输入，场景已适配为 4D）
@@ -372,12 +362,12 @@ int main(int argc, char* argv[])
         std::string data_format;
     };
     std::vector<ShapeEntry> shape_list = {
-        {{32, 4, 4, 4},       "regular",    {1,2,2,1}, {1,2,2,1}, "SAME", "NHWC"},
-        {{1, 1, 1, 1},        "minimal",    {1,2,2,1}, {1,2,2,1}, "SAME", "NHWC"},
-        {{1, 8, 1, 3},        "1d_spatial", {1,2,2,1}, {1,2,2,1}, "SAME", "NHWC"},
-        {{0, 4, 4, 4},        "empty",      {1,2,2,1}, {1,2,2,1}, "SAME", "NHWC"},
-        {{2, 32, 32, 16},     "large",      {1,2,2,1}, {1,2,2,1}, "SAME", "NHWC"},
-        {{50, 100, 150, 70},  "bb_l1_3",    {1,3,3,1}, {1,1,1,1}, "VALID","NHWC"},
+        {{32, 4, 4, 4}, "regular", {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC"},
+        {{1, 1, 1, 1}, "minimal", {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC"},
+        {{1, 8, 1, 3}, "1d_spatial", {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC"},
+        {{0, 4, 4, 4}, "empty", {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC"},
+        {{2, 32, 32, 16}, "large", {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC"},
+        {{50, 100, 150, 70}, "bb_l1_3", {1, 3, 3, 1}, {1, 1, 1, 1}, "VALID", "NHWC"},
     };
 
     // 单 session 复用
@@ -399,7 +389,8 @@ int main(int argc, char* argv[])
                 std::string mode_name = (mode == RUN_MODE_S) ? "S" : "D";
                 std::string case_name = d.name + "_" + s.name + "_" + mode_name;
                 printf("\n%s - INFO - [XIR]: ===== %s =====\n", GetTime().c_str(), case_name.c_str());
-                CaseResult r = RunOneCase(session, graph_id, mode, d.dt, s.shape, s.ksize, s.strides, s.padding, s.data_format, case_name);
+                CaseResult r = RunOneCase(session, graph_id, mode, d.dt, s.shape, s.ksize, s.strides, s.padding,
+                                          s.data_format, case_name);
                 results.push_back(r);
                 graph_id++;
             }

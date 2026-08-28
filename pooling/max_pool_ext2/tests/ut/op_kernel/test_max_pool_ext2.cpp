@@ -37,16 +37,14 @@ protected:
         system(cmd.c_str());
         system("chmod -R 755 ./max_pool_ext2_data/");
     }
-    static void TearDownTestCase()
-    {
-        cout << "MaxPoolExt2Test TearDown\n" << endl;
-    }
+    static void TearDownTestCase() { cout << "MaxPoolExt2Test TearDown\n" << endl; }
+
 private:
     const static std::string rootPath;
     const static std::string dataPath;
 };
 
-const std::string MaxPoolExt2Test::rootPath = "../../../../";
+const std::string MaxPoolExt2Test::rootPath = "../../../../../pooling/";
 const std::string MaxPoolExt2Test::dataPath = rootPath + "max_pool_ext2/tests/ut/op_kernel/max_pool_ext2_data";
 
 TEST_F(MaxPoolExt2Test, test_case_nchw_float32_valid)
@@ -58,7 +56,8 @@ TEST_F(MaxPoolExt2Test, test_case_nchw_float32_valid)
     size_t tiling_data_size = sizeof(MaxPoolExt2TilingData);
     uint32_t numBlocks = 1;
 
-    system("cd ./max_pool_ext2_data/ && python3 gen_data.py '(1, 4, 8, 8)' 'float32' '[1,1,2,2]' '[1,1,2,2]' 'VALID' 'NCHW'");
+    system("cd ./max_pool_ext2_data/ && python3 gen_data.py '(1, 4, 8, 8)' 'float32' '[1,1,2,2]' '[1,1,2,2]' 'VALID' "
+           "'NCHW'");
     std::string fileName = "./max_pool_ext2_data/float32_input_max_pool_ext2.bin";
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     ReadFile(fileName, xByteSize, x, xByteSize);
@@ -91,12 +90,7 @@ TEST_F(MaxPoolExt2Test, test_case_nchw_float32_valid)
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
-    ICPU_RUN_KF(max_pool_ext2<0>,
-        numBlocks,
-        x,
-        y,
-        workspace,
-        (uint8_t *)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool_ext2<0>, numBlocks, x, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     fileName = "./max_pool_ext2_data/float32_output_max_pool_ext2.bin";
     WriteFile(fileName, y, yByteSize);
@@ -119,7 +113,8 @@ TEST_F(MaxPoolExt2Test, test_case_nhwc_float32_same)
     size_t tiling_data_size = sizeof(MaxPoolExt2TilingData);
     uint32_t numBlocks = 1;
 
-    system("cd ./max_pool_ext2_data/ && python3 gen_data.py '(1, 8, 8, 4)' 'float32' '[1,2,2,1]' '[1,2,2,1]' 'SAME' 'NHWC'");
+    system("cd ./max_pool_ext2_data/ && python3 gen_data.py '(1, 8, 8, 4)' 'float32' '[1,2,2,1]' '[1,2,2,1]' 'SAME' "
+           "'NHWC'");
     std::string fileName = "./max_pool_ext2_data/float32_input_max_pool_ext2.bin";
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     ReadFile(fileName, xByteSize, x, xByteSize);
@@ -153,12 +148,7 @@ TEST_F(MaxPoolExt2Test, test_case_nhwc_float32_same)
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
-    ICPU_RUN_KF(max_pool_ext2<1>,
-        numBlocks,
-        x,
-        y,
-        workspace,
-        (uint8_t *)(tilingDatafromBin));
+    ICPU_RUN_KF(max_pool_ext2<1>, numBlocks, x, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     fileName = "./max_pool_ext2_data/float32_output_max_pool_ext2.bin";
     WriteFile(fileName, y, yByteSize);

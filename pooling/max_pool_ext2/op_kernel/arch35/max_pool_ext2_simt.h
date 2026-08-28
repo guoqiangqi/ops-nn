@@ -38,25 +38,25 @@ using namespace AscendC;
 constexpr uint32_t THREAD_NUM = 512;
 
 // UB 参数布局偏移（18 个 uint64_t = 144B，Alloc 24 个 = 192B 对齐到 32B）
-constexpr uint32_t OFF_MAGIC1    = 0;   // div1 magic
-constexpr uint32_t OFF_SHIFT1    = 1;   // div1 shift
-constexpr uint32_t OFF_MAGIC2    = 2;   // div2 magic
-constexpr uint32_t OFF_SHIFT2    = 3;   // div2 shift
-constexpr uint32_t OFF_MAGIC3    = 4;   // div3 magic
-constexpr uint32_t OFF_SHIFT3    = 5;   // div3 shift
-constexpr uint32_t OFF_H_IN_DIM  = 6;
-constexpr uint32_t OFF_W_IN_DIM  = 7;
+constexpr uint32_t OFF_MAGIC1 = 0; // div1 magic
+constexpr uint32_t OFF_SHIFT1 = 1; // div1 shift
+constexpr uint32_t OFF_MAGIC2 = 2; // div2 magic
+constexpr uint32_t OFF_SHIFT2 = 3; // div2 shift
+constexpr uint32_t OFF_MAGIC3 = 4; // div3 magic
+constexpr uint32_t OFF_SHIFT3 = 5; // div3 shift
+constexpr uint32_t OFF_H_IN_DIM = 6;
+constexpr uint32_t OFF_W_IN_DIM = 7;
 constexpr uint32_t OFF_H_OUT_DIM = 8;
 constexpr uint32_t OFF_W_OUT_DIM = 9;
-constexpr uint32_t OFF_KH        = 10;
-constexpr uint32_t OFF_KW        = 11;
-constexpr uint32_t OFF_SH        = 12;
-constexpr uint32_t OFF_SW        = 13;
-constexpr uint32_t OFF_TPAD      = 14;
-constexpr uint32_t OFF_LPAD      = 15;
-constexpr uint32_t OFF_NDIM      = 16;
-constexpr uint32_t OFF_CDIM      = 17;
-constexpr uint32_t PARAMS_UB_ELEMS = 24;  // 24 * 8B = 192B, 32B aligned
+constexpr uint32_t OFF_KH = 10;
+constexpr uint32_t OFF_KW = 11;
+constexpr uint32_t OFF_SH = 12;
+constexpr uint32_t OFF_SW = 13;
+constexpr uint32_t OFF_TPAD = 14;
+constexpr uint32_t OFF_LPAD = 15;
+constexpr uint32_t OFF_NDIM = 16;
+constexpr uint32_t OFF_CDIM = 17;
+constexpr uint32_t PARAMS_UB_ELEMS = 24; // 24 * 8B = 192B, 32B aligned
 
 // half -FLT_MAX 位模式
 constexpr uint16_t FLOAT16_NEG_FLTMAX_BITS = 0xFBFF;
@@ -79,11 +79,17 @@ template <typename T>
 __simt_callee__ __aicore__ inline T GetNegInfValue()
 {
     if constexpr (std::is_same_v<T, float>) {
-        union { uint32_t bits; float val; } u;
+        union {
+            uint32_t bits;
+            float val;
+        } u;
         u.bits = FLOAT32_NEG_FLTMAX_BITS;
         return u.val;
     } else if constexpr (std::is_same_v<T, half>) {
-        union { uint16_t bits; half val; } u;
+        union {
+            uint16_t bits;
+            half val;
+        } u;
         u.bits = FLOAT16_NEG_FLTMAX_BITS;
         return u.val;
     } else if constexpr (std::is_same_v<T, int8_t>) {
@@ -112,19 +118,18 @@ __simt_callee__ __aicore__ inline T GetNegInfValue()
  * \param initVal max 初始值（类型最小值）
  */
 template <typename T, bool IS_NHWC>
-__simt_callee__ __aicore__ inline T ScanWindow(
-    __gm__ T* xGm, __ubuf__ uint64_t* paramsUb,
-    uint64_t n, uint64_t c, uint64_t oh, uint64_t ow, T initVal)
+__simt_callee__ __aicore__ inline T ScanWindow(__gm__ T* xGm, __ubuf__ uint64_t* paramsUb, uint64_t n, uint64_t c,
+                                               uint64_t oh, uint64_t ow, T initVal)
 {
     const uint64_t hInDim = paramsUb[OFF_H_IN_DIM];
     const uint64_t wInDim = paramsUb[OFF_W_IN_DIM];
-    const uint64_t cDim   = paramsUb[OFF_CDIM];
-    const uint64_t kH     = paramsUb[OFF_KH];
-    const uint64_t kW     = paramsUb[OFF_KW];
-    const uint64_t sH     = paramsUb[OFF_SH];
-    const uint64_t sW     = paramsUb[OFF_SW];
-    const uint64_t tPad   = paramsUb[OFF_TPAD];
-    const uint64_t lPad   = paramsUb[OFF_LPAD];
+    const uint64_t cDim = paramsUb[OFF_CDIM];
+    const uint64_t kH = paramsUb[OFF_KH];
+    const uint64_t kW = paramsUb[OFF_KW];
+    const uint64_t sH = paramsUb[OFF_SH];
+    const uint64_t sW = paramsUb[OFF_SW];
+    const uint64_t tPad = paramsUb[OFF_TPAD];
+    const uint64_t lPad = paramsUb[OFF_LPAD];
 
     int64_t hStart = static_cast<int64_t>(oh) * static_cast<int64_t>(sH) - static_cast<int64_t>(tPad);
     int64_t wStart = static_cast<int64_t>(ow) * static_cast<int64_t>(sW) - static_cast<int64_t>(lPad);
@@ -142,15 +147,11 @@ __simt_callee__ __aicore__ inline T ScanWindow(
             }
             uint64_t inOffset;
             if constexpr (IS_NHWC) {
-                inOffset = n * (hInDim * wInDim * cDim)
-                         + static_cast<uint64_t>(hIn) * (wInDim * cDim)
-                         + static_cast<uint64_t>(wIn) * cDim
-                         + c;
+                inOffset = n * (hInDim * wInDim * cDim) + static_cast<uint64_t>(hIn) * (wInDim * cDim) +
+                           static_cast<uint64_t>(wIn) * cDim + c;
             } else {
-                inOffset = n * (cDim * hInDim * wInDim)
-                         + c * (hInDim * wInDim)
-                         + static_cast<uint64_t>(hIn) * wInDim
-                         + static_cast<uint64_t>(wIn);
+                inOffset = n * (cDim * hInDim * wInDim) + c * (hInDim * wInDim) + static_cast<uint64_t>(hIn) * wInDim +
+                           static_cast<uint64_t>(wIn);
             }
             T val = xGm[inOffset];
             if (val > maxVal || isnan(val)) {
@@ -166,20 +167,19 @@ __simt_callee__ __aicore__ inline T ScanWindow(
  *        每个线程独立处理一个或多个输出元素，无原子操作，确定性实现
  */
 template <typename T, bool IS_NHWC>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
-inline void OpMaxPoolSimt(
-    int64_t totalElements, __gm__ T* xGm, __gm__ T* yGm,
-    __ubuf__ uint64_t* paramsUb)
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpMaxPoolSimt(int64_t totalElements, __gm__ T* xGm,
+                                                                               __gm__ T* yGm,
+                                                                               __ubuf__ uint64_t* paramsUb)
 {
-    const uint64_t magic1   = paramsUb[OFF_MAGIC1];
-    const uint64_t shift1   = paramsUb[OFF_SHIFT1];
-    const uint64_t magic2   = paramsUb[OFF_MAGIC2];
-    const uint64_t shift2   = paramsUb[OFF_SHIFT2];
-    const uint64_t magic3   = paramsUb[OFF_MAGIC3];
-    const uint64_t shift3   = paramsUb[OFF_SHIFT3];
-    const uint64_t hOutDim  = paramsUb[OFF_H_OUT_DIM];
-    const uint64_t wOutDim  = paramsUb[OFF_W_OUT_DIM];
-    const uint64_t cDim     = paramsUb[OFF_CDIM];
+    const uint64_t magic1 = paramsUb[OFF_MAGIC1];
+    const uint64_t shift1 = paramsUb[OFF_SHIFT1];
+    const uint64_t magic2 = paramsUb[OFF_MAGIC2];
+    const uint64_t shift2 = paramsUb[OFF_SHIFT2];
+    const uint64_t magic3 = paramsUb[OFF_MAGIC3];
+    const uint64_t shift3 = paramsUb[OFF_SHIFT3];
+    const uint64_t hOutDim = paramsUb[OFF_H_OUT_DIM];
+    const uint64_t wOutDim = paramsUb[OFF_W_OUT_DIM];
+    const uint64_t cDim = paramsUb[OFF_CDIM];
 
     // 循环外预计算 3 个固定除数
     uint64_t div1, div2, div3;
@@ -195,8 +195,7 @@ inline void OpMaxPoolSimt(
 
     T negInf = GetNegInfValue<T>();
 
-    for (uint64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
-         idx < static_cast<uint64_t>(totalElements);
+    for (uint64_t idx = blockIdx.x * blockDim.x + threadIdx.x; idx < static_cast<uint64_t>(totalElements);
          idx += blockDim.x * gridDim.x) {
         // 索引分解：线性 idx → (n, coord1, coord2, coord3)
         uint64_t n = Simt::UintDiv<uint64_t>(idx, magic1, shift1);
@@ -209,9 +208,13 @@ inline void OpMaxPoolSimt(
         // 根据 data_format 赋值维度坐标
         uint64_t c, oh, ow;
         if constexpr (IS_NHWC) {
-            oh = coord1; ow = coord2; c = coord3;
+            oh = coord1;
+            ow = coord2;
+            c = coord3;
         } else {
-            c = coord1; oh = coord2; ow = coord3;
+            c = coord1;
+            oh = coord2;
+            ow = coord3;
         }
 
         T maxVal = ScanWindow<T, IS_NHWC>(xGm, paramsUb, n, c, oh, ow, negInf);
@@ -223,8 +226,7 @@ inline void OpMaxPoolSimt(
  * \brief Process 入口函数 — 预计算 UintDiv 参数、分配 UB、启动 VF
  */
 template <typename T, bool IS_NHWC>
-__aicore__ inline void Process(
-    GM_ADDR x, GM_ADDR y, const MaxPoolExt2TilingData* tilingData)
+__aicore__ inline void Process(GM_ADDR x, GM_ADDR y, const MaxPoolExt2TilingData* tilingData)
 {
     int64_t totalElements = tilingData->totalElements;
     if (totalElements == 0) {
@@ -283,9 +285,8 @@ __aicore__ inline void Process(
     DataSyncBarrier<MemDsbT::UB>();
 
     __ubuf__ uint64_t* paramsUb = (__ubuf__ uint64_t*)(paramsUbTensor.GetPhyAddr());
-    asc_vf_call<OpMaxPoolSimt<T, IS_NHWC>>(
-        dim3(THREAD_NUM), totalElements, xGm, yGm, paramsUb);
+    asc_vf_call<OpMaxPoolSimt<T, IS_NHWC>>(dim3(THREAD_NUM), totalElements, xGm, yGm, paramsUb);
 }
 
-}  // namespace NsMaxPoolExt2
-#endif  // MAX_POOL_EXT2_SIMT_H_
+} // namespace NsMaxPoolExt2
+#endif // MAX_POOL_EXT2_SIMT_H_

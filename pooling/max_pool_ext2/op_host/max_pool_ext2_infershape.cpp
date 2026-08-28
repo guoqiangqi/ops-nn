@@ -209,5 +209,7 @@ static ge::graphStatus InferDtype4MaxPoolExt2(gert::InferDataTypeContext* contex
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MaxPoolExt2).InferShape(InferShape4MaxPoolExt2);
+__attribute__((visibility("default"))) IMPL_OP_INFERSHAPE(MaxPoolExt2)
+    .InferShape(InferShape4MaxPoolExt2)
+    .InferDataType(InferDtype4MaxPoolExt2);
 } // namespace ops

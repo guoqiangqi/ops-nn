@@ -20,9 +20,8 @@
 namespace ops {
 class MaxPoolExt2 : public OpDef {
 public:
-    const std::vector<ge::DataType> maxPoolExt2XDataType = {ge::DT_FLOAT16, ge::DT_FLOAT,   ge::DT_INT8,
-                                                             ge::DT_INT16,   ge::DT_INT32,   ge::DT_INT64,
-                                                             ge::DT_UINT8,   ge::DT_UINT16};
+    const std::vector<ge::DataType> maxPoolExt2XDataType = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8,  ge::DT_INT16,
+                                                            ge::DT_INT32,   ge::DT_INT64, ge::DT_UINT8, ge::DT_UINT16};
     const std::vector<ge::Format> maxPoolExt2XFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                         ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
