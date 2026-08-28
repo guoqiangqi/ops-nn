@@ -171,6 +171,16 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64
                                                                           uint64_t coreNum, uint64_t m0, uint64_t maxM,
                                                                           uint64_t maxSingleCoreMByL0C)
 {
+    // 单核场景: 块间串行无法被多核并行掩盖, A1 DB 双倍占用 L1 预算会压缩 baseM、增多块数反而劣化。
+    // 策略: 强制 A1 DB_OFF, 用 L1/L0C/L0A 的单倍上限选最大 baseM, 最小化块数(理想 totalCnt=1)。
+    // 单核下 score 退化为 calRound=totalCnt(块数越少越好, 单调), 直接取 mCnt=1 候选即可, 无需遍历搜索。
+    if (coreNum == ONE_U64) {
+        enableA1Db_ = false;
+        uint64_t maxSingleCoreMOff = std::min(
+            {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)});
+        return CalcSmallKernelCandidateM(hwI, ONE_U64, maxSingleCoreMOff, m0);
+    }
+
     uint64_t bestSingleCoreM = SelectSmallKernelCoreM(
         hwI, batchDepth, coreNum, m0,
         std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)}));
@@ -391,10 +401,6 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelComputationBudget() const
 bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
 {
     if (tilingRunInfo_.n0 == 0 || tilingRunInfo_.m0 == 0) {
-        return false;
-    }
-    // The scheduling overhead of small kernel causes a severe performance regression in single-core scenarios.
-    if (coreNum_ == 1) {
         return false;
     }
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
