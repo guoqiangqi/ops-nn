@@ -78,6 +78,7 @@ protected:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetShapeAttrsInfo() override;
+    void DumpTilingInfo() override;
 
 private:
     void InitializationVars();
