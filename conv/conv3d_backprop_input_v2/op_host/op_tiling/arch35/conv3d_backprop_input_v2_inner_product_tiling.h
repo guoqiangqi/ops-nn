@@ -162,6 +162,9 @@ protected:
     bool IsDynamicWSplitCapable(uint64_t kSCnt, bool fromRepo);
     bool ApplyDynamicWSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params, uint64_t kSCnt);
     bool ApplyDynamicWSplitFromRepo();
+    bool IsBalancedMSplitCapable(bool fromRepo);
+    bool ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params);
+    bool ApplyBalancedMSplitFromRepo();
     std::shared_ptr<tuningtiling::TuningTilingDef> GetKnowledgeTiling();
     bool GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize);
     void TranslateRunInfoData();
