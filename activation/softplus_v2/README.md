@@ -82,14 +82,12 @@
 ## 约束说明
 
 - 输入与输出的shape和数据类型必须一致，数据格式为ND。
-- aclnn接口支持空Tensor和非连续Tensor，输入与输出的维度不大于8。
-- beta和threshold必须能够转换为x的数据类型。
-- <term>Atlas 200I/500 A2 推理产品</term>支持GE图模式，不支持aclnnSoftplus接口。
+- 输入为空Tensor时，kernel不执行数据计算并直接返回。
 - beta等于0时，当前实现按照$1 / beta$为正无穷处理。
+- 输入为NaN时，输出为NaN。
 
 ## 调用说明
 
 | 调用方式 | 样例代码 | 说明 |
 |---|---|---|
-| aclnn API | [test_aclnn_softplus.cpp](./examples/test_aclnn_softplus.cpp) | 通过[aclnnSoftplus](./docs/aclnnSoftplus.md)接口调用SoftplusV2算子。 |
 | GE图模式 | - | 通过[算子IR](./op_graph/softplus_v2_proto.h)构图调用SoftplusV2算子。 |
