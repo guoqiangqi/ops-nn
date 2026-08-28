@@ -90,4 +90,5 @@
 
 | 调用方式 | 样例代码 | 说明 |
 |---|---|---|
+| aclnn API | [test_aclnn_softplus.cpp](./examples/test_aclnn_softplus.cpp) | 通过[aclnnSoftplus](./docs/aclnnSoftplus.md)接口调用SoftplusV2算子。 |
 | GE图模式 | - | 通过[算子IR](./op_graph/softplus_v2_proto.h)构图调用SoftplusV2算子。 |
