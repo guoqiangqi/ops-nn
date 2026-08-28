@@ -21,6 +21,45 @@
 
 namespace optiling {
 
+namespace streamk_cost_model {
+
+struct AivCostModelInput {
+    uint64_t m = 0UL;
+    uint64_t n = 0UL;
+    uint64_t baseM = 0UL;
+    uint64_t baseN = 0UL;
+    uint64_t mCnt = 0UL;
+    uint64_t nCnt = 0UL;
+    uint64_t mnCnt = 0UL;
+    uint64_t splitK = 1UL;
+    uint64_t coreNum = 0UL;
+    bool transA = false;
+    bool transB = false;
+};
+
+struct AivCostModelResult {
+    bool valid = false;
+    bool allFixpipeNTilesAligned = true;
+    uint64_t activeAivCnt = 0UL;
+    uint64_t maxBurstLen = 0UL;
+    uint64_t criticalAddElements = 0UL;
+    uint64_t criticalWorkspaceBytes = 0UL;
+    uint64_t totalWorkspaceBytes = 0UL;
+    uint64_t fixpipeWriteBytes = 0UL;
+    uint64_t fixpipeTimeNs = 0UL;
+    uint64_t totalMte2TimeNs = 0UL;
+    uint64_t workspaceMte2TimeNs = 0UL;
+    uint64_t reduceTimeNs = 0UL;
+    uint64_t controlTimeNs = 0UL;
+    uint64_t centerTimeNs = 0UL;
+    uint64_t marginTimeNs = 0UL;
+    uint64_t gateTimeNs = 0UL;
+};
+
+AivCostModelResult EstimateAivCost(const AivCostModelInput& input);
+
+} // namespace streamk_cost_model
+
 class QBMMV3StreamKTiling : public QuantBatchMatmulV3TilingBase {
 public:
     explicit QBMMV3StreamKTiling(gert::TilingContext* context);

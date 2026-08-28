@@ -49,22 +49,40 @@ using optiling::qmmv3_tiling_const::MX_GROUP_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
 using optiling::qmmv3_tiling_const::NUM_HALF;
-// Benefit thresholds are tuned for DAV_3510/Ascend950 QBMM MX StreamK. Sizes are bytes, time is ns, and permille
-// values use 1000 as the denominator. The transfer model uses 4 TB/s for MTE2/AIV paths; the fixed overhead and
-// safety margin come from ops-test-kit single-op profiling and cover StreamK scheduling/reduce overhead.
-// The StreamK RPC workspace is sized in MiB and is reserved for the multi-block reduce synchronization path.
+// Sizes are bytes/elements, time is ns, compute is FLOP/ns, and bandwidth is bytes/ns. Input MTE2 savings and
+// workspace MTE2 use the aggregate 5.2 TB/s L2 bandwidth. Fixpipe uses 80% of 5.2 TB/s for aligned N tiles and
+// 50% when any workspace-writing N tile is unaligned. AIV Add cost is derived from 50% of the 27 TFLOPS FP16
+// vector peak instead of a fitted ns/element coefficient. Final Cast is kernel-path dependent, and output MTE3
+// is also present in ASWT, so neither is charged as StreamK extra cost. Control time and one-sided margins remain
+// the protection for launch, synchronization, scheduling, and unmodelled tails.
 constexpr uint64_t STREAMK_RPC_WORKSPACE_SIZE = STREAMK_RPC_WORKSPACE_MB * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
-constexpr uint64_t BENEFIT_TA0TB1_MIN_MN_THRESHOLD = 32UL;
-constexpr uint64_t BENEFIT_TA0TB1_MIN_K_THRESHOLD = 8192UL;
-constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
-constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_PERMILLE = 330UL;
-constexpr uint64_t BENEFIT_MTE2_BW_BYTES_PER_NS = 4000UL;
-constexpr uint64_t BENEFIT_AIV_BW_BYTES_PER_NS = 4000UL;
-constexpr uint64_t BENEFIT_STREAMK_FIXED_OVERHEAD_NS = 500UL;
-constexpr uint64_t BENEFIT_STREAMK_MIN_MARGIN_NS = 300UL;
-constexpr uint64_t BENEFIT_TIME_SAFETY_NUM = 6UL;
-constexpr uint64_t BENEFIT_TIME_SAFETY_DEN = 5UL;
+
+constexpr uint64_t MODEL_L2_BW_BYTES_PER_NS = 5200UL;
+constexpr uint64_t MODEL_TOTAL_MTE2_BW_BYTES_PER_NS = MODEL_L2_BW_BYTES_PER_NS;
+constexpr uint64_t MODEL_FIXPIPE_ALIGNED_BW_BYTES_PER_NS = MODEL_TOTAL_MTE2_BW_BYTES_PER_NS * 80UL / 100UL;
+constexpr uint64_t MODEL_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS = MODEL_TOTAL_MTE2_BW_BYTES_PER_NS * 50UL / 100UL;
+constexpr uint64_t MODEL_AIV_TASK_RATIO = 2UL;
+constexpr uint64_t MODEL_MAIN_WINDOW = 4UL;
+constexpr uint64_t MODEL_ROW_GAP_UNIT = 32UL;
+constexpr uint64_t MODEL_BURST_ALIGN_ELEMENTS = 8UL;
+constexpr uint64_t MODEL_WORKSPACE_ELEMENT_BYTES = 4UL;
+constexpr uint64_t MODEL_CONTROL_TIME_NS = 770UL;
+// 27 TFLOPS = 64 AIVs * 128 FP16 lanes * 1.65 GHz * 2 FLOPs/FMA. FP32 Add processes half as many
+// elements per vector instruction and produces one useful element rather than two FMA FLOPs.
+constexpr uint64_t MODEL_VECTOR_FP16_FMA_FLOPS_PER_NS = 27000UL;
+constexpr uint64_t MODEL_VECTOR_AIV_CORE_COUNT = 64UL;
+constexpr uint64_t MODEL_FP16_FMA_FLOPS_PER_ELEMENT = 2UL;
+constexpr uint64_t MODEL_FP16_TO_FP32_LANE_RATIO = 2UL;
+constexpr uint64_t MODEL_VECTOR_COMPUTE_UTILIZATION_NUM = 50UL;
+constexpr uint64_t MODEL_VECTOR_COMPUTE_UTILIZATION_DEN = 100UL;
+constexpr uint64_t MODEL_FP32_VECTOR_TIME_NUM = MODEL_VECTOR_AIV_CORE_COUNT * MODEL_FP16_FMA_FLOPS_PER_ELEMENT *
+                                                MODEL_FP16_TO_FP32_LANE_RATIO *
+                                                MODEL_VECTOR_COMPUTE_UTILIZATION_DEN;
+constexpr uint64_t MODEL_FP32_VECTOR_TIME_DEN = MODEL_VECTOR_FP16_FMA_FLOPS_PER_NS *
+                                                MODEL_VECTOR_COMPUTE_UTILIZATION_NUM;
+constexpr uint64_t MODEL_P90_MARGIN_NS = 1110UL;
+constexpr uint64_t MODEL_TA0TB1_P95_MARGIN_NS = 2260UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_STREAMK;
@@ -114,16 +132,32 @@ uint64_t SaturatingAdd(uint64_t lhs, uint64_t rhs)
     return result;
 }
 
-uint64_t SaturatingMulDiv(uint64_t value, uint64_t numerator, uint64_t denominator)
+uint64_t SaturatingMulCeilDiv(uint64_t value, uint64_t numerator, uint64_t denominator)
 {
     if (denominator == 0UL) {
         return UINT64_SATURATED;
     }
-    auto result = static_cast<unsigned __int128>(value) * numerator / denominator;
+    auto product = static_cast<unsigned __int128>(value) * numerator;
+    auto result = product / denominator + static_cast<uint64_t>(product % denominator != 0UL);
     return result > UINT64_SATURATED ? UINT64_SATURATED : static_cast<uint64_t>(result);
 }
 
+bool CheckedCeilAlign(uint64_t value, uint64_t alignment, uint64_t& result)
+{
+    if (alignment == 0UL || value > UINT64_SATURATED - (alignment - 1UL)) {
+        result = UINT64_SATURATED;
+        return false;
+    }
+    result = ops::CeilAlign(value, alignment);
+    return true;
+}
+
 uint64_t CalcTransferTimeNs(uint64_t bytes, uint64_t bytesPerNs) { return SafeCeilDiv(bytes, bytesPerNs); }
+
+uint64_t CalcFp32VectorTimeNs(uint64_t elements)
+{
+    return SaturatingMulCeilDiv(elements, MODEL_FP32_VECTOR_TIME_NUM, MODEL_FP32_VECTOR_TIME_DEN);
+}
 
 bool CalcMnCnt(uint64_t batchC, uint64_t mCnt, uint64_t nCnt, uint64_t& mnCnt)
 {
@@ -181,28 +215,6 @@ uint64_t GetBenefitBaseKAlign(const optiling::QuantBatchMatmulInfo& inputParams)
                                       GetShapeWithDataTypeLocal(CUBE_REDUCE_BLOCK, inputParams.aDtype);
 }
 
-std::vector<uint64_t> BuildBaseCandidates(uint64_t shape, uint64_t align, uint64_t coreNum)
-{
-    std::vector<uint64_t> bases;
-    if (shape == 0UL || align == 0UL || coreNum == 0UL) {
-        return bases;
-    }
-    uint64_t shapeAlign = ops::CeilAlign(shape, align);
-    auto addBase = [&bases, shapeAlign](uint64_t base) {
-        if (base != 0UL && base <= shapeAlign) {
-            bases.push_back(base);
-        }
-    };
-    addBase(ops::CeilAlign(std::min(shape, BASIC_BLOCK_SIZE_256), align));
-    addBase(align);
-    for (uint64_t tileCnt = 1UL; tileCnt <= coreNum; ++tileCnt) {
-        addBase(ops::CeilAlign(SafeCeilDiv(shape, tileCnt), align));
-    }
-    std::sort(bases.begin(), bases.end());
-    bases.erase(std::unique(bases.begin(), bases.end()), bases.end());
-    return bases;
-}
-
 struct BenefitCandidate {
     uint64_t baseM = 0UL;
     uint64_t baseN = 0UL;
@@ -230,7 +242,7 @@ struct ActualStreamKShape {
     uint64_t singleCoreK = 0UL;
 };
 
-struct AswtShadowInfo {
+struct AswtTilingInfo {
     uint64_t baseM = 0UL;
     uint64_t baseN = 0UL;
     uint64_t baseK = 0UL;
@@ -255,6 +267,7 @@ bool AddMte2TensorBytes(uint64_t repeatCnt, uint64_t outerDim, uint64_t innerDim
 
 uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, uint64_t mCnt, uint64_t nCnt)
 {
+    // MX and non-MX StreamK share one benefit model; only their input traffic composition differs here.
     if (inputParams.isMxPerGroup &&
         (GetDtypeBytes(inputParams.scaleDtype) == 0UL || GetDtypeBytes(inputParams.perTokenScaleDtype) == 0UL)) {
         return 0UL;
@@ -282,8 +295,8 @@ uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, ui
     return ok ? totalBytes : UINT64_SATURATED;
 }
 
-bool CalcAswtShadowInfo(const optiling::QuantBatchMatmulInfo& inputParams,
-                        const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, AswtShadowInfo& info)
+bool CalcAswtTilingInfo(const optiling::QuantBatchMatmulInfo& inputParams,
+                        const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, AswtTilingInfo& info)
 {
     if (compileInfo.aicNum == 0UL) {
         return false;
@@ -291,6 +304,7 @@ bool CalcAswtShadowInfo(const optiling::QuantBatchMatmulInfo& inputParams,
 
     optiling::BaseBlockMode mode = compileInfo.supportMmadS8S4 ? optiling::BaseBlockMode::MMAD_S8S4 :
                                                                  optiling::BaseBlockMode::DEFAULT;
+    // Keep this call aligned with AdaptiveSlidingWindowTiling::CalcBasicBlock().
     optiling::BaseBlockCalculator calculator(inputParams, compileInfo, 1UL);
     if (!calculator.Compute(mode)) {
         return false;
@@ -314,7 +328,7 @@ bool CalcAswtShadowInfo(const optiling::QuantBatchMatmulInfo& inputParams,
 }
 
 bool IsAswtAFullLoad(const optiling::QuantBatchMatmulInfo& inputParams,
-                     const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const AswtShadowInfo& aswtInfo)
+                     const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const AswtTilingInfo& aswtInfo)
 {
     if (inputParams.batchC != 1UL || compileInfo.aicNum == 0UL || aswtInfo.mCnt == 0UL || aswtInfo.mnCnt == 0UL) {
         return false;
@@ -467,26 +481,60 @@ bool BuildActualStreamKCandidate(const optiling::QuantBatchMatmulInfo& inputPara
 }
 
 struct BenefitExtraCost {
+    bool valid = true;
+    bool allFixpipeNTilesAligned = true;
     uint64_t workspaceReadBytes = 0UL;
-    uint64_t outputWriteBytes = 0UL;
-    uint64_t fixedOverheadNs = BENEFIT_STREAMK_FIXED_OVERHEAD_NS;
-    uint64_t totalBytes = 0UL;
+    uint64_t fixpipeWriteBytes = 0UL;
+    uint64_t criticalWorkspaceBytes = 0UL;
+    uint64_t criticalAddElements = 0UL;
+    uint64_t activeAivCnt = 0UL;
+    uint64_t maxBurstLen = 0UL;
+    uint64_t workspaceTimeNs = 0UL;
+    uint64_t reduceTimeNs = 0UL;
+    uint64_t fixpipeTimeNs = 0UL;
+    uint64_t controlTimeNs = 0UL;
+    uint64_t centerTimeNs = 0UL;
+    uint64_t marginTimeNs = 0UL;
     uint64_t totalTimeNs = 0UL;
 };
 
-BenefitExtraCost EstimateStreamKExtraBytes(const BenefitCandidate& candidate,
-                                           const optiling::QuantBatchMatmulInfo& inputParams, uint64_t coreNum)
+BenefitExtraCost EstimateStreamKExtraCost(const BenefitCandidate& candidate,
+                                          const optiling::QuantBatchMatmulInfo& inputParams, uint64_t coreNum)
 {
     BenefitExtraCost cost;
-    uint64_t streamKTailMnCnt = GetStreamKTailMnCnt(candidate.mnCnt, coreNum);
-    uint64_t tileElements = SaturatingMul(candidate.baseM, candidate.baseN);
-    uint64_t workspaceTileBytes = SaturatingMul(tileElements, DATA_SIZE_L0C);
-    uint64_t outputTileBytes = GetSizeWithDataTypeLocal(tileElements, inputParams.cDtype);
-    cost.workspaceReadBytes = SaturatingMul(SaturatingMul(streamKTailMnCnt, candidate.splitK), workspaceTileBytes);
-    cost.outputWriteBytes = SaturatingMul(streamKTailMnCnt, outputTileBytes);
-    cost.totalBytes = SaturatingAdd(cost.workspaceReadBytes, cost.outputWriteBytes);
-    cost.totalTimeNs = SaturatingAdd(CalcTransferTimeNs(cost.totalBytes, BENEFIT_AIV_BW_BYTES_PER_NS),
-                                     cost.fixedOverheadNs);
+    cost.valid = false;
+    optiling::streamk_cost_model::AivCostModelInput modelInput;
+    modelInput.m = inputParams.mSize;
+    modelInput.n = inputParams.nSize;
+    modelInput.baseM = candidate.baseM;
+    modelInput.baseN = candidate.baseN;
+    modelInput.mCnt = candidate.mCnt;
+    modelInput.nCnt = candidate.nCnt;
+    modelInput.mnCnt = candidate.mnCnt;
+    modelInput.splitK = candidate.splitK;
+    modelInput.coreNum = coreNum;
+    modelInput.transA = inputParams.transA;
+    modelInput.transB = inputParams.transB;
+    optiling::streamk_cost_model::AivCostModelResult model = optiling::streamk_cost_model::EstimateAivCost(modelInput);
+    if (!model.valid) {
+        return cost;
+    }
+
+    cost.valid = true;
+    cost.allFixpipeNTilesAligned = model.allFixpipeNTilesAligned;
+    cost.workspaceReadBytes = model.totalWorkspaceBytes;
+    cost.fixpipeWriteBytes = model.fixpipeWriteBytes;
+    cost.criticalWorkspaceBytes = model.criticalWorkspaceBytes;
+    cost.criticalAddElements = model.criticalAddElements;
+    cost.activeAivCnt = model.activeAivCnt;
+    cost.maxBurstLen = model.maxBurstLen;
+    cost.workspaceTimeNs = model.workspaceMte2TimeNs;
+    cost.reduceTimeNs = model.reduceTimeNs;
+    cost.fixpipeTimeNs = model.fixpipeTimeNs;
+    cost.controlTimeNs = model.controlTimeNs;
+    cost.centerTimeNs = model.centerTimeNs;
+    cost.marginTimeNs = model.marginTimeNs;
+    cost.totalTimeNs = model.gateTimeNs;
     return cost;
 }
 
@@ -505,14 +553,22 @@ struct BenefitGateEval {
     uint64_t skSplitK = 1UL;
     uint64_t skMte2Bytes = 0UL;
     uint64_t savedMte2Bytes = 0UL;
-    uint64_t extraBytes = 0UL;
+    bool extraCostValid = true;
+    bool allFixpipeNTilesAligned = true;
     uint64_t workspaceExtraBytes = 0UL;
-    uint64_t reduceExtraBytes = 0UL;
-    uint64_t fixedOverheadNs = 0UL;
-    uint64_t transposeExtraBytes = 0UL;
+    uint64_t fixpipeWriteBytes = 0UL;
+    uint64_t criticalWorkspaceBytes = 0UL;
+    uint64_t criticalAddElements = 0UL;
+    uint64_t activeAivCnt = 0UL;
+    uint64_t maxBurstLen = 0UL;
+    uint64_t controlTimeNs = 0UL;
+    uint64_t workspaceTimeNs = 0UL;
+    uint64_t reduceTimeNs = 0UL;
+    uint64_t fixpipeTimeNs = 0UL;
+    uint64_t modelMarginTimeNs = 0UL;
+    uint64_t modelCenterTimeNs = 0UL;
     uint64_t requiredSavedBytes = 0UL;
     uint64_t savedMte2Permille = 0UL;
-    uint64_t extraCostPermille = 0UL;
     uint64_t requiredSavedPermille = 0UL;
     uint64_t savedMte2TimeNs = 0UL;
     uint64_t extraCostTimeNs = 0UL;
@@ -524,16 +580,11 @@ struct BenefitGateEval {
     bool aswtAFullLoad = false;
 };
 
-struct BenefitGateSearchResult {
-    BenefitCandidate bestAswtUtil;
-    BenefitCandidate bestAswtFullMte2;
+struct BenefitGateTilingResult {
     BenefitCandidate actualSk;
-    AswtShadowInfo aswtShadow;
-    bool hasAswtUtil = false;
-    bool hasAswtFullMte2 = false;
+    AswtTilingInfo aswtTiling;
     bool hasActualSk = false;
-    bool hasAswtShadow = false;
-    uint64_t bestAswtUtilSlots = 0UL;
+    bool hasAswtTiling = false;
 };
 
 bool CheckBenefitGateBasicParam(const optiling::QuantBatchMatmulInfo& inputParams,
@@ -546,94 +597,40 @@ bool CheckBenefitGateBasicParam(const optiling::QuantBatchMatmulInfo& inputParam
         eval.reason = "invalid_basic_param";
         return false;
     }
-    if (!inputParams.transA && inputParams.transB &&
-        (inputParams.mSize <= BENEFIT_TA0TB1_MIN_MN_THRESHOLD || inputParams.nSize <= BENEFIT_TA0TB1_MIN_MN_THRESHOLD ||
-         inputParams.kSize <= BENEFIT_TA0TB1_MIN_K_THRESHOLD)) {
-        eval.reason = "ta0tb1_small_shape";
-        return false;
-    }
     return true;
 }
 
-void UpdateBestAswtCandidate(const BenefitCandidate& candidate, uint64_t coreNum, BenefitGateSearchResult& result)
-{
-    uint64_t utilSlots = std::min(candidate.mnCnt, coreNum);
-    if (!result.hasAswtUtil || utilSlots > result.bestAswtUtilSlots ||
-        (utilSlots == result.bestAswtUtilSlots && candidate.mte2Bytes < result.bestAswtUtil.mte2Bytes)) {
-        result.bestAswtUtil = candidate;
-        result.bestAswtUtilSlots = utilSlots;
-        result.hasAswtUtil = true;
-    }
-}
-
-void UpdateBestFullCoreMte2Candidate(const BenefitCandidate& candidate, uint64_t coreNum,
-                                     BenefitGateSearchResult& result)
-{
-    if (candidate.mnCnt >= coreNum &&
-        (!result.hasAswtFullMte2 || candidate.mte2Bytes < result.bestAswtFullMte2.mte2Bytes)) {
-        result.bestAswtFullMte2 = candidate;
-        result.hasAswtFullMte2 = true;
-    }
-}
-
-void SearchAswtBenefitCandidates(const optiling::QuantBatchMatmulInfo& inputParams,
-                                 const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
-                                 BenefitGateSearchResult& result)
-{
-    uint64_t coreNum = compileInfo.aicNum;
-    std::vector<uint64_t> baseMCandidates = BuildBaseCandidates(inputParams.mSize, GetBenefitBaseMAlign(inputParams),
-                                                                coreNum);
-    std::vector<uint64_t> baseNCandidates = BuildBaseCandidates(inputParams.nSize, GetBenefitBaseNAlign(inputParams),
-                                                                coreNum);
-    for (uint64_t baseM : baseMCandidates) {
-        for (uint64_t baseN : baseNCandidates) {
-            BenefitCandidate candidate;
-            if (!BuildBenefitCandidate(inputParams, compileInfo, baseM, baseN, candidate)) {
-                continue;
-            }
-            UpdateBestAswtCandidate(candidate, coreNum, result);
-            UpdateBestFullCoreMte2Candidate(candidate, coreNum, result);
-        }
-    }
-}
-
-BenefitGateSearchResult BuildBenefitGateSearchResult(const optiling::QuantBatchMatmulInfo& inputParams,
+BenefitGateTilingResult BuildBenefitGateTilingResult(const optiling::QuantBatchMatmulInfo& inputParams,
                                                      const optiling::QuantBatchMatmulV3CompileInfo& compileInfo)
 {
-    BenefitGateSearchResult result;
+    BenefitGateTilingResult result;
+    result.hasAswtTiling = CalcAswtTilingInfo(inputParams, compileInfo, result.aswtTiling);
+    if (!result.hasAswtTiling) {
+        return result;
+    }
     result.hasActualSk = BuildActualStreamKCandidate(inputParams, compileInfo, result.actualSk);
-    result.hasAswtShadow = CalcAswtShadowInfo(inputParams, compileInfo, result.aswtShadow);
-    SearchAswtBenefitCandidates(inputParams, compileInfo, result);
     return result;
 }
 
-void FillEvalWithAswtUtilCandidate(const optiling::QuantBatchMatmulInfo& inputParams,
-                                   const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
-                                   const BenefitGateSearchResult& result, BenefitGateEval& eval)
+void FillEvalWithAswtTiling(const optiling::QuantBatchMatmulInfo& inputParams,
+                            const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
+                            const BenefitGateTilingResult& result, BenefitGateEval& eval)
 {
     uint64_t coreNum = compileInfo.aicNum;
-    eval.aswtBaseM = result.bestAswtUtil.baseM;
-    eval.aswtBaseN = result.bestAswtUtil.baseN;
-    eval.aswtMnCnt = result.bestAswtUtil.mnCnt;
-    eval.aswtMte2Bytes = result.bestAswtUtil.mte2Bytes;
-    eval.aswtUtilPermille = CalcPermille(result.bestAswtUtilSlots, coreNum);
-    if (!result.hasAswtShadow) {
-        return;
-    }
-    eval.aswtBaseM = result.aswtShadow.baseM;
-    eval.aswtBaseN = result.aswtShadow.baseN;
-    eval.aswtMnCnt = result.aswtShadow.mnCnt;
-    eval.aswtMte2Bytes = result.aswtShadow.mte2Bytes;
-    eval.aswtUtilPermille = CalcPermille(std::min(result.aswtShadow.mnCnt, coreNum), coreNum);
-    eval.aswtMCnt = result.aswtShadow.mCnt;
-    eval.aswtNCnt = result.aswtShadow.nCnt;
-    eval.aswtAFullLoad = IsAswtAFullLoad(inputParams, compileInfo, result.aswtShadow);
+    eval.aswtBaseM = result.aswtTiling.baseM;
+    eval.aswtBaseN = result.aswtTiling.baseN;
+    eval.aswtMnCnt = result.aswtTiling.mnCnt;
+    eval.aswtMte2Bytes = result.aswtTiling.mte2Bytes;
+    eval.aswtUtilPermille = CalcPermille(std::min(result.aswtTiling.mnCnt, coreNum), coreNum);
+    eval.aswtMCnt = result.aswtTiling.mCnt;
+    eval.aswtNCnt = result.aswtTiling.nCnt;
+    eval.aswtAFullLoad = IsAswtAFullLoad(inputParams, compileInfo, result.aswtTiling);
 }
 
 void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams, const BenefitCandidate& actualSk,
                                uint64_t coreNum, BenefitGateEval& eval)
 {
-    BenefitExtraCost extraCost = EstimateStreamKExtraBytes(actualSk, inputParams, coreNum);
+    BenefitExtraCost extraCost = EstimateStreamKExtraCost(actualSk, inputParams, coreNum);
     eval.skBaseM = actualSk.baseM;
     eval.skBaseN = actualSk.baseN;
     eval.skBaseK = actualSk.baseK;
@@ -641,19 +638,28 @@ void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams
     eval.skSingleCoreK = actualSk.singleCoreK;
     eval.skSplitK = actualSk.splitK;
     eval.skMte2Bytes = actualSk.mte2Bytes;
-    eval.extraBytes = extraCost.totalBytes;
+    eval.extraCostValid = extraCost.valid;
+    eval.allFixpipeNTilesAligned = extraCost.allFixpipeNTilesAligned;
     eval.workspaceExtraBytes = extraCost.workspaceReadBytes;
-    eval.reduceExtraBytes = extraCost.outputWriteBytes;
-    eval.fixedOverheadNs = extraCost.fixedOverheadNs;
-    eval.transposeExtraBytes = 0UL;
+    eval.fixpipeWriteBytes = extraCost.fixpipeWriteBytes;
+    eval.criticalWorkspaceBytes = extraCost.criticalWorkspaceBytes;
+    eval.criticalAddElements = extraCost.criticalAddElements;
+    eval.activeAivCnt = extraCost.activeAivCnt;
+    eval.maxBurstLen = extraCost.maxBurstLen;
+    eval.controlTimeNs = extraCost.controlTimeNs;
+    eval.workspaceTimeNs = extraCost.workspaceTimeNs;
+    eval.reduceTimeNs = extraCost.reduceTimeNs;
+    eval.fixpipeTimeNs = extraCost.fixpipeTimeNs;
+    eval.modelMarginTimeNs = extraCost.marginTimeNs;
+    eval.modelCenterTimeNs = extraCost.centerTimeNs;
     eval.extraCostTimeNs = extraCost.totalTimeNs;
     eval.skUtilPermille = CalcPermille(std::min(SaturatingMul(actualSk.mnCnt, actualSk.splitK), coreNum), coreNum);
 }
 
-bool FinishSmallMnBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams, const BenefitGateSearchResult& result,
+bool FinishSmallMnBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams, const BenefitGateTilingResult& result,
                               uint64_t coreNum, BenefitGateEval& eval)
 {
-    if (result.bestAswtUtilSlots >= coreNum) {
+    if (result.aswtTiling.mnCnt >= coreNum) {
         return false;
     }
     if (!result.hasActualSk) {
@@ -671,38 +677,29 @@ bool FinishSmallMnBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams,
     return true;
 }
 
-void FillMte2SavingEval(const BenefitGateSearchResult& result, BenefitGateEval& eval)
+void FillMte2SavingEval(const BenefitGateTilingResult& result, BenefitGateEval& eval)
 {
-    const BenefitCandidate& bestAswtFullMte2 = result.bestAswtFullMte2;
+    const AswtTilingInfo& aswtTiling = result.aswtTiling;
     const BenefitCandidate& actualSk = result.actualSk;
-    eval.aswtBaseM = bestAswtFullMte2.baseM;
-    eval.aswtBaseN = bestAswtFullMte2.baseN;
-    eval.aswtMnCnt = bestAswtFullMte2.mnCnt;
-    eval.aswtMte2Bytes = bestAswtFullMte2.mte2Bytes;
-    eval.savedMte2Bytes = bestAswtFullMte2.mte2Bytes > actualSk.mte2Bytes ?
-                              bestAswtFullMte2.mte2Bytes - actualSk.mte2Bytes :
+    eval.savedMte2Bytes = aswtTiling.mte2Bytes > actualSk.mte2Bytes ?
+                              aswtTiling.mte2Bytes - actualSk.mte2Bytes :
                               0UL;
     eval.savedMte2Permille = CalcPermille(eval.savedMte2Bytes, eval.aswtMte2Bytes);
-    eval.extraCostPermille = CalcPermille(eval.extraBytes, eval.aswtMte2Bytes);
-    eval.savedMte2TimeNs = CalcTransferTimeNs(eval.savedMte2Bytes, BENEFIT_MTE2_BW_BYTES_PER_NS);
-    eval.requiredSavedTimeNs = SaturatingAdd(
-        SaturatingMulDiv(eval.extraCostTimeNs, BENEFIT_TIME_SAFETY_NUM, BENEFIT_TIME_SAFETY_DEN),
-        BENEFIT_STREAMK_MIN_MARGIN_NS);
-    eval.requiredSavedBytes = std::max(BENEFIT_MTE2_MIN_SAVED_BYTES,
-                                       SaturatingMul(eval.requiredSavedTimeNs, BENEFIT_MTE2_BW_BYTES_PER_NS));
+    // Floor the estimated saving and keep all modeled costs rounded up, making the comparison conservative.
+    eval.savedMte2TimeNs = eval.savedMte2Bytes / MODEL_TOTAL_MTE2_BW_BYTES_PER_NS;
+    eval.requiredSavedTimeNs = SaturatingAdd(eval.extraCostTimeNs, eval.fixpipeTimeNs);
+    eval.requiredSavedBytes = SaturatingMul(eval.requiredSavedTimeNs, MODEL_TOTAL_MTE2_BW_BYTES_PER_NS);
     eval.requiredSavedPermille = CalcPermille(eval.requiredSavedBytes, eval.aswtMte2Bytes);
 }
 
-void FinishMte2BenefitGate(const BenefitGateSearchResult& result, BenefitGateEval& eval)
+void FinishMte2BenefitGate(const BenefitGateTilingResult& result, BenefitGateEval& eval)
 {
     if (result.actualSk.splitK == 1UL) {
         eval.reason = "mte2_no_splitk";
         return;
     }
-    eval.admit = eval.savedMte2Bytes >= BENEFIT_MTE2_MIN_SAVED_BYTES &&
-                 eval.savedMte2Permille >= BENEFIT_MTE2_MIN_SAVED_PERMILLE &&
-                 eval.savedMte2TimeNs >= eval.requiredSavedTimeNs;
-    eval.reason = eval.admit ? "mte2_reuse_saving" : "mte2_extra_cost";
+    eval.admit = eval.savedMte2TimeNs >= eval.requiredSavedTimeNs;
+    eval.reason = eval.admit ? "mte2_shared_model_saving" : "mte2_shared_model_cost";
 }
 
 BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams,
@@ -714,13 +711,13 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
     }
 
     uint64_t coreNum = compileInfo.aicNum;
-    BenefitGateSearchResult result = BuildBenefitGateSearchResult(inputParams, compileInfo);
-    if (!result.hasAswtUtil) {
-        eval.reason = "no_legal_aswt_candidate";
+    BenefitGateTilingResult result = BuildBenefitGateTilingResult(inputParams, compileInfo);
+    if (!result.hasAswtTiling) {
+        eval.reason = "aswt_tiling_failed";
         return eval;
     }
 
-    FillEvalWithAswtUtilCandidate(inputParams, compileInfo, result, eval);
+    FillEvalWithAswtTiling(inputParams, compileInfo, result, eval);
     if (result.hasActualSk) {
         FillEvalWithActualStreamK(inputParams, result.actualSk, coreNum, eval);
     }
@@ -729,12 +726,16 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         eval.reason = "sk_util_lower_than_aswt";
         return eval;
     }
+    if (result.hasActualSk && !eval.extraCostValid) {
+        eval.reason = "invalid_extra_cost_model";
+        return eval;
+    }
     if (FinishSmallMnBenefitGate(inputParams, result, coreNum, eval)) {
         return eval;
     }
 
-    if (!result.hasAswtFullMte2 || !result.hasActualSk) {
-        eval.reason = "mte2_no_full_core_pair";
+    if (!result.hasActualSk) {
+        eval.reason = "mte2_no_actual_sk";
         return eval;
     }
     if (eval.aswtAFullLoad) {
@@ -747,33 +748,188 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
     return eval;
 }
 
+struct AivTileShape {
+    uint64_t m = 0UL;
+    uint64_t n = 0UL;
+};
+
+bool GetAivTileShape(const optiling::streamk_cost_model::AivCostModelInput& input, uint64_t tailMnCnt, uint64_t index,
+                     AivTileShape& shape)
+{
+    const uint64_t mainWindow = std::min(MODEL_MAIN_WINDOW, input.mCnt);
+    if (mainWindow == 0UL) {
+        return false;
+    }
+    const uint64_t mainRow = input.mCnt / mainWindow - 1UL;
+    const uint64_t tailWindow = input.mCnt - mainRow * mainWindow;
+    if (tailWindow == 0UL) {
+        return false;
+    }
+
+    const uint64_t cIndex = input.mnCnt - tailMnCnt + index;
+    uint64_t rowIndex = cIndex / input.nCnt / mainWindow;
+    uint64_t mIndex = 0UL;
+    uint64_t nIndex = 0UL;
+    if (rowIndex < mainRow) {
+        mIndex = rowIndex * mainWindow + cIndex % mainWindow;
+        nIndex = cIndex / mainWindow % input.nCnt;
+    } else {
+        rowIndex = mainRow;
+        const uint64_t tailIndex = cIndex - mainRow * mainWindow * input.nCnt;
+        mIndex = mainRow * mainWindow + tailIndex % tailWindow;
+        nIndex = tailIndex / tailWindow % input.nCnt;
+    }
+    if (rowIndex % MODEL_AIV_TASK_RATIO != 0UL) {
+        nIndex = input.nCnt - 1UL - nIndex;
+    }
+    if (mIndex >= input.mCnt || nIndex >= input.nCnt) {
+        return false;
+    }
+
+    shape.m = mIndex == input.mCnt - 1UL ? input.m - (input.mCnt - 1UL) * input.baseM : input.baseM;
+    shape.n = nIndex == input.nCnt - 1UL ? input.n - (input.nCnt - 1UL) * input.baseN : input.baseN;
+    return shape.m != 0UL && shape.n != 0UL;
+}
+
+bool AccumulateAivTileCost(const optiling::streamk_cost_model::AivCostModelInput& input, const AivTileShape& shape,
+                           optiling::streamk_cost_model::AivCostModelResult& result)
+{
+    uint64_t fixpipeWriteElements = 0UL;
+    uint64_t fixpipeWriteBytes = 0UL;
+    if (!CheckedMul(shape.m, shape.n, fixpipeWriteElements) ||
+        !CheckedMul(fixpipeWriteElements, input.splitK, fixpipeWriteElements) ||
+        !CheckedMul(fixpipeWriteElements, MODEL_WORKSPACE_ELEMENT_BYTES, fixpipeWriteBytes) ||
+        !CheckedAdd(result.fixpipeWriteBytes, fixpipeWriteBytes, result.fixpipeWriteBytes)) {
+        return false;
+    }
+    result.allFixpipeNTilesAligned = result.allFixpipeNTilesAligned && shape.n % MODEL_ROW_GAP_UNIT == 0UL;
+
+    uint64_t splitTaskCnt = 0UL;
+    if (!CheckedMul(input.splitK, MODEL_AIV_TASK_RATIO, splitTaskCnt) || splitTaskCnt == 0UL) {
+        return false;
+    }
+    const uint64_t rowAlign = SafeCeilDiv(MODEL_ROW_GAP_UNIT, shape.n);
+    if (rowAlign == 0UL) {
+        return false;
+    }
+    uint64_t mBurstBase = 0UL;
+    if (!CheckedCeilAlign(SafeCeilDiv(shape.m, splitTaskCnt), rowAlign, mBurstBase)) {
+        return false;
+    }
+    const uint64_t mBurstCnt = SafeCeilDiv(shape.m, mBurstBase);
+    if (mBurstBase == 0UL || mBurstCnt == 0UL) {
+        return false;
+    }
+
+    for (uint64_t aivIndex = 0UL; aivIndex < mBurstCnt; ++aivIndex) {
+        const uint64_t mBurst = aivIndex == mBurstCnt - 1UL ? shape.m - (mBurstCnt - 1UL) * mBurstBase : mBurstBase;
+        const uint64_t outputElements = SaturatingMul(mBurst, shape.n);
+        if (outputElements == UINT64_SATURATED) {
+            return false;
+        }
+        uint64_t burstLen = 0UL;
+        if (!CheckedCeilAlign(outputElements, MODEL_BURST_ALIGN_ELEMENTS, burstLen)) {
+            return false;
+        }
+        const uint64_t workspaceBytes = SaturatingMul(SaturatingMul(burstLen, input.splitK),
+                                                      MODEL_WORKSPACE_ELEMENT_BYTES);
+        result.activeAivCnt = SaturatingAdd(result.activeAivCnt, 1UL);
+        result.maxBurstLen = std::max(result.maxBurstLen, burstLen);
+        result.totalWorkspaceBytes = SaturatingAdd(result.totalWorkspaceBytes, workspaceBytes);
+    }
+    return true;
+}
+
+bool FinalizeAivCost(const optiling::streamk_cost_model::AivCostModelInput& input,
+                     optiling::streamk_cost_model::AivCostModelResult& result)
+{
+    result.criticalAddElements = SaturatingMul(result.maxBurstLen, input.splitK - 1UL);
+    result.criticalWorkspaceBytes = SaturatingMul(SaturatingMul(result.maxBurstLen, input.splitK),
+                                                  MODEL_WORKSPACE_ELEMENT_BYTES);
+    if (result.activeAivCnt == UINT64_SATURATED || result.maxBurstLen == 0UL || result.fixpipeWriteBytes == 0UL ||
+        result.criticalAddElements == UINT64_SATURATED || result.criticalWorkspaceBytes == UINT64_SATURATED ||
+        result.totalWorkspaceBytes == UINT64_SATURATED) {
+        return false;
+    }
+
+    const uint64_t fixpipeBw = result.allFixpipeNTilesAligned ? MODEL_FIXPIPE_ALIGNED_BW_BYTES_PER_NS :
+                                                                MODEL_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS;
+    result.fixpipeTimeNs = CalcTransferTimeNs(result.fixpipeWriteBytes, fixpipeBw);
+    result.totalMte2TimeNs = CalcTransferTimeNs(result.totalWorkspaceBytes, MODEL_TOTAL_MTE2_BW_BYTES_PER_NS);
+    result.workspaceMte2TimeNs = result.totalMte2TimeNs;
+    result.reduceTimeNs = CalcFp32VectorTimeNs(result.criticalAddElements);
+    result.controlTimeNs = MODEL_CONTROL_TIME_NS;
+    result.centerTimeNs = SaturatingAdd(SaturatingAdd(result.controlTimeNs, result.workspaceMte2TimeNs),
+                                        result.reduceTimeNs);
+    result.marginTimeNs = !input.transA && input.transB ? MODEL_TA0TB1_P95_MARGIN_NS : MODEL_P90_MARGIN_NS;
+    result.gateTimeNs = SaturatingAdd(result.centerTimeNs, result.marginTimeNs);
+    return result.gateTimeNs != UINT64_SATURATED;
+}
+
 void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo& inputParams,
                         const BenefitGateEval& benefitGate)
 {
     OP_LOGD(opName,
             "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
+            "costModel=shared_vector_peak_50pct "
             "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
             "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
             "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
-            "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
-            "workspaceExtraBytes=%lu reduceExtraBytes=%lu fixedOverheadNs=%lu transposeExtraBytes=%lu "
-            "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu "
-            "savedMte2TimeNs=%lu extraCostTimeNs=%lu requiredSavedTimeNs=%lu.",
+            "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu savedMte2Permille=%lu "
+            "activeAivCnt=%lu maxBurstLen=%lu criticalWorkspaceBytes=%lu totalWorkspaceBytes=%lu "
+            "fixpipeWriteBytes=%lu allFixpipeNTilesAligned=%d fixpipeTimeNs=%lu "
+            "criticalAddElements=%lu controlTimeNs=%lu workspaceTimeNs=%lu reduceTimeNs=%lu "
+            "modelCenterTimeNs=%lu modelMarginTimeNs=%lu "
+            "requiredSavedBytes=%lu requiredSavedPermille=%lu savedMte2TimeNs=%lu requiredSavedTimeNs=%lu.",
             benefitGate.admit ? "ADMIT" : "REJECT", benefitGate.reason, inputParams.mSize, inputParams.nSize,
             inputParams.kSize, inputParams.transA, inputParams.transB, benefitGate.aswtUtilPermille,
             benefitGate.skUtilPermille, benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt,
             benefitGate.aswtMCnt, benefitGate.aswtNCnt, static_cast<int32_t>(benefitGate.aswtAFullLoad),
             benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
             benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
-            benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
-            benefitGate.reduceExtraBytes, benefitGate.fixedOverheadNs, benefitGate.transposeExtraBytes,
-            benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
-            benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.extraCostTimeNs,
-            benefitGate.requiredSavedTimeNs);
+            benefitGate.savedMte2Bytes, benefitGate.savedMte2Permille, benefitGate.activeAivCnt,
+            benefitGate.maxBurstLen, benefitGate.criticalWorkspaceBytes, benefitGate.workspaceExtraBytes,
+            benefitGate.fixpipeWriteBytes, static_cast<int32_t>(benefitGate.allFixpipeNTilesAligned),
+            benefitGate.fixpipeTimeNs, benefitGate.criticalAddElements, benefitGate.controlTimeNs,
+            benefitGate.workspaceTimeNs, benefitGate.reduceTimeNs,
+            benefitGate.modelCenterTimeNs, benefitGate.modelMarginTimeNs, benefitGate.requiredSavedBytes,
+            benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.requiredSavedTimeNs);
 }
 } // namespace
 
 namespace optiling {
+
+namespace streamk_cost_model {
+
+AivCostModelResult EstimateAivCost(const AivCostModelInput& input)
+{
+    AivCostModelResult result;
+    if (input.m == 0UL || input.n == 0UL || input.baseM == 0UL || input.baseN == 0UL || input.mCnt == 0UL ||
+        input.nCnt == 0UL || input.mnCnt == 0UL || input.splitK == 0UL || input.coreNum == 0UL) {
+        return result;
+    }
+    uint64_t expectedMnCnt = 0UL;
+    if (!CheckedMul(input.mCnt, input.nCnt, expectedMnCnt) || expectedMnCnt != input.mnCnt) {
+        return result;
+    }
+
+    const uint64_t tailMnCnt = GetStreamKTailMnCnt(input.mnCnt, input.coreNum);
+    if (tailMnCnt == 0UL) {
+        return result;
+    }
+
+    for (uint64_t index = 0UL; index < tailMnCnt; ++index) {
+        AivTileShape shape;
+        if (!GetAivTileShape(input, tailMnCnt, index, shape) || !AccumulateAivTileCost(input, shape, result)) {
+            return AivCostModelResult{};
+        }
+    }
+
+    result.valid = FinalizeAivCost(input, result);
+    return result;
+}
+
+} // namespace streamk_cost_model
 
 QBMMV3StreamKTiling::QBMMV3StreamKTiling(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
