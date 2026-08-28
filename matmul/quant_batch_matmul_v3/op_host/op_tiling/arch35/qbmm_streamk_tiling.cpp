@@ -49,11 +49,12 @@ using optiling::qmmv3_tiling_const::MX_GROUP_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
 using optiling::qmmv3_tiling_const::NUM_HALF;
-// Sizes are bytes/elements, time is ns, compute is FLOP/ns, and bandwidth is bytes/ns. Input MTE2 savings,
-// workspace MTE2, and output MTE3 use the aggregate 5.2 TB/s L2 bandwidth. Fixpipe uses 80% of 5.2 TB/s
-// for aligned N tiles and 50% when any workspace-writing N tile is unaligned. AIV Add/Cast cost is derived
-// from 50% of the 27 TFLOPS FP16 vector peak instead of fitted ns/element coefficients. Control time and
-// one-sided margins remain the protection for launch, synchronization, scheduling, and unmodelled tails.
+// Sizes are bytes/elements, time is ns, compute is FLOP/ns, and bandwidth is bytes/ns. Input MTE2 savings and
+// workspace MTE2 use the aggregate 5.2 TB/s L2 bandwidth. Fixpipe uses 80% of 5.2 TB/s for aligned N tiles and
+// 50% when any workspace-writing N tile is unaligned. AIV Add cost is derived from 50% of the 27 TFLOPS FP16
+// vector peak instead of a fitted ns/element coefficient. Final Cast is kernel-path dependent, and output MTE3
+// is also present in ASWT, so neither is charged as StreamK extra cost. Control time and one-sided margins remain
+// the protection for launch, synchronization, scheduling, and unmodelled tails.
 constexpr uint64_t STREAMK_RPC_WORKSPACE_SIZE = STREAMK_RPC_WORKSPACE_MB * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
 constexpr uint64_t LEGACY_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
@@ -67,7 +68,6 @@ constexpr uint64_t LEGACY_TIME_SAFETY_DEN = 5UL;
 
 constexpr uint64_t MODEL_L2_BW_BYTES_PER_NS = 5200UL;
 constexpr uint64_t MODEL_TOTAL_MTE2_BW_BYTES_PER_NS = MODEL_L2_BW_BYTES_PER_NS;
-constexpr uint64_t MODEL_TOTAL_MTE3_BW_BYTES_PER_NS = MODEL_L2_BW_BYTES_PER_NS;
 constexpr uint64_t MODEL_FIXPIPE_ALIGNED_BW_BYTES_PER_NS = MODEL_TOTAL_MTE2_BW_BYTES_PER_NS * 80UL / 100UL;
 constexpr uint64_t MODEL_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS = MODEL_TOTAL_MTE2_BW_BYTES_PER_NS * 50UL / 100UL;
 constexpr uint64_t MODEL_AIV_TASK_RATIO = 2UL;
@@ -75,10 +75,9 @@ constexpr uint64_t MODEL_MAIN_WINDOW = 4UL;
 constexpr uint64_t MODEL_ROW_GAP_UNIT = 32UL;
 constexpr uint64_t MODEL_BURST_ALIGN_ELEMENTS = 8UL;
 constexpr uint64_t MODEL_WORKSPACE_ELEMENT_BYTES = 4UL;
-constexpr uint64_t MODEL_OUTPUT_ELEMENT_BYTES = 2UL;
 constexpr uint64_t MODEL_CONTROL_TIME_NS = 770UL;
-// 27 TFLOPS = 64 AIVs * 128 FP16 lanes * 1.65 GHz * 2 FLOPs/FMA. FP32 Add and FP32-to-FP16 Cast
-// process half as many elements per vector instruction and produce one useful element rather than two FMA FLOPs.
+// 27 TFLOPS = 64 AIVs * 128 FP16 lanes * 1.65 GHz * 2 FLOPs/FMA. FP32 Add processes half as many
+// elements per vector instruction and produces one useful element rather than two FMA FLOPs.
 constexpr uint64_t MODEL_VECTOR_FP16_FMA_FLOPS_PER_NS = 27000UL;
 constexpr uint64_t MODEL_VECTOR_AIV_CORE_COUNT = 64UL;
 constexpr uint64_t MODEL_FP16_FMA_FLOPS_PER_ELEMENT = 2UL;
@@ -506,12 +505,10 @@ struct BenefitExtraCost {
     uint64_t fixpipeWriteBytes = 0UL;
     uint64_t criticalWorkspaceBytes = 0UL;
     uint64_t criticalAddElements = 0UL;
-    uint64_t criticalOutputElements = 0UL;
     uint64_t activeAivCnt = 0UL;
     uint64_t maxBurstLen = 0UL;
     uint64_t workspaceTimeNs = 0UL;
     uint64_t reduceTimeNs = 0UL;
-    uint64_t writebackTimeNs = 0UL;
     uint64_t fixpipeTimeNs = 0UL;
     uint64_t fixedOverheadNs = LEGACY_STREAMK_FIXED_OVERHEAD_NS;
     uint64_t centerTimeNs = 0UL;
@@ -566,12 +563,10 @@ BenefitExtraCost EstimatePhysicalStreamKExtraCost(const BenefitCandidate& candid
     cost.fixpipeWriteBytes = model.fixpipeWriteBytes;
     cost.criticalWorkspaceBytes = model.criticalWorkspaceBytes;
     cost.criticalAddElements = model.criticalAddElements;
-    cost.criticalOutputElements = model.criticalOutputElements;
     cost.activeAivCnt = model.activeAivCnt;
     cost.maxBurstLen = model.maxBurstLen;
     cost.workspaceTimeNs = model.workspaceMte2TimeNs;
     cost.reduceTimeNs = model.reduceTimeNs;
-    cost.writebackTimeNs = model.writebackTimeNs;
     cost.fixpipeTimeNs = model.fixpipeTimeNs;
     cost.fixedOverheadNs = model.controlTimeNs;
     cost.centerTimeNs = model.centerTimeNs;
@@ -603,13 +598,11 @@ struct BenefitGateEval {
     uint64_t fixpipeWriteBytes = 0UL;
     uint64_t criticalWorkspaceBytes = 0UL;
     uint64_t criticalAddElements = 0UL;
-    uint64_t criticalOutputElements = 0UL;
     uint64_t activeAivCnt = 0UL;
     uint64_t maxBurstLen = 0UL;
     uint64_t fixedOverheadNs = 0UL;
     uint64_t workspaceTimeNs = 0UL;
     uint64_t reduceTimeNs = 0UL;
-    uint64_t writebackTimeNs = 0UL;
     uint64_t fixpipeTimeNs = 0UL;
     uint64_t modelMarginTimeNs = 0UL;
     uint64_t modelCenterTimeNs = 0UL;
@@ -693,13 +686,11 @@ void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams
     eval.fixpipeWriteBytes = extraCost.fixpipeWriteBytes;
     eval.criticalWorkspaceBytes = extraCost.criticalWorkspaceBytes;
     eval.criticalAddElements = extraCost.criticalAddElements;
-    eval.criticalOutputElements = extraCost.criticalOutputElements;
     eval.activeAivCnt = extraCost.activeAivCnt;
     eval.maxBurstLen = extraCost.maxBurstLen;
     eval.fixedOverheadNs = extraCost.fixedOverheadNs;
     eval.workspaceTimeNs = extraCost.workspaceTimeNs;
     eval.reduceTimeNs = extraCost.reduceTimeNs;
-    eval.writebackTimeNs = extraCost.writebackTimeNs;
     eval.fixpipeTimeNs = extraCost.fixpipeTimeNs;
     eval.modelMarginTimeNs = extraCost.marginTimeNs;
     eval.modelCenterTimeNs = extraCost.centerTimeNs;
@@ -902,7 +893,6 @@ bool AccumulateAivTileCost(const optiling::streamk_cost_model::AivCostModelInput
                                                       MODEL_WORKSPACE_ELEMENT_BYTES);
         result.activeAivCnt = SaturatingAdd(result.activeAivCnt, 1UL);
         result.maxBurstLen = std::max(result.maxBurstLen, burstLen);
-        result.criticalOutputElements = std::max(result.criticalOutputElements, outputElements);
         result.totalWorkspaceBytes = SaturatingAdd(result.totalWorkspaceBytes, workspaceBytes);
     }
     return true;
@@ -915,8 +905,8 @@ bool FinalizeAivCost(const optiling::streamk_cost_model::AivCostModelInput& inpu
     result.criticalWorkspaceBytes = SaturatingMul(SaturatingMul(result.maxBurstLen, input.splitK),
                                                   MODEL_WORKSPACE_ELEMENT_BYTES);
     if (result.activeAivCnt == UINT64_SATURATED || result.maxBurstLen == 0UL || result.fixpipeWriteBytes == 0UL ||
-        result.criticalOutputElements == UINT64_SATURATED || result.criticalAddElements == UINT64_SATURATED ||
-        result.criticalWorkspaceBytes == UINT64_SATURATED || result.totalWorkspaceBytes == UINT64_SATURATED) {
+        result.criticalAddElements == UINT64_SATURATED || result.criticalWorkspaceBytes == UINT64_SATURATED ||
+        result.totalWorkspaceBytes == UINT64_SATURATED) {
         return false;
     }
 
@@ -926,23 +916,9 @@ bool FinalizeAivCost(const optiling::streamk_cost_model::AivCostModelInput& inpu
     result.totalMte2TimeNs = CalcTransferTimeNs(result.totalWorkspaceBytes, MODEL_TOTAL_MTE2_BW_BYTES_PER_NS);
     result.workspaceMte2TimeNs = result.totalMte2TimeNs;
     result.reduceTimeNs = CalcFp32VectorTimeNs(result.criticalAddElements);
-
-    const uint64_t castTimeNs = CalcFp32VectorTimeNs(result.criticalOutputElements);
-    const uint64_t criticalOutputBytes = SaturatingMul(result.criticalOutputElements, MODEL_OUTPUT_ELEMENT_BYTES);
-    const uint64_t criticalMte3TimeNs =
-        SaturatingMulCeilDiv(criticalOutputBytes, result.activeAivCnt, MODEL_TOTAL_MTE3_BW_BYTES_PER_NS);
-    const uint64_t totalOutputBytes = result.fixpipeWriteBytes / input.splitK /
-                                      (MODEL_WORKSPACE_ELEMENT_BYTES / MODEL_OUTPUT_ELEMENT_BYTES);
-    const uint64_t totalMte3TimeNs = CalcTransferTimeNs(totalOutputBytes, MODEL_TOTAL_MTE3_BW_BYTES_PER_NS);
-    if (castTimeNs == UINT64_SATURATED || criticalOutputBytes == UINT64_SATURATED ||
-        criticalMte3TimeNs == UINT64_SATURATED) {
-        return false;
-    }
-    // Each AIV casts before issuing its MTE3. Other AIVs can overlap that path, while all writes still share L2.
-    result.writebackTimeNs = std::max(SaturatingAdd(castTimeNs, criticalMte3TimeNs), totalMte3TimeNs);
     result.controlTimeNs = MODEL_CONTROL_TIME_NS;
     result.centerTimeNs = SaturatingAdd(SaturatingAdd(result.controlTimeNs, result.workspaceMte2TimeNs),
-                                        SaturatingAdd(result.reduceTimeNs, result.writebackTimeNs));
+                                        result.reduceTimeNs);
     result.marginTimeNs = !input.transA && input.transB ? MODEL_TA0TB1_P95_MARGIN_NS : MODEL_P90_MARGIN_NS;
     result.gateTimeNs = SaturatingAdd(result.centerTimeNs, result.marginTimeNs);
     return result.gateTimeNs != UINT64_SATURATED;
@@ -960,8 +936,8 @@ void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo
             "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu savedMte2Permille=%lu "
             "activeAivCnt=%lu maxBurstLen=%lu criticalWorkspaceBytes=%lu totalWorkspaceBytes=%lu "
             "fixpipeWriteBytes=%lu allFixpipeNTilesAligned=%d fixpipeTimeNs=%lu "
-            "criticalAddElements=%lu criticalOutputElements=%lu controlTimeNs=%lu workspaceTimeNs=%lu "
-            "reduceTimeNs=%lu writebackTimeNs=%lu modelCenterTimeNs=%lu modelMarginTimeNs=%lu "
+            "criticalAddElements=%lu controlTimeNs=%lu workspaceTimeNs=%lu reduceTimeNs=%lu "
+            "modelCenterTimeNs=%lu modelMarginTimeNs=%lu "
             "requiredSavedBytes=%lu requiredSavedPermille=%lu savedMte2TimeNs=%lu requiredSavedTimeNs=%lu.",
             benefitGate.admit ? "ADMIT" : "REJECT", benefitGate.reason, inputParams.mSize, inputParams.nSize,
             inputParams.kSize, inputParams.transA, inputParams.transB,
@@ -973,9 +949,8 @@ void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo
             benefitGate.savedMte2Bytes, benefitGate.savedMte2Permille, benefitGate.activeAivCnt,
             benefitGate.maxBurstLen, benefitGate.criticalWorkspaceBytes, benefitGate.workspaceExtraBytes,
             benefitGate.fixpipeWriteBytes, static_cast<int32_t>(benefitGate.allFixpipeNTilesAligned),
-            benefitGate.fixpipeTimeNs,
-            benefitGate.criticalAddElements, benefitGate.criticalOutputElements, benefitGate.fixedOverheadNs,
-            benefitGate.workspaceTimeNs, benefitGate.reduceTimeNs, benefitGate.writebackTimeNs,
+            benefitGate.fixpipeTimeNs, benefitGate.criticalAddElements, benefitGate.fixedOverheadNs,
+            benefitGate.workspaceTimeNs, benefitGate.reduceTimeNs,
             benefitGate.modelCenterTimeNs, benefitGate.modelMarginTimeNs, benefitGate.requiredSavedBytes,
             benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.requiredSavedTimeNs);
 }
