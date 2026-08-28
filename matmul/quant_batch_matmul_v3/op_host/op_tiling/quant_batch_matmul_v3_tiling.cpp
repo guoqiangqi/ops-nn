@@ -1024,6 +1024,12 @@ ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     auto blockDim = tilingData_.matmulTiling.usedCoreNum;
+    // Super Kernel 按 SetBlockDim 启动。OPT pertoken 的 MN tile 数经常不能整除 aicNum
+    //（本例 24 核 910B1 上 23 tile），而后续 GroupedMatmul 是全核 MIX 1:0 + SyncAll。
+    // 空闲 cube 不进融合会 AclskOptimize 500001；多出来的核 usedCoreNum 仍为 tile 数，kernel 直接 return。
+    if (isBf16Opt_ && inputParams_.isPertoken) {
+        blockDim = aicoreParams_.aicNum;
+    }
     context_->SetBlockDim(blockDim);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     uint64_t optionAttrs = 0;
