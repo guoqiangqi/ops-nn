@@ -103,7 +103,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 
         # Step 3: Adam weight decay
         if weight_decay != 0.0:
-            p +=  p * weight_decay
+            p += p * weight_decay
 
         # Step 4: update first moment
         m = beta1 * m + (1.0 - beta1) * g

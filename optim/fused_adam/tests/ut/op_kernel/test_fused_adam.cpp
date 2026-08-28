@@ -28,10 +28,10 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void fused_adam(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs,
-                                                  GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale,
-                                                  GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
-                                                  GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
-                                                  GM_ADDR workspace, GM_ADDR tiling);
+                                                 GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale,
+                                                 GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
+                                                 GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
+                                                 GM_ADDR workspace, GM_ADDR tiling);
 
 class FusedAdamKernelTest : public testing::Test {
 protected:
