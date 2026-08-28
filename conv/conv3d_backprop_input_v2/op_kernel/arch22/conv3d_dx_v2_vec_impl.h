@@ -81,6 +81,7 @@ public:
         const uint32_t sW = strideW > 1 ? static_cast<uint32_t>(strideW) : 1;
         classAlignedWi = (((gradInW + sW - 1) / sW + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
         vecScalarOnly = dx.vecScalarOnly;
+        useScalarAcc = dx.useScalarAcc;
 
         blockDim = static_cast<uint32_t>(tilingData->params.coreNum);
 
@@ -94,10 +95,16 @@ public:
 
         pipe.InitBuffer(tmpBufWeightDilated, dilatedHk * alignedDilatedW * sizeof(T));
         // BF16/FP16 共用：W 维向量化快路径（DataCopyPad + FP32 rowAcc）+ 标量 FP32 累加兜底；
-        // vecScalarOnly / strideW>1 相位分解类缓冲仅 BF16 使用（tiling 只对 BF16 置 vecScalarOnly）。
+        // strideW>1 相位分解类缓冲仅 BF16 使用（tiling 只对 BF16 置 vecScalarOnly）。
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             if (vecScalarOnly) {
-                // 极端大 wi 时 tiling 已降级（仅 BF16）：仅保留 weightDilated，走 ComputeRow 标量路径
+                // tiling 已按 UB 预算降级（仅 BF16）：放得下 rowAcc+outH 时走
+                // ComputeRowScalarAcc（FP32 累加，精度口径与向量路径一致）；极端大 wi
+                // 仅保留 weightDilated，走逐点舍入的纯标量 ComputeRow。
+                if (useScalarAcc) {
+                    pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                    pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+                }
             } else if (CanUseBf16VecStridedRow()) {
                 // strideW>1 相位分解向量化（仅 BF16）：只需类缓冲（约 gradInW/strideW 宽）
                 pipe.InitBuffer(tmpBufRowAccP, classAlignedWi * sizeof(float));
@@ -160,7 +167,11 @@ public:
         for (uint64_t r = start; r < end; r++) {
             if constexpr (std::is_same<T, bfloat16_t>::value) {
                 if (vecScalarOnly) {
-                    ComputeRow(r);
+                    if (useScalarAcc) {
+                        ComputeRowScalarAcc(r);
+                    } else {
+                        ComputeRow(r);
+                    }
                 } else if (CanUseBf16VecRow()) {
                     ComputeRowBf16Vec(r);
                 } else if (CanUseBf16VecStridedRow()) {
@@ -375,10 +386,14 @@ private:
             return;
         }
         const uint32_t rightPad = alignedLen - endExclusive;
-        // DataCopyPad 填充区按字节计不能超过 32B（元素级 255 上限对 bf16 不够，
-        // 例如 k9/dil2/pad0 时 rightPad 可达 20 元素 = 40B，会触发 MTE2 aicore 异常）。
-        // 超限时置 0：尾部零值已由上方 Duplicate 预置，结果与带 rightPad 填充完全一致。
-        const uint32_t copyRightPad = (rightPad * static_cast<uint32_t>(sizeof(T)) > 32U) ? 0U : rightPad;
+        // DataCopyPad 官方约束：leftPadding/rightPadding 每侧字节数不能超过 32B
+        // （元素级 uint8 上限对 bf16 不够，例如 k9/dil2/pad0 时 rightPad=20 元素=40B 属
+        // 未定义行为，真机表现为有效类位置被污染）。超限时 clamp 到 32B 上限而非置 0：
+        // 置 0 会使 leftPad/rightPad 同时为 0，非 32B 对齐时引擎补的 dummy 取"待搬运
+        // 数据块第一个元素值"（非 0）而污染有效位置；clamp 后 rightPadding 非 0，
+        // isPad=true 时 dummy=paddingValue=0，剩余区保留上方 Duplicate 预置的零值。
+        const uint32_t maxPad = 32U / static_cast<uint32_t>(sizeof(T));
+        const uint32_t copyRightPad = (rightPad > maxPad) ? maxPad : rightPad;
         const uint32_t srcStart = delta > 0 ? static_cast<uint32_t>(delta) : 0;
         if (srcStart >= gradOutW) {
             return;
@@ -799,6 +814,7 @@ private:
     uint32_t dilatedHk, dilatedWk, alignedDilatedW;
     uint32_t dataPerBlock, alignedWi, classAlignedWi;
     uint32_t vecScalarOnly = 0;
+    uint32_t useScalarAcc = 0;
     uint32_t blockDim;
 
     TPipe pipe;

@@ -119,6 +119,9 @@ struct TConv3DInputV2Tiling {
     uint8_t dtypeBytes = 2;
     uint8_t vecDtype = static_cast<uint8_t>(Conv3DDxVecDtype::FP16);
     uint8_t vecScalarOnly = 0;
+    // vecScalarOnly=1 时，若 rowAcc+outH（alignedWi*8B）放得下 UB，则置 1 走
+    // ComputeRowScalarAcc（FP32 累加，精度口径与向量路径一致）；否则退纯标量 ComputeRow。
+    uint8_t useScalarAcc = 0;
 };
 
 struct Conv3DBackpropInputV2Params {

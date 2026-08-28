@@ -233,6 +233,14 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
                     static_cast<uint32_t>(bf16UbNeed / 1024), static_cast<uint32_t>((ubSize / 2) / 1024),
                     dx.wi, dx.strideW, dx.dilatedHk);
             dx.vecScalarOnly = 1;
+            // rowAcc+outH（按 alignedWi*8B 保守核算）+ weightDilated 放得下 UB 时，
+            // 降级到 ComputeRowScalarAcc（FP32 累加，精度口径与向量路径一致）；
+            // 极端大 wi 连 rowAcc+outH 都放不下时才退回逐点舍入的纯标量 ComputeRow。
+            dx.useScalarAcc =
+                (static_cast<uint64_t>(alignedWi) * 8 +
+                 static_cast<uint64_t>(dx.dilatedHk) * dx.alignedDilatedW * sizeof(uint16_t) <= ubSize / 2)
+                    ? 1
+                    : 0;
         }
     }
 
