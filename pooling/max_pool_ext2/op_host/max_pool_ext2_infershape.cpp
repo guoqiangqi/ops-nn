@@ -202,14 +202,5 @@ static ge::graphStatus InferShape4MaxPoolExt2(gert::InferShapeContext* context)
     return it->second(context, hDim, wDim);
 }
 
-static ge::graphStatus InferDtype4MaxPoolExt2(gert::InferDataTypeContext* context)
-{
-    auto inputDtype = context->GetInputDataType(0);
-    context->SetOutputDataType(0, inputDtype);
-    return GRAPH_SUCCESS;
-}
-
-__attribute__((visibility("default"))) IMPL_OP_INFERSHAPE(MaxPoolExt2)
-    .InferShape(InferShape4MaxPoolExt2)
-    .InferDataType(InferDtype4MaxPoolExt2);
+__attribute__((visibility("default"))) IMPL_OP_INFERSHAPE(MaxPoolExt2).InferShape(InferShape4MaxPoolExt2);
 } // namespace ops

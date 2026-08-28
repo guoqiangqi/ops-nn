@@ -126,28 +126,6 @@ TEST_F(MaxPoolExt2InfershapeTest, uneven_shape_011)
                                   "SAME", "NCHW", ge::GRAPH_SUCCESS);
 }
 
-// InferDtype test
-TEST_F(MaxPoolExt2InfershapeTest, infer_dtype_test_012)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolExt2"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolExt2")->infer_datatype;
-    ASSERT_NE(data_type_func, nullptr);
-
-    ge::DataType input_ref = ge::DT_FLOAT;
-    ge::DataType output_ref = ge::DT_FLOAT;
-    auto context_holder = gert::InferDataTypeContextFaker()
-                              .IrInputNum(1)
-                              .NodeIoNum(1, 1)
-                              .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .InputDataTypes({&input_ref})
-                              .OutputDataTypes({&output_ref})
-                              .Build();
-    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-    EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), input_ref);
-}
-
 // Invalid strides test
 TEST_F(MaxPoolExt2InfershapeTest, invalid_strides_013)
 {
