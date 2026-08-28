@@ -13,10 +13,7 @@
 #include "../../../framework/npu_weight_quant_batchmatmul_v2_onnx_plugin.cpp"
 
 namespace {
-ge::Operator CreateOperator(const std::string& name)
-{
-    return ge::Operator(name, "WeightQuantBatchMatmulV2");
-}
+ge::Operator CreateOperator(const std::string& name) { return ge::Operator(name, "WeightQuantBatchMatmulV2"); }
 
 ge::Operator CreateSourceOperator(const std::string& attrs)
 {

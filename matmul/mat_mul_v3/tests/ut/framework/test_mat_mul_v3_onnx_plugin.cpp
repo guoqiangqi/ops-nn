@@ -14,11 +14,9 @@
 
 namespace {
 // ParseParamsMatMul 内部会调用 ChangeOutputFormatToNchw（对真实 onnx 图上的 op 设置 output format）。
-// 单测构造的裸 ge::Operator 无 I/O，format 设置不可用，故这里只验证解析出的属性，不依赖返回状态。
-ge::Operator CreateOperator(const std::string& name)
-{
-    return ge::Operator(name, "BatchMatMulV2");
-}
+// 单测构造的裸 ge::Operator 无 I/O，format 设置不可用，故这里只验证解析出的属性，
+// 不依赖返回状态。
+ge::Operator CreateOperator(const std::string& name) { return ge::Operator(name, "BatchMatMulV2"); }
 
 ge::Operator CreateSourceOperator(const std::string& attrs)
 {

@@ -13,10 +13,7 @@
 #include "../../../framework/quant_batch_matmulV3_onnx_plugin.cpp"
 
 namespace {
-ge::Operator CreateOperator(const std::string& name)
-{
-    return ge::Operator(name, "QuantBatchMatmulV3");
-}
+ge::Operator CreateOperator(const std::string& name) { return ge::Operator(name, "QuantBatchMatmulV3"); }
 
 ge::Operator CreateSourceOperator(const std::string& attrs)
 {

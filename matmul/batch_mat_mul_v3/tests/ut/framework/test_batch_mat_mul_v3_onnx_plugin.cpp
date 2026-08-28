@@ -13,10 +13,7 @@
 #include "../../../framework/batch_matmul_onnx_plugin.cpp"
 
 namespace {
-ge::Operator CreateOperator(const std::string& name)
-{
-    return ge::Operator(name, "BatchMatMul");
-}
+ge::Operator CreateOperator(const std::string& name) { return ge::Operator(name, "BatchMatMul"); }
 } // namespace
 
 TEST(OnnxBatchMatMulPluginTest, SetDefaultTransposeAttrsWithoutAnyAttribute)
