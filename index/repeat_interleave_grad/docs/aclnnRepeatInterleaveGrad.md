@@ -241,7 +241,7 @@
     如果为1D tensor且size大于1，那么repeats的元素之和必须为yGrad在axis上的维数。
     repeats tensor中的值必须为自然数。
 - out的shape大小满足yGrad的axis轴ReduceSum后的shape大小。
-    例如，yGrad的shape为[64]、repeatS为[2]、axis为0，out的shape可以为[32]、[2, 16]、[2, 4, 4]等，只需满足out的shape大小为32即可。
+    例如，yGrad的shape为[64]、repeats为[2]、axis为0，out的shape可以为[32]、[2, 16]、[2, 4, 4]等，只需满足out的shape大小为32即可。
 
 ## 调用示例
 
