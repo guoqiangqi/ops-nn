@@ -692,9 +692,11 @@ void QuantBatchMatmulV3Tiling::ProcessMSmall()
         tbeTiling_.m_al1 = 1;
         tbeTiling_.n_bl1 = 1;
         uint64_t baseK = static_cast<uint64_t>(tbeTiling_.k_l0) * INT_REDUCE_FACTOR;
+        uint64_t stepKb = ops::CeilDiv(tbeTiling_.kbl1_16, tbeTiling_.k_l0);
+        uint64_t kL1 = (stepKb == 0UL ? 1UL : stepKb) * baseK;
         uint64_t aL1Bytes = ops::CeilAlign(baseM * ops::CeilAlign(inputParams_.kSize, INT_REDUCE_FACTOR),
                                            L1_BUFFER_ALIGN_BYTES);
-        uint64_t bL1Bytes = ops::CeilAlign(baseN * baseK, L1_BUFFER_ALIGN_BYTES) * NUM_DB;
+        uint64_t bL1Bytes = ops::CeilAlign(baseN * kL1, L1_BUFFER_ALIGN_BYTES) * NUM_DB;
         uint64_t l1Bytes = aL1Bytes + bL1Bytes + baseN * sizeof(int32_t);
         bool biasTableFits = !inputParams_.hasBias || inputParams_.biasDtype != ge::DT_INT32 ||
                              baseN * NUM_DB <= BIAS_TABLE_NUM;
@@ -1006,9 +1008,9 @@ uint64_t QuantBatchMatmulV3Tiling::GetTilingKey(bool isBasicTiling) const
         static_cast<uint64_t>(matmulTiling.baseM) *
             ops::CeilAlign(static_cast<uint64_t>(matmulTiling.singleCoreK), INT_REDUCE_FACTOR),
         L1_BUFFER_ALIGN_BYTES);
-    uint64_t bL1Bytes = ops::CeilAlign(static_cast<uint64_t>(matmulTiling.baseN) * matmulTiling.baseK,
-                                       L1_BUFFER_ALIGN_BYTES) *
-                        NUM_DB;
+    uint64_t stepKb = matmulTiling.stepKb;
+    uint64_t kL1 = (stepKb == 0UL ? 1UL : stepKb) * matmulTiling.baseK;
+    uint64_t bL1Bytes = ops::CeilAlign(static_cast<uint64_t>(matmulTiling.baseN) * kL1, L1_BUFFER_ALIGN_BYTES) * NUM_DB;
     uint64_t l1Bytes = aL1Bytes + bL1Bytes + static_cast<uint64_t>(matmulTiling.baseN) * sizeof(int32_t);
     bool biasTableFits = !inputParams_.hasBias || inputParams_.biasDtype != ge::DT_INT32 ||
                          static_cast<uint64_t>(matmulTiling.baseN) * NUM_DB <= BIAS_TABLE_NUM;
