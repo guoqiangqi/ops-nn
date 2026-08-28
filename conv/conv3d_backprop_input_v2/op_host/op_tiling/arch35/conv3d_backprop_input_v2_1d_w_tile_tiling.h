@@ -21,6 +21,21 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
+struct OneDimWTileDenseFullKPlan {
+    uint64_t baseM = 0;
+    uint64_t baseN = 0;
+    uint64_t wL1Tile = 0;
+    uint64_t workItems = 0;
+    uint64_t usedCoreNum = 0;
+    uint64_t a1Bytes = 0;
+    uint64_t b1Bytes = 0;
+    uint64_t l0aBytes = 0;
+    uint64_t l0bBytes = 0;
+    uint64_t l0cBankBytes = 0;
+    uint64_t biasL1Bytes = 0;
+    uint8_t a1Pbuffer = 1;
+};
+
 class Conv3DDXV2OneDimWTileTiling : public Conv3DDXV2InnerProductTiling {
 public:
     explicit Conv3DDXV2OneDimWTileTiling(gert::TilingContext* context) : Conv3DDXV2InnerProductTiling(context)
@@ -35,6 +50,11 @@ protected:
 
 private:
     bool HasSupportedContract() const;
+    bool HasLegacyContract() const;
+    bool HasDenseFullKBiasContract() const;
+    bool SolveDenseFullKPlan(OneDimWTileDenseFullKPlan& plan) const;
+    ge::graphStatus SetLegacyTiling();
+    ge::graphStatus SetDenseFullKTiling(const OneDimWTileDenseFullKPlan& plan);
 };
 
 } // namespace Conv

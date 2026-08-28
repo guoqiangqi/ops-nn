@@ -14,6 +14,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <limits>
 
@@ -30,9 +31,15 @@ constexpr uint8_t NO_SPLIT_KERNEL = 0;
 constexpr uint64_t M0 = 16;
 constexpr uint64_t N0 = 16;
 constexpr uint64_t MAX_BASE_M = 256;
+constexpr uint64_t MAX_BASE_N = 1024;
 constexpr uint64_t A1_BUFFER_COUNT = 2;
 constexpr uint64_t L1_SAFETY_BYTES = 16 * 1024;
 constexpr uint64_t BLOCK_BYTES = 32;
+constexpr uint64_t L0_AB_ALIGN_BYTES = 512;
+constexpr uint64_t L0_C_ALIGN_BYTES = 1024;
+constexpr uint64_t BIAS_L1_ALIGN_BYTES = 64;
+constexpr uint64_t BT_BUFFER_BYTES = 4 * 1024;
+constexpr uint64_t MMAD_FIELD_MAX = 4095;
 constexpr uint64_t UINT16_MAX_VALUE = std::numeric_limits<uint16_t>::max();
 constexpr uint64_t UINT8_MAX_VALUE = std::numeric_limits<uint8_t>::max();
 
@@ -76,6 +83,7 @@ bool Conv3DDXV2OneDimWTileTiling::HasSupportedContract() const
         !(isFp32 || isFp16 || isBf16 || isHiFloat8 || isFloat8E4M3)) {
         return false;
     }
+
     // The generic Conv3D backprop kernel toggles Cube HF32 mode in Init/End.  This dedicated kernel currently
     // implements the standard FP32 path only, so preserve enable_hf32 semantics by falling back to that kernel.
     if (isFp32 && runInfo_.hf32_flag) {
@@ -90,6 +98,7 @@ bool Conv3DDXV2OneDimWTileTiling::HasSupportedContract() const
     if ((!isNcdhwIo && !isNdhwcIo) || !isSupportedFilterFormat) {
         return false;
     }
+
     // The actual Ascend 950 op definition and binary configurations only provide NCDHW for HiFloat8/Float8.
     // The public Conv3DTransposeV2 contract permits NDHWC only for groups == 1.  Group convolution uses NCDHW.
     if ((isHiFloat8 || isFloat8E4M3) && (!isNcdhwIo || runInfo_.filterFormat != ge::FORMAT_NCDHW)) {
@@ -98,8 +107,15 @@ bool Conv3DDXV2OneDimWTileTiling::HasSupportedContract() const
     if (isNdhwcIo && runInfo_.groups != 1) {
         return false;
     }
-    if (hasBiasFlag_ || hasScaleFlag_ || runInfo_.quantMode != static_cast<uint8_t>(QuantMode::NO_QUANT) ||
-        runInfo_.offsetX != 0) {
+    if (hasScaleFlag_ || runInfo_.quantMode != static_cast<uint8_t>(QuantMode::NO_QUANT) || runInfo_.offsetX != 0) {
+        return false;
+    }
+    return HasLegacyContract() || HasDenseFullKBiasContract();
+}
+
+bool Conv3DDXV2OneDimWTileTiling::HasLegacyContract() const
+{
+    if (hasBiasFlag_) {
         return false;
     }
     if (runInfo_.batch_n <= 0 || runInfo_.groups <= 0 || runInfo_.real_g != runInfo_.groups ||
@@ -133,6 +149,136 @@ bool Conv3DDXV2OneDimWTileTiling::HasSupportedContract() const
     return expectedWi == runInfo_.dedx_w;
 }
 
+bool Conv3DDXV2OneDimWTileTiling::HasDenseFullKBiasContract() const
+{
+    const auto* xDesc = context_->GetInputDesc(TRANSPOSE_X_INDEX);
+    const auto* filterDesc = context_->GetInputDesc(TRANSPOSE_FILTER_INDEX);
+    const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
+    const auto* biasDesc = context_->GetOptionalInputDesc(BAIS_INDEX);
+    if (!hasBiasFlag_ || xDesc == nullptr || filterDesc == nullptr || yDesc == nullptr || biasDesc == nullptr ||
+        xDesc->GetDataType() != ge::DT_BF16 || filterDesc->GetDataType() != ge::DT_BF16 ||
+        yDesc->GetDataType() != ge::DT_BF16 || biasDesc->GetDataType() != ge::DT_FLOAT ||
+        runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.filterFormat != ge::FORMAT_NCDHW ||
+        runInfo_.yFormat != ge::FORMAT_NCDHW) {
+        return false;
+    }
+    if (runInfo_.batch_n <= 0 || runInfo_.groups != 1 || runInfo_.real_g != 1 || runInfo_.enlarge != 1 ||
+        groupConvMode_ != TILING_GROUP_MODE_ORIGIN || runInfo_.dedx_cin_g != runInfo_.dedx_cin ||
+        runInfo_.dedy_cout_g != runInfo_.dedy_cout) {
+        return false;
+    }
+    if (runInfo_.dedx_d != 1 || runInfo_.dedx_h != 1 || runInfo_.dedy_d != 1 || runInfo_.dedy_h != 1 ||
+        runInfo_.kernel_d != 1 || runInfo_.kernel_h != 1 || runInfo_.stride_d != 1 || runInfo_.stride_h != 1 ||
+        runInfo_.dilation_d != 1 || runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1 || runInfo_.pad_h != 0 ||
+        runInfo_.pad_t != 0 || runInfo_.pad_u != 0 || runInfo_.pad_d != 0 || runInfo_.pad_l != 0 ||
+        runInfo_.pad_r != 0) {
+        return false;
+    }
+    if (runInfo_.dedx_w <= 0 || runInfo_.dedy_w <= 0 || runInfo_.kernel_w <= 1 ||
+        runInfo_.kernel_w > static_cast<int32_t>(UINT8_MAX_VALUE) || runInfo_.stride_w <= 0 ||
+        runInfo_.stride_w > static_cast<int32_t>(UINT16_MAX_VALUE) || runInfo_.dedx_cin <= 0 ||
+        runInfo_.dedy_cout <= 0 || blockSize_ != 16) {
+        return false;
+    }
+
+    const auto* biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
+    if (biasShape == nullptr || biasShape->GetStorageShape().GetShapeSize() != runInfo_.dedx_cin) {
+        return false;
+    }
+    const int64_t expectedWi = static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + runInfo_.kernel_w;
+    return expectedWi == runInfo_.dedx_w;
+}
+
+bool Conv3DDXV2OneDimWTileTiling::SolveDenseFullKPlan(OneDimWTileDenseFullKPlan& plan) const
+{
+    plan = {};
+    const uint64_t cin = static_cast<uint64_t>(runInfo_.dedx_cin);
+    const uint64_t cout = static_cast<uint64_t>(runInfo_.dedy_cout);
+    const uint64_t outputW = static_cast<uint64_t>(runInfo_.dedx_w);
+    const uint64_t kernelW = static_cast<uint64_t>(runInfo_.kernel_w);
+    const uint64_t fullCout = AlignUp(cout, N0);
+    const uint64_t fullK = fullCout * kernelW;
+    if (fullK == 0 || fullK > MMAD_FIELD_MAX || fullCout / N0 > UINT8_MAX_VALUE) {
+        return false;
+    }
+
+    const uint64_t maxM = std::min(MAX_BASE_M, AlignUp(outputW, M0));
+    const uint64_t maxN = std::min(MAX_BASE_N, AlignUp(cin, N0));
+    bool found = false;
+    std::array<uint64_t, 7> bestScore{};
+    for (uint64_t baseN = N0; baseN <= maxN; baseN += N0) {
+        if (kernelW * baseN > UINT16_MAX_VALUE) {
+            break;
+        }
+        const uint64_t nCnt = CeilDiv(cin, baseN);
+        const uint64_t b1Bytes = AlignUp(fullK * baseN * dtypeByteL0b_, BLOCK_BYTES);
+        const uint64_t l0bBytes = AlignUp(fullK * baseN * dtypeByteL0b_, L0_AB_ALIGN_BYTES);
+        const uint64_t biasL1Bytes = AlignUp(baseN * sizeof(float), BIAS_L1_ALIGN_BYTES);
+        if (l0bBytes > platformInfo_.l0_ab_size || biasL1Bytes > BT_BUFFER_BYTES) {
+            continue;
+        }
+        for (uint64_t baseM = M0; baseM <= maxM; baseM += M0) {
+            const uint64_t l0aBytes = AlignUp(baseM * fullK * dtypeByteL0a_, L0_AB_ALIGN_BYTES);
+            const uint64_t l0cBankBytes = AlignUp(baseM * baseN * sizeof(float), L0_C_ALIGN_BYTES);
+            if (baseM > MMAD_FIELD_MAX || baseN > MMAD_FIELD_MAX || l0aBytes > platformInfo_.l0_ab_size ||
+                2 * l0cBankBytes > platformInfo_.l0_c_size) {
+                continue;
+            }
+            const uint64_t maxW = AlignUp(outputW, baseM);
+            for (uint64_t wL1Tile = baseM; wL1Tile <= maxW; wL1Tile += baseM) {
+                const uint64_t localA1W = wL1Tile + kernelW - 1;
+                if (localA1W > UINT16_MAX_VALUE) {
+                    break;
+                }
+                const uint64_t wCnt = CeilDiv(outputW, wL1Tile);
+                const uint64_t workItems = static_cast<uint64_t>(runInfo_.batch_n) * nCnt * wCnt;
+                if (workItems == 0 || workItems > std::numeric_limits<uint32_t>::max()) {
+                    continue;
+                }
+                const uint64_t a1Bytes = AlignUp(localA1W * fullCout * dtypeByteL0a_, BLOCK_BYTES);
+                uint8_t a1Pbuffer = 1;
+                const uint64_t singleBufferBiasOffset = AlignUp(a1Bytes + b1Bytes, BIAS_L1_ALIGN_BYTES);
+                if (singleBufferBiasOffset + biasL1Bytes + L1_SAFETY_BYTES > platformInfo_.l1_size) {
+                    continue;
+                }
+                if (workItems > static_cast<uint64_t>(coreNum_)) {
+                    const uint64_t doubleBufferBiasOffset = AlignUp(2 * a1Bytes + b1Bytes, BIAS_L1_ALIGN_BYTES);
+                    if (doubleBufferBiasOffset + biasL1Bytes + L1_SAFETY_BYTES <= platformInfo_.l1_size) {
+                        a1Pbuffer = static_cast<uint8_t>(A1_BUFFER_COUNT);
+                    }
+                }
+
+                const uint64_t usedCoreNum = std::min(workItems, static_cast<uint64_t>(coreNum_));
+                const uint64_t waves = CeilDiv(workItems, static_cast<uint64_t>(coreNum_));
+                const uint64_t tailWaste = waves * static_cast<uint64_t>(coreNum_) - workItems;
+                const uint64_t innerCount = workItems * CeilDiv(wL1Tile, baseM);
+                const uint64_t repeatedBytes = workItems * (a1Bytes + b1Bytes);
+                const uint64_t volume = wL1Tile * baseN;
+                const std::array<uint64_t, 7> score = {
+                    waves, tailWaste, innerCount, repeatedBytes, static_cast<uint64_t>(2 - a1Pbuffer),
+                    std::numeric_limits<uint64_t>::max() - volume, workItems};
+                if (!found || score < bestScore) {
+                    found = true;
+                    bestScore = score;
+                    plan.baseM = baseM;
+                    plan.baseN = baseN;
+                    plan.wL1Tile = wL1Tile;
+                    plan.workItems = workItems;
+                    plan.usedCoreNum = usedCoreNum;
+                    plan.a1Bytes = a1Bytes;
+                    plan.b1Bytes = b1Bytes;
+                    plan.l0aBytes = l0aBytes;
+                    plan.l0bBytes = l0bBytes;
+                    plan.l0cBankBytes = l0cBankBytes;
+                    plan.biasL1Bytes = biasL1Bytes;
+                    plan.a1Pbuffer = a1Pbuffer;
+                }
+            }
+        }
+    }
+    return found;
+}
+
 bool Conv3DDXV2OneDimWTileTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510) {
@@ -140,6 +286,11 @@ bool Conv3DDXV2OneDimWTileTiling::IsCapable()
     }
     if (!HasSupportedContract()) {
         return false;
+    }
+
+    if (HasDenseFullKBiasContract()) {
+        OneDimWTileDenseFullKPlan plan;
+        return SolveDenseFullKPlan(plan);
     }
 
     const uint64_t alignedCin = AlignUp(static_cast<uint64_t>(runInfo_.dedx_cin_g), N0);
@@ -189,6 +340,18 @@ bool Conv3DDXV2OneDimWTileTiling::IsCapable()
 }
 
 ge::graphStatus Conv3DDXV2OneDimWTileTiling::DoLibApiTiling()
+{
+    if (HasDenseFullKBiasContract()) {
+        OneDimWTileDenseFullKPlan plan;
+        if (!SolveDenseFullKPlan(plan)) {
+            return ge::GRAPH_FAILED;
+        }
+        return SetDenseFullKTiling(plan);
+    }
+    return SetLegacyTiling();
+}
+
+ge::graphStatus Conv3DDXV2OneDimWTileTiling::SetLegacyTiling()
 {
     const uint64_t alignedCin = AlignUp(static_cast<uint64_t>(runInfo_.dedx_cin_g), N0);
     const uint64_t alignedCout = AlignUp(static_cast<uint64_t>(runInfo_.dedy_cout_g), blockSize_);
@@ -296,6 +459,61 @@ ge::graphStatus Conv3DDXV2OneDimWTileTiling::DoLibApiTiling()
             "coreNum=%lu, round=%lu, tail=%lu, A1=%lu x %lu, B1=%lu, L0A=%lu, L0B=%lu, L0C=%lu",
             wL1Tile, wTileCount, effectiveW - 1, baseM, fullK, workItems, usedCoreNum, workItems / usedCoreNum,
             workItems % usedCoreNum, a1Bytes, A1_BUFFER_COUNT, b1Bytes, l0aBytes, l0bBytes, l0cBytes);
+    PrintTilingSummary();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv3DDXV2OneDimWTileTiling::SetDenseFullKTiling(const OneDimWTileDenseFullKPlan& plan)
+{
+    const uint64_t alignedCout = AlignUp(static_cast<uint64_t>(runInfo_.dedy_cout), N0);
+    const uint64_t fullK = alignedCout * static_cast<uint64_t>(runInfo_.kernel_w);
+
+    CoreTilingParams coreParams;
+    coreParams.singleCoreDin = 1;
+    coreParams.singleCoreM = plan.wL1Tile;
+    coreParams.singleCoreCout = static_cast<uint32_t>(runInfo_.dedy_cout);
+    coreParams.singleCoreCin = static_cast<uint32_t>(plan.baseN);
+
+    L0TilingParams l0Params;
+    l0Params.al0Pbuffer = DB_OFF;
+    l0Params.bl0Pbuffer = DB_OFF;
+    l0Params.cl0Pbuffer = DB_ON;
+    l0Params.baseM = static_cast<uint32_t>(plan.baseM);
+    l0Params.baseK = static_cast<uint32_t>(fullK);
+    l0Params.baseN = static_cast<uint32_t>(plan.baseN);
+    l0Params.singleCoreCin = static_cast<uint32_t>(plan.baseN);
+
+    L1TilingParams l1Params;
+    l1Params.al1Pbuffer = plan.a1Pbuffer;
+    l1Params.bl1Pbuffer = DB_OFF;
+    l1Params.stepKa = 1;
+    l1Params.stepKb = 1;
+    l1Params.iterateOrder = 0;
+    l1Params.isBiasFullLoad = 1;
+
+    runInfo_.initOutputFlag = 0;
+    tilingRunInfo_.enableVecTransFlag = false;
+    tilingRunInfo_.enableFullLoadTiling = false;
+    tilingRunInfo_.enableSplitKernelFlag = false;
+    tilingRunInfo_.enableSplitK = false;
+    tilingRunInfo_.useUbAccumForSplitK = false;
+    loadB1Condition_ = ENABLE_1D_W_TILE;
+    loadB2Condition_ = REVERSE_ONLY;
+    kernelSplitMode_ = NO_SPLIT_KERNEL;
+    groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+
+    Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
+    tilingData_.set_initOutputFlag(0);
+    tilingData_.set_isBiasFullLoad(1);
+    if (tilingData_.get_coreNum() != plan.usedCoreNum) {
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_LOGD(opName_,
+            "Enable dense FullK 1D W tile: Wtile=%lu, baseM=%lu, baseN=%lu, fullK=%lu, workItems=%lu, "
+            "coreNum=%lu, A1=%lu x %u, B1=%lu, biasL1=%lu, L0A=%lu, L0B=%lu, L0C=%lu x 2",
+            plan.wL1Tile, plan.baseM, plan.baseN, fullK, plan.workItems, plan.usedCoreNum, plan.a1Bytes,
+            plan.a1Pbuffer, plan.b1Bytes, plan.biasL1Bytes, plan.l0aBytes, plan.l0bBytes, plan.l0cBankBytes);
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
