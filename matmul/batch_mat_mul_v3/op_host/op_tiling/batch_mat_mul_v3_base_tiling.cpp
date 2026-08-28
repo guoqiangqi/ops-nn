@@ -110,24 +110,25 @@ bool BatchMatmulV3BaseTiling::GetBatchInfo()
     if (args_.outFormat == ge::FORMAT_FRACTAL_NZ) {
         cDims = context_->GetOutputShape(0)->GetStorageShape().GetDimNum() - ND_NZ_DIM_DIFF;
     }
-    batchInfo_.batchA3 = GetBatchAxisFromEnd(aShape, aDims, 3);
-    batchInfo_.batchA2 = GetBatchAxisFromEnd(aShape, aDims, 4);
-    batchInfo_.batchA1 = GetBatchAxisFromEnd(aShape, aDims, 5);
-    batchInfo_.batchA0 = GetBatchAxisFromEnd(aShape, aDims, 6);
-    batchInfo_.batchA4 = GetBatchAxisFromEnd(aShape, aDims, 7);
-    batchInfo_.batchA5 = GetBatchAxisFromEnd(aShape, aDims, 8);
-    batchInfo_.batchB3 = GetBatchAxisFromEnd(bShape, bDims, 3);
-    batchInfo_.batchB2 = GetBatchAxisFromEnd(bShape, bDims, 4);
-    batchInfo_.batchB1 = GetBatchAxisFromEnd(bShape, bDims, 5);
-    batchInfo_.batchB0 = GetBatchAxisFromEnd(bShape, bDims, 6);
-    batchInfo_.batchB4 = GetBatchAxisFromEnd(bShape, bDims, 7);
-    batchInfo_.batchB5 = GetBatchAxisFromEnd(bShape, bDims, 8);
-    batchInfo_.batchC3 = GetBatchAxisFromEnd(cShape, cDims, 3);
-    batchInfo_.batchC2 = GetBatchAxisFromEnd(cShape, cDims, 4);
-    batchInfo_.batchC1 = GetBatchAxisFromEnd(cShape, cDims, 5);
-    batchInfo_.batchC0 = GetBatchAxisFromEnd(cShape, cDims, 6);
-    batchInfo_.batchC4 = GetBatchAxisFromEnd(cShape, cDims, 7);
-    batchInfo_.batchC5 = GetBatchAxisFromEnd(cShape, cDims, 8);
+    // a0..a5 = tensor dims from the left (8D: dim0..dim5). Blob aBatchDim0..3 stay fromEnd 6..3.
+    batchInfo_.batchA0 = GetBatchAxisFromEnd(aShape, aDims, 8);
+    batchInfo_.batchA1 = GetBatchAxisFromEnd(aShape, aDims, 7);
+    batchInfo_.batchA2 = GetBatchAxisFromEnd(aShape, aDims, 6);
+    batchInfo_.batchA3 = GetBatchAxisFromEnd(aShape, aDims, 5);
+    batchInfo_.batchA4 = GetBatchAxisFromEnd(aShape, aDims, 4);
+    batchInfo_.batchA5 = GetBatchAxisFromEnd(aShape, aDims, 3);
+    batchInfo_.batchB0 = GetBatchAxisFromEnd(bShape, bDims, 8);
+    batchInfo_.batchB1 = GetBatchAxisFromEnd(bShape, bDims, 7);
+    batchInfo_.batchB2 = GetBatchAxisFromEnd(bShape, bDims, 6);
+    batchInfo_.batchB3 = GetBatchAxisFromEnd(bShape, bDims, 5);
+    batchInfo_.batchB4 = GetBatchAxisFromEnd(bShape, bDims, 4);
+    batchInfo_.batchB5 = GetBatchAxisFromEnd(bShape, bDims, 3);
+    batchInfo_.batchC0 = GetBatchAxisFromEnd(cShape, cDims, 8);
+    batchInfo_.batchC1 = GetBatchAxisFromEnd(cShape, cDims, 7);
+    batchInfo_.batchC2 = GetBatchAxisFromEnd(cShape, cDims, 6);
+    batchInfo_.batchC3 = GetBatchAxisFromEnd(cShape, cDims, 5);
+    batchInfo_.batchC4 = GetBatchAxisFromEnd(cShape, cDims, 4);
+    batchInfo_.batchC5 = GetBatchAxisFromEnd(cShape, cDims, 3);
     batchInfo_.batchA = batchInfo_.batchA0 * batchInfo_.batchA1 * batchInfo_.batchA2 * batchInfo_.batchA3 *
                         batchInfo_.batchA4 * batchInfo_.batchA5;
     batchInfo_.batchB = batchInfo_.batchB0 * batchInfo_.batchB1 * batchInfo_.batchB2 * batchInfo_.batchB3 *
@@ -177,14 +178,14 @@ bool BatchMatmulV3BaseTiling::GetBiasWithBatchInfo()
         return false;
     }
 
-    uint64_t batchBias3 = GetBatchAxisFromEnd(biasShape, biasDims, 3);
-    uint64_t batchBias2 = GetBatchAxisFromEnd(biasShape, biasDims, 4);
-    uint64_t batchBias1 = GetBatchAxisFromEnd(biasShape, biasDims, 5);
-    uint64_t batchBias0 = GetBatchAxisFromEnd(biasShape, biasDims, 6);
-    uint64_t batchBias4 = GetBatchAxisFromEnd(biasShape, biasDims, 7);
-    uint64_t batchBias5 = GetBatchAxisFromEnd(biasShape, biasDims, 8);
-    bool biasBatchValid = batchBias3 == batchInfo_.batchC3 && batchBias2 == batchInfo_.batchC2 &&
-                          batchBias1 == batchInfo_.batchC1 && batchBias0 == batchInfo_.batchC0 &&
+    uint64_t batchBias0 = GetBatchAxisFromEnd(biasShape, biasDims, 8);
+    uint64_t batchBias1 = GetBatchAxisFromEnd(biasShape, biasDims, 7);
+    uint64_t batchBias2 = GetBatchAxisFromEnd(biasShape, biasDims, 6);
+    uint64_t batchBias3 = GetBatchAxisFromEnd(biasShape, biasDims, 5);
+    uint64_t batchBias4 = GetBatchAxisFromEnd(biasShape, biasDims, 4);
+    uint64_t batchBias5 = GetBatchAxisFromEnd(biasShape, biasDims, 3);
+    bool biasBatchValid = batchBias0 == batchInfo_.batchC0 && batchBias1 == batchInfo_.batchC1 &&
+                          batchBias2 == batchInfo_.batchC2 && batchBias3 == batchInfo_.batchC3 &&
                           batchBias4 == batchInfo_.batchC4 && batchBias5 == batchInfo_.batchC5;
     if (batchInfo_.biasWithBatch && !biasBatchValid) {
         OP_LOGE("[BatchMatMulV3]", "Batch of Bias  must be equal to C !");
@@ -327,24 +328,25 @@ void BatchMatmulV3BaseTiling::DoL2CacheAndCalOrderTiling()
 void BatchMatmulV3BaseTiling::SetBatchDimInfo()
 {
     bmmTilingData_.multiBatchInfo.batchUsedCoreNum = bmmTilingData_.matmulTiling.matmulTiling.usedCoreNum;
-    bmmTilingData_.multiBatchInfo.aBatchDim3 = static_cast<uint32_t>(batchInfo_.batchA3);
-    bmmTilingData_.multiBatchInfo.aBatchDim2 = static_cast<uint32_t>(batchInfo_.batchA2);
-    bmmTilingData_.multiBatchInfo.aBatchDim1 = static_cast<uint32_t>(batchInfo_.batchA1);
-    bmmTilingData_.multiBatchInfo.aBatchDim0 = static_cast<uint32_t>(batchInfo_.batchA0);
-    bmmTilingData_.multiBatchInfo.aBatchDim4 = static_cast<uint32_t>(batchInfo_.batchA4);
-    bmmTilingData_.multiBatchInfo.aBatchDim5 = static_cast<uint32_t>(batchInfo_.batchA5);
-    bmmTilingData_.multiBatchInfo.bBatchDim3 = static_cast<uint32_t>(batchInfo_.batchB3);
-    bmmTilingData_.multiBatchInfo.bBatchDim2 = static_cast<uint32_t>(batchInfo_.batchB2);
-    bmmTilingData_.multiBatchInfo.bBatchDim1 = static_cast<uint32_t>(batchInfo_.batchB1);
-    bmmTilingData_.multiBatchInfo.bBatchDim0 = static_cast<uint32_t>(batchInfo_.batchB0);
-    bmmTilingData_.multiBatchInfo.bBatchDim4 = static_cast<uint32_t>(batchInfo_.batchB4);
-    bmmTilingData_.multiBatchInfo.bBatchDim5 = static_cast<uint32_t>(batchInfo_.batchB5);
-    bmmTilingData_.multiBatchInfo.cBatchDim3 = static_cast<uint32_t>(batchInfo_.batchC3);
-    bmmTilingData_.multiBatchInfo.cBatchDim2 = static_cast<uint32_t>(batchInfo_.batchC2);
-    bmmTilingData_.multiBatchInfo.cBatchDim1 = static_cast<uint32_t>(batchInfo_.batchC1);
-    bmmTilingData_.multiBatchInfo.cBatchDim0 = static_cast<uint32_t>(batchInfo_.batchC0);
-    bmmTilingData_.multiBatchInfo.cBatchDim4 = static_cast<uint32_t>(batchInfo_.batchC4);
-    bmmTilingData_.multiBatchInfo.cBatchDim5 = static_cast<uint32_t>(batchInfo_.batchC5);
+    // Blob Dim0..3 = fromEnd 6..3 = host a2..a5; Dim4/5 = fromEnd 7/8 = host a1/a0.
+    bmmTilingData_.multiBatchInfo.aBatchDim0 = static_cast<uint32_t>(batchInfo_.batchA2);
+    bmmTilingData_.multiBatchInfo.aBatchDim1 = static_cast<uint32_t>(batchInfo_.batchA3);
+    bmmTilingData_.multiBatchInfo.aBatchDim2 = static_cast<uint32_t>(batchInfo_.batchA4);
+    bmmTilingData_.multiBatchInfo.aBatchDim3 = static_cast<uint32_t>(batchInfo_.batchA5);
+    bmmTilingData_.multiBatchInfo.aBatchDim4 = static_cast<uint32_t>(batchInfo_.batchA1);
+    bmmTilingData_.multiBatchInfo.aBatchDim5 = static_cast<uint32_t>(batchInfo_.batchA0);
+    bmmTilingData_.multiBatchInfo.bBatchDim0 = static_cast<uint32_t>(batchInfo_.batchB2);
+    bmmTilingData_.multiBatchInfo.bBatchDim1 = static_cast<uint32_t>(batchInfo_.batchB3);
+    bmmTilingData_.multiBatchInfo.bBatchDim2 = static_cast<uint32_t>(batchInfo_.batchB4);
+    bmmTilingData_.multiBatchInfo.bBatchDim3 = static_cast<uint32_t>(batchInfo_.batchB5);
+    bmmTilingData_.multiBatchInfo.bBatchDim4 = static_cast<uint32_t>(batchInfo_.batchB1);
+    bmmTilingData_.multiBatchInfo.bBatchDim5 = static_cast<uint32_t>(batchInfo_.batchB0);
+    bmmTilingData_.multiBatchInfo.cBatchDim0 = static_cast<uint32_t>(batchInfo_.batchC2);
+    bmmTilingData_.multiBatchInfo.cBatchDim1 = static_cast<uint32_t>(batchInfo_.batchC3);
+    bmmTilingData_.multiBatchInfo.cBatchDim2 = static_cast<uint32_t>(batchInfo_.batchC4);
+    bmmTilingData_.multiBatchInfo.cBatchDim3 = static_cast<uint32_t>(batchInfo_.batchC5);
+    bmmTilingData_.multiBatchInfo.cBatchDim4 = static_cast<uint32_t>(batchInfo_.batchC1);
+    bmmTilingData_.multiBatchInfo.cBatchDim5 = static_cast<uint32_t>(batchInfo_.batchC0);
 }
 
 void BatchMatmulV3BaseTiling::CalcBatchDimAll()
