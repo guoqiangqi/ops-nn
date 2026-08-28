@@ -103,7 +103,7 @@ def __golden_clipped_swiglu(*input_arrays, **kwargs):
             a = np.clip(a, None, limit)
             res = a * b
 
-    y = np.ones((pre, cut // 2), dtype=np.float32)
+    y = np.zeros((pre, cut // 2), dtype=np.float32)
     y[:group] = res.astype(np.float32)
 
     out_shape = list(orig_shape)
