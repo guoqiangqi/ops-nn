@@ -487,7 +487,6 @@ private:
                 params.m = singleM;
                 params.n = bTrans ? singleN : nAlign;
                 params.k = kActual;
-                params.disableGemv = true;
                 // L0C is double buffered and its lifetime is guarded explicitly by M_FIX/FIX_M. Unit flag uses a
                 // single implicit accumulation dependency and must stay disabled for this ping-pong protocol.
                 params.unitFlag = 0;
