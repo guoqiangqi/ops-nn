@@ -57,14 +57,6 @@ using optiling::qmmv3_tiling_const::NUM_HALF;
 // the protection for launch, synchronization, scheduling, and unmodelled tails.
 constexpr uint64_t STREAMK_RPC_WORKSPACE_SIZE = STREAMK_RPC_WORKSPACE_MB * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
-constexpr uint64_t LEGACY_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
-constexpr uint64_t LEGACY_MTE2_MIN_SAVED_PERMILLE = 330UL;
-constexpr uint64_t LEGACY_MTE2_BW_BYTES_PER_NS = 4000UL;
-constexpr uint64_t LEGACY_AIV_BW_BYTES_PER_NS = 4000UL;
-constexpr uint64_t LEGACY_STREAMK_FIXED_OVERHEAD_NS = 500UL;
-constexpr uint64_t LEGACY_STREAMK_MIN_MARGIN_NS = 300UL;
-constexpr uint64_t LEGACY_TIME_SAFETY_NUM = 6UL;
-constexpr uint64_t LEGACY_TIME_SAFETY_DEN = 5UL;
 
 constexpr uint64_t MODEL_L2_BW_BYTES_PER_NS = 5200UL;
 constexpr uint64_t MODEL_TOTAL_MTE2_BW_BYTES_PER_NS = MODEL_L2_BW_BYTES_PER_NS;
@@ -138,15 +130,6 @@ uint64_t SaturatingAdd(uint64_t lhs, uint64_t rhs)
     uint64_t result = 0UL;
     (void)CheckedAdd(lhs, rhs, result);
     return result;
-}
-
-uint64_t SaturatingMulDiv(uint64_t value, uint64_t numerator, uint64_t denominator)
-{
-    if (denominator == 0UL) {
-        return UINT64_SATURATED;
-    }
-    auto result = static_cast<unsigned __int128>(value) * numerator / denominator;
-    return result > UINT64_SATURATED ? UINT64_SATURATED : static_cast<uint64_t>(result);
 }
 
 uint64_t SaturatingMulCeilDiv(uint64_t value, uint64_t numerator, uint64_t denominator)
@@ -284,6 +267,7 @@ bool AddMte2TensorBytes(uint64_t repeatCnt, uint64_t outerDim, uint64_t innerDim
 
 uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, uint64_t mCnt, uint64_t nCnt)
 {
+    // MX and non-MX StreamK share one benefit model; only their input traffic composition differs here.
     if (inputParams.isMxPerGroup &&
         (GetDtypeBytes(inputParams.scaleDtype) == 0UL || GetDtypeBytes(inputParams.perTokenScaleDtype) == 0UL)) {
         return 0UL;
@@ -498,10 +482,8 @@ bool BuildActualStreamKCandidate(const optiling::QuantBatchMatmulInfo& inputPara
 
 struct BenefitExtraCost {
     bool valid = true;
-    bool usePhysicalModel = false;
     bool allFixpipeNTilesAligned = true;
     uint64_t workspaceReadBytes = 0UL;
-    uint64_t outputWriteBytes = 0UL;
     uint64_t fixpipeWriteBytes = 0UL;
     uint64_t criticalWorkspaceBytes = 0UL;
     uint64_t criticalAddElements = 0UL;
@@ -510,32 +492,14 @@ struct BenefitExtraCost {
     uint64_t workspaceTimeNs = 0UL;
     uint64_t reduceTimeNs = 0UL;
     uint64_t fixpipeTimeNs = 0UL;
-    uint64_t fixedOverheadNs = LEGACY_STREAMK_FIXED_OVERHEAD_NS;
+    uint64_t controlTimeNs = 0UL;
     uint64_t centerTimeNs = 0UL;
     uint64_t marginTimeNs = 0UL;
-    uint64_t totalBytes = 0UL;
     uint64_t totalTimeNs = 0UL;
 };
 
-BenefitExtraCost EstimateLegacyStreamKExtraCost(const BenefitCandidate& candidate,
-                                                const optiling::QuantBatchMatmulInfo& inputParams, uint64_t coreNum)
-{
-    BenefitExtraCost cost;
-    uint64_t streamKTailMnCnt = GetStreamKTailMnCnt(candidate.mnCnt, coreNum);
-    uint64_t tileElements = SaturatingMul(candidate.baseM, candidate.baseN);
-    uint64_t workspaceTileBytes = SaturatingMul(tileElements, DATA_SIZE_L0C);
-    uint64_t outputTileBytes = GetSizeWithDataTypeLocal(tileElements, inputParams.cDtype);
-    cost.workspaceReadBytes = SaturatingMul(SaturatingMul(streamKTailMnCnt, candidate.splitK), workspaceTileBytes);
-    cost.outputWriteBytes = SaturatingMul(streamKTailMnCnt, outputTileBytes);
-    cost.totalBytes = SaturatingAdd(cost.workspaceReadBytes, cost.outputWriteBytes);
-    cost.totalTimeNs = SaturatingAdd(CalcTransferTimeNs(cost.totalBytes, LEGACY_AIV_BW_BYTES_PER_NS),
-                                     cost.fixedOverheadNs);
-    cost.centerTimeNs = cost.totalTimeNs;
-    return cost;
-}
-
-BenefitExtraCost EstimatePhysicalStreamKExtraCost(const BenefitCandidate& candidate,
-                                                  const optiling::QuantBatchMatmulInfo& inputParams, uint64_t coreNum)
+BenefitExtraCost EstimateStreamKExtraCost(const BenefitCandidate& candidate,
+                                          const optiling::QuantBatchMatmulInfo& inputParams, uint64_t coreNum)
 {
     BenefitExtraCost cost;
     cost.valid = false;
@@ -557,7 +521,6 @@ BenefitExtraCost EstimatePhysicalStreamKExtraCost(const BenefitCandidate& candid
     }
 
     cost.valid = true;
-    cost.usePhysicalModel = true;
     cost.allFixpipeNTilesAligned = model.allFixpipeNTilesAligned;
     cost.workspaceReadBytes = model.totalWorkspaceBytes;
     cost.fixpipeWriteBytes = model.fixpipeWriteBytes;
@@ -568,10 +531,9 @@ BenefitExtraCost EstimatePhysicalStreamKExtraCost(const BenefitCandidate& candid
     cost.workspaceTimeNs = model.workspaceMte2TimeNs;
     cost.reduceTimeNs = model.reduceTimeNs;
     cost.fixpipeTimeNs = model.fixpipeTimeNs;
-    cost.fixedOverheadNs = model.controlTimeNs;
+    cost.controlTimeNs = model.controlTimeNs;
     cost.centerTimeNs = model.centerTimeNs;
     cost.marginTimeNs = model.marginTimeNs;
-    cost.totalBytes = model.totalWorkspaceBytes;
     cost.totalTimeNs = model.gateTimeNs;
     return cost;
 }
@@ -592,7 +554,6 @@ struct BenefitGateEval {
     uint64_t skMte2Bytes = 0UL;
     uint64_t savedMte2Bytes = 0UL;
     bool extraCostValid = true;
-    bool usePhysicalModel = false;
     bool allFixpipeNTilesAligned = true;
     uint64_t workspaceExtraBytes = 0UL;
     uint64_t fixpipeWriteBytes = 0UL;
@@ -600,7 +561,7 @@ struct BenefitGateEval {
     uint64_t criticalAddElements = 0UL;
     uint64_t activeAivCnt = 0UL;
     uint64_t maxBurstLen = 0UL;
-    uint64_t fixedOverheadNs = 0UL;
+    uint64_t controlTimeNs = 0UL;
     uint64_t workspaceTimeNs = 0UL;
     uint64_t reduceTimeNs = 0UL;
     uint64_t fixpipeTimeNs = 0UL;
@@ -669,9 +630,7 @@ void FillEvalWithAswtTiling(const optiling::QuantBatchMatmulInfo& inputParams,
 void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams, const BenefitCandidate& actualSk,
                                uint64_t coreNum, BenefitGateEval& eval)
 {
-    BenefitExtraCost extraCost = inputParams.isMxPerGroup ?
-                                     EstimatePhysicalStreamKExtraCost(actualSk, inputParams, coreNum) :
-                                     EstimateLegacyStreamKExtraCost(actualSk, inputParams, coreNum);
+    BenefitExtraCost extraCost = EstimateStreamKExtraCost(actualSk, inputParams, coreNum);
     eval.skBaseM = actualSk.baseM;
     eval.skBaseN = actualSk.baseN;
     eval.skBaseK = actualSk.baseK;
@@ -680,7 +639,6 @@ void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams
     eval.skSplitK = actualSk.splitK;
     eval.skMte2Bytes = actualSk.mte2Bytes;
     eval.extraCostValid = extraCost.valid;
-    eval.usePhysicalModel = extraCost.usePhysicalModel;
     eval.allFixpipeNTilesAligned = extraCost.allFixpipeNTilesAligned;
     eval.workspaceExtraBytes = extraCost.workspaceReadBytes;
     eval.fixpipeWriteBytes = extraCost.fixpipeWriteBytes;
@@ -688,7 +646,7 @@ void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams
     eval.criticalAddElements = extraCost.criticalAddElements;
     eval.activeAivCnt = extraCost.activeAivCnt;
     eval.maxBurstLen = extraCost.maxBurstLen;
-    eval.fixedOverheadNs = extraCost.fixedOverheadNs;
+    eval.controlTimeNs = extraCost.controlTimeNs;
     eval.workspaceTimeNs = extraCost.workspaceTimeNs;
     eval.reduceTimeNs = extraCost.reduceTimeNs;
     eval.fixpipeTimeNs = extraCost.fixpipeTimeNs;
@@ -727,19 +685,10 @@ void FillMte2SavingEval(const BenefitGateTilingResult& result, BenefitGateEval& 
                               aswtTiling.mte2Bytes - actualSk.mte2Bytes :
                               0UL;
     eval.savedMte2Permille = CalcPermille(eval.savedMte2Bytes, eval.aswtMte2Bytes);
-    if (eval.usePhysicalModel) {
-        // Floor the estimated saving and keep all modeled costs rounded up, making the comparison conservative.
-        eval.savedMte2TimeNs = eval.savedMte2Bytes / MODEL_TOTAL_MTE2_BW_BYTES_PER_NS;
-        eval.requiredSavedTimeNs = SaturatingAdd(eval.extraCostTimeNs, eval.fixpipeTimeNs);
-        eval.requiredSavedBytes = SaturatingMul(eval.requiredSavedTimeNs, MODEL_TOTAL_MTE2_BW_BYTES_PER_NS);
-    } else {
-        eval.savedMte2TimeNs = CalcTransferTimeNs(eval.savedMte2Bytes, LEGACY_MTE2_BW_BYTES_PER_NS);
-        eval.requiredSavedTimeNs = SaturatingAdd(
-            SaturatingMulDiv(eval.extraCostTimeNs, LEGACY_TIME_SAFETY_NUM, LEGACY_TIME_SAFETY_DEN),
-            LEGACY_STREAMK_MIN_MARGIN_NS);
-        eval.requiredSavedBytes = std::max(LEGACY_MTE2_MIN_SAVED_BYTES,
-                                           SaturatingMul(eval.requiredSavedTimeNs, LEGACY_MTE2_BW_BYTES_PER_NS));
-    }
+    // Floor the estimated saving and keep all modeled costs rounded up, making the comparison conservative.
+    eval.savedMte2TimeNs = eval.savedMte2Bytes / MODEL_TOTAL_MTE2_BW_BYTES_PER_NS;
+    eval.requiredSavedTimeNs = SaturatingAdd(eval.extraCostTimeNs, eval.fixpipeTimeNs);
+    eval.requiredSavedBytes = SaturatingMul(eval.requiredSavedTimeNs, MODEL_TOTAL_MTE2_BW_BYTES_PER_NS);
     eval.requiredSavedPermille = CalcPermille(eval.requiredSavedBytes, eval.aswtMte2Bytes);
 }
 
@@ -749,15 +698,8 @@ void FinishMte2BenefitGate(const BenefitGateTilingResult& result, BenefitGateEva
         eval.reason = "mte2_no_splitk";
         return;
     }
-    if (eval.usePhysicalModel) {
-        eval.admit = eval.savedMte2TimeNs >= eval.requiredSavedTimeNs;
-        eval.reason = eval.admit ? "mte2_physical_model_saving" : "mte2_physical_model_cost";
-        return;
-    }
-    eval.admit = eval.savedMte2Bytes >= LEGACY_MTE2_MIN_SAVED_BYTES &&
-                 eval.savedMte2Permille >= LEGACY_MTE2_MIN_SAVED_PERMILLE &&
-                 eval.savedMte2TimeNs >= eval.requiredSavedTimeNs;
-    eval.reason = eval.admit ? "mte2_reuse_saving" : "mte2_extra_cost";
+    eval.admit = eval.savedMte2TimeNs >= eval.requiredSavedTimeNs;
+    eval.reason = eval.admit ? "mte2_shared_model_saving" : "mte2_shared_model_cost";
 }
 
 BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams,
@@ -929,7 +871,7 @@ void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo
 {
     OP_LOGD(opName,
             "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
-            "costModel=%s "
+            "costModel=shared_vector_peak_50pct "
             "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
             "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
             "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
@@ -940,8 +882,7 @@ void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo
             "modelCenterTimeNs=%lu modelMarginTimeNs=%lu "
             "requiredSavedBytes=%lu requiredSavedPermille=%lu savedMte2TimeNs=%lu requiredSavedTimeNs=%lu.",
             benefitGate.admit ? "ADMIT" : "REJECT", benefitGate.reason, inputParams.mSize, inputParams.nSize,
-            inputParams.kSize, inputParams.transA, inputParams.transB,
-            benefitGate.usePhysicalModel ? "vector_peak_50pct" : "legacy", benefitGate.aswtUtilPermille,
+            inputParams.kSize, inputParams.transA, inputParams.transB, benefitGate.aswtUtilPermille,
             benefitGate.skUtilPermille, benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt,
             benefitGate.aswtMCnt, benefitGate.aswtNCnt, static_cast<int32_t>(benefitGate.aswtAFullLoad),
             benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
@@ -949,7 +890,7 @@ void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo
             benefitGate.savedMte2Bytes, benefitGate.savedMte2Permille, benefitGate.activeAivCnt,
             benefitGate.maxBurstLen, benefitGate.criticalWorkspaceBytes, benefitGate.workspaceExtraBytes,
             benefitGate.fixpipeWriteBytes, static_cast<int32_t>(benefitGate.allFixpipeNTilesAligned),
-            benefitGate.fixpipeTimeNs, benefitGate.criticalAddElements, benefitGate.fixedOverheadNs,
+            benefitGate.fixpipeTimeNs, benefitGate.criticalAddElements, benefitGate.controlTimeNs,
             benefitGate.workspaceTimeNs, benefitGate.reduceTimeNs,
             benefitGate.modelCenterTimeNs, benefitGate.modelMarginTimeNs, benefitGate.requiredSavedBytes,
             benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.requiredSavedTimeNs);
