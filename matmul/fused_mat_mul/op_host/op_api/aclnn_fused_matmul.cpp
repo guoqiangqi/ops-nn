@@ -414,7 +414,8 @@ static bool CheckFmmWithScaleAddScenario(const aclTensor* x, const aclTensor* x2
     bool positiveShape = xShape[0] > 0 && xShape[1] > 0 && xShape[2] > 0 && x2Shape[2] > 0;
     if (!batchMatched || !matmulMatched || !outputMatched || !positiveShape) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The scale_add scenario requires x[B,M,K] * x2[B,K,N] + x3[B,M,N] -> y[B,M,N].");
+                "The scale_add scenario requires x[B,M,K] * x2[B,K,N] + x3[B,M,N] -> y[B,M,N], and B, M, N "
+                "and K must be greater than 0.");
         return false;
     }
     return true;
