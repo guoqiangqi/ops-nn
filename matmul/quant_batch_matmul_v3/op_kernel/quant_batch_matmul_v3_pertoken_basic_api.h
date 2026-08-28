@@ -340,13 +340,30 @@ private:
             // B[K, N] is already NZ: (n1, k1, k0, n0). Copy one K-L1 tile from every 32-column N block and pad
             // the L1 K stride from the NZ K alignment (16) to the int8 cube alignment (32).
             uint32_t kNzAlign = Align16(kActual);
+            uint32_t srcKAlign = Align16(k_);
+            uint32_t nBlockCount = nAlign / C0_INT8;
+            uint32_t srcStrideBytes = (srcKAlign - kNzAlign) * C0_INT8;
             DataCopyExtParams copyParams;
-            copyParams.blockCount = static_cast<uint16_t>(nAlign / C0_INT8);
             copyParams.blockLen = kNzAlign * C0_INT8;
-            copyParams.srcStride = (Align16(k_) - kNzAlign) * C0_INT8;
-            copyParams.dstStride = kAlign - kNzAlign;
-            DataCopyPadExtParams<wType> padParams;
-            DataCopyPad(dst, src, copyParams, padParams);
+            DataCopyPadExtParams<wType> padParams{false, 0, 0, 0};
+            if (srcStrideBytes < STRIDE_LIMIT) {
+                copyParams.blockCount = static_cast<uint16_t>(nBlockCount);
+                copyParams.srcStride = srcStrideBytes;
+                copyParams.dstStride = kAlign - kNzAlign;
+                DataCopyPad(dst, src, copyParams, padParams);
+                return;
+            }
+
+            // The MTE2 source-stride field is only 16 bits. Split by one 32-column N block when the stride between
+            // adjacent NZ blocks cannot be represented; transposed ND B keeps using the single Nd2Nz instruction.
+            copyParams.blockCount = 1;
+            copyParams.srcStride = 0;
+            copyParams.dstStride = 0;
+            for (uint32_t nBlockIdx = 0; nBlockIdx < nBlockCount; ++nBlockIdx) {
+                uint32_t dstOffset = nBlockIdx * kAlign * C0_INT8;
+                uint64_t srcOffset = static_cast<uint64_t>(nBlockIdx) * srcKAlign * C0_INT8;
+                DataCopyPad(dst[dstOffset], src[srcOffset], copyParams, padParams);
+            }
         }
     }
 
