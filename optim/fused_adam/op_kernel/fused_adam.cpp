@@ -19,7 +19,11 @@
 using namespace AscendC;
 using namespace FusedAdam;
 
-extern "C" __global__ __aicore__ void fused_adam(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR exp_avgs_ref, GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void fused_adam(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs,
+                                                 GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale,
+                                                 GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR grads_ref,
+                                                 GM_ADDR exp_avgs_ref, GM_ADDR exp_avg_sqs_ref,
+                                                 GM_ADDR max_exp_avg_sqs_ref, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     AscendC::TPipe pipe;
@@ -28,15 +32,18 @@ extern "C" __global__ __aicore__ void fused_adam(GM_ADDR params, GM_ADDR grads, 
 
     if (TILING_KEY_IS(0)) {
         FusedAdamKernelRegBase<float> op(&pipe);
-        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref, grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData);
+        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
+                grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1)) {
         FusedAdamKernelRegBase<half> op(&pipe);
-        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref, grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData);
+        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
+                grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
         FusedAdamKernelRegBase<bfloat16_t> op(&pipe);
-        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref, grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData);
+        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
+                grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData);
         op.Process();
     }
 }

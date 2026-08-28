@@ -9,9 +9,9 @@
  */
 
 /*!
-* \file test_aclnn_fused_adam.cpp
-* \brief
-*/
+ * \file test_aclnn_fused_adam.cpp
+ * \brief
+ */
 
 #include "acl/acl.h"
 #include "aclnnop/aclnn_fused_adam.h"
@@ -95,16 +95,16 @@ int main()
     std::vector<float> expavgsqsHostData1 = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
     std::vector<float> maxexpavgsqsHostData1 = {1, 2, 3, 4, 5, 6, 7, 8};
     std::vector<float> stepsHostData1 = {3};
-    
+
     std::vector<float> gradScaleOptionalHostData = {2};
-    
+
     std::vector<float> paramsRefHostData2 = {9, 10, 11, 12};
     std::vector<float> gradsHostData2 = {0.9, 1.0, 1.1, 1.2};
     std::vector<float> expavgsHostData2 = {-1, -2, -3, -4};
     std::vector<float> expavgsqsHostData2 = {1, 2, 3, 4};
-    std::vector<float> maxexpavgsqsHostData2 = {2, 2, 2, 2};
+    std::vector<float> maxexpavgsqsHostData2 = {-1, -1, -1, -1};
     std::vector<float> stepsHostData2 = {4};
-    
+
     std::vector<int64_t> inputShape1 = {2, 2, 2};
     std::vector<int64_t> inputShape2 = {2, 2};
     std::vector<int64_t> scalarShape = {1};
@@ -151,7 +151,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(expavgsqsHostData1, inputShape1, &expavgsqs1DeviceAddr, aclDataType::ACL_FLOAT, &expavgsqs1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(maxexpavgsqsHostData1, inputShape1, &maxexpavgsqs1DeviceAddr, aclDataType::ACL_FLOAT, &maxexpavgsqs1);
+    ret = CreateAclTensor(maxexpavgsqsHostData1, inputShape1, &maxexpavgsqs1DeviceAddr, aclDataType::ACL_FLOAT,
+                          &maxexpavgsqs1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(stepsHostData1, inputShape1, &steps1DeviceAddr, aclDataType::ACL_FLOAT, &steps1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -164,12 +165,14 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(expavgsqsHostData2, inputShape2, &expavgsqs2DeviceAddr, aclDataType::ACL_FLOAT, &expavgsqs2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(maxexpavgsqsHostData2, inputShape2, &maxexpavgsqs2DeviceAddr, aclDataType::ACL_FLOAT, &maxexpavgsqs2);
+    ret = CreateAclTensor(maxexpavgsqsHostData2, inputShape2, &maxexpavgsqs2DeviceAddr, aclDataType::ACL_FLOAT,
+                          &maxexpavgsqs2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(stepsHostData2, inputShape2, &steps2DeviceAddr, aclDataType::ACL_FLOAT, &steps2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensor(gradScaleOptionalHostData, scalarShape, &gradScaleOptionalDeviceAddr, aclDataType::ACL_FLOAT, &gradScaleOptional);
+    ret = CreateAclTensor(gradScaleOptionalHostData, scalarShape, &gradScaleOptionalDeviceAddr, aclDataType::ACL_FLOAT,
+                          &gradScaleOptional);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     std::vector<aclTensor*> paramsRefListData = {paramsRef1, paramsRef2};
@@ -196,7 +199,9 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
-    ret = aclnnFusedAdamGetWorkspaceSize(paramsRefList, gradsList, expavgsList, expavgsqsList, maxexpavgsqsList, stepsList, gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, &workspaceSize, &executor);
+    ret = aclnnFusedAdamGetWorkspaceSize(paramsRefList, gradsList, expavgsList, expavgsqsList, maxexpavgsqsList,
+                                         stepsList, gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay,
+                                         eps, amsgrad, maximize, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedAdamGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -211,22 +216,26 @@ int main()
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    LOG_PRINT("====== Tensor 1 paramsRef1 results ======\n");
+    LOG_PRINT("====== Tensor 1-1 paramsRef1 results ======\n");
     PrintOutResult(inputShape1, &paramsRef1DeviceAddr);
-    LOG_PRINT("====== Tensor 2 expavgs1 results ======\n");
+    LOG_PRINT("====== Tensor 1-2 grads1 results ======\n");
+    PrintOutResult(inputShape1, &grads1DeviceAddr);
+    LOG_PRINT("====== Tensor 1-3 expavgs1 results ======\n");
     PrintOutResult(inputShape1, &expavgs1DeviceAddr);
-    LOG_PRINT("====== Tensor 3 expavgsqs1 results ======\n");
+    LOG_PRINT("====== Tensor 1-4 expavgsqs1 results ======\n");
     PrintOutResult(inputShape1, &expavgsqs1DeviceAddr);
-    LOG_PRINT("====== Tensor 4 maxexpavgsqs1 results ======\n");
+    LOG_PRINT("====== Tensor 1-5 maxexpavgsqs1 results ======\n");
     PrintOutResult(inputShape1, &maxexpavgsqs1DeviceAddr);
 
-    LOG_PRINT("====== Tensor 5 paramsRef results ======\n");
+    LOG_PRINT("====== Tensor 2-1 paramsRef results ======\n");
     PrintOutResult(inputShape2, &paramsRef2DeviceAddr);
-    LOG_PRINT("====== Tensor 6 expavgs2 results ======\n");
+    LOG_PRINT("====== Tensor 2-2 grads2 results ======\n");
+    PrintOutResult(inputShape2, &grads2DeviceAddr);
+    LOG_PRINT("====== Tensor 2-3 expavgs2 results ======\n");
     PrintOutResult(inputShape2, &expavgs2DeviceAddr);
-    LOG_PRINT("====== Tensor 7 expavgsqs2 results ======\n");
+    LOG_PRINT("====== Tensor 2-4 expavgsqs2 results ======\n");
     PrintOutResult(inputShape2, &expavgsqs2DeviceAddr);
-    LOG_PRINT("====== Tensor 8 maxexpavgsqs2 results ======\n");
+    LOG_PRINT("====== Tensor 2-5 maxexpavgsqs2 results ======\n");
     PrintOutResult(inputShape2, &maxexpavgsqs2DeviceAddr);
 
     aclDestroyTensorList(paramsRefList);
@@ -244,7 +253,7 @@ int main()
     aclrtFree(expavgsqs1DeviceAddr);
     aclrtFree(maxexpavgsqs1DeviceAddr);
     aclrtFree(steps1DeviceAddr);
-    
+
     aclrtFree(paramsRef2DeviceAddr);
     aclrtFree(grads2DeviceAddr);
     aclrtFree(expavgs2DeviceAddr);

@@ -19,7 +19,8 @@ namespace FusedAdam {
 using namespace AscendC;
 
 // dst = grad + param * weightDecay;
-__simd_vf__ inline void WeightDecayFP32(__ubuf__ float* dstAddr, __ubuf__ float* paramAddr, __ubuf__ float* gradAddr, float weightDecay, uint32_t count, uint16_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void WeightDecayFP32(__ubuf__ float* dstAddr, __ubuf__ float* paramAddr, __ubuf__ float* gradAddr,
+                                        float weightDecay, uint32_t count, uint16_t oneRepeatSize, uint16_t repeatTimes)
 {
     Reg::RegTensor<float> paramReg;
     Reg::RegTensor<float> gradReg;
@@ -36,7 +37,9 @@ __simd_vf__ inline void WeightDecayFP32(__ubuf__ float* dstAddr, __ubuf__ float*
 }
 
 // dst = -grad + param * weightDecay;
-__simd_vf__ inline void MaximizeAndWeightDecayFP32(__ubuf__ float* dstAddr, __ubuf__ float* paramAddr, __ubuf__ float* gradAddr, float weightDecay, uint32_t count, uint16_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void MaximizeAndWeightDecayFP32(__ubuf__ float* dstAddr, __ubuf__ float* paramAddr,
+                                                   __ubuf__ float* gradAddr, float weightDecay, uint32_t count,
+                                                   uint16_t oneRepeatSize, uint16_t repeatTimes)
 {
     Reg::RegTensor<float> paramReg;
     Reg::RegTensor<float> gradReg;
@@ -59,7 +62,9 @@ __simd_vf__ inline void MaximizeAndWeightDecayFP32(__ubuf__ float* dstAddr, __ub
 // if (ams_grad) {
 //     max_v = max(max_v,v)
 // }
-__simd_vf__ inline void UpdateMVMaxVFP32(__ubuf__ float* mAddr, __ubuf__ float* vAddr, __ubuf__ float* maxvAddr, __ubuf__ float* gradAddr, float beta1, float beta2, float cbeta1, float cbeta2, uint32_t count, uint16_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void UpdateMVMaxVFP32(__ubuf__ float* mAddr, __ubuf__ float* vAddr, __ubuf__ float* maxvAddr,
+                                         __ubuf__ float* gradAddr, float beta1, float beta2, float cbeta1, float cbeta2,
+                                         uint32_t count, uint16_t oneRepeatSize, uint16_t repeatTimes)
 {
     Reg::RegTensor<float> mReg;
     Reg::RegTensor<float> vReg;
@@ -85,7 +90,9 @@ __simd_vf__ inline void UpdateMVMaxVFP32(__ubuf__ float* mAddr, __ubuf__ float* 
     }
 }
 
-__simd_vf__ inline void UpdateMVFP32(__ubuf__ float* mAddr, __ubuf__ float* vAddr, __ubuf__ float* gradAddr, float beta1, float beta2, float cbeta1, float cbeta2, uint32_t count, uint16_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void UpdateMVFP32(__ubuf__ float* mAddr, __ubuf__ float* vAddr, __ubuf__ float* gradAddr,
+                                     float beta1, float beta2, float cbeta1, float cbeta2, uint32_t count,
+                                     uint16_t oneRepeatSize, uint16_t repeatTimes)
 {
     Reg::RegTensor<float> mReg;
     Reg::RegTensor<float> vReg;
@@ -114,7 +121,9 @@ __simd_vf__ inline void UpdateMVFP32(__ubuf__ float* mAddr, __ubuf__ float* vAdd
 //     demon = div(sqrt(v),sqrtbc2)+eps
 // }
 // param = param - stepSize * m / demon
-__simd_vf__ inline void UpdateParamFP32(__ubuf__ float* paramAddr, __ubuf__ float* mAddr, __ubuf__ float* vAddr, float negStepSizeDivBC1, float sqrtbc2, float eps, uint32_t count, uint16_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void UpdateParamFP32(__ubuf__ float* paramAddr, __ubuf__ float* mAddr, __ubuf__ float* vAddr,
+                                        float negStepSizeDivBC1, float sqrtbc2, float eps, uint32_t count,
+                                        uint16_t oneRepeatSize, uint16_t repeatTimes)
 {
     Reg::RegTensor<float> paramReg;
     Reg::RegTensor<float> mReg;
@@ -136,4 +145,4 @@ __simd_vf__ inline void UpdateParamFP32(__ubuf__ float* paramAddr, __ubuf__ floa
     }
 }
 
-}
+} // namespace FusedAdam

@@ -26,7 +26,7 @@ struct FusedAdamCompileInfo {};
 
 class FusedAdamTiling {
 public:
-    explicit FusedAdamTiling(gert::TilingContext* context) : tilingContext_(context){};
+    explicit FusedAdamTiling(gert::TilingContext* context) : tilingContext_(context) {};
 
     void CalcTilingData();
     uint64_t CalcTilingKey();
@@ -37,7 +37,8 @@ public:
     uint32_t GetOptionalInput(uint32_t OPTIONAL_INPUT_IDX);
     ge::graphStatus CheckShapeAllPositive(const gert::Shape& shape, uint32_t idx);
     std::string TilingDataToString();
-    ge::graphStatus CheckShapeAndDType(uint32_t paramIdx, uint32_t tensorIdx, const gert::Shape& paramsShape, ge::DataType, const char* name);
+    ge::graphStatus CheckShapeAndDType(uint32_t paramIdx, uint32_t tensorIdx, const gert::Shape& paramsShape,
+                                       ge::DataType, const char* name);
     ge::graphStatus CheckStateSteps();
 
 private:
