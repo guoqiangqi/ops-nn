@@ -251,7 +251,7 @@ ge::graphStatus IndexTilingSimd::MargeOutputAxis()
 
 ge::graphStatus IndexTilingSimd::DoOpTiling()
 {
-    OP_CHECK_IF(MargeOutputAxis() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Merge axis error!"),
+    OP_CHECK_IF(MargeOutputAxis() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Marge axis error!"),
                 return ge::GRAPH_FAILED);
     CalcSimdTiling();
     return ge::GRAPH_SUCCESS;
