@@ -148,6 +148,63 @@ DynamicWSplitChoice SelectDynamicWSplit(uint64_t width, uint64_t baseM, uint64_t
     }
     return best;
 }
+
+DynamicWSplitChoice SelectBalancedMSplit(uint64_t width, uint64_t baseM, uint64_t m0, uint64_t parallelWork,
+                                         uint64_t coreNum, uint64_t currentTileM)
+{
+    DynamicWSplitChoice best;
+    if (width == 0 || baseM == 0 || m0 == 0 || parallelWork == 0 || coreNum == 0 || currentTileM == 0) {
+        return best;
+    }
+
+    uint64_t currentMCnt = 0;
+    uint64_t currentTaskCount = 0;
+    uint64_t currentRounds = 0;
+    uint64_t currentTileWork = 0;
+    uint64_t currentCriticalWork = 0;
+    if (!CheckedCeilDiv(width, currentTileM, currentMCnt) ||
+        !CheckedMul(parallelWork, currentMCnt, currentTaskCount) ||
+        !CheckedCeilDiv(currentTaskCount, coreNum, currentRounds) ||
+        !CheckedCeilDiv(currentTileM, baseM, currentTileWork) ||
+        !CheckedMul(currentRounds, currentTileWork, currentCriticalWork)) {
+        return best;
+    }
+    best.tileW = currentTileM;
+    best.mCnt = currentMCnt;
+    best.criticalWork = currentCriticalWork;
+
+    uint64_t qLimit = 0;
+    if (!CheckedCeilDiv(width, baseM, qLimit)) {
+        return best;
+    }
+    qLimit = std::min(qLimit, coreNum);
+
+    // Keep the current payload as q0. A candidate is committed only when it
+    // strictly shortens the estimated per-core critical path. This protects
+    // bank entries that already use a fine-grained M split.
+    for (uint64_t q = 1; q <= qLimit; ++q) {
+        uint64_t rawTileM = 0;
+        uint64_t tileM = 0;
+        uint64_t mCnt = 0;
+        uint64_t taskCount = 0;
+        uint64_t rounds = 0;
+        uint64_t tileWork = 0;
+        uint64_t criticalWork = 0;
+        if (!CheckedCeilDiv(width, q, rawTileM) || !CheckedCeilAlign(rawTileM, m0, tileM) || tileM < baseM ||
+            tileM >= width || !CheckedCeilDiv(width, tileM, mCnt) ||
+            !CheckedMul(parallelWork, mCnt, taskCount) || !CheckedCeilDiv(taskCount, coreNum, rounds) ||
+            !CheckedCeilDiv(tileM, baseM, tileWork) || !CheckedMul(rounds, tileWork, criticalWork)) {
+            continue;
+        }
+        if (criticalWork < best.criticalWork) {
+            best.enabled = true;
+            best.tileW = tileM;
+            best.mCnt = mCnt;
+            best.criticalWork = criticalWork;
+        }
+    }
+    return best;
+}
 } // namespace
 
 namespace Ops {
@@ -1000,6 +1057,138 @@ bool Conv3DDXV2InnerProductTiling::ApplyDynamicWSplitFromRepo()
     return true;
 }
 
+bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable(bool fromRepo)
+{
+    // The generic RowC mapping can split a flat M interval safely for strict
+    // 1-D shapes. Keep this provider on the two already instantiated basic
+    // keys only: origin g=1+bias and depthwise group-enlarge.
+    if (runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1 || runInfo_.kernel_d != 1 || runInfo_.stride_d != 1 ||
+        runInfo_.dilation_d != 1 || runInfo_.backprop_pad_h != 0 || runInfo_.backprop_pad_t != 0 ||
+        runInfo_.dedx_h != 1 || runInfo_.dedy_h != 1 || runInfo_.kernel_h != 1 || runInfo_.stride_h != 1 ||
+        runInfo_.dilation_h != 1 || runInfo_.backprop_pad_u != 0 || runInfo_.backprop_pad_d != 0 ||
+        runInfo_.dedx_w <= 0 || runInfo_.outBackpropFormat != ge::FORMAT_NCDHW ||
+        runInfo_.filterFormat != ge::FORMAT_NCDHW || runInfo_.yFormat != ge::FORMAT_NCDHW ||
+        tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || tilingRunInfo_.enableC04Flag ||
+        tilingRunInfo_.enableFullLoadTiling || tilingRunInfo_.enableVecTransFlag ||
+        tilingRunInfo_.enableSplitKernelFlag || tilingRunInfo_.enableSplitK ||
+        kernelSplitMode_ != NO_SPLIT_KERNEL || loadB1Condition_ != TPL_GM_TO_L1 || hasScaleFlag_ ||
+        runInfo_.offsetX != 0) {
+        return false;
+    }
+
+    const bool isOriginBias = groupConvMode_ == TILING_GROUP_MODE_ORIGIN &&
+                              loadB2Condition_ == B2_TRANSPOSE_AND_REVERSE && runInfo_.groups == 1 &&
+                              runInfo_.real_g == 1 && runInfo_.enlarge == 1 && hasBiasFlag_;
+
+    uint64_t enlargedGroups = 0;
+    const bool validEnlargedGroups = runInfo_.real_g > 0 && runInfo_.enlarge > 1 &&
+                                     CheckedMul(static_cast<uint64_t>(runInfo_.real_g),
+                                                static_cast<uint64_t>(runInfo_.enlarge), enlargedGroups) &&
+                                     enlargedGroups == static_cast<uint64_t>(runInfo_.groups);
+    const bool isEnlargedDepthwise = groupConvMode_ == TILING_GROUP_MODE_ENLARGE &&
+                                     loadB2Condition_ == B2_REVERSE_ONLY && runInfo_.groups > 1 &&
+                                     runInfo_.real_g < runInfo_.groups && validEnlargedGroups &&
+                                     runInfo_.dedx_cin == runInfo_.groups && runInfo_.dedy_cout == runInfo_.groups &&
+                                     runInfo_.dedx_cin_g == runInfo_.enlarge &&
+                                     runInfo_.dedy_cout_g == runInfo_.enlarge && !hasBiasFlag_;
+    if (!isOriginBias && !isEnlargedDepthwise) {
+        return false;
+    }
+
+    if (fromRepo) {
+        if (tilingData_.get_enableVecTrans() != 0 || tilingData_.get_enableFullLoad() != 0 ||
+            tilingData_.get_enableSplitK() != 0 || tilingData_.get_kSCoutFullLoad() != 0 ||
+            tilingData_.get_kSUseWorkSpace() != 0 || tilingData_.get_singleCoreGroup() != 1 ||
+            tilingData_.get_singleCoreBatch() != 1 || tilingData_.get_singleCoreDin() != 1 ||
+            tilingData_.get_singleCoreM() == 0 || tilingData_.get_singleCoreCin() == 0 ||
+            tilingData_.get_baseM() == 0 || tilingData_.get_group() != static_cast<uint32_t>(runInfo_.real_g) ||
+            tilingData_.get_oriGroup() != static_cast<uint32_t>(runInfo_.groups) ||
+            tilingData_.get_enlarge() != static_cast<uint32_t>(runInfo_.enlarge) ||
+            tilingData_.get_cinG() != static_cast<uint32_t>(runInfo_.dedx_cin_g) ||
+            tilingData_.get_coutG() != static_cast<uint32_t>(runInfo_.dedy_cout_g) ||
+            tilingData_.get_coreNum() == 0 || tilingData_.get_coreNum() > static_cast<uint64_t>(coreNum_)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams,
+                                                       const L0TilingParams& l0Params)
+{
+    if (!IsBalancedMSplitCapable(false) || coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 ||
+        l0Params.baseM == 0) {
+        return false;
+    }
+
+    uint64_t nCnt = 0;
+    uint64_t parallelWork = 0;
+    if (!CheckedCeilDiv(tilingRunInfo_.nValue, coreParams.singleCoreCin, nCnt) ||
+        !CheckedMul(static_cast<uint64_t>(runInfo_.batch_n), static_cast<uint64_t>(runInfo_.real_g), parallelWork) ||
+        !CheckedMul(parallelWork, nCnt, parallelWork)) {
+        return false;
+    }
+
+    DynamicWSplitChoice choice = SelectBalancedMSplit(
+        static_cast<uint64_t>(runInfo_.dedx_w), l0Params.baseM, tilingRunInfo_.m0, parallelWork,
+        static_cast<uint64_t>(coreNum_), coreParams.singleCoreM);
+    if (!choice.enabled) {
+        return false;
+    }
+
+    const uint64_t oldTileM = coreParams.singleCoreM;
+    coreParams.singleCoreM = choice.tileW;
+    OP_LOGD(context_->GetNodeName(),
+            "Enable balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, baseM=%u, "
+            "criticalWork=%ld",
+            groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-bias",
+            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(oldTileM),
+            static_cast<int64_t>(choice.tileW), static_cast<int64_t>(choice.mCnt),
+            static_cast<int64_t>(parallelWork), l0Params.baseM, static_cast<int64_t>(choice.criticalWork));
+    return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplitFromRepo()
+{
+    if (!IsBalancedMSplitCapable(true)) {
+        return false;
+    }
+
+    const uint64_t singleCoreCin = tilingData_.get_singleCoreCin();
+    uint64_t nCnt = 0;
+    uint64_t parallelWork = 0;
+    if (!CheckedCeilDiv(tilingRunInfo_.nValue, singleCoreCin, nCnt) ||
+        !CheckedMul(static_cast<uint64_t>(runInfo_.batch_n), static_cast<uint64_t>(runInfo_.real_g), parallelWork) ||
+        !CheckedMul(parallelWork, nCnt, parallelWork)) {
+        return false;
+    }
+
+    DynamicWSplitChoice choice = SelectBalancedMSplit(
+        static_cast<uint64_t>(runInfo_.dedx_w), tilingData_.get_baseM(), tilingRunInfo_.m0, parallelWork,
+        static_cast<uint64_t>(coreNum_), tilingData_.get_singleCoreM());
+    if (!choice.enabled) {
+        return false;
+    }
+
+    uint64_t totalCnt = 0;
+    if (!CheckedMul(parallelWork, choice.mCnt, totalCnt)) {
+        return false;
+    }
+
+    const uint64_t oldTileM = tilingData_.get_singleCoreM();
+    tilingData_.set_singleCoreM(choice.tileW);
+    tilingData_.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
+    OP_LOGD(context_->GetNodeName(),
+            "Rewrite bank tiling with balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, "
+            "baseM=%u, coreNum=%ld, criticalWork=%ld",
+            groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-bias",
+            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(oldTileM),
+            static_cast<int64_t>(choice.tileW), static_cast<int64_t>(choice.mCnt),
+            static_cast<int64_t>(parallelWork), tilingData_.get_baseM(),
+            static_cast<int64_t>(tilingData_.get_coreNum()), static_cast<int64_t>(choice.criticalWork));
+    return true;
+}
+
 bool Conv3DDXV2InnerProductTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
@@ -1297,6 +1486,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     loadB2Condition_ = bankLoadB2Condition;
     kernelSplitMode_ = bankKernelSplitMode;
     groupConvMode_ = bankGroupConvMode;
+    ApplyBalancedMSplitFromRepo();
     ApplyDynamicWSplitFromRepo();
     return true;
 }
@@ -1542,6 +1732,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     }
 
     SetTilingCondition(coreParams, l1Params, l0Params);
+    ApplyBalancedMSplit(coreParams, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
