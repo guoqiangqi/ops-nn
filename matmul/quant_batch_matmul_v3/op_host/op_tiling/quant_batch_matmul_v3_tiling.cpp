@@ -1024,12 +1024,11 @@ ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     auto blockDim = tilingData_.matmulTiling.usedCoreNum;
-    // Super Kernel 按 SetBlockDim 启动。OPT pertoken 的 MN tile 数经常不能整除 aicNum
-    //（本例 24 核 910B1 上 23 tile），而后续 GroupedMatmul 是全核 MIX 1:0 + SyncAll。
-    // 空闲 cube 不进融合会 AclskOptimize 500001；多出来的核 usedCoreNum 仍为 tile 数，kernel 直接 return。
-    if (isBf16Opt_ && inputParams_.isPertoken) {
-        blockDim = aicoreParams_.aicNum;
-    }
+    // Super Kernel 按 SetBlockDim 启动，且 CONST_TILING 会按该值分析每核 Wait/Notify。
+    // OPT pertoken 的 MN tile 常不能整除 aicNum（24 核 910B1 上 23 tile）。
+    // 不可把 blockDim 补到 aicNum：多出来的核走 IsPadCore 直接 return、不发 Wait/Notify，
+    // AclskOptimize 会判死锁（qbmm-only 1413：blockDim=24 / usedCoreNum=23 / 500001）。
+    // 20 核成功路径也是 blockDim=usedCoreNum（19），不是 aicNum（20）。
     context_->SetBlockDim(blockDim);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     uint64_t optionAttrs = 0;

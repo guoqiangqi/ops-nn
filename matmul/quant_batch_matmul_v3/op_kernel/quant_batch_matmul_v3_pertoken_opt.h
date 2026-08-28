@@ -229,7 +229,8 @@ protected:
     uint32_t ubCalcN_;
     uint32_t ubTmpBuffer_;
 
-    // SetBlockDim 可能补到 aicNum，usedCoreNum 仍是实际 tile 数；无 tile 的核不能进 Wait/Notify。
+    // usedCoreNum 是实际 tile 数。SetBlockDim 必须等于 usedCoreNum，否则多出来的核
+    // 在此直接 return、不参与 Wait/Notify，Super Kernel CONST_TILING 会 AclskOptimize 500001。
     __aicore__ inline bool IsPadCore()
     {
         if (blockIdx_ >= usedCoreNum_) {
