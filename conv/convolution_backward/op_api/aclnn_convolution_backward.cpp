@@ -2451,6 +2451,12 @@ static bool Is1x1DwBatchNTransToMm(const ConvolutionBackwardInputTensor& inputTe
     if (!(Ops::NN::AclnnUtil::IsRegbase())) {
         return false;
     }
+    // only support NCDHW
+    if (inputTensor.gradOutput->GetStorageFormat() != op::Format::FORMAT_NCDHW ||
+        inputTensor.input->GetStorageFormat() != op::Format::FORMAT_NCDHW ||
+        inputTensor.weight->GetStorageFormat() != op::Format::FORMAT_NCDHW) {
+        return false;
+    }
     op::Shape weightShape = inputTensor.weight->GetViewShape();
     // 5D NCDHW weight + 1x1x1 kernel
     if (weightShape.GetDimNum() != 5 || weightShape[2] != 1 || weightShape[3] != 1 || weightShape[4] != 1) {
