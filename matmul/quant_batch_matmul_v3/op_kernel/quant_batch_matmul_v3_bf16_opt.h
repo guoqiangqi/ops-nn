@@ -456,6 +456,12 @@ protected:
     __aicore__ inline void DequantCompute(GlobalTensor<int32_t>& curMmOutGm, uint64_t baseMOfffset,
                                           uint64_t baseNOfffset, uint32_t curAicM, uint32_t curAicN)
     {
+        uint32_t vecNum = GetTaskRation();
+        uint32_t subBlockOffset = GetSubBlockIdx() * curAicM / vecNum;
+        curAicM = curAicM / vecNum + GetSubBlockIdx() * (curAicM % vecNum);
+        if (curAicM == 0) {
+            return;
+        }
         LocalTensor<float> dstLocalFp32;
         LocalTensor<float> biasFp32;
         LocalTensor<bfloat16_t> oriBiasBf16;
@@ -482,7 +488,8 @@ protected:
             gm2UbParams.blockLen = curAivN * sizeof(int32_t);
             gm2UbParams.blockCount = curAivM;
             gm2UbParams.srcStride = (n_ - curAivN) * sizeof(int32_t);
-            uint64_t curAicAivOffset = offsetC_ + baseMOfffset + baseNOfffset + mUbLoopIdx * ubCalcM_ * n_;
+            uint64_t curAicAivOffset =
+                offsetC_ + baseMOfffset + baseNOfffset + (mUbLoopIdx * ubCalcM_ + subBlockOffset) * n_;
             DataCopyGm2Ub(srcLocal, curMmOutGm, gm2UbParams, padParams, curAicAivOffset);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -519,7 +526,7 @@ protected:
             ub2GmParams.blockLen = curAivN * sizeof(yType);
             ub2GmParams.blockCount = curAivM;
             ub2GmParams.dstStride = (n_ - curAivN) * sizeof(yType);
-            uint64_t aivOffset = mUbLoopIdx * ubCalcM_ * n_;
+            uint64_t aivOffset = (mUbLoopIdx * ubCalcM_ + subBlockOffset) * n_;
             uint64_t gmOffset = offsetBatchC_ * m_ * n_ + offsetC_ + baseMOfffset + baseNOfffset + aivOffset;
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID2);
             DataCopyPad(yGm_[gmOffset], dstLocal, ub2GmParams);
@@ -580,12 +587,10 @@ protected:
             uint32_t fixpMtimes = DequantBmm::CeilDiv(singleM, baseM_);
             uint32_t fixpNTimes = DequantBmm::CeilDiv(singleN, baseN_);
             // iterateOrder: 0: M-N, 1: N-M
-            if (GetSubBlockIdx() == 0) {
-                if (isMouter_) {
-                    DequantMOuterSplit(singleM, singleN, fixpMtimes, fixpNTimes);
-                } else {
-                    DequantNOuterSplit(singleM, singleN, fixpMtimes, fixpNTimes);
-                }
+            if (isMouter_) {
+                DequantMOuterSplit(singleM, singleN, fixpMtimes, fixpNTimes);
+            } else {
+                DequantNOuterSplit(singleM, singleN, fixpMtimes, fixpNTimes);
             }
         }
     }

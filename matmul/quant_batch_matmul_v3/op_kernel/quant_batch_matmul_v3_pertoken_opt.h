@@ -133,16 +133,21 @@ public:
             for (uint32_t j = 0; j < mLoops; ++j) {
                 uint32_t singleM = j == mLoops - 1 ? singleCoreMUpdate - (mLoops - 1) * baseM_ : baseM_;
                 CalcMAxisOffset(j, nLoops);
+                uint32_t singleAivM = singleM;
+                uint32_t subBlockOffset = 0;
                 if ASCEND_IS_AIV {
-                    if (GetSubBlockIdx() == 0) {
-                        PertokenGm2Ub(singleM);
+                    uint32_t vecNum = GetTaskRation();
+                    subBlockOffset = GetSubBlockIdx() * singleM / vecNum;
+                    singleAivM = singleM / vecNum + GetSubBlockIdx() * (singleM % vecNum);
+                    if (singleAivM > 0) {
+                        PertokenGm2Ub(singleAivM, subBlockOffset);
                     }
                 }
                 // 不同batch复用相同workspace，需设置c等v的搬运同步，避免workspace的读写冲突
                 bool isNotFirst = (i != 0) || (j != 0);
                 bool isNotLast = (j != mLoops - 1) || (i != singleCoreBatchUpdate - 1);
 
-                MMDequantCompute(singleM, singleCoreNUpdate, isNotFirst, isNotLast);
+                MMDequantCompute(singleM, singleCoreNUpdate, singleAivM, subBlockOffset, isNotFirst, isNotLast);
             }
         }
         if ASCEND_IS_AIC {
@@ -415,11 +420,12 @@ protected:
         mm.GetTensorC(mmOutGm_[offsetC_], 0, true); // baseM * baseN 连续写
     }
 
-    __aicore__ inline void PertokenGm2Ub(uint32_t singleM)
+    __aicore__ inline void PertokenGm2Ub(uint32_t singleM, uint32_t subBlockOffset)
     {
         DataCopyParams pertoken2UbParams{1, static_cast<uint16_t>(singleM * sizeof(float)), 0, 0};
         DataCopyPadParams padParams;
-        DataCopyPad(pertokenScaleLocal_, pertokenScaleGm_[offsetPertokenScale_], pertoken2UbParams, padParams);
+        DataCopyPad(pertokenScaleLocal_, pertokenScaleGm_[offsetPertokenScale_ + subBlockOffset], pertoken2UbParams,
+                    padParams);
         SetFlag<HardEvent::MTE2_V>(EVENT_ID5);
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID5);
     }
@@ -537,7 +543,8 @@ protected:
         }
     }
 
-    __aicore__ inline void PostUbProcess(LocalTensor<float>& resFp32, uint32_t curAicM, uint32_t curAicN)
+    __aicore__ inline void PostUbProcess(LocalTensor<float>& resFp32, uint32_t curAicM, uint32_t curAicN,
+                                         uint32_t subBlockOffset)
     {
         LocalTensor<float> biasFp32;
         uint32_t curAivM = DequantBmm::Min(ubCalcM_, curAicM);
@@ -567,7 +574,7 @@ protected:
             LocalTensor<float> srcFp32 = vecFp32Src_.AllocTensor<float>();
             LocalTensor<yType> dstLocal = vecQueOut_.AllocTensor<yType>();
 
-            uint64_t curAicAivOffset = offsetC_ + mUbLoopIdx * ubCalcM_ * curAivN;
+            uint64_t curAicAivOffset = offsetC_ + (mUbLoopIdx * ubCalcM_ + subBlockOffset) * curAivN;
             DataCopyPad(srcLocal, mmOutGm_[curAicAivOffset], gm2UbParams, padParams);
             vecQueSrc_.EnQue<int32_t>(srcLocal);
             srcLocal = vecQueSrc_.DeQue<int32_t>();
@@ -587,15 +594,15 @@ protected:
             vecQueOut_.EnQue<yType>(dstLocal);
             vecQueSrc_.FreeTensor(srcLocal);
             // dst from ub -> gm
-            uint64_t yOffset = offsetY_ + mUbLoopIdx * ubCalcM_ * n_;
+            uint64_t yOffset = offsetY_ + (mUbLoopIdx * ubCalcM_ + subBlockOffset) * n_;
             dstLocal = vecQueOut_.DeQue<yType>();
             DataCopyPad(yGm_[yOffset], dstLocal, ub2GmParams);
             vecQueOut_.FreeTensor(dstLocal);
         }
     }
 
-    __aicore__ inline void MMDequantCompute(uint32_t singleM, uint32_t singleN, bool isNotFirstBatch,
-                                            bool isNotLastBatch)
+    __aicore__ inline void MMDequantCompute(uint32_t singleM, uint32_t singleN, uint32_t singleAivM,
+                                            uint32_t subBlockOffset, bool isNotFirstBatch, bool isNotLastBatch)
     {
         // 增量场景 m < baseM, fixpMtimes = 1，stepM/N = 1, 去掉for m循环减少scalar
         if ASCEND_IS_AIC {
@@ -630,14 +637,14 @@ protected:
 
                 if ASCEND_IS_AIV {
                     LocalTensor<float> broadcastFp32 = broadcastFp32Tmp_.Get<float>();
-                    if (GetSubBlockIdx() == 0) {
-                        PreUbProcess(broadcastFp32, singleM, curAicN);
+                    if (singleAivM > 0) {
+                        PreUbProcess(broadcastFp32, singleAivM, curAicN);
                     }
 
                     // set cv sync id 4: c -> v
                     WaitEvent(0x4);
-                    if (GetSubBlockIdx() == 0) {
-                        PostUbProcess(broadcastFp32, singleM, curAicN);
+                    if (singleAivM > 0) {
+                        PostUbProcess(broadcastFp32, singleAivM, curAicN, subBlockOffset);
                     }
                 }
 

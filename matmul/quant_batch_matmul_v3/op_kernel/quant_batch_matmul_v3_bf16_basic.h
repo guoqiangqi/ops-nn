@@ -35,6 +35,7 @@ public:
             return;
         }
         pipe_ = tPipe;
+        mm_.SetSubBlockIdx(0);
         mm_.Init(&(tilingData->matmulTiling), pipe_);
         InitTilingData(tilingData);
         InitGlobalBuffers(x1, x2, scale, bias, y, workSpace);
@@ -173,9 +174,7 @@ private:
 
         if ASCEND_IS_AIV {
             WaitEvent(c2vSyncFlag);
-            if (GetSubBlockIdx() == 0) {
-                BasicDequantCompute(mmOutGm_, basicM, basicN);
-            }
+            BasicDequantCompute(mmOutGm_, basicM, basicN);
             NotifyEvent<PIPE_MTE2>(v2cSyncFlag);
         }
     }
@@ -194,6 +193,12 @@ private:
 
     __aicore__ inline void BasicDequantCompute(GlobalTensor<int32_t>& curMmOutGm, uint32_t curAicM, uint32_t curAicN)
     {
+        uint32_t vecNum = GetTaskRation();
+        uint32_t subBlockOffset = GetSubBlockIdx() * curAicM / vecNum;
+        curAicM = curAicM / vecNum + GetSubBlockIdx() * (curAicM % vecNum);
+        if (curAicM == 0) {
+            return;
+        }
         LocalTensor<float> dstLocalFp32;
         LocalTensor<float> biasFp32;
         LocalTensor<bfloat16_t> oriBiasBf16;
@@ -220,7 +225,7 @@ private:
             gm2UbParams.blockLen = curAivN * sizeof(int32_t);
             gm2UbParams.blockCount = curAivM;
             gm2UbParams.srcStride = 0;
-            uint32_t curAicAivOffset = offsetWorkspaceC_ + mUbLoopIdx * ubCalcM_ * curAivN;
+            uint32_t curAicAivOffset = offsetWorkspaceC_ + (mUbLoopIdx * ubCalcM_ + subBlockOffset) * curAivN;
             DataCopyPad(srcLocal, curMmOutGm[curAicAivOffset], gm2UbParams, padParams);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -257,7 +262,7 @@ private:
             ub2GmParams.blockLen = curAivN * sizeof(yType);
             ub2GmParams.blockCount = curAivM;
             ub2GmParams.dstStride = (n_ - curAivN) * sizeof(yType);
-            uint64_t aivOffset = mUbLoopIdx * ubCalcM_ * n_;
+            uint64_t aivOffset = (mUbLoopIdx * ubCalcM_ + subBlockOffset) * n_;
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID2);
             DataCopyPad(yGm_[offset_.offsetC + aivOffset], dstLocal, ub2GmParams);
             vecQueOut_.FreeTensor(dstLocal);

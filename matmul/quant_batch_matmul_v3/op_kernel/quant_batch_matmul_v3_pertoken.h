@@ -40,7 +40,7 @@ public:
         blockIdx_ /= GetTaskRation();
 
         InitTilingData(tilingData);
-        if (blockIdx_ >= usedCoreNum_ || GetSubBlockIdx() == 1) {
+        if (blockIdx_ >= usedCoreNum_) {
             return;
         }
         pipe_ = tPipe;
@@ -100,7 +100,7 @@ public:
      */
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_ || GetSubBlockIdx() == 1) {
+        if (blockIdx_ >= usedCoreNum_) {
             return;
         }
         uint32_t batchDim = DequantBmm::CeilDiv(batch_, singleCoreBatch_);
@@ -453,6 +453,12 @@ protected:
     __aicore__ inline void DequantCompute(GlobalTensor<int32_t>& curMmOutGm, uint64_t baseMOfffset,
                                           uint64_t baseNOfffset, uint32_t curAicM, uint32_t curAicN)
     {
+        uint32_t vecNum = GetTaskRation();
+        uint32_t subBlockOffset = GetSubBlockIdx() * curAicM / vecNum;
+        curAicM = curAicM / vecNum + GetSubBlockIdx() * (curAicM % vecNum);
+        if (curAicM == 0) {
+            return;
+        }
         LocalTensor<float> dstLocalFp32;
         LocalTensor<float> biasFp32;
         LocalTensor<bfloat16_t> oriBiasBf16;
@@ -480,7 +486,8 @@ protected:
             gm2UbParams.blockLen = curAivN * sizeof(int32_t);
             gm2UbParams.blockCount = curAivM;
             gm2UbParams.srcStride = (curAicN - curAivN) * sizeof(int32_t);
-            uint64_t curAicAivOffset = static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * curAicN;
+            uint64_t curAicAivOffset =
+                (static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ + subBlockOffset) * curAicN;
             DataCopyPad(srcLocal, curMmOutGm[curAicAivOffset], gm2UbParams, padParams);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -501,7 +508,8 @@ protected:
 
             DataCopyParams scale2UbParams{1, 0, 0, 0};
             scale2UbParams.blockLen = curAivM * sizeof(float);
-            uint64_t scaleOffset = offsetPertokenScale_ + mUbLoopIdx * ubCalcM_ + baseMOfffset / n_;
+            uint64_t scaleOffset =
+                offsetPertokenScale_ + mUbLoopIdx * ubCalcM_ + subBlockOffset + baseMOfffset / n_;
 
             uint32_t computedAivN = DequantBmm::Align(curAivN, 8U); // 8: 32B aligned for float
             uint32_t ubResAlignedN = DequantBmm::Align(curAivN);    // 16: sizeof(yType) is 2, 32B / 2
@@ -540,7 +548,7 @@ protected:
             ub2GmParams.blockLen = curAivN * sizeof(yType);
             ub2GmParams.blockCount = curAivM;
             ub2GmParams.dstStride = (n_ - curAivN) * sizeof(yType);
-            uint64_t aivOffset = mUbLoopIdx * ubCalcM_ * n_;
+            uint64_t aivOffset = (mUbLoopIdx * ubCalcM_ + subBlockOffset) * n_;
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID2);
             DataCopyPad(yGm_[offsetC_ + baseMOfffset + baseNOfffset + aivOffset], dstLocal, ub2GmParams);
             vecQueOut_.FreeTensor(dstLocal);
