@@ -72,6 +72,7 @@ _INTERMEDIATE_DTYPE_MAP = {
 
 # ===== helpers =====
 
+
 def _to_tf_tensor(x_np):
     orig_dtype = x_np.dtype
 
@@ -114,7 +115,12 @@ def _tf_max_pool_core(x_np, ksize, strides, padding, data_format="NHWC"):
     if data_format == "NCHW":
         x_tensor = tf.transpose(x_tensor, [0, 2, 3, 1])
         ksize_list = [ksize_list[0], ksize_list[2], ksize_list[3], ksize_list[1]]
-        strides_list = [strides_list[0], strides_list[2], strides_list[3], strides_list[1]]
+        strides_list = [
+            strides_list[0],
+            strides_list[2],
+            strides_list[3],
+            strides_list[1],
+        ]
         data_format = "NHWC"
 
     output_shape_nhwc = _compute_output_shape_nhwc(
@@ -123,8 +129,10 @@ def _tf_max_pool_core(x_np, ksize, strides, padding, data_format="NHWC"):
     if output_shape_nhwc[1] == 0 or output_shape_nhwc[2] == 0:
         if orig_data_format == "NCHW":
             output_shape = (
-                output_shape_nhwc[0], output_shape_nhwc[3],
-                output_shape_nhwc[1], output_shape_nhwc[2],
+                output_shape_nhwc[0],
+                output_shape_nhwc[3],
+                output_shape_nhwc[1],
+                output_shape_nhwc[2],
             )
         else:
             output_shape = output_shape_nhwc
@@ -199,8 +207,12 @@ class MaxPoolExt2KernelSpec:
             self.orig_dtype = x.dtype
 
             self.intermediate_dtype = _INTERMEDIATE_DTYPE_MAP.get(
-                np.dtype(x.dtype.as_numpy_dtype if hasattr(x.dtype, 'as_numpy_dtype') else x.dtype),
-                (None, None)
+                np.dtype(
+                    x.dtype.as_numpy_dtype
+                    if hasattr(x.dtype, "as_numpy_dtype")
+                    else x.dtype
+                ),
+                (None, None),
             )[0]
             self.need_dtype_restore = self.intermediate_dtype is not None
 
@@ -208,12 +220,22 @@ class MaxPoolExt2KernelSpec:
             strides_list = list(strides) if not isinstance(strides, list) else strides
 
             if data_format == "NCHW":
-                ksize_list = [ksize_list[0], ksize_list[2], ksize_list[3], ksize_list[1]]
-                strides_list = [strides_list[0], strides_list[2], strides_list[3], strides_list[1]]
+                ksize_list = [
+                    ksize_list[0],
+                    ksize_list[2],
+                    ksize_list[3],
+                    ksize_list[1],
+                ]
+                strides_list = [
+                    strides_list[0],
+                    strides_list[2],
+                    strides_list[3],
+                    strides_list[1],
+                ]
 
             self.ksize_list = ksize_list
             self.strides_list = strides_list
-            self.need_transpose = (data_format == "NCHW")
+            self.need_transpose = data_format == "NCHW"
 
             if self.need_transpose:
                 in_h, in_w = x.shape[2], x.shape[3]
@@ -223,19 +245,25 @@ class MaxPoolExt2KernelSpec:
             if padding == "VALID":
                 eff_h = in_h - self.ksize_list[1] + 1
                 eff_w = in_w - self.ksize_list[2] + 1
-                self.empty_output = (eff_h <= 0 or eff_w <= 0)
+                self.empty_output = eff_h <= 0 or eff_w <= 0
                 if self.empty_output:
-                    self.out_h = 0 if eff_h <= 0 else (eff_h + self.strides_list[1] - 1) // self.strides_list[1]
-                    self.out_w = 0 if eff_w <= 0 else (eff_w + self.strides_list[2] - 1) // self.strides_list[2]
+                    self.out_h = (
+                        0
+                        if eff_h <= 0
+                        else (eff_h + self.strides_list[1] - 1) // self.strides_list[1]
+                    )
+                    self.out_w = (
+                        0
+                        if eff_w <= 0
+                        else (eff_w + self.strides_list[2] - 1) // self.strides_list[2]
+                    )
             else:
                 self.empty_output = False
 
             if padding == "SAME" and not self.empty_output:
                 out_h = (in_h + self.strides_list[1] - 1) // self.strides_list[1]
                 out_w = (in_w + self.strides_list[2] - 1) // self.strides_list[2]
-            else:
-                out_h = in_h
-                out_w = in_w
+                _ = (out_h, out_w)
 
         def __call__(self, x, **kwargs):
             if self.need_dtype_restore:
@@ -245,8 +273,10 @@ class MaxPoolExt2KernelSpec:
                 x = tf.transpose(x, [0, 2, 3, 1])
 
             if self.empty_output:
-                result = tf.zeros(x.shape[0:1] + (self.out_h, self.out_w) + x.shape[3:4],
-                                  dtype=x.dtype)
+                result = tf.zeros(
+                    x.shape[0:1] + (self.out_h, self.out_w) + x.shape[3:4],
+                    dtype=x.dtype,
+                )
             else:
                 result = tf.nn.max_pool2d(
                     input=x,
@@ -266,6 +296,7 @@ class MaxPoolExt2KernelSpec:
 
     third_party = {"tf": ThirdPartyImpl}
     tolerance = _TOLERANCE
+
 
 class TfMaxPoolExt2Spec:
     """E2E 流程 — golden 收到 torch.Tensor（已在设备上），转 numpy 后调 tf.nn.max_pool2d 计算。

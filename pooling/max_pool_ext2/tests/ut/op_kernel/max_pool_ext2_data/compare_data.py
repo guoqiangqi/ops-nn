@@ -42,8 +42,10 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         tmp_gold = np.fromfile(gold, np_dtype)
 
         if is_float:
-            diff_res = np.isclose(tmp_out, tmp_gold, rtol=1e-3, atol=1e-3, equal_nan=True)
-            diff_idx = np.where(diff_res != True)[0]
+            diff_res = np.isclose(
+                tmp_out, tmp_gold, rtol=1e-3, atol=1e-3, equal_nan=True
+            )
+            diff_idx = np.where(~diff_res)[0]
         else:
             diff_res = np.array_equal(tmp_out, tmp_gold)
             if diff_res:
@@ -74,6 +76,6 @@ def process(d_type):
     return result
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     ret = process(sys.argv[1])
     exit(0 if ret else 1)

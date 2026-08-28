@@ -90,7 +90,7 @@ def max_pool2d_numpy(x, kH, kW, sH, sW, padding, data_format):
 
     if data_format == "NCHW":
         padded = np.full((N, C, H + 2 * tPad, W + 2 * lPad), type_min, dtype=np_dtype)
-        padded[:, :, tPad:tPad + H, lPad:lPad + W] = x
+        padded[:, :, tPad : tPad + H, lPad : lPad + W] = x
         output = np.zeros((N, C, outH, outW), dtype=np_dtype)
         for n in range(N):
             for c in range(C):
@@ -99,23 +99,28 @@ def max_pool2d_numpy(x, kH, kW, sH, sW, padding, data_format):
                     for ow in range(outW):
                         w_start = ow * sW
                         output[n, c, oh, ow] = np.max(
-                            padded[n, c, h_start:h_start + kH, w_start:w_start + kW])
+                            padded[n, c, h_start : h_start + kH, w_start : w_start + kW]
+                        )
     else:
         padded = np.full((N, H + 2 * tPad, W + 2 * lPad, C), type_min, dtype=np_dtype)
-        padded[:, tPad:tPad + H, lPad:lPad + W, :] = x
+        padded[:, tPad : tPad + H, lPad : lPad + W, :] = x
         output = np.zeros((N, outH, outW, C), dtype=np_dtype)
         for n in range(N):
             for oh in range(outH):
                 h_start = oh * sH
                 for ow in range(outW):
                     w_start = ow * sW
-                    window = padded[n, h_start:h_start + kH, w_start:w_start + kW, :]
+                    window = padded[
+                        n, h_start : h_start + kH, w_start : w_start + kW, :
+                    ]
                     output[n, oh, ow, :] = np.max(window.reshape(-1, C), axis=0)
 
     return output
 
 
-def gen_data_and_golden(shape_str, d_type, ksize_str, strides_str, padding, data_format):
+def gen_data_and_golden(
+    shape_str, d_type, ksize_str, strides_str, padding, data_format
+):
     np_dtype = D_TYPE_DICT[d_type]
     shape = parse_shape(shape_str)
     ksize = parse_list_int(ksize_str)
@@ -133,7 +138,9 @@ def gen_data_and_golden(shape_str, d_type, ksize_str, strides_str, padding, data
         tmp_input = np.random.uniform(-10, 10, size=size).astype(np_dtype)
     else:
         info = np.iinfo(np_dtype)
-        tmp_input = np.random.randint(max(info.min, -100), min(info.max, 100) + 1, size=size).astype(np_dtype)
+        tmp_input = np.random.randint(
+            max(info.min, -100), min(info.max, 100) + 1, size=size
+        ).astype(np_dtype)
     tmp_input = tmp_input.reshape(shape)
 
     tmp_golden = max_pool2d_numpy(tmp_input, kH, kW, sH, sW, padding, data_format)
@@ -147,4 +154,6 @@ if __name__ == "__main__":
         print("Param num must be 7: shape dtype ksize strides padding data_format")
         exit(1)
     os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6])
+    gen_data_and_golden(
+        sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6]
+    )
