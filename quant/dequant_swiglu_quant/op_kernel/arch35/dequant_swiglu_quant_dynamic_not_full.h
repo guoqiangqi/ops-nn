@@ -124,7 +124,7 @@ protected:
     TQue<QuePosition::VECIN, 1> activationScaleQueue_;
     TQue<QuePosition::VECIN, 1> biasQueue_;
     TQue<QuePosition::VECIN, 1> quantScaleQueue_;
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> yQueue_;
+    TQue<QuePosition::VECOUT, 1> yQueue_;
     TQue<QuePosition::VECOUT, 1> scaleQueue_;
     TBuf<TPosition::VECCALC> tmpBuffer_;
 
