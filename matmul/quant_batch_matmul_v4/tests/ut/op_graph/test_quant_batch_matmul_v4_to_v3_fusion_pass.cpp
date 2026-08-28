@@ -393,3 +393,147 @@ TEST_P(QuantBatchMatmulV4ToV3FusionPassTest, RunFusionPass)
 
 INSTANTIATE_TEST_CASE_P(QuantBatchMatmulV4ToV3FusionPass, QuantBatchMatmulV4ToV3FusionPassTest,
                         testing::ValuesIn(GetParams()), TestName);
+
+class TestableQuantBatchMatmulV4ToV3FusionPass : public ops::QuantBatchMatmulV4ToV3FusionPass {
+public:
+    using QuantBatchMatmulV4ToV3FusionPass::MeetRequirements;
+    using QuantBatchMatmulV4ToV3FusionPass::Replacement;
+};
+
+namespace {
+
+struct PatternWithCapture {
+    std::unique_ptr<Pattern> pattern;
+    GNode patternQmmNode;
+};
+
+PatternWithCapture BuildPatternWithCapture()
+{
+    auto graphBuilder = es::EsGraphBuilder("pattern");
+    auto inputs = graphBuilder.CreateInputs<V4_INPUT_NUM>();
+    for (size_t i = 2; i < V4_INPUT_NUM; i++) {
+        inputs[i] = nullptr;
+    }
+    auto y = es::QuantBatchMatmulV4(
+        inputs[V4_X1_INDEX], inputs[V4_X2_INDEX], inputs[V4_BIAS_INDEX],
+        inputs[V4_X1SCALE_INDEX], inputs[V4_X2SCALE_INDEX], inputs[V4_YSCALE_INDEX],
+        inputs[V4_X1OFFSET_INDEX], inputs[V4_X2OFFSET_INDEX], inputs[V4_YOFFSET_INDEX],
+        inputs[V4_X2TABLE_INDEX], -1);
+    GNode patternQmmNode = *y.GetProducer();
+    auto graph = graphBuilder.BuildAndReset({y});
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    pattern->CaptureTensor({patternQmmNode, 0});
+    return {std::move(pattern), patternQmmNode};
+}
+
+std::unique_ptr<Pattern> BuildPatternWithoutCapture()
+{
+    auto graphBuilder = es::EsGraphBuilder("pattern_nocapture");
+    auto inputs = graphBuilder.CreateInputs<V4_INPUT_NUM>();
+    for (size_t i = 2; i < V4_INPUT_NUM; i++) {
+        inputs[i] = nullptr;
+    }
+    auto y = es::QuantBatchMatmulV4(
+        inputs[V4_X1_INDEX], inputs[V4_X2_INDEX], inputs[V4_BIAS_INDEX],
+        inputs[V4_X1SCALE_INDEX], inputs[V4_X2SCALE_INDEX], inputs[V4_YSCALE_INDEX],
+        inputs[V4_X1OFFSET_INDEX], inputs[V4_X2OFFSET_INDEX], inputs[V4_YOFFSET_INDEX],
+        inputs[V4_X2TABLE_INDEX], -1);
+    auto graph = graphBuilder.BuildAndReset({y});
+    return std::make_unique<Pattern>(std::move(*graph));
+}
+
+struct TargetInfo {
+    std::unique_ptr<Graph> graph;
+    GNode node;
+};
+
+TargetInfo BuildDataNodeTarget()
+{
+    auto graphBuilder = es::EsGraphBuilder("data_target");
+    auto dataInput = CreateInput(graphBuilder, 0, "data", DT_INT8, 2);
+    GNode dataNode = *dataInput.GetProducer();
+    auto graph = graphBuilder.BuildAndReset({dataInput});
+    TargetInfo result;
+    result.graph = std::move(graph);
+    result.node = dataNode;
+    return result;
+}
+
+TargetInfo BuildSingleInputTarget()
+{
+    auto graphBuilder = es::EsGraphBuilder("single_input_target");
+    auto dataInput = CreateInput(graphBuilder, 0, "data", DT_INT8, 2);
+    auto dataNode = dataInput.GetProducer();
+    dataNode->UpdateInputDesc(0, MakeTensorDesc(DT_INT8, 2));
+    GNode node = *dataNode;
+    auto graph = graphBuilder.BuildAndReset({dataInput});
+    TargetInfo result;
+    result.graph = std::move(graph);
+    result.node = node;
+    return result;
+}
+
+std::unique_ptr<MatchResult> BuildMatchResult(const Pattern* pattern, const GNode& patternNode,
+                                               const GNode& targetNode)
+{
+    auto matchResult = std::make_unique<MatchResult>(pattern);
+    matchResult->AppendNodeMatchPair({patternNode, 0}, {targetNode, 0});
+    return matchResult;
+}
+
+} // namespace
+
+class QuantBatchMatmulV4ToV3FusionPassDefensiveTest : public testing::Test {};
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassDefensiveTest,
+       MeetRequirementsReturnsFalseWhenGetCapturedTensorFails)
+{
+    auto pattern = BuildPatternWithoutCapture();
+    auto matchResult = std::make_unique<MatchResult>(pattern.get());
+    TestableQuantBatchMatmulV4ToV3FusionPass pass;
+    EXPECT_FALSE(pass.MeetRequirements(matchResult));
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassDefensiveTest,
+       MeetRequirementsReturnsFalseWhenGetInputDescX1Fails)
+{
+    auto pc = BuildPatternWithCapture();
+    auto target = BuildDataNodeTarget();
+    auto matchResult = BuildMatchResult(pc.pattern.get(), pc.patternQmmNode, target.node);
+    TestableQuantBatchMatmulV4ToV3FusionPass pass;
+    EXPECT_FALSE(pass.MeetRequirements(matchResult));
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassDefensiveTest,
+       MeetRequirementsReturnsFalseWhenGetInputDescX2Fails)
+{
+    auto pc = BuildPatternWithCapture();
+    auto target = BuildSingleInputTarget();
+    TensorDesc desc;
+    ASSERT_EQ(target.node.GetInputDesc(0, desc), GRAPH_SUCCESS);
+    ASSERT_NE(target.node.GetInputDesc(1, desc), GRAPH_SUCCESS);
+    auto matchResult = BuildMatchResult(pc.pattern.get(), pc.patternQmmNode, target.node);
+    TestableQuantBatchMatmulV4ToV3FusionPass pass;
+    EXPECT_FALSE(pass.MeetRequirements(matchResult));
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassDefensiveTest,
+       ReplacementReturnsNullptrWhenGetCapturedTensorFails)
+{
+    auto pattern = BuildPatternWithoutCapture();
+    auto matchResult = std::make_unique<MatchResult>(pattern.get());
+    TestableQuantBatchMatmulV4ToV3FusionPass pass;
+    EXPECT_EQ(pass.Replacement(matchResult), nullptr);
+}
+
+TEST_F(QuantBatchMatmulV4ToV3FusionPassDefensiveTest,
+       ReplacementReturnsNullptrWhenGetOutputDescFails)
+{
+    auto pc = BuildPatternWithCapture();
+    GNode emptyNode;
+    TensorDesc desc;
+    ASSERT_NE(emptyNode.GetOutputDesc(0, desc), GRAPH_SUCCESS);
+    auto matchResult = BuildMatchResult(pc.pattern.get(), pc.patternQmmNode, emptyNode);
+    TestableQuantBatchMatmulV4ToV3FusionPass pass;
+    EXPECT_EQ(pass.Replacement(matchResult), nullptr);
+}
