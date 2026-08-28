@@ -103,13 +103,6 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::DoLibApiTiling()
     tbmmTilingData_.multiBatchInfo.cBatchDim2 = static_cast<uint32_t>(batchInfo_.batchC2);
     tbmmTilingData_.multiBatchInfo.cBatchDim1 = static_cast<uint32_t>(batchInfo_.batchC1);
     tbmmTilingData_.multiBatchInfo.cBatchDim0 = static_cast<uint32_t>(batchInfo_.batchC0);
-    // Rank-3 TBMM has no extra batch axes; keep Dim4/5 as 1 (not leftover 0 from value-init).
-    tbmmTilingData_.multiBatchInfo.aBatchDim4 = 1U;
-    tbmmTilingData_.multiBatchInfo.bBatchDim4 = 1U;
-    tbmmTilingData_.multiBatchInfo.cBatchDim4 = 1U;
-    tbmmTilingData_.multiBatchInfo.aBatchDim5 = 1U;
-    tbmmTilingData_.multiBatchInfo.bBatchDim5 = 1U;
-    tbmmTilingData_.multiBatchInfo.cBatchDim5 = 1U;
 
     aBatchDimAll_ = batchInfo_.batchA0 * batchInfo_.batchA1 * batchInfo_.batchA2 * batchInfo_.batchA3;
     bBatchDimAll_ = batchInfo_.batchB0 * batchInfo_.batchB1 * batchInfo_.batchB2 * batchInfo_.batchB3;
@@ -244,7 +237,7 @@ static void TuneBaseMKN(matmul_v3::MatmulV3RunInfo& runInfo, const matmul_v3::Ma
 void TransposeBatchMatMulBaseTiling::ResetBasicBlock(uint64_t tempBaseM, uint64_t tempBaseN)
 {
     OP_TILING_CHECK(tempBaseM == 0 && tempBaseN == 0,
-                    OP_LOGW(args_.opName, "tempBaseM == 0 && tempBaseN == 0 is invalid"), return);
+                    OP_LOGW(args_.opName, "tempBaseM == 0 && tempBaseN == 0 is invalid"), return );
     uint64_t baseKAlignNum = (!args_.isATrans && args_.isBTrans) ?
                                  GetAlignNumWithDataType(BASIC_BLOCK_SIZE_256, args_.aType) :
                                  BLOCK_CUBE;

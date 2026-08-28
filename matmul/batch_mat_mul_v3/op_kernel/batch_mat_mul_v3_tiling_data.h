@@ -50,8 +50,8 @@ struct alignas(8) MultiBatchInfo {
     uint32_t batchTileBlock;
     uint32_t aBatch;
     uint32_t bBatch;
-    // Extra batch axes for rank 7/8: fromEnd=7 (Dim4) and fromEnd=8 (Dim5, outermost).
-    // Rank <=6 keeps these as 1 so existing 4-axis loops run once on the outside.
+    // Dim0..3 = fromEnd 6..3 (8D tensor axes 2..5). Dim4/5 = fromEnd 7/8 (8D axes 1/0).
+    // Kernel locals map a0=Dim5, a1=Dim4, a2=Dim0 .. a5=Dim3 so names follow tensor dim0..dim5.
     uint32_t aBatchDim4;
     uint32_t bBatchDim4;
     uint32_t cBatchDim4;
