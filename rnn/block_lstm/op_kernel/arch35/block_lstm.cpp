@@ -90,19 +90,21 @@ __aicore__ inline void ClearCoTail(const ch::RowStripe& stripe, uint32_t blockBa
 
 }   // namespace
 
+// GEIR tiling debug v3
 extern "C" __global__ __aicore__ void block_lstm(
     GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
     GM_ADDR wcf, GM_ADDR wco, GM_ADDR b, GM_ADDR out_i, GM_ADDR out_cs, GM_ADDR out_f,
     GM_ADDR out_o, GM_ADDR out_ci, GM_ADDR out_co, GM_ADDR out_h, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-    __gm__ BlockLstmTilingData* tdp = (__gm__ BlockLstmTilingData*)tiling;
+    REGISTER_TILING_DEFAULT(BlockLstmTilingData);
+    GET_TILING_DATA_WITH_STRUCT(BlockLstmTilingData, tdp, tiling);
     AscendC::InitSocState();
 
     (void)seq_len_max;
 
-    const uint32_t B = tdp->batch, I = tdp->inputSize, H = tdp->hiddenSize, T = tdp->timeStep;
-    const uint32_t mBlk = tdp->rowsPerBlock;
+    const uint32_t B = tdp.batch, I = tdp.inputSize, H = tdp.hiddenSize, T = tdp.timeStep;
+    const uint32_t mBlk = tdp.rowsPerBlock;
 
     uint32_t cluster;
     if ASCEND_IS_AIV {
@@ -117,24 +119,19 @@ extern "C" __global__ __aicore__ void block_lstm(
 
     __gm__ DTYPE* ws = (__gm__ DTYPE*)workspace;
 
-    AscendC::GlobalTensor<DTYPE> xGM, wGM, bGM
-    AscendC::GlobalTensor<float> bBiasGM, h0GM, c0GM, igGM, hAllGM, cAllGM, storeGM;
-    AscendC::GlobalTensor<float> bBiasGM;
+    AscendC::GlobalTensor<DTYPE> xGM, wGM, bGM;
+    AscendC::GlobalTensor<DTYPE> h0GM, c0GM, igGM, hAllGM, cAllGM, storeGM;
     AscendC::GlobalTensor<DTYPE> wciGM, wcfGM, wcoGM;
     AscendC::GlobalTensor<DTYPE> oI, oCs, oF, oO, oCi, oCo, oH;
-    AscendC::GlobalTensor<float> bBiasGM;
     xGM.SetGlobalBuffer((__gm__ DTYPE*)x);
     wGM.SetGlobalBuffer((__gm__ DTYPE*)w);
     bGM.SetGlobalBuffer((__gm__ DTYPE*)b);
-    bBiasGM.SetGlobalBuffer((__gm__ float*)b);
-    bBiasGM.SetGlobalBuffer((__gm__ float*)b);
-    bBiasGM.SetGlobalBuffer((__gm__ float*)b);
     h0GM.SetGlobalBuffer((__gm__ DTYPE*)h_prev);
     c0GM.SetGlobalBuffer((__gm__ DTYPE*)cs_prev);
-    igGM.SetGlobalBuffer(ws + tdp->offIgates);
-    hAllGM.SetGlobalBuffer(ws + tdp->offHAll);
-    cAllGM.SetGlobalBuffer(ws + tdp->offCAll);
-    storeGM.SetGlobalBuffer(ws + tdp->offStore);
+    igGM.SetGlobalBuffer(ws + tdp.offIgates);
+    hAllGM.SetGlobalBuffer(ws + tdp.offHAll);
+    cAllGM.SetGlobalBuffer(ws + tdp.offCAll);
+    storeGM.SetGlobalBuffer(ws + tdp.offStore);
     wciGM.SetGlobalBuffer((__gm__ DTYPE*)wci);
     wcfGM.SetGlobalBuffer((__gm__ DTYPE*)wcf);
     wcoGM.SetGlobalBuffer((__gm__ DTYPE*)wco);
@@ -146,11 +143,11 @@ extern "C" __global__ __aicore__ void block_lstm(
     oCo.SetGlobalBuffer((__gm__ DTYPE*)out_co);
     oH.SetGlobalBuffer((__gm__ DTYPE*)out_h);
 
-    const proj::Layout PL(mBlk, tdp->tChunk, tdp->kChunk, I, H, B, T);
+    const proj::Layout PL(mBlk, tdp.tChunk, tdp.kChunk, I, H, B, T);
     const fwd::Layout L(B, H, T, mBlk);
 
     if ASCEND_IS_AIC {
-        proj::CubeProject(xGM, wGM, bBiasGM, blockBase, PL);
+        proj::CubeProject(xGM, wGM, bGM, blockBase, PL);
         proj::CubeBoundary();
         AscendC::GlobalTensor<DTYPE> wHhT;
         wHhT.SetGlobalBuffer((__gm__ DTYPE*)w + (size_t)I * fwd::GATES * H);
@@ -162,11 +159,11 @@ extern "C" __global__ __aicore__ void block_lstm(
         const ch::RowStripe stripe = ch::DrainStripe(L.m, fwd::SPLIT, AscendC::GetSubBlockIdx());
         fwd::VectorLoop(stripe, blockBase, igGM, h0GM, c0GM, hAllGM, cAllGM, storeGM, oCo, 1, L,
                         wciGM, wcfGM, wcoGM,
-                        tdp->forgetBias, tdp->cellClip, tdp->usePeephole, tdp->gateOrder);
+                        tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder);
         AscendC::PipeBarrier<PIPE_ALL>();
         ScatterPlanes(stripe, blockBase, hAllGM, cAllGM, storeGM, oI, oCs, oF, oO, oCi, oH, L,
-                      tdp->seqLenMax);
-        ClearCoTail(stripe, blockBase, oCo, L, tdp->seqLenMax);
+                      tdp.seqLenMax);
+        ClearCoTail(stripe, blockBase, oCo, L, tdp.seqLenMax);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }

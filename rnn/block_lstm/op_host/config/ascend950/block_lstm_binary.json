@@ -1,7 +1,5 @@
 {
   "op_type": "BlockLstm",
-  "optional_input_mode": "gen_placeholder",
-  "optional_output_mode": "gen_placeholder",
   "op_list": [
     {
       "bin_filename": "BlockLstm",

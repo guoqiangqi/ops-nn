@@ -48,8 +48,7 @@ public:
     {
         this->Input("seq_len_max")
             .ParamType(REQUIRED).DataType({ge::DT_INT64, ge::DT_INT64})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
-            .ValueDepend(OPTIONAL);
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 
         auto in = [this](const char* n) -> OpParamDef& {
             return this->Input(n).ParamType(REQUIRED).DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
@@ -74,7 +73,7 @@ public:
         this->SetInferShape(ge::InferShape4BlockLstmGradDef).SetInferDataType(ge::InferDataType4BlockLstmGradDef);
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(false)
+        aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig);

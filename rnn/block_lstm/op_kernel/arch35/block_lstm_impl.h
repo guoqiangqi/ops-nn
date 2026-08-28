@@ -7,6 +7,7 @@
 #define BLOCK_LSTM_IMPL_H
 
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #ifdef KERNEL_USE_FP16
 using DTYPE = half;
 #else
@@ -280,8 +281,6 @@ inline FitReport Fits(const StepDims& d, uint32_t l1Bytes, uint32_t ubBytes)
 
 #endif   // __CCE_AICORE__
 
-using namespace ch;
-
 /* ---------------------------------------------------------------------------------------------
  * NzLayout -- the fractal layout as (Shape, Stride), CuTe-style.
  *
@@ -424,7 +423,6 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
             AscendC::LoadData(l0b[i * dstOffset], l1[i * srcOffset], p);
         }
     }
-    }
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -479,10 +477,10 @@ __aicore__ inline void SplitBFromNK(const AscendC::LocalTensor<T>& l0b,
  * rows in UB" block of a 310P kernel gets DELETED, not translated.
  * ⚠ `copy_cbuf_to_bt` asserts blockLen is EVEN for 4-byte types. */
 __aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<float>& bt,
-                                     const AscendC::LocalTensor<float>& l1Bias, uint32_t n)
+                                     const AscendC::LocalTensor<DTYPE>& l1Bias, uint32_t n)
 {
     AscendC::DataCopyParams cp;
-    cp.blockLen = CeilAlign(n * sizeof(float), BT_ALIGN) / AscendC::ONE_BLK_SIZE;
+    cp.blockLen = CeilAlign(n * sizeof(DTYPE), BT_ALIGN) / AscendC::ONE_BLK_SIZE;
     cp.srcStride = 0;
     cp.dstStride = 0;
     AscendC::DataCopy(bt, l1Bias, cp);
@@ -720,6 +718,8 @@ CH_BOTH RowStripe DrainStripe(uint32_t m, bool splitM, uint32_t subBlockIdx)
 }
 
 }   // namespace ch
+
+using namespace ch;
 
 /* vec_helper.h -- the AIV-side half of the raw Ascend 950PR (dav_3510) RNN kernels.
  *
@@ -1636,7 +1636,7 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<DTYPE> xGM,
 {
     AscendC::LocalTensor<DTYPE> a1(AscendC::TPosition::A1, 0, L.a1Elems);
     AscendC::LocalTensor<DTYPE> b1(AscendC::TPosition::B1, L.bOff, L.bElems);
-        AscendC::LocalTensor<float> bl1(AscendC::TPosition::B1, L.biasL1Off, BtElems(L.hid));
+        AscendC::LocalTensor<DTYPE> bl1(AscendC::TPosition::B1, L.biasL1Off, BtElems(L.hid));
     AscendC::LocalTensor<DTYPE> a2(AscendC::TPosition::A2, 0, L.a1Elems);
     AscendC::LocalTensor<DTYPE> b2(AscendC::TPosition::B2, 0, L.bElems);
     AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, 0, L.cElems);
@@ -1667,7 +1667,7 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<DTYPE> xGM,
         sh::WaitMte2ToMte1();
 
         for (uint32_t g = 0; g < fwd::GATES; ++g) {
-            ch::CopyInFlat<float>(bl1, bGM[g * L.hid], BtElems(L.hid));
+            ch::CopyInFlat<DTYPE>(bl1, bGM[g * L.hid], BtElems(L.hid));
             sh::WaitMte2ToMte1();
             ch::LoadBiasToBT(bt, bl1, L.hid);
 

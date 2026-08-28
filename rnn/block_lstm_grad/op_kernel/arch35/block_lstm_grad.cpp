@@ -30,13 +30,28 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
     GM_ADDR wco_grad, GM_ADDR b_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-    __gm__ BlockLstmGradTilingData* tdp = (__gm__ BlockLstmGradTilingData*)tiling;
+    REGISTER_TILING_DEFAULT(BlockLstmGradTilingData);
+    GET_TILING_DATA_WITH_STRUCT(BlockLstmGradTilingData, tdp, tiling);
     AscendC::InitSocState();
 
-    (void)seq_len_max; (void)b;
+    (void)b;
 
-    const blg::Layout L(tdp->batch, tdp->inputSize, tdp->hiddenSize, tdp->timeStep, tdp->seqLenMax,
-                        tdp->rowsPerBlock, tdp->tChunkX, tdp->iChunk, tdp->tChunkW, tdp->jChunk);
+    /* seq_len_max is authoritative ON DEVICE. The tiling side only sees the tensor's VALUE when
+     * the framework feeds it real data (aclnn / GEIR); under a raw kernel launch tiling gets
+     * shape dicts only and silently falls back to T, which computes T reverse-recurrence steps
+     * instead of seq_len_max -- an exponential-amplitude error, not a rounding one. Read the
+     * scalar here and clamp to [0, T). Both the AIC and every AIV execute this load; it is
+     * read-only, and every later use of the sequence length goes through Layout::seqMax, so one
+     * override covers all three phases. */
+    {
+        const int64_t slm = *(reinterpret_cast<__gm__ int64_t*>(seq_len_max));
+        if (slm >= 0 && slm < static_cast<int64_t>(tdp.timeStep)) {
+            tdp.seqLenMax = static_cast<uint32_t>(slm);
+        }
+    }
+
+    const blg::Layout L(tdp.batch, tdp.inputSize, tdp.hiddenSize, tdp.timeStep, tdp.seqLenMax,
+                        tdp.rowsPerBlock, tdp.tChunkX, tdp.iChunk, tdp.tChunkW, tdp.jChunk);
 
     uint32_t cluster;
     if ASCEND_IS_AIV {
@@ -71,8 +86,8 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
     fhGM.SetGlobalBuffer((__gm__ DTYPE*)in_h);
     csGradGM.SetGlobalBuffer((__gm__ DTYPE*)cs_grad);
     hGradGM.SetGlobalBuffer((__gm__ DTYPE*)h_grad);
-    dgGM.SetGlobalBuffer(ws + tdp->offDg);
-    xhTGM.SetGlobalBuffer(ws + tdp->offXhT + (size_t)cluster * (L.in + L.hid) * L.kTot);
+    dgGM.SetGlobalBuffer(ws + tdp.offDg);
+    xhTGM.SetGlobalBuffer(ws + tdp.offXhT + (size_t)cluster * (L.in + L.hid) * L.kTot);
     oXGM.SetGlobalBuffer((__gm__ DTYPE*)x_grad);
     oCspGM.SetGlobalBuffer((__gm__ DTYPE*)cs_prev_grad);
     oHpGM.SetGlobalBuffer((__gm__ DTYPE*)h_prev_grad);
@@ -82,20 +97,20 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
     oWcfG.SetGlobalBuffer((__gm__ DTYPE*)wcf_grad);
     oWcoG.SetGlobalBuffer((__gm__ DTYPE*)wco_grad);
 
-    wParGM.SetGlobalBuffer(ws + tdp->offWPar + (size_t)cluster * (L.in + L.hid) * L.n4);
+    wParGM.SetGlobalBuffer(ws + tdp.offWPar + (size_t)cluster * (L.in + L.hid) * L.n4);
 
     AscendC::LocalTensor<DTYPE> cUB(AscendC::TPosition::VECOUT, L.recCub, L.rowsMax * L.hid);
 
     if ASCEND_IS_AIC {
 #ifndef BLG_ONLY_C
-        blg::RecCube(wGM, cUB, L, tdp->gateOrder);
-        blg::DxCube(wGM, dgGM, blockBase, L, tdp->gateOrder);
+        blg::RecCube(wGM, cUB, L, tdp.gateOrder);
+        blg::DxCube(wGM, dgGM, blockBase, L, tdp.gateOrder);
 #endif
         blg::DwCube(xhTGM, dgGM, blockBase, L);
     }
     if ASCEND_IS_AIV {
         const uint32_t sub = AscendC::GetSubBlockIdx();
-        bParGM.SetGlobalBuffer(ws + tdp->offBPar + (size_t)(cluster * 2 + sub) * L.n4);
+        bParGM.SetGlobalBuffer(ws + tdp.offBPar + (size_t)(cluster * 2 + sub) * L.n4);
         AscendC::LocalTensor<DTYPE> dbAcc(AscendC::TPosition::VECCALC, L.db, L.n4);
         AscendC::LocalTensor<DTYPE> zbuf(AscendC::TPosition::VECCALC, L.zbuf, L.in);
         AscendC::Duplicate<DTYPE>(dbAcc, static_cast<DTYPE>(0), L.n4);
@@ -103,11 +118,11 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
         AscendC::PipeBarrier<PIPE_ALL>();
 
         AscendC::GlobalTensor<DTYPE> peepParGM;
-        if (tdp->usePeephole) {
+        if (tdp.usePeephole) {
             const size_t peepOff = (size_t)(cluster * 2 + sub) * 3 * L.hid;
-            oWciG.SetGlobalBuffer(ws + tdp->offPeepPar + peepOff);
-            oWcfG.SetGlobalBuffer(ws + tdp->offPeepPar + peepOff + L.hid);
-            oWcoG.SetGlobalBuffer(ws + tdp->offPeepPar + peepOff + 2 * L.hid);
+            oWciG.SetGlobalBuffer(ws + tdp.offPeepPar + peepOff);
+            oWcfG.SetGlobalBuffer(ws + tdp.offPeepPar + peepOff + L.hid);
+            oWcoG.SetGlobalBuffer(ws + tdp.offPeepPar + peepOff + 2 * L.hid);
             AscendC::LocalTensor<DTYPE> zero(AscendC::TPosition::VECCALC, L.t3, L.hid);
             AscendC::Duplicate<DTYPE>(zero, static_cast<DTYPE>(0), L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -121,7 +136,7 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
         blg::RecVector(cUB, ch::DrainStripe(L.mBlk, blg::SPLIT, sub), blockBase, fiGM, fcsGM, ffGM,
                        foGM, fciGM, fcoGM, csPrevGM, csGradGM, hGradGM, dgGM, oCspGM, oHpGM, L,
                        wciGM, wcfGM, wcoGM, oWciG, oWcfG, oWcoG,
-                       tdp->usePeephole, tdp->gateOrder);
+                       tdp.usePeephole, tdp.gateOrder);
 
         if (L.seqMax < L.steps) {
             const ch::RowStripe st = ch::DrainStripe(L.mBlk, blg::SPLIT, sub);
@@ -138,7 +153,7 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
 #endif
         blg::BuildXhT(xGM, hPrevGM, fhGM, xhTGM, ch::DrainStripe(L.mBlk, blg::SPLIT, sub), blockBase,
                       L);
-        blg::DwVector(wParGM, sub, L, tdp->gateOrder);
+        blg::DwVector(wParGM, sub, L, tdp.gateOrder);
 
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::DataCopy(bParGM, dbAcc, L.n4);
@@ -154,7 +169,7 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
             wsGM.SetGlobalBuffer(ws);
             blg::ReduceWGrad(oWGM, wsGM, tdp, L);
             blg::ReduceBGrad(oBGM, wsGM, tdp, L);
-            if (tdp->usePeephole) {
+            if (tdp.usePeephole) {
                 blg::ReducePeepGrad((__gm__ DTYPE*)wci_grad, (__gm__ DTYPE*)wcf_grad,
                                     (__gm__ DTYPE*)wco_grad, wsGM, tdp, L);
             } else {

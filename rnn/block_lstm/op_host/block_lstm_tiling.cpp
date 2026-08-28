@@ -6,17 +6,13 @@
 #include <cstring>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "../op_kernel/arch35/block_lstm_tiling.h"
+#include "block_lstm_tiling.h"
 #include "proj_budget.h"
 
 namespace optiling {
 
-BEGIN_TILING_DATA_DEF(BlockLstmTilingDataRaw)
-    TILING_DATA_FIELD_DEF_ARR(uint8_t, sizeof(BlockLstmTilingData), raw);
-END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(BlockLstm, BlockLstmTilingDataRaw)
+struct BlockLstmCompileInfo {};
 
 #define BLSTM_REFUSE(why)                                                                          \
     do {                                                                                           \
@@ -26,6 +22,10 @@ REGISTER_TILING_DATA_CLASS(BlockLstm, BlockLstmTilingDataRaw)
 
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
+    {
+        FILE* f = fopen("/tmp/opencode/tiling_func_called.log", "a");
+        if (f) { fprintf(f, "TilingFunc CALLED\n"); fclose(f); }
+    }
     auto* td = context->GetTilingData<BlockLstmTilingData>();
     const gert::StorageShape* xs = context->GetInputShape(1);
     const gert::StorageShape* cs = context->GetInputShape(2);
@@ -141,24 +141,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParse([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParse(gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
 }   // namespace optiling
 
-struct BlockLstmCompileInfo {};
-
-static ge::graphStatus GenSimplifiedKey([[maybe_unused]] gert::TilingContext* context, ge::char_t* key)
-{
-    if (key != nullptr) {
-        key[0] = '\0';
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_OPTILING(BlockLstm)
     .Tiling(optiling::TilingFunc)
-    .GenSimplifiedKey(GenSimplifiedKey)
-    .TilingParse<BlockLstmCompileInfo>(optiling::TilingParse);
+    .TilingParse<optiling::BlockLstmCompileInfo>(optiling::TilingParse);

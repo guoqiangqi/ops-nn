@@ -44,6 +44,7 @@ static Status ParseParamsBlockLstmGrad(const ge::Operator& src, ge::Operator& ds
 REGISTER_CUSTOM_OP("BlockLstmGrad")
     .FrameworkType(TENSORFLOW)
     .OriginOpType(std::vector<ge::AscendString>{ge::AscendString("BlockLSTMGrad"), ge::AscendString("BlockLSTMGradV2")})
-    .ParseParamsByOperatorFn(ParseParamsBlockLstmGrad);
+    .ParseParamsByOperatorFn(ParseParamsBlockLstmGrad)
+    .ImplyType(ImplyType::TVM);
 
 } // namespace domi

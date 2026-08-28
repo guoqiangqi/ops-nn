@@ -7,6 +7,7 @@
 #define BLOCK_LSTM_GRAD_IMPL_H
 
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #ifdef KERNEL_USE_FP16
 using DTYPE = half;
 #else
@@ -2217,13 +2218,13 @@ __aicore__ inline void DwVector(AscendC::GlobalTensor<DTYPE> wParGM, uint32_t su
 
 __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<DTYPE> oWGM,
                                     AscendC::GlobalTensor<DTYPE> wsGM,
-                                    __gm__ BlockLstmGradTilingData* tdp, const Layout& L)
+                                    const BlockLstmGradTilingData& tdp, const Layout& L)
 {
     AscendC::LocalTensor<DTYPE> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
     AscendC::LocalTensor<DTYPE> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
 
     uint32_t gCol[4] = {0, 1, 2, 3};
-    if (tdp->gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
+    if (tdp.gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
 
     for (uint32_t half = 0; half < 2; ++half) {
         const uint32_t jTot = (half == 0) ? L.in : L.hid;
@@ -2231,8 +2232,8 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<DTYPE> oWGM,
         for (uint32_t j = 0; j < jTot; ++j) {
             for (uint32_t g = 0; g < GATES; ++g) {
                 AscendC::Duplicate<DTYPE>(acc, static_cast<DTYPE>(0), L.hid);
-                for (uint32_t c = 0; c < tdp->blockDim; ++c) {
-                    AscendC::DataCopy(tmp, wsGM[tdp->offWPar + (size_t)c * (L.in + L.hid) * L.n4 +
+                for (uint32_t c = 0; c < tdp.blockDim; ++c) {
+                    AscendC::DataCopy(tmp, wsGM[tdp.offWPar + (size_t)c * (L.in + L.hid) * L.n4 +
                                                (jBase + j) * L.n4 + gCol[g] * L.hid], L.hid);
                     AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::Add(acc, acc, tmp, L.hid);
@@ -2247,18 +2248,18 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<DTYPE> oWGM,
 
 __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<DTYPE> oBGM,
                                     AscendC::GlobalTensor<DTYPE> wsGM,
-                                    __gm__ BlockLstmGradTilingData* tdp, const Layout& L)
+                                    const BlockLstmGradTilingData& tdp, const Layout& L)
 {
     AscendC::LocalTensor<DTYPE> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
     AscendC::LocalTensor<DTYPE> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
 
     uint32_t gCol[4] = {0, 1, 2, 3};
-    if (tdp->gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
+    if (tdp.gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
 
     for (uint32_t g = 0; g < GATES; ++g) {
         AscendC::Duplicate<DTYPE>(acc, static_cast<DTYPE>(0), L.hid);
-        for (uint32_t c = 0; c < tdp->blockDim * 2; ++c) {
-            AscendC::DataCopy(tmp, wsGM[tdp->offBPar + (size_t)c * L.n4 + g * L.hid], L.hid);
+        for (uint32_t c = 0; c < tdp.blockDim * 2; ++c) {
+            AscendC::DataCopy(tmp, wsGM[tdp.offBPar + (size_t)c * L.n4 + g * L.hid], L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::Add(acc, acc, tmp, L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -2271,7 +2272,7 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<DTYPE> oBGM,
 __aicore__ inline void ReducePeepGrad(__gm__ DTYPE* wciOut, __gm__ DTYPE* wcfOut,
                                       __gm__ DTYPE* wcoOut,
                                       AscendC::GlobalTensor<DTYPE> wsGM,
-                                      __gm__ BlockLstmGradTilingData* tdp, const Layout& L)
+                                      const BlockLstmGradTilingData& tdp, const Layout& L)
 {
     AscendC::LocalTensor<DTYPE> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
     AscendC::LocalTensor<DTYPE> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
@@ -2280,8 +2281,8 @@ __aicore__ inline void ReducePeepGrad(__gm__ DTYPE* wciOut, __gm__ DTYPE* wcfOut
 
     for (uint32_t p = 0; p < 3; ++p) {
         AscendC::Duplicate<DTYPE>(acc, static_cast<DTYPE>(0), L.hid);
-        for (uint32_t c = 0; c < tdp->blockDim * 2; ++c) {
-            AscendC::DataCopy(tmp, wsGM[tdp->offPeepPar + (size_t)c * 3 * L.hid + p * L.hid], L.hid);
+        for (uint32_t c = 0; c < tdp.blockDim * 2; ++c) {
+            AscendC::DataCopy(tmp, wsGM[tdp.offPeepPar + (size_t)c * 3 * L.hid + p * L.hid], L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::Add(acc, acc, tmp, L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();

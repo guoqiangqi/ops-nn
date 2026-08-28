@@ -4,19 +4,13 @@
  */
 #include <cstdio>
 #include <cstring>
-#include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "../op_kernel/arch35/block_lstm_grad_tiling.h"
+#include "block_lstm_grad_tiling.h"
 #include "../../block_lstm/op_host/proj_budget.h"
 #include "grad_budget.h"
 
 namespace optiling {
-
-BEGIN_TILING_DATA_DEF(BlockLstmGradTilingDataRaw)
-    TILING_DATA_FIELD_DEF_ARR(uint8_t, sizeof(BlockLstmGradTilingData), raw);
-END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(BlockLstmGrad, BlockLstmGradTilingDataRaw)
 
 #define BLSTM_REFUSE(why)                                                                          \
     do {                                                                                           \

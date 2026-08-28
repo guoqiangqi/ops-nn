@@ -59,8 +59,7 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT64, ge::DT_INT64})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
-            .ValueDepend(OPTIONAL);
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 
         auto in = [this](const char* n) -> OpParamDef& {
             return this->Input(n)
@@ -102,7 +101,7 @@ public:
         this->SetInferShape(ge::InferShape4BlockLstmDef).SetInferDataType(ge::InferDataType4BlockLstmDef);
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(false)
+        aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig);
