@@ -12,6 +12,8 @@
  * \file modulate_grad_infershape.cpp
  * \brief
  */
+#include <string>
+#include "util/shape_util.h"
 #include "log/log.h"
 #include "runtime/infer_shape_context.h"
 #include "register/op_impl_registry.h"
@@ -55,13 +57,14 @@ static ge::graphStatus ModulateGradInferShape(gert::InferShapeContext* context)
         *gradShiftShape = *shiftShape;
     }
 
-    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu", gradInputShape->GetDimNum());
+    std::string outputShapes = "output0 shape=" + Ops::Base::ToString(*gradInputShape);
     if (scaleShape != nullptr && gradScaleShape != nullptr) {
-        OP_LOGI(context->GetNodeName(), "[InferShape] output1 dimNum=%zu", gradScaleShape->GetDimNum());
+        outputShapes += ", output1 shape=" + Ops::Base::ToString(*gradScaleShape);
     }
     if (shiftShape != nullptr && gradShiftShape != nullptr) {
-        OP_LOGI(context->GetNodeName(), "[InferShape] output2 dimNum=%zu", gradShiftShape->GetDimNum());
+        outputShapes += ", output2 shape=" + Ops::Base::ToString(*gradShiftShape);
     }
+    OP_LOGI(context->GetNodeName(), "[InferShape] %s", outputShapes.c_str());
     return ge::GRAPH_SUCCESS;
 }
 

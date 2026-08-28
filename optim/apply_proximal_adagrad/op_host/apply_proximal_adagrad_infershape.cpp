@@ -24,6 +24,7 @@
  *   REG_OP(ApplyProximalAdagrad) 单输出兼容)。
  */
 
+#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
@@ -45,7 +46,8 @@ static ge::graphStatus InferShape4ApplyProximalAdagrad(gert::InferShapeContext* 
         return ge::GRAPH_FAILED;
     }
     *varOutShape = *varShape;
-    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(varOutShape->GetDimNum()));
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s",
+            Ops::Base::ToString(*varOutShape).c_str());
     return ge::GRAPH_SUCCESS;
 }
 

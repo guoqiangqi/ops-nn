@@ -23,6 +23,7 @@
  * 输出 dtype = 对应输入 dtype（same_as_input，由 def 文件 DataType 列表保证）
  */
 
+#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
@@ -41,8 +42,8 @@ static graphStatus InferShape4InplaceApplyCenteredRmsProp(gert::InferShapeContex
         *outputShape = *inputShape;
     }
 
-    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld",
-            static_cast<int64_t>(context->GetOutputShape(0)->GetDimNum()));
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s",
+            Ops::Base::ToString(*context->GetOutputShape(0)).c_str());
 
     return ge::GRAPH_SUCCESS;
 }

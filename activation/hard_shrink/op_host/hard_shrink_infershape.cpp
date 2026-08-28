@@ -18,6 +18,7 @@
  * 输出 shape = 输入 shape。canndev 仓原 InferShape 逻辑保留不删，长尾算子仍使用。
  */
 
+#include "util/shape_util.h"
 #include "infershape_elewise_util.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -30,7 +31,8 @@ static ge::graphStatus InferShape4HardShrink(gert::InferShapeContext* context)
     if (ret == ge::GRAPH_SUCCESS) {
         const gert::Shape* outputShape = context->GetOutputShape(0);
         OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
-        OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu", outputShape->GetDimNum());
+        OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s",
+                Ops::Base::ToString(*outputShape).c_str());
     }
     return ret;
 }

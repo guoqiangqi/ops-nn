@@ -13,6 +13,7 @@
  * \brief ApplyAdagradV2 infershape.
  */
 
+#include "util/shape_util.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 
@@ -30,8 +31,8 @@ static ge::graphStatus InferShape4ApplyAdagradV2(gert::InferShapeContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
     *outShape = *inShape;
 
-    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld",
-            static_cast<int64_t>(outShape->GetDimNum()));
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s",
+            Ops::Base::ToString(*outShape).c_str());
 
     return ge::GRAPH_SUCCESS;
 }

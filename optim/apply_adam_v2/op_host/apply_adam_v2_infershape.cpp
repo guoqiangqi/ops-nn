@@ -17,6 +17,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "util/shape_util.h"
 
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -120,11 +121,10 @@ static ge::graphStatus InferShapeForApplyAdamV2(gert::InferShapeContext* context
         *outputShape = *varShape;
     }
 
-    OP_LOGI(context->GetNodeName(),
-            "[InferShape] output0 dimNum=%ld, output1 dimNum=%ld, output2 dimNum=%ld",
-            static_cast<int64_t>(context->GetOutputShape(VAR_IDX)->GetDimNum()),
-            static_cast<int64_t>(context->GetOutputShape(M_IDX)->GetDimNum()),
-            static_cast<int64_t>(context->GetOutputShape(V_IDX)->GetDimNum()));
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s, output1 shape=%s, output2 shape=%s",
+            Ops::Base::ToString(*context->GetOutputShape(VAR_IDX)).c_str(),
+            Ops::Base::ToString(*context->GetOutputShape(M_IDX)).c_str(),
+            Ops::Base::ToString(*context->GetOutputShape(V_IDX)).c_str());
     return ge::GRAPH_SUCCESS;
 }
 

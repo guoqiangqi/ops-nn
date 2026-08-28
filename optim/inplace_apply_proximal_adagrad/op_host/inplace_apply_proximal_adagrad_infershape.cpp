@@ -20,6 +20,7 @@
  * - Both output dtypes inherit from input var (all inputs same dtype).
  */
 
+#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "log/log.h"
@@ -54,8 +55,8 @@ static ge::graphStatus InferShape4InplaceApplyProximalAdagrad(gert::InferShapeCo
     }
     *accumOutShape = *accumShape;
 
-    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld",
-            static_cast<int64_t>(varOutShape->GetDimNum()));
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s",
+            Ops::Base::ToString(*varOutShape).c_str());
 
     return ge::GRAPH_SUCCESS;
 }
