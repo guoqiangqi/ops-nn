@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -32,11 +32,8 @@ class KernelAddRmsNormRegBaseTrans {
     static constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
     static constexpr uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
 
-    static constexpr AscendC::RoundMode CAST_DOWN = AscendC::RoundMode::CAST_RINT;
-    static constexpr AscendC::RoundMode CAST_UP = AscendC::RoundMode::CAST_NONE;
-
 public:
-    __aicore__ inline KernelAddRmsNormRegBaseTrans(TPipe* pipe) { pPipe = pipe; }
+    __aicore__ inline explicit KernelAddRmsNormRegBaseTrans(TPipe* pipe) { pPipe = pipe; }
 
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
                                 const AddRMSNormRegbaseTransTilingData* tiling)
@@ -67,7 +64,7 @@ public:
         pPipe->InitBuffer(xOutQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pPipe->InitBuffer(gammaQueue_, 1, rAligned * sizeof(T));
         pPipe->InitBuffer(xAddBuf_, xShapeLen * sizeof(float));
-        pPipe->InitBuffer(tmpBuf_, xShapeLen * sizeof(float));
+        pPipe->InitBuffer(tmpBuf_, rAligned * sizeof(float));
         pPipe->InitBuffer(sumBuf_, tileALen * sizeof(float));
         pPipe->InitBuffer(rstdBuf_, tileALen * sizeof(float));
     }
@@ -82,14 +79,17 @@ public:
         CopyInGamma();
         LocalTensor<T> gammaLocal = gammaQueue_.DeQue<T>();
 
-        // gamma cast 到 fp32
         LocalTensor<float> gammaFp32 = tmpBuf_.Get<float>();
-        if constexpr (IsSameType<T, float>::value) {
-            Adds(gammaFp32, gammaLocal, 0.0f, numCol);
-        } else {
-            Cast(gammaFp32, gammaLocal, CAST_UP, numCol);
+        __ubuf__ T* gammaInUb = (__ubuf__ T*)gammaLocal.GetPhyAddr();
+        __ubuf__ float* gammaFp32InUb = (__ubuf__ float*)gammaFp32.GetPhyAddr();
+        uint32_t gammaMaskCount = static_cast<uint32_t>(numCol);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> gammaReg;
+            MaskReg gammaMask = UpdateMask<float>(gammaMaskCount);
+            LoadRegForDtype<T>(gammaInUb, gammaReg, gammaMask, 0);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(gammaFp32InUb, gammaReg, gammaMask);
         }
-        PipeBarrier<PIPE_V>();
 
         for (int64_t curIdx = beginIdx; curIdx < endIdx; curIdx++) {
             uint32_t curTileALen = (curIdx == static_cast<int64_t>(totalTiles) - 1) ? tileATail : tileALen;
@@ -97,7 +97,6 @@ public:
             CopyInX(xOffset, curTileALen);
             Compute(curTileALen);
             CopyOutY(xOffset, curTileALen);
-            PipeBarrier<PIPE_MTE3>();
             CopyOutX(xOffset, curTileALen);
             CopyOutRstd(curIdx * tileALen, curTileALen);
         }
@@ -158,16 +157,19 @@ private:
         uint32_t sreg = curTileALen;
         uint16_t aChunks = (sreg + VL_FP32 - 1) / VL_FP32;
         uint16_t numRows = static_cast<uint16_t>(numCol);
+        uint32_t maskCount = sreg;
 
         __VEC_SCOPE__
         {
-            RegTensor<float> x1Reg, x2Reg, xSumReg, sqReg, sumReg;
+            RegTensor<float> x1Reg;
+            RegTensor<float> x2Reg;
+            RegTensor<float> xSumReg;
+            RegTensor<float> sqReg;
+            RegTensor<float> sumReg;
             MaskReg pregLoop;
             for (uint16_t a = 0; a < aChunks; ++a) {
                 uint32_t aOff = a * VL_FP32;
-                uint32_t remain = sreg - aOff;
-                remain = remain > VL_FP32 ? VL_FP32 : remain;
-                pregLoop = UpdateMask<float>(remain);
+                pregLoop = UpdateMask<float>(maskCount);
                 Duplicate(sumReg, float(0.0), pregLoop);
                 for (uint16_t r = 0; r < numRows; ++r) {
                     uint32_t rowOff = r * tileALen + aOff;
@@ -190,21 +192,21 @@ private:
         ComputeRstd(sumLocal, rstdLocal, curTileALen);
 
         LocalTensor<float> gammaFp32 = tmpBuf_.Get<float>();
-        Adds(sumLocal, gammaFp32, 0.0f, numCol);
-        PipeBarrier<PIPE_V>();
 
         __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __ubuf__ float* gammaFp32Tmp = (__ubuf__ float*)sumLocal.GetPhyAddr();
+        __ubuf__ float* gammaFp32Tmp = (__ubuf__ float*)gammaFp32.GetPhyAddr();
+        uint32_t outputMaskCount = sreg;
 
         __VEC_SCOPE__
         {
-            RegTensor<float> xReg, gammaReg, yReg, rstdReg;
+            RegTensor<float> xReg;
+            RegTensor<float> gammaReg;
+            RegTensor<float> yReg;
+            RegTensor<float> rstdReg;
             MaskReg pregLoop;
             for (uint16_t a = 0; a < aChunks; ++a) {
                 uint32_t aOff = a * VL_FP32;
-                uint32_t remain = sreg - aOff;
-                remain = remain > VL_FP32 ? VL_FP32 : remain;
-                pregLoop = UpdateMask<float>(remain);
+                pregLoop = UpdateMask<float>(outputMaskCount);
                 LoadAlign(rstdReg, rstdTmp + aOff);
                 for (uint16_t r = 0; r < numRows; ++r) {
                     uint32_t rowOff = r * tileALen + aOff;
@@ -221,7 +223,7 @@ private:
         xOutQueue_.EnQue<T>(xOutLocal);
     }
 
-    __aicore__ inline void ComputeRstd(LocalTensor<float>& sumLocal, LocalTensor<float>& rstdLocal,
+    __aicore__ inline void ComputeRstd(const LocalTensor<float>& sumLocal, LocalTensor<float>& rstdLocal,
                                        uint32_t curTileALen)
     {
         __ubuf__ float* sumTmp = (__ubuf__ float*)sumLocal.GetPhyAddr();
@@ -229,16 +231,17 @@ private:
 
         uint32_t sreg = curTileALen;
         uint16_t loopCount = (sreg + VL_FP32 - 1) / VL_FP32;
+        uint32_t maskCount = sreg;
 
         __VEC_SCOPE__
         {
-            RegTensor<float> sumReg, oneReg, rstdReg;
+            RegTensor<float> sumReg;
+            RegTensor<float> oneReg;
+            RegTensor<float> rstdReg;
             MaskReg pregLoop;
             for (uint16_t i = 0; i < loopCount; ++i) {
                 uint32_t offset = i * VL_FP32;
-                uint32_t remain = sreg - offset;
-                remain = remain > VL_FP32 ? VL_FP32 : remain;
-                pregLoop = UpdateMask<float>(remain);
+                pregLoop = UpdateMask<float>(maskCount);
                 LoadAlign(sumReg, sumTmp + offset);
                 Muls(sumReg, sumReg, avgFactor, pregLoop);
                 Adds(sumReg, sumReg, epsilon, pregLoop);
@@ -261,7 +264,6 @@ private:
         } else {
             CalcTransposeFp16(yLocal, yTrans, curTileALen);
         }
-        PipeBarrier<PIPE_V>();
         yQueue_.FreeTensor(yLocal);
         yQueue_.EnQue<T>(yTrans);
         LocalTensor<T> yTransOut = yQueue_.DeQue<T>();
@@ -285,7 +287,6 @@ private:
         } else {
             CalcTransposeFp16(xOutLocal, xTrans, curTileALen);
         }
-        PipeBarrier<PIPE_V>();
         xOutQueue_.FreeTensor(xOutLocal);
         xOutQueue_.EnQue<T>(xTrans);
         LocalTensor<T> xTransOut = xOutQueue_.DeQue<T>();
@@ -300,42 +301,42 @@ private:
     }
 
     // fp32 转置：TransDataTo5HD 每次 8 行（fp32 元素 4 字节，32B/4B=8）
-    __aicore__ inline void CalcTransposeFp32(LocalTensor<T>& src, LocalTensor<T>& dst, uint32_t curTileALen)
+    __aicore__ inline void CalcTransposeFp32(const LocalTensor<T>& src, LocalTensor<T>& dst, uint32_t curTileALen)
     {
-        int rRepeartTimes = ops::CeilDiv(static_cast<int64_t>(rAligned), TRANS_DATA_BLOCK_COUNT_HALF);
-        for (int i = 0; i < rRepeartTimes; i++) {
+        int rRepeatTimes = ops::CeilDiv(static_cast<int64_t>(rAligned), TRANS_DATA_BLOCK_COUNT_HALF);
+        for (int i = 0; i < rRepeatTimes; i++) {
             TransDataTo5HDParams params;
             LocalTensor<T> srcLocalList[TRANS_DATA_BLOCK_COUNT];
             LocalTensor<T> dstLocalList[TRANS_DATA_BLOCK_COUNT];
 
-            uint32_t aRepeartTimes = ops::CeilDiv(curTileALen, uint32_t(TRANS_DATA_BLOCK_COUNT));
-            params.repeatTimes = aRepeartTimes;
-            params.srcRepStride = aRepeartTimes == 1 ? 0 : TRANS_CONST_TWO;
-            params.dstRepStride = aRepeartTimes == 1 ? 0 : TRANS_DATA_BLOCK_COUNT * rRepeartTimes;
+            uint32_t aRepeatTimes = ops::CeilDiv(curTileALen, uint32_t(TRANS_DATA_BLOCK_COUNT));
+            params.repeatTimes = aRepeatTimes;
+            params.srcRepStride = aRepeatTimes == 1 ? 0 : TRANS_CONST_TWO;
+            params.dstRepStride = aRepeatTimes == 1 ? 0 : TRANS_DATA_BLOCK_COUNT * rRepeatTimes;
             for (int j = 0; j < TRANS_DATA_BLOCK_COUNT_HALF; j++) {
                 uint32_t offset = TRANS_DATA_BLOCK_COUNT_HALF * tileALen * i + tileALen * j;
                 srcLocalList[j] = src[offset];
                 srcLocalList[j + TRANS_DATA_BLOCK_COUNT_HALF] = src[offset + TRANS_DATA_BLOCK_COUNT_HALF];
             }
             for (int j = 0; j < TRANS_DATA_BLOCK_COUNT_HALF; j++) {
-                uint32_t offset = TRANS_DATA_BLOCK_COUNT_HALF * i + TRANS_DATA_BLOCK_COUNT_HALF * rRepeartTimes * j;
+                uint32_t offset = TRANS_DATA_BLOCK_COUNT_HALF * i + TRANS_DATA_BLOCK_COUNT_HALF * rRepeatTimes * j;
                 dstLocalList[j * TRANS_CONST_TWO] = dst[offset];
                 dstLocalList[j * TRANS_CONST_TWO + 1] = dst[offset + TRANS_DATA_BLOCK_COUNT_HALF *
-                                                                         TRANS_DATA_BLOCK_COUNT_HALF * rRepeartTimes];
+                                                                         TRANS_DATA_BLOCK_COUNT_HALF * rRepeatTimes];
             }
             AscendC::TransDataTo5HD<T>(dstLocalList, srcLocalList, params);
         }
     }
 
-    __aicore__ inline void CalcTransposeFp16(LocalTensor<T>& src, LocalTensor<T>& dst, uint32_t curTileALen)
+    __aicore__ inline void CalcTransposeFp16(const LocalTensor<T>& src, LocalTensor<T>& dst, uint32_t curTileALen)
     {
-        int rRepeartTimes = ops::CeilDiv(static_cast<int64_t>(rAligned), static_cast<int64_t>(rTileBase));
-        int64_t aRepeartTimes = ops::CeilDiv(static_cast<int64_t>(tileALen), static_cast<int64_t>(rTileBase));
-        for (int i = 0; i < rRepeartTimes; i++) {
+        int rRepeatTimes = ops::CeilDiv(static_cast<int64_t>(rAligned), static_cast<int64_t>(rTileBase));
+        uint32_t aRepeatTimes = ops::CeilDiv(curTileALen, static_cast<uint32_t>(rTileBase));
+        for (int i = 0; i < rRepeatTimes; i++) {
             TransDataTo5HDParams params;
-            params.repeatTimes = aRepeartTimes;
-            params.srcRepStride = aRepeartTimes == 1 ? 0 : 1;
-            params.dstRepStride = aRepeartTimes == 1 ? 0 : (rTileBase * rRepeartTimes);
+            params.repeatTimes = aRepeatTimes;
+            params.srcRepStride = aRepeatTimes == 1 ? 0 : 1;
+            params.dstRepStride = aRepeatTimes == 1 ? 0 : (rTileBase * rRepeatTimes);
             LocalTensor<T> srcLocalList[TRANS_DATA_BLOCK_COUNT];
             LocalTensor<T> dstLocalList[TRANS_DATA_BLOCK_COUNT];
             for (int j = 0; j < TRANS_DATA_BLOCK_COUNT; j++) {

@@ -16,6 +16,7 @@
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_ARCH35_H_
 
 #include <iostream>
+#include <limits>
 #include "register/op_impl_registry.h"
 #include "add_rms_norm_tiling.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -39,6 +40,7 @@ constexpr uint32_t MODE_SPLIT_AR = 3000;
 constexpr uint32_t MODE_TRANSPOSE = 4000;
 constexpr uint32_t MODE_REDUCE_EMPTY = 5000;
 constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
+constexpr uint32_t BATCH_MODE_SCHEDULE = 1;
 constexpr uint32_t DATA_BLOCK_COUNT = 16;
 constexpr uint32_t MAX_A_LEN = 128;
 constexpr uint32_t MIN_A_LEN = 5;
@@ -52,6 +54,7 @@ constexpr uint32_t MULTI_FACTOR_2 = 2;
 constexpr uint32_t NUM_2 = 2;
 constexpr uint32_t NDDMA_BETTER_STAGE = 512;
 constexpr uint32_t AR_RECOMPUTE_SUM_LEN = 8;
+constexpr uint32_t MAX_SPLIT_AR_BLOCK_DIM = 16;
 
 const std::map<ge::DataType, uint32_t> dTypeByteMap = {
     {ge::DT_FLOAT16, 2},
@@ -102,25 +105,26 @@ uint32_t ComputeTotalBufSize(uint32_t bufferNum, ge::DataType dtype, uint32_t dt
 ge::graphStatus TilingReduceEmpty(gert::TilingContext* context, uint64_t numRow, uint32_t numCore, uint64_t ubSize,
                                   uint64_t ubBlockSize, float epsilon)
 {
-    constexpr int64_t SINGLE_CORE_MIN_BYTES = 32 * 1024;
-    constexpr int64_t FLOAT_BYTES = 4;
-    int64_t elemsPerBlock = static_cast<int64_t>(ubBlockSize) / FLOAT_BYTES;
-    int64_t blockNum = (static_cast<int64_t>(numRow) * FLOAT_BYTES + SINGLE_CORE_MIN_BYTES - 1) / SINGLE_CORE_MIN_BYTES;
-    if (blockNum > static_cast<int64_t>(numCore)) {
-        blockNum = static_cast<int64_t>(numCore);
-    }
-    if (blockNum < 1) {
-        blockNum = 1;
-    }
-    uint64_t usedCoreNum = static_cast<uint64_t>(blockNum);
+    constexpr uint64_t singleCoreMinBytes = 32UL * 1024UL;
+    constexpr uint64_t floatBytes = sizeof(float);
+    OP_CHECK_IF(numCore == 0, OP_LOGE(context, "The number of AIV cores cannot be zero."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(numRow > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+                OP_LOGE(context, "numRow exceeds the int64_t range."), return ge::GRAPH_FAILED);
+    uint64_t elemsPerBlock = ubBlockSize / floatBytes;
+    OP_CHECK_IF(elemsPerBlock == 0, OP_LOGE(context, "The UB block size is smaller than one float element."),
+                return ge::GRAPH_FAILED);
+    uint64_t rowsPerMinBlock = singleCoreMinBytes / floatBytes;
+    uint64_t blockNum = std::min(CeilDiv(numRow, rowsPerMinBlock), static_cast<uint64_t>(numCore));
+    blockNum = std::max(blockNum, 1UL);
+    uint64_t usedCoreNum = blockNum;
     uint64_t rowsPerCore = CeilDiv(numRow, usedCoreNum);
     uint64_t rowsPerTailCore = numRow - (usedCoreNum - 1) * rowsPerCore;
     uint64_t tailCoreStartIndex = usedCoreNum - 1;
-    int64_t perLoopMax = static_cast<int64_t>(ubSize) / FLOAT_BYTES;
-    int64_t chunk = (perLoopMax < static_cast<int64_t>(rowsPerCore)) ? perLoopMax : static_cast<int64_t>(rowsPerCore);
-    int64_t rowsPerLoop = chunk / elemsPerBlock * elemsPerBlock;
-    if (rowsPerLoop < 1) {
-        rowsPerLoop = static_cast<int64_t>(rowsPerCore);
+    uint64_t perLoopMax = ubSize / floatBytes;
+    uint64_t chunk = std::min(perLoopMax, rowsPerCore);
+    uint64_t rowsPerLoop = chunk / elemsPerBlock * elemsPerBlock;
+    if (rowsPerLoop == 0) {
+        rowsPerLoop = rowsPerCore;
     }
 
     AddRMSNormRegbaseReduceEmptyTilingData tiling;
@@ -129,11 +133,11 @@ ge::graphStatus TilingReduceEmpty(gert::TilingContext* context, uint64_t numRow,
     tiling.set_rowsPerCore(rowsPerCore);
     tiling.set_rowsPerTailCore(rowsPerTailCore);
     tiling.set_tailCoreStartIndex(tailCoreStartIndex);
-    tiling.set_rowsPerLoop(static_cast<uint64_t>(rowsPerLoop));
+    tiling.set_rowsPerLoop(rowsPerLoop);
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
     OP_LOGI(context,
             "TilingData(ReduceEmpty) numRow: %lu, usedCoreNum: %lu, rowsPerCore: %lu, rowsPerTailCore: %lu, "
-            "tailCoreStartIndex: %lu, rowsPerLoop: %ld, epsilon: %f",
+            "tailCoreStartIndex: %lu, rowsPerLoop: %lu, epsilon: %f",
             numRow, usedCoreNum, rowsPerCore, rowsPerTailCore, tailCoreStartIndex, rowsPerLoop, epsilon);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->SetTilingKey(MODE_REDUCE_EMPTY);
@@ -148,14 +152,18 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
     uint64_t rTileBase = (curElementByte == FLOAT_BYTE_SIZE) ? DATA_BLOCK_COUNT / NUM_2 : DATA_BLOCK_COUNT;
     uint64_t rAligned = CeilDiv(numCol, rTileBase) * rTileBase;
     uint64_t aTileBase = vlfp32;
-    uint64_t rFactor = rAligned * (curElementByte * DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM + FLOAT_BYTE_SIZE * NUM_2 +
-                                   FLOAT_BYTE_SIZE);
-    int64_t aTileNumMax = static_cast<int64_t>(ubSize) / static_cast<int64_t>(aTileBase * rFactor);
+    uint64_t fixedBufSize = rAligned * (curElementByte + FLOAT_BYTE_SIZE); // gammaQueue + gamma fp32
+    uint64_t perARowBufSize = rAligned * (curElementByte * DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM + FLOAT_BYTE_SIZE) +
+                              FLOAT_BYTE_SIZE * NUM_2; // x1/x2/y/x queues + xAdd + sum/rstd
+    if (ubSize <= fixedBufSize) {
+        return ge::GRAPH_FAILED;
+    }
+    uint64_t aTileNumMax = (ubSize - fixedBufSize) / (aTileBase * perARowBufSize);
     if (aTileNumMax < 1) {
         return ge::GRAPH_FAILED;
     }
     uint64_t aTileNumTmp = CeilDiv(numRow, aTileBase);
-    uint64_t aTileNum = std::min(static_cast<uint64_t>(aTileNumMax), aTileNumTmp);
+    uint64_t aTileNum = std::min(aTileNumMax, aTileNumTmp);
     aTileNum = std::min(aTileNum, static_cast<uint64_t>(MAX_A_LEN / aTileBase));
     // numCol < 16 时 ReduceSum<RA> 要求 tileALen > VL_FP32，强制 aTileNum >= 2
     if (numCol < DATA_BLOCK_COUNT && aTileNum < 2 && aTileNumMax >= 2) {
@@ -250,7 +258,6 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
                               uint64_t ubBlockSize, uint64_t vlfp32, float epsilon, float avgFactor)
 {
     // 每行最多可分配的核数，限制总 blockDim 以控制 SyncAll 开销
-    constexpr uint64_t MAX_SPLIT_AR_BLOCK_DIM = 16;
     uint64_t maxRBlockNum = MAX_SPLIT_AR_BLOCK_DIM / numRow;
     if (maxRBlockNum < 2) {
         return ge::GRAPH_FAILED;
@@ -258,14 +265,14 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
     uint64_t maxCoresPerGroup = static_cast<uint64_t>(numCore) / numRow;
     maxRBlockNum = std::min(maxRBlockNum, maxCoresPerGroup);
     // R 轴切分：每核至少处理 R_BLOCK_FACTOR_MIN 个元素
-    constexpr uint64_t R_BLOCK_FACTOR_MIN = 2048;
-    uint64_t rBlockNum = std::min(CeilDiv(numCol, R_BLOCK_FACTOR_MIN), maxRBlockNum);
+    constexpr uint64_t rBlockFactorMin = 2048;
+    uint64_t rBlockNum = std::min(CeilDiv(numCol, rBlockFactorMin), maxRBlockNum);
     rBlockNum = std::max(rBlockNum, 2UL);
     rBlockNum = std::min(rBlockNum, maxRBlockNum);
     // 跨核 UpdateCache 进位树形折叠要求 rBlockNum 为 2 的幂（与 SplitR powerSplit 语义一致）
     // 取不大于当前值的最大 2 幂；若不足 2 则回退 SplitD
     uint64_t rBlockNumPow2 = 1;
-    while (rBlockNumPow2 << 1 <= rBlockNum) {
+    while ((rBlockNumPow2 << 1) <= rBlockNum) {
         rBlockNumPow2 <<= 1;
     }
     if (rBlockNumPow2 < 2) {
@@ -281,30 +288,35 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
     uint64_t tailR = numCol - (rBlockNum - 1) * rBlockFactor;
     uint64_t useCoreNum = numRow * rBlockNum;
 
-    // 核内归约的二分折叠点（与 key=1000 的 binAddQuotient 公式一致，基于每核 reduce 长度 rBlockFactor）
+    // 核内归约的二分折叠点；尾核根据实际长度在 kernel 内计算。
     uint64_t binAddQuotient = rBlockFactor == 0 ? 1 : (1UL << (ULONG_BIT_LEN - 1 - __builtin_clzl(rBlockFactor)));
     binAddQuotient = (binAddQuotient == rBlockFactor) ? binAddQuotient / NUM_2 : binAddQuotient;
 
     // UB 容量检查（kernel 中所有 buffer 都用 rAlign = 按T类型对齐的元素数）
     uint64_t rAlign = CeilDiv(rBlockFactor * curElementByte, ubBlockSize) * ubBlockSize / curElementByte;
-    uint64_t totalUbNeed = rAlign * curElementByte * 5 +                 // x1, x2, xOut, y, gamma (TBuf, 单 buffer)
-                           rAlign * FLOAT_BYTE_SIZE +                    // xFp32Buf
-                           (rAlign + vlfp32) * FLOAT_BYTE_SIZE +         // workBuf (CalculateSquareReduceSum tmp)
-                           ubBlockSize +                                 // partBuf
-                           rBlockNum * FLOAT_BYTE_SIZE + ubBlockSize +   // combBuf
-                           AR_RECOMPUTE_SUM_LEN * 16 * FLOAT_BYTE_SIZE + // cacheBuf (跨核 UpdateCache cache)
-                           vlfp32 * FLOAT_BYTE_SIZE;                     // rstdBuf
+    uint64_t totalUbNeed = rAlign * curElementByte * 5 +               // x1, x2, xOut, y, gamma (TBuf, 单 buffer)
+                           rAlign * FLOAT_BYTE_SIZE +                  // xFp32Buf
+                           (rAlign + vlfp32) * FLOAT_BYTE_SIZE +       // workBuf (CalculateSquareReduceSum tmp)
+                           ubBlockSize +                               // partBuf
+                           rBlockNum * FLOAT_BYTE_SIZE + ubBlockSize + // combBuf
+                           AR_RECOMPUTE_SUM_LEN * MAX_SPLIT_AR_BLOCK_DIM *
+                               FLOAT_BYTE_SIZE +     // cacheBuf (跨核 UpdateCache cache)
+                           vlfp32 * FLOAT_BYTE_SIZE; // rstdBuf
     if (totalUbNeed > ubSize) {
-        OP_LOGI(context, "SplitAR UB not enough, totalUbNeed: %lu, ubSize: %lu, rBlockFactor: %lu, rAlign: %lu",
+        OP_LOGI(context, "SplitAR UB is insufficient, totalUbNeed: %lu, ubSize: %lu, rBlockFactor: %lu, rAlign: %lu",
                 totalUbNeed, ubSize, rBlockFactor, rAlign);
         return ge::GRAPH_FAILED;
     }
 
     // workspace: 16MB 系统 + 每核 1 个 float partial sum
-    constexpr uint64_t RESERVED_WS = 16UL * 1024UL * 1024UL;
+    constexpr uint64_t reservedWs = 16UL * 1024UL * 1024UL;
     size_t usrWsSize = static_cast<size_t>(useCoreNum * sizeof(float));
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    currentWorkspace[0] = RESERVED_WS + usrWsSize;
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    // SplitAR uses SyncAll; batch scheduling lets all participating AIV blocks reach the barrier together.
+    OP_CHECK_IF(context->SetScheduleMode(BATCH_MODE_SCHEDULE) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "Failed to set the schedule mode."), return ge::GRAPH_FAILED);
+    currentWorkspace[0] = reservedWs + usrWsSize;
 
     AddRMSNormRegbaseSplitARTilingData tiling;
     tiling.set_numRow(numRow);
@@ -341,6 +353,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         numCore = ptrCompileInfo->totalCoreNum;
         ubSize = ptrCompileInfo->totalUbSize;
     }
+    OP_CHECK_IF(numCore == 0, OP_LOGE(context, "The number of AIV cores cannot be zero."), return ge::GRAPH_FAILED);
     const gert::Shape xShape = context->GetInputShape(X_INDEX)->GetStorageShape();
 
     const gert::Shape gammaShape = context->GetInputShape(GAMMA_INDEX)->GetStorageShape();
@@ -366,13 +379,14 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         OP_LOGD(context, " TilingAddRmsNormRegbase x shape:%ld", xShape.GetDim(i));
     }
     for (size_t i = 0; i < gammaDimNum; i++) {
-        OP_LOGD(context, " TilingAddRmsNormRegbase gama shape:%ld", gammaShape.GetDim(i));
+        OP_LOGD(context, " TilingAddRmsNormRegbase gamma shape:%ld", gammaShape.GetDim(i));
     }
     auto dataType = context->GetInputDesc(0)->GetDataType();
     uint32_t dtypeKey = DTYPE_KEY_FP16;
     size_t usrSize = 256;
     size_t sysWorkspaceSize = 16UL * 1024UL * 1024UL;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = usrSize + sysWorkspaceSize;
     uint64_t numColAlign = 0;
     uint64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);

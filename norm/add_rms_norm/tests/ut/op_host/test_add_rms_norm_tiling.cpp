@@ -31,6 +31,17 @@ protected:
     static void TearDownTestCase() { std::cout << "AddRmsNormTiling TearDown" << std::endl; }
 };
 
+struct SplitARTilingDataForTest {
+    uint64_t numRow;
+    uint64_t numCol;
+    uint64_t rBlockFactor;
+    uint64_t rBlockNum;
+    uint64_t tailR;
+    uint64_t binAddQuotient;
+    float epsilon;
+    float avgFactor;
+};
+
 // TEST_F(AddRmsNormTiling, add_rms_norm_tiling_001) {
 //   //dlog_setlevel(0,0,0);
 //   gert::StorageShape input_shape_x1 = {{24, 1, 2560}, {24, 1, 2560}};
@@ -1369,13 +1380,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_001)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
 {
-    // 多核切 reduce：numRow=1 < numCore=64, R=16384 无法全载, Ascend950, fp16
-    gert::StorageShape input_shape_x1 = {{1, 16384}, {1, 16384}};
-    gert::StorageShape input_shape_x2 = {{1, 16384}, {1, 16384}};
-    gert::StorageShape gamma_shape = {{16384}, {16384}};
-    gert::StorageShape out_shape_y = {{1, 16384}, {1, 16384}};
+    // 多核切 reduce：numRow=1 < numCore=64, R=16385 无法全载，且尾核折叠点与满核不同。
+    gert::StorageShape input_shape_x1 = {{1, 16385}, {1, 16385}};
+    gert::StorageShape input_shape_x2 = {{1, 16385}, {1, 16385}};
+    gert::StorageShape gamma_shape = {{16385}, {16385}};
+    gert::StorageShape out_shape_y = {{1, 16385}, {1, 16385}};
     gert::StorageShape rstd_shape = {{1, 1}, {1, 1}};
-    gert::StorageShape out_shape_x = {{1, 16384}, {1, 16384}};
+    gert::StorageShape out_shape_x = {{1, 16385}, {1, 16385}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -1452,6 +1463,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 3000);
+    EXPECT_EQ(tiling_context->GetScheduleMode(), 1);
+    const auto* splitARTiling = reinterpret_cast<const SplitARTilingDataForTest*>(
+        tiling_context->GetRawTilingData()->GetData());
+    ASSERT_NE(splitARTiling, nullptr);
+    EXPECT_EQ(splitARTiling->rBlockFactor, 2064);
+    EXPECT_EQ(splitARTiling->tailR, 1937);
+    EXPECT_EQ(splitARTiling->binAddQuotient, 2048);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_batch_invariant)

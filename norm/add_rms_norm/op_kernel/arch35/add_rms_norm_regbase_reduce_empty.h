@@ -23,7 +23,7 @@ using namespace AscendC;
 
 class KernelAddRmsNormRegBaseReduceEmpty {
 public:
-    __aicore__ inline KernelAddRmsNormRegBaseReduceEmpty(TPipe* pipe) { pPipe = pipe; }
+    __aicore__ inline explicit KernelAddRmsNormRegBaseReduceEmpty(TPipe* pipe) { pPipe = pipe; }
 
     __aicore__ inline void Init(GM_ADDR rstd, const AddRMSNormRegbaseReduceEmptyTilingData* tiling)
     {

@@ -103,6 +103,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         numCore = ptrCompileInfo->totalCoreNum;
         ubSize = ptrCompileInfo->totalUbSize;
     }
+    OP_CHECK_IF(numCore == 0, OP_LOGE(context, "The number of AIV cores cannot be zero."), return ge::GRAPH_FAILED);
     const gert::Shape xShape = context->GetInputShape(X_INDEX)->GetStorageShape();
 
     const gert::Shape gammaShape = context->GetInputShape(GAMMA_INDEX)->GetStorageShape();
@@ -124,13 +125,14 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         OP_LOGD(context, " TilingAddRmsNormRegbase x shape:%ld", xShape.GetDim(i));
     }
     for (size_t i = 0; i < gammaDimNum; i++) {
-        OP_LOGD(context, " TilingAddRmsNormRegbase gama shape:%ld", gammaShape.GetDim(i));
+        OP_LOGD(context, " TilingAddRmsNormRegbase gamma shape:%ld", gammaShape.GetDim(i));
     }
     auto dataType = context->GetInputDesc(0)->GetDataType();
     uint32_t dtypeKey = DTYPE_KEY_FP16;
     size_t usrSize = 256;
     size_t sysWorkspaceSize = 16UL * 1024UL * 1024UL;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = usrSize + sysWorkspaceSize;
     uint32_t numColAlign = 0;
     uint32_t blockFactor;
