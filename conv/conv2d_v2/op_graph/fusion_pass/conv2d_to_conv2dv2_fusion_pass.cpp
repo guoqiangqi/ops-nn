@@ -25,6 +25,7 @@ using namespace fusion;
 void Conv2dToConv2dV2FusionPass::InitMember()
 {
     npuArch = NpuArch::DAV_RESV;
+
     convDescInfo = ConvDescInfo();
 }
 
