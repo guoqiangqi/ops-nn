@@ -646,8 +646,10 @@ protected:
 
             if ASCEND_IS_AIV {
                 if (isNotLastBatch || fixpOuterIdx != fixpNOuterTimes - 1) {
-                    // set cv sync id 5: v -> c
-                    NotifyEvent<PIPE_MTE2>(0x5);
+                    // MIX 1:2 下两个 AIV 都会跑到这里；只让 sub_block0 发 V->C，避免计数器 +2 溢出/卡死
+                    if (GetSubBlockIdx() == 0) {
+                        NotifyEvent<PIPE_MTE2>(0x5);
+                    }
                 }
             }
         }
