@@ -21,6 +21,7 @@ namespace ge {
  */
 REG_OP(ForeachLogInplace)
     .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .DYNAMIC_OUTPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OP_END_FACTORY_REG(ForeachLogInplace)
 } // namespace ge
 #endif // OPS_OP_PROTO_INC_FOREACH_LOG_INPLACE_H_
