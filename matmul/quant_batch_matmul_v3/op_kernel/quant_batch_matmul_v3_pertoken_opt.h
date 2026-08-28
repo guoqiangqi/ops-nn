@@ -34,7 +34,7 @@ public:
         blockIdx_ = GetBlockIdx();
         blockIdx_ /= GetTaskRation();
         InitTilingData(tilingData);
-        if (blockIdx_ >= usedCoreNum_) {
+        if (IsPadCore()) {
             return;
         }
         mm.SetSubBlockIdx(0);
@@ -108,7 +108,7 @@ public:
         uint32_t batchDim = DequantBmm::CeilDiv(batch_, singleCoreBatch_);
         uint32_t mDim = DequantBmm::CeilDiv(m_, singleCoreM_);
         uint32_t nDim = DequantBmm::CeilDiv(n_, singleCoreN_);
-        if (blockIdx_ >= usedCoreNum_) {
+        if (IsPadCore()) {
             return;
         }
 
@@ -228,6 +228,18 @@ protected:
     uint32_t ubCalcM_;
     uint32_t ubCalcN_;
     uint32_t ubTmpBuffer_;
+
+    // usedCoreNum 是实际 tile 数。SetBlockDim 必须等于 usedCoreNum，否则多出来的核
+    // 在此直接 return、不参与 Wait/Notify，Super Kernel CONST_TILING 会 AclskOptimize 500001。
+    __aicore__ inline bool IsPadCore()
+    {
+        if (blockIdx_ >= usedCoreNum_) {
+            return true;
+        }
+        uint32_t tileCores = DequantBmm::CeilDiv(m_, singleCoreM_) * DequantBmm::CeilDiv(n_, singleCoreN_) *
+                             DequantBmm::CeilDiv(batch_, singleCoreBatch_);
+        return blockIdx_ >= tileCores;
+    }
 
     /** init function for TilingData of mm
      */
@@ -646,7 +658,7 @@ protected:
 
             if ASCEND_IS_AIV {
                 if (isNotLastBatch || fixpOuterIdx != fixpNOuterTimes - 1) {
-                    // set cv sync id 5: v -> c
+                    // MIX 1:2 下 AIC WaitEvent(0x5) 要等两个 AIV 都 Notify（与 bf16_basic dummy 1:2 一致）
                     NotifyEvent<PIPE_MTE2>(0x5);
                 }
             }

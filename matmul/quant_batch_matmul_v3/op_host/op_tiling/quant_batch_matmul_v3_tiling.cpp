@@ -625,7 +625,8 @@ uint64_t QuantBatchMatmulV3Tiling::CalcNeedWorkspace(uint64_t baseM, uint64_t ba
            sizeof(int32_t) * aicoreParams_.aicNum;
 }
 
-// 适用整网decode m方向被切分但每核仍计算一个baseM的场景
+// 适用整网 decode（小 M pertoken ND×NZ NN、无 bias）走 OPT 模板。
+// OPT 已按 baseM 做 mLoops，不要求 TBE 给出的 singleCoreM<=baseM（该条件随 aicNum 不稳定）。
 bool QuantBatchMatmulV3Tiling::IsKCNetDecode() const
 {
     // 1. only support int8 pertoken-perchannel
@@ -653,11 +654,12 @@ bool QuantBatchMatmulV3Tiling::IsKCNetDecode() const
     if (inputParams_.kSize % 64UL != 0 || inputParams_.nSize % 64UL != 0) {
         return false;
     }
-    // 7. only support singleCoreM <= baseM for one core
-    if (ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(tbeTiling_.m_dim)) >
-        static_cast<uint64_t>(tbeTiling_.m_l0) * BLOCK_CUBE) {
-        return false;
-    }
+    // 不再用 TBE cache tiling 的 singleCoreM<=baseM 卡住 OPT。
+    // m_l0/m_dim 随 aicNum 变化：同一 decode shape（如 M=128,K=1024,N=7168）在 20 核 910B3 上
+    // 可满足 isDecode/本条件从而走 OPT(tilingKey=24)，在 24 核 910B1 上则落入 TBE(tilingKey=16)。
+    // TBE pertoken 在 GetSubBlockIdx()==1 时 Init/Process 直接 return，AIV1 不参与 KFC/CV 同步；
+    // Super Kernel 与后续 GroupedMatmul(MIX 1:0) 融合时会 AclskOptimize 500001 卡死。
+    // OPT 用 MatmulImpl + Wait/Notify，AIV1 仍参与同步，且已按 baseM 做 mLoops，singleCoreM>baseM 功能正确。
     uint64_t baseM = static_cast<uint64_t>(tbeTiling_.m_l0) * BLOCK_CUBE;
     uint64_t baseN = static_cast<uint64_t>(tbeTiling_.n_l0) * BLOCK_CUBE;
     if (CalcNeedWorkspace(baseM, baseN) > WORKSPACE_LIMIT) {
@@ -676,7 +678,9 @@ void QuantBatchMatmulV3Tiling::ProcessMSmall()
     uint64_t baseM = static_cast<uint64_t>(tbeTiling_.m_l0) * BLOCK_CUBE;
     uint64_t baseN = static_cast<uint64_t>(tbeTiling_.n_l0) * BLOCK_CUBE;
     uint64_t needWorkspace = CalcNeedWorkspace(baseM, baseN);
-    // 控制m方向无循环的进入增量优化模板且workspace不能超过50M限制。
+    // 控制 m 方向无循环的进入增量优化模板且 workspace 不能超过 50M 限制。
+    // isDecode 依赖 TBE 给出的 baseM，24 核上 baseM 可能 < M，不能单独作为 OPT 门槛；
+    // IsKCNetDecode 覆盖整网 decode 类 shape，避免落入 TBE MIX 1:1 KFC 导致 SK 融合卡死。
     bool isPertoken = (needWorkspace < WORKSPACE_LIMIT) && inputParams_.isPertoken;
     bool isDecode = inputParams_.mSize <= baseM;
     isBf16Opt_ = (isDecode && (isAllMix || isPertoken)) || IsKCNetDecode();
@@ -1020,6 +1024,11 @@ ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     auto blockDim = tilingData_.matmulTiling.usedCoreNum;
+    // Super Kernel 按 SetBlockDim 启动，且 CONST_TILING 会按该值分析每核 Wait/Notify。
+    // OPT pertoken 的 MN tile 常不能整除 aicNum（24 核 910B1 上 23 tile）。
+    // 不可把 blockDim 补到 aicNum：多出来的核走 IsPadCore 直接 return、不发 Wait/Notify，
+    // AclskOptimize 会判死锁（qbmm-only 1413：blockDim=24 / usedCoreNum=23 / 500001）。
+    // 20 核成功路径也是 blockDim=usedCoreNum（19），不是 aicNum（20）。
     context_->SetBlockDim(blockDim);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     uint64_t optionAttrs = 0;
