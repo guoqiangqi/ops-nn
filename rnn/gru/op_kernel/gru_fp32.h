@@ -63,7 +63,6 @@ public:
 
         this->InitGlobalBuffers(x, wi, wh, bi, bh, batch_sizes, init_h, y, output_h, r, z, n, n_h, workspace);
         this->InitVectorBuf();
-        this->InitEventId();
     }
 
     __aicore__ inline void Process()
@@ -164,12 +163,6 @@ private:
     AscendC::LocalTensor<float> ubLocal5;
     AscendC::LocalTensor<half> ubFp16;
 
-    //  Event IDs
-    event_t eventMte2ToV;
-    event_t eventVToMte3;
-    event_t eventMte3ToV;
-    event_t eventVToS;
-
     TBuf<AscendC::TPosition::VECCALC> buf1;
     TBuf<AscendC::TPosition::VECCALC> buf2;
     TBuf<AscendC::TPosition::VECCALC> buf3;
@@ -195,6 +188,49 @@ private:
     TCubeTiling inputMMTiling;
     TCubeTiling hiddenMMTiling;
 
+    __aicore__ inline void SyncM2toV()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventId);
+        WaitFlag<HardEvent::MTE2_V>(eventId);
+    }
+
+    __aicore__ inline void SyncVtoM3()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventId);
+        WaitFlag<HardEvent::V_MTE3>(eventId);
+    }
+    __aicore__ inline void SyncVtoM2()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventId);
+        WaitFlag<HardEvent::V_MTE2>(eventId);
+    }
+    __aicore__ inline void SyncM3toV()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventId);
+        WaitFlag<HardEvent::MTE3_V>(eventId);
+    }
+    __aicore__ inline void SyncM3toM2()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE3_MTE2));
+        SetFlag<HardEvent::MTE3_MTE2>(eventId);
+        WaitFlag<HardEvent::MTE3_MTE2>(eventId);
+    }
+    __aicore__ inline void SyncVtoS()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventId);
+        WaitFlag<HardEvent::V_S>(eventId);
+    }
+    __aicore__ inline void SyncM2toS()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventId);
+        WaitFlag<HardEvent::MTE2_S>(eventId);
+    }
     __aicore__ inline int64_t Ceil(int64_t x, int64_t y)
     {
         if (y == 0) {
@@ -327,13 +363,6 @@ private:
         }
     }
 
-    __aicore__ inline void InitEventId()
-    {
-        this->eventMte2ToV = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
-        this->eventVToMte3 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>());
-        this->eventMte3ToV = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
-        this->eventVToS = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_S>());
-    }
     __aicore__ inline void PrefillInitHGmOut()
     {
         if (this->tiling->direction != 1 || this->tiling->isSeqLength == 0) {
@@ -516,11 +545,11 @@ private:
 
             auto ubH = this->ubFp16;
             DataCopyPad(ubH, gm[offset], dataCopyParams, padParams);
-            PipeBarrier<PIPE_ALL>();
+            SyncM2toV();
             for (int i = 0; i < calcM; i++) {
                 Cast(ub[this->Ceil(calcN, ALIGN_8_BYTES) * ALIGN_8_BYTES * i],
                      ubH[this->Ceil(calcN, ALIGN_16_BYTES) * ALIGN_16_BYTES * i], RoundMode::CAST_NONE, calcN);
-                PipeBarrier<PIPE_ALL>();
+                SyncVtoS();
             }
         } else {
             DataCopyParams dataCopyParams;
@@ -547,7 +576,7 @@ private:
             for (int i = 0; i < calcM; i++) {
                 Cast(ubH[this->Ceil(calcN, ALIGN_16_BYTES) * ALIGN_16_BYTES * i],
                      ub[this->Ceil(calcN, ALIGN_8_BYTES) * ALIGN_8_BYTES * i], RoundMode::CAST_RINT, calcN);
-                PipeBarrier<PIPE_ALL>();
+                SyncVtoS();
             }
             DataCopyParams dataCopyParams;
             dataCopyParams.blockCount = calcM;
@@ -556,8 +585,6 @@ private:
             dataCopyParams.dstStride = (rowLen - calcN) * sizeof(half);
 
             DataCopyPad(gm[offset], ubH, dataCopyParams);
-            SetFlag<HardEvent::MTE3_V>(this->eventMte3ToV);
-            WaitFlag<HardEvent::MTE3_V>(this->eventMte3ToV);
         } else {
             DataCopyParams dataCopyParams;
             dataCopyParams.blockCount = calcM;
@@ -566,8 +593,6 @@ private:
             dataCopyParams.dstStride = (rowLen - calcN) * sizeof(float);
 
             DataCopyPad(gm[offset], ub, dataCopyParams);
-            SetFlag<HardEvent::MTE3_V>(this->eventMte3ToV);
-            WaitFlag<HardEvent::MTE3_V>(this->eventMte3ToV);
         }
     }
 
@@ -594,11 +619,9 @@ private:
             for (int64_t i = 0; i < calcM; i++) {
                 DataCopyPad(ubH[i * alignedCalcN], gm[offset], dataCopyParams, padParams);
             }
-            SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
-            WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+            SyncM2toV();
             Cast(ub, ubH, RoundMode::CAST_NONE, calcSizeAlign);
-            SetFlag<HardEvent::V_MTE3>(this->eventVToMte3);
-            WaitFlag<HardEvent::V_MTE3>(this->eventVToMte3);
+            SyncVtoM3();
         } else {
             DataCopyParams dataCopyParams;
             dataCopyParams.blockCount = 1;
@@ -711,15 +734,15 @@ private:
 
         CopyGateFromWorkspace(ubInputR, this->outputGm.inputMMWorkspace, inputGateR, calcM, calcN, workspaceRowLen);
         CopyGateFromWorkspace(ubHiddenR, this->outputGm.hiddenMMWorkspace, hiddenGateR, calcM, calcN, workspaceRowLen);
-        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        SyncM2toV();
 
         Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign); //  r = sigmoid(i_r + h_r)  Ub3
-        SetFlag<HardEvent::V_S>(this->eventVToS);
-        WaitFlag<HardEvent::V_S>(this->eventVToS);
+        SyncVtoM3();
+        SyncVtoM2();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outRGm, ubResetGate, compactBaseOut, calcM, calcN, outputRowLen);
+            SyncM3toM2();
         }
 
         //  更新门 z
@@ -729,15 +752,15 @@ private:
 
         CopyGateFromWorkspace(ubInputZ, this->outputGm.inputMMWorkspace, inputGateZ, calcM, calcN, workspaceRowLen);
         CopyGateFromWorkspace(ubHiddenZ, this->outputGm.hiddenMMWorkspace, hiddenGateZ, calcM, calcN, workspaceRowLen);
-        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        SyncM2toV();
 
         Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign); // z = sigmoid(i_z + h_z)  Ub4
-        SetFlag<HardEvent::V_S>(this->eventVToS);
-        WaitFlag<HardEvent::V_S>(this->eventVToS);
+        SyncVtoM3();
+        SyncVtoM2();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outZGm, ubUpdateGate, compactBaseOut, calcM, calcN, outputRowLen);
+            SyncM3toM2();
         }
 
         //  new_gate
@@ -747,26 +770,27 @@ private:
 
         CopyGateFromWorkspace(ubInputN, this->outputGm.inputMMWorkspace, inputGateN, calcM, calcN, workspaceRowLen);
         CopyGateFromWorkspace(ubHiddenN, this->outputGm.hiddenMMWorkspace, hiddenGateN, calcM, calcN, workspaceRowLen);
-        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        PipeBarrier<PIPE_ALL>();
+
         //  反向输出h_n 存疑？
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNHGm, ubHiddenN, compactBaseOut, calcM, calcN, outputRowLen);
+            SyncM3toV();
         }
 
         Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
         Add(ubNewGate, ubInputN, ubHiddenN, calcSizeAlign);
         Tanh(ubNewGate, ubNewGate, calcSizeAlign); //  n = tanh(i_n + r * h_n) Ub5
-        SetFlag<HardEvent::V_S>(this->eventVToS);
-        WaitFlag<HardEvent::V_S>(this->eventVToS);
+        SyncVtoS();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNGm, ubNewGate, compactBaseOut, calcM, calcN, outputRowLen);
+            SyncM3toM2();
         }
 
         //  h_t
         auto ubHPrev = this->ubLocal3;
         CopyFormHGm(ubHPrev, this->inputGm.initHGm, hPrevAddr, calcM, calcN, outputRowLen);
-        PipeBarrier<PIPE_ALL>();
+        SyncM2toV();
 
         auto ubHt = this->ubLocal1;
         auto ubBufTemp = this->ubLocal2;
@@ -780,8 +804,7 @@ private:
         Mul(ubHt, ubUpdateGate, ubHPrev, calcSizeAlign);
         //  (1 - z) * new_gate + z * h_t
         Add(ubHt, ubHt, ubBufTemp, calcSizeAlign);
-        SetFlag<HardEvent::V_S>(this->eventVToS);
-        WaitFlag<HardEvent::V_S>(this->eventVToS);
+        SyncVtoM3();
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
         PipeBarrier<PIPE_ALL>();
@@ -869,15 +892,14 @@ private:
         } else {
             Duplicate(ubHiddenR, 0.0f, calcSizeAlign);
         }
-        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        SyncM2toV();
 
         Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign);
-        SetFlag<HardEvent::V_S>(this->eventVToS);
-        WaitFlag<HardEvent::V_S>(this->eventVToS);
+        SyncVtoS();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outRGm, ubResetGate, compactBaseOut, calcM, calcN, outputRowLen);
+            SyncM3toM2();
         }
 
         //  sigmoid(input_z + bh)
@@ -891,15 +913,14 @@ private:
         } else {
             Duplicate(ubHiddenZ, 0.0f, calcSizeAlign);
         }
-        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        SyncM2toV();
 
         Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign);
-        SetFlag<HardEvent::V_S>(this->eventVToS);
-        WaitFlag<HardEvent::V_S>(this->eventVToS);
+        SyncVtoS();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outZGm, ubUpdateGate, compactBaseOut, calcM, calcN, outputRowLen);
+            SyncM3toM2();
         }
 
         //  tanh(input_n)
@@ -913,20 +934,20 @@ private:
         } else {
             Duplicate(ubHiddenN, 0.0f, calcSizeAlign);
         }
-        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        SyncM2toS();
 
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNHGm, ubHiddenN, compactBaseOut, calcM, calcN, outputRowLen);
+            SyncM3toV();
         }
 
         Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
         Add(ubNewGate, ubInputN, ubHiddenN, calcSizeAlign);
         Tanh(ubNewGate, ubNewGate, calcSizeAlign);
-        SetFlag<HardEvent::V_S>(this->eventVToS);
-        WaitFlag<HardEvent::V_S>(this->eventVToS);
+        SyncVtoS();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNGm, ubNewGate, compactBaseOut, calcM, calcN, outputRowLen);
+            SyncM3toV();
         }
 
         //  h_t = (1-z) * n
@@ -936,8 +957,7 @@ private:
         Duplicate(ubBufTemp, 1.0f, calcSizeAlign);
         Sub(ubBufTemp, ubBufTemp, ubUpdateGate, calcSizeAlign);
         Mul(ubHt, ubBufTemp, ubNewGate, calcSizeAlign);
-        SetFlag<HardEvent::V_S>(this->eventVToS);
-        WaitFlag<HardEvent::V_S>(this->eventVToS);
+        SyncVtoS();
 
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
