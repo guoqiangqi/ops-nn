@@ -189,6 +189,7 @@ set(OP_TILING_INCLUDE
   ${OPS_NN_DIR}
   ${OPS_NN_DIR}/common/inc
   ${OPS_NN_DIR}/common/inc/op_host
+  ${OPS_NN_DIR}/common/inc/op_host/bank_mgr
   ${ASCEND_DIR}/include
   ${TOP_DIR}/runtime/include/dfx
 )
