@@ -108,6 +108,7 @@ template <class C_TYPE>
 __aicore__ inline void BatchMatMulCommonBaseBlock::InitBatchCount()
 {
     params_.isHf32 = batchMatmulTilingData_->matmulTiling.matmulRunInfo.isHf32;
+    // Locals a0..a5 = tensor dim0..dim5. Blob Dim* are slots: a0=D5, a1=D4, a2=D0 .. a5=D3.
     params_.batchA0 = batchMatmulTilingData_->multiBatchInfo.aBatchDim5;
     params_.batchA1 = batchMatmulTilingData_->multiBatchInfo.aBatchDim4;
     params_.batchA2 = batchMatmulTilingData_->multiBatchInfo.aBatchDim0;
