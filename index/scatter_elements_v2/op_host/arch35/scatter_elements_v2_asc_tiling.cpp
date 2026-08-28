@@ -151,10 +151,12 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     }
 
     // 确定性判定（仅决定 isDeterministic_，即原确定性模板语义）：
+    //   none —— 无条件（与原版 isDetermType = reduction_ == 0 || ... 一致），none 走原确定内核；
     //   add —— 仅 FP16/FP32/BF16（SCAT_ELE_ADD_DETERM_DTYPE），与原确定性模板完全一致。
-    // NONE 不再进入该判定：none 的确定性语义独立收敛于排序模板（REDU_LAST），
-    // 此处的 isDeterministic_ 代表「原确定性模板」，与排序模板准入彻底解耦。
-    bool isDetermDtype = (reduction_ == REDUCTION_ADD &&
+    // NONE 的确定性语义由原确定内核与排序模板（REDU_LAST）双路保障：排序模板准入通过时
+    // isSortDeterm_ 优先接管（tilingKey 前缀 2xxxxxx），否则回落此处 isDeterministic_ 的原确定内核。
+    bool isDetermDtype = (reduction_ == REDUCTION_NONE) ||
+                         (reduction_ == REDUCTION_ADD &&
                           SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end());
     if (context_->GetDeterministic() && isDetermDtype) {
         isDeterministic_ = 1;
