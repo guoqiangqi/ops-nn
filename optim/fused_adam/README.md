@@ -20,32 +20,32 @@
 - **计算公式**：
 
 $$
-\begin{aligned} 
-&\tilde{g}_t = \begin{cases} 
-g_t / s & s \neq \text{None} \\ 
-g_t & \text{otherwise} 
-\end{cases} \\ 
+\begin{aligned}
+&\tilde{g}_t = \begin{cases}
+g_t / s & s \neq \text{None} \\
+g_t & \text{otherwise}
+\end{cases} \\
 
 &g_{t+1} = \tilde{g}_t \\
 
-&\hat{g}_t = \begin{cases} 
--\tilde{g}_t & \text{maximize} \\ 
-\tilde{g}_t & \text{otherwise} 
+&\hat{g}_t = \begin{cases}
+-\tilde{g}_t & \text{maximize} \\
+\tilde{g}_t & \text{otherwise}
 \end{cases} \\
 
-&\bar{g}_t = \hat{g}_t + \text{weightDecay} \cdot \theta_t \\  
+&\bar{g}_t = \hat{g}_t + \text{weightDecay} \cdot \theta_t \\
 
 &m_t=\beta_1 m_{t-1} + (1-\beta_1) \bar{g}_t\\
 
 &v_t=\beta_2 v_{t-1} + (1-\beta_2) \bar{g}_t^2\\
 
-&max\_v_t= \begin{cases} \max(v_t,max\_v_{t-1}) & \text{amsgrad} \\ 
+&max\_v_t= \begin{cases} \max(v_t,max\_v_{t-1}) & \text{amsgrad} \\
 max\_v_{t-1} & \text{otherwise}
 \end{cases} \\
 
 &\hat{m}_t=\frac{m_t}{1-\beta_1^t}\\
 
-&\hat{v}_t= \begin{cases} \frac{max\_v_t}{1-\beta_2^t} & \text{amsgrad} \\ 
+&\hat{v}_t= \begin{cases} \frac{max\_v_t}{1-\beta_2^t} & \text{amsgrad} \\
 \frac{v_t}{1-\beta_2^t} & \text{otherwise}
 \end{cases} \\
 
@@ -195,4 +195,4 @@ $$
 
 | 调用方式  | 样例代码                                                     | 说明                                                         |
 | --------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| aclnn接口 | [test_aclnn_fused_adam](./examples/test_aclnn_fused_adam.cpp) | 通过[aclnnFusedAdam](docs/aclnnFusedAdam.md)接口方式调用FusedAdam算子。 |
+| aclnn接口 | [test_aclnn_fused_adam](./examples/arch35/test_aclnn_fused_adam.cpp) | 通过[aclnnFusedAdam](docs/aclnnFusedAdam.md)接口方式调用FusedAdam算子。 |
