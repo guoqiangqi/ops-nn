@@ -1,0 +1,2 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges
+sigmoid_focal_loss_grad_kernel_target_value_2,sigmoid_focal_loss_grad,"((2, 3), (2, 3), (2, 3), (2, 3))","('float16', 'int32', 'float16', 'float16')","('ND', 'ND', 'ND', 'ND')","((2, 3),)","('float16',)","('ND',)","{'alpha': 0.25, 'gamma': 2.0, 'reduction': 'mean'}","((-1, 1), (2, 2), (-1, 1), (-1, 1))"
