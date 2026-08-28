@@ -77,9 +77,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** DeviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** DeviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -97,13 +96,11 @@ int CreateAclTensor(
 
     // 调用aclCreateTensor接口创建aclTensor
     if (shape.size() == 3) {
-        *tensor = aclCreateTensor(
-            shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_NCL, shape.data(),
-            shape.size(), *DeviceAddr);
+        *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_NCL,
+                                  shape.data(), shape.size(), *DeviceAddr);
     } else {
-        *tensor = aclCreateTensor(
-            shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(),
-            shape.size(), *DeviceAddr);
+        *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                                  shape.data(), shape.size(), *DeviceAddr);
     }
 
     return 0;
@@ -229,11 +226,11 @@ int aclnnConvTranspose1dBackwardTest(int32_t deviceId, aclrtStream& stream)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnConvolutionBackwardGetWorkspaceSize第一段接口
-    ret = aclnnConvolutionBackwardGetWorkspaceSize(
-        gradOutput, input, weight, biasSizes, strides, pads, dilations, transposed, outputPads, groups, outMask,
-        cubeMathType, gradInput, gradWeight, gradBias, &workspaceSize, &executor);
-    CHECK_FREE_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnConvolutionBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnConvolutionBackwardGetWorkspaceSize(gradOutput, input, weight, biasSizes, strides, pads, dilations,
+                                                   transposed, outputPads, groups, outMask, cubeMathType, gradInput,
+                                                   gradWeight, gradBias, &workspaceSize, &executor);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvolutionBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
+                   return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
@@ -251,33 +248,30 @@ int aclnnConvTranspose1dBackwardTest(int32_t deviceId, aclrtStream& stream)
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(gradInputShape);
     std::vector<float> gradInputResult(size, 0);
-    ret = aclrtMemcpy(
-        gradInputResult.data(), gradInputResult.size() * sizeof(gradInputResult[0]), gradInputDeviceAddr,
-        size * sizeof(gradInputResult[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_FREE_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtMemcpy(gradInputResult.data(), gradInputResult.size() * sizeof(gradInputResult[0]), gradInputDeviceAddr,
+                      size * sizeof(gradInputResult[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
+                   return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("gradInputResult[%ld] is: %f\n", i, gradInputResult[i]);
     }
 
     size = GetShapeSize(gradWeightShape);
     std::vector<float> gradWeightResult(size, 0);
-    ret = aclrtMemcpy(
-        gradWeightResult.data(), gradWeightResult.size() * sizeof(gradWeightResult[0]), gradWeightDeviceAddr,
-        size * sizeof(gradWeightResult[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_FREE_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtMemcpy(gradWeightResult.data(), gradWeightResult.size() * sizeof(gradWeightResult[0]),
+                      gradWeightDeviceAddr, size * sizeof(gradWeightResult[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
+                   return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("gradWeightResult[%ld] is: %f\n", i, gradWeightResult[i]);
     }
 
     size = GetShapeSize(gradBiasShape);
     std::vector<float> gradBiasResult(size, 0);
-    ret = aclrtMemcpy(
-        gradBiasResult.data(), gradBiasResult.size() * sizeof(gradBiasResult[0]), gradBiasDeviceAddr,
-        size * sizeof(gradBiasResult[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_FREE_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtMemcpy(gradBiasResult.data(), gradBiasResult.size() * sizeof(gradBiasResult[0]), gradBiasDeviceAddr,
+                      size * sizeof(gradBiasResult[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
+                   return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("gradBiasResult[%ld] is: %f\n", i, gradBiasResult[i]);
     }
@@ -289,8 +283,8 @@ int main()
     int32_t deviceId = 0;
     aclrtStream stream;
     auto ret = aclnnConvTranspose1dBackwardTest(deviceId, stream);
-    CHECK_FREE_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnConvTranspose1dBackwardTest failed. ERROR: %d\n", ret); return ret);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvTranspose1dBackwardTest failed. ERROR: %d\n", ret);
+                   return ret);
 
     Finalize(deviceId, stream);
     return 0;

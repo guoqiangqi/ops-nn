@@ -87,11 +87,11 @@ REG_OP(Conv3DBackpropFilterV2)
     .OUTPUT(y, TensorType({DT_FLOAT}))
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(pads, ListInt)
-    .ATTR(dilations, ListInt, {1,1,1,1,1})
+    .ATTR(dilations, ListInt, {1, 1, 1, 1, 1})
     .ATTR(groups, Int, 1)
     .ATTR(data_format, String, "NDHWC")
     .ATTR(enable_hf32, Bool, false)
-    .ATTR(output_padding, ListInt, {0,0,0,0,0})
+    .ATTR(output_padding, ListInt, {0, 0, 0, 0, 0})
     .OP_END_FACTORY_REG(Conv3DBackpropFilterV2)
 } // namespace ge
 
