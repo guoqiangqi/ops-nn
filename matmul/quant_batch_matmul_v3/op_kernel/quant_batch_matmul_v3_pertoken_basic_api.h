@@ -35,8 +35,6 @@ class BmmDequantPertokenBasicApi {
     static constexpr uint32_t L0AB_HALF_ELEMENTS = 32 * 1024;
     static constexpr uint32_t L0C_HALF_ELEMENTS = 16 * 1024;
     static constexpr uint32_t BIAS_BT_ELEMENTS = 256;
-    static constexpr uint8_t UNIT_FLAG_NON_FINAL = 2;
-    static constexpr uint8_t UNIT_FLAG_FINAL = 3;
     static constexpr uint16_t A_L1_EVENT = EVENT_ID0;
     static constexpr uint16_t B_L1_EVENT = EVENT_ID2;
     static constexpr uint16_t BIAS_L1_EVENT = EVENT_ID4;
@@ -451,7 +449,9 @@ private:
             params.n = bTrans ? singleN : nAlign;
             params.k = kActual;
             params.disableGemv = true;
-            params.unitFlag = kIdx == kLoops - 1 ? UNIT_FLAG_FINAL : UNIT_FLAG_NON_FINAL;
+            // L0C is double buffered and its lifetime is guarded explicitly by M_FIX/FIX_M. Unit flag uses a
+            // single implicit accumulation dependency and must stay disabled for this ping-pong protocol.
+            params.unitFlag = 0;
             params.cmatrixSource = firstK && withInt32Bias;
             params.cmatrixInitVal = firstK && !withInt32Bias;
             if (firstK && withInt32Bias) {
@@ -466,7 +466,7 @@ private:
         WaitFlag<HardEvent::M_FIX>(l0cEvent);
         FixpipeParamsV220 fixpipeParams(singleN, singleM, mAlign, singleN, false);
         fixpipeParams.quantPre = QuantMode_t::NoQuant;
-        fixpipeParams.unitFlag = UNIT_FLAG_FINAL;
+        fixpipeParams.unitFlag = 0;
         Fixpipe<int32_t, int32_t, CFG_ROW_MAJOR>(mmOutGm_[offsetC_], l0C_[l0cOffset], fixpipeParams);
         SetFlag<HardEvent::FIX_M>(l0cEvent);
         ++l0cPingPong_;
