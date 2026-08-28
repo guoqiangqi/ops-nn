@@ -136,30 +136,7 @@ public:
         (this->gradQue_).template FreeTensor(gradLocal);
         (this->argmaxQue_).template FreeTensor(argmaxLocal);
     }
-
-    __aicore__ inline void ProcessPerLoop()
-    {
-        if (this->hArgmaxActual_ <= 0 || this->wArgmaxActual_ <= 0) {
-            this->ProcessNoArgmaxBlock();
-            return;
-        }
-
-        this->CopyIn();
-        Compute();
-        this->CopyOut();
-    }
-
-    __aicore__ inline void Process()
-    {
-        if (this->blockIdx_ >= this->usedCoreNum_) {
-            return;
-        }
-
-        for (int64_t loopNum = 0; loopNum < this->curCoreProcessNum_; loopNum++) {
-            this->ScalarCompute(loopNum);
-            ProcessPerLoop();
-        }
-    }
 };
+
 } // namespace MaxPoolGradWithArgmaxNHWCNameSpace
 #endif // MAX_POOL_GRAD_WITH_ARGMAX_NHWC_BIGC_KERNEL_COMMON_H_

@@ -251,6 +251,9 @@ public:
     __aicore__ inline void CopyIn();
     __aicore__ inline void ProcessNoArgmaxBlock();
     __aicore__ inline void CopyOut();
+    __aicore__ inline void Compute();
+    __aicore__ inline void ProcessPerLoop();
+    __aicore__ inline void Process();
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
@@ -539,6 +542,54 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     outputQue_.FreeTensor(yLocal);
+}
+
+// 公共 Compute/ProcessPerLoop/Process：从 bigc/merge_hwc/merge_wc/int64 子类上移
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::Compute()
+{
+    uint32_t calCount = this->outputBufferSize_ / sizeof(computeType);
+    LocalTensor<computeType> yLocal = (this->outputQue_).template AllocTensor<computeType>();
+    Duplicate(yLocal, computeType(0), calCount);
+
+    LocalTensor<T1> gradLocal = (this->gradQue_).template DeQue<T1>();
+    LocalTensor<T2> argmaxLocal = (this->argmaxQue_).template DeQue<T2>();
+
+    __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
+    __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
+    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+
+    if constexpr (std::negation<std::is_same<T1, float>>::value) {
+        Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
+    }
+
+    (this->outputQue_).template EnQue(yLocal);
+    (this->gradQue_).template FreeTensor(gradLocal);
+    (this->argmaxQue_).template FreeTensor(argmaxLocal);
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::ProcessPerLoop()
+{
+    if (this->hArgmaxActual_ <= 0 || this->wArgmaxActual_ <= 0) {
+        this->ProcessNoArgmaxBlock();
+        return;
+    }
+    this->CopyIn();
+    Compute();
+    this->CopyOut();
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::Process()
+{
+    if (this->blockIdx_ >= this->usedCoreNum_) {
+        return;
+    }
+    for (int64_t loopNum = 0; loopNum < this->curCoreProcessNum_; loopNum++) {
+        this->ScalarCompute(loopNum);
+        ProcessPerLoop();
+    }
 }
 } // namespace MaxPoolGradWithArgmaxNHWCNameSpace
 #endif // MAX_POOL_GRAD_WITH_ARGMAX__NHWC_KERNEL_H_
