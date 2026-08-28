@@ -2166,7 +2166,8 @@ REG_OP(AdaptiveMaxPool2d)
     * @par Third-party framework compatibility
     * Compatible with tensorflow ResizeNearestNeighbor operator.
     */
-
+#ifndef OPS_PROTO_DEF_RESIZENEAREST
+#define OPS_PROTO_DEF_RESIZENEAREST
     REG_OP(ResizeNearestNeighborV2)
     .INPUT(
         x, TensorType(
@@ -2179,7 +2180,7 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(half_pixel_centers, Bool, false)
     .ATTR(scales, ListFloat, {0.0f, 0.0f})
     .OP_END_FACTORY_REG(ResizeNearestNeighborV2)
-
+#endif
     /**
     * @brief Resize the input tensor. \n
     currently, only support resize image tensor using nearest neighbor and linear interpolation.
