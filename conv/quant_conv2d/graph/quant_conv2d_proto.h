@@ -123,4 +123,5 @@ REG_OP(QuantConv2D)
     .ATTR(round_mode, String, "rint")
     .OP_END_FACTORY_REG(QuantConv2D)
 } // namespace ge
+#endif // OPS_PROTO_DEF_QUANTCONV2D
 #endif // QUANT_CONV2D_PROTO_H
