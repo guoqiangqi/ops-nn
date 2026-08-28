@@ -17,7 +17,7 @@
 
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v4_compile_info.h"
