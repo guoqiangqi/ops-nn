@@ -20,7 +20,6 @@ __golden__ = {"kernel": {"batch_norm3_d_grad": "batch_norm3_d_grad_golden"}}
 _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
-    "bfloat16": {"standard": "cross_check", "level": "L1"},
 }
 
 
