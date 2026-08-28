@@ -551,7 +551,18 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
 
     uint16_t computeSize = V_REG_SIZE / sizeof(float);
     uint16_t concurrencyCount = computeSize / cOutputActual_;
-    if (concurrencyCount < 2) {
+    // The merge paths (DoMulCNdhwc) always iterate the full kD*kH*kW kernel volume and rely on
+    // per-lane masks to drop invalid positions, while ConCProcVF3D clips its loops to the valid
+    // window intersection (dkStart/dkEnd...). With tiny output tiles and a large kernel (e.g.
+    // 1x1x1 tile with a 36x37x18 kernel), the merge paths would execute ~24K masked-out
+    // iterations per call and trigger an aicore timeout. Fall back to the clipped path whenever
+    // the lane-level concurrency cannot amortize the full kernel volume.
+    int64_t kernelVolume = tilingData_->dKernel * tilingData_->hKernel * tilingData_->wKernel;
+    int64_t clippedD = tilingData_->dKernel < dOutputActual_ ? tilingData_->dKernel : dOutputActual_;
+    int64_t clippedH = tilingData_->hKernel < hOutputActual_ ? tilingData_->hKernel : hOutputActual_;
+    int64_t clippedW = tilingData_->wKernel < wOutputActual_ ? tilingData_->wKernel : wOutputActual_;
+    bool mergeProfitable = kernelVolume <= clippedD * clippedH * clippedW * concurrencyCount;
+    if (concurrencyCount < 2 || !mergeProfitable) {
         ConCProcVF3D<AscendC::MicroAPI::RegTraitNumOne>(yAddr, gradAddr);
     } else {
         uint32_t wFullBatchCount = wGradActual_ / curWProBatchSize_;
