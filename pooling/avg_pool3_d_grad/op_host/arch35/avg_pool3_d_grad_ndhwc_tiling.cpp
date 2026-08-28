@@ -29,6 +29,7 @@ static constexpr int64_t UB_HELP_SIZE = 10240;
 static constexpr int64_t EXTRA_BUFFER_SIZE = 256;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
+static constexpr int64_t BATCH_LIMIT = 256;
 
 bool AvgPool3DGradNDHWCTiling::IsCapable()
 {
@@ -39,6 +40,12 @@ bool AvgPool3DGradNDHWCTiling::IsCapable()
     // all dhw overlapped: fall back to simt.
     if (baseData.dProBatchSize >= inputData.gradShape[D_DIM] && baseData.hProBatchSize >= inputData.gradShape[H_DIM] &&
         baseData.wProBatchSize >= inputData.gradShape[W_DIM]) {
+        return false;
+    }
+
+    int64_t  batchSize = baseData.dProBatchSize * baseData.hProBatchSize * baseData.wProBatchSize;
+    if (batchSize >= BATCH_LIMIT) {
+        OP_LOGI(context_->GetNodeName(), "The batch is too large.");
         return false;
     }
     splitData.nOutputInner = 1;
