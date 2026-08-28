@@ -94,21 +94,35 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
     }
 
+    /* TF parity: BlockLSTM accepts ANY I and H, but every on-chip NZ tile and every
+     * strided UB copy in this kernel needs its extent to be a multiple of C0
+     * (32 bytes / dtypeSize) -- see THE TAIL CONTRACT in block_lstm_impl.h. The
+     * host therefore pads the MODEL CONSTANTS once (padI/padH, at most c0-1 columns)
+     * and every on-chip extent below runs in padded units. The Mmad K tail is free
+     * (mp.k honoured exactly, pad lanes do not contribute -- measured), the pad
+     * columns of the weights/bias are zero-filled on the way in, and the seven GM
+     * outputs are sliced back to the real H on the way out. */
+    const uint32_t c0 = ch::C0_BYTES / dtypeSize;
+    const uint32_t padI = (I + c0 - 1) / c0 * c0;
+    const uint32_t padH = (H + c0 - 1) / c0 * c0;
+
     const uint32_t mBlk = fwd::PickRowsPerBlock(B, blv2::MAX_CLUSTERS);
     if (mBlk == 0 || B % mBlk != 0) {
         BLSTM_REFUSE("no rows-per-cluster that divides B exactly");
     }
-    if (!blv2::RecurrenceFits(B, H, T, mBlk, dtypeSize)) {
+    if (!blv2::RecurrenceFits(B, padH, T, mBlk, dtypeSize)) {
         BLSTM_REFUSE("the persistent recurrence does not fit on chip at this H");
     }
     uint32_t tChunk = 0, kChunk = 0;
-    if (!blv2::PickProjTiling(mBlk, I, H, T, &tChunk, &kChunk, dtypeSize)) {
+    if (!blv2::PickProjTiling(mBlk, padI, padH, T, &tChunk, &kChunk, dtypeSize)) {
         BLSTM_REFUSE("the input projection does not fit on chip");
     }
 
     td->batch = B;
     td->inputSize = I;
     td->hiddenSize = H;
+    td->padI = padI;
+    td->padH = padH;
     td->timeStep = T;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlk;
@@ -120,11 +134,25 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = gateOrder;
 
+    /* Workspace offsets in ELEMENTS of the operand dtype, all in PADDED units: the
+     * strided UB copies over igates/store state their pitch in 32-byte blocks, so
+     * the workspace adopts padH (4*padH per row). The GM outputs are NOT affected --
+     * they keep the real H and the scatter tail-blocks them.
+     * Padded operand copies come FIRST: x/w/b are restaged once (zero-filled tails)
+     * so every subsequent Nd2Nz load reads an aligned workspace buffer and never
+     * reads past the end of a user tensor.
+     *   offPadX   [T, B, padI]         x, padded columns zero-filled (A-tile source)
+     *   offPadW   [padI+padH, 4*padH]  w, padded rows AND columns zero-filled (B-tile
+     *                                  source; the real row stride 4H becomes 4*padH)
+     *   offPadB   [4*padH]             b, each gate row padded to padH */
     uint32_t off = 0;
-    td->offIgates = off; off += T * B * fwd::GATES * H;
-    td->offHAll   = off; off += (T + 1) * B * H;
-    td->offCAll   = off; off += (T + 1) * B * H;
-    td->offStore  = off; off += T * B * fwd::GATES * H;
+    td->offPadX = off;   off += (size_t)T * B * padI;
+    td->offPadW = off;   off += (size_t)(padI + padH) * fwd::GATES * padH;
+    td->offPadB = off;   off += fwd::GATES * padH;
+    td->offIgates = off; off += (size_t)T * B * fwd::GATES * padH;
+    td->offHAll   = off; off += (size_t)(T + 1) * B * padH;
+    td->offCAll   = off; off += (size_t)(T + 1) * B * padH;
+    td->offStore  = off; off += (size_t)T * B * fwd::GATES * padH;
 
     context->SetBlockDim(td->blockDim);
     (void)context->SetScheduleMode(1U);

@@ -73,19 +73,39 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         }
     }
 
+    /* TF parity: BlockLSTMGrad accepts ANY I and H, but every on-chip NZ tile and every
+     * strided UB copy needs its extent to be a multiple of the dtype's C0 (32 bytes /
+     * sizeof(T)). The host pads the model constants once (padI/padH) and the kernels
+     * read the user tensors only through zero-padded workspace copies (phase 0 in the
+     * kernel); the eight GM outputs keep the REAL extents and are written with
+     * byte-granular copies. dtypeSize also drives the workspace size: the fp16 TU
+     * stores its ws planes as half. */
+    uint32_t dtypeSize = 4;  // default float32
+    auto* inputDesc1 = context->GetInputDesc(1);
+    if (inputDesc1 != nullptr) {
+        auto dt = inputDesc1->GetDataType();
+        if (dt == ge::DT_FLOAT16) {
+            dtypeSize = 2;
+        }
+    }
+    const uint32_t c0 = ch::C0_BYTES / dtypeSize;
+    const uint32_t padI = (I + c0 - 1) / c0 * c0;
+    const uint32_t padH = (H + c0 - 1) / c0 * c0;
+
     const uint32_t mBlk = fwd::PickRowsPerBlock(B, blg::MAX_CLUSTERS);
     uint32_t tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
     if (mBlk == 0 || B % mBlk != 0) {
         BLSTM_REFUSE("no rows-per-cluster that divides B exactly");
     }
-    if (!blg::RecurrenceFits(B, I, H, T, mBlk)) {
+    if (!blg::RecurrenceFits(B, padI, padH, T, mBlk)) {
         BLSTM_REFUSE("the reverse recurrence does not fit on chip at this H");
     }
-    if (!blg::PickGradTiling(B, I, H, T, seqLenMax, mBlk, &tcX, &iChunk, &tcW, &jChunk)) {
+    if (!blg::PickGradTiling(B, padI, padH, T, seqLenMax, mBlk, &tcX, &iChunk, &tcW, &jChunk, c0)) {
         BLSTM_REFUSE("no tiling for the dX / dW phases fits on chip");
     }
 
     td->batch = B; td->inputSize = I; td->hiddenSize = H; td->timeStep = T;
+    td->padI = padI; td->padH = padH;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlk;
     td->blockDim = B / mBlk;
@@ -97,15 +117,31 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = gateOrder;
 
-    td->offDg = 0;
-    td->offXhT = T * B * fwd::GATES * H;
+    /* Workspace, all in PADDED element units. The padded input restages come first,
+     * then the phase buffers (same order as before, now padded). */
+    uint32_t off = 0;
+    td->offPadX = off;      off += (size_t)T * B * padI;
+    td->offPadW = off;      off += (size_t)(padI + padH) * fwd::GATES * padH;
+    td->offPadPeep = off;   off += 3 * padH;
+    td->offPadGates = off;  off += (size_t)7 * T * B * padH;
+    td->offPadCsG = off;    off += (size_t)T * B * padH;
+    td->offPadHG = off;     off += (size_t)T * B * padH;
+    td->offPadCsP = off;    off += (size_t)B * padH;
+    td->offPadHp = off;     off += (size_t)B * padH;
 
-    const size_t xhTSize = (size_t)td->blockDim * (I + H) * T * mBlk;
-    td->offWPar = td->offXhT + xhTSize;
-    td->offBPar = td->offWPar + (size_t)td->blockDim * (I + H) * fwd::GATES * H;
-    td->offPeepPar = td->offBPar + (size_t)td->blockDim * 2 * fwd::GATES * H;
+    td->offDg = off;
+    off += (size_t)T * B * fwd::GATES * padH;
+    td->offXhT = off;
+    const size_t xhTSize = (size_t)td->blockDim * (padI + padH) * T * mBlk;
+    off += xhTSize;
+    td->offWPar = off;
+    off += (size_t)td->blockDim * (padI + padH) * fwd::GATES * padH;
+    td->offBPar = off;
+    off += (size_t)td->blockDim * 2 * fwd::GATES * padH;
+    td->offPeepPar = off;
+    off += (size_t)td->blockDim * 2 * 3 * padH;
 
-    const size_t wsFloats = (size_t)td->offPeepPar + (size_t)td->blockDim * 2 * 3 * H;
+    const size_t wsFloats = (size_t)off;
     context->SetBlockDim(td->blockDim);
     (void)context->SetScheduleMode(1U);
     size_t sysWs = 16UL * 1024 * 1024;
@@ -117,7 +153,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     if (wsSizes == nullptr) {
         BLSTM_REFUSE("the tiling context returned no workspace slot");
     }
-    wsSizes[0] = sysWs + wsFloats * sizeof(float);
+    wsSizes[0] = sysWs + wsFloats * dtypeSize;
     return ge::GRAPH_SUCCESS;
 }
 

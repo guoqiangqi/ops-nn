@@ -1596,6 +1596,13 @@ __global__ __mix__(1, 2) void lstm_bwd_loop_raw(__gm__ uint8_t* gy, __gm__ uint8
 
 namespace blg {
 
+/* C0K -- the fractal width IN ELEMENTS for the ACTUAL dtype (16 at fp16, 8 at fp32).
+ * ⚠ This is NOT blg::C0F: C0F (=8) is the BUDGET granularity, kept dtype-blind because an
+ * extent padded to 16 has identical 8-granular and 16-granular element counts. ADDRESSING --
+ * every NzLayout, ColBlock index and NZ row offset -- must use the real fractal width or the
+ * fp16 TU reads the wrong bytes while still passing every budget check. */
+static constexpr uint32_t C0K = ch::C0_BYTES / sizeof(DTYPE);
+
 /* One [rows, H] plane of a gate-minor [rows, 4H] block in GM. Same pair as the torch-side backward
  * uses; a strided DataCopy rather than a contiguous load plus a gather, because the interleaved
  * staging buffer would cost four planes in and four out and the UB budget has no room for eight. */
@@ -1615,13 +1622,13 @@ __aicore__ inline void StoreGatePlane(const AscendC::GlobalTensor<DTYPE>& gm,
  * ⚠ H must be a multiple of c0 or two gates share a column block and their writers collide. */
 __aicore__ inline ch::NzLayout RecATile(const Layout& L)
 {
-    return ch::NzLayout(L.mBlk, L.n4, C0F, L.mBlk);
+    return ch::NzLayout(L.mBlk, L.n4, C0K, L.mBlk);
 }
 /* ⚠ Parameterised by the CHUNK's row count, not the allocation's: see the note at phase C's
  * SplitA. mNow < mX whenever tChunkX does not divide seqLenMax, and the mismatch is silent. */
 __aicore__ inline ch::NzLayout DxATile(uint32_t mNow, const Layout& L)
 {
-    return ch::NzLayout(mNow, L.n4, C0F, mNow);
+    return ch::NzLayout(mNow, L.n4, C0K, mNow);
 }
 
 /* =============================================================================================
@@ -1659,7 +1666,7 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::LocalT
         sh::CubeWaitVec();   // dG_t has landed in L1 (and the AIVs are done reading cUB)
         for (uint32_t g = 0; g < GATES; ++g) {
             AscendC::LocalTensor<DTYPE> b1(AscendC::TPosition::B1, L.recBOff[g], L.recB);
-            ch::SplitA<DTYPE>(a2, a1[aLay.ColBlock(g * L.hid / C0F)], L.mBlk, L.hid);
+            ch::SplitA<DTYPE>(a2, a1[aLay.ColBlock(g * L.hid / C0K)], L.mBlk, L.hid);
             ch::SplitBFromNK<DTYPE>(b2, b1, L.hid, L.hid);
             sh::WaitMte1ToM();
             if (g == 0) {
@@ -1703,7 +1710,7 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<DTYPE> cUB, const ch::RowS
                                  AscendC::GlobalTensor<DTYPE> wcoGM,
                                  AscendC::GlobalTensor<DTYPE> oWciG, AscendC::GlobalTensor<DTYPE> oWcfG,
                                  AscendC::GlobalTensor<DTYPE> oWcoG,
-                                 uint32_t usePeephole, uint32_t gateOrder)
+                                 uint32_t usePeephole, uint32_t gateOrder, uint32_t hidReal)
 {
     AscendC::LocalTensor<DTYPE> dbAcc(AscendC::TPosition::VECCALC, L.db, L.n4);
     AscendC::LocalTensor<DTYPE> dh(AscendC::TPosition::VECCALC, L.dh, L.plane);
@@ -1892,10 +1899,10 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<DTYPE> cUB, const ch::RowS
 
         /* The SAME stripe the drain handed us -- L1 has no write arbitration, so that identity is
          * the only thing keeping the two AIVs off each other's bytes. */
-        vh::FeedbackToL1<DTYPE>(a1, t2, aLay, L.hid, 0 * L.hid / C0F, stripe);
-        vh::FeedbackToL1<DTYPE>(a1, t3, aLay, L.hid, 1 * L.hid / C0F, stripe);
-        vh::FeedbackToL1<DTYPE>(a1, t1, aLay, L.hid, 2 * L.hid / C0F, stripe);
-        vh::FeedbackToL1<DTYPE>(a1, go, aLay, L.hid, 3 * L.hid / C0F, stripe);
+        vh::FeedbackToL1<DTYPE>(a1, t2, aLay, L.hid, 0 * L.hid / C0K, stripe);
+        vh::FeedbackToL1<DTYPE>(a1, t3, aLay, L.hid, 1 * L.hid / C0K, stripe);
+        vh::FeedbackToL1<DTYPE>(a1, t1, aLay, L.hid, 2 * L.hid / C0K, stripe);
+        vh::FeedbackToL1<DTYPE>(a1, go, aLay, L.hid, 3 * L.hid / C0K, stripe);
 
         sh::VecSignalCube();
         sh::VecWaitCube();
@@ -1904,8 +1911,17 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<DTYPE> cUB, const ch::RowS
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 
-    AscendC::DataCopy(oHpGM[gRow * L.hid], dh, work);
-    AscendC::DataCopy(oCspGM[gRow * L.hid], dc, work);
+    /* h_prev_grad / cs_prev_grad keep the REAL H in GM: one byte-granular burst per row,
+     * slicing the padded UB plane down to hidReal elements. */
+    for (uint32_t r = 0; r < stripe.count; ++r) {
+        AscendC::DataCopyExtParams po;
+        po.blockCount = 1;
+        po.blockLen = hidReal * sizeof(DTYPE);
+        po.srcStride = 0;
+        po.dstStride = 0;
+        AscendC::DataCopyPad(oHpGM[(gRow + r) * hidReal], dh[r * L.hid], po);
+        AscendC::DataCopyPad(oCspGM[(gRow + r) * hidReal], dc[r * L.hid], po);
+    }
     AscendC::PipeBarrier<PIPE_ALL>();
 
     /* Write peephole gradient partials to workspace (deterministic reduction after SyncAll). */
@@ -1969,7 +1985,7 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::GlobalT
                 /* ⚠ THE ROW OFFSET IS IN ELEMENTS AND ONE NZ ROW IS c0 OF THEM. Writing
                  * `t * mBlk` here (a row count used as an element offset) folds every chunk onto
                  * the first 1/c0 of its slot: it builds, it runs, and dX is wrong by O(1). */
-                ch::CopyInNd2Nz<DTYPE>(a1[t * L.mBlk * C0F],
+                ch::CopyInNd2Nz<DTYPE>(a1[t * L.mBlk * C0K],
                                        dgGM[((t0 + t) * L.mAll + blockBase) * L.n4], L.mBlk, L.n4,
                                        L.n4, mNow);
             }
@@ -1977,7 +1993,7 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::GlobalT
             for (uint32_t g = 0; g < GATES; ++g) {
                 AscendC::LocalTensor<DTYPE> b1(AscendC::TPosition::B1, L.dxBOff[g], L.dxB);
                 /* ⚠ mNow on ALL THREE of: the tile's parent extent above, SplitA, and Mmad. */
-                ch::SplitA<DTYPE>(a2, a1[DxATile(mNow, L).ColBlock(g * L.hid / C0F)], mNow, L.hid);
+                ch::SplitA<DTYPE>(a2, a1[DxATile(mNow, L).ColBlock(g * L.hid / C0K)], mNow, L.hid);
                 ch::SplitBFromNK<DTYPE>(b2, b1, iSz, L.hid);
                 sh::WaitMte1ToM();
                 if (g == 0) {
@@ -1995,7 +2011,7 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<DTYPE> wGM, AscendC::GlobalT
 }
 
 __aicore__ inline void DxVector(AscendC::GlobalTensor<DTYPE> oXGM, uint32_t blockBase,
-                                uint32_t subIdx, const Layout& L)
+                                uint32_t subIdx, const Layout& L, uint32_t iReal)
 {
     AscendC::LocalTensor<DTYPE> cub(AscendC::TPosition::VECOUT, L.dxCub, L.rowsMaxX * L.iChunk);
 
@@ -2015,8 +2031,19 @@ __aicore__ inline void DxVector(AscendC::GlobalTensor<DTYPE> oXGM, uint32_t bloc
                 if (t >= tc) {
                     continue;                                 // L0C padding at odd mNow
                 }
-                AscendC::DataCopy(oXGM[((t0 + t) * L.mAll + blockBase + rr) * L.in + i0],
-                                  cub[r * iSz], iSz);
+                /* x_grad keeps the REAL I: byte-granular burst, columns clamped to the
+                 * real extent (the last i-chunk may reach into pad columns). */
+                const uint32_t len = (i0 + iSz <= iReal) ? iSz : (iReal > i0 ? (iReal - i0) : 0);
+                if (len == 0) {
+                    continue;
+                }
+                AscendC::DataCopyExtParams px;
+                px.blockCount = 1;
+                px.blockLen = len * sizeof(DTYPE);
+                px.srcStride = 0;
+                px.dstStride = 0;
+                AscendC::DataCopyPad(oXGM[((t0 + t) * L.mAll + blockBase + rr) * iReal + i0],
+                                    cub[r * iSz], px);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
         }
@@ -2139,7 +2166,7 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<DTYPE> xhTGM, AscendC::Globa
                                            kNow, L.kTot, jSz);
                     for (uint32_t t = 0; t < tc; ++t) {
                         const uint32_t tt = t0 + t;
-                        ch::CopyInNd2Nz<DTYPE>(b1[t * L.mBlk * C0F],
+                        ch::CopyInNd2Nz<DTYPE>(b1[t * L.mBlk * C0K],
                                                dgGM[(tt * L.mAll + blockBase) * L.n4 + g * L.hid],
                                                L.mBlk, L.hid, L.n4, L.kW);
                     }
@@ -2226,10 +2253,21 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<DTYPE> oWGM,
     uint32_t gCol[4] = {0, 1, 2, 3};
     if (tdp.gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
 
+    /* w_grad keeps the REAL layout [I+H, 4H]: pad rows of the padded sum are skipped,
+     * and each written row is one byte-granular burst of hidReal elements at the REAL
+     * row/column strides. (Pad rows sum to zero anyway; skipping them just avoids
+     * writing past the output tensor's end.) */
+    const uint32_t iReal = tdp.inputSize;
+    const uint32_t hReal = tdp.hiddenSize;
     for (uint32_t half = 0; half < 2; ++half) {
         const uint32_t jTot = (half == 0) ? L.in : L.hid;
         const uint32_t jBase = (half == 0) ? 0 : L.in;
+        const uint32_t jReal = (half == 0) ? iReal : hReal;
         for (uint32_t j = 0; j < jTot; ++j) {
+            if (j >= jReal) {
+                continue;                                  // pad row: no GM row exists
+            }
+            const uint32_t outRow = (half == 0) ? j : (iReal + j);
             for (uint32_t g = 0; g < GATES; ++g) {
                 AscendC::Duplicate<DTYPE>(acc, static_cast<DTYPE>(0), L.hid);
                 for (uint32_t c = 0; c < tdp.blockDim; ++c) {
@@ -2239,7 +2277,13 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<DTYPE> oWGM,
                     AscendC::Add(acc, acc, tmp, L.hid);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
-                AscendC::DataCopy(oWGM[(jBase + j) * L.n4 + gCol[g] * L.hid], acc, L.hid);
+                AscendC::DataCopyExtParams pw;
+                pw.blockCount = 1;
+                pw.blockLen = hReal * sizeof(DTYPE);
+                pw.srcStride = 0;
+                pw.dstStride = 0;
+                AscendC::DataCopyPad(oWGM[(size_t)outRow * GATES * hReal + gCol[g] * hReal],
+                                    acc, pw);
             }
         }
     }
@@ -2264,7 +2308,12 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<DTYPE> oBGM,
             AscendC::Add(acc, acc, tmp, L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
-        AscendC::DataCopy(oBGM[gCol[g] * L.hid], acc, L.hid);
+        AscendC::DataCopyExtParams pb;
+        pb.blockCount = 1;
+        pb.blockLen = tdp.hiddenSize * sizeof(DTYPE);
+        pb.srcStride = 0;
+        pb.dstStride = 0;
+        AscendC::DataCopyPad(oBGM[gCol[g] * tdp.hiddenSize], acc, pb);
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 }
@@ -2289,7 +2338,12 @@ __aicore__ inline void ReducePeepGrad(__gm__ DTYPE* wciOut, __gm__ DTYPE* wcfOut
         }
         AscendC::GlobalTensor<DTYPE> outGT;
         outGT.SetGlobalBuffer(peepOut[p]);
-        AscendC::DataCopy(outGT, acc, L.hid);
+        AscendC::DataCopyExtParams pp;
+        pp.blockCount = 1;
+        pp.blockLen = tdp.hiddenSize * sizeof(DTYPE);
+        pp.srcStride = 0;
+        pp.dstStride = 0;
+        AscendC::DataCopyPad(outGT, acc, pp);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }

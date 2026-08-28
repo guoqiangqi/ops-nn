@@ -227,8 +227,10 @@ struct Layout {
 
 struct BlockLstmTilingData {
     uint32_t batch;        // B
-    uint32_t inputSize;    // I
-    uint32_t hiddenSize;   // H
+    uint32_t inputSize;    // I (REAL, as the API contract states)
+    uint32_t hiddenSize;   // H (REAL)
+    uint32_t padI;         // I rounded up to C0F -- the extent every on-chip NZ tile uses
+    uint32_t padH;         // H rounded up to C0F -- ditto
     uint32_t timeStep;     // T
     uint32_t seqLenMax;    // <= T
 
@@ -245,10 +247,17 @@ struct BlockLstmTilingData {
     uint32_t gateOrder;    // 0=IFCO (V2), 1=ICFO (V1)
 
     // Workspace offsets in ELEMENTS (fp32), from the start of the user area.
-    uint32_t offIgates;    // [T, B, 4H]
-    uint32_t offHAll;      // [T+1, B, H]   slot 0 = h_prev
-    uint32_t offCAll;      // [T+1, B, H]   slot 0 = cs_prev
-    uint32_t offStore;     // [T, B, 4H]    i, f, ci(g), o post-activation
+    // ⚠ igates/store strides are in units of padH (4*padH per row), NOT 4*H: the
+    // strided UB copies that read/write these planes express their pitch in
+    // 32-byte blocks, so the workspace adopts the padded extent. The seven GM
+    // outputs keep the REAL H -- the scatter tail-blocks them down on the way out.
+    uint32_t offPadX;      // [T, B, padI]      x restaged with zero-filled pad columns
+    uint32_t offPadW;      // [padI+padH, 4*padH] w restaged, rows AND columns padded
+    uint32_t offPadB;      // [4*padH]          b restaged, each gate row padded
+    uint32_t offIgates;    // [T, B, 4*padH]
+    uint32_t offHAll;      // [T+1, B, padH]   slot 0 = h_prev
+    uint32_t offCAll;      // [T+1, B, padH]   slot 0 = cs_prev
+    uint32_t offStore;     // [T, B, 4*padH]   i, f, ci(g), o post-activation
 };
 
 #endif  // BLOCK_LSTM_TILING_H

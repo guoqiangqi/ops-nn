@@ -1374,6 +1374,12 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<DTYPE> wtGM, const Layout&
 /* ---------------------------------------------------------------------------------------------
  * Vector half. Gate order is PyTorch's i, f, g, o; `store` holds them POST-activation, which is
  * exactly what bwd_loop_impl.h reads back.
+ * ⚠ hidReal: the GM tensors h_prev/cs_prev keep the REAL H, so their seed reads and the co
+ * GM store are byte-granular DataCopyPad of workReal elements. Everything on UB/L1 runs in
+ * padded planes (work = count * padH); the pad columns of cc/hh are seeded ZERO and stay
+ * zero through the recurrence (the weights' pad columns are zero too, so the gates' pad
+ * lanes receive sigmoid(0+0)=0.5 but never touch the real lanes: every plane op is
+ * elementwise and the feedback Mmad's pad columns multiply by zero weights).
  * ------------------------------------------------------------------------------------------- */
 __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBase,
                                   AscendC::GlobalTensor<DTYPE> igGM, AscendC::GlobalTensor<DTYPE> h0GM,
@@ -1383,7 +1389,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                                   AscendC::GlobalTensor<DTYPE> wciGM, AscendC::GlobalTensor<DTYPE> wcfGM,
                                   AscendC::GlobalTensor<DTYPE> wcoGM,
                                   float forgetBias, float cellClip, uint32_t usePeephole,
-                                  uint32_t gateOrder)
+                                  uint32_t gateOrder, uint32_t hidReal)
 {
     AscendC::LocalTensor<DTYPE> gi(AscendC::TPosition::VECCALC, L.gi, L.plane);
     AscendC::LocalTensor<DTYPE> gf(AscendC::TPosition::VECCALC, L.gf, L.plane);
@@ -1399,9 +1405,11 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
     AscendC::LocalTensor<uint8_t> msk(AscendC::TPosition::VECCALC, L.msk, L.plane);
     AscendC::LocalTensor<DTYPE> a1(AscendC::TPosition::A1, 0, L.aElems);
 
-    const uint32_t work = stripe.count * L.hid;
+    const uint32_t work = stripe.count * L.hid;          // padded plane work size
+    const uint32_t workReal = stripe.count * hidReal;    // REAL elements in a GM row-block
     const uint32_t gRow = blockBase + stripe.base;    // GLOBAL row this AIV starts at
-    const uint32_t rowOff = gRow * L.hid;
+    const uint32_t rowOff = gRow * L.hid;             // padded WS row stride
+    const uint32_t rowOffReal = gRow * hidReal;       // REAL GM row stride
     const NzLayout aLay = ATileLayout(L);
 
     AscendC::LocalTensor<DTYPE> wciUB(AscendC::TPosition::VECCALC, L.wci, L.hid);
@@ -1419,12 +1427,42 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
     }
 
     // h and c are seeded once and then carried in UB for the whole sweep -- no GM round trip.
-    AscendC::DataCopy(hh, h0GM[rowOff], work);
-    AscendC::DataCopy(cc, c0GM[rowOff], work);
+    /* Seed read is REAL-length (byte-granular), the plane tail is zeroed: the recurrence's
+     * pad columns must start at 0 so they stay 0 forever (weights' pad columns are 0). */
+    {
+        AscendC::DataCopyExtParams pe;
+        pe.blockCount = 1;
+        pe.blockLen = workReal * sizeof(DTYPE);
+        pe.srcStride = 0;
+        pe.dstStride = 0;
+        AscendC::DataCopyPad(hh, h0GM[rowOffReal], pe, AscendC::DataCopyPadExtParams<DTYPE>());
+        AscendC::DataCopyPad(cc, c0GM[rowOffReal], pe, AscendC::DataCopyPadExtParams<DTYPE>());
+        AscendC::PipeBarrier<PIPE_ALL>();
+        if (L.hid > hidReal) {
+            AscendC::Duplicate<DTYPE>(hh[workReal], static_cast<DTYPE>(0),
+                                      (size_t)stripe.count * (L.hid - hidReal));
+            AscendC::Duplicate<DTYPE>(cc[workReal], static_cast<DTYPE>(0),
+                                      (size_t)stripe.count * (L.hid - hidReal));
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+    }
     if (usePeephole) {
-        AscendC::DataCopy(wciUB, wciGM, L.hid);
-        AscendC::DataCopy(wcfUB, wcfGM, L.hid);
-        AscendC::DataCopy(wcoUB, wcoGM, L.hid);
+        /* peephole weights: REAL length, zero tail into the padded plane */
+        AscendC::DataCopyExtParams pe;
+        pe.blockCount = 1;
+        pe.blockLen = hidReal * sizeof(DTYPE);
+        pe.srcStride = 0;
+        pe.dstStride = 0;
+        AscendC::DataCopyPad(wciUB, wciGM, pe, AscendC::DataCopyPadExtParams<DTYPE>());
+        AscendC::DataCopyPad(wcfUB, wcfGM, pe, AscendC::DataCopyPadExtParams<DTYPE>());
+        AscendC::DataCopyPad(wcoUB, wcoGM, pe, AscendC::DataCopyPadExtParams<DTYPE>());
+        AscendC::PipeBarrier<PIPE_ALL>();
+        if (L.hid > hidReal) {
+            AscendC::Duplicate<DTYPE>(wciUB[hidReal], static_cast<DTYPE>(0), L.hid - hidReal);
+            AscendC::Duplicate<DTYPE>(wcfUB[hidReal], static_cast<DTYPE>(0), L.hid - hidReal);
+            AscendC::Duplicate<DTYPE>(wcoUB[hidReal], static_cast<DTYPE>(0), L.hid - hidReal);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 
@@ -1444,7 +1482,6 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
 
         const uint32_t sOff = (t * L.mAll + gRow) * GATES * L.hid;   // igates / store, step t
         const uint32_t oOff = ((t + 1) * L.mAll + gRow) * L.hid;     // history slot t+1
-        const uint32_t cOff = (t * L.mAll + gRow) * L.hid;           // co is [T,B,H]: no slot 0
 
         AscendC::LocalTensor<DTYPE> u0(AscendC::TPosition::VECOUT, L.cub[0], L.plane);
         AscendC::LocalTensor<DTYPE> u1(AscendC::TPosition::VECOUT, L.cub[1], L.plane);
@@ -1490,9 +1527,14 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
         /* ⚠ OPT-IN, and the branch is the point. `co` is TF BlockLSTM's seventh output and this
          * extension's own LSTM does not want it -- paying an unconditional [rows,H] store per step
          * for a plane one caller uses is the sort of cost that should be asked for. The scalar
-         * branch is free next to the store it guards. */
+         * branch is free next to the store it guards. GM store is REAL-length (byte-granular). */
         if (wantCo != 0) {
-            AscendC::DataCopy(coGM[cOff], co, work);
+            AscendC::DataCopyExtParams pe;
+            pe.blockCount = 1;
+            pe.blockLen = workReal * sizeof(DTYPE);
+            pe.srcStride = 0;
+            pe.dstStride = 0;
+            AscendC::DataCopyPad(coGM[(t * L.mAll + gRow) * hidReal], co, pe);
         }
 
         /* h_t for the NEXT round's cube. On the last round nobody consumes it, which is harmless.
@@ -1553,7 +1595,7 @@ __global__ __mix__(1, 2) void lstm_fwd_loop_raw(__gm__ uint8_t* ig, __gm__ uint8
     if ASCEND_IS_AIV {
         fwd::VectorLoop(ch::DrainStripe(L.m, fwd::SPLIT, AscendC::GetSubBlockIdx()), blockBase,
                         igGM, h0GM, c0GM, hAllGM, cAllGM, storeGM, coGM, wantCo, L,
-                        coGM, coGM, coGM, 0.0f, 0.0f, 0, 0);
+                        coGM, coGM, coGM, 0.0f, 0.0f, 0, 0, L.hid);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }
@@ -1590,7 +1632,10 @@ __global__ __mix__(1, 2) void lstm_fwd_loop_raw(__gm__ uint8_t* ig, __gm__ uint8
 namespace proj {
 
 /* On-chip layout for one projection chunk. Same discipline as fwd::Layout: both cores build it
- * from the same scalars, which is how they agree on every address without exchanging any. */
+ * from the same scalars, which is how they agree on every address without exchanging any.
+ * ⚠ inSize/hid here are the PADDED extents (padI/padH): every NZ tile on chip runs in padded
+ * units. The REAL extents are carried separately by CubeProject (iReal/hReal) for the GM-side
+ * reads of x/w/b, which keep the true strides and zero-fill the pad columns. */
 struct Layout {
     uint32_t mBlk, tChunk, kChunk, inSize, hid, batch, steps;
     uint32_t m;                       // rows in one chunk = tChunk * mBlk
@@ -1627,8 +1672,10 @@ struct Layout {
     }
 };
 
-/* Cube half. `xGM` is [T, B, I]; `wGM` is TF's fused [I+H, 4H], of which only the first I rows are
- * ours. `bGM` is [4H]. */
+/* Cube half. `xGM`/`wGM` here are the PADDED workspace copies laid out [T, B, padI] and
+ * [padI+padH, 4*padH] (see PadInputsToWs in block_lstm.cpp): every extent is a multiple of
+ * C0F, so the original Nd2Nz loads apply untouched. iReal/hReal are only needed by the
+ * pad pass itself, not here. */
 __aicore__ inline void CubeProject(AscendC::GlobalTensor<DTYPE> xGM,
                                    AscendC::GlobalTensor<DTYPE> wGM,
                                    AscendC::GlobalTensor<DTYPE> bGM, uint32_t blockBase,

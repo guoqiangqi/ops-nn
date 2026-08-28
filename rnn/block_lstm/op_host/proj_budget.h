@@ -46,14 +46,15 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
     if (mBlk == 0 || inSize == 0 || hid == 0 || steps == 0) {
         return false;
     }
-    /* ⚠ Both extents must be C0-aligned, and `kChunk` must DIVIDE I exactly. A ragged K tail would
-     * need a different fractal count on the last block, i.e. a second code path in the innermost
-     * loop -- the kind of asymmetry that is right on the shapes you tried and wrong on the rest. */
-    if (inSize % c0 != 0 || hid % c0 != 0) {
-        return false;
-    }
+    /* ⚠ THE C0 GATE IS GONE: callers pass I/H ALREADY PADDED (padI = CeilAlign(I, c0),
+     * padH = CeilAlign(H, c0)) -- see block_lstm_tiling.cpp. The budget arithmetic below was
+     * already CeilDiv-based and therefore pad-correct; the old `inSize % c0` refusal moved
+     * into the caller, which now pads instead of refusing (TF parity: BlockLSTM accepts any
+     * I/H). `kChunk` must still DIVIDE padI exactly -- a ragged K tail would need a second
+     * addressing path in the innermost loop. The last K block simply runs with a dirty tail:
+     * Mmad honours mp.k exactly and pad lanes do not contribute (measured, cube_helper.h). */
 
-    // Largest K block whose [kChunk, H] B tile fits L0B, subject to dividing I exactly.
+    // Largest K block whose [kChunk, H] B tile fits L0B, subject to dividing padI exactly.
     uint32_t kb = 0;
     for (uint32_t k = inSize; k >= c0; k -= c0) {
         if (inSize % k != 0) {
@@ -107,9 +108,11 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
 inline bool RecurrenceFits(uint32_t B, uint32_t H, uint32_t T, uint32_t mBlk, uint32_t dtypeSize = 4)
 {
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
-    if (H == 0 || H % c0 != 0 || mBlk == 0 || B % mBlk != 0) {
+    if (H == 0 || mBlk == 0 || B % mBlk != 0) {
         return false;
     }
+    /* H is the PADDED extent here (caller passes padH). The Layout math itself is
+     * CeilDiv-based and needs no gate. */
     const fwd::Layout L(B, H, T, mBlk);
     return L.aElems * dtypeSize <= ch::CAP_L0A && L.bElems * dtypeSize <= ch::CAP_L0B &&
            L.cElems * dtypeSize <= ch::CAP_L0C && L.l1Bytes <= ch::CAP_L1 &&

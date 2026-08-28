@@ -22,26 +22,33 @@
 namespace blg {
 
 /* Sets the four chunk parameters and returns true, or returns false -- in which case the caller
- * must REFUSE. Clamping to something that does not fit is the failure this file exists to avoid. */
+ * must REFUSE. Clamping to something that does not fit is the failure this file exists to avoid.
+ *
+ * ⚠ THE C0 GATE IS GONE: callers pass I/H ALREADY PADDED to the dtype's c0 (padI/padH,
+ * block_lstm_grad_tiling.cpp). `c0Step` is that same c0: the iChunk search steps by it so a
+ * chunk is always expressible in whole fractals of the ACTUAL dtype (16 at fp16, 8 at fp32).
+ * The element counts this file derives use blg::C0F (=8) regardless -- safe because a value
+ * padded to 16 is also a multiple of 8, and any 8-granular count of a 16-padded extent equals
+ * the 16-granular one exactly. */
 inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t seqMax,
                            uint32_t mBlk, uint32_t* tcX, uint32_t* iChunk, uint32_t* tcW,
-                           uint32_t* jChunk)
+                           uint32_t* jChunk, uint32_t c0Step = C0F)
 {
     *tcX = 0; *iChunk = 0; *tcW = 0; *jChunk = 0;
     if (B == 0 || I == 0 || H == 0 || T == 0 || mBlk == 0 || B % mBlk != 0) {
         return false;
     }
-    if (I % C0F != 0 || H % C0F != 0) {
+    if (I % c0Step != 0 || H % c0Step != 0) {
         return false;
     }
 
     /* ---- phase B: (tcX, iChunk), largest first ------------------------------------------------
-     * ⚠ iChunk must DIVIDE I. It need not -- a short last chunk is handled -- but the L0B tile is
+     * ⚠ iChunk must DIVIDE padI. It need not -- a short last chunk is handled -- but the L0B tile is
      * allocated for the full iChunk and the drain's UB pitch changes with the chunk, so allowing a
      * ragged one adds a second addressing case for no gain: I is a model constant, not a shape the
      * caller varies. */
     bool foundB = false;
-    for (uint32_t ic = I; ic >= C0F && !foundB; ic -= C0F) {
+    for (uint32_t ic = I; ic >= c0Step && !foundB; ic -= c0Step) {
         if (I % ic != 0) {
             continue;
         }
