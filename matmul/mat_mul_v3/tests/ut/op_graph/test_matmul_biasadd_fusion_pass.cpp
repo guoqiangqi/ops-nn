@@ -881,3 +881,210 @@ TEST_F(MatMulBiasAddFusionPassTest, matMulBiasAddWithCtrlEdgesFusionSuccess)
     }
     EXPECT_TRUE(hasReluCtrl);
 }
+
+TEST_F(MatMulBiasAddFusionPassTest, fanOutPredecessorNodeOrderTest)
+{
+    auto graphBuilder = EsGraphBuilder("fanOutOrder");
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto x1Desc = MakeTensorDesc({16, 16}, DT_FLOAT16);
+    auto x2Desc = MakeTensorDesc({16, 1024}, DT_FLOAT16);
+    auto outDesc = MakeTensorDesc({16, 1024}, DT_FLOAT16);
+    auto biasDesc = MakeTensorDesc({1024}, DT_FLOAT16);
+
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", DT_FLOAT16, FORMAT_ND, {16, 16});
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", DT_FLOAT16, FORMAT_ND, {16, 1024});
+    auto dataBias1 = graphBuilder.CreateInput(2, "dataBias1", DT_FLOAT16, FORMAT_ND, {1024});
+    auto dataBias2 = graphBuilder.CreateInput(3, "dataBias2", DT_FLOAT16, FORMAT_ND, {1024});
+    auto dataBias3 = graphBuilder.CreateInput(4, "dataBias3", DT_FLOAT16, FORMAT_ND, {1024});
+    auto dataBias4 = graphBuilder.CreateInput(5, "dataBias4", DT_FLOAT16, FORMAT_ND, {1024});
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1Desc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+    dataBias1.GetProducer()->UpdateOutputDesc(0, biasDesc);
+    dataBias2.GetProducer()->UpdateOutputDesc(0, biasDesc);
+    dataBias3.GetProducer()->UpdateOutputDesc(0, biasDesc);
+    dataBias4.GetProducer()->UpdateOutputDesc(0, biasDesc);
+
+    auto buildMatMul = [&](const char* name) {
+        auto node = CompliantNodeBuilder(graph)
+                        .OpType("MatMul")
+                        .Name(name)
+                        .IrDefInputs(BuildMatMulIrInputs("MatMul"))
+                        .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .IrDefAttrs(BuildMatMulIrAttrs("MatMul"))
+                        .Build();
+        AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), dataX1.GetProducerOutIndex(), node, 0);
+        AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), dataX2.GetProducerOutIndex(), node, 1);
+        node.UpdateInputDesc(0, x1Desc);
+        node.UpdateInputDesc(1, x2Desc);
+        node.UpdateOutputDesc(0, outDesc);
+        bool v = false;
+        node.SetAttr("transpose_x1", v);
+        node.SetAttr("transpose_x2", v);
+        return node;
+    };
+
+    auto buildAdd = [&](const char* name, GNode matmulNode, const EsTensorHolder& bias) {
+        auto node = CompliantNodeBuilder(graph)
+                        .OpType("Add")
+                        .Name(name)
+                        .IrDefInputs({{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
+        AddEdgeAndUpdatePeerDesc(*graph, matmulNode, 0, node, 0);
+        AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), node, 1);
+        node.UpdateInputDesc(0, outDesc);
+        node.UpdateInputDesc(1, biasDesc);
+        node.UpdateOutputDesc(0, outDesc);
+        return node;
+    };
+
+    auto matmul1 = buildMatMul("matmul1");
+    auto matmul2 = buildMatMul("matmul2");
+    auto matmul3 = buildMatMul("matmul3");
+
+    auto add1 = buildAdd("add1", matmul1, dataBias1);
+    auto add2 = buildAdd("add2", matmul2, dataBias2);
+    auto add3 = buildAdd("add3", matmul3, dataBias3);
+
+    auto add4 = CompliantNodeBuilder(graph)
+                    .OpType("Add")
+                    .Name("add4")
+                    .IrDefInputs({{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                  {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                    .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                    .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), dataX1.GetProducerOutIndex(), add4, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *dataBias4.GetProducer(), dataBias4.GetProducerOutIndex(), add4, 1);
+    add4.UpdateInputDesc(0, x1Desc);
+    add4.UpdateInputDesc(1, biasDesc);
+    TensorDesc add4OutDesc(Shape({16, 1024}), FORMAT_ND, DT_FLOAT16);
+    add4OutDesc.SetOriginShape(Shape({16, 1024}));
+    add4OutDesc.SetOriginFormat(FORMAT_ND);
+    add4.UpdateOutputDesc(0, add4OutDesc);
+
+    auto o1 = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(add1, 0));
+    auto o2 = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(add2, 0));
+    auto o3 = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(add3, 0));
+    auto o4 = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(add4, 0));
+    std::shared_ptr<Graph> graphPtr = graphBuilder.BuildAndReset({o1, o2, o3, o4});
+
+    auto printGraph = [](const char* tag, const std::shared_ptr<Graph>& g) {
+        std::cout << "[GRAPH] " << tag << ":" << std::endl;
+        for (auto& node : g->GetAllNodes()) {
+            AscendString type;
+            node.GetType(type);
+            AscendString name;
+            node.GetName(name);
+            std::cout << "  " << type.GetString() << "(" << name.GetString() << ") inputs:";
+            for (int32_t i = 0; i < static_cast<int32_t>(node.GetInputsSize()); i++) {
+                auto [srcPtr, srcPort] = node.GetInDataNodesAndPortIndexs(i);
+                if (srcPtr != nullptr) {
+                    AscendString srcName;
+                    srcPtr->GetName(srcName);
+                    AscendString srcType;
+                    srcPtr->GetType(srcType);
+                    std::cout << " [" << i << "]=" << srcType.GetString() << "(" << srcName.GetString()
+                              << "):" << srcPort;
+                }
+            }
+            std::cout << " outputs:";
+            for (size_t i = 0; i < node.GetOutputsSize(); i++) {
+                auto consumers = node.GetOutDataNodesAndPortIndexs(static_cast<int32_t>(i));
+                for (auto& [dstPtr, dstPort] : consumers) {
+                    if (dstPtr != nullptr) {
+                        AscendString dstName;
+                        dstPtr->GetName(dstName);
+                        AscendString dstType;
+                        dstPtr->GetType(dstType);
+                        std::cout << " [" << i << "]->" << dstType.GetString() << "(" << dstName.GetString()
+                                  << "):" << dstPort;
+                    }
+                }
+            }
+            bool hasBias = false;
+            if (node.GetAttr("has_bias", hasBias) == GRAPH_SUCCESS && hasBias) {
+                std::cout << " has_bias=true";
+            }
+            std::cout << std::endl;
+        }
+    };
+
+    printGraph("BEFORE", graphPtr);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulBiasAddFusionPass pass;
+    Status status = pass.Run(graphPtr, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+
+    printGraph("AFTER", graphPtr);
+
+    GNode netOutputNode;
+    for (auto& node : graphPtr->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (std::string(type.GetString()).find("NetOutput") != std::string::npos) {
+            netOutputNode = node;
+            break;
+        }
+    }
+    ASSERT_TRUE(netOutputNode.GetInputsSize() > 0);
+
+    auto getInputType = [](const GNode& node, int32_t idx) -> std::string {
+        auto [srcPtr, srcPort] = node.GetInDataNodesAndPortIndexs(idx);
+        if (srcPtr == nullptr) {
+            return "";
+        }
+        AscendString t;
+        srcPtr->GetType(t);
+        return t.GetString();
+    };
+
+    EXPECT_EQ(getInputType(netOutputNode, 0), std::string("MatMul"));
+    EXPECT_EQ(getInputType(netOutputNode, 1), std::string("MatMul"));
+    EXPECT_EQ(getInputType(netOutputNode, 2), std::string("MatMul"));
+    EXPECT_EQ(getInputType(netOutputNode, 3), std::string("Add"));
+
+    auto getInputName = [](const GNode& node, int32_t idx) -> std::string {
+        auto [srcPtr, srcPort] = node.GetInDataNodesAndPortIndexs(idx);
+        if (srcPtr == nullptr) {
+            return "";
+        }
+        AscendString n;
+        srcPtr->GetName(n);
+        return n.GetString();
+    };
+    EXPECT_EQ(getInputName(netOutputNode, 3), std::string("add4"));
+
+    size_t add4Idx = 0;
+    size_t firstMatmulIdx = 0;
+    bool foundAdd4 = false;
+    bool foundFirstMatmul = false;
+    size_t idx = 0;
+    for (auto& node : graphPtr->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        AscendString name;
+        node.GetName(name);
+        if (std::string(name.GetString()) == "add4") {
+            add4Idx = idx;
+            foundAdd4 = true;
+        }
+        if (std::string(type.GetString()) == "MatMul" && !foundFirstMatmul) {
+            firstMatmulIdx = idx;
+            foundFirstMatmul = true;
+        }
+        idx++;
+    }
+    ASSERT_TRUE(foundAdd4);
+    ASSERT_TRUE(foundFirstMatmul);
+    std::cout << "[ORDER] add4 at idx=" << add4Idx << ", first MatMul at idx=" << firstMatmulIdx << std::endl;
+    EXPECT_LT(firstMatmulIdx, add4Idx);
+
+    std::cout << "[RESULT] Add count: " << CountNodes(graphPtr, "Add")
+              << ", MatMul count: " << CountNodes(graphPtr, "MatMul") << std::endl;
+    EXPECT_EQ(CountNodes(graphPtr, "Add"), 1);
+    EXPECT_EQ(CountNodes(graphPtr, "MatMul"), 3);
+}
