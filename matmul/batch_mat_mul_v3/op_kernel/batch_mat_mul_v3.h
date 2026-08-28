@@ -121,20 +121,21 @@ __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_T
     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     const TCubeTiling& tiling = tilingPtr_->matmulTiling.matmulTiling;
     // Locals a0..a5 = tensor dim0..dim5. Blob Dim* are slots: a0=D5, a1=D4, a2=D0 .. a5=D3.
-    uint32_t batchA0 = tilingPtr_->multiBatchInfo.aBatchDim5;
-    uint32_t batchA1 = tilingPtr_->multiBatchInfo.aBatchDim4;
+    // Dim4/5 are appended; callers that omit them leave 0 (loop skip / divide-by-zero). Treat as missing axis (=1).
+    uint32_t batchA0 = tilingPtr_->multiBatchInfo.aBatchDim5 == 0 ? 1 : tilingPtr_->multiBatchInfo.aBatchDim5;
+    uint32_t batchA1 = tilingPtr_->multiBatchInfo.aBatchDim4 == 0 ? 1 : tilingPtr_->multiBatchInfo.aBatchDim4;
     uint32_t batchA2 = tilingPtr_->multiBatchInfo.aBatchDim0;
     uint32_t batchA3 = tilingPtr_->multiBatchInfo.aBatchDim1;
     uint32_t batchA4 = tilingPtr_->multiBatchInfo.aBatchDim2;
     uint32_t batchA5 = tilingPtr_->multiBatchInfo.aBatchDim3;
-    uint32_t batchB0 = tilingPtr_->multiBatchInfo.bBatchDim5;
-    uint32_t batchB1 = tilingPtr_->multiBatchInfo.bBatchDim4;
+    uint32_t batchB0 = tilingPtr_->multiBatchInfo.bBatchDim5 == 0 ? 1 : tilingPtr_->multiBatchInfo.bBatchDim5;
+    uint32_t batchB1 = tilingPtr_->multiBatchInfo.bBatchDim4 == 0 ? 1 : tilingPtr_->multiBatchInfo.bBatchDim4;
     uint32_t batchB2 = tilingPtr_->multiBatchInfo.bBatchDim0;
     uint32_t batchB3 = tilingPtr_->multiBatchInfo.bBatchDim1;
     uint32_t batchB4 = tilingPtr_->multiBatchInfo.bBatchDim2;
     uint32_t batchB5 = tilingPtr_->multiBatchInfo.bBatchDim3;
-    uint32_t batchC0 = tilingPtr_->multiBatchInfo.cBatchDim5;
-    uint32_t batchC1 = tilingPtr_->multiBatchInfo.cBatchDim4;
+    uint32_t batchC0 = tilingPtr_->multiBatchInfo.cBatchDim5 == 0 ? 1 : tilingPtr_->multiBatchInfo.cBatchDim5;
+    uint32_t batchC1 = tilingPtr_->multiBatchInfo.cBatchDim4 == 0 ? 1 : tilingPtr_->multiBatchInfo.cBatchDim4;
     uint32_t batchC2 = tilingPtr_->multiBatchInfo.cBatchDim0;
     uint32_t batchC3 = tilingPtr_->multiBatchInfo.cBatchDim1;
     uint32_t batchC4 = tilingPtr_->multiBatchInfo.cBatchDim2;
