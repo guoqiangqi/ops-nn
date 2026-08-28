@@ -43,6 +43,7 @@ struct AvgPool3DGradNCDHWBaseInfo {
 
 struct AvgPool3DGradNCDHWSplitInfo {
     int64_t isCheckRange{0};
+    int64_t isStrideAligned{0};
     int64_t highAxisInner{1};
     int64_t highAxisTail{1};
     int64_t highAxisOuter{1};

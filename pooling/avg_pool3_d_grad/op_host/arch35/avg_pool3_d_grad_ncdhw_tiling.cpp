@@ -301,6 +301,7 @@ void AvgPool3DGradNCDHWTiling::DynamicAdjustmentDHW()
 void AvgPool3DGradNCDHWTiling::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
+    splitData.isStrideAligned = 0;
     if (baseData.isPad == 1 || baseData.isOverlap == 1) {
         splitData.isCheckRange = 1;
     } else if (inputData.ceilMode) {
@@ -318,12 +319,15 @@ void AvgPool3DGradNCDHWTiling::SearchBestTiling()
 
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
         if (TrySplitAlignD()) {
+            splitData.isStrideAligned = 1;
             return;
         }
         if (TrySplitAlignH()) {
+            splitData.isStrideAligned = 1;
             return;
         }
         if (TrySplitAlignW()) {
+            splitData.isStrideAligned = 1;
             return;
         }
     }
@@ -368,19 +372,19 @@ void AvgPool3DGradNCDHWTiling::AdjustInnerSplitForMultiCore()
         return;
     }
 
-    SearchOuterSingle(splitData.dOutputInner, 1);
+    SearchOuterSingle(splitData.dOutputInner, splitData.isStrideAligned ? inputData.stride[D_DIM] : 1);
     if (splitData.usedCoreNum >= baseData.totalCoreNum) {
         DoBufferCalculate();
         return;
     }
 
-    SearchOuterSingle(splitData.hOutputInner, 1);
+    SearchOuterSingle(splitData.hOutputInner, splitData.isStrideAligned ? inputData.stride[H_DIM] : 1);
     if (splitData.usedCoreNum >= baseData.totalCoreNum) {
         DoBufferCalculate();
         return;
     }
 
-    SearchOuterSingle(splitData.wOutputInner, 1);
+    SearchOuterSingle(splitData.wOutputInner, splitData.isStrideAligned ? inputData.stride[W_DIM] : 1);
     DoBufferCalculate();
 }
 
