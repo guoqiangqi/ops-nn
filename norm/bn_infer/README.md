@@ -44,9 +44,9 @@
     <tr>
   <td>x</td>
   <td>输入</td>
-  <td>被归一化的输入张量。A2/A3兼容声明包含NC1HWC0、NULL及其未知形状映射；Ascend950物理执行路径按950实现收窄为ND、NCHW、NCDHW、NHWC和NDHWC，未提供NC1HWC0和NULL路径。ND格式下通道维为第1维，NCHW/NCDHW格式下通道维为C维，NHWC/NDHWC格式下通道维为最后一维。</td>
+  <td>被归一化的输入张量。A2/A3兼容声明保留NC1HWC0、NULL及其未知形状映射；Ascend950物理执行路径按950实现收窄为ND、NCHW、NCDHW、NHWC和NDHWC，未提供NC1HWC0和NULL路径。ND格式下通道维为第1维，NCHW/NCDHW格式下通道维为C维，NHWC/NDHWC格式下通道维为最后一维。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND、NCHW、NCDHW、NHWC、NDHWC</td>
+      <td>NC1HWC0、NULL、ND、NCHW、NCDHW、NHWC、NDHWC</td>
     </tr>
     <tr>
       <td>scale</td>
@@ -86,9 +86,9 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>归一化后的输出张量，声明格式、数据类型和shape与x一致；Ascend950物理执行格式与x相同。</td>
+      <td>归一化后的输出张量，声明格式、数据类型和shape与x一致；A2/A3兼容声明与x相同，Ascend950物理执行格式与x相同。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND、NCHW、NCDHW、NHWC、NDHWC</td>
+      <td>NC1HWC0、NULL、ND、NCHW、NCDHW、NHWC、NDHWC</td>
     </tr>
   </tbody></table>
 
@@ -99,6 +99,7 @@
 - ND格式下x维度数必须大于等于2；NCHW和NHWC格式下x必须为4维；NCDHW和NDHWC格式下x必须为5维。
 - Ascend950物理执行路径不支持x的任一参与维度为0的空Tensor；host tiling返回`GRAPH_FAILED`，不会进入kernel。
 - A2/A3原型契约保留NC1HWC0和NULL；Ascend950 AscendC物理执行面按950实现收窄为ND、NCHW、NCDHW、NHWC和NDHWC。由于950 Vector kernel/tiling未实现NC1HWC0存储布局，且已知形状NULL无法映射到950物理路径，host tiling在kernel前结构化拒绝这两类格式；该差异通过950独立OpDef/config和tiling隔离，不修改A2/A3实现。
+- <term>Atlas 910/910_93/310p/310b</term> 不支持BFLOAT16；`x` 的BFLOAT16支持只在950物理执行路径上提供。
 - 本算子为GE图内部算子，不提供公开aclnnBNInfer接口；aclnn/torch单算子接口不涉及。
 
 ## 调用说明

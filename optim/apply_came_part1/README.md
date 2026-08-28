@@ -17,19 +17,19 @@
 
 - **计算公式**：
 
-  对二维输入张量 `grad` 中的元素 $g_{i,j}$，以及标量张量 `eps`，先计算：
+  对 `grad` 最后两维 `[N, M]` 的每个batch切片中的元素 $g_{b,\dots,i,j}$，以及标量张量 `eps`，先计算：
 
   $$
-  x_{i,j} = g_{i,j}^{2} + eps
+  x_{b,\dots,i,j} = g_{b,\dots,i,j}^{2} + eps
   $$
 
   再分别进行行、列和全局归约：
 
   $$
   \begin{aligned}
-  sum\_grad\_r_i &= \sum_j x_{i,j} \\
-  sum\_grad\_c_j &= \sum_i x_{i,j} \\
-  sum\_grad\_rc &= \sum_i \sum_j x_{i,j}
+  sum\_grad\_r_{b,\dots,i} &= \sum_j x_{b,\dots,i,j} \\
+  sum\_grad\_c_{b,\dots,j} &= \sum_i x_{b,\dots,i,j} \\
+  sum\_grad\_rc_{b,\dots} &= \sum_i \sum_j x_{b,\dots,i,j}
   \end{aligned}
   $$
 
@@ -53,27 +53,27 @@
   </tr>
 </thead>
 <tbody>
-  <tr>
-    <td>grad</td>
-    <td>输入</td>
-    <td>梯度张量，公式中的<code>grad</code>，rank不小于2；最后两维为<code>[N, M]</code>，前导维为batch维。</td>
-    <td>FLOAT16、FLOAT32、BFLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>eps</td>
-    <td>输入</td>
-    <td>数值稳定项，公式中的<code>eps</code>，为标量或单元素一维张量。</td>
-    <td>FLOAT32</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>sum_grad_r</td>
-    <td>输出</td>
-    <td>按列归约后的行结果，shape为<code>[batch..., N]</code>，对应公式中的<code>sum_grad_r</code>。</td>
-    <td>FLOAT32</td>
-    <td>ND</td>
-  </tr>
+    <tr>
+      <td>grad</td>
+      <td>输入</td>
+      <td>梯度张量，公式中的<code>grad</code>，仅支持Ascend950物理执行路径；rank不小于2，最后两维为<code>[N, M]</code>，前导维为batch维。</td>
+      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>eps</td>
+      <td>输入</td>
+      <td>数值稳定项，公式中的<code>eps</code>，仅支持Ascend950物理执行路径；为标量或单元素一维张量。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>sum_grad_r</td>
+      <td>输出</td>
+      <td>按列归约后的行结果，shape为<code>[batch..., N]</code>，对应公式中的<code>sum_grad_r</code>。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
   <tr>
     <td>sum_grad_c</td>
     <td>输出</td>
@@ -81,14 +81,14 @@
     <td>FLOAT32</td>
     <td>ND</td>
   </tr>
-  <tr>
-    <td>sum_grad_rc</td>
-    <td>输出</td>
-    <td>全局归约结果，shape为<code>[batch...]</code>，对应公式中的<code>sum_grad_rc</code>。</td>
-    <td>FLOAT32</td>
-    <td>ND</td>
-  </tr>
-</tbody>
+    <tr>
+      <td>sum_grad_rc</td>
+      <td>输出</td>
+      <td>全局归约结果，shape为<code>[batch...]</code>，rank为2时退化为标量，对应公式中的<code>sum_grad_rc</code>。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
+  </tbody>
 </table>
 
 ## 约束说明
