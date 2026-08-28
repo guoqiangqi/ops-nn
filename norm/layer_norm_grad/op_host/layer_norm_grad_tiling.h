@@ -134,6 +134,34 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormGrad_600, LayerNormGradTilingDataGroupedReduceBigM)
 
+// LayerNormGradTilingDataTransposeRegBase
+// Transpose RegBase tiling数据, 分基础/backward(dx)/gamma_beta(dgamma,dbeta)三组
+BEGIN_TILING_DATA_DEF(LayerNormGradTilingDataTransposeRegBase)
+// 基础字段: 行列数与epsilon
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(float, epsilon);
+// Backward (dx) fields: 数据转置为[N,M]布局, 单核按mFactorAlign切M轴
+TILING_DATA_FIELD_DEF(int64_t, backwardNAlign); // N轴对齐后大小
+TILING_DATA_FIELD_DEF(int64_t, backwardMAlign); // M轴tile大小（mFactorAlign）
+TILING_DATA_FIELD_DEF(int64_t, backwardMPerCore); // 主核每核M行数
+TILING_DATA_FIELD_DEF(int64_t, backwardUsedCoreNum); // backward实际使用核数
+TILING_DATA_FIELD_DEF(int64_t, backwardMTailCore); // 尾核M行数
+// Transpose gamma_beta (dgamma/dbeta) fields: 两阶段(核内二分cache+核间RA)
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNAlign); // N轴对齐后大小
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMAlign); // 单个数据块M大小（2的幂，64~512）
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMPerCore); // 主核每核M行数
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaUsedCoreNum); // gamma_beta实际使用核数
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMTailCore); // 尾核M行数
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaCacheBufferCount); // cache buffer存活层数（统一按主核）
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainResultCacheID); // 主核二分累加结果cache ID
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailResultCacheID); // 尾核二分累加结果cache ID
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainCoreBasicBlock); // 主核二分累加basicBlockLoop
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailCoreBasicBlock); // 尾核二分累加basicBlockLoop
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(LayerNormGrad_800, LayerNormGradTilingDataTransposeRegBase) // TilingKey=800
+
 // LayerNormGradTilingDataGroupedReduceBigN
 BEGIN_TILING_DATA_DEF(LayerNormGradTilingDataGroupedReduceBigN)
 TILING_DATA_FIELD_DEF(int64_t, row);
@@ -194,7 +222,12 @@ enum class LNGDtypeKey : int {
     BFLOAT16_FLOAT = 5
 };
 
-enum class LNGTemplateKey : int { RECOMPUTE = 5, GROUPED_REDUCE_BIG_M = 6, GROUPED_REDUCE_BIG_N = 7 };
+enum class LNGTemplateKey : int {
+    RECOMPUTE = 5,
+    GROUPED_REDUCE_BIG_M = 6,
+    GROUPED_REDUCE_BIG_N = 7,
+    TRANSPOSE_REGBASE = 8
+};
 
 struct ParamsLayerNormGrad {
     uint32_t coreNum = 0;
@@ -304,6 +337,27 @@ protected:
 private:
     ge::graphStatus GammaBetaKernelTiling();
     ge::graphStatus BackwardKernelTiling();
+};
+
+class LayerNormGradTransposeRegBaseTiling : public LayerNormGradTilingBase {
+public:
+    explicit LayerNormGradTransposeRegBaseTiling(gert::TilingContext* context)
+        : LayerNormGradTilingBase(context)
+    {}
+    ~LayerNormGradTransposeRegBaseTiling() override = default;
+    LayerNormGradTilingDataTransposeRegBase td_;
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+
+private:
+    ge::graphStatus GammaBetaKernelTiling();
+    ge::graphStatus BackwardKernelTiling();
+    int64_t CalcGammaBetaMMax(int64_t mFactorAlign, int64_t mPerCore, int64_t nAlign, int64_t ubSize);
 };
 
 } // namespace optiling
