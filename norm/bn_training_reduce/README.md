@@ -7,9 +7,11 @@
 | <term>Ascend 950PR/Ascend 950DT</term> | √ |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| <term>Atlas 200I/500 A2 推理产品</term> | √ |
+| <term>Atlas 推理系列产品</term> | √ |
+| <term>Atlas 训练系列产品</term> | √ |
+
+> 注：本表按算子在各产品的注册/交付支持面判定（canndev op_info_cfg 注册 + binary_config 预置，Ascend 950PR/Ascend 950DT 为本仓 arch35 实现）——与同族 [BNTrainingUpdateV2](../bn_training_update_v2/README.md) 判据一致。
 
 ## 功能说明
 
