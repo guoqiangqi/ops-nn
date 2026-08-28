@@ -63,7 +63,7 @@ static const std::set<ge::DataType> SCAT_ELE_ADD_DETERM_DTYPE = {ge::DT_FLOAT, g
 // 放宽到 int8/int16/int32（实验放寛）。排除 uint8/int64：uint8 无符号 key 需字节序变换、
 // int64 key 超 radix 上限。
 static const std::set<ge::DataType> SCAT_ELE_SORT_DETERM_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,
-                                                                 ge::DT_INT8,  ge::DT_INT16,   ge::DT_INT32};
+                                                                  ge::DT_INT8,  ge::DT_INT16,   ge::DT_INT32};
 static const std::set<ge::DataType> SCAT_ELE_MUL_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                           ge::DT_INT32, ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8};
 

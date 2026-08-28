@@ -120,9 +120,9 @@ private:
     int64_t dataAxis_ = 1;
     int64_t updatesAxis_ = 1;
     int64_t castTypeSize_ = 0;
-    int64_t isDeterministic_ = 0;       // 原确定性模板语义开关（add 且 dtype∈SCAT_ELE_ADD_DETERM_DTYPE）
-    int64_t isSortDeterministic_ = 0;   // 排序模板 dtype 资格（add 且 ∈SORT_DETERM / none 且 int），
-                                        // 最终启用仍需 IsSortTemplateAdmitted() 通过
+    int64_t isDeterministic_ = 0;     // 原确定性模板语义开关（add 且 dtype∈SCAT_ELE_ADD_DETERM_DTYPE）
+    int64_t isSortDeterministic_ = 0; // 排序模板 dtype 资格（add 且 ∈SORT_DETERM / none 且 int），
+                                      // 最终启用仍需 IsSortTemplateAdmitted() 通过
     int64_t preAxis_ = 1;
     int64_t midAxis_ = 1;
     int64_t afterAxis_ = 1;
