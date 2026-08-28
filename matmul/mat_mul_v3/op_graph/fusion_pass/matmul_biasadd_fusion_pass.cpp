@@ -235,7 +235,11 @@ bool GetMatchedNodes(const std::unique_ptr<MatchResult>& matchResult, GNode& mat
 EsTensorHolder CreateBiasAddOrAddNode(EsGraphBuilder& builder, const char* opType, const EsTensorHolder& input0,
                                       const EsTensorHolder& input1)
 {
-    auto* graph = builder.GetCGraphBuilder()->GetGraph();
+    auto* cBuilder = builder.GetCGraphBuilder();
+    FUSION_PASS_CHECK(cBuilder == nullptr, OPS_LOG_E(kPassName, "Get CGraphBuilder failed."),
+                      return EsTensorHolder(nullptr));
+    auto* graph = cBuilder->GetGraph();
+    FUSION_PASS_CHECK(graph == nullptr, OPS_LOG_E(kPassName, "Get graph failed."), return EsTensorHolder(nullptr));
     std::vector<CompliantNodeBuilder::IrInputDef> inputs;
     if (strcmp(opType, kOpTypeBiasAdd) == 0) {
         inputs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
@@ -250,9 +254,19 @@ EsTensorHolder CreateBiasAddOrAddNode(EsGraphBuilder& builder, const char* opTyp
                     .IrDefInputs(inputs)
                     .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                     .Build();
-    AddEdgeAndUpdatePeerDesc(*graph, *input0.GetProducer(), input0.GetProducerOutIndex(), node, 0);
-    AddEdgeAndUpdatePeerDesc(*graph, *input1.GetProducer(), input1.GetProducerOutIndex(), node, 1);
-    auto* yHolder = builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0);
+    FUSION_PASS_CHECK(input0.GetProducer() == nullptr, OPS_LOG_E(kPassName, "input0 producer is null."),
+                      return EsTensorHolder(nullptr));
+    FUSION_PASS_CHECK(input1.GetProducer() == nullptr, OPS_LOG_E(kPassName, "input1 producer is null."),
+                      return EsTensorHolder(nullptr));
+    FUSION_PASS_CHECK(
+        AddEdgeAndUpdatePeerDesc(*graph, *input0.GetProducer(), input0.GetProducerOutIndex(), node, 0) != GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "AddEdge for input0 failed."), return EsTensorHolder(nullptr));
+    FUSION_PASS_CHECK(
+        AddEdgeAndUpdatePeerDesc(*graph, *input1.GetProducer(), input1.GetProducerOutIndex(), node, 1) != GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "AddEdge for input1 failed."), return EsTensorHolder(nullptr));
+    auto* yHolder = cBuilder->GetTensorHolderFromNode(node, 0);
+    FUSION_PASS_CHECK(yHolder == nullptr, OPS_LOG_E(kPassName, "Get tensor holder from node failed."),
+                      return EsTensorHolder(nullptr));
     return EsTensorHolder(yHolder);
 }
 
@@ -312,13 +326,17 @@ EsTensorHolder CreateReplaceInput(EsGraphBuilder& builder, int64_t idx, const ch
                                      srcDesc.GetShape().GetDims());
     GNode inputNode = *input.GetProducer();
     TensorDesc desc;
-    inputNode.GetOutputDesc(0, desc);
+    FUSION_PASS_CHECK(inputNode.GetOutputDesc(0, desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get output desc failed for idx %lld.", static_cast<long long>(idx)),
+                      return EsTensorHolder(nullptr));
     desc.SetDataType(srcDesc.GetDataType());
     desc.SetFormat(srcDesc.GetFormat());
     desc.SetShape(srcDesc.GetShape());
     desc.SetOriginShape(srcDesc.GetShape());
     desc.SetOriginFormat(srcDesc.GetFormat());
-    inputNode.UpdateOutputDesc(0, desc);
+    FUSION_PASS_CHECK(inputNode.UpdateOutputDesc(0, desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update output desc failed for idx %lld.", static_cast<long long>(idx)),
+                      return EsTensorHolder(nullptr));
     return input;
 }
 
@@ -332,7 +350,10 @@ Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphIn
         }
         auto matchNode = allInputs[0];
         TensorDesc tensorDesc;
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
+        if (matchNode.node.GetInputDesc(matchNode.index, tensorDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_W(kPassName, "Get input desc failed, skip this input.");
+            continue;
+        }
         inputShapes.emplace_back(tensorDesc.GetShape());
     }
     return GeUtils::InferShape(*replaceGraph, inputShapes);
@@ -363,7 +384,7 @@ bool GetMatchedTensorDescs(const GNode& matchedMatmulNode, const GNode& biasData
     return true;
 }
 
-void CopyMatMulAttrs(const GNode& matchedMatmulNode, GNode& newMatmulNode, const AscendString& targetOpTypeStr)
+bool CopyMatMulAttrs(const GNode& matchedMatmulNode, GNode& newMatmulNode, const AscendString& targetOpTypeStr)
 {
     bool isBatch = IsBatchOpType(targetOpTypeStr);
     const char* transAttr1 = isBatch ? kAttrAdjX1 : kAttrTransposeX1;
@@ -379,19 +400,26 @@ void CopyMatMulAttrs(const GNode& matchedMatmulNode, GNode& newMatmulNode, const
         OPS_LOG_D(kPassName, "Get %s attr failed, use default false.", transAttr2);
         transX2 = false;
     }
-    newMatmulNode.SetAttr(transAttr1, transX1);
-    newMatmulNode.SetAttr(transAttr2, transX2);
+    FUSION_PASS_CHECK(newMatmulNode.SetAttr(transAttr1, transX1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Set %s attr failed.", transAttr1), return false);
+    FUSION_PASS_CHECK(newMatmulNode.SetAttr(transAttr2, transX2) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Set %s attr failed.", transAttr2), return false);
 
     int64_t offsetX = 0;
     if (matchedMatmulNode.GetAttr(kAttrOffsetX, offsetX) == GRAPH_SUCCESS) {
-        newMatmulNode.SetAttr(kAttrOffsetX, offsetX);
+        FUSION_PASS_CHECK(newMatmulNode.SetAttr(kAttrOffsetX, offsetX) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Set offset_x attr failed."), return false);
         OPS_LOG_D(kPassName, "Copy offset_x = %lld to new node.", static_cast<long long>(offsetX));
     }
 
-    CopyOtherAttrs(matchedMatmulNode, newMatmulNode, kPassName);
+    if (!CopyOtherAttrs(matchedMatmulNode, newMatmulNode, kPassName)) {
+        return false;
+    }
 
     bool hasBias = true;
-    newMatmulNode.SetAttr(kAttrHasBias, hasBias);
+    FUSION_PASS_CHECK(newMatmulNode.SetAttr(kAttrHasBias, hasBias) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Set has_bias attr failed."), return false);
+    return true;
 }
 
 } // namespace
@@ -470,14 +498,26 @@ GraphUniqPtr MatMulBiasAddFusionPass::Replacement(const std::unique_ptr<MatchRes
 
     auto builder = EsGraphBuilder("replacement");
     auto rX1 = CreateReplaceInput(builder, kX1InputIdx, "x1", x1Desc);
+    FUSION_PASS_CHECK(rX1.GetCTensorHolder() == nullptr, OPS_LOG_E(kPassName, "Create replace input x1 failed."),
+                      return nullptr);
     auto rX2 = CreateReplaceInput(builder, kX2InputIdx, "x2", x2Desc);
+    FUSION_PASS_CHECK(rX2.GetCTensorHolder() == nullptr, OPS_LOG_E(kPassName, "Create replace input x2 failed."),
+                      return nullptr);
     auto rBias = CreateReplaceInput(builder, kBiasInputIdx, "bias", biasDesc);
+    FUSION_PASS_CHECK(rBias.GetCTensorHolder() == nullptr, OPS_LOG_E(kPassName, "Create replace input bias failed."),
+                      return nullptr);
 
     auto rMatMul = CreateMatMulLikeNode(builder, targetOpTypeStr.GetString(), rX1, rX2, rBias, nullptr);
+    FUSION_PASS_CHECK(rMatMul.GetCTensorHolder() == nullptr, OPS_LOG_E(kPassName, "Create matmul like node failed."),
+                      return nullptr);
+    FUSION_PASS_CHECK(rMatMul.GetProducer() == nullptr, OPS_LOG_E(kPassName, "Matmul node producer is null."),
+                      return nullptr);
     GNode newMatmulNode = *rMatMul.GetProducer();
 
-    CopyMatMulAttrs(matchedMatmulNode, newMatmulNode, targetOpTypeStr);
-    newMatmulNode.UpdateOutputDesc(0, outputDesc);
+    FUSION_PASS_CHECK(!CopyMatMulAttrs(matchedMatmulNode, newMatmulNode, targetOpTypeStr),
+                      OPS_LOG_E(kPassName, "Copy matmul attrs failed."), return nullptr);
+    FUSION_PASS_CHECK(newMatmulNode.UpdateOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update output desc failed."), return nullptr);
 
     OPS_LOG_I(kPassName, "Created new matmul node with bias, type=%s.", targetOpTypeStr.GetString());
 
