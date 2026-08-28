@@ -509,6 +509,7 @@ public:
         intriParams.nz2ndEn = true;
         intriParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION; // 3 unitflag
         AscendC::SetFixpipeNz2ndFlag(1, 1, 1);
+        AscendC::PipeBarrier<PIPE_FIX>();
         AscendC::DataCopy(cGlobal, c1Local, intriParams);
         if (isSplitSingleK_ && isEndSplitK_) {
             AscendC::DisableDmaAtomic();

@@ -394,6 +394,7 @@ public:
         AscendC::SetFixpipeNz2ndFlag(
             curIterBatchL0, Align(mInGM, AscendC::BLOCK_CUBE) * Align(nInGM, AscendC::BLOCK_CUBE) / AscendC::BLOCK_CUBE,
             mInGM * nInGM);
+        AscendC::PipeBarrier<PIPE_FIX>();
         AscendC::DataCopy(cGlobal, l0c, intriParams);
     }
 

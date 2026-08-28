@@ -338,6 +338,7 @@ public:
         intriParams.nz2ndEn = true;
         intriParams.unitFlag = FINAL_ACCUMULATION;
         AscendC::SetFixpipeNz2ndFlag(1, 1, 1);
+        AscendC::PipeBarrier<PIPE_FIX>();
         if (checkIsSkScene) {
             AscendC::DataCopy(workspaceGlobal, c1Local, intriParams);
         } else {
