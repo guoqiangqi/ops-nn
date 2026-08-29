@@ -233,58 +233,79 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPool3dNdSimtCompu
     TYPE_T shiftC = AvgPool3DSimtParam[7];
 
     using DIV_T = typename std::conditional<std::is_same<TYPE_T, int32_t>::value, uint32_t, uint64_t>::type;
-    TYPE_T outSize = SimtTilingData->nDim * SimtTilingData->cDim * SimtTilingData->dOutDim * SimtTilingData->hOutDim *
-                     SimtTilingData->wOutDim;
+    // ===== 新增：将 SimtTilingData 成员提取为局部变量 =====
+    TYPE_T nDim = SimtTilingData->nDim;
+    TYPE_T cDim = SimtTilingData->cDim;
+    TYPE_T dOutDim = SimtTilingData->dOutDim;
+    TYPE_T hOutDim = SimtTilingData->hOutDim;
+    TYPE_T wOutDim = SimtTilingData->wOutDim;
+    TYPE_T dInDim = SimtTilingData->dInDim;
+    TYPE_T hInDim = SimtTilingData->hInDim;
+    TYPE_T wInDim = SimtTilingData->wInDim;
+    TYPE_T sD = SimtTilingData->sD;
+    TYPE_T sH = SimtTilingData->sH;
+    TYPE_T sW = SimtTilingData->sW;
+    TYPE_T fPad = SimtTilingData->fPad;
+    TYPE_T tPad = SimtTilingData->tPad;
+    TYPE_T lPad = SimtTilingData->lPad;
+    TYPE_T kD = SimtTilingData->kD;
+    TYPE_T kH = SimtTilingData->kH;
+    TYPE_T kW = SimtTilingData->kW;
+    TYPE_T bkPad = SimtTilingData->bkPad;
+    TYPE_T bPad = SimtTilingData->bPad;
+    TYPE_T rPad = SimtTilingData->rPad;
+    TYPE_T divisorOverride = SimtTilingData->divisorOverride;
+    TYPE_T countIncludePad = SimtTilingData->countIncludePad;
+    // ===== 提取结束 =====
+
+    TYPE_T outSize = nDim * cDim * dOutDim * hOutDim * wOutDim;
     for (DIV_T i = blockIdx.x * blockDim.x + threadIdx.x; i < outSize; i += gridDim.x * blockDim.x) {
         DIV_T quotientC = Simt::UintDiv<DIV_T>(i, magicC, shiftC);
         DIV_T quotientW = Simt::UintDiv<DIV_T>(quotientC, magicW, shiftW);
         DIV_T quotientH = Simt::UintDiv<DIV_T>(quotientW, magicH, shiftH);
         DIV_T quotientD = Simt::UintDiv<DIV_T>(quotientH, magicD, shiftD);
-        TYPE_T pc = i - quotientC * SimtTilingData->cDim;
-        TYPE_T pw = quotientC - quotientW * SimtTilingData->wOutDim;
-        TYPE_T ph = quotientW - quotientH * SimtTilingData->hOutDim;
-        TYPE_T pd = quotientH - quotientD * SimtTilingData->dOutDim;
+        TYPE_T pc = i - quotientC * cDim;
+        TYPE_T pw = quotientC - quotientW * wOutDim;
+        TYPE_T ph = quotientW - quotientH * hOutDim;
+        TYPE_T pd = quotientH - quotientD * dOutDim;
         TYPE_T pn = quotientD;
-        TYPE_T dStart = pd * SimtTilingData->sD - SimtTilingData->fPad;
-        TYPE_T hStart = ph * SimtTilingData->sH - SimtTilingData->tPad;
-        TYPE_T wStart = pw * SimtTilingData->sW - SimtTilingData->lPad;
-        TYPE_T dEnd = min(dStart + (TYPE_T)SimtTilingData->kD,
-                          (TYPE_T)SimtTilingData->dInDim + (TYPE_T)SimtTilingData->bkPad);
-        TYPE_T hEnd = min(hStart + (TYPE_T)SimtTilingData->kH,
-                          (TYPE_T)SimtTilingData->hInDim + (TYPE_T)SimtTilingData->bPad);
-        TYPE_T wEnd = min(wStart + (TYPE_T)SimtTilingData->kW,
-                          (TYPE_T)SimtTilingData->wInDim + (TYPE_T)SimtTilingData->rPad);
+        TYPE_T dStart = pd * sD - fPad;
+        TYPE_T hStart = ph * sH - tPad;
+        TYPE_T wStart = pw * sW - lPad;
+        TYPE_T dEnd = min(dStart + kD, dInDim + bkPad);
+        TYPE_T hEnd = min(hStart + kH, hInDim + bPad);
+        TYPE_T wEnd = min(wStart + kW, wInDim + rPad);
         TYPE_T poolSize = (dEnd - dStart) * (hEnd - hStart) * (wEnd - wStart);
         dStart = max(dStart, (TYPE_T)0);
         hStart = max(hStart, (TYPE_T)0);
         wStart = max(wStart, (TYPE_T)0);
-        dEnd = min(dEnd, (TYPE_T)SimtTilingData->dInDim);
-        hEnd = min(hEnd, (TYPE_T)SimtTilingData->hInDim);
-        wEnd = min(wEnd, (TYPE_T)SimtTilingData->wInDim);
+        dEnd = min(dEnd, dInDim);
+        hEnd = min(hEnd, hInDim);
+        wEnd = min(wEnd, wInDim);
         if (dStart >= dEnd || hStart >= hEnd || wStart >= wEnd) {
             y[i] = 0;
             continue;
         }
 
         TYPE_T divisorFactor;
-        if (SimtTilingData->divisorOverride) {
-            divisorFactor = SimtTilingData->divisorOverride;
+        if (divisorOverride) {
+            divisorFactor = divisorOverride;
         } else {
-            if (SimtTilingData->countIncludePad) {
+            if (countIncludePad) {
                 divisorFactor = poolSize;
             } else {
                 divisorFactor = (dEnd - dStart) * (hEnd - hStart) * (wEnd - wStart);
             }
         }
         float sum = 0;
-        auto xData = x + pn * SimtTilingData->dInDim * SimtTilingData->hInDim * SimtTilingData->wInDim *
-                             SimtTilingData->cDim;
+        auto xData = x + pn * dInDim * hInDim * wInDim * cDim;
+
+        // ===== 内层循环：不再有 SimtTilingData-> 访问 =====
         for (TYPE_T d = dStart; d < dEnd; d++) {
             for (TYPE_T h = hStart; h < hEnd; h++) {
                 for (TYPE_T w = wStart; w < wEnd; w++) {
-                    TYPE_T idxOffset = d * SimtTilingData->hInDim * SimtTilingData->wInDim +
-                                       h * SimtTilingData->wInDim + w;
-                    sum += static_cast<float>(xData[idxOffset * SimtTilingData->cDim + pc]);
+                    TYPE_T idxOffset = d * hInDim * wInDim + h * wInDim + w;
+                    sum += static_cast<float>(xData[idxOffset * cDim + pc]);
                 }
             }
         }
