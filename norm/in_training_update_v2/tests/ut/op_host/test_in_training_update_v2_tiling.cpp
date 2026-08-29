@@ -1,0 +1,341 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include <gtest/gtest.h>
+#include <cstdint>
+#include <vector>
+
+#include "tiling_case_executor.h"
+#include "tiling_context_faker.h"
+#include "../../../op_host/arch35/in_training_update_v2_tiling_arch35.h"
+#include "../../../op_kernel/arch35/in_training_update_v2_tiling_data.h"
+
+namespace {
+constexpr uint64_t CORE_NUM = 64U;
+constexpr uint64_t UB_SIZE = 245760U;
+constexpr uint64_t TILING_DATA_CAPACITY = 4096U;
+
+struct CaseConfig {
+    std::vector<int64_t> xDims{2, 3, 4, 5};
+    std::vector<int64_t> sumDims;
+    std::vector<int64_t> squareDims;
+    std::vector<int64_t> gammaDims;
+    std::vector<int64_t> betaDims;
+    std::vector<int64_t> meanDims;
+    std::vector<int64_t> varianceDims;
+    std::vector<int64_t> yDims;
+    std::vector<int64_t> batchMeanDims;
+    std::vector<int64_t> batchVarianceDims;
+    ge::Format xOrigin = ge::FORMAT_NCHW;
+    ge::Format outputOrigin = ge::FORMAT_RESERVED;
+    ge::DataType xDtype = ge::DT_FLOAT;
+    ge::DataType sumDtype = ge::DT_FLOAT;
+    ge::DataType gammaDtype = ge::DT_FLOAT;
+    bool hasGamma = false;
+    bool hasBeta = false;
+    bool hasMean = false;
+    bool hasVariance = false;
+    bool includeAttrs = true;
+    uint64_t coreNum = CORE_NUM;
+    uint64_t ubSize = UB_SIZE;
+};
+
+gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
+{
+    gert::StorageShape shape;
+    for (int64_t dim : dims) {
+        shape.MutableOriginShape().AppendDim(dim);
+        shape.MutableStorageShape().AppendDim(dim);
+    }
+    return shape;
+}
+
+std::vector<int64_t> DefaultStatDims(const CaseConfig& config)
+{
+    if (config.xDims.size() != 4) {
+        return {2, 3, 1, 1};
+    }
+    if (config.xOrigin == ge::FORMAT_NHWC) {
+        return {config.xDims[0], 1, 1, config.xDims[3]};
+    }
+    return {config.xDims[0], config.xDims[1], 1, 1};
+}
+
+std::vector<int64_t> DefaultAffineDims(const CaseConfig& config, bool shared)
+{
+    const auto stats = DefaultStatDims(config);
+    if (!shared) {
+        return stats;
+    }
+    if (config.xOrigin == ge::FORMAT_NHWC) {
+        return {1, 1, 1, stats[3]};
+    }
+    return {1, stats[1], 1, 1};
+}
+
+bool RunCase(const CaseConfig& config, TilingInfo& info)
+{
+    const auto statDims = config.sumDims.empty() ? DefaultStatDims(config) : config.sumDims;
+    const auto squareDims = config.squareDims.empty() ? statDims : config.squareDims;
+    const auto yDims = config.yDims.empty() ? config.xDims : config.yDims;
+    const auto batchMeanDims = config.batchMeanDims.empty() ? statDims : config.batchMeanDims;
+    const auto batchVarianceDims = config.batchVarianceDims.empty() ? statDims : config.batchVarianceDims;
+    const ge::Format outputOrigin = config.outputOrigin == ge::FORMAT_RESERVED ? config.xOrigin : config.outputOrigin;
+
+    std::vector<gert::TilingContextPara::TensorDescription> inputs = {
+        {MakeShape(config.xDims), config.xDtype, config.xOrigin, false, nullptr, config.xOrigin},
+        {MakeShape(statDims), config.sumDtype, ge::FORMAT_ND, false, nullptr, config.xOrigin},
+        {MakeShape(squareDims), ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, config.xOrigin},
+    };
+    if (config.hasGamma) {
+        const auto dims = config.gammaDims.empty() ? DefaultAffineDims(config, true) : config.gammaDims;
+        inputs.push_back({MakeShape(dims), config.gammaDtype, ge::FORMAT_ND, false, nullptr, config.xOrigin});
+    }
+    if (config.hasBeta) {
+        const auto dims = config.betaDims.empty() ? DefaultAffineDims(config, false) : config.betaDims;
+        inputs.push_back({MakeShape(dims), ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, config.xOrigin});
+    }
+    if (config.hasMean) {
+        const auto dims = config.meanDims.empty() ? statDims : config.meanDims;
+        inputs.push_back({MakeShape(dims), ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, config.xOrigin});
+    }
+    if (config.hasVariance) {
+        const auto dims = config.varianceDims.empty() ? statDims : config.varianceDims;
+        inputs.push_back({MakeShape(dims), ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, config.xOrigin});
+    }
+
+    std::vector<gert::TilingContextPara::TensorDescription> outputs = {
+        {MakeShape(yDims), config.xDtype, config.xOrigin, false, nullptr, outputOrigin},
+        {MakeShape(batchMeanDims), ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, outputOrigin},
+        {MakeShape(batchVarianceDims), ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, outputOrigin},
+    };
+    std::vector<gert::TilingContextPara::OpAttr> attrs;
+    if (config.includeAttrs) {
+        attrs.push_back({"momentum", Ops::NN::AnyValue::CreateFrom<float>(0.25F)});
+        attrs.push_back({"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1.0e-4F)});
+    }
+    const std::vector<uint32_t> inputInstances = {1,
+                                                  1,
+                                                  1,
+                                                  config.hasGamma ? 1U : 0U,
+                                                  config.hasBeta ? 1U : 0U,
+                                                  config.hasMean ? 1U : 0U,
+                                                  config.hasVariance ? 1U : 0U};
+    const std::vector<uint32_t> outputInstances = {1, 1, 1};
+    optiling::INTrainingUpdateV2CompileInfo compileInfo{static_cast<int64_t>(config.coreNum),
+                                                        static_cast<int64_t>(config.ubSize)};
+    gert::TilingContextPara para("INTrainingUpdateV2", inputs, outputs, attrs, inputInstances, outputInstances,
+                                 &compileInfo, config.coreNum, config.ubSize, TILING_DATA_CAPACITY);
+    return ExecuteTiling(para, info);
+}
+
+const INTrainingUpdateV2TilingData& Data(const TilingInfo& info)
+{
+    EXPECT_EQ(info.tilingDataSize, sizeof(INTrainingUpdateV2TilingData));
+    return *reinterpret_cast<const INTrainingUpdateV2TilingData*>(info.tilingData.get());
+}
+
+TEST(INTrainingUpdateV2Tiling, NchwFullPairsUseIndependentAffineBroadcastStrides)
+{
+    CaseConfig config;
+    config.hasGamma = config.hasBeta = config.hasMean = config.hasVariance = true;
+    config.gammaDims = {1, 3, 1, 1};
+    config.betaDims = {2, 3, 1, 1};
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 1);
+    EXPECT_EQ(info.blockNum, 6U);
+    const auto& data = Data(info);
+    EXPECT_EQ(data.n, 2);
+    EXPECT_EQ(data.c, 3);
+    EXPECT_EQ(data.r, 20);
+    EXPECT_EQ(data.hasAffine, 1);
+    EXPECT_EQ(data.hasRunning, 1);
+    EXPECT_EQ(data.gammaBatchStride, 0);
+    EXPECT_EQ(data.betaBatchStride, 3);
+    EXPECT_FLOAT_EQ(data.momentum, 0.25F);
+    EXPECT_FLOAT_EQ(data.epsilon, 1.0e-4F);
+}
+
+TEST(INTrainingUpdateV2Tiling, NhwcTailUsesTwoDimensionalDmaTile)
+{
+    CaseConfig config;
+    config.xDims = {2, 3, 5, 65};
+    config.xOrigin = ge::FORMAT_NHWC;
+    config.xDtype = ge::DT_FLOAT16;
+    config.hasGamma = config.hasBeta = true;
+    config.gammaDims = {2, 1, 1, 65};
+    config.betaDims = {1, 1, 1, 65};
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 2);
+    const auto& data = Data(info);
+    EXPECT_EQ(data.n, 2);
+    EXPECT_EQ(data.c, 65);
+    EXPECT_EQ(data.r, 15);
+    EXPECT_EQ(data.cTile, 64);
+    EXPECT_EQ(data.rowStrideElems, 64);
+    EXPECT_GE(data.rTile, 1);
+    EXPECT_EQ(data.gammaBatchStride, 65);
+    EXPECT_EQ(data.betaBatchStride, 0);
+}
+
+TEST(INTrainingUpdateV2Tiling, MissingAllOptionalInputsSelectsPlainNormalization)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(CaseConfig{}, info));
+    const auto& data = Data(info);
+    EXPECT_EQ(data.hasAffine, 0);
+    EXPECT_EQ(data.hasRunning, 0);
+}
+
+TEST(INTrainingUpdateV2Tiling, HalfPairsAreAcceptedAndOrphansAreNotShapeCoupled)
+{
+    CaseConfig config;
+    config.xDims = {2, 5, 3, 3};
+    config.hasGamma = true;
+    config.gammaDims = {7, 5, 1, 1};
+    config.hasMean = true;
+    config.meanDims = {9, 5, 1, 1};
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    const auto& data = Data(info);
+    EXPECT_EQ(data.hasAffine, 0);
+    EXPECT_EQ(data.hasRunning, 0);
+}
+
+TEST(INTrainingUpdateV2Tiling, EmptyNUsesDedicatedNoAccessTemplate)
+{
+    CaseConfig config;
+    config.xDims = {0, 3, 4, 5};
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 0);
+    EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(Data(info).totalElements, 0);
+}
+
+TEST(INTrainingUpdateV2Tiling, MissingAttributesUsePublicDefaults)
+{
+    CaseConfig config;
+    config.includeAttrs = false;
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_FLOAT_EQ(Data(info).momentum, 0.1F);
+    EXPECT_FLOAT_EQ(Data(info).epsilon, 1.0e-5F);
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsRankFiveEvenWhenShapesOtherwiseMatch)
+{
+    CaseConfig config;
+    config.xDims = {2, 3, 4, 5, 6};
+    config.sumDims = {2, 3, 1, 1};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsFormatOutsidePublicNchwNhwcContract)
+{
+    CaseConfig config;
+    config.xOrigin = ge::FORMAT_NCDHW;
+    config.xDims = {2, 3, 4, 5};
+    config.sumDims = {2, 3, 1, 1};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsRequiredStatisticShapeMismatch)
+{
+    CaseConfig config;
+    config.sumDims = {1, 3, 1, 1};
+    config.squareDims = {2, 3, 1, 1};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsActiveAffineBatchOutsideOneOrN)
+{
+    CaseConfig config;
+    config.xDims = {3, 4, 2, 2};
+    config.hasGamma = config.hasBeta = true;
+    config.gammaDims = {2, 4, 1, 1};
+    config.betaDims = {1, 4, 1, 1};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsActiveRunningStatisticMismatch)
+{
+    CaseConfig config;
+    config.hasMean = config.hasVariance = true;
+    config.meanDims = {1, 3, 1, 1};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsInvalidOrphanDtype)
+{
+    CaseConfig config;
+    config.hasGamma = true;
+    config.gammaDtype = ge::DT_FLOAT16;
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsZeroSpatialDimensionForNonEmptyNc)
+{
+    CaseConfig config;
+    config.xDims = {2, 3, 0, 5};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsUnresolvedDynamicDimensionAtTilingTime)
+{
+    CaseConfig config;
+    config.xDims = {2, 3, -1, 5};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsOutputOriginFormatMismatch)
+{
+    CaseConfig config;
+    config.outputOrigin = ge::FORMAT_NHWC;
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsUnsupportedXDataType)
+{
+    CaseConfig config;
+    config.xDtype = ge::DT_BF16;
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsUbTooSmallForOneVectorTile)
+{
+    CaseConfig config;
+    config.ubSize = 14000;
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsNhwcRowStrideOutsideDmaField)
+{
+    CaseConfig config;
+    config.xOrigin = ge::FORMAT_NHWC;
+    config.xDims = {1, 1, 1, 1073741824};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+} // namespace
