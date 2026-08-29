@@ -62,6 +62,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -153,6 +154,9 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
     }
 
     context->SetBlockDim(usedCoreNum);
+    OP_LOGI(context->GetNodeName(), "[TilingData] Sigma=%f, MultiplyValue=%f, AddsValue=%f, totalNum=%ld, blockFactor=%ld, ubFactor=%ld",
+            tiling->Sigma, tiling->MultiplyValue, tiling->AddsValue, tiling->totalNum, tiling->blockFactor,
+            tiling->ubFactor);
     return ge::GRAPH_SUCCESS;
 }
 

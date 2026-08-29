@@ -81,6 +81,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -98,6 +99,13 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
                     OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
         context->SetBlockDim(1);
         context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
+        OP_LOGI(context->GetNodeName(),
+                "[TilingData] smallCoreDataNum=%ld, bigCoreDataNum=%ld, tileDataNum=%ld, "
+                "smallTailDataNum=%ld, bigTailDataNum=%ld, finalSmallTileNum=%ld, finalBigTileNum=%ld, "
+                "tailBlockNum=%ld, alpha=%f, invAlpha=%f",
+                tiling->smallCoreDataNum, tiling->bigCoreDataNum, tiling->tileDataNum,
+                tiling->smallTailDataNum, tiling->bigTailDataNum, tiling->finalSmallTileNum,
+                tiling->finalBigTileNum, tiling->tailBlockNum, tiling->alpha, tiling->invAlpha);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -187,6 +195,13 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
 
     context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
     context->SetBlockDim(finalCoreNum);
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] smallCoreDataNum=%ld, bigCoreDataNum=%ld, tileDataNum=%ld, "
+            "smallTailDataNum=%ld, bigTailDataNum=%ld, finalSmallTileNum=%ld, finalBigTileNum=%ld, "
+            "tailBlockNum=%ld, alpha=%f, invAlpha=%f",
+            tiling->smallCoreDataNum, tiling->bigCoreDataNum, tiling->tileDataNum,
+            tiling->smallTailDataNum, tiling->bigTailDataNum, tiling->finalSmallTileNum,
+            tiling->finalBigTileNum, tiling->tailBlockNum, tiling->alpha, tiling->invAlpha);
     return ge::GRAPH_SUCCESS;
 }
 

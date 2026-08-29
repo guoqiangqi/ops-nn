@@ -236,6 +236,7 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, ge::DataTy
 
 static ge::graphStatus SoftShrinkGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter SoftShrinkGradTilingFunc");
 
     uint64_t ubSize;
@@ -272,6 +273,10 @@ static ge::graphStatus SoftShrinkGradTilingFunc(gert::TilingContext* context)
     tiling->lambd = lambd;
     context->SetBlockDim(tiling->blockNum);
     ASCENDC_TPL_SEL_PARAM(context, bufferMode);
+
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] blockFormer=%ld, blockNum=%ld, coreNum=%d, dim0=%ld, lambd=%f, ubFormer=%ld",
+            tiling->blockFormer, tiling->blockNum, tiling->coreNum, tiling->dim0, tiling->lambd, tiling->ubFormer);
 
     return ge::GRAPH_SUCCESS;
 }

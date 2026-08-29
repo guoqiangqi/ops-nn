@@ -154,6 +154,7 @@ static ge::graphStatus ComputeTiling(gert::TilingContext* context, SeluTilingDat
 
 static ge::graphStatus SeluTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     int64_t coreNum = static_cast<int64_t>(GetAivCoreNum(context));
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     uint64_t ubSize = static_cast<uint64_t>(GetUbSize(context));
@@ -174,6 +175,8 @@ static ge::graphStatus SeluTilingFunc(gert::TilingContext* context)
 
     if (totalElements == 0) {
         SetEmptyTensorTiling(context, tiling);
+        OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%ld, blockFactor=%ld, ubFactor=%ld",
+                tiling->totalElements, tiling->blockFactor, tiling->ubFactor);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -182,6 +185,8 @@ static ge::graphStatus SeluTilingFunc(gert::TilingContext* context)
 
     // def 驱动 dtype：dtype 由 def 文件驱动（DTYPE_X 宏），TilingKey 仅编码占位调度维度 schMode
     context->SetTilingKey(GET_TPL_TILING_KEY(SELU_SCH_MODE_0));
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%ld, blockFactor=%ld, ubFactor=%ld",
+            tiling->totalElements, tiling->blockFactor, tiling->ubFactor);
     return ge::GRAPH_SUCCESS;
 }
 
