@@ -49,7 +49,7 @@
   源tensor $src = \begin{bmatrix} [10&11&12] \\ [13&14&15] \end{bmatrix}$，
   输出tensor $output = \begin{bmatrix} [11&14&14] \\ [31&20&6] \\ [7&8&9] \end{bmatrix}$
 
-  dim = 1表示scatter_add根据$index$在tensor的列上进行累加。
+  dim = 1表示scatter_add根据$index$在tensor的列上进行累加.
 
   $output[0][0] = self[0][0] + src[0][0]$ = 1 + 10，
 
