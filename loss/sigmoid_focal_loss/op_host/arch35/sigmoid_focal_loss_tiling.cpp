@@ -172,6 +172,8 @@ void ComputeBranch2Tiling(const SigmoidFocalLossBranch2TilingInputs& inputs, Sig
     const bool shouldUseGroup = inputs.availableCoreNum >= 2U &&
                                 1 <= static_cast<int64_t>(inputs.availableCoreNum / 2U) && rLoopCnt >= 2U;
     if (shouldUseGroup) {
+        OP_LOGI("SigmoidFocalLoss", "Branch2 delegates to Group route: cores=%u rLoops=%lu", inputs.availableCoreNum,
+                rLoopCnt);
         return;
     }
 
@@ -387,6 +389,8 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
 
     const uint64_t aOuter = static_cast<uint64_t>(output.aLoopCntTotal);
     if (inputs.availableCoreNum < 2U || aOuter > inputs.availableCoreNum / 2U || rLoopCnt < 2U) {
+        OP_LOGI("SigmoidFocalLoss", "Branch4 keeps Normal route: cores=%u aOuter=%lu rLoops=%lu",
+                inputs.availableCoreNum, aOuter, rLoopCnt);
         return;
     }
     if (aOuter > std::numeric_limits<uint64_t>::max() / rLoopCnt) {
@@ -399,6 +403,9 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
     const uint64_t alignedBlocks = ceilAlign(numBlocks, aOuter);
     numBlocks = alignedBlocks <= inputs.availableCoreNum ? alignedBlocks : floorAlign(numBlocks, aOuter);
     if (numBlocks == 0 || numBlocks > inputs.availableCoreNum || numBlocks % aOuter != 0) {
+        OP_LOGI("SigmoidFocalLoss",
+                "Branch4 falls back to Normal route for block split: blocks=%lu cores=%u aOuter=%lu", numBlocks,
+                inputs.availableCoreNum, aOuter);
         return;
     }
 
@@ -411,6 +418,9 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
         return;
     }
     if (rGroupCnt == 0 || rGroupCnt > phase2Capacity / (REDUCTION_SLOT_ELEMENTS * sizeof(float))) {
+        OP_LOGI("SigmoidFocalLoss",
+                "Branch4 falls back to Normal route for Phase2 capacity: groups=%lu capacity=%lu slotElements=%u",
+                rGroupCnt, phase2Capacity, REDUCTION_SLOT_ELEMENTS);
         return;
     }
 
