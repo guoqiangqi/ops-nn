@@ -476,6 +476,32 @@ constexpr int S1_L1_ELEMS = COUT1;           //     512 B  (new: uint64 per chan
 constexpr int S2_L1_ELEMS = COUT2;           //     512 B  (new)
 constexpr int B1_L1_ELEMS = COUT1;           //     256 B  (int32, same as fp32)
 constexpr int B2_L1_ELEMS = COUT2;           //     256 B
+// ---------------------------------------------------------------------------
+// L1 上的编译期偏移 —— 参考 conv2d_v2 的做法（conv2d_v2_c04_impl.h:161 一次
+// InitBuffer 开 aL1SpaceSize + bL1SpaceSize 一整块，再按偏移切）。
+//
+// 改之前每个逻辑缓冲各调一次 TPipe::InitBuffer，L1 上就是 8 次；加上 L0A/BT 的
+// DBuff 各 2 次、L0B、L0C，一共 14 次运行时分配。改之后按 dtype 分三组，每组一次
+// InitBuffer，组内用下面这些 constexpr 偏移切开 —— LocalTensor 的 operator[] 是
+// 纯指针运算，编译期就折叠掉了。
+//
+// 对齐：三个 int8 段的尺寸都是 512 的整数倍（293,888 / 71,680 / 36,864），所以每
+// 个偏移天然 512 对齐，重量化表的 L1->FB 取数不受影响。下面有 static_assert 兜底。
+// ---------------------------------------------------------------------------
+constexpr int FM_L1_OFF = 0;
+constexpr int MID_L1_OFF = FM_L1_OFF + FM_L1_ELEMS;
+constexpr int W1_L1_OFF = MID_L1_OFF + MID_L1_ELEMS;
+constexpr int W2_L1_OFF = W1_L1_OFF + W1_L1_ELEMS;
+constexpr int L1_I8_ELEMS = W2_L1_OFF + W2_L1_ELEMS;   // 439,296 B
+
+constexpr int S1_L1_OFF = 0;
+constexpr int S2_L1_OFF = S1_L1_OFF + S1_L1_ELEMS;
+constexpr int L1_U64_ELEMS = S2_L1_OFF + S2_L1_ELEMS;  // 128 elem = 1,024 B
+
+constexpr int B1_L1_OFF = 0;
+constexpr int B2_L1_OFF = B1_L1_OFF + B1_L1_ELEMS;
+constexpr int L1_I32_ELEMS = B2_L1_OFF + B2_L1_ELEMS;  // 128 elem = 512 B
+
 constexpr int L1_USED_BYTES = FM_L1_ELEMS * (int)sizeof(FmT) + MID_L1_ELEMS * (int)sizeof(MidT) +
                               W1_L1_ELEMS * (int)sizeof(WtT) + W2_L1_ELEMS * (int)sizeof(WtT) +
                               S1_L1_ELEMS * (int)sizeof(ScaleT) + S2_L1_ELEMS * (int)sizeof(ScaleT) +
@@ -607,6 +633,17 @@ static_assert(L0C1_ELEMS <= L0C_SHARED_ELEMS, "conv1 的子块必须能放进共
 static_assert(BT_SLOT_ELEMS * 2 * (int)sizeof(BiasT) <= BT_BYTES, "BT DBuff exceeds the bias table");
 static_assert(COUT1 <= BT_SLOT_ELEMS && COUT2 <= BT_SLOT_ELEMS, "bias row does not fit a BT slot");
 static_assert(L1_USED_BYTES <= L1_BYTES, "L1 residents exceed the bank");
+// 三组分开开，总量不变；分组只是把 8 次 InitBuffer 变成 3 次。
+static_assert(L1_I8_ELEMS * (int)sizeof(FmT) + L1_U64_ELEMS * (int)sizeof(ScaleT) +
+                      L1_I32_ELEMS * (int)sizeof(BiasT) == L1_USED_BYTES,
+              "分组之后的总字节数必须和逐个分配时一样");
+static_assert(FM_L1_OFF % 512 == 0 && MID_L1_OFF % 512 == 0 && W1_L1_OFF % 512 == 0 &&
+                      W2_L1_OFF % 512 == 0,
+              "int8 段的每个偏移都必须 512 对齐");
+static_assert(S1_L1_OFF * (int)sizeof(ScaleT) % 32 == 0 && S2_L1_OFF * (int)sizeof(ScaleT) % 32 == 0,
+              "重量化表的偏移必须 32 对齐 —— fixpipe 的 L1->FB 取数按 32 B 块走");
+static_assert(B1_L1_OFF * (int)sizeof(BiasT) % 32 == 0 && B2_L1_OFF * (int)sizeof(BiasT) % 32 == 0,
+              "bias 的偏移必须 32 对齐");
 
 // The scale tables move as whole 32 B blocks.
 static_assert(S1_L1_ELEMS * (int)sizeof(ScaleT) % 32 == 0 && S2_L1_ELEMS * (int)sizeof(ScaleT) % 32 == 0,
