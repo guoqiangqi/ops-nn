@@ -113,7 +113,11 @@ double GetL2BW(fe::PlatFormInfos* platformInfo)
 bool WeightQuantBatchMatmulV2TilingAswCmct::IsCapable()
 {
     // 空 shape 不承接本模板，避免 kernel 侧调度器构造时除零
-    return matmulInfoPtr_->mSize != 0 && matmulInfoPtr_->nSize != 0 && matmulInfoPtr_->kSize != 0;
+    if (matmulInfoPtr_->mSize == 0 || matmulInfoPtr_->nSize == 0 || matmulInfoPtr_->kSize == 0) {
+        return false;
+    }
+    // kernel 仅支持 batchA==batchB==batchC 且无 bias broadcast，不满足时回退其他模板
+    return matmulInfoPtr_->batchX == matmulInfoPtr_->batchWeight && !matmulInfoPtr_->biasWithBatch;
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::DoOpTiling()
