@@ -30,6 +30,13 @@
 
 namespace optiling {
 
+namespace {
+
+constexpr uint32_t ARCH35_POWER_MAX_LIVE_NODE_COUNT = 3U;
+constexpr uint32_t ARCH35_POWER_EXTRA_BUFFER = 0U;
+
+} // namespace
+
 void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, SigmoidFocalLossTilingData& output,
                           uint64_t& tilingKey, uint32_t& blockDim, uint64_t& userWorkspaceBytes)
 {
@@ -55,6 +62,11 @@ void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, Sig
     uint32_t powerMaxLiveNodeCount = 0;
     uint32_t powerExtraBuffer = 0;
     AscendC::GetPowerTmpBufferFactorSize(true, false, false, sizeof(float), powerMaxLiveNodeCount, powerExtraBuffer);
+    if (powerMaxLiveNodeCount == 0) {
+        OP_LOGW("SigmoidFocalLoss", "Power tiling API returned no arch35 factor; using the conservative fallback");
+        powerMaxLiveNodeCount = ARCH35_POWER_MAX_LIVE_NODE_COUNT;
+        powerExtraBuffer = ARCH35_POWER_EXTRA_BUFFER;
+    }
     const auto ubPlan = ComputeElewiseUbPlan(inputs.ubSize, inputs.dtypeBytes, powerMaxLiveNodeCount, powerExtraBuffer);
     const uint64_t elewiseTile = ubPlan.tile;
     if (elewiseTile == 0) {
