@@ -50,20 +50,11 @@ constexpr uint32_t MAX_AVAILABLE_UB_BLOCK_NUM = UB_BLOCK_NUM / BUFFER_NUM * BUFF
 
 void PrintTilingData(gert::TilingContext* context, ModulateGradTilingData& tiling)
 {
-    OP_LOGD(context, "B:%lu.", tiling.B);
-    OP_LOGD(context, "L:%lu", tiling.L);
-    OP_LOGD(context, "D:%lu.", tiling.D);
-    OP_LOGD(context, "dataType:%u.", tiling.dataType);
-    OP_LOGD(context, "block_dim:%u.", tiling.block_dim);
-    OP_LOGD(context, "dataTypeSize:%u.", tiling.dataTypeSize);
-    OP_LOGD(context, "splitB:%u.", tiling.splitB);
-    OP_LOGD(context, "coresPerB:%u.", tiling.coresPerB);
-    OP_LOGD(context, "usedCores:%u.", tiling.usedCores);
-    OP_LOGD(context, "formerLength:%u.", tiling.formerLength);
-    OP_LOGD(context, "tailNum:%u.", tiling.tailNum);
-    OP_LOGD(context, "tailLength:%u.", tiling.tailLength);
-    OP_LOGD(context, "has_scale:%u.", tiling.has_scale);
-    OP_LOGD(context, "has_shift:%u.", tiling.has_shift);
+    OP_LOGI(context,
+            "[TilingData] B=%lu, L=%lu, D=%lu, dataType=%u, block_dim=%u, dataTypeSize=%u, splitB=%u, coresPerB=%u, usedCores=%u, formerNum=%u, formerLength=%u, tailNum=%u, tailLength=%u, has_scale=%u, has_shift=%u",
+            tiling.B, tiling.L, tiling.D, tiling.dataType, tiling.block_dim, tiling.dataTypeSize, tiling.splitB,
+            tiling.coresPerB, tiling.usedCores, tiling.formerNum, tiling.formerLength, tiling.tailNum,
+            tiling.tailLength, tiling.has_scale, tiling.has_shift);
 }
 void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
 {
@@ -102,6 +93,7 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
 }
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     constexpr uint32_t INPUT_INDEX = 1;
     constexpr uint32_t SCALE_INDEX = 2;
     constexpr uint32_t SHIFT_INDEX = 3;

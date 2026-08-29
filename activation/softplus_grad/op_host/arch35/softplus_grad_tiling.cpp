@@ -46,6 +46,12 @@ static ge::graphStatus DoBroadcastTiling(gert::TilingContext* context)
         OP_LOGE(context->GetNodeName(), "BroadcastBaseTiling DoTiling failed"),
         return ge::GRAPH_FAILED);
     context->SetTilingKey(GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode()));
+    auto* td = context->GetTilingData<BroadcastBaseTilingData<typename SoftplusGradDag<T>::OpDag>>();
+    if (td != nullptr) {
+        OP_LOGI(context->GetNodeName(), "[TilingData] scheMode=%d, shapeLen=%d, ubSplitAxis=%d, ubFormer=%d, ubTail=%d, ubOuter=%ld, blockFormer=%ld, blockTail=%ld, dimProductBeforeUbInner=%ld, elemNum=%ld, blockNum=%ld",
+                td->scheMode, td->shapeLen, td->ubSplitAxis, td->ubFormer, td->ubTail,
+                td->ubOuter, td->blockFormer, td->blockTail, td->dimProductBeforeUbInner, td->elemNum, td->blockNum);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -96,6 +102,7 @@ static ge::graphStatus TilingForSoftplusGrad(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     OP_LOGI(context->GetNodeName(), "Enter SoftplusGradTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     return DoOpTiling(context);
 }
 

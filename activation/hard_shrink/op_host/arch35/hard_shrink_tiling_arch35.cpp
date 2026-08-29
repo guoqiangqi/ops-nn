@@ -119,6 +119,8 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataT
     // def 驱动 dtype：tiling_key 只编码 bufferMode，dtype 由 def 注入 DTYPE_INPUT_X 宏
     uint32_t bufferMode = 0;
     ASCENDC_TPL_SEL_PARAM(context, bufferMode);
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, lambd=%f",
+            tiling->totalNum, tiling->blockFactor, tiling->ubFactor, tiling->lambd);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -148,6 +150,7 @@ static ge::graphStatus CalcUbFactor(gert::TilingContext* context, uint64_t ubSiz
 
 static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     HardShrinkPlatInfo platInfo;
     auto ret = GetPlatformInfo(context, platInfo);
     if (ret != ge::GRAPH_SUCCESS) {
@@ -202,7 +205,8 @@ static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
     // def 驱动 dtype：tiling_key 只编码 bufferMode，dtype 由 def 注入 DTYPE_INPUT_X 宏，
     // NEED_UPCAST 由 kernel 侧据 DTYPE_INPUT_X 编译期推导，host 不再编码
     ASCENDC_TPL_SEL_PARAM(context, bufferMode);
-
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, lambd=%f",
+            tiling->totalNum, tiling->blockFactor, tiling->ubFactor, tiling->lambd);
     return ge::GRAPH_SUCCESS;
 }
 

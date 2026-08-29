@@ -97,6 +97,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
 static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1. Get platform info
     uint64_t ubSize;
     int64_t coreNum;
@@ -127,6 +128,8 @@ static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
         context->SetBlockDim(1);
         uint32_t dTypeX = static_cast<uint32_t>(dataType);
         ASCENDC_TPL_SEL_PARAM(context, dTypeX, 0ULL);
+        OP_LOGI(context->GetNodeName(), "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld",
+                tiling->totalNum, tiling->blockFactor, tiling->ubFactor);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -153,7 +156,8 @@ static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
 
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
-
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld",
+            tiling->totalNum, tiling->blockFactor, tiling->ubFactor);
     return ge::GRAPH_SUCCESS;
 }
 

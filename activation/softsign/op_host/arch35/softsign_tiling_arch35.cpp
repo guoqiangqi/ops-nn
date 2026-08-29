@@ -67,6 +67,7 @@ static ge::graphStatus PrepareWorkspace(gert::TilingContext* context)
 
 static ge::graphStatus SoftsignTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
@@ -105,6 +106,13 @@ static ge::graphStatus SoftsignTilingFunc(gert::TilingContext* context)
     uint32_t schMode = static_cast<uint32_t>(SOFTSIGN_SCH_MODE_DEFAULT);
     ASCENDC_TPL_SEL_PARAM(context, schMode);
     context->SetBlockDim(tilingData->baseTiling.blockNum);
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] dim0=%ld, coreNum=%d, ubFormer=%d, blockFormer=%ld, blockNum=%ld, ubLoopOfFormerBlock=%ld, ubLoopOfTailBlock=%ld, ubTailOfFormerBlock=%ld, ubTailOfTailBlock=%ld, elemNum=%ld, scheMode=%lu",
+            tilingData->baseTiling.dim0, tilingData->baseTiling.coreNum, tilingData->baseTiling.ubFormer,
+            tilingData->baseTiling.blockFormer, tilingData->baseTiling.blockNum,
+            tilingData->baseTiling.ubLoopOfFormerBlock, tilingData->baseTiling.ubLoopOfTailBlock,
+            tilingData->baseTiling.ubTailOfFormerBlock, tilingData->baseTiling.ubTailOfTailBlock,
+            tilingData->baseTiling.elemNum, tilingData->baseTiling.scheMode);
     return ge::GRAPH_SUCCESS;
 }
 
