@@ -97,10 +97,16 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/add_rms_norm/op_host/add_rms_norm_tiling_arch35.h
                 - ops/ops-nn/norm/add_rms_norm/op_kernel/arch35/
                 - ops/ops-nn/common/src/framework/unique_onnx_plugin.cpp
+                - ops/ops-nn/index/broadcast_gradient_args/op_api/
+                - ops/ops-nn/index/broadcast_gradient_args/op_host/arch35/
+                - ops/ops-nn/index/broadcast_gradient_args/op_kernel/arch35/
+                - ops/ops-nn/index/broadcast_gradient_args/docs/
             opensource_style: null
             kernel_style: null
         unrelease:
-            test_code: null
+            test_code:
+                - ops/ops-nn/index/broadcast_gradient_args/examples/
+                - ops/ops-nn/index/broadcast_gradient_args/tests/
             non_delivery: null
             open_source: null
 
@@ -395,6 +401,7 @@ convolution_backprop@ops-nn:
   src:
     release:
       style:
+        - ops/ops-nn/conv/common/op_host/op_tiling/convbp_tiling_debug_util.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2_arch35.h
@@ -2180,8 +2187,8 @@ VC1@ops-nn:
         - ops/ops-nn/quant/dynamic_mx_quant_with_dual_axis/tests/
         - ops/ops-nn/quant/dynamic_block_mx_quant/examples/
         - ops/ops-nn/quant/dynamic_block_mx_quant/tests/
-        - ops/ops-nn/quant/flat_quant/examples/
-        - ops/ops-nn/quant/flat_quant/tests/
+        - ops/ops-nn/matmul/flat_quant/examples/
+        - ops/ops-nn/matmul/flat_quant/tests/
         - ops/ops-nn/quant/grouped_dynamic_block_quant/examples/
         - ops/ops-nn/quant/anti_mx_quant/examples/
         - ops/ops-nn/quant/anti_mx_quant/tests/
@@ -2268,6 +2275,8 @@ VC6@ops-nn:
         - ops/ops-nn/index/index/op_host/
         - ops/ops-nn/index/index_put_v2/op_kernel/
         - ops/ops-nn/index/index_put_v2/op_host/
+        - ops/ops-nn/pooling/max_pool3d_grad/op_host/
+        - ops/ops-nn/pooling/max_pool3d_grad/op_kernel/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -2293,9 +2302,6 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_host/
         - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_kernel/
         - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_def.cpp
-        - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_infershape.cpp
-        - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_tiling.cpp
-        - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_tiling.h
         - ops/ops-nn/pooling/avg_pool3_d/op_kernel/avg_pool3_d_apt.cpp
         - ops/ops-nn/pooling/max_pool3_d/op_host/
         - ops/ops-nn/pooling/max_pool3_d/op_kernel/
@@ -2304,24 +2310,30 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/max_pool_v2/op_kernel/
         - ops/ops-nn/pooling/max_pool_v3/op_host/
         - ops/ops-nn/pooling/max_pool_v3/op_kernel/
-        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_kernel/
-        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_kernel/arch35/
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_gather_tiling.cpp
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_gather_tiling.h
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_infershape.cpp
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_ksize_one_tiling.cpp
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_ksize_one_tiling.h
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_simt_tiling.cpp
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_simt_tiling.h
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_tiling_big_kernel_regbase.cpp
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_tiling_big_kernel_regbase.h
         - ops/ops-nn/pooling/max_pool_grad_with_argmax/op_kernel/
         - ops/ops-nn/pooling/max_pool_grad_with_argmax/op_host/
         - ops/ops-nn/pooling/max_pool_grad_with_argmax_common/op_kernel/
         - ops/ops-nn/pooling/max_pool_grad_with_argmax_common/op_host/
         - ops/ops-nn/index/masked_scatter_with_position/op_kernel/
         - ops/ops-nn/index/masked_scatter_with_position/op_host/
-        - ops/ops-nn/pooling/avg_pool3_d_grad/op_host/
-        - ops/ops-nn/pooling/avg_pool3_d_grad/op_kernel/
         - ops/ops-nn/pooling/pool_3d_common/op_host/arch35/
         - ops/ops-nn/pooling/pool_3d_common/op_kernel/arch35/
         - ops/ops-nn/pooling/adaptive_max_pool3d/op_host/adaptive_max_pool3d_infershape.cpp
         - ops/ops-nn/pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_apt.cpp
         - ops/ops-nn/pooling/adaptive_max_pool3d_grad/op_host/
         - ops/ops-nn/pooling/adaptive_max_pool3d_grad/op_kernel/
-        - ops/ops-nn/pooling/adaptive_avg_pool3d/op_host/
-        - ops/ops-nn/pooling/adaptive_avg_pool3d/op_kernel/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d/op_host/adaptive_avg_pool3d_infershape.cpp
+        - ops/ops-nn/pooling/adaptive_avg_pool3d/op_kernel/adaptive_avg_pool3d_apt.cpp
         - ops/ops-nn/pooling/adaptive_avg_pool3d_grad/op_host/
         - ops/ops-nn/pooling/adaptive_avg_pool3d_grad/op_kernel/
         - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/op_host/
@@ -2330,8 +2342,6 @@ VC7@ops-nn:
         - ops/ops-nn/index/embedding_dense_grad_v2/op_host/
         - ops/ops-nn/index/embedding_bag/op_host/
         - ops/ops-nn/index/embedding_bag/op_kernel/arch35/
-        - ops/ops-nn/pooling/max_pool_with_argmax/op_kernel/
-        - ops/ops-nn/pooling/max_pool_with_argmax/op_host/
         - ops/ops-nn/pooling/avg_pool_v2_grad/op_host/
         - ops/ops-nn/pooling/avg_pool_v2_grad/op_kernel/
         - ops/ops-nn/pooling/pool_grad_common/op_host/
@@ -2340,8 +2350,6 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/adaptive_pool3d_common/op_kernel/
         - ops/ops-nn/pooling/adaptive_avg_pool2d/op_kernel/
         - ops/ops-nn/pooling/adaptive_avg_pool2d/op_host/
-        - ops/ops-nn/pooling/max_pool3d_grad/op_host/
-        - ops/ops-nn/pooling/max_pool3d_grad/op_kernel/
         - ops/ops-nn/pooling/max_pool_grad/op_host/
         - ops/ops-nn/pooling/max_pool_grad/op_kernel/
         - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_graph/fusion_pass/
