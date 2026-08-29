@@ -305,8 +305,9 @@ KernelRunContextHolder TilingContextFaker::Build()
     // InputShapes信息不全，需要NodeInputTd收集齐信息后在build之前传入Tensor
     std::vector<Tensor*> inputTensorsPtr;
     bool inputPacked = std::find(inputInstanceNum_.begin(), inputInstanceNum_.end(), 0) != inputInstanceNum_.end();
+    // tensor list场景下inputTensors_按instance展开，个数多于IR输入个数，超出的slot属于存在的输入，不能丢弃
     for (size_t idx = 0; idx < inputTensors_.size(); ++idx) {
-        if (inputPacked || (idx < inputInstanceNumPacked_.size() && inputInstanceNumPacked_[idx] > 0)) {
+        if (inputPacked || (idx >= inputInstanceNumPacked_.size() || inputInstanceNumPacked_[idx] > 0)) {
             inputTensorsPtr.push_back(&(inputTensors_[idx]));
         }
     }

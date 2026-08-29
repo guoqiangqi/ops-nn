@@ -268,7 +268,8 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     }
     auto scale_dtype = ge::DT_UINT64;
     int64_t nodeNum = 5;
-    auto inputShape = {&input_size, &out_backprop_shape, &filter_shape, &bias_shape, &scale_shape};
+    std::vector<gert::StorageShape*> inputShape = {&input_size, &out_backprop_shape, &filter_shape, &bias_shape,
+                                                   &scale_shape};
     if (param.scale_shape.size() == 0) {
         nodeNum--;
         inputShape = {&input_size, &out_backprop_shape, &filter_shape, &bias_shape};
