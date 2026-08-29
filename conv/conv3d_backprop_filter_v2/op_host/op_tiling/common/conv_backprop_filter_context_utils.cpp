@@ -760,23 +760,17 @@ void ReCalPaddings(Conv3dBpFilterV2RunInfo& runInfoV2, const char* padding)
 bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
-    // 对于转置卷积 dw 计算，input 和 outBackprop 角色互换
-    // 转置卷积正向输出公式：wi = stride*(wo-1) + output_padding + dilation*(kw-1) + 1 - 2*padding
-    // 等价于：wi - output_padding = stride*(wo-1) + dilation*(kw-1) + 1 - 2*padding
-    // 即普通卷积公式，输入尺寸为 wi - output_padding
-    // 非转置场景 output_padding=0，公式退化为原始公式
-    int64_t do_expect = (static_cast<int64_t>(runInfoV2.di) - runInfoV2.output_padding.output_padding_d +
-                         runInfoV2.pad_f + runInfoV2.pad_b - runInfoV2.dilation_d * (runInfoV2.kd - 1) - 1) /
-                            runInfoV2.stride_d +
-                        1;
-    int64_t ho_expect = (static_cast<int64_t>(runInfoV2.hi) - runInfoV2.output_padding.output_padding_h +
-                         runInfoV2.pad_u + runInfoV2.pad_d - runInfoV2.dilation_h * (runInfoV2.kh - 1) - 1) /
-                            runInfoV2.stride_h +
-                        1;
-    int64_t wo_expect = (static_cast<int64_t>(runInfoV2.wi) - runInfoV2.output_padding.output_padding_w +
-                         runInfoV2.pad_l + runInfoV2.pad_r - runInfoV2.dilation_w * (runInfoV2.kw - 1) - 1) /
-                            runInfoV2.stride_w +
-                        1;
+    // 对于转置卷积 dw 计算，input(x) 是正向输入（较小），out_backprop 是正向输出（较大）
+    // 转置卷积正向输出公式：dout = stride*(di-1) + dilation*(kd-1) + 1 - (pad_f+pad_b) + output_padding
+    int64_t do_expect = static_cast<int64_t>(runInfoV2.stride_d) * (runInfoV2.di - 1) +
+                        runInfoV2.dilation_d * (runInfoV2.kd - 1) + 1 - runInfoV2.pad_f - runInfoV2.pad_b +
+                        runInfoV2.output_padding.output_padding_d;
+    int64_t ho_expect = static_cast<int64_t>(runInfoV2.stride_h) * (runInfoV2.hi - 1) +
+                        runInfoV2.dilation_h * (runInfoV2.kh - 1) + 1 - runInfoV2.pad_u - runInfoV2.pad_d +
+                        runInfoV2.output_padding.output_padding_h;
+    int64_t wo_expect = static_cast<int64_t>(runInfoV2.stride_w) * (runInfoV2.wi - 1) +
+                        runInfoV2.dilation_w * (runInfoV2.kw - 1) + 1 - runInfoV2.pad_l - runInfoV2.pad_r +
+                        runInfoV2.output_padding.output_padding_w;
     OP_CHECK_IF(do_expect != runInfoV2.dout,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     op_name, "out_backprop_d", std::to_string(runInfoV2.dout),
