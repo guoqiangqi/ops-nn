@@ -11,8 +11,12 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
+import torch
 
-__golden__ = {"kernel": {"swish": "swish_golden"}}
+__golden__ = {
+    "aclnn": {
+        "aclnnSwish": "aclnn_swish_golden",
+    },"kernel": {"swish": "swish_golden"}}
 
 
 def swish_golden(x, *, scale=1.0, **kwargs):
@@ -71,3 +75,10 @@ def _swish_overflow(data_input, scale, dtype, **kwargs):
         res = np.divide(input_mul_exp, one_plus_exp)
     
     return res.astype(dtype, copy=False)
+
+def aclnn_swish_golden(self, betaOptional=0, out=None, **kwargs):
+    if hasattr(betaOptional, 'item'):
+        betaOptional = betaOptional.item()
+    if betaOptional == 1.0 or betaOptional == 0:
+        return [torch.nn.functional.silu(self)]
+    return [self * torch.sigmoid(self) ** betaOptional]

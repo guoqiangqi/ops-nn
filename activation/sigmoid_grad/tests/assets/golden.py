@@ -11,8 +11,12 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
+import torch
 
-__golden__ = {"kernel": {"sigmoid_grad": "sigmoid_grad_golden"}}
+__golden__ = {
+    "aclnn": {
+        "aclnnSigmoidBackward": "aclnn_sigmoid_backward_golden",
+    },"kernel": {"sigmoid_grad": "sigmoid_grad_golden"}}
 
 
 def sigmoid_grad_golden(y, dy, **kwargs):
@@ -39,3 +43,11 @@ def sigmoid_grad_golden(y, dy, **kwargs):
     res = np.multiply(tensor_mul, y)
     
     return res.astype(dtype, copy=False)
+
+def aclnn_sigmoid_backward_golden(gradOutput, output, gradInput=None, **kwargs):
+    orig_dtype = gradOutput.dtype
+    if orig_dtype in (torch.float16, torch.bfloat16):
+        gradOutput = gradOutput.to(torch.float32)
+        output = output.to(torch.float32)
+    result = gradOutput * output * (1 - output)
+    return [result.to(orig_dtype)]

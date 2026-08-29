@@ -11,8 +11,12 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
+import torch
 
-__golden__ = {"kernel": {"relu": "relu_golden"}}
+__golden__ = {
+    "aclnn": {
+        "aclnnRelu": "aclnn_relu_golden",
+    },"kernel": {"relu": "relu_golden"}}
 
 
 def relu_golden(x, **kwargs):
@@ -31,3 +35,13 @@ def relu_golden(x, **kwargs):
     data_res = np.maximum(x, 0)
     data_res[np.logical_and(data_res == 0, np.signbit(data_res))] = 0.0
     return data_res
+
+
+def aclnn_relu_golden(self, out=None, **kwargs):
+    """
+    Aclnn golden for aclnnRelu.
+    Parameters follow @aclnnReluGetWorkspaceSize without workspaceSize & executor.
+    All the input Tensors are torch.Tensor.
+    """
+    import torch
+    return [torch.relu(self)]

@@ -11,8 +11,12 @@
 gelu golden function
 '''
 import numpy as np
+import torch
 
 __golden__ = {
+    "aclnn": {
+        "aclnnGelu": "aclnn_gelu_golden",
+    },
     "kernel": {
         "gelu": "gelu_golden"
     }
@@ -44,3 +48,12 @@ def gelu_golden(x, approximate="tanh", **kwargs):
     res = m(torch.from_numpy(x)).numpy()
     
     return res.astype(input_dtype, copy=False)
+
+def aclnn_gelu_golden(self, out, **kwargs):
+    orig_dtype = self.dtype
+    x = self
+    if x.dtype != torch.float64:
+        x = x.to(torch.float32)
+    m = torch.nn.GELU(approximate="tanh")
+    result = m(x).to(orig_dtype)
+    return [result]

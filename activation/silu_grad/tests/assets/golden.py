@@ -12,7 +12,10 @@
 
 import numpy as np
 
-__golden__ = {"kernel": {"silu_grad": "silu_grad_golden"}}
+__golden__ = {
+    "aclnn": {
+        "aclnnSiluBackward": "aclnn_silu_backward_golden",
+    },"kernel": {"silu_grad": "silu_grad_golden"}}
 
 
 def silu_grad_golden(dy, x, **kwargs):
@@ -43,3 +46,13 @@ def silu_grad_golden(dy, x, **kwargs):
         return dx.view(torch.int16).numpy().view(np.dtype('bfloat16'))
     else:
         return dx.numpy()
+
+
+def aclnn_silu_backward_golden(gradOutput=None, self, gradInput=None, **kwargs):
+    """
+    Aclnn golden for aclnnSiluBackward.
+    Parameters follow @aclnnSiluBackwardGetWorkspaceSize without workspaceSize & executor.
+    All the input Tensors are torch.Tensor.
+    """
+    import torch
+    return [torch.siluBackward(gradOutput)]
