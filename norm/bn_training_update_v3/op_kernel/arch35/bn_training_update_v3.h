@@ -951,7 +951,7 @@ private:
     static constexpr int64_t CHUNK_CHANNELS = 64; // 统计量 staging 粒度（4 队列 × 64 × 4B = 1KB）
     static constexpr int64_t MERGE_CHANNELS = 4 * CHUNK_CHANNELS; // R==1 合并 tile 的系数缓冲槽位（256 项）
     static constexpr int64_t NHWC_RESIDENT_VECS = 320; // Stream 驻留上限向量数（20480 元素，与 tiling 预算一致；
-                                                          // C/64≤此值即全驻留一次装载，更大才滑动重载）
+                                                       // C/64≤此值即全驻留一次装载，更大才滑动重载）
     static constexpr int64_t NHWC_STAT_BULK_ELEMS = 1024; // Flat/Stream 统计量 bulk staging 粒度（与 tiling 预算一致）
     static constexpr uint32_t DOUBLE_BUFFER = 2;
 

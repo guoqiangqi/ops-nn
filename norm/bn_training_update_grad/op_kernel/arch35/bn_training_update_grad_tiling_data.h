@@ -54,8 +54,8 @@ struct BNTrainingUpdateGradTilingData {
     int64_t rowsPerTile; // ND: 每 tile 的 n 行数上限；NHWC: 恒 1（占位，不消费）
     int64_t isNhwc; // 0=ND 原路径（kernel 不读其余 NHWC 字段）；1=NHWC 统一计算体（含 ND reroute）
     int64_t nhwcSplitMode; // NHWC 切分模式：1=channelSplit（零通信）；2=rowSplit（0核覆盖写+SyncAll+其余核原子加直写）
-    float epsilon;         // 加到 batch_variance 上再开方取倒数
-    float reserved;        // 结构体 8B 对齐填充
+    float epsilon;  // 加到 batch_variance 上再开方取倒数
+    float reserved; // 结构体 8B 对齐填充
 };
 
 #endif // BN_TRAINING_UPDATE_GRAD_TILING_DATA_H
