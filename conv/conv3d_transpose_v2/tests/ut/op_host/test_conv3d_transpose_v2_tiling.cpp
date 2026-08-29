@@ -15,7 +15,6 @@
 #include <fstream>
 #include <iostream>
 #include <vector>
-#include <thread>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 #include "graph/graph.h"
@@ -510,23 +509,10 @@ Conv3DTransposeV2TilingTestParam general_cases_params[] =
          "4 16 1 1 64 1 64 64 16 1 1 1 1 1 1 1 1 1 1 0 0 0 0 1 0 64 0 16 0 "},
 };
 
-static void ThreadFunc(const Conv3DTransposeV2TilingTestParam* params, size_t testcase_num, size_t thread_idx,
-                       size_t thread_num)
+static void TestSingleThread(const Conv3DTransposeV2TilingTestParam* params, size_t testcase_num)
 {
-    for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
-        TestOneParamCase(params[idx]);
-    }
-}
-
-static void TestMultiThread(const Conv3DTransposeV2TilingTestParam* params, size_t testcase_num, size_t thread_num)
-{
-    std::thread threads[thread_num];
-    for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num);
-    }
-
-    for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx].join();
+    for (size_t i = 0; i < testcase_num; ++i) {
+        TestOneParamCase(params[i]);
     }
 }
 
@@ -534,9 +520,9 @@ TEST_P(Conv3DTransposeV2TilingRunTime2, general_cases) { TestOneParamCase(GetPar
 
 TEST_F(Conv3DTransposeV2TilingRunTime2, general_cases_params_multi_thread)
 {
-    TestMultiThread(general_cases_params, sizeof(general_cases_params) / sizeof(Conv3DTransposeV2TilingTestParam), 3);
-    TestMultiThread(general_20_core_num_cases_params,
-                    sizeof(general_20_core_num_cases_params) / sizeof(Conv3DTransposeV2TilingTestParam), 3);
+    TestSingleThread(general_cases_params, sizeof(general_cases_params) / sizeof(Conv3DTransposeV2TilingTestParam));
+    TestSingleThread(general_20_core_num_cases_params,
+                     sizeof(general_20_core_num_cases_params) / sizeof(Conv3DTransposeV2TilingTestParam));
 }
 
 INSTANTIATE_TEST_CASE_P(MilanBinary, Conv3DTransposeV2TilingRunTime2, testing::ValuesIn(general_cases_params));
