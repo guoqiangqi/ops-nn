@@ -695,7 +695,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>Softplus激活函数，当beta与x的乘积不超过threshold时输出(1/beta)×log(1+exp(beta×x))，否则直接输出x。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -786,6 +786,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>执行SwiGLU激活，实现输入x的SwigluGroup计算，输出与x相同数据类型的激活结果。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/swiglu_group_grad/README.md">swiglu_group_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>完成ClampedSwiglu激活函数的反向梯度计算，从上游梯度grad_y和前向输入x重算clamp mask与sigmoid，输出grad_x与可选grad_weight，支持MoE场景的group_index动态分组和weight权重梯度计算。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -2110,7 +2120,7 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/arg_max_grad_d/README.md">arg_max_grad_d</a></td>
+    <td><a href="../../index/arg_max_grad/README.md">arg_max_grad</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
@@ -3236,7 +3246,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。AddRmsNormDynamicMxQuant算子相较于AddRmsNormQuant在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算公式中的beta。</td>
+    <td>RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。该算子支持可选输入beta（偏置项）与x3（三路残差加法），并可选输出标准差倒数rstd。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -4670,6 +4680,16 @@
   </tr>
   <tr>
     <td>pooling</td>
+    <td><a href="../../pooling/avg_pool_update/README.md">avg_pool_update</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算平均池化的更新值，将求和池化结果除以池化窗口实际覆盖的有效元素个数得到平均值。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
     <td><a href="../../pooling/psroi_pooling_v2/README.md">psroi_pooling_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5117,16 +5137,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>在SwiGlu激活的反向梯度计算函数后添加group_mx_quant操作，实现输入x的Swiglu反向梯度操作后-1轴和-2轴同时量化计算，支持FP8量化输出。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
-    <td><a href="../../quant/swiglu_group_grad/README.md">swiglu_group_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>完成ClampedSwiglu激活函数的反向梯度计算，从上游梯度grad_y和前向输入x重算clamp mask与sigmoid，输出grad_x与可选grad_weight，支持MoE场景的group_index动态分组和weight权重梯度计算。</td>
   </tr>
   <tr>
     <td>quant</td>
