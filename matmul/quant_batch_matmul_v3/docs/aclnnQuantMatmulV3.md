@@ -122,7 +122,7 @@ aclnnStatus aclnnQuantMatmulV3(
         <td><ul>
         <li>ND：
         <ul><li>支持最后两根轴转置情况下的非连续tensor，其他场景的非连续的Tensor不支持</li>
-        <li>在transposeX2为false时shape形如（batch，n，k），在transposeX2为true时shape形如（batch，k，n），batch可不存在，其中k与x1的shape中的k一致</li></ul> </li>
+        <li>在transposeX2为false时shape形如（batch，k，n），在transposeX2为true时shape形如（batch，n，k），batch可不存在，其中k与x1的shape中的k一致</li></ul> </li>
         <li>NZ：
           <ul><li>在transposeX2为true时shape形如（batch，k1，n1，n0，k0），batch可不存在，其中k0=32，n0=16，x1 shape中的k和x2 shape中的k1需要满足ceil（k / 32） = k1</li></ul>
           <ul><li>在transposeX2为false时shape形如（batch，n1，k1，k0，n0），batch可不存在，其中k0=16，n0=32，x1 shape中的k和x2 shape中的k1需要满足ceil（k / 16） = k1</li></ul>
