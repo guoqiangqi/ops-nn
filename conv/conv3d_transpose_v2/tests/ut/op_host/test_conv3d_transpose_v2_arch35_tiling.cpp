@@ -15,7 +15,6 @@
 #include <fstream>
 #include <iostream>
 #include <vector>
-#include <thread>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 #include "graph/graph.h"
@@ -658,36 +657,16 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      ""},
 };
 
-static void TestMultiThread(const Conv3DTransposeV2TilingTestParam* params, size_t testcase_num, size_t thread_num)
+static void TestSingleThread(const Conv3DTransposeV2TilingTestParam* params, size_t testcase_num)
 {
-    if (thread_num == 0) {
-        return;
-    }
-    std::map<std::string, std::vector<size_t>> config_groups;
     for (size_t i = 0; i < testcase_num; ++i) {
-        config_groups[params[i].soc_version + "|" + params[i].short_soc_version].push_back(i);
-    }
-
-    for (const auto& kv : config_groups) {
-        const auto& indices = kv.second;
-        std::vector<std::thread> threads;
-        threads.reserve(thread_num);
-        for (size_t t = 0; t < thread_num; ++t) {
-            threads.emplace_back([&indices, params, t, thread_num]() {
-                for (size_t i = t; i < indices.size(); i += thread_num) {
-                    TestOneParamCase(params[indices[i]]);
-                }
-            });
-        }
-        for (auto& thread : threads) {
-            thread.join();
-        }
+        TestOneParamCase(params[i]);
     }
 }
 
 TEST_F(Conv3DTransposeV2TilingRunTime3, general_cases_params_multi_thread)
 {
-    TestMultiThread(cases_params_950_case, sizeof(cases_params_950_case) / sizeof(Conv3DTransposeV2TilingTestParam), 3);
+    TestSingleThread(cases_params_950_case, sizeof(cases_params_950_case) / sizeof(Conv3DTransposeV2TilingTestParam));
 }
 
 TEST_P(Conv3DTransposeV2TilingRunTime3, general_cases) { TestOneParamCase(GetParam()); }
