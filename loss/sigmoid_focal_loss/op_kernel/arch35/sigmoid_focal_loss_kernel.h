@@ -38,69 +38,6 @@ constexpr Reg::CastTrait kCastFromFp32{Reg::RegLayout::ZERO, Reg::SatMode::NO_SA
 constexpr Reg::DivSpecificMode kDivPrecisionMode{Reg::MaskMergeMode::ZEROING, false, DivAlgo::PRECISION_0ULP_FTZ_FALSE};
 constexpr PowerConfig kPowerPrecisionConfig{PowerAlgo::DOUBLE_FLOAT_TECH};
 
-__simd_callee__ inline void RefineMidrangeExp(Reg::RegTensor<float>& expReg, Reg::RegTensor<float>& absXReg,
-                                              Reg::MaskReg& mask)
-{
-    Reg::RegTensor<float> lowerReg, upperReg, rReg, polyReg;
-    Reg::MaskReg lowerMask, upperMask, refineMask;
-    Reg::Duplicate(lowerReg, 4.5f, mask);
-    Reg::Duplicate(upperReg, 6.0f, mask);
-    Reg::Compare<float, CMPMODE::GE>(lowerMask, absXReg, lowerReg, mask);
-    Reg::Compare<float, CMPMODE::LE>(upperMask, absXReg, upperReg, mask);
-    Reg::And(refineMask, lowerMask, upperMask, mask);
-
-    // Degree-10 Taylor expansion of exp(-x), centered at x=5.125.
-    Reg::Duplicate(rReg, 5.125f, refineMask);
-    Reg::Sub(rReg, rReg, absXReg, refineMask);
-    Reg::Duplicate(polyReg, 1.63861809868e-9f, refineMask);
-    Reg::Mul(polyReg, polyReg, rReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 1.63861809868e-8f, refineMask);
-    Reg::Mul(polyReg, polyReg, rReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 1.47475628881e-7f, refineMask);
-    Reg::Mul(polyReg, polyReg, rReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 1.17980503105e-6f, refineMask);
-    Reg::Mul(polyReg, polyReg, rReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 8.25863521732e-6f, refineMask);
-    Reg::Mul(polyReg, polyReg, rReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 4.95518113039e-5f, refineMask);
-    Reg::Mul(polyReg, polyReg, rReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 2.47759056520e-4f, refineMask);
-    Reg::Mul(polyReg, polyReg, rReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 9.91036226079e-4f, refineMask);
-    Reg::Mul(polyReg, polyReg, rReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 2.97310867824e-3f, refineMask);
-    Reg::Mul(polyReg, polyReg, rReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 5.94621735647e-3f, refineMask);
-    Reg::Mul(polyReg, polyReg, rReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 5.94621735647e-3f, refineMask);
-    Reg::Select<float>(expReg, polyReg, expReg, refineMask);
-}
-
-__simd_callee__ inline void RefineLogNearOne(Reg::RegTensor<float>& logReg, Reg::RegTensor<float>& complementReg,
-                                             Reg::MaskReg& mask)
-{
-    Reg::RegTensor<float> thresholdReg, polyReg;
-    Reg::MaskReg refineMask;
-    Reg::Duplicate(thresholdReg, 0.011f, mask);
-    Reg::Compare<float, CMPMODE::LE>(refineMask, complementReg, thresholdReg, mask);
-
-    // log(1-q) = -q * (1 + q/2 + ...); Horner order avoids cancellation near one.
-    Reg::Duplicate(polyReg, 1.0f / 6.0f, refineMask);
-    Reg::Mul(polyReg, polyReg, complementReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 1.0f / 5.0f, refineMask);
-    Reg::Mul(polyReg, polyReg, complementReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 1.0f / 4.0f, refineMask);
-    Reg::Mul(polyReg, polyReg, complementReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 1.0f / 3.0f, refineMask);
-    Reg::Mul(polyReg, polyReg, complementReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 1.0f / 2.0f, refineMask);
-    Reg::Mul(polyReg, polyReg, complementReg, refineMask);
-    Reg::Adds(polyReg, polyReg, 1.0f, refineMask);
-    Reg::Mul(polyReg, polyReg, complementReg, refineMask);
-    Reg::Muls(polyReg, polyReg, -1.0f, refineMask);
-    Reg::Select<float>(logReg, polyReg, logReg, refineMask);
-}
-
 template <typename DType>
 __simd_vf__ inline void CastInputsVf(__ubuf__ DType* pred, __ubuf__ int32_t* target, __ubuf__ float* predF32,
                                      __ubuf__ float* targetF32, uint32_t count, uint16_t repeat)
@@ -138,7 +75,6 @@ __simd_vf__ inline void StableSigmoidVf(__ubuf__ float* pred, __ubuf__ float* pr
         Reg::Abs(negativeReg, logitReg, mask);
         Reg::Muls(expReg, negativeReg, -1.0f, mask);
         Reg::Exp(expReg, expReg, mask);
-        RefineMidrangeExp(expReg, negativeReg, mask);
         Reg::Adds(denominatorReg, expReg, 1.0f, mask);
         Reg::Duplicate(positiveReg, 1.0f, mask);
         Reg::Div<float, &kDivPrecisionMode>(positiveReg, positiveReg, denominatorReg, mask);
@@ -150,33 +86,33 @@ __simd_vf__ inline void StableSigmoidVf(__ubuf__ float* pred, __ubuf__ float* pr
     }
 }
 
-__simd_vf__ inline void BcePtVf(__ubuf__ float* target, __ubuf__ float* probability, __ubuf__ float* bce,
-                                __ubuf__ float* pt, uint32_t count, uint16_t repeat)
+__simd_vf__ inline void BcePtVf(__ubuf__ float* target, __ubuf__ float* pred, __ubuf__ float* probability,
+                                __ubuf__ float* bce, __ubuf__ float* pt, uint32_t count, uint16_t repeat)
 {
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeat; ++i) {
         const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(FP32_VECTOR_LENGTH);
         auto mask = Reg::UpdateMask<float>(remain);
-        Reg::RegTensor<float> targetReg, pReg, qReg, oneMinusTReg, minReg;
-        Reg::RegTensor<float> logPReg, logQReg, firstReg, secondReg;
+        Reg::RegTensor<float> targetReg, logitReg, pReg, qReg, oneMinusTReg;
+        Reg::RegTensor<float> absReg, expReg, logTermReg, maxReg, firstReg, secondReg;
         Reg::LoadAlign(targetReg, target + off);
+        Reg::LoadAlign(logitReg, pred + off);
         Reg::LoadAlign(pReg, probability + off);
+        Reg::Abs(absReg, logitReg, mask);
+        Reg::Muls(expReg, absReg, -1.0f, mask);
+        Reg::Exp(expReg, expReg, mask);
+        Reg::Adds(logTermReg, expReg, 1.0f, mask);
+        Reg::Log(logTermReg, logTermReg, mask);
+        Reg::Duplicate(maxReg, 0.0f, mask);
+        Reg::Max(maxReg, logitReg, maxReg, mask);
+        Reg::Mul(firstReg, logitReg, targetReg, mask);
+        Reg::Sub(maxReg, maxReg, firstReg, mask);
+        Reg::Add(maxReg, maxReg, logTermReg, mask);
+        Reg::StoreAlign(bce + off, maxReg, mask);
         Reg::Duplicate(qReg, 1.0f, mask);
         Reg::Sub(qReg, qReg, pReg, mask);
         Reg::Duplicate(oneMinusTReg, 1.0f, mask);
         Reg::Sub(oneMinusTReg, oneMinusTReg, targetReg, mask);
-        Reg::Duplicate(minReg, FP32_MIN_NORMAL, mask);
-        Reg::Max(logPReg, pReg, minReg, mask);
-        Reg::Max(logQReg, qReg, minReg, mask);
-        Reg::Log(logPReg, logPReg, mask);
-        Reg::Log(logQReg, logQReg, mask);
-        RefineLogNearOne(logPReg, qReg, mask);
-        RefineLogNearOne(logQReg, pReg, mask);
-        Reg::Mul(firstReg, targetReg, logPReg, mask);
-        Reg::Mul(secondReg, oneMinusTReg, logQReg, mask);
-        Reg::Add(firstReg, firstReg, secondReg, mask);
-        Reg::Muls(firstReg, firstReg, -1.0f, mask);
-        Reg::StoreAlign(bce + off, firstReg, mask);
         Reg::Mul(firstReg, qReg, targetReg, mask);
         Reg::Mul(secondReg, pReg, oneMinusTReg, mask);
         Reg::Add(firstReg, firstReg, secondReg, mask);
@@ -286,7 +222,6 @@ __simd_vf__ inline void FocalPreElewiseVf(__ubuf__ DType* pred, __ubuf__ int32_t
         Reg::Abs(scratchReg3, logitReg, mask);
         Reg::Muls(scratchReg0, scratchReg3, -1.0f, mask);
         Reg::Exp(scratchReg0, scratchReg0, mask);
-        RefineMidrangeExp(scratchReg0, scratchReg3, mask);
         Reg::Adds(scratchReg1, scratchReg0, 1.0f, mask);
         Reg::Duplicate(scratchReg2, 1.0f, mask);
         Reg::Div<float, &kDivPrecisionMode>(scratchReg2, scratchReg2, scratchReg1, mask);
@@ -296,22 +231,18 @@ __simd_vf__ inline void FocalPreElewiseVf(__ubuf__ DType* pred, __ubuf__ int32_t
         Reg::Compare<float, CMPMODE::GE>(nonNegative, logitReg, scratchReg1, mask);
         Reg::Select<float>(scratchReg2, scratchReg2, scratchReg3, nonNegative);
 
+        Reg::Adds(scratchReg3, scratchReg0, 1.0f, mask);
+        Reg::Log(scratchReg3, scratchReg3, mask);
+        Reg::Duplicate(scratchReg1, 0.0f, mask);
+        Reg::Max(scratchReg1, logitReg, scratchReg1, mask);
+        Reg::Mul(scratchReg0, logitReg, targetReg, mask);
+        Reg::Sub(scratchReg1, scratchReg1, scratchReg0, mask);
+        Reg::Add(logitReg, scratchReg1, scratchReg3, mask);
+
         Reg::Duplicate(scratchReg0, 1.0f, mask);
         Reg::Sub(scratchReg0, scratchReg0, scratchReg2, mask);
         Reg::Duplicate(scratchReg1, 1.0f, mask);
         Reg::Sub(scratchReg1, scratchReg1, targetReg, mask);
-        Reg::Duplicate(scratchReg3, FP32_MIN_NORMAL, mask);
-        Reg::Max(logitReg, scratchReg2, scratchReg3, mask);
-        Reg::Log(logitReg, logitReg, mask);
-        Reg::Max(scratchReg3, scratchReg0, scratchReg3, mask);
-        Reg::Log(scratchReg3, scratchReg3, mask);
-        RefineLogNearOne(logitReg, scratchReg0, mask);
-        RefineLogNearOne(scratchReg3, scratchReg2, mask);
-        Reg::Mul(logitReg, targetReg, logitReg, mask);
-        Reg::Mul(scratchReg3, scratchReg1, scratchReg3, mask);
-        Reg::Add(logitReg, logitReg, scratchReg3, mask);
-        Reg::Muls(logitReg, logitReg, -1.0f, mask);
-
         Reg::Mul(scratchReg3, scratchReg0, targetReg, mask);
         Reg::Mul(scratchReg0, scratchReg2, scratchReg1, mask);
         Reg::Add(scratchReg3, scratchReg3, scratchReg0, mask);
@@ -570,7 +501,7 @@ private:
 
         asc_vf_call<CastInputsVf<DType>>(predPtr, targetPtr, scratchReg0, scratchReg1, count, repeat);
         asc_vf_call<StableSigmoidVf>(scratchReg0, scratchReg2, count, repeat);
-        asc_vf_call<BcePtVf>(scratchReg1, scratchReg2, scratchReg0, scratchReg3, count, repeat);
+        asc_vf_call<BcePtVf>(scratchReg1, scratchReg0, scratchReg2, scratchReg0, scratchReg3, count, repeat);
         if (td_->gamma == 2.0f) {
             asc_vf_call<FocalLossVf<SQUARE>>(scratchReg1, scratchReg0, scratchReg3, scratchReg2, td_->alpha, td_->gamma,
                                              count, repeat);
@@ -734,18 +665,25 @@ private:
             return;
         }
         const int64_t rGroup = blockIdx % td_->rGroupCnt;
-        const int64_t rPerCore = (td_->rLoopCntTotal + td_->rGroupCnt - 1) / td_->rGroupCnt;
-        const int64_t rStart = rGroup * rPerCore;
-        int64_t rEnd = rStart + rPerCore;
-        if (rEnd > td_->rLoopCntTotal) {
-            rEnd = td_->rLoopCntTotal;
+        const int64_t rSmallGroupLoopCnt = td_->rLoopCntTotal / td_->rGroupCnt;
+        const int64_t rBigGroupCnt = td_->rLoopCntTotal % td_->rGroupCnt;
+        const int64_t rBigGroupLoopCnt = rSmallGroupLoopCnt + (rBigGroupCnt > 0 ? 1 : 0);
+        int64_t rStart = 0;
+        int64_t rCount = 0;
+        if (rGroup < rBigGroupCnt) {
+            rStart = rGroup * rBigGroupLoopCnt;
+            rCount = rBigGroupLoopCnt;
+        } else {
+            rStart = rBigGroupCnt * rBigGroupLoopCnt + (rGroup - rBigGroupCnt) * rSmallGroupLoopCnt;
+            rCount = rSmallGroupLoopCnt;
         }
-        if (rStart >= rEnd) {
+        const int64_t rEnd = rStart + rCount;
+        if (rStart >= td_->rLoopCntTotal) {
             return;
         }
 
         ProcessReductionRange(rStart, rEnd);
-        const uint64_t bisectionPosition = FindNearestPower2(static_cast<uint64_t>(rEnd - rStart));
+        const uint64_t bisectionPosition = FindNearestPower2(static_cast<uint64_t>(rCount));
         const int32_t rootOffset = static_cast<int32_t>(CalLog2(bisectionPosition) * REDUCTION_SLOT_ELEMENTS);
         LocalTensor<float> cache = cacheBuf_.Get<float>();
         event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
