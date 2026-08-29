@@ -42,7 +42,7 @@ namespace WeightQuantBatchMatmulV2::Arch35 {
 
 LOCAL_TEMPLATE_CLASS_PARAMS
 class WeightQuantBatchMatmulV2AswCmctKernel {
-    
+
 public:
     __aicore__ inline WeightQuantBatchMatmulV2AswCmctKernel() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
@@ -59,6 +59,7 @@ protected:
     GM_ADDR yGm_ = nullptr;
 };
 
+// 初始化接口
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(
     GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale, GM_ADDR quantOffset,
