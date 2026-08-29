@@ -141,6 +141,15 @@ public:
         tsr2 = buf2.template Get<T>();
     }
     
+    // 一次 InitBuffer 开两个槽，再用编译期偏移切开 —— 把 DBuff 的运行时分配次数
+    // 从 2 降到 1。语义和 Init() 完全一样。
+    __aicore__ inline void InitOne(int len){
+        GetTPipePtr()->InitBuffer(buf1, len * 2 * sizeof(T));
+        LocalTensor<T> all = buf1.template Get<T>();
+        tsr1 = all[0];
+        tsr2 = all[len];
+    }
+
     __aicore__ inline LocalTensor<T> get(int i){
         if (i%2==0){
             return tsr1;
