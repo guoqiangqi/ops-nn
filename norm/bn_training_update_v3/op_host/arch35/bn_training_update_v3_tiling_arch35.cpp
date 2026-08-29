@@ -40,12 +40,12 @@ static constexpr int64_t NHWC_PATTERN_LIMIT = 12288;  // Flat/Stream 分界（C%
 static constexpr int64_t NHWC_RESIDENT_LIMIT = 20480; // pattern 全驻留元素上限（双 pattern 2*C*4B ≤ 160KB；
                                                       // 超出才启用滑动环——避免大 C 反复重载系数）
 static constexpr int64_t NHWC_STAT_BULK_ELEMS = 1024; // Flat/Stream 统计量 bulk staging 粒度（4 队列 × 4KB）
-static constexpr int64_t NHWC_ROWS_SEG_ELEMS = 2048;  // RowsBlocked 分段长度（x/y 段 tile 与系数窗均与 C 无关，
+static constexpr int64_t NHWC_ROWS_SEG_ELEMS = 2048; // RowsBlocked 分段长度（x/y 段 tile 与系数窗均与 C 无关，
                                                       // odd-C 支持面无上限）
-static constexpr int64_t NHWC_PATH_FLAT = 1;          // C%64==0 且 C≤12288：静态 pattern（=coeff 本身）
-static constexpr int64_t NHWC_PATH_STREAM = 2;        // C%64==0 且 C>12288：驻留 12288 chunk 环
-static constexpr int64_t NHWC_PATH_ROWS = 3;          // C%64!=0 且整行预算内：行距 pitch 逐行搬运
-static constexpr int64_t NHWC_PATH_ROWS_BLOCKED = 4;  // C%64!=0 且整行预算外：分段流式（odd-C 无上限）
+static constexpr int64_t NHWC_PATH_FLAT = 1;         // C%64==0 且 C≤12288：静态 pattern（=coeff 本身）
+static constexpr int64_t NHWC_PATH_STREAM = 2;       // C%64==0 且 C>12288：驻留 12288 chunk 环
+static constexpr int64_t NHWC_PATH_ROWS = 3;         // C%64!=0 且整行预算内：行距 pitch 逐行搬运
+static constexpr int64_t NHWC_PATH_ROWS_BLOCKED = 4; // C%64!=0 且整行预算外：分段流式（odd-C 无上限）
 
 // UB 预留分量（不可用于 x/y tile 的部分），RESERVED_UB 为各项之和
 static constexpr int64_t PIPE_META_RESERVE = 8512; // TPipe/TQue 元数据与事件表

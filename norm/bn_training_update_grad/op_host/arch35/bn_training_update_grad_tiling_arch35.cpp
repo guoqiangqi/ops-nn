@@ -45,7 +45,7 @@ static constexpr int64_t C_LEN_CAP_MAX = 4096; // channel chunk 长度上限
 // NHWC 路径常量
 static constexpr int64_t NHWC_TILE_MAX_ROWS = 65535;     // DataCopyPad blockCount 上限（行 tile 行数）
 static constexpr int64_t ND_REROUTE_MIN_ELEMS = 1 << 20; // ND C==1 reroute 阈值（≥1M 元素才值得多核行切）
-static constexpr int64_t NHWC_R1_REROUTE_MIN_C = 2048;   // ND R==1 reroute 阈值（C≤2K 时 ND 慢路自身放行，无需改道）
+static constexpr int64_t NHWC_R1_REROUTE_MIN_C = 2048; // ND R==1 reroute 阈值（C≤2K 时 ND 慢路自身放行，无需改道）
 
 static constexpr size_t INPUT_GRADS_INDEX = 0;
 static constexpr size_t INPUT_X_INDEX = 1;
@@ -281,7 +281,7 @@ ge::graphStatus BNTrainingUpdateGradTiling::CalcCoreSplit()
         // 精确预算:4 个队列缓冲(双缓冲 g/x,各 chunk+VL)+ 2 路 fp32 scratch(各 chunk+2VL)
         int64_t fastAvail = ubAvail - fastFixed - 4 * VL * xDtypeSize_ - 4 * VL * FLOAT_BYTES;
         int64_t chunk = fastAvail / (2 * 2 * xDtypeSize_ + 2 * FLOAT_BYTES); // 双缓冲队列 + 两路 fp32 scratch
-        chunk = chunk / 64 * 64;                                             // 64 对齐:多数 chunk 免尾部标量路径
+        chunk = chunk / 64 * 64; // 64 对齐:多数 chunk 免尾部标量路径
         // 不按 innerSize 钳制:sliceR 同时是 C==1 摊平段/R==1 整平面/小 R 批处理的缓冲
         // 容量依据(实测 256x3 例钳到 8 后标量路径失效);chunk 由 UB 精确预算,大了不越界
         OP_CHECK_IF(chunk < 8,

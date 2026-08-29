@@ -50,11 +50,11 @@
 #include <cstdint>
 
 struct BNTrainingUpdateV3TilingData {
-    int64_t numN;          // N（kernel 不直接消费：units/numC 已含；保留供 host 日志与调试核对）
-    int64_t numC;          // C（ND：dim1；NHWC：最后一维）
-    int64_t innerSize;     // R = prod(d2:)（ND）；NHWC-Flat/Stream=64（向量宽），Rows=1
-    int64_t units;         // plane 数（ND：N*C；NHWC：rows 或向量块总数）
-    int64_t unitCores;     // plane 维切分核数（kernel 由 blockIdx/formerCoreNum 反推，保留供 host 日志）
+    int64_t numN;      // N（kernel 不直接消费：units/numC 已含；保留供 host 日志与调试核对）
+    int64_t numC;      // C（ND：dim1；NHWC：最后一维）
+    int64_t innerSize; // R = prod(d2:)（ND）；NHWC-Flat/Stream=64（向量宽），Rows=1
+    int64_t units;     // plane 数（ND：N*C；NHWC：rows 或向量块总数）
+    int64_t unitCores; // plane 维切分核数（kernel 由 blockIdx/formerCoreNum 反推，保留供 host 日志）
     int64_t formerCoreNum; // 前 formerCoreNum 核每核 formerUnits 个 plane，其余 latterUnits 个
     int64_t formerUnits;
     int64_t latterUnits;
@@ -62,13 +62,13 @@ struct BNTrainingUpdateV3TilingData {
     int64_t innerPerCore; // 每份的 inner 长度，末尾截断
     int64_t ubTileSize;   // UB tile 元素数（VL=64 对齐；Rows 路径复用为 tileRows）
     int64_t isNhwc;       // 0=ND/NCHW plane 路径；1=NHWC 路径（kernel Process 入口分发）
-    int64_t nhwcPath;     // NHWC 内部分派：1=Flat（静态 pattern）2=Stream（窗口驻留）3=Rows（整行快路径）
-                          // 4=RowsWindowed（odd-C 无上限的 c 窗口流式）
-    float epsilon;        // 加到 save_variance 上再开方
-    float numRecip;       // 1/(N*R)，fp64 计算后舍入 fp32（对齐 A2 TBE tvm.const 语义）
+    int64_t nhwcPath; // NHWC 内部分派：1=Flat（静态 pattern）2=Stream（窗口驻留）3=Rows（整行快路径）
+                      // 4=RowsWindowed（odd-C 无上限的 c 窗口流式）
+    float epsilon;  // 加到 save_variance 上再开方
+    float numRecip; // 1/(N*R)，fp64 计算后舍入 fp32（对齐 A2 TBE tvm.const 语义）
     float batchVarScaler; // num/(num-1)（num==1 时 0.0），fp64 计算后舍入 fp32（对齐 A2 TBE python float 语义）；
                           // batch_variance = save_variance * batchVarScaler（无偏估计）
-    float reserved;       // 结构体 8B 对齐填充
+    float reserved; // 结构体 8B 对齐填充
 };
 
 #endif // BN_TRAINING_UPDATE_V3_TILING_DATA_H
