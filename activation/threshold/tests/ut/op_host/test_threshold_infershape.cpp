@@ -14,7 +14,7 @@
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
-#include "../../../op_graph/threshold_relu_proto.h"
+#include "../../../op_graph/threshold_proto.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "log/log.h"
@@ -51,7 +51,12 @@ TEST_F(ThresholdInfershapeTest, infershape_1d_fp32)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(context->GetOutputShape(0)->GetDimNum(), x_shape.GetDimNum());
+    for (size_t i = 0; i < x_shape.GetDimNum(); i++) {
+        ASSERT_EQ(context->GetOutputShape(0)->GetDim(i), x_shape.GetDim(i));
+    }
 }
 
 TEST_F(ThresholdInfershapeTest, infershape_2d_fp16)
@@ -78,5 +83,41 @@ TEST_F(ThresholdInfershapeTest, infershape_2d_fp16)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(context->GetOutputShape(0)->GetDimNum(), x_shape.GetDimNum());
+    for (size_t i = 0; i < x_shape.GetDimNum(); i++) {
+        ASSERT_EQ(context->GetOutputShape(0)->GetDim(i), x_shape.GetDim(i));
+    }
+}
+
+TEST_F(ThresholdInfershapeTest, infer_datatype_test)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Threshold")->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    // y.dtype = x.dtype（无类型提升），逐 dtype 验证
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        ge::DataType input_ref = dtype;
+        ge::DataType output_ref = ge::DT_UNDEFINED;
+        auto holder = gert::InferDataTypeContextFaker()
+                          .IrInputNum(1)
+                          .NodeIoNum(1, 1)
+                          .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .InputDataTypes({&input_ref})
+                          .OutputDataTypes({&output_ref})
+                          .Build();
+        auto context = holder.GetContext<gert::InferDataTypeContext>();
+        EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+        ASSERT_EQ(context->GetOutputDataType(0), dtype);
+    }
 }

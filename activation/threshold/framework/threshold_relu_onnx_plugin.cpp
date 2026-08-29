@@ -9,7 +9,7 @@
  */
 
 #include "onnx_common.h"
-#include "activation/threshold/op_graph/threshold_relu_proto.h"
+#include "activation/threshold/op_graph/threshold_proto.h"
 using namespace std;
 using namespace ge;
 using ge::Operator;
