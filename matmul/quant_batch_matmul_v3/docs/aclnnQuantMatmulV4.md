@@ -154,8 +154,8 @@ aclnnStatus aclnnQuantMatmulV4(
       <td>
         <ul>
             <li>支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/non_contiguous_tensor.md"> 非连续的Tensor</a>不支持。</li>
-            <li>为false时shape为：（batch，m，k）。</li>
-            <li>为true时shape为：（batch，k，m），batch可不存在。</li>
+            <li>transposeX1为false时shape为：（batch，m，k）。</li>
+            <li>transposeX1为true时shape为：（batch，k，m），batch可不存在。</li>
         </ul>
     </td>
       <td>INT8、INT32、INT4</td>
@@ -363,18 +363,18 @@ aclnnStatus aclnnQuantMatmulV4(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x1、x2、x2Scale或out是空指针。</td>
+      <td>传入的x1、x2、scale或out是空指针。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="3">161002</td>
-      <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的数据类型和数据格式不在支持的范围之内。</td>
+      <td>x1、x2、bias、pertokenScaleOptional、scale、offset或out的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的shape不满足校验条件。</td>
+      <td>x1、x2、bias、pertokenScaleOptional、scale、offset或out的shape不满足校验条件。</td>
     </tr>
     <tr>
-      <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out是空tensor。</td>
+      <td>x1、x2、bias、pertokenScaleOptional、scale、offset或out是空tensor。</td>
     </tr>
     </tbody>
     </table>
@@ -651,7 +651,7 @@ aclnnStatus aclnnQuantMatmulV4(
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       // 调用aclnnQuantMatmulV4第一段接口
@@ -911,7 +911,7 @@ x2为NZ格式场景(transposeX2=false)。
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       void *workspaceAddr = nullptr;
@@ -1213,7 +1213,7 @@ x2为NZ格式场景(transposeX2=true)。
       bool transposeX1 = false;
       bool transposeX2 = true;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       void *workspaceAddr = nullptr;
@@ -1492,7 +1492,7 @@ INT4量化场景(x1和x2数据类型为INT4，transposeX2=false)。
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
 

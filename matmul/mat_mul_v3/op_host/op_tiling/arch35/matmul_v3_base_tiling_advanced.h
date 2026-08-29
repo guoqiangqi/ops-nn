@@ -107,7 +107,7 @@ protected:
 
     std::vector<size_t> GetWorkspaceSize() const override
     {
-        std::vector<size_t> workspaceSize{RPC_WORKSIZE * MB_SIZE};
+        std::vector<size_t> workspaceSize{0};
         return workspaceSize; // 20MB workspace for RPC
     };
 
@@ -391,20 +391,9 @@ protected:
         tilingData.l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
         tilingData.ubDB = static_cast<uint8_t>(runInfo_.mixInfo.ubDB);
 
-        auto selfViewShape = context_->GetInputShape(0)->GetOriginShape();
-        auto mat2Shape = context_->GetInputShape(1)->GetOriginShape();
-        auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
-        // 非连续Slice校验
-        // TensorV2 & 3d && storageShape 1d
-        if (context_->InputIsView(0) && selfViewShape.GetDimNum() == 3 && mat2Shape.GetDimNum() == 2 &&
-            selfStorageShape.GetDimNum() == 1) {
-            auto selfViewStride = context_->GetInputStride(0);
-            tilingData.sliceM = static_cast<uint32_t>(selfViewShape[1]); // sliceM=self[1], ndNum = baseM/sliceM
-            tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0)); // oriM * srcK
-        } else {
-            tilingData.sliceM = runInfo_.baseM;
-            tilingData.srcNdStride = 1;
-        }
+        auto sliceInfo = MatMulV3TilingHelper::GetSliceInfo(context_, runInfo_.baseM, args_.isATrans);
+        tilingData.sliceM = sliceInfo.sliceM;
+        tilingData.srcNdStride = sliceInfo.srcNdStride;
         tilingData.innerBatch = runInfo_.innerBatch;
         tilingData.iterBatchL1 = static_cast<uint32_t>(runInfo_.iterBatchL1);
         tilingData.iterBatchL0 = static_cast<uint32_t>(runInfo_.iterBatchL0);
@@ -452,24 +441,10 @@ protected:
         tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
         tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
         tilingData.l2CacheDisable = SetDisableL2cache(tilingData.mL1, tilingData.kL1, tilingData.kL1, tilingData.nL1);
-        auto selfInputShape = context_->GetInputShape(0);
-        auto mat2InputShape = context_->GetInputShape(1);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, selfInputShape);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, mat2InputShape);
-        auto selfViewShape = selfInputShape->GetOriginShape();
-        auto mat2Shape = mat2InputShape->GetOriginShape();
-        auto selfStorageShape = selfInputShape->GetStorageShape();
-        // 非连续Slice校验
-        // TensorV2 & 3d && storageShape 1d
-        if (context_->InputIsView(0) && selfViewShape.GetDimNum() == 3 && mat2Shape.GetDimNum() == 2 &&
-            selfStorageShape.GetDimNum() == 1) {
-            auto selfViewStride = context_->GetInputStride(0);
-            tilingData.sliceM = static_cast<uint32_t>(selfViewShape[1]); // sliceM=self[1], ndNum = baseM/sliceM
-            tilingData.srcNdStride = static_cast<uint32_t>(selfViewStride->GetStride(0)); // oriM * srcK
-        } else {
-            tilingData.sliceM = runInfo_.baseM;
-            tilingData.srcNdStride = 1;
-        }
+        auto sliceInfo = MatMulV3TilingHelper::GetSliceInfo(context_, runInfo_.baseM, args_.isATrans);
+        tilingData.sliceM = sliceInfo.sliceM;
+        tilingData.srcNdStride = sliceInfo.srcNdStride;
+        tilingData.rowStride = sliceInfo.rowStride;
         tilingData.innerBatch = runInfo_.innerBatch;
         return ge::GRAPH_SUCCESS;
     };
@@ -582,6 +557,7 @@ private:
         {ge::DT_FLOAT8_E5M2, matmul_tiling::DataType::DT_FLOAT8_E5M2},
         {ge::DT_FLOAT8_E4M3FN, matmul_tiling::DataType::DT_FLOAT8_E4M3FN},
         {ge::DT_HIFLOAT8, matmul_tiling::DataType::DT_HIFLOAT8},
+        {ge::DT_FLOAT4_E2M1, matmul_tiling::DataType::DT_FLOAT4_E2M1},
         {ge::DT_INT8, matmul_tiling::DataType::DT_INT8}};
 };
 } // namespace matmul_v3_advanced

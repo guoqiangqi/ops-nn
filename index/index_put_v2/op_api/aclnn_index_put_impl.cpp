@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 #include "index/common/op_api/index_put.h"
 #include "index_put_v2.h"
 #include "acl/acl_rt.h"
-#include "index/linear_index_v2/op_host/op_api/linear_index_v2.h"
+#include "index/linear_index_v2/op_api/linear_index_v2.h"
 #include "index/common/op_api/index_put_with_sort_v2.h"
 #include "index/common/op_api/index_put_with_sort.h"
 #include "index/index_check/op_api/index_check.h"
@@ -27,7 +27,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -958,28 +958,27 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
     FVector<int64_t, DIMLIMIT> valueSize(selfSize, 0);
     FVector<const aclTensor*, DIMLIMIT> definedIndices;
     FVector<const aclTensor*, DIMLIMIT> allIndices;
+    FVector<const aclTensor*, DIMLIMIT> broadcastIndices;
     auto maskArray = executor->AllocIntArray(masks.data(), masksNum);
     auto maskTensor = executor->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
     const aclTensorList* allIndicesTensorList;
     const aclTensor* valueBroadcast;
     const aclTensor* tmp = selfCast;
     if (isNonContiguous) {
+        for (size_t i = 0; i < allDefinedIndices.size(); i++) {
+            broadcastIndices.push_back(allDefinedIndices[i]);
+        }
+        auto ret = IndicesBroadcastUndeter(broadcastIndices, executor);
+        CHECK_RET(ret, nullptr);
         if (valuesCast->GetViewShape().IsScalar()) {
             bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
-            FVector<const aclTensor*, DIMLIMIT> broadcastIndices;
-            for (size_t i = 0; i < allDefinedIndices.size(); i++) {
-                broadcastIndices.push_back(allDefinedIndices[i]);
-            }
-            auto ret = IndicesBroadcastUndeter(broadcastIndices, executor);
-            CHECK_RET(ret, nullptr);
-            allIndicesTensorList = executor->AllocTensorList(broadcastIndices.data(), broadcastIndices.size());
             valueBroadcast = valuesToBroadcastArch3510(selfCast, broadcastIndices, valuesCast, masks, iscontiguousIdx,
                                                        executor);
         } else {
-            allIndicesTensorList = executor->AllocTensorList(allDefinedIndices.data(), allDefinedIndices.size());
             valueBroadcast = executor->CreateView(valuesCast, valuesCast->GetViewShape(), valuesCast->GetStorageShape(),
                                                   valuesCast->GetViewStrides(), valuesCast->GetViewOffset());
         }
+        allIndicesTensorList = executor->AllocTensorList(broadcastIndices.data(), broadcastIndices.size());
         selfCast = executor->CreateView(tmp, tmp->GetViewShape(), tmp->GetStorageShape(), tmp->GetViewStrides(),
                                         tmp->GetViewOffset());
     } else {

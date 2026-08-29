@@ -33,6 +33,9 @@ public:
     __aicore__ inline void ProcessOneLoop(const int64_t bIdx, const int64_t curBlockRowSize,
                                           const int64_t curBlockColSize, const int64_t blockRowIdx,
                                           const int64_t blockColIdx, const int64_t groupStart, const int64_t groupIdx);
+    // wide-N 的余量补齐：colNum%colBlockSize!=0 时，最后 rem 个元素的 sub-block 被排除在 wide-N 外，
+    // 由本函数按原始小块路径逐行补齐（仅 wide-N 模式使用，noinline 隔离避免扰动 Process 代码生成）。
+    __aicore__ __attribute__((noinline)) void ProcessPartialTail();
 
 private:
     // 独立noinline调度：隔离非wide-N的ColBand决策代码，避免扰动Process()主体(wide-N)代码生成
@@ -86,7 +89,6 @@ private:
     constexpr static int64_t DB_BUFFER = 2;
     constexpr static int64_t DIGIT_ONE = 1;
     constexpr static int64_t ADDR_PAD_OFFSET = 16;
-    constexpr static int64_t SCALE_ALIGN_NUM = 8;
     // 列带流式(COLBAND)自适应判据：M轴每group行数不超过该阈值时，整组行在核内流式的代价可接受；
     // 否则2D切分跨核并行M，避免M过大时把整组行串行在单核导致并行度不足。
     // 对 uo<COLBAND_MIN_UO 的分支收紧到 150（small block 受益用例此分支 mpg 均<150，
@@ -113,27 +115,27 @@ private:
     GlobalTensor<U> yOutGm_;
     GlobalTensor<uint32_t> scaleOutGm_;
 
-    static constexpr AscendC::MicroAPI::CastTrait castTrait32to8 = []() {
+    static constexpr AscendC::Reg::CastTrait castTrait32to8 = []() {
         if constexpr (RMode == 1) {
-            return AscendC::MicroAPI::CastTrait{AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-                                                AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+            return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         } else if constexpr (RMode == 4) {
-            return AscendC::MicroAPI::CastTrait{AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-                                                AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+            return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
         } else if constexpr (RMode == 7) {
-            return AscendC::MicroAPI::CastTrait{AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-                                                AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
+            return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
         }
     }();
-    static constexpr AscendC::MicroAPI::CastTrait castTraitT2Float = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-    static constexpr AscendC::MicroAPI::CastTrait castTraitZero = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-    static constexpr AscendC::MicroAPI::CastTrait castTraitOne = {
-        AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr AscendC::Reg::CastTrait castTraitT2Float = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::UNKNOWN};
+    static constexpr AscendC::Reg::CastTrait castTraitZero = {AscendC::Reg::RegLayout::ZERO,
+                                                              AscendC::Reg::SatMode::UNKNOWN,
+                                                              AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr AscendC::Reg::CastTrait castTraitOne = {AscendC::Reg::RegLayout::ONE,
+                                                             AscendC::Reg::SatMode::UNKNOWN,
+                                                             AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 };
 
 template <typename T, typename U, int64_t RMode>
@@ -206,7 +208,6 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::CopyOut(
         static_cast<uint32_t>((colNum_ - dataLen) * sizeof(uint8_t)), static_cast<uint32_t>(0)};
     DataCopyExtParams scaleCopyParams_;
     if (nBatch_ > 1) {
-        // wide-N: 一次搬出nBatch个scale，UB中每个scale间距SCALE_ALIGN_NUM*float，GM中连续
         int64_t scaleCount = dataLen / colBlockSize_;
         scaleCopyParams_ = {static_cast<uint16_t>(scaleCount), static_cast<uint32_t>(sizeof(float)),
                             static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
@@ -234,6 +235,9 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::Process(
     if (tuTotal > COLBAND_MAX_TOTAL_UNITS) {
         if (nBatch_ > 1) {
             this->ProcessBase(usedCoreNum_, blockIdx_, groupNum_, 1, blockFactor_, tailBlockFactor_, uo_, batchNum_);
+            if (colNum_ % colBlockSize_ != 0) {
+                this->ProcessPartialTail();
+            }
         } else {
             this->ProcessBase(usedCoreNum_, blockIdx_, groupNum_, maxUbRow_, blockFactor_, tailBlockFactor_, uo_,
                               batchNum_);
@@ -243,6 +247,9 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::Process(
     if (nBatch_ > 1) {
         // wide-N: M轴每次1行，N轴每次nBatch个sub-block
         this->ProcessBase(usedCoreNum_, blockIdx_, groupNum_, 1, blockFactor_, tailBlockFactor_, uo_, batchNum_);
+        if (colNum_ % colBlockSize_ != 0) {
+            this->ProcessPartialTail();
+        }
     } else {
         // 自适应调度交给独立DispatchNonWide，保持Process()主体(wide-N)代码生成不受扰动
         this->DispatchNonWide(usedCoreNum_, blockIdx_, groupNum_, rowNum_, uo_, batchNum_, maxUbRow_, blockFactor_,
@@ -277,6 +284,65 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::ProcessO
     CopyIn(xGmOffset, blockCount, dataLen);
     SplitMaxUbRowCompute(blockCount, dataLen);
     CopyOut(xGmOffset, scaleGmOffset, blockCount, dataLen);
+}
+
+template <typename T, typename U, int64_t RMode>
+__aicore__ __attribute__((noinline)) void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::ProcessPartialTail()
+{
+    int64_t rem = colNum_ % colBlockSize_;
+    if (rem <= 0) {
+        return;
+    }
+    int64_t realBatchNum = (batchNum_ > 0) ? batchNum_ : 1;
+    int64_t totalPairs = realBatchNum * rowNum_;
+    if (totalPairs <= 0 || this->blockIdx_ >= this->usedCoreNum_) {
+        return;
+    }
+    int64_t curUsedCoreNum = (totalPairs < this->usedCoreNum_) ? totalPairs : this->usedCoreNum_;
+    if (this->blockIdx_ >= curUsedCoreNum) {
+        return;
+    }
+    int64_t headCoreNum = totalPairs % curUsedCoreNum;
+    int64_t pairPerHeadCore = ops::CeilDiv(totalPairs, curUsedCoreNum);
+    int64_t pairPerTailCore = totalPairs / curUsedCoreNum;
+    int64_t loopPerCore = 0;
+    int64_t pairOffset = 0;
+    if (this->blockIdx_ < headCoreNum) {
+        loopPerCore = pairPerHeadCore;
+        pairOffset = this->blockIdx_ * loopPerCore;
+    } else {
+        loopPerCore = pairPerTailCore;
+        pairOffset = headCoreNum * pairPerHeadCore + (this->blockIdx_ - headCoreNum) * loopPerCore;
+    }
+
+    int64_t fullSubBlocks = (colNum_ - rem) / colBlockSize_;
+    int64_t savedNBatch = nBatch_;
+    nBatch_ = 0; // 余量按原始小块路径处理（CopyIn/SplitMaxUbRowCompute/CopyOut 非 wide-N 分支）
+    for (int64_t i = 0; i < loopPerCore; i++) {
+        int64_t pair = pairOffset + i;
+        int64_t bIdx = pair / rowNum_;
+        int64_t rowIdx = pair % rowNum_;
+        int64_t gIdx = -1;
+        for (int64_t g = 0; g < groupNum_; g++) {
+            int64_t gStart = (g > 0) ? this->groupIndexGm_.GetValue(g - 1) : 0;
+            int64_t gEnd = this->groupIndexGm_.GetValue(g);
+            if (rowIdx >= gStart && rowIdx < gEnd) {
+                gIdx = g;
+                break;
+            }
+        }
+        if (gIdx < 0) {
+            continue;
+        }
+        int64_t xGmOffset = bIdx * rowNum_ * colNum_ + rowIdx * colNum_ + fullSubBlocks * colBlockSize_;
+        int64_t scaleGmOffset = bIdx * scaleRowNum_ * scaleColNum_ + (rowIdx / rowBlockSize_ + gIdx) * scaleColNum_ +
+                                fullSubBlocks;
+        isDataLenAlign32 = (rem % 32) == 0 || (rem % 32) > 16;
+        CopyIn(xGmOffset, DIGIT_ONE, rem);
+        SplitMaxUbRowCompute(DIGIT_ONE, rem);
+        CopyOut(xGmOffset, scaleGmOffset, DIGIT_ONE, rem);
+    }
+    nBatch_ = savedNBatch;
 }
 
 template <typename T, typename U, int64_t RMode>
@@ -352,134 +418,133 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::ComputeA
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<T> xRegTensor;
-        AscendC::MicroAPI::RegTensor<T> xRegTensorZero;
-        AscendC::MicroAPI::RegTensor<T> zeroRegTensor16;
-        AscendC::MicroAPI::RegTensor<uint32_t> zeroRegTensor32;
-        AscendC::MicroAPI::RegTensor<uint32_t> xRegTensorFp32;
-        AscendC::MicroAPI::RegTensor<uint16_t> expMaxRegTensor;
-        AscendC::MicroAPI::RegTensor<float> expMaxRegTensorZero;
-        AscendC::MicroAPI::RegTensor<float> expMaxRegTensorOne;
-        AscendC::MicroAPI::RegTensor<uint16_t> xAbsRegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> absMaskRegTensor;
-        AscendC::MicroAPI::RegTensor<float> expMaxRegTensorFp32;
-        AscendC::MicroAPI::RegTensor<float> oneRegTensor32;
-        AscendC::MicroAPI::RegTensor<float> reverseMinScaleRegTensor;
-        AscendC::MicroAPI::RegTensor<float> minScaleRegTensor;
-        AscendC::MicroAPI::RegTensor<float> fp8MaxRegTensor;
-        AscendC::MicroAPI::RegTensor<uint32_t> scaleRegTensor;
-        AscendC::MicroAPI::RegTensor<uint32_t> yRegTensorFp32;
-        AscendC::MicroAPI::RegTensor<uint32_t> y;
-        AscendC::MicroAPI::RegTensor<U> yRegTensorFp8;
+        AscendC::Reg::RegTensor<T> xRegTensor;
+        AscendC::Reg::RegTensor<T> xRegTensorZero;
+        AscendC::Reg::RegTensor<T> zeroRegTensor16;
+        AscendC::Reg::RegTensor<uint32_t> zeroRegTensor32;
+        AscendC::Reg::RegTensor<uint32_t> xRegTensorFp32;
+        AscendC::Reg::RegTensor<uint16_t> expMaxRegTensor;
+        AscendC::Reg::RegTensor<float> expMaxRegTensorZero;
+        AscendC::Reg::RegTensor<float> expMaxRegTensorOne;
+        AscendC::Reg::RegTensor<uint16_t> xAbsRegTensor;
+        AscendC::Reg::RegTensor<uint16_t> absMaskRegTensor;
+        AscendC::Reg::RegTensor<float> expMaxRegTensorFp32;
+        AscendC::Reg::RegTensor<float> oneRegTensor32;
+        AscendC::Reg::RegTensor<float> reverseMinScaleRegTensor;
+        AscendC::Reg::RegTensor<float> minScaleRegTensor;
+        AscendC::Reg::RegTensor<float> fp8MaxRegTensor;
+        AscendC::Reg::RegTensor<uint32_t> scaleRegTensor;
+        AscendC::Reg::RegTensor<uint32_t> yRegTensorFp32;
+        AscendC::Reg::RegTensor<uint32_t> y;
+        AscendC::Reg::RegTensor<U> yRegTensorFp8;
 
-        AscendC::MicroAPI::MaskReg p1;
-        AscendC::MicroAPI::MaskReg p2;
-        AscendC::MicroAPI::MaskReg dataLenMask16;
-        AscendC::MicroAPI::MaskReg dataLenMask32;
-        AscendC::MicroAPI::MaskReg scaleMaskReg;
-        AscendC::MicroAPI::MaskReg
-            scaleMask32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg p1;
+        AscendC::Reg::MaskReg p2;
+        AscendC::Reg::MaskReg dataLenMask16;
+        AscendC::Reg::MaskReg dataLenMask32;
+        AscendC::Reg::MaskReg scaleMaskReg;
+        AscendC::Reg::MaskReg scaleMask32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
-        AscendC::MicroAPI::Duplicate(absMaskRegTensor, ABS_MASK_FOR_16);
-        AscendC::MicroAPI::Duplicate(oneRegTensor32, DIGIT_ONE);
-        AscendC::MicroAPI::Duplicate(fp8MaxRegTensor, fp8MaxExpValue);
-        AscendC::MicroAPI::Duplicate(zeroRegTensor16, 0);
-        AscendC::MicroAPI::Duplicate(zeroRegTensor32, 0x00000000);
-        AscendC::MicroAPI::Duplicate(minScaleRegTensor, minScale_);
-        AscendC::MicroAPI::Div(minScaleRegTensor, oneRegTensor32, minScaleRegTensor, scaleMask32);
+        AscendC::Reg::Duplicate(absMaskRegTensor, ABS_MASK_FOR_16);
+        AscendC::Reg::Duplicate(oneRegTensor32, DIGIT_ONE);
+        AscendC::Reg::Duplicate(fp8MaxRegTensor, fp8MaxExpValue);
+        AscendC::Reg::Duplicate(zeroRegTensor16, 0);
+        AscendC::Reg::Duplicate(zeroRegTensor32, 0x00000000);
+        AscendC::Reg::Duplicate(minScaleRegTensor, minScale_);
+        AscendC::Reg::Div(minScaleRegTensor, oneRegTensor32, minScaleRegTensor, scaleMask32);
 
         for (uint16_t stepBlock = 0; stepBlock < static_cast<uint16_t>(tailBlockIdx); stepBlock++) {
             uint32_t pnum16 = normalBlockDataNum;
-            AscendC::MicroAPI::Duplicate(expMaxRegTensor, 0x0000);
+            AscendC::Reg::Duplicate(expMaxRegTensor, 0x0000);
             for (uint16_t step128 = 0; step128 < static_cast<uint16_t>(normalStep128); step128++) {
-                dataLenMask16 = AscendC::MicroAPI::UpdateMask<uint16_t>(pnum16);
-                AscendC::MicroAPI::LoadAlign(xRegTensor, xAddr + stepBlock * blockDataNumOffset + step128 * vfLen);
-                AscendC::MicroAPI::And(xAbsRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor,
-                                       absMaskRegTensor, dataLenMask16);
-                AscendC::MicroAPI::Max<uint16_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(
-                    expMaxRegTensor, expMaxRegTensor, xAbsRegTensor, dataLenMask16);
+                dataLenMask16 = AscendC::Reg::UpdateMask<uint16_t>(pnum16);
+                AscendC::Reg::LoadAlign(xRegTensor, xAddr + stepBlock * blockDataNumOffset + step128 * vfLen);
+                AscendC::Reg::And(xAbsRegTensor, (AscendC::Reg::RegTensor<uint16_t>&)xRegTensor, absMaskRegTensor,
+                                  dataLenMask16);
+                AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(expMaxRegTensor, expMaxRegTensor,
+                                                                                  xAbsRegTensor, dataLenMask16);
             }
             pnum16 = normalBlockDataNum;
-            dataLenMask16 = AscendC::MicroAPI::UpdateMask<uint16_t>(pnum16);
-            AscendC::MicroAPI::ReduceMax<uint16_t>(expMaxRegTensor, expMaxRegTensor, dataLenMask16);
-            AscendC::MicroAPI::Cast<float, T, castTraitT2Float>(
-                expMaxRegTensorFp32, (AscendC::MicroAPI::RegTensor<T>&)expMaxRegTensor, dataLenMask16);
+            dataLenMask16 = AscendC::Reg::UpdateMask<uint16_t>(pnum16);
+            AscendC::Reg::Reduce<Reg::ReduceType::MAX, uint16_t>(expMaxRegTensor, expMaxRegTensor, dataLenMask16);
+            AscendC::Reg::Cast<float, T, castTraitT2Float>(expMaxRegTensorFp32,
+                                                           (AscendC::Reg::RegTensor<T>&)expMaxRegTensor, dataLenMask16);
 
             // scale
-            AscendC::MicroAPI::Duplicate(expMaxRegTensorFp32, expMaxRegTensorFp32, scaleMask32);
-            AscendC::MicroAPI::Div((AscendC::MicroAPI::RegTensor<float>&)scaleRegTensor, expMaxRegTensorFp32,
-                                   fp8MaxRegTensor, scaleMask32);
-            AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(
-                scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)scaleRegTensor, infValue_, scaleMask32);
+            AscendC::Reg::Duplicate(expMaxRegTensorFp32, expMaxRegTensorFp32, scaleMask32);
+            AscendC::Reg::Div((AscendC::Reg::RegTensor<float>&)scaleRegTensor, expMaxRegTensorFp32, fp8MaxRegTensor,
+                              scaleMask32);
+            AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(
+                scaleMaskReg, (AscendC::Reg::RegTensor<uint32_t>&)scaleRegTensor, infValue_, scaleMask32);
             // Min(input_max / FP_MAX, 1 / minScale)
-            AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(
-                (AscendC::MicroAPI::RegTensor<float>&)scaleRegTensor,
-                (AscendC::MicroAPI::RegTensor<float>&)scaleRegTensor, minScaleRegTensor, scaleMaskReg);
-            AscendC::MicroAPI::StoreAlign<uint32_t, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(
+                (AscendC::Reg::RegTensor<float>&)scaleRegTensor, (AscendC::Reg::RegTensor<float>&)scaleRegTensor,
+                minScaleRegTensor, scaleMaskReg);
+            AscendC::Reg::StoreAlign<uint32_t, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 scaleOutAddr + stepBlock * 8, scaleRegTensor, scaleMask32);
 
             // data value
             uint32_t pnum32 = normalBlockDataNum;
             for (uint16_t step64 = 0; step64 < static_cast<uint16_t>(normalStep64); step64++) {
-                dataLenMask32 = AscendC::MicroAPI::UpdateMask<uint32_t>(pnum32);
-                AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                dataLenMask32 = AscendC::Reg::UpdateMask<uint32_t>(pnum32);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     xRegTensor, xAddr + stepBlock * blockDataNumOffset + step64 * vfNum);
-                AscendC::MicroAPI::Cast<float, T, castTraitT2Float>(
-                    (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32, xRegTensor, dataLenMask32);
-                AscendC::MicroAPI::Div((AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32,
-                                       (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32,
-                                       (AscendC::MicroAPI::RegTensor<float>&)scaleRegTensor, dataLenMask32);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(
-                    yRegTensorFp8, (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32, dataLenMask32);
-                AscendC::MicroAPI::StoreAlign<U, MicroAPI::StoreDist::DIST_PACK4_B32>(
+                AscendC::Reg::Cast<float, T, castTraitT2Float>((AscendC::Reg::RegTensor<float>&)yRegTensorFp32,
+                                                               xRegTensor, dataLenMask32);
+                AscendC::Reg::Div((AscendC::Reg::RegTensor<float>&)yRegTensorFp32,
+                                  (AscendC::Reg::RegTensor<float>&)yRegTensorFp32,
+                                  (AscendC::Reg::RegTensor<float>&)scaleRegTensor, dataLenMask32);
+                AscendC::Reg::Cast<U, float, castTrait32to8>(
+                    yRegTensorFp8, (AscendC::Reg::RegTensor<float>&)yRegTensorFp32, dataLenMask32);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(
                     yOutAddr + stepBlock * blockDataNumOffset + step64 * vfNum, yRegTensorFp8, dataLenMask32);
             }
         }
 
         // tail process
         uint32_t pnum16 = tailBlockDataNum;
-        AscendC::MicroAPI::Duplicate(expMaxRegTensor, 0x0000);
+        AscendC::Reg::Duplicate(expMaxRegTensor, 0x0000);
         for (uint16_t step128 = 0; step128 < static_cast<uint16_t>(tailStep128); step128++) {
-            dataLenMask16 = AscendC::MicroAPI::UpdateMask<uint16_t>(pnum16);
-            AscendC::MicroAPI::LoadAlign(xRegTensor, xAddr + tailBlockIdx * blockDataNumOffset + step128 * vfLen);
-            AscendC::MicroAPI::And(xAbsRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor, absMaskRegTensor,
-                                   dataLenMask16);
-            AscendC::MicroAPI::Max<uint16_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(
-                expMaxRegTensor, expMaxRegTensor, xAbsRegTensor, dataLenMask16);
+            dataLenMask16 = AscendC::Reg::UpdateMask<uint16_t>(pnum16);
+            AscendC::Reg::LoadAlign(xRegTensor, xAddr + tailBlockIdx * blockDataNumOffset + step128 * vfLen);
+            AscendC::Reg::And(xAbsRegTensor, (AscendC::Reg::RegTensor<uint16_t>&)xRegTensor, absMaskRegTensor,
+                              dataLenMask16);
+            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(expMaxRegTensor, expMaxRegTensor,
+                                                                              xAbsRegTensor, dataLenMask16);
         }
         pnum16 = tailBlockDataNum;
-        dataLenMask16 = AscendC::MicroAPI::UpdateMask<uint16_t>(pnum16);
-        AscendC::MicroAPI::ReduceMax<uint16_t>(expMaxRegTensor, expMaxRegTensor, dataLenMask16);
-        AscendC::MicroAPI::Cast<float, T, castTraitT2Float>(
-            expMaxRegTensorFp32, (AscendC::MicroAPI::RegTensor<T>&)expMaxRegTensor, dataLenMask16);
+        dataLenMask16 = AscendC::Reg::UpdateMask<uint16_t>(pnum16);
+        AscendC::Reg::Reduce<Reg::ReduceType::MAX, uint16_t>(expMaxRegTensor, expMaxRegTensor, dataLenMask16);
+        AscendC::Reg::Cast<float, T, castTraitT2Float>(expMaxRegTensorFp32,
+                                                       (AscendC::Reg::RegTensor<T>&)expMaxRegTensor, dataLenMask16);
 
         // scale
-        AscendC::MicroAPI::Duplicate(expMaxRegTensorFp32, expMaxRegTensorFp32, scaleMask32);
-        AscendC::MicroAPI::Div((AscendC::MicroAPI::RegTensor<float>&)scaleRegTensor, expMaxRegTensorFp32,
-                               fp8MaxRegTensor, scaleMask32);
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(
-            scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)scaleRegTensor, infValue_, scaleMask32);
+        AscendC::Reg::Duplicate(expMaxRegTensorFp32, expMaxRegTensorFp32, scaleMask32);
+        AscendC::Reg::Div((AscendC::Reg::RegTensor<float>&)scaleRegTensor, expMaxRegTensorFp32, fp8MaxRegTensor,
+                          scaleMask32);
+        AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::Reg::RegTensor<uint32_t>&)scaleRegTensor,
+                                                      infValue_, scaleMask32);
         // Min(input_max / FP_MAX, 1 / minScale)
-        AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(
-            (AscendC::MicroAPI::RegTensor<float>&)scaleRegTensor, (AscendC::MicroAPI::RegTensor<float>&)scaleRegTensor,
-            minScaleRegTensor, scaleMaskReg);
-        AscendC::MicroAPI::StoreAlign<uint32_t, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+        AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>((AscendC::Reg::RegTensor<float>&)scaleRegTensor,
+                                                                       (AscendC::Reg::RegTensor<float>&)scaleRegTensor,
+                                                                       minScaleRegTensor, scaleMaskReg);
+        AscendC::Reg::StoreAlign<uint32_t, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
             scaleOutAddr + tailBlockIdx * 8, scaleRegTensor, scaleMask32);
 
         // data value
         uint32_t pnum32 = tailBlockDataNum;
         for (uint16_t step64 = 0; step64 < static_cast<uint16_t>(tailStep64); step64++) {
-            dataLenMask32 = AscendC::MicroAPI::UpdateMask<uint32_t>(pnum32);
-            AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+            dataLenMask32 = AscendC::Reg::UpdateMask<uint32_t>(pnum32);
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                 xRegTensor, xAddr + tailBlockIdx * blockDataNumOffset + step64 * vfNum);
-            AscendC::MicroAPI::Cast<float, T, castTraitT2Float>((AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32,
-                                                                xRegTensor, dataLenMask32);
-            AscendC::MicroAPI::Div((AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32,
-                                   (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32,
-                                   (AscendC::MicroAPI::RegTensor<float>&)scaleRegTensor, dataLenMask32);
-            AscendC::MicroAPI::Cast<U, float, castTrait32to8>(
-                yRegTensorFp8, (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32, dataLenMask32);
-            AscendC::MicroAPI::StoreAlign<U, MicroAPI::StoreDist::DIST_PACK4_B32>(
+            AscendC::Reg::Cast<float, T, castTraitT2Float>((AscendC::Reg::RegTensor<float>&)yRegTensorFp32, xRegTensor,
+                                                           dataLenMask32);
+            AscendC::Reg::Div((AscendC::Reg::RegTensor<float>&)yRegTensorFp32,
+                              (AscendC::Reg::RegTensor<float>&)yRegTensorFp32,
+                              (AscendC::Reg::RegTensor<float>&)scaleRegTensor, dataLenMask32);
+            AscendC::Reg::Cast<U, float, castTrait32to8>(yRegTensorFp8, (AscendC::Reg::RegTensor<float>&)yRegTensorFp32,
+                                                         dataLenMask32);
+            AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(
                 yOutAddr + tailBlockIdx * blockDataNumOffset + step64 * vfNum, yRegTensorFp8, dataLenMask32);
         }
     }
