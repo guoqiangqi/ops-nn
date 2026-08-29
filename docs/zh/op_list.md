@@ -3860,6 +3860,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/l2_normalize/README.md">l2_normalize</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>沿属性axis指定的轴集对输入x做L2归一化，即y = x / sqrt(max(sum(x^2, axis), eps))，其中eps为平方和的下限。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/l2_normalize_grad/README.md">l2_normalize_grad</a></td>
     <td>✓</td>
     <td>✓</td>
