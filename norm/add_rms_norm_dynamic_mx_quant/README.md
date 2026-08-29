@@ -244,6 +244,7 @@ ACLNN 层和 GE 图算子层面，FP4 输出的 `aclDataType` 为 `DT_FLOAT4_E2M
 `torch_extension/cann_ops_nn/ops/norm/add_rms_norm_dynamic_quant/csrc/add_rms_norm_dynamic_quant.cpp`（位于 ops-nn 仓库根目录）中的处理：
 
 1. **分配输出 tensor，FP4 时 shape 减半**：
+
    ```cpp
    auto y_shape = x1.sizes().vec();
    if (IsFp4DstType(dst_type)) {
@@ -254,9 +255,11 @@ ACLNN 层和 GE 图算子层面，FP4 输出的 `aclDataType` 为 `DT_FLOAT4_E2M
    ```
 
 2. **TensorWrapper 覆盖 aclDataType**：
+
    ```cpp
    TensorWrapper y_wrapper = {y, y_acltype};  // 将 y 的 aclDataType 覆盖为 dst_type 对应类型
    ```
+
    `TensorWrapper` 将 y 的 aclDataType 覆盖为 dst_type 对应的 ACL 类型（FP4 时为 `ACL_FLOAT4_E2M1`/`ACL_FLOAT4_E1M2`），使 ACLNN 在 `uint8` 内存上按 FP4 位格式写入数据，实现"底层 FP4 存储、上层 uint8 表达"。
 
 ### 输出对照表
