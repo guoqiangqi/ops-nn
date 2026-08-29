@@ -97,10 +97,19 @@ bool DepthwiseDfFusionPass::ValidateFilterDesc(const GNode& matchedNode)
                     return false);
     }
     int64_t groups = 0;
-    OP_CHECK_IF(matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Failed to get groups attr"), return false);
+    if (matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS || groups <= 0) {
+        const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
+        const auto& filterShape = filterDesc.GetShape().GetDims();
+        ge::Format filterFormat = filterDesc.GetOriginFormat();
+        if (filterShape.size() == FILTER_DIM_EXPECT) {
+            const auto& dimVec = FORMAT_TO_NCHW_DIM_MAP.at(filterFormat);
+            groups = filterShape[dimVec[1]];
+        }
+        OP_LOGD(GetNodeType().GetString(), "groups attr not set, computed from filter shape: groups=%ld", groups);
+    }
     OP_CHECK_IF(groups <= 0 || groups > GROUP_MAX_RANGE,
                 OP_LOGE(GetNodeType().GetString(), "groups=%ld should be in range [1, 65535].", groups), return false);
+    convBpAttr.groups = groups;
     return true;
 }
 
@@ -126,8 +135,33 @@ bool DepthwiseDfFusionPass::MeetRequirements(const GNode& matchedNode)
 
 bool DepthwiseDfFusionPass::GetNodeAttrs(const GNode& node)
 {
-    OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
-                OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
+    AscendString name;
+    node.GetName(name);
+
+    AscendString format;
+    OP_CHECK_IF(node.GetAttr("strides", convBpAttr.strides) != GRAPH_SUCCESS ||
+                    node.GetAttr("pads", convBpAttr.pads) != GRAPH_SUCCESS ||
+                    node.GetAttr("dilations", convBpAttr.dilations) != GRAPH_SUCCESS ||
+                    node.GetAttr("data_format", format) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Get attrs from %s failed", name.GetString()), return false);
+
+    if (node.GetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum) != GRAPH_SUCCESS) {
+        OP_LOGD(GetNodeType().GetString(), "Get _op_impl_mode_enum attrs from %s failed, set default value",
+                name.GetString());
+    }
+
+    convBpAttr.dataFormat = std::string(format.GetString());
+
+    if (isDynamic) {
+        convBpAttr.hf32 = input2Desc.GetDataType() == DataType::DT_FLOAT &&
+                          convBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
+    } else {
+        convBpAttr.hf32 = input1Desc.GetDataType() == DataType::DT_FLOAT &&
+                          convBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
+    }
+
+    convBpAttr.opImplModeEnum = convBpAttr.hf32 ? convBpAttr.opImplModeEnum : 0x1;
+
     if (!isDynamic) {
         OP_CHECK_IF(node.GetAttr("input_size", convBpAttr.input_size) != GRAPH_SUCCESS,
                     OP_LOGE(GetNodeType().GetString(), "Failed to get input_size attr"), return false);

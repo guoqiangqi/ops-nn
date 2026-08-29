@@ -211,12 +211,20 @@ function(add_ops_info_target_v1)
   set(oneValueArgs TARGET OPS_INFO_DIR COMPUTE_UNIT OUTPUT INSTALL_DIR)
   cmake_parse_arguments(OPINFO "" "${oneValueArgs}" "" ${ARGN})
   get_filename_component(opinfo_file_path "${OPINFO_OUTPUT}" DIRECTORY)
+  set(extra_ini_files "")
+  file(GLOB legacy_ini_files ${CMAKE_SOURCE_DIR}/*/*/*-legacy-*-ops-info.ini ${CMAKE_SOURCE_DIR}/*/*-legacy-*-ops-info.ini)
+  foreach(legacy_ini ${legacy_ini_files})
+    if(legacy_ini MATCHES "aic-${OPINFO_COMPUTE_UNIT}-legacy")
+      list(APPEND extra_ini_files ${legacy_ini})
+    endif()
+  endforeach()
   add_custom_command(OUTPUT ${OPINFO_OUTPUT}
     COMMAND mkdir -p ${opinfo_file_path}
     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/parse_ini_to_json.py
             ${OPINFO_OPS_INFO_DIR}/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
             ${OPINFO_OPS_INFO_DIR}/inner/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
             ${OPINFO_OPS_INFO_DIR}/exc/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
+            ${extra_ini_files}
             ${OPINFO_OUTPUT}
   )
   add_custom_target(${OPINFO_TARGET} ALL
@@ -239,12 +247,20 @@ endfunction()
 function(merge_ini_files)
   set(oneValueArgs TARGET OPS_INFO_DIR COMPUTE_UNIT)
   cmake_parse_arguments(MGINI "" "${oneValueArgs}" "" ${ARGN})
+  set(extra_ini_files "")
+  file(GLOB legacy_ini_files ${CMAKE_SOURCE_DIR}/*/*/*-legacy-*-ops-info.ini ${CMAKE_SOURCE_DIR}/*/*-legacy-*-ops-info.ini)
+  foreach(legacy_ini ${legacy_ini_files})
+    if(legacy_ini MATCHES "aic-${MGINI_COMPUTE_UNIT}-legacy")
+      list(APPEND extra_ini_files ${legacy_ini})
+    endif()
+  endforeach()
   add_custom_command(OUTPUT ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
                     COMMAND touch ${MGINI_OPS_INFO_DIR}/aic-merged-${MGINI_COMPUTE_UNIT}-ops-info.ini
                     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/merge_ini_files.py
                             ${MGINI_OPS_INFO_DIR}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
                             ${MGINI_OPS_INFO_DIR}/inner/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
                             ${MGINI_OPS_INFO_DIR}/exc/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
+                            ${extra_ini_files}
                             --output-file ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
     )
   add_custom_target(${MGINI_TARGET} ALL
