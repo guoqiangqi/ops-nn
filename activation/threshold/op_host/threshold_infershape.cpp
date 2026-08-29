@@ -41,17 +41,21 @@ static ge::graphStatus InferShapeThreshold(gert::InferShapeContext* context)
         yShape->SetDim(i, xShape->GetDim(i));
     }
 
-    // Set output dtype = input dtype
-    auto computeNodeInfo = context->GetComputeNodeInfo();
-    auto inputDesc = computeNodeInfo->GetInputTdInfo(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    auto outputDesc = computeNodeInfo->MutableOutputTdInfo(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
-    outputDesc->SetDataType(inputDesc->GetDataType());
-
     OP_LOGD(context->GetNodeName(), "End to do InferShapeThreshold");
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Threshold).InferShape(InferShapeThreshold);
+static ge::graphStatus InferDataTypeThreshold(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeThreshold");
+
+    // 输出 y 的 dtype 与输入 x 相同（逐元素算子，无类型提升）
+    ge::DataType inputDtype = context->GetInputDataType(IDX_0);
+    context->SetOutputDataType(IDX_0, inputDtype);
+
+    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeThreshold");
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(Threshold).InferShape(InferShapeThreshold).InferDataType(InferDataTypeThreshold);
 } // namespace ops
