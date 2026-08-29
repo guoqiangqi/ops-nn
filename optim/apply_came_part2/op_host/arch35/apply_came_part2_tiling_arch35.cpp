@@ -139,11 +139,10 @@ inline static int64_t CeilDiv(int64_t value, int64_t factor)
 
 static inline int64_t CalcLeastNumPerCore(const int32_t typeSize, const gert::TilingContext* context)
 {
-    OP_TILING_CHECK(
-        (typeSize <= 0),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                        "Tiling4ApplyCamePart2 typeSize is invalid %d, please check.", typeSize),
-        return -1);
+    OP_TILING_CHECK((typeSize <= 0),
+                    VECTOR_INNER_ERR_REPORT_TILIING(
+                        context, "Tiling4ApplyCamePart2 typeSize is invalid %d, please check.", typeSize),
+                    return -1);
 
     int64_t leastNumPerCore = BLOCK_SIZE / typeSize;
     return (leastNumPerCore > 0) ? leastNumPerCore : 1;
@@ -160,10 +159,10 @@ static inline ge::graphStatus Tiling4CalcR(const int32_t typeSize, ApplyCamePart
                                            gert::TilingContext* context)
 {
     const int64_t leastNumPerCore = CalcLeastNumPerCore(typeSize, context);
-    OP_TILING_CHECK((leastNumPerCore <= 0),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                                    "Tiling4ApplyCamePart2 leastNumPerCore is invalid, please check."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (leastNumPerCore <= 0),
+        VECTOR_INNER_ERR_REPORT_TILIING(context, "Tiling4ApplyCamePart2 leastNumPerCore is invalid, please check."),
+        return ge::GRAPH_FAILED);
 
     const uint32_t totalCoreNum = tilingData.get_totalCoreNum();
     const int64_t n = tilingData.get_n();
@@ -210,10 +209,10 @@ static inline ge::graphStatus Tiling4CalcC(const int32_t typeSize, ApplyCamePart
                                            gert::TilingContext* context)
 {
     const int64_t leastNumPerCore = CalcLeastNumPerCore(typeSize, context);
-    OP_TILING_CHECK((leastNumPerCore <= 0),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                                    "Tiling4ApplyCamePart2 leastNumPerCore is invalid, please check."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (leastNumPerCore <= 0),
+        VECTOR_INNER_ERR_REPORT_TILIING(context, "Tiling4ApplyCamePart2 leastNumPerCore is invalid, please check."),
+        return ge::GRAPH_FAILED);
     const uint32_t totalCoreNum = tilingData.get_totalCoreNum();
     const int64_t m = tilingData.get_m();
     int64_t tmpCoreNumToUse = std::min(static_cast<int64_t>(totalCoreNum), m);
@@ -464,31 +463,26 @@ static bool CheckParamsShape(const gert::TilingContext* context)
 
     // check dim num: grad rank==2; r/c/sum_grad_r/sum_grad_c/sum_grad_rc rank==1（spec shape_constraints）
     OP_TILING_CHECK(gridDimNum != 2,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "grad shape dim must be 2, please check."),
-                    return false);
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "grad shape dim must be 2, please check."), return false);
     OP_TILING_CHECK(
         sumGradRDimNum != 1 || sumGradCDimNum != 1 || sumGradRcDimNum != 1 || rInDimNum != 1 || cInDimNum != 1,
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+        VECTOR_INNER_ERR_REPORT_TILIING(context,
                                         "r/c/sum_grad_r/sum_grad_c/sum_grad_rc shape dim must be 1, please check."),
         return false);
 
     // check shape equal（spec shape_constraints，直接按 shape[0]/shape[1] 比较）
-    OP_TILING_CHECK(
-        gridShape.GetDim(0) != rInShape.GetDim(0),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "grad.shape[0] != r.shape[0], please check."),
-        return false);
-    OP_TILING_CHECK(
-        gridShape.GetDim(1) != cInShape.GetDim(0),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "grad.shape[1] != c.shape[0], please check."),
-        return false);
-    OP_TILING_CHECK(
-        sumGradRShape.GetDim(0) != gridShape.GetDim(0),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "sum_grad_r.shape[0] != grad.shape[0], please check."),
-        return false);
-    OP_TILING_CHECK(
-        sumGradCShape.GetDim(0) != gridShape.GetDim(1),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "sum_grad_c.shape[0] != grad.shape[1], please check."),
-        return false);
+    OP_TILING_CHECK(gridShape.GetDim(0) != rInShape.GetDim(0),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "grad.shape[0] != r.shape[0], please check."),
+                    return false);
+    OP_TILING_CHECK(gridShape.GetDim(1) != cInShape.GetDim(0),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "grad.shape[1] != c.shape[0], please check."),
+                    return false);
+    OP_TILING_CHECK(sumGradRShape.GetDim(0) != gridShape.GetDim(0),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_grad_r.shape[0] != grad.shape[0], please check."),
+                    return false);
+    OP_TILING_CHECK(sumGradCShape.GetDim(0) != gridShape.GetDim(1),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_grad_c.shape[0] != grad.shape[1], please check."),
+                    return false);
 
     // check dtype: grad/r/c 须同 dtype（spec dtype_policy: same_as_first_input）
     DataType rDtype = context->GetInputDesc(INDEX_IN_R)->GetDataType();
@@ -496,7 +490,7 @@ static bool CheckParamsShape(const gert::TilingContext* context)
     DataType cDtype = context->GetInputDesc(INDEX_IN_C)->GetDataType();
     OP_TILING_CHECK(rDtype != gradDtype || rDtype != cDtype,
                     VECTOR_INNER_ERR_REPORT_TILIING(
-                        context->GetNodeName(), "grad/r/c dtype must be the same (same_as_first_input), please check."),
+                        context, "grad/r/c dtype must be the same (same_as_first_input), please check."),
                     return false);
 
     return true;
@@ -506,7 +500,7 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling4ApplyCamePart2 running begin");
     OP_TILING_CHECK(!CheckParamsShape(context),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart2Tiling check shape failed."),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "ApplyCamePart2Tiling check shape failed."),
                     return ge::GRAPH_FAILED);
     // get input shape: r, c
     auto rInput = context->GetInputShape(INDEX_IN_R);
@@ -534,18 +528,16 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
     DataType dataType = context->GetInputDesc(INDEX_IN_R)->GetDataType();
     // typeSize不会是0
     const int32_t typeSize = ge::GetSizeByDataType(dataType);
-    OP_TILING_CHECK(typeSize <= 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart2 get dataType size fail."),
+    OP_TILING_CHECK(typeSize <= 0, VECTOR_INNER_ERR_REPORT_TILIING(context, "ApplyCamePart2 get dataType size fail."),
                     return ge::GRAPH_FAILED);
 
     if (n == 0 || m == 0) {
         SetTilingKey(dataType, tilingData);
         OP_TILING_CHECK(SetWorkspace(tilingData, context) != ge::GRAPH_SUCCESS,
-                        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart2 SetWorkspace fail."),
+                        VECTOR_INNER_ERR_REPORT_TILIING(context, "ApplyCamePart2 SetWorkspace fail."),
                         return ge::GRAPH_FAILED);
         OP_TILING_CHECK(ApplyCamePart2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-                        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                                        "ApplyCamePart2SetTilingData set tiling data fail."),
+                        VECTOR_INNER_ERR_REPORT_TILIING(context, "ApplyCamePart2SetTilingData set tiling data fail."),
                         return ge::GRAPH_FAILED);
         context->SetBlockDim(1);
         context->SetTilingKey(tilingData.get_tilingKey());
@@ -564,13 +556,12 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
 
     // set workspace
     OP_TILING_CHECK(SetWorkspace(tilingData, context) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart2 SetWorkspace fail."),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "ApplyCamePart2 SetWorkspace fail."),
                     return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(
-        ApplyCamePart2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart2SetTilingData set tiling data fail."),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ApplyCamePart2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "ApplyCamePart2SetTilingData set tiling data fail."),
+                    return ge::GRAPH_FAILED);
 
     context->SetBlockDim(GetMaxCoreNumToUse(tilingData));
     context->SetTilingKey(tilingData.get_tilingKey());
@@ -587,18 +578,16 @@ static ge::graphStatus TilingPrepare4ApplyCamePart2(gert::TilingParseContext* co
     OPS_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_TILING_CHECK(
-        (compileInfo->totalCoreNum <= 0),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingPrepare4ApplyCamePart2 fail to get core num."),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((compileInfo->totalCoreNum <= 0),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "TilingPrepare4ApplyCamePart2 fail to get core num."),
+                    return ge::GRAPH_FAILED);
 
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_TILING_CHECK(
-        (compileInfo->ubSize <= 0),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingPrepare4DiagFlat fail to get ub size."),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((compileInfo->ubSize <= 0),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "TilingPrepare4DiagFlat fail to get ub size."),
+                    return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
