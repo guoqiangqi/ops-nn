@@ -28,3 +28,14 @@ constexpr int32_t POS_LOWEST = 0;
 #ifndef POS_HIGHEST
 constexpr int32_t POS_HIGHEST = 1;
 #endif
+
+void copy_gm_to_cbuf_v2(void* dst, void* src, uint8_t sid, uint32_t n_burst, uint32_t len_burst, uint8_t pad_func_mode,
+                        uint64_t src_stride, uint32_t dst_stride);
+
+// CANN 9.2 CPU debug headers only provide the overload without cache_mode.
+inline void copy_gm_to_cbuf_v2(void* dst, void* src, uint8_t sid, uint32_t n_burst, uint32_t len_burst,
+                               uint8_t pad_func_mode, uint8_t cache_mode, uint64_t src_stride, uint32_t dst_stride)
+{
+    (void)cache_mode;
+    copy_gm_to_cbuf_v2(dst, src, sid, n_burst, len_burst, pad_func_mode, src_stride, dst_stride);
+}
