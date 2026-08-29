@@ -15,6 +15,26 @@
 #include "graph/operator_reg.h"
 
 namespace ge {
+
+/**
+ * @brief Computes sigmoid focal loss between logits and binary targets.
+ *
+ * @par Inputs:
+ * @li pred: A 2-dimensional Tensor of type float16 or float32 containing logits.
+ * @li target: A 2-dimensional Tensor of type int32 containing binary labels and having the same shape as pred.
+ * @li weight: An optional 2-dimensional Tensor with the same shape and data type as pred. \n
+ *
+ * @par Attributes:
+ * @li gamma: An optional float in [0.0, 5.0] that controls the modulating factor. Defaults to 2.0.
+ * @li alpha: An optional float in [0.0, 1.0] that balances positive and negative examples. Defaults to 0.25.
+ * @li reduction: An optional string selected from "none", "mean", and "sum". Defaults to "mean". \n
+ *
+ * @par Outputs:
+ * y: A Tensor with the same data type as pred. "none" preserves the input shape; "mean" and "sum" return a scalar.
+ *
+ * @par Third-party framework compatibility
+ * Compatible with the MMCV operator SigmoidFocalLoss.
+ */
 #ifndef OPS_PROTO_DEF_SIGMOIDFOCALLOSS
 #define OPS_PROTO_DEF_SIGMOIDFOCALLOSS
 REG_OP(SigmoidFocalLoss)
