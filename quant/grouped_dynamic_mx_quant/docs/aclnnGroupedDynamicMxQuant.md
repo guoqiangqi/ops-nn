@@ -114,7 +114,7 @@ aclnnStatus aclnnGroupedDynamicMxQuant(
       <td>输入</td>
       <td>量化分组的起始索引。</td>
       <td><ul><li>不支持空Tensor。</li><li>索引要求大于等于0，且非递减，并且最后一个数需要与x的第一个维度大小相等。</li></ul></td>
-      <td>INT32</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -426,7 +426,7 @@ int aclnnGroupedDynamicMxQuantTest(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<void, aclError (*)(void*)> mxscaleOutDeviceAddrPtr(mxscaleOutDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 调用CANN算子库API，需要修改为具体的Api名称
+    // 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
