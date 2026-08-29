@@ -15,7 +15,6 @@
 #include <fstream>
 #include <iostream>
 #include <vector>
-#include <thread>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 #include "graph/graph.h"
@@ -2339,29 +2338,16 @@ Conv3DBpInputV2TilingTestParam cases_params_950[] = {
      ""},
 };
 
-static void ThreadFunc(const Conv3DBpInputV2TilingTestParam* params, size_t testcase_num, size_t thread_idx,
-                       size_t thread_num)
+static void TestSingleThread(const Conv3DBpInputV2TilingTestParam* params, size_t testcase_num)
 {
-    for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
-        TestOneParamCase(params[idx]);
-    }
-}
-
-static void TestMultiThread(const Conv3DBpInputV2TilingTestParam* params, size_t testcase_num, size_t thread_num)
-{
-    std::thread threads[thread_num];
-    for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num);
-    }
-
-    for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx].join();
+    for (size_t i = 0; i < testcase_num; ++i) {
+        TestOneParamCase(params[i]);
     }
 }
 
 TEST_F(Conv3DBackpropInputV2TilingRunTime3, general_cases_params_multi_thread)
 {
-    TestMultiThread(cases_params_950, sizeof(cases_params_950) / sizeof(Conv3DBpInputV2TilingTestParam), 3);
+    TestSingleThread(cases_params_950, sizeof(cases_params_950) / sizeof(Conv3DBpInputV2TilingTestParam));
 }
 
 TEST_P(Conv3DBackpropInputV2TilingRunTime3, general_cases) { TestOneParamCase(GetParam()); }

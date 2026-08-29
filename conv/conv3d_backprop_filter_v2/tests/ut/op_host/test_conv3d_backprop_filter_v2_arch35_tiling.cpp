@@ -13,7 +13,6 @@
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
-#include <thread>
 #include <vector>
 
 #include "graph/graph.h"
@@ -1263,29 +1262,16 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      "1 256 256 256 256 1 16 16 1 16 16 1 3 3 1 1 1 1 1 0 0 1 1 1 1 1 1 1 8 2 2 1 1 1 128 128 128 16 8 16 1 1 0 48 "
      "65536 0 1 1 128 8 512 1 32 128 128 128 1 0 16 0 1 0 "}};
 
-static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam* params, size_t testcase_num, size_t thread_idx,
-                       size_t thread_num)
+static void TestSingleThread(const Conv3DBpFilterV2TilingTestParam* params, size_t testcase_num)
 {
-    for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
-        TestOneParamCase(params[idx]);
-    }
-}
-
-static void TestMultiThread(const Conv3DBpFilterV2TilingTestParam* params, size_t testcase_num, size_t thread_num)
-{
-    std::thread threads[thread_num];
-    for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num);
-    }
-
-    for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx].join();
+    for (size_t i = 0; i < testcase_num; ++i) {
+        TestOneParamCase(params[i]);
     }
 }
 
 TEST_F(Conv3DBackpropFilterV2TilingRunTime3, cases_params_950_thread)
 {
-    TestMultiThread(cases_params_950, sizeof(cases_params_950) / sizeof(Conv3DBpFilterV2TilingTestParam), 1);
+    TestSingleThread(cases_params_950, sizeof(cases_params_950) / sizeof(Conv3DBpFilterV2TilingTestParam));
 }
 
 INSTANTIATE_TEST_CASE_P(CONV3DDW950, Conv3DBackpropFilterV2TilingRunTime3, testing::ValuesIn(cases_params_950));
