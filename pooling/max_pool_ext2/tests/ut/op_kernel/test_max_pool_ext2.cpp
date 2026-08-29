@@ -44,7 +44,7 @@ private:
     const static std::string dataPath;
 };
 
-const std::string MaxPoolExt2Test::rootPath = "../../../../../pooling/";
+const std::string MaxPoolExt2Test::rootPath = "../../../../pooling/";
 const std::string MaxPoolExt2Test::dataPath = rootPath + "max_pool_ext2/tests/ut/op_kernel/max_pool_ext2_data";
 
 TEST_F(MaxPoolExt2Test, test_case_nchw_float32_valid)
