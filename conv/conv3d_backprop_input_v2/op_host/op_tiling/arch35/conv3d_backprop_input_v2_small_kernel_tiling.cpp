@@ -174,12 +174,12 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64
     // 单核场景: 块间串行无法被多核并行掩盖, A1 DB 双倍占用 L1 预算会压缩 baseM、增多块数反而劣化。
     // 策略: 强制 A1 DB_OFF, 用 L1/L0C/L0A 的单倍上限选最大 baseM, 最小化块数(理想 totalCnt=1)。
     // 单核下 score 退化为 calRound=totalCnt(块数越少越好, 单调), 直接取 mCnt=1 候选即可, 无需遍历搜索。
-    if (coreNum == ONE_U64) {
-        enableA1Db_ = false;
-        uint64_t maxSingleCoreMOff = std::min(
-            {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)});
-        return CalcSmallKernelCandidateM(hwI, ONE_U64, maxSingleCoreMOff, m0);
-    }
+    // if (coreNum == ONE_U64) {
+    //     enableA1Db_ = false;
+    //     uint64_t maxSingleCoreMOff = std::min(
+    //         {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)});
+    //     return CalcSmallKernelCandidateM(hwI, ONE_U64, maxSingleCoreMOff, m0);
+    // }
 
     uint64_t bestSingleCoreM = SelectSmallKernelCoreM(
         hwI, batchDepth, coreNum, m0,
@@ -414,6 +414,66 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
            l1UsedSize <= platformInfo_.l1_size;
 }
 
+bool Conv3DDXV2SmallKernelTiling::HasKernelSplitAlternative() const
+{
+    // 复现 kernel_split(98) CheckKernelSplitEnable 的硬准入(不含依赖 kernelSplitPara_ 的 L1 软约束)。
+    // 命中说明 kernel_split 可接手, 单核下让 small_kernel 退出避免抢占劣化。
+    // 关键分水岭: offsetX!=0 时 kernel_split 必拒绝(CheckKernelSplitEnable:451), god_net 收益算子即此情形。
+
+    // CheckDtypeCompatibility: a16w8(fp16+int8) 在 groups==1 时 kernel_split 拒绝, 无 kernel_split 替代
+    bool isA16W8 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+                   static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_INT8);
+    if (isA16W8) {
+        return false;
+    }
+
+    // CheckBasicConstraints: dilation==1, filterFormat∈{NCDHW,NDHWC}, pad 上下左右对称
+    if (runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1) {
+        return false;
+    }
+    if (runInfo_.filterFormat != ge::FORMAT_NCDHW && runInfo_.filterFormat != ge::FORMAT_NDHWC) {
+        return false;
+    }
+    if (runInfo_.pad_u != runInfo_.pad_d || runInfo_.pad_l != runInfo_.pad_r) {
+        return false;
+    }
+
+    // CheckShapeValue: mValue<256 且 dedy_cout1_g==1 时无收益(isA16W8GroupNoEnlarge 在 groups==1 下恒 false)
+    uint64_t mValue = static_cast<uint64_t>(runInfo_.dedx_w) * runInfo_.dedx_h;
+    if (mValue < BASIC_BLOCK_SIZE_256 && runInfo_.dedy_cout1_g == 1) {
+        return false;
+    }
+
+    // offsetX==0 (CheckKernelSplitEnable:451-453)
+    if (runInfo_.offsetX != 0) {
+        return false;
+    }
+
+    // TryKernelSplitHW 硬准入 + CheckKernelSplitHWEnable 硬子集(不含 IsBaseShapeFitKernelSplitHW L1)
+    if (runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.yFormat == ge::FORMAT_NCDHW &&
+        runInfo_.stride_h == 2 && runInfo_.stride_w == 2 && runInfo_.kernel_w == runInfo_.kernel_h &&
+        (runInfo_.kernel_w == 1 || runInfo_.kernel_w == 2 || runInfo_.kernel_w == 3 || runInfo_.kernel_w == 4)) {
+        if (runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 && runInfo_.kernel_w == 2) {
+            return false;
+        }
+        if (runInfo_.dedx_w % 2 != 0 && runInfo_.dedx_w > 512) {
+            return false;
+        }
+        return true;
+    }
+
+    // TryKernelSplitH 硬准入 + CheckKernelSplitHEnable 硬子集(不含 IsBaseShapeFitKernelSplitH L1)
+    // TryKernelSplitH: stride_h>=2 && kernel_h>=2; CheckKernelSplitHEnable: cin>=16 && cout>=16 && dedx_w>=32,
+    // kernel_h∈[stride_h, 16](pad 对称已在 CheckBasicConstraints 校验)
+    if (runInfo_.stride_h >= 2 && runInfo_.kernel_h >= 2 && runInfo_.dedx_cin_g >= BLOCK_CUBE &&
+        runInfo_.dedy_cout_g >= BLOCK_CUBE && runInfo_.dedx_w >= 32 && runInfo_.kernel_h >= runInfo_.stride_h &&
+        runInfo_.kernel_h <= BLOCK_CUBE) {
+        return true;
+    }
+
+    return false;
+}
+
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
 {
     if (!IsSocVersionFuse(context_)) {
@@ -423,6 +483,12 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     // format要求: outBackprop/y=NCDHW, filter=NDHWC
     if (!HasSupportedSmallKernelDimensions() || !HasSupportedSmallKernelFormats() ||
         !HasSupportedSmallKernelPadding() || !HasSmallKernelComputationBudget()) {
+        return false;
+    }
+    // 单核收紧: kernel_split 硬准入可接手时退出, 避免抢占 kernel_split 适用算子(如
+    // stride==2+kernel∈{1,2,3,4}+offsetX==0)导致劣化; offsetX!=0 等 kernel_split 必拒情形不受影响, 仍走 small_kernel
+    // 保留关 FullLoad 收益。
+    if (coreNum_ == 1 && HasKernelSplitAlternative()) {
         return false;
     }
     return HasSmallKernelBufferBudget();
