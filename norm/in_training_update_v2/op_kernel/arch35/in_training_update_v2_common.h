@@ -1,0 +1,292 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file in_training_update_v2_common.h
+ * \brief Shared RegBase primitives and statistic staging for INTrainingUpdateV2.
+ */
+
+#ifndef IN_TRAINING_UPDATE_V2_COMMON_H
+#define IN_TRAINING_UPDATE_V2_COMMON_H
+
+#include <type_traits>
+#include "kernel_operator.h"
+#include "in_training_update_v2_tiling_data.h"
+
+namespace INTrainingUpdateV2Ops {
+using namespace AscendC;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
+
+constexpr uint32_t VL_FP32 = 64;
+constexpr int64_t STAT_CHUNK = 64;
+constexpr uint32_t DOUBLE_BUFFER = 2;
+constexpr int64_t NHWC_GUARD_ELEMS = 64;
+
+constexpr AscendC::Reg::CastTrait CAST_B16_TO_FP32 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN,
+};
+
+constexpr AscendC::Reg::CastTrait CAST_FP32_TO_B16 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT,
+};
+
+template <typename T>
+__aicore__ inline void LoadXToFp32(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& mask, uint32_t offset)
+{
+    if constexpr (std::is_same<T, float>::value) {
+        Reg::DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
+    } else {
+        RegTensor<T> packed;
+        Reg::DataCopy<T, LoadDist::DIST_UNPACK_B16>(packed, src + offset);
+        Reg::Cast<float, T, CAST_B16_TO_FP32>(dst, packed, mask);
+    }
+}
+
+template <typename T>
+__aicore__ inline void StoreFp32ToY(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& mask, uint32_t offset)
+{
+    if constexpr (std::is_same<T, float>::value) {
+        Reg::DataCopy<T, StoreDist::DIST_NORM>(dst + offset, src, mask);
+    } else {
+        RegTensor<T> packed;
+        Reg::Cast<T, float, CAST_FP32_TO_B16>(packed, src, mask);
+        Reg::DataCopy<T, StoreDist::DIST_PACK_B32>(dst + offset, packed, mask);
+    }
+}
+
+__aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squareSum, __ubuf__ float* mean,
+                                        __ubuf__ float* unbiasedVar, __ubuf__ float* stdValue, int64_t count,
+                                        float invR, float bessel, float epsilon)
+{
+    __VEC_SCOPE__
+    {
+        RegTensor<float> sumReg, squareReg, meanReg, varReg, tempReg, zeroReg, stdReg;
+        MaskReg negativeMask;
+        uint32_t validCount = static_cast<uint32_t>(count);
+        MaskReg validMask = UpdateMask<float>(validCount);
+        Reg::DataCopy<float, LoadDist::DIST_NORM>(sumReg, sum);
+        Reg::DataCopy<float, LoadDist::DIST_NORM>(squareReg, squareSum);
+        Reg::Muls(meanReg, sumReg, invR, validMask);
+        Reg::Muls(varReg, squareReg, invR, validMask);
+        Reg::Mul(tempReg, meanReg, meanReg, validMask);
+        Reg::Sub(varReg, varReg, tempReg, validMask);
+        Reg::Duplicate(zeroReg, 0.0f, validMask);
+        Reg::CompareScalar<float, CMPMODE::LT>(negativeMask, varReg, 0.0f, validMask);
+        Reg::Select(varReg, zeroReg, varReg, negativeMask);
+        Reg::Adds(stdReg, varReg, epsilon, validMask);
+        Reg::Sqrt(stdReg, stdReg, validMask);
+        Reg::Muls(tempReg, varReg, bessel, validMask);
+        Reg::DataCopy<float, StoreDist::DIST_NORM>(mean, meanReg, validMask);
+        Reg::DataCopy<float, StoreDist::DIST_NORM>(unbiasedVar, tempReg, validMask);
+        Reg::DataCopy<float, StoreDist::DIST_NORM>(stdValue, stdReg, validMask);
+    }
+}
+
+__aicore__ inline void ComputeAffine(__ubuf__ float* gamma, __ubuf__ float* beta, __ubuf__ float* mean,
+                                     __ubuf__ float* stdValue, __ubuf__ float* bias, int64_t count)
+{
+    __VEC_SCOPE__
+    {
+        RegTensor<float> gammaReg, betaReg, meanReg, stdReg, scaleReg, biasReg, tempReg;
+        uint32_t validCount = static_cast<uint32_t>(count);
+        MaskReg validMask = UpdateMask<float>(validCount);
+        Reg::DataCopy<float, LoadDist::DIST_NORM>(gammaReg, gamma);
+        Reg::DataCopy<float, LoadDist::DIST_NORM>(betaReg, beta);
+        Reg::DataCopy<float, LoadDist::DIST_NORM>(meanReg, mean);
+        Reg::DataCopy<float, LoadDist::DIST_NORM>(stdReg, stdValue);
+        Reg::Div(scaleReg, gammaReg, stdReg, validMask);
+        Reg::Mul(tempReg, scaleReg, meanReg, validMask);
+        Reg::Sub(biasReg, betaReg, tempReg, validMask);
+        Reg::DataCopy<float, StoreDist::DIST_NORM>(stdValue, scaleReg, validMask);
+        Reg::DataCopy<float, StoreDist::DIST_NORM>(bias, biasReg, validMask);
+    }
+}
+
+template <bool HAS_RUNNING>
+__aicore__ inline void ComputeOutputStats(__ubuf__ float* currentMean, __ubuf__ float* currentVar,
+                                          __ubuf__ float* runningMean, __ubuf__ float* runningVar,
+                                          __ubuf__ float* outputMean, __ubuf__ float* outputVar, int64_t count,
+                                          float momentum, float oneMinusMomentum)
+{
+    __VEC_SCOPE__
+    {
+        RegTensor<float> meanReg, varReg, outputMeanReg, outputVarReg;
+        uint32_t validCount = static_cast<uint32_t>(count);
+        MaskReg validMask = UpdateMask<float>(validCount);
+        Reg::DataCopy<float, LoadDist::DIST_NORM>(meanReg, currentMean);
+        Reg::DataCopy<float, LoadDist::DIST_NORM>(varReg, currentVar);
+        if constexpr (HAS_RUNNING) {
+            RegTensor<float> runningMeanReg, runningVarReg, tempReg;
+            Reg::DataCopy<float, LoadDist::DIST_NORM>(runningMeanReg, runningMean);
+            Reg::DataCopy<float, LoadDist::DIST_NORM>(runningVarReg, runningVar);
+            Reg::Muls(outputMeanReg, meanReg, momentum, validMask);
+            Reg::Muls(tempReg, runningMeanReg, oneMinusMomentum, validMask);
+            Reg::Add(outputMeanReg, outputMeanReg, tempReg, validMask);
+            Reg::Muls(outputVarReg, varReg, momentum, validMask);
+            Reg::Muls(tempReg, runningVarReg, oneMinusMomentum, validMask);
+            Reg::Add(outputVarReg, outputVarReg, tempReg, validMask);
+        } else {
+            Reg::Muls(outputMeanReg, meanReg, 1.0f, validMask);
+            Reg::Muls(outputVarReg, varReg, 1.0f, validMask);
+        }
+        Reg::DataCopy<float, StoreDist::DIST_NORM>(outputMean, outputMeanReg, validMask);
+        Reg::DataCopy<float, StoreDist::DIST_NORM>(outputVar, outputVarReg, validMask);
+    }
+}
+
+template <typename T, bool HAS_AFFINE, bool HAS_RUNNING>
+class INTrainingUpdateV2Base {
+protected:
+    __aicore__ inline void InitCommon(GM_ADDR x, GM_ADDR sum, GM_ADDR squareSum, GM_ADDR gamma, GM_ADDR beta,
+                                      GM_ADDR mean, GM_ADDR variance, GM_ADDR y, GM_ADDR batchMean,
+                                      GM_ADDR batchVariance, const INTrainingUpdateV2TilingData* tilingData,
+                                      TPipe* pipe)
+    {
+        pipe_ = pipe;
+        tiling_ = tilingData;
+        const int64_t statElements = tiling_->n * tiling_->c;
+        xGm_.SetGlobalBuffer((__gm__ T*)x, tiling_->totalElements);
+        yGm_.SetGlobalBuffer((__gm__ T*)y, tiling_->totalElements);
+        sumGm_.SetGlobalBuffer((__gm__ float*)sum, statElements);
+        squareSumGm_.SetGlobalBuffer((__gm__ float*)squareSum, statElements);
+        batchMeanGm_.SetGlobalBuffer((__gm__ float*)batchMean, statElements);
+        batchVarianceGm_.SetGlobalBuffer((__gm__ float*)batchVariance, statElements);
+        if constexpr (HAS_AFFINE) {
+            const int64_t gammaElements = (tiling_->gammaBatchStride == 0) ? tiling_->c : statElements;
+            const int64_t betaElements = (tiling_->betaBatchStride == 0) ? tiling_->c : statElements;
+            gammaGm_.SetGlobalBuffer((__gm__ float*)gamma, gammaElements);
+            betaGm_.SetGlobalBuffer((__gm__ float*)beta, betaElements);
+        }
+        if constexpr (HAS_RUNNING) {
+            runningMeanGm_.SetGlobalBuffer((__gm__ float*)mean, statElements);
+            runningVarianceGm_.SetGlobalBuffer((__gm__ float*)variance, statElements);
+        }
+
+        pipe_->InitBuffer(xQue_, DOUBLE_BUFFER, (tiling_->tileElems + NHWC_GUARD_ELEMS) * sizeof(T));
+        pipe_->InitBuffer(yQue_, DOUBLE_BUFFER, (tiling_->tileElems + NHWC_GUARD_ELEMS) * sizeof(T));
+        pipe_->InitBuffer(statAQue_, 1, STAT_CHUNK * sizeof(float));
+        pipe_->InitBuffer(statBQue_, 1, STAT_CHUNK * sizeof(float));
+        pipe_->InitBuffer(batchMeanQue_, 1, STAT_CHUNK * sizeof(float));
+        pipe_->InitBuffer(batchVarQue_, 1, STAT_CHUNK * sizeof(float));
+        pipe_->InitBuffer(meanBuf_, STAT_CHUNK * sizeof(float));
+        pipe_->InitBuffer(unbiasedVarBuf_, STAT_CHUNK * sizeof(float));
+        pipe_->InitBuffer(scaleBuf_, STAT_CHUNK * sizeof(float));
+        pipe_->InitBuffer(biasBuf_, STAT_CHUNK * sizeof(float));
+    }
+
+    __aicore__ inline LocalTensor<float> StageStat(TQue<QuePosition::VECIN, 1>& queue, GlobalTensor<float>& gm,
+                                                   int64_t offset, int64_t count)
+    {
+        LocalTensor<float> local = queue.AllocTensor<float>();
+        DataCopyExtParams copy{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
+        DataCopyPadExtParams<float> pad{false, 0, 0, 0};
+        DataCopyPad(local, gm[offset], copy, pad);
+        queue.EnQue(local);
+        return queue.DeQue<float>();
+    }
+
+    __aicore__ inline void PrepareStats(int64_t statOffset, int64_t gammaOffset, int64_t betaOffset, int64_t count)
+    {
+        LocalTensor<float> sumLocal = StageStat(statAQue_, sumGm_, statOffset, count);
+        LocalTensor<float> squareLocal = StageStat(statBQue_, squareSumGm_, statOffset, count);
+        ComputeBaseStats((__ubuf__ float*)sumLocal.GetPhyAddr(), (__ubuf__ float*)squareLocal.GetPhyAddr(), MeanAddr(),
+                         VarAddr(), ScaleAddr(), count, tiling_->invR, tiling_->bessel, tiling_->epsilon);
+        statAQue_.FreeTensor(sumLocal);
+        statBQue_.FreeTensor(squareLocal);
+
+        if constexpr (HAS_AFFINE) {
+            LocalTensor<float> gammaLocal = StageStat(statAQue_, gammaGm_, gammaOffset, count);
+            LocalTensor<float> betaLocal = StageStat(statBQue_, betaGm_, betaOffset, count);
+            ComputeAffine((__ubuf__ float*)gammaLocal.GetPhyAddr(), (__ubuf__ float*)betaLocal.GetPhyAddr(), MeanAddr(),
+                          ScaleAddr(), BiasAddr(), count);
+            statAQue_.FreeTensor(gammaLocal);
+            statBQue_.FreeTensor(betaLocal);
+        }
+    }
+
+    __aicore__ inline void WriteStats(int64_t statOffset, int64_t count)
+    {
+        LocalTensor<float> runningMeanLocal;
+        LocalTensor<float> runningVarLocal;
+        __ubuf__ float* runningMeanAddr = nullptr;
+        __ubuf__ float* runningVarAddr = nullptr;
+        if constexpr (HAS_RUNNING) {
+            runningMeanLocal = StageStat(statAQue_, runningMeanGm_, statOffset, count);
+            runningVarLocal = StageStat(statBQue_, runningVarianceGm_, statOffset, count);
+            runningMeanAddr = (__ubuf__ float*)runningMeanLocal.GetPhyAddr();
+            runningVarAddr = (__ubuf__ float*)runningVarLocal.GetPhyAddr();
+        }
+
+        LocalTensor<float> meanOutput = batchMeanQue_.AllocTensor<float>();
+        LocalTensor<float> varOutput = batchVarQue_.AllocTensor<float>();
+        ComputeOutputStats<HAS_RUNNING>(
+            MeanAddr(), VarAddr(), runningMeanAddr, runningVarAddr, (__ubuf__ float*)meanOutput.GetPhyAddr(),
+            (__ubuf__ float*)varOutput.GetPhyAddr(), count, tiling_->momentum, tiling_->oneMinusMomentum);
+        batchMeanQue_.EnQue(meanOutput);
+        batchVarQue_.EnQue(varOutput);
+        meanOutput = batchMeanQue_.DeQue<float>();
+        varOutput = batchVarQue_.DeQue<float>();
+        DataCopyExtParams copy{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
+        DataCopyPad(batchMeanGm_[statOffset], meanOutput, copy);
+        DataCopyPad(batchVarianceGm_[statOffset], varOutput, copy);
+        batchMeanQue_.FreeTensor(meanOutput);
+        batchVarQue_.FreeTensor(varOutput);
+        if constexpr (HAS_RUNNING) {
+            statAQue_.FreeTensor(runningMeanLocal);
+            statBQue_.FreeTensor(runningVarLocal);
+        }
+    }
+
+    __aicore__ inline __ubuf__ float* MeanAddr() { return (__ubuf__ float*)meanBuf_.Get<float>().GetPhyAddr(); }
+
+    __aicore__ inline __ubuf__ float* VarAddr() { return (__ubuf__ float*)unbiasedVarBuf_.Get<float>().GetPhyAddr(); }
+
+    __aicore__ inline __ubuf__ float* ScaleAddr() { return (__ubuf__ float*)scaleBuf_.Get<float>().GetPhyAddr(); }
+
+    __aicore__ inline __ubuf__ float* BiasAddr() { return (__ubuf__ float*)biasBuf_.Get<float>().GetPhyAddr(); }
+
+    TPipe* pipe_ = nullptr;
+    const INTrainingUpdateV2TilingData* tiling_ = nullptr;
+    GlobalTensor<T> xGm_;
+    GlobalTensor<T> yGm_;
+    GlobalTensor<float> sumGm_;
+    GlobalTensor<float> squareSumGm_;
+    GlobalTensor<float> gammaGm_;
+    GlobalTensor<float> betaGm_;
+    GlobalTensor<float> runningMeanGm_;
+    GlobalTensor<float> runningVarianceGm_;
+    GlobalTensor<float> batchMeanGm_;
+    GlobalTensor<float> batchVarianceGm_;
+
+    TQue<QuePosition::VECIN, DOUBLE_BUFFER> xQue_;
+    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> yQue_;
+    TQue<QuePosition::VECIN, 1> statAQue_;
+    TQue<QuePosition::VECIN, 1> statBQue_;
+    TQue<QuePosition::VECOUT, 1> batchMeanQue_;
+    TQue<QuePosition::VECOUT, 1> batchVarQue_;
+    TBuf<> meanBuf_;
+    TBuf<> unbiasedVarBuf_;
+    TBuf<> scaleBuf_;
+    TBuf<> biasBuf_;
+};
+
+} // namespace INTrainingUpdateV2Ops
+
+#endif // IN_TRAINING_UPDATE_V2_COMMON_H
