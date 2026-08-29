@@ -99,14 +99,19 @@ public:
             for (uint32_t mIdx = 0; mIdx < mLoops; ++mIdx) {
                 uint32_t singleM = mIdx == mLoops - 1 ? singleCoreMUpdate - (mLoops - 1) * baseM_ : baseM_;
                 CalcMAxisOffset(mIdx, nLoops);
+                uint32_t singleAivM = singleM;
+                uint32_t subBlockOffset = 0;
                 if ASCEND_IS_AIV {
-                    if (GetSubBlockIdx() == 0) {
-                        PertokenGm2Ub(singleM);
+                    uint32_t vecNum = GetTaskRation();
+                    subBlockOffset = GetSubBlockIdx() * singleM / vecNum;
+                    singleAivM = singleM / vecNum + GetSubBlockIdx() * (singleM % vecNum);
+                    if (singleAivM > 0) {
+                        PertokenGm2Ub(singleAivM, subBlockOffset);
                     }
                 }
                 bool isNotFirst = batchIdx != 0 || mIdx != 0;
                 bool isNotLast = mIdx != mLoops - 1 || batchIdx != singleCoreBatchUpdate - 1;
-                MMDequantCompute(singleM, singleCoreNUpdate, isNotFirst, isNotLast);
+                MMDequantCompute(singleM, singleCoreNUpdate, singleAivM, subBlockOffset, isNotFirst, isNotLast);
             }
         }
 
@@ -511,11 +516,12 @@ private:
         ++l0cPingPong_;
     }
 
-    __aicore__ inline void PertokenGm2Ub(uint32_t singleM)
+    __aicore__ inline void PertokenGm2Ub(uint32_t singleM, uint32_t subBlockOffset)
     {
         DataCopyParams copyParams{1, static_cast<uint16_t>(singleM * sizeof(float)), 0, 0};
         DataCopyPadParams padParams;
-        DataCopyPad(pertokenScaleLocal_, pertokenScaleGm_[offsetPertokenScale_], copyParams, padParams);
+        DataCopyPad(pertokenScaleLocal_, pertokenScaleGm_[offsetPertokenScale_ + subBlockOffset], copyParams,
+                    padParams);
         SetFlag<HardEvent::MTE2_V>(EVENT_ID5);
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID5);
     }
@@ -628,7 +634,8 @@ private:
         }
     }
 
-    __aicore__ inline void PostUbProcess(LocalTensor<float>& resFp32, uint32_t curAicM, uint32_t curAicN)
+    __aicore__ inline void PostUbProcess(LocalTensor<float>& resFp32, uint32_t curAicM, uint32_t curAicN,
+                                         uint32_t subBlockOffset)
     {
         LocalTensor<float> biasFp32;
         uint32_t curAivM = DequantBmm::Min(ubCalcM_, curAicM);
@@ -654,7 +661,7 @@ private:
             LocalTensor<float> srcFp32 = vecFp32Src_.AllocTensor<float>();
             LocalTensor<yType> dstLocal = vecQueOut_.AllocTensor<yType>();
 
-            uint64_t srcOffset = offsetC_ + static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * curAicN;
+            uint64_t srcOffset = offsetC_ + (static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ + subBlockOffset) * curAicN;
             DataCopyPad(srcLocal, mmOutGm_[srcOffset], gmToUbParams, padParams);
             vecQueSrc_.EnQue<int32_t>(srcLocal);
             srcLocal = vecQueSrc_.DeQue<int32_t>();
@@ -672,15 +679,15 @@ private:
             Cast(dstLocal, curResFp32, RoundMode::CAST_RINT, curAivM * computedAivN);
             vecQueOut_.EnQue<yType>(dstLocal);
             vecQueSrc_.FreeTensor(srcLocal);
-            uint64_t yOffset = offsetY_ + static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ * n_;
+            uint64_t yOffset = offsetY_ + (static_cast<uint64_t>(mUbLoopIdx) * ubCalcM_ + subBlockOffset) * n_;
             dstLocal = vecQueOut_.DeQue<yType>();
             DataCopyPad(yGm_[yOffset], dstLocal, ubToGmParams);
             vecQueOut_.FreeTensor(dstLocal);
         }
     }
 
-    __aicore__ inline void MMDequantCompute(uint32_t singleM, uint32_t singleN, bool isNotFirstBatch,
-                                            bool isNotLastBatch)
+    __aicore__ inline void MMDequantCompute(uint32_t singleM, uint32_t singleN, uint32_t singleAivM,
+                                            uint32_t subBlockOffset, bool isNotFirstBatch, bool isNotLastBatch)
     {
         uint32_t fixpNTimes = DequantBmm::CeilDiv(singleN, baseN_);
         uint32_t curAicN = baseN_;
@@ -712,12 +719,12 @@ private:
 
                 if ASCEND_IS_AIV {
                     LocalTensor<float> broadcastFp32 = broadcastFp32Tmp_.Get<float>();
-                    if (GetSubBlockIdx() == 0) {
-                        PreUbProcess(broadcastFp32, singleM, curAicN);
+                    if (singleAivM > 0) {
+                        PreUbProcess(broadcastFp32, singleAivM, curAicN);
                     }
                     WaitEvent(0x4);
-                    if (GetSubBlockIdx() == 0) {
-                        PostUbProcess(broadcastFp32, singleM, curAicN);
+                    if (singleAivM > 0) {
+                        PostUbProcess(broadcastFp32, singleAivM, curAicN, subBlockOffset);
                     }
                 }
                 ++realFixpInnerIdx;
