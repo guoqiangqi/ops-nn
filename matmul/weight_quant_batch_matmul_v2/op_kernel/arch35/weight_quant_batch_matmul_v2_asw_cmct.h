@@ -33,6 +33,7 @@
 #include "cmct/kernel/kernel_wqbmm_asw_without_que.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
+    
 
 #define LOCAL_TEMPLATE_CLASS_PARAMS                                                                        \
     template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans, \
