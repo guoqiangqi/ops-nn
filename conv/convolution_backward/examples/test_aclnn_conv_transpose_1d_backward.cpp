@@ -34,7 +34,6 @@
 
 #include "acl/acl.h"
 #include "aclnnop/aclnn_convolution_backward.h"
-#include "opdev/platform.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -285,11 +284,12 @@ int main()
     aclrtStream stream;
 
     // non-zero output_padding only supported on Ascend950 (arch35), skip on other architectures
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch != NpuArch::DAV_3510) {
+    int64_t npuArch = 0;
+    auto retCap = aclrtGetDeviceInfo(deviceId, ACL_DEV_ATTR_NPU_ARCH, &npuArch);
+    if (retCap != ACL_SUCCESS || npuArch != 3510) {
         LOG_PRINT(
-            "Skip conv_transpose_1d_backward: non-zero output_padding only supported on Ascend950, current arch=%u\n",
-            static_cast<uint32_t>(curArch));
+            "Skip conv_transpose_1d_backward: non-zero output_padding only supported on Ascend950, current arch=%ld\n",
+            npuArch);
         return 0;
     }
 
