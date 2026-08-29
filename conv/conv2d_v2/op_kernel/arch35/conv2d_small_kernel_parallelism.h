@@ -159,7 +159,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         }
     }
 
-    cinL1Blocks_ = CeilDiv(this->AlignB(this->tiling_->singleCoreCi, this->GK0Fmap), cinL1_);
+    cinL1Blocks_ = CeilDiv(AlignB(this->tiling_->singleCoreCi, this->GK0Fmap), cinL1_);
 
     uint32_t maxHoRelEnd;
     if constexpr (IsHwMode) {
