@@ -84,6 +84,41 @@ static bool RunOneCase(const std::vector<int64_t>& gradShape, const std::vector<
     return ok;
 }
 
+static gert::TilingContextPara MakeRejectPara(const std::vector<int64_t>& gradShape, const std::vector<int64_t>& rShape,
+                                              const std::vector<int64_t>& cShape,
+                                              const std::vector<int64_t>& sumGradRShape,
+                                              const std::vector<int64_t>& sumGradCShape, ge::DataType elemDtype)
+{
+    gert::StorageShape gradSs = MakeStorageShape(gradShape);
+    gert::StorageShape rSs = MakeStorageShape(rShape);
+    gert::StorageShape cSs = MakeStorageShape(cShape);
+    gert::StorageShape sumGradRSs = MakeStorageShape(sumGradRShape);
+    gert::StorageShape sumGradCSs = MakeStorageShape(sumGradCShape);
+    gert::StorageShape scalarSs = MakeStorageShape({1});
+    gert::StorageShape globalShapeSs = MakeStorageShape({2});
+
+    std::vector<gert::TilingContextPara::TensorDescription> inputs = {
+        {gradSs, elemDtype, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {sumGradRSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {sumGradCSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {rSs, elemDtype, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {cSs, elemDtype, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {globalShapeSs, ge::DT_INT64, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+    };
+    std::vector<gert::TilingContextPara::TensorDescription> outputs = {
+        {rSs, elemDtype, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {cSs, elemDtype, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {gradSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+    };
+    std::vector<gert::TilingContextPara::OpAttr> attrs = {};
+    optiling::ApplyCamePart2CompileInfo compileInfo{CORE_NUM, UB_SIZE};
+    return gert::TilingContextPara(OP_NAME, inputs, outputs, attrs, &compileInfo, CORE_NUM, UB_SIZE, TILING_DATA_SIZE);
+}
+
 class ApplyCamePart2TilingTest : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "ApplyCamePart2TilingTest SetUp." << std::endl; }
@@ -128,26 +163,26 @@ TEST_F(ApplyCamePart2TilingTest, Fp32_TypicalNet_1024x1024)
 
 TEST_F(ApplyCamePart2TilingTest, Reject_GradRank1)
 {
-    TilingInfo info;
-    ASSERT_FALSE(RunOneCase({8}, {4}, {8}, {4}, {8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
+    auto para = MakeRejectPara({8}, {4}, {8}, {4}, {8}, ge::DT_FLOAT);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
 }
 
 TEST_F(ApplyCamePart2TilingTest, Reject_R_SumGradR_Mismatch)
 {
-    TilingInfo info;
-    ASSERT_FALSE(RunOneCase({4, 8}, {4}, {8}, {3}, {8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
+    auto para = MakeRejectPara({4, 8}, {4}, {8}, {3}, {8}, ge::DT_FLOAT);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
 }
 
 TEST_F(ApplyCamePart2TilingTest, Reject_Grad_SumGradC_Mismatch)
 {
-    TilingInfo info;
-    ASSERT_FALSE(RunOneCase({4, 8}, {4}, {8}, {4}, {7}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
+    auto para = MakeRejectPara({4, 8}, {4}, {8}, {4}, {7}, ge::DT_FLOAT);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
 }
 
 TEST_F(ApplyCamePart2TilingTest, Reject_GradRow_SumGradR_Mismatch)
 {
-    TilingInfo info;
-    ASSERT_FALSE(RunOneCase({4, 8}, {3}, {8}, {3}, {8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
+    auto para = MakeRejectPara({4, 8}, {3}, {8}, {3}, {8}, ge::DT_FLOAT);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
 }
 
 TEST_F(ApplyCamePart2TilingTest, EmptyDim_N0_ReturnsEmpty)
@@ -166,28 +201,27 @@ TEST_F(ApplyCamePart2TilingTest, EmptyDim_M0_ReturnsEmpty)
 
 TEST_F(ApplyCamePart2TilingTest, Reject_R_Rank2)
 {
-    TilingInfo info;
-    ASSERT_FALSE(RunOneCase({4, 8}, {2, 4}, {8}, {4}, {8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
+    auto para = MakeRejectPara({4, 8}, {2, 4}, {8}, {4}, {8}, ge::DT_FLOAT);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
 }
 
 TEST_F(ApplyCamePart2TilingTest, Reject_DtypeMismatch)
 {
-    // grad=fp16, r=fp32, c=fp16 → 同 dtype 校验拒绝（spec dtype_policy: same_as_first_input）
     gert::StorageShape gradSs = MakeStorageShape({4, 8});
     gert::StorageShape rSs = MakeStorageShape({4});
     gert::StorageShape cSs = MakeStorageShape({8});
     gert::StorageShape scalarSs = MakeStorageShape({1});
     gert::StorageShape globalSs = MakeStorageShape({2});
     std::vector<gert::TilingContextPara::TensorDescription> inputs = {
-        {gradSs, ge::DT_FLOAT16, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND}, // grad
-        {rSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},      // sum_grad_r
-        {cSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},      // sum_grad_c
-        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND}, // sum_grad_rc
-        {rSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},      // r
-        {cSs, ge::DT_FLOAT16, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},    // c
-        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND}, // beta2
-        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND}, // sum_r
-        {globalSs, ge::DT_INT64, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND}, // global_shape
+        {gradSs, ge::DT_FLOAT16, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {rSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {cSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {rSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {cSs, ge::DT_FLOAT16, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
+        {globalSs, ge::DT_INT64, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
     };
     std::vector<gert::TilingContextPara::TensorDescription> outputs = {
         {rSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
@@ -198,8 +232,7 @@ TEST_F(ApplyCamePart2TilingTest, Reject_DtypeMismatch)
     std::vector<gert::TilingContextPara::OpAttr> attrs = {};
     optiling::ApplyCamePart2CompileInfo compileInfo{CORE_NUM, UB_SIZE};
     gert::TilingContextPara para(OP_NAME, inputs, outputs, attrs, &compileInfo, CORE_NUM, UB_SIZE, TILING_DATA_SIZE);
-    TilingInfo info;
-    EXPECT_FALSE(ExecuteTiling(para, info));
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
 }
 
 } // namespace ApplyCamePart2TilingUT
