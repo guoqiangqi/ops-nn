@@ -75,9 +75,9 @@ static const size_t INDEX_IN_SUM_R = 6;
 static const size_t INDEX_IN_GLOBAL_SHAPE = 7;
 
 static const size_t INDEX_OUT_R = 0;
-static const size_t INDEX_OUT_C = 0;
-static const size_t INDEX_OUT_U = 0;
-static const size_t INDEX_OUT_SUM_SQUARE_U = 0;
+static const size_t INDEX_OUT_C = 1;
+static const size_t INDEX_OUT_U = 2;
+static const size_t INDEX_OUT_SUM_SQUARE_U = 3;
 
 static const int NUM_SCALAR_IN_UB = 7;
 static const int REDUCE_SUM_SIZE_PER_CORE = 1024;
@@ -537,6 +537,20 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
     OP_TILING_CHECK(typeSize <= 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart2 get dataType size fail."),
                     return ge::GRAPH_FAILED);
+
+    if (n == 0 || m == 0) {
+        SetTilingKey(dataType, tilingData);
+        OP_TILING_CHECK(SetWorkspace(tilingData, context) != ge::GRAPH_SUCCESS,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart2 SetWorkspace fail."),
+                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(ApplyCamePart2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+                                                        "ApplyCamePart2SetTilingData set tiling data fail."),
+                        return ge::GRAPH_FAILED);
+        context->SetBlockDim(1);
+        context->SetTilingKey(tilingData.get_tilingKey());
+        return ge::GRAPH_SUCCESS;
+    }
 
     if (IsTypicalNet(n, m)) {
         Tiling4CalcTypicalNet(tilingData, typeSize);
