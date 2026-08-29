@@ -57,10 +57,9 @@ constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
 constexpr uint32_t NO_SPLIT_KERNEL = 0;
-constexpr uint32_t DYNAMIC_W_MAX_SPLITS = 8;
-
 struct DynamicWSplitChoice {
     bool enabled = false;
+    uint64_t q = 1;
     uint64_t tileW = 0;
     uint64_t mCnt = 0;
     uint64_t criticalWork = 0;
@@ -107,7 +106,10 @@ DynamicWSplitChoice SelectDynamicWSplit(uint64_t width, uint64_t baseM, uint64_t
     if (!CheckedCeilDiv(width, baseM, qLimit)) {
         return best;
     }
-    qLimit = std::min<uint64_t>(qLimit, DYNAMIC_W_MAX_SPLITS);
+    // q is a platform decision, not a case-specific constant.  Searching up
+    // to the actual AIC count is sufficient to expose all useful parallelism:
+    // q beyond that cannot reduce the first scheduling round.
+    qLimit = std::min(qLimit, coreNum);
 
     uint64_t baseTileW = 0;
     uint64_t baseMCnt = 0;
@@ -141,6 +143,7 @@ DynamicWSplitChoice SelectDynamicWSplit(uint64_t width, uint64_t baseM, uint64_t
         }
         if (criticalWork < best.criticalWork) {
             best.enabled = true;
+            best.q = q;
             best.tileW = tileW;
             best.mCnt = mCnt;
             best.criticalWork = criticalWork;
@@ -198,6 +201,7 @@ DynamicWSplitChoice SelectBalancedMSplit(uint64_t width, uint64_t baseM, uint64_
         }
         if (criticalWork < best.criticalWork) {
             best.enabled = true;
+            best.q = q;
             best.tileW = tileM;
             best.mCnt = mCnt;
             best.criticalWork = criticalWork;
@@ -221,6 +225,7 @@ void Conv3DDXV2InnerProductTiling::Reset()
     // knowledge-bank hit suppress the normal API tiling path of the next one.
     isGetTilingFromRepo = false;
     enableLocalWSplit_ = false;
+    localWSplitQ_ = 1;
     localWSplitTileW_ = 0;
 
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
@@ -858,25 +863,52 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
                          static_cast<int64_t>(kwDilation - 1) - runInfo_.backprop_pad_l;
 
     // This provider deliberately has a narrow, topology-based ability domain.
-    // It is a reusable 1-D depthwise policy, not a fixed-shape/case whitelist.
+    // It is reusable for the original 1-D depthwise/no-bias route and for the
+    // BF16/NCDHW groups=1 route with optional bias.  No full shape or case ID
+    // participates in admission.
     if (runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1 || runInfo_.kernel_d != 1 || runInfo_.stride_d != 1 ||
         runInfo_.dilation_d != 1 || runInfo_.backprop_pad_h != 0 || runInfo_.backprop_pad_t != 0 ||
         runInfo_.dedx_h != 1 || runInfo_.dedy_h != 1 || runInfo_.kernel_h != 1 || runInfo_.stride_h != 1 ||
         runInfo_.dilation_h != 1 || runInfo_.backprop_pad_u != 0 || runInfo_.backprop_pad_d != 0 ||
-        runInfo_.groups <= 1 || runInfo_.real_g != runInfo_.groups || runInfo_.dedx_cin != runInfo_.groups ||
-        runInfo_.dedy_cout != runInfo_.groups || runInfo_.dedx_cin_g != 1 || runInfo_.dedy_cout_g != 1 ||
         runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.filterFormat != ge::FORMAT_NCDHW ||
         runInfo_.yFormat != ge::FORMAT_NCDHW || tilingRunInfo_.tilingHkWkMode != TILING_HK_WK ||
         tilingRunInfo_.enableC04Flag || tilingRunInfo_.enableFullLoadTiling || tilingRunInfo_.enableVecTransFlag ||
         tilingRunInfo_.enableSplitKernelFlag || tilingRunInfo_.enableSplitK || kernelSplitMode_ != NO_SPLIT_KERNEL ||
-        groupConvMode_ != TILING_GROUP_MODE_ORIGIN || hasBiasFlag_ || hasScaleFlag_ || runInfo_.offsetX != 0 ||
+        groupConvMode_ != TILING_GROUP_MODE_ORIGIN || hasScaleFlag_ || runInfo_.offsetX != 0 ||
         runInfo_.backprop_pad_l < 0 || runInfo_.backprop_pad_l > PAD_DIM_UP || bpPadRight < 0 ||
         bpPadRight > PAD_DIM_UP || static_cast<uint64_t>(runInfo_.backprop_pad_l) >= kwDilation ||
         static_cast<uint64_t>(bpPadRight) >= kwDilation || kwDilation > PAD_DIM_UP ||
         kwDilation < static_cast<uint64_t>(runInfo_.stride_w)) {
         return false;
     }
-    return true;
+
+    const bool isDepthwiseNoBias = runInfo_.groups > 1 && runInfo_.real_g == runInfo_.groups &&
+                                   runInfo_.dedx_cin == runInfo_.groups &&
+                                   runInfo_.dedy_cout == runInfo_.groups && runInfo_.dedx_cin_g == 1 &&
+                                   runInfo_.dedy_cout_g == 1 && !hasBiasFlag_;
+
+    size_t outputBackpropIndex = OUTPUT_BP_INDEX;
+    size_t filterIndex = FILTER_INDEX;
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 ||
+        opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
+        outputBackpropIndex = FILTER_INDEX;
+        filterIndex = OUTPUT_BP_INDEX;
+    }
+    const auto* outputBackpropDesc = context_->GetInputDesc(outputBackpropIndex);
+    const auto* filterDesc = context_->GetInputDesc(filterIndex);
+    const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
+    const bool isBf16 = outputBackpropDesc != nullptr && filterDesc != nullptr && yDesc != nullptr &&
+                        outputBackpropDesc->GetDataType() == ge::DT_BF16 &&
+                        filterDesc->GetDataType() == ge::DT_BF16 && yDesc->GetDataType() == ge::DT_BF16;
+    const bool isGroupOneBf16BiasOptional =
+        runInfo_.groups == 1 && runInfo_.real_g == 1 && runInfo_.enlarge == 1 &&
+        runInfo_.dedx_cin_g == runInfo_.dedx_cin && runInfo_.dedy_cout_g == runInfo_.dedy_cout && isBf16 &&
+        runInfo_.dilation_w == 1;
+    // loadB2Condition_ belongs to the previously selected provider when this
+    // capability test runs.  It is recomputed from the local-W L0/L1 winner by
+    // SetTilingCondition below and validated before commit, so it must not be
+    // used as an admission prerequisite.
+    return isDepthwiseNoBias || isGroupOneBf16BiasOptional;
 }
 
 bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
@@ -889,16 +921,29 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
     const int32_t savedInitOutputFlag = runInfo_.initOutputFlag;
     const uint8_t savedLoadB1Condition = loadB1Condition_;
     const uint8_t savedLoadB2Condition = loadB2Condition_;
+    const uint8_t savedKernelSplitMode = kernelSplitMode_;
+    const uint8_t savedGroupConvMode = groupConvMode_;
     const bool savedA1DbFlag = a1DbFlag_;
     const bool savedB1DbFlag = b1DbFlag_;
+    const int32_t savedIsBiasFullLoad = isBiasFullLoad_;
+    const uint32_t savedSingleIterateDk = singleIterateDk_;
+    // TilingDef is owning and must not be copied.  Keep tilingData_ unchanged
+    // until every fallible check has passed; SetTilingData below is the single
+    // commit point, so a failed attempt restores the original payload bytes
+    // without a shallow-copy snapshot.
     auto restore = [&]() {
         tilingRunInfo_ = savedTilingRunInfo;
         runInfo_.initOutputFlag = savedInitOutputFlag;
         loadB1Condition_ = savedLoadB1Condition;
         loadB2Condition_ = savedLoadB2Condition;
+        kernelSplitMode_ = savedKernelSplitMode;
+        groupConvMode_ = savedGroupConvMode;
         a1DbFlag_ = savedA1DbFlag;
         b1DbFlag_ = savedB1DbFlag;
+        isBiasFullLoad_ = savedIsBiasFullLoad;
+        singleIterateDk_ = savedSingleIterateDk;
         enableLocalWSplit_ = false;
+        localWSplitQ_ = 1;
         localWSplitTileW_ = 0;
     };
 
@@ -937,6 +982,7 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
         if (!choice.enabled || GetLocalWSplitL1Width(baseM) == 0) {
             return false;
         }
+        localWSplitQ_ = choice.q;
         localWSplitTileW_ = choice.tileW;
         return true;
     };
@@ -985,9 +1031,10 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
     }
     SetTilingData(coreParams, l1Params, l0Params);
     OP_LOGD(context_->GetNodeName(),
-            "Enable joint local-W tiling: W=%ld, tileW=%ld, baseM=%u, baseN=%u, baseK=%u, stepKa=%u, stepKb=%u, "
+            "Enable joint local-W tiling: W=%ld, q=%ld, tileW=%ld, baseM=%u, baseN=%u, baseK=%u, stepKa=%u, stepKb=%u, "
             "localL1W=%ld, coreNum=%ld",
-            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(localWSplitTileW_), l0Params.baseM,
+            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(localWSplitQ_),
+            static_cast<int64_t>(localWSplitTileW_), l0Params.baseM,
             l0Params.baseN, l0Params.baseK, l1Params.stepKa, l1Params.stepKb,
             static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)),
             static_cast<int64_t>(tilingData_.get_coreNum()));
