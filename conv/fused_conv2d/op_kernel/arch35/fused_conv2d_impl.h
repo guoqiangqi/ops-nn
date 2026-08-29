@@ -131,6 +131,14 @@ namespace FusedConv2d {
 // dstStride 仍传整块的 XROWS*WI：img2col 按 mStartPt 自己算行偏移，它不知道也
 // 不需要知道数据是分几次到的。
 // ---------------------------------------------------------------------------
+// 见 geometry.h 里 FC2D_MBARRIER 那段：默认 1 = 保留现状。
+__aicore__ inline void MmadBarrier()
+{
+#if FC2D_MBARRIER
+    PipeBarrier<PIPE_M>();
+#endif
+}
+
 __aicore__ inline void LoadFmRows(LocalTensor<FmT> fm, GlobalTensor<FmT> x, int b, int r0, int r1)
 {
     const int rows = r1 - r0;
@@ -399,7 +407,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 } else {
                     MMAD(l0c, l0a.get(sl), l0b[k0 * COUT1], mCt, TILE_K1, COUT1, false);
                 }
-                PipeBarrier<PIPE_M>();
+                MmadBarrier();
             }
 
             // ---- 融合点：int32 L0C -> 逐通道重量化 -> int8 L1 的一个行区间 ----
@@ -468,7 +476,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             } else {
                 MMAD(l0c, l0a.get(sl), l0b[k0 * COUT2], mQ, TILE_K2, COUT2, false);
             }
-            PipeBarrier<PIPE_M>();
+            MmadBarrier();
         }
             // Output store: int32 L0C -> per-channel requant -> int8 GM, NZ2ND.
             // y is [Ho2*Wo2, Cout2] = [8064, 64] int8, M-major，本 band 的第一行落在

@@ -223,6 +223,29 @@ constexpr int CONV1_FM_ROWS[CONV1_M_TILES] = {9, 25, 41};
 //
 // 8 和 10 都是偶数，rows * WO2 = 448 / 560，都 16 对齐。
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// 每条 mmad 后面那次 PipeBarrier<PIPE_M> —— 默认保留（= 现状）。
+//
+// 它是从最初的 fp16 版本（33e54ea4）继承下来的，没有留下任何理由。逐条核过它可能
+// 守的依赖，每一条都已经有事件在守：
+//
+//   连续 mmad 累加进同一块 L0C  -> cube 硬件原生支持，K 循环的标准写法不加 barrier
+//   L0A 槽回收                  -> l0Free1 (PIPE_M -> PIPE_MTE1)
+//   mmad 完 -> fixpipe 读 L0C   -> fixReady (PIPE_M -> PIPE_FIX)
+//   fixpipe 完 -> MMAD_BIAS 覆盖 -> fixFree  (PIPE_FIX -> PIPE_M)
+//   conv1 完 -> L0B 换 w2       -> l0bFree  (PIPE_M -> PIPE_MTE1)
+//
+// 账：45 条 mmad，实测超出 baseline 1.50 us，摊下来每条 43 cycle —— 一次 cube 流水
+// 排空的量级。而且它还挡住了 mmad i 与 img2col i+1 的重叠。
+//
+// !! 这个开关 CPU 仿真验证不了 !! 功能模型不建模流水时序，barrier 有没有它都算出
+// 同样的数。所以默认必须是 1（现状），改成 0 只能靠真机判：数对且变快才算成立，
+// 数错就说明上面那张表漏了一条依赖。
+// ---------------------------------------------------------------------------
+#ifndef FC2D_MBARRIER
+#define FC2D_MBARRIER 1
+#endif
+
 #ifndef FC2D_CONV2_MSPLIT
 #define FC2D_CONV2_MSPLIT 0
 #endif
