@@ -51,9 +51,7 @@ private:
 
     void AdjustSmallCaseBaseBlockForPureMainRound();
 
-    bool AdjustBaseMForPureMainRound(uint64_t nBlockCnt);
-
-    bool AdjustBaseNForPureMainRound(uint64_t mBlockCnt, uint64_t nBlockCnt);
+    bool AdjustBaseMNForPureMainRound(uint64_t mBlockCnt, uint64_t nBlockCnt);
 
     uint64_t GetSingleShapeKByStreamK();
 
