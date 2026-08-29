@@ -326,8 +326,8 @@ aclnnStatus aclnnFusedMatmul(
 
 - 确定性说明：
 
-  <!-- npu="910,310p" id8 -->
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnFusedMatmul默认确定性实现。
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnFusedMatmul默认确定性实现。
 
   <!-- end id8 -->
 
@@ -439,7 +439,7 @@ int main() {
   ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT16, &y);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   int8_t cubeMathType = 0;
   const char* fusedOpType = "add";
   uint64_t workspaceSize = 0;

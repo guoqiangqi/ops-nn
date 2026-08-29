@@ -39,10 +39,10 @@ private:
     ge::graphStatus ExtractShape();
 
     // Validate phases
-    ge::graphStatus ValidateDtype();
-    ge::graphStatus ValidateFormat();
-    ge::graphStatus ValidateShape();
-    ge::graphStatus ValidateAttrs();
+    ge::graphStatus ValidateDtype() const;
+    ge::graphStatus ValidateFormat() const;
+    ge::graphStatus ValidateShape() const;
+    ge::graphStatus ValidateAttrs() const;
 
     // Tiling calculation phases
     void CalcBaseMN();
@@ -63,6 +63,7 @@ private:
     bool transW_{false};
     int32_t yDtype_{0};
     uint64_t aicNum_{0};
+    uint64_t aivNum_{0};
     uint64_t l1Size_{0};
     uint64_t l0aSize_{0};
     uint64_t l0bSize_{0};

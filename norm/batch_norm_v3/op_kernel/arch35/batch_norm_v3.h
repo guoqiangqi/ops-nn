@@ -22,22 +22,21 @@
 
 namespace BatchNormV3Ops {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 constexpr static int64_t BLOCK_SIZE = 32;
 constexpr static uint32_t FLOAT_BYTES = 4;
 constexpr static int64_t MAX_STRIDE = 65535;
 constexpr static int64_t DOUBLE_BUFFER = 2;
 constexpr static int64_t SINGLE_BUFFER = 1;
-constexpr static int64_t MERGED_QUE_NODE_NUM = 2;
 constexpr static int64_t LOOP_HIGH_SHIFT = 21;
 constexpr static int64_t LOOP_STRIDE_HIGH_SHIFT = 40;
 constexpr static float POS_INF = 3.40282366920938E+38;

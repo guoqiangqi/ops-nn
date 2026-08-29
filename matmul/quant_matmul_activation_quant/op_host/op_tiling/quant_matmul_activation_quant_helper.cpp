@@ -56,41 +56,109 @@ uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t inn
 }
 
 template <typename BaseT>
+void QuantMatmulActivationQuantHelper<BaseT>::CalculateCurrentPerf(uint64_t mergeLen, uint64_t nTail,
+                                                                   uint64_t& newTailMain, uint64_t& curPerf)
+{
+    const uint64_t totalWindows = ops::CeilDiv(this->adaptiveWin_.nBlockCnt * this->adaptiveWin_.mBlockCnt,
+                                               this->aicoreParams_.aicNum);
+    newTailMain = ops::CeilAlign(ops::CeilDiv((mergeLen * this->adaptiveWin_.baseN + nTail), mergeLen + 1UL),
+                                 MX_BASEN_ALIGN);
+    uint64_t newTailLast = mergeLen * (this->adaptiveWin_.baseN - newTailMain) + nTail;
+    uint64_t newMainRound = 0UL;
+    uint64_t newTailRound = 0UL;
+
+    if (mergeLen < this->adaptiveWin_.nBlockCnt - 1UL) {
+        newMainRound = ops::CeilDiv((this->adaptiveWin_.nBlockCnt - 1UL - mergeLen) * this->adaptiveWin_.mBlockCnt +
+                                        (mergeLen + 1UL) * this->adaptiveWin_.mBlockCnt % this->aicoreParams_.aicNum,
+                                    this->aicoreParams_.aicNum);
+    }
+    if (mergeLen > 0UL) {
+        newTailRound = std::min(ops::CeilDiv(mergeLen * this->adaptiveWin_.mBlockCnt +
+                                                 this->adaptiveWin_.mBlockCnt % this->aicoreParams_.aicNum,
+                                             this->aicoreParams_.aicNum),
+                                totalWindows - newMainRound);
+    }
+    curPerf = newMainRound * this->adaptiveWin_.baseN + newTailRound * newTailMain +
+              (totalWindows - newMainRound - newTailRound) * newTailLast;
+}
+
+template <typename BaseT>
+void QuantMatmulActivationQuantHelper<BaseT>::GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain)
+{
+    uint64_t baseN = this->adaptiveWin_.baseN;
+    uint64_t nTail = this->inputParams_.nSize % baseN;
+    uint64_t blockCnt = this->adaptiveWin_.nBlockCnt * this->adaptiveWin_.mBlockCnt;
+    uint64_t totalWindows = ops::CeilDiv(blockCnt, this->aicoreParams_.aicNum);
+
+    uint64_t mainWindows = ops::CeilDiv((this->adaptiveWin_.nBlockCnt - 1UL) * this->adaptiveWin_.mBlockCnt +
+                                            this->adaptiveWin_.mBlockCnt % this->aicoreParams_.aicNum,
+                                        this->aicoreParams_.aicNum);
+
+    if (blockCnt <= this->aicoreParams_.aicNum ||
+        (this->adaptiveWin_.mBlockCnt % this->aicoreParams_.aicNum == 0UL &&
+         (this->adaptiveWin_.nBlockCnt % qmmv3_tiling_const::WINDOW_LEN == 0UL ||
+          qmmv3_tiling_const::WINDOW_LEN % this->adaptiveWin_.nBlockCnt == 0UL))) {
+        mainWindows = totalWindows;
+    }
+    uint64_t tailWindows = totalWindows - mainWindows;
+    uint64_t perfRes = mainWindows * baseN + tailWindows * nTail;
+
+    uint64_t baseTailCntMax = std::min((baseN - nTail) / MX_BASEN_ALIGN, this->adaptiveWin_.nBlockCnt);
+    for (uint64_t mergeLen = 1UL; mergeLen < baseTailCntMax; ++mergeLen) {
+        uint64_t newTailMain = 0UL;
+        uint64_t curPerf = 0UL;
+        CalculateCurrentPerf(mergeLen, nTail, newTailMain, curPerf);
+        if (curPerf < perfRes) {
+            perfRes = curPerf;
+            tailMain = newTailMain;
+            baseTailSplitCnt = mergeLen + 1UL;
+        }
+    }
+}
+
+template <typename BaseT>
 void QuantMatmulActivationQuantHelper<BaseT>::CalcTailBasicBlockAfullLoad()
 {
     this->adaptiveWin_.mTailTile = 1UL;
     uint64_t nTile = 1UL;
-    uint64_t nTileValid = 1UL;
+    uint64_t nTileAlignValid = 1UL;
     if (this->adaptiveWin_.tailWinBlockCnt != 0UL) {
         while (this->CalUsedCoreNum(this->adaptiveWin_.mTailTile, (nTile + 1UL)) <= this->aicoreParams_.aicNum &&
-               this->adaptiveWin_.baseN / (nTile + 1UL) >= qmmv3_tiling_const::CUBE_BLOCK &&
-               IsAligned32(this->adaptiveWin_.baseN / nTile)) {
+               ops::CeilDiv(this->adaptiveWin_.baseN, nTile + 1UL) >= MX_BASEN_ALIGN) {
             nTile += 1UL;
             if (this->IsInValidWeighNzTailSplit(nTile, true)) {
                 continue;
             }
-            nTileValid = nTile;
+            if (IsAligned32(ops::CeilDiv(this->adaptiveWin_.baseN, nTile))) {
+                nTileAlignValid = nTile;
+            }
         }
     }
-    this->adaptiveWin_.nTailTile = nTileValid;
+    this->adaptiveWin_.nTailTile = nTileAlignValid;
 }
 
 template <typename BaseT>
-bool QuantMatmulActivationQuantHelper<BaseT>::CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit,
-                                                                   uint64_t secSplit, uint64_t splitMax)
+uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetTailSplitState(bool isPreSplitM, bool isPreSplit, uint64_t split,
+                                                                    uint64_t splitSize) const
 {
-    const uint64_t nextPreSplit = isPreSplit ? preSplit + 1UL : preSplit;
-    const uint64_t nextSecSplit = isPreSplit ? secSplit : secSplit + 1UL;
-    const uint64_t mTile = isPreSplitM ? nextPreSplit : nextSecSplit;
-    const uint64_t nTile = isPreSplitM ? nextSecSplit : nextPreSplit;
-    return (isPreSplit ? preSplit : secSplit) < splitMax &&
-           this->CalUsedCoreNum(static_cast<uint32_t>(mTile), static_cast<uint32_t>(nTile)) <=
-               this->aicoreParams_.aicNum &&
-           IsAligned32(this->adaptiveWin_.baseN / nTile);
+    auto baseState = BaseT::GetTailSplitState(isPreSplitM, isPreSplit, split, splitSize);
+    if (baseState == 0UL) {
+        return 0UL;
+    }
+    uint64_t nTile;
+    if (isPreSplitM) {
+        nTile = isPreSplit ? 1UL : split;
+    } else {
+        nTile = isPreSplit ? split : 1UL;
+    }
+    if (!IsAligned32(ops::CeilDiv(this->adaptiveWin_.baseN, nTile))) {
+        return 0UL;
+    }
+    return baseState;
 }
 
 template <typename BaseT>
-bool QuantMatmulActivationQuantHelper<BaseT>::IsAligned32(uint64_t value)
+bool QuantMatmulActivationQuantHelper<BaseT>::IsAligned32(uint64_t value) const
 {
     return value != 0 && value % 32 == 0;
 }
@@ -249,9 +317,10 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
                                                       "scaleAlg can not be null"),
                 return false);
     OP_CHECK_IF(!(static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::OCP ||
-                  static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::BLAS),
+                  static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::BLAS ||
+                  static_cast<QMMAQ::QuantAlg>(*scaleAlg) == QMMAQ::QuantAlg::DYN_DTYPE_RANGE),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "scaleAlg", std::to_string(*scaleAlg),
-                                                      "scaleAlg optional values are 0/1"),
+                                                      "scaleAlg optional values are 0/1/2"),
                 return false);
     scaleAlg_ = static_cast<QMMAQ::QuantAlg>(*scaleAlg);
 
@@ -310,9 +379,16 @@ bool QuantMatmulActivationQuantHelper<BaseT>::IsFp8Dtype(const ge::DataType dtyp
 }
 
 template <typename BaseT>
+bool QuantMatmulActivationQuantHelper<BaseT>::IsFp4Dtype(const ge::DataType dtype) const
+{
+    return dtype == ge::DT_FLOAT4_E2M1;
+}
+
+template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::IsMxQuant() const
 {
-    return IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype) &&
+    return ((IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype)) ||
+            (IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype))) &&
            this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 &&
            this->inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 && this->inputParams_.isMxPerGroup;
 }
@@ -325,41 +401,49 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
     auto yDtype = outDesc->GetDataType();
     auto yScaleDtype = outScaleDesc->GetDataType();
 
-    // 校验y的Dtype
-    OP_CHECK_IF(yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "y",
-                                                      ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
-                                                      "the dtype of output y must be FLOAT8_E4M3FN/FLOAT8_E5M2"),
-                return false);
-    // 校验yScale的Dtype
-    OP_CHECK_IF(yScaleDtype != ge::DT_FLOAT8_E8M0,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "yScale",
-                                                      ge::TypeUtils::DataTypeToSerialString(yScaleDtype).c_str(),
-                                                      "the dtype of output yScale must be FLOAT8_E8M0"),
-                return false);
     bool isFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
+    bool isFp4 = IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype);
+
+    // 校验y的Dtype
     if (isFp8) {
-        OP_CHECK_IF(
-            this->inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 ||
-                this->inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0,
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                this->inputParams_.opName, "x1Scale, x2Scale",
-                FormatString("%s, %s",
-                             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
-                             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str())
-                    .c_str(),
-                "when the dtype of x1 and x2 is FLOAT8_E4M3FN/FLOAT8_E5M2, the dtype of x1Scale and x2Scale must be "
-                "FLOAT8_E8M0"),
-            return false);
+        OP_CHECK_IF(yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "y",
+                                                          ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                                                          "the dtype of output y must be FLOAT8_E4M3FN/FLOAT8_E5M2 "
+                                                          "when x1 and x2 are FLOAT8"),
+                    return false);
+    } else if (isFp4) {
+        OP_CHECK_IF(yDtype != ge::DT_FLOAT4_E2M1,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "y",
+                                                          ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                                                          "the dtype of output y must be FLOAT4_E2M1 "
+                                                          "when x1 and x2 are FLOAT4_E2M1"),
+                    return false);
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             this->inputParams_.opName, "x1, x2",
             FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(this->inputParams_.aDtype).c_str(),
                          ge::TypeUtils::DataTypeToSerialString(this->inputParams_.bDtype).c_str())
                 .c_str(),
-            "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2");
+            "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2 or both be FLOAT4_E2M1");
         return false;
     }
+    // 校验yScale的Dtype
+    OP_CHECK_IF(yScaleDtype != ge::DT_FLOAT8_E8M0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "yScale",
+                                                      ge::TypeUtils::DataTypeToSerialString(yScaleDtype).c_str(),
+                                                      "the dtype of output yScale must be FLOAT8_E8M0"),
+                return false);
+    OP_CHECK_IF(
+        this->inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 ||
+            this->inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            this->inputParams_.opName, "x1Scale, x2Scale",
+            FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
+                         ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str())
+                .c_str(),
+            "when the quantization mode is mx, the dtype of x1Scale and x2Scale must be FLOAT8_E8M0"),
+        return false);
 
     auto attrs = this->context_->GetAttrs();
     OP_CHECK_IF(
