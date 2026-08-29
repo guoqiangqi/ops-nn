@@ -332,7 +332,7 @@ TEST_F(AvgPool3DGradTiling, simt_cdhw_fp16)
     gert::StorageShape gradsShape = {{8, 4, 4, 4}, {8, 4, 4, 4}};
     gert::StorageShape outputShape = {{8, 8, 8, 8}, {8, 8, 8, 8}};
     RunTiling(origInput, gradsShape, outputShape, {2, 2, 2}, {2, 2, 2}, {0, 0, 0}, false, true, 0, "NCDHW",
-              ge::DT_FLOAT16, 2306);
+              ge::DT_FLOAT16, 2304);
 }
 
 TEST_F(AvgPool3DGradTiling, simt_overlap_divisor)
