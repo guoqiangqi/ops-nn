@@ -65,5 +65,17 @@ static ge::graphStatus InferShapeScatterNdSub(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ScatterNdSub).InferShape(InferShapeScatterNdSub);
+static ge::graphStatus InferDataTypeScatterNdSub(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin InferDataTypeScatterNdSub");
+
+    // Output dtype = var dtype
+    auto varDtype = context->GetInputDataType(IDX_VAR);
+    context->SetOutputDataType(IDX_OUTPUT, varDtype);
+
+    OP_LOGD(context->GetNodeName(), "End InferDataTypeScatterNdSub");
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(ScatterNdSub).InferShape(InferShapeScatterNdSub).InferDataType(InferDataTypeScatterNdSub);
 } // namespace ops
