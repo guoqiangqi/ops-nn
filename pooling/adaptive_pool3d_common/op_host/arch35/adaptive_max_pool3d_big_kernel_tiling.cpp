@@ -140,6 +140,6 @@ ge::graphStatus AdaptiveMaxPool3dBigKernelTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool3d, AdaptiveMaxPool3dBigKernelTiling, 1);
+//REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool3d, AdaptiveMaxPool3dBigKernelTiling, 1);
 
 } // namespace optiling

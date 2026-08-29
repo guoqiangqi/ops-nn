@@ -314,5 +314,5 @@ ge::graphStatus AdaptiveMaxPool3dParaPoolTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool3d, AdaptiveMaxPool3dParaPoolTiling, 0);
+// REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool3d, AdaptiveMaxPool3dParaPoolTiling, 0);
 } // namespace optiling

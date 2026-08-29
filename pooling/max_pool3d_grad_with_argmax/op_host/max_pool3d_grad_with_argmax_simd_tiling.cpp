@@ -534,6 +534,6 @@ ge::graphStatus MaxPool3DGradWithArgmaxNCDHWTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DGradWithArgmax", MaxPool3DGradWithArgmaxNCDHWTiling, 0);
+// REGISTER_TILING_TEMPLATE("MaxPool3DGradWithArgmax", MaxPool3DGradWithArgmaxNCDHWTiling, 0);
 
 } // namespace optiling

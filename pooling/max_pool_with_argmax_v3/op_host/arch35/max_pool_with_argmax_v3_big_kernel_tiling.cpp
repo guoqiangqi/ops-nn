@@ -128,6 +128,6 @@ void MaxPoolWithArgmaxV3BigKernelTiling::DumpTilingInfo()
     OP_LOGI(context_, "%s", str.c_str());
 }
 
-REGISTER_OPS_TILING_TEMPLATE(MaxPoolWithArgmaxV3, MaxPoolWithArgmaxV3BigKernelTiling, 6);
+// REGISTER_OPS_TILING_TEMPLATE(MaxPoolWithArgmaxV3, MaxPoolWithArgmaxV3BigKernelTiling, 6);
 
 } // namespace optiling

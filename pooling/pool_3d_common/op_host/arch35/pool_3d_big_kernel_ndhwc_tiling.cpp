@@ -237,6 +237,6 @@ ge::graphStatus AvgPool3DBigKernelNDHWCTiling::GetShapeAttrsInfo()
     return GetAvgPool3DShapeAttrsInfo(context_, inputData_);
 }
 
-REGISTER_POOL_TILING_TEMPLATE("AvgPool3D", AvgPool3DBigKernelNDHWCTiling, 13);
+// REGISTER_POOL_TILING_TEMPLATE("AvgPool3D", AvgPool3DBigKernelNDHWCTiling, 13);
 REGISTER_OPS_POOL_TILING_TEMPLATE(MaxPool3D, MaxPool3DBigKernelNDHWCTiling, 13);
 } // namespace optiling
