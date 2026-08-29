@@ -599,7 +599,33 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::SetTilingData()
     basicTiling.innerBatch = 1;
     tilingData_->batchDimAll = static_cast<uint32_t>(matmulInfoPtr_->batchY);
     tilingData_->batchX3 = static_cast<uint32_t>(matmulInfoPtr_->batchY3);
+    PrintTilingDataJson();
     return ge::GRAPH_SUCCESS;
+}
+
+// tiling data 所有字段计算完成后，按 json 格式打印，便于定位 tiling 问题
+void WeightQuantBatchMatmulV2TilingAswCmct::PrintTilingDataJson() const
+{
+    const auto& basicTiling = tilingData_->matMulTilingData;
+    OP_LOGI(opName_,
+            "asw cmct tiling data: {"
+            "\"usedCoreNum\":%u,\"m\":%u,\"n\":%u,\"k\":%u,"
+            "\"mL1\":%u,\"nL1\":%u,\"kL1\":%u,"
+            "\"baseM\":%u,\"baseN\":%u,\"baseK\":%u,\"skSingleCoreK\":%u,"
+            "\"mTailCnt\":%u,\"nTailCnt\":%u,"
+            "\"mBaseTailSplitCnt\":%u,\"nBaseTailSplitCnt\":%u,"
+            "\"mTailMain\":%u,\"nTailMain\":%u,"
+            "\"shiftValue\":%u,\"l1BufferNum\":%u,\"l0cDB\":%u,\"ubDB\":%u,"
+            "\"l2CacheDisable\":%u,\"sliceM\":%u,\"srcNdStride\":%u,\"innerBatch\":%u,"
+            "\"batchDimAll\":%u,\"batchX3\":%u}",
+            basicTiling.usedCoreNum, basicTiling.m, basicTiling.n, basicTiling.k, basicTiling.mL1, basicTiling.nL1,
+            basicTiling.kL1, basicTiling.baseM, basicTiling.baseN, basicTiling.baseK, basicTiling.skSingleCoreK,
+            basicTiling.mTailCnt, basicTiling.nTailCnt, basicTiling.mBaseTailSplitCnt, basicTiling.nBaseTailSplitCnt,
+            basicTiling.mTailMain, basicTiling.nTailMain, static_cast<uint32_t>(basicTiling.shiftValue),
+            static_cast<uint32_t>(basicTiling.l1BufferNum), static_cast<uint32_t>(basicTiling.l0cDB),
+            static_cast<uint32_t>(basicTiling.ubDB), static_cast<uint32_t>(basicTiling.l2CacheDisable),
+            basicTiling.sliceM, basicTiling.srcNdStride, basicTiling.innerBatch, tilingData_->batchDimAll,
+            tilingData_->batchX3);
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::DoLibApiTiling()

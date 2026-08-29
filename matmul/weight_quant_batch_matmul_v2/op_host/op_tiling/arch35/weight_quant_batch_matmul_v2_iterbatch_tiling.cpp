@@ -47,6 +47,58 @@ ge::graphStatus WeightQuantBatchMatmulV2IterbatchTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus WeightQuantBatchMatmulV2IterbatchTiling::DoLibApiTiling()
+{
+    ge::graphStatus ret = WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling();
+    OP_TILING_CHECK(ret == ge::GRAPH_FAILED, OP_LOGE(opName_, "failed to do lib api tiling"), return ret);
+    // tiling data 所有字段计算完成后，按 json 格式打印，便于定位 tiling 问题
+    PrintTilingDataJson();
+    return ret;
+}
+
+void WeightQuantBatchMatmulV2IterbatchTiling::PrintTilingDataJson() const
+{
+    OP_LOGI(opName_,
+            "iterbatch tiling data: {"
+            "\"hasBias\":%u,\"mTailTile\":%u,\"nTailTile\":%u,"
+            "\"l2CacheDisable\":%u,\"shiftValue\":%u,\"reserved1\":%u}",
+            tilingData_->hasBias, tilingData_->mTailTile, tilingData_->nTailTile,
+            static_cast<uint32_t>(tilingData_->l2CacheDisable), tilingData_->shiftValue, tilingData_->reserved1);
+    const auto& mm = tilingData_->matmulTiling;
+    OP_LOGI(opName_,
+            "iterbatch tiling data matmulTiling: {"
+            "\"usedCoreNum\":%d,\"M\":%d,\"N\":%d,\"Ka\":%d,\"Kb\":%d,"
+            "\"singleCoreM\":%d,\"singleCoreN\":%d,\"singleCoreK\":%d,"
+            "\"baseM\":%d,\"baseN\":%d,\"baseK\":%d,"
+            "\"depthA1\":%d,\"depthB1\":%d,\"stepM\":%d,\"stepN\":%d,"
+            "\"isBias\":%d,\"transLength\":%d,\"iterateOrder\":%d,"
+            "\"shareMode\":%d,\"shareL1Size\":%d,\"shareL0CSize\":%d,\"shareUbSize\":%d,"
+            "\"batchM\":%d,\"batchN\":%d,\"singleBatchM\":%d,\"singleBatchN\":%d,"
+            "\"stepKa\":%d,\"stepKb\":%d,\"depthAL1CacheUB\":%d,\"depthBL1CacheUB\":%d,"
+            "\"dbL0A\":%d,\"dbL0B\":%d,\"dbL0C\":%d,"
+            "\"ALayoutInfoB\":%d,\"ALayoutInfoS\":%d,\"ALayoutInfoN\":%d,\"ALayoutInfoG\":%d,\"ALayoutInfoD\":%d,"
+            "\"BLayoutInfoB\":%d,\"BLayoutInfoS\":%d,\"BLayoutInfoN\":%d,\"BLayoutInfoG\":%d,\"BLayoutInfoD\":%d,"
+            "\"CLayoutInfoB\":%d,\"CLayoutInfoS1\":%d,\"CLayoutInfoN\":%d,\"CLayoutInfoG\":%d,\"CLayoutInfoS2\":%d,"
+            "\"BatchNum\":%d,\"mxTypePara\":%d}",
+            mm.usedCoreNum, mm.M, mm.N, mm.Ka, mm.Kb, mm.singleCoreM, mm.singleCoreN, mm.singleCoreK, mm.baseM,
+            mm.baseN, mm.baseK, mm.depthA1, mm.depthB1, mm.stepM, mm.stepN, mm.isBias, mm.transLength, mm.iterateOrder,
+            mm.shareMode, mm.shareL1Size, mm.shareL0CSize, mm.shareUbSize, mm.batchM, mm.batchN, mm.singleBatchM,
+            mm.singleBatchN, mm.stepKa, mm.stepKb, mm.depthAL1CacheUB, mm.depthBL1CacheUB, mm.dbL0A, mm.dbL0B, mm.dbL0C,
+            mm.ALayoutInfoB, mm.ALayoutInfoS, mm.ALayoutInfoN, mm.ALayoutInfoG, mm.ALayoutInfoD, mm.BLayoutInfoB,
+            mm.BLayoutInfoS, mm.BLayoutInfoN, mm.BLayoutInfoG, mm.BLayoutInfoD, mm.CLayoutInfoB, mm.CLayoutInfoS1,
+            mm.CLayoutInfoN, mm.CLayoutInfoG, mm.CLayoutInfoS2, mm.BatchNum, mm.mxTypePara);
+    const auto& p = tilingData_->params;
+    OP_LOGI(opName_,
+            "iterbatch tiling data batchParams: {"
+            "\"batchA\":%lu,\"batchB\":%lu,\"batchC\":%lu,"
+            "\"batchA1\":%lu,\"batchA2\":%lu,\"batchA3\":%lu,\"batchA4\":%lu,"
+            "\"batchB1\":%lu,\"batchB2\":%lu,\"batchB3\":%lu,\"batchB4\":%lu,"
+            "\"batchC1\":%lu,\"batchC2\":%lu,\"batchC3\":%lu,\"batchC4\":%lu,"
+            "\"biasWithBatch\":%lu}",
+            p.batchA, p.batchB, p.batchC, p.batchA1, p.batchA2, p.batchA3, p.batchA4, p.batchB1, p.batchB2, p.batchB3,
+            p.batchB4, p.batchC1, p.batchC2, p.batchC3, p.batchC4, p.biasWithBatch);
+}
+
 void WeightQuantBatchMatmulV2IterbatchTiling::CalL1Tiling()
 {
     uint64_t calcBatch = 0;

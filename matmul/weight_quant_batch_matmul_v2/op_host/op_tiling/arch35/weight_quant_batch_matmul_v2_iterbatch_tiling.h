@@ -29,6 +29,7 @@ public:
 
 protected:
     ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
     void GetBroadCastInfo(uint64_t& broadcastNum, uint64_t& innerBatchNum, bool& isBroadcastA, bool& isBroadcastB);
@@ -37,6 +38,7 @@ protected:
     bool CheckBatch();
     uint32_t CalcIterBatch();
     uint32_t GetGcd(uint32_t numA, uint32_t numB) const;
+    void PrintTilingDataJson() const;
 
 private:
     uint64_t leftL1Size_ = 0;
