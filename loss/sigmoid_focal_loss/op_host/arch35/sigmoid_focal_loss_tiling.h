@@ -13,7 +13,8 @@
 #define SIGMOID_FOCAL_LOSS_TILING_H_
 
 #include <cstdint>
-#include "../op_kernel/arch35/sigmoid_focal_loss_tiling_data.h"
+#include "op_common/log/log.h"
+#include "../../op_kernel/arch35/sigmoid_focal_loss_tiling_data.h"
 
 namespace optiling {
 
@@ -37,6 +38,8 @@ inline SigmoidFocalLossElewiseUbPlan ComputeElewiseUbPlan(uint64_t ubSize, uint6
     constexpr uint64_t tileAlignBytes = 256;
     if ((dtypeBytes != sizeof(uint16_t) && dtypeBytes != sizeof(float)) || powerMaxLiveNodeCount == 0 ||
         ubSize <= powerExtraBuffer) {
+        OP_LOGE("SigmoidFocalLoss", "invalid EleWise UB plan inputs: ub=%lu dtypeBytes=%lu powerNodes=%u powerExtra=%u",
+                ubSize, dtypeBytes, powerMaxLiveNodeCount, powerExtraBuffer);
         return {};
     }
     const uint64_t fixedBytesPerElement = 3U * dtypeBytes + sizeof(int32_t) + 4U * sizeof(float);

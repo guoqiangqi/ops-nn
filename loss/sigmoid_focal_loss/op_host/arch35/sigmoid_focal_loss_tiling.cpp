@@ -25,8 +25,8 @@
 #include "register/op_def_registry.h"
 #include "securec.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "../op_kernel/arch35/sigmoid_focal_loss_struct.h"
-#include "../op_kernel/arch35/sigmoid_focal_loss_tiling_data.h"
+#include "../../op_kernel/arch35/sigmoid_focal_loss_struct.h"
+#include "../../op_kernel/arch35/sigmoid_focal_loss_tiling_data.h"
 
 namespace optiling {
 
@@ -39,6 +39,8 @@ void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, Sig
     userWorkspaceBytes = 0;
     if (inputs.totalElements <= 0 || inputs.availableCoreNum == 0 ||
         (inputs.dtypeBytes != sizeof(uint16_t) && inputs.dtypeBytes != sizeof(float))) {
+        OP_LOGE("SigmoidFocalLoss", "invalid Branch0 inputs: total=%ld cores=%u dtypeBytes=%lu", inputs.totalElements,
+                inputs.availableCoreNum, inputs.dtypeBytes);
         return;
     }
 
@@ -56,6 +58,9 @@ void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, Sig
     const auto ubPlan = ComputeElewiseUbPlan(inputs.ubSize, inputs.dtypeBytes, powerMaxLiveNodeCount, powerExtraBuffer);
     const uint64_t elewiseTile = ubPlan.tile;
     if (elewiseTile == 0) {
+        OP_LOGE("SigmoidFocalLoss",
+                "Branch0 UB cannot hold an EleWise tile: ub=%lu dtypeBytes=%lu powerNodes=%u powerExtra=%u",
+                inputs.ubSize, inputs.dtypeBytes, powerMaxLiveNodeCount, powerExtraBuffer);
         return;
     }
 
@@ -110,6 +115,11 @@ void ComputeBranch2Tiling(const SigmoidFocalLossBranch2TilingInputs& inputs, Sig
         (inputs.reductionMode != REDUCTION_SUM && inputs.reductionMode != REDUCTION_MEAN) ||
         (inputs.hasWeight != 0 && inputs.hasWeight != 1) || !std::isfinite(inputs.gamma) || inputs.gamma < 0.0F ||
         inputs.gamma > 5.0F || !std::isfinite(inputs.alpha) || inputs.alpha < 0.0F || inputs.alpha > 1.0F) {
+        OP_LOGE("SigmoidFocalLoss",
+                "invalid Branch2 inputs: total=%ld cores=%u ub=%lu block=%lu dtypeBytes=%lu mode=%d weight=%d "
+                "gamma=%f alpha=%f",
+                inputs.totalElements, inputs.availableCoreNum, inputs.ubSize, inputs.blockSize, inputs.dtypeBytes,
+                inputs.reductionMode, inputs.hasWeight, inputs.gamma, inputs.alpha);
         return;
     }
 
@@ -125,6 +135,8 @@ void ComputeBranch2Tiling(const SigmoidFocalLossBranch2TilingInputs& inputs, Sig
     const uint64_t bytesPerRElement = 3U * preElementBytes + 2U * sizeof(float);
     const uint64_t postBytes = ceilAlign(inputs.dtypeBytes, inputs.blockSize);
     if (inputs.ubSize <= REDUCTION_CACHE_BYTES + postBytes) {
+        OP_LOGE("SigmoidFocalLoss", "Branch2 UB is insufficient: ub=%lu cache=%lu post=%lu", inputs.ubSize,
+                REDUCTION_CACHE_BYTES, postBytes);
         return;
     }
     const uint64_t rMax = (inputs.ubSize - REDUCTION_CACHE_BYTES - inputs.dtypeBytes) / bytesPerRElement;
@@ -135,6 +147,9 @@ void ComputeBranch2Tiling(const SigmoidFocalLossBranch2TilingInputs& inputs, Sig
         rFactor = floorAlign(rFactor, blockElements);
     }
     if (rFactor == 0) {
+        OP_LOGE("SigmoidFocalLoss",
+                "Branch2 rFactor is zero after block alignment: total=%lu rMax=%lu blockElements=%lu ub=%lu", total,
+                rMax, blockElements, inputs.ubSize);
         return;
     }
     uint64_t rFactorAlign = ceilAlign(rFactor, blockElements);
@@ -144,6 +159,10 @@ void ComputeBranch2Tiling(const SigmoidFocalLossBranch2TilingInputs& inputs, Sig
         rFactorAlign = rFactor;
     }
     if (rFactor == 0) {
+        OP_LOGE("SigmoidFocalLoss",
+                "Branch2 rFactor is zero after UB budget adjustment: ub=%lu cache=%lu post=%lu bytesPerR=%lu "
+                "blockElements=%lu",
+                inputs.ubSize, REDUCTION_CACHE_BYTES, postBytes, bytesPerRElement, blockElements);
         return;
     }
     const uint64_t rLoopCnt = ceilDiv(total, rFactor);
@@ -160,6 +179,9 @@ void ComputeBranch2Tiling(const SigmoidFocalLossBranch2TilingInputs& inputs, Sig
     const uint64_t tmpBytes = ceilAlign(rFactorAlign * sizeof(float), inputs.blockSize);
     const uint64_t ubTotal = 3U * preBytes + 2U * tmpBytes + postBytes + REDUCTION_CACHE_BYTES;
     if (ubTotal > inputs.ubSize) {
+        OP_LOGE("SigmoidFocalLoss",
+                "Branch2 UB budget exceeded: used=%lu available=%lu pre=%lu tmp=%lu post=%lu cache=%lu", ubTotal,
+                inputs.ubSize, preBytes, tmpBytes, postBytes, REDUCTION_CACHE_BYTES);
         return;
     }
     uint64_t cacheCount = 1;
@@ -167,6 +189,8 @@ void ComputeBranch2Tiling(const SigmoidFocalLossBranch2TilingInputs& inputs, Sig
         ++cacheCount;
     }
     if (cacheCount * sizeof(float) > REDUCTION_CACHE_BYTES) {
+        OP_LOGE("SigmoidFocalLoss", "Branch2 cache is insufficient: count=%lu required=%lu available=%lu rLoops=%lu",
+                cacheCount, cacheCount * sizeof(float), REDUCTION_CACHE_BYTES, rLoopCnt);
         return;
     }
 
@@ -219,6 +243,10 @@ void ComputeBranch3Tiling(const SigmoidFocalLossBranch3TilingInputs& inputs, Sig
         (inputs.reductionMode != REDUCTION_SUM && inputs.reductionMode != REDUCTION_MEAN) ||
         (inputs.hasWeight != 0 && inputs.hasWeight != 1) || !std::isfinite(inputs.gamma) || inputs.gamma < 0.0F ||
         inputs.gamma > 5.0F || !std::isfinite(inputs.alpha) || inputs.alpha < 0.0F || inputs.alpha > 1.0F) {
+        OP_LOGE("SigmoidFocalLoss",
+                "invalid Branch3 inputs: total=%ld block=%lu dtypeBytes=%lu mode=%d weight=%d gamma=%f alpha=%f",
+                inputs.totalElements, inputs.blockSize, inputs.dtypeBytes, inputs.reductionMode, inputs.hasWeight,
+                inputs.gamma, inputs.alpha);
         return;
     }
 
@@ -259,6 +287,11 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
         (inputs.reductionMode != REDUCTION_SUM && inputs.reductionMode != REDUCTION_MEAN) ||
         (inputs.hasWeight != 0 && inputs.hasWeight != 1) || !std::isfinite(inputs.gamma) || inputs.gamma < 0.0F ||
         inputs.gamma > 5.0F || !std::isfinite(inputs.alpha) || inputs.alpha < 0.0F || inputs.alpha > 1.0F) {
+        OP_LOGE("SigmoidFocalLoss",
+                "invalid Branch4 inputs: total=%ld cores=%u ub=%lu block=%lu dtypeBytes=%lu mode=%d weight=%d "
+                "gamma=%f alpha=%f",
+                inputs.totalElements, inputs.availableCoreNum, inputs.ubSize, inputs.blockSize, inputs.dtypeBytes,
+                inputs.reductionMode, inputs.hasWeight, inputs.gamma, inputs.alpha);
         return;
     }
 
@@ -275,6 +308,8 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
     const uint64_t postBytes = ceilAlign(inputs.dtypeBytes, inputs.blockSize);
     if (inputs.ubSize <= REDUCTION_CACHE_BYTES + inputs.dtypeBytes ||
         postBytes > inputs.ubSize - REDUCTION_CACHE_BYTES) {
+        OP_LOGE("SigmoidFocalLoss", "Branch4 UB is insufficient: ub=%lu cache=%lu post=%lu dtypeBytes=%lu",
+                inputs.ubSize, REDUCTION_CACHE_BYTES, postBytes, inputs.dtypeBytes);
         return;
     }
 
@@ -286,6 +321,9 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
         rFactor = floorAlign(rFactor, blockElements);
     }
     if (rFactor == 0) {
+        OP_LOGE("SigmoidFocalLoss",
+                "Branch4 rFactor is zero after block alignment: total=%lu rMax=%lu blockElements=%lu ub=%lu", total,
+                rMax, blockElements, inputs.ubSize);
         return;
     }
     uint64_t rFactorAlign = ceilAlign(rFactor, blockElements);
@@ -295,6 +333,10 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
         rFactorAlign = rFactor;
     }
     if (rFactor == 0) {
+        OP_LOGE("SigmoidFocalLoss",
+                "Branch4 rFactor is zero after UB budget adjustment: ub=%lu cache=%lu post=%lu bytesPerR=%lu "
+                "blockElements=%lu",
+                inputs.ubSize, REDUCTION_CACHE_BYTES, postBytes, bytesPerR, blockElements);
         return;
     }
 
@@ -303,6 +345,9 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
     const uint64_t tmpBytes = ceilAlign(rFactorAlign * sizeof(float), inputs.blockSize);
     const uint64_t ubTotal = 3U * preBytes + 2U * tmpBytes + postBytes + REDUCTION_CACHE_BYTES;
     if (ubTotal > inputs.ubSize) {
+        OP_LOGE("SigmoidFocalLoss",
+                "Branch4 UB budget exceeded: used=%lu available=%lu pre=%lu tmp=%lu post=%lu cache=%lu", ubTotal,
+                inputs.ubSize, preBytes, tmpBytes, postBytes, REDUCTION_CACHE_BYTES);
         return;
     }
 
@@ -341,8 +386,11 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
     blockDim = 1;
 
     const uint64_t aOuter = static_cast<uint64_t>(output.aLoopCntTotal);
-    if (inputs.availableCoreNum < 2U || aOuter > inputs.availableCoreNum / 2U || rLoopCnt < 2U ||
-        aOuter > std::numeric_limits<uint64_t>::max() / rLoopCnt) {
+    if (inputs.availableCoreNum < 2U || aOuter > inputs.availableCoreNum / 2U || rLoopCnt < 2U) {
+        return;
+    }
+    if (aOuter > std::numeric_limits<uint64_t>::max() / rLoopCnt) {
+        OP_LOGE("SigmoidFocalLoss", "Branch4 totalOuter overflows uint64: aOuter=%lu rLoops=%lu", aOuter, rLoopCnt);
         return;
     }
     const uint64_t totalOuter = aOuter * rLoopCnt;
@@ -357,8 +405,12 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
     const uint64_t rGroupCnt = numBlocks / aOuter;
     const uint64_t phase2Capacity = inputs.phase2UbCapacity == 0 ? preBytes :
                                                                    std::min(inputs.phase2UbCapacity, preBytes);
-    if (rGroupCnt == 0 || rGroupCnt > std::numeric_limits<uint16_t>::max() ||
-        rGroupCnt > phase2Capacity / (REDUCTION_SLOT_ELEMENTS * sizeof(float))) {
+    if (rGroupCnt > std::numeric_limits<uint16_t>::max()) {
+        OP_LOGE("SigmoidFocalLoss", "Branch4 group count overflows uint16: groups=%lu max=%u", rGroupCnt,
+                static_cast<uint32_t>(std::numeric_limits<uint16_t>::max()));
+        return;
+    }
+    if (rGroupCnt == 0 || rGroupCnt > phase2Capacity / (REDUCTION_SLOT_ELEMENTS * sizeof(float))) {
         return;
     }
 
@@ -368,8 +420,15 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
         ++localRootLevel;
     }
     const uint64_t localCacheBytes = (localRootLevel * REDUCTION_SLOT_ELEMENTS + 1U) * sizeof(float);
-    if (localCacheBytes > REDUCTION_CACHE_BYTES ||
-        rGroupCnt > (std::numeric_limits<uint64_t>::max() - inputs.systemWorkspaceSize) / sizeof(float)) {
+    if (localCacheBytes > REDUCTION_CACHE_BYTES) {
+        OP_LOGE("SigmoidFocalLoss",
+                "Branch4 local cache is insufficient: required=%lu available=%lu localR=%lu rootLevel=%lu",
+                localCacheBytes, REDUCTION_CACHE_BYTES, localRCount, localRootLevel);
+        return;
+    }
+    if (rGroupCnt > (std::numeric_limits<uint64_t>::max() - inputs.systemWorkspaceSize) / sizeof(float)) {
+        OP_LOGE("SigmoidFocalLoss", "Branch4 workspace overflows uint64: system=%lu groups=%lu elementBytes=%zu",
+                inputs.systemWorkspaceSize, rGroupCnt, sizeof(float));
         return;
     }
 

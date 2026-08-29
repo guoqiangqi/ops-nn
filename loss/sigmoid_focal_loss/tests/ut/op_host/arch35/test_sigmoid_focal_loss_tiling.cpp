@@ -28,7 +28,7 @@
 #include "register/op_impl_registry.h"
 #include "test_cube_util.h"
 #include "ut_op_util.h"
-#include "../../../op_host/sigmoid_focal_loss_tiling.h"
+#include "../../../../op_host/arch35/sigmoid_focal_loss_tiling.h"
 
 using namespace ut_util;
 

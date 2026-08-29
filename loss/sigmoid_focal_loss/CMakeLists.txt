@@ -12,7 +12,9 @@
 set(SIGMOID_FOCAL_LOSS_ASC_INCLUDE ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc/include)
 list(APPEND OP_TILING_INCLUDE ${SIGMOID_FOCAL_LOSS_ASC_INCLUDE})
 add_all_modules_sources(
-    ACLNNTYPE aclnn
+    ACLNNTYPE aclnn_exclude
+    COMPUTE_UNIT ascend950
+    TILING_DIR arch35
     DISABLE_IN_OPP TRUE
 )
 
