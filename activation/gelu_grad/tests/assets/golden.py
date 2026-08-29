@@ -13,6 +13,9 @@ import numpy as np
 
 
 __golden__ = {
+    "aclnn": {
+        "aclnnGeluBackward": "aclnn_gelu_backward_golden",
+    },
     "kernel": {
         "gelu_grad": "gelu_grad_golden"
     }
@@ -100,13 +103,13 @@ def gelu_grad_golden(dy, x, y, **kwargs):
 
     input_dtype = dy.dtype
     has_improve_precision = False
-    
+
     if version.parse(torch.__version__) >= version.parse("1.12.0"):
         if input_dtype.name in ["float16", "bfloat16"]:
             dy = dy.astype(np.float32)
             x = x.astype(np.float32)
             y = y.astype(np.float32)
-        
+
         dy_torch = torch.from_numpy(dy)
         x_torch = torch.from_numpy(x)
         result = torch.ops.aten.gelu_backward(dy_torch, x_torch, approximate="tanh")
@@ -127,3 +130,23 @@ def gelu_grad_golden(dy, x, y, **kwargs):
         if has_improve_precision:
             result = result.astype(input_dtype, copy=False)
         return result
+
+
+def aclnn_gelu_backward_golden(gradOutput, self, gradInput, **kwargs):
+    """
+    Aclnn golden for aclnnGeluBackward.
+    Parameters follow @aclnnGeluBackwardGetWorkspaceSize without workspaceSize & executor.
+    All the input Tensors are torch.Tensor.
+    """
+    import torch
+    import torch.nn as nn
+
+    input_dy = gradOutput
+    input_x = self
+
+    result = torch.ops.aten.gelu_backward(input_dy, input_x, approximate="tanh")
+
+    return result
+
+
+

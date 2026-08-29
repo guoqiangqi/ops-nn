@@ -11,8 +11,12 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
+import torch
 
-__golden__ = {"kernel": {"scatter": "scatter_golden"}}
+__golden__ = {
+    "aclnn": {
+        "aclnnInplaceScatterUpdate": "aclnn_inplace_scatter_update_golden",
+    },"kernel": {"scatter": "scatter_golden"}}
 
 
 def scatter_golden(var, indices, update_value, *, axis=0, **kwargs):
@@ -79,8 +83,8 @@ def scatter_golden(var, indices, update_value, *, axis=0, **kwargs):
                     output[indices_value[i][0], :, indices_value[i][1] + k, :] = update_value[i, :, k, :]
         elif axis == -1 or axis == 3:
             for i in range(indices.shape[0]):
-                for l in range(shape_3):
-                    output[indices_value[i][0], :, :, indices_value[i][1] + l] = update_value[i, :, :, l]
+                for idx_l in range(shape_3):
+                    output[indices_value[i][0], :, :, indices_value[i][1] + idx_l] = update_value[i, :, :, idx_l]
     else:
         if axis == -2 or axis == 2:
             for i in range(shape_0):
@@ -90,7 +94,27 @@ def scatter_golden(var, indices, update_value, *, axis=0, **kwargs):
         elif axis == -1 or axis == 3:
             for i in range(shape_0):
                 indices_key = indices_value[i]
-                for l in range(shape_3):
-                    output[i, :, :, indices_key + l] = update_value[i, :, :, l]
+                for idx_l in range(shape_3):
+                    output[i, :, :, indices_key + l] = update_value[i, :, :, idx_l]
     
     return output
+
+def aclnn_inplace_scatter_update_golden(data, indices, updates, axis, **kwargs):
+    if hasattr(axis, 'item'):
+        axis = axis.item()
+
+    orig_dtype = data.dtype
+
+    if orig_dtype == torch.bfloat16:
+        data_np = data.to(torch.float32).numpy()
+        updates_np = updates.to(torch.float32).numpy()
+    else:
+        data_np = data.numpy()
+        updates_np = updates.numpy()
+
+    indices_np = indices.to(torch.int64).numpy()
+
+    result_np = scatter_golden(data_np, indices_np, updates_np, axis=axis)
+
+    result = torch.from_numpy(result_np).to(orig_dtype)
+    return [result]

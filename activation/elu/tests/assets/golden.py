@@ -40,14 +40,14 @@ def elu_golden(x, *, alpha: float = 1.0, scale: float = 1.0, input_scale: float 
     x_dtype = x.dtype
     if x_dtype.name in ("bfloat16", "float16"):
         x = x.astype(np.float32)
-    
+
     x_torch = torch.from_numpy(x)
     output_y = torch.ops.aten.elu(x_torch, alpha=alpha, scale=scale, input_scale=input_scale)
     result = output_y.numpy()
-    
+
     if x_dtype.name in ("bfloat16", "float16"):
         result = result.astype(x_dtype, copy=False)
-    
+
     return result
 
 
@@ -59,7 +59,7 @@ def _aclnn_elu_impl(input_tensor, alpha, scale, inputScale):
     return torch.ops.aten.elu(input_tensor, alpha=alpha_val, scale=scale_val, input_scale=input_scale_val)
 
 
-def aclnn_elu_golden(selfT, alpha, scale, inputScale, out, **kwargs):
+def aclnn_elu_golden(self, alpha, scale, inputScale, out=None, **kwargs):
     '''
     Aclnn golden for aclnnElu.
     All the parameters (name & order) follow \
@@ -75,7 +75,7 @@ def aclnn_elu_golden(selfT, alpha, scale, inputScale, out, **kwargs):
     Returns:
         Output tensors.
     '''
-    return _aclnn_elu_impl(selfT, alpha, scale, inputScale)
+    return _aclnn_elu_impl(self, alpha, scale, inputScale)
 
 
 def aclnn_inplace_elu_golden(selfRef, alpha, scale, inputScale, **kwargs):
