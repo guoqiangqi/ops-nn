@@ -499,7 +499,8 @@ void AscendQuantV2::CalcTiling()
     int64_t shape1 = xInputShape_.GetDim(1);
     shape0 = GetNewShape0(shape0, shape1);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return );
+    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero, dtype: %s.",
+                                        ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str()), return );
     if (cacheLine_ == 0 || dtypeSize == 0) {
         return;
     }
@@ -534,7 +535,8 @@ void AscendQuantV2::CalcTilingNz()
     K_ = xInputShape_.GetDim(1);
     N_ = xInputShape_.GetDim(dim_2);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return );
+    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero, dtype: %s.",
+                                        ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str()), return );
     needCoreNum_ = K_ / length;
     if (needCoreNum_ >= static_cast<int64_t>(coreNum_)) {
         needCoreNum_ = static_cast<int64_t>(coreNum_);
@@ -547,7 +549,8 @@ void AscendQuantV2::CalcPerHeadTiling()
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
     int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return );
+    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero, dtype: %s.",
+                                        ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str()), return );
     if (cacheLine_ == 0 || dtypeSize == 0) {
         return;
     }

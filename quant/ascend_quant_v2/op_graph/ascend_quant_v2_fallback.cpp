@@ -54,7 +54,6 @@ static graphStatus AscendQuantHostExecuteFunc(OpExecuteContext* host_api_ctx)
     const int64_t* axis = attrs->GetInt(ATTR_AXIS_INDEX);
     OP_CHECK_IF(axis == nullptr, OP_LOGE("aclnnfallback ascend_quant_v2", "axis is null"), return GRAPH_FAILED);
 
-    OP_LOGD("aclnnfallback ascend_quant_v2", "fallback begin");
     int32_t dstDtypeVal = static_cast<int32_t>(*dstDtype);
     int32_t axisVal = static_cast<int32_t>(*axis);
     auto api_ret = CANN_OPS_OPB_SYN_EXEC_ACLNN(host_api_ctx, aclnnAscendQuantV3, inputX, scale, offset, *sqrtMode,

@@ -84,12 +84,14 @@ ge::graphStatus AscendQuantRegbase::GetPlatform()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
     uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((static_cast<int32_t>(coreNum) <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get core num."),
+    OP_CHECK_IF((static_cast<int32_t>(coreNum) <= 0),
+                OP_LOGE(context_->GetNodeName(), "Failed to get core num, coreNum: %u.", coreNum),
                 return ge::GRAPH_FAILED);
 
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF((static_cast<int64_t>(ubSize) <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
+    OP_CHECK_IF((static_cast<int64_t>(ubSize) <= 0),
+                OP_LOGE(context_->GetNodeName(), "Failed to get ub size, ubSize: %lu.", ubSize),
                 return ge::GRAPH_FAILED);
 
     coreNum_ = static_cast<int64_t>(coreNum);
@@ -240,7 +242,7 @@ void AscendQuantRegbase::MergeInputShape(const gert::Shape& input)
     // merge shape to 1 dim
     xInputShape_.SetDimNum(1);
     xInputShape_.SetDim(FIRST_DIM, shape0);
-    OP_LOGI(context_->GetNodeName(), "merged shape:%ld", shape0);
+    OP_LOGD(context_->GetNodeName(), "merged shape:%ld", shape0);
 }
 
 ge::graphStatus AscendQuantRegbase::GetOpParam()

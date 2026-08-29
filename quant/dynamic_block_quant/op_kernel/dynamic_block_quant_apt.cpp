@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,288 +8,184 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file dynamic_block_quant_apt.cpp
- * \brief
+/* !
+ * \file nms_with_mask_regbase_base.h
+ * \brief nms_with_mask regbase base
  */
-#include "arch35/dynamic_block_quant_single_row_kernel.h"
-#include "arch35/dynamic_block_quant_large_blocksize_kernel.h"
-#include "arch35/dynamic_block_quant_small_blocksize_kernel.h"
 
-#define FLOAT_OVERFLOW_MODE_CTRL 60
+#ifndef NMS_WITH_MASK_REGBASE_BASE_H_
+#define NMS_WITH_MASK_REGBASE_BASE_H_
 
-#define TILING_KEY_RINT_FP16_FP8E5M2_NORMAL 1100
-#define TILING_KEY_RINT_BF16_FP8E5M2_NORMAL 1200
-#define TILING_KEY_RINT_FLOAT_FP8E5M2_NORMAL 1300
-#define TILING_KEY_RINT_FP16_FP8E4M3_NORMAL 1110
-#define TILING_KEY_RINT_BF16_FP8E4M3_NORMAL 1210
-#define TILING_KEY_RINT_FLOAT_FP8E4M3_NORMAL 1310
-#define TILING_KEY_ROUND_FP16_FIFLOAT8_NORMAL 4120
-#define TILING_KEY_ROUND_BF16_FIFLOAT8_NORMAL 4220
-#define TILING_KEY_ROUND_FLOAT_FIFLOAT8_NORMAL 4320
-#define TILING_KEY_HYBRID_FP16_FIFLOAT8_NORMAL 7120
-#define TILING_KEY_HYBRID_BF16_FIFLOAT8_NORMAL 7220
-#define TILING_KEY_RINT_FP16_INT8_NORMAL 1130
-#define TILING_KEY_RINT_BF16_INT8_NORMAL 1230
-#define TILING_KEY_RINT_FLOAT_INT8_NORMAL 1330
-#define TILING_KEY_HYBRID_FLOAT_FIFLOAT8_NORMAL 7320
+#include "kernel_operator.h"
+#include "kernel_utils.h"
+#include "op_kernel/math_util.h"
+#include "op_kernel/platform_util.h"
+#include "nms_with_mask_tiling_data.h"
 
-#define TILING_KEY_RINT_FP16_FP8E5M2_SINGLE 1101
-#define TILING_KEY_RINT_BF16_FP8E5M2_SINGLE 1201
-#define TILING_KEY_RINT_FLOAT_FP8E5M2_SINGLE 1301
-#define TILING_KEY_RINT_FP16_FP8E4M3_SINGLE 1111
-#define TILING_KEY_RINT_BF16_FP8E4M3_SINGLE 1211
-#define TILING_KEY_RINT_FLOAT_FP8E4M3_SINGLE 1311
-#define TILING_KEY_ROUND_FP16_FIFLOAT8_SINGLE 4121
-#define TILING_KEY_ROUND_BF16_FIFLOAT8_SINGLE 4221
-#define TILING_KEY_ROUND_FLOAT_FIFLOAT8_SINGLE 4321
-#define TILING_KEY_HYBRID_FP16_FIFLOAT8_SINGLE 7121
-#define TILING_KEY_HYBRID_BF16_FIFLOAT8_SINGLE 7221
-#define TILING_KEY_RINT_FP16_INT8_SINGLE 1131
-#define TILING_KEY_RINT_BF16_INT8_SINGLE 1231
-#define TILING_KEY_RINT_FLOAT_INT8_SINGLE 1331
-#define TILING_KEY_HYBRID_FLOAT_FIFLOAT8_SINGLE 7321
+using namespace AscendC;
 
-#define TILING_KEY_RINT_FP16_FP8E5M2_LARGE 1102
-#define TILING_KEY_RINT_BF16_FP8E5M2_LARGE 1202
-#define TILING_KEY_RINT_FLOAT_FP8E5M2_LARGE 1302
-#define TILING_KEY_RINT_FP16_FP8E4M3_LARGE 1112
-#define TILING_KEY_RINT_BF16_FP8E4M3_LARGE 1212
-#define TILING_KEY_RINT_FLOAT_FP8E4M3_LARGE 1312
-#define TILING_KEY_ROUND_FP16_FIFLOAT8_LARGE 4122
-#define TILING_KEY_ROUND_BF16_FIFLOAT8_LARGE 4222
-#define TILING_KEY_ROUND_FLOAT_FIFLOAT8_LARGE 4322
-#define TILING_KEY_HYBRID_FP16_FIFLOAT8_LARGE 7122
-#define TILING_KEY_HYBRID_BF16_FIFLOAT8_LARGE 7222
-#define TILING_KEY_RINT_FP16_INT8_LARGE 1132
-#define TILING_KEY_RINT_BF16_INT8_LARGE 1232
-#define TILING_KEY_RINT_FLOAT_INT8_LARGE 1332
-#define TILING_KEY_HYBRID_FLOAT_FIFLOAT8_LARGE 7322
+namespace NMSWithMaskOp {
+static constexpr int64_t BUFFER_NUM = 1;
+static constexpr int64_t ELEMENT_NUM = 5;
+static constexpr int64_t BIT_PER_BYTE = 8;
+static constexpr int64_t ALIGNED_NUM_B16 = 16;
+static constexpr int64_t ALIGNED_NUM_B32 = 8;
+static constexpr int64_t ALIGNED_UB_BYTES = 32;
+static constexpr int32_t INDEX_X1 = 0;
+static constexpr int32_t INDEX_Y1 = 1;
+static constexpr int32_t INDEX_X2 = 2;
+static constexpr int32_t INDEX_Y2 = 3;
+static constexpr int32_t PACK_BYTES = 16;
+static constexpr int32_t VL_SIZE = 256;
+static constexpr int32_t VL_SIZE_FLOAT = 64;
 
-#define MODE_RINT 1
-#define MODE_ROUND 4
-#define MODE_HYBRID 7
-// 千分位表示 RoundMode 1,4,7 分别是MODE_RINT、MODE_ROUND、MODE_HYBRID
-// 百位数为1、2、3，分别表示输入类型是float16、bfloat16、float32;
-// 十位数为0、1、2、3，分别表示输出类型是float8_e5m2、float8_e4m3fn、hifloat8、int8
-// 个位数为0、1，2 分别基础模板和特化模板和大blocksize模板
+static constexpr Reg::CastTrait castTraitB16ToB32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+                                                     Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-using namespace DynamicBlockQuant;
-
-__aicore__ inline void SingleUB(GM_ADDR x, GM_ADDR y, GM_ADDR scale, const DynamicBlockQuantTilingData& tilingData,
-                                TPipe& pipe)
+template <typename T, bool isBroadcast>
+__aicore__ inline void CopyInReg(Reg::RegTensor<float>& vregIn, __ubuf__ T* inAddr, Reg::MaskReg& mask)
 {
-    if (TILING_KEY_IS(TILING_KEY_RINT_FP16_FP8E5M2_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<half, fp8_e5m2_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_FP8E5M2_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<bfloat16_t, fp8_e5m2_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FP16_FP8E4M3_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<half, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_FP8E4M3_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<bfloat16_t, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_ROUND_FP16_FIFLOAT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<half, hifloat8_t, MODE_ROUND> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_ROUND_BF16_FIFLOAT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<bfloat16_t, hifloat8_t, MODE_ROUND> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_HYBRID_FP16_FIFLOAT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<half, hifloat8_t, MODE_HYBRID> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_HYBRID_BF16_FIFLOAT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<bfloat16_t, hifloat8_t, MODE_HYBRID> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FLOAT_FP8E5M2_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<float, fp8_e5m2_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FLOAT_FP8E4M3_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<float, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_ROUND_FLOAT_FIFLOAT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<float, hifloat8_t, MODE_ROUND> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_HYBRID_FLOAT_FIFLOAT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<float, hifloat8_t, MODE_HYBRID> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FP16_INT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<half, int8_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_INT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<bfloat16_t, int8_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FLOAT_INT8_NORMAL)) {
-        DynamicBlockQuant::DynamicBlockQuantSmallBlockSize<float, int8_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
+    if constexpr (sizeof(T) == sizeof(float)) {
+        if constexpr (isBroadcast) {
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_BRC_B32>(vregIn, inAddr);
+        } else {
+            Reg::LoadAlign<T>(vregIn, inAddr);
+        }
+    } else {
+        Reg::RegTensor<T> vregInB16;
+        if constexpr (isBroadcast) {
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_BRC_B16>(vregInB16, inAddr);
+        } else {
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregInB16, inAddr);
+        }
+        Reg::Cast<float, T, castTraitB16ToB32>(vregIn, vregInB16, mask);
     }
 }
 
-__aicore__ inline void SingleRow(GM_ADDR x, GM_ADDR y, GM_ADDR scale, const DynamicBlockQuantTilingData& tilingData,
-                                 TPipe& pipe)
+template <typename T, bool isBroadcast>
+__aicore__ inline void CopyInReg(Reg::RegTensor<float>& vregIn, Reg::RegTensor<T>& vregInB16, __ubuf__ T* inAddr,
+                                 Reg::MaskReg& mask)
 {
-    if (TILING_KEY_IS(TILING_KEY_RINT_FP16_FP8E5M2_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<half, fp8_e5m2_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_FP8E5M2_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<bfloat16_t, fp8_e5m2_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FP16_FP8E4M3_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<half, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_FP8E4M3_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<bfloat16_t, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_ROUND_FP16_FIFLOAT8_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<half, hifloat8_t, MODE_ROUND> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_ROUND_BF16_FIFLOAT8_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<bfloat16_t, hifloat8_t, MODE_ROUND> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_HYBRID_FP16_FIFLOAT8_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<half, hifloat8_t, MODE_HYBRID> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_HYBRID_BF16_FIFLOAT8_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<bfloat16_t, hifloat8_t, MODE_HYBRID> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FLOAT_FP8E5M2_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<float, fp8_e5m2_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FLOAT_FP8E4M3_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<float, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_ROUND_FLOAT_FIFLOAT8_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<float, hifloat8_t, MODE_ROUND> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_HYBRID_FLOAT_FIFLOAT8_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<float, hifloat8_t, MODE_HYBRID> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FP16_INT8_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<half, int8_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_INT8_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<bfloat16_t, int8_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FLOAT_INT8_SINGLE)) {
-        DynamicBlockQuant::DynamicBlockQuantSingleRow<float, int8_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, &tilingData);
-        op.Process();
+    if constexpr (sizeof(T) == sizeof(float)) {
+        if constexpr (isBroadcast) {
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_BRC_B32>(vregIn, inAddr);
+        } else {
+            Reg::LoadAlign<T>(vregIn, inAddr);
+        }
+    } else {
+        if constexpr (isBroadcast) {
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_BRC_B16>(vregInB16, inAddr);
+        } else {
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregInB16, inAddr);
+        }
+        Reg::Cast<float, T, castTraitB16ToB32>(vregIn, vregInB16, mask);
     }
 }
 
-__aicore__ inline void LargeBlockSize(GM_ADDR x, GM_ADDR y, GM_ADDR scale,
-                                      const DynamicBlockQuantTilingData& tilingData, TPipe& pipe)
+template <typename T, bool isBroadcast>
+__aicore__ inline void CopyInRegToFP32(Reg::RegTensor<float>& vregIn, __ubuf__ T* inAddr, Reg::MaskReg& mask)
 {
-    if (TILING_KEY_IS(TILING_KEY_RINT_FP16_FP8E5M2_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<half, fp8_e5m2_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_FP8E5M2_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<bfloat16_t, fp8_e5m2_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FP16_FP8E4M3_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<half, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_FP8E4M3_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<bfloat16_t, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_ROUND_FP16_FIFLOAT8_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<half, hifloat8_t, MODE_ROUND> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_ROUND_BF16_FIFLOAT8_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<bfloat16_t, hifloat8_t, MODE_ROUND> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_HYBRID_FP16_FIFLOAT8_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<half, hifloat8_t, MODE_HYBRID> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_HYBRID_BF16_FIFLOAT8_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<bfloat16_t, hifloat8_t, MODE_HYBRID> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FLOAT_FP8E5M2_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<float, fp8_e5m2_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FLOAT_FP8E4M3_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<float, fp8_e4m3fn_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_ROUND_FLOAT_FIFLOAT8_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<float, hifloat8_t, MODE_ROUND> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_HYBRID_FLOAT_FIFLOAT8_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<float, hifloat8_t, MODE_HYBRID> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FP16_INT8_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<half, int8_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_BF16_INT8_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<bfloat16_t, int8_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_RINT_FLOAT_INT8_LARGE)) {
-        DynamicBlockQuant::DynamicBlockQuantLargeBlockSize<float, int8_t, MODE_RINT> op(&pipe);
-        op.Init(x, y, scale, tilingData);
-        op.Process();
+    if constexpr (isBroadcast) {
+        Reg::LoadAlign<T, Reg::LoadDist::DIST_BRC_B32>(vregIn, inAddr);
+    } else {
+        Reg::LoadAlign<T>(vregIn, inAddr);
     }
 }
 
-extern "C" __global__ __aicore__ void dynamic_block_quant(GM_ADDR x, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace,
-                                                          GM_ADDR tiling)
-{
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    TPipe pipe;
-    GET_TILING_DATA(tilingData, tiling);
+template <typename T>
+class NMSWithMaskRegbaseMultiProcess {
+public:
+    __aicore__ inline NMSWithMaskRegbaseMultiProcess(TPipe* pipeIn) { pipe_ = pipeIn; }
+    __aicore__ inline void Init(GM_ADDR boxScores, GM_ADDR selectedBoxes, GM_ADDR selectedIdx, GM_ADDR selectedMask,
+                                GM_ADDR workspace, const NMSWithMaskTilingData& tilingData);
+    __aicore__ inline void Process();
 
-#if (__NPU_ARCH__ == 3510) && (DTYPE_Y != DT_INT8)
-    int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-#endif
+private:
+    __aicore__ inline void PreProcess();
+    __aicore__ inline void PostProcess();
+    __aicore__ inline void ReInit();
+    __aicore__ inline void CopyIn(int64_t refGroupIdx, int64_t dstGroupIdx, int32_t refCount, int32_t dstCount);
+    __aicore__ inline void ComputeMask(int64_t refGroupIdx, int64_t dstGroupIdx, int32_t refCount, int32_t dstCount);
+    __aicore__ inline void ComputeRefArea(__ubuf__ T* refLocalAddr, __ubuf__ float* refAreaAddr, int32_t refCount);
+    __aicore__ inline void CalcIntersection(Reg::MaskReg& pregIou, Reg::RegTensor<float>& sumArea,
+                                            Reg::RegTensor<float>& vregZeros, Reg::RegTensor<float>& refX1,
+                                            Reg::RegTensor<float>& refY1, Reg::RegTensor<float>& refX2,
+                                            Reg::RegTensor<float>& refY2, Reg::RegTensor<float>& dstX1,
+                                            Reg::RegTensor<float>& dstY1, Reg::RegTensor<float>& dstX2,
+                                            Reg::RegTensor<float>& dstY2, Reg::MaskReg& preg);
+    template <bool dstIsOddBlock>
+    __aicore__ inline void ComputeMaskVf(__ubuf__ T* refLocalAddr, __ubuf__ T* dstLocalAddr,
+                                         __ubuf__ float* refAreaAddr, __ubuf__ int32_t* maskUbAddr, int32_t refCount,
+                                         int32_t dstCount);
+    __aicore__ inline void CopyOut(int64_t dstGroupIdx, int32_t dstCount);
+    __aicore__ inline void CopyOutMask(int64_t refGroupIdx, int64_t dstGroupIdx, int64_t blockIdx, int32_t refCount);
+    template <bool isDiagonal>
+    __aicore__ inline void CopyInMask(int64_t blockIdx, int64_t refGroupIdx, int64_t dstGroupIdx, int32_t refCount,
+                                      int32_t dstCount);
+    template <bool isDiagonal>
+    __aicore__ inline void ComputeNMS(int64_t refGroupIdx, int64_t dstGroupIdx, int32_t refCount, int32_t dstCount);
+    __aicore__ inline void ComputeNMSForDiagonal(__ubuf__ uint8_t* dstMaskAddr, __ubuf__ int32_t* maskUbAddr,
+                                                 int32_t dstCount);
+    __aicore__ inline void ComputeNMSForNormal(__ubuf__ uint8_t* refMaskAddr, __ubuf__ uint8_t* dstMaskAddr,
+                                               __ubuf__ int32_t* maskUbAddr, int32_t refCount, int32_t dstCount);
 
-    SingleUB(x, y, scale, tilingData, pipe);
-    SingleRow(x, y, scale, tilingData, pipe);
-    LargeBlockSize(x, y, scale, tilingData, pipe);
+    __aicore__ inline void ParseTilingData(const NMSWithMaskTilingData& tilingData)
+    {
+        boxesNum_ = tilingData.boxesNum;
+        usedCoreNum_ = tilingData.usedCoreNum;
+        groupSize_ = tilingData.groupSize;
+        groupNum_ = tilingData.groupNum;
+        blockNum_ = tilingData.blockNum;
+        headCoreNum_ = tilingData.headCoreNum;
+        blockPerHead_ = tilingData.blockPerHead;
+        iouThreshold_ = tilingData.iouThreshold;
+        tailGroupSize_ = boxesNum_ - (groupNum_ - 1) * groupSize_;
+        bytesPerBlock_ = groupSize_ * groupSize_ / BIT_PER_BYTE;
+        alignedElementsPerRow_ = Ops::Base::CeilAlign(ELEMENT_NUM, static_cast<int64_t>(ALIGNED_UB_BYTES / sizeof(T)));
+    };
 
-#if (__NPU_ARCH__ == 3510) && (DTYPE_Y != DT_INT8)
-    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
-#endif
-}
+private:
+    TPipe* pipe_;
+    // 暂时只计算iou < iou_threshold的掩码矩阵
+    TQue<QuePosition::VECIN, BUFFER_NUM> refBoxesQue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> dstBoxesQue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> refAreaQue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> selectedBoxesQueIn_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> maskQueOut_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> selectedBoxesQueOut_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> selectedIndicesOut_;
+    // phase two queues
+    TQue<QuePosition::VECIN, BUFFER_NUM> maskQueIn_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> refSelMaskQue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> dstSelMaskQueIn_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> dstSelMaskQueOut_;
+    GlobalTensor<T> boxScoresGm_;
+    GlobalTensor<T> selectedBoxesGm_;
+    GlobalTensor<int32_t> selectedIdxGm_;
+    GlobalTensor<uint8_t> selectedMaskGm_;
+    GlobalTensor<int32_t> tempMaskGm_;
+
+    GM_ADDR boxScoresGmAddr_;
+    GM_ADDR selectedBoxesGmAddr_;
+    GM_ADDR selectedIdxGmAddr_;
+    GM_ADDR selectedMaskGmAddr_;
+    GM_ADDR workspaceGmAddr_;
+
+    int32_t alignNum_ = 0;
+    int64_t alignedElementsPerRow_ = 0;
+    int64_t blockIdx_ = 0;
+    int64_t boxesNum_ = 0;
+    int64_t usedCoreNum_ = 0;
+    int64_t groupSize_ = 0;
+    int64_t tailGroupSize_ = 0;
+    int64_t groupNum_ = 0;
+    int64_t blockNum_ = 0;
+    int64_t headCoreNum_ = 0;
+    int64_t blockPerHead_ = 0;
+    float iouThreshold_ = 0.0f;
+    int64_t curCoreProcessNum_ = 0;
+    int64_t blockStart_ = 0;
+    int64_t bytesPerBlock_ = 0;
+};
+} // namespace NMSWithMaskOp
+#endif // NMS_WITH_MASK_REGBASE_BASE_H_
