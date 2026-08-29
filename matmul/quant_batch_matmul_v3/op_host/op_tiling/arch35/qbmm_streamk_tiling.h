@@ -21,6 +21,30 @@
 
 namespace optiling {
 
+namespace streamk_cost_model {
+
+struct FixpipeCostInput {
+    uint64_t m = 0UL;
+    uint64_t n = 0UL;
+    uint64_t baseM = 0UL;
+    uint64_t baseN = 0UL;
+    uint64_t mCnt = 0UL;
+    uint64_t nCnt = 0UL;
+    uint64_t splitK = 1UL;
+    uint64_t coreNum = 0UL;
+};
+
+struct FixpipeCostResult {
+    bool valid = false;
+    bool allNTilesAligned = true;
+    uint64_t writeBytes = 0UL;
+    uint64_t timeNs = 0UL;
+};
+
+FixpipeCostResult EstimateFixpipeCost(const FixpipeCostInput& input);
+
+} // namespace streamk_cost_model
+
 class QBMMV3StreamKTiling : public QuantBatchMatmulV3TilingBase {
 public:
     explicit QBMMV3StreamKTiling(gert::TilingContext* context);

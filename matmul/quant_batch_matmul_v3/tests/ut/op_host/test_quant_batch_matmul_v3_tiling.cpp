@@ -930,6 +930,66 @@ TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKAlignsEveryTransposeT
     }
 }
 
+TEST(QuantBatchMatmulV3StreamKFixpipeCost, UsesEightyPercentPeakBandwidthForAlignedNTiles)
+{
+    streamk_cost_model::FixpipeCostInput input;
+    input.m = 128UL;
+    input.n = 224UL;
+    input.baseM = 128UL;
+    input.baseN = 224UL;
+    input.mCnt = 1UL;
+    input.nCnt = 1UL;
+    input.splitK = 4UL;
+    input.coreNum = 32UL;
+
+    const auto result = streamk_cost_model::EstimateFixpipeCost(input);
+
+    ASSERT_TRUE(result.valid);
+    EXPECT_TRUE(result.allNTilesAligned);
+    EXPECT_EQ(result.writeBytes, 458752UL);
+    EXPECT_EQ(result.timeNs, 111UL);
+}
+
+TEST(QuantBatchMatmulV3StreamKFixpipeCost, UsesHalfPeakBandwidthWhenAnyNTileIsUnaligned)
+{
+    streamk_cost_model::FixpipeCostInput input;
+    input.m = 235UL;
+    input.n = 418UL;
+    input.baseM = 240UL;
+    input.baseN = 224UL;
+    input.mCnt = 1UL;
+    input.nCnt = 2UL;
+    input.splitK = 14UL;
+    input.coreNum = 32UL;
+
+    const auto result = streamk_cost_model::EstimateFixpipeCost(input);
+
+    ASSERT_TRUE(result.valid);
+    EXPECT_FALSE(result.allNTilesAligned);
+    EXPECT_EQ(result.writeBytes, 5500880UL);
+    EXPECT_EQ(result.timeNs, 2116UL);
+}
+
+TEST(QuantBatchMatmulV3StreamKFixpipeCost, IgnoresUnalignedNTilesOutsideTheStreamKTail)
+{
+    streamk_cost_model::FixpipeCostInput input;
+    input.m = 1024UL;
+    input.n = 1000UL;
+    input.baseM = 128UL;
+    input.baseN = 224UL;
+    input.mCnt = 8UL;
+    input.nCnt = 5UL;
+    input.splitK = 4UL;
+    input.coreNum = 32UL;
+
+    const auto result = streamk_cost_model::EstimateFixpipeCost(input);
+
+    ASSERT_TRUE(result.valid);
+    EXPECT_TRUE(result.allNTilesAligned);
+    EXPECT_EQ(result.writeBytes, 3670016UL);
+    EXPECT_EQ(result.timeNs, 883UL);
+}
+
 TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, MxStreamKAlignsEveryTransposeTo256Bytes)
 {
     for (bool transA : {false, true}) {
