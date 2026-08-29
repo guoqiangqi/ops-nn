@@ -78,8 +78,21 @@ void MultiScaleDeformableAttentionGradTiling::SetTilingKeyMode(ge::DataType dTyp
 ge::graphStatus MultiScaleDeformableAttentionGradTiling::Init()
 {
     OP_LOGD(TilingContext, "Tiling initing.");
-    auto value_shape = TilingContext->GetInputShape(0)->GetStorageShape();
-    auto sampling_loc_shape = TilingContext->GetInputShape(3)->GetStorageShape();
+    auto value_shape_ptr = TilingContext->GetInputShape(0);
+    auto spatial_shapes_ptr = TilingContext->GetInputShape(1);
+    auto level_start_index_ptr = TilingContext->GetInputShape(2);
+    auto sampling_loc_shape_ptr = TilingContext->GetInputShape(3);
+    auto attn_weight_shape_ptr = TilingContext->GetInputShape(4);
+    if (value_shape_ptr == nullptr || spatial_shapes_ptr == nullptr || level_start_index_ptr == nullptr ||
+        sampling_loc_shape_ptr == nullptr || attn_weight_shape_ptr == nullptr) {
+        OP_LOGE(TilingContext->GetNodeName(), "input shape ptr is nullptr");
+        return ge::GRAPH_FAILED;
+    }
+    auto value_shape = value_shape_ptr->GetStorageShape();
+    auto spatial_shapes = spatial_shapes_ptr->GetStorageShape();
+    auto level_start_index_shape = level_start_index_ptr->GetStorageShape();
+    auto sampling_loc_shape = sampling_loc_shape_ptr->GetStorageShape();
+    auto attn_weight_shape = attn_weight_shape_ptr->GetStorageShape();
     auto compileInfo = reinterpret_cast<const MultiScaleDeformableAttentionGradCompileInfo*>(
         TilingContext->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(TilingContext, compileInfo);
@@ -108,6 +121,19 @@ ge::graphStatus MultiScaleDeformableAttentionGradTiling::Init()
     num_point = sampling_loc_shape.GetDim(sample_idx);
     sample_idx += sample_step;
     num_query = sampling_loc_shape.GetDim(sample_idx);
+
+    uint64_t spatial_num_levels = spatial_shapes.GetDim(0);
+    uint64_t level_start_index_num_levels = level_start_index_shape.GetDim(0);
+    uint64_t attn_weight_num_levels = attn_weight_shape.GetDim(2);
+    if (num_levels != spatial_num_levels || num_levels != level_start_index_num_levels ||
+        num_levels != attn_weight_num_levels) {
+        OP_LOGE(TilingContext->GetNodeName(),
+                "numLevels dimensions must be equal: samplingLocLevels=%lu, spatialShapeLevels=%lu, "
+                "levelStartIndexLevels=%lu, attnWeightLevels=%lu",
+                num_levels, spatial_num_levels, level_start_index_num_levels, attn_weight_num_levels);
+        return ge::GRAPH_FAILED;
+    }
+
     auto dtype_str = TilingContext->GetInputDesc(0)->GetDataType(); // 0 value idex
     SetTilingKeyMode(dtype_str);
 
