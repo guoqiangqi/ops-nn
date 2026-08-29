@@ -457,6 +457,19 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_nd_c1_small_stays_fast)
     EXPECT_EQ(ws, 0U);
 }
 
+// NHWC C==1 小行数退化形状（rows<64：C1 分支不做 64 取整，小行数段放行——核数<64 SKU 的误拒防御）
+TEST_F(BNTrainingUpdateGradTilingUT, accept_nhwc_c1_small_rows)
+{
+    uint64_t key = 0;
+    BNTrainingUpdateGradTilingData td = {};
+    EXPECT_EQ(RunTiling({50, 1}, 1, key, nullptr, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                        ge::FORMAT_NHWC, true, nullptr, ge::FORMAT_NHWC, &td),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.isNhwc, 1);
+    EXPECT_EQ(td.numC, 1);
+    EXPECT_GE(td.sliceR, 1); // C1 chunk 段长 ≥1（<64 也放行）
+}
+
 // ND R==1 巨 C reroute（{256,230000}：ND 慢路 rowsPerTile<1 拒收 → NHWC channelSplit 转正）
 TEST_F(BNTrainingUpdateGradTilingUT, accept_nd_r1_huge_c_reroute)
 {

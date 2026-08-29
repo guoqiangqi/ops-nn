@@ -31,8 +31,8 @@
  *   1 = channelSplit：C 按 channelCores=min(C,coreNum) 均分（cFormer* 语义为通道段），
  *       每核独占通道段扫全部行，零通信零 workspace；段长 > Wmax 时 c 窗口化（C 无上限）。
  *   2 = rowSplit：rows 按 coreNum 均分（cFormer* 语义为行段），每核独占行段×全部 C，
- *       部分和原子加直写 GM 输出（零 workspace 零 SyncAll；浮点原子和顺序不定，
- *       误差 O(eps)，部分和数量 = 核数 ≤64）。
+ *       0 号核覆盖写输出 + SyncAll + 其余核浮点原子加直写（零 workspace；原子和顺序
+ *       不定，误差 O(eps)，部分和数量 = 核数 ≤64）。
  */
 
 #ifndef BN_TRAINING_UPDATE_GRAD_TILING_DATA_H

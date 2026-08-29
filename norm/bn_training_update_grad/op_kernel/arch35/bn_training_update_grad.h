@@ -51,9 +51,10 @@
  *        - [rows, C] 行主序（C=最后一维）；每核 (行范围/通道段, c 窗口) 二维职责；
  *        - channelSplit（mode=1，C 大）：每核独占通道段扫全部行，零通信零 workspace；
  *          段长 > 窗预算时 c 窗口化（窗口外层 × 行 tile 内层，元素恰读一次，C 无上限）；
- *        - rowSplit（mode=2，C 小）：每核独占行段×全部 C，部分和写 workspace（平面主序
- *          [offPlane][scalePlane]，行距 ceil64(C)），SyncAll 后 reduce 核（每核 64 宽
- *          列段）两段归约写 GM 输出——并行度恒=核数（G22 C==1 单核 DMA-bound 的解法）；
+ *        - rowSplit（mode=2，C 小）：每核独占行段×全部 C，0 号核覆盖写输出 + SyncAll +
+ *          其余核浮点原子加直写（零 workspace——TTK bin 模式实测 ws 段 DataCopyPad 写入
+ *          触发 VECTOR_CORE_EXCEPTION，故弃 ws 两段归约；原子和顺序不定，误差 O(eps)）
+ *          ——并行度恒=核数（G22 C==1 单核 DMA-bound 的解法）；
  *        - 计算体与慢路 ComputeTile 同构（VL 块外层 × 行内层 + 块内寄存器累加器，每
  *          tile 每块仅一次 acc UB RMW——实测安全的唯一累加器结构），mean/rstd 按 64
  *          chunk 驻留 UB 直加载（免展开）；Kahan 向量化（寄存器源变体）保深 rows 精度；

@@ -368,8 +368,10 @@ ge::graphStatus BNTrainingUpdateGradTiling::CalcNhwcSplit()
             if (chunk > rows_) {
                 chunk = rows_; // 段不超过行段总量（单段兜底）
             }
-            sliceR_ = (chunk / 64) * 64;
-            OP_CHECK_IF(sliceR_ < 64,
+            // 不做 64 取整：AccumChunk 尾路径本就支持 <64 元素段（标量尾缓冲 + 补零归约），
+            // 兼容 rows_<64 的退化形状（核数<64 的 SKU 上原生 NHWC [rows,1] 小行数场景）
+            sliceR_ = chunk;
+            OP_CHECK_IF(sliceR_ < 1,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "nhwcC1Chunk",
                                                               std::to_string(sliceR_).c_str(),
                                                               "ub too small for C==1 segment"),
