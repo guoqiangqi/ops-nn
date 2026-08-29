@@ -263,16 +263,13 @@ aclnnStatus aclnnInplaceScatterUpdate(
 
 ## 约束说明
 
-- 确定性计算：
-  - aclnnInplaceScatterUpdate在indices存在重复索引时，Ascend 950PR/Ascend 950DT上默认非确定性实现（多核并行写入同一位置的顺序不定，结果可能不一致），其余产品默认确定性实现。
+确定性说明：
 
 <!-- npu="950" id9 -->
-- 确定性说明：
-  - <term>Ascend 950PR/Ascend 950DT</term>：支持通过`aclrtSetSysParamOpt`开启确定性，indices为二维（indices.shape[-1]为索引的维度数）时开启后为确定性实现；indices为0维或一维时开启后仍为非确定性实现。
+- <term>Ascend 950PR/Ascend 950DT</term>：默认非确定性，支持通过aclrtSetSysParamOpt开启确定性。
 <!-- end id9 -->
 <!-- npu="A3,910b,910" id10 -->
-- 确定性说明：
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 训练系列产品</term>：默认确定性实现。
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 训练系列产品</term>：默认确定性。
 <!-- end id10 -->
 
 - updates shape的0轴与indices shape的0轴一致。
