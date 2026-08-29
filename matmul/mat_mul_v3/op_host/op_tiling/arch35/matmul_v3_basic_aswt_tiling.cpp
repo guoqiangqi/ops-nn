@@ -44,6 +44,10 @@ void MatMulV3BasicAswtTiling::ResetFullLoadLoadBalance()
 
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 {
+    // 非连续slice不支持全载
+    if (isSlice_) {
+        return false;
+    }
     // 不支持Fixpipe优化
     if (l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY) {
         return false;
@@ -56,7 +60,9 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     // 不支持搬运量无减少
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
-    if (nCnt <= compileInfo_.aicNum) {
+    bool isKInner = !args_.isATrans && args_.isBTrans;
+    bool isKAligned = isKInner && (args_.kValue * args_.aDtypeSize % BASIC_BLOCK_K_512_BYTE == 0);
+    if (!isKAligned && nCnt <= compileInfo_.aicNum) {
         return false;
     }
     // 不支持Fixp Bound多轮场景
@@ -78,6 +84,10 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 
 bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
 {
+    // 非连续slice不支持全载
+    if (isSlice_) {
+        return false;
+    }
     // 不支持CubeBound
     if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
         OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
@@ -86,7 +96,9 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     // 不支持搬运量无减少
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
-    if (mCnt <= compileInfo_.aicNum) {
+    bool isKInner = !args_.isATrans && args_.isBTrans;
+    bool isKAligned = isKInner && (args_.kValue * args_.aDtypeSize % BASIC_BLOCK_K_512_BYTE == 0);
+    if (!isKAligned && mCnt <= compileInfo_.aicNum) {
         return false;
     }
     // 不超L1 Buffer
@@ -297,14 +309,9 @@ void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
 {
     bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
     apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
-    bool isTensorApiUnsupportedSlice = isSlice_ && (fullLoad_ != MatMulV3FullLoad::NONE_FULL_LOAD ||
-                                                    l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY);
-    // Tensor API仅支持非全载、OnTheFly的非连续Slice场景，其余场景回退基础API
-    if (isTensorApiUnsupportedSlice) {
-        apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
-        model_ = MatMulV3Model::BASIC;
-        OP_LOGD(args_.opName, "Non-contiguous slice with full load or Fixpipe falls back to Basic API.");
-    } else if (isSlice_) {
+    // 非连续3D M轴slice单独设置model=slice, 2D slice走BASIC由kernel运行时判断
+    auto selfDimNum = context_->GetInputShape(0)->GetOriginShape().GetDimNum();
+    if (isSlice_ && selfDimNum == THREE_DIM_NUM) {
         model_ = MatMulV3Model::SLICE;
     }
 
@@ -323,7 +330,6 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
     if (CheckAL1FullLoad()) {
         DoAL1FullLoad();
-        CheckFp32SplitK();
         CheckApiLevelAndModel();
     } else if (CheckBL1FullLoad()) {
         DoBL1FullLoad();
@@ -341,7 +347,9 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
         CheckApiLevelAndModel();
     } else {
         // fixpipe优化场景
-        CheckApiLevelAndModel();
+        if (!isSlice_) {
+            CheckApiLevelAndModel();
+        }
     }
     return ge::GRAPH_SUCCESS;
 }

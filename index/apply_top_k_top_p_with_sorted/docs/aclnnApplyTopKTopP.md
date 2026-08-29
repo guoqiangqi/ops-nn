@@ -135,7 +135,7 @@ aclnnStatus aclnnApplyTopKTopP(
       <td>k</td>
       <td>输入</td>
       <td>表示top-k的阈值，公式中的k。</td>
-      <td>值域为[1, logits.size(1)]。<br>shape需要与logits.size(0)一致。</td>
+      <td>k小于等于0或大于等于logits.size(1)时，视为不进行top-k过滤。<br>shape需要与logits.size(0)一致。</td>
       <td>INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -359,7 +359,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnApplyTopKTopP第一段接口

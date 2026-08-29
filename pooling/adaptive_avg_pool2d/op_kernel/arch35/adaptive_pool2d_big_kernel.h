@@ -47,12 +47,12 @@ constexpr uint16_t MIN_BFLOAT16 = 0xFF80;    // bfloat16's -inf
 constexpr int32_t HALF_OVERFLOW_MODE_CTRL = 48;
 constexpr int32_t DATABLOCK = 32;
 
-constexpr MicroAPI::CastTrait CASTB4TOB2 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-constexpr MicroAPI::CastTrait CASTB2TOB4 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-constexpr MicroAPI::CastTrait CASTB4TOB8 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait CASTB4TOB2 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                       RoundMode::CAST_RINT};
+constexpr Reg::CastTrait CASTB2TOB4 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                       RoundMode::UNKNOWN};
+constexpr Reg::CastTrait CASTB4TOB8 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                       RoundMode::UNKNOWN};
 
 template <typename T>
 class AdaptivePool2dBigKernel {
@@ -102,7 +102,7 @@ protected:
 
 template <typename T>
 template <typename U>
-__aicore__ inline U AdaptivePool2dBigKernel<T>::GetDtypeMinValue() //取min操作
+__aicore__ inline U AdaptivePool2dBigKernel<T>::GetDtypeMinValue() // 取min操作
 {
     U minValue = 0;
     if constexpr (IsSameType<U, half>::value) {
@@ -141,7 +141,7 @@ __aicore__ inline void AdaptivePool2dBigKernel<T>::UnAlignCopyIn(int64_t offset,
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
     // NDDMA loopInfo init
-    MultiCopyLoopInfo<DIM3> loopInfo;
+    NdDmaLoopInfo<DIM3> loopInfo;
     loopInfo.loopSize[DIM0] = blockLen;
     loopInfo.loopSize[DIM1] = blockCount;
     loopInfo.loopSize[DIM2] = 1;
@@ -154,8 +154,8 @@ __aicore__ inline void AdaptivePool2dBigKernel<T>::UnAlignCopyIn(int64_t offset,
     loopInfo.loopDstStride[DIM1] = blockLen;
     loopInfo.loopDstStride[DIM2] = blockLen * blockCount;
 
-    static constexpr MultiCopyConfig mulConfig = {false};
-    MultiCopyParams<T, DIM3> paramsMain = {loopInfo};
+    static constexpr NdDmaConfig mulConfig = {false};
+    NdDmaParams<T, DIM3> paramsMain = {loopInfo};
     DataCopy<T, DIM3, mulConfig>(xLocal, xGm_[offset], paramsMain);
     inputQue_.EnQue(xLocal);
 }
