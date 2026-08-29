@@ -70,8 +70,6 @@ $$
 
 ## 调用说明
 
-### Ascend 950PR/Ascend 950DT
-
 <table style="table-layout: fixed; width: 1000px">
 <colgroup><col style="width: 180px"><col style="width: 120px"><col style="width: 700px"></colgroup>
 <thead><tr><th>调用方式</th><th>调用样例</th><th>说明</th></tr></thead>

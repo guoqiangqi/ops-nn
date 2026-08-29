@@ -2669,7 +2669,7 @@
   </tr>
   <tr>
     <td>loss</td>
-    <td><a href="../../loss/sigmoid_focal_loss/README.md">SigmoidFocalLoss</a></td>
+    <td><a href="../../loss/sigmoid_focal_loss/README.md">sigmoid_focal_loss</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
