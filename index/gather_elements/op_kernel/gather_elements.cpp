@@ -36,7 +36,8 @@ __aicore__ inline void RouteToV2Kernel(GM_ADDR x, GM_ADDR index, GM_ADDR y, GM_A
         if constexpr (std::is_same_v<T_X, bfloat16_t> || std::is_same_v<T_X, half> || std::is_same_v<T_X, int16_t>) {
             AscendC::GatherElementsV2LastDim<half, T_IDX> op(x, index, y, v2Data, &pipe);
             op.Process();
-        } else if constexpr (std::is_same_v<T_X, float> || std::is_same_v<T_X, int32_t>) {
+        } else if constexpr (std::is_same_v<T_X, float> || std::is_same_v<T_X, int32_t> ||
+                             std::is_same_v<T_X, uint32_t>) {
             AscendC::GatherElementsV2LastDim<float, T_IDX> op(x, index, y, v2Data, &pipe);
             op.Process();
         }

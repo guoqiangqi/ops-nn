@@ -81,7 +81,8 @@ constexpr int64_t V2_TRANS_LEN = 16;
 constexpr int64_t V2_MODE_SCALAR = 0;
 constexpr int64_t V2_MODE_TRANSPOSE = 1;
 constexpr int64_t V2_MODE_LASTDIM = 2;
-const std::set<ge::DataType> GATHER_ELEMENTS_V2_DTYPES = {ge::DT_INT32, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+const std::set<ge::DataType> GATHER_ELEMENTS_V2_DTYPES = {ge::DT_INT32, ge::DT_UINT32, ge::DT_FLOAT, ge::DT_FLOAT16,
+                                                          ge::DT_BF16};
 constexpr int64_t V2LD_RESERVED_UB = 10 * 1024;
 constexpr int64_t V2LD_NUM_ONE = 1;
 constexpr int64_t V2LD_INT8_DSIZE = 1;
