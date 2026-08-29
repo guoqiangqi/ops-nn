@@ -43,7 +43,6 @@ constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
 constexpr uint32_t BATCH_MODE_SCHEDULE = 1;
 constexpr uint32_t DATA_BLOCK_COUNT = 16;
 constexpr uint32_t MAX_A_LEN = 128;
-constexpr uint32_t MIN_A_LEN = 5;
 constexpr uint32_t QUE_NUM = 5;
 constexpr uint32_t QUE_MODE_NORMAL_NUM = 4;
 constexpr uint64_t ALING_FACTOR_256 = 256;
@@ -55,12 +54,31 @@ constexpr uint32_t NUM_2 = 2;
 constexpr uint32_t NDDMA_BETTER_STAGE = 512;
 constexpr uint32_t AR_RECOMPUTE_SUM_LEN = 8;
 constexpr uint32_t MAX_SPLIT_AR_BLOCK_DIM = 16;
+// SplitAR has a fixed cross-core synchronization cost. Dense A/B testing shows that a row length below 18K cannot
+// provide a stable gain for every supported A and dtype, so keep one conservative, monotonic admission boundary.
+constexpr uint64_t SPLIT_AR_MIN_R_LEN = 18UL * 1024UL;
 
 const std::map<ge::DataType, uint32_t> dTypeByteMap = {
     {ge::DT_FLOAT16, 2},
     {ge::DT_FLOAT, 4},
     {ge::DT_BF16, 2},
 };
+
+bool IsTransposePreferred(ge::DataType dataType, uint64_t numRow, uint32_t numCore)
+{
+    // The R-full-load fallback changes blockFactor just above an integer multiple of numCore.
+    // Keep Trans on the A/B-proven side of that discontinuity for each element width.
+    if (dataType == ge::DT_FLOAT) {
+        return numRow >= 16UL && numRow <= static_cast<uint64_t>(numCore) * 2UL;
+    }
+    return numRow >= 8UL && numRow <= static_cast<uint64_t>(numCore) * 3UL;
+}
+
+bool IsSplitARPreferred(uint64_t numRow, uint64_t numCol)
+{
+    // Every row needs at least two R blocks. Derive the A limit from the blockDim cap instead of tuning it.
+    return numRow > 0UL && numRow <= MAX_SPLIT_AR_BLOCK_DIM / NUM_2 && numCol >= SPLIT_AR_MIN_R_LEN;
+}
 
 template <typename T>
 auto CeilDiv(T x, T y) -> T
@@ -438,10 +456,8 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
                                numColAlign * sizeof(float) + sizeof(float) * (DOUBLE_BUFFER_NUM + 1) +
                                binAddBufferOneline * sizeof(float));
     }
-    // 转置模板准入：R<=16 且非 batch 一致性；numRow 过小或过大时让位给 R 全载
-    constexpr uint32_t TRANS_MIN_A_LEN = 6;
-    bool inFullLoadPreferredRange = (numRow >= static_cast<uint64_t>(numCore) * MIN_A_LEN);
-    if (!enableBatchInvariant && numCol <= DATA_BLOCK_COUNT && !inFullLoadPreferredRange && numRow >= TRANS_MIN_A_LEN) {
+    // 转置模板准入：R<=16、非 batch 一致性，且位于相对 R 全载有稳定收益的 A 区间。
+    if (!enableBatchInvariant && numCol <= DATA_BLOCK_COUNT && IsTransposePreferred(dataType, numRow, numCore)) {
         if (TilingTranspose(context, numRow, numCol, numCore, ubSize, curElementByte, vlfp32, *epsilon, avgFactor) ==
             ge::GRAPH_SUCCESS) {
             return ge::GRAPH_SUCCESS;
@@ -472,7 +488,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
     // R 无法全载时，优先尝试 SplitAR（多核切 R，小 A 场景优于 SplitD）
-    if (!enableBatchInvariant && numRow < numCore) {
+    if (!enableBatchInvariant && numRow < numCore && IsSplitARPreferred(numRow, numCol)) {
         if (TilingSplitAR(context, numRow, numCol, numCore, ubSize, dataType, curElementByte, dataPerBlock, ubBlockSize,
                           vlfp32, *epsilon, avgFactor) == ge::GRAPH_SUCCESS) {
             return ge::GRAPH_SUCCESS;

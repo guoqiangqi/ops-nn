@@ -9,6 +9,7 @@
  */
 #include <iostream>
 #include <fstream>
+#include <tuple>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
@@ -41,6 +42,105 @@ struct SplitARTilingDataForTest {
     float epsilon;
     float avgFactor;
 };
+
+struct Arch35TilingResult {
+    ge::graphStatus status = ge::GRAPH_FAILED;
+    uint64_t tilingKey = 0;
+};
+
+Arch35TilingResult RunArch35Tiling(uint64_t numRow, uint64_t numCol, ge::DataType dataType)
+{
+    int64_t row = static_cast<int64_t>(numRow);
+    int64_t col = static_cast<int64_t>(numCol);
+    gert::StorageShape inputShapeX1 = {{row, col}, {row, col}};
+    gert::StorageShape inputShapeX2 = {{row, col}, {row, col}};
+    gert::StorageShape gammaShape = {{col}, {col}};
+    gert::StorageShape outputShapeY = {{row, col}, {row, col}};
+    gert::StorageShape rstdShape = {{row, 1}, {row, 1}};
+    gert::StorageShape outputShapeX = {{row, col}, {row, col}};
+
+    std::map<std::string, std::string> socVersionInfos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
+    string compileInfoString = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 56}
+                          })";
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    optiling::AddRmsNormCompileInfo compileInfo;
+
+    std::string opType("AddRmsNorm");
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    EXPECT_NE(opImpl, nullptr);
+    if (opImpl == nullptr) {
+        return {};
+    }
+    auto tilingFunc = opImpl->tiling;
+    auto tilingParseFunc = opImpl->tiling_parse;
+
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+    auto* parseContext = kernelHolder.GetContext<gert::TilingParseContext>();
+    EXPECT_TRUE(parseContext->GetPlatformInfo()->Init());
+    parseContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    parseContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    parseContext->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
+    parseContext->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    EXPECT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto* workspaceSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    EXPECT_NE(param, nullptr);
+    if (param == nullptr) {
+        return {};
+    }
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 3)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&inputShapeX1, &inputShapeX2, &gammaShape})
+                      .OutputShapes({&outputShapeY, &rstdShape, &outputShapeX})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}})
+                      .TilingData(param.get())
+                      .Workspace(workspaceSize)
+                      .Build();
+
+    auto* tilingContext = holder.GetContext<gert::TilingContext>();
+    EXPECT_NE(tilingContext->GetPlatformInfo(), nullptr);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+
+    Arch35TilingResult result;
+    result.status = tilingFunc(tilingContext);
+    result.tilingKey = tilingContext->GetTilingKey();
+    return result;
+}
 
 // TEST_F(AddRmsNormTiling, add_rms_norm_tiling_001) {
 //   //dlog_setlevel(0,0,0);
@@ -699,8 +799,8 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_004)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    // numRow=4 < numCore=64, 现在走多核切 reduce 模板(3000)
-    ASSERT_EQ(tiling_key, 3000);
+    // fp32 A=4/R=8192 不达 SplitAR 性能准入下界，回退 SplitD。
+    ASSERT_EQ(tiling_key, 2000);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -1380,13 +1480,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_001)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
 {
-    // 多核切 reduce：numRow=1 < numCore=64, R=16385 无法全载，且尾核折叠点与满核不同。
-    gert::StorageShape input_shape_x1 = {{1, 16385}, {1, 16385}};
-    gert::StorageShape input_shape_x2 = {{1, 16385}, {1, 16385}};
-    gert::StorageShape gamma_shape = {{16385}, {16385}};
-    gert::StorageShape out_shape_y = {{1, 16385}, {1, 16385}};
+    // 多核切 reduce：numRow=1 < numCore=64, R=18433 进入统一性能边界，且尾核折叠点与满核不同。
+    gert::StorageShape input_shape_x1 = {{1, 18433}, {1, 18433}};
+    gert::StorageShape input_shape_x2 = {{1, 18433}, {1, 18433}};
+    gert::StorageShape gamma_shape = {{18433}, {18433}};
+    gert::StorageShape out_shape_y = {{1, 18433}, {1, 18433}};
     gert::StorageShape rstd_shape = {{1, 1}, {1, 1}};
-    gert::StorageShape out_shape_x = {{1, 16385}, {1, 16385}};
+    gert::StorageShape out_shape_x = {{1, 18433}, {1, 18433}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -1467,8 +1567,8 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
     const auto* splitARTiling = reinterpret_cast<const SplitARTilingDataForTest*>(
         tiling_context->GetRawTilingData()->GetData());
     ASSERT_NE(splitARTiling, nullptr);
-    EXPECT_EQ(splitARTiling->rBlockFactor, 2064);
-    EXPECT_EQ(splitARTiling->tailR, 1937);
+    EXPECT_EQ(splitARTiling->rBlockFactor, 2320);
+    EXPECT_EQ(splitARTiling->tailR, 2193);
     EXPECT_EQ(splitARTiling->binAddQuotient, 2048);
 }
 
@@ -1914,7 +2014,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_small_r)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_fp32)
 {
-    // SplitAR fp32: numRow=4 < numCore=64, R=8192 无法全载, 期望 key=3000
+    // fp32 A=4/R=8192 无法全载，但 SplitAR 比 SplitD 慢，期望回退 key=2000。
     gert::StorageShape input_shape_x1 = {{4, 8192}, {4, 8192}};
     gert::StorageShape input_shape_x2 = {{4, 8192}, {4, 8192}};
     gert::StorageShape gamma_shape = {{8192}, {8192}};
@@ -1996,18 +2096,18 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_fp32)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 3000);
+    ASSERT_EQ(tiling_key, 2000);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_bf16)
 {
-    // SplitAR bf16: numRow=2 < numCore=64, R=12288 无法全载, 期望 key=3000
-    gert::StorageShape input_shape_x1 = {{2, 12288}, {2, 12288}};
-    gert::StorageShape input_shape_x2 = {{2, 12288}, {2, 12288}};
-    gert::StorageShape gamma_shape = {{12288}, {12288}};
-    gert::StorageShape out_shape_y = {{2, 12288}, {2, 12288}};
+    // SplitAR bf16: numRow=2 < numCore=64, R=18432 进入统一性能边界, 期望 key=3000
+    gert::StorageShape input_shape_x1 = {{2, 18432}, {2, 18432}};
+    gert::StorageShape input_shape_x2 = {{2, 18432}, {2, 18432}};
+    gert::StorageShape gamma_shape = {{18432}, {18432}};
+    gert::StorageShape out_shape_y = {{2, 18432}, {2, 18432}};
     gert::StorageShape rstd_shape = {{2, 1}, {2, 1}};
-    gert::StorageShape out_shape_x = {{2, 12288}, {2, 12288}};
+    gert::StorageShape out_shape_x = {{2, 18432}, {2, 18432}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -2172,4 +2272,46 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_reduce_empty)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 5000);
     ASSERT_EQ(holder.GetContext<gert::TilingContext>()->GetBlockDim(), 1);
+}
+
+TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
+{
+    using BoundaryCase = std::tuple<const char*, ge::DataType, uint64_t, uint64_t, uint64_t>;
+    const std::vector<BoundaryCase> cases = {
+        // Trans: B16 uses 8 <= A <= 3 * coreNum; FP32 uses 16 <= A <= 2 * coreNum.
+        {"trans_fp16_lower_out", ge::DT_FLOAT16, 7, 16, 1000},
+        {"trans_fp16_lower_in", ge::DT_FLOAT16, 8, 16, 4000},
+        {"trans_fp16_upper_in", ge::DT_FLOAT16, 168, 16, 4000},
+        {"trans_fp16_upper_out", ge::DT_FLOAT16, 169, 16, 1000},
+        {"trans_bf16_lower_out", ge::DT_BF16, 7, 16, 1000},
+        {"trans_bf16_lower_in", ge::DT_BF16, 8, 16, 4000},
+        {"trans_bf16_upper_in", ge::DT_BF16, 168, 16, 4000},
+        {"trans_bf16_upper_out", ge::DT_BF16, 169, 16, 1000},
+        {"trans_fp32_lower_out", ge::DT_FLOAT, 15, 16, 1000},
+        {"trans_fp32_lower_in", ge::DT_FLOAT, 16, 16, 4000},
+        {"trans_fp32_upper_in", ge::DT_FLOAT, 112, 16, 4000},
+        {"trans_fp32_upper_out", ge::DT_FLOAT, 113, 16, 1000},
+
+        // SplitAR: every dtype uses one R boundary; A remains limited to 1..8.
+        {"split_fp16_r_out", ge::DT_FLOAT16, 1, 18431, 2000},
+        {"split_fp16_r_in_a1", ge::DT_FLOAT16, 1, 18432, 3000},
+        {"split_fp16_r_in_a8", ge::DT_FLOAT16, 8, 18432, 3000},
+        {"split_fp16_a_out", ge::DT_FLOAT16, 9, 18432, 2000},
+        {"split_bf16_r_out", ge::DT_BF16, 1, 18431, 2000},
+        {"split_bf16_r_in_a1", ge::DT_BF16, 1, 18432, 3000},
+        {"split_bf16_r_in_a8", ge::DT_BF16, 8, 18432, 3000},
+        {"split_fp32_r_out", ge::DT_FLOAT, 1, 18431, 2000},
+        {"split_fp32_r_in_a1", ge::DT_FLOAT, 1, 18432, 3000},
+        {"split_fp32_r_in_a4", ge::DT_FLOAT, 4, 18432, 3000},
+        // FP32 A>=5 has no overlap between the conservative performance boundary and SplitAR's UB limit.
+        {"split_fp32_ub_fallback", ge::DT_FLOAT, 5, 18432, 2000},
+    };
+
+    for (const auto& testCase : cases) {
+        SCOPED_TRACE(std::get<0>(testCase));
+        Arch35TilingResult result = RunArch35Tiling(std::get<2>(testCase), std::get<3>(testCase),
+                                                    std::get<1>(testCase));
+        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.tilingKey, std::get<4>(testCase));
+    }
 }
