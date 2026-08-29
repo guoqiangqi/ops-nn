@@ -83,11 +83,11 @@ static bool RunOneCase(const std::vector<int64_t>& gradShape, const std::vector<
     }
     return ok;
 }
-
 static gert::TilingContextPara MakeRejectPara(const std::vector<int64_t>& gradShape, const std::vector<int64_t>& rShape,
                                               const std::vector<int64_t>& cShape,
                                               const std::vector<int64_t>& sumGradRShape,
-                                              const std::vector<int64_t>& sumGradCShape, ge::DataType elemDtype)
+                                              const std::vector<int64_t>& sumGradCShape, ge::DataType elemDtype,
+                                              optiling::ApplyCamePart2CompileInfo& compileInfo)
 {
     gert::StorageShape gradSs = MakeStorageShape(gradShape);
     gert::StorageShape rSs = MakeStorageShape(rShape);
@@ -115,10 +115,8 @@ static gert::TilingContextPara MakeRejectPara(const std::vector<int64_t>& gradSh
         {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND},
     };
     std::vector<gert::TilingContextPara::OpAttr> attrs = {};
-    optiling::ApplyCamePart2CompileInfo compileInfo{CORE_NUM, UB_SIZE};
     return gert::TilingContextPara(OP_NAME, inputs, outputs, attrs, &compileInfo, CORE_NUM, UB_SIZE, TILING_DATA_SIZE);
 }
-
 class ApplyCamePart2TilingTest : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "ApplyCamePart2TilingTest SetUp." << std::endl; }
@@ -163,25 +161,28 @@ TEST_F(ApplyCamePart2TilingTest, Fp32_TypicalNet_1024x1024)
 
 TEST_F(ApplyCamePart2TilingTest, Reject_GradRank1)
 {
-    auto para = MakeRejectPara({8}, {4}, {8}, {4}, {8}, ge::DT_FLOAT);
-    ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCase({8}, {4}, {8}, {4}, {8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
 }
 
 TEST_F(ApplyCamePart2TilingTest, Reject_R_SumGradR_Mismatch)
 {
-    auto para = MakeRejectPara({4, 8}, {4}, {8}, {3}, {8}, ge::DT_FLOAT);
+    optiling::ApplyCamePart2CompileInfo compileInfo{CORE_NUM, UB_SIZE};
+    auto para = MakeRejectPara({4, 8}, {4}, {8}, {3}, {8}, ge::DT_FLOAT, compileInfo);
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
 }
 
 TEST_F(ApplyCamePart2TilingTest, Reject_Grad_SumGradC_Mismatch)
 {
-    auto para = MakeRejectPara({4, 8}, {4}, {8}, {4}, {7}, ge::DT_FLOAT);
+    optiling::ApplyCamePart2CompileInfo compileInfo{CORE_NUM, UB_SIZE};
+    auto para = MakeRejectPara({4, 8}, {4}, {8}, {4}, {7}, ge::DT_FLOAT, compileInfo);
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
 }
 
 TEST_F(ApplyCamePart2TilingTest, Reject_GradRow_SumGradR_Mismatch)
 {
-    auto para = MakeRejectPara({4, 8}, {3}, {8}, {3}, {8}, ge::DT_FLOAT);
+    optiling::ApplyCamePart2CompileInfo compileInfo{CORE_NUM, UB_SIZE};
+    auto para = MakeRejectPara({4, 8}, {3}, {8}, {3}, {8}, ge::DT_FLOAT, compileInfo);
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
 }
 
@@ -201,7 +202,8 @@ TEST_F(ApplyCamePart2TilingTest, EmptyDim_M0_ReturnsEmpty)
 
 TEST_F(ApplyCamePart2TilingTest, Reject_R_Rank2)
 {
-    auto para = MakeRejectPara({4, 8}, {2, 4}, {8}, {4}, {8}, ge::DT_FLOAT);
+    optiling::ApplyCamePart2CompileInfo compileInfo{CORE_NUM, UB_SIZE};
+    auto para = MakeRejectPara({4, 8}, {2, 4}, {8}, {4}, {8}, ge::DT_FLOAT, compileInfo);
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0, EMPTY_EXPECT_TILING_DATA, {});
 }
 
