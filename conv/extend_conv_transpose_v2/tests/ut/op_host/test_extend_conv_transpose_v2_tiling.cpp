@@ -15,6 +15,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <type_traits>
 #include <vector>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
@@ -116,12 +117,18 @@ constexpr size_t FIXED_SHIFT_FIELD_COUNT = 1U;
 template <typename T>
 static void AppendTilingFields(const void* data, size_t& offset, size_t fieldCount, string& result)
 {
-    const auto fields = reinterpret_cast<const T*>(reinterpret_cast<const uint8_t*>(data) + offset);
+    static_assert(std::is_integral_v<T>, "tiling field must be an integral type");
+    using UnsignedT = std::make_unsigned_t<T>;
+    constexpr size_t BITS_PER_BYTE = std::numeric_limits<uint8_t>::digits;
+    const auto bytes = static_cast<const uint8_t*>(data);
     for (size_t fieldIndex = 0; fieldIndex < fieldCount; ++fieldIndex) {
-        result += std::to_string(fields[fieldIndex]);
+        UnsignedT field = 0;
+        for (size_t byteIndex = 0; byteIndex < sizeof(T); ++byteIndex) {
+            field |= static_cast<UnsignedT>(bytes[offset++]) << (byteIndex * BITS_PER_BYTE);
+        }
+        result += std::to_string(static_cast<T>(field));
         result += " ";
     }
-    offset += fieldCount * sizeof(T);
 }
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
