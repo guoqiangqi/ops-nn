@@ -11,7 +11,11 @@
 
 import numpy as np
 
-__golden__ = {"kernel": {"leaky_relu": "leaky_relu_golden"}}
+__golden__ = {
+    "aclnn": {
+        "aclnnLeakyRelu": "aclnn_leaky_relu_golden",
+        "aclnnInplaceLeakyRelu": "aclnn_inplace_leaky_relu_golden",
+    },"kernel": {"leaky_relu": "leaky_relu_golden"}}
 
 
 def leaky_relu_golden(x, *, negative_slope=0, **kwargs):
@@ -40,3 +44,31 @@ def leaky_relu_golden(x, *, negative_slope=0, **kwargs):
     if "bfloat16" in x.dtype.name:
         return result.view(torch.int16).numpy().view(x.dtype)
     return result.numpy()
+
+
+def aclnn_inplace_leaky_relu_golden(selfRef=None, negativeSlope, **kwargs):
+    """
+    Aclnn golden for aclnnInplaceLeakyRelu.
+    Parameters follow @aclnnInplaceLeakyReluGetWorkspaceSize without workspaceSize & executor.
+    All the input Tensors are torch.Tensor.
+    """
+    import torch
+    return [torch.nn.functional.leakyRelu(selfRef) if hasattr(torch.nn.functional, 'leakyRelu') else torch.leakyRelu(selfRef)]
+
+
+
+
+
+def aclnn_leaky_relu_golden(self, negativeSlope, out=None, **kwargs):
+    """
+    Aclnn golden for aclnnLeakyRelu.
+    Parameters follow @aclnnLeakyReluGetWorkspaceSize without workspaceSize & executor.
+    All the input Tensors are torch.Tensor.
+    """
+    x = self
+    negative_slope = negativeSlope
+    # 定义LeakyReLU激活函数
+    leakyrelu = nn.LeakyReLU(negative_slope=negative_slope, inplace=False)
+    # 应用LeakyReLU激活函数
+    return leakyrelu(x)
+

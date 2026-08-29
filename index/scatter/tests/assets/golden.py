@@ -11,8 +11,12 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
+import torch
 
-__golden__ = {"kernel": {"scatter": "scatter_golden"}}
+__golden__ = {
+    "aclnn": {
+        "aclnnInplaceScatterUpdate": "aclnn_inplace_scatter_update_golden",
+    },"kernel": {"scatter": "scatter_golden"}}
 
 
 def scatter_golden(var, indices, update_value, *, axis=0, **kwargs):
@@ -94,3 +98,23 @@ def scatter_golden(var, indices, update_value, *, axis=0, **kwargs):
                     output[i, :, :, indices_key + l] = update_value[i, :, :, l]
     
     return output
+
+def aclnn_inplace_scatter_update_golden(data, indices, updates, axis, **kwargs):
+    if hasattr(axis, 'item'):
+        axis = axis.item()
+
+    orig_dtype = data.dtype
+
+    if orig_dtype == torch.bfloat16:
+        data_np = data.to(torch.float32).numpy()
+        updates_np = updates.to(torch.float32).numpy()
+    else:
+        data_np = data.numpy()
+        updates_np = updates.numpy()
+
+    indices_np = indices.to(torch.int64).numpy()
+
+    result_np = scatter_golden(data_np, indices_np, updates_np, axis=axis)
+
+    result = torch.from_numpy(result_np).to(orig_dtype)
+    return [result]
