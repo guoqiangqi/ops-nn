@@ -14,6 +14,35 @@
 #include "graph/operator_reg.h"
 
 namespace ge {
+/**
+* @brief MMCV Function: sigmoid_focal_loss_grad  .
+
+* @par Inputs:
+* Three inputs, including:
+* @li pred: the predicted tensor. The type support float16 and float32.
+* @li target: the target label Tensor. The type support Int32.
+* @li dout: the grad of previous op grad, which has the sampe shape wth pred. The type support float16 and float32.
+* @li weight: A optional input Tensor, default is None, which helps to calculate the loss by supplying sample weights:
+*     shape of pred should be (B, D), B means batch size, D means the number of labels.
+*     shape of target should be (D, ).
+*     shape of weight should be (D, ).
+      The type support float16 and float32. \n
+
+* @par Attributes:
+* @li alpha: A attribute is used to reweight the sample. The type is float . \n
+* @li gamma: A attribute is used to calculate the power of the probability.
+*     The type is float . \n
+* @li reduction: a type of the reduce method. default is 'mean', which means computing the average loss.
+                'sum' means computing the sum of the loss, 'none' means no reducing .\n
+
+* @par Outputs:
+* grad: A mutable Tensor. Has the same type and shape as "pred". \n
+
+* @par Third-party framework compatibility
+* Compatible with the MMCV operator SigmoidFocalLoss.
+*/
+#ifndef OPS_PROTO_DEF_SIGMOIDFOCALLOSSGRAD
+#define OPS_PROTO_DEF_SIGMOIDFOCALLOSSGRAD
 REG_OP(SigmoidFocalLossGrad)
     .INPUT(pred, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(target, TensorType({DT_INT32}))
@@ -24,6 +53,7 @@ REG_OP(SigmoidFocalLossGrad)
     .ATTR(gamma, Float, 2.0)
     .ATTR(reduction, String, "mean")
     .OP_END_FACTORY_REG(SigmoidFocalLossGrad)
+#endif
 } // namespace ge
 
 #endif // SIGMOID_FOCAL_LOSS_GRAD_PROTO_H

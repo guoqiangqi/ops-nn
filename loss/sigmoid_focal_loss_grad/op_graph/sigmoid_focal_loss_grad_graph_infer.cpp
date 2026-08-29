@@ -20,11 +20,6 @@ constexpr size_t kOutputIndex = 0;
 constexpr size_t kSupportedRank = 2;
 
 bool IsFloatingType(const ge::DataType dataType) { return dataType == ge::DT_FLOAT16 || dataType == ge::DT_FLOAT; }
-
-bool IsValidInputShape(const gert::Shape* shape, const gert::Shape* predShape)
-{
-    return shape != nullptr && shape->GetDimNum() == kSupportedRank && *shape == *predShape;
-}
 } // namespace
 
 namespace ge {
@@ -36,19 +31,8 @@ graphStatus InferShape(gert::InferShapeContext* context)
     }
 
     const gert::Shape* predShape = context->GetInputShape(kPredIndex);
-    const gert::Shape* targetShape = context->GetInputShape(kTargetIndex);
-    const gert::Shape* doutShape = context->GetInputShape(kDoutIndex);
     gert::Shape* outputShape = context->GetOutputShape(kOutputIndex);
-    if (predShape == nullptr || predShape->GetDimNum() != kSupportedRank || outputShape == nullptr ||
-        !IsValidInputShape(targetShape, predShape) || !IsValidInputShape(doutShape, predShape)) {
-        return GRAPH_FAILED;
-    }
-
-    const gert::Shape* weightShape = context->GetOptionalInputShape(kWeightIndex);
-    if (weightShape == nullptr) {
-        weightShape = context->GetInputShape(kWeightIndex);
-    }
-    if (weightShape != nullptr && !IsValidInputShape(weightShape, predShape)) {
+    if (predShape == nullptr || outputShape == nullptr) {
         return GRAPH_FAILED;
     }
 
@@ -69,10 +53,7 @@ graphStatus InferDataType(gert::InferDataTypeContext* context)
         return GRAPH_FAILED;
     }
 
-    DataType weightType = context->GetOptionalInputDataType(kWeightIndex);
-    if (weightType == DT_UNDEFINED) {
-        weightType = context->GetInputDataType(kWeightIndex);
-    }
+    const DataType weightType = context->GetOptionalInputDataType(kWeightIndex);
     if (weightType != DT_UNDEFINED && !IsFloatingType(weightType)) {
         return GRAPH_FAILED;
     }
