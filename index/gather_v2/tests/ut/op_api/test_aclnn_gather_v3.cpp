@@ -130,3 +130,4 @@ TEST_F(l2GatherV3Test, case_5)
     // SAMPLE: precision simulate
     ut.TestPrecision();
 }
+// empty
