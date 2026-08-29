@@ -11,19 +11,6 @@
 |<term>Atlas 推理系列产品</term>|√|
 |<term>Atlas 训练系列产品</term>|√|
 
-## 产品差异说明
-
-各产品对外均遵循公共 `REG_OP(L2Normalize)` 契约；差异仅在实现来源，不改变输入输出、属性、数据类型、ND格式及1D~8D秩范围。
-
-|产品|实现来源|
-|:---|:---|
-|<term>Ascend 950PR/Ascend 950DT</term>|本目录提供的Ascend C arch35实现|
-|<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>|CANN内置实现|
-|<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>|CANN内置实现|
-|<term>Atlas 200I/500 A2 推理产品</term>|CANN内置实现|
-|<term>Atlas 推理系列产品</term>|CANN内置实现|
-|<term>Atlas 训练系列产品</term>|CANN内置实现|
-
 ## 功能说明
 
 - 算子功能：沿属性`axis`指定的轴集对输入做L2归一化。先沿这些轴求平方和，用`eps`作为平方和的下限，再开方并将分母广播到输入形状后完成相除。
@@ -93,6 +80,19 @@
       <td>ND</td>
     </tr>
   </tbody></table>
+
+### 产品差异说明
+
+各产品对外均遵循公共 `REG_OP(L2Normalize)` 契约；差异仅在实现来源，不改变输入输出、属性、数据类型、ND格式及1D~8D秩范围。
+
+|产品|实现来源|
+|:---|:---|
+|<term>Ascend 950PR/Ascend 950DT</term>|本目录提供的Ascend C arch35实现|
+|<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>|CANN内置实现|
+|<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>|CANN内置实现|
+|<term>Atlas 200I/500 A2 推理产品</term>|CANN内置实现|
+|<term>Atlas 推理系列产品</term>|CANN内置实现|
+|<term>Atlas 训练系列产品</term>|CANN内置实现|
 
 ## 约束说明
 
