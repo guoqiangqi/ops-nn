@@ -1,0 +1,157 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file in_training_update_v2_nchw.h
+ * \brief NCHW [N*C,R] RegBase implementation.
+ */
+
+#ifndef IN_TRAINING_UPDATE_V2_NCHW_H
+#define IN_TRAINING_UPDATE_V2_NCHW_H
+
+#include "in_training_update_v2_common.h"
+
+namespace INTrainingUpdateV2Ops {
+
+template <typename T, bool HAS_AFFINE, bool HAS_RUNNING>
+class INTrainingUpdateV2Nchw : public INTrainingUpdateV2Base<T, HAS_AFFINE, HAS_RUNNING> {
+    using Base = INTrainingUpdateV2Base<T, HAS_AFFINE, HAS_RUNNING>;
+
+public:
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR sum, GM_ADDR squareSum, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean,
+                                GM_ADDR variance, GM_ADDR y, GM_ADDR batchMean, GM_ADDR batchVariance,
+                                const INTrainingUpdateV2TilingData* tilingData, TPipe* pipe)
+    {
+        Base::InitCommon(x, sum, squareSum, gamma, beta, mean, variance, y, batchMean, batchVariance, tilingData, pipe);
+        const int64_t blockIndex = static_cast<int64_t>(GetBlockIdx());
+        const int64_t unitBlock = blockIndex / tilingData->rCores;
+        rIndex_ = blockIndex % tilingData->rCores;
+        if (unitBlock < tilingData->formerBlockNum) {
+            unitCount_ = tilingData->formerUnits;
+            unitStart_ = unitBlock * tilingData->formerUnits;
+        } else {
+            unitCount_ = tilingData->latterUnits;
+            unitStart_ = tilingData->formerBlockNum * tilingData->formerUnits +
+                         (unitBlock - tilingData->formerBlockNum) * tilingData->latterUnits;
+        }
+        rStart_ = rIndex_ * tilingData->rPerCore;
+        const int64_t rEnd = (rStart_ + tilingData->rPerCore < tilingData->r) ? (rStart_ + tilingData->rPerCore) :
+                                                                                tilingData->r;
+        myR_ = rEnd - rStart_;
+    }
+
+    __aicore__ inline void Process()
+    {
+        int64_t position = unitStart_;
+        const int64_t end = unitStart_ + unitCount_;
+        while (position < end) {
+            const int64_t n = position / this->tiling_->c;
+            const int64_t cStart = position % this->tiling_->c;
+            int64_t segment = this->tiling_->c - cStart;
+            if (segment > end - position) {
+                segment = end - position;
+            }
+            for (int64_t offset = 0; offset < segment; offset += STAT_CHUNK) {
+                const int64_t count = (segment - offset < STAT_CHUNK) ? segment - offset : STAT_CHUNK;
+                const int64_t statOffset = position + offset;
+                const int64_t gammaOffset = n * this->tiling_->gammaBatchStride + cStart + offset;
+                const int64_t betaOffset = n * this->tiling_->betaBatchStride + cStart + offset;
+                this->PrepareStats(statOffset, gammaOffset, betaOffset, count);
+                for (int64_t local = 0; local < count; ++local) {
+                    ProcessPlane(statOffset + local, static_cast<uint32_t>(local));
+                }
+                if (rIndex_ == 0) {
+                    this->WriteStats(statOffset, count);
+                }
+            }
+            position += segment;
+        }
+    }
+
+private:
+    __aicore__ inline void ProcessPlane(int64_t unit, uint32_t coefficientIndex)
+    {
+        const int64_t gmBase = unit * this->tiling_->r + rStart_;
+        for (int64_t offset = 0; offset < myR_; offset += this->tiling_->tileElems) {
+            const int64_t extent = (myR_ - offset < this->tiling_->tileElems) ? myR_ - offset :
+                                                                                this->tiling_->tileElems;
+            LocalTensor<T> xLocal = this->xQue_.template AllocTensor<T>();
+            DataCopyExtParams copy{1, static_cast<uint32_t>(extent * sizeof(T)), 0, 0, 0};
+            DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+            DataCopyPad(xLocal, this->xGm_[gmBase + offset], copy, pad);
+            this->xQue_.EnQue(xLocal);
+            xLocal = this->xQue_.template DeQue<T>();
+
+            LocalTensor<T> yLocal = this->yQue_.template AllocTensor<T>();
+            ComputeTile((__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ T*)yLocal.GetPhyAddr(), coefficientIndex, extent);
+            this->yQue_.EnQue(yLocal);
+            yLocal = this->yQue_.template DeQue<T>();
+            DataCopyPad(this->yGm_[gmBase + offset], yLocal, copy);
+            this->yQue_.FreeTensor(yLocal);
+            this->xQue_.FreeTensor(xLocal);
+        }
+    }
+
+    __aicore__ inline void ComputeTile(__ubuf__ T* x, __ubuf__ T* y, uint32_t coefficientIndex, int64_t extent)
+    {
+        __ubuf__ float* mean = this->MeanAddr();
+        __ubuf__ float* scale = this->ScaleAddr();
+        __ubuf__ float* bias = this->BiasAddr();
+        const uint16_t fullLoops = static_cast<uint16_t>(extent / VL_FP32);
+        const uint16_t totalLoops = static_cast<uint16_t>((extent + VL_FP32 - 1) / VL_FP32);
+        const uint32_t tailCount = static_cast<uint32_t>(extent) - fullLoops * VL_FP32;
+        __VEC_SCOPE__
+        {
+            RegTensor<float> meanReg, scaleReg, biasReg, xReg, yReg;
+            MaskReg fullMask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+            Reg::DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, mean + coefficientIndex);
+            Reg::DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scale + coefficientIndex);
+            if constexpr (HAS_AFFINE) {
+                Reg::DataCopy<float, LoadDist::DIST_BRC_B32>(biasReg, bias + coefficientIndex);
+            }
+            for (uint16_t loop = 0; loop < fullLoops; ++loop) {
+                const uint32_t offset = loop * VL_FP32;
+                LoadXToFp32(x, xReg, fullMask, offset);
+                if constexpr (HAS_AFFINE) {
+                    Reg::Mul(yReg, xReg, scaleReg, fullMask);
+                    Reg::Add(yReg, yReg, biasReg, fullMask);
+                } else {
+                    Reg::Sub(yReg, xReg, meanReg, fullMask);
+                    Reg::Div(yReg, yReg, scaleReg, fullMask);
+                }
+                StoreFp32ToY(y, yReg, fullMask, offset);
+            }
+            for (uint16_t loop = fullLoops; loop < totalLoops; ++loop) {
+                uint32_t tail = tailCount;
+                MaskReg tailMask = UpdateMask<float>(tail);
+                const uint32_t offset = loop * VL_FP32;
+                LoadXToFp32(x, xReg, tailMask, offset);
+                if constexpr (HAS_AFFINE) {
+                    Reg::Mul(yReg, xReg, scaleReg, tailMask);
+                    Reg::Add(yReg, yReg, biasReg, tailMask);
+                } else {
+                    Reg::Sub(yReg, xReg, meanReg, tailMask);
+                    Reg::Div(yReg, yReg, scaleReg, tailMask);
+                }
+                StoreFp32ToY(y, yReg, tailMask, offset);
+            }
+        }
+    }
+
+    int64_t rIndex_ = 0;
+    int64_t unitStart_ = 0;
+    int64_t unitCount_ = 0;
+    int64_t rStart_ = 0;
+    int64_t myR_ = 0;
+};
+
+} // namespace INTrainingUpdateV2Ops
+
+#endif // IN_TRAINING_UPDATE_V2_NCHW_H
