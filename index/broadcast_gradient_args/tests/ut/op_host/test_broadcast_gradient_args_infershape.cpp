@@ -27,6 +27,60 @@ protected:
     static void TearDownTestCase() { std::cout << "BroadcastGradientArgs Proto Test TearDown" << std::endl; }
 };
 
+TEST_F(BroadcastGradientArgsOpUT, BroadcastGradientArgs_rank_one_inputs)
+{
+    auto x1_shape = std::vector<int64_t>({2});
+    auto x2_shape = std::vector<int64_t>({2});
+    auto x1_dtype = DT_INT32;
+    auto x2_dtype = DT_INT32;
+    std::vector<int32_t> x1_value = {2, 1};
+    std::vector<int32_t> x2_value = {1, 2};
+
+    auto test_op = op::BroadcastGradientArgs("BroadcastGradientArgs");
+    TENSOR_INPUT_WITH_SHAPE_AND_CONST_VALUE(test_op, x1, x1_shape, x1_dtype, FORMAT_ND, x1_value);
+    TENSOR_INPUT_WITH_SHAPE_AND_CONST_VALUE(test_op, x2, x2_shape, x2_dtype, FORMAT_ND, x2_value);
+
+    Runtime2TestParam mp_param;
+    mp_param.input_const = {true, true};
+    EXPECT_EQ(InferShapeTest(test_op, mp_param), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(BroadcastGradientArgsOpUT, BroadcastGradientArgs_x1_rank_not_one)
+{
+    auto x1_shape = std::vector<int64_t>({2, 1});
+    auto x2_shape = std::vector<int64_t>({2});
+    auto x1_dtype = DT_INT32;
+    auto x2_dtype = DT_INT32;
+    std::vector<int32_t> x1_value = {2, 1};
+    std::vector<int32_t> x2_value = {1, 2};
+
+    auto test_op = op::BroadcastGradientArgs("BroadcastGradientArgs");
+    TENSOR_INPUT_WITH_SHAPE_AND_CONST_VALUE(test_op, x1, x1_shape, x1_dtype, FORMAT_ND, x1_value);
+    TENSOR_INPUT_WITH_SHAPE_AND_CONST_VALUE(test_op, x2, x2_shape, x2_dtype, FORMAT_ND, x2_value);
+
+    Runtime2TestParam mp_param;
+    mp_param.input_const = {true, true};
+    EXPECT_EQ(InferShapeTest(test_op, mp_param), ge::GRAPH_FAILED);
+}
+
+TEST_F(BroadcastGradientArgsOpUT, BroadcastGradientArgs_x2_rank_not_one)
+{
+    auto x1_shape = std::vector<int64_t>({2});
+    auto x2_shape = std::vector<int64_t>({2, 1});
+    auto x1_dtype = DT_INT32;
+    auto x2_dtype = DT_INT32;
+    std::vector<int32_t> x1_value = {2, 1};
+    std::vector<int32_t> x2_value = {1, 2};
+
+    auto test_op = op::BroadcastGradientArgs("BroadcastGradientArgs");
+    TENSOR_INPUT_WITH_SHAPE_AND_CONST_VALUE(test_op, x1, x1_shape, x1_dtype, FORMAT_ND, x1_value);
+    TENSOR_INPUT_WITH_SHAPE_AND_CONST_VALUE(test_op, x2, x2_shape, x2_dtype, FORMAT_ND, x2_value);
+
+    Runtime2TestParam mp_param;
+    mp_param.input_const = {true, true};
+    EXPECT_EQ(InferShapeTest(test_op, mp_param), ge::GRAPH_FAILED);
+}
+
 // TEST_F(BroadcastGradientArgsOpUT, BroadcastGradientArgs_zero_shape) {
 //   // input info
 //   auto x1_shape = std::vector<int64_t>({0});
