@@ -27,6 +27,18 @@ static constexpr int64_t IDX_VAR = 0;
 static constexpr int64_t IDX_INDICES = 1;
 static constexpr int64_t IDX_OUTPUT = 0;
 
+static ge::graphStatus InferDataTypeScatterNdSub(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin InferDataTypeScatterNdSub");
+
+    // Output dtype = var dtype
+    auto varDtype = context->GetInputDataType(IDX_VAR);
+    context->SetOutputDataType(IDX_OUTPUT, varDtype);
+
+    OP_LOGD(context->GetNodeName(), "End InferDataTypeScatterNdSub");
+    return GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShapeScatterNdSub(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin InferShapeScatterNdSub");
@@ -65,5 +77,5 @@ static ge::graphStatus InferShapeScatterNdSub(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ScatterNdSub).InferShape(InferShapeScatterNdSub);
+IMPL_OP_INFERSHAPE(ScatterNdSub).InferShape(InferShapeScatterNdSub).InferDataType(InferDataTypeScatterNdSub);
 } // namespace ops
