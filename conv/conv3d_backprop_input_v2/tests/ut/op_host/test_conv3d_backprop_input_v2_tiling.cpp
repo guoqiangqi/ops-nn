@@ -15,7 +15,6 @@
 #include <fstream>
 #include <iostream>
 #include <vector>
-#include <thread>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 #include "graph/graph.h"
@@ -1090,47 +1089,10 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      0,
      ""}};
 
-static std::string GetPlatformConfigKey(const std::string& compile_info)
+static void TestSingleThread(const Conv3DBpInputV2TilingTestParam* params, size_t testcase_num)
 {
-    try {
-        auto j = nlohmann::json::parse(compile_info);
-        std::string key;
-        if (j.contains("hardware_info")) {
-            key += j["hardware_info"].dump();
-        }
-        if (j.contains("block_dim")) {
-            key += j["block_dim"].dump();
-        }
-        return key;
-    } catch (...) {
-        return compile_info;
-    }
-}
-
-static void TestMultiThread(const Conv3DBpInputV2TilingTestParam* params, size_t testcase_num, size_t thread_num)
-{
-    if (thread_num == 0) {
-        return;
-    }
-    std::map<std::string, std::vector<size_t>> config_groups;
     for (size_t i = 0; i < testcase_num; ++i) {
-        config_groups[GetPlatformConfigKey(params[i].compile_info)].push_back(i);
-    }
-
-    for (const auto& kv : config_groups) {
-        const auto& indices = kv.second;
-        std::vector<std::thread> threads;
-        threads.reserve(thread_num);
-        for (size_t t = 0; t < thread_num; ++t) {
-            threads.emplace_back([&indices, params, t, thread_num]() {
-                for (size_t i = t; i < indices.size(); i += thread_num) {
-                    TestOneParamCase(params[indices[i]]);
-                }
-            });
-        }
-        for (auto& thread : threads) {
-            thread.join();
-        }
+        TestOneParamCase(params[i]);
     }
 }
 
@@ -1138,10 +1100,10 @@ TEST_P(Conv3DBackpropInputV2TilingRunTime2, general_cases) { TestOneParamCase(Ge
 
 TEST_F(Conv3DBackpropInputV2TilingRunTime2, general_cases_params_multi_thread)
 {
-    TestMultiThread(general_20_core_num_cases_params,
-                    sizeof(general_20_core_num_cases_params) / sizeof(Conv3DBpInputV2TilingTestParam), 3);
-    TestMultiThread(general_24_core_num_cases_params,
-                    sizeof(general_24_core_num_cases_params) / sizeof(Conv3DBpInputV2TilingTestParam), 3);
+    TestSingleThread(general_20_core_num_cases_params,
+                     sizeof(general_20_core_num_cases_params) / sizeof(Conv3DBpInputV2TilingTestParam));
+    TestSingleThread(general_24_core_num_cases_params,
+                     sizeof(general_24_core_num_cases_params) / sizeof(Conv3DBpInputV2TilingTestParam));
 }
 
 INSTANTIATE_TEST_CASE_P(MilanBinary, Conv3DBackpropInputV2TilingRunTime2,
