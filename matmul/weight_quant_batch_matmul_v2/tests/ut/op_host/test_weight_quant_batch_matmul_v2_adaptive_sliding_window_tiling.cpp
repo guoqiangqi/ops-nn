@@ -20,6 +20,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "../../../op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_split_tiling.h"
+#include "../../../op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.h"
 #include "test_cube_util.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 
@@ -111,6 +112,10 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
         bFormat = ge::FORMAT_FRACTAL_NZ;
     }
     uint32_t soc = stol(testParam[idx++]);
+    int64_t enableUncache = 0;
+    if (testParam.size() > idx) {
+        enableUncache = stol(testParam[idx++]);
+    }
     ge::DataType biasDtype = xDtype;
     if (xDtype == ge::DT_BF16) {
         biasDtype = ge::DT_FLOAT;
@@ -231,7 +236,11 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
                                   {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                  {"inner_precise", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"ascendc_op_para_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"enable_uncache", Ops::NN::AnyValue::CreateFrom<int64_t>(enableUncache)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)
@@ -257,6 +266,13 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
 
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
     ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
+
+    // Directly exercise ASW tiling template (priority 11) which is never selected by the framework
+    // because ASW_CMCT (priority 10) always returns true for valid shapes. This covers ASW-specific
+    // methods: DoOpTiling, AnalyseSlidingWinInfo, CalcBasicBlock, CalcTailBasicBlock, CalL1Tiling,
+    // SetTilingData, GetTilingKey, etc.
+    auto aswTiling = optiling::weight_quant_batch_matmul_v2::WeightQuantBatchMatmulV2TilingASW(tilingContext);
+    ASSERT_EQ(aswTiling.DoTiling(), ge::GRAPH_SUCCESS);
 }
 
 TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTiling, generalTest)
@@ -292,6 +308,10 @@ static WeightQuantBatchMatmulV2TilingTestParam casesParams[] = {
     {"Case_64_64_64_0_0_0_0_1_1_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0", 4, 314610179UL},
     {"Case_64_64_64_0_0_0_0_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0", 16, 310415875UL},
     {"Case_64_64_64_0_0_0_0_1_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0", 1, 306221571UL},
+    // enable_uncache=1 to cover SetDisableL2cache L2 uncache logic in ASW
+    {"Uncache_64_64_64_0_0_0_0_0_0_0_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0_1", 4, 285250051UL},
+    {"Uncache_64_64_64_0_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0_1", 4, 302027267UL},
+    {"Uncache_2048_1024_2048_0_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0_1", 16, 302027267UL},
 };
 
 INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTiling, testing::ValuesIn(casesParams));
