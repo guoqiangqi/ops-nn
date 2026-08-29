@@ -28,12 +28,13 @@ using namespace AscendC;
 using namespace AdaptivePoolOp;
 
 template <typename T>
-class AdaptivePool3dBigKernel : public AdaptivePoolBigKernelBase<T, AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData, true> {
+class AdaptivePool3dBigKernel
+    : public AdaptivePoolBigKernelBase<T, AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData, true> {
     using Base = AdaptivePoolBigKernelBase<T, AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData, true>;
 
 public:
-    __aicore__ inline AdaptivePool3dBigKernel(
-        const AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData& tilingData, TPipe& pipe)
+    __aicore__ inline AdaptivePool3dBigKernel(const AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData& tilingData,
+                                              TPipe& pipe)
         : Base(tilingData, pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y) { Base::Init(x, y); }
     __aicore__ inline void CopyIn(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopCount,
@@ -42,7 +43,7 @@ public:
 
 template <typename T>
 __aicore__ inline void AdaptivePool3dBigKernel<T>::CopyIn(int64_t offset, int64_t blockLen, int64_t blockCount,
-                                                           int64_t loopCount, T padValue)
+                                                          int64_t loopCount, T padValue)
 {
     LocalTensor<T> xLocal = this->inputQue_.template AllocTensor<T>();
     int64_t alignBlockLen = ops::CeilAlign(blockLen, static_cast<int64_t>(ALIGN_BLOCK / sizeof(T)));
