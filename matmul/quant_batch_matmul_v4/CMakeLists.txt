@@ -13,6 +13,13 @@ add_all_modules_sources(
     DEPENDENCIES quant_batch_matmul_v3 weight_quant_batch_matmul_v2
 )
 
+if((UT_TEST_ALL OR OP_API_UT) AND TARGET ${OP_API_MODULE_NAME}_cases_obj)
+    target_include_directories(${OP_API_MODULE_NAME}_cases_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_host/op_api)
+    target_sources(${OP_API_MODULE_NAME}_cases_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_host/op_api/quant_matmul_common_check.cpp)
+endif()
+
 add_kernel_sources(
     AUTO_SYNC false
 )

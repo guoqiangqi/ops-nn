@@ -12,7 +12,6 @@
 #include "gtest/gtest.h"
 
 #include "../../../op_host/op_api/quant_matmul_common_check.h"
-#include "../../../op_host/op_api/quant_matmul_common_check.cpp"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
