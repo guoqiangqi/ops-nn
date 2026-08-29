@@ -336,6 +336,7 @@ struct BlockLstmGradTilingData {
     uint32_t hiddenSize;   // H (REAL)
     uint32_t padI;         // I rounded up to the dtype's C0 -- every on-chip extent's unit
     uint32_t padH;         // H rounded up to the dtype's C0
+    uint32_t isFp16;       // 1 = fp16 operands, 0 = fp32: the kernel entry's template selector
     uint32_t timeStep;     // T
     uint32_t seqLenMax;    // <= T
 
@@ -368,6 +369,10 @@ struct BlockLstmGradTilingData {
     uint32_t offWPar;      // [blockDim, padI+padH, 4*padH] w_grad partials per cluster
     uint32_t offBPar;      // [blockDim, 4*padH] b_grad partials per cluster
     uint32_t offPeepPar;   // [blockDim, 3*padH] peephole grad partials per cluster
+    uint32_t offXG;        // [T, B, padI]    x_grad padded staging (odd-shape scatter src)
+    uint32_t offCspG;      // [B, padH]       cs_prev_grad padded staging
+    uint32_t offHpG;       // [B, padH]       h_prev_grad padded staging
+    uint32_t offWRed;      // [padI+padH, 4*padH] reduced w_grad padded staging
 };
 
 #endif  // BLOCK_LSTM_GRAD_TILING_H

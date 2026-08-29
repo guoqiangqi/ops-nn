@@ -64,10 +64,37 @@ template <typename T>
 __aicore__ inline void PadTBW(__gm__ T* ws, uint32_t off, AscendC::GlobalTensor<T> src,
                               uint32_t wReal, uint32_t wPad, uint32_t sub, uint32_t r0,
                               uint32_t r1, uint32_t Tsteps, uint32_t B,
-                              AscendC::LocalTensor<T>& stage)
+                              AscendC::LocalTensor<T>& stage, uint32_t stageElems)
 {
     AscendC::GlobalTensor<T> dst;
     dst.SetGlobalBuffer(ws + off);
+    /* ⚠ ODD rows: GM row bases (t*B+r)*wReal*esz are NOT 32B-aligned when wReal*esz%32
+     * != 0 -- an aligned-chunk read + scalar slide (odda::ReadRowUnaligned). Staging
+     * layout (disjoint regions, vector-op-safe):
+     *   [0, sE+16)               chunk staging
+     *   [sE+16, 2*sE+16)         row destination */
+    const bool oddRow = !odda::RowsAligned(wReal, sizeof(T));
+    const uint32_t tensEnd = (uint32_t)((size_t)Tsteps * B * wReal * sizeof(T));
+    const uint32_t rowDst = stageElems + 16;
+    if (oddRow) {
+        for (uint32_t t = sub; t < Tsteps; t += 2) {
+            for (uint32_t r = r0; r < r1; ++r) {
+                odda::ReadRowUnaligned<T>(
+                    src, (uint32_t)((size_t)(t * B + r) * wReal * sizeof(T)),
+                    wReal, tensEnd, stage[rowDst], stage[0]);
+                if (wPad > wReal) {
+                    /* scalar tail-zero (base stage[rowDst + wReal] may be unaligned) */
+                    for (uint32_t e = wReal; e < wPad; ++e) {
+                        stage.SetValue(rowDst + e, static_cast<T>(0));
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+                PadOut(dst[(size_t)(t * B + r) * wPad], stage[rowDst], wPad);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+        }
+        return;
+    }
     for (uint32_t t = sub; t < Tsteps; t += 2) {
         for (uint32_t r = r0; r < r1; ++r) {
             PadIn(stage, src[(size_t)(t * B + r) * wReal], wReal);
@@ -118,73 +145,133 @@ __aicore__ inline void PadGradInputs(__gm__ T* ws, const BlockLstmGradTilingData
     const uint32_t wRow = blg::GATES * padH;               // padded w row length
     uint32_t stageElems = (padI > padH) ? padI : padH;
     if (wRow > stageElems) { stageElems = wRow; }
-    AscendC::LocalTensor<T> stage(AscendC::TPosition::VECCALC, 0, stageElems);
+    /* THREE disjoint staging regions for the odd-shape readers (chunk / row dst / w
+     * repack out) + chunk overshoot slack. */
+    AscendC::LocalTensor<T> stage(AscendC::TPosition::VECCALC, 0,
+                                  stageElems * 3 + 32);
 
     /* the 7 forward gate planes live in ONE padded region [7, T, B, padH], internal order
      * i, f, o, ci, co, h, cs (the order RecVector consumes them in). */
     const uint32_t gateT = (size_t)Tsteps * B * padH;
-    PadTBW(ws, tdp.offPadX, xReal, I, padI, sub, r0, r1, Tsteps, B, stage);
-    PadTBW(ws, tdp.offPadGates + 0 * gateT, iReal, H, padH, sub, r0, r1, Tsteps, B, stage);
-    PadTBW(ws, tdp.offPadGates + 1 * gateT, fReal, H, padH, sub, r0, r1, Tsteps, B, stage);
-    PadTBW(ws, tdp.offPadGates + 2 * gateT, oReal, H, padH, sub, r0, r1, Tsteps, B, stage);
-    PadTBW(ws, tdp.offPadGates + 3 * gateT, ciReal, H, padH, sub, r0, r1, Tsteps, B, stage);
-    PadTBW(ws, tdp.offPadGates + 4 * gateT, coReal, H, padH, sub, r0, r1, Tsteps, B, stage);
-    PadTBW(ws, tdp.offPadGates + 5 * gateT, hReal, H, padH, sub, r0, r1, Tsteps, B, stage);
-    PadTBW(ws, tdp.offPadGates + 6 * gateT, csReal, H, padH, sub, r0, r1, Tsteps, B, stage);
-    PadTBW(ws, tdp.offPadCsG, csGradReal, H, padH, sub, r0, r1, Tsteps, B, stage);
-    PadTBW(ws, tdp.offPadHG, hGradReal, H, padH, sub, r0, r1, Tsteps, B, stage);
+    PadTBW(ws, tdp.offPadX, xReal, I, padI, sub, r0, r1, Tsteps, B, stage, stageElems);
+    PadTBW(ws, tdp.offPadGates + 0 * gateT, iReal, H, padH, sub, r0, r1, Tsteps, B, stage, stageElems);
+    PadTBW(ws, tdp.offPadGates + 1 * gateT, fReal, H, padH, sub, r0, r1, Tsteps, B, stage, stageElems);
+    PadTBW(ws, tdp.offPadGates + 2 * gateT, oReal, H, padH, sub, r0, r1, Tsteps, B, stage, stageElems);
+    PadTBW(ws, tdp.offPadGates + 3 * gateT, ciReal, H, padH, sub, r0, r1, Tsteps, B, stage, stageElems);
+    PadTBW(ws, tdp.offPadGates + 4 * gateT, coReal, H, padH, sub, r0, r1, Tsteps, B, stage, stageElems);
+    PadTBW(ws, tdp.offPadGates + 5 * gateT, hReal, H, padH, sub, r0, r1, Tsteps, B, stage, stageElems);
+    PadTBW(ws, tdp.offPadGates + 6 * gateT, csReal, H, padH, sub, r0, r1, Tsteps, B, stage, stageElems);
+    PadTBW(ws, tdp.offPadCsG, csGradReal, H, padH, sub, r0, r1, Tsteps, B, stage, stageElems);
+    PadTBW(ws, tdp.offPadHG, hGradReal, H, padH, sub, r0, r1, Tsteps, B, stage, stageElems);
 
-    /* [B, H] pair, rows split by subcore parity */
+    /* [B, H] pair, rows split by subcore parity. Odd H: chunk read + scalar slide +
+     * scalar tail-zero (same oddda discipline as PadTBW). */
     {
         AscendC::GlobalTensor<T> dstC, dstH;
         dstC.SetGlobalBuffer(ws + tdp.offPadCsP);
         dstH.SetGlobalBuffer(ws + tdp.offPadHp);
+        const bool oddH = !odda::RowsAligned(H, sizeof(T));
+        const uint32_t cspTensEnd = (uint32_t)((size_t)B * H * sizeof(T));
+        const uint32_t rowDstC = stageElems + 16;
         for (uint32_t r = r0 + sub; r < r1; r += 2) {
-            PadIn(stage, csPrevReal[(size_t)r * H], H);
-            AscendC::PipeBarrier<PIPE_ALL>();
-            if (padH > H) {
-                AscendC::Duplicate<T>(stage[H], static_cast<T>(0), padH - H);
+            if (oddH) {
+                odda::ReadRowUnaligned<T>(csPrevReal, (uint32_t)((size_t)r * H * sizeof(T)),
+                                          H, cspTensEnd, stage[rowDstC], stage[0]);
+                for (uint32_t e = H; e < padH; ++e) {
+                    stage.SetValue(rowDstC + e, static_cast<T>(0));
+                }
                 AscendC::PipeBarrier<PIPE_ALL>();
-            }
-            PadOut(dstC[(size_t)r * padH], stage, padH);
-            AscendC::PipeBarrier<PIPE_ALL>();
+                PadOut(dstC[(size_t)r * padH], stage[rowDstC], padH);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                odda::ReadRowUnaligned<T>(hPrevReal, (uint32_t)((size_t)r * H * sizeof(T)),
+                                          H, cspTensEnd, stage[rowDstC], stage[0]);
+                for (uint32_t e = H; e < padH; ++e) {
+                    stage.SetValue(rowDstC + e, static_cast<T>(0));
+                }
+                AscendC::PipeBarrier<PIPE_ALL>();
+                PadOut(dstH[(size_t)r * padH], stage[rowDstC], padH);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            } else {
+                PadIn(stage, csPrevReal[(size_t)r * H], H);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                if (padH > H) {
+                    AscendC::Duplicate<T>(stage[H], static_cast<T>(0), padH - H);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+                PadOut(dstC[(size_t)r * padH], stage, padH);
+                AscendC::PipeBarrier<PIPE_ALL>();
 
-            PadIn(stage, hPrevReal[(size_t)r * H], H);
-            AscendC::PipeBarrier<PIPE_ALL>();
-            if (padH > H) {
-                AscendC::Duplicate<T>(stage[H], static_cast<T>(0), padH - H);
+                PadIn(stage, hPrevReal[(size_t)r * H], H);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                if (padH > H) {
+                    AscendC::Duplicate<T>(stage[H], static_cast<T>(0), padH - H);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+                PadOut(dstH[(size_t)r * padH], stage, padH);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-            PadOut(dstH[(size_t)r * padH], stage, padH);
-            AscendC::PipeBarrier<PIPE_ALL>();
         }
     }
 
     if (blockBase == 0) {
         if (sub == 0) {
-            /* w: [I+H, 4H] -> [padI+padH, 4*padH] */
+            /* w: [I+H, 4H] -> [padI+padH, 4*padH].
+             * ⚠ ROW MAPPING: real Wx row r (< I) -> padW row r; real Whh row q (= real
+             * row I+q) -> padW row padI+q (the K axis carries an I->padI ROW GAP).
+             * ⚠ PER-GATE REPACK when padH > H: the raw row is FLAT [g0|g1|g2|g3]; the
+             * padded layout needs gate g's H columns at [g*padH, g*padH+H) with zero
+             * gaps. Scalar repack into the third staging region, then one aligned row
+             * write. (Both bugs measured on the fwd twin: flat copy made gate3 read as
+             * zero and gates 1-2 read neighbouring gates' columns.)
+             * ⚠ ODD rows (4H*esz % 32 != 0): chunk read + scalar slide. */
             AscendC::GlobalTensor<T> dst;
             dst.SetGlobalBuffer(ws + tdp.offPadW);
             const uint32_t rowsReal = I + H;
             const uint32_t rowsPad = padI + padH;
+            const bool oddW = !odda::RowsAligned(blg::GATES * H, sizeof(T));
+            const uint32_t wTensEnd =
+                (uint32_t)((size_t)rowsReal * blg::GATES * H * sizeof(T));
+            const uint32_t rowDstW = stageElems + 16;
+            const uint32_t rowOutW = 2 * stageElems + 16;
             for (uint32_t row = 0; row < rowsReal; ++row) {
-                PadIn(stage, wReal[(size_t)row * blg::GATES * H], blg::GATES * H);
-                AscendC::PipeBarrier<PIPE_ALL>();
-                if (padH > H) {
-                    AscendC::Duplicate<T>(stage[blg::GATES * H], static_cast<T>(0),
-                                          (size_t)blg::GATES * (padH - H));
+                const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
+                if (oddW) {
+                    odda::ReadRowUnaligned<T>(
+                        wReal, (uint32_t)((size_t)row * blg::GATES * H * sizeof(T)),
+                        blg::GATES * H, wTensEnd, stage[rowDstW], stage[0]);
+                } else {
+                    PadIn(stage, wReal[(size_t)row * blg::GATES * H], blg::GATES * H);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
+                const uint32_t srcBase = oddW ? rowDstW : 0;
+                if (padH > H) {
+                    for (uint32_t g = 0; g < blg::GATES; ++g) {
+                        for (uint32_t j = 0; j < H; ++j) {
+                            stage.SetValue(rowOutW + g * padH + j,
+                                           stage.GetValue(srcBase + g * H + j));
+                        }
+                        for (uint32_t j = H; j < padH; ++j) {
+                            stage.SetValue(rowOutW + g * padH + j, static_cast<T>(0));
+                        }
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    PadOut(dst[(size_t)dstRow * wRow], stage[rowOutW], wRow);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                } else {
+                    PadOut(dst[(size_t)dstRow * wRow], stage[srcBase], wRow);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+            }
+            /* zero-fill BOTH gaps: rows [I, padI) and [padI+H, padI+padH) */
+            AscendC::Duplicate<T>(stage, static_cast<T>(0), wRow);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            for (uint32_t row = I; row < padI; ++row) {
                 PadOut(dst[(size_t)row * wRow], stage, wRow);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-            if (rowsPad > rowsReal) {
-                AscendC::Duplicate<T>(stage, static_cast<T>(0), wRow);
+            for (uint32_t row = padI + H; row < rowsPad; ++row) {
+                PadOut(dst[(size_t)row * wRow], stage, wRow);
                 AscendC::PipeBarrier<PIPE_ALL>();
-                for (uint32_t row = rowsReal; row < rowsPad; ++row) {
-                    PadOut(dst[(size_t)row * wRow], stage, wRow);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                }
             }
         } else {
             /* peephole weights: [3, H] -> [3, padH] */
@@ -192,10 +279,13 @@ __aicore__ inline void PadGradInputs(__gm__ T* ws, const BlockLstmGradTilingData
             AscendC::GlobalTensor<T> dst;
             dst.SetGlobalBuffer(ws + tdp.offPadPeep);
             for (uint32_t p = 0; p < 3; ++p) {
-                PadIn(stage, *src[p], H);
+                PadIn(stage, *src[p], H);            // base aligned, odd length is legal
                 AscendC::PipeBarrier<PIPE_ALL>();
                 if (padH > H) {
-                    AscendC::Duplicate<T>(stage[H], static_cast<T>(0), padH - H);
+                    /* scalar tail-zero: Duplicate base stage[H] may be unaligned */
+                    for (uint32_t e = H; e < padH; ++e) {
+                        stage.SetValue(e, static_cast<T>(0));
+                    }
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
                 PadOut(dst[p * padH], stage, padH);
@@ -208,17 +298,18 @@ __aicore__ inline void PadGradInputs(__gm__ T* ws, const BlockLstmGradTilingData
 /* The whole operator body for one operand dtype T. */
 template <typename T>
 __aicore__ inline void block_lstm_grad_impl(
+    const BlockLstmGradTilingData& tdp,
     GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
     GM_ADDR wcf, GM_ADDR wco, GM_ADDR b, GM_ADDR in_i, GM_ADDR in_cs, GM_ADDR in_f, GM_ADDR in_o,
     GM_ADDR in_ci, GM_ADDR in_co, GM_ADDR in_h, GM_ADDR cs_grad, GM_ADDR h_grad, GM_ADDR x_grad,
     GM_ADDR cs_prev_grad, GM_ADDR h_prev_grad, GM_ADDR w_grad, GM_ADDR wci_grad, GM_ADDR wcf_grad,
-    GM_ADDR wco_grad, GM_ADDR b_grad, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR wco_grad, GM_ADDR b_grad, GM_ADDR workspace)
 {
-    REGISTER_TILING_DEFAULT(BlockLstmGradTilingData);
-    GET_TILING_DATA_WITH_STRUCT(BlockLstmGradTilingData, tdp, tiling);
-    AscendC::InitSocState();
-
     (void)b;
+    /* seq_len_max is authoritative ON DEVICE (see below); tdp is const, so the
+     * override lives in a local that the Layout build reads. */
+    uint32_t seqLenMaxOv = tdp.seqLenMax;
+    bool haveOv = false;
 
     /* seq_len_max is authoritative ON DEVICE. The tiling side only sees the tensor's VALUE when
      * the framework feeds it real data (GEIR); under a raw kernel launch tiling gets shape dicts
@@ -230,14 +321,16 @@ __aicore__ inline void block_lstm_grad_impl(
     {
         const int64_t slm = *(reinterpret_cast<__gm__ int64_t*>(seq_len_max));
         if (slm >= 0 && slm < static_cast<int64_t>(tdp.timeStep)) {
-            tdp.seqLenMax = static_cast<uint32_t>(slm);
+            seqLenMaxOv = static_cast<uint32_t>(slm);
+            haveOv = true;
         }
     }
 
     const uint32_t I = tdp.inputSize, H = tdp.hiddenSize, B = tdp.batch;
     const uint32_t padI = tdp.padI, padH = tdp.padH;
 
-    const blg::Layout L(B, padI, padH, tdp.timeStep, tdp.seqLenMax,
+    const uint32_t seqLenEff = haveOv ? seqLenMaxOv : tdp.seqLenMax;
+    const blg::Layout L(B, padI, padH, tdp.timeStep, seqLenEff,
                         tdp.rowsPerBlock, tdp.tChunkX, tdp.iChunk, tdp.tChunkW, tdp.jChunk);
 
     uint32_t cluster;
@@ -302,10 +395,18 @@ __aicore__ inline void block_lstm_grad_impl(
         wcoGM.SetGlobalBuffer(ws + tdp.offPadPeep + 2 * padH);
     }
 
-    /* REAL GM outputs. */
-    oXGM.SetGlobalBuffer((__gm__ T*)x_grad);
-    oCspGM.SetGlobalBuffer((__gm__ T*)cs_prev_grad);
-    oHpGM.SetGlobalBuffer((__gm__ T*)h_prev_grad);
+    /* OUTPUT staging: x_grad / cs_prev_grad / h_prev_grad / w_grad land in PADDED,
+     * aligned WS planes (per-row GM writes are illegal for odd I/H); the final segment
+     * scatter moves them to the REAL tensors. b_grad / peep grads stay direct (single
+     * contiguous writes from aligned bases). */
+    oXGM.SetGlobalBuffer(ws + tdp.offXG);
+    oCspGM.SetGlobalBuffer(ws + tdp.offCspG);
+    oHpGM.SetGlobalBuffer(ws + tdp.offHpG);
+    {
+        AscendC::GlobalTensor<T> wRedGM;
+        wRedGM.SetGlobalBuffer(ws + tdp.offWRed);
+        (void)wRedGM;
+    }
     oWGM.SetGlobalBuffer((__gm__ T*)w_grad);
     oBGM.SetGlobalBuffer((__gm__ T*)b_grad);
     oWciG.SetGlobalBuffer((__gm__ T*)wci_grad);
@@ -378,12 +479,28 @@ __aicore__ inline void block_lstm_grad_impl(
                        wciGM, wcfGM, wcoGM, oWciG, oWcfG, oWcoG,
                        tdp.usePeephole, tdp.gateOrder, H);
 
-        if (L.seqMax < L.steps) {
-            /* x_grad rows beyond seq_len_max are zero (TF semantics); REAL I per row. */
+        if (L.seqMax == 0) {
+            /* Degenerate: the recurrence never ran, so the cspg/hpg staging planes
+             * were never written -- zero them for the scatter. */
             const ch::RowStripe st = ch::DrainStripe(L.mBlk, blg::SPLIT, sub);
+            AscendC::Duplicate<T>(zbuf, static_cast<T>(0), L.hid);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            for (uint32_t r = 0; r < st.count; ++r) {
+                PadOut(oCspGM[(size_t)(blockBase + st.base + r) * L.hid], zbuf, L.hid);
+                PadOut(oHpGM[(size_t)(blockBase + st.base + r) * L.hid], zbuf, L.hid);
+            }
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+        if (L.seqMax < L.steps) {
+            /* x_grad rows beyond seq_len_max are zero (TF semantics) -- zero the PADDED
+             * WS rows this stripe owns (the scatter reads only real columns). */
+            const ch::RowStripe st = ch::DrainStripe(L.mBlk, blg::SPLIT, sub);
+            AscendC::Duplicate<T>(zbuf, static_cast<T>(0), L.in);
+            AscendC::PipeBarrier<PIPE_ALL>();
             for (uint32_t t = L.seqMax; t < L.steps; ++t) {
                 for (uint32_t r = 0; r < st.count; ++r) {
-                    PadOut(oXGM[(size_t)((t * L.mAll + blockBase + st.base + r) * I)], zbuf, I);
+                    PadOut(oXGM[(size_t)((t * L.mAll + blockBase + st.base + r) * L.in)],
+                           zbuf, L.in);
                 }
             }
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -407,7 +524,9 @@ __aicore__ inline void block_lstm_grad_impl(
         if (cluster == 0 && sub == 0) {
             AscendC::GlobalTensor<T> wsGM;
             wsGM.SetGlobalBuffer(ws);
-            blg::ReduceWGrad(oWGM, wsGM, tdp, L);
+            AscendC::GlobalTensor<T> wRedGM;
+            wRedGM.SetGlobalBuffer(ws + tdp.offWRed);
+            blg::ReduceWGrad(wRedGM, wsGM, tdp, L);
             blg::ReduceBGrad(oBGM, wsGM, tdp, L);
             if (tdp.usePeephole) {
                 blg::ReducePeepGrad((__gm__ T*)wci_grad, (__gm__ T*)wcf_grad,
@@ -425,6 +544,31 @@ __aicore__ inline void block_lstm_grad_impl(
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
         }
+
+        /* ⚠ GRID BARRIER then GLOBAL SEGMENT SCATTER: the scatter reads WS rows OTHER
+         * clusters wrote (x/csp/hp) and the REDUCED w_grad (cluster 0 just landed it),
+         * so everything must be visible cluster-wide first. Ownership of the real
+         * tensors' 32B segments is global and disjoint (segment k -> worker k%workers);
+         * aligned shapes take the direct striped-row copy inside ScatterTensor. */
+        AscendC::SyncAll<true>();
+        {
+            const uint32_t workerId = cluster * 2 + sub;
+            const uint32_t workers = tdp.blockDim * 2;
+            AscendC::LocalTensor<T> sbuf(AscendC::TPosition::VECCALC, L.t3, L.n4);
+            AscendC::GlobalTensor<T> xgGM, cspgGM, hpgGM, wRedGM;
+            xgGM.SetGlobalBuffer((__gm__ T*)x_grad);
+            cspgGM.SetGlobalBuffer((__gm__ T*)cs_prev_grad);
+            hpgGM.SetGlobalBuffer((__gm__ T*)h_prev_grad);
+            wRedGM.SetGlobalBuffer(ws + tdp.offWRed);
+            odda::ScatterTensor<T>(xgGM, oXGM, (size_t)tdp.timeStep * B, I, L.in,
+                                   0, 0, workerId, workers, sbuf);
+            odda::ScatterTensor<T>(cspgGM, oCspGM, B, H, L.hid, 0, 0, workerId, workers, sbuf);
+            odda::ScatterTensor<T>(hpgGM, oHpGM, B, H, L.hid, 0, 0, workerId, workers, sbuf);
+            odda::ScatterTensor<T>(oWGM, wRedGM, I + H, blg::GATES * H,
+                                   blg::GATES * H, I, padI - I, workerId, workers, sbuf);
+
+        }
+
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }
@@ -439,17 +583,21 @@ extern "C" __global__ __aicore__ void block_lstm_grad(
     GM_ADDR wco_grad, GM_ADDR b_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-    /* TilingKey: 1 = fp16, 0 = fp32 (set by TilingFunc from the input desc). The template
-     * instantiation below is the ONLY dtype decision point. */
-    if (TILING_KEY_IS(1)) {
-        block_lstm_grad_impl<half>(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
+    REGISTER_TILING_DEFAULT(BlockLstmGradTilingData);
+    GET_TILING_DATA_WITH_STRUCT(BlockLstmGradTilingData, tdp, tiling);
+    AscendC::InitSocState();
+
+    /* The dtype rides in TilingData::isFp16 (NOT the tiling key -- see the measured
+     * note in block_lstm_tiling.cpp). This dispatch is the ONLY dtype decision point. */
+    if (tdp.isFp16 != 0) {
+        block_lstm_grad_impl<half>(tdp, seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
                                    in_i, in_cs, in_f, in_o, in_ci, in_co, in_h, cs_grad, h_grad,
                                    x_grad, cs_prev_grad, h_prev_grad, w_grad, wci_grad, wcf_grad,
-                                   wco_grad, b_grad, workspace, tiling);
+                                   wco_grad, b_grad, workspace);
     } else {
-        block_lstm_grad_impl<float>(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
+        block_lstm_grad_impl<float>(tdp, seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
                                     in_i, in_cs, in_f, in_o, in_ci, in_co, in_h, cs_grad, h_grad,
                                     x_grad, cs_prev_grad, h_prev_grad, w_grad, wci_grad, wcf_grad,
-                                    wco_grad, b_grad, workspace, tiling);
+                                    wco_grad, b_grad, workspace);
     }
 }

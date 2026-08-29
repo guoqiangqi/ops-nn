@@ -151,12 +151,17 @@ struct Layout {
     uint32_t b, hid, steps;
     uint32_t mAll;             // FULL batch -- GM row stride. Distinct from `m` on purpose.
     uint32_t m, k, n;          // the per-gate GEMM as ONE CLUSTER sees it: [mBlk, H] x [H, H]
+    uint32_t kTot;             // A-tile K extent: 2*hid for fp16 (split-A dual capture), hid else
     uint32_t rowsMax, plane;   // per-AIV allocation
     uint32_t aElems, bElems, cElems;
     uint32_t bOff[GATES], cOff[GATES], l1Bytes;
     uint32_t cub[GATES];
     uint32_t gi, gf, gg, go, cc, hh, co, t1, t2, t3, t4, msk, ubBytes;
-    uint32_t wci, wcf, wco;  // peephole weights [H], loaded once
+    uint32_t tBuf;           // dtype-T staging plane: GM<->fp32 chain boundary.
+                             // A SEPARATE slot: Cast cannot cross element sizes
+                             // in place on the same bytes (fp16 writes clobber
+                             // fp32 data still being read).
+    uint32_t wci, wcf, wco;  // peephole weights [H], loaded once (fp32 chain planes)
 
     /* ⚠ `mBlk` is the rows ONE CLUSTER owns, and every on-chip extent below is built from it, not
      * from the batch. blockDim=1 was measured first on the backward and cost 666 us against the
@@ -164,20 +169,31 @@ struct Layout {
      * does not pay if it also removes the machine.
      * ⚠ mBlk MUST divide the batch exactly: a ragged tail would make SplitA's srcStride differ
      * between the full blocks and the last one. The host picks a divisor instead. */
-    /* dtypeSize personalises every on-chip footprint to the OPERAND dtype (4 = fp32,
+    /* dtypeSize personalises the L1 (cube-side) footprint to the OPERAND dtype (4 = fp32,
      * 2 = fp16). The host passes it from the input desc; the kernel passes sizeof(T).
      * This ctor is where the old two-TU scheme's macro C0F/ELEM_SZ used to live -- a
      * macro that silently evaluated to the FP32 pair in the HOST compilation unit
      * regardless of the kernel TU's dtype, mis-sizing every fp16 layout. */
+    /* THE VECTOR CHAIN IS ALWAYS FP32 (repo convention: bidirection_lstm fp16 and
+     * dynamic_rnn LstmFP16 compute gates/state in fp32 and cast only at the GM
+     * boundary). L0C already accumulates fp32; the main-loop drain lands un-quantized
+     * (ch::DrainToF32), so dualDstCtl's M-split applies to BOTH dtypes and rowsMax
+     * is CeilDiv(mBlk,2) unconditionally. tBuf is the one T-sized plane: the
+     * Cast staging between the fp32 chain and the T-typed GM/WS/L1 operands. */
     CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk,
                    uint32_t dtypeSize = sizeof(float))
         : b(bIn), hid(hIn), steps(tIn), mAll(bIn), m(mBlk), k(hIn), n(hIn),
+          kTot((dtypeSize == 2) ? 2 * hIn : hIn),
           rowsMax(SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk),
           plane((SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk) * hIn)
     {
         const uint32_t c0f = ch::C0_BYTES / dtypeSize;   // fractal width IN ELEMENTS
-        const uint32_t esz = dtypeSize;
-        aElems = ch::CeilDiv(hid, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f;   // [m, H]
+        const uint32_t esz = dtypeSize;                  // operand dtype: L1 / tBuf only
+        /* fp16 SPLIT-A: the A tile carries h as TWO fp16 captures (hi + lo residual),
+         * giving the feedback matmul fp32-grade precision (the plain single capture
+         * leaves a 2^-11 relative error per step that explodes at near-cancellation
+         * cs points -- measured as mare 479-2159 vs the fp32 golden). */
+        aElems = ch::CeilDiv(kTot, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f;  // [m, kTot]
         bElems = ch::CeilDiv(n, c0f) * ch::CeilAlign(hid, ch::CUBE_BLOCK) * c0f;   // [H, H] per gate
         cElems = ch::CeilAlign(m, ch::CUBE_BLOCK) * ch::CeilAlign(n, ch::CUBE_BLOCK);
 
@@ -198,25 +214,28 @@ struct Layout {
 
         ch::Bump ub;
         for (uint32_t g = 0; g < GATES; ++g) {
-            cub[g] = ub.Take(plane * esz);            // drain destinations, one per gate
+            cub[g] = ub.Take(plane * 4);             // drain destinations, one per gate (fp32)
         }
-        gi = ub.Take(plane * esz);
-        gf = ub.Take(plane * esz);
-        gg = ub.Take(plane * esz);
-        go = ub.Take(plane * esz);
-        cc = ub.Take(plane * esz);                    // carried across the whole sweep
-        hh = ub.Take(plane * esz);                    // ditto -- neither ever leaves UB
+        gi = ub.Take(plane * 4);
+        gf = ub.Take(plane * 4);
+        gg = ub.Take(plane * 4);
+        go = ub.Take(plane * 4);
+        cc = ub.Take(plane * 4);                     // carried across the whole sweep
+        hh = ub.Take(plane * 4);                     // ditto -- neither ever leaves UB
         /* tanh(c_t). A REAL plane rather than an alias of the dead `t4`: the bump allocator exists
          * to make silent aliasing unrepresentable, and 1 plane of 15 is not worth giving that up. */
-        co = ub.Take(plane * esz);
-        t1 = ub.Take(plane * esz);
-        t2 = ub.Take(plane * esz);
-        t3 = ub.Take(plane * esz);
-        t4 = ub.Take(plane * esz);
+        co = ub.Take(plane * 4);
+        t1 = ub.Take(plane * 4);
+        t2 = ub.Take(plane * 4);
+        t3 = ub.Take(plane * 4);
+        t4 = ub.Take(plane * 4);
         msk = ub.TakeT<uint8_t>(plane);
-        wci = ub.Take(hid * esz);
-        wcf = ub.Take(hid * esz);
-        wco = ub.Take(hid * esz);
+        /* +16 elements: the odd-shape chunk reader stages an up-to-32B-extended chunk here
+         * (rowElems + 16 in the worst fp16 case), which exceeds a bare plane at small mBlk. */
+        tBuf = ub.Take(plane * esz + 16 * esz);   // T-sized staging: GM<->fp32 chain boundary
+        wci = ub.Take(hid * 4);        // fp32 chain planes
+        wcf = ub.Take(hid * 4);
+        wco = ub.Take(hid * 4);
         ubBytes = ub.cur;
     }
 };
@@ -235,6 +254,7 @@ struct BlockLstmTilingData {
     uint32_t hiddenSize;   // H (REAL)
     uint32_t padI;         // I rounded up to C0F -- the extent every on-chip NZ tile uses
     uint32_t padH;         // H rounded up to C0F -- ditto
+    uint32_t isFp16;       // 1 = fp16 operands, 0 = fp32: the kernel entry's template selector
     uint32_t timeStep;     // T
     uint32_t seqLenMax;    // <= T
 
@@ -250,18 +270,22 @@ struct BlockLstmTilingData {
     uint32_t usePeephole;  // 0 or 1
     uint32_t gateOrder;    // 0=IFCO (V2), 1=ICFO (V1)
 
-    // Workspace offsets in ELEMENTS (fp32), from the start of the user area.
+    // Workspace offsets in BYTES from the start of the user area.
     // ⚠ igates/store strides are in units of padH (4*padH per row), NOT 4*H: the
     // strided UB copies that read/write these planes express their pitch in
     // 32-byte blocks, so the workspace adopts the padded extent. The seven GM
     // outputs keep the REAL H -- the scatter tail-blocks them down on the way out.
+    // ⚠ offIgates is ALWAYS an fp32 region for BOTH operand dtypes (no fp16
+    // round-trip of the x-side pre-activations; see TilingFunc).
     uint32_t offPadX;      // [T, B, padI]      x restaged with zero-filled pad columns
     uint32_t offPadW;      // [padI+padH, 4*padH] w restaged, rows AND columns padded
     uint32_t offPadB;      // [4*padH]          b restaged, each gate row padded
-    uint32_t offIgates;    // [T, B, 4*padH]
+    uint32_t offIgates;    // [T, B, 4*padH]    fp32 for both dtypes
     uint32_t offHAll;      // [T+1, B, padH]   slot 0 = h_prev
     uint32_t offCAll;      // [T+1, B, padH]   slot 0 = cs_prev
     uint32_t offStore;     // [T, B, 4*padH]   i, f, ci(g), o post-activation
+    uint32_t offCo;        // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
+                           //                   scatter source; T+1 matches hAll/cAll)
 };
 
 #endif  // BLOCK_LSTM_TILING_H

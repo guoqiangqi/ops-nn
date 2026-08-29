@@ -92,9 +92,9 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     const uint32_t padI = (I + c0 - 1) / c0 * c0;
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
 
-    /* TilingKey: 1 = fp16, 0 = fp32. The kernel entry decodes this to pick the template
-     * instantiation -- single TU, no build-time dtype macros. */
-    (void)context->SetTilingKey(dtypeSize == 2 ? 1 : 0);
+    /* NO SetTilingKey -- see the measured rationale in block_lstm_tiling.cpp.
+     * The dtype travels in TilingData::isFp16; key defaults to 0 on both the
+     * binary-build and runtime paths, so symbols stay consistent. */
 
     const uint32_t mBlk = fwd::PickRowsPerBlock(B, blg::MAX_CLUSTERS);
     uint32_t tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
@@ -110,6 +110,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 
     td->batch = B; td->inputSize = I; td->hiddenSize = H; td->timeStep = T;
     td->padI = padI; td->padH = padH;
+    td->isFp16 = (dtypeSize == 2) ? 1 : 0;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlk;
     td->blockDim = B / mBlk;
@@ -144,6 +145,15 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     off += (size_t)td->blockDim * 2 * fwd::GATES * padH;
     td->offPeepPar = off;
     off += (size_t)td->blockDim * 2 * 3 * padH;
+
+    /* Odd-shape OUTPUT staging: padded, aligned WS planes the final segment scatter
+     * reads (per-row GM writes are illegal when I*esz / H*esz is not a 32B multiple).
+     * x_grad [T,B,padI]; cs_prev_grad / h_prev_grad [B,padH]; the REDUCED w_grad
+     * [padI+padH, 4*padH] (padded row space, I->padI gap rows included as zeros). */
+    td->offXG = off;        off += (size_t)T * B * padI;
+    td->offCspG = off;      off += (size_t)B * padH;
+    td->offHpG = off;       off += (size_t)B * padH;
+    td->offWRed = off;      off += (size_t)(padI + padH) * fwd::GATES * padH;
 
     const size_t wsFloats = (size_t)off;
     context->SetBlockDim(td->blockDim);

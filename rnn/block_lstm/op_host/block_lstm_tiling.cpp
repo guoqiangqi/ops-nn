@@ -102,9 +102,16 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const uint32_t padI = (I + c0 - 1) / c0 * c0;
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
 
-    /* TilingKey: 1 = fp16, 0 = fp32. The kernel entry decodes this to pick the
-     * template instantiation -- single TU, no build-time dtype macros. */
-    (void)context->SetTilingKey(dtypeSize == 2 ? 1 : 0);
+    /* NO SetTilingKey, deliberately. Measured facts:
+     *  1. The binary-build pipeline compiles every dtype variant through ONE wrapper
+     *     py whose embedded __inputs__ are fp16, so a dtype-dependent key stamps every
+     *     .o with the fp16 key while runtime tiling returns the real dtype's key --
+     *     symbol resolution then fails (symbols base_<fp16key> vs lookup base_<realkey>).
+     *  2. Large constant keys (10000001) are zeroed on the binary-build path anyway.
+     *  3. With no key set, BOTH the binary build and the runtime default to key 0 and
+     *     stamp/resolve the same symbol base_0 -- consistent by construction.
+     * The dtype therefore travels in TilingData::isFp16, and the kernel entry
+     * dispatches the template instantiation from it. */
 
     const uint32_t mBlk = fwd::PickRowsPerBlock(B, blv2::MAX_CLUSTERS);
     if (mBlk == 0 || B % mBlk != 0) {
@@ -123,6 +130,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->hiddenSize = H;
     td->padI = padI;
     td->padH = padH;
+    td->isFp16 = (dtypeSize == 2) ? 1 : 0;
     td->timeStep = T;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlk;
@@ -134,25 +142,32 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = gateOrder;
 
-    /* Workspace offsets in ELEMENTS of the operand dtype, all in PADDED units: the
-     * strided UB copies over igates/store state their pitch in 32-byte blocks, so
-     * the workspace adopts padH (4*padH per row). The GM outputs are NOT affected --
-     * they keep the real H and the scatter tail-blocks them.
+    /* Workspace offsets in BYTES from the start of the user area, all regions in
+     * PADDED units: the strided UB copies over igates/store state their pitch in
+     * 32-byte blocks, so the workspace adopts padH (4*padH per row). The GM outputs
+     * are NOT affected -- they keep the real H and the scatter tail-blocks them.
      * Padded operand copies come FIRST: x/w/b are restaged once (zero-filled tails)
      * so every subsequent Nd2Nz load reads an aligned workspace buffer and never
      * reads past the end of a user tensor.
      *   offPadX   [T, B, padI]         x, padded columns zero-filled (A-tile source)
      *   offPadW   [padI+padH, 4*padH]  w, padded rows AND columns zero-filled (B-tile
      *                                  source; the real row stride 4H becomes 4*padH)
-     *   offPadB   [4*padH]             b, each gate row padded to padH */
+     *   offPadB   [4*padH]             b, each gate row padded to padH
+     * ⚠ offIgates is ALWAYS fp32 for BOTH operand dtypes: the x-side pre-activations
+     * must not round-trip through fp16 (measured on real Ascend 950PR, B=1 fp16:
+     * near-cancellation cs values carried 6% error from the half round-trip alone,
+     * 118x the remote fp32-accumulate third party; with fp32 igates the same points
+     * carry only output-quantization error). Same convention as bidirection_lstm,
+     * whose fp16 kernel also keeps gate workspaces GlobalTensor<float>. */
     uint32_t off = 0;
-    td->offPadX = off;   off += (size_t)T * B * padI;
-    td->offPadW = off;   off += (size_t)(padI + padH) * fwd::GATES * padH;
-    td->offPadB = off;   off += fwd::GATES * padH;
-    td->offIgates = off; off += (size_t)T * B * fwd::GATES * padH;
-    td->offHAll   = off; off += (size_t)(T + 1) * B * padH;
-    td->offCAll   = off; off += (size_t)(T + 1) * B * padH;
-    td->offStore  = off; off += (size_t)T * B * fwd::GATES * padH;
+    td->offPadX = off;   off += (size_t)T * B * padI * dtypeSize;
+    td->offPadW = off;   off += (size_t)(padI + padH) * fwd::GATES * padH * dtypeSize;
+    td->offPadB = off;   off += (size_t)fwd::GATES * padH * dtypeSize;
+    td->offIgates = off; off += (size_t)T * B * fwd::GATES * padH * 4;
+    td->offHAll   = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
+    td->offCAll   = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
+    td->offStore  = off; off += (size_t)T * B * fwd::GATES * padH * dtypeSize;
+    td->offCo     = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
 
     context->SetBlockDim(td->blockDim);
     (void)context->SetScheduleMode(1U);
@@ -165,7 +180,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (wsSizes == nullptr) {
         BLSTM_REFUSE("the tiling context returned no workspace slot");
     }
-    wsSizes[0] = sysWs + (size_t)off * dtypeSize;
+    wsSizes[0] = sysWs + (size_t)off;
     return ge::GRAPH_SUCCESS;
 }
 
