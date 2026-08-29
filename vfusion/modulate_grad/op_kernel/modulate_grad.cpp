@@ -51,7 +51,7 @@ private:
     uint32_t splitByD_, coresPerB_, formerNum_, formerLength_;
     uint32_t tailNum_, tailLength_, maxRowsPerTile_;
 
-    //当前核心处理的相关参数
+    // 当前核心处理的相关参数
     uint32_t coreId_, b_index_, d_start_, totalD_, totalcutD_;
     uint32_t currentL_, currentD_, len_, num, cores_;
     // B较大时分块参数
@@ -467,19 +467,10 @@ extern "C" __global__ __aicore__ void modulate_grad(GM_ADDR grad_Output, GM_ADDR
     }
 
     using namespace AscendC;
-    volatile uint64_t scaleAddr = reinterpret_cast<uint64_t>(Scale);
-    volatile uint64_t shiftAddr = reinterpret_cast<uint64_t>(Shift);
-    volatile uint64_t gradScaleAddr = reinterpret_cast<uint64_t>(grad_scale);
-    volatile uint64_t gradShiftAddr = reinterpret_cast<uint64_t>(grad_shift);
-    if (scaleAddr == 0 || gradScaleAddr == 0) {
-        tiling_data.has_scale = 0;
-    }
-    if (shiftAddr == 0 || gradShiftAddr == 0) {
-        tiling_data.has_shift = 0;
-    }
     ModulateGradKernel<float> kernel;
     PipeBarrier<PIPE_ALL>();
     kernel.Init(tiling_data, Input, grad_Output, grad_input, Scale, grad_scale, grad_shift);
     PipeBarrier<PIPE_ALL>();
     kernel.Process();
 }
+
