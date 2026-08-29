@@ -285,7 +285,7 @@ int main()
     aclrtStream stream;
 
     // non-zero output_padding only supported on Ascend950 (arch35), skip on other architectures
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    auto curArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch != NpuArch::DAV_3510) {
         LOG_PRINT(
             "Skip conv_transpose_1d_backward: non-zero output_padding only supported on Ascend950, current arch=%u\n",
