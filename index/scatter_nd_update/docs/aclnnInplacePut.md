@@ -239,7 +239,17 @@ aclnnStatus aclnnInplacePut(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnInplacePut默认确定性实现。
+  - Ascend 950PR/Ascend 950DT上默认非确定性实现：accumulate为false时，index存在重复元素则多核并行写入同一位置的顺序不定，多次执行结果可能不一致；accumulate为true时，采用原子累加，累加顺序不定，index存在重复元素时多次执行结果可能不一致。
+  - 其余产品的确定性情况见下方按芯片类型的说明。
+
+<!-- npu="950" id9 -->
+- 确定性说明：
+  - <term>Ascend 950PR/Ascend 950DT</term>：支持通过`aclrtSetSysParamOpt`开启确定性。开启后，accumulate为false且index元素个数大于1时为确定性实现；accumulate为true且数据类型为float/float16、index元素个数大于1时为确定性实现；其余场景开启后仍为非确定性实现。
+<!-- end id9 -->
+<!-- npu="A3,910b,310p,910" id10 -->
+- 确定性说明：
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：默认确定性实现。
+<!-- end id10 -->
 
 ## 调用示例
 

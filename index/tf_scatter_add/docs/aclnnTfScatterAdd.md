@@ -220,7 +220,17 @@ aclnnStatus aclnnTfScatterAdd(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnTfScatterAdd默认为非确定性实现，可通过确定性计算配置为确定性实现。
+  - Ascend 950PR/Ascend 950DT上默认非确定性实现（内部采用原子累加，相同输入多次执行的结果可能不一致）。
+
+<!-- npu="950" id7 -->
+- 确定性说明：
+  - <term>Ascend 950PR/Ascend 950DT</term>：支持通过`aclrtSetSysParamOpt`开启确定性。开启后，ScatterAdd场景在float/float16/bfloat16数据类型且updates为非标量时为确定性实现，ScatterNdAdd场景在float/float16数据类型且indices元素个数大于1时为确定性实现，其余场景仍为非确定性实现。
+<!-- end id7 -->
+<!-- npu="A3,910b" id8 -->
+- 确定性说明：
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：默认为非确定性实现，可通过确定性计算配置为确定性实现。
+<!-- end id8 -->
+
 - 需满足以下约束之一：
   - updates.shape = indices.shape + varRef.shape[1:]
   - indices.shape[-1] <= varRef.shape.rank且updates.shape = indices.shape[:-1] + varRef.shape[indices.shape[-1]:]
