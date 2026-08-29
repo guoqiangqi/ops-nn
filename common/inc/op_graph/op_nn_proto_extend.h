@@ -233,33 +233,36 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .OP_END_FACTORY_REG(AscendRequantS16)
 #endif
 
-    /**
-     * @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
-     * @par Inputs:
-     * Two inputs, including:
-     * @li x1: A matrix Tensor. Must be one of the following types: float16,
-     * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
-     * @li x2: A matrix Tensor. Must be one of the following types: float16,
-     * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
-     * @par Attributes:
-     * @li adj_x1: A bool. If True, changes the shape of "x1" from [B, M, K]
-     * to [B, K, M] before multiplication.
-     * @li adj_x2: A bool. If True, changes the shape of "x2" from [B, K, N]
-     * to [B, N, K] before multiplication.
-     * @par Outputs:
-     * y: The result matrix Tensor. Must be one of the following types: float16,
-     * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW]. BatchMatMul supports broadcasting in the
-     * batch dimensions.
-     * @par Third-party framework compatibility
-     * Compatible with the TensorFlow operator BatchMatmul.
-     */
-    REG_OP(BatchMatMul)
+/**
+ * @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
+ * @par Inputs:
+ * Two inputs, including:
+ * @li x1: A matrix Tensor. Must be one of the following types: float16,
+ * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
+ * @li x2: A matrix Tensor. Must be one of the following types: float16,
+ * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
+ * @par Attributes:
+ * @li adj_x1: A bool. If True, changes the shape of "x1" from [B, M, K]
+ * to [B, K, M] before multiplication.
+ * @li adj_x2: A bool. If True, changes the shape of "x2" from [B, K, N]
+ * to [B, N, K] before multiplication.
+ * @par Outputs:
+ * y: The result matrix Tensor. Must be one of the following types: float16,
+ * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW]. BatchMatMul supports broadcasting in the
+ * batch dimensions.
+ * @par Third-party framework compatibility
+ * Compatible with the TensorFlow operator BatchMatmul.
+ */
+#ifndef OPS_PROTO_DEF_BATCHMATMUL
+#define OPS_PROTO_DEF_BATCHMATMUL
+        REG_OP(BatchMatMul)
     .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
     .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
     .ATTR(adj_x1, Bool, false)
     .ATTR(adj_x2, Bool, false)
     .OP_END_FACTORY_REG(BatchMatMul)
+#endif
 
     /**
      * @brief Computes a 2D deformable convolution given 4D "x", "filter" and
@@ -641,35 +644,37 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(input_forget, Int, 0)
     .OP_END_FACTORY_REG(CommonLSTM)
 
-    /**
-     * @brief Multiplies matrix "a" by matrix "b", producing "a @ b" .
-     * @par Inputs:
-     * Four inputs, including:
-     * @li x1: A matrix Tensor. Must be one of the following types: float16,
-     * float32, int32, int8, int4, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
-     * @li x2: A matrix Tensor. Must be one of the following types: float16,
-     * float32, int32, int8, int4, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
-     * @li bias: A optional Tensor. Must be one of the following types:
-     * float16, float32, int32, bfloat16. Has format [ND, NHWC, NCHW].
-     * @li offset_w: A optional Tensor. Must be one of the following types:
-     * int8, int4. Has format [ND, NHWC, NCHW].
-     * @par Attributes:
-     * @li adj_x1: A bool. If True, changes the shape of "x1" from [B, M, K] to
-     * [B, K, M] before multiplication.
-     * @li adj_x2: A bool. If True, changes the shape of "x2" from [B, K, N] to
-     * [B, N, K] before multiplication.
-     * @li offset_x: An optional integer for quantized BatchMatMulV2.
-     * @par Outputs:
-     * y: The result matrix Tensor. Must be one of the following types: float16,
-     * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC]. Has the same shape
-     * length as "x1" and "x2".
-     * @attention Constraints:
-     * if performances better in format NZ, please close
-     * "MatmulTransdataFusionPass" in fusion configuration.
-     * @par Third-party framework compatibility
-     * Compatible with the TensorFlow operator BatchMatmul.
-     */
-    REG_OP(BatchMatMulV2)
+/**
+ * @brief Multiplies matrix "a" by matrix "b", producing "a @ b" .
+ * @par Inputs:
+ * Four inputs, including:
+ * @li x1: A matrix Tensor. Must be one of the following types: float16,
+ * float32, int32, int8, int4, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
+ * @li x2: A matrix Tensor. Must be one of the following types: float16,
+ * float32, int32, int8, int4, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
+ * @li bias: A optional Tensor. Must be one of the following types:
+ * float16, float32, int32, bfloat16. Has format [ND, NHWC, NCHW].
+ * @li offset_w: A optional Tensor. Must be one of the following types:
+ * int8, int4. Has format [ND, NHWC, NCHW].
+ * @par Attributes:
+ * @li adj_x1: A bool. If True, changes the shape of "x1" from [B, M, K] to
+ * [B, K, M] before multiplication.
+ * @li adj_x2: A bool. If True, changes the shape of "x2" from [B, K, N] to
+ * [B, N, K] before multiplication.
+ * @li offset_x: An optional integer for quantized BatchMatMulV2.
+ * @par Outputs:
+ * y: The result matrix Tensor. Must be one of the following types: float16,
+ * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC]. Has the same shape
+ * length as "x1" and "x2".
+ * @attention Constraints:
+ * if performances better in format NZ, please close
+ * "MatmulTransdataFusionPass" in fusion configuration.
+ * @par Third-party framework compatibility
+ * Compatible with the TensorFlow operator BatchMatmul.
+ */
+#ifndef OPS_PROTO_DEF_BATCHMATMULV2
+#define OPS_PROTO_DEF_BATCHMATMULV2
+        REG_OP(BatchMatMulV2)
     .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
     .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
@@ -679,6 +684,7 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(adj_x2, Bool, false)
     .ATTR(offset_x, Int, 0)
     .OP_END_FACTORY_REG(BatchMatMulV2)
+#endif
 
     /**
     * @brief Sum the alpha according to the offset and ksize,
@@ -1189,111 +1195,113 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(offset_x, Int, 0)
     .OP_END_FACTORY_REG(Conv3D)
 
-    /**
-    *@brief Computes the transpose of convolution 2d with respect to the input.
-    *@par Inputs:
-        * Five inputs:
-        * @li input_size: A Tensor of type int32 or int64. An integer vector
-        * representing the shape of input, where input is a 4-D tensor
-        * [batch, height, width, channels] or [batch, channels, height, width].
-        * @li x: A Tensor of type int8, float16, bfloat16. 4-D with shape [batch,
-        * out_height, out_width, out_channels] or [batch, out_channels, out_height,
-        * out_width].
-        * @li filter: A Tensor of type int8, float16, bfloat16. Must have the same
-        * type as "x".
-        * 4-D with shape [filter_height, filter_width, in_channels, out_channels].
-        * or [out_channels, filter_height, filter_width, in_channels].
-        * or [out_channels, in_channel, filter_height, filter_width].
-        * @li bias: An optional 1D tensor of type float16, float32, int32.
-        *  Format is "ND".
-        * @li offset_w: An optional 1D tensor of type int8 for quantized inference. Reserved.
-        *\n
-        *\n
-        * The following are the supported data types and data formats:\n
-        *\n
-        *\n
-        | Tensor    | x       | filter  | bias    | y      |\n
-        |-----------|---------|---------|---------|--------|\n
-        | Data Type | float16 | float16 | float16 | float16 |\n
-        |           | bfloat16| bfloat16| float32 | bfloat16|\n
-        |           | float16 | float16 | float32 | float32 |\n
-        |           | float32 | float32 | float32 | float32 |\n
-        |           | int8    | int8    | int32    | int32   |\n
-        | Format    | NCHW    | NCHW    | ND      | NCHW    |\n
-        |           | NHWC    | HWCN    | ND      | NHWC    |\n
-        *\n
-        * int8 for x and filter is not supported in 1971.
-        * When input x and filter is int8, a dequant or requant operator must be followed.
-        *
-    *@par Attributes:
-        * @li strides: A required tuple/list of 4 integers. The stride of the sliding
-        * window for H/W dimension. The index of H/W is the same as data_format.
-        * @li pads: A required tuple/list of 4 integers, [top, bottom, left, right]
-        * pads on feature map.
-        * @li groups: An optional integer of blocked connections from input channels to output
-        * channels. Defaults to "1".
-        * @li dilations: An optional tuple/list of 4 integers, The dilation factor for each
-        * dimension of input. The value of N/C dimensions must be 1. Must be with shape
-        * [1, 1, dilation_height, dilation_width] or [1, dilation_height, dilation_width, 1].
-        * Defaults to [1, 1, 1, 1].
-        * @li data_format: An optional string from: "NHWC", "NCHW".
-        * Defaults to "NHWC". Specify the data format of the input and output data.
-        * @li output_padding: An optional tuple/list of integers. The size will be added
-        * in the output shape. The value of N/C dimensions must be 1. Defaults to [0, 0, 0, 0].
-        * @li offset_x: An optional int. Input offset, used for quantized inference.
-        * The negative offset added to the input image for int8 type. Ensure offset_x
-        * within the effective range of int8 [-128, 127]. Defaults to "0".
-        *\n
-        *\n
-        * The following value range restrictions must be met:\n
-        *\n
-        *\n
-        | Name             | Field    | Scope        |\n
-        |------------------|----------|--------------|\n
-        | input_size       | H        | [1, 4096]    |\n
-        |                  | W        | [1, 4096]    |\n
-        | x (out_backprop) | H*strideH| [1, 4096]    |\n
-        |                  | W*strideW| [1, 4096]    |\n
-        | filter           | H        | [1, 255]     |\n
-        |                  | W        | [1, 255]     |\n
-        | y (fmap)         | H        | [1, 4096]    |\n
-        |                  | W        | [1, 4096]    |\n
-        | strides          | H        | [1, 63]      |\n
-        |                  | W        | [1, 63]      |\n
-        | pads             | Top      | [0, 255]     |\n
-        |                  | Bottom   | [0, 255]     |\n
-        |                  | Left     | [0, 255]     |\n
-        |                  | Right    | [0, 255]     |\n
-        | groups           |          | [1, 65535]   |\n
-        | dilations        | H        | [1, 255]     |\n
-        |                  | W        | [1, 255]     |\n
-        | output_padding   | N        | [0, 0]       |\n
-        |                  | C        | [0, 0]       |\n
-        |                  | H        | [0, 4096]    |\n
-        |                  | W        | [0, 4096]    |\n
-        | Offset_x         |          | [-128, 127]  |\n
-        *\n
-        * In Atlas Training Series Product, fmap or out_backprop's H and W not support 1 when\n
-        * fmap_h + pad_top + pad_bottom != (filter_height - 1) * dilation_h + 1
-        * and filter_width > fmap_width.
-        * If filter_h = 1 and filter_w = 1, out_backprop_w * stride_h * stride_w
-        *  < 4096. \n
-        *
-    *@par Outputs:
-        * y: A Tensor. A Tensor of type float16, bfloat16, float32, int32, and has
-        *  same format as input_size.
-        *\n
-        *     out_backprop_height = (fmap_height + pad_top + pad_bottom -
-        *                           (dilation_h * (filter_height - 1) + 1) - output_padding_height)
-        *                           / stride_h + 1
-        *\n
-        *     out_backprop_width = (fmap_width + pad_left + pad_right -
-        *                          (dilation_w * (filter_width - 1) + 1) - output_padding_width)
-        *                          / stride_w + 1
-        *\n
-        *
-    */
-    REG_OP(Conv2DTranspose)
+/**
+*@brief Computes the transpose of convolution 2d with respect to the input.
+*@par Inputs:
+    * Five inputs:
+    * @li input_size: A Tensor of type int32 or int64. An integer vector
+    * representing the shape of input, where input is a 4-D tensor
+    * [batch, height, width, channels] or [batch, channels, height, width].
+    * @li x: A Tensor of type int8, float16, bfloat16. 4-D with shape [batch,
+    * out_height, out_width, out_channels] or [batch, out_channels, out_height,
+    * out_width].
+    * @li filter: A Tensor of type int8, float16, bfloat16. Must have the same
+    * type as "x".
+    * 4-D with shape [filter_height, filter_width, in_channels, out_channels].
+    * or [out_channels, filter_height, filter_width, in_channels].
+    * or [out_channels, in_channel, filter_height, filter_width].
+    * @li bias: An optional 1D tensor of type float16, float32, int32.
+    *  Format is "ND".
+    * @li offset_w: An optional 1D tensor of type int8 for quantized inference. Reserved.
+    *\n
+    *\n
+    * The following are the supported data types and data formats:\n
+    *\n
+    *\n
+    | Tensor    | x       | filter  | bias    | y      |\n
+    |-----------|---------|---------|---------|--------|\n
+    | Data Type | float16 | float16 | float16 | float16 |\n
+    |           | bfloat16| bfloat16| float32 | bfloat16|\n
+    |           | float16 | float16 | float32 | float32 |\n
+    |           | float32 | float32 | float32 | float32 |\n
+    |           | int8    | int8    | int32    | int32   |\n
+    | Format    | NCHW    | NCHW    | ND      | NCHW    |\n
+    |           | NHWC    | HWCN    | ND      | NHWC    |\n
+    *\n
+    * int8 for x and filter is not supported in 1971.
+    * When input x and filter is int8, a dequant or requant operator must be followed.
+    *
+*@par Attributes:
+    * @li strides: A required tuple/list of 4 integers. The stride of the sliding
+    * window for H/W dimension. The index of H/W is the same as data_format.
+    * @li pads: A required tuple/list of 4 integers, [top, bottom, left, right]
+    * pads on feature map.
+    * @li groups: An optional integer of blocked connections from input channels to output
+    * channels. Defaults to "1".
+    * @li dilations: An optional tuple/list of 4 integers, The dilation factor for each
+    * dimension of input. The value of N/C dimensions must be 1. Must be with shape
+    * [1, 1, dilation_height, dilation_width] or [1, dilation_height, dilation_width, 1].
+    * Defaults to [1, 1, 1, 1].
+    * @li data_format: An optional string from: "NHWC", "NCHW".
+    * Defaults to "NHWC". Specify the data format of the input and output data.
+    * @li output_padding: An optional tuple/list of integers. The size will be added
+    * in the output shape. The value of N/C dimensions must be 1. Defaults to [0, 0, 0, 0].
+    * @li offset_x: An optional int. Input offset, used for quantized inference.
+    * The negative offset added to the input image for int8 type. Ensure offset_x
+    * within the effective range of int8 [-128, 127]. Defaults to "0".
+    *\n
+    *\n
+    * The following value range restrictions must be met:\n
+    *\n
+    *\n
+    | Name             | Field    | Scope        |\n
+    |------------------|----------|--------------|\n
+    | input_size       | H        | [1, 4096]    |\n
+    |                  | W        | [1, 4096]    |\n
+    | x (out_backprop) | H*strideH| [1, 4096]    |\n
+    |                  | W*strideW| [1, 4096]    |\n
+    | filter           | H        | [1, 255]     |\n
+    |                  | W        | [1, 255]     |\n
+    | y (fmap)         | H        | [1, 4096]    |\n
+    |                  | W        | [1, 4096]    |\n
+    | strides          | H        | [1, 63]      |\n
+    |                  | W        | [1, 63]      |\n
+    | pads             | Top      | [0, 255]     |\n
+    |                  | Bottom   | [0, 255]     |\n
+    |                  | Left     | [0, 255]     |\n
+    |                  | Right    | [0, 255]     |\n
+    | groups           |          | [1, 65535]   |\n
+    | dilations        | H        | [1, 255]     |\n
+    |                  | W        | [1, 255]     |\n
+    | output_padding   | N        | [0, 0]       |\n
+    |                  | C        | [0, 0]       |\n
+    |                  | H        | [0, 4096]    |\n
+    |                  | W        | [0, 4096]    |\n
+    | Offset_x         |          | [-128, 127]  |\n
+    *\n
+    * In Atlas Training Series Product, fmap or out_backprop's H and W not support 1 when\n
+    * fmap_h + pad_top + pad_bottom != (filter_height - 1) * dilation_h + 1
+    * and filter_width > fmap_width.
+    * If filter_h = 1 and filter_w = 1, out_backprop_w * stride_h * stride_w
+    *  < 4096. \n
+    *
+*@par Outputs:
+    * y: A Tensor. A Tensor of type float16, bfloat16, float32, int32, and has
+    *  same format as input_size.
+    *\n
+    *     out_backprop_height = (fmap_height + pad_top + pad_bottom -
+    *                           (dilation_h * (filter_height - 1) + 1) - output_padding_height)
+    *                           / stride_h + 1
+    *\n
+    *     out_backprop_width = (fmap_width + pad_left + pad_right -
+    *                          (dilation_w * (filter_width - 1) + 1) - output_padding_width)
+    *                          / stride_w + 1
+    *\n
+    *
+*/
+#ifndef OPS_PROTO_DEF_CONV2DTRANSPOSE
+#define OPS_PROTO_DEF_CONV2DTRANSPOSE
+        REG_OP(Conv2DTranspose)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
     .INPUT(x, TensorType({DT_FLOAT16, DT_INT8, DT_BF16}))
     .INPUT(filter, TensorType({DT_FLOAT16, DT_INT8, DT_BF16}))
@@ -1308,72 +1316,75 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(output_padding, ListInt, {0, 0, 0, 0})
     .ATTR(offset_x, Int, 0)
     .OP_END_FACTORY_REG(Conv2DTranspose)
+#endif
 
-    /**
-    *@brief Computes the transpose of convolution 3d with respect to the input.
+/**
+*@brief Computes the transpose of convolution 3d with respect to the input.
 
-    *@par Inputs:
-        * @li input_size: A Tensor of type int32 or int64. An integer vector
-        * representing the shape of input.
-        * Any value of input_size must be in [1, 2147483647].
-        * @li x: A Tensor of type float16 or bfloat16. The format
-        * is NDHWC or NCDHW.
-        * @li filter: A Tensor of type float16 or bfloat16, currently does not support int8.
-        * The format is NDHWC, NCDHW or DHWCN.
-        * height (H) and width (W) dimensions must be in [1, 511].
-        * The other dimensions of filter shape must be in [1, 2147483647].
-        * @li bias: Optional. An optional 1D tensor of type float16 and float32. When x
-        * is float16, bias is float16. When x is bfloat16, bias is float32.
-        * Currently bias is not supported on Atlas 200/500 A2 Inference Product and
-        * Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component.
-    Reserved.
-        * @li offset_w: Optional. An optional 1D tensor for quantized deconvolution.
-        * Currently offset_w is not supported on Atlas 200/500 A2 Inference Product and
-        * Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component.
-    Reserved.
+*@par Inputs:
+    * @li input_size: A Tensor of type int32 or int64. An integer vector
+    * representing the shape of input.
+    * Any value of input_size must be in [1, 2147483647].
+    * @li x: A Tensor of type float16 or bfloat16. The format
+    * is NDHWC or NCDHW.
+    * @li filter: A Tensor of type float16 or bfloat16, currently does not support int8.
+    * The format is NDHWC, NCDHW or DHWCN.
+    * height (H) and width (W) dimensions must be in [1, 511].
+    * The other dimensions of filter shape must be in [1, 2147483647].
+    * @li bias: Optional. An optional 1D tensor of type float16 and float32. When x
+    * is float16, bias is float16. When x is bfloat16, bias is float32.
+    * Currently bias is not supported on Atlas 200/500 A2 Inference Product and
+    * Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component.
+Reserved.
+    * @li offset_w: Optional. An optional 1D tensor for quantized deconvolution.
+    * Currently offset_w is not supported on Atlas 200/500 A2 Inference Product and
+    * Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component.
+Reserved.
 
-    *@par Attributes:
-        * @li strides: Required. A tuple/list of 5 integers. Specifies the stride of
-        * the sliding window for each dimension of "x".
-        * Has the same format as "x".
-        * The batch(N) and channels(C) must be 1.
-        * The other values of strides must be in [1, 2147483647].
-        * @li pads: Required. A tuple/list of 6 integers.
-        * [front, back, top, bottom, left, right] pads on feature map.
-        * The top, bottom, left and right must be in [0, 255].
-        * The front and back must be in [0, 2147483647].
-        * @li dilations: Optional. A tuple/list of 5 integers,
-        * The dilation factor for each dimension of input.
-        * Has the same format as "x".
-        * The batch(N) and channel(C) must be 1.
-        * The depth(D), height(H) and width(W) must be in [1, 255].
-        * In graph mode, only configuration to [1, 1, 1, 1, 1] is supported.
-        * @li groups: Optional. Number of blocked connections from input channels to
-        *  output channels. Defaults to 1.
-        * The value of groups must be in [1, 65535].
-        * @li data_format: Optional. A string from: "NDHWC", "NCDHW".
-        * Defaults to "NDHWC". Specify the data format of the input and output data.
-        * @li output_padding: Optional. The size will be added in the output shape.
-        * Defaults to [0, 0, 0, 0, 0].
-        * Currently output_padding is not supported on Atlas 200/500 A2 Inference Product and
-        * Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component.
-        * In graph mode, only configuration to [0, 0, 0, 0, 0] is supported.
-        * @li offset_x: Optional. Input offset_x value. Defaults to 0.
-        * Currently offset_x is not supported on Atlas 200/500 A2 Inference Product and
-        * Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component.
-    Reserved.
+*@par Attributes:
+    * @li strides: Required. A tuple/list of 5 integers. Specifies the stride of
+    * the sliding window for each dimension of "x".
+    * Has the same format as "x".
+    * The batch(N) and channels(C) must be 1.
+    * The other values of strides must be in [1, 2147483647].
+    * @li pads: Required. A tuple/list of 6 integers.
+    * [front, back, top, bottom, left, right] pads on feature map.
+    * The top, bottom, left and right must be in [0, 255].
+    * The front and back must be in [0, 2147483647].
+    * @li dilations: Optional. A tuple/list of 5 integers,
+    * The dilation factor for each dimension of input.
+    * Has the same format as "x".
+    * The batch(N) and channel(C) must be 1.
+    * The depth(D), height(H) and width(W) must be in [1, 255].
+    * In graph mode, only configuration to [1, 1, 1, 1, 1] is supported.
+    * @li groups: Optional. Number of blocked connections from input channels to
+    *  output channels. Defaults to 1.
+    * The value of groups must be in [1, 65535].
+    * @li data_format: Optional. A string from: "NDHWC", "NCDHW".
+    * Defaults to "NDHWC". Specify the data format of the input and output data.
+    * @li output_padding: Optional. The size will be added in the output shape.
+    * Defaults to [0, 0, 0, 0, 0].
+    * Currently output_padding is not supported on Atlas 200/500 A2 Inference Product and
+    * Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component.
+    * In graph mode, only configuration to [0, 0, 0, 0, 0] is supported.
+    * @li offset_x: Optional. Input offset_x value. Defaults to 0.
+    * Currently offset_x is not supported on Atlas 200/500 A2 Inference Product and
+    * Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component.
+Reserved.
 
-    *@par Outputs:
-        * y: A Tensor. Has the same format as "x", has the type float16, float32, bfloat16.
-        * Any dimension of y shape must be in [1, 2147483647].
+*@par Outputs:
+    * y: A Tensor. Has the same format as "x", has the type float16, float32, bfloat16.
+    * Any dimension of y shape must be in [1, 2147483647].
 
-    *@attention Constraints:\n
-        * Due to hardware resource restrictions,
-        * the operator fails to be executed in scenarios of some parameter value combinations.
-        * Analyze and rectify the fault based on the log information.
-        * If the fault persists, visit https://www.hiascend.com/support for technical support.
-    */
-    REG_OP(Conv3DTranspose)
+*@attention Constraints:\n
+    * Due to hardware resource restrictions,
+    * the operator fails to be executed in scenarios of some parameter value combinations.
+    * Analyze and rectify the fault based on the log information.
+    * If the fault persists, visit https://www.hiascend.com/support for technical support.
+*/
+#ifndef OPS_PROTO_DEF_CONV3DTRANSPOSE
+#define OPS_PROTO_DEF_CONV3DTRANSPOSE
+        REG_OP(Conv3DTranspose)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(filter, TensorType({DT_FLOAT16, DT_BF16}))
@@ -1388,6 +1399,7 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(output_padding, ListInt, {0, 0, 0, 0, 0})
     .ATTR(offset_x, Int, 0)
     .OP_END_FACTORY_REG(Conv3DTranspose)
+#endif
 
     /**
     *@brief Computes reciprocal of square root of "x" element-wise: y = 1/sqrt{x}.
@@ -1408,31 +1420,6 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .INPUT(x, TensorType::UnaryDataType())
     .OUTPUT(y, TensorType::UnaryDataType())
     .OP_END_FACTORY_REG(Rsqrt)
-
-    /**
-    *@brief Add tensor with value.
-
-    *@par Inputs:
-    *One input, including: \n
-    * x: A ND Tensor. Must be one of the following types:int32,int16, float16, float32, bfloat16,int64. \n
-
-    *@par Attributes:
-    *value: A scale. Must be float. \n
-
-    *@par Outputs:
-    *y: A ND Tensor. Has the same dtype and shape as "x1". \n
-
-    *@par Third-party framework compatibility:
-    * Compatible with the PyTorch operator adds.
-    *@attention Constraints:
-    * For parameters of the float32 type, there is no precision loss. For INT32 and INT64 parameters,
-    * precision loss occurs when the parameter value exceeds 2^24. it is recommended to use Add.
-    */
-    REG_OP(Adds)
-    .INPUT(x, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
-    .REQUIRED_ATTR(value, Float)
-    .OP_END_FACTORY_REG(Adds)
 
     /**
     * @brief Performs max pooling on the input .
@@ -1647,40 +1634,42 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(init, Bool, false)
     .OP_END_FACTORY_REG(Empty)
 
-    /**
-    * @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
-    * @par Inputs:
-    * Four inputs, including:
-    * @li x1: A matrix Tensor. 2D. Must be one of the following types: float32,
-    * float16, int32, int8, int4, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
-    * @li x2: A matrix Tensor. 2D. Must be one of the following types: float32,
-    * float16, int32, int8, int4, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
-    * @li bias: A 1D Tensor. Must be one of the following types: float32,
-    * float16, int32, bfloat16. Has format [ND, NHWC, NCHW].
-    * @li offset_w: A Optional 1D Tensor for quantized inference. Type is int8, int4, bfloat16.
-    * Reserved.
+/**
+* @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
+* @par Inputs:
+* Four inputs, including:
+* @li x1: A matrix Tensor. 2D. Must be one of the following types: float32,
+* float16, int32, int8, int4, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
+* @li x2: A matrix Tensor. 2D. Must be one of the following types: float32,
+* float16, int32, int8, int4, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
+* @li bias: A 1D Tensor. Must be one of the following types: float32,
+* float16, int32, bfloat16. Has format [ND, NHWC, NCHW].
+* @li offset_w: A Optional 1D Tensor for quantized inference. Type is int8, int4, bfloat16.
+* Reserved.
 
-    * @par Attributes:
-    * @li transpose_x1: A bool. If True, changes the shape of "x1" from [K, M] to
-    * [M, K] before multiplication.
-    * @li transpose_x2: A bool. If True, changes the shape of "x2" from [N, K] to
-    * [K, N] before multiplication.
-    * @li offset_x: An optional integer for quantized MatMulV2.
-    * The negative offset added to the input x1 for int8 type. Ensure offset_x
-    * within the effective range of int8 [-128, 127]. Defaults to "0".
+* @par Attributes:
+* @li transpose_x1: A bool. If True, changes the shape of "x1" from [K, M] to
+* [M, K] before multiplication.
+* @li transpose_x2: A bool. If True, changes the shape of "x2" from [N, K] to
+* [K, N] before multiplication.
+* @li offset_x: An optional integer for quantized MatMulV2.
+* The negative offset added to the input x1 for int8 type. Ensure offset_x
+* within the effective range of int8 [-128, 127]. Defaults to "0".
 
-    * @par Outputs:
-    * y: The result matrix Tensor. 2D. Must be one of the following types: float32,
-    * float16, int32, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
+* @par Outputs:
+* y: The result matrix Tensor. 2D. Must be one of the following types: float32,
+* float16, int32, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
 
-    * @attention Constraints:
-    * if performances better in format NZ, please close
-    * "MatmulTransdataFusionPass" in fusion configuration.
+* @attention Constraints:
+* if performances better in format NZ, please close
+* "MatmulTransdataFusionPass" in fusion configuration.
 
-    * @par Third-party framework compatibility
-    * Compatible with the TensorFlow operator MatMul.
-    */
-    REG_OP(MatMulV2)
+* @par Third-party framework compatibility
+* Compatible with the TensorFlow operator MatMul.
+*/
+#ifndef OPS_PROTO_DEF_MATMULV2
+#define OPS_PROTO_DEF_MATMULV2
+        REG_OP(MatMulV2)
     .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
     .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
@@ -1690,6 +1679,7 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(transpose_x2, Bool, false)
     .ATTR(offset_x, Int, 0)
     .OP_END_FACTORY_REG(MatMulV2)
+#endif
 
     /**
     * @brief According to the indices and indices_mask, return the value.
