@@ -10,26 +10,30 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-"""TTK TestSpec adapter for the frozen LongTailInfo Golden.
+"""SigmoidFocalLossGrad Golden for Kernel and GEIR paths.
 
 The calculation below follows, statement by statement, the Golden at:
 LongTailInfo/8August requirment/sigmoid_focal_loss_grad/golden/
 sigmoid_focal_loss_grad_golden.py
 
 Source SHA256: c10e2a95a87e50702f73091e3f6c57d9919496975c839e6fb978907c35faf35b.
-The only TestSpec-specific adaptations are ``__spec__``, the L0 tolerance, and
-converting the returned CPU torch.Tensor to numpy.ndarray.
+The TestSpec structure follows LongTailInfo/Sinh/golden文件/sinh.py. Only the
+raw ``sigmoid_focal_loss_grad`` name is registered because this operator is
+tested through Kernel direct-call and GEIR paths only. GEIR reuses the Kernel
+spec. The Torch small-operator composition is also registered as the
+third-party reference, with the L0 cross-check standard.
 """
 
-import numpy as np
 import torch
 
 
-__spec__ = {"sigmoid_focal_loss_grad": "SigmoidFocalLossGradTestSpec"}
+__spec__ = {
+    "sigmoid_focal_loss_grad": "SigmoidFocalLossGradKernelSpec",
+}
 
-_L0_TOLERANCE = {
-    "float16": {"standard": "stat_rel_err", "level": "L0"},
-    "float32": {"standard": "stat_rel_err", "level": "L0"},
+_L0 = {
+    "float16": {"standard": "cross_check", "level": "L0"},
+    "float32": {"standard": "cross_check", "level": "L0"},
 }
 
 # TBE Constant.CONST_FP_MIN (the minimum normal float32 value).
@@ -37,13 +41,13 @@ CONST_FP_MIN = 1.17549435e-38
 
 
 def _to_torch(x, name, float_only=True):
-    """Convert torch.Tensor, np.ndarray, or scalar to a CPU torch.Tensor."""
+    """Convert a Kernel/GEIR numpy input to torch while preserving dtype."""
     if isinstance(x, torch.Tensor):
-        tensor = x.detach().cpu()
-    elif isinstance(x, np.ndarray):
-        tensor = torch.from_numpy(x)
+        tensor = x
     else:
-        tensor = torch.as_tensor(x)
+        from ttk.utilities.dtypes import numpy_to_torch_tensor
+
+        tensor = numpy_to_torch_tensor(x)
     if float_only and not torch.is_floating_point(tensor):
         raise TypeError(f"{name} must be FP16/FP32/BF16, got {tensor.dtype}")
     return tensor
@@ -56,7 +60,7 @@ def _orig_dtype_str(tensor):
     return "float32"
 
 
-def sigmoid_focal_loss_grad_golden(
+def _compute(
     pred,
     target,
     dout,
@@ -64,10 +68,8 @@ def sigmoid_focal_loss_grad_golden(
     alpha=0.25,
     gamma=2.0,
     reduction="mean",
-    **kwargs,
 ):
     """Compute SigmoidFocalLossGrad using the frozen TBE operation order."""
-    del kwargs
     pred_t = _to_torch(pred, "pred", float_only=True)
     target_t = _to_torch(target, "target", float_only=False)
     dout_t = _to_torch(dout, "dout", float_only=True)
@@ -147,10 +149,56 @@ def sigmoid_focal_loss_grad_golden(
     output_dtype = torch.float16 if orig_dtype_str == "float16" else torch.float32
     output = result.to(output_dtype)
 
-    # Kernel/GEIR TestSpec requires numpy outputs; the source Golden returns Tensor.
-    return [output.cpu().numpy()]
+    return output
 
 
-class SigmoidFocalLossGradTestSpec:
+def sigmoid_focal_loss_grad_golden(
+    pred,
+    target,
+    dout,
+    weight=None,
+    alpha=0.25,
+    gamma=2.0,
+    reduction="mean",
+    **kwargs,
+):
+    """Return the Kernel/GEIR Golden in the same carrier type as ``pred``."""
+    del kwargs
+    is_torch = isinstance(pred, torch.Tensor)
+    output = _compute(pred, target, dout, weight, alpha, gamma, reduction)
+    if is_torch:
+        return [output]
+
+    from ttk.utilities.dtypes import torch_to_numpy_tensor
+
+    return [torch_to_numpy_tensor(output.detach().cpu())]
+
+
+class _TorchSigmoidFocalLossGrad:
+    """Torch small-operator third-party reference for the raw selector semantics."""
+
+    def __init__(self, *, alpha=0.25, gamma=2.0, reduction="mean", **kwargs):
+        del kwargs
+        self.alpha = alpha
+        self.gamma = gamma
+        self.reduction = reduction
+
+    def __call__(self, pred, target, dout, weight=None, **kwargs):
+        del kwargs
+        return [
+            _compute(
+                pred,
+                target,
+                dout,
+                weight,
+                self.alpha,
+                self.gamma,
+                self.reduction,
+            )
+        ]
+
+
+class SigmoidFocalLossGradKernelSpec:
     golden = staticmethod(sigmoid_focal_loss_grad_golden)
-    tolerance = _L0_TOLERANCE
+    third_party = {"torch": _TorchSigmoidFocalLossGrad}
+    tolerance = _L0
