@@ -219,7 +219,11 @@ aclnnStatus aclnnTfScatterAdd(
 
 ## 约束说明
 
-确定性说明：
+- 需满足以下约束之一：
+  - updates.shape = indices.shape + varRef.shape[1:]
+  - indices.shape[-1] <= varRef.shape.rank且updates.shape = indices.shape[:-1] + varRef.shape[indices.shape[-1]:]
+
+## 确定性说明
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：默认非确定性，支持通过aclrtSetSysParamOpt开启确定性。
@@ -227,10 +231,6 @@ aclnnStatus aclnnTfScatterAdd(
 <!-- npu="A3,910b" id8 -->
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：默认非确定性，支持通过aclrtSetSysParamOpt开启确定性。
 <!-- end id8 -->
-
-- 需满足以下约束之一：
-  - updates.shape = indices.shape + varRef.shape[1:]
-  - indices.shape[-1] <= varRef.shape.rank且updates.shape = indices.shape[:-1] + varRef.shape[indices.shape[-1]:]
 
 ## 调用示例
 

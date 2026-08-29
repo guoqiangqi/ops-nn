@@ -456,9 +456,7 @@ aclnnStatus aclnnInplaceIndexCopy(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-## 约束说明
-
-确定性说明：
+## 确定性说明
 
 <!-- npu="950" id9 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：默认非确定性，支持通过aclrtSetSysParamOpt开启确定性。
