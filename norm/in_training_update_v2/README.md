@@ -1,0 +1,100 @@
+# INTrainingUpdateV2
+
+## 产品支持情况
+
+| 产品 | 是否支持 |
+| :--- | :---: |
+| <term>Ascend 950PR/Ascend 950DT</term> | √ |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
+| <term>Atlas 200I/500 A2 推理产品</term> | √ |
+| <term>Atlas 推理系列产品</term> | √ |
+| <term>Atlas 训练系列产品</term> | √ |
+
+## 功能说明
+
+- 算子功能：作为实例归一化训练融合流程的更新阶段，与INTrainingReduceV2配合使用。算子根据`sum`和`square_sum`计算当前批次每个实例、每个通道的统计量，对`x`归一化，可选执行仿射变换和滑动统计量更新。
+- 设$R=H\times W$，当前均值、偏置方差和无偏方差分别为：
+
+  $$
+  \mu={sum\over R},\qquad
+  v_b=\max\left({square\_sum\over R}-\mu^2,0\right)
+  $$
+
+  $$
+  v_u=\begin{cases}
+  0,&R=1\\
+  v_b{R\over R-1},&R>1
+  \end{cases}
+  $$
+
+- `gamma`和`beta`均提供时：
+
+  $$
+  y={x-\mu\over\sqrt{v_b+\epsilon}}\times gamma+beta
+  $$
+
+- `gamma`或`beta`至少一个未提供时，两者均不参与计算：
+
+  $$
+  y={x-\mu\over\sqrt{v_b+\epsilon}}
+  $$
+
+- `mean`和`variance`均提供时：
+
+  $$
+  batch\_mean=momentum\times\mu+(1-momentum)\times mean
+  $$
+
+  $$
+  batch\_variance=momentum\times v_u+(1-momentum)\times variance
+  $$
+
+- `mean`或`variance`至少一个未提供时，两者均不参与更新，输出当前统计量：
+
+  $$
+  batch\_mean=\mu,\qquad batch\_variance=v_u
+  $$
+
+## 参数说明
+
+<table style="table-layout: fixed"><colgroup>
+<col style="width: 150px">
+<col style="width: 150px">
+<col style="width: 410px">
+<col style="width: 180px">
+<col style="width: 150px">
+</colgroup>
+<thead><tr>
+<th>参数名</th><th>输入/输出/属性</th><th>描述</th><th>数据类型</th><th>数据格式</th>
+</tr></thead>
+<tbody>
+<tr><td>x</td><td>输入</td><td>待归一化的4维张量。</td><td>FLOAT16、FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>sum</td><td>输入</td><td>INTrainingReduceV2输出的空间维求和结果。NCHW下shape为[N,C,1,1]；NHWC下shape为[N,1,1,C]。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>square_sum</td><td>输入</td><td>INTrainingReduceV2输出的空间维平方和，shape与`sum`一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>gamma</td><td>可选输入</td><td>仿射缩放参数。NCHW下shape为[G,C,1,1]，NHWC下shape为[G,1,1,C]，G为1或N。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>beta</td><td>可选输入</td><td>仿射偏移参数，shape规则与`gamma`相同；其G值可独立取1或N。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>mean</td><td>可选输入</td><td>待更新的滑动均值，shape与`sum`一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>variance</td><td>可选输入</td><td>待更新的滑动方差，shape与`sum`一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>momentum</td><td>可选属性</td><td>统计量更新权重，默认值为0.1。</td><td>FLOAT</td><td>-</td></tr>
+<tr><td>epsilon</td><td>可选属性</td><td>加到偏置方差上的数值稳定项，默认值为0.00001。</td><td>FLOAT</td><td>-</td></tr>
+<tr><td>y</td><td>输出</td><td>归一化结果，shape、数据类型和数据格式与`x`一致。</td><td>FLOAT16、FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>batch_mean</td><td>输出</td><td>更新后的均值，shape与`sum`一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>batch_variance</td><td>输出</td><td>更新后的方差，shape与`sum`一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+</tbody></table>
+
+## 约束说明
+
+- 所有输入均为4维张量。固定4维下支持动态维度，不支持动态秩。
+- NCHW下空间维为`x`的H、W轴，统计量和可选参数的H、W必须均为1；NHWC下规则等价。
+- `sum`、`square_sum`、`mean`、`variance`的N和C必须与`x`一致。
+- `gamma`与`beta`分别支持G=1和G=N，两者的G可不同，C必须与`x`一致。
+- 四个可选输入可独立缺席。仅当`gamma`和`beta`均提供时启用仿射分支；仅当`mean`和`variance`均提供时启用滑动更新分支。半对输入可传入，但孤立输入不被读取。
+- N=0或C=0时按空Tensor处理；N和C均大于0时，H和W必须大于0。
+- R=1时无偏方差定义为0。
+
+## 调用说明
+
+| 调用方式 | 调用样例 | 说明 |
+| --- | --- | --- |
+| GE图模式 | [test_geir_in_training_update_v2](./examples/arch35/test_geir_in_training_update_v2.cpp) | 通过[算子IR](./op_graph/in_training_update_v2_proto.h)构图，在Ascend 950上执行。 |
