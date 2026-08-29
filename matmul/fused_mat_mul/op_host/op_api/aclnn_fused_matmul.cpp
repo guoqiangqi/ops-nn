@@ -323,8 +323,8 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
     const auto& x2Shape = x2->GetViewShape();
     const int64_t xDimNum = xShape.GetDimNum();
     const int64_t x2DimNum = x2Shape.GetDimNum();
-    const int64_t xKDim = IsTransposeLastTwoDims(x) ? xShape[xDimNum - DIM_LEN_MIN] : xShape[xDimNum - 1];
-    const int64_t x2KDim = IsTransposeLastTwoDims(x2) ? x2Shape[x2DimNum - 1] : x2Shape[x2DimNum - DIM_LEN_MIN];
+    const int64_t xKDim = xShape[xDimNum - 1];
+    const int64_t x2KDim = x2Shape[x2DimNum - DIM_LEN_MIN];
     if (xKDim != x2KDim) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different, x1 Kdim[%ld], x2 Kdim[%ld].",
                 xKDim, x2KDim);
