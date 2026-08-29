@@ -28,11 +28,13 @@ using namespace ge;
 struct LayerNormGradCompileInfo {
     uint64_t coreNum = 0;
     uint64_t ubSizePlatForm = 0;
+    int64_t blockSize = 0;
+    int64_t vlFp32 = 0;
     bool isRegBase = false;
 };
 
-// 与LayerNormGradTilingDataTransposeRegBase字段一一对应的紧凑布局, 用于UT反序列化校验具体tiling值
-#pragma pack(1)
+// 与LayerNormGradTilingDataTransposeRegBase字段一一对应的镜像布局(自然对齐, 与TilingData框架布局一致),
+// 用于UT反序列化校验具体tiling值
 struct LayerNormGradTransposeRegBaseTilingData {
     int64_t row;
     int64_t col;
@@ -53,7 +55,6 @@ struct LayerNormGradTransposeRegBaseTilingData {
     int64_t gammaBetaMainCoreBasicBlock;
     int64_t gammaBetaTailCoreBasicBlock;
 };
-#pragma pack()
 
 class LayerNormGradTiling : public testing::Test {
 protected:
@@ -1283,7 +1284,7 @@ TEST_F(LayerNormGradTiling, layer_norm_grad_tiling_012)
 
 // ===== Transpose RegBase (TilingKey=800) UT =====
 // 公共条件: Ascend950(isRegBase=true) + colBytes<=128B + row>256
-// backward UB门槛: mFactorMax=(ubSize-4*nAlign)/(28*nAlign+28) >= 16
+// backward UB门槛: mFactorMax=(ubSize-4*nAlign)/(28*nAlign+24) >= 16
 
 TEST_F(LayerNormGradTiling, layer_norm_grad_transpose_regbase_fp16)
 {
@@ -1377,8 +1378,8 @@ TEST_F(LayerNormGradTiling, layer_norm_grad_transpose_regbase_fp16)
 
     // 准确看护tilingdata具体值: fp16 [512,32] coreNum=48 UB=245760
     // gamma_beta: mFactorAlign搜索取256(MMax=266>=256), mPerCore=64(>=vlFp32), usedCoreNum=8,
-    //   每核仅1轮(basicBlock=1, cacheCount=1, resultCacheID=GetCacheID(0)=0)
-    // backward: mFactorMax=265, FloorAlign(265,16)=256
+    //   每核仅1轮(basicBlock=0为FindNearestPower2(1)的单轮特殊值, cacheCount=1, resultCacheID=0)
+    // backward: mFactorMax=266, FloorAlign(266,16)=256
     auto* raw_tiling_data = tiling_context->GetRawTilingData();
     ASSERT_NE(raw_tiling_data, nullptr);
     ASSERT_GE(raw_tiling_data->GetDataSize(), sizeof(LayerNormGradTransposeRegBaseTilingData));
@@ -1398,8 +1399,8 @@ TEST_F(LayerNormGradTiling, layer_norm_grad_transpose_regbase_fp16)
     EXPECT_EQ(td->gammaBetaCacheBufferCount, 1);
     EXPECT_EQ(td->gammaBetaMainResultCacheID, 0);
     EXPECT_EQ(td->gammaBetaTailResultCacheID, 0);
-    EXPECT_EQ(td->gammaBetaMainCoreBasicBlock, 1);
-    EXPECT_EQ(td->gammaBetaTailCoreBasicBlock, 1);
+    EXPECT_EQ(td->gammaBetaMainCoreBasicBlock, 0);
+    EXPECT_EQ(td->gammaBetaTailCoreBasicBlock, 0);
 }
 
 TEST_F(LayerNormGradTiling, layer_norm_grad_transpose_regbase_fp32)
@@ -1587,9 +1588,9 @@ TEST_F(LayerNormGradTiling, layer_norm_grad_transpose_regbase_bf16)
 TEST_F(LayerNormGradTiling, layer_norm_grad_transpose_regbase_gamma_beta_not_capable)
 {
     // 异常: fp16 [512,32] + UB=8KB, gamma_beta候选mFactorAlign全失败
-    // (candidate=64时MMax=(8192-16*32-8*32)/(28*32+24)=8 < 64), 命中
+    // (candidate=64时MMax=(8192-24*32-8*32)/(28*32+24)=7 < 64), 命中
     // "Transpose RegBase gamma_beta is not capable"校验返回GRAPH_PARAM_INVALID;
-    // 注: gamma_beta的UB门槛(>=59648B)恒高于backward(>=14912B)且先执行,
+    // 注: gamma_beta的UB门槛(>=59904B)恒高于backward(>=14848B)且先执行,
     // V1无output_mask无法跳过gamma_beta, 故backward拒绝分支由V3的mask用例覆盖;
     // 其余模板BigM(row<=4096)/BigN(row>=512)不满足IsCapable, Recompute需UB>=197600也失败,
     // 全模板被拒 -> 整体GRAPH_FAILED

@@ -10,7 +10,7 @@
 
 /* !
  * \file layer_norm_grad_transpose_regbase_tiling.cpp
- * \brief Transpose RegBase tiling for LayerNormGrad (arch35/ascend950)
+ * \brief
  */
 
 #include <iostream>
@@ -24,6 +24,10 @@ constexpr static int64_t TRANSPOSE_128B_LIMIT = 128;
 constexpr static int64_t TRANSPOSE_M_THRESHOLD = 256;
 constexpr static int64_t TRANSPOSE_ALIGN_LIMIT = 16;
 constexpr static int64_t M_FACTOR_ALIGN_MAX = 2048;
+// UB公式合并同类项后的系数(buffer份数, 与kernel侧InitBuffer写死的buffer数对应)
+constexpr static int64_t NUM_TWO = 2;    // DOUBLE_BUFFER份数
+constexpr static int64_t NUM_SIX = 6;    // M维buffer总份数
+constexpr static int64_t NUM_SEVEN = 7;  // MN维buffer总份数
 
 bool LayerNormGradTransposeRegBaseTiling::IsCapable()
 {
@@ -56,8 +60,11 @@ int64_t LayerNormGradTransposeRegBaseTiling::CalcGammaBetaMMax(
             __builtin_clzl(static_cast<uint64_t>(mainFactorNum)));
     }
 
-    // 代入UB空间公式，返回当前mFactorAlign+cacheBufferCount约束下的MMax
-    return (ubSize - 16 * nAlign - 8 * nAlign * cacheBufferCount) / (28 * nAlign + 24);
+    // UseUB = ((3*dy + 3*x + 1*tmp)*MN + (3*mean + 3*rstd)*M + (2*dgamma + 2*dbeta + 2*reduceSum + 2*cnt*cache)*N)*dtypeSize
+    // 移项后得到: M <= (ubSize - (NUM_SIX + NUM_TWO*cnt)*N*dtypeSize) / ((NUM_SEVEN*N + NUM_SIX)*dtypeSize)
+    constexpr int64_t dtypeSize = static_cast<int64_t>(FLOAT_SIZE);
+    return (ubSize - (NUM_SIX + NUM_TWO * cacheBufferCount) * nAlign * dtypeSize) /
+           ((NUM_SEVEN * nAlign + NUM_SIX) * dtypeSize);
 }
 
 ge::graphStatus LayerNormGradTransposeRegBaseTiling::GammaBetaKernelTiling()
@@ -166,8 +173,11 @@ ge::graphStatus LayerNormGradTransposeRegBaseTiling::BackwardKernelTiling()
     int64_t nAlign = ops::CeilAlign(col, blockSize / dtypeSize);
 
 
-    // backward UB空间公式
-    int64_t mFactorMax = (ubSize - 4 * nAlign) / (28 * nAlign + 28);
+    // UseUB = ((2*dy + 2*x + 2*dx + 1*xNorm)*MN + (2*mean + 2*var + 2*sum)*M + 1*gamma*N)*dtypeSize
+    // 移项后得到: M <= (ubSize - N*dtypeSize) / ((NUM_SEVEN*N + NUM_SIX)*dtypeSize)
+    constexpr int64_t dtypeFloatSize = static_cast<int64_t>(FLOAT_SIZE);
+    int64_t mFactorMax = (ubSize - nAlign * dtypeFloatSize) /
+                         ((NUM_SEVEN * nAlign + NUM_SIX) * dtypeFloatSize);
     if (mFactorMax < TRANSPOSE_ALIGN_LIMIT) {
         OP_LOGI(context_->GetNodeName(),
                 "Transpose RegBase backward is not capable. mFactorMax: %ld < %ld, col: %ld, ubSize: %luB",
@@ -228,17 +238,16 @@ ge::graphStatus LayerNormGradTransposeRegBaseTiling::DoOpTiling()
 
 ge::graphStatus LayerNormGradTransposeRegBaseTiling::GetWorkspaceSize()
 {
-    constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
-    constexpr int64_t NUM_TWO = 2;
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    // 用户workspace: dbeta/dgamma两段, 每核各占NAlign个float
     int64_t gammaBetaUsedCoreNum = td_.get_gammaBetaUsedCoreNum();
     int64_t gammaBetaNAlign = td_.get_gammaBetaNAlign();
-    int64_t wsSize = gammaBetaUsedCoreNum * gammaBetaNAlign * NUM_TWO *
-                     static_cast<int64_t>(FLOAT_SIZE) + DEFAULT_WORKSPACE_SIZE;
-    size_t* workspaces = context_->GetWorkspaceSizes(1);
-    if (workspaces == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    workspaces[0] = static_cast<size_t>(wsSize);
+    size_t usrWorkspaceSize = static_cast<size_t>(gammaBetaUsedCoreNum * gammaBetaNAlign * NUM_TWO *
+                                                  static_cast<int64_t>(FLOAT_SIZE));
+    size_t sysWorkSpaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }
 

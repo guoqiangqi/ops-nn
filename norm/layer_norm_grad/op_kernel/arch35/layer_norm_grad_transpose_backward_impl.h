@@ -10,11 +10,7 @@
 
 /* !
  * \file layer_norm_grad_transpose_backward_impl.h
- * \brief Transpose backward (dx) kernel for LayerNormGrad (arch35/ascend950)
- *        Optimized: gamma loaded once, double-buffer, intermediate result reuse, tail unrolled
- *        TilingDataT is a template parameter so the same dx kernel can be assembled
- *        with TransposeRegBase tiling (TilingKey=800).
- *        Uses var+epsilon to compute rstd internally (LayerNormGrad interface).
+ * \brief
  */
 
 #ifndef LAYER_NORM_GRAD_TRANSPOSE_BACKWARD_IMPL_
