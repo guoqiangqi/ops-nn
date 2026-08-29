@@ -61,7 +61,7 @@ __aicore__ inline void SigmoidFocalLossGradUtPower(const LocalTensor<T>& dst, co
 #define asc_vf_call SigmoidFocalLossGradUtVfCall
 #define DataCopyPad SigmoidFocalLossGradUtDataCopyPad
 #define Power SigmoidFocalLossGradUtPower
-#include "../../../op_kernel/sigmoid_focal_loss_grad.cpp"
+#include "../../../op_kernel/arch35/sigmoid_focal_loss_grad.cpp"
 #undef Power
 #undef DataCopyPad
 #undef asc_vf_call

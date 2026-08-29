@@ -10,9 +10,9 @@
 
 #include "kernel_operator.h"
 
-#include "arch35/sigmoid_focal_loss_grad_kernel.h"
-#include "arch35/sigmoid_focal_loss_grad_struct.h"
-#include "arch35/sigmoid_focal_loss_grad_tiling_struct.h"
+#include "sigmoid_focal_loss_grad_kernel.h"
+#include "sigmoid_focal_loss_grad_struct.h"
+#include "sigmoid_focal_loss_grad_tiling_struct.h"
 
 template <uint32_t MODE>
 __global__ __aicore__ void sigmoid_focal_loss_grad(GM_ADDR pred, GM_ADDR target, GM_ADDR dout, GM_ADDR weight,
