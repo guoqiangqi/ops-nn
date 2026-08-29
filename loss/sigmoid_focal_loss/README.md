@@ -76,6 +76,6 @@ $$
 <colgroup><col style="width: 180px"><col style="width: 120px"><col style="width: 700px"></colgroup>
 <thead><tr><th>调用方式</th><th>调用样例</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td>GE图模式</td><td><a href="examples/arch35/test_geir_sigmoid_focal_loss.cpp">静态shape样例</a>、<a href="examples/arch35/test_geir_sigmoid_focal_loss_dynamic.cpp">动态shape样例</a></td><td>通过<a href="op_graph/sigmoid_focal_loss_proto.h">算子IR</a>构图调用SigmoidFocalLoss算子。</td></tr>
+<tr><td>GE图模式</td><td><a href="examples/arch35/test_geir_sigmoid_focal_loss.cpp">静态shape样例</a></td><td>通过<a href="op_graph/sigmoid_focal_loss_proto.h">算子IR</a>构图调用SigmoidFocalLoss算子。</td></tr>
 </tbody>
 </table>
