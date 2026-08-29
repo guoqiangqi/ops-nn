@@ -13,17 +13,17 @@
 
 ## 功能说明
 
-- **算子功能**：计算CAME（Confidence-guided Adaptive Memory Efficient）优化器第一阶段的平方梯度归约值。
+- 算子功能：计算CAME（Confidence-guided Adaptive Memory Efficient）优化器第一阶段的平方梯度归约值。
 
-- **计算公式**：
+- 计算公式：
 
-  对 `grad` 最后两维 `[N, M]` 的每个batch切片中的元素 $g_{b,\dots,i,j}$，以及标量张量 `eps`，先计算：
+  对输入`grad`最后两维$[N, M]$上的元素$g_{b,\dots,i,j}$，先计算：
 
   $$
   x_{b,\dots,i,j} = g_{b,\dots,i,j}^{2} + eps
   $$
 
-  再分别进行行、列和全局归约：
+  再对每个批次切片分别进行行、列和二维归约：
 
   $$
   \begin{aligned}
@@ -32,6 +32,8 @@
   sum\_grad\_rc_{b,\dots} &= \sum_i \sum_j x_{b,\dots,i,j}
   \end{aligned}
   $$
+
+  其中，$b,\dots$表示批次维度索引，$i$和$j$分别表示最后两维的索引。
 
 ## 参数说明
 
@@ -56,36 +58,36 @@
     <tr>
       <td>grad</td>
       <td>输入</td>
-      <td>梯度张量，公式中的<code>grad</code>，仅支持Ascend950物理执行路径；rank不小于2，最后两维为<code>[N, M]</code>，前导维为batch维。</td>
-      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>梯度张量，最后两维为<code>[N, M]</code>，具体shape要求见约束说明。</td>
+      <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>eps</td>
       <td>输入</td>
-      <td>数值稳定项，公式中的<code>eps</code>，仅支持Ascend950物理执行路径；为标量或单元素一维张量。</td>
-      <td>FLOAT32</td>
+      <td>数值稳定性常数，具体shape要求见约束说明。</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>sum_grad_r</td>
       <td>输出</td>
-      <td>按列归约后的行结果，shape为<code>[batch..., N]</code>，对应公式中的<code>sum_grad_r</code>。</td>
-      <td>FLOAT32</td>
+      <td>对最后一维进行归约得到的结果，具体shape见约束说明。</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
   <tr>
     <td>sum_grad_c</td>
     <td>输出</td>
-    <td>按行归约后的列结果，shape为<code>[batch..., M]</code>，对应公式中的<code>sum_grad_c</code>。</td>
-    <td>FLOAT32</td>
+    <td>对倒数第二维进行归约得到的结果，具体shape见约束说明。</td>
+    <td>FLOAT</td>
     <td>ND</td>
   </tr>
     <tr>
       <td>sum_grad_rc</td>
       <td>输出</td>
-      <td>全局归约结果，shape为<code>[batch...]</code>，rank为2时退化为标量，对应公式中的<code>sum_grad_rc</code>。</td>
-      <td>FLOAT32</td>
+      <td>对最后两维进行归约得到的结果，具体shape见约束说明。</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
   </tbody>
@@ -93,9 +95,18 @@
 
 ## 约束说明
 
-- `grad` rank不小于2，数据格式为ND，所有维度都必须大于0；最后两维为<code>[N, M]</code>，前导维作为batch维。
-- `eps` 为FLOAT32类型、ND格式的标量或单元素一维张量。
-- `sum_grad_r`、`sum_grad_c`和`sum_grad_rc`的数据类型均为FLOAT32。
+- `grad`必须为非空ND张量，所有维度的大小均必须大于0。
+- `eps`必须为仅含一个FLOAT类型元素的ND张量。
+- <term>Ascend 950PR/Ascend 950DT</term>：
+  - `grad`的rank不小于2，最后两维为`[N, M]`，其余维度为批次维度。
+  - `grad`所有维度大小的乘积不能超过INT64的最大值。
+  - `eps`支持标量或shape为`[1]`的一维张量。
+  - `sum_grad_r`、`sum_grad_c`和`sum_grad_rc`的shape分别为`[batch..., N]`、`[batch..., M]`和`[batch...]`；当`grad`的rank为2时，`sum_grad_rc`为标量。
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
+  - `grad`仅支持shape为`[N, M]`的二维张量。
+  - `eps`仅支持标量。
+  - `sum_grad_r`、`sum_grad_c`和`sum_grad_rc`的shape分别为`[N]`、`[M]`和`[1]`。
+- 本算子仅支持GE图模式调用，不提供公开的aclnn接口。
 
 ## 调用说明
 
