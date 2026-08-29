@@ -14,13 +14,14 @@
  *        Logic modeled on avg_pool_v2_grad_nchw_tiling.cpp, extended to D/H/W.
  */
 
+#include <sstream>
 #include "op_host/tiling_templates_registry.h"
 #include "avg_pool3_d_grad_ncdhw_tiling.h"
 
 namespace optiling {
 using namespace AvgPool3DGrad;
 
-static constexpr int64_t UB_RESVERVED_SIZE = 3072;
+static constexpr int64_t UB_HELPER_SIZE = 3072;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr uint64_t TILING_KEY_NCDHW = 1;
 static constexpr uint64_t FORMAT_NCDHW = 0;
@@ -33,7 +34,7 @@ void AvgPool3DGradNCDHWTiling::InitializationVars()
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputData.dtypeSize;
-    baseData.availableUb = static_cast<int64_t>(ubSize) - UB_RESVERVED_SIZE;
+    baseData.availableUb = static_cast<int64_t>(ubSize) - UB_HELPER_SIZE;
     baseData.totalCoreNum = static_cast<int64_t>(coreNum);
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
@@ -120,6 +121,10 @@ void AvgPool3DGradNCDHWTiling::DoBufferCalculate()
 bool AvgPool3DGradNCDHWTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
+    if (baseData.inputBytes == ge::GetSizeByDataType(ge::DT_FLOAT16)) {
+        return splitData.totalBufferSize <= baseData.availableUb &&
+               splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
+    }
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
@@ -266,7 +271,8 @@ void AvgPool3DGradNCDHWTiling::SplitUnalignDHW()
     splitData.hOutputOuter = Ops::Base::CeilDiv(inputData.outShape[H_DIM], splitData.hOutputInner);
     splitData.dOutputOuter = Ops::Base::CeilDiv(inputData.outShape[D_DIM], splitData.dOutputInner);
 
-    while (splitData.dOutputInner != 1 || splitData.hOutputInner != 1 || splitData.wOutputInner != 1) {
+    while (splitData.dOutputInner != 1 || splitData.hOutputInner != 1 ||
+           splitData.wOutputInner > baseData.proDataNumInOneBeat) {
         if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
             DynamicAdjustmentDHW();
         } else {
@@ -295,6 +301,7 @@ void AvgPool3DGradNCDHWTiling::DynamicAdjustmentDHW()
 void AvgPool3DGradNCDHWTiling::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
+    splitData.isStrideAligned = 0;
     if (baseData.isPad == 1 || baseData.isOverlap == 1) {
         splitData.isCheckRange = 1;
     } else if (inputData.ceilMode) {
@@ -312,12 +319,15 @@ void AvgPool3DGradNCDHWTiling::SearchBestTiling()
 
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
         if (TrySplitAlignD()) {
+            splitData.isStrideAligned = 1;
             return;
         }
         if (TrySplitAlignH()) {
+            splitData.isStrideAligned = 1;
             return;
         }
         if (TrySplitAlignW()) {
+            splitData.isStrideAligned = 1;
             return;
         }
     }
@@ -331,7 +341,55 @@ void AvgPool3DGradNCDHWTiling::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
+}
 
+void AvgPool3DGradNCDHWTiling::SearchOuterSingle(int64_t& inner, int64_t step)
+{
+    int64_t lastNormCoreProcessNum = splitData.normalCoreProcessNum;
+    while (inner > step) {
+        inner -= step;
+        DoBlockTiling();
+        int64_t newNormCoreProcessNum = splitData.normalCoreProcessNum;
+        if (newNormCoreProcessNum > lastNormCoreProcessNum) {
+            inner += step;
+            DoBlockTiling();
+            break;
+        }
+        lastNormCoreProcessNum = newNormCoreProcessNum;
+    }
+}
+
+void AvgPool3DGradNCDHWTiling::AdjustInnerSplitForMultiCore()
+{
+    DoBlockTiling();
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        return;
+    }
+
+    SearchOuterSingle(splitData.highAxisInner, 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.dOutputInner, splitData.isStrideAligned ? inputData.stride[D_DIM] : 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.hOutputInner, splitData.isStrideAligned ? inputData.stride[H_DIM] : 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.wOutputInner, splitData.isStrideAligned ? inputData.stride[W_DIM] : 1);
+    DoBufferCalculate();
+}
+
+void AvgPool3DGradNCDHWTiling::DoBlockTiling()
+{
     splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.outShape[W_DIM], splitData.wOutputInner);
     int64_t wTail = inputData.outShape[W_DIM] % splitData.wOutputInner;
     splitData.wOutputTail = wTail == 0 ? splitData.wOutputInner : wTail;
@@ -347,10 +405,7 @@ void AvgPool3DGradNCDHWTiling::DoUBTiling()
     splitData.highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
     int64_t highTail = baseData.inputNCSize % splitData.highAxisInner;
     splitData.highAxisTail = highTail == 0 ? splitData.highAxisInner : highTail;
-}
 
-void AvgPool3DGradNCDHWTiling::DoBlockTiling()
-{
     splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.dOutputOuter * splitData.hOutputOuter *
                                   splitData.wOutputOuter;
     splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
@@ -359,13 +414,11 @@ void AvgPool3DGradNCDHWTiling::DoBlockTiling()
                                    splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }
 
-void AvgPool3DGradNCDHWTiling::SetTilingData()
+ge::graphStatus AvgPool3DGradNCDHWTiling::SetTilingData()
 {
     AvgPool3DGradNCDHWTilingData* tilingData = context_->GetTilingData<AvgPool3DGradNCDHWTilingData>();
-    if (tilingData == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "tilingData is nullptr!");
-        return;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
+
     tilingData->ncTotal = baseData.inputNCSize;
     tilingData->dGrad = inputData.gradShape[D_DIM];
     tilingData->hGrad = inputData.gradShape[H_DIM];
@@ -407,15 +460,113 @@ void AvgPool3DGradNCDHWTiling::SetTilingData()
     tilingData->wProBatchSize = baseData.wProBatchSize;
     tilingData->divisorOverride = inputData.divisorOverride;
     tilingData->countIncludePad = inputData.countIncludePad;
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AvgPool3DGradNCDHWTiling::DoOpTiling()
 {
-    InitializationVars();
     DoUBTiling();
+    AdjustInnerSplitForMultiCore();
+
+    int64_t wBatchCnt = std::min(splitData.wInputInner, inputData.gradShape[W_DIM]) / baseData.wProBatchSize;
+    wBatchCnt = wBatchCnt > 1 ? wBatchCnt : 1;
+    int64_t vlLen = baseData.vRegSize / sizeof(float);
+
+    if (wBatchCnt <= vlLen / DOUBLE) {
+        OP_CHECK_IF(baseData.isOverlap,
+                    OP_LOGI(context_->GetNodeName(), "ncdhw template is not capable for overlap case."),
+                    return ge::GRAPH_PARAM_INVALID);
+
+        int64_t hBatchCnt = std::min(splitData.hInputInner, inputData.gradShape[H_DIM]) / baseData.hProBatchSize;
+        hBatchCnt = hBatchCnt > 1 ? hBatchCnt : 1;
+
+        if (wBatchCnt * hBatchCnt <= vlLen / DOUBLE) {
+            int64_t dBatchCnt = std::min(splitData.dInputInner, inputData.gradShape[D_DIM]) / baseData.dProBatchSize;
+            dBatchCnt = dBatchCnt > 1 ? dBatchCnt : 1;
+
+            int64_t dhwBatchCnt = dBatchCnt * hBatchCnt * wBatchCnt;
+            OP_CHECK_IF(
+                dhwBatchCnt > vlLen,
+                OP_LOGI(context_->GetNodeName(),
+                        "ncdhw template not capable, dhwBatchCnt %ld exceeds VReg capacity %ld.", dhwBatchCnt, vlLen),
+                return ge::GRAPH_PARAM_INVALID);
+
+            int64_t allGatherCnt = dhwBatchCnt * splitData.highAxisInner;
+            OP_CHECK_IF(
+                allGatherCnt <= vlLen / VL_FACTOR,
+                OP_LOGI(context_->GetNodeName(),
+                        "ncdhw template not capable, allGatherCnt: %ld, dBatch:%ld, hBatch:%ld, wBatch:%ld, high:%ld.",
+                        allGatherCnt, dBatchCnt, hBatchCnt, wBatchCnt, splitData.highAxisInner),
+                return ge::GRAPH_PARAM_INVALID);
+        }
+    }
+
+    bool bankConflictGrad = (baseData.wProBatchSize * baseData.inputBytes) % BANK_FACTOR == 0;
+    bool bankConflictOut = (baseData.wProBatchSize * inputData.stride[W_DIM] * sizeof(float)) % BANK_FACTOR == 0;
+    OP_CHECK_IF(bankConflictGrad || bankConflictOut,
+                OP_LOGI(context_->GetNodeName(), "ncdhw template not capable because of bank conflict."),
+                return ge::GRAPH_PARAM_INVALID);
+
     DoBlockTiling();
     SetTilingData();
+    PrintBaseData();
+    PrintSplitData();
     return ge::GRAPH_SUCCESS;
+}
+
+void AvgPool3DGradNCDHWTiling::PrintBaseData() const
+{
+    OP_LOGI(context_->GetNodeName(), "PrintBaseData start running");
+    std::ostringstream info;
+    info << "vRegSize: " << baseData.vRegSize;
+    info << ", ubBlockSize: " << baseData.ubBlockSize;
+    info << ", inputBytes: " << baseData.inputBytes;
+    info << ", availableUb: " << baseData.availableUb;
+    info << ", dataNumInOneBlock: " << baseData.dataNumInOneBlock;
+    info << ", proDataNumInOneBeat: " << baseData.proDataNumInOneBeat;
+    info << ", totalCoreNum: " << baseData.totalCoreNum;
+    info << ", coreUsedForBestPerformance: " << baseData.coreUsedForBestPerformance;
+    info << ", isPad: " << baseData.isPad;
+    info << ", isOverlap: " << baseData.isOverlap;
+    info << ", dProBatchSize: " << baseData.dProBatchSize;
+    info << ", hProBatchSize: " << baseData.hProBatchSize;
+    info << ", wProBatchSize: " << baseData.wProBatchSize;
+    info << ", inputNCSize: " << baseData.inputNCSize;
+    info << ", padFrontD: " << inputData.pad[FRONT_PAD_INDEX];
+    info << ", padBackD: " << inputData.pad[BACKEND_PAD_INDEX];
+    info << ", padTopH: " << inputData.pad[TOP_PAD_INDEX];
+    info << ", padDownH: " << inputData.pad[BOTTOM_PAD_INDEX];
+    info << ", padLeftW: " << inputData.pad[LEFT_PAD_INDEX];
+    info << ", padRightW: " << inputData.pad[RIGHT_PAD_INDEX];
+    info << ", divisorOverride: " << inputData.divisorOverride;
+    OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
+}
+
+void AvgPool3DGradNCDHWTiling::PrintSplitData() const
+{
+    OP_LOGI(context_->GetNodeName(), "PrintSplitData start running");
+    std::ostringstream info;
+    info << "isCheckRange: " << splitData.isCheckRange;
+    info << ", highAxisInner: " << splitData.highAxisInner;
+    info << ", highAxisTail: " << splitData.highAxisTail;
+    info << ", highAxisOuter: " << splitData.highAxisOuter;
+    info << ", dOutputInner: " << splitData.dOutputInner;
+    info << ", dOutputTail: " << splitData.dOutputTail;
+    info << ", dOutputOuter: " << splitData.dOutputOuter;
+    info << ", hOutputInner: " << splitData.hOutputInner;
+    info << ", hOutputTail: " << splitData.hOutputTail;
+    info << ", hOutputOuter: " << splitData.hOutputOuter;
+    info << ", wOutputInner: " << splitData.wOutputInner;
+    info << ", wOutputTail: " << splitData.wOutputTail;
+    info << ", wOutputOuter: " << splitData.wOutputOuter;
+    info << ", normalCoreProcessNum: " << splitData.normalCoreProcessNum;
+    info << ", tailCoreProcessNum: " << splitData.tailCoreProcessNum;
+    info << ", usedCoreNum: " << splitData.usedCoreNum;
+    info << ", totalBaseBlockNum: " << splitData.totalBaseBlockNum;
+    info << ", outputBufferSize: " << splitData.outputBufferSize;
+    info << ", gradBufferSize: " << splitData.gradBufferSize;
+    info << ", totalBufferSize: " << splitData.totalBufferSize;
+    OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
 ge::graphStatus AvgPool3DGradNCDHWTiling::PostTiling()
@@ -437,6 +588,6 @@ ge::graphStatus AvgPool3DGradNCDHWTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AvgPool3DGrad, AvgPool3DGradNCDHWTiling, 20);
+REGISTER_OPS_TILING_TEMPLATE(AvgPool3DGrad, AvgPool3DGradNCDHWTiling, 1);
 
 } // namespace optiling

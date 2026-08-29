@@ -23,10 +23,11 @@ using namespace AvgPool3DGrad;
 static constexpr uint64_t TILING_KEY_NDHWC = 2;
 static constexpr uint64_t FORMAT_NDHWC = 1;
 static constexpr int64_t FLOAT32_SIZE = 4;
-static constexpr int64_t UB_RESERVED_SIZE = 3072;
+static constexpr int64_t UB_HELP_SIZE = 10240;
 static constexpr int64_t EXTRA_BUFFER_SIZE = 256;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
+static constexpr int64_t BATCH_LIMIT = 256;
 
 bool AvgPool3DGradNDHWCTiling::IsCapable()
 {
@@ -37,6 +38,12 @@ bool AvgPool3DGradNDHWCTiling::IsCapable()
     // all dhw overlapped: fall back to simt.
     if (baseData.dProBatchSize >= inputData.gradShape[D_DIM] && baseData.hProBatchSize >= inputData.gradShape[H_DIM] &&
         baseData.wProBatchSize >= inputData.gradShape[W_DIM]) {
+        return false;
+    }
+
+    int64_t batchSize = baseData.dProBatchSize * baseData.hProBatchSize * baseData.wProBatchSize;
+    if (batchSize >= BATCH_LIMIT) {
+        OP_LOGI(context_->GetNodeName(), "The batch is too large.");
         return false;
     }
     splitData.nOutputInner = 1;
@@ -52,7 +59,7 @@ void AvgPool3DGradNDHWCTiling::InitializationVars()
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputData.dtypeSize;
-    baseData.availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_SIZE;
+    baseData.availableUb = static_cast<int64_t>(ubSize) - UB_HELP_SIZE;
     baseData.totalCoreNum = static_cast<int64_t>(coreNum);
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
@@ -120,6 +127,10 @@ void AvgPool3DGradNDHWCTiling::DoBufferCalculate()
 bool AvgPool3DGradNDHWCTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
+    if (baseData.inputBytes == ge::GetSizeByDataType(ge::DT_FLOAT16)) {
+        return splitData.totalBufferSize <= baseData.availableUb &&
+               splitData.inputGradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
+    }
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
@@ -479,6 +490,7 @@ void AvgPool3DGradNDHWCTiling::SetTilingData()
     tilingData->wProBatchSize = baseData.wProBatchSize;
     tilingData->divisorOverride = inputData.divisorOverride;
     tilingData->countIncludePad = inputData.countIncludePad;
+    tilingData->tilingKey = GetTilingKey();
 }
 
 ge::graphStatus AvgPool3DGradNDHWCTiling::DoOpTiling()
@@ -509,6 +521,6 @@ ge::graphStatus AvgPool3DGradNDHWCTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AvgPool3DGrad, AvgPool3DGradNDHWCTiling, 10);
+REGISTER_OPS_TILING_TEMPLATE(AvgPool3DGrad, AvgPool3DGradNDHWCTiling, 3);
 
 } // namespace optiling

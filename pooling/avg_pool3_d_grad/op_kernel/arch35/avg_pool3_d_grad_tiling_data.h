@@ -19,6 +19,9 @@
 
 namespace AvgPool3DGrad {
 
+constexpr int32_t FORMAT_NCDHW = 0;
+constexpr int32_t FORMAT_NDHWC = 1;
+
 class AvgPool3DGradNCDHWTilingData {
 public:
     int64_t ncTotal = 0;
@@ -138,6 +141,16 @@ public:
     int64_t padWRight = 0;
     int64_t countIncludePad = 0;
     int64_t divisorOverride = 0;
+};
+
+class AvgPool3DGradKsizeOneTilingData {
+public:
+    int64_t ubBufferSize = 0;
+    int64_t elementsPerCore = 0;
+    int64_t tailCoreElements = 0;
+    int64_t totalElements = 0;
+    int64_t divisor = 1;
+    int64_t usedCoreNum = 0;
 };
 
 } // namespace AvgPool3DGrad

@@ -43,6 +43,7 @@ struct AvgPool3DGradNCDHWBaseInfo {
 
 struct AvgPool3DGradNCDHWSplitInfo {
     int64_t isCheckRange{0};
+    int64_t isStrideAligned{0};
     int64_t highAxisInner{1};
     int64_t highAxisTail{1};
     int64_t highAxisOuter{1};
@@ -93,7 +94,11 @@ private:
     void SearchBestTiling();
     void DoUBTiling();
     void DoBlockTiling();
-    void SetTilingData();
+    void SearchOuterSingle(int64_t& inner, int64_t step);
+    void AdjustInnerSplitForMultiCore();
+    ge::graphStatus SetTilingData();
+    void PrintBaseData() const;
+    void PrintSplitData() const;
 
     AvgPool3DGradNCDHWBaseInfo baseData;
     AvgPool3DGradNCDHWSplitInfo splitData;
