@@ -131,7 +131,7 @@ int aclnnConvTranspose1dBackwardTest(int32_t deviceId, aclrtStream& stream)
     bool transposed = true;
     std::vector<int64_t> outputPadding = {1};
     int groups = 1;
-    bool outputMask[3] = {true, true, true};
+    bool outputMask[3] = {false, true, false};
     int8_t cubeMathType = 0;
 
     std::vector<int64_t> gradInputShape = {1, 2, 5};
