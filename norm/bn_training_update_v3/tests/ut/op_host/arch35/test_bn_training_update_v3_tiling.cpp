@@ -371,8 +371,7 @@ TEST_F(BNTrainingUpdateV3TilingUT, reject_stat_numel_mismatch)
 TEST_F(BNTrainingUpdateV3TilingUT, reject_nhwc_stat_numel_mismatch)
 {
     uint64_t key = 0;
-    EXPECT_EQ(RunTiling({2, 4, 5, 3}, 4, key, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NHWC),
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 4, 5, 3}, 4, key, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NHWC), ge::GRAPH_FAILED);
 }
 
 // NHWC Rows 整行预算超 UB 时切窗口流式（nhwcPath=4，odd-C 无上限）：fp32 C=30000，
@@ -388,7 +387,7 @@ TEST_F(BNTrainingUpdateV3TilingUT, accept_nhwc_rows_windowed_huge_c)
     EXPECT_EQ(td.isNhwc, 1);
     EXPECT_EQ(td.nhwcPath, 4);
     EXPECT_EQ(td.numC, 30000);
-    EXPECT_EQ(td.units, 2); // rows=2
+    EXPECT_EQ(td.units, 2);                                      // rows=2
     EXPECT_TRUE(td.ubTileSize >= 64 && td.ubTileSize % 64 == 0); // 窗口宽 W
     EXPECT_EQ(blockDim, 2);
 }

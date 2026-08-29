@@ -289,9 +289,9 @@ private:
     // SolveNhwcWindowMax/SolveNhwcTileRows 预算公式严格一致）+ rowSplit ws 读 tile
     __aicore__ inline void InitNhwcBuffer()
     {
-        int64_t window = tl_->cLenCap;                       // W（64 对齐）
-        int64_t tileRows = tl_->sliceR;                      // 行 tile 行数
-        int64_t rowPitch = tileRows * window + VL_FP32;      // +VL 槽位（尾块前整 VL load 越入）
+        int64_t window = tl_->cLenCap;                  // W（64 对齐）
+        int64_t tileRows = tl_->sliceR;                 // 行 tile 行数
+        int64_t rowPitch = tileRows * window + VL_FP32; // +VL 槽位（尾块前整 VL load 越入）
         if (tl_->numC == 1) {
             // C==1 reroute：sliceR 语义为 1D chunk 元素数，g/x 为连续段缓冲（无行距 W）
             rowPitch = tileRows + VL_FP32;

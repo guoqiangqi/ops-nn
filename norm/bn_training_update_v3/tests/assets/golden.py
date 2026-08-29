@@ -134,7 +134,9 @@ def _infer_x_format(x, sum, input_formats):
     # Fallback heuristic (remote third-party provider sends tensors only):
     # last dim matches the statistics length and dim1 does not -> NHWC.  Rank-2
     # [rows, C] is layout-identical under ND and NHWC, so the ambiguity is moot.
-    stat_len = int(np.asarray(sum).size) if not isinstance(sum, torch.Tensor) else sum.numel()
+    stat_len = (
+        int(np.asarray(sum).size) if not isinstance(sum, torch.Tensor) else sum.numel()
+    )
     if stat_len > 0:
         shape = tuple(x.shape)
         if shape[-1] == stat_len and shape[1] != stat_len:

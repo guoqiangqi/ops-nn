@@ -290,9 +290,9 @@ TEST_F(BNTrainingUpdateGradTilingUT, reject_invalid_stat_dtype)
 TEST_F(BNTrainingUpdateGradTilingUT, reject_invalid_format)
 {
     uint64_t key = 0;
-    EXPECT_EQ(RunTiling({2, 3, 4, 5}, 3, key, nullptr, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                        ge::FORMAT_NC1HWC0),
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(
+        RunTiling({2, 3, 4, 5}, 3, key, nullptr, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NC1HWC0),
+        ge::GRAPH_FAILED);
 }
 
 // rank < 2
@@ -338,8 +338,8 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_nhwc_channel_split_small)
     int64_t blockDim = 0;
     size_t ws = 1;
     BNTrainingUpdateGradTilingData td = {};
-    EXPECT_EQ(RunTiling({2, 4, 5, 3}, 3, key, &blockDim, &ws, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                        ge::FORMAT_NHWC, true, nullptr, ge::FORMAT_NHWC, &td),
+    EXPECT_EQ(RunTiling({2, 4, 5, 3}, 3, key, &blockDim, &ws, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NHWC,
+                        true, nullptr, ge::FORMAT_NHWC, &td),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 0U);
     EXPECT_EQ(td.isNhwc, 1);
@@ -356,8 +356,8 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_nhwc_row_split)
     int64_t blockDim = 0;
     size_t ws = 1;
     BNTrainingUpdateGradTilingData td = {};
-    EXPECT_EQ(RunTiling({200, 7}, 7, key, &blockDim, &ws, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                        ge::FORMAT_NHWC, true, nullptr, ge::FORMAT_NHWC, &td),
+    EXPECT_EQ(RunTiling({200, 7}, 7, key, &blockDim, &ws, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NHWC,
+                        true, nullptr, ge::FORMAT_NHWC, &td),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(td.isNhwc, 1);
     EXPECT_EQ(td.nhwcSplitMode, 2);
@@ -388,8 +388,8 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_nhwc_rows_lt_cores_fallback)
     uint64_t key = 0;
     size_t ws = 1;
     BNTrainingUpdateGradTilingData td = {};
-    EXPECT_EQ(RunTiling({10, 7}, 7, key, nullptr, &ws, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                        ge::FORMAT_NHWC, true, nullptr, ge::FORMAT_NHWC, &td),
+    EXPECT_EQ(RunTiling({10, 7}, 7, key, nullptr, &ws, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NHWC, true,
+                        nullptr, ge::FORMAT_NHWC, &td),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(td.nhwcSplitMode, 1);
     EXPECT_EQ(ws, 0U);
@@ -462,8 +462,8 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_nhwc_c1_small_rows)
 {
     uint64_t key = 0;
     BNTrainingUpdateGradTilingData td = {};
-    EXPECT_EQ(RunTiling({50, 1}, 1, key, nullptr, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                        ge::FORMAT_NHWC, true, nullptr, ge::FORMAT_NHWC, &td),
+    EXPECT_EQ(RunTiling({50, 1}, 1, key, nullptr, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NHWC,
+                        true, nullptr, ge::FORMAT_NHWC, &td),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(td.isNhwc, 1);
     EXPECT_EQ(td.numC, 1);
@@ -481,9 +481,9 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_nd_r1_huge_c_reroute)
                         ge::FORMAT_ND, true, nullptr, ge::FORMAT_ND, &td),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(td.isNhwc, 1);
-    EXPECT_EQ(td.nhwcSplitMode, 1);       // C 巨大 → channelSplit
+    EXPECT_EQ(td.nhwcSplitMode, 1); // C 巨大 → channelSplit
     EXPECT_EQ(td.numC, 230000);
-    EXPECT_EQ(td.cLenCap % 64, 0);        // 窗口 64 对齐
+    EXPECT_EQ(td.cLenCap % 64, 0); // 窗口 64 对齐
     EXPECT_EQ(ws, 0U);
     EXPECT_GT(blockDim, 0);
 }
@@ -505,8 +505,8 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_nhwc_fp16_bf16)
     EXPECT_EQ(RunTiling({200, 7}, 7, key, nullptr, nullptr, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT,
                         ge::FORMAT_NHWC, true, nullptr, ge::FORMAT_NHWC),
               ge::GRAPH_SUCCESS);
-    EXPECT_EQ(RunTiling({200, 7}, 7, key, nullptr, nullptr, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT,
-                        ge::FORMAT_NHWC, true, nullptr, ge::FORMAT_NHWC),
+    EXPECT_EQ(RunTiling({200, 7}, 7, key, nullptr, nullptr, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::FORMAT_NHWC,
+                        true, nullptr, ge::FORMAT_NHWC),
               ge::GRAPH_SUCCESS);
 }
 
@@ -516,8 +516,8 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_nhwc_fp16_bf16)
 TEST_F(BNTrainingUpdateGradTilingUT, reject_grads_x_format_mismatch)
 {
     uint64_t key = 0;
-    EXPECT_EQ(RunTiling({200, 7}, 7, key, nullptr, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                        ge::FORMAT_NHWC, true, nullptr, ge::FORMAT_ND),
+    EXPECT_EQ(RunTiling({200, 7}, 7, key, nullptr, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NHWC,
+                        true, nullptr, ge::FORMAT_ND),
               ge::GRAPH_FAILED);
 }
 

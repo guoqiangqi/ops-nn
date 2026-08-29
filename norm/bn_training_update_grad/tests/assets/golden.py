@@ -198,7 +198,9 @@ def _kernel_golden(
     """Kernel/GEIR adapter: NumPy inputs and a NumPy output list."""
     epsilon_value = _resolve_epsilon(epsilon, kwargs)
     grads_format = _infer_grads_format(grads, batch_mean, kwargs.get("input_formats"))
-    outputs = _compute(grads, x, batch_mean, batch_variance, epsilon_value, grads_format)
+    outputs = _compute(
+        grads, x, batch_mean, batch_variance, epsilon_value, grads_format
+    )
     output_dtypes = kwargs.get("output_dtypes")
     if not output_dtypes:
         output_dtypes = ("float32", "float32")  # 两路输出恒 fp32
@@ -259,7 +261,9 @@ class _BNTrainingUpdateGradCompose:
         return [diff_scale, diff_offset]  # 两路输出恒 fp32
 
     def __call__(self, grads, x, batch_mean, batch_variance, **kwargs):
-        grads_format = _infer_grads_format(grads, batch_mean, kwargs.get("input_formats"))
+        grads_format = _infer_grads_format(
+            grads, batch_mean, kwargs.get("input_formats")
+        )
         if self._compiled is None:
             try:
                 self._compiled = torch.compile(self._impl, dynamic=True)

@@ -41,20 +41,21 @@
 #include <cstdint>
 
 struct BNTrainingUpdateGradTilingData {
-    int64_t numN;      // ND: N（dim0）；NHWC: rows = numel/C（kernel 不直接消费，保留供 host 日志与调试核对）
-    int64_t numC;      // ND: C（dim1）；NHWC: C（最后一维）
-    int64_t innerSize; // ND: R = prod(d2:)；NHWC: 恒 1
+    int64_t numN;         // ND: N（dim0）；NHWC: rows = numel/C（kernel 不直接消费，保留供 host 日志与调试核对）
+    int64_t numC;         // ND: C（dim1）；NHWC: C（最后一维）
+    int64_t innerSize;    // ND: R = prod(d2:)；NHWC: 恒 1
     int64_t channelCores; // ND: channel 切分核数；NHWC: blockDim（kernel 不直接消费：blockDim 已定，保留供核对）
-    int64_t cFormerCoreNum; // ND: 前 cFormerCoreNum 核每核 cFormerLen 个 channel；NHWC: 切分维（mode1=通道段/mode2=行段）
+    int64_t
+        cFormerCoreNum; // ND: 前 cFormerCoreNum 核每核 cFormerLen 个 channel；NHWC: 切分维（mode1=通道段/mode2=行段）
     int64_t cFormerLen;
     int64_t cLatterLen;
-    int64_t cLenCap;     // ND: channel chunk 长度上限；NHWC: c 窗口宽 W（64 对齐）
-    int64_t sliceR;      // ND: R 维分片长度；NHWC: 每 tile 行数 tileRows
-    int64_t rowsPerTile; // ND: 每 tile 的 n 行数上限；NHWC: 恒 1（占位，不消费）
-    int64_t isNhwc;      // 0=ND 原路径（kernel 不读其余 NHWC 字段）；1=NHWC 统一计算体（含 ND reroute）
+    int64_t cLenCap;       // ND: channel chunk 长度上限；NHWC: c 窗口宽 W（64 对齐）
+    int64_t sliceR;        // ND: R 维分片长度；NHWC: 每 tile 行数 tileRows
+    int64_t rowsPerTile;   // ND: 每 tile 的 n 行数上限；NHWC: 恒 1（占位，不消费）
+    int64_t isNhwc;        // 0=ND 原路径（kernel 不读其余 NHWC 字段）；1=NHWC 统一计算体（含 ND reroute）
     int64_t nhwcSplitMode; // NHWC 切分模式：1=channelSplit（零通信）；2=rowSplit（ws+SyncAll 两段归约）
-    float epsilon;       // 加到 batch_variance 上再开方取倒数
-    float reserved;      // 结构体 8B 对齐填充
+    float epsilon;         // 加到 batch_variance 上再开方取倒数
+    float reserved;        // 结构体 8B 对齐填充
 };
 
 #endif // BN_TRAINING_UPDATE_GRAD_TILING_DATA_H

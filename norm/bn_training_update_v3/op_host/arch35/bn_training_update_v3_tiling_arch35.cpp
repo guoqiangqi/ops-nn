@@ -36,16 +36,16 @@ static constexpr int64_t MERGE_CHANNELS = 4 * CHUNK_CHANNELS; // R==1 合并 til
 static constexpr int64_t FLOAT_BYTES = 4;
 
 // NHWC 三路径分派与 pattern 预算
-static constexpr int64_t NHWC_PATTERN_LIMIT = 12288; // Flat/Stream 分界（C%64==0 且 ≤此值 → Flat）
+static constexpr int64_t NHWC_PATTERN_LIMIT = 12288;  // Flat/Stream 分界（C%64==0 且 ≤此值 → Flat）
 static constexpr int64_t NHWC_RESIDENT_LIMIT = 20480; // pattern 全驻留元素上限（双 pattern 2*C*4B ≤ 160KB；
-                                                       // 超出才启用滑动环——避免大 C 反复重载系数）
+                                                      // 超出才启用滑动环——避免大 C 反复重载系数）
 static constexpr int64_t NHWC_STAT_BULK_ELEMS = 1024; // Flat/Stream 统计量 bulk staging 粒度（4 队列 × 4KB）
 static constexpr int64_t NHWC_ROWS_SEG_ELEMS = 2048;  // RowsBlocked 分段长度（x/y 段 tile 与系数窗均与 C 无关，
-                                                       // odd-C 支持面无上限）
-static constexpr int64_t NHWC_PATH_FLAT = 1;         // C%64==0 且 C≤12288：静态 pattern（=coeff 本身）
-static constexpr int64_t NHWC_PATH_STREAM = 2;       // C%64==0 且 C>12288：驻留 12288 chunk 环
-static constexpr int64_t NHWC_PATH_ROWS = 3;         // C%64!=0 且整行预算内：行距 pitch 逐行搬运
-static constexpr int64_t NHWC_PATH_ROWS_BLOCKED = 4; // C%64!=0 且整行预算外：分段流式（odd-C 无上限）
+                                                      // odd-C 支持面无上限）
+static constexpr int64_t NHWC_PATH_FLAT = 1;          // C%64==0 且 C≤12288：静态 pattern（=coeff 本身）
+static constexpr int64_t NHWC_PATH_STREAM = 2;        // C%64==0 且 C>12288：驻留 12288 chunk 环
+static constexpr int64_t NHWC_PATH_ROWS = 3;          // C%64!=0 且整行预算内：行距 pitch 逐行搬运
+static constexpr int64_t NHWC_PATH_ROWS_BLOCKED = 4;  // C%64!=0 且整行预算外：分段流式（odd-C 无上限）
 
 // UB 预留分量（不可用于 x/y tile 的部分），RESERVED_UB 为各项之和
 static constexpr int64_t PIPE_META_RESERVE = 8512; // TPipe/TQue 元数据与事件表
@@ -140,7 +140,7 @@ ge::graphStatus BNTrainingUpdateV3Tiling::CheckXDescAndShape()
     size_t dimNum = xStorageShape.GetDimNum();
     OP_CHECK_IF(xFormat != ge::FORMAT_ND && xFormat != ge::FORMAT_NCHW && xFormat != ge::FORMAT_NHWC,
                 OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", Ops::Base::ToString(xFormat).c_str(),
-                                            "ND, NCHW or NHWC"),
+                                           "ND, NCHW or NHWC"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         dimNum < 2,
@@ -268,10 +268,9 @@ ge::graphStatus BNTrainingUpdateV3Tiling::CalcNhwcRowsUbTile()
                       (2 * FLOAT_BYTES + 4 * xDtypeSize_);
     int64_t wMax = (wAfford / VL) * VL;
     OP_CHECK_IF(wMax < VL,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubTileSize", "0",
-                                                      ("NHWC rows path: C=" + std::to_string(numC_) +
-                                                       " window budget exceeds UB")
-                                                          .c_str()),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "ubTileSize", "0",
+                    ("NHWC rows path: C=" + std::to_string(numC_) + " window budget exceeds UB").c_str()),
                 return ge::GRAPH_FAILED);
     int64_t pitch = (numC_ + VL - 1) / VL * VL;
     ubTileSize_ = (pitch < wMax) ? pitch : wMax;
@@ -286,11 +285,11 @@ ge::graphStatus BNTrainingUpdateV3Tiling::CalcNhwcPatternUbTile()
     int64_t patternBytes = 2 * patternVecs * FLOAT_BYTES;
     int64_t statBulkBytes = 4 * NHWC_STAT_BULK_ELEMS * FLOAT_BYTES - STAT_STAGING_BYTES;
     int64_t ubAvail = ubSize_ - RESERVED_UB - patternBytes - statBulkBytes;
-    OP_CHECK_IF(ubAvail <= 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubAvail",
-                                                      std::to_string(ubAvail).c_str(),
-                                                      "ub too small after NHWC pattern budget"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ubAvail <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubAvail", std::to_string(ubAvail).c_str(),
+                                              "ub too small after NHWC pattern budget"),
+        return ge::GRAPH_FAILED);
 
     // UB tile：x/y 双缓冲 fp32 16B/elem、fp16/bf16 8B/elem（regbase 在 reg 内解包/打包）
     int64_t perElemBytes = (xDtypeSize_ == 2) ? (2 * 2 + 2 * 2) : (2 * 4 + 2 * 4);

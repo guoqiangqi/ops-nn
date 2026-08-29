@@ -43,9 +43,9 @@ static constexpr int64_t Q_CAP_MAX = 4096;     // channel chunk 元素（cLen*sl
 static constexpr int64_t C_LEN_CAP_MAX = 4096; // channel chunk 长度上限
 
 // NHWC 路径常量
-static constexpr int64_t NHWC_TILE_MAX_ROWS = 65535; // DataCopyPad blockCount 上限（行 tile 行数）
+static constexpr int64_t NHWC_TILE_MAX_ROWS = 65535;     // DataCopyPad blockCount 上限（行 tile 行数）
 static constexpr int64_t ND_REROUTE_MIN_ELEMS = 1 << 20; // ND C==1 reroute 阈值（≥1M 元素才值得多核行切）
-static constexpr int64_t NHWC_R1_REROUTE_MIN_C = 2048;  // ND R==1 reroute 阈值（C≤2K 时 ND 慢路自身放行，无需改道）
+static constexpr int64_t NHWC_R1_REROUTE_MIN_C = 2048;   // ND R==1 reroute 阈值（C≤2K 时 ND 慢路自身放行，无需改道）
 
 static constexpr size_t INPUT_GRADS_INDEX = 0;
 static constexpr size_t INPUT_X_INDEX = 1;
@@ -120,9 +120,7 @@ ge::graphStatus BNTrainingUpdateGradTiling::CheckGradsXDescAndShape()
                                           "must be the same as grads"),
                 return ge::GRAPH_FAILED);
     xDtypeSize_ = (gradsDtype == ge::DT_FLOAT) ? 4 : 2;
-    auto isPlaneFormat = [](ge::Format fmt) {
-        return fmt == ge::FORMAT_ND || fmt == ge::FORMAT_NCHW;
-    };
+    auto isPlaneFormat = [](ge::Format fmt) { return fmt == ge::FORMAT_ND || fmt == ge::FORMAT_NCHW; };
     OP_CHECK_IF(!isPlaneFormat(gradsFormat) && gradsFormat != ge::FORMAT_NHWC,
                 OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "grads", Ops::Base::ToString(gradsFormat).c_str(),
                                            "ND, NCHW or NHWC"),
@@ -283,7 +281,7 @@ ge::graphStatus BNTrainingUpdateGradTiling::CalcCoreSplit()
         // 精确预算:4 个队列缓冲(双缓冲 g/x,各 chunk+VL)+ 2 路 fp32 scratch(各 chunk+2VL)
         int64_t fastAvail = ubAvail - fastFixed - 4 * VL * xDtypeSize_ - 4 * VL * FLOAT_BYTES;
         int64_t chunk = fastAvail / (2 * 2 * xDtypeSize_ + 2 * FLOAT_BYTES); // 双缓冲队列 + 两路 fp32 scratch
-        chunk = chunk / 64 * 64; // 64 对齐:多数 chunk 免尾部标量路径
+        chunk = chunk / 64 * 64;                                             // 64 对齐:多数 chunk 免尾部标量路径
         // 不按 innerSize 钳制:sliceR 同时是 C==1 摊平段/R==1 整平面/小 R 批处理的缓冲
         // 容量依据(实测 256x3 例钳到 8 后标量路径失效);chunk 由 UB 精确预算,大了不越界
         OP_CHECK_IF(chunk < 8,
@@ -356,7 +354,7 @@ ge::graphStatus BNTrainingUpdateGradTiling::CalcNhwcSplit()
         nhwcSplitMode_ = 2;
         channelCores_ = coreNum_;
         SplitRangeAcrossCores(rows_); // cFormer* 语义=行段
-        cLenCap_ = pitchC; // 单窗全 C（W 预算内 ⇒ 必单窗成立）
+        cLenCap_ = pitchC;            // 单窗全 C（W 预算内 ⇒ 必单窗成立）
         if (numC_ == 1) {
             // C==1 reroute：kernel 走整段 1D（ND 快路 AccumChunk 形态），sliceR 语义复用为
             // chunk 元素数（快路公式：4 队列双缓冲 + 两路 fp32 scratch + Kahan/尾槽）
@@ -371,11 +369,11 @@ ge::graphStatus BNTrainingUpdateGradTiling::CalcNhwcSplit()
             // 不做 64 取整：AccumChunk 尾路径本就支持 <64 元素段（标量尾缓冲 + 补零归约），
             // 兼容 rows_<64 的退化形状（核数<64 的 SKU 上原生 NHWC [rows,1] 小行数场景）
             sliceR_ = chunk;
-            OP_CHECK_IF(sliceR_ < 1,
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "nhwcC1Chunk",
-                                                              std::to_string(sliceR_).c_str(),
-                                                              "ub too small for C==1 segment"),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                sliceR_ < 1,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "nhwcC1Chunk",
+                                                      std::to_string(sliceR_).c_str(), "ub too small for C==1 segment"),
+                return ge::GRAPH_FAILED);
             return ge::GRAPH_SUCCESS;
         }
     } else {
@@ -391,18 +389,17 @@ ge::graphStatus BNTrainingUpdateGradTiling::CalcNhwcSplit()
         int64_t wMax = SolveNhwcWindowMax();
         int64_t window = pitchC < wMax ? pitchC : wMax;
         window = window / 64 * 64;
-        OP_CHECK_IF(window < 64,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "nhwcWindow",
-                                                          std::to_string(window).c_str(),
-                                                          "ub too small for NHWC window"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            window < 64,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "nhwcWindow", std::to_string(window).c_str(),
+                                                  "ub too small for NHWC window"),
+            return ge::GRAPH_FAILED);
         cLenCap_ = window;
     }
     sliceR_ = SolveNhwcTileRows(cLenCap_);
     OP_CHECK_IF(sliceR_ < 1,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "nhwcTileRows",
-                                                      std::to_string(sliceR_).c_str(),
-                                                      "ub too small for NHWC tile"),
+                                                      std::to_string(sliceR_).c_str(), "ub too small for NHWC tile"),
                 return ge::GRAPH_FAILED);
     rowsPerTile_ = 1; // NHWC 不消费（行 tile 已由 sliceR=tileRows 承载）
     return ge::GRAPH_SUCCESS;

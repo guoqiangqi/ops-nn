@@ -255,8 +255,8 @@ int main()
                              1e-3f, 0.25f, 2.0f, 0.0f, 0.0f) != SUCCESS);
     // case3：NHWC（C=末维=3，num=numel/C=40），x 全 1.0：save_mean=1.0、save_var=0.0、
     // batch_variance=0.0、multiplier=scale/sqrt(eps)、addend=offset-mult*1.0 → y=0.5
-    failCnt += (RunGraphCase("bn_training_update_v3_geir_case3", {2, 4, 5, 3}, 3, 1.0f, 40.0f, 40.0f, 2.0f, 0.5f,
-                             1e-5f, 0.5f, 1.0f, 0.0f, 0.0f, ge::FORMAT_NHWC) != SUCCESS);
+    failCnt += (RunGraphCase("bn_training_update_v3_geir_case3", {2, 4, 5, 3}, 3, 1.0f, 40.0f, 40.0f, 2.0f, 0.5f, 1e-5f,
+                             0.5f, 1.0f, 0.0f, 0.0f, ge::FORMAT_NHWC) != SUCCESS);
 
     LOG_PRINT("[CHECK] total fail: %d, %s\n", failCnt, failCnt == 0 ? "PASS" : "FAIL");
     ge::GEFinalize();

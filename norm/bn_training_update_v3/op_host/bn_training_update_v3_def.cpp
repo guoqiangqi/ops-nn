@@ -31,7 +31,7 @@ public:
         const std::vector<ge::DataType> xDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
                                                    ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
         const std::vector<ge::DataType> f32Dtypes(6, ge::DT_FLOAT);
-        const std::vector<ge::Format> xyFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+        const std::vector<ge::Format> xyFormats = {ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,
                                                    ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC};
         const std::vector<ge::Format> ndFormats(6, ge::FORMAT_ND);
         this->Input("x").ParamType(REQUIRED).DataType(xDtypes).Format(xyFormats).UnknownShapeFormat(xyFormats);
