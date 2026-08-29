@@ -83,22 +83,13 @@
 
 ### 产品差异说明
 
-各产品对外均遵循公共 `REG_OP(L2Normalize)` 契约；差异仅在实现来源，不改变输入输出、属性、数据类型、ND格式及1D~8D秩范围。
-
-|产品|实现来源|
-|:---|:---|
-|<term>Ascend 950PR/Ascend 950DT</term>|本目录提供的Ascend C arch35实现|
-|<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>|CANN内置实现|
-|<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>|CANN内置实现|
-|<term>Atlas 200I/500 A2 推理产品</term>|CANN内置实现|
-|<term>Atlas 推理系列产品</term>|CANN内置实现|
-|<term>Atlas 训练系列产品</term>|CANN内置实现|
+各支持产品能力一致，无产品差异。
 
 ## 约束说明
 
 - `eps`作用于平方和`s`而非其平方根，即分母为$\sqrt{\max(s, eps)}$。与反向算子L2NormalizeGrad的$\max(\sqrt{s}, eps)$口径不同。
 - 入参`x`为FLOAT16时，算子内部提升至FLOAT32完成平方、求和、开方与相除，结果再转换回FLOAT16。
-- 公有输入输出格式均为ND；各产品的实现来源见“产品差异说明”。
+- 公有输入输出格式均为ND。
 - contrib下另有一份FP16/NC1HWC0的遗留Caffe同名原型及解析插件，但接口、默认值和shape约束均与
   built-in公共REG_OP不同，不属于本目录的兼容基线。
 
