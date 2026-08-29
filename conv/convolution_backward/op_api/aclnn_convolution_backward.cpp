@@ -2010,6 +2010,10 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor& inputT
     if (!IsConvBpSupportMatmulMode(inputTensor.input, params)) {
         return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
     }
+    // transposed path uses forward conv, not matmul
+    if (params.transposed) {
+        return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
+    }
 
     bool isFmEqKernel = true;
     bool isStrideEqKernel = true;
@@ -2288,6 +2292,10 @@ static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTens
     OP_LOGD("Enter IsW1B1FmNDxTransToMm");
     // only support  ASCEND950
     if (!(Ops::NN::AclnnUtil::IsRegbase())) {
+        return false;
+    }
+    // transposed path uses forward conv, not matmul
+    if (params.transposed) {
         return false;
     }
     // do not support 8bit
