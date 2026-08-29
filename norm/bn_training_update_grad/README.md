@@ -106,7 +106,7 @@
 - **其余产品（A2/A3/310P/310B等）**按A2契约：grads/x支持NCHW/NHWC/NC1HWC0/NCDHW（5D场景NDC1HWC0），rank由格式固定（4D/5D/6D），通道轴随格式；统计量与输出和grads同format。其中Atlas A2训练/推理系列及A3支持BFLOAT16，200I/500 A2与Atlas推理系列（310P）不支持BFLOAT16，Atlas推理系列（310B）仅支持NC1HWC0/NCHW（4D，不支持NHWC/NCDHW/NDC1HWC0与BFLOAT16）。
 - x的shape、数据类型与布局格式必须与grads一致。
 - batch_mean/batch_variance恒为FLOAT32，元素数必须等于grads的通道数C（ND为dim1，NHWC为最后一维）。
-- 不支持空tensor：grads任一维为0时算子拒绝执行（归约轴为空时和数无定义）。
+- 不支持空tensor：grads任一维为0时算子拒绝执行。归约轴（N与R维）为空时和数虽在数学上可定义为0，但通道轴C=0时输出元素数与统计量均无定义，且num（N·R）作为运算分母不可为空——与A2同族算子（BNTrainingReduce/BNTrainingUpdate/BNTrainingUpdateV3）proto的"Empty tensors are not supported"统一口径（A2侧BNTrainingUpdateGrad的proto注释未附此句属其文档遗漏，非行为差异）。
 - Ascend 950的ND布局下C==1且总元素数≥2^20、或R==1且C>2048时，内部按NHWC同构布局多核切分（语义不变）；NHWC小C多行场景的跨核部分和以浮点原子加合并，输出为各核部分和之浮点和（顺序不定，浮点原子加的舍入误差为机器精度量级O(eps)，部分和个数=核数≤64）。
 
 ## 调用说明

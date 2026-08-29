@@ -110,18 +110,11 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>before_split_ori_shape</td>
-      <td>可选属性</td>
-      <td><ul><li>仅其余产品（BN FFTS切分场景）：切分前原始shape，参与该场景num计算。</li><li>Ascend 950PR/Ascend 950DT不承接该场景，原型未注册、传入不生效。</li></ul></td>
-      <td>LIST_LIST_INT</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>before_split_ori_format</td>
-      <td>可选属性</td>
-      <td><ul><li>仅其余产品（BN FFTS切分场景）：切分前原始format。</li><li>Ascend 950PR/Ascend 950DT不承接该场景，原型未注册、传入不生效。</li></ul></td>
-      <td>LIST_INT</td>
-      <td>-</td>
+      <td>before_split_ori_shape / before_split_ori_format</td>
+      <td>不涉及（A5与A2差异点，历史背景说明）</td>
+      <td><ul><li><strong>A5（Ascend 950PR/Ascend 950DT）：无此入参/属性。</strong>该两参数不属于算子原型输入，且与FFTS切分特性强相关——FFTS为已废弃特性，A5代码与原型均不包含、不支持。</li><li>历史背景：A2侧（Atlas A2/A3训练/推理系列等）将其注册为可选属性（LIST_LIST_INT/LIST_INT，默认[[]]/[]），用于BN FFTS切分场景按切分前原始shape/format计算num；该特性已废弃，A5的num按实际输入shape计算，传入不生效（原型未注册，GE侧按未知属性忽略）。</li></ul></td>
+      <td>不涉及</td>
+      <td>不涉及</td>
     </tr>
     <tr>
       <td>y</td>
@@ -168,7 +161,7 @@
 - 支持NHWC格式（x任意rank≥2，C=最后一维，num=numel/C；统计量仍按元素数=C校验）。NHWC下通道数C无上限：C为64的倍数时按向量窗口流式处理，C非64倍数且整行预算内按整行tile处理，超大C按c窗口流式处理（系数按窗重建，UB占用与C无关）。NC1HWC0/NDC1HWC0来源格式在本产品被tiling拒收（GRAPH_FAILED）——A2/A3上按这些格式下发的BN图迁移到950前需先转ND/NCHW/NHWC。
 - x维度数须≥2；x为FLOAT16/FLOAT32/BFLOAT16。
 - tiling阶段要求shape全为确定正值：任一维为0拒绝（空tensor），任一维为负/未知动态维报"dynamic shape dim is not supported in tiling"拒绝。
-- 不支持BN FFTS切分场景：before_split_ori_shape/before_split_ori_format为其余产品的可选属性（A2侧用于按切分前原始shape计算num），本产品原型未注册、传入不生效，num按实际输入shape计算。
+- 不支持BN FFTS切分场景（A5与A2差异点）：before_split_ori_shape/before_split_ori_format不属于算子原型输入，与FFTS切分特性强相关且该特性已废弃——A5的代码与原型不包含这两个入参，num按实际输入shape计算。历史背景：A2侧将其注册为可选属性用于按切分前原始shape计算num，详见参数表该行说明。
 - sum/square_sum/scale/offset恒为FLOAT32，元素数必须等于通道数C（ND/NCHW布局下即x的dim1，NHWC布局下为x的最后一维；shape推荐为[C]，按元素数校验）。
 - batch_mean/batch_variance/reserve_1/reserve_2的shape与scale一致。
 - 不支持空tensor：x任一维为0时算子拒绝执行（num=N*R作为分母无法定义）。
@@ -179,7 +172,7 @@
 - 统计量sum/square_sum/scale/offset与x同rank、恒为FLOAT32；NC1HWC0/NDC1HWC0下C按C0=16对齐，统计量元素数等于C1*C0。
 - 不支持空tensor（各产品proto同声明）。
 - **精度告警（Atlas 200/300/500 推理产品）**：受square root指令精度限制，该系列产品上结果精度达不到1/1000（A2 IR原型@attention原文，适用于本算子）。
-- 可选属性before_split_ori_shape（listListInt，默认[[]]）/before_split_ori_format（listInt，默认[]）：BN FFTS切分场景使用，此时num按切分前原始shape计算。
+- 可选属性before_split_ori_shape（listListInt，默认[[]]）/before_split_ori_format（listInt，默认[]）：BN FFTS切分场景（已废弃特性）遗留注册，此时num按切分前原始shape计算。
 
 **通用：** epsilon取值应大于0（host不校验，见参数说明）。
 
