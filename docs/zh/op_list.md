@@ -3850,6 +3850,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/in_training_update_grad_gamma_beta/README.md">in_training_update_grad_gamma_beta</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>InstanceNorm训练反向的第二阶段。分别将res_gamma与res_beta沿第0轴求和并保留规约轴，得到pd_gamma与pd_beta。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/instance_norm_grad/README.md">instance_norm_grad</a></td>
     <td>✓</td>
     <td>✓</td>
