@@ -78,16 +78,21 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * sizeof(T)). The host pads the model constants once (padI/padH) and the kernels
      * read the user tensors only through zero-padded workspace copies (phase 0 in the
      * kernel); the eight GM outputs keep the REAL extents and are written with
-     * byte-granular copies. dtypeSize also drives the workspace size: the fp16 TU
-     * stores its ws planes as half. */
-    uint32_t dtypeSize = 4;  // default float32
+     * byte-granular copies.
+     * ⚠ FP16 RUNS THE COMPUTE IN FP32. The TF reference keeps the whole backward chain
+     * in fp32 and rounds once per output; a dtype-faithful fp16 dG intermediate
+     * measured 2.25-2.8x the reference's mere (cross_check L0, 2026-08-29), i.e. the
+     * fp16 store of the per-step gate-grad tensor IS the whole gap (numpy re-derivation
+     * reproduced the NPU error bit-for-bit with only dG quantized). So the on-chip
+     * layout is ALWAYS the float one: padI/padH/chunks/workspace sized as float, and
+     * isFp16 only marks the I/O boundary -- phase 0 upcasts the user tensors on entry
+     * and the output scatter/reduce downcasts once on the way out. */
+    bool isFp16 = false;
     auto* inputDesc1 = context->GetInputDesc(1);
-    if (inputDesc1 != nullptr) {
-        auto dt = inputDesc1->GetDataType();
-        if (dt == ge::DT_FLOAT16) {
-            dtypeSize = 2;
-        }
+    if (inputDesc1 != nullptr && inputDesc1->GetDataType() == ge::DT_FLOAT16) {
+        isFp16 = true;
     }
+    const uint32_t dtypeSize = 4;               /* the compute/layout dtype: always fp32 */
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
     const uint32_t padI = (I + c0 - 1) / c0 * c0;
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
@@ -110,7 +115,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 
     td->batch = B; td->inputSize = I; td->hiddenSize = H; td->timeStep = T;
     td->padI = padI; td->padH = padH;
-    td->isFp16 = (dtypeSize == 2) ? 1 : 0;
+    td->isFp16 = isFp16 ? 1 : 0;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlk;
     td->blockDim = B / mBlk;
@@ -140,11 +145,15 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     const size_t xhTSize = (size_t)td->blockDim * (padI + padH) * T * mBlk;
     off += xhTSize;
     td->offWPar = off;
-    off += (size_t)td->blockDim * (padI + padH) * fwd::GATES * padH;
+    /* fp16 stores w_grad partials as FP32 (2x bytes per element) -- size the region
+     * in bytes-equivalent elements so both dtypes fit. */
+    off += (size_t)td->blockDim * (padI + padH) * fwd::GATES * padH * 2;
     td->offBPar = off;
-    off += (size_t)td->blockDim * 2 * fwd::GATES * padH;
+    /* b_grad + peep partials are stored as FP32 for BOTH dtypes (reduce precision):
+     * regions sized in bytes-equivalent elements so both fit. */
+    off += (size_t)td->blockDim * 2 * fwd::GATES * padH * 2;
     td->offPeepPar = off;
-    off += (size_t)td->blockDim * 2 * 3 * padH;
+    off += (size_t)td->blockDim * 2 * 3 * padH * 2;
 
     /* Odd-shape OUTPUT staging: padded, aligned WS planes the final segment scatter
      * reads (per-row GM writes are illegal when I*esz / H*esz is not a 32B multiple).

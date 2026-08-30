@@ -37,7 +37,7 @@
   \end{aligned}
   $$
 
-  $\delta w$ 和 $\delta b$ 通过对时间步和Batch维度求和累加得到，算子使用原子加（atomic add）进行累加。
+  $\delta w$ 和 $\delta b$ 通过对时间步和Batch维度求和累加得到，算子先按 cluster 写入 workspace partial，再以固定顺序归约求和（确定性结果）。
 
 ## 参数说明
 
@@ -259,7 +259,7 @@
 
 - 所有输入与输出参数的数据类型必须为FLOAT或FLOAT16，且需保持一致。
 - 仅支持Ascend 950PR/Ascend 950DT。
-- w_grad和b_grad通过原子加（atomic add）累加写入，调用前必须由调用方清零初始化。
+- w_grad和b_grad由确定性归约直接写入，无需调用方清零初始化。
 - gate_order支持"ifco"（默认）和"icfo"两种门控顺序。
 - 输入维度I和H必须为C0对齐（即8的倍数，fp32；16的倍数，fp16）。
 - seq_len_max须满足 0 <= seq_len_max <= T。

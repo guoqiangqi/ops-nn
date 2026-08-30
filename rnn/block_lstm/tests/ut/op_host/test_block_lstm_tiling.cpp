@@ -20,7 +20,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "ut_op_util.h"
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -125,3 +125,16 @@ TEST_F(BlockLstmTiling, block_lstm_float_succ)
               << "block_lstm_float_succ" << std::endl;
     TestBlockLstmTiling(4, 2, 8, 8, ge::DT_FLOAT);
 }
+
+// dtype variants
+TEST_F(BlockLstmTiling, block_lstm_fp16_succ) { TestBlockLstmTiling(4, 2, 8, 8, ge::DT_FLOAT16); }
+TEST_F(BlockLstmTiling, block_lstm_fp16_large_h) { TestBlockLstmTiling(8, 8, 16, 128, ge::DT_FLOAT16); }
+TEST_F(BlockLstmTiling, block_lstm_float_large_t) { TestBlockLstmTiling(64, 16, 32, 64, ge::DT_FLOAT); }
+
+// odd (non-C0-aligned) I/H exercise the pad path
+TEST_F(BlockLstmTiling, block_lstm_float_odd_i_h) { TestBlockLstmTiling(4, 4, 17, 33, ge::DT_FLOAT); }
+TEST_F(BlockLstmTiling, block_lstm_fp16_odd_i_h) { TestBlockLstmTiling(4, 4, 17, 33, ge::DT_FLOAT16); }
+
+// batch extremes
+TEST_F(BlockLstmTiling, block_lstm_float_batch1) { TestBlockLstmTiling(8, 1, 16, 32, ge::DT_FLOAT); }
+TEST_F(BlockLstmTiling, block_lstm_float_batch64) { TestBlockLstmTiling(4, 64, 16, 32, ge::DT_FLOAT); }

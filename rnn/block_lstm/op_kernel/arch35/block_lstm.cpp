@@ -545,8 +545,15 @@ __aicore__ inline void block_lstm_impl(
          * tiling-side GetInputTensor(0)->GetData() read does not see device-side input
          * data in every launch path (measured: TTK dyn compilation left it at the T
          * default while the real input held 37 -- every dead-step output then carried
-         * live values). A scalar GM load works in every path; clamp to [0, T]. */
-        uint32_t seqLen = Tsteps;
+         * live values). A scalar GM load works in every path; clamp to [0, T].
+         * ⚠ FALLBACK TO TilingData.seqLenMax: under GEIR the seq_len_max input is fed
+         * as a kPlacementHost Const node -- the DEVICE-side GM read lands on
+         * garbage/unmapped memory and the clamp rejects it (measured: seq_lt_narrow,
+         * slm=2, T=4 -- outputs at t=2,3 carried live values). The tiling pass DOES
+         * see the Const's value on that path, so tdp.seqLenMax is the right fallback
+         * whenever the GM read fails the clamp. Priority stays: real GM value first
+         * (dynamic feeds), tiling value second (host-Const feeds). */
+        uint32_t seqLen = tdp.seqLenMax;
         {
             AscendC::GlobalTensor<int64_t> slmGM;
             slmGM.SetGlobalBuffer((__gm__ int64_t*)seq_len_max);
