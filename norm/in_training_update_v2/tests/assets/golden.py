@@ -66,6 +66,12 @@ def _as_tensor(value):
     return torch.from_numpy(np.ascontiguousarray(np.asarray(value)))
 
 
+def _empty_fp32_like(value, device):
+    if isinstance(value, torch.Tensor):
+        return torch.empty_like(value, dtype=torch.float32)
+    return torch.empty(np.shape(value), dtype=torch.float32, device=device)
+
+
 def _layout(kwargs):
     formats = kwargs.get("input_ori_formats") or kwargs.get("input_formats") or ()
     value = formats[0] if isinstance(formats, (list, tuple)) and formats else formats
@@ -111,24 +117,36 @@ def _compute(
     force_fp32=False,
 ):
     x_tensor = _as_tensor(x)
-    sum_tensor = _as_tensor(sum_value)
-    square_tensor = _as_tensor(square_sum)
-    gamma_tensor = _as_tensor(gamma)
-    beta_tensor = _as_tensor(beta)
-    running_mean = _as_tensor(mean)
-    running_variance = _as_tensor(variance)
-
     if x_tensor.ndim != 4:
         raise ValueError(f"x must be rank 4, got rank {x_tensor.ndim}")
     n = x_tensor.shape[0]
     c = x_tensor.shape[-1] if layout == "NHWC" else x_tensor.shape[1]
+
+    # Match the dedicated device empty template: inspect only x metadata and
+    # return empty outputs before spatial math or optional tensor conversion.
+    if n == 0 or c == 0:
+        return [
+            x_tensor.clone(),
+            _empty_fp32_like(sum_value, x_tensor.device),
+            _empty_fp32_like(square_sum, x_tensor.device),
+        ]
+
     r = (
         x_tensor.shape[1] * x_tensor.shape[2]
         if layout == "NHWC"
         else x_tensor.shape[2] * x_tensor.shape[3]
     )
-    if r <= 0 and n != 0 and c != 0:
+    if r <= 0:
         raise ValueError("H and W must be positive for a non-empty N/C tensor")
+
+    sum_tensor = _as_tensor(sum_value)
+    square_tensor = _as_tensor(square_sum)
+    has_affine = gamma is not None and beta is not None
+    has_running = mean is not None and variance is not None
+    gamma_tensor = _as_tensor(gamma) if has_affine else None
+    beta_tensor = _as_tensor(beta) if has_affine else None
+    running_mean = _as_tensor(mean) if has_running else None
+    running_variance = _as_tensor(variance) if has_running else None
 
     dtype = (
         torch.float32
@@ -146,16 +164,6 @@ def _compute(
     x_compute = x_tensor.to(dtype=dtype)
     sum_matrix = _reshape_stat(sum_tensor.to(dtype=dtype), n, c, "sum")
     square_matrix = _reshape_stat(square_tensor.to(dtype=dtype), n, c, "square_sum")
-
-    # The device selects a no-op kernel when N or C is zero.  All three
-    # outputs are empty in that case, so avoid affine row inference (which is
-    # intentionally ambiguous when C == 0) and any reduction scalar math.
-    if n == 0 or c == 0:
-        return [
-            x_compute.clone().to(dtype=x_tensor.dtype),
-            sum_matrix.reshape(sum_tensor.shape).clone().to(dtype=torch.float32),
-            square_matrix.reshape(sum_tensor.shape).clone().to(dtype=torch.float32),
-        ]
 
     # Tiling stores all scalars as fp32.  Preserve that quantization and the
     # kernel's multiply/add operation order even under Golden Promote mode.
@@ -187,7 +195,7 @@ def _compute(
     std_value = torch.sqrt(torch.add(biased_variance, epsilon_value))
 
     broadcast_shape = (n, 1, 1, c) if layout == "NHWC" else (n, c, 1, 1)
-    if gamma_tensor is not None and beta_tensor is not None:
+    if has_affine:
         gamma_matrix = _reshape_affine(gamma_tensor.to(dtype=dtype), n, c, "gamma")
         beta_matrix = _reshape_affine(beta_tensor.to(dtype=dtype), n, c, "beta")
         scale = torch.div(gamma_matrix, std_value)
@@ -202,7 +210,7 @@ def _compute(
             std_value.reshape(broadcast_shape),
         )
 
-    if running_mean is not None and running_variance is not None:
+    if has_running:
         running_mean_matrix = _reshape_stat(running_mean.to(dtype=dtype), n, c, "mean")
         running_var_matrix = _reshape_stat(
             running_variance.to(dtype=dtype), n, c, "variance"
