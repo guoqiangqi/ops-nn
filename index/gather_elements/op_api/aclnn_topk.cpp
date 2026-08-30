@@ -78,6 +78,7 @@ constexpr int64_t SMALL_ROW_LARGE_OUTER_THRESHOLD = 1024;
 constexpr int64_t MIN_DIM_LEN = 2;
 constexpr int32_t BITONIC_SORT_MAX_K_THRESTHOD = 32;
 constexpr int32_t BITONIC_SORT_MIN_K_THRESTHOD = 2;
+constexpr int32_t TOP_K_DEFAULT_SORT_POLICY = 0;
 constexpr int32_t TOP_K_BITONIC_SORT_POLICY = 1;
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
@@ -674,6 +675,14 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                                             uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_LOGD("topk get workspace sortPolicy=[%ld].", sortPolicy);
+    if (sortPolicy != TOP_K_DEFAULT_SORT_POLICY && sortPolicy != TOP_K_BITONIC_SORT_POLICY) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "sortPolicy must be 0 or 1, but got %ld.", sortPolicy);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (sortPolicy == TOP_K_BITONIC_SORT_POLICY && !Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_LOGW("sortPolicy=1 (bitonic sort) is only supported on Regbase(950), fall back to default strategy.");
+        sortPolicy = TOP_K_DEFAULT_SORT_POLICY;
+    }
     // 创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -879,8 +888,8 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor* self, int64_t k, int64_t 
                                       aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnTopk, DFX_IN(self, k, dim, largest, sorted), DFX_OUT(valuesOut, indicesOut));
-    return aclnnTopkGetWorkspaceSizeCommon(self, k, dim, largest, sorted, 0, valuesOut, indicesOut, workspaceSize,
-                                           executor);
+    return aclnnTopkGetWorkspaceSizeCommon(self, k, dim, largest, sorted, TOP_K_DEFAULT_SORT_POLICY, valuesOut,
+                                           indicesOut, workspaceSize, executor);
 }
 
 aclnnStatus aclnnTopk(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
