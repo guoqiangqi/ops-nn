@@ -251,7 +251,10 @@ def _kernel_golden(
         momentum_value,
         epsilon_value,
         _layout(kwargs),
-        force_fp32=False,
+        # The public inputs and all arch35 intermediates are FP32 (apart from
+        # x/y storage).  TTK Promote may present FP64 tensors to the golden;
+        # do not let that change the materialized-mean arithmetic order.
+        force_fp32=True,
     )
     dtype_names = [_dtype_name(value) for value in (kwargs.get("output_dtypes") or ())]
     result = []
