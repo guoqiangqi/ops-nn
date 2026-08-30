@@ -150,7 +150,7 @@ static bool CheckTargetAndOutShapeParameterValue(const aclTensor* logProbs, cons
             inputN = logProbs->GetViewShape().GetDim(LOG_PROBS_3D_DIM_N);
         }
         if (targets->GetViewShape().GetDim(0) != inputN || targets->GetViewShape().GetDim(1) < maxTargetLengths) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target's shape expect [%ld, >=%ld], but get current shape %s.", inputN,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target's shape expected [%ld, >=%ld], but get current shape %s.", inputN,
                     maxTargetLengths, op::ToString(targets->GetViewShape()).GetString());
             return false;
         }
@@ -158,8 +158,8 @@ static bool CheckTargetAndOutShapeParameterValue(const aclTensor* logProbs, cons
         // 当target的shape为1维,则必须满足shape(sum(targetLengths))
         int64_t targetLengthsSum = std::get<1>(targetLengthMaxAndSum);
         if (targets->GetViewShape().GetDim(0) != targetLengthsSum) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target's shape expect [%ld], but get current shape %s.", targetLengthsSum,
-                    op::ToString(targets->GetViewShape()).GetString());
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target's shape expected [%ld], but get current shape %s.",
+                    targetLengthsSum, op::ToString(targets->GetViewShape()).GetString());
             return false;
         }
     }
@@ -219,7 +219,7 @@ static bool CheckShapeAndParameterValue(const aclTensor* logProbs, const aclTens
     const int64_t maxInputLengthValue = std::get<0>(GetIntArrayMaxValueAndSum(inputLengths));
     if (static_cast<int64_t>(inputLengths->Size()) != inputN || maxInputLengthValue > inputT) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Inputlengths's size [%ld] must equal to [%ld], and max value [%ld] must be less than or "
+                "Inputlengths's size [%ld] must equal [%ld], and max value [%ld] must be less than or "
                 "equal to [%ld].",
                 static_cast<int64_t>(inputLengths->Size()), inputN, maxInputLengthValue, inputT);
         return false;
@@ -227,7 +227,7 @@ static bool CheckShapeAndParameterValue(const aclTensor* logProbs, const aclTens
 
     // 检查targetLengths数组的长度合法性
     if (static_cast<int64_t>(targetLengths->Size()) != inputN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "targetLengths's size [%ld] must equal to [%ld].",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "targetLengths's size [%ld] must equal [%ld].",
                 static_cast<int64_t>(targetLengths->Size()), inputN);
         return false;
     }

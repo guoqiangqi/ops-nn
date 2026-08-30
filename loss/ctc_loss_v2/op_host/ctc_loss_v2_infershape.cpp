@@ -84,7 +84,7 @@ static ge::graphStatus CheckTensorAndBlankValid(const gert::InferShapeContext* c
     const int64_t* blank = attrs->GetAttrPointer<int64_t>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, blank);
     if (*blank < 0) {
-        OP_LOGE(context->GetNodeName(), "blank must be greater and equal than 0.");
+        OP_LOGE(context->GetNodeName(), "blank must be greater than or equal to 0.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -96,7 +96,7 @@ static ge::graphStatus CheckTarget(const gert::InferShapeContext* context, int64
     if ((targetsShape->GetDimNum() == 1) && (targetsShape->GetShapeSize() != targetLengthsSum) &&
         (targetsShape->GetShapeSize() >= 0)) {
         OP_LOGE(context->GetNodeName(),
-                "targets is 1D, the size of targets should be euqal to the sum of target_lengths, but got targets %s, "
+                "targets is 1D, the size of targets should be equal to the sum of target_lengths, but got targets %s, "
                 "the sum of target_lengths %ld.",
                 Shape2String(*targetsShape).c_str(), targetLengthsSum);
         return ge::GRAPH_FAILED;
