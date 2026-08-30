@@ -16,6 +16,7 @@
 #ifndef IN_TRAINING_UPDATE_V2_COMMON_H
 #define IN_TRAINING_UPDATE_V2_COMMON_H
 
+#include <cmath>
 #include <type_traits>
 #include "kernel_operator.h"
 #include "in_training_update_v2_tiling_data.h"
@@ -32,6 +33,13 @@ constexpr uint32_t VL_FP32 = 64;
 constexpr int64_t STAT_CHUNK = 64;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr int64_t NHWC_GUARD_ELEMS = 64;
+constexpr int64_t CHANNEL_TILE = 64;
+constexpr int64_t DMA_BLOCK_BYTES = 32;
+static constexpr AscendC::Reg::SqrtSpecificMode SQRT_MODE = {
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    false,
+    AscendC::SqrtAlgo::PRECISION_1ULP_FTZ_FALSE,
+};
 
 constexpr AscendC::Reg::CastTrait CAST_B16_TO_FP32 = {
     AscendC::Reg::RegLayout::ZERO,
@@ -51,10 +59,10 @@ template <typename T>
 __aicore__ inline void LoadXToFp32(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& mask, uint32_t offset)
 {
     if constexpr (std::is_same<T, float>::value) {
-        Reg::DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
+        Reg::LoadAlign<float, LoadDist::DIST_NORM>(dst, src + offset);
     } else {
         RegTensor<T> packed;
-        Reg::DataCopy<T, LoadDist::DIST_UNPACK_B16>(packed, src + offset);
+        Reg::LoadAlign<T, LoadDist::DIST_UNPACK_B16>(packed, src + offset);
         Reg::Cast<float, T, CAST_B16_TO_FP32>(dst, packed, mask);
     }
 }
@@ -63,11 +71,11 @@ template <typename T>
 __aicore__ inline void StoreFp32ToY(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& mask, uint32_t offset)
 {
     if constexpr (std::is_same<T, float>::value) {
-        Reg::DataCopy<T, StoreDist::DIST_NORM>(dst + offset, src, mask);
+        Reg::StoreAlign<T, StoreDist::DIST_NORM>(dst + offset, src, mask);
     } else {
         RegTensor<T> packed;
         Reg::Cast<T, float, CAST_FP32_TO_B16>(packed, src, mask);
-        Reg::DataCopy<T, StoreDist::DIST_PACK_B32>(dst + offset, packed, mask);
+        Reg::StoreAlign<T, StoreDist::DIST_PACK_B32>(dst + offset, packed, mask);
     }
 }
 
@@ -77,25 +85,47 @@ __aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squ
 {
     __VEC_SCOPE__
     {
-        RegTensor<float> sumReg, squareReg, meanReg, varReg, tempReg, zeroReg, stdReg;
+        RegTensor<float> sumReg;
+        RegTensor<float> squareReg;
+        RegTensor<float> meanReg;
+        RegTensor<float> varReg;
+        RegTensor<float> tempReg;
+        RegTensor<float> zeroReg;
+        RegTensor<float> stdReg;
+        RegTensor<float> specialReg;
+        RegTensor<float> nanReg;
         MaskReg negativeMask;
+        MaskReg positiveMask;
+        MaskReg zeroMask;
+        MaskReg besselZeroMask;
         uint32_t validCount = static_cast<uint32_t>(count);
         MaskReg validMask = UpdateMask<float>(validCount);
-        Reg::DataCopy<float, LoadDist::DIST_NORM>(sumReg, sum);
-        Reg::DataCopy<float, LoadDist::DIST_NORM>(squareReg, squareSum);
+        Reg::LoadAlign<float, LoadDist::DIST_NORM>(sumReg, sum);
+        Reg::LoadAlign<float, LoadDist::DIST_NORM>(squareReg, squareSum);
         Reg::Muls(meanReg, sumReg, invR, validMask);
         Reg::Muls(varReg, squareReg, invR, validMask);
         Reg::Mul(tempReg, meanReg, meanReg, validMask);
         Reg::Sub(varReg, varReg, tempReg, validMask);
         Reg::Duplicate(zeroReg, 0.0f, validMask);
-        Reg::CompareScalar<float, CMPMODE::LT>(negativeMask, varReg, 0.0f, validMask);
+        Reg::Compares<float, CMPMODE::LT>(negativeMask, varReg, 0.0f, validMask);
         Reg::Select(varReg, zeroReg, varReg, negativeMask);
-        Reg::Adds(stdReg, varReg, epsilon, validMask);
-        Reg::Sqrt(stdReg, stdReg, validMask);
-        Reg::Muls(tempReg, varReg, bessel, validMask);
-        Reg::DataCopy<float, StoreDist::DIST_NORM>(mean, meanReg, validMask);
-        Reg::DataCopy<float, StoreDist::DIST_NORM>(unbiasedVar, tempReg, validMask);
-        Reg::DataCopy<float, StoreDist::DIST_NORM>(stdValue, stdReg, validMask);
+        Reg::Adds(tempReg, varReg, epsilon, validMask);
+        Reg::Compares<float, CMPMODE::GT>(positiveMask, tempReg, 0.0f, validMask);
+        Reg::Compares<float, CMPMODE::EQ>(zeroMask, tempReg, 0.0f, validMask);
+        Reg::Duplicate(specialReg, 1.0f, validMask);
+        Reg::Select(stdReg, tempReg, specialReg, positiveMask);
+        Reg::Sqrt<float, &SQRT_MODE>(stdReg, stdReg, validMask);
+        Reg::Duplicate(nanReg, static_cast<float>(NAN), validMask);
+        Reg::Select(stdReg, stdReg, nanReg, positiveMask);
+        Reg::Select(stdReg, tempReg, stdReg, zeroMask);
+        Reg::Duplicate(specialReg, bessel, validMask);
+        Reg::Compares<float, CMPMODE::EQ>(besselZeroMask, specialReg, 0.0f, validMask);
+        Reg::Select(tempReg, zeroReg, varReg, besselZeroMask);
+        Reg::Muls(tempReg, tempReg, bessel, validMask);
+        Reg::Select(tempReg, zeroReg, tempReg, besselZeroMask);
+        Reg::StoreAlign<float, StoreDist::DIST_NORM>(mean, meanReg, validMask);
+        Reg::StoreAlign<float, StoreDist::DIST_NORM>(unbiasedVar, tempReg, validMask);
+        Reg::StoreAlign<float, StoreDist::DIST_NORM>(stdValue, stdReg, validMask);
     }
 }
 
@@ -104,18 +134,24 @@ __aicore__ inline void ComputeAffine(__ubuf__ float* gamma, __ubuf__ float* beta
 {
     __VEC_SCOPE__
     {
-        RegTensor<float> gammaReg, betaReg, meanReg, stdReg, scaleReg, biasReg, tempReg;
+        RegTensor<float> gammaReg;
+        RegTensor<float> betaReg;
+        RegTensor<float> meanReg;
+        RegTensor<float> stdReg;
+        RegTensor<float> scaleReg;
+        RegTensor<float> biasReg;
+        RegTensor<float> tempReg;
         uint32_t validCount = static_cast<uint32_t>(count);
         MaskReg validMask = UpdateMask<float>(validCount);
-        Reg::DataCopy<float, LoadDist::DIST_NORM>(gammaReg, gamma);
-        Reg::DataCopy<float, LoadDist::DIST_NORM>(betaReg, beta);
-        Reg::DataCopy<float, LoadDist::DIST_NORM>(meanReg, mean);
-        Reg::DataCopy<float, LoadDist::DIST_NORM>(stdReg, stdValue);
+        Reg::LoadAlign<float, LoadDist::DIST_NORM>(gammaReg, gamma);
+        Reg::LoadAlign<float, LoadDist::DIST_NORM>(betaReg, beta);
+        Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
+        Reg::LoadAlign<float, LoadDist::DIST_NORM>(stdReg, stdValue);
         Reg::Div(scaleReg, gammaReg, stdReg, validMask);
         Reg::Mul(tempReg, scaleReg, meanReg, validMask);
         Reg::Sub(biasReg, betaReg, tempReg, validMask);
-        Reg::DataCopy<float, StoreDist::DIST_NORM>(stdValue, scaleReg, validMask);
-        Reg::DataCopy<float, StoreDist::DIST_NORM>(bias, biasReg, validMask);
+        Reg::StoreAlign<float, StoreDist::DIST_NORM>(stdValue, scaleReg, validMask);
+        Reg::StoreAlign<float, StoreDist::DIST_NORM>(bias, biasReg, validMask);
     }
 }
 
@@ -127,15 +163,20 @@ __aicore__ inline void ComputeOutputStats(__ubuf__ float* currentMean, __ubuf__ 
 {
     __VEC_SCOPE__
     {
-        RegTensor<float> meanReg, varReg, outputMeanReg, outputVarReg;
+        RegTensor<float> meanReg;
+        RegTensor<float> varReg;
+        RegTensor<float> outputMeanReg;
+        RegTensor<float> outputVarReg;
         uint32_t validCount = static_cast<uint32_t>(count);
         MaskReg validMask = UpdateMask<float>(validCount);
-        Reg::DataCopy<float, LoadDist::DIST_NORM>(meanReg, currentMean);
-        Reg::DataCopy<float, LoadDist::DIST_NORM>(varReg, currentVar);
+        Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, currentMean);
+        Reg::LoadAlign<float, LoadDist::DIST_NORM>(varReg, currentVar);
         if constexpr (HAS_RUNNING) {
-            RegTensor<float> runningMeanReg, runningVarReg, tempReg;
-            Reg::DataCopy<float, LoadDist::DIST_NORM>(runningMeanReg, runningMean);
-            Reg::DataCopy<float, LoadDist::DIST_NORM>(runningVarReg, runningVar);
+            RegTensor<float> runningMeanReg;
+            RegTensor<float> runningVarReg;
+            RegTensor<float> tempReg;
+            Reg::LoadAlign<float, LoadDist::DIST_NORM>(runningMeanReg, runningMean);
+            Reg::LoadAlign<float, LoadDist::DIST_NORM>(runningVarReg, runningVar);
             Reg::Muls(outputMeanReg, meanReg, momentum, validMask);
             Reg::Muls(tempReg, runningMeanReg, oneMinusMomentum, validMask);
             Reg::Add(outputMeanReg, outputMeanReg, tempReg, validMask);
@@ -146,8 +187,8 @@ __aicore__ inline void ComputeOutputStats(__ubuf__ float* currentMean, __ubuf__ 
             Reg::Muls(outputMeanReg, meanReg, 1.0f, validMask);
             Reg::Muls(outputVarReg, varReg, 1.0f, validMask);
         }
-        Reg::DataCopy<float, StoreDist::DIST_NORM>(outputMean, outputMeanReg, validMask);
-        Reg::DataCopy<float, StoreDist::DIST_NORM>(outputVar, outputVarReg, validMask);
+        Reg::StoreAlign<float, StoreDist::DIST_NORM>(outputMean, outputMeanReg, validMask);
+        Reg::StoreAlign<float, StoreDist::DIST_NORM>(outputVar, outputVarReg, validMask);
     }
 }
 
@@ -191,7 +232,7 @@ protected:
         pipe_->InitBuffer(biasBuf_, STAT_CHUNK * sizeof(float));
     }
 
-    __aicore__ inline LocalTensor<float> StageStat(TQue<QuePosition::VECIN, 1>& queue, GlobalTensor<float>& gm,
+    __aicore__ inline LocalTensor<float> StageStat(TQue<QuePosition::VECIN, 1>& queue, const GlobalTensor<float>& gm,
                                                    int64_t offset, int64_t count)
     {
         LocalTensor<float> local = queue.AllocTensor<float>();

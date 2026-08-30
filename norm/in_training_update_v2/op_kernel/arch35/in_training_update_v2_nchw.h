@@ -41,10 +41,10 @@ public:
             unitStart_ = tilingData->formerBlockNum * tilingData->formerUnits +
                          (unitBlock - tilingData->formerBlockNum) * tilingData->latterUnits;
         }
-        rStart_ = rIndex_ * tilingData->rPerCore;
-        const int64_t rEnd = (rStart_ + tilingData->rPerCore < tilingData->r) ? (rStart_ + tilingData->rPerCore) :
-                                                                                tilingData->r;
-        myR_ = rEnd - rStart_;
+        const int64_t baseR = tilingData->r / tilingData->rCores;
+        const int64_t extraR = tilingData->r % tilingData->rCores;
+        rStart_ = rIndex_ * baseR + ((rIndex_ < extraR) ? rIndex_ : extraR);
+        myR_ = baseR + ((rIndex_ < extraR) ? 1 : 0);
     }
 
     __aicore__ inline void Process()
@@ -109,12 +109,16 @@ private:
         const uint32_t tailCount = static_cast<uint32_t>(extent) - fullLoops * VL_FP32;
         __VEC_SCOPE__
         {
-            RegTensor<float> meanReg, scaleReg, biasReg, xReg, yReg;
+            RegTensor<float> meanReg;
+            RegTensor<float> scaleReg;
+            RegTensor<float> biasReg;
+            RegTensor<float> xReg;
+            RegTensor<float> yReg;
             MaskReg fullMask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-            Reg::DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, mean + coefficientIndex);
-            Reg::DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scale + coefficientIndex);
+            Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, mean + coefficientIndex);
+            Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scale + coefficientIndex);
             if constexpr (HAS_AFFINE) {
-                Reg::DataCopy<float, LoadDist::DIST_BRC_B32>(biasReg, bias + coefficientIndex);
+                Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(biasReg, bias + coefficientIndex);
             }
             for (uint16_t loop = 0; loop < fullLoops; ++loop) {
                 const uint32_t offset = loop * VL_FP32;

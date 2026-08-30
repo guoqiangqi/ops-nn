@@ -147,6 +147,16 @@ def _compute(
     sum_matrix = _reshape_stat(sum_tensor.to(dtype=dtype), n, c, "sum")
     square_matrix = _reshape_stat(square_tensor.to(dtype=dtype), n, c, "square_sum")
 
+    # The device selects a no-op kernel when N or C is zero.  All three
+    # outputs are empty in that case, so avoid affine row inference (which is
+    # intentionally ambiguous when C == 0) and any reduction scalar math.
+    if n == 0 or c == 0:
+        return [
+            x_compute.clone().to(dtype=x_tensor.dtype),
+            sum_matrix.reshape(sum_tensor.shape).clone().to(dtype=torch.float32),
+            square_matrix.reshape(sum_tensor.shape).clone().to(dtype=torch.float32),
+        ]
+
     # Tiling stores all scalars as fp32.  Preserve that quantization and the
     # kernel's multiply/add operation order even under Golden Promote mode.
     scalar_device = x_compute.device
@@ -169,7 +179,11 @@ def _compute(
     biased_variance = torch.where(
         raw_variance < 0, torch.zeros_like(raw_variance), raw_variance
     )
-    current_variance = torch.mul(biased_variance, bessel)
+    current_variance = (
+        torch.zeros_like(biased_variance)
+        if r == 1
+        else torch.mul(biased_variance, bessel)
+    )
     std_value = torch.sqrt(torch.add(biased_variance, epsilon_value))
 
     broadcast_shape = (n, 1, 1, c) if layout == "NHWC" else (n, c, 1, 1)
@@ -262,18 +276,33 @@ def _customize_inputs(
 ):
     del sum, square_sum
     layout = _layout(kwargs)
-    x_f32 = np.asarray(x).astype(np.float32, copy=False)
+    x_f32 = np.ascontiguousarray(np.asarray(x).astype(np.float32, copy=False))
+    x_tensor = torch.from_numpy(x_f32)
     reduce_axes = (1, 2) if layout == "NHWC" else (2, 3)
-    sum_value = np.sum(x_f32, axis=reduce_axes, keepdims=True, dtype=np.float32)
-    square_value = np.sum(
-        np.multiply(x_f32, x_f32, dtype=np.float32),
-        axis=reduce_axes,
-        keepdims=True,
-        dtype=np.float32,
+    sum_value = (
+        torch.sum(x_tensor, dim=reduce_axes, keepdim=True, dtype=torch.float32)
+        .cpu()
+        .numpy()
+    )
+    square_value = (
+        torch.sum(
+            torch.mul(x_tensor, x_tensor),
+            dim=reduce_axes,
+            keepdim=True,
+            dtype=torch.float32,
+        )
+        .cpu()
+        .numpy()
     )
     if "negvar" in (testcase_name or ""):
         sum_value = np.ones_like(sum_value, dtype=np.float32)
         square_value = np.zeros_like(square_value, dtype=np.float32)
+    if "r1_nanvar" in (testcase_name or ""):
+        sum_value = np.full_like(sum_value, np.nan, dtype=np.float32)
+        square_value = np.full_like(square_value, np.nan, dtype=np.float32)
+    if "r1_infvar" in (testcase_name or ""):
+        sum_value = np.zeros_like(sum_value, dtype=np.float32)
+        square_value = np.full_like(square_value, np.inf, dtype=np.float32)
     if variance is not None:
         variance = np.maximum(np.asarray(variance), np.float32(0.125)).astype(
             np.float32, copy=False
@@ -296,6 +325,93 @@ class _INTrainingUpdateV2Compose:
         self.momentum = _attr({**kwargs, "momentum": momentum}, "momentum", 0.1)
         self.epsilon = _attr({**kwargs, "epsilon": epsilon}, "epsilon", 1e-5)
         self.layout = _layout(kwargs)
+        self._compiled = None
+
+    def _impl(
+        self,
+        x,
+        sum,
+        square_sum,
+        gamma=None,
+        beta=None,
+        mean=None,
+        variance=None,
+    ):
+        """Independent fp32 Torch composition for cross-check and timing."""
+        if x.ndim != 4:
+            raise ValueError(f"x must be rank 4, got rank {x.ndim}")
+        n = x.shape[0]
+        c = x.shape[-1] if self.layout == "NHWC" else x.shape[1]
+        r = (
+            x.shape[1] * x.shape[2]
+            if self.layout == "NHWC"
+            else x.shape[2] * x.shape[3]
+        )
+        if n == 0 or c == 0:
+            return [
+                x.clone(),
+                torch.empty_like(sum, dtype=torch.float32),
+                torch.empty_like(square_sum, dtype=torch.float32),
+            ]
+        if r <= 0:
+            raise ValueError("H and W must be positive for a non-empty N/C tensor")
+
+        x_f32 = x.to(dtype=torch.float32)
+        sum_f32 = sum.to(dtype=torch.float32).reshape(n, c)
+        square_f32 = square_sum.to(dtype=torch.float32).reshape(n, c)
+        scalar_kwargs = {"dtype": torch.float32, "device": x.device}
+        inv_r = torch.tensor(float(np.float32(1.0) / np.float32(r)), **scalar_kwargs)
+        bessel = torch.tensor(
+            0.0 if r == 1 else float(np.float32(r) / np.float32(r - 1)),
+            **scalar_kwargs,
+        )
+        momentum = torch.tensor(float(np.float32(self.momentum)), **scalar_kwargs)
+        old_weight = torch.tensor(
+            float(np.float32(1.0) - np.float32(self.momentum)), **scalar_kwargs
+        )
+        epsilon = torch.tensor(float(np.float32(self.epsilon)), **scalar_kwargs)
+
+        current_mean = sum_f32 * inv_r
+        biased_variance = torch.clamp(
+            square_f32 * inv_r - current_mean * current_mean, min=0.0
+        )
+        current_variance = (
+            torch.zeros_like(biased_variance) if r == 1 else biased_variance * bessel
+        )
+        denominator = torch.sqrt(biased_variance + epsilon)
+        broadcast_shape = (n, 1, 1, c) if self.layout == "NHWC" else (n, c, 1, 1)
+
+        if gamma is not None and beta is not None:
+            gamma_f32 = gamma.to(dtype=torch.float32).reshape(-1, c)
+            beta_f32 = beta.to(dtype=torch.float32).reshape(-1, c)
+            if gamma_f32.shape[0] == 1:
+                gamma_f32 = gamma_f32.expand(n, c)
+            if beta_f32.shape[0] == 1:
+                beta_f32 = beta_f32.expand(n, c)
+            multiplier = gamma_f32 / denominator
+            addend = beta_f32 - multiplier * current_mean
+            y_f32 = x_f32 * multiplier.reshape(broadcast_shape) + addend.reshape(
+                broadcast_shape
+            )
+        else:
+            y_f32 = (
+                x_f32 - current_mean.reshape(broadcast_shape)
+            ) / denominator.reshape(broadcast_shape)
+
+        if mean is not None and variance is not None:
+            old_mean = mean.to(dtype=torch.float32).reshape(n, c)
+            old_variance = variance.to(dtype=torch.float32).reshape(n, c)
+            batch_mean = current_mean * momentum + old_mean * old_weight
+            batch_variance = current_variance * momentum + old_variance * old_weight
+        else:
+            batch_mean = current_mean.clone()
+            batch_variance = current_variance.clone()
+
+        return [
+            y_f32.to(dtype=x.dtype),
+            batch_mean.reshape(sum.shape),
+            batch_variance.reshape(sum.shape),
+        ]
 
     def __call__(
         self,
@@ -308,20 +424,19 @@ class _INTrainingUpdateV2Compose:
         variance=None,
         **kwargs,
     ):
-        layout = _layout(kwargs) if kwargs.get("input_ori_formats") else self.layout
-        return _compute(
-            x,
-            sum,
-            square_sum,
-            gamma,
-            beta,
-            mean,
-            variance,
-            self.momentum,
-            self.epsilon,
-            layout,
-            force_fp32=True,
-        )
+        if kwargs.get("input_ori_formats"):
+            self.layout = _layout(kwargs)
+        inputs = (x, sum, square_sum, gamma, beta, mean, variance)
+        if self._compiled is None:
+            try:
+                self._compiled = torch.compile(self._impl, dynamic=True)
+            except Exception:
+                self._compiled = self._impl
+        try:
+            return self._compiled(*inputs)
+        except Exception:
+            self._compiled = self._impl
+            return self._impl(*inputs)
 
 
 class INTrainingUpdateV2TestSpec:
