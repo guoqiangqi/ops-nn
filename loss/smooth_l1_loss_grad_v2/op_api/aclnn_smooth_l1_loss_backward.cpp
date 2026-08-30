@@ -124,7 +124,7 @@ static bool CheckShapeBroadcast(const aclTensor* gradOut, const aclTensor* self,
     // result shape 与指定的输出gradInput shape 必须相等
     OP_CHECK(resultShape == gradInput->GetViewShape(),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "Exepected tensor for result to have same size as tensor for gradInput, but %s does not equal %s.",
+                     "Expected tensor for result to have same size as tensor for gradInput, but %s does not equal %s.",
                      op::ToString(resultShape).GetString(), op::ToString(gradInput->GetViewShape()).GetString()),
              return false);
     return true;

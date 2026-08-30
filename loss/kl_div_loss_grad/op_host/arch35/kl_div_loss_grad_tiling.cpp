@@ -181,7 +181,7 @@ float KlDivLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelShape)
     }
     OP_LOGD(context_->GetNodeName(), "[dimVal] : dimVal = %ld", dimVal);
     reducationCof = static_cast<float>(reducationCof / static_cast<double>(dimVal));
-    OP_LOGD(context_->GetNodeName(), "[TilingData] : reducationCof = %f", reducationCof);
+    OP_LOGD(context_->GetNodeName(), "[TilingData] : reductionCof = %f", reducationCof);
     return reducationCof;
 }
 
@@ -217,7 +217,7 @@ ge::graphStatus KlDivLossGradTiling::DoOpTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto inputLabelShape = EnsureNotScalar(inputShape->GetStorageShape());
     this->reducationCof_ = CalcReductionCof(inputLabelShape);
-    OP_CHECK_IF(this->reducationCof_ < 0.0f, OP_LOGE(context_->GetNodeName(), "reducationCof must > 0"),
+    OP_CHECK_IF(this->reducationCof_ < 0.0f, OP_LOGE(context_->GetNodeName(), "reductionCof must be greater than 0"),
                 return ge::GRAPH_FAILED);
     if (input0DType == ge::DT_FLOAT16 || input0DType == ge::DT_BF16) {
         OP_CHECK_IF(RunFp16BroadcastTiling(this->reducationCof_) == ge::GRAPH_FAILED,

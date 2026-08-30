@@ -191,7 +191,7 @@ ge::graphStatus BinaryCrossEntropyGradTiling::RunFp16BroadcastTiling(float meanC
             this->tilingKey_ = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), REDUCTION_MEAN, 0);
         }
     } else if (this->isReductionNone || this->isReductionSum) {
-        OP_LOGD(context_->GetNodeName(), "use reducation none or sum");
+        OP_LOGD(context_->GetNodeName(), "use reduction none or sum");
         if (this->hasWeight_ == static_cast<uint64_t>(1)) {
             BroadcastBaseTiling<BinaryCrossEntropyGrad::BCEGSumHasWeight<half, float>::OpDag> brcBaseTiling(context_);
             OP_CHECK_IF(brcBaseTiling.DoTiling() == ge::GRAPH_FAILED,
@@ -212,7 +212,7 @@ ge::graphStatus BinaryCrossEntropyGradTiling::RunFp16BroadcastTiling(float meanC
 ge::graphStatus BinaryCrossEntropyGradTiling::RunFp32BroadcastTiling(float meanCof)
 {
     if (this->isReductionNone || this->isReductionSum) {
-        OP_LOGD(context_->GetNodeName(), "use reducation none or sum");
+        OP_LOGD(context_->GetNodeName(), "use reduction none or sum");
         if (this->hasWeight_ == static_cast<uint64_t>(1)) {
             BroadcastBaseTiling<BinaryCrossEntropyGrad::BCEGSumHasWeight<half, float>::OpDag> brcBaseTiling(context_);
             OP_CHECK_IF(brcBaseTiling.DoTiling() == ge::GRAPH_FAILED,

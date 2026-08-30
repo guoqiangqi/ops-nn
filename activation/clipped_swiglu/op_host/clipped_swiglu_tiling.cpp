@@ -245,8 +245,7 @@ ge::graphStatus ClippedSwigluTiling::CheckY()
                 OP_LOGE(context_->GetNodeName(), "y[dim] should be equal to x[dim] divided by 2, but get %ld.",
                         inputShapeY.GetDim(cutDim_)),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF((yDtype != xDtype_),
-                OP_LOGE(context_->GetNodeName(), "y dtype should be the same as x, please cheack."),
+    OP_CHECK_IF((yDtype != xDtype_), OP_LOGE(context_->GetNodeName(), "y dtype should be the same as x, please check."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

@@ -51,7 +51,7 @@ constexpr int64_t SCH_KEY = 1000; // 基础tilingkey为1000
 
 class DeformableOffsetsGradAscendCTilingImpl {
 public:
-    explicit DeformableOffsetsGradAscendCTilingImpl(gert::TilingContext* context) : context_(context){};
+    explicit DeformableOffsetsGradAscendCTilingImpl(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init(const int64_t coreNum);
     ge::graphStatus DoTiling();
@@ -155,7 +155,8 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::Init(const int64_t coreN
                                            Ops::Base::ToString(inputOffsetDataFormat).c_str(), "NHWC"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetAttrInfoAndCheck() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "attribute value get fail or check failed."), return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "attribute value get failed or check failed."),
+                return ge::GRAPH_FAILED);
 
     offsetValueDim_ = isModulated_ ? POINT_WEIGHT_SIZE : POINT_NOT_WEIGHT_SIZE;
     deformableGroups_ = offsetChannel_ / (dimKh_ * dimKw_ * offsetValueDim_);
@@ -177,7 +178,7 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::Init(const int64_t coreN
         (imgWidth_ + padsWidthLeft_ + padsWidthRight_ - (dilationW_ * (dimKw_ - 1) + 1)) / strideW_ + 1);
 
     OP_CHECK_IF(GetParameterAndCheck(deformableOffsetsGradOffset) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "The parameter info get fail or check fail."),
+                OP_LOGE(context_->GetNodeName(), "The parameter info get failed or check failed."),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context_->GetNodeName(), "Exit DeformableOffsetsGradAscendCTilingImpl init.");
     return ge::GRAPH_SUCCESS;
@@ -379,11 +380,11 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::UpdateStrideAndDilationB
     int64_t offsetWidthSame = offsetWidth_ * static_cast<int64_t>(dimKw_);
 
     OP_CHECK_IF(gradHeight_ != offsetHeightSame,
-                OP_LOGE(context->GetNodeName(), "Input grad height not equal to offsetHeight muti ksizesH"),
+                OP_LOGE(context->GetNodeName(), "Input grad height not equal to offsetHeight multi ksizesH"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(gradWidth_ != offsetWidthSame,
-                OP_LOGE(context->GetNodeName(), "Input grad width not equal to offsetWidth muti ksizesW"),
+                OP_LOGE(context->GetNodeName(), "Input grad width not equal to offsetWidth multi ksizesW"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -398,7 +399,7 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetParameterAndCheck(
         ksize and stride."),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(imgChannel_ <= 0, OP_LOGE(context_->GetNodeName(), "Img channel must greater than 0"),
+    OP_CHECK_IF(imgChannel_ <= 0, OP_LOGE(context_->GetNodeName(), "Img channel must be greater than 0"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(deformableGroupsAttr_ != deformableGroups_,

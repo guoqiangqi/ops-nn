@@ -75,7 +75,7 @@ const std::string OP_NAME = "CTCLossV2Grad";
 
 class CTCLossV2GradTiling4AscendC {
 public:
-    explicit CTCLossV2GradTiling4AscendC(gert::TilingContext* context) : context_(context){};
+    explicit CTCLossV2GradTiling4AscendC(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     bool CheckShapeInfo();
@@ -511,7 +511,7 @@ static ge::graphStatus TilingPrepare4CTCLossV2Grad([[maybe_unused]] gert::Tiling
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo4AscendC->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((compileInfo4AscendC->totalCoreNum <= 0),
-                OP_LOGE(context->GetNodeName(), "TilingPrepare4CTCLossV2Grad fail to get core num."),
+                OP_LOGE(context->GetNodeName(), "TilingPrepare4CTCLossV2Grad failed to get core num."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

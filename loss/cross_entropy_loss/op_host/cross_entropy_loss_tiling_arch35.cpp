@@ -104,7 +104,7 @@ int64_t countOnes(uint64_t num)
 
 class CrossEntropyLossRegbaseTiling {
 public:
-    explicit CrossEntropyLossRegbaseTiling(gert::TilingContext* context) : context_(context){};
+    explicit CrossEntropyLossRegbaseTiling(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init();
     ge::graphStatus DoTiling();
@@ -515,10 +515,10 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::Init()
     coreNum = ascendcPlatform.GetCoreNumAiv();
     blockSize = Ops::Base::GetUbBlockSize(context_);
     OP_CHECK_IF((blockSize <= 0), OP_LOGE(context_, "block size is invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context_, "coreNum must greater than zero, but is %ld", coreNum),
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context_, "coreNum must be greater than zero, but is %ld", coreNum),
                 return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize <= 0UL, OP_LOGE(context_, "ubSize must greater than zero, but is %lu", ubSize),
+    OP_CHECK_IF(ubSize <= 0UL, OP_LOGE(context_, "ubSize must be greater than zero, but is %lu", ubSize),
                 return ge::GRAPH_FAILED);
     OP_LOGI(context_, "coreNum is %ld, ubSize is %lu", coreNum, ubSize);
     if (tilingData_ == nullptr) {
@@ -536,9 +536,9 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::DoTiling()
 {
     OP_LOGD(context_, "Enter CrossEntropyLossRegbaseTiling DoTiling");
 
-    OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "CheckInputParams is failed"),
+    OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "CheckInputParams failed"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckInputShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "CheckInputShapes is failed"),
+    OP_CHECK_IF(CheckInputShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "CheckInputShapes failed"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(CalTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "CalTilingData failed"),
                 return ge::GRAPH_FAILED);

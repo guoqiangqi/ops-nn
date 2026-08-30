@@ -281,7 +281,7 @@ ge::graphStatus SetTotalCoreNum(gert::TilingParseContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo4AscendC->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((compileInfo4AscendC->totalCoreNum <= 0),
-                OP_LOGE(context->GetNodeName(), "TilingPrepare4CTCLossV2 fail to get core num."),
+                OP_LOGE(context->GetNodeName(), "TilingPrepare4CTCLossV2 failed to get core num."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

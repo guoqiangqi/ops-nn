@@ -73,7 +73,7 @@ struct BaseTilingData {
 
 class SoftmaxCrossEntropyWithLogitsRegbaseTiling {
 public:
-    explicit SoftmaxCrossEntropyWithLogitsRegbaseTiling(gert::TilingContext* context) : context_(context){};
+    explicit SoftmaxCrossEntropyWithLogitsRegbaseTiling(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init();
     ge::graphStatus DoTiling();
@@ -405,15 +405,15 @@ ge::graphStatus SoftmaxCrossEntropyWithLogitsRegbaseTiling::DoTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter SoftmaxCrossEntropyWithLogitsRegbaseTiling DoTiling.v1.1");
 
-    OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "CheckInputParams is failed"),
+    OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "CheckInputParams failed"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckInputShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "CheckInputShapes is failed"),
+    OP_CHECK_IF(CheckInputShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "CheckInputShapes failed"),
                 return ge::GRAPH_FAILED);
     auto featureShape = context_->GetInputShape(INPUT_LABELS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, featureShape);
     auto featureStorageShape = featureShape->GetStorageShape();
     if (featuresBroc == NEED_BROC || labelsBroc == NEED_BROC) {
-        OP_CHECK_IF(DoDimCollapse() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "DoDimCollapse is failed"),
+        OP_CHECK_IF(DoDimCollapse() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "DoDimCollapse failed"),
                     return ge::GRAPH_FAILED);
     } else {
         auto output = context_->GetOutputShape(OUTPUT_BACKPROP_IDX);

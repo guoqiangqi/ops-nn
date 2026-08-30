@@ -36,7 +36,7 @@ static const map<std::string, uint32_t> STR_2_INT = {{"none", 0}, {"sum", 1}, {"
 static const map<ge::DataType, uint32_t> DTYEP_2_INT_KEY{{ge::DT_FLOAT16, 10}, {ge::DT_FLOAT, 20}, {ge::DT_BF16, 30}};
 class LpLossTiling {
 public:
-    explicit LpLossTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit LpLossTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling(const ReduceOpCompileInfo* compileInfo);
 
 protected:
@@ -94,7 +94,7 @@ ge::graphStatus LpLossTiling::SetTilingData()
     uint64_t tilingKey;
     GEN_REDUCE_TILING_KEY(tilingKey, key.ReduceTiling, key.Reduction, key.Dtype);
     OP_LOGI(tilingContext->GetNodeName(),
-            "patternID:%u, loopARCount:%u, loopInnerARCount:%u, Tiling Key is:%lu, Reducetiong is : %u, Dtype is %u",
+            "patternID:%u, loopARCount:%u, loopInnerARCount:%u, Tiling Key is:%lu, Reduction is : %u, Dtype is %u",
             key.ReduceTiling.patternID, key.ReduceTiling.loopARCount, key.ReduceTiling.loopInnerARCount, tilingKey,
             key.Reduction, key.Dtype);
     if (static_cast<int32_t>(this->reduction) < 1) {
