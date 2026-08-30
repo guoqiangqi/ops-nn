@@ -13,7 +13,7 @@
 /*!
  * \file test_geir_lp_norm_update.cpp
  * \brief LpNormUpdate 算子 GEIR 图模式调用示例
- *        计算公式: y = max(x^(1/p), eps_eff)
+ *        本示例覆盖 p=2：y = max(sqrt(max(x, 0)), eps_eff)
  */
 
 #include <iostream>
@@ -268,9 +268,9 @@ int main(int argc, char* argv[])
     }
 
     if (goldenOk) {
-        printf("%s - INFO - [XIR]: Precision verification passed\n", GetTime().c_str());
+        printf("%s - INFO - [XIR]: Precision verification: PASS\n", GetTime().c_str());
     } else {
-        printf("%s - ERROR - [XIR]: Precision verification failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Precision verification: FAIL\n", GetTime().c_str());
     }
 
     ge::AscendString error_msg = ge::GEGetErrorMsgV2();
