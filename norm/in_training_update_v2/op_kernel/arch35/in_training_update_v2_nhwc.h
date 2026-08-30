@@ -108,32 +108,35 @@ private:
     __aicore__ inline void ComputeRows(__ubuf__ T* x, __ubuf__ T* y, int64_t rows, int64_t currentC,
                                        int64_t rowStrideElems)
     {
-        __ubuf__ float* mean = this->MeanAddr();
+        __ubuf__ float* sum = this->BiasAddr();
         __ubuf__ float* scale = this->ScaleAddr();
         __ubuf__ float* bias = this->BiasAddr();
+        const float negativeInvR = -this->tiling_->invR;
         const uint16_t rowLoops = static_cast<uint16_t>(rows);
         __VEC_SCOPE__
         {
-            RegTensor<float> meanReg;
+            RegTensor<float> sumReg;
             RegTensor<float> scaleReg;
             RegTensor<float> biasReg;
             RegTensor<float> xReg;
             RegTensor<float> yReg;
             uint32_t validCount = static_cast<uint32_t>(currentC);
             MaskReg validMask = UpdateMask<float>(validCount);
-            Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
             Reg::LoadAlign<float, LoadDist::DIST_NORM>(scaleReg, scale);
             if constexpr (HAS_AFFINE) {
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(biasReg, bias);
+            } else {
+                Reg::LoadAlign<float, LoadDist::DIST_NORM>(sumReg, sum);
             }
             for (uint16_t row = 0; row < rowLoops; ++row) {
                 const uint32_t offset = static_cast<uint32_t>(row * rowStrideElems);
-                LoadXToFp32(x, xReg, validMask, offset);
                 if constexpr (HAS_AFFINE) {
+                    LoadXToFp32(x, xReg, validMask, offset);
                     Reg::Mul(yReg, xReg, scaleReg, validMask);
                     Reg::Add(yReg, yReg, biasReg, validMask);
                 } else {
-                    Reg::Sub(yReg, xReg, meanReg, validMask);
+                    LoadXToFp32(x, yReg, validMask, offset);
+                    Reg::Axpy(yReg, sumReg, negativeInvR, validMask);
                     Reg::Div(yReg, yReg, scaleReg, validMask);
                 }
                 StoreFp32ToY(y, yReg, validMask, offset);
