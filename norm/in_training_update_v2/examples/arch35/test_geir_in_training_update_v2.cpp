@@ -14,6 +14,7 @@
  */
 
 #include <cmath>
+#include <cinttypes>
 #include <cstdint>
 #include <cstdio>
 #include <map>
@@ -25,7 +26,6 @@
 #include "ge_api.h"
 #include "ge_api_types.h"
 #include "ge_error_codes.h"
-#include "ge_ir_build.h"
 #include "graph.h"
 #include "tensor.h"
 #include "types.h"
@@ -77,7 +77,7 @@ bool CheckAll(const Tensor& tensor, const std::vector<float>& expected, float to
     for (int64_t index = 0; index < count; ++index) {
         const float target = expected[static_cast<size_t>(index) % expected.size()];
         if (!std::isfinite(data[index]) || !std::isfinite(target) || std::fabs(data[index] - target) > tolerance) {
-            std::printf("mismatch at %ld: actual=%f expected=%f\n", index, data[index], target);
+            std::printf("mismatch at %" PRId64 ": actual=%f expected=%f\n", index, data[index], target);
             return false;
         }
     }
@@ -115,7 +115,13 @@ int main()
         const TensorDesc& desc = hostTensors[index].tensor.GetTensorDesc();
         data.update_input_desc_x(desc);
         data.update_output_desc_y(desc);
-        graph.AddOp(data);
+        if (graph.AddOp(data) != ge::GRAPH_SUCCESS) {
+            std::printf("AddOp failed for input %zu\n", index);
+            if (ge::GEFinalize() != ge::SUCCESS) {
+                std::printf("GEFinalize failed after AddOp failure\n");
+            }
+            return FAILED_CODE;
+        }
         graphInputs.push_back(data);
         inputs.push_back(hostTensors[index].tensor);
         switch (index) {
@@ -163,7 +169,8 @@ int main()
         passed = passed && CheckAll(outputs[2], {1.0333333f}, 1.0e-5f);
     }
 
-    ge::GEFinalize();
+    const Status finalizeStatus = ge::GEFinalize();
+    passed = passed && finalizeStatus == ge::SUCCESS;
     std::printf("INTrainingUpdateV2 GEIR example: %s\n", passed ? "PASS" : "FAIL");
     return passed ? SUCCESS_CODE : FAILED_CODE;
 }

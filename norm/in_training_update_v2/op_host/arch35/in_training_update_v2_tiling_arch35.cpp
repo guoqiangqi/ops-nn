@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cinttypes>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -132,7 +133,8 @@ ge::graphStatus INTrainingUpdateV2Tiling::GetPlatformInfo()
         ubSize_ = static_cast<int64_t>(ubSize);
     }
     if (coreNum_ <= 0 || ubSize_ <= 0) {
-        OP_LOGE(context_->GetNodeName(), "invalid platform info: coreNum=%ld, ubSize=%ld", coreNum_, ubSize_);
+        OP_LOGE(context_->GetNodeName(), "invalid platform info: coreNum=%" PRId64 ", ubSize=%" PRId64, coreNum_,
+                ubSize_);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -293,8 +295,8 @@ ge::graphStatus INTrainingUpdateV2Tiling::ValidateRequiredInputs()
 
 ge::graphStatus INTrainingUpdateV2Tiling::ValidateOptionalInputs()
 {
-    constexpr std::array<size_t, 4> indexes = {INPUT_GAMMA, INPUT_BETA, INPUT_MEAN, INPUT_VARIANCE};
-    constexpr std::array<const char*, 4> names = {"gamma", "beta", "mean", "variance"};
+    constexpr std::array<size_t, OPTIONAL_SLOT_COUNT> indexes = {INPUT_GAMMA, INPUT_BETA, INPUT_MEAN, INPUT_VARIANCE};
+    constexpr std::array<const char*, OPTIONAL_SLOT_COUNT> names = {"gamma", "beta", "mean", "variance"};
     for (size_t slot = 0; slot < indexes.size(); ++slot) {
         if (!GetOptionalPresence(indexes[slot], names[slot], optionalPresent_[slot])) {
             return ge::GRAPH_FAILED;
@@ -307,8 +309,8 @@ ge::graphStatus INTrainingUpdateV2Tiling::ValidateOptionalInputs()
         }
     }
 
-    data_.hasAffine = optionalPresent_[0] && optionalPresent_[1] ? 1 : 0;
-    data_.hasRunning = optionalPresent_[2] && optionalPresent_[3] ? 1 : 0;
+    data_.hasAffine = (optionalPresent_[OPTIONAL_GAMMA_SLOT] && optionalPresent_[OPTIONAL_BETA_SLOT]) ? 1 : 0;
+    data_.hasRunning = (optionalPresent_[OPTIONAL_MEAN_SLOT] && optionalPresent_[OPTIONAL_VARIANCE_SLOT]) ? 1 : 0;
     if (data_.hasAffine != 0) {
         if (!ValidateAffine(INPUT_GAMMA, "gamma", data_.gammaBatchStride) ||
             !ValidateAffine(INPUT_BETA, "beta", data_.betaBatchStride)) {
@@ -316,8 +318,9 @@ ge::graphStatus INTrainingUpdateV2Tiling::ValidateOptionalInputs()
         }
     }
     if (data_.hasRunning != 0) {
-        if (optionalFormats_[2] != xFormat_ || optionalFormats_[3] != xFormat_ ||
-            !SameDims(optionalDims_[2], statDims_) || !SameDims(optionalDims_[3], statDims_)) {
+        if (optionalFormats_[OPTIONAL_MEAN_SLOT] != xFormat_ || optionalFormats_[OPTIONAL_VARIANCE_SLOT] != xFormat_ ||
+            !SameDims(optionalDims_[OPTIONAL_MEAN_SLOT], statDims_) ||
+            !SameDims(optionalDims_[OPTIONAL_VARIANCE_SLOT], statDims_)) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 context_->GetNodeName(), "mean and variance", "format/shape mismatch",
                 "both tensors must use x's logical format and exact statistics shape when active");
@@ -416,7 +419,7 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
 {
     const int64_t ubAvailable = ubSize_ - RESERVED_UB_BYTES;
     if (ubAvailable <= 0) {
-        OP_LOGE(context_->GetNodeName(), "UB size %ld is not greater than reserved bytes %ld", ubSize_,
+        OP_LOGE(context_->GetNodeName(), "UB size %" PRId64 " is not greater than reserved bytes %" PRId64, ubSize_,
                 RESERVED_UB_BYTES);
         return ge::GRAPH_FAILED;
     }
@@ -425,7 +428,8 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
     const int64_t dmaTileElems = (DMA_MAX_BLOCK_LENGTH_BYTES / xDtypeSize_) / VECTOR_LANES * VECTOR_LANES;
     data_.tileElems = std::min(ubTileElems, dmaTileElems);
     if (data_.tileElems < VECTOR_LANES) {
-        OP_LOGE(context_->GetNodeName(), "UB tile has only %ld elements, at least 64 are required", data_.tileElems);
+        OP_LOGE(context_->GetNodeName(), "UB tile has only %" PRId64 " elements, at least 64 are required",
+                data_.tileElems);
         return ge::GRAPH_FAILED;
     }
 
@@ -486,11 +490,12 @@ ge::graphStatus INTrainingUpdateV2Tiling::FillTilingData()
         return ge::GRAPH_FAILED;
     }
     if (usedCores <= 0 || usedCores > coreNum_) {
-        OP_LOGE(context_->GetNodeName(), "invalid used core count %ld (available %ld)", usedCores, coreNum_);
+        OP_LOGE(context_->GetNodeName(), "invalid used core count %" PRId64 " (available %" PRId64 ")", usedCores,
+                coreNum_);
         return ge::GRAPH_FAILED;
     }
     if (context_->SetBlockDim(static_cast<uint32_t>(usedCores)) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "failed to set block dim to %ld", usedCores);
+        OP_LOGE(context_->GetNodeName(), "failed to set block dim to %" PRId64, usedCores);
         return ge::GRAPH_FAILED;
     }
     ASCENDC_TPL_SEL_PARAM(context_, tilingKey_);
@@ -502,8 +507,9 @@ ge::graphStatus INTrainingUpdateV2Tiling::FillTilingData()
     workspaces[0] = 0;
 
     OP_LOGI(context_->GetNodeName(),
-            "INTrainingUpdateV2 key=%lu N=%ld C=%ld R=%ld units=%ld unitBlocks=%ld rCores=%ld tile=%ld "
-            "cTile=%ld rTile=%ld affine=%ld running=%ld",
+            "INTrainingUpdateV2 key=%" PRIu64 " N=%" PRId64 " C=%" PRId64 " R=%" PRId64 " units=%" PRId64
+            " unitBlocks=%" PRId64 " rCores=%" PRId64 " tile=%" PRId64 " cTile=%" PRId64 " rTile=%" PRId64
+            " affine=%" PRId64 " running=%" PRId64,
             tilingKey_, data_.n, data_.c, data_.r, unitCount_, data_.unitBlocks, data_.rCores, data_.tileElems, cTile_,
             data_.rTile, data_.hasAffine, data_.hasRunning);
     return ge::GRAPH_SUCCESS;
@@ -522,12 +528,20 @@ ge::graphStatus INTrainingUpdateV2Tiling::DoTiling()
 
 static ge::graphStatus TilingForINTrainingUpdateV2(gert::TilingContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("INTrainingUpdateV2", "tiling context is null");
+        return ge::GRAPH_FAILED;
+    }
     INTrainingUpdateV2Tiling tiling(context);
     return tiling.DoTiling();
 }
 
 static ge::graphStatus TilingPrepareForINTrainingUpdateV2(gert::TilingParseContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("INTrainingUpdateV2", "tiling parse context is null");
+        return ge::GRAPH_FAILED;
+    }
     auto* compileInfo = context->GetCompiledInfo<INTrainingUpdateV2CompileInfo>();
     if (compileInfo == nullptr || context->GetPlatformInfo() == nullptr) {
         OP_LOGE(context->GetNodeName(), "compile info or platform info is null");
