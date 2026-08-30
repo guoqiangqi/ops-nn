@@ -430,11 +430,6 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
     }
 
     if (xFormat_ == ge::FORMAT_NCHW) {
-        if (!SafeMul(data_.n, data_.c, unitCount_)) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", DimsToString(xDims_).c_str(),
-                                                  "the NCHW ownership-unit count must fit in int64");
-            return ge::GRAPH_FAILED;
-        }
         cTile_ = 0;
         data_.rTile = 0;
     } else {
@@ -449,11 +444,6 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
                                                   "the NHWC row tile must contain at least one row");
             return ge::GRAPH_FAILED;
         }
-        if (!SafeMul(data_.n, channelUnits, unitCount_)) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", DimsToString(xDims_).c_str(),
-                                                  "the NHWC ownership-unit count must fit in int64");
-            return ge::GRAPH_FAILED;
-        }
         const int64_t minTileC = data_.c / channelUnits;
         int64_t maxGmStrideBytes = 0;
         if (!SafeMul(data_.c - minTileC, xDtypeSize_, maxGmStrideBytes) || maxGmStrideBytes > DMA_MAX_GM_STRIDE_BYTES) {
@@ -463,19 +453,17 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
         }
     }
 
+    // Partition the logical output by complete 32-byte GM blocks.  Kernel-side
+    // non-aligned DataCopyPad writes can then never share a physical block
+    // across AI Vector cores.
+    const int64_t elementsPerGmBlock = DMA_BLOCK_BYTES / xDtypeSize_;
+    unitCount_ = CeilDiv(data_.totalElements, elementsPerGmBlock);
     data_.unitBlocks = std::min(unitCount_, coreNum_);
     if (data_.unitBlocks <= 0) {
         OP_LOGE(context_->GetNodeName(), "normal tiling produced no ownership unit");
         return ge::GRAPH_FAILED;
     }
     data_.rCores = 1;
-    if (data_.unitBlocks < coreNum_) {
-        const int64_t maxByCore = coreNum_ / data_.unitBlocks;
-        const int64_t maxByR = (xFormat_ == ge::FORMAT_NCHW) ? (data_.r / VECTOR_LANES) : data_.r;
-        if (maxByR > 1) {
-            data_.rCores = std::min(maxByCore, maxByR);
-        }
-    }
     const int64_t baseUnits = unitCount_ / data_.unitBlocks;
     data_.formerBlockNum = unitCount_ % data_.unitBlocks;
     data_.formerUnits = baseUnits + (data_.formerBlockNum != 0 ? 1 : 0);
