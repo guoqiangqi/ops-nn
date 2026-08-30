@@ -16,12 +16,13 @@
  * STATUS: intentionally SKIPped under the ICPU simulator.
  *
  * block_lstm_grad synchronises its cube and vector halves with
- * CrossCoreWaitFlag/CrossCoreSetFlag (ffts_cross_core_sync) and grid
- * SyncAll<true>(). The ICPU simulator does not implement cross-core sync --
- * measured 2026-08-30: every case deadlocks at the first CubeWaitVec with
- * "[ffts_cross_core_sync] unsupported" in the npuchk logs, then hits the
- * 120 s per-case timeout. This is a simulator capability gap, not a kernel
- * defect.
+ * CrossCoreWaitFlag/CrossCoreSetFlag and grid SyncAll<true>(). Measured
+ * 2026-08-30, two blockers in sequence on the 950 ICPU:
+ *   1. no-template CrossCoreWaitFlag -> ffts_cross_core_sync: unsupported
+ *   2. template form (set_flag/wait_flag) runs, but SyncAll<true>() lowers
+ *      to wait_intra_block: unsupported -- the hang moves one station on.
+ * A MIX_AIC_1_2 kernel with grid barriers cannot complete on the current
+ * simulator. Simulator capability gap, not a kernel defect.
  *
  * On-device numerics are fully covered elsewhere:
  *   - kernel-mode TTK:  cross_check L0, 184 bwd cases
