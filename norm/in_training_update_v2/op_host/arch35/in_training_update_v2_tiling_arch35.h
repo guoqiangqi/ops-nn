@@ -56,6 +56,8 @@ private:
     int64_t coreNum_ = 0;
     int64_t ubSize_ = 0;
     int64_t xDtypeSize_ = 0;
+    int64_t unitCount_ = 0;
+    int64_t cTile_ = 0;
     ge::Format xFormat_ = ge::FORMAT_RESERVED;
     std::array<int64_t, 4> xDims_{};
     std::array<int64_t, 4> statDims_{};

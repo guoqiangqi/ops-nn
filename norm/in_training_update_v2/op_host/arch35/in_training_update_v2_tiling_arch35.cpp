@@ -34,16 +34,12 @@ TILING_DATA_FIELD_DEF(int64_t, n);
 TILING_DATA_FIELD_DEF(int64_t, c);
 TILING_DATA_FIELD_DEF(int64_t, r);
 TILING_DATA_FIELD_DEF(int64_t, totalElements);
-TILING_DATA_FIELD_DEF(int64_t, unitCount);
 TILING_DATA_FIELD_DEF(int64_t, unitBlocks);
 TILING_DATA_FIELD_DEF(int64_t, rCores);
 TILING_DATA_FIELD_DEF(int64_t, formerBlockNum);
 TILING_DATA_FIELD_DEF(int64_t, formerUnits);
 TILING_DATA_FIELD_DEF(int64_t, latterUnits);
-TILING_DATA_FIELD_DEF(int64_t, rPerCore);
 TILING_DATA_FIELD_DEF(int64_t, tileElems);
-TILING_DATA_FIELD_DEF(int64_t, cTile);
-TILING_DATA_FIELD_DEF(int64_t, rowStrideElems);
 TILING_DATA_FIELD_DEF(int64_t, rTile);
 TILING_DATA_FIELD_DEF(int64_t, hasAffine);
 TILING_DATA_FIELD_DEF(int64_t, hasRunning);
@@ -82,7 +78,10 @@ constexpr int64_t VECTOR_LANES = 64;
 constexpr int64_t CHANNEL_TILE = 64;
 constexpr int64_t DMA_BLOCK_BYTES = 32;
 constexpr int64_t DMA_MAX_BLOCK_COUNT = 4095;
+constexpr int64_t DMA_MAX_BLOCK_LENGTH_BYTES = 2097151;
+constexpr int64_t DMA_MAX_GM_STRIDE_BYTES = (1LL << 40) - 1;
 constexpr int64_t RESERVED_UB_BYTES = 13632;
+constexpr int64_t X_Y_QUEUE_BUFFER_COUNT = 4;
 
 bool IsPublicFormat(ge::Format format) { return format == ge::FORMAT_NCHW || format == ge::FORMAT_NHWC; }
 
@@ -101,6 +100,12 @@ bool SafeMul(int64_t lhs, int64_t rhs, int64_t& result)
 int64_t CeilDiv(int64_t value, int64_t divisor) { return value / divisor + ((value % divisor) != 0 ? 1 : 0); }
 
 bool SameDims(const std::array<int64_t, 4>& lhs, const std::array<int64_t, 4>& rhs) { return lhs == rhs; }
+
+std::string DimsToString(const std::array<int64_t, 4>& dims)
+{
+    return "[" + std::to_string(dims[0]) + "," + std::to_string(dims[1]) + "," + std::to_string(dims[2]) + "," +
+           std::to_string(dims[3]) + "]";
+}
 
 } // namespace
 
@@ -137,19 +142,21 @@ bool INTrainingUpdateV2Tiling::ReadShape(const gert::StorageShape* shape, const 
                                          std::array<int64_t, 4>& dims) const
 {
     if (shape == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "%s shape is null", name);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), name, "null shape", "shape must be present");
         return false;
     }
     const gert::Shape& originShape = shape->GetOriginShape();
     if (originShape.GetDimNum() != PUBLIC_RANK) {
-        OP_LOGE(context_->GetNodeName(), "%s must be rank 4, actual rank is %zu", name, originShape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), name,
+                                                 std::to_string(originShape.GetDimNum()).c_str(),
+                                                 "the public contract requires rank 4");
         return false;
     }
     for (size_t i = 0; i < dims.size(); ++i) {
         dims[i] = originShape.GetDim(i);
         if (dims[i] < 0) {
-            OP_LOGE(context_->GetNodeName(), "%s dim %zu must be concrete before tiling, actual value is %ld", name, i,
-                    dims[i]);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), name, DimsToString(dims).c_str(),
+                                                  "all dimensions must be concrete and non-negative before tiling");
             return false;
         }
     }
@@ -161,7 +168,8 @@ bool INTrainingUpdateV2Tiling::GetOptionalPresence(size_t index, const char* nam
     const auto* desc = context_->GetOptionalInputDesc(index);
     const auto* shape = context_->GetOptionalInputShape(index);
     if ((desc == nullptr) != (shape == nullptr)) {
-        OP_LOGE(context_->GetNodeName(), "%s descriptor and shape presence are inconsistent", name);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), name, "descriptor/shape mismatch",
+                                              "descriptor and shape must both be present or both be absent");
         return false;
     }
     present = desc != nullptr;
@@ -174,16 +182,21 @@ bool INTrainingUpdateV2Tiling::ValidatePublicStatSelf(size_t index, const char* 
     const auto* desc = optional ? context_->GetOptionalInputDesc(index) : context_->GetInputDesc(index);
     const auto* shape = optional ? context_->GetOptionalInputShape(index) : context_->GetRequiredInputShape(index);
     if (desc == nullptr || shape == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "%s is required by the active validation path", name);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), name, "missing descriptor or shape",
+                                              "the tensor is required by the active validation path");
         return false;
     }
     if (desc->GetDataType() != ge::DT_FLOAT) {
-        OP_LOGE(context_->GetNodeName(), "%s dtype must be float32", name);
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), name,
+                                              std::to_string(static_cast<int64_t>(desc->GetDataType())).c_str(),
+                                              "the public contract requires float32");
         return false;
     }
     format = desc->GetOriginFormat();
     if (!IsPublicFormat(format)) {
-        OP_LOGE(context_->GetNodeName(), "%s origin format must be NCHW or NHWC", name);
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context_->GetNodeName(), name,
+                                               std::to_string(static_cast<int64_t>(format)).c_str(),
+                                               "the public contract requires NCHW or NHWC");
         return false;
     }
     if (!ReadShape(shape, name, dims)) {
@@ -192,7 +205,8 @@ bool INTrainingUpdateV2Tiling::ValidatePublicStatSelf(size_t index, const char* 
     const bool spatialIsOne = (format == ge::FORMAT_NCHW) ? (dims[2] == 1 && dims[3] == 1) :
                                                             (dims[1] == 1 && dims[2] == 1);
     if (!spatialIsOne) {
-        OP_LOGE(context_->GetNodeName(), "%s spatial dimensions must both be 1", name);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), name, DimsToString(dims).c_str(),
+                                              "the two public spatial dimensions must both equal 1");
         return false;
     }
     return true;
@@ -206,7 +220,9 @@ bool INTrainingUpdateV2Tiling::ValidateExactStat(size_t index, const char* name,
         return false;
     }
     if (format != xFormat_ || !SameDims(dims, statDims_)) {
-        OP_LOGE(context_->GetNodeName(), "%s must use x's logical format and exact [N,C,1,1]/[N,1,1,C] shape", name);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), name, DimsToString(dims).c_str(),
+            "the tensor must use x's logical format and exact [N,C,1,1]/[N,1,1,C] shape");
         return false;
     }
     return true;
@@ -217,13 +233,16 @@ bool INTrainingUpdateV2Tiling::ValidateAffine(size_t index, const char* name, in
     const size_t optionalSlot = index - INPUT_GAMMA;
     const auto& dims = optionalDims_[optionalSlot];
     if (optionalFormats_[optionalSlot] != xFormat_) {
-        OP_LOGE(context_->GetNodeName(), "%s must use the same logical format as x when affine is active", name);
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+            context_->GetNodeName(), name, std::to_string(static_cast<int64_t>(optionalFormats_[optionalSlot])).c_str(),
+            "the affine tensor must use the same logical format as x");
         return false;
     }
     const int64_t g = dims[0];
     const int64_t channel = (xFormat_ == ge::FORMAT_NCHW) ? dims[1] : dims[3];
     if ((g != 1 && g != data_.n) || channel != data_.c) {
-        OP_LOGE(context_->GetNodeName(), "%s must have G in {1,N} and C equal to x.C", name);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), name, DimsToString(dims).c_str(),
+                                              "G must be 1 or N and C must equal x.C");
         return false;
     }
     batchStride = (g == 1) ? 0 : data_.c;
@@ -235,18 +254,23 @@ ge::graphStatus INTrainingUpdateV2Tiling::ValidateRequiredInputs()
     const auto* xDesc = context_->GetInputDesc(INPUT_X);
     const auto* xShape = context_->GetRequiredInputShape(INPUT_X);
     if (xDesc == nullptr || xShape == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "x descriptor or shape is null");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "x", "missing descriptor or shape",
+                                              "x descriptor and shape must both be present");
         return ge::GRAPH_FAILED;
     }
     const ge::DataType xDtype = xDesc->GetDataType();
     if (xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_FLOAT) {
-        OP_LOGE(context_->GetNodeName(), "x dtype must be float16 or float32");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x",
+                                              std::to_string(static_cast<int64_t>(xDtype)).c_str(),
+                                              "the public contract requires float16 or float32");
         return ge::GRAPH_FAILED;
     }
     xDtypeSize_ = (xDtype == ge::DT_FLOAT16) ? 2 : 4;
     xFormat_ = xDesc->GetOriginFormat();
     if (!IsPublicFormat(xFormat_)) {
-        OP_LOGE(context_->GetNodeName(), "x origin format must be NCHW or NHWC");
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context_->GetNodeName(), "x",
+                                               std::to_string(static_cast<int64_t>(xFormat_)).c_str(),
+                                               "the public contract requires NCHW or NHWC");
         return ge::GRAPH_FAILED;
     }
     if (!ReadShape(xShape, "x", xDims_)) {
@@ -294,8 +318,9 @@ ge::graphStatus INTrainingUpdateV2Tiling::ValidateOptionalInputs()
     if (data_.hasRunning != 0) {
         if (optionalFormats_[2] != xFormat_ || optionalFormats_[3] != xFormat_ ||
             !SameDims(optionalDims_[2], statDims_) || !SameDims(optionalDims_[3], statDims_)) {
-            OP_LOGE(context_->GetNodeName(),
-                    "mean and variance must use x's logical format and exact statistics shape when active");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context_->GetNodeName(), "mean and variance", "format/shape mismatch",
+                "both tensors must use x's logical format and exact statistics shape when active");
             return ge::GRAPH_FAILED;
         }
     }
@@ -308,7 +333,8 @@ bool INTrainingUpdateV2Tiling::CheckOutput(size_t index, const char* name, ge::D
     const auto* desc = context_->GetOutputDesc(index);
     const auto* shape = context_->GetOutputShape(index);
     if (desc == nullptr || shape == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "%s descriptor or shape is null", name);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), name, "missing descriptor or shape",
+                                              "output descriptor and shape must both be present");
         return false;
     }
     std::array<int64_t, 4> actualDims{};
@@ -316,7 +342,8 @@ bool INTrainingUpdateV2Tiling::CheckOutput(size_t index, const char* name, ge::D
         return false;
     }
     if (desc->GetDataType() != dtype || desc->GetOriginFormat() != format || !SameDims(actualDims, dims)) {
-        OP_LOGE(context_->GetNodeName(), "%s dtype/format/shape does not match the public inference result", name);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), name, "dtype/format/shape mismatch",
+                                              "output metadata must match the public inference result");
         return false;
     }
     return true;
@@ -353,16 +380,16 @@ ge::graphStatus INTrainingUpdateV2Tiling::ParseAndValidate()
 
     int64_t statElements = 0;
     if (!SafeMul(data_.n, data_.c, statElements)) {
-        OP_LOGE(context_->GetNodeName(), "N*C overflows int64");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "N and C", "product overflows int64",
+                                               "shape products must be representable by int64");
         return ge::GRAPH_FAILED;
     }
     if (data_.n == 0 || data_.c == 0) {
         data_.r = 0;
         data_.totalElements = 0;
-        data_.unitCount = 0;
+        unitCount_ = 0;
         data_.unitBlocks = 1;
         data_.rCores = 1;
-        data_.rPerCore = 0;
         tilingKey_ = TILING_KEY_EMPTY;
         return ge::GRAPH_SUCCESS;
     }
@@ -370,11 +397,13 @@ ge::graphStatus INTrainingUpdateV2Tiling::ParseAndValidate()
     const int64_t h = (xFormat_ == ge::FORMAT_NCHW) ? xDims_[2] : xDims_[1];
     const int64_t w = (xFormat_ == ge::FORMAT_NCHW) ? xDims_[3] : xDims_[2];
     if (h <= 0 || w <= 0) {
-        OP_LOGE(context_->GetNodeName(), "H and W must be positive when N and C are positive");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", DimsToString(xDims_).c_str(),
+                                              "H and W must be positive when N and C are positive");
         return ge::GRAPH_FAILED;
     }
     if (!SafeMul(h, w, data_.r) || !SafeMul(statElements, data_.r, data_.totalElements)) {
-        OP_LOGE(context_->GetNodeName(), "shape product overflows int64");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", DimsToString(xDims_).c_str(),
+                                              "shape products must be representable by int64");
         return ge::GRAPH_FAILED;
     }
     data_.invR = 1.0f / static_cast<float>(data_.r);
@@ -391,45 +420,50 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
                 RESERVED_UB_BYTES);
         return ge::GRAPH_FAILED;
     }
-    const int64_t perElementBytes = 4 * xDtypeSize_;
-    data_.tileElems = (ubAvailable / perElementBytes) / VECTOR_LANES * VECTOR_LANES;
+    const int64_t perElementBytes = X_Y_QUEUE_BUFFER_COUNT * xDtypeSize_;
+    const int64_t ubTileElems = (ubAvailable / perElementBytes) / VECTOR_LANES * VECTOR_LANES;
+    const int64_t dmaTileElems = (DMA_MAX_BLOCK_LENGTH_BYTES / xDtypeSize_) / VECTOR_LANES * VECTOR_LANES;
+    data_.tileElems = std::min(ubTileElems, dmaTileElems);
     if (data_.tileElems < VECTOR_LANES) {
         OP_LOGE(context_->GetNodeName(), "UB tile has only %ld elements, at least 64 are required", data_.tileElems);
         return ge::GRAPH_FAILED;
     }
 
     if (xFormat_ == ge::FORMAT_NCHW) {
-        if (!SafeMul(data_.n, data_.c, data_.unitCount)) {
-            OP_LOGE(context_->GetNodeName(), "NCHW unit count overflows int64");
+        if (!SafeMul(data_.n, data_.c, unitCount_)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", DimsToString(xDims_).c_str(),
+                                                  "the NCHW ownership-unit count must fit in int64");
             return ge::GRAPH_FAILED;
         }
-        data_.cTile = 0;
-        data_.rowStrideElems = 0;
+        cTile_ = 0;
         data_.rTile = 0;
     } else {
-        data_.cTile = std::min(data_.c, CHANNEL_TILE);
-        const int64_t rowBytes = data_.cTile * xDtypeSize_;
+        const int64_t channelUnits = CeilDiv(data_.c, CHANNEL_TILE);
+        cTile_ = CeilDiv(data_.c, channelUnits);
+        const int64_t rowBytes = cTile_ * xDtypeSize_;
         const int64_t rowStrideBytes = ((rowBytes + DMA_BLOCK_BYTES - 1) / DMA_BLOCK_BYTES) * DMA_BLOCK_BYTES;
-        data_.rowStrideElems = rowStrideBytes / xDtypeSize_;
-        data_.rTile = std::min(DMA_MAX_BLOCK_COUNT, data_.tileElems / data_.rowStrideElems);
+        const int64_t rowStrideElems = rowStrideBytes / xDtypeSize_;
+        data_.rTile = std::min(DMA_MAX_BLOCK_COUNT, data_.tileElems / rowStrideElems);
         if (data_.rTile < 1) {
-            OP_LOGE(context_->GetNodeName(), "NHWC rTile must be positive");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", DimsToString(xDims_).c_str(),
+                                                  "the NHWC row tile must contain at least one row");
             return ge::GRAPH_FAILED;
         }
-        int64_t channelUnits = CeilDiv(data_.c, CHANNEL_TILE);
-        if (!SafeMul(data_.n, channelUnits, data_.unitCount)) {
-            OP_LOGE(context_->GetNodeName(), "NHWC unit count overflows int64");
+        if (!SafeMul(data_.n, channelUnits, unitCount_)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", DimsToString(xDims_).c_str(),
+                                                  "the NHWC ownership-unit count must fit in int64");
             return ge::GRAPH_FAILED;
         }
-        int64_t rowGmBytes = 0;
-        if (!SafeMul(data_.c, xDtypeSize_, rowGmBytes) ||
-            rowGmBytes > static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
-            OP_LOGE(context_->GetNodeName(), "NHWC row byte stride cannot be represented by DataCopyPad");
+        const int64_t minTileC = data_.c / channelUnits;
+        int64_t maxGmStrideBytes = 0;
+        if (!SafeMul(data_.c - minTileC, xDtypeSize_, maxGmStrideBytes) || maxGmStrideBytes > DMA_MAX_GM_STRIDE_BYTES) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", DimsToString(xDims_).c_str(),
+                                                  "the NHWC GM byte stride must be representable by DataCopyPad");
             return ge::GRAPH_FAILED;
         }
     }
 
-    data_.unitBlocks = std::min(data_.unitCount, coreNum_);
+    data_.unitBlocks = std::min(unitCount_, coreNum_);
     if (data_.unitBlocks <= 0) {
         OP_LOGE(context_->GetNodeName(), "normal tiling produced no ownership unit");
         return ge::GRAPH_FAILED;
@@ -442,10 +476,8 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
             data_.rCores = std::min(maxByCore, maxByR);
         }
     }
-    data_.rPerCore = CeilDiv(data_.r, data_.rCores);
-
-    const int64_t baseUnits = data_.unitCount / data_.unitBlocks;
-    data_.formerBlockNum = data_.unitCount % data_.unitBlocks;
+    const int64_t baseUnits = unitCount_ / data_.unitBlocks;
+    data_.formerBlockNum = unitCount_ % data_.unitBlocks;
     data_.formerUnits = baseUnits + (data_.formerBlockNum != 0 ? 1 : 0);
     data_.latterUnits = baseUnits;
     return ge::GRAPH_SUCCESS;
@@ -453,14 +485,12 @@ ge::graphStatus INTrainingUpdateV2Tiling::CalculateNormalTiling()
 
 ge::graphStatus INTrainingUpdateV2Tiling::FillTilingData()
 {
-    auto* rawData = context_->GetRawTilingData();
-    if (rawData == nullptr || rawData->GetData() == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "raw tiling data is null");
+    auto* tilingData = context_->GetTilingData<INTrainingUpdateV2TilingData>();
+    if (tilingData == nullptr) {
+        OP_LOGE(context_->GetNodeName(), "tiling data buffer is null or too small");
         return ge::GRAPH_FAILED;
     }
-    auto* tilingData = reinterpret_cast<INTrainingUpdateV2TilingData*>(rawData->GetData());
     *tilingData = data_;
-    rawData->SetDataSize(sizeof(INTrainingUpdateV2TilingData));
 
     int64_t usedCores = 1;
     if (tilingKey_ != TILING_KEY_EMPTY && !SafeMul(data_.unitBlocks, data_.rCores, usedCores)) {
@@ -471,7 +501,10 @@ ge::graphStatus INTrainingUpdateV2Tiling::FillTilingData()
         OP_LOGE(context_->GetNodeName(), "invalid used core count %ld (available %ld)", usedCores, coreNum_);
         return ge::GRAPH_FAILED;
     }
-    context_->SetBlockDim(static_cast<uint32_t>(usedCores));
+    if (context_->SetBlockDim(static_cast<uint32_t>(usedCores)) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "failed to set block dim to %ld", usedCores);
+        return ge::GRAPH_FAILED;
+    }
     ASCENDC_TPL_SEL_PARAM(context_, tilingKey_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
@@ -483,8 +516,8 @@ ge::graphStatus INTrainingUpdateV2Tiling::FillTilingData()
     OP_LOGI(context_->GetNodeName(),
             "INTrainingUpdateV2 key=%lu N=%ld C=%ld R=%ld units=%ld unitBlocks=%ld rCores=%ld tile=%ld "
             "cTile=%ld rTile=%ld affine=%ld running=%ld",
-            tilingKey_, data_.n, data_.c, data_.r, data_.unitCount, data_.unitBlocks, data_.rCores, data_.tileElems,
-            data_.cTile, data_.rTile, data_.hasAffine, data_.hasRunning);
+            tilingKey_, data_.n, data_.c, data_.r, unitCount_, data_.unitBlocks, data_.rCores, data_.tileElems, cTile_,
+            data_.rTile, data_.hasAffine, data_.hasRunning);
     return ge::GRAPH_SUCCESS;
 }
 

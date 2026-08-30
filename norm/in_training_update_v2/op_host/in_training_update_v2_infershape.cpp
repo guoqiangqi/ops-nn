@@ -54,9 +54,13 @@ ge::graphStatus InferShapeForINTrainingUpdateV2(gert::InferShapeContext* context
 
 ge::graphStatus InferDataTypeForINTrainingUpdateV2(gert::InferDataTypeContext* context)
 {
-    context->SetOutputDataType(OUTPUT_Y, context->GetRequiredInputDataType(INPUT_X));
-    context->SetOutputDataType(OUTPUT_BATCH_MEAN, ge::DT_FLOAT);
-    context->SetOutputDataType(OUTPUT_BATCH_VARIANCE, ge::DT_FLOAT);
+    if (context->SetOutputDataType(OUTPUT_Y, context->GetRequiredInputDataType(INPUT_X)) != ge::GRAPH_SUCCESS ||
+        context->SetOutputDataType(OUTPUT_BATCH_MEAN, ge::DT_FLOAT) != ge::GRAPH_SUCCESS ||
+        context->SetOutputDataType(OUTPUT_BATCH_VARIANCE, ge::DT_FLOAT) != ge::GRAPH_SUCCESS) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "output dtype", "setter returned failure",
+                                              "all inferred output dtypes must be writable");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 } // namespace

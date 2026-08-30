@@ -9,18 +9,26 @@
  */
 
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
 #include "tiling_case_executor.h"
 #include "tiling_context_faker.h"
-#include "../../../op_host/arch35/in_training_update_v2_tiling_arch35.h"
-#include "../../../op_kernel/arch35/in_training_update_v2_tiling_data.h"
+#include "../../../../op_host/arch35/in_training_update_v2_tiling_arch35.h"
+#include "../../../../op_kernel/arch35/in_training_update_v2_tiling_data.h"
 
 namespace {
 constexpr uint64_t CORE_NUM = 64U;
 constexpr uint64_t UB_SIZE = 245760U;
 constexpr uint64_t TILING_DATA_CAPACITY = 4096U;
+constexpr int64_t CHANNEL_TILE = 64;
+constexpr int64_t DMA_MAX_BLOCK_COUNT = 4095;
+constexpr int64_t DMA_MAX_BLOCK_LENGTH_BYTES = (1LL << 21) - 1;
+constexpr uint64_t ARTIFICIAL_LARGE_UB_SIZE_BYTES = 1ULL << 30;
+constexpr int64_t FP32_CHANNELS_WITH_STRIDE_ABOVE_UINT32 = (1LL << 30) + CHANNEL_TILE;
+constexpr int64_t FP32_CHANNELS_WITH_STRIDE_ABOVE_DMA40 = (1LL << 38) + CHANNEL_TILE;
+constexpr int64_t NHWC_C65_FP16_ROW_STRIDE_ELEMS = 48;
 
 struct CaseConfig {
     std::vector<int64_t> xDims{2, 3, 4, 5};
@@ -45,6 +53,7 @@ struct CaseConfig {
     bool includeAttrs = true;
     uint64_t coreNum = CORE_NUM;
     uint64_t ubSize = UB_SIZE;
+    uint64_t tilingDataCapacity = TILING_DATA_CAPACITY;
 };
 
 gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
@@ -132,7 +141,7 @@ bool RunCase(const CaseConfig& config, TilingInfo& info)
     optiling::INTrainingUpdateV2CompileInfo compileInfo{static_cast<int64_t>(config.coreNum),
                                                         static_cast<int64_t>(config.ubSize)};
     gert::TilingContextPara para("INTrainingUpdateV2", inputs, outputs, attrs, inputInstances, outputInstances,
-                                 &compileInfo, config.coreNum, config.ubSize, TILING_DATA_CAPACITY);
+                                 &compileInfo, config.coreNum, config.ubSize, config.tilingDataCapacity);
     return ExecuteTiling(para, info);
 }
 
@@ -180,8 +189,7 @@ TEST(INTrainingUpdateV2Tiling, NhwcTailUsesTwoDimensionalDmaTile)
     EXPECT_EQ(data.n, 2);
     EXPECT_EQ(data.c, 65);
     EXPECT_EQ(data.r, 15);
-    EXPECT_EQ(data.cTile, 64);
-    EXPECT_EQ(data.rowStrideElems, 64);
+    EXPECT_EQ(data.rTile, std::min(DMA_MAX_BLOCK_COUNT, data.tileElems / NHWC_C65_FP16_ROW_STRIDE_ELEMS));
     EXPECT_GE(data.rTile, 1);
     EXPECT_EQ(data.gammaBatchStride, 65);
     EXPECT_EQ(data.betaBatchStride, 0);
@@ -219,6 +227,39 @@ TEST(INTrainingUpdateV2Tiling, EmptyNUsesDedicatedNoAccessTemplate)
     ASSERT_TRUE(RunCase(config, info));
     EXPECT_EQ(info.tilingKey, 0);
     EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(Data(info).totalElements, 0);
+}
+
+TEST(INTrainingUpdateV2Tiling, EmptyNchwCUsesDedicatedNoAccessTemplate)
+{
+    CaseConfig config;
+    config.xDims = {2, 0, 4, 5};
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 0);
+    EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(Data(info).totalElements, 0);
+}
+
+TEST(INTrainingUpdateV2Tiling, EmptyNhwcNUsesDedicatedNoAccessTemplate)
+{
+    CaseConfig config;
+    config.xOrigin = ge::FORMAT_NHWC;
+    config.xDims = {0, 3, 4, 5};
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 0);
+    EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(Data(info).totalElements, 0);
+}
+
+TEST(INTrainingUpdateV2Tiling, EmptyNMayAlsoContainMultipleZeroSpatialAxes)
+{
+    CaseConfig config;
+    config.xDims = {0, 3, 0, 0};
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 0);
     EXPECT_EQ(Data(info).totalElements, 0);
 }
 
@@ -297,6 +338,40 @@ TEST(INTrainingUpdateV2Tiling, RejectsZeroSpatialDimensionForNonEmptyNc)
     EXPECT_FALSE(RunCase(config, info));
 }
 
+TEST(INTrainingUpdateV2Tiling, RejectsNchwZeroWForNonEmptyNc)
+{
+    CaseConfig config;
+    config.xDims = {2, 3, 4, 0};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsNhwcZeroHForNonEmptyNc)
+{
+    CaseConfig config;
+    config.xOrigin = ge::FORMAT_NHWC;
+    config.xDims = {2, 0, 4, 5};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsNhwcZeroWForNonEmptyNc)
+{
+    CaseConfig config;
+    config.xOrigin = ge::FORMAT_NHWC;
+    config.xDims = {2, 3, 0, 5};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsRankOneZeroShapeInsteadOfTreatingItAsEmpty)
+{
+    CaseConfig config;
+    config.xDims = {0};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
 TEST(INTrainingUpdateV2Tiling, RejectsUnresolvedDynamicDimensionAtTilingTime)
 {
     CaseConfig config;
@@ -329,11 +404,37 @@ TEST(INTrainingUpdateV2Tiling, RejectsUbTooSmallForOneVectorTile)
     EXPECT_FALSE(RunCase(config, info));
 }
 
-TEST(INTrainingUpdateV2Tiling, RejectsNhwcRowStrideOutsideDmaField)
+TEST(INTrainingUpdateV2Tiling, ClampsNchwTileToDmaBlockLengthLimit)
+{
+    CaseConfig config;
+    config.ubSize = ARTIFICIAL_LARGE_UB_SIZE_BYTES;
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_LE(Data(info).tileElems * static_cast<int64_t>(sizeof(float)), DMA_MAX_BLOCK_LENGTH_BYTES);
+}
+
+TEST(INTrainingUpdateV2Tiling, AcceptsNhwcGmStrideAboveUint32WhenInt64DmaSupportsIt)
 {
     CaseConfig config;
     config.xOrigin = ge::FORMAT_NHWC;
-    config.xDims = {1, 1, 1, 1073741824};
+    config.xDims = {1, 1, 1, FP32_CHANNELS_WITH_STRIDE_ABOVE_UINT32};
+    TilingInfo info;
+    EXPECT_TRUE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsNhwcGmStrideOutsideDmaField)
+{
+    CaseConfig config;
+    config.xOrigin = ge::FORMAT_NHWC;
+    config.xDims = {1, 1, 1, FP32_CHANNELS_WITH_STRIDE_ABOVE_DMA40};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsTilingDataBufferThatIsTooSmall)
+{
+    CaseConfig config;
+    config.tilingDataCapacity = sizeof(INTrainingUpdateV2TilingData) - 1;
     TilingInfo info;
     EXPECT_FALSE(RunCase(config, info));
 }
