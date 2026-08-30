@@ -30,8 +30,8 @@ shape 不一致和 tiling parse。
 
 | 指标 | 本算子 | 两算子聚合 | 目标 | 状态 |
 | --- | ---: | ---: | ---: | --- |
-| 行覆盖率 | 218/218 = 100% | 480/482 = 99.6% | >=80% | PASS |
-| 函数覆盖率 | 24/24 = 100% | 36/37 = 97.3% | >=80% | PASS |
+| 行覆盖率 | 218/218 = 100% | 482/482 = 100% | >=80% | PASS |
+| 函数覆盖率 | 24/24 = 100% | 37/37 = 100% | >=80% | PASS |
 | 分支覆盖率 | 无 BRDA 数据 | 无 BRDA 数据 | 推荐项 | N/A |
 
 聚合覆盖率数据：`build/tests/ut/cov_report/cpp_utest/lp_norm_production.info`；HTML：
@@ -50,6 +50,8 @@ bash /tmp/lp_norm_local_cann_env.sh bash build.sh -u --ophost \
 Kernel 三种 dtype 整编通过。第一次 Host UT 为 31/36，定位并修复直接 tiling UT 未初始化 UB
 容量以及 infer dtype 回调缺失；第二次为 36/36 PASS。补齐 shape/空 Tensor 以及输出
 logical/storage shape 防线后的双算子最终定向回归为 50/50 PASS，其中 Reduce 为 37 条。
+远程 Host UT 覆盖率门禁暴露 Update 空 tiling parse 回调未被实际调用；补测后再次按 CI 同类
+`build.sh -u --ophost --cov` 命令定向回归通过，双算子生产 `op_host` 行/函数覆盖率均为 100%。
 
 ## Ascend 950 TTK / GEIR 结果
 

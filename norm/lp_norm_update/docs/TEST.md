@@ -28,12 +28,12 @@
 
 | 指标 | 本算子 | 两算子聚合 | 目标 | 状态 |
 | --- | ---: | ---: | ---: | --- |
-| 行覆盖率 | 262/264 = 99.2% | 480/482 = 99.6% | >=80% | PASS |
-| 函数覆盖率 | 12/13 = 92.3% | 36/37 = 97.3% | >=80% | PASS |
+| 行覆盖率 | 264/264 = 100% | 482/482 = 100% | >=80% | PASS |
+| 函数覆盖率 | 13/13 = 100% | 37/37 = 100% | >=80% | PASS |
 | 分支覆盖率 | 无 BRDA 数据 | 无 BRDA 数据 | 推荐项 | N/A |
 
-未覆盖的两行和一个函数均为无逻辑的 `TilingParseForLpNormUpdate` 空回调；不为追求数字增加无效
-测试。覆盖率数据：`build/tests/ut/cov_report/cpp_utest/lp_norm_production.info`；HTML：
+registration UT 会实际调用并校验 `TilingParseForLpNormUpdate` 回调。覆盖率数据：
+`build/tests/ut/cov_report/cpp_utest/lp_norm_production.info`；HTML：
 `build/tests/ut/cov_report/cpp_utest/lp_norm_production_html/index.html`。
 
 ## 编译与回归命令
@@ -50,6 +50,9 @@ Kernel 三种 dtype 整编通过。覆盖率检查发现原文件名
 `test_lp_norm_update_tiling_arch35.cpp` 不匹配仓库的 `test_*_tiling.cpp` 收集规则；重命名并补齐
 测试工具声明后，补齐 shape/空 Tensor 用例的定向 Host UT 为 13/13 PASS；双算子聚焦回归为
 50/50 PASS。最终覆盖率通过 `build.sh --cov` 生成，提取两算子生产源码后已成功生成 HTML。
+远程 Host UT 覆盖率门禁暴露空 tiling parse 回调未被实际调用；补测后再次按 CI 同类
+`build.sh -u --ophost --cov` 命令定向回归通过，Update 及双算子生产 `op_host` 行/函数覆盖率
+均为 100%。
 
 ## Ascend 950 TTK / GEIR 结果
 

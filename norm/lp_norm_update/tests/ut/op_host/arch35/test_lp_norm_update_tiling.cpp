@@ -145,7 +145,8 @@ TEST_F(LpNormUpdateTilingTest, registered)
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("LpNormUpdate");
     ASSERT_NE(opImpl, nullptr);
     EXPECT_NE(opImpl->tiling, nullptr);
-    EXPECT_NE(opImpl->tiling_parse, nullptr);
+    ASSERT_NE(opImpl->tiling_parse, nullptr);
+    EXPECT_EQ(opImpl->tiling_parse(nullptr), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(LpNormUpdateTilingTest, p_branches_and_full_int64_are_preserved)
