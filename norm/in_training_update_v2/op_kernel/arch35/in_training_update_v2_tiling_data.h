@@ -23,18 +23,14 @@ struct INTrainingUpdateV2TilingData {
     int64_t c;
     int64_t r;
     int64_t totalElements;
-    int64_t unitCount;
 
     int64_t unitBlocks;
     int64_t rCores;
     int64_t formerBlockNum;
     int64_t formerUnits;
     int64_t latterUnits;
-    int64_t rPerCore;
 
     int64_t tileElems;
-    int64_t cTile;
-    int64_t rowStrideElems;
     int64_t rTile;
 
     int64_t hasAffine;

@@ -41,6 +41,11 @@ __global__ __aicore__ void in_training_update_v2(GM_ADDR x, GM_ADDR sum, GM_ADDR
         op.Process();
         return;
     }
+    const int64_t blockIndex = static_cast<int64_t>(GetBlockIdx());
+    if (tilingData.rCores <= 0 || tilingData.unitBlocks <= 0 ||
+        blockIndex / tilingData.rCores >= tilingData.unitBlocks) {
+        return;
+    }
 
     TPipe pipe;
     if constexpr (TILING_MODE == IN_TRAINING_UPDATE_V2_NCHW_KEY) {
