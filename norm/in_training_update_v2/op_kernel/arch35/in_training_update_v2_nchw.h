@@ -30,58 +30,39 @@ public:
                                 const INTrainingUpdateV2TilingData* tilingData, TPipe* pipe)
     {
         Base::InitCommon(x, sum, squareSum, gamma, beta, mean, variance, y, batchMean, batchVariance, tilingData, pipe);
-        const int64_t blockIndex = static_cast<int64_t>(GetBlockIdx());
-        const int64_t unitBlock = blockIndex / tilingData->rCores;
-        rIndex_ = blockIndex % tilingData->rCores;
-        if (unitBlock < tilingData->formerBlockNum) {
-            unitCount_ = tilingData->formerUnits;
-            unitStart_ = unitBlock * tilingData->formerUnits;
-        } else {
-            unitCount_ = tilingData->latterUnits;
-            unitStart_ = tilingData->formerBlockNum * tilingData->formerUnits +
-                         (unitBlock - tilingData->formerBlockNum) * tilingData->latterUnits;
-        }
-        const int64_t baseR = tilingData->r / tilingData->rCores;
-        const int64_t extraR = tilingData->r % tilingData->rCores;
-        rStart_ = rIndex_ * baseR + ((rIndex_ < extraR) ? rIndex_ : extraR);
-        myR_ = baseR + ((rIndex_ < extraR) ? 1 : 0);
+        constexpr int64_t ELEMENTS_PER_GM_BLOCK = DMA_BLOCK_BYTES / static_cast<int64_t>(sizeof(T));
+        this->GetOwnedYRange(ELEMENTS_PER_GM_BLOCK, yStart_, yCount_);
     }
 
     __aicore__ inline void Process()
     {
-        int64_t position = unitStart_;
-        const int64_t end = unitStart_ + unitCount_;
+        this->ProcessOwnedStats();
+        int64_t position = yStart_;
+        const int64_t end = yStart_ + yCount_;
         while (position < end) {
-            const int64_t n = position / this->tiling_->c;
-            const int64_t cStart = position % this->tiling_->c;
-            int64_t segment = this->tiling_->c - cStart;
-            if (segment > end - position) {
-                segment = end - position;
+            const int64_t unit = position / this->tiling_->r;
+            const int64_t rStart = position % this->tiling_->r;
+            int64_t extent = this->tiling_->r - rStart;
+            if (extent > end - position) {
+                extent = end - position;
             }
-            for (int64_t offset = 0; offset < segment; offset += STAT_CHUNK) {
-                const int64_t count = (segment - offset < STAT_CHUNK) ? segment - offset : STAT_CHUNK;
-                const int64_t statOffset = position + offset;
-                const int64_t gammaOffset = n * this->tiling_->gammaBatchStride + cStart + offset;
-                const int64_t betaOffset = n * this->tiling_->betaBatchStride + cStart + offset;
-                this->PrepareStats(statOffset, gammaOffset, betaOffset, count);
-                for (int64_t local = 0; local < count; ++local) {
-                    ProcessPlane(statOffset + local, static_cast<uint32_t>(local));
-                }
-                if (rIndex_ == 0) {
-                    this->WriteStats(statOffset, count);
-                }
-            }
-            position += segment;
+            const int64_t n = unit / this->tiling_->c;
+            const int64_t c = unit % this->tiling_->c;
+            const int64_t gammaOffset = n * this->tiling_->gammaBatchStride + c;
+            const int64_t betaOffset = n * this->tiling_->betaBatchStride + c;
+            this->PrepareStats(unit, gammaOffset, betaOffset, 1);
+            ProcessPlane(unit, 0, rStart, extent);
+            position += extent;
         }
     }
 
 private:
-    __aicore__ inline void ProcessPlane(int64_t unit, uint32_t coefficientIndex)
+    __aicore__ inline void ProcessPlane(int64_t unit, uint32_t coefficientIndex, int64_t rStart, int64_t rCount)
     {
-        const int64_t gmBase = unit * this->tiling_->r + rStart_;
-        for (int64_t offset = 0; offset < myR_; offset += this->tiling_->tileElems) {
-            const int64_t extent = (myR_ - offset < this->tiling_->tileElems) ? myR_ - offset :
-                                                                                this->tiling_->tileElems;
+        const int64_t gmBase = unit * this->tiling_->r + rStart;
+        for (int64_t offset = 0; offset < rCount; offset += this->tiling_->tileElems) {
+            const int64_t extent = (rCount - offset < this->tiling_->tileElems) ? rCount - offset :
+                                                                                  this->tiling_->tileElems;
             LocalTensor<T> xLocal = this->xQue_.template AllocTensor<T>();
             DataCopyExtParams copy{1, static_cast<uint32_t>(extent * sizeof(T)), 0, 0, 0};
             DataCopyPadExtParams<T> pad{false, 0, 0, 0};
@@ -101,36 +82,33 @@ private:
 
     __aicore__ inline void ComputeTile(__ubuf__ T* x, __ubuf__ T* y, uint32_t coefficientIndex, int64_t extent)
     {
-        __ubuf__ float* sum = this->BiasAddr();
+        __ubuf__ float* mean = this->MeanAddr();
         __ubuf__ float* scale = this->ScaleAddr();
         __ubuf__ float* bias = this->BiasAddr();
-        const float negativeInvR = -this->tiling_->invR;
         const uint16_t fullLoops = static_cast<uint16_t>(extent / VL_FP32);
         const uint16_t totalLoops = static_cast<uint16_t>((extent + VL_FP32 - 1) / VL_FP32);
         const uint32_t tailCount = static_cast<uint32_t>(extent) - fullLoops * VL_FP32;
         __VEC_SCOPE__
         {
-            RegTensor<float> sumReg;
+            RegTensor<float> meanReg;
             RegTensor<float> scaleReg;
             RegTensor<float> biasReg;
             RegTensor<float> xReg;
             RegTensor<float> yReg;
             MaskReg fullMask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+            Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, mean + coefficientIndex);
             Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scale + coefficientIndex);
             if constexpr (HAS_AFFINE) {
                 Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(biasReg, bias + coefficientIndex);
-            } else {
-                Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(sumReg, sum + coefficientIndex);
             }
             for (uint16_t loop = 0; loop < fullLoops; ++loop) {
                 const uint32_t offset = loop * VL_FP32;
+                LoadXToFp32(x, xReg, fullMask, offset);
                 if constexpr (HAS_AFFINE) {
-                    LoadXToFp32(x, xReg, fullMask, offset);
                     Reg::Mul(yReg, xReg, scaleReg, fullMask);
                     Reg::Add(yReg, yReg, biasReg, fullMask);
                 } else {
-                    LoadXToFp32(x, yReg, fullMask, offset);
-                    Reg::Axpy(yReg, sumReg, negativeInvR, fullMask);
+                    Reg::Sub(yReg, xReg, meanReg, fullMask);
                     Reg::Div(yReg, yReg, scaleReg, fullMask);
                 }
                 StoreFp32ToY(y, yReg, fullMask, offset);
@@ -139,13 +117,12 @@ private:
                 uint32_t tail = tailCount;
                 MaskReg tailMask = UpdateMask<float>(tail);
                 const uint32_t offset = loop * VL_FP32;
+                LoadXToFp32(x, xReg, tailMask, offset);
                 if constexpr (HAS_AFFINE) {
-                    LoadXToFp32(x, xReg, tailMask, offset);
                     Reg::Mul(yReg, xReg, scaleReg, tailMask);
                     Reg::Add(yReg, yReg, biasReg, tailMask);
                 } else {
-                    LoadXToFp32(x, yReg, tailMask, offset);
-                    Reg::Axpy(yReg, sumReg, negativeInvR, tailMask);
+                    Reg::Sub(yReg, xReg, meanReg, tailMask);
                     Reg::Div(yReg, yReg, scaleReg, tailMask);
                 }
                 StoreFp32ToY(y, yReg, tailMask, offset);
@@ -153,11 +130,8 @@ private:
         }
     }
 
-    int64_t rIndex_ = 0;
-    int64_t unitStart_ = 0;
-    int64_t unitCount_ = 0;
-    int64_t rStart_ = 0;
-    int64_t myR_ = 0;
+    int64_t yStart_ = 0;
+    int64_t yCount_ = 0;
 };
 
 } // namespace INTrainingUpdateV2Ops
