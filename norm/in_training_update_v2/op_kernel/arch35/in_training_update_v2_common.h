@@ -80,8 +80,9 @@ __aicore__ inline void StoreFp32ToY(__ubuf__ T* dst, RegTensor<float>& src, Mask
 }
 
 __aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squareSum, __ubuf__ float* mean,
-                                        __ubuf__ float* unbiasedVar, __ubuf__ float* stdValue, int64_t count,
-                                        float invR, float bessel, float epsilon)
+                                        __ubuf__ float* unbiasedVar, __ubuf__ float* stdValue,
+                                        __ubuf__ float* sumForNormalize, int64_t count, float invR, float bessel,
+                                        float epsilon)
 {
     __VEC_SCOPE__
     {
@@ -126,6 +127,7 @@ __aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squ
         Reg::StoreAlign<float, StoreDist::DIST_NORM>(mean, meanReg, validMask);
         Reg::StoreAlign<float, StoreDist::DIST_NORM>(unbiasedVar, tempReg, validMask);
         Reg::StoreAlign<float, StoreDist::DIST_NORM>(stdValue, stdReg, validMask);
+        Reg::StoreAlign<float, StoreDist::DIST_NORM>(sumForNormalize, sumReg, validMask);
     }
 }
 
@@ -247,8 +249,10 @@ protected:
     {
         LocalTensor<float> sumLocal = StageStat(statAQue_, sumGm_, statOffset, count);
         LocalTensor<float> squareLocal = StageStat(statBQue_, squareSumGm_, statOffset, count);
+        // Bias staging holds the original sum for no-affine normalization and is
+        // overwritten by ComputeAffine when the complete affine pair is present.
         ComputeBaseStats((__ubuf__ float*)sumLocal.GetPhyAddr(), (__ubuf__ float*)squareLocal.GetPhyAddr(), MeanAddr(),
-                         VarAddr(), ScaleAddr(), count, tiling_->invR, tiling_->bessel, tiling_->epsilon);
+                         VarAddr(), ScaleAddr(), BiasAddr(), count, tiling_->invR, tiling_->bessel, tiling_->epsilon);
         statAQue_.FreeTensor(sumLocal);
         statBQue_.FreeTensor(squareLocal);
 
