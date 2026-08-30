@@ -670,6 +670,28 @@ static bool IsBitonicSort(int64_t k, bool sorted, int64_t sortPolicy)
            sortPolicy == TOP_K_BITONIC_SORT_POLICY;
 }
 
+using TopkWithPolicyFn = std::tuple<aclTensor*, aclTensor*> (*)(const aclTensor*, int64_t, int64_t, bool, bool,
+                                                                op::DataType, int64_t, aclOpExecutor*);
+
+static std::tuple<const aclTensor*, const aclTensor*> TopkWithPolicyCheck(const aclTensor* self, int64_t k, int64_t dim,
+                                                                          bool largest, bool sorted,
+                                                                          op::DataType indicesDType, int64_t sortPolicy,
+                                                                          aclOpExecutor* executor, aclnnStatus* status)
+{
+    *status = ACLNN_SUCCESS;
+    auto topkNewFn = static_cast<TopkWithPolicyFn>(&l0op::Topk);
+    if (reinterpret_cast<void*>(topkNewFn) != nullptr) {
+        return topkNewFn(self, k, dim, largest, sorted, indicesDType, sortPolicy, executor);
+    }
+    if (sortPolicy == TOP_K_DEFAULT_SORT_POLICY) {
+        return l0op::Topk(self, k, dim, largest, sorted, indicesDType, executor);
+    }
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            "sortPolicy=1 (bitonic sort) requires newer ops-math, but the symbol is not found.");
+    *status = ACLNN_ERR_PARAM_INVALID;
+    return {nullptr, nullptr};
+}
+
 aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, int64_t dim, bool largest, bool sorted,
                                             int64_t sortPolicy, aclTensor* valuesOut, aclTensor* indicesOut,
                                             uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -753,7 +775,10 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
         OP_LOGD("topk non transpose positiveDim=%ld, lastDim=%ld, indexType=%d", positiveDim, lastDim,
                 static_cast<int32_t>(indicesDType));
         std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
-        topkOut = l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType, sortPolicy, uniqueExecutor.get());
+        aclnnStatus topkStatus = ACLNN_SUCCESS;
+        topkOut = TopkWithPolicyCheck(selfCast, k, positiveDim, largest, sorted, indicesDType, sortPolicy,
+                                      uniqueExecutor.get(), &topkStatus);
+        CHECK_RET(topkStatus == ACLNN_SUCCESS, topkStatus);
         valuesTopkOut = std::get<0>(topkOut);
         indicesCastInt32 = std::get<1>(topkOut);
     } else if (positiveDim != lastDim) {
@@ -791,8 +816,10 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
             topkOut = std::tie(valuesTopkOut, indicesCastInt32);
         } else {
             OP_LOGD("topk, positiveDim not equal lastDim.");
-            topkOut = l0op::Topk(selfTranspose, k, lastDim, largest, sorted, indicesDType, sortPolicy,
-                                 uniqueExecutor.get());
+            aclnnStatus topkStatus = ACLNN_SUCCESS;
+            topkOut = TopkWithPolicyCheck(selfTranspose, k, lastDim, largest, sorted, indicesDType, sortPolicy,
+                                          uniqueExecutor.get(), &topkStatus);
+            CHECK_RET(topkStatus == ACLNN_SUCCESS, topkStatus);
         }
 
         CHECK_RET(std::get<0>(topkOut) != nullptr && std::get<1>(topkOut) != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -844,8 +871,10 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                 topkOut = std::tie(valuesTopkOut, indicesCastInt32);
             } else {
                 OP_LOGD("topk, positiveDim equal lastDim.");
-                topkOut = l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType, sortPolicy,
-                                     uniqueExecutor.get());
+                aclnnStatus topkStatus = ACLNN_SUCCESS;
+                topkOut = TopkWithPolicyCheck(selfCast, k, positiveDim, largest, sorted, indicesDType, sortPolicy,
+                                              uniqueExecutor.get(), &topkStatus);
+                CHECK_RET(topkStatus == ACLNN_SUCCESS, topkStatus);
             }
             valuesTopkOut = std::get<0>(topkOut);
             indicesCastInt32 = std::get<1>(topkOut);
