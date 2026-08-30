@@ -27,6 +27,10 @@ constexpr size_t PUBLIC_RANK = 4;
 
 ge::graphStatus InferShapeForINTrainingUpdateV2(gert::InferShapeContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("INTrainingUpdateV2", "infer shape context is null");
+        return ge::GRAPH_FAILED;
+    }
     const gert::Shape* xShape = context->GetRequiredInputShape(INPUT_X);
     const gert::Shape* sumShape = context->GetRequiredInputShape(INPUT_SUM);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
@@ -54,6 +58,10 @@ ge::graphStatus InferShapeForINTrainingUpdateV2(gert::InferShapeContext* context
 
 ge::graphStatus InferDataTypeForINTrainingUpdateV2(gert::InferDataTypeContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("INTrainingUpdateV2", "infer data type context is null");
+        return ge::GRAPH_FAILED;
+    }
     if (context->SetOutputDataType(OUTPUT_Y, context->GetRequiredInputDataType(INPUT_X)) != ge::GRAPH_SUCCESS ||
         context->SetOutputDataType(OUTPUT_BATCH_MEAN, ge::DT_FLOAT) != ge::GRAPH_SUCCESS ||
         context->SetOutputDataType(OUTPUT_BATCH_VARIANCE, ge::DT_FLOAT) != ge::GRAPH_SUCCESS) {

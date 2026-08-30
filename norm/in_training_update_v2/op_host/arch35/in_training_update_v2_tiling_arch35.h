@@ -35,6 +35,12 @@ public:
     ge::graphStatus DoTiling();
 
 private:
+    static constexpr size_t OPTIONAL_GAMMA_SLOT = 0;
+    static constexpr size_t OPTIONAL_BETA_SLOT = 1;
+    static constexpr size_t OPTIONAL_MEAN_SLOT = 2;
+    static constexpr size_t OPTIONAL_VARIANCE_SLOT = 3;
+    static constexpr size_t OPTIONAL_SLOT_COUNT = 4;
+
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus ParseAndValidate();
     ge::graphStatus ValidateRequiredInputs();
@@ -61,9 +67,9 @@ private:
     ge::Format xFormat_ = ge::FORMAT_RESERVED;
     std::array<int64_t, 4> xDims_{};
     std::array<int64_t, 4> statDims_{};
-    std::array<bool, 4> optionalPresent_{};
-    std::array<ge::Format, 4> optionalFormats_{};
-    std::array<std::array<int64_t, 4>, 4> optionalDims_{};
+    std::array<bool, OPTIONAL_SLOT_COUNT> optionalPresent_{};
+    std::array<ge::Format, OPTIONAL_SLOT_COUNT> optionalFormats_{};
+    std::array<std::array<int64_t, 4>, OPTIONAL_SLOT_COUNT> optionalDims_{};
 
     INTrainingUpdateV2TilingData data_{};
     uint64_t tilingKey_ = 0;
