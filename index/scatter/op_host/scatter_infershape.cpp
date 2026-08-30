@@ -40,6 +40,22 @@ static ge::graphStatus InferShape4Scatter(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
+    // issue #5353: kernel (scatter.h/scatter_simt.h) 使用 int32_t 计算数据线性地址
+    // (addr = startOffset + idx)，当总元素数超过 2^31 时索引溢出为负，导致越界写。
+    // 此处显式拦截，替代静默错误。
+    const int64_t dimNum = static_cast<int64_t>(var_shape->GetDimNum());
+    int64_t totalElements = 1;
+    for (int64_t i = 0; i < dimNum; ++i) {
+        totalElements *= var_shape->GetDim(i);
+    }
+    if (totalElements > (static_cast<int64_t>(1) << 31)) {
+        OP_LOGE(context->GetNodeName(),
+                "Scatter total elements %ld exceeds int32 index limit (2^31), "
+                "kernel index computation may overflow (issue #5353).",
+                totalElements);
+        return ge::GRAPH_FAILED;
+    }
+
     *output_shape = *var_shape;
 
     OP_LOGD(context->GetNodeName(), "output_shape = %s.", ToString(*output_shape).c_str());
