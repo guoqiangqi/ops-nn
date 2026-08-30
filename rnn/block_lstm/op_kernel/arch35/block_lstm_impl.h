@@ -1428,30 +1428,16 @@ __aicore__ inline void WaitMte1ToFix()  { PipeWait<AscendC::HardEvent::MTE1_FIX>
 
 /* ---------------------------------------------------------------------------------------------
  * Cross-core. Both ends of each protocol are adjacent ON PURPOSE.
- *
- * ⚠ TEMPLATE-FORM CrossCoreSetFlag/CrossCoreWaitFlag ONLY (mode + pipe template args).
- * The no-template overloads CrossCoreWaitFlag(flag) lower to the ffts_cross_core_sync
- * instruction, which the ICPU UT simulator does not implement ("[ffts_cross_core_sync]
- * unsupported" -> deadlock at the first wait, measured 2026-08-30). The template form
- * lowers to set_flag/wait_flag, which the simulator runs natively -- the same form the
- * repo's conv2d_v2 / cmct block-gemm helpers use (SYNC_MODE4). Behaviour on real
- * hardware is identical for both forms; this is purely a simulator-compatibility
- * choice that finally lets the kernel UTs execute.
  * ------------------------------------------------------------------------------------------- */
 constexpr uint16_t FLAG_C2V = 8;
 constexpr uint16_t FLAG_V2C = 9;
-constexpr uint8_t CV_SYNC_MODE = 4;   // repo-wide AIC<->AIV sync mode (cmct SYNC_MODE4)
 
 /* ---- CUBE -> VECTOR ----------------------------------------------------------------------
  * Plain set / wait. The cube raises it from the FIX pipe once the drain has landed; both AIVs
  * wait. Nothing subtle here.
  */
-__aicore__ inline void CubeSignalVec() { AscendC::CrossCoreSetFlag<CV_SYNC_MODE, PIPE_FIX>(FLAG_C2V); }
-__aicore__ inline void VecWaitCube()
-{
-    AscendC::CrossCoreWaitFlag<CV_SYNC_MODE, PIPE_V>(FLAG_C2V);
-    AscendC::PipeBarrier<PIPE_ALL>();
-}
+__aicore__ inline void CubeSignalVec() { AscendC::CrossCoreSetFlag<0x2, PIPE_FIX>(FLAG_C2V); }
+__aicore__ inline void VecWaitCube() { AscendC::CrossCoreWaitFlag(FLAG_C2V); }
 
 /* ---- VECTOR -> CUBE ------------------------------------------------------------------------
  * ⚠⚠ THIS IS A BARRIER, NOT A COUNTING SEMAPHORE. Measured empirically (one build per
@@ -1473,10 +1459,10 @@ __aicore__ inline void VecWaitCube()
  * In a recurrent loop this pair does DOUBLE DUTY: besides "h_t has landed", it is also what stops
  * the cube's step-(t+1) drain from overwriting the UB tile while the AIVs still read step t.
  */
-__aicore__ inline void VecSignalCube() { AscendC::CrossCoreSetFlag<CV_SYNC_MODE, PIPE_MTE3>(FLAG_V2C); }
+__aicore__ inline void VecSignalCube() { AscendC::CrossCoreSetFlag<0x2, PIPE_MTE3>(FLAG_V2C); }
 __aicore__ inline void CubeWaitVec()
 {
-    AscendC::CrossCoreWaitFlag<CV_SYNC_MODE, PIPE_M>(FLAG_V2C);
+    AscendC::CrossCoreWaitFlag<0x2, PIPE_M>(FLAG_V2C);
     AscendC::PipeBarrier<PIPE_ALL>();
 }
 
