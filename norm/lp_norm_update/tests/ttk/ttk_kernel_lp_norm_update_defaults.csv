@@ -1,0 +1,4 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges,precision_tolerances,absolute_precision
+default_all_f32,lp_norm_update,"((7, 9),)","('float32',)","('ND',)","((7, 9),)","('float32',)","('ND',)","{}","((0, 100, 0, 1),)","((0.0009765625, 0.0000152587890625),)",0
+default_p_f16,lp_norm_update,"((65,),)","('float16',)","('ND',)","((65,),)","('float16',)","('ND',)","{'epsilon': 1e-07}","((0, 100, 0, 1),)","((0.001953125, 0.001953125),)",0
+default_epsilon_bf16,lp_norm_update,"((2, 3, 4),)","('bfloat16',)","('ND',)","((2, 3, 4),)","('bfloat16',)","('ND',)","{'p': 4}","((0, 100, 0, 1),)","((0.015625, 0.015625),)",0

@@ -3769,13 +3769,23 @@
    </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/lp_norm_reduce/README.md">lp_norm_reduce</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>算子功能：计算Lp范数的归约步骤，按axes归约|x|的计数、求和、幂和、最大值或最小值，不做1/p次开方。仅支持GEIR图模式调用。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/lp_norm_update/README.md">lp_norm_update</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>算子功能：计算 Lp 范数的"开 p 次根"步骤，输出 y = max(x^(1/p), eps_eff)。仅支持 GEIR 图模式调用。</td>
+    <td>算子功能：计算Lp范数的“开p次根”步骤，输出y=max(x^(1/p),eps_eff)。仅支持GEIR图模式调用。</td>
   </tr>
   <tr>
     <td>norm</td>

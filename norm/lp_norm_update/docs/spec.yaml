@@ -1,0 +1,218 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+# Generated from ops-spec-gen and completed from REQUIREMENTS.md.
+schema_version: 1
+
+op:
+  name: lp_norm_update
+  version: "1.0"
+  description: "旧 Lp 范数拆分链的 Update 阶段，执行整数 p 对应的根运算和 epsilon 下限钳位"
+  category: Elementwise
+  paradigms: [Elementwise, DynamicShape, NumericalStable]
+  lifecycle: deprecated
+  error_codes:
+    - null_input
+    - dtype_not_supported
+    - shape_mismatch
+    - attribute_value_out_of_range
+    - out_of_memory
+  platform_constraints:
+    supported_chips: [Ascend950PR, Ascend950DT]
+    requires_hccl: false
+
+inputs:
+  - name: x
+    role: tensor
+    dtype_set: [float16, float32, bfloat16]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...x"]
+    contiguous: required
+
+attributes:
+  - name: p
+    type: int64
+    default: 2
+    semantics: >-
+      范数阶的整数编码。INT32_MAX/INT32_MIN 分别表示 +inf/-inf；除此以外支持全部非负
+      int64，其他有限负值非法。p=0/1 和两个 sentinel 走恒等根路径。
+  - name: epsilon
+    type: float32
+    default: 1.0e-12
+    semantics: "非负下限；在根运算后执行 max(result, epsilon_eff)"
+    machine_constraint:
+      kind: float_in_range
+      lower_inclusive: 0.0
+
+outputs:
+  - name: y
+    description: "根运算并执行 epsilon 下限钳位后的结果"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      y.shape = x.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = x.dtype
+    layout: ND
+    aliasing: none
+
+shape_constraints:
+  symbols: {}
+  global_constraints:
+    - "0 <= rank(x) <= 8"
+    - "y.shape == x.shape"
+    - "执行期 storage shape 各维必须具体且非负，且元素总数乘积 <= INT64_MAX"
+    - "非标量 ND 输入的 storage rank 必须等于逻辑 rank；rank-0 标量的物理 shape 允许 [] 或 [1]"
+    - "输入输出的逻辑 shape 和 storage shape 必须分别一致"
+  notes:
+    - "unknown rank 和动态维在图推导阶段透传；执行期 shape 具体化；空输入输出同 shape 空 Tensor"
+
+dtype_policy:
+  promotion: upcast_for_accum
+  compute_dtype: float32
+  supported_combinations:
+    - {inputs: {x: float16}, outputs: {y: float16}}
+    - {inputs: {x: float32}, outputs: {y: float32}}
+    - {inputs: {x: bfloat16}, outputs: {y: bfloat16}}
+
+broadcast:
+  kind: none
+
+math_semantics:
+  formula_kind: numpy_expr
+  formula: |
+    eps_eff = ((0.0 if epsilon == 0.0 else 1.0e-7) if epsilon <= 1.0e-7 else epsilon) if x.dtype == np.float16 else epsilon
+    base = np.maximum(x, 0.0)
+    r = (x if p in (0, 1, 2147483647, -2147483648) else
+         (np.sqrt(base) if p == 2 else np.power(base, 1.0 / float(p))))
+    y = np.asarray(np.maximum(r, eps_eff), dtype=x.dtype)
+
+  reference_oracle:
+    framework: torch
+    available_for_dtype: [float16, float32, bfloat16]
+    absent: true
+
+  invariants:
+    - name: output_nonnegative
+      kind: elementwise_ge
+      value: 0.0
+      tolerance_inherit: true
+    - name: output_shape_equals_input
+      kind: shape_equals_macro
+      macro: same_as
+      tolerance_inherit: false
+
+  notes:
+    - "无单一公开 torch.lp_norm_update API；golden 用 torch.clamp_min/sqrt/pow/maximum 按契约拼接"
+    - "Host 按 int64 原值完成 p 分支与 sentinel 判断；通用根路径的 1/p 按输出 dtype 容差验收"
+    - "FLOAT16 对很小非零 epsilon 使用 1e-7；FLOAT/BFLOAT16 使用原 epsilon"
+
+numerical_stability:
+  required: true
+  techniques:
+    - name: epsilon_floor_after_root
+      applies_to: "根运算输出"
+      rationale: "避免作为分母时出现零；FLOAT16 对不可稳定表达的小非零 epsilon 使用 1e-7"
+  affects_invariants: false
+
+numerical_tolerance:
+  source: "ops-precision-standard/references/float_compute.md"
+  comparison: mixed_tolerance
+  required_matched_ratio: 0.99
+  per_dtype:
+    float16:
+      {rtol: 1.953125e-3, atol: 1.953125e-3, metric: max_relative, max_abs_error_limit: 1.0e-1}
+    float32:
+      {rtol: 9.765625e-4, atol: 1.52587890625e-5, metric: max_relative, max_abs_error_limit: 1.0e-2}
+    bfloat16:
+      {rtol: 1.5625e-2, atol: 1.5625e-2, metric: max_relative, max_abs_error_limit: 1.0}
+
+boundary_conditions:
+  - case: "输入输出 shape 完全一致且无需广播"
+    tags: [shape_equal_no_broadcast]
+    synthesize:
+      x.shape: "[2, 3]"
+      attr.p: 1
+      attr.epsilon: 0.0
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals_input}
+  - case: "rank=0 标量输入"
+    synthesize:
+      x.shape: "[]"
+      attr.p: 0
+      attr.epsilon: 0.0
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals, value: 0.0}
+  - case: "空 Tensor 原 shape 空出"
+    synthesize: {x.shape: "[0, 4]", attr.p: 2, attr.epsilon: 1.0e-12}
+    machine_check: {kind: returns_empty}
+  - case: "p=0 保留旧链恒等根路径"
+    synthesize:
+      x.shape: "[8]"
+      attr.p: 0
+      attr.epsilon: 0.0
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals_input}
+  - case: "有限负 p 非法"
+    synthesize: {x.shape: "[2, 3]", attr.p: -1, attr.epsilon: 0.0}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "epsilon 为负非法"
+    synthesize: {x.shape: "[2, 3]", attr.p: 2, attr.epsilon: -1.0e-6}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "INT32_MAX 后继值是有限整数阶"
+    synthesize:
+      x.shape: "[2]"
+      attr.p: 2147483648
+      attr.epsilon: 0.0
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals, value: 0.0}
+  - case: "int64 最大非负 p 保持为有限整数阶"
+    synthesize:
+      x.shape: "[2]"
+      attr.p: 9223372036854775807
+      attr.epsilon: 0.0
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals, value: 0.0}
+  - case: "FLOAT16 小非零 epsilon 提升到 1e-7"
+    synthesize:
+      x.shape: "[8]"
+      x.dtype: float16
+      attr.p: 1
+      attr.epsilon: 1.0e-12
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals, value: 1.0e-7}
+  - case: "BFLOAT16 小 epsilon 保持原值"
+    synthesize:
+      x.shape: "[8]"
+      x.dtype: bfloat16
+      attr.p: 1
+      attr.epsilon: 1.0e-12
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals, value: 1.0e-12}
+
+extreme_inputs:
+  - case: "fp16 上溢边界输入 65504 经 p=2 根运算保持有限非负"
+    synthesize:
+      shapes: {x: "[8]"}
+      attrs: {p: 2, epsilon: 0.0}
+      patterns: [{pattern: "all_same(65504.0)", target: x}]
+    machine_check: {kind: matches_invariant, name: output_nonnegative}
+  - case: "全零输入和 epsilon=0 输出全零"
+    synthesize:
+      shapes: {x: "[8]"}
+      attrs: {p: 3, epsilon: 0.0}
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals, value: 0.0}
+
+determinism:
+  required: true
+  accumulation_order: none
+  partition_constraint: "纯 elementwise，每个输出元素仅由对应输入元素决定"
+  bitwise_reproducible: true
