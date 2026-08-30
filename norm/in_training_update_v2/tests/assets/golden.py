@@ -335,6 +335,12 @@ class _INTrainingUpdateV2Compose:
     def __init__(self, momentum=0.1, epsilon=1e-5, **kwargs):
         self.momentum = _attr({**kwargs, "momentum": momentum}, "momentum", 0.1)
         self.epsilon = _attr({**kwargs, "epsilon": epsilon}, "epsilon", 1e-5)
+        # Materialize attribute rounding before torch.compile traces _impl.
+        # Converting NumPy scalars to Python floats inside a full graph is an
+        # unsupported Tensor.item-style operation on the A100 runner.
+        self._momentum_f32 = float(np.float32(self.momentum))
+        self._old_weight_f32 = float(np.float32(1.0) - np.float32(self.momentum))
+        self._epsilon_f32 = float(np.float32(self.epsilon))
         self.layout = _layout(kwargs)
         self._compiled = None
 
@@ -371,23 +377,24 @@ class _INTrainingUpdateV2Compose:
         sum_f32 = sum.to(dtype=torch.float32).reshape(n, c)
         square_f32 = square_sum.to(dtype=torch.float32).reshape(n, c)
         scalar_kwargs = {"dtype": torch.float32, "device": x.device}
-        inv_r = torch.tensor(float(np.float32(1.0) / np.float32(r)), **scalar_kwargs)
-        bessel = torch.tensor(
-            0.0 if r == 1 else float(np.float32(r) / np.float32(r - 1)),
-            **scalar_kwargs,
-        )
-        momentum = torch.tensor(float(np.float32(self.momentum)), **scalar_kwargs)
-        old_weight = torch.tensor(
-            float(np.float32(1.0) - np.float32(self.momentum)), **scalar_kwargs
-        )
-        epsilon = torch.tensor(float(np.float32(self.epsilon)), **scalar_kwargs)
+        one = torch.ones((), **scalar_kwargs)
+        zero = torch.zeros((), **scalar_kwargs)
+        r_f32 = one * r
+        r_minus_one_f32 = one * (r - 1)
+        r_is_one = r_f32 == one
+        inv_r = one / r_f32
+        bessel_denominator = torch.where(r_is_one, one, r_minus_one_f32)
+        bessel = torch.where(r_is_one, zero, r_f32 / bessel_denominator)
+        momentum = torch.tensor(self._momentum_f32, **scalar_kwargs)
+        old_weight = torch.tensor(self._old_weight_f32, **scalar_kwargs)
+        epsilon = torch.tensor(self._epsilon_f32, **scalar_kwargs)
 
         current_mean = sum_f32 * inv_r
         biased_variance = torch.clamp(
             square_f32 * inv_r - current_mean * current_mean, min=0.0
         )
-        current_variance = (
-            torch.zeros_like(biased_variance) if r == 1 else biased_variance * bessel
+        current_variance = torch.where(
+            r_is_one, torch.zeros_like(biased_variance), biased_variance * bessel
         )
         denominator = torch.sqrt(biased_variance + epsilon)
         broadcast_shape = (n, 1, 1, c) if self.layout == "NHWC" else (n, c, 1, 1)
