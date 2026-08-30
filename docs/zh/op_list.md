@@ -3749,6 +3749,16 @@
    </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/lp_norm_reduce/README.md">lp_norm_reduce</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>算子功能：计算 Lp 范数的归约步骤，按 axes 归约 |x| 的计数、求和、幂和、最大值或最小值，不做 1/p 次开方。仅支持 GEIR 图模式调用。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/lp_norm_update/README.md">lp_norm_update</a></td>
     <td>✓</td>
     <td>✓</td>
