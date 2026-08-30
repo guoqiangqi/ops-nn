@@ -30,7 +30,7 @@ public:
                                 const INTrainingUpdateV2TilingData* tilingData, TPipe* pipe)
     {
         Base::InitCommon(x, sum, squareSum, gamma, beta, mean, variance, y, batchMean, batchVariance, tilingData, pipe);
-        channelUnits_ = (tilingData->c + 63) / 64;
+        channelUnits_ = tilingData->c / CHANNEL_TILE + ((tilingData->c % CHANNEL_TILE != 0) ? 1 : 0);
         const int64_t blockIndex = static_cast<int64_t>(GetBlockIdx());
         const int64_t unitBlock = blockIndex / tilingData->rCores;
         rIndex_ = blockIndex % tilingData->rCores;
@@ -42,10 +42,10 @@ public:
             unitStart_ = tilingData->formerBlockNum * tilingData->formerUnits +
                          (unitBlock - tilingData->formerBlockNum) * tilingData->latterUnits;
         }
-        rStart_ = rIndex_ * tilingData->rPerCore;
-        const int64_t rEnd = (rStart_ + tilingData->rPerCore < tilingData->r) ? (rStart_ + tilingData->rPerCore) :
-                                                                                tilingData->r;
-        myR_ = rEnd - rStart_;
+        const int64_t baseR = tilingData->r / tilingData->rCores;
+        const int64_t extraR = tilingData->r % tilingData->rCores;
+        rStart_ = rIndex_ * baseR + ((rIndex_ < extraR) ? rIndex_ : extraR);
+        myR_ = baseR + ((rIndex_ < extraR) ? 1 : 0);
     }
 
     __aicore__ inline void Process()
@@ -53,8 +53,11 @@ public:
         const int64_t end = unitStart_ + unitCount_;
         for (int64_t unit = unitStart_; unit < end; ++unit) {
             const int64_t n = unit / channelUnits_;
-            const int64_t cStart = (unit % channelUnits_) * 64;
-            const int64_t currentC = (this->tiling_->c - cStart < 64) ? this->tiling_->c - cStart : 64;
+            const int64_t channelIndex = unit % channelUnits_;
+            const int64_t baseC = this->tiling_->c / channelUnits_;
+            const int64_t extraC = this->tiling_->c % channelUnits_;
+            const int64_t cStart = channelIndex * baseC + ((channelIndex < extraC) ? channelIndex : extraC);
+            const int64_t currentC = baseC + ((channelIndex < extraC) ? 1 : 0);
             const int64_t statOffset = n * this->tiling_->c + cStart;
             const int64_t gammaOffset = n * this->tiling_->gammaBatchStride + cStart;
             const int64_t betaOffset = n * this->tiling_->betaBatchStride + cStart;
@@ -70,7 +73,7 @@ private:
     __aicore__ inline void ProcessChannelTile(int64_t n, int64_t cStart, int64_t currentC)
     {
         const int64_t rowBytes = currentC * static_cast<int64_t>(sizeof(T));
-        const int64_t rowStrideBytes = ((rowBytes + 31) / 32) * 32;
+        const int64_t rowStrideBytes = ((rowBytes + DMA_BLOCK_BYTES - 1) / DMA_BLOCK_BYTES) * DMA_BLOCK_BYTES;
         const int64_t rowStrideElems = rowStrideBytes / static_cast<int64_t>(sizeof(T));
         for (int64_t offset = 0; offset < myR_; offset += this->tiling_->rTile) {
             const int64_t rows = (myR_ - offset < this->tiling_->rTile) ? myR_ - offset : this->tiling_->rTile;
@@ -79,7 +82,7 @@ private:
             DataCopyExtParams copyIn;
             copyIn.blockCount = static_cast<uint16_t>(rows);
             copyIn.blockLen = static_cast<uint32_t>(rowBytes);
-            copyIn.srcStride = static_cast<uint32_t>((this->tiling_->c - currentC) * sizeof(T));
+            copyIn.srcStride = (this->tiling_->c - currentC) * static_cast<int64_t>(sizeof(T));
             copyIn.dstStride = 0;
             DataCopyPadExtParams<T> pad{false, 0, 0, 0};
             DataCopyPad<T, PaddingMode::Normal>(xLocal, this->xGm_[gmOffset], copyIn, pad);
@@ -95,7 +98,7 @@ private:
             copyOut.blockCount = static_cast<uint16_t>(rows);
             copyOut.blockLen = static_cast<uint32_t>(rowBytes);
             copyOut.srcStride = 0;
-            copyOut.dstStride = static_cast<uint32_t>((this->tiling_->c - currentC) * sizeof(T));
+            copyOut.dstStride = (this->tiling_->c - currentC) * static_cast<int64_t>(sizeof(T));
             DataCopyPad<T, PaddingMode::Normal>(this->yGm_[gmOffset], yLocal, copyOut);
             this->yQue_.FreeTensor(yLocal);
             this->xQue_.FreeTensor(xLocal);
@@ -111,13 +114,17 @@ private:
         const uint16_t rowLoops = static_cast<uint16_t>(rows);
         __VEC_SCOPE__
         {
-            RegTensor<float> meanReg, scaleReg, biasReg, xReg, yReg;
+            RegTensor<float> meanReg;
+            RegTensor<float> scaleReg;
+            RegTensor<float> biasReg;
+            RegTensor<float> xReg;
+            RegTensor<float> yReg;
             uint32_t validCount = static_cast<uint32_t>(currentC);
             MaskReg validMask = UpdateMask<float>(validCount);
-            Reg::DataCopy<float, LoadDist::DIST_NORM>(meanReg, mean);
-            Reg::DataCopy<float, LoadDist::DIST_NORM>(scaleReg, scale);
+            Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
+            Reg::LoadAlign<float, LoadDist::DIST_NORM>(scaleReg, scale);
             if constexpr (HAS_AFFINE) {
-                Reg::DataCopy<float, LoadDist::DIST_NORM>(biasReg, bias);
+                Reg::LoadAlign<float, LoadDist::DIST_NORM>(biasReg, bias);
             }
             for (uint16_t row = 0; row < rowLoops; ++row) {
                 const uint32_t offset = static_cast<uint32_t>(row * rowStrideElems);

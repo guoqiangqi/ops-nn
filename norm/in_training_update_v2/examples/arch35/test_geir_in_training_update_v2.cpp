@@ -76,7 +76,7 @@ bool CheckAll(const Tensor& tensor, const std::vector<float>& expected, float to
     }
     for (int64_t index = 0; index < count; ++index) {
         const float target = expected[static_cast<size_t>(index) % expected.size()];
-        if (std::fabs(data[index] - target) > tolerance) {
+        if (!std::isfinite(data[index]) || !std::isfinite(target) || std::fabs(data[index] - target) > tolerance) {
             std::printf("mismatch at %ld: actual=%f expected=%f\n", index, data[index], target);
             return false;
         }
@@ -113,7 +113,8 @@ int main()
     for (size_t index = 0; index < hostTensors.size(); ++index) {
         auto data = ge::op::Data("input_" + std::to_string(index)).set_attr_index(0);
         const TensorDesc& desc = hostTensors[index].tensor.GetTensorDesc();
-        data.update_input_desc_x(desc).update_output_desc_y(desc);
+        data.update_input_desc_x(desc);
+        data.update_output_desc_y(desc);
         graph.AddOp(data);
         graphInputs.push_back(data);
         inputs.push_back(hostTensors[index].tensor);
@@ -148,7 +149,7 @@ int main()
     graph.SetInputs(graphInputs).SetOutputs({update});
 
     Session session(std::map<AscendString, AscendString>{});
-    Status status = session.AddGraph(0, graph, {});
+    Status status = session.AddGraph(0, graph, std::map<AscendString, AscendString>{});
     std::vector<Tensor> outputs;
     if (status == ge::SUCCESS) {
         status = session.RunGraph(0, inputs, outputs);
