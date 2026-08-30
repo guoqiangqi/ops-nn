@@ -111,7 +111,7 @@ int main()
     std::vector<Operator> graphInputs;
     std::vector<Tensor> inputs;
     for (size_t index = 0; index < hostTensors.size(); ++index) {
-        auto data = ge::op::Data("input_" + std::to_string(index)).set_attr_index(0);
+        auto data = ge::op::Data("input_" + std::to_string(index)).set_attr_index(static_cast<int64_t>(index));
         const TensorDesc& desc = hostTensors[index].tensor.GetTensorDesc();
         data.update_input_desc_x(desc);
         data.update_output_desc_y(desc);

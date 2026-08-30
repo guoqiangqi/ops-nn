@@ -24,6 +24,8 @@ struct INTrainingUpdateV2TilingData {
     int64_t r;
     int64_t totalElements;
 
+    // unitBlocks partitions complete 32-byte y blocks; rCores is one.  Their
+    // product remains the active AI Vector core count used by the entry point.
     int64_t unitBlocks;
     int64_t rCores;
     int64_t formerBlockNum;

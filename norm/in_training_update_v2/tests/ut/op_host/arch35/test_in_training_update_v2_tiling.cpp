@@ -160,8 +160,13 @@ TEST(INTrainingUpdateV2Tiling, NchwFullPairsUseIndependentAffineBroadcastStrides
     TilingInfo info;
     ASSERT_TRUE(RunCase(config, info));
     EXPECT_EQ(info.tilingKey, 1);
-    EXPECT_EQ(info.blockNum, 6U);
+    EXPECT_EQ(info.blockNum, 15U);
     const auto& data = Data(info);
+    EXPECT_EQ(data.unitBlocks, 15);
+    EXPECT_EQ(data.rCores, 1);
+    EXPECT_EQ(data.formerBlockNum, 0);
+    EXPECT_EQ(data.formerUnits, 1);
+    EXPECT_EQ(data.latterUnits, 1);
     EXPECT_EQ(data.n, 2);
     EXPECT_EQ(data.c, 3);
     EXPECT_EQ(data.r, 20);
@@ -193,6 +198,47 @@ TEST(INTrainingUpdateV2Tiling, NhwcTailUsesTwoDimensionalDmaTile)
     EXPECT_GE(data.rTile, 1);
     EXPECT_EQ(data.gammaBatchStride, 65);
     EXPECT_EQ(data.betaBatchStride, 0);
+}
+
+TEST(INTrainingUpdateV2Tiling, NchwSmallPlanesUseOneOwnerForSharedGmBlock)
+{
+    CaseConfig config;
+    config.xDims = {1, 2, 1, 1};
+    config.xDtype = ge::DT_FLOAT;
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 1);
+    EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(Data(info).unitBlocks, 1);
+    EXPECT_EQ(Data(info).rCores, 1);
+}
+
+TEST(INTrainingUpdateV2Tiling, NhwcFp32TailAssignsWholeGmBlocksToCores)
+{
+    CaseConfig config;
+    config.xOrigin = ge::FORMAT_NHWC;
+    config.xDims = {1, 1, 1, 65};
+    config.xDtype = ge::DT_FLOAT;
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 2);
+    EXPECT_EQ(info.blockNum, 9U);
+    EXPECT_EQ(Data(info).unitBlocks, 9);
+    EXPECT_EQ(Data(info).rCores, 1);
+}
+
+TEST(INTrainingUpdateV2Tiling, NhwcFp16TailAssignsWholeGmBlocksToCores)
+{
+    CaseConfig config;
+    config.xOrigin = ge::FORMAT_NHWC;
+    config.xDims = {1, 1, 1, 65};
+    config.xDtype = ge::DT_FLOAT16;
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 2);
+    EXPECT_EQ(info.blockNum, 5U);
+    EXPECT_EQ(Data(info).unitBlocks, 5);
+    EXPECT_EQ(Data(info).rCores, 1);
 }
 
 TEST(INTrainingUpdateV2Tiling, MissingAllOptionalInputsSelectsPlainNormalization)

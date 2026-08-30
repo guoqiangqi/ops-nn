@@ -11,9 +11,12 @@
 | <term>Atlas 推理系列产品</term> | √ |
 | <term>Atlas 训练系列产品</term> | √ |
 
+> 注：各产品共同支持面以已有`REG_OP(INTrainingUpdateV2)`及其紧邻公开注释为准。本文中精确N/C关系、可选输入半对行为、固定秩动态维和空Tensor规则，是公开注释未定义时为<term>Ascend 950PR/Ascend 950DT</term>冻结的补充语义，不扩写或收窄其他存量产品的公开契约。
+
 ## 功能说明
 
 - 算子功能：作为实例归一化训练融合流程的更新阶段，与INTrainingReduceV2配合使用。算子根据`sum`和`square_sum`计算当前批次每个实例、每个通道的统计量，对`x`归一化，可选执行仿射变换和滑动统计量更新。
+- 以下计算公式及可选输入成对参与计算的规则适用于<term>Ascend 950PR/Ascend 950DT</term>；其他存量产品以其公开契约和随产品交付的实现资料为准。
 - 设$R=H\times W$，当前均值、偏置方差和无偏方差分别为：
 
   $$
@@ -70,12 +73,12 @@
 </tr></thead>
 <tbody>
 <tr><td>x</td><td>输入</td><td>待归一化的4维张量。</td><td>FLOAT16、FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>sum</td><td>输入</td><td>INTrainingReduceV2输出的空间维求和结果，逻辑格式与x相同。NCHW下shape为[N,C,1,1]；NHWC下shape为[N,1,1,C]。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>square_sum</td><td>输入</td><td>INTrainingReduceV2输出的空间维平方和，逻辑格式和shape与sum一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>gamma</td><td>可选输入</td><td>仿射缩放参数。与beta均提供时，逻辑格式与x相同；NCHW下shape为[G,C,1,1]，NHWC下shape为[G,1,1,C]，G为1或N。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>beta</td><td>可选输入</td><td>仿射偏移参数。与gamma均提供时遵守相同的格式和shape规则，其G值可独立取1或N。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>mean</td><td>可选输入</td><td>待更新的滑动均值。与variance均提供时，逻辑格式和shape与sum一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>variance</td><td>可选输入</td><td>待更新的滑动方差。与mean均提供时，逻辑格式和shape与sum一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>sum</td><td>输入</td><td>INTrainingReduceV2输出的4维空间维求和结果，H、W均为1。Ascend 950PR/Ascend 950DT上逻辑格式与x相同；NCHW下shape为[N,C,1,1]，NHWC下shape为[N,1,1,C]。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>square_sum</td><td>输入</td><td>INTrainingReduceV2输出的4维空间维平方和，H、W均为1。Ascend 950PR/Ascend 950DT上逻辑格式和shape与sum一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>gamma</td><td>可选输入</td><td>4维仿射缩放参数，H、W均为1。Ascend 950PR/Ascend 950DT上与beta均提供时，逻辑格式与x相同；NCHW下shape为[G,C,1,1]，NHWC下shape为[G,1,1,C]，G为1或N。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>beta</td><td>可选输入</td><td>4维仿射偏移参数，H、W均为1。Ascend 950PR/Ascend 950DT上与gamma均提供时遵守相同的格式和shape规则，其G值可独立取1或N。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>mean</td><td>可选输入</td><td>4维待更新滑动均值，H、W均为1。Ascend 950PR/Ascend 950DT上与variance均提供时，逻辑格式和shape与sum一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>variance</td><td>可选输入</td><td>4维待更新滑动方差，H、W均为1。Ascend 950PR/Ascend 950DT上与mean均提供时，逻辑格式和shape与sum一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
 <tr><td>momentum</td><td>可选属性</td><td>统计量更新权重，默认值为0.1。</td><td>FLOAT</td><td>-</td></tr>
 <tr><td>epsilon</td><td>可选属性</td><td>加到偏置方差上的数值稳定项，默认值为0.00001。</td><td>FLOAT</td><td>-</td></tr>
 <tr><td>y</td><td>输出</td><td>归一化结果，shape、数据类型和数据格式与x一致。</td><td>FLOAT16、FLOAT</td><td>NCHW、NHWC</td></tr>
@@ -85,17 +88,28 @@
 
 ## 约束说明
 
-- 所有输入均为4维张量。固定4维下支持动态维度，不支持动态秩。
-- NCHW下空间维为`x`的H、W轴，统计量和可选参数的H、W必须均为1；NHWC下规则等价。
+### 所有产品的公开约束
+
+- 所有输入均为4维张量，仅支持NCHW和NHWC公开逻辑格式。`x`和`y`的数据类型为FLOAT16或FLOAT，其余输入和输出为FLOAT。
+- `sum`、`square_sum`、`gamma`、`beta`、`mean`、`variance`以及两个统计输出的H、W均为1；四个可选输入在公开原型中分别为可选。
+
+### 仅<term>Ascend 950PR/Ascend 950DT</term>的补充约束
+
+- 固定4维下支持动态维度，不支持动态秩。
+- NCHW下空间维为`x`的H、W轴；NHWC下规则等价。
 - `sum`和`square_sum`始终必须与`x`使用相同逻辑格式，且shape精确为[N,C,1,1]或[N,1,1,C]。
 - `gamma`和`beta`均提供时，两者必须与`x`使用相同逻辑格式，各自支持G=1或G=N，G可不同，C必须与`x`一致。
 - `mean`和`variance`均提供时，两者必须与`x`使用相同逻辑格式，且shape与`sum`一致。
 - 四个可选输入可独立缺席。仅当`gamma`和`beta`均提供时启用仿射分支；仅当`mean`和`variance`均提供时启用滑动更新分支。半对输入可传入，但孤立输入不被读取；孤立输入仍校验FP32、4D、NCHW/NHWC和空间维为1，不校验其G/N/C与`x`的耦合关系。
 - N=0或C=0时按空Tensor处理；N和C均大于0时，H和W必须大于0。
 - R=1时无偏方差定义为0。
+- Shape派生的`N*C`、`H*W`和`N*C*H*W`必须可由有符号64位整数表示，实际可用规模还受设备内存和框架通用上限约束。
+- NHWC下二维数据搬运的GM字节stride，即每个通道分块对应的`(C-currentC)*sizeof(x)`，不得超过$2^{40}-1$字节；实现会将通道分块控制在不超过64个元素，并按最小分块检查最坏stride。
 
 ## 调用说明
 
 | 调用方式 | 调用样例 | 说明 |
 | --- | --- | --- |
 | GE图模式 | [test_geir_in_training_update_v2](./examples/arch35/test_geir_in_training_update_v2.cpp) | 通过[算子IR](./op_graph/in_training_update_v2_proto.h)构图，在Ascend 950上执行。 |
+
+本算子是实例归一化训练融合流程的内部图节点，不提供同名aclnn单算子接口。

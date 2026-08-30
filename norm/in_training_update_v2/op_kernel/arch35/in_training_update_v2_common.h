@@ -80,9 +80,8 @@ __aicore__ inline void StoreFp32ToY(__ubuf__ T* dst, RegTensor<float>& src, Mask
 }
 
 __aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squareSum, __ubuf__ float* mean,
-                                        __ubuf__ float* unbiasedVar, __ubuf__ float* stdValue,
-                                        __ubuf__ float* sumForNormalize, int64_t count, float invR, float bessel,
-                                        float epsilon)
+                                        __ubuf__ float* unbiasedVar, __ubuf__ float* stdValue, int64_t count,
+                                        float invR, float bessel, float epsilon)
 {
     __VEC_SCOPE__
     {
@@ -127,7 +126,6 @@ __aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squ
         Reg::StoreAlign<float, StoreDist::DIST_NORM>(mean, meanReg, validMask);
         Reg::StoreAlign<float, StoreDist::DIST_NORM>(unbiasedVar, tempReg, validMask);
         Reg::StoreAlign<float, StoreDist::DIST_NORM>(stdValue, stdReg, validMask);
-        Reg::StoreAlign<float, StoreDist::DIST_NORM>(sumForNormalize, sumReg, validMask);
     }
 }
 
@@ -249,10 +247,8 @@ protected:
     {
         LocalTensor<float> sumLocal = StageStat(statAQue_, sumGm_, statOffset, count);
         LocalTensor<float> squareLocal = StageStat(statBQue_, squareSumGm_, statOffset, count);
-        // Bias staging holds the original sum for no-affine normalization and is
-        // overwritten by ComputeAffine when the complete affine pair is present.
         ComputeBaseStats((__ubuf__ float*)sumLocal.GetPhyAddr(), (__ubuf__ float*)squareLocal.GetPhyAddr(), MeanAddr(),
-                         VarAddr(), ScaleAddr(), BiasAddr(), count, tiling_->invR, tiling_->bessel, tiling_->epsilon);
+                         VarAddr(), ScaleAddr(), count, tiling_->invR, tiling_->bessel, tiling_->epsilon);
         statAQue_.FreeTensor(sumLocal);
         statBQue_.FreeTensor(squareLocal);
 
@@ -296,6 +292,84 @@ protected:
         if constexpr (HAS_RUNNING) {
             statAQue_.FreeTensor(runningMeanLocal);
             statBQue_.FreeTensor(runningVarLocal);
+        }
+    }
+
+    // DataCopyPad writes a partial GM block through a block-granular read/modify/write.
+    // Complete 32-byte ownership blocks prevent different AI Vector cores from
+    // updating neighbouring logical elements in the same physical GM block.
+    __aicore__ inline void GetOwnedAlignedRange(int64_t totalElements, int64_t alignmentElements, int64_t& ownedStart,
+                                                int64_t& ownedCount) const
+    {
+        const int64_t blockIndex = static_cast<int64_t>(GetBlockIdx());
+        const int64_t usedCores = tiling_->unitBlocks * tiling_->rCores;
+        const int64_t totalBlocks = totalElements / alignmentElements +
+                                    ((totalElements % alignmentElements) != 0 ? 1 : 0);
+        if (blockIndex >= usedCores || blockIndex >= totalBlocks) {
+            ownedStart = 0;
+            ownedCount = 0;
+            return;
+        }
+        const int64_t baseBlocks = totalBlocks / usedCores;
+        const int64_t extraBlocks = totalBlocks % usedCores;
+        const int64_t ownedBlocks = baseBlocks + ((blockIndex < extraBlocks) ? 1 : 0);
+        const int64_t startBlock = blockIndex * baseBlocks + ((blockIndex < extraBlocks) ? blockIndex : extraBlocks);
+        const int64_t endBlock = startBlock + ownedBlocks;
+        ownedStart = startBlock * alignmentElements;
+        const int64_t ownedEnd = (endBlock >= totalBlocks) ? totalElements : endBlock * alignmentElements;
+        ownedCount = ownedEnd - ownedStart;
+    }
+
+    __aicore__ inline void GetOwnedYRange(int64_t alignmentElements, int64_t& ownedStart, int64_t& ownedCount) const
+    {
+        const int64_t blockIndex = static_cast<int64_t>(GetBlockIdx());
+        const int64_t unitBlock = blockIndex / tiling_->rCores;
+        if (unitBlock >= tiling_->unitBlocks) {
+            ownedStart = 0;
+            ownedCount = 0;
+            return;
+        }
+        int64_t startBlock = 0;
+        int64_t ownedBlocks = 0;
+        if (unitBlock < tiling_->formerBlockNum) {
+            startBlock = unitBlock * tiling_->formerUnits;
+            ownedBlocks = tiling_->formerUnits;
+        } else {
+            startBlock = tiling_->formerBlockNum * tiling_->formerUnits +
+                         (unitBlock - tiling_->formerBlockNum) * tiling_->latterUnits;
+            ownedBlocks = tiling_->latterUnits;
+        }
+        ownedStart = startBlock * alignmentElements;
+        const int64_t endBlock = startBlock + ownedBlocks;
+        const int64_t totalBlocks = tiling_->totalElements / alignmentElements +
+                                    ((tiling_->totalElements % alignmentElements) != 0 ? 1 : 0);
+        const int64_t ownedEnd = (endBlock >= totalBlocks) ? tiling_->totalElements : endBlock * alignmentElements;
+        ownedCount = ownedEnd - ownedStart;
+    }
+
+    __aicore__ inline void ProcessOwnedStats()
+    {
+        constexpr int64_t FP32_ELEMENTS_PER_GM_BLOCK = DMA_BLOCK_BYTES / static_cast<int64_t>(sizeof(float));
+        const int64_t statElements = tiling_->n * tiling_->c;
+        int64_t statStart = 0;
+        int64_t statCount = 0;
+        GetOwnedAlignedRange(statElements, FP32_ELEMENTS_PER_GM_BLOCK, statStart, statCount);
+        const int64_t statEnd = statStart + statCount;
+        for (int64_t position = statStart; position < statEnd;) {
+            const int64_t n = position / tiling_->c;
+            const int64_t cStart = position % tiling_->c;
+            int64_t count = statEnd - position;
+            if (count > STAT_CHUNK) {
+                count = STAT_CHUNK;
+            }
+            if (count > tiling_->c - cStart) {
+                count = tiling_->c - cStart;
+            }
+            const int64_t gammaOffset = n * tiling_->gammaBatchStride + cStart;
+            const int64_t betaOffset = n * tiling_->betaBatchStride + cStart;
+            PrepareStats(position, gammaOffset, betaOffset, count);
+            WriteStats(position, count);
+            position += count;
         }
     }
 
