@@ -439,15 +439,11 @@ class _INTrainingUpdateV2Compose:
             self.layout = _layout(kwargs)
         inputs = (x, sum, square_sum, gamma, beta, mean, variance)
         if self._compiled is None:
-            try:
-                self._compiled = torch.compile(self._impl, dynamic=True)
-            except Exception:
-                self._compiled = self._impl
-        try:
-            return self._compiled(*inputs)
-        except Exception:
-            self._compiled = self._impl
-            return self._impl(*inputs)
+            # Performance evidence labels this path as torch.compile.  Keep it
+            # strict: a graph break or compilation/execution failure must fail
+            # the remote leg instead of silently timing eager execution.
+            self._compiled = torch.compile(self._impl, dynamic=True, fullgraph=True)
+        return self._compiled(*inputs)
 
 
 class INTrainingUpdateV2TestSpec:
