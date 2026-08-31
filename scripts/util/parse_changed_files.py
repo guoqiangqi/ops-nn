@@ -11,6 +11,7 @@
 # ----------------------------------------------------------------------------
 
 import os
+import re
 import sys
 import logging
 from dependency_parser import OpDependenciesParser
@@ -36,6 +37,13 @@ class UtMatcher():
     def match(self, changed_file, is_experimental=False, soc_hit=False):
         changed_file = str(os.path.relpath(changed_file, os.getenv('BASE_PATH'))).strip()
         self.splited_path = changed_file.split('/')
+        # common 集中目录下的 onnx 插件 framework 路径：不经 category 目录校验，按文件名取算子名
+        # （common/src/framework/<op>_onnx_plugin.cpp 与 common/tests/ut/framework/test_<op>_onnx_plugin.cpp
+        #   以及 <category>/<op>/tests/ut/framework/test_<op>_onnx_plugin.cpp）
+        if (not is_experimental and 'framework' in self.splited_path
+                and changed_file.endswith('_onnx_plugin.cpp')):
+            if self._ut_match(changed_file):
+                return True
         if not is_experimental and len(self.splited_path) > 2 and self.splited_path[0] in OP_CATEGORY_LIST:
             op_name = self.splited_path[1]
             if op_name == 'common':
@@ -77,6 +85,20 @@ class OpApiUt(UtMatcher):
 
 class OpHostUt(UtMatcher):
     def _ut_match(self, changed_file):
+        # framework onnx 插件路径，按文件名取算子名：
+        #   common/src/framework/<op>_onnx_plugin.cpp                       （common 插件源）
+        #   common/tests/ut/framework/test_<op>_onnx_plugin.cpp             （common 插件 UT）
+        #   <category>/<op>/tests/ut/framework/test_<op>_onnx_plugin.cpp    （算子级 UT）
+        #   <category>/<op>/framework/<op>_onnx_plugin.cpp                 （算子级插件源）
+        m = re.search(r'(?:^|/)(common/src/framework|[^/]+/tests/ut/framework|[^/]+/framework)/([^/]+_onnx_plugin)\.cpp$', changed_file)
+        if m:
+            op = m.group(2)
+            if op.startswith('test_'):
+                op = op[len('test_'):]
+            if op.endswith('_onnx_plugin'):
+                op = op[:-len('_onnx_plugin')]
+            self.ops.add(op)
+            return True
         if self.soc_version == 'default':
             return ('op_host' in self.splited_path and changed_file.find('config') == -1 and
                 not self.is_aclnn_example and not self.is_txt)
