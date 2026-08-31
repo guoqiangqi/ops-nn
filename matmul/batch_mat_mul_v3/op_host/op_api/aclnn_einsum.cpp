@@ -203,8 +203,11 @@ aclnnStatus HandleAxB2AB(const aclTensorList* tensors, aclTensor* output, uint64
     CHECK_RET(tensor1Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto leftMatrix = l0op::UnsqueezeNd(tensor0Contiguous, DIM_ONE, uniqueExecutor.get());
+    CHECK_RET(leftMatrix != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto rightMatrix = l0op::UnsqueezeNd(tensor1Contiguous, DIM_ZERO, uniqueExecutor.get());
+    CHECK_RET(rightMatrix != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto result = l0op::Mul(leftMatrix, rightMatrix, uniqueExecutor.get());
+    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果拷贝到输出 output output可能是非连续的tensor
     auto viewCopyResult = l0op::ViewCopy(result, output, uniqueExecutor.get());
