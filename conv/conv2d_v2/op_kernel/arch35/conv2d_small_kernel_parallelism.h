@@ -97,6 +97,7 @@ protected:
     uint32_t cinL1Blocks_;
     uint32_t al1BufBytes_;
     uint32_t al1ElemPerBuf_;
+    uint32_t l1Pingpong_ = 0;
 
     GlobalTensor<FmapType> fmapGm_;
     GlobalTensor<weightType> filterGm_;
@@ -341,7 +342,7 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
     kOff = cinOff * kernelHxW;
     curKL1 = curCin * kernelHxW;
 
-    uint32_t relBuf = kl1 % 2;
+    uint32_t relBuf = (l1Pingpong_ + kl1) % 2;
     kl1Buf = batchBufBase + relBuf; // 2 pingpong
     kl1Ev = (relBuf == 0) ? EVT_FMAP_BUF0 : EVT_FMAP_BUF1;
 }
@@ -712,6 +713,8 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
         uint32_t curKL1Fmap = curCinOriFmap * kernelHxW;
         RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1Fmap, kl1, kL0, kL0Iters, true, kl1Ev);
     }
+
+    l1Pingpong_++;
 
     WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
     WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
