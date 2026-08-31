@@ -545,6 +545,26 @@ constexpr int L0C_ADDR = 0;
 // 单类最多用到 4 个（M_MTE1 / MTE1_M 的 0..3）。改之前 AllocEventID 在 M_MTE1
 // 上一度分出过 5 个且能跑，所以 4 个是安全的。
 // ---------------------------------------------------------------------------
+// !! 默认关 !! 真机 2026-08-29 实测：写死 ID 之后 core 5 报
+//    errcode(8) "A multi-bit ECC error occurs when CUBE reads L0A"，retCode=0x26。
+//    那是 cube 读了没被写过的 L0A —— L0A 的乒乓握手失效。
+//
+// 上面那张表本身是自洽的：事件 ID 池按 HardEvent 分（kernel_tpipe_impl.h:453
+// eventPool_ + EventToIndex(evt)），5102 的 QUE_MAX_EVENT = 8，我们同类最多用到
+// 4 个且无重号。
+//
+// 漏掉的是另一件事：**AscendC 框架自己也会 AllocEventID**（Fixpipe 的内部实现、
+// 框架前后缀等）。AllocEventID 会避开它们，写死就没有这层保护了。库只对 M_MTE1
+// 写死 0/1（conv2d_small_kernel_parallelism.h:340），我把它推广到 8 类事件是没有
+// 依据的 —— 尤其 fixFree/fixReady/midFree/midReady 全占 0 号，而 Fixpipe 内部很可
+// 能就用 FIX 相关事件。
+//
+// 打开之前必须先在真机上确认框架没占用这些 ID。CPU 仿真对此永远是盲的：功能模型
+// 不按 flag 阻塞，握手失效照样算出正确结果 —— 和当初 l0Free1 死锁是同一类盲区。
+#ifndef FC2D_FIXED_EVID
+#define FC2D_FIXED_EVID 0
+#endif
+
 constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1;
 constexpr int EVID_L1READY0 = 0, EVID_L1READY0B = 1, EVID_L1READY1 = 2;
 constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3;
