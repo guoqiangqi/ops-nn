@@ -151,16 +151,18 @@ TEST_F(test_kb_api, runtimekb_aoe_test) {
   tuningtiling::TuningTilingDefPtr test = nullptr;
   gert::StorageShape xShape = {{1, 32, 16, 16}, {1, 2, 16, 16, 16}};
   gert::StorageShape filterShape = {{64, 32, 3, 3}, {16, 4, 16, 16}};
+  gert::StorageShape biasShape = {{128}, {8, 16}};
   gert::StorageShape yShape = {{1, 64, 16, 16}, {1, 4, 16, 16, 16}};
   auto tilingData = gert::TilingData::CreateCap(2048);
   static auto holder = gert::TilingContextFaker()
                            .SetOpType(optype)
-                           .NodeIoNum(2, 1)
-                           .IrInstanceNum({2, 1})
-                           .InputShapes({&xShape, &filterShape})
+                           .NodeIoNum(3, 1)
+                           .IrInstanceNum({3, 1})
+                           .InputShapes({&xShape, &filterShape, &biasShape})
                            .OutputShapes({&yShape})
                            .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NC1HWC0)
                            .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_FRACTAL_Z)
+                           .NodeInputTd(2, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NC1HWC0)
                            .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NC1HWC0)
                            .TilingData(tilingData.get())
                            .Build();
@@ -196,16 +198,18 @@ TEST_F(test_kb_api, runtimekb_aoe_test_aoe) {
   tuningtiling::TuningTilingDefPtr test = nullptr;
   gert::StorageShape xShape = {{1, 32, 16, 16}, {1, 2, 16, 16, 16}};
   gert::StorageShape filterShape = {{64, 32, 3, 3}, {16, 4, 16, 16}};
+  gert::StorageShape biasShape = {{128}, {8, 16}};
   gert::StorageShape yShape = {{1, 64, 16, 16}, {1, 4, 16, 16, 16}};
   auto tilingData = gert::TilingData::CreateCap(2048);
   static auto holder = gert::TilingContextFaker()
                            .SetOpType(optype)
-                           .NodeIoNum(2, 1)
-                           .IrInstanceNum({2, 1})
-                           .InputShapes({&xShape, &filterShape})
+                           .NodeIoNum(3, 1)
+                           .IrInstanceNum({3, 1})
+                           .InputShapes({&xShape, &filterShape, &biasShape})
                            .OutputShapes({&yShape})
                            .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NC1HWC0)
                            .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_FRACTAL_Z)
+                           .NodeInputTd(2, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NC1HWC0)
                            .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NC1HWC0)
                            .TilingData(tilingData.get())
                            .Build();
@@ -213,7 +217,7 @@ TEST_F(test_kb_api, runtimekb_aoe_test_aoe) {
   nlohmann::json a;
   rnn_tiling.ToJson(a);
   auto pid = SystemUtils::GetPid();
-  ret = SetTuningTiling(pid, optype, a.dump().c_str());
+  ret = RuntimeBankManager::Instance().SetTuningTiling(pid, optype, a.dump());
   EXPECT_EQ(ret, SUCCESS);
   ret = RuntimeBankManager::Instance().Query(context, optype, plat, test);
   EXPECT_EQ(ret, SUCCESS);
@@ -239,17 +243,19 @@ TEST_F(test_kb_api, runtimekb_aoe_update_save_test) {
   tiling->FromJson(a);
   gert::StorageShape xShape = {{1, 32, 16, 16}, {1, 2, 16, 16, 16}};
   gert::StorageShape filterShape = {{64, 32, 3, 3}, {16, 4, 16, 16}};
+  gert::StorageShape biasShape = {{128}, {8, 16}};
   gert::StorageShape yShape = {{1, 64, 16, 16}, {1, 4, 16, 16, 16}};
 
   auto tilingData = gert::TilingData::CreateCap(2048);
   static auto holder = gert::TilingContextFaker()
                            .SetOpType(optype)
-                           .NodeIoNum(2, 1)
-                           .IrInstanceNum({2, 1})
-                           .InputShapes({&xShape, &filterShape})
+                           .NodeIoNum(3, 1)
+                           .IrInstanceNum({3, 1})
+                           .InputShapes({&xShape, &filterShape, &biasShape})
                            .OutputShapes({&yShape})
                            .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NC1HWC0)
                            .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_FRACTAL_Z)
+                           .NodeInputTd(2, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NC1HWC0)
                            .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NC1HWC0)
                            .TilingData(tilingData.get())
                            .Build();

@@ -13,6 +13,7 @@ if(UT_TEST_ALL OR OP_HOST_UT)
         add_optiling_ut_modules(${OP_TILING_MODULE_NAME})
     endif()
     target_sources(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/rnn_tuning_tiling.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/test_op_hash_unittest.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/test_file_utils.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/test_op_runtime_bank_unittest.cpp
