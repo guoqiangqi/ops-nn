@@ -152,12 +152,11 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckDtype() const
     // bias is optional. If bias exists, it must be FLOAT32.
     if (biasDesc != nullptr) {
         auto biasDtype = biasDesc->GetDataType();
-        OP_TILING_CHECK(
-            biasDtype != ge::DT_FLOAT,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
-                "When the quant mode is G-B, the dtype of bias must be DT_FLOAT32"),
-            return false);
+        OP_TILING_CHECK(biasDtype != ge::DT_FLOAT,
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
+                            "When the quant mode is G-B, the dtype of bias must be DT_FLOAT32"),
+                        return false);
     }
 
     return true;
