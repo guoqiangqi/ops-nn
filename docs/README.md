@@ -1,9 +1,9 @@
 # 文档中心
 
-## 目录结构
+### 目录结构
 
 Docs目录结构说明如下：
-
+toekn
 ```text
 ├── zh
   ├── context                            # 公共文档，如术语、基础概念等
@@ -33,6 +33,23 @@ Docs目录结构说明如下：
 ## 进阶教程
 
 ### 指南类文档
+
+<!-- npu="950" id0 -->
+* Ascend 950PR
+<!-- end id1 -->
+<!--npu="A3" id2 -->
+* Atlas A3 训练系列产品/Atlas A3 推理系列产品
+<!-- end id2 -->
+<!--npu="910B" id3 -->
+* Atlas A2 训练系列产品/Atlas A2 推理系列产品
+<!-- end id3 -->
+<!-- npu="910" id3 -->
+* Atlas 训练系列产品
+<!-- end id3 -->
+<!-- @ref: workspace/res/src/acl_res.md#id01 -->
+
+<!-- @ref: workspace/res/src/acl_res.md#id01 -->
+![image.png](https://raw.gitcode.cosm/user-images/assets/7790167/61ffaec2-6bf5-4b39-b198-cc2d8f7a999b/image.png 'image.png')
 
 | 文档                                                         | 说明                                                         |
 | ------------------------------------------------------------ | ------------------------------------------------------------ |
@@ -66,7 +83,7 @@ Docs目录结构说明如下：
   |算子性能优化|[MatMul算子VCV性能优化实践与效果分析](https://gitcode.com/cann/ops-nn/wiki/MatMul%E7%AE%97%E5%AD%90VCV%E6%80%A7%E8%83%BD%E4%BC%98%E5%8C%96%E5%AE%9E%E8%B7%B5%E4%B8%8E%E6%95%88%E6%9E%9C%E5%88%86%E6%9E%90.md)|
 
 - FAQ类文档：**建设中**，请您访问项目wiki进行搜索。
-
+<a>sdad<a>
 ## 附录
 
 | 文档                                | 说明                                                         |
