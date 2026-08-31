@@ -45,8 +45,8 @@ static constexpr size_t DIM_LEN_MAX = 3;
 static constexpr size_t DIM_LEN_MAX_RELU = 6;
 static constexpr float FUSED_MATMUL_DEFAULT_SCALE_VALUE = 1.0F;
 
-static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add", "mul",
-                                                              "gelu_erf", "gelu_tanh", "relu"};
+static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add",  "mul",
+                                                              "gelu_erf", "gelu_tanh", "relu", "sigmoid"};
 static const std::vector<const char*> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul"};
@@ -93,7 +93,7 @@ bool CheckFusedOpType(const char* fusedOpType)
 {
     if (!IsInSupportedOpTypes(fusedOpType, kAllSupportedOpTypes)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "fusedOpType must be in the type of /16cast32/add/mul/gelu_erf/gelu_tanh/relu");
+                "fusedOpType must be in the type of ''/16cast32/add/mul/gelu_erf/gelu_tanh/relu/sigmoid");
         return false;
     }
     return true;
@@ -111,6 +111,9 @@ bool CheckNotNull(const aclTensor* x, const aclTensor* x2, const aclTensor* bias
     }
     if (IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes)) {
         OP_CHECK_NULL(x3, return false);
+    } else if (strcmp(fusedOpType, "sigmoid") == 0 && x3 != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "x3 is not supported for sigmoid fusedOpType");
+        return false;
     }
     OP_CHECK_NULL(y, return false);
     return true;
@@ -207,7 +210,7 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, 
     return true;
 }
 
-static bool CheckGeluBatchShape(const aclTensor* x)
+static bool CheckPostActivationBatchShape(const aclTensor* x, const char* fusedOpType)
 {
     const auto& xShape = x->GetViewShape();
     if (xShape.GetDimNum() == DIM_LEN_MIN) {
@@ -215,7 +218,7 @@ static bool CheckGeluBatchShape(const aclTensor* x)
     }
     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
         "aclnnFusedMatmul", "x1", FormatString("%zuD", xShape.GetDimNum()).c_str(),
-        FormatString("The shape dim of %s must be %zuD for gelu op type", "x1", DIM_LEN_MIN).c_str());
+        FormatString("The shape dim of %s must be %zuD for %s op type", "x1", DIM_LEN_MIN, fusedOpType).c_str());
     return false;
 }
 
@@ -293,7 +296,8 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
                               const aclTensor* y)
 {
     bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
-    bool isGelu = (strcmp(fusedOpType, "gelu_erf") == 0 || strcmp(fusedOpType, "gelu_tanh") == 0);
+    bool isPostActivation = (strcmp(fusedOpType, "gelu_erf") == 0 || strcmp(fusedOpType, "gelu_tanh") == 0 ||
+                             strcmp(fusedOpType, "sigmoid") == 0);
     size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
     // check x dims number
     OP_CHECK_MAX_DIM(x, dimLenMax, return false);
@@ -332,8 +336,8 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
     }
 
     CHECK_RET(CheckNoBroadcastBatchShape(x, x2, y, fusedOpType), false);
-    if (isGelu) {
-        CHECK_RET(CheckGeluBatchShape(x), false);
+    if (isPostActivation) {
+        CHECK_RET(CheckPostActivationBatchShape(x, fusedOpType), false);
     }
     if (x3 != nullptr) {
         CHECK_RET(CheckX3Shape(x3, y), false);
@@ -533,7 +537,7 @@ static const aclTensor* BuildSplitEpilogueOp(const aclTensor* splitMmOut, const 
                cast             cast
                  |               |
                   \              /
-                    fusedmatmul_op - add/mul/gelu_erf/gelu_tanh - contiguous - mat3
+                    fusedmatmul_op - add/mul/gelu_erf/gelu_tanh/sigmoid - contiguous - mat3
                           |
                         cast
                           |

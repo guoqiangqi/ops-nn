@@ -37,6 +37,7 @@
   - "mul"：$y = (x @ x2 + bias) * x3$。
   - "gelu_erf"：$y = gelu\_erf(x @ x2)$。
   - "gelu_tanh"：$y = gelu\_tanh(x @ x2)$。
+  - "sigmoid"：$y = sigmoid(x @ x2)$。
   - "relu"：$y = relu(x @ x2 + bias)$。
   - "16cast32"：$y = cast\_float32(x @ x2 + bias)$。
 
@@ -73,7 +74,7 @@ cann_ops_nn.fused_matmul(
 | x3 | Tensor | 可选 | 融合运算的输入矩阵。fused_op_type为"add"或"mul"时必须传入，其他场景必须为None。 | 与x一致 | 2-3维 |
 | alpha | float | 可选 | 矩阵乘结果的缩放系数。传入None时取值为1.0，传入的数值在接口内部转换为FP32。 | - | - |
 | beta | float | 可选 | x3的缩放系数。传入None时取值为1.0，传入的数值在接口内部转换为FP32。 | - | - |
-| fused_op_type | str | 可选 | 融合模式。支持""、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"，默认值为""。"scale_add"仅供算子内部使用，不支持用户传入。 | - | - |
+| fused_op_type | str | 可选 | 融合模式。支持""、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"、"sigmoid"，默认值为""。"scale_add"仅供算子内部使用，不支持用户传入。 | - | - |
 
 ## 返回值说明
 
@@ -89,7 +90,8 @@ cann_ops_nn.fused_matmul(
 - 当x为torch.float16或torch.bfloat16时，bias的数据类型必须与x一致或为torch.float32；当x为torch.float32时，bias必须为torch.float32。
 - 当fused_op_type为"add"或"mul"时，x3的数据类型必须与x一致。
 - 当fused_op_type取值为"add"、"mul"时，在BMM（三维）场景下，x3支持2-3维；二维x3可按矩阵广播用于三维输出，三维x3的batch轴需要与y一致或为1。
-- 当fused_op_type为"gelu_erf"或"gelu_tanh"时，不支持传入bias。
+- 当fused_op_type为"gelu_erf"、"gelu_tanh"或"sigmoid"时，不支持传入bias。
+- 当fused_op_type为"sigmoid"时，仅支持torch.float16或torch.bfloat16类型的二维非空输入，且x3必须为None。
 - 当alpha或beta不为1时，仅支持fused_op_type="add"的三维非转置场景，不支持bias和batch轴广播，x、x2、x3和y必须为相同的torch.float16或torch.bfloat16数据类型。
 - fused_op_type的字符串长度不能超过100。
 - torch_npu.npu.matmul.cube_math_type的优先级最高。该值不为None时，接口直接使用其设置的Cube计算模式，torch.npu.matmul.allow_hf32不生效；该值为None时，接口才根据torch.npu.matmul.allow_hf32选择USE_HF32或KEEP_DTYPE。

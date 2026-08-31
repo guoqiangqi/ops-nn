@@ -98,6 +98,8 @@ def _kernel_compute(
             * mm_out
             * (1.0 + np.tanh(np.sqrt(2.0 / np.pi) * (mm_out + 0.044715 * mm_out**3)))
         )
+    elif fused_op_type == "sigmoid":
+        mm_out = 1.0 / (1.0 + np.exp(-mm_out))
 
     output_dtypes = kwargs.get("output_dtypes", None)
     if output_dtypes is not None:

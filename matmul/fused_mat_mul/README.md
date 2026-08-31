@@ -26,6 +26,12 @@
   y = cast\_float32(x1 @ x2 + bias)
   $$
 
+  sigmoid运算:
+
+  $$
+  y = sigmoid(x1 @ x2)
+  $$
+
   通过aclnnFusedMatmulV2传入非默认alpha或beta，且fusedOpType为"add"时：
 
   $$
@@ -106,7 +112,7 @@
         <td>fusedOpType</td>
         <td>输入</td>
         <td>公式中的输入OP。</td>
-        <td><ul><li>融合模式取值必须是""（表示不做融合）、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li><li>"scale_add"仅供算子内部使用，不支持用户直接传入；使用缩放系数时，运行日志中可能出现该取值。</li></ul></td>
+        <td><ul><li>融合模式取值必须是""（表示不做融合）、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"、"sigmoid"中的一种。</li><li>"scale_add"仅供算子内部使用，不支持用户直接传入；使用缩放系数时，运行日志中可能出现该取值。</li></ul></td>
         <td>STRING</td>
         <td>-</td>
       </tr>
@@ -122,7 +128,8 @@
 
 ## 约束说明
 
-- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"时, x1、x2的数据类型必须为FLOAT32（仅支持开启HFLOAT32场景）、BFLOAT16、FLOAT16；当fusedOpType取值为"16cast32"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16；当fusedOpType为"add"、"mul"时, x1、x2、x3的数据类型必须为FLOAT32（仅支持开启HFLOAT32场景）、BFLOAT16、FLOAT16。
+- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"、"sigmoid"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"时, x1、x2的数据类型必须为FLOAT32（仅支持开启HFLOAT32场景）、BFLOAT16、FLOAT16；当fusedOpType取值为"16cast32"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16；当fusedOpType为"add"、"mul"时, x1、x2、x3的数据类型必须为FLOAT32（仅支持开启HFLOAT32场景）、BFLOAT16、FLOAT16。
+- 当fusedOpType取值为"sigmoid"时，仅支持二维非空输入，不支持bias和x3。
 - 当fusedOpType取值为"16cast32"时，输出y的数据类型必须为FLOAT32。
 - alpha或beta为非默认值时，仅支持Ascend 950PR/Ascend 950DT上的三维非转置add场景，不支持bias和batch轴广播，x1、x2、x3和y必须为相同的FLOAT16或BFLOAT16数据类型。
 
