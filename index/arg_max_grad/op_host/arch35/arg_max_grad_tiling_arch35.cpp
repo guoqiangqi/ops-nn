@@ -47,6 +47,19 @@ constexpr int64_t BUFFER_NUM = 1;
 // UB / GM 的搬运块大小: DataCopyPad 写不足一块时按块读-改-写
 constexpr int64_t BITS_PER_BYTE = 8;
 constexpr int64_t UB_BLOCK_BYTES = 32;
+// 多行合并的四种形态, 与 op_kernel 的同名常量一一对应:
+//   PAD           行在 UB 里补齐到 32B 边界, 每行一个 burst
+//   COMPACT_DIRECT紧排 + 逐行直算(轴下标是标量常量留在寄存器, indices/updates 原地重复读, 不复制操作数)
+//   COMPACT_FILL  紧排 + 先把操作数铺成多行再整段选择(UB→UB 拷贝)
+//   COMPACT_STREAM紧排 + 铺法改用非对齐流式写(行长不是 32B 整数倍时行起点落不到寄存器块边界)
+constexpr int64_t MERGE_PAD = 0;
+constexpr int64_t MERGE_COMPACT_DIRECT = 1;
+constexpr int64_t MERGE_COMPACT_FILL = 2;
+constexpr int64_t MERGE_COMPACT_STREAM = 3;
+// 铺 tile 路径要对整段数据走的遍数: indices 铺 + updates 铺 + 轴下标铺 + 比较选择。
+// 逐行直算每元素代价 ∝ 1/min(inner, 车道数)(一行一组指令, 车道用不满按比例摊薄),
+// 铺 tile 每元素代价 ∝ FILL_PASSES/车道数, 两者相等处即 min(inner, 车道数) = 车道数 / FILL_PASSES。
+constexpr int64_t FILL_PASSES = 4;
 // SIMD/SIMT 共用的 dcache, 与参照算子一致预留
 constexpr uint64_t SIMD_SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 } // namespace
@@ -209,19 +222,39 @@ ge::graphStatus ArgMaxGradTiling::CalUbSplit()
     bool innerIsOne = (tilingData_->inner == 1);
     // 每个元素的 UB 占用: var + 轴下标(int32, 自生成) + out + 掩码; inner>1 时另加 indices(int32) 与 updates
     // 记账份数与内核的 BUFFER_NUM 一致(当前 1, 见本文件顶部常量与 op_kernel 同名常量)
-    int64_t bytesPerPoint = BUFFER_NUM * (2 * varDtypeLen_ + DTYPE_LEN_INT32) + MASK_BYTES_PER_POINT;
-    if (!innerIsOne) {
-        bytesPerPoint += BUFFER_NUM * (DTYPE_LEN_INT32 + varDtypeLen_);
+    // 每个元素的 UB 占用: var + 轴下标(int32) + out + 掩码; inner>1 时另加 indices/updates。
+    // 逐行直算档的 indices/updates 只驻留一行, 是与段长无关的固定块, 从 bytesPerPoint 挪到 fixedBytes;
+    // 轴下标不能挪 —— 直算档在头尾不完整的行上会退化成单行路径, 那条路仍要整段的轴下标。
+    int64_t alignElems = UB_BLOCK_BYTES / DTYPE_LEN_INT32;
+    if (UB_BLOCK_BYTES / varDtypeLen_ > alignElems) {
+        alignElems = UB_BLOCK_BYTES / varDtypeLen_;
     }
-    if (isInt8_) {
-        bytesPerPoint += INT8_SEL_BUF_NUM * DTYPE_LEN_HALF;
-    }
+    const int64_t innerElems = tilingData_->inner > 0 ? tilingData_->inner : 1;
+    const bool rowDirectShape = !innerIsOne && (Ops::Base::CeilAlign(innerElems, alignElems) == innerElems) &&
+                                (innerElems * FILL_PASSES > vlInt32_);
 
-    OP_CHECK_IF((static_cast<int64_t>(ubSize_) <= bytesPerPoint * vlMax_),
+    int64_t basePoint = BUFFER_NUM * (2 * varDtypeLen_ + DTYPE_LEN_INT32) + MASK_BYTES_PER_POINT;
+    if (isInt8_) {
+        basePoint += INT8_SEL_BUF_NUM * DTYPE_LEN_HALF;
+    }
+    const int64_t fullPoint = basePoint + (innerIsOne ? 0 : BUFFER_NUM * (DTYPE_LEN_INT32 + varDtypeLen_));
+    OP_CHECK_IF((static_cast<int64_t>(ubSize_) <= fullPoint * vlMax_),
                 OP_LOGE(context_->GetNodeName(), "ub size %lu is too small for one vector of elements", ubSize_),
                 return ge::GRAPH_FAILED);
+    // 先按"整段驻留"的保守口径试算一次段长: 只有当一行本身装得进这个段长时才可能多行合并,
+    // 也才需要(且只需要)一行的常驻缓冲; 一行装不下时只能逐段切, 仍按整段口径记账。
+    const int64_t colsProbe = static_cast<int64_t>(ubSize_) / fullPoint / vlMax_ * vlMax_;
+    const bool rowDirect = rowDirectShape && (innerElems <= colsProbe);
 
-    int64_t budget = static_cast<int64_t>(ubSize_) / bytesPerPoint;
+    int64_t bytesPerPoint = rowDirect ? basePoint : fullPoint;
+    int64_t fixedBytes = 0;
+    if (rowDirect) {
+        fixedBytes = Ops::Base::CeilAlign(innerElems * DTYPE_LEN_INT32, vlInt32_ * DTYPE_LEN_INT32) +
+                     Ops::Base::CeilAlign(innerElems * varDtypeLen_, vlMax_ * varDtypeLen_);
+    }
+    OP_CHECK_IF((static_cast<int64_t>(ubSize_) <= fixedBytes + bytesPerPoint * vlMax_),
+                OP_LOGE(context_->GetNodeName(), "ub size %lu is too small", ubSize_), return ge::GRAPH_FAILED);
+    int64_t budget = (static_cast<int64_t>(ubSize_) - fixedBytes) / bytesPerPoint;
     int64_t colsPerChunk = budget / vlMax_ * vlMax_; // 向下取整宽对齐(见 vlMax_ 说明)
     // 单次驻留 UB 的上限 = 一个 outer 覆盖的元素数(再多也用不上, indices/updates 按 outer 变):
     //   inner == 1 : 一个 outer 就是 D 个元素;
@@ -229,7 +262,9 @@ ge::graphStatus ArgMaxGradTiling::CalUbSplit()
     //                所以这里【不能】按"一行(inner)"设上限。实测 inner=16 时按行设限会把
     //                colsPerChunk 钳到 64 个元素, 每段只够并 4 行, 搬运与同步的固定开销
     //                吃掉全部收益(合并前后 G/N 中位仅 1.04x)。
-    int64_t spanElems = innerIsOne ? tilingData_->dimSize : tilingData_->dimSize * tilingData_->inner;
+    // inner==1 时一段可以装多个 outer(每个 outer 只带一个标量 indices/updates), 上限按整张量算;
+    // inner>1 时 indices/updates 是整行数据, 一段仍不能跨 outer。
+    int64_t spanElems = innerIsOne ? tilingData_->totalElems : tilingData_->dimSize * tilingData_->inner;
     int64_t alignSpan = Ops::Base::CeilAlign(spanElems > 0 ? spanElems : vlMax_, vlMax_);
     if (colsPerChunk >= alignSpan) {
         colsPerChunk = alignSpan; // 一个 outer 全载, 再大也用不上
@@ -239,15 +274,73 @@ ge::graphStatus ArgMaxGradTiling::CalUbSplit()
     // 各 buffer 字节数在此一次算准, 内核直接透传给 InitBuffer, 不再做任何对齐/补齐。
     tilingData_->tBufBytes = colsPerChunk * varDtypeLen_;
     tilingData_->i32BufBytes = colsPerChunk * DTYPE_LEN_INT32;
+    if (rowDirect) {
+        tilingData_->idxBufBytes = Ops::Base::CeilAlign(innerElems * DTYPE_LEN_INT32, vlInt32_ * DTYPE_LEN_INT32);
+        tilingData_->updBufBytes = Ops::Base::CeilAlign(innerElems * varDtypeLen_, vlMax_ * varDtypeLen_);
+    } else if (innerIsOne) {
+        // 每段 m 个 outer 各一个标量, m 的上界与下方 rowsPerChunk 同口径
+        int64_t d = tilingData_->dimSize > 0 ? tilingData_->dimSize : 1;
+        int64_t maxOuters = colsPerChunk / d + 1;
+        tilingData_->idxBufBytes = Ops::Base::CeilAlign(maxOuters * DTYPE_LEN_INT32, vlInt32_ * DTYPE_LEN_INT32);
+        tilingData_->updBufBytes = Ops::Base::CeilAlign(maxOuters * varDtypeLen_, vlMax_ * varDtypeLen_);
+    } else {
+        tilingData_->idxBufBytes = colsPerChunk * DTYPE_LEN_INT32;
+        tilingData_->updBufBytes = colsPerChunk * varDtypeLen_;
+    }
     tilingData_->maskBufBytes = Ops::Base::CeilAlign(colsPerChunk / BITS_PER_BYTE, UB_BLOCK_BYTES);
     tilingData_->selBufBytes = isInt8_ ? (INT8_SEL_BUF_NUM * colsPerChunk * DTYPE_LEN_HALF) : 0;
+
+    // ── 多行合并的 UB 布局参数(inner>1 才用): host 一次算准, 内核直接取用 ──────────────
+    // 行跨度取 T 域与 int32 域的公共 32B 对齐粒度, 使同一 lane 在两个域里指向同一个元素;
+    // 由此 assist 逐行写的目的地址 r*rowElems*4 必然落在 32B 边界(内核侧曾自行按 inner 推导,
+    // inner 非 8 整数倍时触发 aivec errcode 340: VEC 访问 UB 地址未对齐)。
+    if (!innerIsOne) {
+        int64_t inner = tilingData_->inner > 0 ? tilingData_->inner : 1;
+        int64_t rowElems = Ops::Base::CeilAlign(inner, alignElems);
+        int64_t occT = Ops::Base::CeilAlign(inner * varDtypeLen_, UB_BLOCK_BYTES);
+        int64_t occI = Ops::Base::CeilAlign(inner * DTYPE_LEN_INT32, UB_BLOCK_BYTES);
+        tilingData_->rowElems = rowElems;
+        tilingData_->dstStrideT = (rowElems * varDtypeLen_ - occT) / UB_BLOCK_BYTES;
+        tilingData_->dstStrideI = (rowElems * DTYPE_LEN_INT32 - occI) / UB_BLOCK_BYTES;
+        if (rowElems == inner) {
+            // 行长是 32B 整数倍 → 行起点落在寄存器块边界, 可以逐行直算; 但一行短于 车道数/FILL_PASSES 时
+            // 直算的车道浪费超过铺 tile 多走的几遍, 这一档仍走铺 tile(相等处判给铺 tile: 它每条指令都是满车道)。
+            tilingData_->mergeMode = (inner * FILL_PASSES > vlInt32_) ? MERGE_COMPACT_DIRECT : MERGE_COMPACT_FILL;
+            // ⚠️ 紧排 + 非对齐流式铺设当前不启用: 该铺法写入目的地址所在 32B 块时会连带覆盖块内前导
+            // 车道。indices/updates 各行内容相同, 覆盖不可见; 轴下标每行取值不同, 会在行边界处产生少量
+            // 错值(实测 binary_equal 下每例错 1~3 个元素, 集中在 inner 小且 D 不大的形状)。要启用需先把
+            // 轴下标改成"对齐单元倍增 + 头部算术构造", 使所有写入偏移都是向量整宽的整数倍。判据本身成立。
+        } else if (false && inner <= vlInt32_) {
+            // 两条路径的代价都是"每行若干条指令", 按每行指令数选:
+            //   按行补齐 = 每行 1 个 DMA burst(与 inner 无关);
+            //   紧排     = 每行 ceil(inner / 车道数) 条向量指令铺 tile, int32 域车道最窄故为绑定项。
+            // inner 不超过一个向量寄存器的 int32 车道数时, 紧排每行只需一条指令, 不多于补齐,
+            // 且省掉把整段拆成 rows 个 burst; 超过则补齐更省。车道数由平台 VRegSize 得出, 跨芯片自适应。
+            tilingData_->mergeMode = MERGE_COMPACT_STREAM;
+        } else {
+            tilingData_->mergeMode = MERGE_PAD;
+        }
+        // 紧排时行在 UB 里不留空隙, 合并行数按 inner 算; 补齐时按补齐后的行跨度算。
+        int64_t stride = (tilingData_->mergeMode == MERGE_PAD) ? rowElems : inner;
+        tilingData_->rowsPerChunk = (stride > 0 && stride <= colsPerChunk) ? (colsPerChunk / stride) : 1;
+    } else {
+        // inner==1: 一段能装几个 outer。每个 outer 在 UB 里的起点是 j*D, 要求 D 在 T 域与 int32 域
+        // 都落在 32B 边界, 否则逐 outer 的向量读写会落到非对齐地址上(errcode 340)。
+        int64_t d = tilingData_->dimSize > 0 ? tilingData_->dimSize : 1;
+        const bool dAligned = ((d * varDtypeLen_) % UB_BLOCK_BYTES == 0) &&
+                              ((d * DTYPE_LEN_INT32) % UB_BLOCK_BYTES == 0);
+        tilingData_->rowElems = 1;
+        tilingData_->rowsPerChunk = (dAligned && d <= colsPerChunk) ? (colsPerChunk / d) : 1;
+        tilingData_->dstStrideT = 0;
+        tilingData_->dstStrideI = 0;
+        tilingData_->mergeMode = MERGE_COMPACT_DIRECT;
+    }
 
     // 总量自检: 记账口径与内核 InitBuffer 的调用一一对应, 超了直接失败而不是让内核去踩 UB。
     int64_t ubUsed = BUFFER_NUM * (2 * tilingData_->tBufBytes) + tilingData_->i32BufBytes + tilingData_->maskBufBytes +
                      tilingData_->selBufBytes;
-    if (!innerIsOne) {
-        ubUsed += BUFFER_NUM * (tilingData_->i32BufBytes + tilingData_->tBufBytes);
-    }
+    // indices/updates 现在两种 inner 形态都要开(inner==1 时是每段 m 个 outer 的标量), 口径见上
+    ubUsed += BUFFER_NUM * (tilingData_->idxBufBytes + tilingData_->updBufBytes);
     OP_CHECK_IF((ubUsed > static_cast<int64_t>(ubSize_)),
                 OP_LOGE(context_->GetNodeName(), "ub buffers %ld bytes exceed ub size %lu", ubUsed, ubSize_),
                 return ge::GRAPH_FAILED);
