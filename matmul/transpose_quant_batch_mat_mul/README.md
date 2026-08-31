@@ -129,12 +129,13 @@
 - <term>Ascend 950PR/Ascend 950DT</term>：
     - permX1和permY支持[1, 0, 2]
     - K-C量化场景，permX2支持输入[0, 1, 2]；MX量化场景，permX2支持输入[0, 1, 2]或[0, 2, 1]。
-    - K-C量化场景，K仅支持512，N仅支持128。x1Scale和x2Scale为1维，并且x1Scale为(M,), x2Scale为(N,)，group_size仅支持配置为0，其他取值不生效。
-    - MX量化场景，K仅支持64的倍数。x1Scale和x2Scale为4维，并且x1Scale为(M, B, K/64, 2), x2Scale为(B, K/64, N, 2)或(B, N, K/64, 2)，group_size的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
+    - K-C量化场景，K仅支持512，N仅支持128。x1/x2输入支持FLOAT8_E5M2与FLOAT8_E4M3FN两种数据类型（可任意组合），输出支持float16/bfloat16。x1Scale和x2Scale为1维float32，并且x1Scale为(M,), x2Scale为(N,)，group_size仅支持配置为0，其他取值不生效。
+    - MX量化场景，K仅支持64的倍数。MXFP8输入仅支持FLOAT8_E4M3FN，MXFP4输入仅支持FLOAT4_E2M1。x1Scale和x2Scale为4维，并且x1Scale为(M, B, K/64, 2), x2Scale为(B, K/64, N, 2)或(B, N, K/64, 2)，group_size的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
+    - HIFP8量化场景，x2Scale为1维uint64（shape为(N,)），每个元素的低32位存放float32位模式（1.0编码为0x000000003F800000），高32位无意义；x1Scale不参与计算。注意：该编码约定与部分底层库文档中“高32位存放float32位模式”（0x3F80000000000000）的写法相反，以本声明及真机实现为准。
+    - dtype=34（hifloat8输出）目前仅在算子内核（ttk kernel）通路生效；形状推导（InferDataType）暂未放开DT_HIFLOAT8，GEIR/ACLNN等图模式暂不支持hifloat8输出。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_quant_batch_mat_mul](examples/arch35/test_aclnn_transpose_quant_batch_mat_mul.cpp) | 通过<br>- [aclnnTransposeQuantBatchMatMul](docs/aclnnTransposeQuantBatchMatMul.md)<br>- [aclnnTransposeQuantBatchMatMulWeightNz](docs/aclnnTransposeQuantBatchMatMulWeightNz.md)<br>等方式调用TransposeQuantBatchMatMul算子。|
-| torch接口  | [torchapi_transpose_quant_batch_mat_mul](docs/torchapi_transpose_quant_batch_mat_mul.md) | 通过`cann_ops_nn.transpose_quant_batch_mat_mul`调用TransposeQuantBatchMatMul算子，仅支持MX量化模式（MXFP8/MXFP4）。|
