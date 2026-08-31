@@ -1,25 +1,35 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 /* Internal continuation of deep_norm_grad.h. */
-        RegTensor<float> valueReg;
-        RegTensor<float> adjustedReg;
-        RegTensor<float> newSumReg;
-        RegTensor<float> deltaReg;
-        MaskReg mask;
-        for (uint16_t i = 0; i < loops; ++i) {
-            uint32_t valid = Min(remaining, VL_FP32);
-            remaining -= valid;
-            mask = UpdateMask<float>(valid);
-            uint32_t offset = static_cast<uint32_t>(i) * VL_FP32;
-            DataCopy(sumReg, sumPtr + offset);
-            DataCopy(compensationReg, compensationPtr + offset);
-            DataCopy(valueReg, valuePtr + offset);
-            Sub(adjustedReg, valueReg, compensationReg, mask);
-            Add(newSumReg, sumReg, adjustedReg, mask);
-            Sub(deltaReg, newSumReg, sumReg, mask);
-            Sub(compensationReg, deltaReg, adjustedReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(sumPtr + offset, newSumReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(compensationPtr + offset, compensationReg, mask);
-        }
-    }
+RegTensor<float> valueReg;
+RegTensor<float> adjustedReg;
+RegTensor<float> newSumReg;
+RegTensor<float> deltaReg;
+MaskReg mask;
+for (uint16_t i = 0; i < loops; ++i) {
+    uint32_t valid = Min(remaining, VL_FP32);
+    remaining -= valid;
+    mask = UpdateMask<float>(valid);
+    uint32_t offset = static_cast<uint32_t>(i) * VL_FP32;
+    DataCopy(sumReg, sumPtr + offset);
+    DataCopy(compensationReg, compensationPtr + offset);
+    DataCopy(valueReg, valuePtr + offset);
+    Sub(adjustedReg, valueReg, compensationReg, mask);
+    Add(newSumReg, sumReg, adjustedReg, mask);
+    Sub(deltaReg, newSumReg, sumReg, mask);
+    Sub(compensationReg, deltaReg, adjustedReg, mask);
+    DataCopy<float, StoreDist::DIST_NORM_B32>(sumPtr + offset, newSumReg, mask);
+    DataCopy<float, StoreDist::DIST_NORM_B32>(compensationPtr + offset, compensationReg, mask);
+}
+}
 }
 
 template <typename T>

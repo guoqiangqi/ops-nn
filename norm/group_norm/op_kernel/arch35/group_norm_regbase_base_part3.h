@@ -1,53 +1,61 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 /* Internal continuation of group_norm_regbase_base.h. */
-            if constexpr (IsSameType<T1, half>::value || IsSameType<T1, bfloat16_t>::value) {
-                RegTensor<T1> xTmp;
-                RegTensor<T1> yEvenTmp;
-                RegTensor<T1> yOddTmp;
-                RegTensor<T1> yTmp;
-                for (uint16_t j = 0; j < loopCount; j++) {
-                    DataCopyUnAlign(xTmp, uSrc, xLocal, VL);
-                    Cast<float, T1, castTraitB162B32Even>(xEven, xTmp, pregMain);
-                    Cast<float, T1, castTraitB162B32Odd>(xOdd, xTmp, pregMain);
-                    VFInnerNormalize(xEven, mean, rstd, gamma, beta, yEven, pregMain);
-                    VFInnerNormalize(xOdd, mean, rstd, gamma, beta, yOdd, pregMain);
-                    Cast<T1, float, castTraitB322B16Even>(yEvenTmp, yEven, pregMain);
-                    Cast<T1, float, castTraitB322B16Odd>(yOddTmp, yOdd, pregMain);
-                    Or((RegTensor<int16_t>&)yTmp, (RegTensor<int16_t>&)yEvenTmp, (RegTensor<int16_t>&)yOddTmp,
-                       pregMain);
-                    DataCopyUnAlign(yLocal, yTmp, uDst, VL);
-                }
-                uint32_t sreg0 = tailNum;
-                for (uint16_t k = 0; k < tailLoop; k++) {
-                    pregLoop = UpdateMask<half>(sreg0);
-                    DataCopyUnAlign(xTmp, uSrc, xLocal, tailNum);
-                    Cast<float, T1, castTraitB162B32Even>(xEven, xTmp, pregLoop);
-                    Cast<float, T1, castTraitB162B32Odd>(xOdd, xTmp, pregLoop);
-                    VFInnerNormalize(xEven, mean, rstd, gamma, beta, yEven, pregLoop);
-                    VFInnerNormalize(xOdd, mean, rstd, gamma, beta, yOdd, pregLoop);
-                    Cast<T1, float, castTraitB322B16Even>(yEvenTmp, yEven, pregLoop);
-                    Cast<T1, float, castTraitB322B16Odd>(yOddTmp, yOdd, pregLoop);
-                    Or((RegTensor<int16_t>&)yTmp, (RegTensor<int16_t>&)yEvenTmp, (RegTensor<int16_t>&)yOddTmp,
-                       pregLoop);
-                    DataCopyUnAlign(yLocal, yTmp, uDst, tailNum);
-                }
-                DataCopyUnAlignPost(yLocal, uDst, 0);
-            } else {
-                for (uint16_t j = 0; j < loopCount; j++) {
-                    DataCopyUnAlign(x, uSrc, xLocal, VL_FP32);
-                    VFInnerNormalize(x, mean, rstd, gamma, beta, y, pregMain);
-                    DataCopyUnAlign(yLocal, y, uDst, VL_FP32);
-                }
-                uint32_t sreg0 = tailNum;
-                for (uint16_t k = 0; k < tailLoop; k++) {
-                    pregLoop = UpdateMask<float>(sreg0);
-                    DataCopyUnAlign(x, uSrc, xLocal, tailNum);
-                    VFInnerNormalize(x, mean, rstd, gamma, beta, y, pregLoop);
-                    DataCopyUnAlign(yLocal, y, uDst, tailNum);
-                }
-                DataCopyUnAlignPost(yLocal, uDst, 0);
-            }
-        }
+if constexpr (IsSameType<T1, half>::value || IsSameType<T1, bfloat16_t>::value) {
+    RegTensor<T1> xTmp;
+    RegTensor<T1> yEvenTmp;
+    RegTensor<T1> yOddTmp;
+    RegTensor<T1> yTmp;
+    for (uint16_t j = 0; j < loopCount; j++) {
+        DataCopyUnAlign(xTmp, uSrc, xLocal, VL);
+        Cast<float, T1, castTraitB162B32Even>(xEven, xTmp, pregMain);
+        Cast<float, T1, castTraitB162B32Odd>(xOdd, xTmp, pregMain);
+        VFInnerNormalize(xEven, mean, rstd, gamma, beta, yEven, pregMain);
+        VFInnerNormalize(xOdd, mean, rstd, gamma, beta, yOdd, pregMain);
+        Cast<T1, float, castTraitB322B16Even>(yEvenTmp, yEven, pregMain);
+        Cast<T1, float, castTraitB322B16Odd>(yOddTmp, yOdd, pregMain);
+        Or((RegTensor<int16_t>&)yTmp, (RegTensor<int16_t>&)yEvenTmp, (RegTensor<int16_t>&)yOddTmp, pregMain);
+        DataCopyUnAlign(yLocal, yTmp, uDst, VL);
     }
+    uint32_t sreg0 = tailNum;
+    for (uint16_t k = 0; k < tailLoop; k++) {
+        pregLoop = UpdateMask<half>(sreg0);
+        DataCopyUnAlign(xTmp, uSrc, xLocal, tailNum);
+        Cast<float, T1, castTraitB162B32Even>(xEven, xTmp, pregLoop);
+        Cast<float, T1, castTraitB162B32Odd>(xOdd, xTmp, pregLoop);
+        VFInnerNormalize(xEven, mean, rstd, gamma, beta, yEven, pregLoop);
+        VFInnerNormalize(xOdd, mean, rstd, gamma, beta, yOdd, pregLoop);
+        Cast<T1, float, castTraitB322B16Even>(yEvenTmp, yEven, pregLoop);
+        Cast<T1, float, castTraitB322B16Odd>(yOddTmp, yOdd, pregLoop);
+        Or((RegTensor<int16_t>&)yTmp, (RegTensor<int16_t>&)yEvenTmp, (RegTensor<int16_t>&)yOddTmp, pregLoop);
+        DataCopyUnAlign(yLocal, yTmp, uDst, tailNum);
+    }
+    DataCopyUnAlignPost(yLocal, uDst, 0);
+} else {
+    for (uint16_t j = 0; j < loopCount; j++) {
+        DataCopyUnAlign(x, uSrc, xLocal, VL_FP32);
+        VFInnerNormalize(x, mean, rstd, gamma, beta, y, pregMain);
+        DataCopyUnAlign(yLocal, y, uDst, VL_FP32);
+    }
+    uint32_t sreg0 = tailNum;
+    for (uint16_t k = 0; k < tailLoop; k++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        DataCopyUnAlign(x, uSrc, xLocal, tailNum);
+        VFInnerNormalize(x, mean, rstd, gamma, beta, y, pregLoop);
+        DataCopyUnAlign(yLocal, y, uDst, tailNum);
+    }
+    DataCopyUnAlignPost(yLocal, uDst, 0);
+}
+}
+}
 }
 
 template <typename T1, typename T2>
