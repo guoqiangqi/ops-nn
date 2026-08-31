@@ -67,7 +67,6 @@ namespace ge {
  */
 #ifndef OPS_PROTO_DEF_INPLACEAPPLYADAMWITHAMSGRAD
 #define OPS_PROTO_DEF_INPLACEAPPLYADAMWITHAMSGRAD
-
 REG_OP(InplaceApplyAdamWithAmsgrad)
     .INPUT(var, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .INPUT(m, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
@@ -86,7 +85,6 @@ REG_OP(InplaceApplyAdamWithAmsgrad)
     .OUTPUT(vhat, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(InplaceApplyAdamWithAmsgrad)
-
 #endif
 
 } // namespace ge
