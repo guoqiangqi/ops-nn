@@ -1853,7 +1853,18 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
         }
     }
     if (usePeephole) {
-        /* peephole weights: REAL length, zero tail into the padded plane */
+        /* peephole weights: REAL length, zero tail into the padded plane.
+         * ⚠ Zero the FULL plane first, then load hidReal real elements on top:
+         * a tail Duplicate of (L.hid - hidReal) elements is 1..7 at odd H -- a
+         * non-block-multiple vector count that traps the AIV and deadlocks the
+         * AIC<->AIV sync (measured: peep x odd H hung in timeout/trap, i33h33
+         * et al). L.hid is always a multiple of the c0 block, so the full-plane
+         * Duplicate is always legal. */
+        AscendC::Duplicate<float>(wciUB, 0.0f, L.hid);
+        AscendC::Duplicate<float>(wcfUB, 0.0f, L.hid);
+        AscendC::Duplicate<float>(wcoUB, 0.0f, L.hid);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        /* peephole weights: REAL length load */
         AscendC::DataCopyExtParams pe;
         pe.blockCount = 1;
         pe.blockLen = hidReal * sizeof(T);
@@ -1884,12 +1895,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                                  AscendC::DataCopyPadExtParams<T>(true, 0, 0, static_cast<T>(0)));
             AscendC::PipeBarrier<PIPE_ALL>();
         }
-        if (L.hid > hidReal) {
-            AscendC::Duplicate<float>(wciUB[hidReal], 0.0f, L.hid - hidReal);
-            AscendC::Duplicate<float>(wcfUB[hidReal], 0.0f, L.hid - hidReal);
-            AscendC::Duplicate<float>(wcoUB[hidReal], 0.0f, L.hid - hidReal);
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
+        /* tail already zeroed by the full-plane Duplicate above */
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 

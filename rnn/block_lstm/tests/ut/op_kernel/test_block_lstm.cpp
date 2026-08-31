@@ -358,3 +358,7 @@ TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_peep) { RunBlockLstmCase(2, 2, 16
 TEST_F(BlockLstmKernelTest, block_lstm_v2_fp16_peep) { RunBlockLstmCase(2, 2, 16, 32, true, 0.f, 0.f, true, false); }
 TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_odd_i_h) { RunBlockLstmCase(4, 4, 17, 33, false, 0.f, 0.f, false, false); }
 TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_batch1) { RunBlockLstmCase(8, 1, 16, 32, false, 0.f, 0.f, false, false); }
+TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_peep_odd_h41) { RunBlockLstmCase(8, 8, 16, 41, false, 0.f, 0.f, true, false); }
+TEST_F(BlockLstmKernelTest, block_lstm_v2_fp16_peep_odd_h41) { RunBlockLstmCase(8, 8, 16, 41, true, 0.f, 0.f, true, false); }
+TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_peep_odd_i33h33) { RunBlockLstmCase(8, 8, 33, 33, false, 0.f, 0.f, true, false); }
+TEST_F(BlockLstmKernelTest, block_lstm_v1_fp16_peep_odd_h63) { RunBlockLstmCase(8, 8, 16, 63, true, 1.f, 3.f, true, true); }
