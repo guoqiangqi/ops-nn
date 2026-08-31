@@ -41,7 +41,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR 
 #endif
 }
 #else
-template <uint8_t loadB2Condition, bool enableKernelSplit, bool useBasicBlock, bool useVecMode>
+template <uint8_t loadB2Condition, bool enableKernelSplit, bool useBasicBlock, bool useVecMode = false>
 __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR filter, GM_ADDR out_backprop, GM_ADDR y,
                                                     GM_ADDR workSpace, GM_ADDR tiling)
 {
