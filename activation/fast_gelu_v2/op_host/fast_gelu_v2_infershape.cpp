@@ -47,12 +47,6 @@ static ge::graphStatus InferShape4FastGeluV2(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4FastGeluV2(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(FastGeluV2).InferShape(InferShape4FastGeluV2).InferDataType(InferDataType4FastGeluV2);
+IMPL_OP_INFERSHAPE(FastGeluV2).InferShape(InferShape4FastGeluV2);
 
 } // namespace ops

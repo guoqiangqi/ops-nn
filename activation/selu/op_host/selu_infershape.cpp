@@ -43,12 +43,6 @@ static ge::graphStatus InferShape4Selu(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4Selu(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(Selu).InferShape(InferShape4Selu).InferDataType(InferDataType4Selu);
+IMPL_OP_INFERSHAPE(Selu).InferShape(InferShape4Selu);
 
 } // namespace ops
