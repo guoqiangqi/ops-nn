@@ -1085,18 +1085,19 @@ ge::graphStatus Tiling4GroupNormSiluQuantRegBase(gert::TilingContext* context)
     OP_CHECK_IF(GroupNormSiluQuantSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "GroupNormSiluQuantSetTilingData set tiling data fail."),
                 return ge::GRAPH_FAILED);
-    OP_LOGI(context->GetNodeName(),
-            "tilingData is numGroups:%ld, hwNum:%ld, elemNum:%ld, shapeN:%ld, shapeC:%ld, shapeD:%ld, realCoreNum:%ld, \
+    OP_LOGI(
+        context->GetNodeName(),
+        "tilingData is numGroups:%ld, hwNum:%ld, elemNum:%ld, shapeN:%ld, shapeC:%ld, shapeD:%ld, realCoreNum:%ld, \
             numPerCore:%ld, numLastCore:%ld, processSize:%ld, loopNum:%ld, loopTail:%ld, innerLoopNum:%ld, \
-            innerLoopTail:%ld, tilingKey:%ld, epsilon:%f, activateSilu:%ld, parallelN:%ld, ubSize:%ld, dichotomyAddPower:%ld, \
+            innerLoopTail:%ld, tilingKey:%ld, epsilon:%f, activateSilu:%ld, parallelN:%ld, ubSize:%ld B, dichotomyAddPower:%ld, \
             dichotomyAddK:%ld, dichotomyAddLastNum:%ld, powerOfTwoForReduce:%ld",
-            tilingData.get_numGroups(), tilingData.get_hwNum(), tilingData.get_elemNum(), tilingData.get_shapeN(),
-            tilingData.get_shapeC(), tilingData.get_shapeD(), tilingData.get_realCoreNum(), tilingData.get_numPerCore(),
-            tilingData.get_numLastCore(), tilingData.get_processSize(), tilingData.get_loopNum(),
-            tilingData.get_loopTail(), tilingData.get_innerLoopNum(), tilingData.get_innerLoopTail(),
-            tilingData.get_tilingKey(), tilingData.get_epsilon(), tilingData.get_activateSilu(),
-            tilingData.get_parallelN(), tilingData.get_ubSize(), tilingData.get_dichotomyAddPower(),
-            tilingData.get_dichotomyAddK(), tilingData.get_dichotomyAddLastNum(), tilingData.get_powerOfTwoForReduce());
+        tilingData.get_numGroups(), tilingData.get_hwNum(), tilingData.get_elemNum(), tilingData.get_shapeN(),
+        tilingData.get_shapeC(), tilingData.get_shapeD(), tilingData.get_realCoreNum(), tilingData.get_numPerCore(),
+        tilingData.get_numLastCore(), tilingData.get_processSize(), tilingData.get_loopNum(), tilingData.get_loopTail(),
+        tilingData.get_innerLoopNum(), tilingData.get_innerLoopTail(), tilingData.get_tilingKey(),
+        tilingData.get_epsilon(), tilingData.get_activateSilu(), tilingData.get_parallelN(), tilingData.get_ubSize(),
+        tilingData.get_dichotomyAddPower(), tilingData.get_dichotomyAddK(), tilingData.get_dichotomyAddLastNum(),
+        tilingData.get_powerOfTwoForReduce());
 
     // block dim, tilingKey
     context->SetBlockDim(tilingData.get_realCoreNum());

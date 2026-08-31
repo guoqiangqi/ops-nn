@@ -84,9 +84,11 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
     uint64_t xDims = xShape.GetDimNum();
-    OP_CHECK_IF((xDims < X_SHAPE_MIN_LEN), OP_LOGE(context->GetNodeType(), "inputDims can't be smaller than 2."),
+    OP_CHECK_IF((xDims < X_SHAPE_MIN_LEN),
+                OP_LOGE(context->GetNodeType(), "inputDims can't be smaller than 2, got %lu.", xDims),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF((xDims > X_SHAPE_MAX_LEN), OP_LOGE(context->GetNodeType(), "inputDims can't be bigger than 8."),
+    OP_CHECK_IF((xDims > X_SHAPE_MAX_LEN),
+                OP_LOGE(context->GetNodeType(), "inputDims can't be bigger than 8, got %lu.", xDims),
                 return ge::GRAPH_FAILED);
     uint64_t channel = xShape.GetDim(DIM_1);
     // check gamma and beta
@@ -95,17 +97,19 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     auto gammaShape = gammaShapePtr->GetStorageShape();
     uint64_t gammaSizes = gammaShape.GetDim(DIM_0);
     OP_CHECK_IF((gammaShape.GetDimNum() != 1 || gammaSizes != channel),
-                OP_LOGE(context->GetNodeType(), "The shape of gamma must be the same as channel, currently is %lu.",
-                        gammaSizes),
+                OP_LOGE(context->GetNodeType(),
+                        "The shape of gamma must be the same as channel, got gammaSizes = %lu, channel = %lu.",
+                        gammaSizes, channel),
                 return ge::GRAPH_FAILED);
     auto betaShapePtr = context->GetDynamicInputShape(INPUT_IDX_BETA, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, betaShapePtr);
     auto betaShape = betaShapePtr->GetStorageShape();
     uint64_t betaSizes = betaShape.GetDim(DIM_0);
-    OP_CHECK_IF(
-        (betaShape.GetDimNum() != 1 || betaSizes != channel),
-        OP_LOGE(context->GetNodeType(), "The shape of beta must be the same as channel, currently is %lu.", betaSizes),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((betaShape.GetDimNum() != 1 || betaSizes != channel),
+                OP_LOGE(context->GetNodeType(),
+                        "The shape of beta must be the same as channel, got betaSizes = %lu, channel = %lu.", betaSizes,
+                        channel),
+                return ge::GRAPH_FAILED);
     auto gammaDtypePtr = context->GetDynamicInputDesc(INPUT_IDX_GAMMA, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaDtypePtr);
     auto gammaDtype = gammaDtypePtr->GetDataType();
@@ -128,10 +132,13 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* tilingContext)
     auto attrs = tilingContext->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, attrs);
     const int64_t numGroups = *(attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS));
-    OP_CHECK_IF((numGroups <= 0), OP_LOGE(tilingContext->GetNodeType(), "numGroups must be bigger than 0."),
+    OP_CHECK_IF((numGroups <= 0),
+                OP_LOGE(tilingContext->GetNodeType(), "numGroups must be bigger than 0, got %ld.", numGroups),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((channel % numGroups != 0),
-                OP_LOGE(tilingContext->GetNodeType(), "channel must be integer multiples of numGroups."),
+                OP_LOGE(tilingContext->GetNodeType(),
+                        "channel must be integer multiples of numGroups, got channel = %lu, numGroups = %ld.", channel,
+                        numGroups),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -153,7 +160,7 @@ static ge::graphStatus TilingPrepare4GroupNormSiluQuant(gert::TilingParseContext
     uint64_t ubSizePlatForm = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_LOGD(context, "Get total ub size:%lu", compileInfo->ubSizePlatForm);
+    OP_LOGD(context, "Get total ub size:%lu B", compileInfo->ubSizePlatForm);
     OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeType(), "Failed to get ub size."),
                 return ge::GRAPH_FAILED);
 
@@ -233,7 +240,11 @@ static ge::graphStatus SetTiling(const gert::TilingContext* context, GroupNormSi
         tilingData.get_shapeC() + tilingData.get_numPerCore() <= UPPER_LIMIT_ONE) {
         tilingData.set_tilingKey(static_cast<int64_t>(GroupNormSiluQuantTilingKey::TILINGKEY_HIGH_PERF_B16));
     } else {
-        OP_LOGE(context, "shape is too big or too small, please check input shape!");
+        OP_LOGE(context,
+                "shape is too big or too small, got hwNum = %ld, shapeC = %ld, numPerCore = %ld, expected hwNum >= "
+                "%lu and shapeC + numPerCore <= %ld.",
+                tilingData.get_hwNum(), tilingData.get_shapeC(), tilingData.get_numPerCore(),
+                static_cast<uint64_t>(BLOCK_SIZE / xDtypeSize), static_cast<int64_t>(UPPER_LIMIT_ONE));
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
