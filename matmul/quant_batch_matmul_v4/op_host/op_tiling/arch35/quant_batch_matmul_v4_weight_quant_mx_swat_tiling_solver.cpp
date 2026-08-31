@@ -129,8 +129,8 @@ bool WeightQuantMxSwatTilingSolver::Init(const WeightQuantMxSwatPlatformParam& p
         return false;
     }
     if (platform.ubSize == 0UL || platform.l1Size == 0UL || platform.l0aSize == 0UL || platform.l0bSize == 0UL ||
-        platform.l0cSize == 0UL || platform.vecRegLen == 0UL) {
-        reason = "UB, L1, L0A, L0B, L0C, and vector register sizes must be greater than zero";
+        platform.l0cSize == 0UL) {
+        reason = "UB, L1, L0A, L0B, and L0C sizes must be greater than zero";
         return false;
     }
 
@@ -381,7 +381,8 @@ bool WeightQuantMxSwatTilingSolver::IsL0Feasible(uint64_t baseM, uint64_t baseN,
 
 bool WeightQuantMxSwatTilingSolver::IsL1Feasible(uint64_t tileShapeKL1, uint64_t tileShapeScaleKL1) const
 {
-    if (platform_.l1Size < NUM_TWO) {
+    uint64_t l1HalfSize = platform_.l1Size / NUM_TWO;
+    if (platform_.l1Size < l1HalfSize) {
         return false;
     }
     uint64_t kL1SizeAligned = Align(tileShapeKL1, K_ALIGN_SIZE_MX_L1);
@@ -393,7 +394,6 @@ bool WeightQuantMxSwatTilingSolver::IsL1Feasible(uint64_t tileShapeKL1, uint64_t
     uint64_t biasL1Size = hasBias_ ? Align(runInfo_.baseN, BLOCK_CUBE_SIZE) * biasDataSize_ : 0UL;
     uint64_t buffersPerHalf = targetL1BufferNum_ / NUM_TWO;
     uint64_t halfL1Use = buffersPerHalf * (aL1Size + bL1Size + biasL1Size) + scaleAL1Size + scaleBL1Size;
-    uint64_t l1HalfSize = platform_.l1Size / NUM_TWO;
     uint64_t halfL1Limit = std::min(l1HalfSize, platform_.l1Size - l1HalfSize);
     return halfL1Use <= halfL1Limit;
 }
@@ -484,7 +484,7 @@ uint64_t WeightQuantMxSwatTilingSolver::GetBubSize(uint64_t bufferNum, uint64_t 
     }
     uint64_t sizeBias = 0UL;
     if (hasBias_) {
-        uint64_t biasVectorElements = std::max(1UL, platform_.vecRegLen / biasDataSize_);
+        uint64_t biasVectorElements = platform_.vecRegLen / biasDataSize_;
         // The prologue keeps a complete baseN bias tile even when ND weight conversion is split along N.
         uint64_t singleBiasBufferSize = Align(runInfo_.baseN, biasVectorElements) * biasDataSize_;
         sizeBias = NUM_TWO * bufferNum * singleBiasBufferSize;

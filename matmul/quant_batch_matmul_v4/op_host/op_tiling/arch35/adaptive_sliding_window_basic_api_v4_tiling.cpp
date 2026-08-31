@@ -39,7 +39,6 @@ constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr uint64_t PER_BLOCK_SIZE = 128;
 constexpr size_t DIM_NUM_TWO = 2;
 
-// 控核比例
 } // namespace
 
 namespace optiling {
@@ -333,14 +332,6 @@ bool AdaptiveSlidingWindowBasicTilingV4::SetPlatformInfoForTiling()
 
 bool AdaptiveSlidingWindowBasicTilingV4::CheckCoreNum() const
 {
-    auto aicNum = compileInfoPtr_->aicNum;
-    auto aivNum = compileInfoPtr_->aivNum;
-    if (aicNum == 0 || aivNum == 0) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "aicNum, aivNum",
-                                               std::to_string(aicNum) + ", " + std::to_string(aivNum),
-                                               "aicNum and aivNum must be greater than 0");
-        return false;
-    }
     return true;
 }
 

@@ -79,11 +79,12 @@ __aicore__ inline void WeightQuantMatmulBasicBlock<xType, wType, antiQuantScaleT
     uint64_t weightL1Space = matmulTiling->baseN * matmulTiling->stepKb * matmulTiling->baseK; // weight单块大小
     uint64_t totalSize = 0;
     if constexpr (IsSameType<yType, int8_t>::value) {
-        totalSize = 504 * 1024; // 除去quantScale, 共使用504KB
-        weightF16L1DbOffset_ = 504 * GetKBUnit<half>() - weightL1Space;
+        constexpr uint64_t quantScaleL1Space = 8 * 1024;
+        totalSize = ASC_L1_SIZE - quantScaleL1Space;
+        weightF16L1DbOffset_ = totalSize / sizeof(half) - weightL1Space;
     } else {
-        totalSize = 512 * 1024;
-        weightF16L1DbOffset_ = 512 * GetKBUnit<half>() - weightL1Space;
+        totalSize = ASC_L1_SIZE;
+        weightF16L1DbOffset_ = totalSize / sizeof(half) - weightL1Space;
     }
     weightF16L1_ = LocalTensor<xType>(TPosition::TSCM, 0, totalSize / sizeof(xType));
     if ASCEND_IS_AIC {

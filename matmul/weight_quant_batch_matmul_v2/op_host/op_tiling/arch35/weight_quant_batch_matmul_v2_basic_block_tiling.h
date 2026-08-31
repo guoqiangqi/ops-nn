@@ -53,6 +53,7 @@ struct PlatformParam {
     double frequency;
     double hbmBW;
     double l2BW;
+    int64_t vecRegLen;
 };
 
 struct WeightQuantBmmAttr {

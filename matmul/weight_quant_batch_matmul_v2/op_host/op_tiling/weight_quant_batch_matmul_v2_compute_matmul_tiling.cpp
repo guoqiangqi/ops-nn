@@ -184,8 +184,8 @@ void ComputeMatmulTiling::CalcCommonTiling(AscendC::tiling::TCubeTiling& matmulT
     uint64_t depthB1 = 8;
     uint64_t stepKa = 4;
     uint64_t stepKb = 4;
-    uint64_t matASizeBound256 = 256 * 1024;
-    uint64_t matASizeBound384 = 384 * 1024;
+    uint64_t matASizeBound256 = aicoreParams.l1Size / 2;
+    uint64_t matASizeBound384 = aicoreParams.l1Size / 4 * 3;
     uint64_t matASize = params.mSize * params.kSize;
     bool isAFullLoad = false;
     // A矩阵<=384KB时，考虑全载

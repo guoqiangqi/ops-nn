@@ -48,14 +48,6 @@ constexpr int32_t ADAPTIVE_SPLIT_PRIORITY = 7;
 constexpr std::array<int64_t, 4> SUPPORTED_GROUP_SIZE{32L, 64L, 128L, 256L};
 constexpr uint64_t SUPPORT_C0_SIZE = 16;
 
-uint64_t GetAvailableL1Size(uint64_t l1Size, bool reserveBiasQuantSpace)
-{
-    if (!reserveBiasQuantSpace) {
-        return l1Size;
-    }
-    return l1Size - std::min(l1Size, L1_BIAS_QUANT_RESERVED_SIZE);
-}
-
 ge::graphStatus WeightQuantBatchMatmulV2TilingAS::PostTiling()
 {
     OP_LOGD(opName_, "final tiling data size: %zu", tilingDataSize_);
@@ -456,18 +448,18 @@ void WeightQuantBatchMatmulV2TilingAS::OptimizeMatmulTiling()
     // 根据M值计算L0A上K的最大值
     uint64_t l0aMaxBaseK = (compileInfoPtr_->l0aSize >> 1) / GetSizeByDataType(matmulInfoPtr_->aDtype) /
                            tilingData_->matmulTiling.singleCoreM / BLOCK_CUBE * BLOCK_CUBE;
-    // 根据L1的情况反推L0A上K的最大值：A/B各使用一半L1，A内部使用双缓冲。
-    uint64_t aL1MaxSize = GetAvailableL1Size(compileInfoPtr_->l1Size, matmulInfoPtr_->hasBias) / NUM_TWO;
-    l0aMaxBaseK = std::min(l0aMaxBaseK, (aL1MaxSize / DOUBLE_BUFFER_NUM) /
-                                            GetSizeByDataType(matmulInfoPtr_->aDtype) /
+    // 根据L1的情况反推L0A上K的最大值
+    uint64_t aL1MaxSize = (compileInfoPtr_->l1Size >> 1) -
+                          (matmulInfoPtr_->hasBias ? L1_BIAS_QUANT_RESERVED_SIZE : 0UL);
+    l0aMaxBaseK = std::min(l0aMaxBaseK, (aL1MaxSize >> 1) / GetSizeByDataType(matmulInfoPtr_->aDtype) /
                                             tilingData_->matmulTiling.baseM / tilingData_->matmulTiling.stepKa /
                                             BLOCK_CUBE * BLOCK_CUBE);
     EnlargeBaseK(l0aMaxBaseK);
 
     // 判断L1上的A矩阵是否可以全载
-    aL1MaxSize = GetAvailableL1Size(
-                     compileInfoPtr_->l1Size, matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) /
-                 NUM_TWO;
+    aL1MaxSize = (compileInfoPtr_->l1Size >> 1) - ((matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) ?
+                                                       L1_BIAS_QUANT_RESERVED_SIZE :
+                                                       0UL);
     uint64_t kAlign = ops::CeilAlign(matmulInfoPtr_->kSize, static_cast<uint64_t>(BLOCK_CUBE));
     if (tilingData_->matmulTiling.baseM * kAlign * GetSizeByDataType(matmulInfoPtr_->aDtype) <= aL1MaxSize) {
         tilingData_->matmulTiling.stepKa = ops::CeilDiv(kAlign, static_cast<uint64_t>(tilingData_->matmulTiling.baseK));
@@ -489,8 +481,9 @@ void WeightQuantBatchMatmulV2TilingAS::OptimizeMatmulTilingInA16W4Nz()
                    tilingData_->matmulTiling.baseN;
 
     uint64_t kAlign = ops::CeilAlign(matmulInfoPtr_->kSize, static_cast<uint64_t>(BLOCK_CUBE));
-    uint64_t l1Max = GetAvailableL1Size(
-                         compileInfoPtr_->l1Size, matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) /
+    uint64_t l1Max = (compileInfoPtr_->l1Size - ((matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) ?
+                                                     L1_BIAS_QUANT_RESERVED_SIZE :
+                                                     0UL)) /
                      GetSizeByDataType(matmulInfoPtr_->aDtype);
     bool fullLoadA = tilingData_->matmulTiling.baseM * kAlign <= (l1Max - bL1);
     // 根据l1的情况反推L0A上K的最大值
@@ -740,10 +733,10 @@ bool WeightQuantBatchMatmulV2TilingAS::CheckL1SizeAfterExtending(uint64_t extend
                        tilingData_->matmulTiling.baseK * GetSizeByDataType(matmulInfoPtr_->aDtype);
     uint64_t extendedBl1Size = extendedBaseN * tilingData_->matmulTiling.depthB1 * tilingData_->matmulTiling.baseK *
                                GetSizeByDataType(matmulInfoPtr_->aDtype);
-    uint64_t aL1MaxSize =
-        GetAvailableL1Size(compileInfoPtr_->l1Size,
-                           matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) /
-        NUM_TWO;
+    uint64_t aL1MaxSize = (compileInfoPtr_->l1Size >> 1) -
+                          ((matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) ?
+                               L1_BIAS_QUANT_RESERVED_SIZE :
+                               0UL);
     if (aL1MaxSize - al1Size < extendedBl1Size - (compileInfoPtr_->l1Size >> 1)) {
         return false;
     }
@@ -778,10 +771,10 @@ bool WeightQuantBatchMatmulV2TilingAS::CheckUbSizeAfterExtending(uint64_t extend
 void WeightQuantBatchMatmulV2TilingAS::SetPreLoad()
 {
     uint64_t aSize = matmulInfoPtr_->mSize * matmulInfoPtr_->kSize * GetSizeByDataType(matmulInfoPtr_->aDtype);
-    uint64_t aL1MaxSize =
-        GetAvailableL1Size(compileInfoPtr_->l1Size,
-                           matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) /
-        NUM_TWO;
+    uint64_t aL1MaxSize = (compileInfoPtr_->l1Size >> 1) -
+                          ((matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) ?
+                               L1_BIAS_QUANT_RESERVED_SIZE :
+                               0UL);
     /*
      * 准入条件：
      * m < 512 && a矩阵size < cubeDimM * cubeDimN * aL1MaxSize

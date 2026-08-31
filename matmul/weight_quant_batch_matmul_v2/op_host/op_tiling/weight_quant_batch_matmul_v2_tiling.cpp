@@ -22,10 +22,6 @@
 
 using Ops::NN::TilingPrepareForOpCache;
 
-namespace {
-// aiv和aic核数比例
-} // namespace
-
 constexpr int64_t ENABLE_UNCACHE_INDEX = 6;
 constexpr int64_t
     SHIFT_VALUE_INDEX = 7; // tilingcontext内的Attr由5个protoAttr+1个ascendc_op_para_size+enable_uncache+shift_value组成
@@ -340,6 +336,7 @@ void WeightQuantBatchMatmulV2Tiling::InitCompileInfo()
 
     compileInfoPtr_->aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr_->aivNum = ascendcPlatform.GetCoreNumAiv();
+    compileInfoPtr_->vecRegLen = ascendcPlatform.GetVecRegLen();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr_->l0aSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr_->l0bSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr_->l0cSize);
@@ -389,6 +386,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetPlatformInfo()
         compileInfoPtr_->workspaceNum = compileInfoPtr->workspaceNum;
         compileInfoPtr_->aivNum = compileInfoPtr->aivNum;
         compileInfoPtr_->aicNum = compileInfoPtr->aicNum;
+        compileInfoPtr_->vecRegLen = compileInfoPtr->vecRegLen;
         compileInfoPtr_->socVersion = compileInfoPtr->socVersion;
         compileInfoPtr_->supportMmadS8S4 = compileInfoPtr->supportMmadS8S4;
     }
@@ -926,15 +924,6 @@ bool CheckCoreNum(const WeightQuantBatchMatmulInfo* inputParams, const gert::Til
 {
     auto platformInfoPtr = context->GetPlatformInfo();
     OP_LOGE_IF(platformInfoPtr == nullptr, false, inputParams->opName, "platformInfoPtr is null");
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    auto aivNum = ascendcPlatform.GetCoreNumAiv();
-    auto aicNum = ascendcPlatform.GetCoreNumAic();
-    OP_TILING_CHECK(aicNum == 0 || aivNum == 0,
-                    OP_LOGE(inputParams->opName, "aicNum and aivNum must be greater than 0, actual aicNum: %u, "
-                                                     "aivNum: %u.",
-                            aicNum, aivNum),
-                    return false);
-
     return true;
 }
 

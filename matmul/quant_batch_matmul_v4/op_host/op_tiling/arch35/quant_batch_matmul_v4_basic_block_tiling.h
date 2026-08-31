@@ -56,7 +56,6 @@ constexpr int64_t MAX_BL1_SIZE = 98304; // 96 * 1024
 constexpr int64_t MAX_BUB_ELEM_SIZE = 24576;
 constexpr int64_t MTE2_AIV_RATE = 16;
 constexpr int64_t MTE2_AIC_RATE = 32;
-constexpr int64_t VF_PROCESS_ELEM = 128;
 constexpr int64_t CUBE_ELEM_FP8 = 8192;
 constexpr int64_t VF_RATE_MXA8W4 = 48;
 constexpr int64_t VF_RATE_FPA8W4 = 22;
@@ -87,6 +86,7 @@ struct PlatformParam {
     double frequency = 0.0;
     double hbmBW = 0.0;
     double l2BW = 0.0;
+    int64_t vecRegLen = 0;
 };
 
 struct BasicBlock {

@@ -108,13 +108,13 @@ __aicore__ inline void WeightQuantVcvMatmulBasicBlock<xType, wType, biasType, yT
 {
     uint64_t weightL1Space = matmulTiling->baseN * matmulTiling->stepKb * matmulTiling->baseK; // weight单块大小
 
-    weightS8L1DbOffset_ = 512 * GetKBUnit<int8_t>() - weightL1Space;
-    weightS8L1_ = LocalTensor<xType>(TPosition::TSCM, 0, 512 * 1024 / sizeof(xType));
+    weightS8L1DbOffset_ = ASC_L1_SIZE / sizeof(int8_t) - weightL1Space;
+    weightS8L1_ = LocalTensor<xType>(TPosition::TSCM, 0, ASC_L1_SIZE / sizeof(xType));
 
-    ubOutputS32Buffer_ = LocalTensor<int32_t>(TPosition::LCM, 0, 248 * 1024 / sizeof(int32_t));
+    ubOutputS32Buffer_ = LocalTensor<int32_t>(TPosition::LCM, 0, ASC_UB_SIZE / sizeof(int32_t));
 
     if ASCEND_IS_AIC {
-        cubeCompute_.Init(512 * 1024, weightL1Space, aPreloadSize, matmulTiling, tPipe);
+        cubeCompute_.Init(ASC_L1_SIZE, weightL1Space, aPreloadSize, matmulTiling, tPipe);
     } else {
         LocalTensor<xType> ubWeightS8Buffer = ubOutputS32Buffer_.template ReinterpretCast<xType>();
         vecCompute_.InitKCG(antiQuantGroupSize, hasBias, ubWeightS8Buffer, 128 * 1024);

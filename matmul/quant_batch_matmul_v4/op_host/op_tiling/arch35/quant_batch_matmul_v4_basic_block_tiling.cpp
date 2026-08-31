@@ -64,6 +64,7 @@ void QuantBatchMatmulV4BasicBlockTiling::InitPlarformParam()
     platformParam_.frequency = 0;
     platformParam_.hbmBW = 0;
     platformParam_.l2BW = 0;
+    platformParam_.vecRegLen = 0;
 }
 
 void QuantBatchMatmulV4BasicBlockTiling::InitL1TilingParam()
@@ -193,7 +194,8 @@ int64_t QuantBatchMatmulV4BasicBlockTiling::GetCycleVF(const BasicBlockParam& ba
                                     1 :
                                     CeilDiv(basicBlockParam.singleM, basicBlockParam.basicBlock.baseM);
     const int64_t vfProcessLen = basicBlockParam.basicBlock.baseK * basicBlockParam.l1Param.stepKb;
-    const int64_t vfAlignLen = ops::CeilAlign(vfProcessLen, VF_PROCESS_ELEM << 1);
+    const int64_t vfProcessElem = platformParam_.vecRegLen / static_cast<int64_t>(sizeof(uint16_t));
+    const int64_t vfAlignLen = ops::CeilAlign(vfProcessLen, vfProcessElem << 1);
     const int64_t realVfRate = vFRate_ * vfProcessLen / vfAlignLen;
     const int64_t aivParallel = min(BUFF_NUM_2, basicBlockParam.l1Param.B1BufferNum);
     return basicBlockParam.singleN * basicBlockParam.singleK / aivParallel * singleMLoop / realVfRate;
@@ -466,7 +468,8 @@ void QuantBatchMatmulV4BasicBlockTiling::GetNdBasicBlockBaseKSolution(const int6
 {
     // baseK选取能开启L0 DB的最大值，另外满足32对齐，方便MTE2 cache line对齐
     int64_t baseK = max((BASE_MK_LIMIT / max(baseM, baseN)) / BLOCK_CUBE * BLOCK_CUBE, BLOCK_CUBE);
-    baseK = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), ops::CeilAlign(baseK, VF_PROCESS_ELEM));
+    int64_t vfProcessElem = platformParam_.vecRegLen / static_cast<int64_t>(sizeof(uint16_t));
+    baseK = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), ops::CeilAlign(baseK, vfProcessElem));
     if ((baseM * baseK * BUFF_NUM_2 > platformParam_.l0aSize) ||
         (baseN * baseK * BUFF_NUM_2 > platformParam_.l0bSize)) {
         return;
@@ -639,8 +642,9 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackBaseK()
             return true;
         }
     } else {
+        int64_t vfProcessElem = platformParam_.vecRegLen / static_cast<int64_t>(sizeof(uint16_t));
         int64_t baseK = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE),
-                            ops::CeilAlign(baseKMax, VF_PROCESS_ELEM));
+                            ops::CeilAlign(baseKMax, vfProcessElem));
         if (basicBlockParam_.basicBlock.baseM * baseK * BUFF_NUM_2 <= platformParam_.l0aSize &&
             basicBlockParam_.basicBlock.baseN * baseK * BUFF_NUM_2 <= platformParam_.l0bSize) {
             basicBlockParam_.basicBlock.baseK = baseK;

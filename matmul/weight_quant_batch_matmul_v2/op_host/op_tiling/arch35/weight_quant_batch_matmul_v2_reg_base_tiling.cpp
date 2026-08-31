@@ -91,19 +91,19 @@ ge::graphStatus WeightQuantBatchMatmulV2RegBase::DoOpTiling()
     tilingData_->nSize = matmulInfoPtr_->nSize;
     tilingData_->mSize = matmulInfoPtr_->mSize;
 
-    PlatformParam platformParam = {
-        compileInfoPtr_->aicNum,
-        compileInfoPtr_->aicNum,
-        static_cast<int64_t>(compileInfoPtr_->ubSize),
-        static_cast<int64_t>(compileInfoPtr_->l1Size),
-        static_cast<int64_t>(compileInfoPtr_->l0aSize),
-        static_cast<int64_t>(compileInfoPtr_->l0bSize),
-        static_cast<int64_t>(compileInfoPtr_->l0cSize),
-        CACHE_LINE_V100,
-        MIN_CACHE_LINE_V100,
-        FREQUENCY_v100,
-        HBM_BW_V100,
-        L2_BW_V100};
+    PlatformParam platformParam = {compileInfoPtr_->aicNum,
+                                   compileInfoPtr_->aicNum,
+                                   static_cast<int64_t>(compileInfoPtr_->ubSize),
+                                   static_cast<int64_t>(compileInfoPtr_->l1Size),
+                                   static_cast<int64_t>(compileInfoPtr_->l0aSize),
+                                   static_cast<int64_t>(compileInfoPtr_->l0bSize),
+                                   static_cast<int64_t>(compileInfoPtr_->l0cSize),
+                                   CACHE_LINE_V100,
+                                   MIN_CACHE_LINE_V100,
+                                   FREQUENCY_v100,
+                                   HBM_BW_V100,
+                                   L2_BW_V100,
+                                   static_cast<int64_t>(compileInfoPtr_->vecRegLen)};
     tilingSolver_.SetPlatformParam(platformParam);
     tilingSolver_.SetShape(matmulInfoPtr_->mSize, matmulInfoPtr_->nSize, matmulInfoPtr_->kSize,
                            matmulInfoPtr_->groupSize);

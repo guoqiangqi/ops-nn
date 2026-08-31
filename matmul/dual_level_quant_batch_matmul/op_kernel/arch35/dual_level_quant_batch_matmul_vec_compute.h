@@ -79,8 +79,6 @@ public:
 private:
     static constexpr uint64_t CV_LOOP_NUM = 2;
     static constexpr uint64_t C_TMP_FP32_UB_OFFSET = 64 * 128;
-    static constexpr uint64_t SINGLE_REG_PROCESS_SIZE = 64;
-
     static constexpr uint64_t EVENT_V_MTE2_ID_X1 = 3;
     static constexpr uint64_t EVENT_V_MTE2_ID_X2 = 0;
     static constexpr uint64_t EVENT_MTE3_V_ID = 0;
@@ -102,10 +100,21 @@ private:
     GlobalTensor<float> biasB32Gm_;
     GlobalTensor<yType> yGm_;
 
-    LocalTensor<float> x1Level0ScaleB32Ub_{TPosition::VECIN, 84 * 1024, 32 * 1024}; // shape(128,32) * 2 , 16KB * 2;
-    LocalTensor<float> x2Level0ScaleB32Ub_{TPosition::VECIN, 116 * 1024, 2 * 1024}; // shape(256,) * 2 , 1k* 2;
-    LocalTensor<float> biasB32Ub_{TPosition::VECIN, 118 * 1024, 2 * 1024};          // shape(256,) * 2 , 1k* 2;
-    LocalTensor<float> cFp32Ub_{TPosition::VECIN, 120 * 1024, 128 * 1024};          // shape(128, 256) * 2 , 128KB;
+    static constexpr uint64_t X1_LEVEL0_SCALE_UB_SIZE = 32 * 1024; // shape(128, 32) * 2
+    static constexpr uint64_t X2_LEVEL0_SCALE_UB_SIZE = 2 * 1024;  // shape(256,) * 2
+    static constexpr uint64_t BIAS_UB_SIZE = 2 * 1024;             // shape(256,) * 2
+    static constexpr uint64_t C_FP32_UB_SIZE = 128 * 1024;         // shape(128, 256) * 2
+    static constexpr uint64_t VECTOR_UB_USED_SIZE = X1_LEVEL0_SCALE_UB_SIZE + X2_LEVEL0_SCALE_UB_SIZE + BIAS_UB_SIZE +
+                                                    C_FP32_UB_SIZE;
+    static constexpr uint64_t X1_LEVEL0_SCALE_UB_BASE = ASC_UB_SIZE - VECTOR_UB_USED_SIZE;
+    static constexpr uint64_t X2_LEVEL0_SCALE_UB_BASE = X1_LEVEL0_SCALE_UB_BASE + X1_LEVEL0_SCALE_UB_SIZE;
+    static constexpr uint64_t BIAS_UB_BASE = X2_LEVEL0_SCALE_UB_BASE + X2_LEVEL0_SCALE_UB_SIZE;
+    static constexpr uint64_t C_FP32_UB_BASE = BIAS_UB_BASE + BIAS_UB_SIZE;
+
+    LocalTensor<float> x1Level0ScaleB32Ub_{TPosition::VECIN, X1_LEVEL0_SCALE_UB_BASE, X1_LEVEL0_SCALE_UB_SIZE};
+    LocalTensor<float> x2Level0ScaleB32Ub_{TPosition::VECIN, X2_LEVEL0_SCALE_UB_BASE, X2_LEVEL0_SCALE_UB_SIZE};
+    LocalTensor<float> biasB32Ub_{TPosition::VECIN, BIAS_UB_BASE, BIAS_UB_SIZE};
+    LocalTensor<float> cFp32Ub_{TPosition::VECIN, C_FP32_UB_BASE, C_FP32_UB_SIZE};
 };
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
@@ -304,7 +313,7 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::AntiQuantCompute(
         mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET + mUbOffset * x1ScaleGroupSizeNum +
         groupNumIdx);
     if (basicBlockParam.kGmOffset + basicBlockParam.l0BaseK < basicBlockParam.kSize) {
-        if (l0Params.nL0Size <= SINGLE_REG_PROCESS_SIZE) {
+        if (l0Params.nL0Size <= VEC_MAX_ELEM_B32) {
             MulAdd<float>(cTmpFp32Addr, cFp32Addr, x1Level0ScaleAddr, x2Level0ScaleAddr, basicBlockParam.mUbSize,
                           x1ScaleGroupSizeNum);
         } else {
@@ -312,7 +321,7 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::AntiQuantCompute(
                                 x1ScaleGroupSizeNum);
         }
     } else {
-        if (l0Params.nL0Size <= SINGLE_REG_PROCESS_SIZE) {
+        if (l0Params.nL0Size <= VEC_MAX_ELEM_B32) {
             MulAdd<yType>(cTmpFp32Addr, cFp32Addr, x1Level0ScaleAddr, x2Level0ScaleAddr, basicBlockParam.mUbSize,
                           x1ScaleGroupSizeNum);
         } else {

@@ -31,7 +31,6 @@ constexpr uint64_t CUBE_BASE_M = 128UL;    // cube M方向基本块
 constexpr uint64_t CUBE_BASE_N = 128UL;    // cube N方向基本块
 constexpr uint64_t CUBE_BASE_K = 128UL;    // cube K方向基本块
 constexpr uint64_t CACHE_NUM = 4UL;
-constexpr uint64_t VEC_CUBE_RATIO = 2;
 constexpr uint64_t DEFAULT_SINGLE_CORE_SIZE = 1024;
 constexpr uint64_t L2_SIZE = 67108864;
 
@@ -137,13 +136,14 @@ ge::graphStatus WeightQuantBatchMatmulV2CustomNzSplitK::DoOpTiling()
                                              GetBlockAlignSizeByDataType(matmulInfoPtr_->bDtype));
     tilingData_->hasBias = matmulInfoPtr_->hasBias;
     GetMatMulTiling();
-    tilingData_->vecBlockDimN = tilingData_->cubeBlockDimN * VEC_CUBE_RATIO;
+    uint64_t vecCubeRatio = compileInfoPtr_->aivNum / compileInfoPtr_->aicNum;
+    tilingData_->vecBlockDimN = tilingData_->cubeBlockDimN * vecCubeRatio;
     tilingData_->vecBlockDimK = tilingData_->cubeBlockDimK;
     tilingData_->singleK = SINGLE_K;
     tilingData_->vecSingleN = VECTOR_SINGLE_N;
     tilingData_->singleCoreKLoop = ops::CeilDiv(tilingData_->singleCoreK, static_cast<uint64_t>(tilingData_->singleK));
-    tilingData_->vectorSingleCoreN = tilingData_->cubeSingleCoreN / VEC_CUBE_RATIO;
-    tilingData_->vectorSingleCoreNTail = tilingData_->cubeSingleCoreNTail / VEC_CUBE_RATIO;
+    tilingData_->vectorSingleCoreN = tilingData_->cubeSingleCoreN / vecCubeRatio;
+    tilingData_->vectorSingleCoreNTail = tilingData_->cubeSingleCoreNTail / vecCubeRatio;
     tilingData_->vecSingleCoreNLoop = ops::CeilDiv(tilingData_->vectorSingleCoreN,
                                                    static_cast<uint64_t>(tilingData_->vecSingleN));
     tilingData_->vecSingleCoreNTailLoop = ops::CeilDiv(tilingData_->vectorSingleCoreNTail,
@@ -216,8 +216,9 @@ void WeightQuantBatchMatmulV2CustomNzSplitK::GetMatMulTiling()
                                       static_cast<uint64_t>(compileInfoPtr_->aicNum));
     singleCoreK = ops::CeilAlign(ops::CeilDiv(tilingData_->kSizeAlign, cubeBlockDimK), DEFAULT_SINGLE_CORE_SIZE);
     cubeBlockDimK = ops::CeilDiv(tilingData_->kSizeAlign, singleCoreK);
-    // L1的一半空间256K用来载入A矩阵
-    if (matmulInfoPtr_->mSize * singleCoreK * GetSizeByDataType(matmulInfoPtr_->aDtype) <= 256 * 1024) {
+    // L1的一半空间用来载入A矩阵
+    if (matmulInfoPtr_->mSize * singleCoreK * GetSizeByDataType(matmulInfoPtr_->aDtype) <=
+        (compileInfoPtr_->l1Size >> 1)) {
         al1FullLoad_ = true;
     }
     uint64_t cubeBlockDimN = compileInfoPtr_->aicNum / cubeBlockDimK;

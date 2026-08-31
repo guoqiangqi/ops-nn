@@ -60,7 +60,8 @@ ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
                                    MIN_CACHE_LINE_V100,
                                    FREQUENCY_v100,
                                    HBM_BANDWIDTH_V100,
-                                   L2_BANDWIDTH_V100};
+                                   L2_BANDWIDTH_V100,
+                                   static_cast<int64_t>(vecRegLen_)};
     tilingSolver_.SetPlatformParam(platformParam);
     tilingSolver_.SetShape(inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, inputParams_.groupSize);
     tilingSolver_.SetAttr(inputParams_.opName, inputParams_.transA, inputParams_.transB, inputParams_.hasBias,

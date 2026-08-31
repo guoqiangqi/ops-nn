@@ -78,6 +78,7 @@ void WeightQuantBatchMatmulV2BasicBlockTiling::InitPlatformParam()
     platformParam_.frequency = 0;
     platformParam_.hbmBW = 0;
     platformParam_.l2BW = 0;
+    platformParam_.vecRegLen = 0;
 }
 
 void WeightQuantBatchMatmulV2BasicBlockTiling::InitL1TilingParam()
@@ -354,15 +355,14 @@ int64_t WeightQuantBatchMatmulV2BasicBlockTiling::GetUbLoadSize() const
 
 bool WeightQuantBatchMatmulV2BasicBlockTiling::GetInvalidFlagForBasicBlock() const
 {
-    // 128: reg base寄存器处理B16最大元素数量
-    constexpr int64_t REG_WIDTH = 128;
+    int64_t regWidth = platformParam_.vecRegLen / static_cast<int64_t>(sizeof(uint16_t));
     // 剪枝A16W8 ND-perGroup KN场景部分baseN不整除VL的情况
     bool invalidFlag = basicBlockParam_.bDtypeBits == BITS_8 && basicBlockParam_.groupSize > 0 &&
                        !basicBlockParam_.weightNzFlag && !basicBlockParam_.transB &&
-                       ((basicBlockParam_.singleN > REG_WIDTH &&
+                       ((basicBlockParam_.singleN > regWidth &&
                          basicBlockParam_.singleN > basicBlockParam_.basicBlock.baseN &&
-                         basicBlockParam_.basicBlock.baseN % REG_WIDTH > 0) ||
-                        (basicBlockParam_.singleN <= REG_WIDTH &&
+                         basicBlockParam_.basicBlock.baseN % regWidth > 0) ||
+                        (basicBlockParam_.singleN <= regWidth &&
                          basicBlockParam_.singleN > basicBlockParam_.basicBlock.baseN));
     invalidFlag = invalidFlag || (basicBlockParam_.basicBlock.baseM <= 0 || basicBlockParam_.basicBlock.baseK <= 0 ||
                                   basicBlockParam_.basicBlock.baseN <= 0);

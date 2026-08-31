@@ -117,6 +117,7 @@ struct WeightQuantBatchMatmulV2CompileInfo {
     uint32_t workspaceNum;
     uint32_t aivNum;
     uint32_t aicNum;
+    uint32_t vecRegLen;
     platform_ascendc::SocVersion socVersion;
     bool supportMmadS8S4;
 };

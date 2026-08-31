@@ -944,9 +944,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     int64_t kl1Offset = 0;
     if (AscendC::GetSubBlockIdx() == 1 && twoVectorCoreSplitK_ && kBL1Len_ > bubKLen) {
         // 存在尾块kBL1Len_= bubKLen的情况，此时两个vec核处理同一块BL1buffer,往同一个地址搬运
-        kl1Offset += CeilDiv(CeilDiv(kBL1Len_, tiling_->kBubSize), AIV_NUM) * tiling_->kBubSize;
+        kl1Offset += CeilDiv(CeilDiv(kBL1Len_, tiling_->kBubSize), GetTaskRation()) * tiling_->kBubSize;
     } else if (AscendC::GetSubBlockIdx() == 1 && twoVectorCoreSplitN_ && nBL1Len_ > bubNLen) {
-        nl1Offset += CeilDiv(CeilDiv(nBL1Len_, tiling_->nBubSize), AIV_NUM) * tiling_->nBubSize;
+        nl1Offset += CeilDiv(CeilDiv(nBL1Len_, tiling_->nBubSize), GetTaskRation()) * tiling_->nBubSize;
     }
     l1Offset += nl1Offset * ONE_BLK_SIZE + kl1Offset * CeilAlign(nBL1Len_, BLOCK_CUBE);
     if constexpr (weightNz && (antiQuantType == QuantType::MX)) {
@@ -993,9 +993,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     int64_t kl1Offset = 0;
     if (AscendC::GetSubBlockIdx() == 1 && twoVectorCoreSplitK_ && kBL1Len_ > bubKLen) {
         // 存在尾块kBL1Len_= bubKLen的情况，此时两个vec核处理同一块BL1buffer,往同一个地址搬运
-        kl1Offset += CeilDiv(CeilDiv(kBL1Len_, tiling_->kBubSize), AIV_NUM) * tiling_->kBubSize;
+        kl1Offset += CeilDiv(CeilDiv(kBL1Len_, tiling_->kBubSize), GetTaskRation()) * tiling_->kBubSize;
     } else if (AscendC::GetSubBlockIdx() == 1 && twoVectorCoreSplitN_ && nBL1Len_ > bubNLen) {
-        nl1Offset += CeilDiv(CeilDiv(nBL1Len_, tiling_->nBubSize), AIV_NUM) * tiling_->nBubSize;
+        nl1Offset += CeilDiv(CeilDiv(nBL1Len_, tiling_->nBubSize), GetTaskRation()) * tiling_->nBubSize;
     }
     l1Offset += nl1Offset * CeilAlign(kBL1Len_, BLOCK_CUBE) + kl1Offset * BLOCK_CUBE;
     CopyVecOut2L1(l1Offset, weightOutUb_[ubBufIdx_ * VECTOR_REG_WIDTH], bubKLen, bubNLen);
@@ -1180,7 +1180,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     if constexpr (weightNz && (antiQuantType == QuantType::MX)) {
         if (kBubFactor > 1) { // 优先在K方向切分
             twoVectorCoreSplitK_ = true;
-            vecKBL1Len_ = CeilDiv(kBubFactor, AIV_NUM) * tiling_->kBubSize;
+            vecKBL1Len_ = CeilDiv(kBubFactor, GetTaskRation()) * tiling_->kBubSize;
             if (AscendC::GetSubBlockIdx() == 1) {
                 kBL1Offset_ += vecKBL1Len_;
                 vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, kBL1Len_ - vecKBL1Len_);
@@ -1189,7 +1189,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else if (nBubFactor > 1) { // 优先在N方向切分
             twoVectorCoreSplitN_ = true;
-            vecNBL1Len_ = CeilDiv(nBubFactor, AIV_NUM) * tiling_->nBubSize;
+            vecNBL1Len_ = CeilDiv(nBubFactor, GetTaskRation()) * tiling_->nBubSize;
             if (AscendC::GetSubBlockIdx() == 1) {
                 nBL1Offset_ += vecNBL1Len_;
                 vecNBL1Len_ = Min(tiling_->nSize - nBL1Offset_, nBL1Len_ - vecNBL1Len_);
@@ -1204,7 +1204,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     } else {
         if (nBubFactor > 1) { // 优先在N方向切分
             twoVectorCoreSplitN_ = true;
-            vecNBL1Len_ = CeilDiv(nBubFactor, AIV_NUM) * tiling_->nBubSize;
+            vecNBL1Len_ = CeilDiv(nBubFactor, GetTaskRation()) * tiling_->nBubSize;
             if (AscendC::GetSubBlockIdx() == 1) {
                 nBL1Offset_ += vecNBL1Len_;
                 vecNBL1Len_ = Min(tiling_->nSize - nBL1Offset_, nBL1Len_ - vecNBL1Len_);
@@ -1213,7 +1213,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else if (kBubFactor > 1) {
             twoVectorCoreSplitK_ = true;
-            vecKBL1Len_ = CeilDiv(kBubFactor, AIV_NUM) * tiling_->kBubSize;
+            vecKBL1Len_ = CeilDiv(kBubFactor, GetTaskRation()) * tiling_->kBubSize;
             if (AscendC::GetSubBlockIdx() == 1) {
                 kBL1Offset_ += vecKBL1Len_;
                 vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, kBL1Len_ - vecKBL1Len_);
@@ -1428,7 +1428,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         scaleExtend = VECTOR_REG_WIDTH;
         ComputeAntiquantParam(bubNLen, bubKOffset, bubKLen);
     }
-    uint16_t innerExtend = CeilDiv(CeilAlign(bubKLen, UB_ALIGN_SIZE_FOR_4BITS), VECTOR_REG_WIDTH_FOR_4BITS);
+    uint16_t innerExtend = CeilDiv(CeilAlign(bubKLen, UB_ALIGN_SIZE_FOR_4BITS), VECTOR_REG_WIDTH * 2);
     uint32_t dataBlockStride = CeilAlign(bubNLen, BLOCK_CUBE) + 1;
     uint32_t repeatStride = dataBlockStride * BLOCK_CUBE;
     int32_t outDimOffset = AscendC::ONE_BLOCK_SIZE - innerExtend * repeatStride * AscendC::ONE_BLOCK_SIZE;
@@ -1439,10 +1439,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     uint32_t maskWeight1Tmp = 0;
     MicroAPI::MaskReg MaskRegB8Tail0;
     MicroAPI::MaskReg MaskRegB8Tail1;
-    maskB8Tail0 = Min(bubKLen % VECTOR_REG_WIDTH_FOR_4BITS, VECTOR_REG_WIDTH) +
-                  bubKLen / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
-    maskB8Tail1 = Max(bubKLen % VECTOR_REG_WIDTH_FOR_4BITS - VECTOR_REG_WIDTH, 0) +
-                  bubKLen / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
+    maskB8Tail0 = Min(bubKLen % (VECTOR_REG_WIDTH * 2), VECTOR_REG_WIDTH) +
+                  bubKLen / (VECTOR_REG_WIDTH * 2) * VECTOR_REG_WIDTH;
+    maskB8Tail1 = Max(bubKLen % (VECTOR_REG_WIDTH * 2) - VECTOR_REG_WIDTH, 0) +
+                  bubKLen / (VECTOR_REG_WIDTH * 2) * VECTOR_REG_WIDTH;
 
     __local_mem__ int8_t* weightInUbBaseAddr = weightInUbBaseAddr_;
     __local_mem__ xType* weightOutUbAddr = weightOutUbAddr_;
