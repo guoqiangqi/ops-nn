@@ -1,11 +1,24 @@
-/**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd
+﻿/**
+ * Copyright (c) 2026-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ *
  * 310P (V200) variant of QuantBatchMatmulV4Msd.
  *
  * Replaces MatmulImpl + SetQuantVector + FixPipe + CrossCoreSetFlag<PIPE_FIX>
  * with low-level Mmad + VDEQ16 Enhanced DataCopy + intra-core SetFlag/WaitFlag,
  * per 310p-porting-skill guidance.
  */
+
+/*!
+ * \file quant_batch_matmul_v4_msd_v200.h
+ * \brief
+ */
+
 #ifndef QUANT_BATCH_MATMUL_V4_MSD_V200_H
 #define QUANT_BATCH_MATMUL_V4_MSD_V200_H
 
@@ -226,7 +239,8 @@ private:
     uint32_t nSize_, mSize_, kSize_, baseM_, baseN_;
     uint32_t subBlockIdx_, coreIdx_;
     uint32_t groupSize_, groupNum_;
-    uint32_t kTileSize_;  // K dimension per Mmad: groupSize_ for K_G, tiling kTileSize for K_C (fallback min(kSize_,4064))
+    uint32_t kTileSize_;  // K dimension per Mmad: groupSize_ for K_G, tiling kTileSize for K_C
+                          // (fallback min(kSize_,4064))
     uint32_t x1L1SlotBytes_ = 0;   // per-slot L1 bytes (K_C chunk-loop rotation, 2026-08-28)
     uint32_t x2L1SlotBytes_ = 0;
     uint32_t x2Fractals_ = 0;      // x2 L1->L0B LoadData repeatTimes (hoisted loop-invariant)
@@ -670,7 +684,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         workSpaceOffset_ = mmBaseBlockOffset *
             (coreIdx_ + (cubeCount_ % tilingData_->parallNum) * tilingData_->coreNum);
         // if (cubeCount_ == 0) {
-        //     printf("V200:blk=%d loop0 mIdx=%u nIdx=%u parallNum=%u\n", GetBlockIdx(), mIdx, nIdx, tilingData_->parallNum);
+        //     printf("V200:blk=%d loop0 mIdx=%u nIdx=%u parallNum=%u\n",
+        //         GetBlockIdx(), mIdx, nIdx, tilingData_->parallNum);
         // }
 
         MMCompute(mIdx, nIdx, workSpaceOffset_);
@@ -1431,7 +1446,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     if (mIdx == blockDimM_ - 1) { curCubeSingleM = mSize_ - mIdx * curCubeSingleM; }
 #ifdef QBMM_V200_DEBUG
     {
-        AscendC::PRINTF("V200:blk=%u nSize=%u mSize=%u baseN=%u baseM=%u bdN=%u bdM=%u coreNum=%u outOffset=%llu workSpaceOffset=%llu\n",
+        AscendC::PRINTF("V200:blk=%u nSize=%u mSize=%u baseN=%u baseM=%u bdN=%u bdM=%u "
+            "coreNum=%u outOffset=%llu workSpaceOffset=%llu\n",
             GetBlockIdx(), nSize_, mSize_, baseN_, baseM_, blockDimN_, blockDimM_, tilingData_->coreNum,
             static_cast<unsigned long long>(outOffset), static_cast<unsigned long long>(workSpaceOffset));
     }
@@ -1720,7 +1736,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     DataCopyExtParams x1ScaleParams{1, static_cast<uint32_t>(curBaseM * sizeof(float)), 0, 0, 0};
     LocalTensor<float> x1ScaleLocal = x1ScaleInQueue_.AllocTensor<float>();
     DataCopyPadCustom(x1ScaleLocal, x1ScaleGlobal_[x1ScaleOffset], x1ScaleParams, DataCopyPadExtParams<float>{});
-    
+
     x1ScaleInQueue_.EnQue(x1ScaleLocal);
 
     x1ScaleLocal = x1ScaleInQueue_.DeQue<float>();

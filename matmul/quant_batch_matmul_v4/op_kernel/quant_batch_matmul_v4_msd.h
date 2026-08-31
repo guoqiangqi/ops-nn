@@ -160,7 +160,7 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTenso
     // kSize = 256, numPerBlock = 32, alignElem = 256, blockLen=8
 
     if (likely(alignElem == elem)) {
-        // blockCount(数据块个数1); blockLen(每个数据连续传输长度，32B) ; 
+        // blockCount(数据块个数1); blockLen(每个数据连续传输长度，32B) ;
         // srcStride(相邻块 尾到头的间隔，单位32B） dstStride(相邻块 尾到头的间隔，单位32B）
         DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 1, 1};
         DataCopy(dst, src, copyParams);
@@ -175,7 +175,7 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTenso
     // uint8_t rightPadding = 0;
     // TYPE paddingValue = 0;
     DataCopyPadExtParams<int8_t> padParams;
-    // blockCount(数据块个数1) blockLen(每个数据连续传输长度，字节) 
+    // blockCount(数据块个数1) blockLen(每个数据连续传输长度，字节)
     // srcStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，源操作位置GM时，单位字节)
     // dstStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，目的操作位置GM时，单位字节)
     DataCopyExtParams xTensorParams{1, static_cast<uint32_t>(kSize_), 1, 1, 0};
@@ -204,7 +204,7 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(GlobalTensor<int
         DataCopy(dst, src, copyParams);
     }
 #else
-    // blockCount(数据块个数1) blockLen(每个数据连续传输长度，字节) 
+    // blockCount(数据块个数1) blockLen(每个数据连续传输长度，字节)
     // srcStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，源操作位置GM时，单位字节)
     // dstStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，目的操作位置GM时，单位字节)
     DataCopyExtParams xTensorParams{1, static_cast<uint32_t>(kSize_ / 2), 1, 1, 0};
