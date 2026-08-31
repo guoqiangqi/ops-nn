@@ -129,13 +129,13 @@ static Status GetAoeCustomPath(const std::string& plat, std::string& custom_dir)
     return SUCCESS;
 }
 
-__attribute__((visibility("default"))) RuntimeBankManager& RuntimeBankManager::Instance()
+RuntimeBankManager& RuntimeBankManager::Instance()
 {
     static RuntimeBankManager inst;
     return inst;
 }
 
-__attribute__((visibility("default"))) Status RuntimeBankManager::InitAoeOpBank(const PlatformInfo& plat,
+Status RuntimeBankManager::InitAoeOpBank(const PlatformInfo& plat,
                                                                                 const std::set<std::string>& opLists)
 {
     std::lock_guard<std::mutex> lock(mtx_);
@@ -307,7 +307,7 @@ std::string RuntimeBankManager::GetAoeOpBankId(const std::string& optype) const
     return it->second;
 }
 
-__attribute__((visibility("default"))) Status RuntimeBankManager::Query(const void* src, size_t src_len,
+Status RuntimeBankManager::Query(const void* src, size_t src_len,
                                                                         const std::string& optype,
                                                                         const PlatformInfo& plat,
                                                                         tuningtiling::TuningTilingDefPtr& tiling)
@@ -336,7 +336,7 @@ __attribute__((visibility("default"))) Status RuntimeBankManager::Query(const vo
     return KEY_NOT_EXIST;
 }
 
-__attribute__((visibility("default"))) Status RuntimeBankManager::Query(const gert::TilingContext* op,
+Status RuntimeBankManager::Query(const gert::TilingContext* op,
                                                                         const std::string& optype,
                                                                         const PlatformInfo& plat,
                                                                         tuningtiling::TuningTilingDefPtr& tiling)
@@ -356,7 +356,7 @@ __attribute__((visibility("default"))) Status RuntimeBankManager::Query(const ge
     return Query(in_args.get(), in_args_size, optype, plat, tiling);
 }
 
-__attribute__((visibility("default"))) Status RuntimeBankManager::Update(const gert::TilingContext* op,
+Status RuntimeBankManager::Update(const gert::TilingContext* op,
                                                                          const std::string& optype,
                                                                          const tuningtiling::TuningTilingDefPtr& tiling)
 {
@@ -384,7 +384,7 @@ __attribute__((visibility("default"))) Status RuntimeBankManager::Update(const g
     return bank_cache_[aoe_bank_id]->Update(ky, in_args, in_args_size, optype, tiling);
 }
 
-__attribute__((visibility("default"))) Status RuntimeBankManager::Save()
+Status RuntimeBankManager::Save()
 {
     for (const auto& it : aoe_bank_id_) {
         if (bank_cache_[it.second]->Save() != SUCCESS) {
@@ -394,7 +394,7 @@ __attribute__((visibility("default"))) Status RuntimeBankManager::Save()
     return SUCCESS;
 }
 
-__attribute__((visibility("default"))) Status RuntimeBankManager::SetTuningTiling(const gert::TilingContext* op,
+Status RuntimeBankManager::SetTuningTiling(const gert::TilingContext* op,
                                                                                   const std::string& optype,
                                                                                   const std::string& tiling)
 {
