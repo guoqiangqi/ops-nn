@@ -58,9 +58,8 @@ __simd_callee__ inline void LoadIndices(Reg::RegTensor<TARGET_T>& vregIndcie, Re
             Reg::LoadAlign(tmpReg1, indiceAddr + vfLen);
             Reg::Pack((Reg::RegTensor<uint32_t>&)tmpB32Reg0, tmpReg0);
             Reg::Pack((Reg::RegTensor<uint32_t>&)tmpB32Reg1, tmpReg1);
-            Reg::DeInterleave<int16_t>(
-                (Reg::RegTensor<int16_t>&)vregIndcie, (Reg::RegTensor<int16_t>&)tmpB32Reg0,
-                (Reg::RegTensor<int16_t>&)tmpB32Reg0, (Reg::RegTensor<int16_t>&)tmpB32Reg1);
+            Reg::DeInterleave<int16_t>((Reg::RegTensor<int16_t>&)vregIndcie, (Reg::RegTensor<int16_t>&)tmpB32Reg0,
+                                       (Reg::RegTensor<int16_t>&)tmpB32Reg0, (Reg::RegTensor<int16_t>&)tmpB32Reg1);
             Reg::MaskReg gtPreg, ltPreg;
             Reg::Compares<int64_t, CMPMODE::GE>(gtPreg, tmpReg0, 0, lowPreg);
             Reg::Compares<int64_t, CMPMODE::LT>(ltPreg, tmpReg0, dimsize, lowPreg);
@@ -87,9 +86,8 @@ __simd_callee__ inline void LoadIndices(Reg::RegTensor<TARGET_T>& vregIndcie, Re
             Reg::LoadAlign(tmpReg0, indiceAddr);
             Reg::LoadAlign(tmpReg1, indiceAddr + vfLen);
 
-            Reg::DeInterleave<int16_t>(
-                (Reg::RegTensor<int16_t>&)vregIndcie, (Reg::RegTensor<int16_t>&)tmpB32,
-                (Reg::RegTensor<int16_t>&)tmpReg0, (Reg::RegTensor<int16_t>&)tmpReg1);
+            Reg::DeInterleave<int16_t>((Reg::RegTensor<int16_t>&)vregIndcie, (Reg::RegTensor<int16_t>&)tmpB32,
+                                       (Reg::RegTensor<int16_t>&)tmpReg0, (Reg::RegTensor<int16_t>&)tmpReg1);
             Reg::MaskReg gtPreg, ltPreg;
             Reg::Compares<int32_t, CMPMODE::GE>(gtPreg, tmpReg0, 0, lowPreg);
             Reg::Compares<int32_t, CMPMODE::LT>(ltPreg, tmpReg0, dimsize, lowPreg);
@@ -294,8 +292,7 @@ __simd_vf__ inline void GatherComputeMultiRowsVF(__ubuf__ int32_t* indiceAddr, _
                                                  int32_t curCols, int32_t indicesOffset, uint16_t vfLoopNum,
                                                  int32_t dimSize, int16_t vfLen, uint16_t vfRowsLoop, int32_t colInUb)
 {
-    using RegDstT = typename std::conditional<sizeof(X_T) == sizeof(int64_t),
-                                              Reg::RegTensor<X_T, Reg::RegTraitNumTwo>,
+    using RegDstT = typename std::conditional<sizeof(X_T) == sizeof(int64_t), Reg::RegTensor<X_T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<X_T>>::type;
     RegDstT vd0;
     Reg::RegTensor<indiceType> vregIndcie;

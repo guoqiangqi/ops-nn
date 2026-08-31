@@ -274,9 +274,8 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__ubuf__ float* meanLocal,
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, scale, pregLoop);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-            Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean,
-                                                                                    pregMerge);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean, pregMerge);
         }
 
         // PART2: 整块剩余部分vcadd回刷UB
@@ -284,7 +283,7 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__ubuf__ float* meanLocal,
              i++) {
             LoadAlign(dichotomyAddMeanL, tmpMeanLocal + (i + dichotomyAddReminderLoopCount) * VL_FP32);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
-            Reduce<ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderLoopCount + i, mean, pregMerge);
         }
@@ -315,9 +314,8 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__ubuf__ float* meanLocal,
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-            Reduce<ReduceType::SUM>(var, sumVar, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var,
-                                                                                    pregMerge);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var, pregMerge);
         }
 
         // PART2: 整块剩余部分vcadd回刷UB
@@ -330,7 +328,7 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__ubuf__ float* meanLocal,
             LoadAlign(dichotomyAddVarL, tmpVarLocal + (i + dichotomyAddReminderLoopCount) * VL_FP32);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-            Reduce<ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderLoopCount + i, var, pregMerge);
         }
@@ -418,9 +416,8 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, tailCountScale, pregMain);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-            Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean,
-                                                                                    pregMerge);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean, pregMerge);
         }
 
         // 处理welford第一次非对齐点, 整块使用tailCountScale,尾块部分使用tailCountScale, 部分使用countScale
@@ -436,7 +433,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             Muls(tmp, dichotomyAddMeanR, coeff, pregLoop1);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dichotomyAddMeanR, tmp, pregLoop1);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-            Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + i + welfordDiffLoopCount, mean, pregMerge);
         }
@@ -451,7 +448,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-            Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + i + welfordDiffLoopCount + welfordReminderLoopCount, mean, pregMerge);
         }
@@ -460,7 +457,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
              i++) {
             LoadAlign(dichotomyAddMeanL, tmpMeanLocal + (i + dichotomyAddReminderRealLoopCount) * VL_FP32);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
-            Reduce<ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, mean, pregMerge);
         }
@@ -488,9 +485,8 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregMain);
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-            Reduce<ReduceType::SUM>(var, sumVar, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var,
-                                                                                    pregMerge);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var, pregMerge);
         }
         sreg0 = dichotomyAddReminder - welfordDiffLoopCount * VL_FP32;
         sreg1 = welfordDiffReminder;
@@ -516,7 +512,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-            Reduce<ReduceType::SUM>(var, sumVar, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + i + welfordDiffLoopCount, var, pregMerge);
         }
@@ -542,7 +538,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-            Reduce<ReduceType::SUM>(var, sumVar, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + i + welfordDiffLoopCount + welfordReminderLoopCount, var, pregMerge);
         }
@@ -555,7 +551,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             LoadAlign(dichotomyAddVarL, tmpVarLocal + (i + dichotomyAddReminderRealLoopCount) * VL_FP32);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-            Reduce<ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, var, pregMerge);
         }
@@ -620,9 +616,8 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregMain);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-            Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean,
-                                                                                    pregMerge);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean, pregMerge);
         }
 
         // 处理welford第一次非对齐点, 尾块使用countScale,整块部分使用tailCountScale, 部分使用countScale
@@ -638,7 +633,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
             Muls(tmp, dichotomyAddMeanL, coeff, pregLoop1);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dichotomyAddMeanL, tmp, pregLoop1);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-            Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + i + welfordDiffLoopCount, mean, pregMerge);
         }
@@ -653,7 +648,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-            Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + i + welfordDiffLoopCount + welfordReminderLoopCount, mean, pregMerge);
         }
@@ -662,7 +657,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
              i++) {
             LoadAlign(dichotomyAddMeanL, tmpMeanLocal + (i + dichotomyAddReminderRealLoopCount) * VL_FP32);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
-            Reduce<ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, mean, pregMerge);
         }
@@ -690,9 +685,8 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregMain);
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-            Reduce<ReduceType::SUM>(var, sumVar, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var,
-                                                                                    pregMerge);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var, pregMerge);
         }
         sreg0 = dichotomyAddReminder - welfordDiffLoopCount * VL_FP32;
         sreg1 = welfordDiffReminder;
@@ -718,7 +712,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-            Reduce<ReduceType::SUM>(var, sumVar, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + i + welfordDiffLoopCount, var, pregMerge);
         }
@@ -744,7 +738,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
             Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-            Reduce<ReduceType::SUM>(var, sumVar, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + i + welfordDiffLoopCount + welfordReminderLoopCount, var, pregMerge);
         }
@@ -758,7 +752,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
             LoadAlign(dichotomyAddVarL, tmpVarLocal + (i + dichotomyAddReminderRealLoopCount) * VL_FP32);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-            Reduce<ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, var, pregMerge);
         }
@@ -825,9 +819,8 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-            Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean,
-                                                                                    pregMerge);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean, pregMerge);
         }
 
         // 剩余整块需要拆分成多部分
@@ -835,7 +828,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
         for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
             LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32 + dichotomyAddReminderRoundUp);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
-            Reduce<ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderLoopCount + i, mean, pregMerge);
         }
@@ -848,7 +841,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
             Muls(tmp, dichotomyAddMeanL, coeff, pregLoop);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dichotomyAddMeanL, tmp, pregLoop);
-            Reduce<ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderLoopCount + welfordDiffLoopCount + i, mean, pregMerge);
         }
@@ -856,7 +849,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
         for (uint16_t i = 0; i < dichotomyAddPowerRemainLoopCount; i++) {
             LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32 + dichotomyAddPowerOffset);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
-            Reduce<ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderLoopCount + welfordDiffLoopCount + welfordReminderLoopCount + i,
                 mean, pregMerge);
@@ -889,9 +882,8 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-            Reduce<ReduceType::SUM>(var, sumVar, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var,
-                                                                                    pregMerge);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var, pregMerge);
         }
 
         // 整块剩余部分回刷UB，整块使用tailCountScale
@@ -903,7 +895,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
             LoadAlign(dichotomyAddVarL, tmpVarLocal + i * VL_FP32 + dichotomyAddReminderRoundUp);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-            Reduce<ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderLoopCount + i, var, pregMerge);
         }
@@ -922,7 +914,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
                       tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-            Reduce<ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderLoopCount + welfordDiffLoopCount + i, var, pregMerge);
         }
@@ -935,7 +927,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
             LoadAlign(dichotomyAddVarL, tmpVarLocal + i * VL_FP32 + dichotomyAddPowerOffset);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-            Reduce<ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + dichotomyAddReminderLoopCount + welfordDiffLoopCount + welfordReminderLoopCount + i,
                 var, pregMerge);
@@ -1031,9 +1023,9 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__ubuf__ T* xLocal, __ubuf__
                 Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
                 Muls(dichotomyAddR, dichotomyAddR, scale, pregLoop);
                 Add(sumMean, dichotomyAddL, dichotomyAddR, pregMain);
-                Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
+                Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
                 StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + j, mean,
-                                                                                        pregMerge);
+                                                                                   pregMerge);
             }
 
             // 整块剩余部分vcadd回刷UB
@@ -1042,7 +1034,7 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__ubuf__ T* xLocal, __ubuf__
                 LoadInputData<T>(dichotomyAddL, xLocal, pregMain,
                                  i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32);
                 Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
-                Reduce<ReduceType::SUM>(mean, dichotomyAddL, pregMain);
+                Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddL, pregMain);
                 StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     dichotomyAddLocal + dichotomyAddReminderLoopCount + j, mean, pregMerge);
             }
@@ -1064,9 +1056,9 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__ubuf__ T* xLocal, __ubuf__
                 Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
                 Muls(dichotomyAddR, dichotomyAddR, scale, pregLoop);
                 Add(sumVar, dichotomyAddL, dichotomyAddR, pregMain);
-                Reduce<ReduceType::SUM>(var, sumVar, pregMain);
+                Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
                 StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + j, var,
-                                                                                        pregMerge);
+                                                                                   pregMerge);
             }
 
             // 整块剩余部分vcadd回刷UB
@@ -1077,7 +1069,7 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__ubuf__ T* xLocal, __ubuf__
                 Sub(dichotomyAddL, dichotomyAddL, mean, pregMain);
                 Mul(dichotomyAddL, dichotomyAddL, dichotomyAddL, pregMain);
                 Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
-                Reduce<ReduceType::SUM>(var, dichotomyAddL, pregMain);
+                Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddL, pregMain);
                 StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     dichotomyAddLocal + dichotomyAddReminderLoopCount + j, var, pregMerge);
             }
@@ -1111,14 +1103,14 @@ __aicore__ inline void CalMeanAndRstdSpecial(__ubuf__ T* xLocal, __ubuf__ float*
             pregLoop = UpdateMask<float>(sreg0);
             LoadInputData<T>(x, xLocal, pregLoop, i * elemNumAlign);
             Muls(xScale, x, scale, pregLoop);
-            Reduce<ReduceType::SUM>(mean, xScale, pregLoop);
+            Reduce<AscendC::Reg::ReduceType::SUM>(mean, xScale, pregLoop);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + i, mean, pregMerge);
 
             Duplicate(mean, mean, pregMain);
             Sub(x, x, mean, pregLoop);
             Mul(x, x, x, pregLoop);
             Muls(xScale, x, scale, pregLoop);
-            Reduce<ReduceType::SUM>(var, xScale, pregLoop);
+            Reduce<AscendC::Reg::ReduceType::SUM>(var, xScale, pregLoop);
             NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + i, rstd, pregMerge);
         }
@@ -1350,10 +1342,8 @@ __aicore__ inline void ProcessMeanAndRstd(LocalTensor<float>& meanTensor, LocalT
                 LoadAlign(rstd, rstdLocal + i * VL_FP32);
                 Cast<T1, float, castTraitB322B16Even>(meanOut, mean, pregLoop);
                 Cast<T1, float, castTraitB322B16Even>(rstdOut, rstd, pregLoop);
-                StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(meanOutLocal + i * VL_FP32, meanOut,
-                                                                            pregLoop);
-                StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(rstdOutLocal + i * VL_FP32, rstdOut,
-                                                                            pregLoop);
+                StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(meanOutLocal + i * VL_FP32, meanOut, pregLoop);
+                StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(rstdOutLocal + i * VL_FP32, rstdOut, pregLoop);
             }
         }
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));

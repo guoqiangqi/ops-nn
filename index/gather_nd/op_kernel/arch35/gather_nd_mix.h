@@ -117,8 +117,7 @@ __simd_vf__ inline void FixIndicesVfCoreVf(__ubuf__ T2* indicesAddr, __ubuf__ T3
 
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T3>(indicesMask);
         AscendC::Reg::MaskReg pregT2 = GenT2Mask<T2, T3>(indicesMaskU32);
-        AscendC::Reg::MaskReg
-            overstepMask = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALLF>();
+        AscendC::Reg::MaskReg overstepMask = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALLF>();
         for (uint16_t k = 0; k < rank; k++) {
             AscendC::Reg::Adds(curIndex, indexStart, (indicesOffset + k), pregAll);
 

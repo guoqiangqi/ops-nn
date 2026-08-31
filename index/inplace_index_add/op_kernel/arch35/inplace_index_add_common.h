@@ -56,7 +56,7 @@ constexpr int64_t VFLEN_UINT8 = platform::GetVRegSize() / sizeof(uint8_t);
 constexpr int64_t VFLEN_UINT8HALFHALF = platform::GetVRegSize() / sizeof(uint8_t) / FOUR;
 
 static constexpr Reg::CastTrait castTraitB8B162B32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                           Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                      Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 template <typename T>
 struct MulsSelType {
     using type = typename std::conditional<
@@ -160,11 +160,9 @@ __simd_vf__ inline void CastToOriginVf(__ubuf__ CAST_T* srcAddr, __ubuf__ T* dst
         preg = Reg::UpdateMask<uint32_t>(sregMask);
         Reg::LoadAlign<CAST_T, Reg::LoadDist::DIST_NORM>(srcValue, srcAddr, srcReg);
         if constexpr (IsSameType<T, int16_t>::value) {
-            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dstAddr, (Reg::RegTensor<T>&)srcValue,
-                                                                        dstReg, preg);
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dstAddr, (Reg::RegTensor<T>&)srcValue, dstReg, preg);
         } else {
-            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK4_B32>(dstAddr, (Reg::RegTensor<T>&)srcValue,
-                                                                         dstReg, preg);
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK4_B32>(dstAddr, (Reg::RegTensor<T>&)srcValue, dstReg, preg);
         }
     }
 }
@@ -184,11 +182,11 @@ __simd_callee__ inline void LoadOneTensorForDtypeInt(__ubuf__ T* input, Reg::Reg
                                                      Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, int8_t>::value) {
-        AscendC::Reg::LoadAlign<int8_t, Reg::LoadDist::DIST_UNPACK_B8>(
-            (Reg::RegTensor<int8_t>&)(dst), ((__ubuf__ int8_t*)(input) + (offset)));
+        AscendC::Reg::LoadAlign<int8_t, Reg::LoadDist::DIST_UNPACK_B8>((Reg::RegTensor<int8_t>&)(dst),
+                                                                       ((__ubuf__ int8_t*)(input) + (offset)));
     } else if constexpr (IsSameType<T, bool>::value) {
         AscendC::Reg::LoadAlign<bool, Reg::LoadDist::DIST_UNPACK_B8>((Reg::RegTensor<bool>&)(dst),
-                                                                               ((__ubuf__ bool*)(input) + (offset)));
+                                                                     ((__ubuf__ bool*)(input) + (offset)));
     } else {
         AscendC::Reg::LoadAlign(dst, ((__ubuf__ int16_t*)(input) + (offset)));
     }
@@ -199,11 +197,11 @@ __simd_callee__ inline void StoreOneTensorForDtypeInt(__ubuf__ T* output, Reg::R
                                                       Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, int8_t>::value) {
-        AscendC::Reg::StoreAlign<int8_t, Reg::StoreDist::DIST_PACK_B16>(
-            ((__ubuf__ int8_t*)output + offset), (Reg::RegTensor<int8_t>&)src, preg);
+        AscendC::Reg::StoreAlign<int8_t, Reg::StoreDist::DIST_PACK_B16>(((__ubuf__ int8_t*)output + offset),
+                                                                        (Reg::RegTensor<int8_t>&)src, preg);
     } else if constexpr (IsSameType<T, bool>::value) {
         AscendC::Reg::StoreAlign<bool, Reg::StoreDist::DIST_PACK_B16>(((__ubuf__ bool*)output + offset),
-                                                                                (Reg::RegTensor<bool>&)src, preg);
+                                                                      (Reg::RegTensor<bool>&)src, preg);
     } else {
         AscendC::Reg::StoreAlign(((__ubuf__ int16_t*)output + offset), src, preg);
     }
@@ -300,12 +298,10 @@ public:
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> updateSumQue_;
 
     using IndexRegType = typename std::conditional<
-        IsSameType<IDX_T, int64_t>::value,
-        typename AscendC::Reg::RegTensor<uint64_t, AscendC::Reg::RegTraitNumTwo>,
+        IsSameType<IDX_T, int64_t>::value, typename AscendC::Reg::RegTensor<uint64_t, AscendC::Reg::RegTraitNumTwo>,
         typename AscendC::Reg::RegTensor<uint32_t>>::type;
     using InnerRegType = typename std::conditional<
-        IsSameType<IDX_T, int64_t>::value,
-        typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
+        IsSameType<IDX_T, int64_t>::value, typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
         typename AscendC::Reg::RegTensor<int32_t>>::type;
     using selRegType = typename std::conditional<IsSameType<VAR_T, bool>::value, int8_t, VAR_T>::type;
 
@@ -345,10 +341,9 @@ public:
             AscendC::Reg::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::Reg::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
             AscendC::Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskHalf, cmpMask);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                              maskHalf);
-            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg, uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskHalf);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg,
+                                                                                             uOut);
         }
         AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
     }
@@ -371,10 +366,9 @@ public:
             AscendC::Reg::LoadUnAlignPre(u0, startAddr - 1);
             AscendC::Reg::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::Reg::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                              cmpMask);
-            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg, uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, cmpMask);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg,
+                                                                                             uOut);
         }
         AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
     }
@@ -400,14 +394,12 @@ public:
             AscendC::Reg::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
             AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(maskDouble1, cmpMask);
             AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(maskDouble2, cmpMask);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                              maskDouble1);
-            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg, uOut);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg2, orderReg2,
-                                                                                              maskDouble2);
-            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg2, uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskDouble1);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg,
+                                                                                             uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg2, orderReg2, maskDouble2);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
+                                                                                             selReg2, uOut);
         }
         AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
     }
@@ -440,22 +432,18 @@ public:
             AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(maskFour2, maskFour3);
             AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(maskFour3, maskFour4);
             AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(maskFour4, maskFour4);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                              maskFour1);
-            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg, uOut);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg2, orderReg2,
-                                                                                              maskFour2);
-            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg2, uOut);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg3, orderReg3,
-                                                                                              maskFour3);
-            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg3, uOut);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg4, orderReg4,
-                                                                                              maskFour4);
-            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg4, uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskFour1);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg,
+                                                                                             uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg2, orderReg2, maskFour2);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
+                                                                                             selReg2, uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg3, orderReg3, maskFour3);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
+                                                                                             selReg3, uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg4, orderReg4, maskFour4);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
+                                                                                             selReg4, uOut);
         }
         AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
     }

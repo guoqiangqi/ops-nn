@@ -31,9 +31,9 @@ constexpr uint32_t SPLIT_MODE_ROWS = 0;
 constexpr uint32_t SPLIT_MODE_DCHUNKS = 1;
 
 static constexpr Reg::CastTrait castTraitFp32ToInt32 = {Reg::RegLayout::UNKNOWN, Reg::SatMode::SAT,
-                                                             Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                        Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 static constexpr Reg::CastTrait castTraitInt32ToFp32 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                             Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                        Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 template <typename T>
 class Kernel {

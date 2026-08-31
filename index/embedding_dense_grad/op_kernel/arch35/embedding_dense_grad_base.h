@@ -49,9 +49,9 @@ constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::RoundMode::UNKNOWN,
 };
 
-constexpr AscendC::Reg::CastTrait castTraitI32F32 = {
-    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait castTraitI32F32 = {AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING,
+                                                     AscendC::RoundMode::CAST_RINT};
 
 typedef struct {
     uint32_t segCount;
@@ -143,15 +143,13 @@ public:
                     AscendC::Reg::MaskReg maskHalf;
                     AscendC::Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskHalf, cmpMask);
                     // vSQZ
-                    AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                      maskHalf);
+                    AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskHalf);
                 } else {
                     // vSQZ
-                    AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                      cmpMask);
+                    AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, cmpMask);
                 }
-                AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                    noDupResAddr, selReg, ureg);
+                AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(noDupResAddr, selReg,
+                                                                                                 ureg);
                 AscendC::Reg::StoreUnAlignPost(noDupResAddr, ureg);
             }
         }
@@ -174,8 +172,7 @@ public:
             AscendC::Reg::RegTensor<int32_t> divReg, allFiveReg;
             AscendC::Reg::MaskReg maskRegUpdate;
             AscendC::Reg::UnalignRegForLoad u0;
-            AscendC::Reg::MaskReg
-                maskRegFull = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg maskRegFull = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
 
             Duplicate(allFiveReg, static_cast<int32_t>(PROCESS_GROUP),
                       maskRegFull); // Abs before reducemax, scaleReg >= 0
@@ -265,7 +262,7 @@ public:
         for (uint16_t pIdxTail = 0; pIdxTail < params.loopSegCoutTail; ++pIdxTail) {
             // vlds
             Reg::LoadAlign<uint32_t, Reg::LoadDist::DIST_BRC_B32>((Reg::RegTensor<uint32_t>&)initIdsReg,
-                                                                            sortedIndicesIndexTailAddr + pIdxTail);
+                                                                  sortedIndicesIndexTailAddr + pIdxTail);
             Reg::Muls(initIdsReg, initIdsReg, params.gradPerRowNum, maskRegUpdate);
             Reg::Add(initIdsReg, (Reg::RegTensor<VGatherIndexDType>&)serReg, initIdsReg, maskRegUpdate);
             Reg::Gather(gatherOut, gradLocalAddr, initIdsReg, maskRegUpdate);
@@ -288,8 +285,7 @@ public:
                 Reg::RegTensor<int32_t> scaleFreqInt;
                 Reg::RegTensor<float> scaleFreqReg;
                 Reg::Duplicate(scaleFreqInt, static_cast<int32_t>(params.segCount), maskReg);
-                Reg::Cast<float, int32_t, EmbeddingDenseGradBase::castTraitI32F32>(scaleFreqReg, scaleFreqInt,
-                                                                                        maskReg);
+                Reg::Cast<float, int32_t, EmbeddingDenseGradBase::castTraitI32F32>(scaleFreqReg, scaleFreqInt, maskReg);
                 Reg::Div(weightReg, weightReg, scaleFreqReg, maskRegUpdate);
             }
             ops::StoreOneTensorForDtypeT<resDtype>(resBufAddr, weightReg, maskRegUpdate, params.ubOutOffset);

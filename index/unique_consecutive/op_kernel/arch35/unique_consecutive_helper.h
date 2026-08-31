@@ -63,9 +63,8 @@ __aicore__ inline void SimpleNativePipeSync()
 }
 
 template <typename T>
-__aicore__ inline void CollectAndCopy2Ub(__ubuf__ T* dstUbAddr, Reg::RegTensor<T>& srcReg,
-                                         Reg::RegTensor<T>& tmpReg, Reg::MaskReg& cmpMask,
-                                         Reg::UnalignRegForStore& ureg)
+__aicore__ inline void CollectAndCopy2Ub(__ubuf__ T* dstUbAddr, Reg::RegTensor<T>& srcReg, Reg::RegTensor<T>& tmpReg,
+                                         Reg::MaskReg& cmpMask, Reg::UnalignRegForStore& ureg)
 {
     Reg::Squeeze<T, Reg::GatherMaskMode::STORE_REG>(tmpReg, srcReg, cmpMask);
     Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(dstUbAddr, tmpReg, ureg);
@@ -110,8 +109,7 @@ static __aicore__ inline void VFCollectPostUniqueIdx(__ubuf__ int32_t* dstIdxAdd
         Reg::LoadUnAlignPre(uregIn, curtSrcAddr);
         Reg::LoadUnAlign(xNext, uregIn, curtSrcAddr);
 
-        Reg::Compare<T1, CMPMODE::NE>(cmpRet, (Reg::RegTensor<T1>&)xPrev, (Reg::RegTensor<T1>&)xNext,
-                                           pregLoop);
+        Reg::Compare<T1, CMPMODE::NE>(cmpRet, (Reg::RegTensor<T1>&)xPrev, (Reg::RegTensor<T1>&)xNext, pregLoop);
 
         if constexpr (sizeof(T) == 1) {
             Reg::MaskReg maskQ1;
@@ -179,8 +177,7 @@ static __aicore__ inline void VFCollectPostUniqueValue(__ubuf__ T* dstValueAddr,
         Reg::LoadUnAlignPre(uregIn, curtSrcAddr);
         Reg::LoadUnAlign(xNext, uregIn, curtSrcAddr);
 
-        Reg::Compare<T1, CMPMODE::NE>(cmpRet, (Reg::RegTensor<T1>&)xPrev, (Reg::RegTensor<T1>&)xNext,
-                                           pregLoop);
+        Reg::Compare<T1, CMPMODE::NE>(cmpRet, (Reg::RegTensor<T1>&)xPrev, (Reg::RegTensor<T1>&)xNext, pregLoop);
 
         CollectAndCopy2Ub<T>(dstValueAddr, xPrev, out, cmpRet, uregOut);
     }
@@ -372,8 +369,8 @@ static __aicore__ inline void VFCastAndAddsOffsets(__ubuf__ int64_t* dstIdxAddr,
         pregLoop = Reg::UpdateMask<int64_t>(totalNums);
         Reg::AddrReg srcOffset = Reg::CreateAddrReg<int32_t>(i, REP_LENGTH);
         Reg::AddrReg dstOffset = Reg::CreateAddrReg<int64_t>(i, REP_LENGTH);
-        Reg::LoadAlign<int32_t, Reg::LoadDist::DIST_UNPACK_B32>((Reg::RegTensor<int32_t>&)srcReg,
-                                                                          srcIdxAddr, srcOffset);
+        Reg::LoadAlign<int32_t, Reg::LoadDist::DIST_UNPACK_B32>((Reg::RegTensor<int32_t>&)srcReg, srcIdxAddr,
+                                                                srcOffset);
         Reg::Adds(dstReg, srcReg, offset, pregLoop);
         Reg::StoreAlign(dstIdxAddr, dstReg, dstOffset, pregLoop);
     }
@@ -423,8 +420,7 @@ static __aicore__ inline void VFCountAdjacentNe(__ubuf__ int32_t* dstCountAddr, 
         Reg::LoadUnAlignPre(uregIn, curtSrcAddr);
         Reg::LoadUnAlign(xNext, uregIn, curtSrcAddr);
 
-        Reg::Compare<T1, CMPMODE::NE>(cmpRet, (Reg::RegTensor<T1>&)xPrev, (Reg::RegTensor<T1>&)xNext,
-                                           pregLoop);
+        Reg::Compare<T1, CMPMODE::NE>(cmpRet, (Reg::RegTensor<T1>&)xPrev, (Reg::RegTensor<T1>&)xNext, pregLoop);
 
         if constexpr (sizeof(T) == 1) {
             Reg::MaskReg maskQ1, maskQ2, maskQ3, maskQ4, maskTmp;
@@ -458,7 +454,7 @@ static __aicore__ inline void VFCountAdjacentNe(__ubuf__ int32_t* dstCountAddr, 
         }
     }
 
-    Reg::Reduce<ReduceType::SUM>(dstReg, addReg, addComReg);
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dstReg, addReg, addComReg);
     Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(dstCountAddr, dstReg, uregOut, 1);
     Reg::StoreUnAlignPost(dstCountAddr, uregOut, 0);
 }
@@ -498,9 +494,9 @@ static __aicore__ inline void VFCountAdjacentNeB64(__ubuf__ int32_t* dstCountAdd
         Reg::Add(addReg, addReg, selectReg, addComReg);
     }
 
-    Reg::Reduce<ReduceType::SUM>(dstReg, addReg, addComReg);
-    Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-        dstCountAddr, (Reg::RegTensor<int32_t>&)dstReg, uregOut, 1);
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dstReg, addReg, addComReg);
+    Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(dstCountAddr, (Reg::RegTensor<int32_t>&)dstReg,
+                                                                   uregOut, 1);
     Reg::StoreUnAlignPost(dstCountAddr, uregOut, 0);
 }
 

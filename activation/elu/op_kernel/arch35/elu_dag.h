@@ -23,12 +23,12 @@ namespace EluOp {
 using namespace Ops::Base;
 using namespace AscendC;
 #ifdef __CCE_AICORE__
-constexpr static AscendC::Reg::CastTrait castTrait0 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
-constexpr static AscendC::Reg::CastTrait castTrait1 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+constexpr static AscendC::Reg::CastTrait castTrait0 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                       AscendC::Reg::MaskMergeMode::ZEROING,
+                                                       AscendC::RoundMode::UNKNOWN};
+constexpr static AscendC::Reg::CastTrait castTrait1 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                       AscendC::Reg::MaskMergeMode::ZEROING,
+                                                       AscendC::RoundMode::CAST_RINT};
 #endif
 constexpr int ELU_ATTR_ALPHA_INDEX = 0;
 constexpr int ELU_ATTR_SCALE_INDEX = 1;
@@ -113,8 +113,8 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(count);
                     // OpCopyIn
-                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregInput,
+                                                                      (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
                     Reg::Cast<float, T, castTrait0>(vregInputFloat, vregInput, mask);
                     Reg::Muls(vregNeg, vregInputFloat, inputScale, mask);
 
@@ -144,8 +144,8 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
                     Reg::Muls(vregOutputFloat, vregOutputFloat, scale, mask);
                     Reg::Cast<T, float, castTrait1>(vregOutput, vregOutputFloat, mask);
                     // OpCopyOut
-                    Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(
-                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+                    Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
+                                                                      vregOutput, mask);
                 }
             }
         }

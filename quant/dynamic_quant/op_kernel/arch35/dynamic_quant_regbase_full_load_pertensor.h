@@ -322,8 +322,7 @@ private:
             AscendC::Reg::RegTensor<float> vreg9_2;
 
             AscendC::Reg::MaskReg preg0;
-            AscendC::Reg::MaskReg
-                preg1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg preg1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
             if constexpr (isSymmertrical == false) {
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg9_1, maxLocalAddr);
@@ -397,13 +396,13 @@ private:
                 }
             }
             if constexpr (isSymmertrical == false) {
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    maxLocalAddr, vreg9_1, preg0);
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    minLocalAddr, vreg9_2, preg0);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxLocalAddr, vreg9_1,
+                                                                                                 preg0);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(minLocalAddr, vreg9_2,
+                                                                                                 preg0);
             } else {
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    scaleLocalAddr, vreg9_1, preg0);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr,
+                                                                                                 vreg9_1, preg0);
             }
         }
     }
@@ -429,31 +428,24 @@ private:
             AscendC::Reg::RegTensor<float, Reg::RegTraitNumOne> vreg3_2;
 
             if constexpr (isSymmertrical == false) {
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg1_1,
-                                                                                               maxOutLocalAddr);
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg1_2,
-                                                                                               minOutLocalAddr);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg1_1, maxOutLocalAddr);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg1_2, minOutLocalAddr);
             } else {
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg1_1,
-                                                                                               scaleOutLocalAddr);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg1_1, scaleOutLocalAddr);
             }
 
-            AscendC::Reg::MaskReg
-                mask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             for (uint16_t i = 0; i < static_cast<uint16_t>(vfLoopNum - 1); i++) {
                 maskNum = elementNum - i * VL;
                 mask = AscendC::Reg::UpdateMask<float>(maskNum);
 
                 if constexpr (isSymmertrical == false) {
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1,
-                                                                                                maxLocalAddr + i * VL);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1, maxLocalAddr + i * VL);
                     AscendC::Reg::Max(vreg1_1, vreg0_1, vreg1_1, mask);
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_2,
-                                                                                                minLocalAddr + i * VL);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_2, minLocalAddr + i * VL);
                     AscendC::Reg::Min(vreg1_2, vreg0_2, vreg1_2, mask);
                 } else {
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                        vreg0_1, scaleLocalAddr + i * VL);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1, scaleLocalAddr + i * VL);
                     AscendC::Reg::Max(vreg1_1, vreg0_1, vreg1_1, mask);
                 }
             }
@@ -468,33 +460,30 @@ private:
                 maskNum = elementNum - i * VL;
                 mask = AscendC::Reg::UpdateMask<float>(maskNum);
                 if constexpr (isSymmertrical == false) {
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1,
-                                                                                                maxLocalAddr + i * VL);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1, maxLocalAddr + i * VL);
                     AscendC::Reg::Max(vreg1_1, vreg0_1, vreg1_1, mask);
                     AscendC::Reg::Reduce<Reg::ReduceType::MAX, float>(vreg3_1, vreg1_1, mask);
                     AscendC::Reg::Max(vreg3_1, vreg2_1, vreg3_1, mask);
 
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_2,
-                                                                                                minLocalAddr + i * VL);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_2, minLocalAddr + i * VL);
                     AscendC::Reg::Min(vreg1_2, vreg0_2, vreg1_2, mask);
                     AscendC::Reg::Reduce<Reg::ReduceType::MIN, float>(vreg3_2, vreg1_2, mask);
                     AscendC::Reg::Min(vreg3_2, vreg2_2, vreg3_2, mask);
                 } else {
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                        vreg0_1, scaleLocalAddr + i * VL);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0_1, scaleLocalAddr + i * VL);
                     AscendC::Reg::Max(vreg1_1, vreg0_1, vreg1_1, mask);
                     AscendC::Reg::Reduce<Reg::ReduceType::MAX, float>(vreg3_1, vreg1_1, mask);
                     AscendC::Reg::Max(vreg3_1, vreg2_1, vreg3_1, mask);
                 }
             }
             if constexpr (isSymmertrical == false) {
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    maxOutLocalAddr, vreg3_1, mask);
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    minOutLocalAddr, vreg3_2, mask);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxOutLocalAddr,
+                                                                                                 vreg3_1, mask);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(minOutLocalAddr,
+                                                                                                 vreg3_2, mask);
             } else {
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    scaleOutLocalAddr, vreg3_1, mask);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleOutLocalAddr,
+                                                                                                 vreg3_1, mask);
             }
         }
     }
@@ -518,14 +507,12 @@ private:
                 maskNum = elementNum - i * VL;
                 mask = AscendC::Reg::UpdateMask<float>(maskNum);
 
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0,
-                                                                                            maxLocalAddr + i * VL);
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg1,
-                                                                                            minLocalAddr + i * VL);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0, maxLocalAddr + i * VL);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg1, minLocalAddr + i * VL);
                 AscendC::Reg::Sub(vreg1, vreg0, vreg1, mask);
                 AscendC::Reg::Muls(vreg1, vreg1, float(1.0) / maxValueNoSym, mask);
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    scaleLocalAddr, vreg1, mask);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr, vreg1,
+                                                                                                 mask);
             }
         }
     }
@@ -540,8 +527,7 @@ private:
 
         __VEC_SCOPE__
         {
-            static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING,
-                                                                        true};
+            static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING, true};
             AscendC::Reg::RegTensor<float, Reg::RegTraitNumOne> vreg0;
             AscendC::Reg::RegTensor<float, Reg::RegTraitNumOne> vreg1;
 
@@ -551,16 +537,14 @@ private:
                 maskNum = elementNum - i * VL;
                 mask = AscendC::Reg::UpdateMask<float>(maskNum);
 
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0,
-                                                                                            maxLocalAddr + i * VL);
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg1,
-                                                                                            scaleLocalAddr + i * VL);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg0, maxLocalAddr + i * VL);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg1, scaleLocalAddr + i * VL);
                 AscendC::Reg::Div<float, &mode>(vreg1, vreg0, vreg1, mask);
                 AscendC::Reg::Muls(vreg1, vreg1, float(-1.0), mask);
                 AscendC::Reg::Adds(vreg1, vreg1, maxValue, mask);
 
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    offsetLocalAddr, vreg1, mask);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(offsetLocalAddr, vreg1,
+                                                                                                 mask);
             }
         }
     }
@@ -708,8 +692,7 @@ private:
             AscendC::Reg::RegTensor<yCopyDtype> vreg8;
 
             AscendC::Reg::MaskReg preg0;
-            AscendC::Reg::MaskReg
-                preg1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
+            AscendC::Reg::MaskReg preg1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
 
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vreg_scale, scaleAddr);
             if constexpr (isSymmertrical == false) {
@@ -725,8 +708,8 @@ private:
                         vreg1, xAddr + i * rowCount + j * VL);
                     AscendC::Reg::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg0);
                     if constexpr (hasSmooth) {
-                        AscendC::Reg::LoadAlign<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                            vreg2, smoothAddr + j * VL);
+                        AscendC::Reg::LoadAlign<xDtype, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2,
+                                                                                                 smoothAddr + j * VL);
                         AscendC::Reg::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
                         AscendC::Reg::Mul(vreg3, vreg3, vreg4, preg0);
                     }
@@ -749,16 +732,15 @@ private:
                         AscendC::Reg::Cast<half, int16_t, castTraitI16ToF16>(vreg7, vreg6, preg0);
                         AscendC::Reg::Pack(vreg9, (AscendC::Reg::RegTensor<uint32_t>&)vreg7);
                         AscendC::Reg::Cast<int4x2_t, half, castTraitF16ToI8>(
-                            (AscendC::Reg::RegTensor<int4x2_t>&)vreg8, (AscendC::Reg::RegTensor<half>&)vreg9,
-                            preg0);
+                            (AscendC::Reg::RegTensor<int4x2_t>&)vreg8, (AscendC::Reg::RegTensor<half>&)vreg9, preg0);
                         addr = yAddr + (i * outAlignLen + j * VL) / 2;
                     }
                     if constexpr (IsSameType<yDtype, int4b_t>::value) {
-                        AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
-                            addr, vreg8, preg1);
+                        AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(addr, vreg8,
+                                                                                                      preg1);
                     } else {
-                        AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
-                            addr, vreg8, preg0);
+                        AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(addr, vreg8,
+                                                                                                      preg0);
                     }
                 }
             }
@@ -817,17 +799,17 @@ private:
     float maxValueNoSym = 0.0;
 
     constexpr static AscendC::Reg::CastTrait castTraitB16ToB32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
     constexpr static AscendC::Reg::CastTrait castTraitF32ToI16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
     constexpr static AscendC::Reg::CastTrait castTraitI16ToF16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ROUND};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_ROUND};
     constexpr static AscendC::Reg::CastTrait castTraitF16ToI8 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_TRUNC};
     constexpr static AscendC::Reg::CastTrait castTraitF32tofp8 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
         RoundMode::CAST_RINT};

@@ -60,11 +60,11 @@ private:
 
 protected:
     constexpr static AscendC::Reg::CastTrait castB32ToB16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
     constexpr static AscendC::Reg::CastTrait castB16ToB32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
 
     const static int32_t FP32_DTYPE = 4;
     constexpr static uint32_t DOUBLE_BUFFER = 2;
@@ -243,7 +243,6 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
     lossQueue_.EnQue<T>(lossBuf);
 
     CopyOutPadLoss(lossGm_, lossQueue_, tileNum, aOffset);
-    featuresQueue_.FreeTensor(featuresBuf);
     labelsQueue_.FreeTensor(labelsBuf);
 }
 
@@ -366,8 +365,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
 
         AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T>(tailNum);
-        AscendC::Reg::MaskReg
-            pregReduce = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregReduce = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg mergePreg = AscendC::Reg::CreateMask<float, MaskPattern::VL1>();
         AscendC::Reg::MaskReg comparePreg;
 
@@ -391,9 +389,9 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
                 AscendC::Reg::Cast<float, T, castB16ToB32>(featuresRegLowest32, featuresRegLowest, pregReduce);
                 AscendC::Reg::Cast<float, T, castB16ToB32>(featuresRegHighest32, featuresRegHighest, pregReduce);
                 AscendC::Reg::Max(maxRegTemp, featuresRegLowest32, featuresRegHighest32, pregReduce);
-                AscendC::Reg::Reduce<ReduceType::MAX>(maxReg, maxRegTemp, pregReduce);
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, maxRegTemp, pregReduce);
             } else {
-                AscendC::Reg::Reduce<ReduceType::MAX>(maxReg, featuresReg, pregReduce);
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, featuresReg, pregReduce);
             }
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr + i, maxReg, mergePreg);
         }
@@ -426,8 +424,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
         AscendC::Reg::RegTensor<float> featuresReg32;
         AscendC::Reg::RegTensor<float> maxReg32;
 
-        AscendC::Reg::MaskReg
-            pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(tailNum);
         AscendC::Reg::MaskReg pregAlign = AscendC::Reg::UpdateMask<float>(tailNumAlign);
 
@@ -437,8 +434,8 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
                 AscendC::Reg::AddrReg offsetT = AscendC::Reg::CreateAddrReg<T>(i, rAlign, j, vfLen);
                 AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<float>(i, rAlign, j, vfLen);
                 if constexpr (sizeof(T) == 2) {
-                    AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        featuresReg, featuresAddr, offsetT);
+                    AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(featuresReg, featuresAddr,
+                                                                                        offsetT);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(featuresReg32, featuresReg, pregMain);
                 } else {
                     AscendC::Reg::LoadAlign(featuresReg32, featuresAddr, offset);
@@ -500,8 +497,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
         AscendC::Reg::RegTensor<T> labelsReg;
         AscendC::Reg::RegTensor<float> labelsReg32;
 
-        AscendC::Reg::MaskReg
-            pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(tailNum);
         AscendC::Reg::MaskReg pregAlign = AscendC::Reg::UpdateMask<float>(tailNumAlign);
 
@@ -513,8 +509,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
                 AscendC::Reg::LoadAlign(temp1Reg, temp1Addr, offset);
                 AscendC::Reg::Div(temp1Reg, temp1Reg, sumReg, pregMain);
                 if constexpr (sizeof(T) == 2) {
-                    AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(labelsReg, labelsAddr,
-                                                                                                  offsetT);
+                    AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(labelsReg, labelsAddr, offsetT);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(labelsReg32, labelsReg, pregMain);
                 } else {
                     AscendC::Reg::LoadAlign(labelsReg32, labelsAddr, offset);
@@ -522,8 +517,8 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
                 AscendC::Reg::Sub(backPropReg32, temp1Reg, labelsReg32, pregMain);
                 if constexpr (sizeof(T) == 2) {
                     AscendC::Reg::Cast<T, float, castB32ToB16>(backPropReg, backPropReg32, pregMain);
-                    AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(
-                        backPropAddr, backPropReg, offsetT, pregMain);
+                    AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(backPropAddr, backPropReg,
+                                                                                        offsetT, pregMain);
                 } else {
                     AscendC::Reg::StoreAlign(backPropAddr, backPropReg32, offset, pregMain);
                 }
@@ -551,8 +546,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
                     AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(
                         backPropAddr + i * rAlign + repeatTimes * vfLen, backPropReg, preg);
                 } else {
-                    AscendC::Reg::StoreAlign(backPropAddr + i * rAlign + repeatTimes * vfLen, backPropReg32,
-                                                  pregAlign);
+                    AscendC::Reg::StoreAlign(backPropAddr + i * rAlign + repeatTimes * vfLen, backPropReg32, pregAlign);
                 }
                 AscendC::Reg::LoadAlign(subReg, subAddr + i * rAlign + repeatTimes * vfLen);
                 AscendC::Reg::Log(logReg, sumReg, preg);

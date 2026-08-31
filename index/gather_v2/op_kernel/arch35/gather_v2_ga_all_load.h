@@ -396,8 +396,7 @@ __simd_vf__ inline void GatherProcessWithGA2VF(__ubuf__ int32_t* curIndicesAddr,
 
                 Reg::Add(indicesReg, indicesReg, curUpIndex, preg);
                 Reg::Gather(vd0, curXAddr, indicesReg, preg);
-                Reg::StoreAlign<int32_t, Reg::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride,
-                                                                                       preg);
+                Reg::StoreAlign<int32_t, Reg::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, preg);
                 indicesAddr += vRegBlockNum;
                 curYAddr += yInnerOffset;
             }

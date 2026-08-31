@@ -25,7 +25,7 @@ constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t HELP_BUFFER = 1024;
 constexpr int64_t RATIO = 2;
 static constexpr AscendC::Reg::CastTrait castTrait = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                           Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                      Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename T1, typename T2, const uint32_t IS_PAD = 1, typename UB_INDEXT = int16_t,
           typename CAL_INDEXT = int32_t>
@@ -52,15 +52,13 @@ private:
     __aicore__ inline void DupAndCopyToCalcBuffer(__ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr);
     __aicore__ inline void ComputeBaseIndex(Reg::RegTensor<UB_INDEXT>& srcReg, uint32_t wStrideOffset,
                                             uint32_t hInputActualPad, int32_t ncInputOffset,
-                                            Reg::RegTensor<UB_INDEXT>& t1Reg,
-                                            Reg::RegTensor<UB_INDEXT>& divResultReg,
+                                            Reg::RegTensor<UB_INDEXT>& t1Reg, Reg::RegTensor<UB_INDEXT>& divResultReg,
                                             Reg::RegTensor<UB_INDEXT>& wIndexRegUnpack);
     __aicore__ inline void ConvertIndexWithoutPadAlign(Reg::RegTensor<CAL_INDEXT>& t1Reg,
                                                        Reg::RegTensor<CAL_INDEXT>& divResultReg,
-                                                       Reg::RegTensor<CAL_INDEXT>& wIndexRegUnpack,
-                                                       CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase,
-                                                       CAL_INDEXT hInput, CAL_INDEXT dIndexBase,
-                                                       Reg::RegTensor<CAL_INDEXT>& dstReg);
+                                                       Reg::RegTensor<CAL_INDEXT>& wIndexRegUnpack, CAL_INDEXT left,
+                                                       CAL_INDEXT wInput, CAL_INDEXT hIndexBase, CAL_INDEXT hInput,
+                                                       CAL_INDEXT dIndexBase, Reg::RegTensor<CAL_INDEXT>& dstReg);
 
     __aicore__ inline void ProcessW(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, UB_INDEXT hOffset,
                                     uint32_t wStrideOffset, uint32_t hInputActualPad,
@@ -77,10 +75,10 @@ private:
                                                           const uint16_t* v2Part, uint16_t totalElem);
     __aicore__ inline void ConvertNcAndWriteArgmax(
         Reg::RegTensor<UB_INDEXT>& maxIndexReg, Reg::RegTensor<int32_t>& maxIndexConvertRegTep,
-        Reg::RegTensor<T2>& maxIndexConvertRegT2, Reg::UnalignRegForStore& u1,
-        uint32_t wInputActualAlignedPad, CAL_INDEXT hInputActualPad, CAL_INDEXT left, CAL_INDEXT wInput,
-        CAL_INDEXT hIndexBase, CAL_INDEXT hInput, CAL_INDEXT dIndexBase, CAL_INDEXT ncInputOffset, CAL_INDEXT num3D,
-        CAL_INDEXT rate4D, __ubuf__ T2*& argmaxAddrLocal, const uint16_t* v2Part, uint16_t totalElem);
+        Reg::RegTensor<T2>& maxIndexConvertRegT2, Reg::UnalignRegForStore& u1, uint32_t wInputActualAlignedPad,
+        CAL_INDEXT hInputActualPad, CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase, CAL_INDEXT hInput,
+        CAL_INDEXT dIndexBase, CAL_INDEXT ncInputOffset, CAL_INDEXT num3D, CAL_INDEXT rate4D,
+        __ubuf__ T2*& argmaxAddrLocal, const uint16_t* v2Part, uint16_t totalElem);
 
     __aicore__ inline void ComputeV2Parts(uint16_t* v2Part, uint16_t totalElem);
     __aicore__ inline void SingleRowGather(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr,
@@ -315,7 +313,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     __ubuf__ T1* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail)
 {
     Reg::RegTensor<T1> v0;
-    SetNegInfReg<T1>(v0);
+    PoolUtils::Compute::DuplicateNegInfReg<T1>(v0);
     Reg::MaskReg preg = Reg::CreateMask<T1, Reg::MaskPattern::ALL>();
     uint32_t maskCount = tail;
     for (uint16_t i = 0; i < loop; i++) {
@@ -535,34 +533,34 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             Reg::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegT2,
-                                                                                              maxIndexConvertReg);
+                                                                                    maxIndexConvertReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
-                                                                                               maxIndexConvertReg);
+                                                                                     maxIndexConvertReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else {
             Reg::RegTensor<int32_t> maxIndexConvertRegTep;
             Reg::RegTensor<T2> maxIndexConvertRegT2;
-            AscendC::Reg::UnPack<int32_t, CAL_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(
-                maxIndexConvertRegTep, maxIndexConvertReg);
+            AscendC::Reg::UnPack<int32_t, CAL_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegTep,
+                                                                                         maxIndexConvertReg);
             AscendC::Reg::UnPack<T2, int32_t, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegT2,
-                                                                                           maxIndexConvertRegTep);
+                                                                                 maxIndexConvertRegTep);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::Reg::UnPack<T2, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
-                                                                                            maxIndexConvertRegTep);
+                                                                                  maxIndexConvertRegTep);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
-            AscendC::Reg::UnPack<int32_t, CAL_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(
-                maxIndexConvertRegTep, maxIndexConvertReg);
+            AscendC::Reg::UnPack<int32_t, CAL_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegTep,
+                                                                                          maxIndexConvertReg);
             AscendC::Reg::UnPack<T2, int32_t, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegT2,
-                                                                                           maxIndexConvertRegTep);
+                                                                                 maxIndexConvertRegTep);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::Reg::UnPack<T2, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
-                                                                                            maxIndexConvertRegTep);
+                                                                                  maxIndexConvertRegTep);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
@@ -576,10 +574,9 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
                          wIndexRegUnpack);
 
         AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(t1RegCal, t1Reg);
-        AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal,
-                                                                                                 divResultReg);
+        AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal, divResultReg);
         AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(wIndexRegUnpackCal,
-                                                                                                 wIndexRegUnpack);
+                                                                                       wIndexRegUnpack);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
@@ -588,20 +585,19 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             Reg::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegT2,
-                                                                                              maxIndexConvertReg);
+                                                                                    maxIndexConvertReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
-                                                                                               maxIndexConvertReg);
+                                                                                     maxIndexConvertReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
 
         AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(t1RegCal, t1Reg);
-        AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal,
-                                                                                                  divResultReg);
+        AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal, divResultReg);
         AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(wIndexRegUnpackCal,
-                                                                                                  wIndexRegUnpack);
+                                                                                        wIndexRegUnpack);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
@@ -610,11 +606,11 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             Reg::RegTensor<T2> maxIndexConvertRegT2;
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegT2,
-                                                                                              maxIndexConvertReg);
+                                                                                    maxIndexConvertReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
-                                                                                               maxIndexConvertReg);
+                                                                                     maxIndexConvertReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
@@ -630,52 +626,46 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         Reg::UnalignRegForStore u1;
 
         AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(t1RegTep, t1Reg);
-        AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(divResultRegTep,
-                                                                                              divResultReg);
+        AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(divResultRegTep, divResultReg);
         AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(wIndexRegUnpackTep,
-                                                                                              wIndexRegUnpack);
+                                                                                    wIndexRegUnpack);
 
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(t1RegCal, t1RegTep);
-        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal,
-                                                                                               divResultRegTep);
+        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal, divResultRegTep);
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(wIndexRegUnpackCal,
-                                                                                               wIndexRegUnpackTep);
+                                                                                     wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
         Reg::StoreUnAlign(argmaxAddrLocal, (Reg::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[0]);
         Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
-        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal,
-                                                                                                divResultRegTep);
+        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal, divResultRegTep);
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(wIndexRegUnpackCal,
-                                                                                                wIndexRegUnpackTep);
+                                                                                      wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
         Reg::StoreUnAlign(argmaxAddrLocal, (Reg::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[1]);
         Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(t1RegTep, t1Reg);
-        AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegTep,
-                                                                                               divResultReg);
+        AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegTep, divResultReg);
         AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(wIndexRegUnpackTep,
-                                                                                               wIndexRegUnpack);
+                                                                                     wIndexRegUnpack);
 
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(t1RegCal, t1RegTep);
-        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal,
-                                                                                               divResultRegTep);
+        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal, divResultRegTep);
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(wIndexRegUnpackCal,
-                                                                                               wIndexRegUnpackTep);
+                                                                                     wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
         Reg::StoreUnAlign(argmaxAddrLocal, (Reg::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[2]);
         Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
-        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal,
-                                                                                                divResultRegTep);
+        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal, divResultRegTep);
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(wIndexRegUnpackCal,
-                                                                                                wIndexRegUnpackTep);
+                                                                                      wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexConvertReg);
         Reg::StoreUnAlign(argmaxAddrLocal, (Reg::RegTensor<T2>&)maxIndexConvertReg, u1, v2Part[3]);
@@ -715,37 +705,37 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegT2,
-                                                                                              maxIndexCalReg);
+                                                                                    maxIndexCalReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
-                                                                                               maxIndexCalReg);
+                                                                                     maxIndexCalReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 4 == sizeof(T2)) {
-            AscendC::Reg::UnPack<int32_t, CAL_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(
-                maxIndexConvertRegTep, maxIndexCalReg);
+            AscendC::Reg::UnPack<int32_t, CAL_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegTep,
+                                                                                         maxIndexCalReg);
 
             AscendC::Reg::UnPack<T2, int32_t, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegT2,
-                                                                                           maxIndexConvertRegTep);
+                                                                                 maxIndexConvertRegTep);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
             AscendC::Reg::UnPack<T2, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
-                                                                                            maxIndexConvertRegTep);
+                                                                                  maxIndexConvertRegTep);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
-            AscendC::Reg::UnPack<int32_t, CAL_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(
-                maxIndexConvertRegTep, maxIndexCalReg);
+            AscendC::Reg::UnPack<int32_t, CAL_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegTep,
+                                                                                          maxIndexCalReg);
 
             AscendC::Reg::UnPack<T2, int32_t, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegT2,
-                                                                                           maxIndexConvertRegTep);
+                                                                                 maxIndexConvertRegTep);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
             AscendC::Reg::UnPack<T2, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
-                                                                                            maxIndexConvertRegTep);
+                                                                                  maxIndexConvertRegTep);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
@@ -754,10 +744,9 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         Reg::RegTensor<CAL_INDEXT> maxIndexCalReg;
 
         AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(t1RegCal, t1Reg);
-        AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal,
-                                                                                                 divResultReg);
+        AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal, divResultReg);
         AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(wIndexRegUnpackCal,
-                                                                                                 wIndexRegUnpack);
+                                                                                       wIndexRegUnpack);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
@@ -765,20 +754,19 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegT2,
-                                                                                              maxIndexCalReg);
+                                                                                    maxIndexCalReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[0]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
-                                                                                               maxIndexCalReg);
+                                                                                     maxIndexCalReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[1]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
 
         AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(t1RegCal, t1Reg);
-        AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal,
-                                                                                                  divResultReg);
+        AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal, divResultReg);
         AscendC::Reg::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(wIndexRegUnpackCal,
-                                                                                                  wIndexRegUnpack);
+                                                                                        wIndexRegUnpack);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
@@ -786,11 +774,11 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         } else if constexpr (sizeof(CAL_INDEXT) * 2 == sizeof(T2)) {
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(maxIndexConvertRegT2,
-                                                                                              maxIndexCalReg);
+                                                                                    maxIndexCalReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[2]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             AscendC::Reg::UnPack<T2, CAL_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(maxIndexConvertRegT2,
-                                                                                               maxIndexCalReg);
+                                                                                     maxIndexCalReg);
             Reg::StoreUnAlign(argmaxAddrLocal, maxIndexConvertRegT2, u1, v2Part[3]);
             Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
@@ -800,52 +788,46 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         Reg::RegTensor<CAL_INDEXT> maxIndexCalReg;
 
         AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(t1RegTep, t1Reg);
-        AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(divResultRegTep,
-                                                                                              divResultReg);
+        AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(divResultRegTep, divResultReg);
         AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::LOWEST>(wIndexRegUnpackTep,
-                                                                                              wIndexRegUnpack);
+                                                                                    wIndexRegUnpack);
 
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(t1RegCal, t1RegTep);
-        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal,
-                                                                                               divResultRegTep);
+        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal, divResultRegTep);
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(wIndexRegUnpackCal,
-                                                                                               wIndexRegUnpackTep);
+                                                                                     wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
         Reg::StoreUnAlign(argmaxAddrLocal, (Reg::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[0]);
         Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
-        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal,
-                                                                                                divResultRegTep);
+        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal, divResultRegTep);
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(wIndexRegUnpackCal,
-                                                                                                wIndexRegUnpackTep);
+                                                                                      wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
         Reg::StoreUnAlign(argmaxAddrLocal, (Reg::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[1]);
         Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(t1RegTep, t1Reg);
-        AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegTep,
-                                                                                               divResultReg);
+        AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegTep, divResultReg);
         AscendC::Reg::UnPack<int32_t, UB_INDEXT, AscendC::Reg::HighLowPart::HIGHEST>(wIndexRegUnpackTep,
-                                                                                               wIndexRegUnpack);
+                                                                                     wIndexRegUnpack);
 
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(t1RegCal, t1RegTep);
-        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal,
-                                                                                               divResultRegTep);
+        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(divResultRegCal, divResultRegTep);
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::LOWEST>(wIndexRegUnpackCal,
-                                                                                               wIndexRegUnpackTep);
+                                                                                     wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
         Reg::StoreUnAlign(argmaxAddrLocal, (Reg::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[2]);
         Reg::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
 
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(t1RegCal, t1RegTep);
-        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal,
-                                                                                                divResultRegTep);
+        AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(divResultRegCal, divResultRegTep);
         AscendC::Reg::UnPack<CAL_INDEXT, int32_t, AscendC::Reg::HighLowPart::HIGHEST>(wIndexRegUnpackCal,
-                                                                                                wIndexRegUnpackTep);
+                                                                                      wIndexRegUnpackTep);
         ConvertIndexWithoutPadAlign(t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput,
                                     dIndexBase, maxIndexCalReg);
         Reg::StoreUnAlign(argmaxAddrLocal, (Reg::RegTensor<T2>&)maxIndexCalReg, u1, v2Part[3]);
@@ -872,9 +854,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
 __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::ProcessW(
     __ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, UB_INDEXT hOffset, uint32_t wStrideOffset,
-    uint32_t hInputActualPad, Reg::RegTensor<UB_INDEXT>& indexReg, uint16_t dKernel, uint16_t hKernel,
-    uint16_t wKernel, uint16_t repeatElem, UB_INDEXT outputOffset, Reg::RegTensor<UB_INDEXT>& maxIndexReg,
-    uint16_t dDilation, uint16_t hDilation, uint16_t wDilation)
+    uint32_t hInputActualPad, Reg::RegTensor<UB_INDEXT>& indexReg, uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
+    uint16_t repeatElem, UB_INDEXT outputOffset, Reg::RegTensor<UB_INDEXT>& maxIndexReg, uint16_t dDilation,
+    uint16_t hDilation, uint16_t wDilation)
 {
     Reg::RegTensor<UB_INDEXT> indexWithOffset;
     Reg::RegTensor<T1> calcReg;
@@ -887,7 +869,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     Reg::UnalignRegForStore u0;
 
     __ubuf__ T1* maxValueAddrLocal = maxValueAddr + outputOffset;
-    SetNegInfReg<T1>(maxReg);
+    PoolUtils::Compute::DuplicateNegInfReg<T1>(maxReg);
     Reg::Adds(maxIndexReg, indexReg, hOffset, allMaskU16);
     for (uint16_t d = 0; d < dKernel; d++) {
         for (uint16_t i = 0; i < hKernel; i++) {
@@ -1073,7 +1055,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
             Reg::RegTensor<UB_INDEXT> maxIndexReg;
             UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
             __ubuf__ T2* argmaxAddrLocal = argmaxAddr + ncOutBase;
-            CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+            PoolUtils::Index::GenGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
             for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dLoopTimes); dLoop++) {
                 UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncInputBase + dLoop * dBatchInputStride);
                 UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncOutBase + dLoop * dBatchOutputStride);
@@ -1157,7 +1139,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                 Reg::RegTensor<UB_INDEXT> maxIndexReg;
                 UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
                 __ubuf__ T2* argmaxAddrLocal = argmaxAddr + ncDOutBase;
-                CalGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
+                PoolUtils::Index::GenGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
                 for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
                     UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncDInputBase + hLoop * hInputStride);
                     UB_INDEXT wOutputOffset = static_cast<UB_INDEXT>(ncDOutBase + hLoop * hOutputStride);
@@ -1241,7 +1223,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
         Reg::RegTensor<T2> maxIndexConvertRegT2;
         Reg::UnalignRegForStore u1;
         __ubuf__ T2* argmaxAddrLocal = argmaxAddr;
-        CalGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
+        PoolUtils::Index::GenGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual,
+                                                      wStride);
 
         for (uint16_t ncLoop = 0; ncLoop < ncLoopTimes; ncLoop++) {
             UB_INDEXT wOffset = static_cast<UB_INDEXT>(ncLoop * wInputStrideU32);
@@ -1439,7 +1422,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                     UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
                     __ubuf__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncDOutBase) +
                                                    static_cast<T2>(hLoop * hOutputStride);
-                    CalGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
+                    PoolUtils::Index::GenGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
                     ProcessW(computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg,
                              dKernel, hKernel, wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation,
                              wDilation);
@@ -1455,7 +1438,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                 UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
                 __ubuf__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncDOutBase) +
                                                static_cast<T2>(hLoopTimes * hOutputStride);
-                CalGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
+                PoolUtils::Index::GenGatterIndex2D<UB_INDEXT>(indexReg, rate2D, wOutputActual, wStride);
 
                 UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(ncDInputBase + tailHInputOffset);
                 UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(ncDOutBase + tailHOutputOffset);
@@ -1537,7 +1520,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                 UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
                 __ubuf__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncOutBase) +
                                                static_cast<T2>(dLoop * dBatchOutputStride);
-                CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+                PoolUtils::Index::GenGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
                 ProcessW(computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
                          hKernel, wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation, wDilation);
                 ConvertBaseIndexAndWriteArgmax(maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset,
@@ -1552,7 +1535,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
             UB_INDEXT ncInputOffset = static_cast<UB_INDEXT>(ncInputBase);
             __ubuf__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncOutBase) +
                                            static_cast<T2>(dLoopTimes * dBatchOutputStride);
-            CalGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+            PoolUtils::Index::GenGatterIndex3D<UB_INDEXT>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
             UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(ncInputBase + tailDInputOffset);
             UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(ncOutBase + tailDOutputOffset);
             ProcessW(computeAddr, maxValueAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
@@ -1627,7 +1610,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
             Reg::RegTensor<T2> maxIndexConvertRegT2;
             Reg::UnalignRegForStore u1;
             __ubuf__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncLoop * wOutStrideU32);
-            CalGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
+            PoolUtils::Index::GenGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual,
+                                                          wStride);
             ProcessW(computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
                      hKernel, wKernel, repeatsElem, wOutputOffset, maxIndexReg, dDilation, hDilation, wDilation);
             ConvertNcAndWriteArgmax(maxIndexReg, maxIndexConvertRegTep, maxIndexConvertRegT2, u1,
@@ -1643,7 +1627,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
         Reg::RegTensor<T2> maxIndexConvertRegT2;
         Reg::UnalignRegForStore u1;
         __ubuf__ T2* argmaxAddrLocal = argmaxAddr + static_cast<T2>(ncLoopTimes * wOutStrideU32);
-        CalGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
+        PoolUtils::Index::GenGatterIndex4D<UB_INDEXT>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual,
+                                                      wStride);
 
         UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(tailNcInputOffset);
         UB_INDEXT wOutputOffsetTail = static_cast<UB_INDEXT>(tailNcOutputOffset);

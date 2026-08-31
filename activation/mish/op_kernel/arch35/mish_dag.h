@@ -30,12 +30,12 @@ const float FP32_NEG_ONE = -1.0;
 const float FP32_NEG_TWO = -2.0;
 
 #ifdef __CCE_AICORE__
-constexpr static AscendC::Reg::CastTrait castTrait0 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
-constexpr static AscendC::Reg::CastTrait castTrait1 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+constexpr static AscendC::Reg::CastTrait castTrait0 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                       AscendC::Reg::MaskMergeMode::ZEROING,
+                                                       AscendC::RoundMode::UNKNOWN};
+constexpr static AscendC::Reg::CastTrait castTrait1 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                       AscendC::Reg::MaskMergeMode::ZEROING,
+                                                       AscendC::RoundMode::CAST_RINT};
 #endif
 
 namespace MishDag1 {
@@ -71,11 +71,10 @@ struct MishCustom : public Vec::ElemwiseUnaryOP<T, T> {
                 mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(count);
                 // OpCopyIn
                 if constexpr (std::is_same_v<T, float>) {
-                    Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                          (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                    Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
                 } else {
-                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregInput16, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregInput16,
+                                                                      (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
                     Reg::Cast<float, T, castTrait0>(vregInput, vregInput16, mask);
                 }
                 Reg::Muls(vregInputNegNumerator, vregInput, FP32_NEG_ONE, mask);             // -x
@@ -101,12 +100,12 @@ struct MishCustom : public Vec::ElemwiseUnaryOP<T, T> {
 
                 // OpCopyOut
                 if constexpr (std::is_same_v<T, float>) {
-                    Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B32>(
-                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+                    Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
+                                                                      vregOutput, mask);
                 } else {
                     Reg::Cast<T, float, castTrait1>(vregOutput16, vregOutput, mask);
-                    Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(
-                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput16, mask);
+                    Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
+                                                                      vregOutput16, mask);
                 }
             }
         }

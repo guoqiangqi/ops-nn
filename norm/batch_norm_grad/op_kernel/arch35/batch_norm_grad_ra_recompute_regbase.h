@@ -152,12 +152,10 @@ public:
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(xFoldAddr, xMainReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(dyFoldAddr, dyMainReg, pMask, offset);
-                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg,
-                                                                                             meanReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg,
-                                                                                             dyMainReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg,
-                                                                                             rstdReg, pMask);
+                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, meanReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, dyMainReg,
+                                                                                   pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
                     StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
                     StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
                 }
@@ -206,19 +204,16 @@ public:
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(dyFoldAddr, dyFoldReg, pMask, offset);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyMainReg, dyMainReg,
-                                                                                             dyFoldReg, pMask);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyMainReg, dyMainReg, dyFoldReg,
+                                                                                   pMask);
                     StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
                     LoadOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(xFoldAddr, xFoldReg, pMask, offset);
-                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg,
-                                                                                             meanReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg,
-                                                                                             dyFoldReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg,
-                                                                                             rstdReg, pMask);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg,
-                                                                                             xFoldReg, pMask);
+                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, meanReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, dyFoldReg,
+                                                                                   pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, rstdReg, pMask);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, xFoldReg, pMask);
                     StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
                 }
             }
@@ -277,10 +272,10 @@ public:
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<float>(dbetaAddr, dbetaCacheReg, pMask, offset);
                     LoadOneTensor<float>(dgammaAddr, dgammaCacheReg, pMask, offset);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg,
-                                                                                             dbetaCacheReg, pMask);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg,
-                                                                                             dgammaCacheReg, pMask);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, dbetaCacheReg,
+                                                                                   pMask);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, dgammaCacheReg,
+                                                                                   pMask);
                 }
                 StoreOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride + cacheIdLoop * innerLoopStride);
                 StoreOneTensor<float>(dgammaAddr, dgammaReg, pMask,
@@ -335,21 +330,15 @@ public:
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
-                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg,
-                                                                                             pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg,
-                                                                                             pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg,
-                                                                                             pMask);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg,
-                                                                                             pMask);
-                    AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg,
-                                                                                                     reciprocal, pMask);
+                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
+                    AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal,
+                                                                                           pMask);
                     AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, dyReg,
-                                                                                             pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, gammaReg,
-                                                                                             pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, dyReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, gammaReg, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
                 }
             }
@@ -419,8 +408,7 @@ public:
             __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr() + resultOffset;
             __ubuf__ WEIGHT_TYPE* dbetaTypeAddr = (__ubuf__ WEIGHT_TYPE*)dbetaTensor.GetPhyAddr();
             __ubuf__ WEIGHT_TYPE* dgammaTypeAddr = (__ubuf__ WEIGHT_TYPE*)dgammaTensor.GetPhyAddr();
-            AscendC::Reg::MaskReg
-                pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::RegTensor<float> dbetaReg, dgammaReg;
             LoadOneTensor<float>(dbetaAddr, dbetaReg, pFull, 0);
             LoadOneTensor<float>(dgammaAddr, dgammaReg, pFull, 0);

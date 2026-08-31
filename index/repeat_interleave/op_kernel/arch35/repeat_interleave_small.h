@@ -60,10 +60,10 @@ __simd_vf__ inline void IndexRepeatVf(__ubuf__ T* inputAddr, __ubuf__ T* outputA
     AscendC::Reg::RegTensor<T> inputRegTensor;
     AscendC::Reg::LoadUnAlignPre(uIn, inputAddr);
     AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn, inputAddr,
-                                                                                        inputStride);
+                                                                              inputStride);
     for (uint16_t i = 0; i < repeatTimes; i++) {
-        AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(outputAddr, inputRegTensor,
-                                                                                             uOut, inputStride);
+        AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(outputAddr, inputRegTensor, uOut,
+                                                                                   inputStride);
         AscendC::Reg::StoreUnAlignPost(outputAddr, uOut, 0);
     }
 }
@@ -78,11 +78,11 @@ __simd_vf__ inline void IndexRepeatGroupVf(__ubuf__ T* inputAddr, __ubuf__ T* ou
     for (uint16_t repeatIdx = 0; repeatIdx < static_cast<uint16_t>(repeatLen); repeatIdx++) {
         uint16_t repeatTimes = repeatsLocalAddr[repeatIdx];
         AscendC::Reg::LoadUnAlignPre(uIn, inputAddr);
-        AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
-                                                                                            inputAddr, inputStride);
+        AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn, inputAddr,
+                                                                                  inputStride);
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                outputAddr, inputRegTensor, uOut, inputStride);
+            AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(outputAddr, inputRegTensor, uOut,
+                                                                                       inputStride);
         }
         AscendC::Reg::StoreUnAlignPost(outputAddr, uOut, 0);
     }

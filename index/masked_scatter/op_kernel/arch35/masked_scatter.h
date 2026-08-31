@@ -68,8 +68,8 @@ __simd_callee__ inline void CopyMaskToPrefixSumVf(__ubuf__ uint8_t* maskAddr, __
     AscendC::Reg::RegTensor<uint8_t> mask;
     auto prefixSumTmpAddr = prefixSumAddr;
     for (uint16_t i = 0; i < size0; ++i) {
-        AscendC::Reg::LoadAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE,
-                                     Reg::LoadDist::DIST_UNPACK4_B8>(mask, maskAddr, vfLen);
+        AscendC::Reg::LoadAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK4_B8>(
+            mask, maskAddr, vfLen);
         AscendC::Reg::StoreAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(
             prefixSumTmpAddr, (AscendC::Reg::RegTensor<int32_t>&)mask, vfLen, p0);
     }

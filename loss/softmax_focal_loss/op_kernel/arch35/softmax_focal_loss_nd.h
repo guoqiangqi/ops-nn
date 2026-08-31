@@ -63,8 +63,7 @@ private:
     __aicore__ inline void LoadPredTargetWeight(RegTensor<float>& p32, RegTensor<float>& t32, RegTensor<float>& w32,
                                                 __ubuf__ T* predPtr, __ubuf__ int32_t* targetPtr,
                                                 __ubuf__ TW* weightPtr, AscendC::Reg::AddrReg offT,
-                                                AscendC::Reg::AddrReg offW, AscendC::Reg::AddrReg offF,
-                                                MaskReg preg);
+                                                AscendC::Reg::AddrReg offW, AscendC::Reg::AddrReg offF, MaskReg preg);
     __aicore__ inline void CeFwOfSeg(RegTensor<float>& ceReg, RegTensor<float>& fwReg, RegTensor<float>& p32,
                                      RegTensor<float>& t32, RegTensor<float>& w32, float gamma, float alpha,
                                      MaskReg preg);
@@ -87,11 +86,11 @@ private:
 
 protected:
     constexpr static AscendC::Reg::CastTrait castB16ToB32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
-    constexpr static AscendC::Reg::CastTrait castI32ToF32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait castI32ToF32 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                             AscendC::Reg::MaskMergeMode::ZEROING,
+                                                             AscendC::RoundMode::CAST_RINT};
 
     constexpr static uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
@@ -308,8 +307,8 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CopyOutRow(int64_t 
         for (uint16_t i = 0; i < aTimes; ++i) {
             AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(valReg, rowValAddr + i);
             for (uint16_t j = 0; j < repeatTimes; ++j) {
-                AscendC::Reg::AddrReg offF = AscendC::Reg::CreateAddrReg<float>(
-                    i, static_cast<uint32_t>(strideT), j, vfLen);
+                AscendC::Reg::AddrReg offF = AscendC::Reg::CreateAddrReg<float>(i, static_cast<uint32_t>(strideT), j,
+                                                                                vfLen);
                 AscendC::Reg::StoreAlign(yF32Addr, valReg, offF, pregMain);
             }
         }

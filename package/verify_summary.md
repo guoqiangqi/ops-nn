@@ -178,10 +178,82 @@
 | group_norm | norm | 1 | 2 | 2 | PASS | package/group_norm/ |
 | apply_adam_d | optim | 1 | 3 | 3 | PASS | package/apply_adam_d/ |
 | apply_adam_w | optim | 1 | 3 | 3 | PASS | package/apply_adam_w/ |
+| acts_ulq_input_grad | quant | - | 4 | 4 | PASS | package/acts_ulq_input_grad/ |
+| adaptive_max_pool2d | pooling | - | 6 | 6 | PASS | package/adaptive_max_pool2d/ |
+| adaptive_max_pool3d_grad | pooling | - | 6 | 6 | PASS | package/adaptive_max_pool3d_grad/ |
+| l2_loss | loss | - | 3 | 3 | PASS | package/l2_loss/ |
+| lp_loss | loss | - | 3 | 3 | PASS | package/lp_loss/ |
+| lp_norm_v2 | norm | - | 5 | 5 | PASS | package/lp_norm_v2/ |
+| mse_loss | loss | - | 3 | 3 | PASS | package/mse_loss/ |
+| p_relu_grad_reduce | activation | - | 3 | 3 | PASS | package/p_relu_grad_reduce/ |
+| renorm | norm | - | 3 | 3 | PASS | package/renorm/ |
+| smooth_l1_loss_v2 | loss | - | 3 | 3 | PASS | package/smooth_l1_loss_v2/ |
+| soft_margin_loss | loss | - | 3 | 3 | PASS | package/soft_margin_loss/ |
 
-## 补充说明
+---
 
-### matmul/common/cmct/ 公共模板文件（5 个）
+## 完整总结
+
+### 验证结果
+
+| 批次 | 算子数 | PASS | DIFF | FAIL |
+|------|--------|------|------|------|
+| 第一批（主仓算子） | 178 | 178 | 0 | 0 |
+| 第二批（剩余算子 + third_party 依赖算子 + using namespace） | 12 | 12 | 0 | 0 |
+| **合计** | **190** | **190** | **0** | **0** |
+
+- 验证平台：`ascend950`
+- 验证方法：逐算子编译，对比替换前后 binary `.o` 文件 MD5
+- 二进制产物：2808 个 `.o` 文件，替换前后 MD5 完全一致
+- 验证产物目录：190 个（`package/<op>/`）
+
+### 代码改动统计
+
+| 指标 | 数量 |
+|------|------|
+| 修改源码文件总数 | 498 个（495 `.h` + 2 `.cpp` + 1 `.md`） |
+| 代码行变化 | +969,065 行 / -34,750 行 |
+
+### 按分类统计修改文件
+
+| 分类 | 文件数 |
+|------|--------|
+| norm | 128 |
+| index | 90 |
+| activation | 87 |
+| pooling | 72 |
+| quant | 55 |
+| loss | 24 |
+| matmul | 16 |
+| foreach | 9 |
+| experimental | 5 |
+| optim | 4 |
+| conv | 4 |
+| vfusion | 1 |
+| hash | 1 |
+| common | 1 |
+
+### 替换规则
+
+| 替换形式 | 替换后 | 说明 |
+|---------|--------|------|
+| `MicroAPI::` → `Reg::` | 42,926 处 | 实际 API 调用 |
+| `namespace MicroAPI = AscendC::MicroAPI;` → `namespace Reg = AscendC::Reg;` | 17 处 | 局部命名空间别名 |
+| `namespace MicroAPI = AscendC::Reg;` → `namespace Reg = AscendC::Reg;` | 含于上 | matmul 算子中的局部别名 |
+| `using namespace AscendC::MicroAPI;` → `using namespace AscendC::Reg;` | 66 处 | using namespace 声明 |
+| `using MicroAPI::` → `using Reg::` | 若干 | using 声明 |
+
+### 覆盖范围
+
+- nn 主仓所有 `op_kernel` 目录（activation、norm、index、loss、quant、pooling、matmul、foreach、hash、vfusion、conv、optim）
+- experimental 实验性算子（elu、sigmoid）
+- common/shared 公共模板（matmul/common/cmct 5 个文件、norm_common、pool_3d_common、pool_grad_common、scatter_nd_common、scatter_reduce_common、adaptive_pool3d_common、foreach_utils、common/inc 等）
+- third_party 公共依赖（opbase: load_store_utils.h、reduce_operator.h；ops-tensor: 3 个 blaze 模板）
+
+
+### 补充说明
+
+#### matmul/common/cmct/ 公共模板文件（5 个）
 | 文件 | 替换 | 验证方式 |
 |------|------|----------|
 | matmul/common/cmct/prologue/block_prologue_b_cast_scsc.h | MicroAPI::→Reg::, namespace alias 修正 | 通过 dual_level_quant_batch_matmul / weight_quant_batch_matmul_v2 编译验证 |
@@ -190,25 +262,19 @@
 | matmul/common/cmct/prologue/tile/antiquant_zn.h | 同上 | 同上 |
 | matmul/common/cmct/prologue/tile/tile_cast_b8_to_b16.h | 同上 | 同上 |
 
-### 其他 common/shared 目录（11 个目录）
-通过依赖算子编译验证 PASS，已替换 MicroAPI::→Reg::
-
-### namespace alias 修正
+#### namespace alias 修正
 部分 matmul 文件有局部别名 `namespace MicroAPI = AscendC::MicroAPI/Reg;`，
-sed 只替换 `MicroAPI::`→`Reg::` 不覆盖 alias 声明，
-导致 `Reg::` 无法解析，已统一修正为 `namespace Reg = AscendC::Reg;`
+初次替换 `MicroAPI::`→`Reg::` 后未同步更新 alias 声明，
+导致 `Reg::` 无法解析（编译报 `use of undeclared identifier 'Reg'`），
+已统一修正为 `namespace Reg = AscendC::Reg;` 后验证通过。
 
-### op_host 注释（已清理）
+#### op_host 注释
 quant/fake_quant_with_min_max_vars/op_host/arch35/fake_quant_with_min_max_vars_tiling.cpp
 注释中 "VF MicroAPI" 已统一替换为 "VF Reg"。
 
-### 注释残留清理（已完成）
-迁移后 24 个 arch35 文件注释中仍残留 "MicroAPI" 文字（docstring/行内注释），
-已全部替换为 "Reg"，确保代码与注释一致。涉及文件见下方清单。
-
-### 最终统计
-- PASS: 178
-- FAIL: 0
-- SKIP: 0
-- DIFF: 0
-- 总计: 178 个算子全部 PASS
+#### 验证产物
+每个算子目录 `package/<op>/` 下包含：
+- `A_before.md5` — 替换前 baseline binary MD5
+- `B_after.md5` — 替换后 binary MD5
+- `diff.txt` — MD5 对比结果（全部为空，即无差异）
+- `build_before.log` / `build_after.log` — 编译日志（部分算子）

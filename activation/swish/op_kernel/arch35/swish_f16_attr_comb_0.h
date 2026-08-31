@@ -100,8 +100,8 @@ private:
                 AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
                     vreg2, vreg1, static_cast<float>(-1.0) * tilingDataPtr_->scale, preg0);
                 AscendC::Reg::Exp<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg3, vreg2, preg0);
-                AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                    vreg4, vreg3, static_cast<float>(1.0), preg0);
+                AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg4, vreg3,
+                                                                                       static_cast<float>(1.0), preg0);
                 AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg5, vreg1, vreg4, preg0);
                 AscendC::Reg::Cast<half, float, castTrait1>(vreg6, vreg5, preg0);
                 AscendC::Reg::StoreAlign<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(
@@ -134,11 +134,11 @@ private:
     LocalTensor<half> bufferIn0_;
     LocalTensor<half> bufferOut0_;
     constexpr static AscendC::Reg::CastTrait castTrait0 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-    constexpr static AscendC::Reg::CastTrait castTrait1 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
+    constexpr static AscendC::Reg::CastTrait castTrait1 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING,
+                                                           AscendC::RoundMode::CAST_RINT};
 };
 } // namespace Swish
 #endif // ASCENDC_SWISH_F16_ATTR_COMB_0_H_

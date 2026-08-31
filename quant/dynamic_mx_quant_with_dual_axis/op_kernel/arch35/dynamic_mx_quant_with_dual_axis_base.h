@@ -135,34 +135,30 @@ private:
 
 protected:
     static constexpr Reg::CastTrait castTraitXdtypetoFp32Zero = {
-        Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN};
+        Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
     static constexpr Reg::CastTrait castTraitXdtypetoFp32One = {
-        Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN};
+        Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
     static constexpr Reg::CastTrait castTraitHalf2BF16 = {Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN,
-                                                               Reg::MaskMergeMode::ZEROING,
-                                                               AscendC::RoundMode::CAST_TRUNC};
+                                                          Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
     // DynamicDtypeRange需要CAST_RINT (四舍五入)，与OCP的CAST_TRUNC (截断) 不同
     static constexpr Reg::CastTrait castTraitHalf2BF16Rint = {
-        Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT};
+        Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
     static constexpr Reg::CastTrait castTraitBF16toFp4 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                               Reg::MaskMergeMode::ZEROING, roundMode};
+                                                          Reg::MaskMergeMode::ZEROING, roundMode};
     static constexpr Reg::CastTrait castTraitFp32toBF16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                                Reg::MaskMergeMode::ZEROING, roundMode};
+                                                           Reg::MaskMergeMode::ZEROING, roundMode};
     static constexpr Reg::CastTrait castTraitFp32toYdtype = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                                  Reg::MaskMergeMode::ZEROING, roundMode};
+                                                             Reg::MaskMergeMode::ZEROING, roundMode};
     // FP32→FP8 四路RegLayout Cast (参考DynamicMxQuant ComputeData优化模式)
     // 将4组64个FP32值分别Cast到FP8的不同字节位置，通过Add合并后一次Store输出
     static constexpr Reg::CastTrait castTraitFp32toFP8Layout0 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                                      Reg::MaskMergeMode::ZEROING, roundMode};
+                                                                 Reg::MaskMergeMode::ZEROING, roundMode};
     static constexpr Reg::CastTrait castTraitFp32toFP8Layout1 = {Reg::RegLayout::ONE, Reg::SatMode::SAT,
-                                                                      Reg::MaskMergeMode::ZEROING, roundMode};
+                                                                 Reg::MaskMergeMode::ZEROING, roundMode};
     static constexpr Reg::CastTrait castTraitFp32toFP8Layout2 = {Reg::RegLayout::TWO, Reg::SatMode::SAT,
-                                                                      Reg::MaskMergeMode::ZEROING, roundMode};
-    static constexpr Reg::CastTrait castTraitFp32toFP8Layout3 = {
-        Reg::RegLayout::THREE, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, roundMode};
+                                                                 Reg::MaskMergeMode::ZEROING, roundMode};
+    static constexpr Reg::CastTrait castTraitFp32toFP8Layout3 = {Reg::RegLayout::THREE, Reg::SatMode::SAT,
+                                                                 Reg::MaskMergeMode::ZEROING, roundMode};
 
 private:
     // tiling data
@@ -530,8 +526,7 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
             Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
             Reg::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
-            Reg::StoreAlign<uint16_t>(mxScale1ReciprocalAddr + i * oneBlockCountB16_, reversedShareExp1,
-                                           maskReduceB16);
+            Reg::StoreAlign<uint16_t>(mxScale1ReciprocalAddr + i * oneBlockCountB16_, reversedShareExp1, maskReduceB16);
         }
         // 计算-2轴的scale2和1/scale2 交织第一部分
         // inf/nan值单独处理，结果为E8M0的nan
@@ -583,10 +578,9 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
         Reg::Select<uint16_t>(reversedShareExp2One, reversedShareExp2One, zero, zeroMask);
         Reg::Select<uint16_t>(reversedShareExp2One, specialExp, reversedShareExp2One, invalidDataMask);
         // 交织搬出mxScale和1/scale
-        Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScale2Addr, mxScale2ZeroB8, mxScale2OneB8,
-                                                                          maskB8);
-        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(
-            mxScale2ReciprocalAddr, reversedShareExp2Zero, reversedShareExp2One, maskAll);
+        Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScale2Addr, mxScale2ZeroB8, mxScale2OneB8, maskB8);
+        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, reversedShareExp2Zero,
+                                                                  reversedShareExp2One, maskAll);
     }
 #endif
 }
@@ -709,10 +703,10 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
             // 与0交织: [v0,0,v1,0,...,v7,0,...] → Cast Zero可一次取出全部8个有效值
             Reg::Interleave(absMaxDim1, zeroB16, absMaxDim1, zeroB16);
             Reg::Cast<float, xDtype, castTraitXdtypetoFp32Zero>((Reg::RegTensor<float>&)maxFP32_0,
-                                                                     (Reg::RegTensor<xDtype>&)absMaxDim1, maskAll);
+                                                                (Reg::RegTensor<xDtype>&)absMaxDim1, maskAll);
             // 乘以 1/Amax(DType): max * invDtypeMax
             Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0,
-                          (Reg::RegTensor<float>&)invMax, maskFP32);
+                     (Reg::RegTensor<float>&)invMax, maskFP32);
             // 提取FP32指数: 右移23位
             Reg::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
             // 提取FP32尾数: 与尾数掩码
@@ -744,8 +738,7 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
             Reg::Sub(reversedShareExp1, biasE8M0, scale1BF16, maskAll);
             Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
             Reg::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
-            Reg::StoreAlign<uint16_t>(mxScale1ReciprocalAddr + i * oneBlockCountB16_, reversedShareExp1,
-                                           maskReduceB16);
+            Reg::StoreAlign<uint16_t>(mxScale1ReciprocalAddr + i * oneBlockCountB16_, reversedShareExp1, maskReduceB16);
             // 恢复zeroB16 (Interleave会修改dst1)
             Reg::Duplicate(zeroB16, 0);
         }
@@ -760,9 +753,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
         // ---------- 处理absMax1Dim2 (偶数列, -2轴scale的交织第一部分) ----------
         // Zero半 (偶数位) — 复用-1轴寄存器: maxFP32_0, expFP32_0, manFP32_0
         Reg::Cast<float, xDtype, castTraitXdtypetoFp32Zero>((Reg::RegTensor<float>&)maxFP32_0,
-                                                                 (Reg::RegTensor<xDtype>&)absMax1Dim2, maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0,
-                      (Reg::RegTensor<float>&)invMax, maskFP32);
+                                                            (Reg::RegTensor<xDtype>&)absMax1Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)invMax,
+                 maskFP32);
         Reg::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
@@ -779,9 +772,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 
         // One半 (奇数位) - 使用独立的p0Odd/p1Odd，与Zero半并行
         Reg::Cast<float, xDtype, castTraitXdtypetoFp32One>((Reg::RegTensor<float>&)maxFP32_1,
-                                                                (Reg::RegTensor<xDtype>&)absMax1Dim2, maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1,
-                      (Reg::RegTensor<float>&)invMax, maskFP32);
+                                                           (Reg::RegTensor<xDtype>&)absMax1Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)invMax,
+                 maskFP32);
         Reg::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
@@ -812,9 +805,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
         // ---------- 处理absMax2Dim2 (奇数列, -2轴scale的交织第二部分) ----------
         // Zero半 — 再次复用maxFP32_0, expFP32_0, manFP32_0
         Reg::Cast<float, xDtype, castTraitXdtypetoFp32Zero>((Reg::RegTensor<float>&)maxFP32_0,
-                                                                 (Reg::RegTensor<xDtype>&)absMax2Dim2, maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0,
-                      (Reg::RegTensor<float>&)invMax, maskFP32);
+                                                            (Reg::RegTensor<xDtype>&)absMax2Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)invMax,
+                 maskFP32);
         Reg::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
@@ -830,9 +823,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 
         // One半 - 使用独立的p0Odd/p1Odd，与Zero半并行
         Reg::Cast<float, xDtype, castTraitXdtypetoFp32One>((Reg::RegTensor<float>&)maxFP32_1,
-                                                                (Reg::RegTensor<xDtype>&)absMax2Dim2, maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1,
-                      (Reg::RegTensor<float>&)invMax, maskFP32);
+                                                           (Reg::RegTensor<xDtype>&)absMax2Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)invMax,
+                 maskFP32);
         Reg::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, NUMBER_ZERO_U32, maskFP32);
@@ -860,10 +853,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
         Reg::Select<uint16_t>(absMax0, specialExp, absMax0, invalidDataMask);
 
         // 交织搬出-2轴的mxScale和1/scale
-        Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScale2Addr, mxScale1B8, mxScale2OneB8,
-                                                                          maskB8);
-        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, reversedShareExp1,
-                                                                            absMax0, maskAll);
+        Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScale2Addr, mxScale1B8, mxScale2OneB8, maskB8);
+        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, reversedShareExp1, absMax0,
+                                                                  maskAll);
     }
 #endif
 }
@@ -1016,8 +1008,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 
             // 输出-1轴scale (uint8)
             Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(mxScale1B8, scaleValue);
-            Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, mxScale1B8,
-                                                                                   oneBlockCountB8_, maskReduceB8);
+            Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, mxScale1B8, oneBlockCountB8_,
+                                                                         maskReduceB8);
 
             // 计算-1轴1/scale
             // sharedExp是左移7位前的指数差值，可直接用于BF16域1/scale计算
@@ -1026,8 +1018,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
             Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
             Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
             Reg::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
-            Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                mxScale1ReciprocalAddr, reversedShareExp1, oneBlockCountB16_, maskReduceB16);
+            Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(mxScale1ReciprocalAddr, reversedShareExp1,
+                                                                          oneBlockCountB16_, maskReduceB16);
         }
 
         // ========================================================================
@@ -1096,10 +1088,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
         Reg::Select<uint16_t>(absVal0, specialExp, absVal0, invalidDataMask);
 
         // 交织搬出-2轴的mxScale和1/scale
-        Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScale2Addr, mxScale1B8, mxScale2OneB8,
-                                                                          maskB8);
-        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, reversedShareExp1,
-                                                                            absVal0, maskAll);
+        Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScale2Addr, mxScale1B8, mxScale2OneB8, maskB8);
+        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, reversedShareExp1, absVal0,
+                                                                  maskAll);
     }
 }
 
@@ -1219,10 +1210,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
             // 与0交织: [v0,0,v1,0,...,v7,0,...] → Cast Zero可一次取出全部8个有效值
             Reg::Interleave(absMaxDim1, zeroB16, absMaxDim1, zeroB16);
             Reg::Cast<float, xDtype, castTraitXdtypetoFp32Zero>((Reg::RegTensor<float>&)maxFP32_0,
-                                                                     (Reg::RegTensor<xDtype>&)absMaxDim1, maskAll);
+                                                                (Reg::RegTensor<xDtype>&)absMaxDim1, maskAll);
             // 乘以 1/dstTypeMax
-            Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0,
-                          invDstTypeMaxReg, maskFP32);
+            Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0, invDstTypeMaxReg, maskFP32);
             // 提取FP32指数: 右移23位
             Reg::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
             // 提取FP32尾数: 与尾数掩码
@@ -1243,8 +1233,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 
             // --- 输出-1轴scale (uint8) ---
             Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(mxScale1B8, scale1B16_0);
-            Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, mxScale1B8,
-                                                                                   oneBlockCountB8_, maskReduceB8);
+            Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, mxScale1B8, oneBlockCountB8_,
+                                                                         maskReduceB8);
 
             // --- 计算并输出-1轴 1/scale (与原始DynamicMxQuant一致: inf→nan, special→specialExp, 无零值检查) ---
             Reg::Compare<uint16_t, CMPMODE::NE>(infMask, scale1BF16, maxEleBF16, maskAll);
@@ -1252,8 +1242,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
             Reg::Sub(reversedShareExp1, biasE8M0, scale1BF16, maskAll);
             Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
             Reg::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
-            Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                mxScale1ReciprocalAddr, reversedShareExp1, oneBlockCountB16_, maskReduceB16);
+            Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(mxScale1ReciprocalAddr, reversedShareExp1,
+                                                                          oneBlockCountB16_, maskReduceB16);
             // 恢复zeroB16 (Interleave会修改dst1)
             Reg::Duplicate(zeroB16, 0);
         }
@@ -1268,9 +1258,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
         // ---------- 处理absMax1Dim2 (偶数列, -2轴scale的交织第一部分) ----------
         // Zero半 (偶数位) — 复用循环体偶数部分寄存器
         Reg::Cast<float, xDtype, castTraitXdtypetoFp32Zero>((Reg::RegTensor<float>&)maxFP32_0,
-                                                                 (Reg::RegTensor<xDtype>&)absMax1Dim2, maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0, invDstTypeMaxReg,
-                      maskFP32);
+                                                            (Reg::RegTensor<xDtype>&)absMax1Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0, invDstTypeMaxReg, maskFP32);
         Reg::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
         // 条件舍入: 仅normal场景 (无subnormal)
@@ -1284,9 +1273,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 
         // One半 (奇数位) — 复用循环体奇数部分寄存器
         Reg::Cast<float, xDtype, castTraitXdtypetoFp32One>((Reg::RegTensor<float>&)maxFP32_1,
-                                                                (Reg::RegTensor<xDtype>&)absMax1Dim2, maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1, invDstTypeMaxReg,
-                      maskFP32);
+                                                           (Reg::RegTensor<xDtype>&)absMax1Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1, invDstTypeMaxReg, maskFP32);
         Reg::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_1, NUMBER_ZERO_U32, maskFP32);
@@ -1313,9 +1301,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
         // ---------- 处理absMax2Dim2 (奇数列, -2轴scale的交织第二部分) ----------
         // Zero半 — 复用循环体偶数部分寄存器
         Reg::Cast<float, xDtype, castTraitXdtypetoFp32Zero>((Reg::RegTensor<float>&)maxFP32_0,
-                                                                 (Reg::RegTensor<xDtype>&)absMax2Dim2, maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0, invDstTypeMaxReg,
-                      maskFP32);
+                                                            (Reg::RegTensor<xDtype>&)absMax2Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0, invDstTypeMaxReg, maskFP32);
         Reg::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, NUMBER_ZERO_U32, maskFP32);
@@ -1327,9 +1314,8 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
 
         // One半 — 复用循环体奇数部分寄存器
         Reg::Cast<float, xDtype, castTraitXdtypetoFp32One>((Reg::RegTensor<float>&)maxFP32_1,
-                                                                (Reg::RegTensor<xDtype>&)absMax2Dim2, maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1, invDstTypeMaxReg,
-                      maskFP32);
+                                                           (Reg::RegTensor<xDtype>&)absMax2Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1, invDstTypeMaxReg, maskFP32);
         Reg::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_1, NUMBER_ZERO_U32, maskFP32);
@@ -1354,10 +1340,9 @@ DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, roundMode, scaleAlg>::C
         Reg::Select<uint16_t>(absMax0, specialExp, absMax0, invalidDataMask);
 
         // 交织搬出-2轴的mxScale和1/scale
-        Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScale2Addr, mxScale1B8, mxScale2OneB8,
-                                                                          maskB8);
-        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, reversedShareExp1,
-                                                                            absMax0, maskAll);
+        Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScale2Addr, mxScale1B8, mxScale2OneB8, maskB8);
+        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, reversedShareExp1, absMax0,
+                                                                  maskAll);
     }
 }
 
@@ -1428,8 +1413,8 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             Reg::Cast<y1Dtype, xDtype, castTraitBF16toFp4>(dim1x1FP4, dim1x1, dataMaskB16);
 
             // copy to ub
-            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
-                y2Addr + (i * ubRowLen_ / DIGIT_TWO), (Reg::RegTensor<uint8_t>&)dim0x0FP4, dataMaskB8);
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(y2Addr + (i * ubRowLen_ / DIGIT_TWO),
+                                                                     (Reg::RegTensor<uint8_t>&)dim0x0FP4, dataMaskB8);
             Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
                 y2Addr + OUT_ELE_NUM_ONE_BLK + (i * ubRowLen_ / DIGIT_TWO), (Reg::RegTensor<uint8_t>&)dim0x1FP4,
                 dataMaskB8);
@@ -1533,14 +1518,14 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim1x0ZeroBF16, dim1x0ZeroFP32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim1x0OneBF16, dim1x0OneFP32, dataMaskB32);
 
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim0x0ZeroBF16, (Reg::RegTensor<uint32_t>&)dim0x0ZeroBF16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim0x0OneBF16, (Reg::RegTensor<uint32_t>&)dim0x0OneBF16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim1x0ZeroBF16, (Reg::RegTensor<uint32_t>&)dim1x0ZeroBF16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim1x0OneBF16, (Reg::RegTensor<uint32_t>&)dim1x0OneBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x0ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x0ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x0OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x0OneBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim1x0ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim1x0ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim1x0OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim1x0OneBF16);
             Reg::Interleave(dim0x0ZeroBF16, dim0x0OneBF16, dim0x0ZeroBF16, dim0x0OneBF16);
             Reg::Interleave(dim1x0ZeroBF16, dim1x0OneBF16, dim1x0ZeroBF16, dim1x0OneBF16);
 
@@ -1559,14 +1544,14 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim1x1ZeroBF16, dim1x1ZeroFP32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim1x1OneBF16, dim1x1OneFP32, dataMaskB32);
 
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim0x1ZeroBF16, (Reg::RegTensor<uint32_t>&)dim0x1ZeroBF16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim0x1OneBF16, (Reg::RegTensor<uint32_t>&)dim0x1OneBF16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim1x1ZeroBF16, (Reg::RegTensor<uint32_t>&)dim1x1ZeroBF16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim1x1OneBF16, (Reg::RegTensor<uint32_t>&)dim1x1OneBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x1ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x1ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x1OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x1OneBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim1x1ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim1x1ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim1x1OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim1x1OneBF16);
             Reg::Interleave(dim0x1ZeroBF16, dim0x1OneBF16, dim0x1ZeroBF16, dim0x1OneBF16);
             Reg::Interleave(dim1x1ZeroBF16, dim1x1OneBF16, dim1x1ZeroBF16, dim1x1OneBF16);
 
@@ -1579,8 +1564,8 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             Reg::Cast<y1Dtype, bfloat16_t, castTraitBF16toFp4>(dim1x1FP4, dim1x1ZeroBF16, dataMaskB16);
 
             // copy to ub
-            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
-                y2Addr + (i * ubRowLen_ / DIGIT_TWO), (Reg::RegTensor<uint8_t>&)dim0x0FP4, dataMaskB8);
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(y2Addr + (i * ubRowLen_ / DIGIT_TWO),
+                                                                     (Reg::RegTensor<uint8_t>&)dim0x0FP4, dataMaskB8);
             Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
                 y2Addr + OUT_ELE_NUM_ONE_BLK + (i * ubRowLen_ / DIGIT_TWO), (Reg::RegTensor<uint8_t>&)dim0x1FP4,
                 dataMaskB8);
@@ -1659,14 +1644,14 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             Reg::Cast<y1Dtype, float, castTraitFp32toFP8Layout3>(fp8Layout3, x1OneFP32, maskAll);
             // Add合并: 4个字节位置的FP8值合并到一个寄存器
             Reg::Add((Reg::RegTensor<uint8_t>&)fp8Layout0, (Reg::RegTensor<uint8_t>&)fp8Layout0,
-                          (Reg::RegTensor<uint8_t>&)fp8Layout2, maskFP8);
+                     (Reg::RegTensor<uint8_t>&)fp8Layout2, maskFP8);
             Reg::Add((Reg::RegTensor<uint8_t>&)fp8Layout1, (Reg::RegTensor<uint8_t>&)fp8Layout1,
-                          (Reg::RegTensor<uint8_t>&)fp8Layout3, maskFP8);
+                     (Reg::RegTensor<uint8_t>&)fp8Layout3, maskFP8);
             Reg::Add((Reg::RegTensor<uint8_t>&)fp8Layout0, (Reg::RegTensor<uint8_t>&)fp8Layout0,
-                          (Reg::RegTensor<uint8_t>&)fp8Layout1, maskFP8);
+                     (Reg::RegTensor<uint8_t>&)fp8Layout1, maskFP8);
             // 一次性输出256个FP8值
-            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_NORM_B8>(
-                y1Addr + i * vlForHalfNumber_ * DIGIT_TWO, (Reg::RegTensor<uint8_t>&)fp8Layout0, maskFP8);
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_NORM_B8>(y1Addr + i * vlForHalfNumber_ * DIGIT_TWO,
+                                                                   (Reg::RegTensor<uint8_t>&)fp8Layout0, maskFP8);
         }
     }
 #endif
@@ -1719,10 +1704,10 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             Reg::Cast<y1Dtype, float, castTraitFp32toFP8Layout1>(fp8Layout1, x1FP32, pregAll32);
             // Add合并: byte0和byte1位置的FP8值合并到一个寄存器
             Reg::Add((Reg::RegTensor<uint8_t>&)fp8Layout0, (Reg::RegTensor<uint8_t>&)fp8Layout0,
-                          (Reg::RegTensor<uint8_t>&)fp8Layout1, maskFP8);
+                     (Reg::RegTensor<uint8_t>&)fp8Layout1, maskFP8);
             // Pack: 提取每个uint32的低16位(包含2个FP8值)，紧凑为128个FP8
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)fp8Layout0, (Reg::RegTensor<uint32_t>&)fp8Layout0);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)fp8Layout0,
+                                                                    (Reg::RegTensor<uint32_t>&)fp8Layout0);
 
             Reg::StoreAlign(y2Addr + (j * ubRowLen_), (Reg::RegTensor<uint8_t>&)fp8Layout0, pregAll8);
         }
@@ -1774,8 +1759,7 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
     Reg::Compares<float, CMPMODE::EQ>(zeroMask, Reg, 0, pregAll32);
     Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
     Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-    Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)Reg, negZero, (Reg::RegTensor<int32_t>&)Reg,
-                              zeroMask);
+    Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)Reg, negZero, (Reg::RegTensor<int32_t>&)Reg, zeroMask);
 }
 
 template <typename xDtype, typename y1Dtype, typename y2Dtype, AscendC::RoundMode roundMode, uint64_t scaleAlg>

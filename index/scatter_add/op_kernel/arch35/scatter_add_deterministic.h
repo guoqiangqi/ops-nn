@@ -33,13 +33,13 @@ constexpr uint32_t SORT_STAT_PADDING = 64;
 constexpr uint64_t UB_AGLIN_VALUE = 32;
 
 static constexpr Reg::CastTrait castTraitFP322INT32 = {Reg::RegLayout::UNKNOWN, Reg::SatMode::SAT,
-                                                            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                       Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 static constexpr Reg::CastTrait castTraitINT322FP32 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                       Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-static constexpr Reg::CastTrait castTraitFP322T = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                        Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+static constexpr Reg::CastTrait castTraitFP322T = {Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING,
+                                                   RoundMode::CAST_RINT};
 
 constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::Reg::RegLayout::ZERO,
@@ -312,15 +312,13 @@ __simd_vf__ inline void ComputeUniqueIdNumVf(__ubuf__ U* sortedIndicesAddr, __ub
         if constexpr (std::is_same<int64_t, U>::value) {
             AscendC::Reg::MaskReg maskHalf;
             AscendC::Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskHalf, cmpMask);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg0, orderReg,
-                                                                                              maskHalf);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg0, orderReg, maskHalf);
         } else {
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg0, orderReg,
-                                                                                              cmpMask);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg0, orderReg, cmpMask);
         }
 
-        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
-                                                                                                   selReg0, ureg0);
+        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg0,
+                                                                                         ureg0);
     }
     AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, ureg0);
 }
@@ -405,8 +403,7 @@ __simd_vf__ inline void ComputeSumVf(__ubuf__ T* updatesAddr, __ubuf__ float* up
         AscendC::Reg::RegTensor<T> dstReg1;
         AscendC::Reg::RegTensor<T> dstReg2;
         AscendC::Reg::RegTensor<float> tmpRegB32;
-        AscendC::Reg::MaskReg
-            maskReg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg maskReg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
         Reg::UnalignRegForLoad u0;
         AscendC::Reg::UnalignRegForStore uOut;
         AscendC::Reg::MaskReg maskReg1;
@@ -735,8 +732,7 @@ __simd_vf__ inline void DeQuantizeForSumVf(uint64_t postVarAlignSizeFp32, uint64
         Div(resRegFp32, resRegFp32, dataReg, pregLoop);
         if constexpr (!std::is_same<float, T>::value) {
             Cast<T, float, castTraitFP322T>(resReg, resRegFp32, pregLoop);
-            AscendC::Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(sumResOffset + i * vfLen, resReg,
-                                                                                 pregLoop);
+            AscendC::Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(sumResOffset + i * vfLen, resReg, pregLoop);
         } else {
             AscendC::Reg::StoreAlign(sumResOffset + i * vfLen, resRegFp32, pregLoop);
         }

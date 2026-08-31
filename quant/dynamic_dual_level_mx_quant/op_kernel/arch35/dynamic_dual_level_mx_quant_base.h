@@ -87,19 +87,15 @@ private:
 
 protected:
     static constexpr Reg::CastTrait castTraitXdtypetoFp32Zero = {
-        Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN};
+        Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
     static constexpr Reg::CastTrait castTraitXdtypetoFp32One = {
-        Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN};
+        Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
     static constexpr Reg::CastTrait castTraitHalf2BF16 = {Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN,
-                                                               Reg::MaskMergeMode::ZEROING,
-                                                               AscendC::RoundMode::CAST_TRUNC};
+                                                          Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
     static constexpr Reg::CastTrait castTraitBF16toFp4 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                               Reg::MaskMergeMode::ZEROING, roundMode};
+                                                          Reg::MaskMergeMode::ZEROING, roundMode};
     static constexpr Reg::CastTrait castTraitFp32toBF16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                                Reg::MaskMergeMode::ZEROING,
-                                                                AscendC::RoundMode::CAST_RINT};
+                                                           Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
 private:
     // tiling data
@@ -497,14 +493,14 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
     }
 
     for (uint16_t j = 0; j < static_cast<uint16_t>(loopNum); j++) {
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_NORM>(
-            x0, xUbAddr, vlForHalfNumber_);
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_NORM>(
-            x1, xUbAddr, vlForHalfNumber_);
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_NORM>(
-            x2, xUbAddr, vlForHalfNumber_);
-        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_NORM>(
-            x3, xUbAddr, vlForHalfNumber_);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_NORM>(x0, xUbAddr,
+                                                                                             vlForHalfNumber_);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_NORM>(x1, xUbAddr,
+                                                                                             vlForHalfNumber_);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_NORM>(x2, xUbAddr,
+                                                                                             vlForHalfNumber_);
+        Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_NORM>(x3, xUbAddr,
+                                                                                             vlForHalfNumber_);
         if constexpr (needSmoothScale) {
             Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_NORM>(
                 smoothScale0, smoothScaleUbAddr, vlForHalfNumber_);
@@ -538,18 +534,17 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         Reg::Max(absX0, absX0, absX2, maskAll16);
         Reg::Reduce<Reg::ReduceType::MAX>(absX0, absX0, maskAll16);
 
-        Reg::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(
-            level0Scale, (AscendC::Reg::RegTensor<xDtype>&)absX0, maskAll16);
+        Reg::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(level0Scale, (AscendC::Reg::RegTensor<xDtype>&)absX0,
+                                                            maskAll16);
         Reg::Mul(level0Scale, level0Scale, (AscendC::Reg::RegTensor<float>&)yMaxExp, maskAll32);
         // 当level0_scale是subnormal时，直接赋0
         Reg::Compare<uint32_t, CMPMODE::LT>(invalidDataMask, (AscendC::Reg::RegTensor<uint32_t>&)level0Scale,
-                                                 invalidData, maskAll32);
-        Reg::Select<float>(level0Scale, (AscendC::Reg::RegTensor<float>&)(zero), level0Scale,
-                                invalidDataMask);
+                                            invalidData, maskAll32);
+        Reg::Select<float>(level0Scale, (AscendC::Reg::RegTensor<float>&)(zero), level0Scale, invalidDataMask);
 
         // 输出1个值,非对齐搬出
         Reg::StoreUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(level0ScaleUbAddr, level0Scale, ureg,
-                                                                               static_cast<uint32_t>(1));
+                                                                     static_cast<uint32_t>(1));
 
         Reg::Duplicate(level0Scale, level0Scale, maskAll32);
 
@@ -559,8 +554,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         CalcXTmp(xTmpUbAddr + j * blockSizeRow_ + DIGIT_256, level0Scale, x2, x2ZeroFP32, x2OneFP32);
         CalcXTmp(xTmpUbAddr + j * blockSizeRow_ + DIGIT_384, level0Scale, x3, x3ZeroFP32, x3OneFP32);
     }
-    Reg::StoreUnAlignPost<float, Reg::PostLiteral::POST_MODE_UPDATE>(level0ScaleUbAddr, ureg,
-                                                                               static_cast<int32_t>(0));
+    Reg::StoreUnAlignPost<float, Reg::PostLiteral::POST_MODE_UPDATE>(level0ScaleUbAddr, ureg, static_cast<int32_t>(0));
 }
 
 template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale>
@@ -589,9 +583,9 @@ __simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needS
     Reg::Cast<xDtype, float, castTraitFp32toBF16>(xOne, xOneFP32, maskAll32);
 
     Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)xZero,
-                                                                      (Reg::RegTensor<uint32_t>&)xZero);
+                                                            (Reg::RegTensor<uint32_t>&)xZero);
     Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)xOne,
-                                                                      (Reg::RegTensor<uint32_t>&)xOne);
+                                                            (Reg::RegTensor<uint32_t>&)xOne);
 
     Reg::Interleave(xZero, xOne, xZero, xOne);
     Reg::Select<xDtype>(xZero, xReg, xZero, zeroMask);
@@ -696,9 +690,9 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         // 采用非对齐搬出
         Reg::UnalignRegForStore ureg;
         Reg::StoreUnAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(level1ScaleUbAddr, mxScale1B8, ureg,
-                                                                                 static_cast<uint32_t>(DIGIT_EIGHT));
+                                                                       static_cast<uint32_t>(DIGIT_EIGHT));
         Reg::StoreUnAlignPost<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(level1ScaleUbAddr, ureg,
-                                                                                     static_cast<int32_t>(0));
+                                                                           static_cast<int32_t>(0));
 
         // 公式中的1/X
         // 只有在E1M2时，yMaxExp=0，xTmp0ExpBF16可能会等于biasE8M0
@@ -708,8 +702,8 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
         Reg::Select<uint16_t>(reversedShareExp1, reversedShareExp1, zero, zeroMask);
         Reg::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
         // 搬出8位1/scale，占一个UBBlock方便后续取值计算
-        Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-            level1ScaleReciprocalUbAddr, reversedShareExp1, UBBlockSize_ / sizeof(uint16_t), maskReduceB16);
+        Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(level1ScaleReciprocalUbAddr, reversedShareExp1,
+                                                                      UBBlockSize_ / sizeof(uint16_t), maskReduceB16);
     }
 }
 
@@ -763,10 +757,10 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
             ComputeFP4FromHalf(xTmp0OneFP32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(xTmp0ZeroBF16, xTmp0ZeroFP32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(xTmp0OneBF16, xTmp0OneFP32, dataMaskB32);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)xTmp0ZeroBF16, (Reg::RegTensor<uint32_t>&)xTmp0ZeroBF16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)xTmp0OneBF16, (Reg::RegTensor<uint32_t>&)xTmp0OneBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)xTmp0ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)xTmp0ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)xTmp0OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)xTmp0OneBF16);
             Reg::Interleave(xTmp0ZeroBF16, xTmp0OneBF16, xTmp0ZeroBF16, xTmp0OneBF16);
 
             // x1 cast to bf16
@@ -779,10 +773,10 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
             ComputeFP4FromHalf(xTmp1OneFP32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(xTmp1ZeroBF16, xTmp1ZeroFP32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(xTmp1OneBF16, xTmp1OneFP32, dataMaskB32);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)xTmp1ZeroBF16, (Reg::RegTensor<uint32_t>&)xTmp1ZeroBF16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)xTmp1OneBF16, (Reg::RegTensor<uint32_t>&)xTmp1OneBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)xTmp1ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)xTmp1ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)xTmp1OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)xTmp1OneBF16);
             Reg::Interleave(xTmp1ZeroBF16, xTmp1OneBF16, xTmp1ZeroBF16, xTmp1OneBF16);
 
             // interleave x0 and x1
@@ -847,8 +841,7 @@ __simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needS
     Reg::Compares<float, CMPMODE::EQ>(zeroMask, Reg, 0, pregAll32);
     Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
     Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-    Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)Reg, negZero, (Reg::RegTensor<int32_t>&)Reg,
-                              zeroMask);
+    Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)Reg, negZero, (Reg::RegTensor<int32_t>&)Reg, zeroMask);
 }
 
 template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale>

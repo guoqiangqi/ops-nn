@@ -53,16 +53,16 @@ private:
     LocalTensor<float> targetWeightLocal;
     LocalTensor<float> weightLocal;
     constexpr static Reg::DivSpecificMode divMode = {Reg::MaskMergeMode::ZEROING, false,
-                                                          DivAlgo::PRECISION_1ULP_FTZ_FALSE};
+                                                     DivAlgo::PRECISION_1ULP_FTZ_FALSE};
 
     constexpr static Reg::CastTrait castS642S32 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                        Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                   Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
     constexpr static Reg::CastTrait castTrait0 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                       Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                  Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
     constexpr static Reg::CastTrait castTrait1 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                       Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                  Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     int64_t peerLoopNum = 0;
 };
 
@@ -175,11 +175,9 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
         Reg::MaskReg pregUp = Reg::UpdateMask<float>(tailNum);
         Reg::MaskReg pregUp2 = Reg::UpdateMask<T1>(tailNumAlign);
         for (uint16_t ni = 0; ni < nNum; ni++) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regSmoothGrad,
-                                                                                           smoothGradAttr + ni);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regSmoothGrad, smoothGradAttr + ni);
             if constexpr (isWeight == 1) {
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regSmoothGradSum,
-                                                                                               sumAddr + ni);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regSmoothGradSum, sumAddr + ni);
             }
             for (uint16_t loop = 0; loop < repeatTimes; loop++) {
                 Reg::AddrReg srcOffset = Reg::CreateAddrReg<T1>(ni, totalCLenAlign, loop, vfLen);
@@ -206,8 +204,7 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
                 Reg::Add(regSmoothB32, regSmoothB32, regXGrad, regAllFp32);
                 if constexpr (!IsSameType<T1, float>::value) {
                     Reg::Cast<T1, float, castTrait1>(regSmooth, regSmoothB32, regAllFp32);
-                    Reg::StoreAlign<T1, Reg::StoreDist::DIST_PACK_B32>(xGradAddr, regSmooth, srcOffset,
-                                                                                 regAllFp32);
+                    Reg::StoreAlign<T1, Reg::StoreDist::DIST_PACK_B32>(xGradAddr, regSmooth, srcOffset, regAllFp32);
                 } else {
                     Reg::StoreAlign(xGradAddr, regSmoothB32, srcOffset, regAllFp32);
                 }
@@ -269,8 +266,7 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
         Reg::MaskReg pregUp = Reg::UpdateMask<float>(tailNum);
         Reg::MaskReg pregUp1 = Reg::UpdateMask<float>(tailNumAlign);
         for (uint16_t ni = 0; ni < nNum; ni++) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regNllLossGrad,
-                                                                                           nllLossGradAddr + ni);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regNllLossGrad, nllLossGradAddr + ni);
             for (uint16_t loop = 0; loop < repeatTimes; loop++) {
                 Reg::AddrReg srcOffset = Reg::CreateAddrReg<T1>(ni, totalCLenAlign, loop, vfLen);
                 Reg::AddrReg outOffset = Reg::CreateAddrReg<float>(ni, totalCLenAlign, loop, vfLen);
@@ -340,8 +336,7 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
             if constexpr (IsSameType<T2, int64_t>::value) {
                 Reg::LoadAlign(regTarget, targetAddr, srcOffset);
                 Reg::Cast<int32_t, T2, castS642S32>(regTargetB32Tmp, regTarget, regAllB32);
-                Reg::Pack((Reg::RegTensor<uint32_t>&)regTargetB32,
-                               (Reg::RegTensor<uint64_t>&)regTargetB32Tmp);
+                Reg::Pack((Reg::RegTensor<uint32_t>&)regTargetB32, (Reg::RegTensor<uint64_t>&)regTargetB32Tmp);
                 regAllGather = Reg::CreateMask<int32_t, Reg::MaskPattern::H>();
             } else {
                 Reg::LoadAlign(regTargetB32, targetAddr, srcOffset);
@@ -350,17 +345,16 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
             Reg::Add(regTargetB32, regTargetB32, regIndex1, regAllB32);
             Reg::LoadAlign(regNllLossGrad, nllLossGradAddr, outOffset);
             Reg::Gather(regGather, xGradTmpAddr + loop * vfLen * totalCLenAlign,
-                             (Reg::RegTensor<uint32_t>&)regTargetB32, regAllGather);
+                        (Reg::RegTensor<uint32_t>&)regTargetB32, regAllGather);
             Reg::Sub(regGather1, regGather, regNllLossGrad, regAllB32);
             Reg::Scatter(xGradTmpAddr + loop * vfLen * totalCLenAlign, regGather1,
-                              (Reg::RegTensor<uint32_t>&)regTargetB32, regAllGather);
+                         (Reg::RegTensor<uint32_t>&)regTargetB32, regAllGather);
         }
         for (uint16_t k = 0; k < tailLoopNums; k++) {
             if constexpr (IsSameType<T2, int64_t>::value) {
                 Reg::LoadAlign(regTarget, targetAddrT);
                 Reg::Cast<int32_t, T2, castS642S32>(regTargetB32Tmp, regTarget, regAllB32);
-                Reg::Pack((Reg::RegTensor<uint32_t>&)regTargetB32,
-                               (Reg::RegTensor<uint64_t>&)regTargetB32Tmp);
+                Reg::Pack((Reg::RegTensor<uint32_t>&)regTargetB32, (Reg::RegTensor<uint64_t>&)regTargetB32Tmp);
             } else {
                 Reg::LoadAlign(regTargetB32, targetAddrT);
             }
@@ -651,16 +645,16 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
             }
             if constexpr (isIgnore == 1) {
                 Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regIgnoreSelect, ignoreSelectAddr,
-                                                                                    (int32_t)vfLen);
+                                                                          (int32_t)vfLen);
                 Reg::Mul(regGradLoss, regIgnoreSelect, regGradLoss, pregUp);
             }
             if constexpr (isWeight == 1) {
                 Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regtargetWeight, targetWeightAddr,
-                                                                                    (int32_t)vfLen);
+                                                                          (int32_t)vfLen);
                 Reg::Mul(regGradLoss, regGradLoss, regtargetWeight, pregUp);
             }
-            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(targetCastAddr, regGradLoss,
-                                                                                 (int32_t)vfLen, pregUp);
+            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(targetCastAddr, regGradLoss, (int32_t)vfLen,
+                                                                       pregUp);
         }
     }
     if constexpr (reductionKey == REDUCTION_NONE) {
@@ -719,19 +713,18 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
             }
             if constexpr (isIgnore == 1) {
                 Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regIgnoreSelect, ignoreSelectAddr,
-                                                                                    (int32_t)vfLen);
+                                                                          (int32_t)vfLen);
                 Reg::Mul(regTmp, regIgnoreSelect, regTmp, pregUp);
                 Reg::Mul(regSmoothGrad, regIgnoreSelect, regSmoothGrad, pregUp);
             }
             if constexpr (isWeight == 1) {
                 Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regtargetWeight, targetWeightAddr,
-                                                                                    (int32_t)vfLen);
+                                                                          (int32_t)vfLen);
                 Reg::Mul(regTmp, regtargetWeight, regTmp, pregUp);
             }
-            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(targetCastAddr, regTmp, (int32_t)vfLen,
-                                                                                 pregUp);
-            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(smoothAddr, regSmoothGrad,
-                                                                                 (int32_t)vfLen, pregUp);
+            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(targetCastAddr, regTmp, (int32_t)vfLen, pregUp);
+            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(smoothAddr, regSmoothGrad, (int32_t)vfLen,
+                                                                       pregUp);
         }
     }
     if constexpr (reductionKey == REDUCTION_NONE) {

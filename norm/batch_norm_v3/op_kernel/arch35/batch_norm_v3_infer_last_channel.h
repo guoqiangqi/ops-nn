@@ -181,13 +181,12 @@ private:
                     AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                         runningVarTmp, ((__ubuf__ T_RUNNING_MEAN*)varLocal + offset));
                     AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(var, runningVarTmp,
-                                                                                                 pregMaskFp32);
+                                                                                            pregMaskFp32);
                 } else {
                     AscendC::Reg::LoadAlign<float, LoadDist::DIST_NORM>(var, varLocal + offset);
                 }
 
-                AscendC::Reg::MaskReg
-                    pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, pregRstdAll1, tilingData_->epsilon);
 
                 // load mean
@@ -197,7 +196,7 @@ private:
                     AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                         runningMeanTmp, ((__ubuf__ T_RUNNING_MEAN*)meanLocal + offset));
                     AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(mean, runningMeanTmp,
-                                                                                                 pregMaskFp32);
+                                                                                            pregMaskFp32);
                 } else {
                     AscendC::Reg::LoadAlign<float, LoadDist::DIST_NORM>(mean, meanLocal + offset);
                 }

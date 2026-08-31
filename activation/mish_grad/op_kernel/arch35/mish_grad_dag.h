@@ -55,10 +55,8 @@ struct MishGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
                 for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                     mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(count);
                     // OpCopyIn
-                    Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                          (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
-                    Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(vregInput2,
-                                                                          (__ubuf__ T*)(src2Addr + loopIdx * vlSize));
+                    Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                    Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(vregInput2, (__ubuf__ T*)(src2Addr + loopIdx * vlSize));
 
                     Reg::Mul(vregInputSqr, vregInput2, vregInput2, mask); // vregInput2 = tanh(z)
                     Reg::Adds(vregInputSqr, vregInputSqr, FP32_NEG_ONE, mask);
@@ -71,8 +69,8 @@ struct MishGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
                     Reg::Div(vregInputExp2, vregInputSqr, vregInputExp2, mask);
                     Reg::Sub(vregOutput, vregInput2, vregInputExp2, mask);
                     // OpCopyOut
-                    Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B32>(
-                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+                    Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
+                                                                      vregOutput, mask);
                 }
             }
         }
@@ -109,8 +107,7 @@ struct MishCustom : public Vec::ElemwiseUnaryOP<T, T> {
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                 mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(count);
                 // OpCopyIn
-                Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                      (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
 
                 Reg::Muls(vregInputNeg, vregInput, FP32_NEG_ONE, mask);
                 Reg::Muls(vregInputNeg2, vregInput, FP32_NEG_TWO, mask);
@@ -133,8 +130,8 @@ struct MishCustom : public Vec::ElemwiseUnaryOP<T, T> {
                 Reg::Compares<float, CMPMODE::LT>(cmpMaskReg, vregInput, FP32_ZERO, mask);
                 Reg::Select(vregOutput, vregInputMid, vregOutput, cmpMaskReg);
                 // OpCopyOut
-                Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                            vregOutput, mask);
+                Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput,
+                                                                  mask);
             }
         }
 #endif

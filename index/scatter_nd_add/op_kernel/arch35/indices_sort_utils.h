@@ -24,7 +24,7 @@
 
 using namespace AscendC;
 static constexpr Reg::CastTrait castTraitInt16ToFp32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                             Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                        Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename INDICE_CAST_TYPE>
 __simd_vf__ inline void IndexStatisticInt32Vf(__ubuf__ uint32_t* srcM, __ubuf__ float* dstLocalAddr,

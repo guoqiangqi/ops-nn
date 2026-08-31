@@ -314,8 +314,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         AscendC::Reg::RegTensor<IDX_T> indicesReg;
         AscendC::Reg::RegTensor<IDX_T> indicesShiftOneReg;
 
-        AscendC::Reg::MaskReg
-            maskReg = AscendC::Reg::CreateMask<IDX_T, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg maskReg = AscendC::Reg::CreateMask<IDX_T, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg cmpMask;
         AscendC::Reg::MaskReg maskRegUpdate;
         AscendC::Reg::UnalignRegForLoad u0;
@@ -335,16 +334,14 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
                 AscendC::Reg::MaskReg maskHalf;
                 AscendC::Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskHalf, cmpMask);
                 // vSQZ
-                AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                  maskHalf);
+                AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskHalf);
             } else {
                 // vSQZ
-                AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                  cmpMask);
+                AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, cmpMask);
             }
 
-            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(noDupResAddr,
-                                                                                                       selReg, ureg);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(noDupResAddr, selReg,
+                                                                                             ureg);
             AscendC::Reg::StoreUnAlignPost(noDupResAddr, ureg);
         }
     }
@@ -1067,8 +1064,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             Reg::Duplicate(resultReg, 0);
             Reg::LoadUnAlignPre(uSrc, ubFreqSrcAddr);
             for (uint16_t j = 0; j < (uint16_t)sumLoop; j++) {
-                Reg::LoadUnAlign<IDX_T, Reg::PostLiteral::POST_MODE_UPDATE>(freqReg, uSrc, ubFreqSrcAddr,
-                                                                                      vfIndicesLen);
+                Reg::LoadUnAlign<IDX_T, Reg::PostLiteral::POST_MODE_UPDATE>(freqReg, uSrc, ubFreqSrcAddr, vfIndicesLen);
                 Reg::Reduce<Reg::ReduceType::SUM>(sumReg, freqReg, pMaskAll);
                 Reg::Add(resultReg, resultReg, sumReg, pMaskAll);
             }

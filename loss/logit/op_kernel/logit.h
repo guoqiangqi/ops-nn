@@ -226,14 +226,13 @@ __aicore__ inline void LogitND<T>::ComputeStepTwo(int64_t dataCount)
             uint32_t rem = count - static_cast<uint32_t>(i) * vfLen;
             preg0 = AscendC::Reg::UpdateMask<float>(rem);
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(regX, x1Addr + i * vfLen);
-            AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                regTmp, regX, static_cast<float>(-1.0), preg0);
-            AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                regTmp, regTmp, static_cast<float>(1.0), preg0);
+            AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(regTmp, regX,
+                                                                                   static_cast<float>(-1.0), preg0);
+            AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(regTmp, regTmp,
+                                                                                   static_cast<float>(1.0), preg0);
             AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(regX, regX, regTmp, preg0);
             AscendC::Reg::Log(regX, regX, preg0);
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(x1Addr + i * vfLen, regX,
-                                                                                            preg0);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(x1Addr + i * vfLen, regX, preg0);
         }
     }
     PipeBarrier<PIPE_V>();

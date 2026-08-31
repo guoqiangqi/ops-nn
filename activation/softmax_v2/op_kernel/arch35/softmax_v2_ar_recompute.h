@@ -308,7 +308,7 @@ __aicore__ inline void SoftmaxV2ArRecompute<Tx, Ty>::CalculateMaxVF(__ubuf__ flo
         }
         AscendC::Reg::LoadAlign(vreg2, xMaxPtr);
 
-        AscendC::Reg::Reduce<ReduceType::MAX>(maxReg, maxReg, maskFull);
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, maxReg, maskFull);
         AscendC::Reg::Max(maxReg, maxReg, vreg2, maskOne);
         AscendC::Reg::StoreAlign(xMaxPtr, maxReg, maskOne);
     }

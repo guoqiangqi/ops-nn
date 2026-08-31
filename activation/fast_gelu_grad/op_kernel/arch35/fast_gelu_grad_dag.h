@@ -44,8 +44,7 @@ struct FastGeluGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
             AscendC::Reg::RegTensor<T, AscendC::Reg::RegTraitNumOne> temp1Reg;
             AscendC::Reg::RegTensor<T, AscendC::Reg::RegTraitNumOne> temp2Reg;
             AscendC::Reg::RegTensor<T, AscendC::Reg::RegTraitNumOne> divRes;
-            static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING,
-                                                                        true};
+            static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING, true};
             AscendC::Reg::MaskReg mask;
             AscendC::Reg::Duplicate(constantOne, value3);
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {

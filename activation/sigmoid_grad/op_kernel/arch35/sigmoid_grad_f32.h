@@ -105,8 +105,8 @@ private:
             MaskReg preg0;
             uint32_t size = i0Extent;
             preg0 = AscendC::Reg::CreateMask<float>();
-            AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(
-                vreg1, static_cast<float>(1.0), preg0);
+            AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(vreg1, static_cast<float>(1.0),
+                                                                                        preg0);
             uint16_t vfLoopNum = (i0Extent + (AscendC::VECTOR_REG_WIDTH / sizeof(float)) - 1) /
                                  (AscendC::VECTOR_REG_WIDTH / 4);
             __ubuf__ float* bufferIn0Addr = (__ubuf__ float*)bufferIn0_.GetPhyAddr();

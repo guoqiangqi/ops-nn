@@ -104,6 +104,16 @@ namespace RotateQuant {
 
 ge::graphStatus RotateQuantAptTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
+bool RotateQuantAptTiling::IsCapable()
+{
+    if (compileInfo_.aicNum == 0 || compileInfo_.aivNum != compileInfo_.aicNum * 2) {
+        OP_LOGE(context_->GetNodeName(), "RotateQuant is only supported for aicNum:aivNum=1:2, aicNum=%lu, aivNum=%lu",
+                compileInfo_.aicNum, compileInfo_.aivNum);
+        return false;
+    }
+    return true;
+}
+
 void RotateQuantAptTiling::InitCompileInfo()
 {
     if (context_ == nullptr) {
@@ -123,6 +133,7 @@ void RotateQuantAptTiling::InitCompileInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo_.l0BSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo_.l0CSize);
     compileInfo_.aicNum = ascendcPlatform.GetCoreNumAic();
+    compileInfo_.aivNum = ascendcPlatform.GetCoreNumAiv();
 
     if (compileInfo_.aicNum <= 0) {
         OP_LOGE(context_->GetNodeName(), "aicNum <= 0");
@@ -374,8 +385,8 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
     const auto& rotShape = context_->GetInputShape(ROT_INDEX)->GetStorageShape();
 
     OP_TILING_CHECK(xShape.GetDimNum() < MIN_X_DIM_NUM || xShape.GetDimNum() > MAX_X_DIM_NUM,
-                    OP_LOGE(inputParams_.opName, "Input x rank[%zu] should be in [%d, %d].", MIN_X_DIM_NUM,
-                            MAX_X_DIM_NUM, xShape.GetDimNum()),
+                    OP_LOGE(inputParams_.opName, "Input x rank[%zu] should be in [%d, %d].", xShape.GetDimNum(),
+                            MIN_X_DIM_NUM, MAX_X_DIM_NUM),
                     return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(

@@ -122,10 +122,8 @@ protected:
                 CompareScalar<TValue, CMPMODE::NE>(cmpReg, xSrcReg, (TValue)0, preg);
                 Select(selectReg, src1Reg, src0Reg, cmpReg);
                 if constexpr (sizeof(TValue) == 1) {
-                    AscendC::Reg::UnPack<uint16_t, uint8_t, AscendC::Reg::HighLowPart::LOWEST>(u16a,
-                                                                                                         selectReg);
-                    AscendC::Reg::UnPack<uint16_t, uint8_t, AscendC::Reg::HighLowPart::HIGHEST>(u16b,
-                                                                                                          selectReg);
+                    AscendC::Reg::UnPack<uint16_t, uint8_t, AscendC::Reg::HighLowPart::LOWEST>(u16a, selectReg);
+                    AscendC::Reg::UnPack<uint16_t, uint8_t, AscendC::Reg::HighLowPart::HIGHEST>(u16b, selectReg);
                     AscendC::Reg::UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(u32a, u16a);
                     AscendC::Reg::UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::HIGHEST>(u32b, u16a);
                     AscendC::Reg::UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(u32c, u16b);
@@ -135,10 +133,8 @@ protected:
                     Add(addReg, u32c, addReg, addComReg);
                     Add(addReg, u32d, addReg, addComReg);
                 } else {
-                    AscendC::Reg::UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(u32a,
-                                                                                                          selectReg);
-                    AscendC::Reg::UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::HIGHEST>(u32b,
-                                                                                                           selectReg);
+                    AscendC::Reg::UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(u32a, selectReg);
+                    AscendC::Reg::UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::HIGHEST>(u32b, selectReg);
                     Add(addReg, u32a, addReg, addComReg);
                     Add(addReg, u32b, addReg, addComReg);
                 }

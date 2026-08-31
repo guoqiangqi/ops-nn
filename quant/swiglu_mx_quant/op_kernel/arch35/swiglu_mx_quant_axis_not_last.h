@@ -471,11 +471,9 @@ __aicore__ inline void SwigluMxQuantAxisNotLast<T, U, T_IDX, isGroupIndex, round
         for (uint16_t dim0vfLoopIdx = 0; dim0vfLoopIdx < dim0VfTimes; dim0vfLoopIdx++) {
             for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1VfTimes; dim1vfLoopIdx++) {
                 AscendC::Reg::AddrReg srcIdxOffset = AscendC::Reg::CreateAddrReg<T>(dim0vfLoopIdx, onceIn2n,
-                                                                                              dim1vfLoopIdx, 128);
-                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1, actAddr,
-                                                                                              srcIdxOffset);
-                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX2, gateAddr,
-                                                                                              srcIdxOffset);
+                                                                                    dim1vfLoopIdx, 128);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1, actAddr, srcIdxOffset);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX2, gateAddr, srcIdxOffset);
                 AscendC::Reg::Cast<float, T, CAST_ZERO>(vregX1F, vregX1, mask);
                 AscendC::Reg::Cast<float, T, CAST_ZERO>(vregX2F, vregX2, mask);
 
@@ -493,10 +491,10 @@ __aicore__ inline void SwigluMxQuantAxisNotLast<T, U, T_IDX, isGroupIndex, round
                 AscendC::Reg::Mul(outFReg, sigmoidReg, vregX2DeF, mask);
 
                 AscendC::Reg::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask);
-                AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<T>(dim0vfLoopIdx, ubOutRow,
-                                                                                           dim1vfLoopIdx, 64);
-                AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(swigluAddr, outTReg,
-                                                                                              outOffset, mask);
+                AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<T>(dim0vfLoopIdx, ubOutRow, dim1vfLoopIdx,
+                                                                                 64);
+                AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(swigluAddr, outTReg, outOffset,
+                                                                                    mask);
             }
         }
     }

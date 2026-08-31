@@ -141,14 +141,11 @@ __simd_vf__ inline void KernelUnsortedSegmentSortSimt<TX, Index, SimtGatherFunc,
         if constexpr (IsSameType<Index, int64_t>::value) {
             AscendC::Reg::MaskReg maskHalf;
             AscendC::Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskHalf, cmpMask);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                              maskHalf);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskHalf);
         } else {
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                              cmpMask);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, cmpMask);
         }
-        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(cumSumAddr, selReg,
-                                                                                                   ureg);
+        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(cumSumAddr, selReg, ureg);
     }
     AscendC::Reg::StoreUnAlignPost(cumSumAddr, ureg);
 }

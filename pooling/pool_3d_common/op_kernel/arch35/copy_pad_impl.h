@@ -226,8 +226,7 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
                 }
                 for (int16_t k = 0; k < params.inSize[DIM1]; k++) {
                     if constexpr (sizeof(T) == B8) {
-                        Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B8>(
-                            v0, curSrcAddr + k * params.srcStride[DIM1]);
+                        Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B8>(v0, curSrcAddr + k * params.srcStride[DIM1]);
                     } else {
                         Reg::LoadAlign(v0, curSrcAddr + k * params.srcStride[DIM1]);
                     }

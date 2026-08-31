@@ -35,8 +35,8 @@ namespace SoftmaxFocalLossGrad {
 template <typename T, typename TW, uint64_t hasWeight>
 __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::LoadPTW(
     RegTensor<float>& p32, RegTensor<float>& t32, RegTensor<float>& w32, __ubuf__ T* predAddr,
-    __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr, AscendC::Reg::AddrReg offT,
-    AscendC::Reg::AddrReg offW, AscendC::Reg::AddrReg offF, MaskReg preg)
+    __ubuf__ int32_t* targetAddr, __ubuf__ TW* weightAddr, AscendC::Reg::AddrReg offT, AscendC::Reg::AddrReg offW,
+    AscendC::Reg::AddrReg offF, MaskReg preg)
 {
     RegTensor<T> predReg;
     RegTensor<int32_t> targetRegI32;
@@ -134,12 +134,12 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::SumsVec(
         for (uint16_t i = 0; i < aTimes; ++i) {
             for (uint16_t j = 0; j < repeatTimes + tailLoop; ++j) {
                 MaskReg preg = (j < repeatTimes) ? pregMain : pregTail;
-                AscendC::Reg::AddrReg offT = AscendC::Reg::CreateAddrReg<T>(i, static_cast<uint32_t>(strideT),
-                                                                                      j, vfLen);
-                AscendC::Reg::AddrReg offW = AscendC::Reg::CreateAddrReg<TW>(
-                    i, static_cast<uint32_t>(strideW), j, vfLen);
-                AscendC::Reg::AddrReg offF = AscendC::Reg::CreateAddrReg<float>(
-                    i, static_cast<uint32_t>(strideF), j, vfLen);
+                AscendC::Reg::AddrReg offT = AscendC::Reg::CreateAddrReg<T>(i, static_cast<uint32_t>(strideT), j,
+                                                                            vfLen);
+                AscendC::Reg::AddrReg offW = AscendC::Reg::CreateAddrReg<TW>(i, static_cast<uint32_t>(strideW), j,
+                                                                             vfLen);
+                AscendC::Reg::AddrReg offF = AscendC::Reg::CreateAddrReg<float>(i, static_cast<uint32_t>(strideF), j,
+                                                                                vfLen);
 
                 LoadPTW(p32, t32, w32, predAddr, targetAddr, weightAddr, offT, offW, offF, preg);
                 SumsOfSeg(wfAddr, wbAddr, ceAddr, wtAddr, p32, t32, w32, offF, preg);
@@ -180,9 +180,8 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::ComputeSums(int
 
 template <typename T, typename TW, uint64_t hasWeight>
 __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::MakeSegOffsets(
-    AscendC::Reg::AddrReg& offT, AscendC::Reg::AddrReg& offW, AscendC::Reg::AddrReg& offF,
-    AscendC::Reg::AddrReg& offO, uint16_t i, uint16_t j, int64_t strideT, int64_t strideW, int64_t strideF,
-    uint32_t vfLen)
+    AscendC::Reg::AddrReg& offT, AscendC::Reg::AddrReg& offW, AscendC::Reg::AddrReg& offF, AscendC::Reg::AddrReg& offO,
+    uint16_t i, uint16_t j, int64_t strideT, int64_t strideW, int64_t strideF, uint32_t vfLen)
 {
     // offO 走 T 的行距(grad 落 fp32 缓冲但按输出行布局), 与 offF 的 fp32 行距区分
     offT = AscendC::Reg::CreateAddrReg<T>(i, static_cast<uint32_t>(strideT), j, vfLen);
@@ -204,10 +203,12 @@ __aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::LoadRowScalars(
 }
 
 template <typename T, typename TW, uint64_t hasWeight>
-__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::GradOfSeg(
-    __ubuf__ float* gradAddr, RegTensor<float>& p32, RegTensor<float>& t32, RegTensor<float>& w32,
-    RegTensor<float>& d32, RegTensor<float>& wfB, RegTensor<float>& wbB, RegTensor<float>& ceB, RegTensor<float>& wB,
-    AscendC::Reg::AddrReg offO, MaskReg preg)
+__aicore__ inline void SoftmaxFocalLossGradND<T, TW, hasWeight>::GradOfSeg(__ubuf__ float* gradAddr,
+                                                                           RegTensor<float>& p32, RegTensor<float>& t32,
+                                                                           RegTensor<float>& w32, RegTensor<float>& d32,
+                                                                           RegTensor<float>& wfB, RegTensor<float>& wbB,
+                                                                           RegTensor<float>& ceB, RegTensor<float>& wB,
+                                                                           AscendC::Reg::AddrReg offO, MaskReg preg)
 {
     RegTensor<float> oneReg;
     RegTensor<float> tmpReg;

@@ -53,9 +53,9 @@ constexpr AscendC::Reg::CastTrait castTraitB642B32 = {
     AscendC::RoundMode::UNKNOWN,
 };
 
-constexpr AscendC::Reg::CastTrait castTraitI32F32 = {
-    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait castTraitI32F32 = {AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING,
+                                                     AscendC::RoundMode::CAST_RINT};
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dSmallKernel {
@@ -105,8 +105,7 @@ protected:
     BlockSplitParam blockPara_;
     const AdaptivePool2dSmallKernelTilingData* tilingData_;
     using IndexRegType = typename std::conditional<
-        IsSameType<ID_T, int64_t>::value,
-        typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
+        IsSameType<ID_T, int64_t>::value, typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
         typename AscendC::Reg::RegTensor<int32_t>>::type;
 };
 

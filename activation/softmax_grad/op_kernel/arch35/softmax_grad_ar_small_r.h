@@ -25,13 +25,13 @@ namespace SoftmaxGradOps {
 using namespace AscendC;
 using namespace AscendC::Reg;
 
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreDist;
-using AscendC::Reg::LoadAlign;
 using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
 
 template <typename T>
 class SoftmaxGradARSmallR {
@@ -189,8 +189,7 @@ private:
                     } else { // fp16、bf16
                         RegTensor<T> xFp16;
                         Reg::Cast<T, float, castTraitFp32ToFp16>(xFp16, x1Reg, pregMask);
-                        Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(tmpAddrTy + xOffset, xFp16,
-                                                                                    pregMask);
+                        Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(tmpAddrTy + xOffset, xFp16, pregMask);
                     }
                 }
             }

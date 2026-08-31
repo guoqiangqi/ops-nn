@@ -34,11 +34,11 @@ __simd_vf__ inline void CopyOneCpToRepeatOutVf(__ubuf__ T* xInLocalPtr, __ubuf__
     AscendC::Reg::UnalignRegForStore uOut;
     AscendC::Reg::RegTensor<T> inputRegTensor;
     AscendC::Reg::LoadUnAlignPre(uIn, xInLocalPtr);
-    AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
-                                                                                        xInLocalPtr, dataCount);
+    AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn, xInLocalPtr,
+                                                                              dataCount);
     for (uint16_t i = 0; i < repeatTimes; i++) {
-        AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-            xOutLocalPtr, inputRegTensor, uOut, dataCount);
+        AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(xOutLocalPtr, inputRegTensor, uOut,
+                                                                                   dataCount);
     }
     AscendC::Reg::StoreUnAlignPost(xOutLocalPtr, uOut, 0);
 }

@@ -168,10 +168,10 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormComputeSmallR(const int64_t aSiz
         __VEC_SCOPE__
         {
             uint32_t count = static_cast<uint32_t>(rSize);
-            AscendC::Reg::RegTensor<float> reg0, reg1, reg2, reg3, reg4;               // 向量寄存器
+            AscendC::Reg::RegTensor<float> reg0, reg1, reg2, reg3, reg4;          // 向量寄存器
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count); // 用于当前计算的数据长度
-            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<
-                float, AscendC::Reg::MaskPattern::ALL>(); // 用于全部元素的掩码
+            AscendC::Reg::MaskReg
+                pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>(); // 用于全部元素的掩码
             AscendC::Reg::MaskReg maskOri;
             for (uint16_t i = 0; i < loopTimes; i++) {
                 LoadTensorForDtypeTIn(x0, reg0, pMask, i * rAligned);
@@ -204,8 +204,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormComputeSmallR(const int64_t aSiz
             uint32_t count = static_cast<uint32_t>(rSize - VL_FP32);
             AscendC::Reg::RegTensor<float> reg0, reg1, reg0_1, reg1_1, reg2, reg2_1, reg3, reg3_1, reg4, reg4_1;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg
-                pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::MaskReg maskOri;
             for (uint16_t i = 0; i < loopTimes; i++) {
                 LoadTensorForDtypeTIn(x0, reg0, pFull, i * rAligned);
@@ -314,7 +313,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormCompute(const int64_t aSize)
                     reg2, reg2, reg2_1, pFull); // 将结果相加存储在reg2，使用zeroing模式，未参与计算的元素置为0
                 Reduce<ReduceType::SUM>(reg2, reg2, pFull); // 对reg2中的数据进行求和
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg,
-                                                1); // 将结果拷贝到dst，使用未对齐拷贝
+                                           1); // 将结果拷贝到dst，使用未对齐拷贝
             }
             for (uint16_t j = 0; j < tailFoldLoopTimes; j++) { // 尾部折叠循环
                 uint32_t count = static_cast<uint32_t>(tailFoldElemCount);
@@ -397,7 +396,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormComputePost(
                 uint32_t sreg0 = static_cast<uint32_t>(oriR);
                 for (uint16_t j = 0; j < rLoopCount; j++) {
                     maskOri = AscendC::Reg::UpdateMask<float>(sreg0); // 根据当前orir更新掩码
-                    uint32_t offset = j * VL_FP32 + i * oriRAligned;       // 计算当前数据的偏移地址
+                    uint32_t offset = j * VL_FP32 + i * oriRAligned;  // 计算当前数据的偏移地址
                     LoadTensorForDtypeTIn(x0, reg0, maskOri, offset);
                     LoadTensorForDtypeTIn(x1, reg1, maskOri, offset);
                     LoadTensorForDtypeTIn(x2, reg3, maskOri, offset);

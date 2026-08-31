@@ -120,10 +120,10 @@ private:
     float MIN_VALUE = -3.402823466e+38;
 
     constexpr static Reg::CastTrait castTrait1 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                       Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                  Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
     constexpr static AscendC::Reg::CastTrait castTrait2 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
 };
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
@@ -316,8 +316,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     {
         AscendC::Reg::RegTensor<float> smoothLossReg;
         AscendC::Reg::RegTensor<float> lossOutReg;
-        AscendC::Reg::MaskReg
-            pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(sreg);
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
@@ -357,8 +356,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     {
         AscendC::Reg::RegTensor<float> logPropReg;
         AscendC::Reg::RegTensor<float> weightReg;
-        AscendC::Reg::MaskReg
-            pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(tailNum);
         AscendC::Reg::MaskReg pregAlign = AscendC::Reg::UpdateMask<float>(tailNumAlign);
 
@@ -400,8 +398,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     {
         AscendC::Reg::RegTensor<float> lossOutReg;
         AscendC::Reg::RegTensor<float> weightYnReg;
-        AscendC::Reg::MaskReg
-            pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(sreg);
         for (uint16_t i = 0; i < repeatTimes; i++) {
             AscendC::Reg::LoadAlign(lossOutReg, lossOutAddr + i * vfLen);
@@ -438,8 +435,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         AscendC::Reg::RegTensor<float> subReg;
         AscendC::Reg::RegTensor<float> tempReg;
 
-        AscendC::Reg::MaskReg
-            pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(tailNum);
         AscendC::Reg::MaskReg pregAlign = AscendC::Reg::UpdateMask<float>(tailNumAlign);
 
@@ -488,8 +484,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         AscendC::Reg::RegTensor<float> featuresReg32;
         AscendC::Reg::RegTensor<float> maxReg32;
 
-        AscendC::Reg::MaskReg
-            pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(tailNum);
         AscendC::Reg::MaskReg pregAlign = AscendC::Reg::UpdateMask<float>(tailNumAlign);
 
@@ -499,8 +494,8 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
                 AscendC::Reg::AddrReg offsetT = AscendC::Reg::CreateAddrReg<T1>(i, AlignC, j, vfLen);
                 AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<float>(i, AlignC, j, vfLen);
                 if constexpr (sizeof(T1) == sizeof(half)) {
-                    AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        featuresReg, featuresAddr, offsetT);
+                    AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(featuresReg, featuresAddr,
+                                                                                         offsetT);
                     AscendC::Reg::Cast<float, T1, castTrait2>(featuresReg32, featuresReg, pregMain);
                 } else {
                     AscendC::Reg::LoadAlign(featuresReg32, featuresAddr, offset);
@@ -559,8 +554,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
 
         AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(tailNum);
-        AscendC::Reg::MaskReg
-            pregReduce = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregReduce = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg mergePreg = AscendC::Reg::CreateMask<float, MaskPattern::VL1>();
         AscendC::Reg::MaskReg comparePreg;
 
@@ -576,17 +570,15 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
             }
             if constexpr (sizeof(T1) == 2) {
                 AscendC::Reg::UnPack<int32_t, int16_t, AscendC::Reg::HighLowPart::LOWEST>(
-                    (AscendC::Reg::RegTensor<int32_t>&)inputRegLowest,
-                    (AscendC::Reg::RegTensor<int16_t>&)inputReg);
+                    (AscendC::Reg::RegTensor<int32_t>&)inputRegLowest, (AscendC::Reg::RegTensor<int16_t>&)inputReg);
                 AscendC::Reg::UnPack<int32_t, int16_t, AscendC::Reg::HighLowPart::HIGHEST>(
-                    (AscendC::Reg::RegTensor<int32_t>&)inputRegHighest,
-                    (AscendC::Reg::RegTensor<int16_t>&)inputReg);
+                    (AscendC::Reg::RegTensor<int32_t>&)inputRegHighest, (AscendC::Reg::RegTensor<int16_t>&)inputReg);
                 AscendC::Reg::Cast<float, T1, castB16ToB32>(inputRegLowest32, inputRegLowest, pregReduce);
                 AscendC::Reg::Cast<float, T1, castB16ToB32>(inputRegHighest32, inputRegHighest, pregReduce);
                 AscendC::Reg::Max(maxRegTemp, inputRegLowest32, inputRegHighest32, pregReduce);
-                AscendC::Reg::Reduce<ReduceType::MAX>(maxReg, maxRegTemp, pregReduce);
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, maxRegTemp, pregReduce);
             } else {
-                AscendC::Reg::Reduce<ReduceType::MAX>(maxReg, inputReg, pregReduce);
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, inputReg, pregReduce);
             }
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr + i, maxReg, mergePreg);
         }
@@ -712,8 +704,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         AscendC::Reg::RegTensor<int32_t> tempReg;
         AscendC::Reg::RegTensor<int32_t> targetReg;
         AscendC::Reg::MaskReg regGather;
-        AscendC::Reg::MaskReg
-            regAll = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg regAll = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<float> reg0;
         AscendC::Reg::RegTensor<float> reg1;
         AscendC::Reg::Duplicate(reg0, 0.0f);
@@ -759,8 +750,8 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
                 Reg::StoreAlign(smoothLossAddr + i * vfLen, smoothLossDestReg, regGather);
             }
             Reg::Add(targetDstReg, indexReg2, targetReg, regAll);
-            Reg::Gather(lossOutGatherReg, logPropAddr + i * vfLen * rAlign,
-                             (Reg::RegTensor<uint32_t>&)targetDstReg, regGather);
+            Reg::Gather(lossOutGatherReg, logPropAddr + i * vfLen * rAlign, (Reg::RegTensor<uint32_t>&)targetDstReg,
+                        regGather);
             Reg::Select(lossOutDestReg, reg0, lossOutGatherReg, dstMask);
             Reg::StoreAlign(lossOutAddr + i * vfLen, lossOutDestReg, regGather);
         }
@@ -790,7 +781,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
             }
             Reg::Add(targetDstReg, indexReg2, targetReg, regAll);
             Reg::Gather(lossOutGatherReg, logPropAddr + repeatTimes * vfLen * rAlign,
-                             (Reg::RegTensor<uint32_t>&)targetDstReg, preg);
+                        (Reg::RegTensor<uint32_t>&)targetDstReg, preg);
             Reg::Select(lossOutDestReg, reg0, lossOutGatherReg, dstMask);
             Reg::StoreAlign(lossOutAddr + repeatTimes * vfLen, lossOutDestReg, preg);
         }
@@ -921,8 +912,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         AscendC::Reg::RegTensor<float> srcRegS0;
         AscendC::Reg::RegTensor<float> srcRegS1;
         AscendC::Reg::RegTensor<float> srcRegST;
-        AscendC::Reg::MaskReg
-            regAllFp32 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg regAllFp32 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
         AscendC::Reg::Duplicate(srcReg0, 0.0f);
         AscendC::Reg::Duplicate(srcRegW0, 0.0f);
@@ -967,7 +957,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     AscendC::Reg::LoadAlign(srcReg1, srcAddr + repeatTimes1 * vfLen);
     AscendC::Reg::Add(srcRegT, srcReg1, srcReg0, preg);
     AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(srcReg0, srcRegT, preg);
-    AscendC::Reg::Reduce<ReduceType::SUM>(srcRegT, srcReg0, regAllFp32);
+    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(srcRegT, srcReg0, regAllFp32);
     AscendC::Reg::StoreAlign(dstAddr, srcRegT, preg2);
 }
 

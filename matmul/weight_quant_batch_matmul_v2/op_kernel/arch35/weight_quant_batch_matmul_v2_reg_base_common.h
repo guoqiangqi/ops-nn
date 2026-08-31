@@ -868,7 +868,7 @@ WeightQuantBatchMatmulV2RegBaseCommonKernel<xType, wType, biasType, yType, aTran
             gmOffset = bubNOffset * tiling_->kSize + bubKOffset;
 #ifdef __CCE_KT_TEST__
         } else {
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not supported yet"); });
 #endif
         }
     } else {                                              // B 矩阵非转置
@@ -1005,8 +1005,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             for (uint16_t n1Idx = 0; n1Idx < (uint16_t)nbub1; ++n1Idx) { // 对 nBub1 迭代
                 // 对一个 kBubSize 中 group 的个数迭代
                 for (uint16_t groupIdx = 0; groupIdx < (uint16_t)mainGroupNum; ++groupIdx) {
-                    Reg::AddrReg aregScale = Reg::CreateAddrReg<xType>(n1Idx, BLOCK_CUBE, groupIdx,
-                                                                                 nbubAlign);
+                    Reg::AddrReg aregScale = Reg::CreateAddrReg<xType>(n1Idx, BLOCK_CUBE, groupIdx, nbubAlign);
                     // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
                     Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(scale, scaleBaseAddr, aregScale);
 
@@ -1030,9 +1029,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                                 // FP4-->FP16指令不支持，需要转换为BF16再转换为FP16
                                 RegTensor<bfloat16_t> weightBF16Vreg0;
                                 Reg::Cast<bfloat16_t, wType, CAST_FP4_TO_BF16_TRAIT>(weightBF16Vreg0, wNz4BitPart0,
-                                                                                          preg);
+                                                                                     preg);
                                 Reg::Cast<xType, bfloat16_t, CAST_BF16_TO_FP16_TRAIT>(wNzF16Part0, weightBF16Vreg0,
-                                                                                           preg);
+                                                                                      preg);
                             }
                         } else {
                             Reg::Cast<xType, int4x2_t, CAST_S4_TO_F16_TRAIT>(wNzF16Part0, wNz4BitPart0, preg);
@@ -1041,17 +1040,16 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                             Reg::Add(wNzF16Part0, wNzF16Part0, offset, preg);
                         }
                         Reg::Mul(wNzF16Part0, wNzF16Part0, scale, preg);
-                        Reg::DataCopy<xType, Reg::StoreDist::DIST_NORM_B16>(
-                            weightOutUbBaseAddr + n1Idx * n1DstExtend + groupIdx * mainGroupNumDstExtend +
-                                innerIdx * innerDstExtend,
-                            wNzF16Part0, preg);
+                        Reg::DataCopy<xType, Reg::StoreDist::DIST_NORM_B16>(weightOutUbBaseAddr + n1Idx * n1DstExtend +
+                                                                                groupIdx * mainGroupNumDstExtend +
+                                                                                innerIdx * innerDstExtend,
+                                                                            wNzF16Part0, preg);
                     }
                 }
                 // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
                 Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(scale, tailScaleBaseAddr + n1Idx * BLOCK_CUBE);
                 if constexpr (hasAntiQuantOffset) {
-                    Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(offset,
-                                                                            tailOffsetBaseAddr + n1Idx * BLOCK_CUBE);
+                    Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(offset, tailOffsetBaseAddr + n1Idx * BLOCK_CUBE);
                 }
                 for (uint16_t innerIdx = 0; innerIdx < (uint16_t)tailInnerNum; ++innerIdx) { // 按 128 个数迭代
                     // UNPK4_B8 表示按照如下形式载入：
@@ -1066,10 +1064,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                             Reg::Cast<xType, wType, CAST_FP4_TO_BF16_TRAIT>(wNzF16Part0, wNz4BitPart0, preg);
                         } else {
                             RegTensor<bfloat16_t> weightBF16Vreg0;
-                            Reg::Cast<bfloat16_t, wType, CAST_FP4_TO_BF16_TRAIT>(weightBF16Vreg0, wNz4BitPart0,
-                                                                                      preg);
-                            Reg::Cast<xType, bfloat16_t, CAST_BF16_TO_FP16_TRAIT>(wNzF16Part0, weightBF16Vreg0,
-                                                                                       preg);
+                            Reg::Cast<bfloat16_t, wType, CAST_FP4_TO_BF16_TRAIT>(weightBF16Vreg0, wNz4BitPart0, preg);
+                            Reg::Cast<xType, bfloat16_t, CAST_BF16_TO_FP16_TRAIT>(wNzF16Part0, weightBF16Vreg0, preg);
                         }
                     } else {
                         Reg::Cast<xType, int4x2_t, CAST_S4_TO_F16_TRAIT>(wNzF16Part0, wNz4BitPart0, preg);
@@ -1100,8 +1096,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             for (uint16_t n1Idx = 0; n1Idx < (uint16_t)nbub1; ++n1Idx) { // 对 nBub1 迭代
                 // 对一个 kBubSize 中 group 的个数迭代
                 for (uint16_t groupIdx = 0; groupIdx < (uint16_t)mainGroupNum; ++groupIdx) {
-                    Reg::AddrReg aregScale = Reg::CreateAddrReg<xType>(n1Idx, BLOCK_CUBE, groupIdx,
-                                                                                 nbubAlign);
+                    Reg::AddrReg aregScale = Reg::CreateAddrReg<xType>(n1Idx, BLOCK_CUBE, groupIdx, nbubAlign);
                     // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
                     Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(scale, scaleBaseAddr, aregScale);
                     if constexpr (hasAntiQuantOffset) {
@@ -1124,10 +1119,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                                 Reg::Cast<xType, wType, CAST_FP4_TO_BF16_TRAIT>(wNzF16, wNz4Bit, preg);
                             } else {
                                 RegTensor<bfloat16_t> weightBF16Vreg0;
-                                Reg::Cast<bfloat16_t, wType, CAST_FP4_TO_BF16_TRAIT>(weightBF16Vreg0, wNz4Bit,
-                                                                                          preg);
-                                Reg::Cast<xType, bfloat16_t, CAST_BF16_TO_FP16_TRAIT>(wNzF16, weightBF16Vreg0,
-                                                                                           preg);
+                                Reg::Cast<bfloat16_t, wType, CAST_FP4_TO_BF16_TRAIT>(weightBF16Vreg0, wNz4Bit, preg);
+                                Reg::Cast<xType, bfloat16_t, CAST_BF16_TO_FP16_TRAIT>(wNzF16, weightBF16Vreg0, preg);
                             }
                         } else {
                             Reg::Cast<xType, int4x2_t, CAST_S4_TO_F16_TRAIT>(wNzF16, wNz4Bit, preg);
@@ -1136,8 +1129,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                             Reg::Add(wNzF16, wNzF16, offset, preg);
                         }
                         Reg::Mul(wNzF16, wNzF16, scale, preg);
-                        Reg::DataCopy<xType, Reg::StoreDist::DIST_NORM_B16>(weightOutUbBaseAddr, wNzF16,
-                                                                                      aregWeightOut, preg);
+                        Reg::DataCopy<xType, Reg::StoreDist::DIST_NORM_B16>(weightOutUbBaseAddr, wNzF16, aregWeightOut,
+                                                                            preg);
                     }
                 }
             }
@@ -1523,17 +1516,17 @@ WeightQuantBatchMatmulV2RegBaseCommonKernel<xType, wType, biasType, yType, aTran
             // 2. nBL1Len_尾块会有精度问题
             params.blockLen = bubNLen;
             params.blockCount = CeilDiv(bubKLen, BLOCK_CUBE);
-            params.srcStride = 1 + CeilAlign(bubNLen, BLOCK_CUBE) - bubNLen; // solve bank confilict
+            params.srcStride = 1 + CeilAlign(bubNLen, BLOCK_CUBE) - bubNLen; // solve bank conflict
             params.dstStride = CeilAlign(nBL1Len_, BLOCK_CUBE) - bubNLen;
             DataCopy(l1Local_[l1Offset], ubLocal, params);
         } else {
-            // "only support transpose_weight=True in s8"
+            // "only supports transpose_weight=True in s8"
         }
     } else { // B 矩阵非转置
         if constexpr (USE_VSSTB) {
             params.blockLen = bubKLen;
             params.blockCount = CeilDiv(bubNLen, BLOCK_CUBE);
-            params.srcStride = 1 + CeilAlign(bubKLen, BLOCK_CUBE) - bubKLen; // solve bank confilict
+            params.srcStride = 1 + CeilAlign(bubKLen, BLOCK_CUBE) - bubKLen; // solve bank conflict
             params.dstStride = twoVectorCoreSplitK_ ? (CeilAlign(kBL1Len_, BLOCK_CUBE) - bubKLen) :
                                                       (CeilAlign(bubKLen, BLOCK_CUBE) - bubKLen);
             DataCopy(l1Local_[l1Offset], ubLocal, params);
@@ -1720,7 +1713,7 @@ WeightQuantBatchMatmulV2RegBaseCommonKernel<xType, wType, biasType, yType, aTran
                            ((curBL1BufIdx & 0x2) > 1) * bL1DataSize_;
             }
         } else {
-            // "not support this scenario"
+            // "not supported this scenario"
         }
     }
 
@@ -1757,7 +1750,7 @@ WeightQuantBatchMatmulV2RegBaseCommonKernel<xType, wType, biasType, yType, aTran
         }
         l1Offset += nl1Offset * CeilAlign(kBL1Len_, BLOCK_CUBE) + kl1Offset * BLOCK_CUBE;
     } else {
-        // not support this scenario
+        // not supported this scenario
     }
 
     if constexpr (IS_4BIT_WEIGHT && antiQuantType == QuantType::PER_GROUP && weightNz) {
@@ -1992,7 +1985,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             }
         } else { // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "using a single aiv core is not supported yet"); });
 #endif
         }
         VectorProcess();

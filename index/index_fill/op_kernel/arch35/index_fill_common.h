@@ -142,8 +142,8 @@ __simd_callee__ inline void ComputeUniqueIdNumInt64(__ubuf__ INDEX_TYPE* sortedI
         AscendC::Reg::Compare<INDEX_TYPE, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
         AscendC::Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskHalf, cmpMask);
         AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskHalf);
-        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIndicesAddr,
-                                                                                                   selReg, uOut);
+        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIndicesAddr, selReg,
+                                                                                         uOut);
     }
     AscendC::Reg::StoreUnAlignPost(uniqueIndicesAddr, uOut);
 }
@@ -168,8 +168,8 @@ __simd_callee__ inline void ComputeUniqueIdNumInt32(__ubuf__ INDEX_TYPE* sortedI
         AscendC::Reg::LoadUnAlign<INDEX_TYPE>(sortedIdxShiftOneReg, u0, startAddr - 1);
         AscendC::Reg::Compare<INDEX_TYPE, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
         AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, cmpMask);
-        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIndicesAddr,
-                                                                                                   selReg, uOut);
+        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIndicesAddr, selReg,
+                                                                                         uOut);
     }
     AscendC::Reg::StoreUnAlignPost(uniqueIndicesAddr, uOut);
 }

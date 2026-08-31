@@ -20,6 +20,8 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "adaptive_avg_pool3d_grad_struct.h"
+#include "pool_utils/arch35/compute/adaptive_avg_pool_grad_compute.h"
+#include "pool_utils/arch35/data_move/adaptive_avg_pool_grad_data_move.h"
 
 namespace AdaptiveAvgPool3dGradOp {
 using namespace AscendC;
@@ -76,13 +78,6 @@ constexpr AscendC::Reg::CastTrait castTraitTF32 = {
     AscendC::RoundMode::UNKNOWN,
 };
 
-constexpr AscendC::Reg::CastTrait castTraitI64I32 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_ROUND,
-};
-
 constexpr AscendC::Reg::CastTrait castTraitU32U16 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::NO_SAT,
@@ -117,22 +112,17 @@ public:
         AscendC::Reg::RegTensor<INDEX>& gradInputHWValueConstReg,
         AscendC::Reg::RegTensor<INDEX>& gradInputWValueConstReg, AscendC::Reg::MaskReg& allMaskIndex);
     __aicore__ inline void CalAndCopyGradInputStAndEdSingle(
-        AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstBig,
-        AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstSmall,
-        AscendC::Reg::RegTensor<INDEX>& gradKernelKernelStIdx,
-        AscendC::Reg::RegTensor<INDEX>& gradKernelKernelEdIdx,
-        AscendC::Reg::RegTensor<INDEX>& gradInputIdxValue,
-        AscendC::Reg::RegTensor<INDEX>& gradKernelKernelMulTemp,
+        AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstBig, AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstSmall,
+        AscendC::Reg::RegTensor<INDEX>& gradKernelKernelStIdx, AscendC::Reg::RegTensor<INDEX>& gradKernelKernelEdIdx,
+        AscendC::Reg::RegTensor<INDEX>& gradInputIdxValue, AscendC::Reg::RegTensor<INDEX>& gradKernelKernelMulTemp,
         AscendC::Reg::RegTensor<INDEX>& gradKernelSize, __ubuf__ INDEX* gmStAddr, __ubuf__ INDEX* gmEdAddr,
         INDEX idxOutput_, INDEX idxGradInput_, INDEX idxAxisIndex_, INDEX idxInner_, INDEX idxOutputActual_,
         AscendC::Reg::MaskReg& allMaskIndex);
     __aicore__ inline void CalAndCopyGradInputStAndEdDHW(
-        AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstBig,
-        AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstSmall,
-        AscendC::Reg::RegTensor<INDEX>& gradKernelKernelStIdx,
-        AscendC::Reg::RegTensor<INDEX>& gradKernelKernelEdIdx, AscendC::Reg::RegTensor<INDEX>& gradInputD,
-        AscendC::Reg::RegTensor<INDEX>& gradInputH, AscendC::Reg::RegTensor<INDEX>& gradInputW,
-        AscendC::Reg::RegTensor<INDEX>& gradKernelKernelMulTemp,
+        AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstBig, AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstSmall,
+        AscendC::Reg::RegTensor<INDEX>& gradKernelKernelStIdx, AscendC::Reg::RegTensor<INDEX>& gradKernelKernelEdIdx,
+        AscendC::Reg::RegTensor<INDEX>& gradInputD, AscendC::Reg::RegTensor<INDEX>& gradInputH,
+        AscendC::Reg::RegTensor<INDEX>& gradInputW, AscendC::Reg::RegTensor<INDEX>& gradKernelKernelMulTemp,
         AscendC::Reg::RegTensor<INDEX>& gradKernelSize, __ubuf__ INDEX* gmStDAddr, __ubuf__ INDEX* gmEdDAddr,
         __ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmEdHAddr, __ubuf__ INDEX* gmStWAddr, __ubuf__ INDEX* gmEdWAddr,
         __ubuf__ INDEX* gmKernelSizeAddr, AscendC::Reg::MaskReg& allMaskIndex);
@@ -155,15 +145,6 @@ public:
                                                  __ubuf__ INDEX* gmStWAddr, __ubuf__ INDEX* gmEdWAddr,
                                                  __ubuf__ INDEX* gmHighIdxAddr, __ubuf__ INDEX* gmKernelSizeAddr,
                                                  __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr);
-    __aicore__ inline void GatherCopyGradUb2Reg(AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx,
-                                                AscendC::Reg::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-                                                __ubuf__ COMPUTE_TYPE* yAddr, uint32_t& maskCount);
-    __aicore__ inline void ScatterCopyGradReg2Ub(AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx,
-                                                 AscendC::Reg::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-                                                 __ubuf__ COMPUTE_TYPE* yAddr, uint32_t& maskCount);
-    __aicore__ inline void DoGradRegAdds(AscendC::Reg::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-                                         COMPUTE_TYPE& gradInputValue, __ubuf__ COMPUTE_TYPE* yAddr,
-                                         uint32_t& maskCount);
     __aicore__ inline void ComputeGradIndexHW(AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx, INDEX gradKernelW,
                                               INDEX gradStHIdxOffset, INDEX gradStWIdx, INDEX highDHOffset,
                                               AscendC::Reg::MaskReg& pregU32MaskAll);
@@ -458,8 +439,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInp
     AscendC::Reg::RegTensor<INDEX>& gradInputUbIdx, AscendC::Reg::RegTensor<INDEX>& gradInputHigh,
     AscendC::Reg::RegTensor<INDEX>& gradInputD, AscendC::Reg::RegTensor<INDEX>& gradInputH,
     AscendC::Reg::RegTensor<INDEX>& gradInputW, AscendC::Reg::RegTensor<INDEX>& gradInputDHWValueConstReg,
-    AscendC::Reg::RegTensor<INDEX>& gradInputHWValueConstReg,
-    AscendC::Reg::RegTensor<INDEX>& gradInputWValueConstReg, AscendC::Reg::MaskReg& allMaskIndex)
+    AscendC::Reg::RegTensor<INDEX>& gradInputHWValueConstReg, AscendC::Reg::RegTensor<INDEX>& gradInputWValueConstReg,
+    AscendC::Reg::MaskReg& allMaskIndex)
 {
     AscendC::Reg::RegTensor<INDEX> gradInputUbCalTemp;
 
@@ -480,13 +461,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInp
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopyGradInputStAndEdSingle(
-    AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstBig,
-    AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstSmall,
-    AscendC::Reg::RegTensor<INDEX>& gradKernelKernelStIdx,
-    AscendC::Reg::RegTensor<INDEX>& gradKernelKernelEdIdx, AscendC::Reg::RegTensor<INDEX>& gradInputIdxValue,
-    AscendC::Reg::RegTensor<INDEX>& gradKernelKernelMulTemp, AscendC::Reg::RegTensor<INDEX>& gradKernelSize,
-    __ubuf__ INDEX* gmStAddr, __ubuf__ INDEX* gmEdAddr, INDEX idxOutput_, INDEX idxGradInput_, INDEX idxAxisIndex_,
-    INDEX idxInner_, INDEX idxOutputActual_, AscendC::Reg::MaskReg& allMaskIndex)
+    AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstBig, AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstSmall,
+    AscendC::Reg::RegTensor<INDEX>& gradKernelKernelStIdx, AscendC::Reg::RegTensor<INDEX>& gradKernelKernelEdIdx,
+    AscendC::Reg::RegTensor<INDEX>& gradInputIdxValue, AscendC::Reg::RegTensor<INDEX>& gradKernelKernelMulTemp,
+    AscendC::Reg::RegTensor<INDEX>& gradKernelSize, __ubuf__ INDEX* gmStAddr, __ubuf__ INDEX* gmEdAddr,
+    INDEX idxOutput_, INDEX idxGradInput_, INDEX idxAxisIndex_, INDEX idxInner_, INDEX idxOutputActual_,
+    AscendC::Reg::MaskReg& allMaskIndex)
 {
     AscendC::Reg::Duplicate(gradKernelRegConstBig, idxOutput_);
     AscendC::Reg::Duplicate(gradKernelRegConstSmall, idxGradInput_);
@@ -505,7 +485,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
     AscendC::Reg::Maxs(gradKernelKernelStIdx, gradKernelKernelStIdx, idxAxisIndex_ * idxInner_, allMaskIndex);
     AscendC::Reg::Adds(gradKernelKernelStIdx, gradKernelKernelStIdx, -idxAxisIndex_ * idxInner_, allMaskIndex);
     AscendC::Reg::Mins(gradKernelKernelEdIdx, gradKernelKernelEdIdx, idxAxisIndex_ * idxInner_ + idxOutputActual_,
-                            allMaskIndex);
+                       allMaskIndex);
     AscendC::Reg::Adds(gradKernelKernelEdIdx, gradKernelKernelEdIdx, -idxAxisIndex_ * idxInner_, allMaskIndex);
     AscendC::Reg::StoreAlign(gmStAddr, gradKernelKernelStIdx, allMaskIndex);
     AscendC::Reg::StoreAlign(gmEdAddr, gradKernelKernelEdIdx, allMaskIndex);
@@ -536,11 +516,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
     INDEX wOutputActual = wOutputActual_;
     __VEC_SCOPE__
     {
-        AscendC::Reg::MaskReg
-            allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
-        AscendC::Reg::MaskReg
-            allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<INDEX> gradInputUbIdx;
         AscendC::Reg::Arange(gradInputUbIdx, gradInputUbIdxValue);
         AscendC::Reg::RegTensor<INDEX> gradInputHigh;
@@ -550,7 +528,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
 
         AscendC::Reg::RegTensor<INDEX> gradInputDHWValueConstReg;
         AscendC::Reg::Duplicate(gradInputDHWValueConstReg,
-                                     INDEX(dGradInputActual_ * hGradInputActual_ * wGradInputActual_));
+                                INDEX(dGradInputActual_ * hGradInputActual_ * wGradInputActual_));
         AscendC::Reg::RegTensor<INDEX> gradInputHWValueConstReg;
         AscendC::Reg::Duplicate(gradInputHWValueConstReg, INDEX(hGradInputActual_ * wGradInputActual_));
         AscendC::Reg::RegTensor<INDEX> gradInputWValueConstReg;
@@ -566,8 +544,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
 
     __VEC_SCOPE__
     {
-        AscendC::Reg::MaskReg
-            allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
 
         AscendC::Reg::RegTensor<INDEX> gradInputD;
         AscendC::Reg::LoadAlign(gradInputD, gmStDAddr);
@@ -588,8 +565,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
     }
     __VEC_SCOPE__
     {
-        AscendC::Reg::MaskReg
-            allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
 
         AscendC::Reg::RegTensor<INDEX> gradInputH;
         AscendC::Reg::LoadAlign(gradInputH, gmStHAddr);
@@ -610,8 +586,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
     }
     __VEC_SCOPE__
     {
-        AscendC::Reg::MaskReg
-            allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
 
         AscendC::Reg::RegTensor<INDEX> gradInputW;
         AscendC::Reg::LoadAlign(gradInputW, gmStWAddr);
@@ -630,60 +605,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
                                          wOutputActual, allMaskIndex);
         AscendC::Reg::StoreAlign(gmKernelSizeAddr, gradKernelSize, allMaskIndex);
     }
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::GatherCopyGradUb2Reg(
-    AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx, AscendC::Reg::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-    __ubuf__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
-{
-    uint32_t maskCountTemp = maskCount;
-    AscendC::Reg::MaskReg pregU32 = AscendC::Reg::UpdateMask<uint32_t>(maskCountTemp);
-    if constexpr (std::is_same<INDEX, int64_t>::value) {
-        AscendC::Reg::MaskReg
-            allMask = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::RegTensor<int32_t> gradOutputUBIdxI32;
-        AscendC::Reg::Cast<int32_t, int64_t, castTraitI64I32>(gradOutputUBIdxI32, gradOutputUBIdx, allMask);
-        AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)gradOutputUBIdxI32,
-                                (AscendC::Reg::RegTensor<int64_t>&)gradOutputUBIdxI32);
-        AscendC::Reg::Gather(gradOutputUbValue, yAddr, (AscendC::Reg::RegTensor<uint32_t>&)gradOutputUBIdxI32,
-                                  pregU32);
-    } else {
-        AscendC::Reg::Gather(gradOutputUbValue, yAddr, (AscendC::Reg::RegTensor<uint32_t>&)gradOutputUBIdx,
-                                  pregU32);
-    }
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ScatterCopyGradReg2Ub(
-    AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx, AscendC::Reg::RegTensor<COMPUTE_TYPE>& gradOutputUbValue,
-    __ubuf__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
-{
-    uint32_t maskCountTemp = maskCount;
-    AscendC::Reg::MaskReg pregU32 = AscendC::Reg::UpdateMask<uint32_t>(maskCountTemp);
-    if constexpr (std::is_same<INDEX, int64_t>::value) {
-        AscendC::Reg::MaskReg
-            allMask = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::RegTensor<int32_t> gradOutputUBIdxI32;
-        AscendC::Reg::Cast<int32_t, int64_t, castTraitI64I32>(gradOutputUBIdxI32, gradOutputUBIdx, allMask);
-        AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)gradOutputUBIdxI32,
-                                (AscendC::Reg::RegTensor<int64_t>&)gradOutputUBIdxI32);
-        AscendC::Reg::Scatter(yAddr, gradOutputUbValue,
-                                   (AscendC::Reg::RegTensor<uint32_t>&)gradOutputUBIdxI32, pregU32);
-    } else {
-        AscendC::Reg::Scatter(yAddr, gradOutputUbValue, (AscendC::Reg::RegTensor<uint32_t>&)gradOutputUBIdx,
-                                   pregU32);
-    }
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradRegAdds(
-    AscendC::Reg::RegTensor<COMPUTE_TYPE>& gradOutputUbValue, COMPUTE_TYPE& gradInputValue,
-    __ubuf__ COMPUTE_TYPE* yAddr, uint32_t& maskCount)
-{
-    uint32_t maskCountTemp = maskCount;
-    AscendC::Reg::MaskReg pregU32 = AscendC::Reg::UpdateMask<uint32_t>(maskCountTemp);
-    AscendC::Reg::Adds(gradOutputUbValue, gradOutputUbValue, COMPUTE_TYPE(gradInputValue), pregU32);
 }
 
 template <typename T, typename INDEX>
@@ -718,8 +639,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ComputeGra
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ComputeGradIndexDHW(
     AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx, INDEX gradKernelHW, INDEX gradKernelW, INDEX gradStDIdxOffset,
-    INDEX outputHWAlign, INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset,
-    AscendC::Reg::MaskReg& pregU32MaskAll)
+    INDEX outputHWAlign, INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset, AscendC::Reg::MaskReg& pregU32MaskAll)
 {
     AscendC::Reg::Arange(gradOutputUBIdx, INDEX(0));
 
@@ -804,7 +724,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         for (uint16_t wloopIdx = 0; wloopIdx < wloopCount; ++wloopIdx) {
                             AscendC::Reg::LoadUnAlign(gradOutputUbValue, u0, yAddrSrcUnalign, vlFullSize);
                             AscendC::Reg::Adds(gradOutputUbValue, gradOutputUbValue,
-                                                    static_cast<COMPUTE_TYPE>(gradInputValue), pregU32);
+                                               static_cast<COMPUTE_TYPE>(gradInputValue), pregU32);
                             AscendC::Reg::StoreUnAlign(yAddrDstUnalign, gradOutputUbValue, u1, vlFullSize);
                         }
                         AscendC::Reg::StoreUnAlignPost(yAddrDstUnalign, u1, 0);
@@ -813,7 +733,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         auto yAddrUnalign = yAddr + highDHWOffset;
                         AscendC::Reg::LoadUnAlignPre(u0, yAddrUnalign);
                         AscendC::Reg::LoadUnAlign(gradOutputUbValue, u0, yAddrUnalign);
-                        DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, wloopCountTail);
+                        PoolUtils::Compute::DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, wloopCountTail);
                         AscendC::Reg::StoreUnAlign(yAddrUnalign, gradOutputUbValue, u1, wloopCountTail);
                         AscendC::Reg::StoreUnAlignPost(yAddrUnalign, u1, wloopCountTail);
                     }
@@ -834,57 +754,65 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     __VEC_SCOPE__
                     {
                         AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
-                        AscendC::Reg::MaskReg pregU32MaskAll = AscendC::Reg::CreateMask<
-                            uint32_t, AscendC::Reg::MaskPattern::ALL>();
+                        AscendC::Reg::MaskReg
+                            pregU32MaskAll = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
                         AscendC::Reg::RegTensor<INDEX> gradOutputUBIdx;
                         for (uint16_t hwloopIdx = 0; hwloopIdx < hwloopCount; ++hwloopIdx) {
                             INDEX gradStHIdxOffset = gradStHIdx + hwloopIdx * maxWParaNum;
                             ComputeGradIndexHW(gradOutputUBIdx, gradKernelW, gradStHIdxOffset, gradStWIdx, highDHOffset,
                                                pregU32MaskAll);
-                            GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
-                            DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
-                            ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
+                            PoolUtils::DataMove::GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                      maskCountFull);
+                            PoolUtils::Compute::DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
+                            PoolUtils::DataMove::ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                       maskCountFull);
                         }
 
                         INDEX gradStHIdxOffset = gradStHIdx + hwloopCount * maxWParaNum;
                         ComputeGradIndexHW(gradOutputUBIdx, gradKernelW, gradStHIdxOffset, gradStWIdx, highDHOffset,
                                            pregU32MaskAll);
-                        GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
-                        DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
-                        ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+                        PoolUtils::DataMove::GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                  maskCountTail);
+                        PoolUtils::Compute::DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
+                        PoolUtils::DataMove::ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                   maskCountTail);
                     }
                 } else {
                     __VEC_SCOPE__
                     {
                         AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
-                        AscendC::Reg::MaskReg pregU32MaskAll = AscendC::Reg::CreateMask<
-                            uint32_t, AscendC::Reg::MaskPattern::ALL>();
+                        AscendC::Reg::MaskReg
+                            pregU32MaskAll = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
                         AscendC::Reg::RegTensor<INDEX> gradOutputUBIdx;
                         for (uint16_t hwloopIdx = 0; hwloopIdx < hwloopCount; ++hwloopIdx) {
                             INDEX gradStHIdxOffset = gradStHIdx + hwloopIdx * maxWParaNum;
                             ComputeGradIndexHW(gradOutputUBIdx, gradKernelW, gradStHIdxOffset, gradStWIdx, highDHOffset,
                                                pregU32MaskAll);
-                            GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
-                            DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
-                            ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
+                            PoolUtils::DataMove::GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                      maskCountFull);
+                            PoolUtils::Compute::DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
+                            PoolUtils::DataMove::ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                       maskCountFull);
                         }
                     }
 
                     __VEC_SCOPE__
                     {
                         AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
-                        AscendC::Reg::MaskReg pregU32MaskAll = AscendC::Reg::CreateMask<
-                            uint32_t, AscendC::Reg::MaskPattern::ALL>();
+                        AscendC::Reg::MaskReg
+                            pregU32MaskAll = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
                         AscendC::Reg::RegTensor<INDEX> gradOutputUBIdx;
                         INDEX gradStHIdxOffset = gradStHIdx + hwloopCount * maxWParaNum;
                         ComputeGradIndexHW(gradOutputUBIdx, gradKernelW, gradStHIdxOffset, gradStWIdx, highDHOffset,
                                            pregU32MaskAll);
-                        GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
-                        DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
-                        ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+                        PoolUtils::DataMove::GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                  maskCountTail);
+                        PoolUtils::Compute::DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
+                        PoolUtils::DataMove::ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                   maskCountTail);
                     }
                 }
             }
@@ -913,17 +841,20 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         INDEX gradStDIdxOffset = gradStDIdx + dhwloopIdx * maxHWParaNum;
                         ComputeGradIndexDHW(gradOutputUBIdx, gradKernelHW, gradKernelW, gradStDIdxOffset, outputHWAlign,
                                             gradStHIdx, gradStWIdx, highOffset, pregU32MaskAll);
-                        GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
-                        DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
-                        ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
+                        PoolUtils::DataMove::GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                  maskCountFull);
+                        PoolUtils::Compute::DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
+                        PoolUtils::DataMove::ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                   maskCountFull);
                     }
 
                     INDEX gradStDIdxOffset = gradStDIdx + dhwloopCount * maxHWParaNum;
                     ComputeGradIndexDHW(gradOutputUBIdx, gradKernelHW, gradKernelW, gradStDIdxOffset, outputHWAlign,
                                         gradStHIdx, gradStWIdx, highOffset, pregU32MaskAll);
-                    GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
-                    DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
-                    ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+                    PoolUtils::DataMove::GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+                    PoolUtils::Compute::DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
+                    PoolUtils::DataMove::ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                               maskCountTail);
                 }
             } else {
                 __VEC_SCOPE__
@@ -936,9 +867,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         INDEX gradStDIdxOffset = gradStDIdx + dhwloopIdx * maxHWParaNum;
                         ComputeGradIndexDHW(gradOutputUBIdx, gradKernelHW, gradKernelW, gradStDIdxOffset, outputHWAlign,
                                             gradStHIdx, gradStWIdx, highOffset, pregU32MaskAll);
-                        GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
-                        DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
-                        ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
+                        PoolUtils::DataMove::GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                  maskCountFull);
+                        PoolUtils::Compute::DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
+                        PoolUtils::DataMove::ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                                   maskCountFull);
                     }
                 }
 
@@ -952,9 +885,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     INDEX gradStDIdxOffset = gradStDIdx + dhwloopCount * maxHWParaNum;
                     ComputeGradIndexDHW(gradOutputUBIdx, gradKernelHW, gradKernelW, gradStDIdxOffset, outputHWAlign,
                                         gradStHIdx, gradStWIdx, highOffset, pregU32MaskAll);
-                    GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
-                    DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
-                    ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+                    PoolUtils::DataMove::GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+                    PoolUtils::Compute::DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
+                    PoolUtils::DataMove::ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr,
+                                                               maskCountTail);
                 }
             }
         } else {
@@ -974,9 +908,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 AscendC::Reg::RegTensor<INDEX> gradOutputUBIdx;
                 ComputeGradIndexDHW(gradOutputUBIdx, gradKernelHW, gradKernelW, gradStDIdx, outputHWAlign, gradStHIdx,
                                     gradStWIdx, highOffset, pregU32MaskAll);
-                GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
-                DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
-                ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
+                PoolUtils::DataMove::GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
+                PoolUtils::Compute::DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
+                PoolUtils::DataMove::ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
             }
         }
     }
@@ -997,19 +931,17 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoAllGradI
         {
             AscendC::Reg::RegTensor<COMPUTE_TYPE> gradInputUbValue;
             AscendC::Reg::MaskReg pregT = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg
-                allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             ops::LoadOneTensorForDtypeT<T>(gradAddr, gradInputUbValue, pregT, gradInputUbIdxValue);
 
             AscendC::Reg::RegTensor<INDEX> kernelSize;
             AscendC::Reg::RegTensor<COMPUTE_TYPE> kernelSizeF32;
             AscendC::Reg::LoadAlign(kernelSize, gmKernelSizeAddr);
-            AscendC::Reg::MaskReg
-                allMaskU = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg allMaskU = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
 
             AscendC::Reg::Cast<COMPUTE_TYPE, INDEX, castTraitI64TF32>(kernelSizeF32, kernelSize, allMaskU);
             AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)kernelSizeF32,
-                                    (AscendC::Reg::RegTensor<uint64_t>&)kernelSizeF32);
+                               (AscendC::Reg::RegTensor<uint64_t>&)kernelSizeF32);
             AscendC::Reg::Div(gradInputUbValue, gradInputUbValue, kernelSizeF32, allMaskU32);
             AscendC::Reg::StoreAlign(gmGradInputF32Addr, gradInputUbValue, allMaskU32);
         }
@@ -1018,8 +950,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoAllGradI
         {
             AscendC::Reg::RegTensor<COMPUTE_TYPE> gradInputUbValue;
             AscendC::Reg::MaskReg pregT = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg
-                allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             ops::LoadOneTensorForDtypeT<T>(gradAddr, gradInputUbValue, pregT, gradInputUbIdxValue);
 
             AscendC::Reg::RegTensor<INDEX> kernelSize;

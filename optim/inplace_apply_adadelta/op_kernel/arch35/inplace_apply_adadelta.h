@@ -461,7 +461,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactSqrt(const Loc
     __VEC_SCOPE__
     {
         static constexpr Reg::SqrtSpecificMode kSqrtMode = {Reg::MaskMergeMode::ZEROING, false,
-                                                                 SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
+                                                            SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
         Reg::RegTensor<float> valueReg;
         Reg::RegTensor<float> resultReg;
         Reg::MaskReg validMask;
@@ -494,7 +494,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactReciprocal(con
     __VEC_SCOPE__
     {
         static constexpr Reg::DivSpecificMode kDivMode = {Reg::MaskMergeMode::ZEROING, false,
-                                                               DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+                                                          DivAlgo::PRECISION_0ULP_FTZ_FALSE};
 
         Reg::RegTensor<float> valueReg;
         Reg::RegTensor<float> resultReg;

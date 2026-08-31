@@ -25,13 +25,13 @@ namespace SoftmaxGradOps {
 using namespace AscendC;
 using namespace AscendC::Reg;
 
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreDist;
-using AscendC::Reg::LoadAlign;
 using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
 
 template <typename T>
 class SoftmaxGradARARecompute : public SoftmaxGradOpsBase {

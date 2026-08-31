@@ -298,12 +298,11 @@ __aicore__ inline void GetContinuousInput(Reg::RegTensor<computeType>& gradReg, 
 {
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         AscendC::Reg::RegTensor<T1> gradRegT1;
-        AscendC::Reg::MaskReg
-            allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
         AscendC::Reg::LoadAlign(gradRegT1, gradAddr + gradOffset);
         AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)gradRegT1,
-                                  (AscendC::Reg::RegTensor<uint16_t>&)gradRegT1);
+                             (AscendC::Reg::RegTensor<uint16_t>&)gradRegT1);
         AscendC::Reg::Cast<computeType, T1, castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
     } else {
         AscendC::Reg::LoadAlign(gradReg, gradAddr + gradOffset);
@@ -330,16 +329,15 @@ __aicore__ inline void ComputeDivisor(Reg::RegTensor<int32_t>& divisorW, Reg::Re
     }
 
     AscendC::Reg::Sub(divisorW, (AscendC::Reg::RegTensor<int32_t>&)wEndReg,
-                           (AscendC::Reg::RegTensor<int32_t>&)wStartReg, maskT);
+                      (AscendC::Reg::RegTensor<int32_t>&)wStartReg, maskT);
 }
 
 template <typename T, const Reg::RegTrait& Trait, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE,
           const uint32_t COUNT_PAD>
 __aicore__ inline void GenDivisor(Reg::RegTensor<int32_t>& divisorReg, Reg::RegTensor<T, Trait>& outWStart,
-                                  Reg::RegTensor<T, Trait>& outHStart,
-                                  Reg::RegTensor<T, Trait>& zeroConstRegT, int32_t hOutput, int32_t wOutput,
-                                  uint16_t padH, uint16_t padW, uint16_t padDownH, uint16_t padRightW, uint16_t kH,
-                                  uint16_t kW, int32_t divisorOverride, uint32_t count)
+                                  Reg::RegTensor<T, Trait>& outHStart, Reg::RegTensor<T, Trait>& zeroConstRegT,
+                                  int32_t hOutput, int32_t wOutput, uint16_t padH, uint16_t padW, uint16_t padDownH,
+                                  uint16_t padRightW, uint16_t kH, uint16_t kW, int32_t divisorOverride, uint32_t count)
 {
     if constexpr (HAS_DIVISOR == 1) {
         AscendC::Reg::Duplicate(divisorReg, divisorOverride);
@@ -358,8 +356,7 @@ __aicore__ inline void GenDivisor(Reg::RegTensor<int32_t>& divisorReg, Reg::RegT
 
 template <typename T>
 __aicore__ inline void GradientAccBigC(__ubuf__ computeType* yAddr, Reg::RegTensor<computeType>& gradReg,
-                                       T scatterIndex, Reg::RegTensor<int32_t> divisorReg,
-                                       Reg::MaskReg& pregRes)
+                                       T scatterIndex, Reg::RegTensor<int32_t> divisorReg, Reg::MaskReg& pregRes)
 {
     AscendC::Reg::RegTensor<computeType> scatterAccResReg;
     AscendC::Reg::RegTensor<computeType> divisorCastReg;
@@ -376,8 +373,8 @@ template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t I
 __aicore__ inline void DoSingleCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, uint32_t gradOffset,
                                      uint32_t gradMaskCount, int32_t hOutputActual, int32_t wOutputActual,
                                      int32_t cOutputAligned, int32_t cOffset, int32_t nOffset, int32_t hkStart,
-                                     int32_t hkEnd, int32_t wkStart, int32_t wkEnd,
-                                     Reg::RegTensor<int32_t>& divisorReg, int32_t hIndex, int32_t wIndex)
+                                     int32_t hkEnd, int32_t wkStart, int32_t wkEnd, Reg::RegTensor<int32_t>& divisorReg,
+                                     int32_t hIndex, int32_t wIndex)
 {
     int32_t scatterIndex = 0;
     AscendC::Reg::RegTensor<computeType> gradReg;
@@ -398,13 +395,11 @@ __aicore__ inline void DoSingleCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* g
 
 template <typename T1, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void DoMulCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                  Reg::RegTensor<uint32_t>& parallelRegIndex, uint32_t gradMaskCount,
-                                  int32_t nOffset, int32_t wOutputActual, int32_t cOutputAligned,
-                                  Reg::RegTensor<int32_t>& zeroConstReg, Reg::RegTensor<int32_t>& wMaxReg,
-                                  Reg::RegTensor<int32_t>& hMaxReg, uint16_t kH, uint16_t kW,
-                                  Reg::RegTensor<int32_t>& divisorReg, Reg::RegTensor<int32_t>& wIndexReg,
-                                  Reg::RegTensor<int32_t>& hIndexReg,
-                                  AscendC::Reg::RegTensor<int32_t>& tmplWRegIdx)
+                                  Reg::RegTensor<uint32_t>& parallelRegIndex, uint32_t gradMaskCount, int32_t nOffset,
+                                  int32_t wOutputActual, int32_t cOutputAligned, Reg::RegTensor<int32_t>& zeroConstReg,
+                                  Reg::RegTensor<int32_t>& wMaxReg, Reg::RegTensor<int32_t>& hMaxReg, uint16_t kH,
+                                  uint16_t kW, Reg::RegTensor<int32_t>& divisorReg, Reg::RegTensor<int32_t>& wIndexReg,
+                                  Reg::RegTensor<int32_t>& hIndexReg, AscendC::Reg::RegTensor<int32_t>& tmplWRegIdx)
 {
     AscendC::Reg::RegTensor<computeType> gradReg;
     AscendC::Reg::RegTensor<int32_t> scatterStartIdxReg;
@@ -443,8 +438,7 @@ __aicore__ inline void DoMulCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* grad
 }
 
 template <typename T, const Reg::RegTrait& Trait = Reg::RegTraitNumOne>
-__aicore__ inline void GenRepeatIndices(Reg::RegTensor<T, Trait>& indexReg, uint16_t repeatCount,
-                                        uint16_t repeatSize)
+__aicore__ inline void GenRepeatIndices(Reg::RegTensor<T, Trait>& indexReg, uint16_t repeatCount, uint16_t repeatSize)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T, Trait> constReg;
@@ -497,11 +491,10 @@ __aicore__ inline void ComputeStridedIndices(Reg::RegTensor<T, Trait>& outReg,
 }
 
 template <typename T, const Reg::RegTrait& Trait = Reg::RegTraitNumOne>
-__aicore__ inline void ComputeOutWHIndex(Reg::RegTensor<int32_t>& wIndexReg,
-                                         Reg::RegTensor<int32_t>& hIndexReg,
-                                         Reg::RegTensor<T, Trait>& outWStart,
-                                         Reg::RegTensor<T, Trait>& outHStart, int64_t curWIndex, int64_t curHIndex,
-                                         uint16_t cOutputAligned, uint16_t padH, uint16_t padW, uint32_t count)
+__aicore__ inline void ComputeOutWHIndex(Reg::RegTensor<int32_t>& wIndexReg, Reg::RegTensor<int32_t>& hIndexReg,
+                                         Reg::RegTensor<T, Trait>& outWStart, Reg::RegTensor<T, Trait>& outHStart,
+                                         int64_t curWIndex, int64_t curHIndex, uint16_t cOutputAligned, uint16_t padH,
+                                         uint16_t padW, uint32_t count)
 {
     AscendC::Reg::RegTensor<T, Trait> wIndexRegT;
     AscendC::Reg::RegTensor<T, Trait> hIndexRegT;
@@ -531,8 +524,7 @@ __aicore__ inline void GenInitial3DIndices(Reg::RegTensor<T>& indexReg, int64_t 
     AscendC::Reg::Muls(segmentIncReg, segmentScalarReg, static_cast<T>(fullBatchColNum * cOutputActual), preg);
     AscendC::Reg::Sub(segmentIncReg, indexReg, segmentIncReg, preg);
 
-    AscendC::Reg::Muls(segmentScalarReg, segmentScalarReg, static_cast<T>(rowGenRate * colNum * cOutputAligned),
-                            preg);
+    AscendC::Reg::Muls(segmentScalarReg, segmentScalarReg, static_cast<T>(rowGenRate * colNum * cOutputAligned), preg);
 
     AscendC::Reg::Duplicate(constReg, static_cast<T>(cOutputActual));
     AscendC::Reg::Div(segmentScalarReg2, segmentIncReg, constReg, preg);
@@ -725,10 +717,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
             {
                 AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
                 AscendC::Reg::RegTensor<T3, Trait> initialWRegIdx;
-                AscendC::Reg::MaskReg
-                    allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-                AscendC::Reg::MaskReg
-                    allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
+                AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
 
                 GenInitial3DIndices<int32_t>((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, 1,
                                              wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
@@ -892,10 +882,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::Reg::Duplicate(zeroConstRegT, T3(0));
                 }
 
-                AscendC::Reg::MaskReg
-                    allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-                AscendC::Reg::MaskReg
-                    allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
+                AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
 
                 AscendC::Reg::LoadAlign(initialRegIndex, helpAddr);
                 AscendC::Reg::LoadAlign(initialWRegIdx, helpAddrT3);
@@ -1005,15 +993,13 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
         AscendC::Reg::RegTensor<T3, Trait> initialHRegIdxOne;
         AscendC::Reg::RegTensor<T3, Trait> initialWRegIdxOne;
 
-        AscendC::Reg::MaskReg
-            allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::MaskReg
-            allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
+        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
 
         GenInitial3DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
                             wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
-        Gen3DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wGradActual,
-                      cOutputActual, cOutputAligned);
+        Gen3DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wGradActual, cOutputActual,
+                      cOutputAligned);
         GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, wFullBatchCount, cOutputActual, wProBatchSize);
         GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount * cOutputActual);
         GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdxOne, 1, cOutputActual, wProBatchSize);
@@ -1022,10 +1008,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
         AscendC::Reg::StoreAlign(helpAddr + vecElemCountU32, initialRegIndexOne, allMaskU32);
         AscendC::Reg::StoreAlign(helpAddrT3, initialHRegIdx, allMaskT3);
         AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_TWO * vecElemCountT3, initialWRegIdx, allMaskT3);
-        AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialHRegIdxOne,
-                                      allMaskT3);
-        AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne,
-                                      allMaskT3);
+        AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialHRegIdxOne, allMaskT3);
+        AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne, allMaskT3);
     }
 
     for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
@@ -1137,10 +1121,9 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                             allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
 
                         AscendC::Reg::LoadAlign(initialRegIndexOne, helpAddr + vecElemCountU32);
-                        AscendC::Reg::LoadAlign(initialHRegIdxOne,
-                                                     helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
+                        AscendC::Reg::LoadAlign(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
                         AscendC::Reg::LoadAlign(initialWRegIdxOne,
-                                                     helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
+                                                helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                         AscendC::Reg::Adds(tmplWRegIdx, initialWRegIdxOne, wGradOffset, allMaskT3);
@@ -1272,10 +1255,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
 
                     AscendC::Reg::LoadAlign(initialRegIndexOne, helpAddr + vecElemCountU32);
-                    AscendC::Reg::LoadAlign(initialHRegIdxOne,
-                                                 helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
-                    AscendC::Reg::LoadAlign(initialWRegIdxOne,
-                                                 helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
+                    AscendC::Reg::LoadAlign(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
+                    AscendC::Reg::LoadAlign(initialWRegIdxOne, helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                     AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                     AscendC::Reg::Adds(tmplWRegIdx, initialWRegIdxOne, wGradOffset, allMaskT3);
@@ -1413,10 +1394,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
 
                     AscendC::Reg::LoadAlign(initialRegIndexOne, helpAddr + vecElemCountU32);
-                    AscendC::Reg::LoadAlign(initialHRegIdxOne,
-                                                 helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
-                    AscendC::Reg::LoadAlign(initialWRegIdxOne,
-                                                 helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
+                    AscendC::Reg::LoadAlign(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
+                    AscendC::Reg::LoadAlign(initialWRegIdxOne, helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                     AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                     AscendC::Reg::Adds(tmplWRegIdx, initialWRegIdxOne, wGradOffset, allMaskT3);

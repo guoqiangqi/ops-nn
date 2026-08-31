@@ -77,11 +77,11 @@ private:
 
 protected:
     constexpr static AscendC::Reg::CastTrait castB32ToB16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
     constexpr static AscendC::Reg::CastTrait castB16ToB32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
 
     const static int32_t FP32_DTYPE = 4;
     constexpr static uint32_t DOUBLE_BUFFER_1 = 1;
@@ -354,8 +354,7 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsFullLoad<T1, T2, schId
 
         AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(tailNum);
-        AscendC::Reg::MaskReg
-            pregReduce = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregReduce = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg mergePreg = AscendC::Reg::CreateMask<float, MaskPattern::VL1>();
         AscendC::Reg::MaskReg comparePreg;
 
@@ -379,9 +378,9 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsFullLoad<T1, T2, schId
                 AscendC::Reg::Cast<float, T1, castB16ToB32>(featuresRegLowest32, featuresRegLowest, pregReduce);
                 AscendC::Reg::Cast<float, T1, castB16ToB32>(featuresRegHighest32, featuresRegHighest, pregReduce);
                 AscendC::Reg::Max(maxRegTemp, featuresRegLowest32, featuresRegHighest32, pregReduce);
-                AscendC::Reg::Reduce<ReduceType::MAX>(maxReg, maxRegTemp, pregReduce);
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, maxRegTemp, pregReduce);
             } else {
-                AscendC::Reg::Reduce<ReduceType::MAX>(maxReg, featuresReg, pregReduce);
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, featuresReg, pregReduce);
             }
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr + i, maxReg, mergePreg);
         }
@@ -414,8 +413,7 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsFullLoad<T1, T2, schId
         AscendC::Reg::RegTensor<float> featuresReg32;
         AscendC::Reg::RegTensor<float> maxReg32;
 
-        AscendC::Reg::MaskReg
-            pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(tailNum);
         AscendC::Reg::MaskReg pregAlign = AscendC::Reg::UpdateMask<float>(tailNumAlign);
 
@@ -425,8 +423,8 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsFullLoad<T1, T2, schId
                 AscendC::Reg::AddrReg offsetT = AscendC::Reg::CreateAddrReg<T1>(i, rAlign, j, vfLen);
                 AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<float>(i, rAlign, j, vfLen);
                 if constexpr (sizeof(T1) == 2) {
-                    AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        featuresReg, featuresAddr, offsetT);
+                    AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(featuresReg, featuresAddr,
+                                                                                         offsetT);
                     AscendC::Reg::Cast<float, T1, castB16ToB32>(featuresReg32, featuresReg, pregMain);
                 } else {
                     AscendC::Reg::LoadAlign(featuresReg32, featuresAddr, offset);
@@ -488,8 +486,7 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsFullLoad<T1, T2, schId
         AscendC::Reg::RegTensor<T2> labelsReg;
         AscendC::Reg::RegTensor<float> labelsReg32;
 
-        AscendC::Reg::MaskReg
-            pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(tailNum);
         AscendC::Reg::MaskReg pregAlign = AscendC::Reg::UpdateMask<float>(tailNumAlign);
 

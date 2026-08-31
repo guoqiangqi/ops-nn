@@ -101,10 +101,10 @@ private:
     static constexpr AscendC::Reg::CastTrait castTrait32toh8 = []() {
         if constexpr (RMode == 1 || RMode == 4) {
             return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                                AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
         } else if constexpr (RMode == 7) {
             return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                                AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
+                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
         }
     }();
 
@@ -436,13 +436,12 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeXTmp
             for (uint16_t i = 0; i < vfLoop; i++) {
                 preg0 = AscendC::Reg::UpdateMask<T>(xTotalNum);
                 AscendC::Reg::LoadAlign(vreg1, xLocalAddr + i * VL);
-                AscendC::Reg::And((AscendC::Reg::RegTensor<uint32_t>&)vreg3,
-                                       (AscendC::Reg::RegTensor<uint32_t>&)vreg1,
-                                       (AscendC::Reg::RegTensor<uint32_t>&)vreg2, preg0);
+                AscendC::Reg::And((AscendC::Reg::RegTensor<uint32_t>&)vreg3, (AscendC::Reg::RegTensor<uint32_t>&)vreg1,
+                                  (AscendC::Reg::RegTensor<uint32_t>&)vreg2, preg0);
                 AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(
                     (AscendC::Reg::RegTensor<uint32_t>&)vLocalTmpMaxReg,
-                    (AscendC::Reg::RegTensor<uint32_t>&)vLocalTmpMaxReg,
-                    (AscendC::Reg::RegTensor<uint32_t>&)vreg3, preg0);
+                    (AscendC::Reg::RegTensor<uint32_t>&)vLocalTmpMaxReg, (AscendC::Reg::RegTensor<uint32_t>&)vreg3,
+                    preg0);
             }
         } else {
             // ===== FP16/BF16 类型处理 =====
@@ -452,11 +451,10 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeXTmp
             for (uint16_t i = 0; i < vfLoop; i++) {
                 preg0 = AscendC::Reg::UpdateMask<T>(xTotalNum);
                 AscendC::Reg::LoadAlign(vreg1, xLocalAddr + i * VL);
-                AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vreg3,
-                                       (AscendC::Reg::RegTensor<uint16_t>&)vreg1,
-                                       (AscendC::Reg::RegTensor<uint16_t>&)vreg2, preg0);
-                AscendC::Reg::Max<T, AscendC::Reg::MaskMergeMode::MERGING>(vLocalTmpMaxReg, vLocalTmpMaxReg,
-                                                                                     vreg3, preg0);
+                AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vreg3, (AscendC::Reg::RegTensor<uint16_t>&)vreg1,
+                                  (AscendC::Reg::RegTensor<uint16_t>&)vreg2, preg0);
+                AscendC::Reg::Max<T, AscendC::Reg::MaskMergeMode::MERGING>(vLocalTmpMaxReg, vLocalTmpMaxReg, vreg3,
+                                                                           preg0);
             }
         }
         AscendC::Reg::StoreAlign(xLocalMaxTmp, vLocalTmpMaxReg, maskAll);
@@ -502,13 +500,11 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeScal
         }
 
         AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::Reg::RegTensor<uint32_t>&)vreg5,
-                                                           infValue_, preg0);
+                                                      infValue_, preg0);
         // Min(input_max / FP_MAX, 1 / minScale)
-        AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(vreg5, vreg5, reciprocalScale,
-                                                                                 scaleMaskReg);
+        AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(vreg5, vreg5, reciprocalScale, scaleMaskReg);
 
-        AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalTmp, vreg5,
-                                                                                                   preg0);
+        AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalTmp, vreg5, preg0);
     }
 }
 
@@ -560,8 +556,7 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeOutV
         } else {
             for (uint16_t i = 0; i < static_cast<uint16_t>(vfLoop); i++) {
                 preg0 = AscendC::Reg::UpdateMask<float>(xTotalNum);
-                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg1,
-                                                                                              xLocalAddr + i * VL);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg1, xLocalAddr + i * VL);
                 AscendC::Reg::Cast<float, T, castTrait0>(vreg4, vreg1, preg0);
                 AscendC::Reg::Div<float, &mode>(vreg5, vreg4, vreg2, preg0);
 

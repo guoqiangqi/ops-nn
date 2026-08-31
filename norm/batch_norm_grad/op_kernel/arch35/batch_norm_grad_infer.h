@@ -337,8 +337,7 @@ public:
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             if constexpr (EN_DGAMMA) {
                 Reg::RegTensor<float> dgammaValue;
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue,
-                                                                             (__ubuf__ float*)(dgammaAddr));
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)(dgammaAddr));
                 StoreOneElement<WEIGHT_TYPE>(dgammaAddr, dgammaValue, pregMerge, 0);
             }
             if constexpr (EN_DBETA) {
@@ -380,8 +379,8 @@ public:
         }
     }
 
-    __aicore__ inline void BinaryAdd(Reg::RegTensor<float>& rst, __ubuf__ float* binaryAddAddr,
-                                     uint16_t binaryAddLoop, uint16_t binaryAddKLoop, uint32_t binaryAddLastNum)
+    __aicore__ inline void BinaryAdd(Reg::RegTensor<float>& rst, __ubuf__ float* binaryAddAddr, uint16_t binaryAddLoop,
+                                     uint16_t binaryAddKLoop, uint32_t binaryAddLastNum)
     {
         Reg::RegTensor<float> binaryAddQ1;
         Reg::RegTensor<float> binaryAddR1;
@@ -401,7 +400,7 @@ public:
         uint32_t sreg2 = binaryAddLastNum;
         Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
         Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAddAddr));
-        Reg::Reduce<ReduceType::SUM>(rst, sum, pregLast);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, sum, pregLast);
     }
 
     __aicore__ inline void CalcDbetaTailPre(LocalTensor<DY_TYPE>& dy, uint32_t idx, uint32_t tailLen)
@@ -450,9 +449,9 @@ public:
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR1, tmp, pregR);
                 Reg::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregLoop);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    (__ubuf__ float*)binaryAddAddr + i, vlSum, pregMerge);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr + i,
+                                                                               vlSum, pregMerge);
             }
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
                 Reg::MaskReg pregQ = Reg::UpdateMask<float>(sreg1);
@@ -461,14 +460,14 @@ public:
                                        (i + binaryAddRemainderLoop) * VL_FP32);
                 Reg::Add(tmp, binaryAddQ1, binaryAddQ2, pregQ);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregQ);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
             BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, halfBinaryAddLastNum_);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx),
-                                                                                     rst, pregMerge);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst,
+                                                                           pregMerge);
         }
     }
 
@@ -512,21 +511,21 @@ public:
                 LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotient);
                 Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    (__ubuf__ float*)binaryAddAddr + i, vlSum, pregMerge);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr + i,
+                                                                               vlSum, pregMerge);
             }
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
                 LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
             BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, binaryAddLastNum);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx),
-                                                                                     rst, pregMerge);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst,
+                                                                           pregMerge);
         }
     }
 
@@ -574,8 +573,7 @@ public:
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
 
-            AscendC::Reg::MaskReg
-                pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             NormCommon::ComputeRstdNewtonRaphsonReg(runningVarValue, rstdValue, pregRstdAll1, epsilon);
 
             uint32_t sreg0 = binaryAddRemainder;
@@ -618,9 +616,9 @@ public:
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddDyR1, tmp, pregR);
                 Reg::Add(tmp, binaryAddDyQ1, binaryAddDyR1, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddDyQ1, tmp, pregLoop);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddDyQ1, pregMain);
-                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    (__ubuf__ float*)binaryAddAddr + i, vlSum, pregMerge);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddDyQ1, pregMain);
+                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr + i,
+                                                                               vlSum, pregMerge);
             }
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -643,14 +641,14 @@ public:
 
                 Reg::Add(tmp, binaryAddDyQ1, binaryAddDyQ2, pregQ);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddDyQ1, tmp, pregQ);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddDyQ1, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddDyQ1, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
             BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, halfBinaryAddLastNum_);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx),
-                                                                                     rst, pregMerge);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst,
+                                                                           pregMerge);
         }
     }
 
@@ -702,8 +700,7 @@ public:
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
 
-            AscendC::Reg::MaskReg
-                pregRstdAll2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pregRstdAll2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             NormCommon::ComputeRstdNewtonRaphsonReg(runningVarValue, rstdValue, pregRstdAll2, epsilon);
 
             for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
@@ -720,9 +717,9 @@ public:
                 Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
                 Reg::Add(tmp, binaryAddQ2, binaryAddR2, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp, pregLoop);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
-                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    (__ubuf__ float*)binaryAddAddr + i, vlSum, pregMerge);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
+                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr + i,
+                                                                               vlSum, pregMerge);
             }
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -731,14 +728,14 @@ public:
                 Reg::Sub(binaryAddQ1, binaryAddQ1, meanValue, pregMain);
                 Reg::Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
                 Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
             BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, binaryAddLastNum);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx),
-                                                                                     rst, pregMerge);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst,
+                                                                           pregMerge);
         }
     }
 
@@ -816,9 +813,9 @@ public:
             Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg0);
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             Reg::LoadAlign(sum, ((__ubuf__ float*)outAddr + srcOffset));
-            Reg::Reduce<ReduceType::SUM>(rst, sum, pregLast);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)outAddr + dstIdx), rst, pregMerge);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, sum, pregLast);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + dstIdx), rst,
+                                                                           pregMerge);
         }
     }
 
@@ -840,17 +837,17 @@ public:
             for (uint16_t j = 0; j < binaryAddLoop; j++) {
                 Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
                 Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)outAddr + srcOffset + j * VL_FP32));
-                Reg::Reduce<ReduceType::SUM>(rst, binaryAddQ, pregLoop);
-                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    ((__ubuf__ float*)binaryAddAddr + j), rst, pregMerge);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, binaryAddQ, pregLoop);
+                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddAddr + j),
+                                                                               rst, pregMerge);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
             uint32_t sreg1 = binaryAddLoop;
             Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg1);
             Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAddAddr));
-            Reg::Reduce<ReduceType::SUM>(rst, sum, pregLast);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)outAddr + dstIdx), rst, pregMerge);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, sum, pregLast);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + dstIdx), rst,
+                                                                           pregMerge);
         }
     }
 
@@ -1141,7 +1138,7 @@ public:
             Reg::Add(sum1, x1, x3, pregAll);
             Reg::Add(sum2, x2, x4, pregAll);
             Reg::Add(sum12, sum1, sum2, pregAll);
-            Reg::Reduce<ReduceType::SUM>(vlSum, sum12, pregAll);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, sum12, pregAll);
             Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dst + idx, vlSum, pregAll);
         }
     }
@@ -1321,14 +1318,14 @@ public:
                 LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
                 Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i,
-                                                                                         vlSum, pregMerge);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
+                                                                               pregMerge);
             }
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
                 LoadOneTensor<DY_TYPE>(data, x, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-                Reg::Reduce<ReduceType::SUM>(vlSum, x, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
@@ -1347,9 +1344,9 @@ public:
             uint32_t sreg2 = binaryAddParam.binaryAddLastNum;
             Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
             Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAdd));
-            Reg::Reduce<ReduceType::SUM>(dbeta, sum, pregLast);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)out + idxInLevel0Cache), dbeta, pregMerge);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dbeta, sum, pregLast);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out + idxInLevel0Cache),
+                                                                           dbeta, pregMerge);
         }
     }
 
@@ -1404,9 +1401,9 @@ public:
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR, tmp2, pregTailReminderLoop);
                 Reg::Add(tmp1, binaryAddQ, binaryAddR, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregLoop);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i,
-                                                                                         vlSum, pregMerge);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
+                                                                               pregMerge);
             }
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -1416,7 +1413,7 @@ public:
                                        (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset_);
                 Reg::Add(tmp2, x, xTail, pregTailLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp2, pregTailLoop);
-                Reg::Reduce<ReduceType::SUM>(vlSum, x, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
@@ -1435,9 +1432,9 @@ public:
             uint32_t sreg3 = binaryAddParam.binaryAddLastNum;
             Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg3);
             Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAdd));
-            Reg::Reduce<ReduceType::SUM>(dbeta, sum, pregLast);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)out) + idxInLevel0Cache, dbeta, pregMerge);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dbeta, sum, pregLast);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + idxInLevel0Cache,
+                                                                           dbeta, pregMerge);
         }
     }
 
@@ -1453,9 +1450,9 @@ public:
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
             LoadOneTensor<DY_TYPE>(data, x, pregLoop, 0);
-            Reg::Reduce<ReduceType::SUM>(sum, x, pregLoop);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)out) + idxInLevel0Cache, sum, pregMerge);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + idxInLevel0Cache,
+                                                                           sum, pregMerge);
         }
     }
 
@@ -1478,9 +1475,9 @@ public:
             LoadOneTensor<DY_TYPE>(data, xTail, pregTailLoop, halfXBufOffset_);
             Reg::Add(tmp, x, xTail, pregTailLoop);
             Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp, pregTailLoop);
-            Reg::Reduce<ReduceType::SUM>(sum, x, pregLoop);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)out) + idxInLevel0Cache, sum, pregMerge);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + idxInLevel0Cache,
+                                                                           sum, pregMerge);
         }
     }
 
@@ -1541,8 +1538,7 @@ public:
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
 
-            AscendC::Reg::MaskReg
-                pregRstdAll3 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pregRstdAll3 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             NormCommon::ComputeRstdNewtonRaphsonReg(runningVarValue, rstdValue, pregRstdAll3, epsilon);
 
             uint32_t sreg0 = binaryAddRemainder;
@@ -1564,9 +1560,9 @@ public:
                 Reg::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
                 Reg::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregLoop);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i,
-                                                                                         vlSum, pregMerge);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
+                                                                               pregMerge);
             }
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -1575,7 +1571,7 @@ public:
                 Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
                 Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
                 Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
@@ -1594,7 +1590,7 @@ public:
             uint32_t sreg2 = binaryAddParam.binaryAddLastNum;
             Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
             Reg::LoadAlign(sum, (__ubuf__ float*)(binaryAdd));
-            Reg::Reduce<ReduceType::SUM>(dgamma, sum, pregLast);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dgamma, sum, pregLast);
             Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 ((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache, dgamma, pregMerge);
         }
@@ -1640,8 +1636,7 @@ public:
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
 
-            AscendC::Reg::MaskReg
-                pregRstdAll4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pregRstdAll4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             NormCommon::ComputeRstdNewtonRaphsonReg(runningVarValue, rstdValue, pregRstdAll4, epsilon);
 
             uint32_t sreg0 = binaryAddRemainder;
@@ -1687,9 +1682,9 @@ public:
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR1, tmp2, pregTailReminderLoop);
                 Reg::Add(tmp1, binaryAddQ1, binaryAddR1, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregLoop);
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i,
-                                                                                         vlSum, pregMerge);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
+                                                                               pregMerge);
             }
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -1710,7 +1705,7 @@ public:
                 Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
 
-                Reg::Reduce<ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
@@ -1729,7 +1724,7 @@ public:
             uint32_t sreg3 = binaryAddParam.binaryAddLastNum;
             Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg3);
             Reg::LoadAlign(sum, (__ubuf__ float*)(binaryAdd));
-            Reg::Reduce<ReduceType::SUM>(dgamma, sum, pregLast);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dgamma, sum, pregLast);
             Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 ((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache, dgamma, pregMerge);
         }
@@ -1753,8 +1748,7 @@ public:
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
 
-            AscendC::Reg::MaskReg
-                pregRstdAll5 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pregRstdAll5 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             NormCommon::ComputeRstdNewtonRaphsonReg(runningVarValue, rstdValue, pregRstdAll5, epsilon);
 
             Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
@@ -1764,7 +1758,7 @@ public:
             Reg::Mul(x, y, x, pregLoop);
             Reg::Mul(x, x, rstdValue, pregLoop);
 
-            Reg::Reduce<ReduceType::SUM>(sum, x, pregLoop);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
             Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 ((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache, sum, pregMerge);
         }
@@ -1794,8 +1788,7 @@ public:
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runingVarValue, (__ubuf__ float*)(varAddr));
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
 
-            AscendC::Reg::MaskReg
-                pregRstdAll6 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pregRstdAll6 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             NormCommon::ComputeRstdNewtonRaphsonReg(runingVarValue, rstdValue, pregRstdAll6, epsilon);
 
             Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
@@ -1815,7 +1808,7 @@ public:
 
             Reg::Add(tmp, x, xTail, pregTailLoop);
             Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp, pregTailLoop);
-            Reg::Reduce<ReduceType::SUM>(sum, x, pregLoop);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
             Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 ((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache, sum, pregMerge);
         }
@@ -1866,14 +1859,12 @@ public:
                 Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
                 if constexpr (EN_DGAMMA) {
                     Reg::RegTensor<float> dgammaValue;
-                    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue,
-                                                                                 (__ubuf__ float*)(dgammaAddr));
+                    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)(dgammaAddr));
                     StoreOneElement<WEIGHT_TYPE>(dgammaAddr, dgammaValue, pregMerge, 0);
                 }
                 if constexpr (EN_DBETA) {
                     Reg::RegTensor<float> dbetaValue;
-                    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue,
-                                                                                 (__ubuf__ float*)(dbetaAddr));
+                    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue, (__ubuf__ float*)(dbetaAddr));
                     StoreOneElement<WEIGHT_TYPE>(dbetaAddr, dbetaValue, pregMerge, 0);
                 }
             }
@@ -2187,8 +2178,7 @@ private:
             for (uint16_t i = 0; i < curTileALen; i++) {
                 // loads runningVar  1->64
                 LoadsTensorForDtypeT<T2>(varLocal, runningVar, pregMask, i);
-                AscendC::Reg::MaskReg
-                    pregRstdAll7 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg pregRstdAll7 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 NormCommon::ComputeRstdNewtonRaphsonReg(runningVar, invstd, pregRstdAll7, epsilon);
 
                 // load gamma 1->64

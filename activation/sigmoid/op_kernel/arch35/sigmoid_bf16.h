@@ -89,8 +89,8 @@ private:
             MaskReg preg0;
             uint32_t size = i0Extent;
             preg0 = AscendC::Reg::CreateMask<float>();
-            AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(
-                vreg0, static_cast<float>(1), preg0);
+            AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(vreg0, static_cast<float>(1),
+                                                                                        preg0);
             uint16_t vfLoopNum = (i0Extent + (AscendC::VECTOR_REG_WIDTH / sizeof(float)) - 1) /
                                  (AscendC::VECTOR_REG_WIDTH / sizeof(float));
             __ubuf__ bfloat16_t* bufferIn0Addr = (__ubuf__ bfloat16_t*)bufferIn0_.GetPhyAddr();
@@ -100,11 +100,11 @@ private:
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     vreg1, bufferIn0Addr + i * (AscendC::VECTOR_REG_WIDTH / sizeof(float)));
                 AscendC::Reg::Cast<float, bfloat16_t, castTrait0>(vreg2, vreg1, preg0);
-                AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                    vreg3, vreg2, static_cast<float>(-1), preg0);
+                AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg3, vreg2,
+                                                                                       static_cast<float>(-1), preg0);
                 AscendC::Reg::Exp<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg4, vreg3, preg0);
-                AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                    vreg5, vreg4, static_cast<float>(1), preg0);
+                AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg5, vreg4,
+                                                                                       static_cast<float>(1), preg0);
                 AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg6, vreg0, vreg5, preg0);
                 AscendC::Reg::Cast<bfloat16_t, float, castTrait1>(vreg7, vreg6, preg0);
                 AscendC::Reg::StoreAlign<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(
@@ -137,11 +137,11 @@ private:
     LocalTensor<bfloat16_t> bufferIn0_;
     LocalTensor<bfloat16_t> bufferOut0_;
     constexpr static AscendC::Reg::CastTrait castTrait0 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
-    constexpr static AscendC::Reg::CastTrait castTrait1 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait castTrait1 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING,
+                                                           AscendC::RoundMode::CAST_RINT};
 };
 
 } // namespace Sigmoid

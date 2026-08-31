@@ -57,7 +57,7 @@ constexpr int16_t THREE_TILING_ARRAY_LEN = 21;
 constexpr int64_t THREAD_SUM = 32768;
 
 static constexpr Reg::CastTrait castTraitB8B162B32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                           Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                      Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename COMP_T>
 struct ScatterElementsQuickDivParamDim8 {
@@ -202,11 +202,11 @@ __simd_vf__ inline void CastToOriginVf(__ubuf__ CAST_T* srcAddr, __ubuf__ DATA_T
         preg = Reg::UpdateMask<uint32_t>(sregMask);
         Reg::LoadAlign<CAST_T, Reg::LoadDist::DIST_NORM>(srcValue, srcAddr + VL_B32 * j);
         if constexpr (IsSameType<DATA_T, int16_t>::value) {
-            Reg::StoreAlign<DATA_T, Reg::StoreDist::DIST_PACK_B32>(
-                dstAddr + VL_B32 * j, (Reg::RegTensor<DATA_T>&)srcValue, preg);
+            Reg::StoreAlign<DATA_T, Reg::StoreDist::DIST_PACK_B32>(dstAddr + VL_B32 * j,
+                                                                   (Reg::RegTensor<DATA_T>&)srcValue, preg);
         } else {
-            Reg::StoreAlign<DATA_T, Reg::StoreDist::DIST_PACK4_B32>(
-                dstAddr + VL_B32 * j, (Reg::RegTensor<DATA_T>&)srcValue, preg);
+            Reg::StoreAlign<DATA_T, Reg::StoreDist::DIST_PACK4_B32>(dstAddr + VL_B32 * j,
+                                                                    (Reg::RegTensor<DATA_T>&)srcValue, preg);
         }
     }
 }

@@ -35,11 +35,11 @@ __simd_vf__ inline void CopyOneCpToRepeatOutLargeScalarVf(__ubuf__ T* xInLocalPt
     AscendC::Reg::UnalignRegForStore uOut;
     AscendC::Reg::RegTensor<T> inputRegTensor;
     AscendC::Reg::LoadUnAlignPre(uIn, xInLocalPtr);
-    AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
-                                                                                        xInLocalPtr, dataCount);
+    AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn, xInLocalPtr,
+                                                                              dataCount);
     for (uint16_t i = 0; i < repeatTimes; i++) {
-        AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-            xOutLocalPtr, inputRegTensor, uOut, dataCount);
+        AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(xOutLocalPtr, inputRegTensor, uOut,
+                                                                                   dataCount);
     }
     AscendC::Reg::StoreUnAlignPost(xOutLocalPtr, uOut, 0);
 }
@@ -53,11 +53,11 @@ __simd_vf__ inline void CopyOneCpToRepeatOutScalarVf(__ubuf__ T* xInLocalPtr, __
     AscendC::Reg::RegTensor<T> inputRegTensor;
     for (uint16_t cpIdx = 0; cpIdx < cpNum; cpIdx++) {
         AscendC::Reg::LoadUnAlignPre(uIn, xInLocalPtr);
-        AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
-                                                                                            xInLocalPtr, dataCount);
+        AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn, xInLocalPtr,
+                                                                                  dataCount);
         for (uint16_t i = 0; i < repeatsScalarValue; i++) {
-            AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                xOutLocalPtr, inputRegTensor, uOut, dataCount);
+            AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(xOutLocalPtr, inputRegTensor,
+                                                                                       uOut, dataCount);
         }
     }
     AscendC::Reg::StoreUnAlignPost(xOutLocalPtr, uOut, 0);
@@ -415,7 +415,8 @@ __aicore__ inline void RepeatInterleaveScalarImpl<T, U>::ProcessWholeCp()
     int64_t startCpIdx = GetBlockIdx() * tilingData_.eachCoreBatchCount * tilingData_.mergedDims[1];
     constexpr uint64_t VREG_SIZE = 256;
     if (tilingData_.mergedDims[2] * sizeof(T) < GATHER_CP_THRESHOLD &&
-        tilingData_.mergedDims[2] * tilingData_.repeatsCount * sizeof(T) <= VREG_SIZE) {
+        tilingData_.mergedDims[2] * tilingData_.repeatsCount * (sizeof(T) == 1 ? sizeof(uint16_t) : sizeof(T)) <=
+            VREG_SIZE) {
         ProcessCpMatchToUbGather(startCpIdx, curCoreCpCount);
         return;
     }

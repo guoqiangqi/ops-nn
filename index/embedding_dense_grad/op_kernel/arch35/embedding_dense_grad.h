@@ -265,8 +265,7 @@ public:
 
             for (uint16_t i = 0; i < loopNum; ++i) {
                 Reg::MaskReg mask = Reg::UpdateMask<uint32_t>(uniqueIndexNum);
-                Reg::LoadAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(freqReg, noDupResAddr,
-                                                                                      perVfIndicesIdx_);
+                Reg::LoadAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(freqReg, noDupResAddr, perVfIndicesIdx_);
                 Reg::Scatter(resultAddr, freqReg, (Reg::RegTensor<uint32_t>&)indexDstReg, mask);
 
                 resultAddr = resultAddr + resultOffset;

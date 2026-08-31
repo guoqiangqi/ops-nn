@@ -108,24 +108,24 @@ private:
     static constexpr AscendC::Reg::CastTrait castTrait32to8 = []() {
         if constexpr (RMode == 1) {
             return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                                AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         } else if constexpr (RMode == 4) {
             return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                                AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
         } else if constexpr (RMode == 7) {
             return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                                AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
+                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
         }
     }();
     static constexpr AscendC::Reg::CastTrait castTraitT2Float = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-    static constexpr AscendC::Reg::CastTrait castTraitZero = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-    static constexpr AscendC::Reg::CastTrait castTraitOne = {
-        AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::UNKNOWN};
+    static constexpr AscendC::Reg::CastTrait castTraitZero = {AscendC::Reg::RegLayout::ZERO,
+                                                              AscendC::Reg::SatMode::UNKNOWN,
+                                                              AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr AscendC::Reg::CastTrait castTraitOne = {AscendC::Reg::RegLayout::ONE,
+                                                             AscendC::Reg::SatMode::UNKNOWN,
+                                                             AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 };
 
 template <typename T, typename U, int64_t RMode>
@@ -329,19 +329,16 @@ __aicore__ inline void GroupedDynamicBlockQuantLargeBlock<T, U, RMode>::ComputeX
 
         AscendC::Reg::Duplicate((AscendC::Reg::RegTensor<uint16_t>&)vreg2, MAX_EXP_FOR_BF16);
         AscendC::Reg::MaskReg preg0;
-        AscendC::Reg::MaskReg
-            maskAll = AscendC::Reg::CreateMask<uint16_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint16_t, AscendC::Reg::MaskPattern::ALL>();
 
         AscendC::Reg::LoadAlign(vLocalTmpMaxReg, xLocalMaxTmp);
 
         for (uint16_t i = 0; i < vfLoop; i++) {
             preg0 = AscendC::Reg::UpdateMask<T>(xTotalNum);
             AscendC::Reg::LoadAlign(vreg1, xLocalAddr + i * VL);
-            AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vreg3,
-                                   (AscendC::Reg::RegTensor<uint16_t>&)vreg1,
-                                   (AscendC::Reg::RegTensor<uint16_t>&)vreg2, preg0);
-            AscendC::Reg::Max<T, AscendC::Reg::MaskMergeMode::MERGING>(vLocalTmpMaxReg, vLocalTmpMaxReg,
-                                                                                 vreg3, preg0);
+            AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vreg3, (AscendC::Reg::RegTensor<uint16_t>&)vreg1,
+                              (AscendC::Reg::RegTensor<uint16_t>&)vreg2, preg0);
+            AscendC::Reg::Max<T, AscendC::Reg::MaskMergeMode::MERGING>(vLocalTmpMaxReg, vLocalTmpMaxReg, vreg3, preg0);
         }
         AscendC::Reg::StoreAlign(xLocalMaxTmp, vLocalTmpMaxReg, maskAll);
     }
@@ -378,13 +375,11 @@ __aicore__ inline void GroupedDynamicBlockQuantLargeBlock<T, U, RMode>::ComputeS
 
         AscendC::Reg::Div<float, &mode>(vreg5, vreg2, vreg3, preg0);
         AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::Reg::RegTensor<uint32_t>&)vreg5,
-                                                           infValue_, preg0);
+                                                      infValue_, preg0);
         // Min(input_max / FP_MAX, 1 / minScale)
-        AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(vreg5, vreg5, reciprocalScale,
-                                                                                 scaleMaskReg);
+        AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(vreg5, vreg5, reciprocalScale, scaleMaskReg);
 
-        AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalTmp, vreg5,
-                                                                                                   preg0);
+        AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalTmp, vreg5, preg0);
     }
 }
 

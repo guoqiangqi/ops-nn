@@ -225,7 +225,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     }
     while ((M + P2 - 1) / P2 > static_cast<ADDR_T>(SORT_TILE)) {
         P2 *= 2;
-    }                                         // ... raised so each chunk fits one Sort
+    } // ... raised so each chunk fits one Sort
     const ADDR_T runLen0 = (M + P2 - 1) / P2; // padded chunk length (every run is this long)
     ADDR_T nRounds = 0;
     {

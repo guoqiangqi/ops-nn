@@ -180,8 +180,7 @@ __aicore__ inline void QuantizePerTensorNoOffsetRegbase<T, T1, T2, U, DivMode, R
         AscendC::Reg::RegTensor<yCopyDtype> vregY;
 
         AscendC::Reg::MaskReg mask;
-        AscendC::Reg::MaskReg
-            mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
+        AscendC::Reg::MaskReg mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
         for (uint16_t j = 0; j < static_cast<uint16_t>(nRow); ++j) {
             uint32_t count = dataCount;
             uint16_t vfLoopNum = (dataCount + VL - 1) / VL;
@@ -211,12 +210,10 @@ __aicore__ inline void QuantizePerTensorNoOffsetRegbase<T, T1, T2, U, DivMode, R
                 // ld for scale
                 if constexpr (IsSameType<T1, float>::value) {
                     // fp32
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregFloatS,
-                                                                                                   scaleLocalAddr);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregFloatS, scaleLocalAddr);
                 } else if constexpr (IsSameType<T1, half>::value) {
                     // fp16
-                    AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_BRC_B16>(vregS,
-                                                                                                  scaleLocalAddr);
+                    AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_BRC_B16>(vregS, scaleLocalAddr);
                     AscendC::Reg::Cast<
                         float, T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
                         vregFloatS, vregS, mask);
@@ -232,8 +229,8 @@ __aicore__ inline void QuantizePerTensorNoOffsetRegbase<T, T1, T2, U, DivMode, R
                     AscendC::Reg::Mul(vregFloatS, vregFloatS, vregFloatS, mask);
                 }
                 if constexpr (DivMode == TPL_DIV_MODE_DIV) {
-                    static constexpr AscendC::Reg::DivSpecificMode divMode = {
-                        AscendC::Reg::MaskMergeMode::ZEROING, false};
+                    static constexpr AscendC::Reg::DivSpecificMode divMode = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                                              false};
                     AscendC::Reg::Div<float, &divMode>(vregFloatY, vregFloatX, vregFloatS, mask);
                 } else {
                     AscendC::Reg::Mul(vregFloatY, vregFloatX, vregFloatS, mask);
@@ -313,10 +310,9 @@ __aicore__ inline void QuantizePerTensorNoOffsetRegbase<T, T1, T2, U, DivMode, R
                         vregHalfY, vregInt16Y, mask);
 
                     AscendC::Reg::Pack(vregTmp1Y, (AscendC::Reg::RegTensor<uint32_t>&)vregHalfY);
-                    AscendC::Reg::Cast<
-                        int4x2_t, half, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_F16_TO_I8>(
-                        (AscendC::Reg::RegTensor<int4x2_t>&)vregTmp2Y,
-                        (AscendC::Reg::RegTensor<half>&)vregTmp1Y, mask);
+                    AscendC::Reg::Cast<int4x2_t, half,
+                                       QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_F16_TO_I8>(
+                        (AscendC::Reg::RegTensor<int4x2_t>&)vregTmp2Y, (AscendC::Reg::RegTensor<half>&)vregTmp1Y, mask);
                     AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                         outLocalAddr + (i * VL / 2 + j * tilingData_.baseLen), vregTmp2Y, mask4Int4);
                 }

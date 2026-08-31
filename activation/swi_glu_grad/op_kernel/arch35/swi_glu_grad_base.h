@@ -31,10 +31,10 @@ constexpr uint32_t ONE_VL_SIZE = platform::GetVRegSize();
 __aicore__ inline uint32_t RoundDownToVL(uint32_t x) { return x / ONE_VL_SIZE * ONE_VL_SIZE; }
 
 static constexpr Reg::CastTrait castTraitB162B32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                         Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                    Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 static constexpr Reg::CastTrait castTraitB322B16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                    Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 template <typename T>
 class SwiGluGradBaseKernel {
@@ -43,10 +43,10 @@ public:
     __aicore__ inline bool InitBase(const GluBaseTilingData& tilingData);
 
 protected:
-    __aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst,
-                                         Reg::MaskReg& preg, uint32_t offset);
-    __aicore__ inline void StoreOneTensor(const __ubuf__ void* output, Reg::RegTensor<float>& src,
-                                          Reg::MaskReg& preg, uint32_t offset);
+    __aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                         uint32_t offset);
+    __aicore__ inline void StoreOneTensor(const __ubuf__ void* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
+                                          uint32_t offset);
     __aicore__ inline void Compute(LocalTensor<T>& xATensor, LocalTensor<T>& xBTensor, LocalTensor<T>& gradTensor,
                                    LocalTensor<T>& outATensor, LocalTensor<T>& outBTensor, int64_t dataCount);
 
@@ -114,9 +114,8 @@ __aicore__ inline bool SwiGluGradBaseKernel<T>::InitBase(const GluBaseTilingData
 }
 
 template <typename T>
-__aicore__ inline void SwiGluGradBaseKernel<T>::LoadOneTensor(const __ubuf__ void* input,
-                                                              Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
-                                                              uint32_t offset)
+__aicore__ inline void SwiGluGradBaseKernel<T>::LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst,
+                                                              Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -132,9 +131,8 @@ __aicore__ inline void SwiGluGradBaseKernel<T>::LoadOneTensor(const __ubuf__ voi
 }
 
 template <typename T>
-__aicore__ inline void SwiGluGradBaseKernel<T>::StoreOneTensor(const __ubuf__ void* output,
-                                                               Reg::RegTensor<float>& src, Reg::MaskReg& preg,
-                                                               uint32_t offset)
+__aicore__ inline void SwiGluGradBaseKernel<T>::StoreOneTensor(const __ubuf__ void* output, Reg::RegTensor<float>& src,
+                                                               Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -144,7 +142,7 @@ __aicore__ inline void SwiGluGradBaseKernel<T>::StoreOneTensor(const __ubuf__ vo
         Reg::RegTensor<bfloat16_t> xBf16;
         Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
         Reg::StoreAlign<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)(output) + offset, xBf16,
-                                                                        preg);
+                                                                   preg);
     } else {
         Reg::StoreAlign((__ubuf__ float*)(output) + offset, src, preg);
     }

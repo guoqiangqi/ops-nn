@@ -63,11 +63,11 @@ __aicore__ inline void ReduceAllVf(LocalTensor<int64_t>& reduceSumUb, LocalTenso
             AscendC::Reg::LoadAlign(srcReg, srcAddr, srcIdxOffset);
             AscendC::Reg::Add(addReg, addReg, srcReg, mask);
         }
-        AscendC::Reg::Reduce<ReduceType::SUM>(reduceSumReg, addReg, mask);
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(reduceSumReg, addReg, mask);
         for (uint16_t j = 0; j < tailTimes; j++) {
             AscendC::Reg::MaskReg maskT = AscendC::Reg::UpdateMask<int64_t>(tailNum);
             AscendC::Reg::LoadAlign(srcReg, srcAddr1);
-            AscendC::Reg::Reduce<ReduceType::SUM>(reduceSumTReg, srcReg, maskT);
+            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(reduceSumTReg, srcReg, maskT);
             AscendC::Reg::Add(reduceSumReg, reduceSumTReg, reduceSumReg, maskT);
         }
         AscendC::Reg::MaskReg maskOne = AscendC::Reg::CreateMask<int64_t, Reg::MaskPattern::VL1>();
@@ -75,7 +75,7 @@ __aicore__ inline void ReduceAllVf(LocalTensor<int64_t>& reduceSumUb, LocalTenso
     }
 }
 
-template <typename T, bool isInterleaved, bool isGroup>
+template <typename T, bool isInterleaved, bool isGroup, uint64_t clampMode>
 class ClippedSwigluKernel {
 public:
     __aicore__ inline ClippedSwigluKernel(const ClippedSwigluArch35TilingData* tilingData, TPipe* pipe)
@@ -128,8 +128,9 @@ private:
     float bias_ = 0.0f;
 };
 
-template <typename T, bool isInterleaved, bool isGroup>
-__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::Init(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y)
+template <typename T, bool isInterleaved, bool isGroup, uint64_t clampMode>
+__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup, clampMode>::Init(GM_ADDR x, GM_ADDR groupIndex,
+                                                                                       GM_ADDR y)
 {
     blockIdx_ = GetBlockIdx();
     realCoreNum_ = tiling_->realCoreNum;
@@ -155,8 +156,8 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::Init(GM_A
     }
 }
 
-template <typename T, bool isInterleaved, bool isGroup>
-__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeTiling()
+template <typename T, bool isInterleaved, bool isGroup, uint64_t clampMode>
+__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup, clampMode>::ComputeTiling()
 {
     int64_t dimBatchSize = tiling_->dimBatchSize;
     if constexpr (isGroup) {
@@ -212,8 +213,8 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeTi
     }
 }
 
-template <typename T, bool isInterleaved, bool isGroup>
-__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::Process()
+template <typename T, bool isInterleaved, bool isGroup, uint64_t clampMode>
+__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup, clampMode>::Process()
 {
     ComputeTiling();
     if (blockIdx_ >= realCoreNum_) {
@@ -269,9 +270,10 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::Process()
     }
 }
 
-template <typename T, bool isInterleaved, bool isGroup>
-__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::CopyIn(int64_t gmOffset, int64_t count,
-                                                                              int64_t blockLen)
+template <typename T, bool isInterleaved, bool isGroup, uint64_t clampMode>
+__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup, clampMode>::CopyIn(int64_t gmOffset,
+                                                                                         int64_t count,
+                                                                                         int64_t blockLen)
 {
     LocalTensor<T> xDTypeUb = inQueX_.AllocTensor<T>();
     DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
@@ -293,10 +295,10 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::CopyIn(in
     inQueX_.EnQue(xDTypeUb);
 }
 
-template <typename T, bool isInterleaved, bool isGroup>
-__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::UbStoreAlign(__ubuf__ T* inAddr,
-                                                                                    __ubuf__ T* outAddr,
-                                                                                    int64_t onceNum)
+template <typename T, bool isInterleaved, bool isGroup, uint64_t clampMode>
+__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup, clampMode>::UbStoreAlign(__ubuf__ T* inAddr,
+                                                                                               __ubuf__ T* outAddr,
+                                                                                               int64_t onceNum)
 {
     uint32_t size = onceNum;
     uint32_t vfLen = vfLenT_;
@@ -314,8 +316,8 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::UbStoreAl
     }
 }
 
-template <typename T, bool isInterleaved, bool isGroup>
-__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVfSwiglu(
+template <typename T, bool isInterleaved, bool isGroup, uint64_t clampMode>
+__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup, clampMode>::ComputeVfSwiglu(
     __ubuf__ T* x1UbAddr, __ubuf__ T* x2UbAddr, __ubuf__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize,
     int64_t alignDim1In)
 {
@@ -325,6 +327,7 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
     float gluBias = bias_;
     uint16_t dim0VfTimes = 1;
     float scalarOne = 1.0f;
+    float negScalarOne = -1.0f;
     uint32_t vfLen = VF_LEN_FP32 * DIM_HALVE;
     if constexpr (!isInterleaved) {
         dim0VfTimes = dim0OnceSize;
@@ -361,19 +364,20 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
         AscendC::Reg::RegTensor<float> addsReg;
         AscendC::Reg::RegTensor<float> sigmoidReg;
         AscendC::Reg::RegTensor<float> outFReg;
+        AscendC::Reg::RegTensor<float> vregX1NegDeF;
         AscendC::Reg::RegTensor<T> outTReg;
         Reg::MaskReg mask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
         Reg::MaskReg maskT = Reg::UpdateMask<float>(tail);
         for (uint16_t dim0vfLoopIdx = 0; dim0vfLoopIdx < dim0VfTimes; dim0vfLoopIdx++) {
             for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1VfTimes; dim1vfLoopIdx++) {
-                AscendC::Reg::AddrReg srcIdxOffset = AscendC::Reg::CreateAddrReg<T>(
-                    dim0vfLoopIdx, alignDim1In, dim1vfLoopIdx, vfLen);
+                AscendC::Reg::AddrReg srcIdxOffset = AscendC::Reg::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1In,
+                                                                                    dim1vfLoopIdx, vfLen);
                 if constexpr (isInterleaved) {
                     if constexpr (sizeof(T) == sizeof(half)) {
                         AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddr,
-                                                                                                      srcIdxOffset);
+                                                                                            srcIdxOffset);
                         AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr,
-                                                                                                      srcIdxOffset);
+                                                                                            srcIdxOffset);
                         AscendC::Reg::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1F, vregX1, mask);
                         AscendC::Reg::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, mask);
                     } else {
@@ -385,9 +389,9 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
                 } else {
                     if constexpr (sizeof(T) == sizeof(half)) {
                         AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddr,
-                                                                                                      srcIdxOffset);
+                                                                                            srcIdxOffset);
                         AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr,
-                                                                                                      srcIdxOffset);
+                                                                                            srcIdxOffset);
                         AscendC::Reg::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1DeF, vregX1, mask);
                         AscendC::Reg::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2DeF, vregX2, mask);
                     } else {
@@ -396,19 +400,31 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
                         AscendC::Reg::LoadAlign((Reg::RegTensor<T>&)vregX2DeF, x2UbAddr, srcIdxOffset);
                     }
                 }
-                AscendC::Reg::Mins(minsReg, vregX1DeF, clampLimit, mask);
-                AscendC::Reg::Muls(mulsReg, minsReg, negAlpha, mask);
-                AscendC::Reg::Exp(expReg, mulsReg, mask);
-                AscendC::Reg::Adds(addsReg, expReg, scalarOne, mask);
-                AscendC::Reg::Div(sigmoidReg, minsReg, addsReg, mask);
+                if constexpr (clampMode == 0) {
+                    AscendC::Reg::Mins(minsReg, vregX1DeF, clampLimit, mask);
+                    AscendC::Reg::Muls(mulsReg, minsReg, negAlpha, mask);
+                    AscendC::Reg::Exp(expReg, mulsReg, mask);
+                    AscendC::Reg::Adds(addsReg, expReg, scalarOne, mask);
+                    AscendC::Reg::Div(sigmoidReg, minsReg, addsReg, mask);
 
-                AscendC::Reg::Mins(vregX2DeF, vregX2DeF, clampLimit, mask);
-                AscendC::Reg::Maxs(vregX2DeF, vregX2DeF, negClampLimit, mask);
-                AscendC::Reg::Adds(vregX2DeF, vregX2DeF, gluBias, mask);
+                    AscendC::Reg::Mins(vregX2DeF, vregX2DeF, clampLimit, mask);
+                    AscendC::Reg::Maxs(vregX2DeF, vregX2DeF, negClampLimit, mask);
+                    AscendC::Reg::Adds(vregX2DeF, vregX2DeF, gluBias, mask);
 
-                AscendC::Reg::Mul(outFReg, sigmoidReg, vregX2DeF, mask);
+                    AscendC::Reg::Mul(outFReg, sigmoidReg, vregX2DeF, mask);
+                } else {
+                    AscendC::Reg::Muls(vregX1NegDeF, vregX1DeF, negScalarOne, mask);
+                    AscendC::Reg::Exp(expReg, vregX1NegDeF, mask);
+                    AscendC::Reg::Adds(addsReg, expReg, scalarOne, mask);
+                    AscendC::Reg::Div(sigmoidReg, vregX1DeF, addsReg, mask);
+                    AscendC::Reg::Mins(minsReg, sigmoidReg, clampLimit, mask);
+
+                    AscendC::Reg::Mins(vregX2DeF, vregX2DeF, clampLimit, mask);
+                    AscendC::Reg::Maxs(vregX2DeF, vregX2DeF, negClampLimit, mask);
+                    AscendC::Reg::Mul(outFReg, minsReg, vregX2DeF, mask);
+                }
                 AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1Out,
-                                                                                           dim1vfLoopIdx, VF_LEN_FP32);
+                                                                                 dim1vfLoopIdx, VF_LEN_FP32);
                 if constexpr (sizeof(T) == sizeof(half)) {
                     AscendC::Reg::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask);
                     StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(swigluUbAddr, outTReg, outOffset, mask);
@@ -422,9 +438,9 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
                 if constexpr (isInterleaved) {
                     if constexpr (sizeof(T) == sizeof(half)) {
                         AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddrT,
-                                                                                                      srcIdxOffset1);
+                                                                                            srcIdxOffset1);
                         AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddrT,
-                                                                                                      srcIdxOffset1);
+                                                                                            srcIdxOffset1);
                         AscendC::Reg::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1F, vregX1, mask);
                         AscendC::Reg::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, mask);
                     } else {
@@ -436,9 +452,9 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
                 } else {
                     if constexpr (sizeof(T) == sizeof(half)) {
                         AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddrT,
-                                                                                                      srcIdxOffset1);
+                                                                                            srcIdxOffset1);
                         AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddrT,
-                                                                                                      srcIdxOffset1);
+                                                                                            srcIdxOffset1);
                         AscendC::Reg::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX1DeF, vregX1, mask);
                         AscendC::Reg::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2DeF, vregX2, mask);
                     } else {
@@ -447,21 +463,32 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
                         AscendC::Reg::LoadAlign((Reg::RegTensor<T>&)vregX2DeF, x2UbAddrT, srcIdxOffset1);
                     }
                 }
-                AscendC::Reg::Mins(minsReg, vregX1DeF, clampLimit, maskT);
-                AscendC::Reg::Muls(mulsReg, minsReg, negAlpha, maskT);
-                AscendC::Reg::Exp(expReg, mulsReg, maskT);
-                AscendC::Reg::Adds(addsReg, expReg, scalarOne, maskT);
-                AscendC::Reg::Div(sigmoidReg, minsReg, addsReg, maskT);
+                if constexpr (clampMode == 0) {
+                    AscendC::Reg::Mins(minsReg, vregX1DeF, clampLimit, maskT);
+                    AscendC::Reg::Muls(mulsReg, minsReg, negAlpha, maskT);
+                    AscendC::Reg::Exp(expReg, mulsReg, maskT);
+                    AscendC::Reg::Adds(addsReg, expReg, scalarOne, maskT);
+                    AscendC::Reg::Div(sigmoidReg, minsReg, addsReg, maskT);
 
-                AscendC::Reg::Mins(vregX2DeF, vregX2DeF, clampLimit, maskT);
-                AscendC::Reg::Maxs(vregX2DeF, vregX2DeF, negClampLimit, maskT);
-                AscendC::Reg::Adds(vregX2DeF, vregX2DeF, gluBias, maskT);
+                    AscendC::Reg::Mins(vregX2DeF, vregX2DeF, clampLimit, maskT);
+                    AscendC::Reg::Maxs(vregX2DeF, vregX2DeF, negClampLimit, maskT);
+                    AscendC::Reg::Adds(vregX2DeF, vregX2DeF, gluBias, maskT);
 
-                AscendC::Reg::Mul(outFReg, sigmoidReg, vregX2DeF, maskT);
+                    AscendC::Reg::Mul(outFReg, sigmoidReg, vregX2DeF, maskT);
+                } else {
+                    AscendC::Reg::Muls(vregX1NegDeF, vregX1DeF, negScalarOne, maskT);
+                    AscendC::Reg::Exp(expReg, vregX1NegDeF, maskT);
+                    AscendC::Reg::Adds(addsReg, expReg, scalarOne, maskT);
+                    AscendC::Reg::Div(sigmoidReg, vregX1DeF, addsReg, maskT);
+                    AscendC::Reg::Mins(minsReg, sigmoidReg, clampLimit, maskT);
+
+                    AscendC::Reg::Mins(vregX2DeF, vregX2DeF, clampLimit, maskT);
+                    AscendC::Reg::Maxs(vregX2DeF, vregX2DeF, negClampLimit, maskT);
+                    AscendC::Reg::Mul(outFReg, minsReg, vregX2DeF, maskT);
+                }
                 if constexpr (sizeof(T) == sizeof(half)) {
                     AscendC::Reg::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, maskT);
-                    StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(swigluUbAddrT, outTReg, outOffset1,
-                                                                               maskT);
+                    StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(swigluUbAddrT, outTReg, outOffset1, maskT);
                 } else {
                     StoreAlign(swigluUbAddrT, (Reg::RegTensor<T>&)outFReg, outOffset1, maskT);
                 }
@@ -470,9 +497,10 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::ComputeVf
     }
 }
 
-template <typename T, bool isInterleaved, bool isGroup>
-__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup>::CopyOut(int64_t gmOffset, int64_t count,
-                                                                               int64_t blockLen)
+template <typename T, bool isInterleaved, bool isGroup, uint64_t clampMode>
+__aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup, clampMode>::CopyOut(int64_t gmOffset,
+                                                                                          int64_t count,
+                                                                                          int64_t blockLen)
 {
     LocalTensor<T> outputUb = outQueY_.DeQue<T>();
     outQueY_.EnQue(outputUb);

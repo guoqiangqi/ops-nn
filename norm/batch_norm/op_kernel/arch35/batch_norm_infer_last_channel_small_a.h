@@ -22,11 +22,11 @@
 namespace BatchNormOps {
 using namespace AscendC;
 
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
-using AscendC::Reg::LoadAlign;
 using AscendC::Reg::StoreAlign;
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
@@ -39,13 +39,13 @@ class BatchNormInferLastChannelSmallA {
     static constexpr int64_t BLOCK_SIZE = BatchNormOps::BLOCK_SIZE;
     static constexpr int32_t MEAN_VAR_OUTPUT_COUNT = 2; // mean, var
 
-    constexpr static AscendC::Reg::CastTrait castTraitB162B32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait castTraitB162B32 = {AscendC::Reg::RegLayout::ZERO,
+                                                                 AscendC::Reg::SatMode::UNKNOWN, MaskMergeMode::ZEROING,
+                                                                 AscendC::RoundMode::UNKNOWN};
 
-    constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT};
+    constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {AscendC::Reg::RegLayout::ZERO,
+                                                                 AscendC::Reg::SatMode::NO_SAT, MaskMergeMode::ZEROING,
+                                                                 AscendC::RoundMode::CAST_RINT};
 
 public:
     __aicore__ inline BatchNormInferLastChannelSmallA(){};

@@ -220,8 +220,7 @@ __aicore__ inline void ConfusionSoftmaxGradArRecompute<T>::FoldBlockVF(__ubuf__ 
     {
         AscendC::Reg::RegTensor<float> reg0, reg1;
         AscendC::Reg::MaskReg pregMask;
-        AscendC::Reg::MaskReg
-            maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
         uint16_t loopTimes = CeilDivision(ubFactor, VL_FP32);
         uint32_t sreg = ubFactor;
@@ -296,8 +295,10 @@ __aicore__ inline void ConfusionSoftmaxGradArRecompute<T>::LoadTensorForDtypeT(_
 }
 
 template <typename T>
-__aicore__ inline void ConfusionSoftmaxGradArRecompute<T>::StoreTensorForDtypeTOut(
-    __ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src, AscendC::Reg::MaskReg& preg, uint32_t offset)
+__aicore__ inline void ConfusionSoftmaxGradArRecompute<T>::StoreTensorForDtypeTOut(__ubuf__ T* dst,
+                                                                                   AscendC::Reg::RegTensor<float>& src,
+                                                                                   AscendC::Reg::MaskReg& preg,
+                                                                                   uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(dst + offset, src, preg);

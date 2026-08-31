@@ -57,8 +57,8 @@ constexpr AscendC::Reg::CastTrait castTraitB162Int8 = {
 
 // load 对齐的 bfloat16,float16,bfloat32类型的 input(ub中)数据到 float32类型的dst(寄存器)中
 template <typename T>
-__aicore__ inline void LoadOneTensorForDtypeT(__local_mem__ T* input, Reg::RegTensor<float>& dst,
-                                              Reg::MaskReg& preg, uint32_t offset)
+__aicore__ inline void LoadOneTensorForDtypeT(__local_mem__ T* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                              uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -66,8 +66,7 @@ __aicore__ inline void LoadOneTensorForDtypeT(__local_mem__ T* input, Reg::RegTe
         Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         Reg::RegTensor<bfloat16_t> xBf16;
-        DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16,
-                                                                  ((__local_mem__ bfloat16_t*)(input) + (offset)));
+        DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16, ((__local_mem__ bfloat16_t*)(input) + (offset)));
         Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
     } else {
         DataCopy(dst, ((__local_mem__ float*)(input) + (offset)));
@@ -76,10 +75,9 @@ __aicore__ inline void LoadOneTensorForDtypeT(__local_mem__ T* input, Reg::RegTe
 
 // load 2个对齐的Tensor 到寄存器中
 template <typename T>
-__aicore__ inline void LoadTwoTensorForDtypeT(__local_mem__ T* src1, __local_mem__ T* src2,
-                                              Reg::RegTensor<float>& dst1, Reg::RegTensor<float>& dst2,
-                                              Reg::MaskReg& dst1Preg, Reg::MaskReg& dst2Preg,
-                                              uint32_t src1Offset, uint32_t src2Offset)
+__aicore__ inline void LoadTwoTensorForDtypeT(__local_mem__ T* src1, __local_mem__ T* src2, Reg::RegTensor<float>& dst1,
+                                              Reg::RegTensor<float>& dst2, Reg::MaskReg& dst1Preg,
+                                              Reg::MaskReg& dst2Preg, uint32_t src1Offset, uint32_t src2Offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16Q;
@@ -92,9 +90,9 @@ __aicore__ inline void LoadTwoTensorForDtypeT(__local_mem__ T* src1, __local_mem
         Reg::RegTensor<bfloat16_t> xFp16Q;
         Reg::RegTensor<bfloat16_t> xFp16R;
         DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xFp16Q,
-                                                                  ((__local_mem__ bfloat16_t*)(src1) + (src1Offset)));
+                                                             ((__local_mem__ bfloat16_t*)(src1) + (src1Offset)));
         DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xFp16R,
-                                                                  ((__local_mem__ bfloat16_t*)(src2) + (src2Offset)));
+                                                             ((__local_mem__ bfloat16_t*)(src2) + (src2Offset)));
         Cast<float, bfloat16_t, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
         Cast<float, bfloat16_t, castTraitB162B32>(dst2, xFp16R, dst2Preg);
     } else {
@@ -106,8 +104,8 @@ __aicore__ inline void LoadTwoTensorForDtypeT(__local_mem__ T* src1, __local_mem
 // store
 // 对齐的float32类型的src(寄存器)数据到output(ub)中，output数据类型支持bfloat16,float16,bfloat32,int32_t,int16_t,int8_t,uint8_t
 template <typename T>
-__aicore__ inline void StoreOneTensorForDtypeT(__local_mem__ T* output, Reg::RegTensor<float>& src,
-                                               Reg::MaskReg& preg, uint32_t offset)
+__aicore__ inline void StoreOneTensorForDtypeT(__local_mem__ T* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
+                                               uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> yFp16;
@@ -116,18 +114,16 @@ __aicore__ inline void StoreOneTensorForDtypeT(__local_mem__ T* output, Reg::Reg
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         Reg::RegTensor<bfloat16_t> xBf16;
         Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
-        DataCopy<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>(((__local_mem__ bfloat16_t*)output + offset), xBf16,
-                                                                 preg);
+        DataCopy<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>(((__local_mem__ bfloat16_t*)output + offset), xBf16, preg);
     } else if constexpr (IsSameType<T, int32_t>::value) {
         Reg::RegTensor<int32_t> zInt32;
         Reg::Cast<int32_t, float, castTraitB322Int32>(zInt32, src, preg);
-        DataCopy<int32_t, AscendC::Reg::StoreDist::DIST_NORM>(((__local_mem__ int32_t*)output + offset), zInt32,
-                                                                   preg);
+        DataCopy<int32_t, AscendC::Reg::StoreDist::DIST_NORM>(((__local_mem__ int32_t*)output + offset), zInt32, preg);
     } else if constexpr (IsSameType<T, int16_t>::value) {
         Reg::RegTensor<int16_t> zInt16;
         Reg::Cast<int16_t, float, castTraitB322Int16>(zInt16, src, preg);
-        DataCopy<int16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(((__local_mem__ int16_t*)output + offset),
-                                                                       zInt16, preg);
+        DataCopy<int16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(((__local_mem__ int16_t*)output + offset), zInt16,
+                                                                  preg);
     } else if constexpr (IsSameType<T, int8_t>::value) {
         Reg::RegTensor<half> yFp16;
         Reg::RegTensor<int8_t> zInt8;
@@ -147,9 +143,8 @@ __aicore__ inline void StoreOneTensorForDtypeT(__local_mem__ T* output, Reg::Reg
 
 // load 非对齐的 bfloat16,float16,bfloat32类型的 input(ub中)数据到 float32类型的dst(寄存器)中
 template <typename T>
-__aicore__ inline void LoadUnAlignOneTensor(__local_mem__ T*& input, Reg::RegTensor<float>& dst,
-                                            Reg::UnalignReg& uSrc, Reg::MaskReg& preg,
-                                            uint32_t postUpdateStride)
+__aicore__ inline void LoadUnAlignOneTensor(__local_mem__ T*& input, Reg::RegTensor<float>& dst, Reg::UnalignReg& uSrc,
+                                            Reg::MaskReg& preg, uint32_t postUpdateStride)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -171,8 +166,7 @@ __aicore__ inline void LoadUnAlignOneTensor(__local_mem__ T*& input, Reg::RegTen
 // store 非对齐的float32类型的src(寄存器)数据到output(ub)中，output数据类型支持bfloat16,float16,bfloat32
 template <typename T>
 __aicore__ inline void StoreUnAlignOneTensor(__local_mem__ T*& output, Reg::RegTensor<float>& src,
-                                             Reg::UnalignReg& uValue, Reg::MaskReg& preg,
-                                             uint32_t postUpdateStride)
+                                             Reg::UnalignReg& uValue, Reg::MaskReg& preg, uint32_t postUpdateStride)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -241,8 +235,7 @@ __simd_callee__ inline void LoadOneTensorForDtypeT(__local_mem__ T* input, Reg::
         Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         Reg::RegTensor<bfloat16_t> xBf16;
-        DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16,
-                                                                  ((__local_mem__ bfloat16_t*)(input) + (offset)));
+        DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16, ((__local_mem__ bfloat16_t*)(input) + (offset)));
         Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
     } else {
         DataCopy(dst, ((__local_mem__ float*)(input) + (offset)));
@@ -253,8 +246,8 @@ __simd_callee__ inline void LoadOneTensorForDtypeT(__local_mem__ T* input, Reg::
 template <typename T>
 __simd_callee__ inline void LoadTwoTensorForDtypeT(__local_mem__ T* src1, __local_mem__ T* src2,
                                                    Reg::RegTensor<float>& dst1, Reg::RegTensor<float>& dst2,
-                                                   Reg::MaskReg& dst1Preg, Reg::MaskReg& dst2Preg,
-                                                   uint32_t src1Offset, uint32_t src2Offset)
+                                                   Reg::MaskReg& dst1Preg, Reg::MaskReg& dst2Preg, uint32_t src1Offset,
+                                                   uint32_t src2Offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16Q;
@@ -267,9 +260,9 @@ __simd_callee__ inline void LoadTwoTensorForDtypeT(__local_mem__ T* src1, __loca
         Reg::RegTensor<bfloat16_t> xFp16Q;
         Reg::RegTensor<bfloat16_t> xFp16R;
         DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xFp16Q,
-                                                                  ((__local_mem__ bfloat16_t*)(src1) + (src1Offset)));
+                                                             ((__local_mem__ bfloat16_t*)(src1) + (src1Offset)));
         DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xFp16R,
-                                                                  ((__local_mem__ bfloat16_t*)(src2) + (src2Offset)));
+                                                             ((__local_mem__ bfloat16_t*)(src2) + (src2Offset)));
         Cast<float, bfloat16_t, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
         Cast<float, bfloat16_t, castTraitB162B32>(dst2, xFp16R, dst2Preg);
     } else {
@@ -291,18 +284,16 @@ __simd_callee__ inline void StoreOneTensorForDtypeT(__local_mem__ T* output, Reg
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         Reg::RegTensor<bfloat16_t> xBf16;
         Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
-        DataCopy<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>(((__local_mem__ bfloat16_t*)output + offset), xBf16,
-                                                                 preg);
+        DataCopy<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>(((__local_mem__ bfloat16_t*)output + offset), xBf16, preg);
     } else if constexpr (IsSameType<T, int32_t>::value) {
         Reg::RegTensor<int32_t> zInt32;
         Reg::Cast<int32_t, float, castTraitB322Int32>(zInt32, src, preg);
-        DataCopy<int32_t, AscendC::Reg::StoreDist::DIST_NORM>(((__local_mem__ int32_t*)output + offset), zInt32,
-                                                                   preg);
+        DataCopy<int32_t, AscendC::Reg::StoreDist::DIST_NORM>(((__local_mem__ int32_t*)output + offset), zInt32, preg);
     } else if constexpr (IsSameType<T, int16_t>::value) {
         Reg::RegTensor<int16_t> zInt16;
         Reg::Cast<int16_t, float, castTraitB322Int16>(zInt16, src, preg);
-        DataCopy<int16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(((__local_mem__ int16_t*)output + offset),
-                                                                       zInt16, preg);
+        DataCopy<int16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(((__local_mem__ int16_t*)output + offset), zInt16,
+                                                                  preg);
     } else if constexpr (IsSameType<T, int8_t>::value) {
         Reg::RegTensor<half> yFp16;
         Reg::RegTensor<int8_t> zInt8;
@@ -323,8 +314,7 @@ __simd_callee__ inline void StoreOneTensorForDtypeT(__local_mem__ T* output, Reg
 // load 非对齐的 bfloat16,float16,bfloat32类型的 input(ub中)数据到 float32类型的dst(寄存器)中
 template <typename T>
 __simd_callee__ inline void LoadUnAlignOneTensor(__local_mem__ T*& input, Reg::RegTensor<float>& dst,
-                                                 Reg::UnalignReg& uSrc, Reg::MaskReg& preg,
-                                                 uint32_t postUpdateStride)
+                                                 Reg::UnalignReg& uSrc, Reg::MaskReg& preg, uint32_t postUpdateStride)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;

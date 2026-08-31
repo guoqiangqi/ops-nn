@@ -67,11 +67,10 @@ struct AntiquantImpl<
 
             for (uint16_t loopN1Idx = 0; loopN1Idx < static_cast<uint16_t>(loopN1); loopN1Idx++) {
                 // DIST_BLK 的含义为读取一个32B(即16个数)的数据，广播到256B(即128个数)
-                Reg::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantScaleVreg,
-                                                            addrScale + loopN1Idx * AscendC::BLOCK_CUBE);
+                Reg::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantScaleVreg, addrScale + loopN1Idx * AscendC::BLOCK_CUBE);
                 if constexpr (HasAntiQuantOffset) {
                     Reg::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantOffsetVreg,
-                                                                addrOffset + loopN1Idx * AscendC::BLOCK_CUBE);
+                                                           addrOffset + loopN1Idx * AscendC::BLOCK_CUBE);
                 }
 
                 for (uint16_t LoopInnerNumIdx = 0; LoopInnerNumIdx < static_cast<uint16_t>(loopInnerNum);
@@ -91,10 +90,10 @@ struct AntiquantImpl<
                     }
                     Reg::Mul(weightF16Vreg, weightF16Vreg, antiQuantScaleVreg, maskAll);
 
-                    Reg::AddrReg weightF16PhyAddrReg = Reg::CreateAddrReg<DtypeOut>(
-                        loopN1Idx, loopN1DstStride, LoopInnerNumIdx, innerDstStride);
-                    Reg::DataCopy<DtypeOut, Reg::StoreDist::DIST_NORM_B16>(addrOut, weightF16Vreg,
-                                                                                     weightF16PhyAddrReg, maskAll);
+                    Reg::AddrReg weightF16PhyAddrReg = Reg::CreateAddrReg<DtypeOut>(loopN1Idx, loopN1DstStride,
+                                                                                    LoopInnerNumIdx, innerDstStride);
+                    Reg::DataCopy<DtypeOut, Reg::StoreDist::DIST_NORM_B16>(addrOut, weightF16Vreg, weightF16PhyAddrReg,
+                                                                           maskAll);
                 }
             }
         }
@@ -219,8 +218,7 @@ private:
             // 对一个 kBubSize 中 group 的个数迭代
             for (uint16_t groupIdx = 0; groupIdx < p.mainGroupNum; ++groupIdx) {
                 // PS Policy中的N为MTE2 N
-                Reg::AddrReg aregScale = Reg::CreateAddrReg<DtypeOut>(n1Idx, BLK_ELEM<DtypeOut>, groupIdx,
-                                                                                Policy::N);
+                Reg::AddrReg aregScale = Reg::CreateAddrReg<DtypeOut>(n1Idx, BLK_ELEM<DtypeOut>, groupIdx, Policy::N);
                 // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
                 Reg::DataCopy<DtypeOut, Reg::LoadDist::DIST_BLK>(scale, p.addrScale, aregScale);
                 if constexpr (Policy::HAS_OFFSET) {
@@ -232,8 +230,8 @@ private:
                     // Vd 1 2 0 0 0 0 0 0 3 4 0 0 0 0 0 0
                     Reg::AddrReg aregWeightIn = Reg::CreateAddrReg<uint8_t>(
                         n1Idx, p.n1SrcExtend, groupIdx, p.groupNumSrcExtend, regIdx, p.innerSrcExtend);
-                    Reg::DataCopy<int4x2_t, Reg::LoadDist::DIST_UNPACK4_B8>(
-                        wNzS4, (__ubuf__ int4x2_t*)(p.addrIn), aregWeightIn);
+                    Reg::DataCopy<int4x2_t, Reg::LoadDist::DIST_UNPACK4_B8>(wNzS4, (__ubuf__ int4x2_t*)(p.addrIn),
+                                                                            aregWeightIn);
 
                     Reg::Cast<DtypeOut, int4x2_t, S4_TO_FP16_TRAIT_ODD>(wNzF16, wNzS4, preg);
                     if constexpr (Policy::HAS_OFFSET) {
@@ -243,8 +241,7 @@ private:
 
                     Reg::AddrReg aregWeightOut = Reg::CreateAddrReg<DtypeOut>(
                         n1Idx, p.n1DstExtend, groupIdx, p.groupNumDstExtend, regIdx, p.innerDstExtend);
-                    Reg::DataCopy<DtypeOut, Reg::StoreDist::DIST_NORM_B16>(p.addrOut, wNzF16, aregWeightOut,
-                                                                                     preg);
+                    Reg::DataCopy<DtypeOut, Reg::StoreDist::DIST_NORM_B16>(p.addrOut, wNzF16, aregWeightOut, preg);
                 }
             }
         }
@@ -287,8 +284,7 @@ private:
             // 对一个 kBubSize 中 group 的个数迭代
             for (uint16_t groupIdx = 0; groupIdx < p.mainGroupNum; ++groupIdx) {
                 // PS Policy中的N为MTE2 N
-                Reg::AddrReg aregScale = Reg::CreateAddrReg<DtypeOut>(n1Idx, BLK_ELEM<DtypeOut>, groupIdx,
-                                                                                Policy::N);
+                Reg::AddrReg aregScale = Reg::CreateAddrReg<DtypeOut>(n1Idx, BLK_ELEM<DtypeOut>, groupIdx, Policy::N);
                 // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
                 Reg::DataCopy<DtypeOut, Reg::LoadDist::DIST_BLK>(scale, p.addrScale, aregScale);
                 if constexpr (Policy::HAS_OFFSET) {
@@ -300,8 +296,8 @@ private:
                     // Vd 1 2 0 0 0 0 0 0 3 4 0 0 0 0 0 0
                     Reg::AddrReg aregWeightIn = Reg::CreateAddrReg<uint8_t>(
                         n1Idx, p.n1SrcExtend, groupIdx, p.groupNumSrcExtend, regIdx, p.innerSrcExtend);
-                    Reg::DataCopy<int4x2_t, Reg::LoadDist::DIST_UNPACK4_B8>(
-                        wNzS4, (__ubuf__ int4x2_t*)(p.addrIn), aregWeightIn);
+                    Reg::DataCopy<int4x2_t, Reg::LoadDist::DIST_UNPACK4_B8>(wNzS4, (__ubuf__ int4x2_t*)(p.addrIn),
+                                                                            aregWeightIn);
 
                     Reg::Cast<DtypeOut, int4x2_t, S4_TO_FP16_TRAIT_ODD>(wNzF16, wNzS4, preg);
                     if constexpr (Policy::HAS_OFFSET) {
@@ -311,15 +307,12 @@ private:
 
                     Reg::AddrReg aregWeightOut = Reg::CreateAddrReg<DtypeOut>(
                         n1Idx, p.n1DstExtend, groupIdx, p.groupNumDstExtend, regIdx, p.innerDstExtend);
-                    Reg::DataCopy<DtypeOut, Reg::StoreDist::DIST_NORM_B16>(p.addrOut, wNzF16, aregWeightOut,
-                                                                                     preg);
+                    Reg::DataCopy<DtypeOut, Reg::StoreDist::DIST_NORM_B16>(p.addrOut, wNzF16, aregWeightOut, preg);
                 }
             }
-            Reg::DataCopy<DtypeOut, Reg::LoadDist::DIST_BLK>(scale,
-                                                                       p.addrScaleTail + n1Idx * BLK_ELEM<DtypeOut>);
+            Reg::DataCopy<DtypeOut, Reg::LoadDist::DIST_BLK>(scale, p.addrScaleTail + n1Idx * BLK_ELEM<DtypeOut>);
             if constexpr (Policy::HAS_OFFSET) {
-                Reg::DataCopy<DtypeOut, Reg::LoadDist::DIST_BLK>(
-                    offset, p.addrOffsetTail + n1Idx * BLK_ELEM<DtypeOut>);
+                Reg::DataCopy<DtypeOut, Reg::LoadDist::DIST_BLK>(offset, p.addrOffsetTail + n1Idx * BLK_ELEM<DtypeOut>);
             }
             for (uint16_t regIdx = 0; regIdx < p.regNumInTailGroup; ++regIdx) { // 按 128 个数迭代
                 Reg::DataCopy<int4x2_t, Reg::LoadDist::DIST_UNPACK4_B8>(
@@ -419,16 +412,16 @@ private:
                     Reg::AddrReg weightFp4AddrReg = Reg::CreateAddrReg<DtypeIn>(
                         loopN1Idx, (BLOCK_CUBE * Policy::K) >> 1, loopGroupIdx, (MX_GROUPSIZE * BLOCK_CUBE) >> 1,
                         loopGroupInnerIdx, VECTOR_REG_SIZE<DtypeOut, DtypeIn> >> 1);
-                    Reg::LoadAlign<DtypeIn, Reg::LoadDist::DIST_UNPACK4_B8>(
-                        weightFp4Vreg, p.weightLowBitPhyAddr, weightFp4AddrReg);
+                    Reg::LoadAlign<DtypeIn, Reg::LoadDist::DIST_UNPACK4_B8>(weightFp4Vreg, p.weightLowBitPhyAddr,
+                                                                            weightFp4AddrReg);
                     CastLowBitToF16(weightF16Vreg, weightFp4Vreg, maskAll);
                     Reg::Mul(weightF16Vreg, weightF16Vreg, antiQuantScaleVreg, maskAll);
 
                     Reg::AddrReg weightHighBitPhyAddrReg = Reg::CreateAddrReg<DtypeOut>(
                         loopN1Idx, p.loopN1DstStride, loopGroupIdx, p.groupDstStride, loopGroupInnerIdx,
                         p.innerDstStride);
-                    Reg::StoreAlign<DtypeOut, Reg::StoreDist::DIST_NORM_B16>(
-                        p.weightHighBitPhyAddr, weightF16Vreg, weightHighBitPhyAddrReg, maskAll);
+                    Reg::StoreAlign<DtypeOut, Reg::StoreDist::DIST_NORM_B16>(p.weightHighBitPhyAddr, weightF16Vreg,
+                                                                             weightHighBitPhyAddrReg, maskAll);
                 }
             }
         }
@@ -456,16 +449,16 @@ private:
                     Reg::AddrReg weightFp4AddrReg = Reg::CreateAddrReg<DtypeIn>(
                         loopN1Idx, (BLOCK_CUBE * Policy::K) >> 1, loopGroupIdx, (MX_GROUPSIZE * BLOCK_CUBE) >> 1,
                         loopGroupInnerIdx, VECTOR_REG_SIZE<DtypeOut, DtypeIn> >> 1);
-                    Reg::LoadAlign<DtypeIn, Reg::LoadDist::DIST_UNPACK4_B8>(
-                        weightFp4Vreg, p.weightLowBitPhyAddr, weightFp4AddrReg);
+                    Reg::LoadAlign<DtypeIn, Reg::LoadDist::DIST_UNPACK4_B8>(weightFp4Vreg, p.weightLowBitPhyAddr,
+                                                                            weightFp4AddrReg);
                     CastLowBitToF16(weightF16Vreg, weightFp4Vreg, maskAll);
                     Reg::Mul(weightF16Vreg, weightF16Vreg, antiQuantScaleVreg, maskAll);
 
                     Reg::AddrReg weightHighBitPhyAddrReg = Reg::CreateAddrReg<DtypeOut>(
                         loopN1Idx, p.loopN1DstStride, loopGroupIdx, p.groupDstStride, loopGroupInnerIdx,
                         p.innerDstStride);
-                    Reg::StoreAlign<DtypeOut, Reg::StoreDist::DIST_NORM_B16>(
-                        p.weightHighBitPhyAddr, weightF16Vreg, weightHighBitPhyAddrReg, maskAll);
+                    Reg::StoreAlign<DtypeOut, Reg::StoreDist::DIST_NORM_B16>(p.weightHighBitPhyAddr, weightF16Vreg,
+                                                                             weightHighBitPhyAddrReg, maskAll);
                 }
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();

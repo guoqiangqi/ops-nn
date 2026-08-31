@@ -124,17 +124,17 @@ private:
     float offsetMaxValue = 0.0;
 
     constexpr static AscendC::Reg::CastTrait castTrait0 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
     constexpr static AscendC::Reg::CastTrait castTraitF32toI16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::CAST_RINT};
     constexpr static AscendC::Reg::CastTrait castTraitI16toF16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::CAST_ROUND};
     constexpr static AscendC::Reg::CastTrait castTraitF16toI8 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::CAST_TRUNC};
     constexpr static AscendC::Reg::CastTrait castTrait32tofp8 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
         RoundMode::CAST_RINT};
@@ -461,14 +461,12 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
         }
 
         AscendC::Reg::MaskReg mask;
-        AscendC::Reg::MaskReg
-            maskAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
         for (uint16_t i = 0; i < static_cast<uint16_t>(vfLoopNum - 1); i++) {
             AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, inLocalAddr + i * VL);
             AscendC::Reg::Cast<float, T, castTrait0>(vreg1, vreg0, maskAll);
-            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                          smoothLocalAddr + i * VL);
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2, smoothLocalAddr + i * VL);
             AscendC::Reg::Cast<float, T, castTrait0>(vreg3, vreg2, maskAll);
             AscendC::Reg::Mul(vreg1, vreg1, vreg3, maskAll);
             if constexpr (isSymmetrical) {
@@ -488,11 +486,11 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
                 AscendC::Reg::Reduce<Reg::ReduceType::MIN, float>(vregMin, vreg8, maskAll);
             }
             mask = AscendC::Reg::UpdateMask<float>(tailNum);
-            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                vreg0, inLocalAddr + (vfLoopNum - 1) * VL);
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0,
+                                                                                inLocalAddr + (vfLoopNum - 1) * VL);
             AscendC::Reg::Cast<float, T, castTrait0>(vreg1, vreg0, mask);
-            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                vreg2, smoothLocalAddr + (vfLoopNum - 1) * VL);
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2,
+                                                                                smoothLocalAddr + (vfLoopNum - 1) * VL);
             AscendC::Reg::Cast<float, T, castTrait0>(vreg3, vreg2, mask);
             AscendC::Reg::Mul(vreg1, vreg1, vreg3, mask);
             if constexpr (isSymmetrical) {
@@ -512,8 +510,8 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
         }
 
         if constexpr (isSymmetrical) {
-            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                maxLocalAddr, vregMax, maskAll);
+            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxLocalAddr, vregMax,
+                                                                                             maskAll);
         } else {
             if constexpr (isFinal) {
                 AscendC::Reg::RegTensor<float, Reg::RegTraitNumOne> vreg9;
@@ -528,15 +526,15 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
                 AscendC::Reg::Muls(vreg12, vreg11, -1, maskAll);
                 AscendC::Reg::Adds(vreg13, vreg12, offsetMaxValue, maskAll); // offset
 
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    maxLocalAddr, vreg10, maskAll);
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    minLocalAddr, vreg13, maskAll);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxLocalAddr, vreg10,
+                                                                                                 maskAll);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(minLocalAddr, vreg13,
+                                                                                                 maskAll);
             } else {
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    maxLocalAddr, vregMax, maskAll);
-                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    minLocalAddr, vregMin, maskAll);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxLocalAddr, vregMax,
+                                                                                                 maskAll);
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(minLocalAddr, vregMin,
+                                                                                                 maskAll);
             }
         }
     }
@@ -600,8 +598,7 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
             AscendC::Reg::Cast<float, T, castTrait0>(vreg1, vreg0, mask);
 
             if constexpr (hasSmooth == 1) {
-                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                              smoothLocalAddr + i * VL);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2, smoothLocalAddr + i * VL);
                 AscendC::Reg::Cast<float, T, castTrait0>(vreg3, vreg2, mask);
                 AscendC::Reg::Mul(vreg4, vreg1, vreg3, mask);
                 AscendC::Reg::Div(vreg5, vreg4, vreg9, mask);
@@ -611,8 +608,7 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
 
             if constexpr (!isSymmetrical) {
                 AscendC::Reg::RegTensor<float, Reg::RegTraitNumOne> vregOffset;
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregOffset,
-                                                                                               offsetLocalAddr);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregOffset, offsetLocalAddr);
                 AscendC::Reg::Add(vreg5, vreg5, vregOffset, mask);
             }
 
@@ -625,8 +621,8 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
                 AscendC::Reg::Cast<int16_t, float, castTraitF32toI16>(vreg6, vreg5, mask);
                 AscendC::Reg::Cast<half, int16_t, castTraitI16toF16>(vreg7, vreg6, mask);
                 AscendC::Reg::Pack(vreg20, (AscendC::Reg::RegTensor<uint32_t>&)vreg7);
-                AscendC::Reg::Cast<int4x2_t, half, castTraitF16toI8>(
-                    (AscendC::Reg::RegTensor<int4x2_t>&)vreg8, (AscendC::Reg::RegTensor<half>&)vreg20, mask);
+                AscendC::Reg::Cast<int4x2_t, half, castTraitF16toI8>((AscendC::Reg::RegTensor<int4x2_t>&)vreg8,
+                                                                     (AscendC::Reg::RegTensor<half>&)vreg20, mask);
                 addr = outAddr + (i * VL) / 2;
             } else if constexpr (IsSameType<yDtype, hifloat8_t>::value) {
                 AscendC::Reg::Cast<yDtype, float, castTrait32toh8>(vreg8, vreg5, mask);
@@ -635,11 +631,9 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
             }
 
             if constexpr (IsSameType<yDtype, int4b_t>::value) {
-                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(addr, vreg8,
-                                                                                                        mask2);
+                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(addr, vreg8, mask2);
             } else {
-                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(addr, vreg8,
-                                                                                                        mask);
+                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(addr, vreg8, mask);
             }
         }
     }

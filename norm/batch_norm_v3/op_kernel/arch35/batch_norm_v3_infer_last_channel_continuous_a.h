@@ -36,13 +36,13 @@ class BatchNormV3InferLastChannelContinuousA {
     static constexpr uint16_t VECTOR_LENGTH = GetVRegSize();
     static constexpr uint16_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
 
-    constexpr static AscendC::Reg::CastTrait castTraitB162B32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait castTraitB162B32 = {AscendC::Reg::RegLayout::ZERO,
+                                                                 AscendC::Reg::SatMode::UNKNOWN, MaskMergeMode::ZEROING,
+                                                                 AscendC::RoundMode::UNKNOWN};
 
-    constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT};
+    constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {AscendC::Reg::RegLayout::ZERO,
+                                                                 AscendC::Reg::SatMode::NO_SAT, MaskMergeMode::ZEROING,
+                                                                 AscendC::RoundMode::CAST_RINT};
 
 public:
     __aicore__ inline BatchNormV3InferLastChannelContinuousA(){};

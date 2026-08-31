@@ -78,15 +78,14 @@ struct CalcBCEWithLogitsV2 : public Vec::ElemwiseQuaternaryOP<T, T, T, T, T> {
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
                 pregUp = Reg::UpdateMask<T>(totalLen);
                 AscendC::Reg::Duplicate(regOne, (T)1.0f, pregUp);
-                Reg::DataCopy<T, Reg::PostLiteral::POST_MODE_UPDATE>(regX, xAddr, (int32_t)oneRepeat);
-                Reg::DataCopy<T, Reg::PostLiteral::POST_MODE_UPDATE>(regY, yAddr, (int32_t)oneRepeat);
+                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regX, xAddr, (int32_t)oneRepeat);
+                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regY, yAddr, (int32_t)oneRepeat);
                 if constexpr (HAS_WEIGHT) {
-                    Reg::DataCopy<T, Reg::PostLiteral::POST_MODE_UPDATE>(regWeight, weightAddr,
-                                                                                   (int32_t)oneRepeat);
+                    Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regWeight, weightAddr, (int32_t)oneRepeat);
                 }
                 if constexpr (HAS_POS_WEIGHT) {
-                    Reg::DataCopy<T, Reg::PostLiteral::POST_MODE_UPDATE>(regPosWeight, posWeightAddr,
-                                                                                   (int32_t)oneRepeat);
+                    Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regPosWeight, posWeightAddr,
+                                                                          (int32_t)oneRepeat);
                 }
 
                 Reg::Mins(regMinVal, regX, (T)0.0f, pregUp);
@@ -113,8 +112,7 @@ struct CalcBCEWithLogitsV2 : public Vec::ElemwiseQuaternaryOP<T, T, T, T, T> {
                     Reg::Mul(regLoss, regLoss, regWeight, pregUp);
                 }
 
-                Reg::DataCopy<T, Reg::PostLiteral::POST_MODE_UPDATE>(lossAddr, regLoss, (int32_t)oneRepeat,
-                                                                               pregUp);
+                Reg::StoreAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(lossAddr, regLoss, (int32_t)oneRepeat, pregUp);
             }
         }
 #endif

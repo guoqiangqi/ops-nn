@@ -29,11 +29,10 @@ struct AntiquantImpl<
     // fix k to 64
     DAV3510, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>, TensorScale,
     TensorScale, Shape,
-    typename AscendC::Std::enable_if_t<
-        IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
-        (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
-         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>)&&AscendC::Std::is_same_v<TensorScale,
-                                                                                                            half>>> {
+    typename AscendC::Std::enable_if_t<IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
+                                       (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
+                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>) &&
+                                       AscendC::Std::is_same_v<TensorScale, half>>> {
     using DtypeIn = AscendC::Std::conditional_t<
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>, int4x2_t,
         AscendC::PrimT<TensorTraitIn>>;
@@ -41,8 +40,8 @@ struct AntiquantImpl<
     // fix k to 64
     using Policy = AntiquantFixTile<N, 64, HasAntiQuantOffset>;
     static constexpr Reg::LoadDist LD_DIST = AscendC::Std::is_same_v<DtypeIn, int4x2_t> ?
-                                                      Reg::LoadDist::DIST_UNPACK4_B8 :
-                                                      Reg::LoadDist::DIST_UNPACK_B8;
+                                                 Reg::LoadDist::DIST_UNPACK4_B8 :
+                                                 Reg::LoadDist::DIST_UNPACK_B8;
     __aicore__ inline static void Run(const TensorOut& tensorOut, const AscendC::LocalTensor<TensorTraitIn>& tensorIn,
                                       const TensorScale& tensorScale, const TensorScale& tensorOffset,
                                       const Shape& shape)
@@ -65,10 +64,10 @@ struct AntiquantImpl<
                 // UNPK_B8 表示按照如下形式载入:
                 // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
                 // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-                Reg::DataCopy<DtypeIn, LD_DIST>(
-                    weightVreg0, weightLowBitPhyAddr0 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
-                Reg::DataCopy<DtypeIn, LD_DIST>(
-                    weightVreg1, weightLowBitPhyAddr1 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
+                Reg::DataCopy<DtypeIn, LD_DIST>(weightVreg0,
+                                                weightLowBitPhyAddr0 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
+                Reg::DataCopy<DtypeIn, LD_DIST>(weightVreg1,
+                                                weightLowBitPhyAddr1 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
                 CastLowBitToF16(weightF16Vreg0, weightVreg0, maskAll);
                 CastLowBitToF16(weightF16Vreg1, weightVreg1, maskAll);
                 if constexpr (HasAntiQuantOffset) {
@@ -93,11 +92,10 @@ struct AntiquantImpl<
     // fix k to 64
     DAV3510, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>, TensorScale,
     TensorScale, Shape,
-    typename AscendC::Std::enable_if_t<
-        IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
-        (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
-         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>,
-                                 AscendC::int4b_t>)&&AscendC::Std::is_same_v<TensorScale, bfloat16_t>>> {
+    typename AscendC::Std::enable_if_t<IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
+                                       (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
+                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>) &&
+                                       AscendC::Std::is_same_v<TensorScale, bfloat16_t>>> {
     using DtypeIn = AscendC::Std::conditional_t<
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>, int4x2_t,
         AscendC::PrimT<TensorTraitIn>>;
@@ -105,8 +103,8 @@ struct AntiquantImpl<
     // fix k to 64
     using Policy = AntiquantFixTile<N, 64, HasAntiQuantOffset>;
     static constexpr Reg::LoadDist LD_DIST = AscendC::Std::is_same_v<DtypeIn, int4x2_t> ?
-                                                      Reg::LoadDist::DIST_UNPACK4_B8 :
-                                                      Reg::LoadDist::DIST_UNPACK_B8;
+                                                 Reg::LoadDist::DIST_UNPACK4_B8 :
+                                                 Reg::LoadDist::DIST_UNPACK_B8;
     __aicore__ inline static void Run(const TensorOut& tensorOut, const AscendC::LocalTensor<TensorTraitIn>& tensorIn,
                                       const TensorScale& tensorScale, const TensorScale& tensorOffset,
                                       const Shape& shape)
@@ -131,10 +129,10 @@ struct AntiquantImpl<
                 // UNPK_B8 表示按照如下形式载入:
                 // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
                 // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-                Reg::DataCopy<DtypeIn, LD_DIST>(
-                    weightVreg0, weightLowBitPhyAddr0 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
-                Reg::DataCopy<DtypeIn, LD_DIST>(
-                    weightVreg1, weightLowBitPhyAddr1 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
+                Reg::DataCopy<DtypeIn, LD_DIST>(weightVreg0,
+                                                weightLowBitPhyAddr0 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
+                Reg::DataCopy<DtypeIn, LD_DIST>(weightVreg1,
+                                                weightLowBitPhyAddr1 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
                 CastLowBitToF16(weightF16Vreg0, weightVreg0, maskAll);
                 CastLowBitToF16(weightF16Vreg1, weightVreg1, maskAll);
                 if constexpr (HasAntiQuantOffset) {
@@ -160,13 +158,11 @@ struct AntiquantImpl<
     // fix k to 64
     DAV3510, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
     AscendC::LocalTensor<TensorTraitScale>, AscendC::LocalTensor<TensorTraitScale>, Shape,
-    typename AscendC::Std::enable_if_t<
-        IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
-        (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
-         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, hifloat8_t> ||
-         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>,
-                                 AscendC::int4b_t>)&&QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> ==
-            QuantType::PER_CHANNEL>> {
+    typename AscendC::Std::enable_if_t<IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
+                                       (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
+                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, hifloat8_t> ||
+                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>) &&
+                                       QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> == QuantType::PER_CHANNEL>> {
     using DtypeIn = AscendC::Std::conditional_t<
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>, int4x2_t,
         AscendC::PrimT<TensorTraitIn>>;
@@ -175,8 +171,8 @@ struct AntiquantImpl<
     using Policy = AntiquantFixTile<N, 64, HasAntiQuantOffset>;
     static constexpr Reg::LoadDist LD_DIST_SCALE = Reg::LoadDist::DIST_NORM;
     static constexpr Reg::LoadDist LD_DIST_W = AscendC::Std::is_same_v<DtypeIn, int4x2_t> ?
-                                                        Reg::LoadDist::DIST_UNPACK4_B8 :
-                                                        Reg::LoadDist::DIST_UNPACK_B8;
+                                                   Reg::LoadDist::DIST_UNPACK4_B8 :
+                                                   Reg::LoadDist::DIST_UNPACK_B8;
 
     __aicore__ inline static void Run(const TensorOut& tensorOut, const AscendC::LocalTensor<TensorTraitIn>& tensorIn,
                                       const AscendC::LocalTensor<TensorTraitScale>& tensorScale,
@@ -206,10 +202,8 @@ struct AntiquantImpl<
             Reg::MaskReg maskAll = Reg::CreateMask<uint8_t, AscendC::Reg::MaskPattern::ALL>();
 
             if constexpr (HasAntiQuantOffset) {
-                Reg::DataCopy<DtypeOut, Reg::LoadDist::DIST_NORM>(antiQuantOffsetVreg,
-                                                                            antiQuantOffsetBasePhyAddr);
-                Reg::DataCopy<DtypeOut, Reg::LoadDist::DIST_NORM>(antiQuantOffsetVreg1,
-                                                                            antiQuantOffsetBasePhyAddr1);
+                Reg::DataCopy<DtypeOut, Reg::LoadDist::DIST_NORM>(antiQuantOffsetVreg, antiQuantOffsetBasePhyAddr);
+                Reg::DataCopy<DtypeOut, Reg::LoadDist::DIST_NORM>(antiQuantOffsetVreg1, antiQuantOffsetBasePhyAddr1);
             }
             Reg::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantScaleVreg, antiQuantScaleBasePhyAddr);
             Reg::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantScaleVreg1, antiQuantScaleBasePhyAddr1);
@@ -217,10 +211,10 @@ struct AntiquantImpl<
                 // UNPK_B8 表示按照如下形式载入:
                 // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
                 // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-                Reg::DataCopy<DtypeIn, LD_DIST_W>(
-                    weightVreg0, weightLowBitPhyAddr0 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
-                Reg::DataCopy<DtypeIn, LD_DIST_W>(
-                    weightVreg1, weightLowBitPhyAddr1 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
+                Reg::DataCopy<DtypeIn, LD_DIST_W>(weightVreg0,
+                                                  weightLowBitPhyAddr0 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
+                Reg::DataCopy<DtypeIn, LD_DIST_W>(weightVreg1,
+                                                  weightLowBitPhyAddr1 + ubLoopKIdx * ElemToByte<DtypeIn>(Policy::N));
                 CastLowBitToF16(weightF16Vreg0, weightVreg0, maskAll);
                 CastLowBitToF16(weightF16Vreg1, weightVreg1, maskAll);
                 if constexpr (HasAntiQuantOffset) {
@@ -245,12 +239,10 @@ struct AntiquantImpl<
     // fix k to 64
     DAV3510, AntiquantFixTile<N, 64, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
     AscendC::LocalTensor<TensorTraitScale>, AscendC::LocalTensor<TensorTraitScale>, Shape,
-    typename AscendC::Std::enable_if_t<
-        IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
-        (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp8_e5m2_t> ||
-         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>,
-                                 fp8_e4m3fn_t>)&&QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> ==
-            QuantType::PER_CHANNEL>> {
+    typename AscendC::Std::enable_if_t<IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
+                                       (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp8_e5m2_t> ||
+                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp8_e4m3fn_t>) &&
+                                       QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> == QuantType::PER_CHANNEL>> {
     using DtypeIn = AscendC::PrimT<TensorTraitIn>;
     using DtypeOut = AscendC::PrimT<AscendC::Std::remove_cvref_t<decltype(TensorOut{}.GetTensorTrait())>>;
     // fix k to 64
@@ -296,12 +288,12 @@ struct AntiquantImpl<
                 Reg::Cast<DtypeOut, float, FP32_TO_F16_EVEN>(weightF16Vreg1, weightF32Vreg1, maskAll);
                 Reg::Cast<DtypeOut, float, FP32_TO_F16_ODD>(weightF16Vreg2, weightF32Vreg2, maskAll);
                 Reg::Cast<DtypeOut, float, FP32_TO_F16_EVEN>(weightF16Vreg3, weightF32Vreg3, maskAll);
-                Reg::Or<uint16_t, Reg::MaskMergeMode::ZEROING>(
-                    (Reg::RegTensor<uint16_t>&)weightF16Vreg0, (Reg::RegTensor<uint16_t>&)weightF16Vreg0,
-                    (Reg::RegTensor<uint16_t>&)weightF16Vreg1, maskAll);
-                Reg::Or<uint16_t, Reg::MaskMergeMode::ZEROING>(
-                    (Reg::RegTensor<uint16_t>&)weightF16Vreg2, (Reg::RegTensor<uint16_t>&)weightF16Vreg2,
-                    (Reg::RegTensor<uint16_t>&)weightF16Vreg3, maskAll);
+                Reg::Or<uint16_t, Reg::MaskMergeMode::ZEROING>((Reg::RegTensor<uint16_t>&)weightF16Vreg0,
+                                                               (Reg::RegTensor<uint16_t>&)weightF16Vreg0,
+                                                               (Reg::RegTensor<uint16_t>&)weightF16Vreg1, maskAll);
+                Reg::Or<uint16_t, Reg::MaskMergeMode::ZEROING>((Reg::RegTensor<uint16_t>&)weightF16Vreg2,
+                                                               (Reg::RegTensor<uint16_t>&)weightF16Vreg2,
+                                                               (Reg::RegTensor<uint16_t>&)weightF16Vreg3, maskAll);
                 Reg::Mul(weightF16Vreg0, weightF16Vreg0, antiQuantScaleVreg0, maskAll);
                 Reg::Mul(weightF16Vreg2, weightF16Vreg2, antiQuantScaleVreg1, maskAll);
                 WeightF16NdRegToNzUb<DtypeOut, DtypeIn, Policy::K>(weightF16PhyAddr0, weightF16PhyAddr1, weightF16Vreg0,
@@ -370,12 +362,10 @@ struct AntiquantImpl<
                     CastLowBitToF16(weightF16Vreg1, weightFp4Vreg1, maskAll);
                     Reg::Mul(weightF16Vreg0, weightF16Vreg0, antiQuantScaleF16Vreg0, maskAll);
                     Reg::Mul(weightF16Vreg1, weightF16Vreg1, antiQuantScaleF16Vreg1, maskAll);
-                    Reg::StoreAlign<DtypeOut, Reg::DataCopyMode::DATA_BLOCK_COPY,
-                                         Reg::PostLiteral::POST_MODE_UPDATE>(weightF16PhyAddr0, weightF16Vreg0,
-                                                                                  Policy::K + 1, 1, maskAll);
-                    Reg::StoreAlign<DtypeOut, Reg::DataCopyMode::DATA_BLOCK_COPY,
-                                         Reg::PostLiteral::POST_MODE_UPDATE>(weightF16PhyAddr1, weightF16Vreg1,
-                                                                                  Policy::K + 1, 1, maskAll);
+                    Reg::StoreAlign<DtypeOut, Reg::DataCopyMode::DATA_BLOCK_COPY, Reg::PostLiteral::POST_MODE_UPDATE>(
+                        weightF16PhyAddr0, weightF16Vreg0, Policy::K + 1, 1, maskAll);
+                    Reg::StoreAlign<DtypeOut, Reg::DataCopyMode::DATA_BLOCK_COPY, Reg::PostLiteral::POST_MODE_UPDATE>(
+                        weightF16PhyAddr1, weightF16Vreg1, Policy::K + 1, 1, maskAll);
                 }
             }
         }

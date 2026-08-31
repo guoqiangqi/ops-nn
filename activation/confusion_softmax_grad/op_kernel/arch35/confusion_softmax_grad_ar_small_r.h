@@ -214,8 +214,7 @@ private:
                     } else { // fp16、bf16
                         RegTensor<T> xFp16;
                         Reg::Cast<T, float, castTraitFp32ToFp16>(xFp16, x0Reg, pregMask);
-                        Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(tmpAddrTy + xOffset, xFp16,
-                                                                                    pregMask);
+                        Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(tmpAddrTy + xOffset, xFp16, pregMask);
                     }
                 }
             }

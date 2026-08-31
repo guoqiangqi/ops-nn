@@ -25,11 +25,11 @@ namespace ScatterNdAdd {
 using namespace AscendC;
 
 static constexpr Reg::CastTrait castTraitFp32ToInt32 = {Reg::RegLayout::UNKNOWN, Reg::SatMode::SAT,
-                                                             Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                        Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 static constexpr Reg::CastTrait castTraitInt32ToFp32 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                             Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                        Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 static constexpr Reg::CastTrait castTraitFp32ToVarT = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                       Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 template <typename T>
 __simd_vf__ inline void QuantizeForSumVf(__ubuf__ float* sumAddr, __ubuf__ float* rValueAddr,

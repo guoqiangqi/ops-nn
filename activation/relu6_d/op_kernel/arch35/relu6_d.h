@@ -93,16 +93,15 @@ __simd_vf__ inline void Relu6DVFBf16(__ubuf__ bfloat16_t* dstAddr, __ubuf__ bflo
         uint32_t rem = count - static_cast<uint32_t>(i) * fp32Lane;
         mask = AscendC::Reg::UpdateMask<float>(rem);
         // 载入 bf16(2B) 到 fp32 lane 布局 → widen 到 fp32
-        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcRegB,
-                                                                                              srcAddr + i * fp32Lane);
+        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcRegB, srcAddr + i * fp32Lane);
         AscendC::Reg::Cast<float, bfloat16_t, g_relu6dCastWiden>(regF, srcRegB, mask);
         // fp32 两步 clamp（float 标量，backend 原生支持）
         AscendC::Reg::Maxs(regF, regF, lowerBound, mask); // Step 1: max(x, 0)
         AscendC::Reg::Mins(regF, regF, upperThr, mask);   // Step 2: min(·, 6*scale)
         // narrow 回 bf16（CAST_RINT）→ 存回 2B
         AscendC::Reg::Cast<bfloat16_t, float, g_relu6dCastNarrow>(dstRegB, regF, mask);
-        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(dstAddr + i * fp32Lane,
-                                                                                             dstRegB, mask);
+        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(dstAddr + i * fp32Lane, dstRegB,
+                                                                                   mask);
     }
 }
 

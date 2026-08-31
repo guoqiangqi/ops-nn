@@ -20,64 +20,52 @@ namespace MxQuantCastTraits {
 using namespace AscendC;
 using namespace AscendC::Reg;
 
-constexpr AscendC::Reg::CastTrait castTraitHalf2Bf16 = {
-    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
-
-constexpr AscendC::Reg::CastTrait castTraitHalf2Float = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::UNKNOWN};
-
-constexpr AscendC::Reg::CastTrait castTraitZero = {AscendC::Reg::RegLayout::ZERO,
+constexpr AscendC::Reg::CastTrait castTraitHalf2Bf16 = {AscendC::Reg::RegLayout::UNKNOWN,
                                                         AscendC::Reg::SatMode::UNKNOWN,
-                                                        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
 
-constexpr AscendC::Reg::CastTrait castTraitOne = {AscendC::Reg::RegLayout::ONE,
-                                                       AscendC::Reg::SatMode::UNKNOWN,
-                                                       AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr AscendC::Reg::CastTrait castTraitHalf2Float = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                         AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-constexpr AscendC::Reg::CastTrait castTrait32to80 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait castTraitZero = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                   AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-constexpr AscendC::Reg::CastTrait castTrait32to81 = {
-    AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait castTraitOne = {AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN,
+                                                  AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-constexpr AscendC::Reg::CastTrait castTrait32to82 = {
-    AscendC::Reg::RegLayout::TWO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait castTrait32to80 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-constexpr AscendC::Reg::CastTrait castTrait32to83 = {
-    AscendC::Reg::RegLayout::THREE, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait castTrait32to81 = {AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::SAT,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-constexpr AscendC::Reg::CastTrait castTraitF16toFp32Zero = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::UNKNOWN};
+constexpr AscendC::Reg::CastTrait castTrait32to82 = {AscendC::Reg::RegLayout::TWO, AscendC::Reg::SatMode::SAT,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-constexpr AscendC::Reg::CastTrait castTraitF16toFp32One = {
-    AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::UNKNOWN};
+constexpr AscendC::Reg::CastTrait castTrait32to83 = {AscendC::Reg::RegLayout::THREE, AscendC::Reg::SatMode::SAT,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-template <AscendC::RoundMode RM>
-constexpr AscendC::Reg::CastTrait castTraitRM = {AscendC::Reg::RegLayout::ZERO,
-                                                      AscendC::Reg::SatMode::UNKNOWN,
-                                                      AscendC::Reg::MaskMergeMode::ZEROING, RM};
+constexpr AscendC::Reg::CastTrait castTraitF16toFp32Zero = {AscendC::Reg::RegLayout::ZERO,
+                                                            AscendC::Reg::SatMode::UNKNOWN,
+                                                            AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+
+constexpr AscendC::Reg::CastTrait castTraitF16toFp32One = {AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <AscendC::RoundMode RM>
-constexpr AscendC::Reg::CastTrait castTraitHalf2Bf16RM = {AscendC::Reg::RegLayout::UNKNOWN,
-                                                               AscendC::Reg::SatMode::UNKNOWN,
-                                                               AscendC::Reg::MaskMergeMode::ZEROING, RM};
+constexpr AscendC::Reg::CastTrait castTraitRM = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                 AscendC::Reg::MaskMergeMode::ZEROING, RM};
 
 template <AscendC::RoundMode RM>
-constexpr AscendC::Reg::CastTrait castTraitFp32toBF16RM = {AscendC::Reg::RegLayout::ZERO,
-                                                                AscendC::Reg::SatMode::NO_SAT,
-                                                                AscendC::Reg::MaskMergeMode::ZEROING, RM};
+constexpr AscendC::Reg::CastTrait castTraitHalf2Bf16RM = {
+    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING, RM};
 
-constexpr AscendC::Reg::CastTrait castTrait32to8 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT};
+template <AscendC::RoundMode RM>
+constexpr AscendC::Reg::CastTrait castTraitFp32toBF16RM = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING, RM};
+
+constexpr AscendC::Reg::CastTrait castTrait32to8 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                    AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::Reg::RegLayout::ZERO,

@@ -76,12 +76,12 @@ __simd_vf__ inline void SmoothL1LossGradVF(__ubuf__ T* dstAddr, __ubuf__ T* pred
 
 // bf16 cast trait（与同仓 relu6_d / fused_mul_add_n_half.h 一致）：
 //   widen：bf16→fp32（无舍入）；narrow：fp32→bf16（CAST_RINT 就近舍入，输出边界处唯一一次降精度）。
-constexpr static AscendC::Reg::CastTrait g_castWiden = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
-constexpr static AscendC::Reg::CastTrait g_castNarrow = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+constexpr static AscendC::Reg::CastTrait g_castWiden = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                        AscendC::Reg::MaskMergeMode::ZEROING,
+                                                        AscendC::RoundMode::UNKNOWN};
+constexpr static AscendC::Reg::CastTrait g_castNarrow = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                         AscendC::Reg::MaskMergeMode::ZEROING,
+                                                         AscendC::RoundMode::CAST_RINT};
 
 // ============================================================================
 // RegBase VF 5 步链 —— bf16 cast-compute 路径（KEY_BF16)
@@ -98,14 +98,13 @@ __simd_vf__ inline void SmoothL1LossGradVFBf16(__ubuf__ bfloat16_t* dstAddr, __u
     AscendC::Reg::MaskReg mask;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         mask = AscendC::Reg::UpdateMask<float>(count);
-        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-            predictRegB, predictAddr + i * fp32Lane);
+        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(predictRegB,
+                                                                                    predictAddr + i * fp32Lane);
         AscendC::Reg::Cast<float, bfloat16_t, g_castWiden>(predictRegF, predictRegB, mask);
         AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(labelRegB,
-                                                                                              labelAddr + i * fp32Lane);
+                                                                                    labelAddr + i * fp32Lane);
         AscendC::Reg::Cast<float, bfloat16_t, g_castWiden>(labelRegF, labelRegB, mask);
-        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(doutRegB,
-                                                                                              doutAddr + i * fp32Lane);
+        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(doutRegB, doutAddr + i * fp32Lane);
         AscendC::Reg::Cast<float, bfloat16_t, g_castWiden>(doutRegF, doutRegB, mask);
         AscendC::Reg::Sub(diffReg, predictRegF, labelRegF, mask);
         AscendC::Reg::Mins(cReg, diffReg, sigmaVal, mask);
@@ -113,8 +112,8 @@ __simd_vf__ inline void SmoothL1LossGradVFBf16(__ubuf__ bfloat16_t* dstAddr, __u
         AscendC::Reg::Muls(sReg, cReg, recipSigmaVal, mask);
         AscendC::Reg::Mul(gradReg, sReg, doutRegF, mask);
         AscendC::Reg::Cast<bfloat16_t, float, g_castNarrow>(dstRegB, gradReg, mask);
-        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(dstAddr + i * fp32Lane,
-                                                                                             dstRegB, mask);
+        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(dstAddr + i * fp32Lane, dstRegB,
+                                                                                   mask);
     }
 }
 

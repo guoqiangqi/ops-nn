@@ -289,8 +289,7 @@ private:
 
             AscendC::Reg::RegTensor<float> vregTmp1;
             AscendC::Reg::MaskReg mask;
-            AscendC::Reg::MaskReg
-                mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
+            AscendC::Reg::MaskReg mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
 
             mask = AscendC::Reg::CreateMask<float>();
             for (uint16_t j = 0; j < static_cast<uint16_t>(nRow); ++j) {
@@ -345,15 +344,15 @@ private:
                     }
 
                     if constexpr (DivMode == TPL_DIV_MODE_DIV) {
-                        static constexpr AscendC::Reg::DivSpecificMode divMode = {
-                            AscendC::Reg::MaskMergeMode::ZEROING, false};
+                        static constexpr AscendC::Reg::DivSpecificMode divMode = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                                                  false};
                         AscendC::Reg::Div<float, &divMode>(vregFloatY, vregFloatX, vregFloatS, mask);
                     } else {
                         AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregFloatY, vregFloatX,
-                                                                                                 vregFloatS, mask);
+                                                                                       vregFloatS, mask);
                         if constexpr (SqrtMode == TPL_SQRT_MODE) {
-                            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                                vregFloatY, vregFloatY, vregFloatS, mask);
+                            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregFloatY, vregFloatY,
+                                                                                           vregFloatS, mask);
                         }
                     }
 
@@ -441,8 +440,8 @@ private:
                         AscendC::Reg::Cast<
                             int4x2_t, half,
                             QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_F16_TO_I8>(
-                            (AscendC::Reg::RegTensor<int4x2_t>&)vregTmp2Y,
-                            (AscendC::Reg::RegTensor<half>&)vregTmp1Y, mask);
+                            (AscendC::Reg::RegTensor<int4x2_t>&)vregTmp2Y, (AscendC::Reg::RegTensor<half>&)vregTmp1Y,
+                            mask);
                         AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + (i * VL / 2 + j * tilingData_.baseLen), vregTmp2Y, mask4Int4);
                     }

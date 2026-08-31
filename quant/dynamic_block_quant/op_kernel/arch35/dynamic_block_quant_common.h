@@ -54,24 +54,24 @@ __aicore__ inline float GetDstTypeMaxValue(float dstTypeMax)
     return 0.0f;
 }
 
-constexpr static AscendC::Reg::CastTrait castTrait0 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
+constexpr static AscendC::Reg::CastTrait castTrait0 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                       AscendC::Reg::MaskMergeMode::ZEROING,
+                                                       AscendC::RoundMode::UNKNOWN};
 
-constexpr static AscendC::Reg::CastTrait castTrait32tofp8 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+constexpr static AscendC::Reg::CastTrait castTrait32tofp8 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                             AscendC::Reg::MaskMergeMode::ZEROING,
+                                                             AscendC::RoundMode::CAST_RINT};
 
-constexpr static AscendC::Reg::CastTrait castTraitF32ToI16 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+constexpr static AscendC::Reg::CastTrait castTraitF32ToI16 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                              AscendC::Reg::MaskMergeMode::ZEROING,
+                                                              AscendC::RoundMode::CAST_RINT};
 
 constexpr static AscendC::Reg::CastTrait castTraitI16ToF16 = {
     AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_FLOOR};
 
-constexpr static AscendC::Reg::CastTrait castTraitF16ToI8 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_FLOOR};
+constexpr static AscendC::Reg::CastTrait castTraitF16ToI8 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                             AscendC::Reg::MaskMergeMode::ZEROING,
+                                                             AscendC::RoundMode::CAST_FLOOR};
 } // namespace DynamicBlockQuant
 #endif // DYNAMIC_BLOCK_QUANT_COMMON_H

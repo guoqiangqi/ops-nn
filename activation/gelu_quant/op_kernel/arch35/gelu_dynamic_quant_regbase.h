@@ -318,8 +318,7 @@ __aicore__ inline void GeluDynamicQuant<T1, T2>::ComputeDynamicQuantRegbase(Loca
                 AscendC::Reg::StoreAlign(scaleOutAddr + i * FP32_BLOCK_NUM, vregOutScale, preg1);
             }
             uint32_t sreg1 = endAxisLen_;
-            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE,
-                                           AscendC::Reg::MemType::VEC_LOAD>();
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
             for (uint16_t j = 0; j < loopNum; j++) {
                 auto yOutAddr = yAddr + i * endAxisLenAlignTo8_ + j * vl;
                 preg2 = AscendC::Reg::UpdateMask<float>(sreg1);
@@ -341,8 +340,7 @@ __aicore__ inline void GeluDynamicQuant<T1, T2>::ComputeDynamicQuantRegbase(Loca
                                      roundMode == AscendC::RoundMode::CAST_ROUND) {
                     AscendC::Reg::Cast<dstType, float, castTraitF32ToH8Round>(vregY, vregQuantRes, preg2);
                 }
-                AscendC::Reg::StoreAlign<dstType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yOutAddr, vregY,
-                                                                                                     preg2);
+                AscendC::Reg::StoreAlign<dstType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yOutAddr, vregY, preg2);
             }
         }
     }

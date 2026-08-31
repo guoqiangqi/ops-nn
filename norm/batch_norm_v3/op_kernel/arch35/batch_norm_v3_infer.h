@@ -235,12 +235,11 @@ private:
                     AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_BRC_B16>(
                         runningVarTmp, ((__ubuf__ T_RUNNING_MEAN*)(varLocal) + i));
                     AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(var, runningVarTmp,
-                                                                                                 pregMask);
+                                                                                            pregMask);
                 } else {
                     AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(var, ((__ubuf__ float*)(varLocal) + i));
                 }
-                AscendC::Reg::MaskReg
-                    pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, pregRstdAll1, tilingData_->epsilon);
                 // load mean
                 LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)(meanLocal) + i));
@@ -250,10 +249,9 @@ private:
                     AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_BRC_B16>(
                         runningMeanTmp, ((__ubuf__ T_RUNNING_MEAN*)(meanLocal) + i));
                     AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(mean, runningMeanTmp,
-                                                                                                 pregMask);
+                                                                                            pregMask);
                 } else {
-                    AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(mean,
-                                                                                ((__ubuf__ float*)(meanLocal) + i));
+                    AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)(meanLocal) + i));
                 }
                 // load gamma、beta  1->64
                 LoadsTensorForDtypeT(gammaLocal, gamma, pregMask, i);

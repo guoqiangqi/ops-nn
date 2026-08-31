@@ -166,10 +166,8 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::SmoothLabel(ui
         for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
             pregUp = Reg::UpdateMask<float>(totalLen);
             this->LoadRegTensor(regLogProb, logProbAddr, pregUp, (int32_t)oneRepeat);
-            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regWeight, weightAddr,
-                                                                                (int32_t)oneRepeat);
-            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regXGrad, xGradTmpAddr,
-                                                                                (int32_t)oneRepeat);
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regWeight, weightAddr, (int32_t)oneRepeat);
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regXGrad, xGradTmpAddr, (int32_t)oneRepeat);
             Reg::Exp(regLogProb, regLogProb, pregUp);
             Reg::Muls(regLogProb, regLogProb, smoothGradReduceSum, pregUp);
             Reg::Muls(regWeight, regWeight, smoothGradScalar, pregUp);
@@ -551,19 +549,19 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::GradReductionM
         for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
             pregUp = Reg::UpdateMask<float>(totalLen);
             Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regtargetWeight, targetWeightAddr,
-                                                                                (int32_t)oneRepeat);
+                                                                      (int32_t)oneRepeat);
             Reg::Duplicate(regGradLoss, meanSumOutGrad, pregUp);
             Reg::Duplicate(regFactor, factor, pregUp);
             Reg::Div(regGradLoss, regGradLoss, regFactor, pregUp);
             if (this->ignoreIndex >= 0) {
                 Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regIgnoreSelect, ignoreSelectAddr,
-                                                                                    (int32_t)oneRepeat);
+                                                                          (int32_t)oneRepeat);
 
                 Reg::Mul(regGradLoss, regIgnoreSelect, regGradLoss, pregUp);
             }
             Reg::Mul(regGradLoss, regGradLoss, regtargetWeight, pregUp);
-            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(targetCastAddr, regGradLoss,
-                                                                                 (int32_t)oneRepeat, pregUp);
+            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(targetCastAddr, regGradLoss, (int32_t)oneRepeat,
+                                                                       pregUp);
         }
     }
 }
@@ -605,7 +603,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::GradReductionM
         for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
             pregUp = Reg::UpdateMask<float>(totalLen);
             Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regtargetWeight, targetWeightAddr,
-                                                                                (int32_t)oneRepeat);
+                                                                      (int32_t)oneRepeat);
 
             Reg::Duplicate(regSmoothGrad, meanSumSmoothGrad, pregUp);
             Reg::Duplicate(regFactor, factor, pregUp);
@@ -615,16 +613,16 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::GradReductionM
             Reg::Muls(regSmoothGrad, regSmoothGrad, smFactor, pregUp);
             if (this->ignoreIndex >= 0) {
                 Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regIgnoreSelect, ignoreSelectAddr,
-                                                                                    (int32_t)oneRepeat);
+                                                                          (int32_t)oneRepeat);
 
                 Reg::Mul(regGradLoss, regIgnoreSelect, regGradLoss, pregUp);
                 Reg::Mul(regSmoothGrad, regIgnoreSelect, regSmoothGrad, pregUp);
             }
             Reg::Mul(regGradLoss, regtargetWeight, regGradLoss, pregUp);
-            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(targetCastAddr, regGradLoss,
-                                                                                 (int32_t)oneRepeat, pregUp);
-            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(smoothAddr, regSmoothGrad,
-                                                                                 (int32_t)oneRepeat, pregUp);
+            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(targetCastAddr, regGradLoss, (int32_t)oneRepeat,
+                                                                       pregUp);
+            Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(smoothAddr, regSmoothGrad, (int32_t)oneRepeat,
+                                                                       pregUp);
         }
     }
 }

@@ -161,8 +161,7 @@ __simd_vf__ inline void DealIndicesBoundVf(__ubuf__ int32_t* curIndicesAddr, __u
             if constexpr (NIS) {
                 AscendC::Reg::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpIndicesReg, zeroConstReg, preg);
                 AscendC::Reg::Adds(tmpReg, tmpIndicesReg, tmpGatherDimSize, tmpFixMask);
-                AscendC::Reg::Move<int32_t, AscendC::Reg::MaskMergeMode::MERGING>(tmpIndicesReg, tmpReg,
-                                                                                            tmpFixMask);
+                AscendC::Reg::Move<int32_t, AscendC::Reg::MaskMergeMode::MERGING>(tmpIndicesReg, tmpReg, tmpFixMask);
             }
 
             AscendC::Reg::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpIndicesReg, zeroConstReg, preg);

@@ -58,22 +58,20 @@ private:
     __aicore__ inline __gm__ SrcU* GetTensorAddr(int64_t index, int64_t offset);
     __aicore__ inline void Compute(LocalTensor<T>& inputLocal, uint32_t indicesCount);
     __aicore__ inline void ComputeDim1Each(Reg::MaskReg& maskValue, Reg::MaskReg& maskIndex, uint16_t loopIdx,
-                                           uint16_t repeatElem, __local_mem__ T* inputAddr,
-                                           __local_mem__ U* indicesAddr, __local_mem__ T* outputAddr, int32_t dim0Shape,
-                                           Reg::MaskReg& inputB16MaskValue);
+                                           uint16_t repeatElem, __ubuf__ T* inputAddr, __ubuf__ U* indicesAddr,
+                                           __ubuf__ T* outputAddr, int32_t dim0Shape, Reg::MaskReg& inputB16MaskValue);
     __aicore__ inline void ComputeDim1(uint32_t maskCount, uint32_t tailMaskCount, uint16_t repeatTimes,
-                                       uint16_t repeatElem, __local_mem__ T* inputAddr, __local_mem__ U* indicesAddr,
-                                       __local_mem__ T* outputAddr, int32_t dim0Shape);
-    __aicore__ inline void ComputeDim2Each(Reg::MaskReg& inputMaskValue, Reg::MaskReg& indexMaskValue,
-                                           uint16_t loopIdx, uint16_t indexRepeatElem, uint16_t inputRepeatElem,
-                                           __local_mem__ T* inputAddr, __local_mem__ U* indicesAddr,
-                                           __local_mem__ T* outputAddr, uint32_t indiceOffset, uint32_t stride0,
-                                           int32_t dim0Shape, int32_t dim1Shape, uint32_t inputValue);
+                                       uint16_t repeatElem, __ubuf__ T* inputAddr, __ubuf__ U* indicesAddr,
+                                       __ubuf__ T* outputAddr, int32_t dim0Shape);
+    __aicore__ inline void ComputeDim2Each(Reg::MaskReg& inputMaskValue, Reg::MaskReg& indexMaskValue, uint16_t loopIdx,
+                                           uint16_t indexRepeatElem, uint16_t inputRepeatElem, __ubuf__ T* inputAddr,
+                                           __ubuf__ U* indicesAddr, __ubuf__ T* outputAddr, uint32_t indiceOffset,
+                                           uint32_t stride0, int32_t dim0Shape, int32_t dim1Shape, uint32_t inputValue);
     __aicore__ inline void ComputeDim2(uint32_t maskCount, uint32_t tailMaskCount, uint32_t indexMaskCount,
                                        uint32_t tailIndexMaskCount, uint16_t repeatTimes, uint16_t indexRepeatElem,
-                                       uint16_t inputRepeatElem, __local_mem__ T* inputAddr,
-                                       __local_mem__ U* indicesAddr, __local_mem__ T* outputAddr, uint32_t indiceOffset,
-                                       uint32_t stride0, int32_t dim0Shape, int32_t dim1Shape);
+                                       uint16_t inputRepeatElem, __ubuf__ T* inputAddr, __ubuf__ U* indicesAddr,
+                                       __ubuf__ T* outputAddr, uint32_t indiceOffset, uint32_t stride0,
+                                       int32_t dim0Shape, int32_t dim1Shape);
     __aicore__ inline void CopyOut(int64_t loopIdx, int64_t length);
 
 private:
@@ -192,9 +190,9 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Comp
 {
     LocalTensor<U> indicesLocal = indicesQueue_.DeQue<U>();
     LocalTensor<T> outputLocal = outQueue_.AllocTensor<T>();
-    __local_mem__ T* inputAddr = (__local_mem__ T*)inputLocal.GetPhyAddr();
-    __local_mem__ U* indicesAddr = (__local_mem__ U*)indicesLocal.GetPhyAddr();
-    __local_mem__ T* outputAddr = (__local_mem__ T*)outputLocal.GetPhyAddr();
+    __ubuf__ T* inputAddr = (__ubuf__ T*)inputLocal.GetPhyAddr();
+    __ubuf__ U* indicesAddr = (__ubuf__ U*)indicesLocal.GetPhyAddr();
+    __ubuf__ T* outputAddr = (__ubuf__ T*)outputLocal.GetPhyAddr();
     uint16_t repeatTimes = 0;
     uint16_t inputRepeatElem = 0;
     uint16_t indexRepeatElem = 0;
@@ -239,16 +237,15 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Comp
 }
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
 __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::ComputeDim1Each(
-    Reg::MaskReg& maskValue, Reg::MaskReg& maskIndex, uint16_t loopIdx, uint16_t repeatElem,
-    __local_mem__ T* inputAddr, __local_mem__ U* indicesAddr, __local_mem__ T* outputAddr, int32_t dim0Shape,
-    Reg::MaskReg& inputB16MaskValue)
+    Reg::MaskReg& maskValue, Reg::MaskReg& maskIndex, uint16_t loopIdx, uint16_t repeatElem, __ubuf__ T* inputAddr,
+    __ubuf__ U* indicesAddr, __ubuf__ T* outputAddr, int32_t dim0Shape, Reg::MaskReg& inputB16MaskValue)
 {
     Reg::RegTensor<U> indexReg;
     Reg::RegTensor<U> negIndexReg;
     Reg::RegTensor<T> valueReg;
     Reg::MaskReg dstMaskReg;
-    Reg::DataCopy(indexReg, indicesAddr + loopIdx * repeatElem);
-    Reg::CompareScalar<U, CMPMODE::LT>(dstMaskReg, indexReg, static_cast<U>(0), maskIndex);
+    Reg::LoadAlign(indexReg, indicesAddr + loopIdx * repeatElem);
+    Reg::Compares<U, CMPMODE::LT>(dstMaskReg, indexReg, static_cast<U>(0), maskIndex);
     Reg::Adds(negIndexReg, indexReg, dim0Shape, maskIndex);
     Reg::Select(indexReg, negIndexReg, indexReg, dstMaskReg);
     if constexpr (sizeof(T) == B8) {
@@ -256,30 +253,30 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Comp
         Reg::RegTensor<dstType> gatherDstReg;
         Reg::RegTensor<uint16_t> indexConvert;
         Reg::Pack(indexConvert, indexReg);
-        Reg::DataCopyGather(gatherDstReg, inputAddr, indexConvert, inputB16MaskValue);
+        Reg::Gather(gatherDstReg, inputAddr, indexConvert, inputB16MaskValue);
         Reg::Pack((Reg::RegTensor<uint8_t>&)valueReg, gatherDstReg);
-        Reg::DataCopy(outputAddr + loopIdx * repeatElem, valueReg, maskValue);
+        Reg::StoreAlign(outputAddr + loopIdx * repeatElem, valueReg, maskValue);
     } else if constexpr (sizeof(T) == B16) {
         Reg::RegTensor<T> gatherDstReg;
         Reg::RegTensor<uint16_t> indexConvert;
         Reg::Pack(indexConvert, indexReg);
-        Reg::DataCopyGather(gatherDstReg, inputAddr, indexConvert, maskValue);
-        Reg::DataCopy(outputAddr + loopIdx * repeatElem, gatherDstReg, maskValue);
+        Reg::Gather(gatherDstReg, inputAddr, indexConvert, maskValue);
+        Reg::StoreAlign(outputAddr + loopIdx * repeatElem, gatherDstReg, maskValue);
     } else if constexpr (sizeof(T) == B32) {
         Reg::RegTensor<T> gatherDstReg;
-        Reg::DataCopyGather(gatherDstReg, inputAddr, (Reg::RegTensor<uint32_t>&)indexReg, maskValue);
-        Reg::DataCopy(outputAddr + loopIdx * repeatElem, gatherDstReg, maskValue);
+        Reg::Gather(gatherDstReg, inputAddr, (Reg::RegTensor<uint32_t>&)indexReg, maskValue);
+        Reg::StoreAlign(outputAddr + loopIdx * repeatElem, gatherDstReg, maskValue);
     } else {
         Reg::RegTensor<T, Reg::RegTraitNumTwo> gatherDstReg;
-        Reg::DataCopyGather(gatherDstReg, inputAddr, (Reg::RegTensor<uint32_t>&)indexReg, maskValue);
-        Reg::DataCopy(outputAddr + loopIdx * repeatElem, gatherDstReg, maskValue);
+        Reg::Gather(gatherDstReg, inputAddr, (Reg::RegTensor<uint32_t>&)indexReg, maskValue);
+        Reg::StoreAlign(outputAddr + loopIdx * repeatElem, gatherDstReg, maskValue);
     }
     return;
 }
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
 __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::ComputeDim1(
-    uint32_t maskCount, uint32_t tailMaskCount, uint16_t repeatTimes, uint16_t repeatElem, __local_mem__ T* inputAddr,
-    __local_mem__ U* indicesAddr, __local_mem__ T* outputAddr, int32_t dim0Shape)
+    uint32_t maskCount, uint32_t tailMaskCount, uint16_t repeatTimes, uint16_t repeatElem, __ubuf__ T* inputAddr,
+    __ubuf__ U* indicesAddr, __ubuf__ T* outputAddr, int32_t dim0Shape)
 {
     __VEC_SCOPE__
     {
@@ -316,7 +313,7 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Comp
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
 __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::ComputeDim2Each(
     Reg::MaskReg& inputMaskValue, Reg::MaskReg& indexMaskValue, uint16_t loopIdx, uint16_t indexRepeatElem,
-    uint16_t inputRepeatElem, __local_mem__ T* inputAddr, __local_mem__ U* indicesAddr, __local_mem__ T* outputAddr,
+    uint16_t inputRepeatElem, __ubuf__ T* inputAddr, __ubuf__ U* indicesAddr, __ubuf__ T* outputAddr,
     uint32_t indiceOffset, uint32_t stride0, int32_t dim0Shape, int32_t dim1Shape, uint32_t inputValue)
 {
     Reg::RegTensor<U> indexReg;
@@ -336,20 +333,20 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Comp
         Reg::Mul(indexReg2, tmpReg, duplicatReg, indexMaskValue);
         Reg::Sub(indexReg2, vciReg, indexReg2, indexMaskValue);
         Reg::Adds(tmpReg, tmpReg, loopIdx * indexRepeatElem, indexMaskValue);
-        Reg::DataCopyGather(indexReg1, indicesAddr, (Reg::RegTensor<uint32_t>&)(tmpReg), indexMaskValue);
-        Reg::CompareScalar<U, CMPMODE::LT>(dstMaskReg, indexReg1, static_cast<U>(0), indexMaskValue);
+        Reg::Gather(indexReg1, indicesAddr, (Reg::RegTensor<uint32_t>&)(tmpReg), indexMaskValue);
+        Reg::Compares<U, CMPMODE::LT>(dstMaskReg, indexReg1, static_cast<U>(0), indexMaskValue);
         Reg::Adds(negIndexReg, indexReg1, dim0Shape, indexMaskValue);
         Reg::Select(indexReg1, negIndexReg, indexReg1, dstMaskReg);
         Reg::Muls(indexReg1, indexReg1, stride0, indexMaskValue);
         Reg::Add(indexReg, indexReg1, indexReg2, indexMaskValue);
     } else if constexpr (MASK_MODE == MASK_MODE_1) {
-        Reg::DataCopy(indexReg1, indicesAddr + loopIdx * indexRepeatElem);
-        Reg::CompareScalar<U, CMPMODE::LT>(dstMaskReg, indexReg1, static_cast<U>(0), indexMaskValue);
+        Reg::LoadAlign(indexReg1, indicesAddr + loopIdx * indexRepeatElem);
+        Reg::Compares<U, CMPMODE::LT>(dstMaskReg, indexReg1, static_cast<U>(0), indexMaskValue);
         Reg::Adds(negIndexReg, indexReg1, dim0Shape, indexMaskValue);
         Reg::Select(indexReg1, negIndexReg, indexReg1, dstMaskReg);
         Reg::Muls(indexReg, indexReg1, stride0, indexMaskValue);
-        Reg::DataCopy(indexReg2, indicesAddr + indiceOffset + loopIdx * indexRepeatElem);
-        Reg::CompareScalar<U, CMPMODE::LT>(dstMaskReg, indexReg2, static_cast<U>(0), indexMaskValue);
+        Reg::LoadAlign(indexReg2, indicesAddr + indiceOffset + loopIdx * indexRepeatElem);
+        Reg::Compares<U, CMPMODE::LT>(dstMaskReg, indexReg2, static_cast<U>(0), indexMaskValue);
         Reg::Adds(negIndexReg, indexReg2, dim1Shape, indexMaskValue);
         Reg::Select(indexReg2, negIndexReg, indexReg2, dstMaskReg);
         Reg::Add(indexReg, indexReg, indexReg2, indexMaskValue);
@@ -361,46 +358,46 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Comp
         Reg::Pack(indexConvert, indexReg);
         uint32_t inputValueTmp = inputValue;
         Reg::MaskReg inputB16MaskValue = Reg::UpdateMask<uint16_t>(inputValueTmp);
-        Reg::DataCopyGather(gatherDstReg, inputAddr, indexConvert, inputB16MaskValue);
+        Reg::Gather(gatherDstReg, inputAddr, indexConvert, inputB16MaskValue);
         Reg::Pack((Reg::RegTensor<uint8_t>&)valueReg, gatherDstReg);
         if constexpr (MASK_MODE == MASK_MODE_1) {
-            Reg::DataCopy(curOutputAddr, valueReg, inputMaskValue);
+            Reg::StoreAlign(curOutputAddr, valueReg, inputMaskValue);
         } else if constexpr (MASK_MODE == MASK_MODE_0) {
-            Reg::UnalignReg u0;
-            Reg::DataCopyUnAlign(curOutputAddr, valueReg, u0, inputValue);
-            Reg::DataCopyUnAlignPost(curOutputAddr, u0, 0);
+            Reg::UnalignRegForStore u0;
+            Reg::StoreUnAlign(curOutputAddr, valueReg, u0, inputValue);
+            Reg::StoreUnAlignPost(curOutputAddr, u0, 0);
         }
     } else if constexpr (sizeof(T) == B16) {
         Reg::RegTensor<T> gatherDstReg;
         Reg::RegTensor<uint16_t> indexConvert;
         Reg::Pack(indexConvert, indexReg);
-        Reg::DataCopyGather(gatherDstReg, inputAddr, indexConvert, inputMaskValue);
+        Reg::Gather(gatherDstReg, inputAddr, indexConvert, inputMaskValue);
         if constexpr (MASK_MODE == MASK_MODE_1) {
-            Reg::DataCopy(curOutputAddr, gatherDstReg, inputMaskValue);
+            Reg::StoreAlign(curOutputAddr, gatherDstReg, inputMaskValue);
         } else if constexpr (MASK_MODE == MASK_MODE_0) {
-            Reg::UnalignReg u0;
-            Reg::DataCopyUnAlign(curOutputAddr, gatherDstReg, u0, inputValue);
-            Reg::DataCopyUnAlignPost(curOutputAddr, u0, 0);
+            Reg::UnalignRegForStore u0;
+            Reg::StoreUnAlign(curOutputAddr, gatherDstReg, u0, inputValue);
+            Reg::StoreUnAlignPost(curOutputAddr, u0, 0);
         }
     } else if constexpr (sizeof(T) == B32) {
         Reg::RegTensor<T> gatherDstReg;
-        Reg::DataCopyGather(gatherDstReg, inputAddr, (Reg::RegTensor<uint32_t>&)indexReg, inputMaskValue);
+        Reg::Gather(gatherDstReg, inputAddr, (Reg::RegTensor<uint32_t>&)indexReg, inputMaskValue);
         if constexpr (MASK_MODE == MASK_MODE_1) {
-            Reg::DataCopy(curOutputAddr, gatherDstReg, inputMaskValue);
+            Reg::StoreAlign(curOutputAddr, gatherDstReg, inputMaskValue);
         } else if constexpr (MASK_MODE == MASK_MODE_0) {
-            Reg::UnalignReg u0;
-            Reg::DataCopyUnAlign(curOutputAddr, gatherDstReg, u0, inputValue);
-            Reg::DataCopyUnAlignPost(curOutputAddr, u0, 0);
+            Reg::UnalignRegForStore u0;
+            Reg::StoreUnAlign(curOutputAddr, gatherDstReg, u0, inputValue);
+            Reg::StoreUnAlignPost(curOutputAddr, u0, 0);
         }
     } else {
         Reg::RegTensor<T, Reg::RegTraitNumTwo> gatherDstReg;
-        Reg::DataCopyGather(gatherDstReg, inputAddr, (Reg::RegTensor<uint32_t>&)indexReg, inputMaskValue);
+        Reg::Gather(gatherDstReg, inputAddr, (Reg::RegTensor<uint32_t>&)indexReg, inputMaskValue);
         if constexpr (MASK_MODE == MASK_MODE_1) {
-            Reg::DataCopy(curOutputAddr, gatherDstReg, inputMaskValue);
+            Reg::StoreAlign(curOutputAddr, gatherDstReg, inputMaskValue);
         } else if constexpr (MASK_MODE == MASK_MODE_0) {
-            Reg::UnalignReg u0;
-            Reg::DataCopyUnAlign(curOutputAddr, gatherDstReg, u0, inputValue);
-            Reg::DataCopyUnAlignPost(curOutputAddr, u0, 0);
+            Reg::UnalignRegForStore u0;
+            Reg::StoreUnAlign(curOutputAddr, gatherDstReg, u0, inputValue);
+            Reg::StoreUnAlignPost(curOutputAddr, u0, 0);
         }
     }
     return;
@@ -408,9 +405,9 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Comp
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
 __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::ComputeDim2(
     uint32_t maskCount, uint32_t tailMaskCount, uint32_t indexMaskCount, uint32_t tailIndexMaskCount,
-    uint16_t repeatTimes, uint16_t indexRepeatElem, uint16_t inputRepeatElem, __local_mem__ T* inputAddr,
-    __local_mem__ U* indicesAddr, __local_mem__ T* outputAddr, uint32_t indiceOffset, uint32_t stride0,
-    int32_t dim0Shape, int32_t dim1Shape)
+    uint16_t repeatTimes, uint16_t indexRepeatElem, uint16_t inputRepeatElem, __ubuf__ T* inputAddr,
+    __ubuf__ U* indicesAddr, __ubuf__ T* outputAddr, uint32_t indiceOffset, uint32_t stride0, int32_t dim0Shape,
+    int32_t dim1Shape)
 {
     __VEC_SCOPE__
     {

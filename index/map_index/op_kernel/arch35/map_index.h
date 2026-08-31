@@ -209,11 +209,9 @@ __aicore__ inline void MapIndex::ComputeOneRowMask(LocalTensor<int32_t>& xLocalR
         AscendC::Reg::RegTensor<int32_t> xReg;
         AscendC::Reg::RegTensor<int32_t> dataSeqReg;
         AscendC::Reg::MaskReg preg0;
-        AscendC::Reg::MaskReg
-            preg1 = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg preg1 = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::MaskReg preg2;
-        AscendC::Reg::MaskReg
-            pregResultMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregResultMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
 
         uint32_t sreg0 = calCount;
         for (uint16_t i = 0; i < loopNum; i++) { // 256B

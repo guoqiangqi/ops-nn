@@ -56,8 +56,8 @@ struct CalcInput : public ElemwiseBinaryOP<U, U, T> {
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
                 pregUp = Reg::UpdateMask<U>(totalLen);
                 Reg::LoadAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(regGrad, gradAddr, (int32_t)oneRepeat);
-                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(gradOutAddr, regGrad,
-                                                                                 (int32_t)oneRepeat, pregUp);
+                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(gradOutAddr, regGrad, (int32_t)oneRepeat,
+                                                                       pregUp);
             }
         }
 #endif

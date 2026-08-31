@@ -234,8 +234,7 @@ public:
             AscendC::Reg::RegTensor<VarType> vregY;
 
             AscendC::Reg::MaskReg mask;
-            AscendC::Reg::MaskReg
-                mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
+            AscendC::Reg::MaskReg mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
 
             mask = AscendC::Reg::CreateMask<float>();
             for (uint16_t j = 0; j < static_cast<uint16_t>(nRow); ++j) {
@@ -252,21 +251,19 @@ public:
                         // bf16
                         AscendC::Reg::LoadAlign<UpdatesType, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                             vregX, updateLocalAddr + i * VL + j * xLocalOffset);
-                        AscendC::Reg::Cast<float, UpdatesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX,
-                                                                                                   mask);
+                        AscendC::Reg::Cast<float, UpdatesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX, mask);
                     }
 
                     // ld and cast for scale
                     if constexpr (IsSameType<ScalesType, float>::value) {
                         // fp32
-                        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                            vregFloatS, scaleLocalAddr + i * VL);
+                        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatS,
+                                                                                          scaleLocalAddr + i * VL);
                     } else if constexpr (IsSameType<ScalesType, bfloat16_t>::value) {
                         // bf16
                         AscendC::Reg::LoadAlign<ScalesType, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                             vregS, scaleLocalAddr + i * VL);
-                        AscendC::Reg::Cast<float, ScalesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatS, vregS,
-                                                                                                  mask);
+                        AscendC::Reg::Cast<float, ScalesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatS, vregS, mask);
                     }
 
                     // ld and cast for offset
@@ -274,53 +271,47 @@ public:
                         // int32
                         AscendC::Reg::LoadAlign<OffsetsType, AscendC::Reg::LoadDist::DIST_NORM>(
                             vregO, offsetLocalAddr + i * VL);
-                        AscendC::Reg::Cast<float, OffsetsType, Base::CAST_TRAIT_INT32_TO_FP32>(vregFloatO, vregO,
-                                                                                                    mask);
+                        AscendC::Reg::Cast<float, OffsetsType, Base::CAST_TRAIT_INT32_TO_FP32>(vregFloatO, vregO, mask);
                     } else if constexpr (IsSameType<OffsetsType, bfloat16_t>::value) {
                         // bf16
                         AscendC::Reg::LoadAlign<OffsetsType, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                             vregO, offsetLocalAddr + i * VL);
-                        AscendC::Reg::Cast<float, OffsetsType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatO, vregO,
-                                                                                                   mask);
+                        AscendC::Reg::Cast<float, OffsetsType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatO, vregO, mask);
                     }
 
                     if constexpr (DivMode == TPL_DIV_MODE_DIV) {
-                        static constexpr AscendC::Reg::DivSpecificMode divMode = {
-                            AscendC::Reg::MaskMergeMode::ZEROING, false};
+                        static constexpr AscendC::Reg::DivSpecificMode divMode = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                                                  false};
                         AscendC::Reg::Div<float, &divMode>(vregFloatY, vregFloatX, vregFloatS, mask);
                     } else {
                         AscendC::Reg::Mul(vregFloatY, vregFloatX, vregFloatS, mask);
                     }
                     if constexpr (!IsSameType<OffsetsType, bool>::value) {
                         AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregFloatY, vregFloatY,
-                                                                                                 vregFloatO, mask);
+                                                                                       vregFloatO, mask);
                     }
 
                     // cast and sd for y
                     if constexpr (IsSameType<VarType, hifloat8_t>::value) {
                         // hifp8
-                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY,
-                                                                                                mask);
+                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY, mask);
                         AscendC::Reg::StoreAlign<VarType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, fp8_e5m2_t>::value) {
                         // fp8_e5m2
-                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E5M2>(vregY, vregFloatY,
-                                                                                                  mask);
+                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E5M2>(vregY, vregFloatY, mask);
                         AscendC::Reg::StoreAlign<VarType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, fp8_e4m3fn_t>::value) {
                         // fp8_e4m3
-                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E4M3>(vregY, vregFloatY,
-                                                                                                  mask);
+                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E4M3>(vregY, vregFloatY, mask);
                         AscendC::Reg::StoreAlign<VarType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, int8_t>::value) {
                         // int8
                         AscendC::Reg::Cast<int16_t, float, Base::CAST_TRAIT_FP32_TO_INT16>(vregInt16Y, vregFloatY,
-                                                                                                mask);
-                        AscendC::Reg::Cast<half, int16_t, Base::CAST_TRAIT_INT16_TO_HALF>(vregHalfY, vregInt16Y,
-                                                                                               mask);
+                                                                                           mask);
+                        AscendC::Reg::Cast<half, int16_t, Base::CAST_TRAIT_INT16_TO_HALF>(vregHalfY, vregInt16Y, mask);
                         AscendC::Reg::Cast<int8_t, half, Base::CAST_TRAIT_HALF_TO_INT8>(vregY, vregHalfY, mask);
                         AscendC::Reg::StoreAlign<VarType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
@@ -362,8 +353,7 @@ public:
             AscendC::Reg::RegTensor<VarType> vregY;
 
             AscendC::Reg::MaskReg mask;
-            AscendC::Reg::MaskReg
-                mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
+            AscendC::Reg::MaskReg mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
 
             mask = AscendC::Reg::CreateMask<float>();
             for (uint16_t j = 0; j < static_cast<uint16_t>(nRow); ++j) {
@@ -380,26 +370,24 @@ public:
                         // bf16
                         AscendC::Reg::LoadAlign<UpdatesType, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                             vregX, updateLocalAddr + i * VL + j * xLocalOffset);
-                        AscendC::Reg::Cast<float, UpdatesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX,
-                                                                                                   mask);
+                        AscendC::Reg::Cast<float, UpdatesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX, mask);
                     }
 
                     // ld and cast for scale
                     if constexpr (IsSameType<ScalesType, float>::value) {
                         // fp32
-                        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                            vregFloatS, scaleLocalAddr + i * VL);
+                        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatS,
+                                                                                          scaleLocalAddr + i * VL);
                     } else if constexpr (IsSameType<ScalesType, bfloat16_t>::value) {
                         // bf16
                         AscendC::Reg::LoadAlign<ScalesType, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                             vregS, scaleLocalAddr + i * VL);
-                        AscendC::Reg::Cast<float, ScalesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatS, vregS,
-                                                                                                  mask);
+                        AscendC::Reg::Cast<float, ScalesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatS, vregS, mask);
                     }
 
                     if constexpr (DivMode == TPL_DIV_MODE_DIV) {
-                        static constexpr AscendC::Reg::DivSpecificMode divMode = {
-                            AscendC::Reg::MaskMergeMode::ZEROING, false};
+                        static constexpr AscendC::Reg::DivSpecificMode divMode = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                                                  false};
                         AscendC::Reg::Div<float, &divMode>(vregFloatY, vregFloatX, vregFloatS, mask);
                     } else {
                         AscendC::Reg::Mul(vregFloatY, vregFloatX, vregFloatS, mask);
@@ -408,28 +396,24 @@ public:
                     // cast and sd for y
                     if constexpr (IsSameType<VarType, hifloat8_t>::value) {
                         // hifp8
-                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY,
-                                                                                                mask);
+                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY, mask);
                         AscendC::Reg::StoreAlign<VarType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, fp8_e5m2_t>::value) {
                         // fp8_e5m2
-                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E5M2>(vregY, vregFloatY,
-                                                                                                  mask);
+                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E5M2>(vregY, vregFloatY, mask);
                         AscendC::Reg::StoreAlign<VarType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, fp8_e4m3fn_t>::value) {
                         // fp8_e4m3
-                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E4M3>(vregY, vregFloatY,
-                                                                                                  mask);
+                        AscendC::Reg::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E4M3>(vregY, vregFloatY, mask);
                         AscendC::Reg::StoreAlign<VarType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, int8_t>::value) {
                         // int8
                         AscendC::Reg::Cast<int16_t, float, Base::CAST_TRAIT_FP32_TO_INT16>(vregInt16Y, vregFloatY,
-                                                                                                mask);
-                        AscendC::Reg::Cast<half, int16_t, Base::CAST_TRAIT_INT16_TO_HALF>(vregHalfY, vregInt16Y,
-                                                                                               mask);
+                                                                                           mask);
+                        AscendC::Reg::Cast<half, int16_t, Base::CAST_TRAIT_INT16_TO_HALF>(vregHalfY, vregInt16Y, mask);
                         AscendC::Reg::Cast<int8_t, half, Base::CAST_TRAIT_HALF_TO_INT8>(vregY, vregHalfY, mask);
                         AscendC::Reg::StoreAlign<VarType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);

@@ -22,16 +22,16 @@
 namespace InstanceNormOps {
 using namespace AscendC;
 using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MaskPattern;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::MemType;
 using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
-using AscendC::Reg::LoadAlign;
-using AscendC::Reg::StoreAlign;
 
 template <typename T>
 __aicore__ inline void CopyIn(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, const int64_t rowSize)
@@ -265,8 +265,7 @@ private:
             for (uint16_t i = 0; i < castLoops; i++) {
                 pregLoop = Reg::UpdateMask<float>(castCount);
                 Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_variance,
-                                                                          batchVarianceInAddr + VL_F32 * i);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_variance, batchVarianceInAddr + VL_F32 * i);
                 Cast<T_MEAN, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
                 Cast<T_MEAN, float, castTraitB322B16>(output_variance, input_variance, pregLoop);
                 StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(((__ubuf__ T_MEAN*)batchMeanOutAddr + i * VL_MEAN),

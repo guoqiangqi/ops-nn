@@ -67,16 +67,14 @@ __aicore__ inline void CastBatchMeanRstdToDtype(__ubuf__ float* batchMeanInAddr,
         AscendC::Reg::MaskReg pregLoop;
         for (uint16_t i = 0; i < castLoops; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(castCount);
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(input_mean,
-                                                                                        batchMeanInAddr + VL_F32 * i);
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(input_rstd,
-                                                                                        batchRstdInAddr + VL_F32 * i);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(input_rstd, batchRstdInAddr + VL_F32 * i);
             Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
             Cast<M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
             StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchMeanOutAddr + i * VL_MEAN, output_mean,
-                                                                       pregLoop);
+                                                                  pregLoop);
             StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchRstdOutAddr + i * VL_MEAN, output_rstd,
-                                                                       pregLoop);
+                                                                  pregLoop);
         }
     }
 }

@@ -33,8 +33,8 @@ template <typename T, typename TW, uint64_t hasWeight>
 template <bool byAddrReg>
 __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::LoadPredTargetWeight(
     RegTensor<float>& p32, RegTensor<float>& t32, RegTensor<float>& w32, __ubuf__ T* predPtr,
-    __ubuf__ int32_t* targetPtr, __ubuf__ TW* weightPtr, AscendC::Reg::AddrReg offT,
-    AscendC::Reg::AddrReg offW, AscendC::Reg::AddrReg offF, MaskReg preg)
+    __ubuf__ int32_t* targetPtr, __ubuf__ TW* weightPtr, AscendC::Reg::AddrReg offT, AscendC::Reg::AddrReg offW,
+    AscendC::Reg::AddrReg offF, MaskReg preg)
 {
     RegTensor<T> predReg;
     RegTensor<int32_t> targetRegI32;
@@ -165,12 +165,12 @@ __aicore__ inline void SoftmaxFocalLossND<T, TW, hasWeight>::CeFwVec(__ubuf__ T*
 
         for (uint16_t i = 0; i < aTimes; ++i) {
             for (uint16_t j = 0; j < repeatTimes; ++j) {
-                AscendC::Reg::AddrReg offT = AscendC::Reg::CreateAddrReg<T>(i, static_cast<uint32_t>(strideT),
-                                                                                      j, vfLen);
-                AscendC::Reg::AddrReg offW = AscendC::Reg::CreateAddrReg<TW>(
-                    i, static_cast<uint32_t>(strideW), j, vfLen);
-                AscendC::Reg::AddrReg offF = AscendC::Reg::CreateAddrReg<float>(
-                    i, static_cast<uint32_t>(strideF), j, vfLen);
+                AscendC::Reg::AddrReg offT = AscendC::Reg::CreateAddrReg<T>(i, static_cast<uint32_t>(strideT), j,
+                                                                            vfLen);
+                AscendC::Reg::AddrReg offW = AscendC::Reg::CreateAddrReg<TW>(i, static_cast<uint32_t>(strideW), j,
+                                                                             vfLen);
+                AscendC::Reg::AddrReg offF = AscendC::Reg::CreateAddrReg<float>(i, static_cast<uint32_t>(strideF), j,
+                                                                                vfLen);
 
                 LoadPredTargetWeight<true>(p32, t32, w32, predAddr, targetAddr, weightAddr, offT, offW, offF, pregMain);
                 CeFwOfSeg(ceReg, fwReg, p32, t32, w32, gamma, alpha, pregMain);

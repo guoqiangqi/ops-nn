@@ -574,7 +574,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else {
 #ifdef __CCE_KT_TEST__
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not supported yet"); });
 #endif
         }
     } else {                                           // B 矩阵非转置
@@ -652,7 +652,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                                                                   int32_t bubKOffset,
                                                                                   int32_t outerExtend)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only supports fp4x2_e2m1_t");
 
     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
         uint32_t calTailCount_ = innerExtend % VECTOR_REG_WIDTH;
@@ -734,7 +734,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         params.weightOutBaseAddr = weightOutUbAddr_;
         AscendC::VF_CALL<AntiquantW4Pergroup32NK<xType, wType, scaleType, hasAntiQuantOffset>>(params);
     } else {
-        // not support yet
+        // not supported yet
     }
 }
 
@@ -799,7 +799,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 DataCopy(l1Local_[l1Offset], ubLocal, params);
             }
         } else {
-            // "only support transpose_weight=True in s8"
+            // "only supports transpose_weight=True in s8"
         }
     } else { // B 矩阵非转置
         if constexpr (IsSameType<wType, int8_t>::value) {
@@ -1197,7 +1197,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else { // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "using a single aiv core is not supported yet"); });
 #endif
         }
     } else {
@@ -1221,7 +1221,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else { // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "using a single aiv core is not supported yet"); });
 #endif
         }
     }
@@ -1409,7 +1409,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                       scaleType, weightNz>::AntiQuantComputeNormal(int32_t bubKOffset, int32_t bubNLen,
                                                                                    int32_t bubKLen)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only supports fp4x2_e2m1_t");
 
     uint16_t outExtend;
     uint32_t scaleExtend;
@@ -1450,8 +1450,8 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 #ifndef __CCE_KT_TEST__
     __VEC_SCOPE__
     {
-        Reg::RegTensor<uint8_t> wDIntlv0, wDIntlv1, wLoad0, wLoad1, wLoad2, wLoad3, sAnd0, sAnd1, wShr, wShl, s1,
-            wOr0, wOr1, wdup1, wdup4;
+        Reg::RegTensor<uint8_t> wDIntlv0, wDIntlv1, wLoad0, wLoad1, wLoad2, wLoad3, sAnd0, sAnd1, wShr, wShl, s1, wOr0,
+            wOr1, wdup1, wdup4;
         Reg::RegTensor<int8_t> wdup0, wdup2, wdup3;
         Reg::MaskReg preg = Reg::CreateMask<uint8_t, AscendC::Reg::MaskPattern::ALL>();
         Reg::Duplicate<int8_t, AscendC::Reg::MaskMergeMode::ZEROING>(wdup0, DUP_CONFIG_2, preg);
@@ -1468,7 +1468,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 MaskRegB8Tail0 = Reg::UpdateMask<uint8_t>(maskWeight0Tmp);
                 MaskRegB8Tail1 = Reg::UpdateMask<uint8_t>(maskWeight1Tmp);
                 Reg::AddrReg aregWeightB8 = Reg::CreateAddrReg<uint8_t>(outIdx, bubKLen >> 1, repeatIdx,
-                                                                                  VEC_MAX_ELEM_B8);
+                                                                        VEC_MAX_ELEM_B8);
                 Reg::DataCopy(wLoad0, (__local_mem__ uint8_t*&)weightInUbBaseAddr, aregWeightB8);
                 // 提取E/M
                 Reg::ShiftRight(wShr, wLoad0, wdup0, preg); // vr1
@@ -1483,11 +1483,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 Reg::Or(wOr0, wShr, sAnd1, preg); // odd
                 Reg::Or(wOr1, wShl, sAnd0, preg); // even
                 Reg::Interleave(wDIntlv0, wDIntlv1, wOr1, wOr0);
-                Reg::DataCopy<uint8_t, Reg::DataCopyMode::DATA_BLOCK_COPY,
-                                   Reg::PostLiteral::POST_MODE_UPDATE>(
+                Reg::DataCopy<uint8_t, Reg::DataCopyMode::DATA_BLOCK_COPY, Reg::PostLiteral::POST_MODE_UPDATE>(
                     (__local_mem__ uint8_t*&)weightOutUbAddr, wDIntlv0, dataBlockStride, repeatStride, MaskRegB8Tail0);
-                Reg::DataCopy<uint8_t, Reg::DataCopyMode::DATA_BLOCK_COPY,
-                                   Reg::PostLiteral::POST_MODE_UPDATE>(
+                Reg::DataCopy<uint8_t, Reg::DataCopyMode::DATA_BLOCK_COPY, Reg::PostLiteral::POST_MODE_UPDATE>(
                     (__local_mem__ uint8_t*&)weightOutUbAddr1, wDIntlv1, dataBlockStride, repeatStride, MaskRegB8Tail1);
             }
             weightOutUbAddr += outDimOffset;
@@ -1504,7 +1502,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                       scaleType, weightNz>::AntiQuantComputeNKMxNz(int32_t bubKOffset, int32_t bubNLen,
                                                                                    int32_t bubKLen)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only supports fp4x2_e2m1_t");
     uint32_t shiftLeftSize = 0;
     uint32_t andMask = 0;
     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {

@@ -216,18 +216,17 @@ __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>
 
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             preg0 = AscendC::Reg::UpdateMask<float>(size);
-            AscendC::Reg::DataCopy<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0,
-                                                                                            bufferAddr + i * calSize);
+            AscendC::Reg::DataCopy<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, bufferAddr + i * calSize);
             AscendC::Reg::Cast<float, half, castTraitHalf2Float>(vreg1, vreg0, preg0);
-            AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                vreg2, vreg1, static_cast<float>(-1.0), preg0);
+            AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg2, vreg1,
+                                                                                   static_cast<float>(-1.0), preg0);
             AscendC::Reg::Exp<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg3, vreg2, preg0);
-            AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                vreg4, vreg3, static_cast<float>(1.0), preg0);
+            AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg4, vreg3,
+                                                                                   static_cast<float>(1.0), preg0);
             AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg5, vreg1, vreg4, preg0);
             AscendC::Reg::Cast<half, float, castTraitFloat2Half>(vreg6, vreg5, preg0);
-            AscendC::Reg::DataCopy<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(swishResAddr + i * calSize,
-                                                                                           vreg6, preg0);
+            AscendC::Reg::DataCopy<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(swishResAddr + i * calSize, vreg6,
+                                                                                 preg0);
         }
     }
     AscendC::PipeBarrier<PIPE_V>();
@@ -278,8 +277,7 @@ __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>
 
                 AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg4, vreg1, vreg3, preg0);
 
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg5,
-                                                                                           scaleAddr + i * calSize);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vreg5, scaleAddr + i * calSize);
                 AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg6, vreg4, vreg5, preg0);
 
                 AscendC::Reg::Cast<half, float, castTraitFloat2Half>(vreg7, vreg6, preg0);
@@ -324,18 +322,15 @@ __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>
 
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             preg0 = AscendC::Reg::UpdateMask<float>(size);
-            AscendC::Reg::DataCopy<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0,
-                                                                                            leftAddr + i * calSize);
+            AscendC::Reg::DataCopy<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, leftAddr + i * calSize);
             AscendC::Reg::Cast<float, half, castTraitHalf2Float>(vreg1, vreg0, preg0);
-            AscendC::Reg::DataCopy<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                            rightAddr + i * calSize);
+            AscendC::Reg::DataCopy<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg2, rightAddr + i * calSize);
             AscendC::Reg::Cast<float, half, castTraitHalf2Float>(vreg3, vreg2, preg0);
 
             AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg4, vreg1, vreg3, preg0);
 
             AscendC::Reg::Cast<half, float, castTraitFloat2Half>(vreg5, vreg4, preg0);
-            AscendC::Reg::DataCopy<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(outAddr + i * calSize, vreg5,
-                                                                                           preg0);
+            AscendC::Reg::DataCopy<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(outAddr + i * calSize, vreg5, preg0);
         }
     }
     AscendC::TEventID eventID = GetTPipePtr()->AllocEventID<AscendC::HardEvent::V_MTE3>();

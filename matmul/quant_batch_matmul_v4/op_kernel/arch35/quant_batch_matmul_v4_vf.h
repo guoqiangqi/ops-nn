@@ -64,24 +64,24 @@ struct ParamsGroupKN {
     __local_mem__ xType* weightOutBaseAddr;
 };
 
-constexpr Reg::CastTrait castF162F32Trait0 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                   Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
-constexpr Reg::CastTrait castF162F32Trait1 = {Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN,
-                                                   Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
-constexpr Reg::CastTrait castF322F8Trait0 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                  Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-constexpr Reg::CastTrait castF322F8Trait2 = {Reg::RegLayout::TWO, Reg::SatMode::NO_SAT,
-                                                  Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-constexpr Reg::CastTrait castF42F16Trait0 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                  Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castF162F32Trait0 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                              AscendC::RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castF162F32Trait1 = {Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                              AscendC::RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castF322F8Trait0 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                             AscendC::RoundMode::CAST_RINT};
+constexpr Reg::CastTrait castF322F8Trait2 = {Reg::RegLayout::TWO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                             AscendC::RoundMode::CAST_RINT};
+constexpr Reg::CastTrait castF42F16Trait0 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                             AscendC::RoundMode::UNKNOWN};
 constexpr Reg::CastTrait castBF162FP16Trait0 = {Reg::RegLayout::UNKNOWN, Reg::SatMode::NO_SAT,
-                                                     Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+                                                Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
 template <typename wType, typename scaleType>
 __simd_callee__ inline void CastWeightF4ToF16(Reg::RegTensor<scaleType>& weightF16Reg0,
                                               Reg::RegTensor<scaleType>& weightF16Reg1,
-                                              Reg::RegTensor<wType>& weightInReg0,
-                                              Reg::RegTensor<wType>& weightInReg1, Reg::MaskReg& maskRegALL)
+                                              Reg::RegTensor<wType>& weightInReg0, Reg::RegTensor<wType>& weightInReg1,
+                                              Reg::MaskReg& maskRegALL)
 {
     if constexpr (AscendC::IsSameType<scaleType, half>::value) {
         Reg::RegTensor<bfloat16_t> weightBF16Reg0, weightBF16Reg1;
@@ -101,13 +101,13 @@ template <typename xType, typename wType, typename scaleType, bool hasAntiquantO
 __aicore__ inline void AntiquantW4Pergroup32NK(ParamsGroupSize32<xType, wType, scaleType>& p)
 {
     static constexpr Reg::CastTrait castTrait0 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                       Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+                                                  Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
     static constexpr Reg::CastTrait castTrait1 = {Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN,
-                                                       Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+                                                  Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
     static constexpr Reg::CastTrait castTrait2 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                       Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+                                                  Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
     static constexpr Reg::CastTrait castTrait3 = {Reg::RegLayout::TWO, Reg::SatMode::NO_SAT,
-                                                       Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+                                                  Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
     // +---------------------+------+
     // |      主块           | 尾块 |
     // |    (1)(512 对齐)    |  (2) |
@@ -118,7 +118,7 @@ __aicore__ inline void AntiquantW4Pergroup32NK(ParamsGroupSize32<xType, wType, s
     // |        尾块         | 尾块 |
     // |        (3)          |  (4) |
     // +---------------------+------+
-    // 当前外轴按照1 unrool循环， >1的时候会有尾块(3)(4)
+    // 当前外轴按照1 unroll循环， >1的时候会有尾块(3)(4)
 
     Reg::RegTensor<scaleType> scaleLoad, scaleCompute0, scaleCompute1;
     Reg::RegTensor<wType> wLoad0, wLoad1;
@@ -138,10 +138,9 @@ __aicore__ inline void AntiquantW4Pergroup32NK(ParamsGroupSize32<xType, wType, s
         maskWeightTmp = p.maskWeight;
         // 按照一行一行处理
         for (uint16_t innerIdx = 0; innerIdx < p.innerExtend; ++innerIdx) {
-            Reg::AddrReg addrRegScale = Reg::CreateAddrReg<scaleType>(outerIdx, p.outerStrideScale, innerIdx,
-                                                                                OFFSET_8);
+            Reg::AddrReg addrRegScale = Reg::CreateAddrReg<scaleType>(outerIdx, p.outerStrideScale, innerIdx, OFFSET_8);
             Reg::AddrReg addrRegWeight = Reg::CreateAddrReg<uint8_t>(outerIdx, p.outerStrideWeight, innerIdx,
-                                                                               OFFSET_FOR_4BITS);
+                                                                     OFFSET_FOR_4BITS);
             maskWeight = Reg::UpdateMask<xType>(maskWeightTmp);
             // DIST_E2B_B16 表示搬运模式为
             // SRC ： 0 1 2 3 4 5 6 7
@@ -204,24 +203,22 @@ __aicore__ inline void AntiquantW4PergroupKN(ParamsGroupKN<xType, wType, scaleTy
     for (uint16_t n1Idx = 0; n1Idx < param.n1LoopNum; n1Idx++) {
         for (uint16_t groupIdx = 0; groupIdx < param.groupNumUb; groupIdx++) {
             Reg::AddrReg scaleAddrReg = Reg::CreateAddrReg<scaleType>(n1Idx, param.scaleN1Stride, groupIdx,
-                                                                                param.bubNLen);
-            Reg::DataCopy<scaleType, Reg::LoadDist::DIST_BLK>(scaleRegCompute, param.scaleBaseAddr0,
-                                                                        scaleAddrReg);
-            Reg::DataCopy<scaleType, Reg::LoadDist::DIST_BLK>(scaleRegAssist, param.scaleBaseAddr1,
-                                                                        scaleAddrReg);
+                                                                      param.bubNLen);
+            Reg::DataCopy<scaleType, Reg::LoadDist::DIST_BLK>(scaleRegCompute, param.scaleBaseAddr0, scaleAddrReg);
+            Reg::DataCopy<scaleType, Reg::LoadDist::DIST_BLK>(scaleRegAssist, param.scaleBaseAddr1, scaleAddrReg);
             Reg::Select(scaleRegCompute, scaleRegCompute, scaleRegAssist, scaleMaskReg);
             for (uint16_t vLIdx = 0; vLIdx < param.vLLoopNumInGroup; vLIdx++) {
                 Reg::AddrReg weightInAddrReg = Reg::CreateAddrReg<uint8_t>(
                     n1Idx, param.weighInN1Stride, groupIdx, param.weightInGroupIdStride, vLIdx, OFFSET_FOR_4BITS);
-                Reg::AddrReg weightOutAddrReg = Reg::CreateAddrReg<uint8_t>(
-                    n1Idx, param.weightOutN1Stride, groupIdx, param.weightOutGroupIdStride, vLIdx,
-                    param.weightOutVlStride);
-                Reg::DataCopy<uint8_t, Reg::LoadDist::DIST_UNPACK4_B8>(
-                    (Reg::RegTensor<uint8_t>&)weightInReg0, (__local_mem__ uint8_t*)param.weightInBaseAddr0,
-                    weightInAddrReg);
-                Reg::DataCopy<uint8_t, Reg::LoadDist::DIST_UNPACK4_B8>(
-                    (Reg::RegTensor<uint8_t>&)weightInReg1, (__local_mem__ uint8_t*)param.weightInBaseAddr1,
-                    weightInAddrReg);
+                Reg::AddrReg weightOutAddrReg = Reg::CreateAddrReg<uint8_t>(n1Idx, param.weightOutN1Stride, groupIdx,
+                                                                            param.weightOutGroupIdStride, vLIdx,
+                                                                            param.weightOutVlStride);
+                Reg::DataCopy<uint8_t, Reg::LoadDist::DIST_UNPACK4_B8>((Reg::RegTensor<uint8_t>&)weightInReg0,
+                                                                       (__local_mem__ uint8_t*)param.weightInBaseAddr0,
+                                                                       weightInAddrReg);
+                Reg::DataCopy<uint8_t, Reg::LoadDist::DIST_UNPACK4_B8>((Reg::RegTensor<uint8_t>&)weightInReg1,
+                                                                       (__local_mem__ uint8_t*)param.weightInBaseAddr1,
+                                                                       weightInAddrReg);
                 CastWeightF4ToF16<wType, scaleType>(weightF16Reg0, weightF16Reg1, weightInReg0, weightInReg1,
                                                     maskRegALL);
                 Reg::Mul(weightF16Reg0, weightF16Reg0, scaleRegCompute, maskRegALL);
@@ -239,10 +236,10 @@ __aicore__ inline void AntiquantW4PergroupKN(ParamsGroupKN<xType, wType, scaleTy
                 Reg::Select(weightF8SelReg1, weightF8Reg2, weightF8Reg3, maskRegVsel);
 
                 Reg::DataCopy<xType, Reg::StoreDist::DIST_PACK_B16>(param.weightOutBaseAddr, weightF8SelReg0,
-                                                                              weightOutAddrReg, maskRegALL);
+                                                                    weightOutAddrReg, maskRegALL);
                 // 第二次数据搬运，UB偏置为128个fp8
-                Reg::DataCopy<xType, Reg::StoreDist::DIST_PACK_B16>(
-                    param.weightOutBaseAddr + 128, weightF8SelReg1, weightOutAddrReg, maskRegALL);
+                Reg::DataCopy<xType, Reg::StoreDist::DIST_PACK_B16>(param.weightOutBaseAddr + 128, weightF8SelReg1,
+                                                                    weightOutAddrReg, maskRegALL);
             }
         }
     }

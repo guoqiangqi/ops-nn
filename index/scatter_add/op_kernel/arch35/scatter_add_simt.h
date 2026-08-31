@@ -37,7 +37,7 @@ constexpr uint32_t THREAD_NUM_LAUNCH_BOUND = 1024;
 #endif
 
 static constexpr Reg::CastTrait castTraitB8B162B32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                           Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                      Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename IDX_T, typename VAR_T, typename CAST_T, typename ADDR_T, bool isUpdateScalar, uint32_t scatterOp>
 class ScatterAddSimt {
@@ -200,8 +200,8 @@ __simd_vf__ inline void CastToOriginVf(__ubuf__ CAST_T* srcAddr, __ubuf__ VAR_T*
     for (uint16_t j = 0; j < loopTimes; j++) {
         preg = Reg::UpdateMask<uint32_t>(sregMask);
         Reg::LoadAlign<CAST_T, Reg::LoadDist::DIST_NORM>(srcValue, srcAddr + VL_B32 * j);
-        Reg::StoreAlign<VAR_T, Reg::StoreDist::DIST_PACK4_B32>(dstAddr + VL_B32 * j,
-                                                                         (Reg::RegTensor<VAR_T>&)srcValue, preg);
+        Reg::StoreAlign<VAR_T, Reg::StoreDist::DIST_PACK4_B32>(dstAddr + VL_B32 * j, (Reg::RegTensor<VAR_T>&)srcValue,
+                                                               preg);
     }
 }
 

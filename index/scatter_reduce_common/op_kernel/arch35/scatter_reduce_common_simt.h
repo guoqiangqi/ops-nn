@@ -54,8 +54,8 @@ __aicore__ inline void SubwordWidenToI32(const LocalTensor<int32_t>& dst, const 
             auto srcReg = Reg::CreateAddrReg<T>(i, static_cast<uint16_t>(VL_B32));
             preg = Reg::UpdateMask<int32_t>(sregMask);
             Reg::DataCopy<T, Reg::LoadDist::DIST_UNPACK4_B8>(srcValue, srcAddr, srcReg);
-            Reg::DataCopy<int32_t, Reg::StoreDist::DIST_NORM>(
-                dstAddr, (Reg::RegTensor<int32_t>&)srcValue, dstReg, preg);
+            Reg::DataCopy<int32_t, Reg::StoreDist::DIST_NORM>(dstAddr, (Reg::RegTensor<int32_t>&)srcValue, dstReg,
+                                                              preg);
         }
     }
 }
@@ -77,8 +77,7 @@ __aicore__ inline void SubwordNarrowFromI32(const LocalTensor<T>& dst, const Loc
             auto dstReg = Reg::CreateAddrReg<T>(i, static_cast<uint16_t>(VL_B32));
             preg = Reg::UpdateMask<int32_t>(sregMask);
             Reg::DataCopy<int32_t, Reg::LoadDist::DIST_NORM>(srcValue, srcAddr, srcReg);
-            Reg::DataCopy<T, Reg::StoreDist::DIST_PACK4_B32>(dstAddr, (Reg::RegTensor<T>&)srcValue,
-                                                                       dstReg, preg);
+            Reg::DataCopy<T, Reg::StoreDist::DIST_PACK4_B32>(dstAddr, (Reg::RegTensor<T>&)srcValue, dstReg, preg);
         }
     }
 }

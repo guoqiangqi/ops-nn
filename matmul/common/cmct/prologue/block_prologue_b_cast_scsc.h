@@ -486,11 +486,10 @@ private:
 
         for (uint16_t nLoopIdx = 0; nLoopIdx < biasParams.biasLoopNum; ++nLoopIdx) {
             Reg::AddrReg biasAreg = Reg::CreateAddrReg<ElementBias>(nLoopIdx, VEC_MAX_ELEM_B16);
-            Reg::LoadAlign<ElementBias, Reg::LoadDist::DIST_NORM>(biasVreg, biasParams.biasInUbBaseAddr,
-                                                                            biasAreg);
+            Reg::LoadAlign<ElementBias, Reg::LoadDist::DIST_NORM>(biasVreg, biasParams.biasInUbBaseAddr, biasAreg);
             Reg::Mul(biasVreg, biasVreg, factorVreg, maskAll);
-            Reg::StoreAlign<ElementBias, Reg::StoreDist::DIST_NORM_B16>(biasParams.biasOutUbAddr, biasVreg,
-                                                                                  biasAreg, maskAll);
+            Reg::StoreAlign<ElementBias, Reg::StoreDist::DIST_NORM_B16>(biasParams.biasOutUbAddr, biasVreg, biasAreg,
+                                                                        maskAll);
         }
     }
 
@@ -533,14 +532,12 @@ private:
                 Reg::Or(wOr0, wShr, sAnd1, preg); // odd
                 Reg::Or(wOr1, wShl, sAnd0, preg); // even
                 Reg::Interleave(wDIntlv0, wDIntlv1, wOr1, wOr0);
-                Reg::StoreAlign<uint8_t, Reg::DataCopyMode::DATA_BLOCK_COPY,
-                                     Reg::PostLiteral::POST_MODE_UPDATE>((__ubuf__ uint8_t*&)weightOutUbAddr,
-                                                                              wDIntlv0, wParams.dataBlockStride,
-                                                                              wParams.repeatStride, MaskRegB8Tail0);
-                Reg::StoreAlign<uint8_t, Reg::DataCopyMode::DATA_BLOCK_COPY,
-                                     Reg::PostLiteral::POST_MODE_UPDATE>((__ubuf__ uint8_t*&)weightOutUbAddr1,
-                                                                              wDIntlv1, wParams.dataBlockStride,
-                                                                              wParams.repeatStride, MaskRegB8Tail1);
+                Reg::StoreAlign<uint8_t, Reg::DataCopyMode::DATA_BLOCK_COPY, Reg::PostLiteral::POST_MODE_UPDATE>(
+                    (__ubuf__ uint8_t*&)weightOutUbAddr, wDIntlv0, wParams.dataBlockStride, wParams.repeatStride,
+                    MaskRegB8Tail0);
+                Reg::StoreAlign<uint8_t, Reg::DataCopyMode::DATA_BLOCK_COPY, Reg::PostLiteral::POST_MODE_UPDATE>(
+                    (__ubuf__ uint8_t*&)weightOutUbAddr1, wDIntlv1, wParams.dataBlockStride, wParams.repeatStride,
+                    MaskRegB8Tail1);
             }
             weightOutUbAddr += wParams.outDimOffset;
             weightOutUbAddr1 += wParams.outDimOffset;
@@ -620,8 +617,7 @@ private:
             Reg::Select(wSel0, wShr1, wShr0, pregVsel);
             Reg::And(sAnd0, wSel0, wdup2, preg);
             Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_NORM_B8>(
-                (__ubuf__ uint8_t*&)wParams.weightOutUbAddr, (Reg::RegTensor<uint8_t>&)sAnd0, aregWeightB8Out,
-                preg);
+                (__ubuf__ uint8_t*&)wParams.weightOutUbAddr, (Reg::RegTensor<uint8_t>&)sAnd0, aregWeightB8Out, preg);
         }
     }
 

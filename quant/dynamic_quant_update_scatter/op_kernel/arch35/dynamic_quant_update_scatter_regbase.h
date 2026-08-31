@@ -254,12 +254,12 @@ private:
             const uint16_t loops = static_cast<uint16_t>((count + VECTOR_LENGTH_FP32 - 1) / VECTOR_LENGTH_FP32);
             for (uint16_t loop = 0; loop < loops; ++loop) {
                 mask = Reg::UpdateMask<float>(remaining);
-                Reg::DataCopy<UpdatesType, Reg::LoadDist::DIST_UNPACK_B16>(
-                    inputB16, updatesAddr + loop * VECTOR_LENGTH_FP32);
+                Reg::DataCopy<UpdatesType, Reg::LoadDist::DIST_UNPACK_B16>(inputB16,
+                                                                           updatesAddr + loop * VECTOR_LENGTH_FP32);
                 Reg::Cast<float, UpdatesType, CAST_B16_TO_FP32>(inputFp32, inputB16, mask);
                 if constexpr (HasSmoothScales) {
-                    Reg::DataCopy<UpdatesType, Reg::LoadDist::DIST_UNPACK_B16>(
-                        smoothB16, smoothAddr + loop * VECTOR_LENGTH_FP32);
+                    Reg::DataCopy<UpdatesType, Reg::LoadDist::DIST_UNPACK_B16>(smoothB16,
+                                                                               smoothAddr + loop * VECTOR_LENGTH_FP32);
                     Reg::Cast<float, UpdatesType, CAST_B16_TO_FP32>(smoothFp32, smoothB16, mask);
                     Reg::Mul(inputFp32, inputFp32, smoothFp32, mask);
                 }
@@ -267,8 +267,7 @@ private:
                 Reg::Max(maxValue, absValue, maxValue, all);
             }
             Reg::ReduceMax(reducedMax, maxValue, all);
-            Reg::DataCopyUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleAddr, reducedMax, unalign,
-                                                                                      1);
+            Reg::DataCopyUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleAddr, reducedMax, unalign, 1);
             Reg::DataCopyUnAlignPost(scaleAddr, unalign, 0);
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         }
@@ -302,11 +301,10 @@ private:
             Reg::Div<float, &DIV_MODE>(outputScale, one, multiplier, all);
             Reg::Select(multiplier, zero, multiplier, zeroMask);
             Reg::Select(outputScale, zero, outputScale, zeroMask);
-            Reg::DataCopyUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleAddr, outputScale,
-                                                                                      scaleUnalign, 1);
+            Reg::DataCopyUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleAddr, outputScale, scaleUnalign, 1);
             Reg::DataCopyUnAlignPost(scaleAddr, scaleUnalign, 0);
             Reg::DataCopyUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(multiplierAddr, multiplier,
-                                                                                      multiplierUnalign, 1);
+                                                                            multiplierUnalign, 1);
             Reg::DataCopyUnAlignPost(multiplierAddr, multiplierUnalign, 0);
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         }
@@ -371,12 +369,12 @@ private:
             const uint16_t loops = static_cast<uint16_t>((count + VECTOR_LENGTH_FP32 - 1) / VECTOR_LENGTH_FP32);
             for (uint16_t loop = 0; loop < loops; ++loop) {
                 mask = Reg::UpdateMask<float>(remaining);
-                Reg::DataCopy<UpdatesType, Reg::LoadDist::DIST_UNPACK_B16>(
-                    inputB16, updatesAddr + loop * VECTOR_LENGTH_FP32);
+                Reg::DataCopy<UpdatesType, Reg::LoadDist::DIST_UNPACK_B16>(inputB16,
+                                                                           updatesAddr + loop * VECTOR_LENGTH_FP32);
                 Reg::Cast<float, UpdatesType, CAST_B16_TO_FP32>(inputFp32, inputB16, mask);
                 if constexpr (HasSmoothScales) {
-                    Reg::DataCopy<UpdatesType, Reg::LoadDist::DIST_UNPACK_B16>(
-                        smoothB16, smoothAddr + loop * VECTOR_LENGTH_FP32);
+                    Reg::DataCopy<UpdatesType, Reg::LoadDist::DIST_UNPACK_B16>(smoothB16,
+                                                                               smoothAddr + loop * VECTOR_LENGTH_FP32);
                     Reg::Cast<float, UpdatesType, CAST_B16_TO_FP32>(smoothFp32, smoothB16, mask);
                     Reg::Mul(inputFp32, inputFp32, smoothFp32, mask);
                 }
@@ -385,7 +383,7 @@ private:
                 Reg::Cast<half, int16_t, CAST_INT16_TO_FP16>(quantizedFp16, quantizedInt16, mask);
                 Reg::Cast<int8_t, half, CAST_FP16_TO_INT8>(quantizedInt8, quantizedFp16, mask);
                 Reg::DataCopy<int8_t, Reg::StoreDist::DIST_PACK4_B32>(outputAddr + loop * VECTOR_LENGTH_FP32,
-                                                                                quantizedInt8, mask);
+                                                                      quantizedInt8, mask);
             }
         }
 
@@ -405,13 +403,13 @@ private:
 private:
     static constexpr Reg::DivSpecificMode DIV_MODE = {Reg::MaskMergeMode::ZEROING, true};
     static constexpr Reg::CastTrait CAST_B16_TO_FP32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                             Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                        Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
     static constexpr Reg::CastTrait CAST_FP32_TO_INT16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                               Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                          Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     static constexpr Reg::CastTrait CAST_INT16_TO_FP16 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                               Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+                                                          Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
     static constexpr Reg::CastTrait CAST_FP16_TO_INT8 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                              Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
+                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, QUEUE_DEPTH> updatesQueue_;

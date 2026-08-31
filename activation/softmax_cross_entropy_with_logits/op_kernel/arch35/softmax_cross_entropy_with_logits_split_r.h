@@ -67,11 +67,11 @@ protected:
 
 protected:
     constexpr static AscendC::Reg::CastTrait castB32ToB16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
     constexpr static AscendC::Reg::CastTrait castB16ToB32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
 
     constexpr static uint32_t DOUBLE_BUFFER = 1;
     constexpr static uint32_t BLOCK_SIZE = Ops::Base::GetUbBlockSize(); // 32B
@@ -355,7 +355,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc
             } else {
                 AscendC::Reg::AddrReg srcOffset1 = AscendC::Reg::CreateAddrReg<T>(j, vfLenfp32);
                 AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg2B16, maxUbOnceAddr,
-                                                                                              srcOffset1);
+                                                                                    srcOffset1);
                 AscendC::Reg::Cast<float, T, castB16ToB32>(srcReg2, srcReg2B16, preg);
             }
             AscendC::Reg::Max(srcReg3, srcReg1, srcReg2, preg);
@@ -442,8 +442,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc
             AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<float>(i, elementOneRepeat);
             AscendC::Reg::LoadAlign(aReg, srcUbAddr, srcOffset);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                AscendC::Reg::AddrReg srcOffsetJ = AscendC::Reg::CreateAddrReg<float>(i, elementOneRepeat, j,
-                                                                                                stride);
+                AscendC::Reg::AddrReg srcOffsetJ = AscendC::Reg::CreateAddrReg<float>(i, elementOneRepeat, j, stride);
                 AscendC::Reg::LoadAlign(bReg, dstUbAddr, srcOffsetJ);
                 AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
@@ -469,8 +468,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc
     auto maxUbAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
     __VEC_SCOPE__
     {
-        AscendC::Reg::MaskReg
-            copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<float> maxReg;
         AscendC::Reg::RegTensor<T> srcReg0;
         AscendC::Reg::RegTensor<float> srcRegfp32;
@@ -485,11 +483,10 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc
                 if constexpr (sizeof(T) == 2) {
                     AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T>(i, rOnceNum, j, vfLen);
                     AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg0, inputUbAddr,
-                                                                                                  srcOffset);
+                                                                                        srcOffset);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(srcRegfp32, srcReg0, copyOutReg);
                 } else {
-                    AscendC::Reg::AddrReg srcOffset1 = AscendC::Reg::CreateAddrReg<float>(i, rOnceNum, j,
-                                                                                                    vfLen);
+                    AscendC::Reg::AddrReg srcOffset1 = AscendC::Reg::CreateAddrReg<float>(i, rOnceNum, j, vfLen);
                     AscendC::Reg::LoadAlign(srcRegfp32, inputUbAddr, srcOffset1);
                 }
                 AscendC::Reg::Sub(subReg, srcRegfp32, maxReg, copyOutReg);
@@ -521,8 +518,7 @@ SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc, labelsBrc, db>::Compu
     auto maxUbAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
     __VEC_SCOPE__
     {
-        AscendC::Reg::MaskReg
-            copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<float> maxReg;
         AscendC::Reg::RegTensor<T> srcReg0;
         AscendC::Reg::RegTensor<float> srcRegfp32;
@@ -535,11 +531,10 @@ SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc, labelsBrc, db>::Compu
             AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(maxReg, maxUbAddr + i);
             for (uint16_t j = 0; j < repeatTimes1; j++) {
                 AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T>(i, rOnceNumTAlign, j, vfLen);
-                AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(i, rOnceNumAlign, j,
-                                                                                               vfLen);
+                AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(i, rOnceNumAlign, j, vfLen);
                 if constexpr (sizeof(T) == 2) {
                     AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg0, inputUbAddr,
-                                                                                                  srcOffset);
+                                                                                        srcOffset);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(srcRegfp32, srcReg0, copyOutReg);
                 } else {
                     AscendC::Reg::LoadAlign(srcRegfp32, inputUbAddr, srcOffset);
@@ -590,8 +585,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc
     auto maxUbAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
     __VEC_SCOPE__
     {
-        AscendC::Reg::MaskReg
-            copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<float> maxReg;
         AscendC::Reg::RegTensor<T> srcReg0;
         AscendC::Reg::RegTensor<float> srcRegfp32;
@@ -605,11 +599,10 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc
                 maxUbAddr + i); // mask通过data_copy的brc功能实现broadcast
             for (uint16_t j = 0; j < repeatTimes1; j++) {
                 AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T>(i, rOnceNumAlign, j, vfLen);
-                AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(i, rOnceNumAlign, j,
-                                                                                               vfLen);
+                AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(i, rOnceNumAlign, j, vfLen);
                 if constexpr (sizeof(T) == 2) {
                     AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg0, inputUbAddr,
-                                                                                                  srcOffset);
+                                                                                        srcOffset);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(srcRegfp32, srcReg0, copyOutReg);
                 } else {
                     AscendC::Reg::LoadAlign(srcRegfp32, inputUbAddr, srcOffset);
@@ -756,8 +749,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc
     auto backProbAddr = (__ubuf__ T*)backPropUb.GetPhyAddr();
     __VEC_SCOPE__
     {
-        AscendC::Reg::MaskReg
-            copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<float> maxReg;
         AscendC::Reg::RegTensor<float> sumReg;
         AscendC::Reg::RegTensor<float> logReg;
@@ -785,10 +777,10 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc
                 AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(i, rOnceNum, j, vfLen);
                 if constexpr (sizeof(T) == 2) {
                     AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg0, inputUbAddr,
-                                                                                                  srcOffset);
+                                                                                        srcOffset);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(srcRegfp32, srcReg0, copyOutReg);
                     AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg1, labelsUbAddr,
-                                                                                                  srcOffset);
+                                                                                        srcOffset);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(srcReg1fp32, srcReg1, copyOutReg);
                 } else {
                     AscendC::Reg::LoadAlign(srcRegfp32, inputUbAddr, srcOffset);
@@ -805,7 +797,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc
                     AscendC::Reg::AddrReg outOffset1 = AscendC::Reg::CreateAddrReg<T>(i, rOnceNum, j, vfLen);
                     AscendC::Reg::Cast<T, float, castB32ToB16>(backProbReg, expReg, copyOutReg);
                     AscendC::Reg::StoreAlign<T, StoreDist::DIST_PACK_B32>(backProbAddr, backProbReg, outOffset1,
-                                                                               copyOutReg);
+                                                                          copyOutReg);
                 } else {
                     AscendC::Reg::StoreAlign(backProbAddr, expReg, outOffset, copyOutReg);
                 }
@@ -846,8 +838,7 @@ SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc, labelsBrc, db>::Compu
     auto backProbAddr = (__ubuf__ T*)backPropUb.GetPhyAddr();
     __VEC_SCOPE__
     {
-        AscendC::Reg::MaskReg
-            copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<float> maxReg;
         AscendC::Reg::RegTensor<float> sumReg;
         AscendC::Reg::RegTensor<float> logReg;
@@ -875,14 +866,13 @@ SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc, labelsBrc, db>::Compu
                 logUbAddr + i); // mask通过data_copy的brc功能实现broadcast
             for (uint16_t j = 0; j < repeatTimes1; j++) {
                 AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T>(i, rOnceNumTAlign, j, vfLen);
-                AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(i, rOnceNumAlign, j,
-                                                                                               vfLen);
+                AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(i, rOnceNumAlign, j, vfLen);
                 if constexpr (sizeof(T) == 2) {
                     AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg0, inputUbAddr,
-                                                                                                  srcOffset);
+                                                                                        srcOffset);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(srcRegfp32, srcReg0, copyOutReg);
                     AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg1, labelsUbAddr,
-                                                                                                  srcOffset);
+                                                                                        srcOffset);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(srcReg1fp32, srcReg1, copyOutReg);
                 } else {
                     AscendC::Reg::LoadAlign(srcRegfp32, inputUbAddr, srcOffset);
@@ -900,7 +890,7 @@ SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc, labelsBrc, db>::Compu
                 if constexpr (sizeof(T) == 2) {
                     AscendC::Reg::Cast<T, float, castB32ToB16>(backPropReg, expReg, copyOutReg);
                     AscendC::Reg::StoreAlign<T, StoreDist::DIST_PACK_B32>(backProbAddr, backPropReg, srcOffset,
-                                                                               copyOutReg);
+                                                                          copyOutReg);
                 } else {
                     AscendC::Reg::StoreAlign(backProbAddr, expReg, srcOffset, copyOutReg);
                 }
@@ -931,8 +921,7 @@ SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc, labelsBrc, db>::Compu
                     AscendC::Reg::StoreAlign<T, StoreDist::DIST_PACK_B32>(
                         backProbAddr + i * rOnceNumTAlign + repeatTimes1 * vfLen, backPropReg, preg);
                 } else {
-                    AscendC::Reg::StoreAlign(backProbAddr + i * rOnceNumTAlign + repeatTimes1 * vfLen, expReg,
-                                                  preg);
+                    AscendC::Reg::StoreAlign(backProbAddr + i * rOnceNumTAlign + repeatTimes1 * vfLen, expReg, preg);
                 }
             }
         }
@@ -970,8 +959,7 @@ SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc, labelsBrc, db>::Compu
     auto backProbAddr = (__ubuf__ T*)backPropUb.GetPhyAddr();
     __VEC_SCOPE__
     {
-        AscendC::Reg::MaskReg
-            copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg copyOutReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<float> maxReg;
         AscendC::Reg::RegTensor<float> sumReg;
         AscendC::Reg::RegTensor<float> logReg;
@@ -997,14 +985,13 @@ SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc, labelsBrc, db>::Compu
                 logUbAddr + i); // mask通过data_copy的brc功能实现broadcast
             for (uint16_t j = 0; j < repeatTimes1; j++) {
                 AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T>(i, rOnceNumAlign, j, vfLen);
-                AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(i, rOnceNumAlign, j,
-                                                                                               vfLen);
+                AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(i, rOnceNumAlign, j, vfLen);
                 if constexpr (sizeof(T) == 2) {
                     AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg0, inputUbAddr,
-                                                                                                  srcOffset);
+                                                                                        srcOffset);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(srcRegfp32, srcReg0, copyOutReg);
                     AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg1, labelsUbAddr,
-                                                                                                  srcOffset);
+                                                                                        srcOffset);
                     AscendC::Reg::Cast<float, T, castB16ToB32>(srcReg1fp32, srcReg1, copyOutReg);
                 } else {
                     AscendC::Reg::LoadAlign(srcRegfp32, inputUbAddr, srcOffset);
@@ -1018,11 +1005,10 @@ SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc, labelsBrc, db>::Compu
                 AscendC::Reg::Mul(tmpReg, tmpReg, srcReg1fp32, copyOutReg);
                 AscendC::Reg::StoreAlign(outUbAddr, tmpReg, outOffset, copyOutReg);
                 if constexpr (sizeof(T) == 2) {
-                    AscendC::Reg::AddrReg outOffset1 = AscendC::Reg::CreateAddrReg<T>(i, rOnceNumAlign, j,
-                                                                                                vfLen);
+                    AscendC::Reg::AddrReg outOffset1 = AscendC::Reg::CreateAddrReg<T>(i, rOnceNumAlign, j, vfLen);
                     AscendC::Reg::Cast<T, float, castB32ToB16>(backProbReg, expReg, copyOutReg);
                     AscendC::Reg::StoreAlign<T, StoreDist::DIST_PACK_B32>(backProbAddr, backProbReg, outOffset1,
-                                                                               copyOutReg);
+                                                                          copyOutReg);
                 } else {
                     AscendC::Reg::StoreAlign(backProbAddr, expReg, outOffset, copyOutReg);
                 }
@@ -1051,8 +1037,7 @@ SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc, labelsBrc, db>::Compu
                     AscendC::Reg::StoreAlign<T, StoreDist::DIST_PACK_B32>(
                         backProbAddr + i * rOnceNumAlign + repeatTimes1 * vfLen, backProbReg, preg);
                 } else {
-                    AscendC::Reg::StoreAlign(backProbAddr + i * rOnceNumAlign + repeatTimes1 * vfLen, expReg,
-                                                  preg1);
+                    AscendC::Reg::StoreAlign(backProbAddr + i * rOnceNumAlign + repeatTimes1 * vfLen, expReg, preg1);
                 }
             }
         }
@@ -1097,8 +1082,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsSplitR<T, schId, featuresBrc
         for (uint16_t j = 0; j < repeatTimes1; j++) {
             preg = AscendC::Reg::UpdateMask<float>(nSize1);
             AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<float>(j, vfLen);
-            AscendC::Reg::MaskReg
-                regAllFp32 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg regAllFp32 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::LoadAlign(srcReg0, cacheUbAddr, srcOffset);
             if constexpr (sizeof(T) == 2) {
                 AscendC::Reg::Cast<T, float, castB32ToB16>(lossReg0, srcReg0, preg);

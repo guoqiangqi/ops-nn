@@ -281,8 +281,8 @@ private:
     }
 
     template <typename T1>
-    __aicore__ inline void LoadOneTensor(Reg::RegTensor<float>& dst, const __ubuf__ void* input,
-                                         Reg::MaskReg& preg, uint32_t offset)
+    __aicore__ inline void LoadOneTensor(Reg::RegTensor<float>& dst, const __ubuf__ void* input, Reg::MaskReg& preg,
+                                         uint32_t offset)
     {
         if constexpr (!IsSameType<T1, float>::value) {
             Reg::RegTensor<T1> xFp16;

@@ -61,9 +61,9 @@ constexpr int8_t FLOAT_OVERFLOW_MODE_CTRL = 60;
 constexpr int64_t FLOAT_OVERFLOW_MODE_SATURATE = 0;
 
 #ifdef __CCE_AICORE__
-constexpr static AscendC::Reg::CastTrait castTrait0 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
+constexpr static AscendC::Reg::CastTrait castTrait0 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                       AscendC::Reg::MaskMergeMode::ZEROING,
+                                                       AscendC::RoundMode::UNKNOWN};
 #endif
 class GeluQuantBase {
 public:
@@ -111,14 +111,14 @@ public:
     AscendC::RoundMode roundMode_;
 
     constexpr static AscendC::Reg::CastTrait castTraitF32ToF16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ODD};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_ODD};
     constexpr static AscendC::Reg::CastTrait castTraitF16ToI8Rint = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
     constexpr static AscendC::Reg::CastTrait castTraitF16ToI8Round = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ROUND};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_ROUND};
     constexpr static AscendC::Reg::CastTrait castTraitF32ToF8 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_RINT};
@@ -224,7 +224,7 @@ __aicore__ inline void GeluQuantBase::ComputeGeluTanh(const LocalTensor<T>& src,
                 mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(count);
                 // OpCopyIn
                 Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregInput16,
-                                                                            (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                                                                  (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
                 Reg::Cast<float, T, castTrait0>(vregInput, vregInput16, mask);
                 Reg::Mul(vregInputSqr, vregInput, vregInput, mask);
                 Reg::Mul(vregInputCub, vregInputSqr, vregInput, mask);
@@ -293,8 +293,7 @@ __aicore__ inline void GeluQuantBase::CastOutLocal(LocalTensor<float>& src, Loca
                                  roundMode == AscendC::RoundMode::CAST_ROUND) {
                 AscendC::Reg::Cast<dstType, float, castTraitF32ToH8Round>(vregY, vregInput, preg0);
             }
-            AscendC::Reg::StoreAlign<dstType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yOutAddr, vregY,
-                                                                                                 preg0);
+            AscendC::Reg::StoreAlign<dstType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yOutAddr, vregY, preg0);
         }
     }
 }

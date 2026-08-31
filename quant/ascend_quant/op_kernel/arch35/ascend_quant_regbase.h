@@ -147,8 +147,7 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
 
         AscendC::Reg::RegTensor<float> vregTmp1;
         AscendC::Reg::MaskReg mask;
-        AscendC::Reg::MaskReg
-            mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
+        AscendC::Reg::MaskReg mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
 
         mask = AscendC::Reg::CreateMask<float>();
         uint32_t count = dataCount;
@@ -158,14 +157,12 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
             // ld and cast for x
             if constexpr (IsSameType<T, float>::value) {
                 // fp32
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
-                                                                                            xLocalAddr + i * VL);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xLocalAddr + i * VL);
             } else if constexpr (IsSameType<T, half>::value) {
                 // fp16
-                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
-                                                                                                 xLocalAddr + i * VL);
-                AscendC::Reg::Cast<float, half, AscendQuantBase<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
-                    vregFloatX, vregX, mask);
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xLocalAddr + i * VL);
+                AscendC::Reg::Cast<float, half, AscendQuantBase<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(vregFloatX,
+                                                                                                           vregX, mask);
             }
 
             if constexpr (OffsetZero != TPL_OFFSET_ZERO) {
@@ -180,20 +177,20 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
                 // hifp8
                 AscendC::Reg::Cast<U, float, AscendQuantBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                     vregY, vregFloatY, mask);
-                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL,
-                                                                                               vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY,
+                                                                                     mask);
             } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
                 // fp8_e5m2
                 AscendC::Reg::Cast<U, float, AscendQuantBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
                     vregY, vregFloatY, mask);
-                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL,
-                                                                                               vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY,
+                                                                                     mask);
             } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
                 // fp8_e4m3
                 AscendC::Reg::Cast<U, float, AscendQuantBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
                     vregY, vregFloatY, mask);
-                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL,
-                                                                                               vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY,
+                                                                                     mask);
             } else if constexpr (IsSameType<U, int8_t>::value) {
                 // int8
                 AscendC::Reg::Cast<int16_t, float, AscendQuantBase<T, U, RoundMode>::CAST_TRAIT_FP32_TO_INT16>(
@@ -202,8 +199,8 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
                     vregHalfY, vregInt16Y, mask);
                 AscendC::Reg::Cast<int8_t, half, AscendQuantBase<T, U, RoundMode>::CAST_TRAIT_HALF_TO_INT8>(
                     vregY, vregHalfY, mask);
-                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL,
-                                                                                               vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY,
+                                                                                     mask);
             } else if constexpr (IsSameType<U, int4b_t>::value) {
                 AscendC::Reg::RegTensor<int16_t> vregInt16Y;
                 AscendC::Reg::RegTensor<uint16_t> vregTmp1Y;
@@ -215,8 +212,7 @@ __aicore__ inline void AscendQuantPerTensorRegbase<T, U, RoundMode, OffsetZero>:
 
                 AscendC::Reg::Pack(vregTmp1Y, (AscendC::Reg::RegTensor<uint32_t>&)vregHalfY);
                 AscendC::Reg::Cast<int4x2_t, half, AscendQuantBase<T, U, RoundMode>::CAST_TRAIT_F16_TO_I8>(
-                    (AscendC::Reg::RegTensor<int4x2_t>&)vregTmp2Y, (AscendC::Reg::RegTensor<half>&)vregTmp1Y,
-                    mask);
+                    (AscendC::Reg::RegTensor<int4x2_t>&)vregTmp2Y, (AscendC::Reg::RegTensor<half>&)vregTmp1Y, mask);
                 AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                     outLocalAddr + (i * VL / 2), vregTmp2Y, mask4Int4);
             }

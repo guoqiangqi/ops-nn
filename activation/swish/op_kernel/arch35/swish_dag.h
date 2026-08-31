@@ -23,12 +23,12 @@ namespace SwishDag {
 // using namespace AscendC;
 using namespace Ops::Base;
 #ifdef __CCE_AICORE__
-constexpr static AscendC::Reg::CastTrait castTrait0 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
-constexpr static AscendC::Reg::CastTrait castTrait1 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+constexpr static AscendC::Reg::CastTrait castTrait0 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                       AscendC::Reg::MaskMergeMode::ZEROING,
+                                                       AscendC::RoundMode::UNKNOWN};
+constexpr static AscendC::Reg::CastTrait castTrait1 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                       AscendC::Reg::MaskMergeMode::ZEROING,
+                                                       AscendC::RoundMode::CAST_RINT};
 #endif
 const int PLACEHOLDER_INDEX_0 = 0;
 
@@ -59,12 +59,12 @@ struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(count);
                     Reg::DataCopy<T, Reg::LoadDist::DIST_NORM>(vregInputfloat,
-                                                                         (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                                                               (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                     Reg::Exp(expResult, vregInputfloat, mask);
                     Reg::Adds(addsResult, expResult, 1, mask);
                     Reg::Div(divResult, vregInputfloat, addsResult, mask);
                     Reg::DataCopy<T, Reg::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                              divResult, mask);
+                                                                    divResult, mask);
                 }
             }
         } else {
@@ -75,15 +75,15 @@ struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                 // 不需要cast
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(count);
-                    Reg::DataCopy<T, Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregInputT, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                    Reg::DataCopy<T, Reg::LoadDist::DIST_UNPACK_B16>(vregInputT,
+                                                                     (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                     Reg::Cast<float, T, castTrait0>(vregInputfloat, vregInputT, mask);
                     Reg::Exp(expResult, vregInputfloat, mask);
                     Reg::Adds(addsResult, expResult, 1, mask);
                     Reg::Div(divResult, vregInputfloat, addsResult, mask);
                     Reg::Cast<T, float, castTrait1>(divResultT, divResult, mask);
                     Reg::DataCopy<T, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                              divResultT, mask);
+                                                                    divResultT, mask);
                 }
             }
         }
@@ -119,14 +119,14 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(count);
                     Reg::DataCopy<T, Reg::LoadDist::DIST_NORM>(vregInputfloat,
-                                                                         (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                                                               (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                     Reg::Muls(MulsResult, vregInputfloat, NEGATIVE_ONE, mask);
                     Reg::Muls(MulsResult, MulsResult, scale, mask);
                     Reg::Exp(expResult, MulsResult, mask);
                     Reg::Adds(addsResult, expResult, 1, mask);
                     Reg::Div(divResult, vregInputfloat, addsResult, mask);
                     Reg::DataCopy<T, Reg::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                              divResult, mask);
+                                                                    divResult, mask);
                 }
             }
         } else {
@@ -137,8 +137,8 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                 // 不需要cast
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(count);
-                    Reg::DataCopy<T, Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregInputT, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                    Reg::DataCopy<T, Reg::LoadDist::DIST_UNPACK_B16>(vregInputT,
+                                                                     (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                     Reg::Cast<float, T, castTrait0>(vregInputfloat, vregInputT, mask);
                     Reg::Muls(MulsResult, vregInputfloat, NEGATIVE_ONE, mask);
                     Reg::Muls(MulsResult, MulsResult, scale, mask);
@@ -147,7 +147,7 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                     Reg::Div(divResult, vregInputfloat, addsResult, mask);
                     Reg::Cast<T, float, castTrait1>(divResultT, divResult, mask);
                     Reg::DataCopy<T, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                              divResultT, mask);
+                                                                    divResultT, mask);
                 }
             }
         }

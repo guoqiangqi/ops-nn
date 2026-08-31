@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -34,8 +28,8 @@ constexpr uint32_t DYN_SORT_DB_BUF = 1;
 constexpr uint32_t SORT_PADDING = 64;
 constexpr uint32_t HELP_FRE = 2;
 
-constexpr AscendC::Reg::CastTrait castTraitU32U16 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING};
+constexpr AscendC::Reg::CastTrait castTraitU32U16 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING};
 
 template <typename X_T, typename IDS_T, typename CAST_T, uint32_t castType>
 class USSKernelSimdDynSort {
@@ -51,9 +45,8 @@ public:
     __aicore__ inline void Compute();
     __aicore__ inline void Process();
     template <typename VGatherIndexDType, typename VGatherIndexDTypeInt>
-    __aicore__ inline void ProcessPerXGroup(__local_mem__ X_T* xLocalAddr, __local_mem__ X_T* resBufAddr,
-                                            Reg::MaskReg& maskRegUpdate,
-                                            Reg::RegTensor<VGatherIndexDTypeInt>& serReg,
+    __aicore__ inline void ProcessPerXGroup(__ubuf__ X_T* xLocalAddr, __ubuf__ X_T* resBufAddr,
+                                            Reg::MaskReg& maskRegUpdate, Reg::RegTensor<VGatherIndexDTypeInt>& serReg,
                                             Reg::AddrReg& addrReg, xAddParams& params);
 
 private:
@@ -147,7 +140,7 @@ __aicore__ inline void USSKernelSimdDynSort<X_T, IDS_T, CAST_T, castType>::Proce
 template <typename X_T, typename IDS_T, typename CAST_T, uint32_t castType>
 template <typename VGatherIndexDType, typename VGatherIndexDTypeInt>
 __aicore__ inline void USSKernelSimdDynSort<X_T, IDS_T, CAST_T, castType>::ProcessPerXGroup(
-    __local_mem__ X_T* xLocalAddr, __local_mem__ X_T* resBufAddr, Reg::MaskReg& maskRegUpdate,
+    __ubuf__ X_T* xLocalAddr, __ubuf__ X_T* resBufAddr, Reg::MaskReg& maskRegUpdate,
     Reg::RegTensor<VGatherIndexDTypeInt>& serReg, Reg::AddrReg& addrReg, xAddParams& params)
 {
     if constexpr (IsSameType<VGatherIndexDType, uint16_t>::value) {
@@ -161,23 +154,22 @@ __aicore__ inline void USSKernelSimdDynSort<X_T, IDS_T, CAST_T, castType>::Proce
 
         Reg::Duplicate(outReg, (X_T)0, maskReg);
         for (uint16_t pIdx = 0; pIdx < params.segCount; ++pIdx) {
-            Reg::DataCopy<uint32_t, Reg::LoadDist::DIST_BRC_B32>(
-                tmReg, params.sortedIdxAddr + (params.outGmIndex + pIdx));
+            Reg::LoadAlign<uint32_t, Reg::LoadDist::DIST_BRC_B32>(tmReg,
+                                                                  params.sortedIdxAddr + (params.outGmIndex + pIdx));
 
-            Reg::Cast<uint16_t, uint32_t, castTraitU32U16>((Reg::RegTensor<uint16_t>&)tmReg, tmReg,
-                                                                maskRegU32);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::HIGHEST>(
-                (Reg::RegTensor<uint16_t>&)initIdsReg, (Reg::RegTensor<uint32_t>&)tmReg);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)initIdsReg1, (Reg::RegTensor<uint32_t>&)tmReg);
+            Reg::Cast<uint16_t, uint32_t, castTraitU32U16>((Reg::RegTensor<uint16_t>&)tmReg, tmReg, maskRegU32);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::HIGHEST>((Reg::RegTensor<uint16_t>&)initIdsReg,
+                                                                     (Reg::RegTensor<uint32_t>&)tmReg);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)initIdsReg1,
+                                                                    (Reg::RegTensor<uint32_t>&)tmReg);
             Reg::Add(initIdsReg, initIdsReg, initIdsReg1, maskReg);
             Reg::Muls(idsReg, initIdsReg, params.xPerRowNum, maskRegUpdate);
             Reg::Add(idsReg, (Reg::RegTensor<VGatherIndexDType>&)serReg, idsReg, maskRegUpdate);
-            Reg::DataCopyGather(gatherOut, xLocalAddr, idsReg, maskRegUpdate);
+            Reg::Gather(gatherOut, xLocalAddr, idsReg, maskRegUpdate);
             Reg::Add(outReg, outReg, gatherOut, maskRegUpdate);
         }
 
-        Reg::DataCopy(resBufAddr, outReg, addrReg, maskRegUpdate);
+        Reg::StoreAlign(resBufAddr, outReg, addrReg, maskRegUpdate);
     } else {
         Reg::RegTensor<VGatherIndexDType> initIdsReg, idsReg;
         Reg::RegTensor<X_T> gatherOut;
@@ -186,15 +178,15 @@ __aicore__ inline void USSKernelSimdDynSort<X_T, IDS_T, CAST_T, castType>::Proce
 
         Reg::Duplicate(outReg, (X_T)0, maskReg);
         for (uint16_t pIdx = 0; pIdx < params.segCount; ++pIdx) {
-            Reg::DataCopy<uint32_t, Reg::LoadDist::DIST_BRC_B32>(
-                (Reg::RegTensor<uint32_t>&)initIdsReg, params.sortedIdxAddr + (params.outGmIndex + pIdx));
+            Reg::LoadAlign<uint32_t, Reg::LoadDist::DIST_BRC_B32>((Reg::RegTensor<uint32_t>&)initIdsReg,
+                                                                  params.sortedIdxAddr + (params.outGmIndex + pIdx));
             Reg::Muls(idsReg, initIdsReg, params.xPerRowNum, maskRegUpdate);
             Reg::Add(idsReg, (Reg::RegTensor<VGatherIndexDType>&)serReg, idsReg, maskRegUpdate);
-            Reg::DataCopyGather(gatherOut, xLocalAddr, idsReg, maskRegUpdate);
+            Reg::Gather(gatherOut, xLocalAddr, idsReg, maskRegUpdate);
             Reg::Add(outReg, outReg, gatherOut, maskRegUpdate);
         }
 
-        Reg::DataCopy(resBufAddr, outReg, addrReg, maskRegUpdate);
+        Reg::StoreAlign(resBufAddr, outReg, addrReg, maskRegUpdate);
     }
 }
 
@@ -208,9 +200,9 @@ __aicore__ inline void USSKernelSimdDynSort<X_T, IDS_T, CAST_T, castType>::Compu
     LocalTensor<int32_t> noDupRes = noDupBuf_.template Get<int32_t>();
     LocalTensor<X_T> resLocal = outQueueRes_.AllocTensor<X_T>();
     LocalTensor<X_T> xLocal = xQue_.DeQue<X_T>();
-    __local_mem__ X_T* xLocalAddr = (__ubuf__ X_T*)xLocal.GetPhyAddr();
-    __local_mem__ X_T* resBufAddr = (__ubuf__ X_T*)resLocal.GetPhyAddr();
-    __local_mem__ X_T* resBufBaseAddr = resBufAddr;
+    __ubuf__ X_T* xLocalAddr = (__ubuf__ X_T*)xLocal.GetPhyAddr();
+    __ubuf__ X_T* resBufAddr = (__ubuf__ X_T*)resLocal.GetPhyAddr();
+    __ubuf__ X_T* resBufBaseAddr = resBufAddr;
 
     int32_t sclar0 = 0;
     uint32_t loopPerRow = (cols + vfLengthX_ - 1) / vfLengthX_;

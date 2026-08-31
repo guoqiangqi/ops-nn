@@ -34,13 +34,13 @@ constexpr uint16_t MAX_RANK_COUNT = 7;
 constexpr uint16_t MAX_SHAPE_RANK = 8;
 
 static constexpr Reg::CastTrait castTraitFP322INT32 = {Reg::RegLayout::UNKNOWN, Reg::SatMode::SAT,
-                                                            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                       Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 static constexpr Reg::CastTrait castTraitINT322FP32 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                       Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-static constexpr Reg::CastTrait castTraitFP322T = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                        Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+static constexpr Reg::CastTrait castTraitFP322T = {Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING,
+                                                   RoundMode::CAST_RINT};
 
 constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::Reg::RegLayout::ZERO,
@@ -52,14 +52,14 @@ constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
 static constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
 
 template <typename U>
-using IndexRegType = typename std::conditional<
-    IsSameType<U, int64_t>::value, typename AscendC::Reg::RegTensor<uint64_t, AscendC::Reg::RegTraitNumTwo>,
-    typename AscendC::Reg::RegTensor<uint32_t>>::type;
+using IndexRegType = typename std::conditional<IsSameType<U, int64_t>::value,
+                                               typename AscendC::Reg::RegTensor<uint64_t, AscendC::Reg::RegTraitNumTwo>,
+                                               typename AscendC::Reg::RegTensor<uint32_t>>::type;
 
 template <typename U>
-using InnerRegType = typename std::conditional<
-    IsSameType<U, int64_t>::value, typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
-    typename AscendC::Reg::RegTensor<int32_t>>::type;
+using InnerRegType = typename std::conditional<IsSameType<U, int64_t>::value,
+                                               typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
+                                               typename AscendC::Reg::RegTensor<int32_t>>::type;
 
 template <typename T, typename U>
 class ScatterNdDeterministicImpl {
@@ -292,8 +292,7 @@ static __simd_vf__ inline void ComputOutOfsetVecImpl(__ubuf__ U* indicesLocalPtr
     for (uint16_t i = 0; i < loopCnt; i++) {
         if constexpr (IsSameType<U, int64_t>::value) {
             pregLoop = AscendC::Reg::UpdateMask<U, AscendC::Reg::RegTraitNumTwo>(dataLen);
-            invalidMask = AscendC::Reg::CreateMask<U, Reg::MaskPattern::ALLF,
-                                                        AscendC::Reg::RegTraitNumTwo>();
+            invalidMask = AscendC::Reg::CreateMask<U, Reg::MaskPattern::ALLF, AscendC::Reg::RegTraitNumTwo>();
         } else {
             pregLoop = AscendC::Reg::UpdateMask<U>(dataLen);
             invalidMask = AscendC::Reg::CreateMask<U, Reg::MaskPattern::ALLF>();
@@ -470,15 +469,13 @@ static __simd_vf__ inline void ComputeUniqueIdNumVecImpl(__ubuf__ U* sortedIndic
         if constexpr (std::is_same<int64_t, U>::value) {
             AscendC::Reg::MaskReg maskHalf;
             AscendC::Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskHalf, cmpMask);
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg0, orderReg,
-                                                                                              maskHalf);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg0, orderReg, maskHalf);
         } else {
-            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg0, orderReg,
-                                                                                              cmpMask);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg0, orderReg, cmpMask);
         }
 
-        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
-                                                                                                   selReg0, ureg0);
+        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg0,
+                                                                                         ureg0);
     }
     AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, ureg0);
 }
@@ -620,8 +617,7 @@ static __simd_vf__ inline void ComputeSumVecImpl(__ubuf__ uint32_t* uniqueIdCoun
     for (uint16_t i = 0; i < static_cast<uint16_t>(uniqueIdNum); i++) {
         AscendC::Reg::RegTensor<float> sumReg;
         AscendC::Reg::RegTensor<T> tmpReg;
-        AscendC::Reg::MaskReg
-            maskReg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg maskReg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
         Reg::UnalignRegForLoad u0;
         AscendC::Reg::MaskReg maskReg1;
         uint16_t idRepeatTimes = static_cast<uint16_t>(uniqueIdCountLocalPtr[i]);
@@ -1022,8 +1018,7 @@ static __simd_vf__ inline void DeQuantizeForSumVecImpl(__ubuf__ int32_t* updateS
         Div(resRegFp32, resRegFp32, dataReg, pregLoop);
         if constexpr (!std::is_same<float, T>::value) {
             Cast<T, float, castTraitFP322T>(resReg, resRegFp32, pregLoop);
-            AscendC::Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(sumResOffset + i * vfLen, resReg,
-                                                                                 pregLoop);
+            AscendC::Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(sumResOffset + i * vfLen, resReg, pregLoop);
         } else {
             AscendC::Reg::StoreAlign(sumResOffset + i * vfLen, resRegFp32, pregLoop);
         }

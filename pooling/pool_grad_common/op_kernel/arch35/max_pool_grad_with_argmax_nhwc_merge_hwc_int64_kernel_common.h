@@ -83,8 +83,7 @@ public:
             Gen3DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxActual,
                           cOutputActual, cOutputAligned);
 
-            AscendC::Reg::MaskReg
-                allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::DataCopy(helpAddr, initialRegIndex, allMask);
             AscendC::Reg::DataCopy(helpAddr + this->V_REG_SIZE / sizeof(uint32_t), initialRegIndexOne, allMask);
         }
@@ -97,8 +96,7 @@ public:
                 AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
                 AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
                 AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-                AscendC::Reg::MaskReg
-                    allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                 AscendC::Reg::DataCopy(initialRegIndex, helpAddr);
                 for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; hIdx++) {
                     uint32_t hIdxOffset = hIdx * wOffset;
@@ -128,8 +126,7 @@ public:
                 AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
                 AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
                 AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-                AscendC::Reg::MaskReg
-                    allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                 AscendC::Reg::DataCopy(initialRegIndex, helpAddr + this->V_REG_SIZE / sizeof(uint32_t));
                 for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; hIdx++) {
                     uint32_t hIdxOffset = hIdx * wOffset;
@@ -158,8 +155,7 @@ public:
             AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
             AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
             AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-            AscendC::Reg::MaskReg
-                allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::DataCopy(initialRegIndex, helpAddr);
             for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
                 uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
@@ -185,8 +181,7 @@ public:
             AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
             AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
             AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-            AscendC::Reg::MaskReg
-                allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::DataCopy(initialRegIndex, helpAddr + this->V_REG_SIZE / sizeof(uint32_t));
             for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
                 uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
@@ -213,8 +208,7 @@ public:
             AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
             AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
             AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-            AscendC::Reg::MaskReg
-                allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::DataCopy(initialRegIndex, helpAddr);
             for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
                 uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
@@ -238,8 +232,7 @@ public:
             AscendC::Reg::Duplicate(wOutputConstReg, int64_t(wOutput));
             AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
             AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-            AscendC::Reg::MaskReg
-                allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::DataCopy(initialRegIndex, helpAddr + this->V_REG_SIZE / sizeof(uint32_t));
             for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
                 uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;

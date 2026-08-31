@@ -122,8 +122,8 @@ private:
             MaskReg preg0;
             uint32_t size = ubSplitSize * tilingDataPtr_->outputStrides[tilingDataPtr_->ubSplitAxis];
             preg0 = AscendC::Reg::CreateMask<float>();
-            AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(
-                vreg1, static_cast<float>(1), preg0);
+            AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(vreg1, static_cast<float>(1),
+                                                                                        preg0);
             uint16_t vfLoopNum = (ubSplitSize * tilingDataPtr_->outputStrides[tilingDataPtr_->ubSplitAxis] +
                                   (AscendC::VECTOR_REG_WIDTH / 4) - 1) /
                                  (AscendC::VECTOR_REG_WIDTH / 4);
@@ -136,11 +136,11 @@ private:
                     vreg0, bufferIn0Addr + i * (AscendC::VECTOR_REG_WIDTH / 4));
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
                     vreg2, bufferIn1Addr + i * (AscendC::VECTOR_REG_WIDTH / 4));
-                AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                    vreg3, vreg2, static_cast<float>(-1), preg0);
+                AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg3, vreg2,
+                                                                                       static_cast<float>(-1), preg0);
                 AscendC::Reg::Exp<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg4, vreg3, preg0);
-                AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                    vreg5, vreg4, static_cast<float>(1), preg0);
+                AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg5, vreg4,
+                                                                                       static_cast<float>(1), preg0);
                 AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg6, vreg1, vreg5, preg0);
                 AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg7, vreg1, vreg6, preg0);
                 AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg8, vreg7, vreg2, preg0);

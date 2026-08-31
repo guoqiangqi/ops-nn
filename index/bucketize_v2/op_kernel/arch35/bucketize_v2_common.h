@@ -32,7 +32,7 @@ using namespace AscendC;
 constexpr int32_t ONCE_STORE_REG_NUM = 2;
 
 constexpr static Reg::CastTrait CAST_TRAIT_INT8_TO_INT16 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                                 Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                            Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename T>
 __aicore__ inline void CopyGmToUb(LocalTensor<T> xLocal, GlobalTensor<T> xGm, int64_t offset, uint32_t nBurst,
@@ -65,8 +65,7 @@ __aicore__ inline void CopyUbToGm(GlobalTensor<T> xGm, LocalTensor<T> xLocal, in
 }
 
 template <typename TARGET_T, typename ORG_T>
-__simd_callee__ inline void StoreTensor(__ubuf__ ORG_T* dstAddr, Reg::RegTensor<ORG_T>& orgReg,
-                                        Reg::MaskReg preg)
+__simd_callee__ inline void StoreTensor(__ubuf__ ORG_T* dstAddr, Reg::RegTensor<ORG_T>& orgReg, Reg::MaskReg preg)
 {
     if constexpr (sizeof(ORG_T) == sizeof(int32_t)) {
         if constexpr (sizeof(TARGET_T) == sizeof(int32_t)) {
@@ -114,8 +113,7 @@ __simd_callee__ inline void LoadMidValue(REG_T& midValueReg, __ubuf__ ORG_T* src
         Reg::Gather((Reg::RegTensor<int16_t>&)midValueReg, srcPtr, midIndicesReg, preg);
     } else if constexpr (std::is_same_v<ORG_T, int8_t>) {
         Reg::Gather((Reg::RegTensor<int16_t>&)midValueReg, srcPtr, midIndicesReg, preg);
-        Reg::Cast<int16_t, int8_t, CAST_TRAIT_INT8_TO_INT16>(midValueReg,
-                                                                  (Reg::RegTensor<int8_t>&)midValueReg, preg);
+        Reg::Cast<int16_t, int8_t, CAST_TRAIT_INT8_TO_INT16>(midValueReg, (Reg::RegTensor<int8_t>&)midValueReg, preg);
     } else {
         Reg::Gather(midValueReg, srcPtr, midIndicesReg, preg);
     }

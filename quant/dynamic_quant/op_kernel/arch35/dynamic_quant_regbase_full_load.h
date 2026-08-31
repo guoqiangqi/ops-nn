@@ -219,8 +219,7 @@ private:
     }
 
     __aicore__ inline void DataCopyInputVF(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
-                                           AscendC::Reg::RegTensor<float>& vregRes,
-                                           AscendC::Reg::MaskReg pregMask)
+                                           AscendC::Reg::RegTensor<float>& vregRes, AscendC::Reg::MaskReg pregMask)
     {
         AscendC::Reg::RegTensor<xDtype> vregX;
         AscendC::Reg::RegTensor<xDtype> vregSmooth;
@@ -275,16 +274,14 @@ private:
                 AscendC::Reg::Cast<int16_t, float, castTraitF32ToI16>(vregYInt16, vregYFp32, preg2);
                 AscendC::Reg::Cast<half, int16_t, castTraitI16ToF16>(vregYFp16, vregYInt16, preg2);
                 AscendC::Reg::Pack(vreg20, (AscendC::Reg::RegTensor<uint32_t>&)vregYFp16);
-                AscendC::Reg::Cast<int4x2_t, half, castTraitF16ToI8>(
-                    (AscendC::Reg::RegTensor<int4x2_t>&)vregY, (AscendC::Reg::RegTensor<half>&)vreg20, preg2);
+                AscendC::Reg::Cast<int4x2_t, half, castTraitF16ToI8>((AscendC::Reg::RegTensor<int4x2_t>&)vregY,
+                                                                     (AscendC::Reg::RegTensor<half>&)vreg20, preg2);
                 addr = yAddr + (indexRow * outAlignLen + j * VL) / 2;
             }
             if constexpr (IsSameType<yDtype, int4b_t>::value) {
-                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(addr, vregY,
-                                                                                                        pregHalf);
+                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(addr, vregY, pregHalf);
             } else {
-                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(addr, vregY,
-                                                                                                        preg2);
+                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(addr, vregY, preg2);
             }
         }
     }
@@ -334,8 +331,8 @@ private:
             AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregReduceMaxX, vregMaxX, preg1);
             AscendC::Reg::Muls(vregScale, vregReduceMaxX, maxValue, preg1);
             AscendC::Reg::Duplicate(vregDupScale, vregScale, preg1);
-            AscendC::Reg::StoreUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                scaleAddr, vregScale, ureg0, 1);
+            AscendC::Reg::StoreUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(scaleAddr, vregScale, ureg0,
+                                                                                           1);
         } else if constexpr (isSymmetrical == false) {
             AscendC::Reg::Duplicate(vregMinX, POS_INFINITY, preg1);
             // mask can't conver all loop, because 0(no mask value) is not min or max, compute until last second loop
@@ -361,14 +358,14 @@ private:
             AscendC::Reg::Sub(vregMaxSubMin, vregFinalMax, vregFinalMin, preg5);
             AscendC::Reg::Muls(vregScale, vregMaxSubMin, offsetDivValue, preg5);
             AscendC::Reg::Duplicate(vregDupScale, vregScale, preg1);
-            AscendC::Reg::StoreUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                scaleAddr, vregScale, ureg0, 1);
+            AscendC::Reg::StoreUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(scaleAddr, vregScale, ureg0,
+                                                                                           1);
             AscendC::Reg::Div<float, &mode>(vregMaxDivScale, vregFinalMax, vregScale, preg5);
             AscendC::Reg::Muls(vregNegMaxDivScale, vregMaxDivScale, NEGATIVE_ONE, preg5);
             AscendC::Reg::Adds(vregOffset, vregNegMaxDivScale, offsetValue, preg5); //
             AscendC::Reg::Duplicate(vregDupOffset, vregOffset, preg1);
-            AscendC::Reg::StoreUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                offsetAddr, vregOffset, ureg1, 1);
+            AscendC::Reg::StoreUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(offsetAddr, vregOffset,
+                                                                                           ureg1, 1);
         }
         AscendC::Reg::StoreUnAlignPost(scaleAddr, ureg0, 0);
         if constexpr (isSymmetrical == false) {
@@ -440,17 +437,17 @@ private:
 
     static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING, true};
     constexpr static AscendC::Reg::CastTrait castTraitB16ToB32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
     constexpr static AscendC::Reg::CastTrait castTraitF32ToI16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_RINT};
     constexpr static AscendC::Reg::CastTrait castTraitI16ToF16 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ROUND};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_ROUND};
     constexpr static AscendC::Reg::CastTrait castTraitF16ToI8 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::CAST_TRUNC};
     constexpr static AscendC::Reg::CastTrait castTraitF32tofp8 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
         RoundMode::CAST_RINT};

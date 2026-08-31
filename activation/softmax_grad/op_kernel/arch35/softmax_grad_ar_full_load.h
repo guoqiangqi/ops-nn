@@ -25,14 +25,14 @@ namespace SoftmaxGradOps {
 using namespace AscendC;
 using namespace AscendC::Reg;
 
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MaskReg;
-using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreDist;
-using AscendC::Reg::LoadAlign;
 using AscendC::Reg::Reduce;
+using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
 
 static constexpr uint32_t DOUBLE_BUFFER = 2;
 static constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
@@ -163,15 +163,14 @@ __aicore__ inline void SoftmaxGradAR<T>::NormComputeSmallR(const int64_t aSize)
             uint32_t count = static_cast<uint32_t>(rSize);
             AscendC::Reg::RegTensor<float> reg0, reg1, reg2;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg
-                pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::MaskReg maskOri;
             for (uint16_t i = 0; i < loopTimes; i++) {
                 LoadTensorForDtypeTIn(x0, reg0, pMask, i * rAligned);
                 LoadTensorForDtypeTIn(x1, reg1, pMask, i * rAligned);
                 Mul(reg2, reg0, reg1, pMask);
 
-                Reduce<ReduceType::SUM>(reg2, reg2, pMask);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pMask);
                 Duplicate(reg2, reg2, pFull);
 
                 Mul(reg1, reg0, reg1, pMask);
@@ -193,8 +192,7 @@ __aicore__ inline void SoftmaxGradAR<T>::NormComputeSmallR(const int64_t aSize)
             uint32_t count = static_cast<uint32_t>(rSize - VL_FP32);
             AscendC::Reg::RegTensor<float> reg0, reg1, reg0_1, reg1_1, reg2, reg2_1;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg
-                pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::MaskReg maskOri;
             for (uint16_t i = 0; i < loopTimes; i++) {
                 LoadTensorForDtypeTIn(x0, reg0, pFull, i * rAligned);
@@ -207,7 +205,7 @@ __aicore__ inline void SoftmaxGradAR<T>::NormComputeSmallR(const int64_t aSize)
 
                 Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(reg2_1, reg2, reg2_1, pMask);
                 Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, reg2_1, pMask);
-                Reduce<ReduceType::SUM>(reg2, reg2, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
                 Duplicate(reg2, reg2, pFull);
 
                 Mul(reg1, reg0, reg1, pFull);
@@ -289,7 +287,7 @@ __aicore__ inline void SoftmaxGradAR<T>::NormCompute(const int64_t aSize)
                 Mul(reg2_1, reg1, reg1_1, pFull);
 
                 Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(reg2, reg2, reg2_1, pFull);
-                Reduce<ReduceType::SUM>(reg2, reg2, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
             }
             for (uint16_t j = 0; j < tailFoldLoopTimes; j++) {
@@ -308,7 +306,7 @@ __aicore__ inline void SoftmaxGradAR<T>::NormCompute(const int64_t aSize)
 
                 Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(reg2_1, reg2, reg2_1, pMask);
                 Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, reg2_1, pMask);
-                Reduce<ReduceType::SUM>(reg2, reg2, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
             }
             for (uint16_t j = 0; j < unFoldLoopTimes; j++) {
@@ -317,7 +315,7 @@ __aicore__ inline void SoftmaxGradAR<T>::NormCompute(const int64_t aSize)
                 LoadTensorForDtypeTIn(unFoldX1, reg0_1, pFull, i * outerLoopStride + j * innerLoopStride);
 
                 Mul(reg1, reg0, reg0_1, pFull);
-                Reduce<ReduceType::SUM>(reg1, reg1, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg1, pFull);
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg1, UReg, 1);
             }
             AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
@@ -359,12 +357,11 @@ __aicore__ inline void SoftmaxGradAR<T>::NormComputePost(const LocalTensor<T>& d
             uint32_t count = static_cast<uint32_t>(rSize);
             AscendC::Reg::RegTensor<float> reg0, reg1, reg2;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg
-                pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::MaskReg maskOri;
             for (uint16_t i = 0; i < loopTimes; i++) {
                 LoadAlign(reg0, (__ubuf__ float*)sumTmp + i * static_cast<uint32_t>(stride));
-                Reduce<ReduceType::SUM>(reg1, reg0, pMask);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg0, pMask);
                 Duplicate(reg2, reg1, pFull);
 
                 uint32_t sreg0 = static_cast<uint32_t>(oriR);
@@ -393,15 +390,14 @@ __aicore__ inline void SoftmaxGradAR<T>::NormComputePost(const LocalTensor<T>& d
             uint32_t count = static_cast<uint32_t>(rSize - VL_FP32);
             AscendC::Reg::RegTensor<float> reg0, reg1, reg2;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg
-                pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::MaskReg maskOri;
             for (uint16_t i = 0; i < loopTimes; i++) {
                 LoadAlign(reg0, (__ubuf__ float*)sumTmpA + i * static_cast<uint32_t>(stride));
                 LoadAlign(reg1, (__ubuf__ float*)sumTmpB + i * static_cast<uint32_t>(stride));
                 Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(reg1, reg0, reg1, pMask);
                 Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg1, pMask);
-                Reduce<ReduceType::SUM>(reg2, reg0, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
                 Duplicate(reg2, reg2, pFull);
                 uint32_t sreg0 = static_cast<uint32_t>(oriR);
                 for (uint16_t j = 0; j < rLoopCount; j++) {
@@ -454,8 +450,7 @@ __aicore__ inline void SoftmaxGradAR<T>::CopyInX(int64_t ubA, int64_t offset)
 }
 
 template <typename T>
-__aicore__ inline void SoftmaxGradAR<T>::StoreTensorForDtypeTOut(__ubuf__ T* dst,
-                                                                 AscendC::Reg::RegTensor<float>& src,
+__aicore__ inline void SoftmaxGradAR<T>::StoreTensorForDtypeTOut(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
                                                                  AscendC::Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {

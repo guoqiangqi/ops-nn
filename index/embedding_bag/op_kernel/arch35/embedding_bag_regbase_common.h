@@ -104,8 +104,8 @@ __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal, LocalTen
                 uint32_t weightOffset = colOffset + j * colNumAlign;
                 ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
                 AscendC::Reg::Muls(weightCastReg, weightCastReg, val, maskRegUpdate);
-                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(sumCastReg, sumCastReg,
-                                                                                         weightCastReg, maskRegUpdate);
+                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(sumCastReg, sumCastReg, weightCastReg,
+                                                                               maskRegUpdate);
             }
             ops::StoreOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
         }
@@ -136,8 +136,8 @@ __aicore__ inline void ComputeSum(LocalTensor<T> weightLocal, LocalTensor<float>
             for (uint16_t j = 0; j < numRows; ++j) {
                 uint32_t weightOffset = colOffset + j * colNumAlign;
                 ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
-                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(sumCastReg, sumCastReg,
-                                                                                         weightCastReg, maskRegUpdate);
+                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(sumCastReg, sumCastReg, weightCastReg,
+                                                                               maskRegUpdate);
             }
             ops::StoreOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
         }
@@ -358,12 +358,12 @@ public:
                 AscendC::Reg::LoadAlign(offsetsReg, offsetsLocalAddrUpdate);
                 AscendC::Reg::LoadUnAlignPre(u0, offsetsLocalAddrUpdate + 1);
                 AscendC::Reg::LoadUnAlign<E>(offsetsShiftOneReg, u0, offsetsLocalAddrUpdate + 1);
-                AscendC::Reg::Sub<E, AscendC::Reg::MaskMergeMode::ZEROING>(
-                    offsetsShiftOneReg, offsetsShiftOneReg, offsetsReg, maskERegUpdate);
+                AscendC::Reg::Sub<E, AscendC::Reg::MaskMergeMode::ZEROING>(offsetsShiftOneReg, offsetsShiftOneReg,
+                                                                           offsetsReg, maskERegUpdate);
 
                 if constexpr (sizeof(I) / sizeof(E) == DIGIT_2) {
                     AscendC::Reg::UnPack((AscendC::Reg::RegTensor<I>&)offsetsShiftOneReg,
-                                              (AscendC::Reg::RegTensor<E>&)offsetsShiftOneReg);
+                                         (AscendC::Reg::RegTensor<E>&)offsetsShiftOneReg);
                     AscendC::Reg::Cast<I, E, castTraitInt32Int64>(bagSizeReg, offsetsShiftOneReg, maskIRegUpdate);
                     AscendC::Reg::StoreAlign(bagSizeLocalAddrUpdate, bagSizeReg, maskIRegUpdate);
                 } else {
@@ -406,8 +406,8 @@ public:
                 for (uint16_t j = 0; j < indicesNumber; ++j) {
                     uint32_t weightOffset = i * floatSizeNum_ + j * weightDimFactor_; // weight
                     ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                        outYCastReg, outYCastReg, weightCastReg, maskRegUpdate);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(outYCastReg, outYCastReg,
+                                                                                   weightCastReg, maskRegUpdate);
                 }
                 ops::StoreOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
             }
@@ -451,8 +451,8 @@ public:
                     ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
                     AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
                         weightCastReg, weightCastReg, perSampleLocalAddr[j], maskRegUpdate);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                        outYCastReg, outYCastReg, weightCastReg, maskRegUpdate);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(outYCastReg, outYCastReg,
+                                                                                   weightCastReg, maskRegUpdate);
                 }
                 ops::StoreOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
             }
@@ -518,13 +518,13 @@ public:
 
                     if constexpr (sizeof(I) / sizeof(T) == DIGIT_1) {
                         AscendC::Reg::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
-                                                                    iMaskRegUpdate);
+                                                               iMaskRegUpdate);
                         AscendC::Reg::Or(cmpMask, initMask, cmpMask, iMaskRegUpdate);
                         AscendC::Reg::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMask);
                     } else if constexpr (sizeof(I) / sizeof(T) == DIGIT_2) {
                         AscendC::Reg::UnPack(cmpMaskT2, cmpMask);
                         AscendC::Reg::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
-                                                                    iMaskRegUpdate);
+                                                               iMaskRegUpdate);
                         AscendC::Reg::Or(cmpMaskT2, initMask, cmpMaskT2, iMaskRegUpdate);
                         AscendC::Reg::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT2);
                         AscendC::Reg::Pack(cmpMask, cmpMaskT2);
@@ -532,7 +532,7 @@ public:
                         AscendC::Reg::UnPack(cmpMaskT2, cmpMask);
                         AscendC::Reg::UnPack(cmpMaskT4, cmpMaskT2);
                         AscendC::Reg::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
-                                                                    iMaskRegUpdate);
+                                                               iMaskRegUpdate);
                         AscendC::Reg::Or(cmpMaskT4, initMask, cmpMaskT4, iMaskRegUpdate);
                         AscendC::Reg::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT4);
                         AscendC::Reg::Pack(cmpMaskT2, cmpMaskT4);

@@ -410,18 +410,14 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
                         AscendC::Reg::LoadAlign(vreg21, biasAddr);
                     }
                     if constexpr (ifBiasFloat16Index_) {
-                        AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg24,
-                                                                                                         biasAddr);
-                        AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg25,
-                                                                                                         biasAddr);
+                        AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg24, biasAddr);
+                        AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg25, biasAddr);
                         AscendC::Reg::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
                         AscendC::Reg::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
                     }
                     if constexpr (ifBiasBfloat16Index_) {
-                        AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                            vreg26, biasAddr);
-                        AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                            vreg27, biasAddr);
+                        AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg26, biasAddr);
+                        AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg27, biasAddr);
                         AscendC::Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
                         AscendC::Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
                     }
@@ -513,7 +509,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
             }
 
             // vreg[0]为最大值，vreg[1]为最大值对应索引
-            AscendC::Reg::Reduce<ReduceType::MAX>(vreg4, vregTmpX, mask);
+            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vreg4, vregTmpX, mask);
             AscendC::Reg::Div(vreg5, vreg4, vregDiv, mask);
             // 拷贝第一个数到UB
             AscendC::Reg::StoreAlign(scaleAddr, vreg5, maskOne);
@@ -577,18 +573,17 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
                 if constexpr (ifYFloat8e4m3Index_) {
                     // float32 -> float8_e4m3
                     AscendC::Reg::Cast<fp8_e4m3fn_t, float, CAST_FP32_TO_FP8>(vreg12, vreg8, mask);
-                    AscendC::Reg::StoreAlign<fp8_e4m3fn_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
-                        yAddr, vreg12, mask);
+                    AscendC::Reg::StoreAlign<fp8_e4m3fn_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg12,
+                                                                                                    mask);
                 } else if constexpr (ifYFloat8e5m2Index_) {
                     // float32 -> float8_e5m2
                     AscendC::Reg::Cast<fp8_e5m2_t, float, CAST_FP32_TO_FP8>(vreg13, vreg8, mask);
-                    AscendC::Reg::StoreAlign<fp8_e5m2_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
-                        yAddr, vreg13, mask);
+                    AscendC::Reg::StoreAlign<fp8_e5m2_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg13, mask);
                 } else if constexpr (ifYFloat4e2m1Index_) {
                     // float32 -> bfloat16 -> float4_e2m1
                     AscendC::Reg::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg14, vreg8, mask);
                     AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint16_t>&)vreg14,
-                                            (AscendC::Reg::RegTensor<uint32_t>&)vreg14);
+                                       (AscendC::Reg::RegTensor<uint32_t>&)vreg14);
                     // 获取对应的CastTrait
                     if (roundMode_ == 1) {
                         AscendC::Reg::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg16, vreg14, mask);
@@ -607,7 +602,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
                     // float32 -> bfloat16 -> float4_e1m2
                     AscendC::Reg::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg15, vreg8, mask);
                     AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint16_t>&)vreg15,
-                                            (AscendC::Reg::RegTensor<uint32_t>&)vreg15);
+                                       (AscendC::Reg::RegTensor<uint32_t>&)vreg15);
                     // 获取对应的CastTrait
                     if (roundMode_ == 1) {
                         AscendC::Reg::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg17, vreg15, mask);
@@ -628,13 +623,11 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
                     AscendC::Reg::Cast<half, int16_t, CAST_INT16_TO_FP16>(vreg10, vreg9, mask);
                     AscendC::Reg::Cast<int8_t, half, CAST_FP16_TO_INT8>(vreg11, vreg10, mask);
 
-                    AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg11,
-                                                                                                        mask);
+                    AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg11, mask);
                 } else if constexpr (ifYHiFloat8Index_) {
                     // float32 -> hifloat8
                     AscendC::Reg::Cast<hifloat8_t, float, CAST_FP32_TO_HI8>(vreg18, vreg8, mask);
-                    AscendC::Reg::StoreAlign<hifloat8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
-                        yAddr, vreg18, mask);
+                    AscendC::Reg::StoreAlign<hifloat8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg18, mask);
                 }
             }
         }

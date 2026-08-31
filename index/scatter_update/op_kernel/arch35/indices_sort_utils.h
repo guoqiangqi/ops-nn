@@ -27,7 +27,7 @@ constexpr uint32_t FNV_OFFSET_BIASIS_B32 = 0x811C9DC5;
 constexpr uint64_t FNV_OFFSET_BIASIS_B64 = 0xCBF29CE484222325;
 
 static constexpr Reg::CastTrait castTraitInt16ToFp32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                             Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                        Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 __simd_vf__ inline void IndexStatisticInt32Vf(__ubuf__ uint32_t* srcM, __ubuf__ float* dstLocalAddr,
                                               int32_t lastDimShift, uint16_t mainLoop, uint16_t tailLoop,

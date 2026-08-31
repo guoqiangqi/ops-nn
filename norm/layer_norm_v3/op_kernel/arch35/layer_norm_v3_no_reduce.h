@@ -22,6 +22,7 @@
 namespace LayerNormV3 {
 using namespace AscendC;
 using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MaskPattern;
@@ -30,7 +31,6 @@ using AscendC::Reg::MemType;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
-using AscendC::Reg::LoadAlign;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
@@ -206,8 +206,7 @@ private:
                 if constexpr (!IsOutRstd) {
                     StoreRegForDtype(rstdOutUb, varReg, pregLoop, (a * VL_B32));
                 }
-                AscendC::Reg::MaskReg
-                    pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll1, epsilon);
                 if constexpr (IsOutRstd) {
                     StoreRegForDtype(rstdOutUb, rstdReg, pregLoop, (a * VL_B32));

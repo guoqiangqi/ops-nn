@@ -47,8 +47,8 @@ constexpr static uint32_t AAP_UB_BLOCK_SIZE = platform::GetUbBlockSize();
 constexpr static uint32_t AAP_V_REG_SIZE = platform::GetVRegSize();
 
 constexpr AscendC::Reg::CastTrait aapCastTraitI32F32 = {
-    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
 
 struct BlockParam {
     int64_t ncIdx;

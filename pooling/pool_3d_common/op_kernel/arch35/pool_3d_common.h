@@ -19,6 +19,7 @@
 #include "../inc/kernel_utils.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "pool_utils/arch35/compute/pool_fast_div.h"
 
 namespace Pool3D {
 using namespace AscendC;
@@ -148,21 +149,12 @@ struct GetGatherType {
 };
 
 template <typename T>
-struct VciTypeGet {
-    using type = typename std::conditional<
-        std::is_same<T, uint32_t>::value, int32_t,
-        typename std::conditional<
-            std::is_same<T, uint16_t>::value, int16_t,
-            typename std::conditional<std::is_same<T, uint64_t>::value, int64_t, T>::type>::type>::type;
-};
-
-template <typename T>
 struct IndexTypeGet {
     using type = typename std::conditional<sizeof(T) == B8 || sizeof(T) == B16, uint16_t, uint32_t>::type;
 };
 
-constexpr Reg::CastTrait castTraitB16ToB32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                   Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castTraitB16ToB32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                              RoundMode::UNKNOWN};
 constexpr AscendC::Reg::CastTrait castTraitB32ToB16 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::NO_SAT,
@@ -170,13 +162,13 @@ constexpr AscendC::Reg::CastTrait castTraitB32ToB16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-constexpr AscendC::Reg::CastTrait CAST_INT32_TO_FP32 = {
-    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait CAST_INT32_TO_FP32 = {AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::NO_SAT,
+                                                        AscendC::Reg::MaskMergeMode::ZEROING,
+                                                        AscendC::RoundMode::CAST_RINT};
 
-constexpr AscendC::Reg::CastTrait CAST_INT64_TO_FP32 = {
-    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait CAST_INT64_TO_FP32 = {AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::NO_SAT,
+                                                        AscendC::Reg::MaskMergeMode::ZEROING,
+                                                        AscendC::RoundMode::CAST_RINT};
 
 template <typename T, int32_t OP_TYPE>
 __aicore__ inline constexpr uint32_t GetVFLen()
@@ -201,16 +193,6 @@ __aicore__ inline void CalcKernelSizeCore(const ParamsForDim& paramsInfo, int64_
     // min (in + pr - origin, k)
     curkWithPad = min(paramsInfo.in + paramsInfo.pr - curOrigin, paramsInfo.k);
     curOrigin += leftInvaild * paramsInfo.d; // 矫正到curOrigin +轴位置
-}
-
-template <typename T>
-__aicore__ inline void StoreElement(const __ubuf__ void* output, Reg::RegTensor<T>& src, uint32_t offset,
-                                    uint32_t element)
-{
-    Reg::UnalignRegForStore u0;
-    auto dstAddr = (__ubuf__ T*)(output) + offset;
-    Reg::StoreUnAlign(dstAddr, src, u0, element);
-    Reg::StoreUnAlignPost(dstAddr, u0, 0);
 }
 
 template <typename T, typename RegDstT>
@@ -281,11 +263,11 @@ __aicore__ inline constexpr T GetNegInf()
     return negInf;
 }
 
-constexpr Reg::CastTrait castTraitT2Fp32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                 Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castTraitT2Fp32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                            RoundMode::UNKNOWN};
 
-constexpr Reg::CastTrait castTraitFp322T = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                 Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+constexpr Reg::CastTrait castTraitFp322T = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                            RoundMode::CAST_ROUND};
 
 template <typename T, int32_t OP_TYPE, typename RegDstT>
 __aicore__ inline void ReduceAll(RegDstT& res, RegDstT& src, Reg::MaskReg& maskAll)
@@ -425,8 +407,8 @@ __aicore__ inline void MaxPool3DImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::Reg
 
 template <typename T, typename U, typename RegDstT>
 __aicore__ inline void MaxPool3DTraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
-                                             Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1,
-                                             uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub, U rowStrideInub,
+                                             Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1, uint16_t kD,
+                                             uint16_t kH, uint16_t kW, U depthStrideInub, U rowStrideInub,
                                              U colStrideInub, Reg::MaskReg& pMask0, Reg::MaskReg& pMask1)
 {
     using gatherType = typename GetGatherType<T>::type;
@@ -499,10 +481,9 @@ __aicore__ inline void AvgPool3DWithDivisorB32Impl(RegDstT& res, __ubuf__ T* src
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
 __aicore__ inline void AvgPool3DWithDivisorB32TraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
-                                                           Reg::RegTensor<U>& index0,
-                                                           Reg::RegTensor<U>& index1, uint16_t kD, uint16_t kH,
-                                                           uint16_t kW, U depthStrideInub, U rowStrideInub,
-                                                           U colStrideInub, float32_t divisor,
+                                                           Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1,
+                                                           uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
+                                                           U rowStrideInub, U colStrideInub, float32_t divisor,
                                                            Reg::MaskReg& pMask0, Reg::MaskReg& pMask1)
 {
     using gatherType = typename GetGatherType<T>::type;
@@ -596,10 +577,9 @@ __aicore__ inline void AvgPool3DWithDivisorB16Impl(RegDstT& res, __ubuf__ T* src
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
 __aicore__ inline void AvgPool3DWithDivisorB16TraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
-                                                           Reg::RegTensor<U>& index0,
-                                                           Reg::RegTensor<U>& index1, uint16_t kD, uint16_t kH,
-                                                           uint16_t kW, U depthStrideInub, U rowStrideInub,
-                                                           U colStrideInub, float32_t divisor,
+                                                           Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1,
+                                                           uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
+                                                           U rowStrideInub, U colStrideInub, float32_t divisor,
                                                            Reg::MaskReg& pMask0, Reg::MaskReg& pMask1)
 {
     using gatherType = typename GetGatherType<T>::type;
@@ -735,8 +715,7 @@ __aicore__ inline void Pool3DWithOneLoopTraitTwo(__ubuf__ Z* dstAddr, __ubuf__ T
     __VEC_SCOPE__
     {
         using RegDstT = typename std::conditional<sizeof(T) == B16 && std::is_same<Z, float32_t>::value,
-                                                  Reg::RegTensor<Z, Reg::RegTraitNumTwo>,
-                                                  Reg::RegTensor<T>>::type;
+                                                  Reg::RegTensor<Z, Reg::RegTraitNumTwo>, Reg::RegTensor<T>>::type;
 
         RegDstT res0;
         RegDstT res1;
@@ -823,8 +802,7 @@ __aicore__ inline void Pool3DWithOneLoop(__ubuf__ Z* dstAddr, __ubuf__ T* srcAdd
     __VEC_SCOPE__
     {
         using RegDstT = typename std::conditional<sizeof(T) == B16 && std::is_same<Z, float32_t>::value,
-                                                  Reg::RegTensor<Z, Reg::RegTraitNumTwo>,
-                                                  Reg::RegTensor<T>>::type;
+                                                  Reg::RegTensor<Z, Reg::RegTraitNumTwo>, Reg::RegTensor<T>>::type;
         Reg::RegTensor<U> v1;
         Reg::RegTensor<U> v2;
         Reg::RegTensor<U> v3;
@@ -868,15 +846,6 @@ __aicore__ inline void Pool3DWithOneLoop(__ubuf__ Z* dstAddr, __ubuf__ T* srcAdd
         }
         Reg::StoreUnAlignPost(tmpDstAddr, u0, 0);
     }
-}
-
-__aicore__ inline void FastDivImpl(Reg::RegTensor<uint32_t>& res, Reg::RegTensor<uint32_t>& src,
-                                   Reg::RegTensor<uint32_t>& magic, int16_t shift, Reg::MaskReg& mask)
-{
-    Reg::RegTensor<uint32_t> tmp;
-    Reg::Mull(tmp, res, src, magic, mask);
-    Reg::Add(tmp, src, res, mask);
-    Reg::ShiftRights(res, tmp, shift, mask);
 }
 
 template <typename T, bool INCLUDE_PAD, typename RegT>
@@ -974,17 +943,17 @@ __aicore__ inline void ComputeDivisorImplB32(__ubuf__ float* divAddr, const Calc
             Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg);
             if constexpr (PAD_MULTI_BATCH) {
                 Reg::Duplicate(v4, oneBatchOut, p0);
-                FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic2, shift2,
-                            p0);
+                PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic2,
+                                                shift2, p0);
                 Reg::Mul(vd2, vd1, v4, p0);
                 Reg::Sub(v0, v0, vd2, p0);
             }
-            FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic0, shift0,
-                        p0);                 // (i / outhw) -> didx
-            Reg::Mul(vd2, vd1, v1, p0); //
-            Reg::Sub(vd3, v0, vd2, p0); // (i % outhw)
-            FastDivImpl((Reg::RegTensor<uint32_t>&)vd4, (Reg::RegTensor<uint32_t>&)vd3, magic1, shift1,
-                        p0); // (i % outhw / outw) ->hidx
+            PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic0,
+                                            shift0, p0); // (i / outhw) -> didx
+            Reg::Mul(vd2, vd1, v1, p0);                  //
+            Reg::Sub(vd3, v0, vd2, p0);                  // (i % outhw)
+            PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd4, (Reg::RegTensor<uint32_t>&)vd3, magic1,
+                                            shift1, p0); // (i % outhw / outw) ->hidx
 
             Reg::Mul(vd6, vd4, v2, p0);  //
             Reg::Sub(vd5, vd3, vd6, p0); // i % outw  ->widx(vd5)
@@ -1455,8 +1424,7 @@ __aicore__ inline void MaxPoolSingleChannel(__ubuf__ M* dstLocalAddr, __ubuf__ M
         for (uint16_t dIdx = 0; dIdx < kD; dIdx++) {
             for (uint16_t hIdx = 0; hIdx < kH; hIdx++) {
                 for (uint16_t wIdx = 0; wIdx < kW; wIdx++) {
-                    auto aReg = Reg::CreateAddrReg<U>(dIdx, depStrideInUb, hIdx, rowStrideInub, wIdx,
-                                                           alignChannels);
+                    auto aReg = Reg::CreateAddrReg<U>(dIdx, depStrideInUb, hIdx, rowStrideInub, wIdx, alignChannels);
                     Reg::LoadAlign(vd0, curSrcAddr, aReg);
                     Reg::Max(res, vd0, res, p0);
                 }

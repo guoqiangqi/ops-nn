@@ -171,8 +171,7 @@ private:
 
             for (uint16_t j = 0; j < aLoopTimes; j++) { // 列
                 mask = Reg::UpdateMask<float>(sreg);
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(sumReg,
-                                                                          (__ubuf__ float*)sumAddr + j * VL_FP32);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)sumAddr + j * VL_FP32);
 
                 for (uint16_t i = 0; i < rLoopTimes; i++) { // 行
                     uint32_t offset = j * VL_FP32 + i * tileA0LenLocal;

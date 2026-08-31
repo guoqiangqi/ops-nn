@@ -50,9 +50,9 @@ constexpr AscendC::Reg::CastTrait castTraitU32U16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-constexpr AscendC::Reg::CastTrait castTraitI32F32 = {
-    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait castTraitI32F32 = {AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING,
+                                                     AscendC::RoundMode::CAST_RINT};
 
 template <typename T, const Reg::RegTrait& Trait, const uint32_t COUNT_PAD>
 __aicore__ inline void ComputeDivisor(Reg::RegTensor<int32_t>& divisorW, Reg::RegTensor<T, Trait>& outWStart,
@@ -81,10 +81,9 @@ __aicore__ inline void ComputeDivisor(Reg::RegTensor<int32_t>& divisorW, Reg::Re
 template <typename T, const Reg::RegTrait& Trait, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE,
           const uint32_t COUNT_PAD>
 __aicore__ inline void GenDivisor(Reg::RegTensor<int32_t>& divisorReg, Reg::RegTensor<T, Trait>& outWStart,
-                                  Reg::RegTensor<T, Trait>& outHStart,
-                                  Reg::RegTensor<T, Trait>& zeroConstRegT, int32_t hOutput, int32_t wOutput,
-                                  uint16_t padH, uint16_t padW, uint16_t padDownH, uint16_t padRightW, uint16_t kH,
-                                  uint16_t kW, int32_t divisorOverride, uint32_t count)
+                                  Reg::RegTensor<T, Trait>& outHStart, Reg::RegTensor<T, Trait>& zeroConstRegT,
+                                  int32_t hOutput, int32_t wOutput, uint16_t padH, uint16_t padW, uint16_t padDownH,
+                                  uint16_t padRightW, uint16_t kH, uint16_t kW, int32_t divisorOverride, uint32_t count)
 {
     if constexpr (HAS_DIVISOR == 1) {
         AscendC::Reg::Duplicate(divisorReg, divisorOverride);
@@ -171,8 +170,7 @@ __aicore__ inline void FilterMask(Reg::MaskReg& preg, Reg::RegTensor<int32_t>& h
 }
 
 __aicore__ inline void FilterMaskForMergeW(Reg::MaskReg& preg, Reg::RegTensor<int32_t>& wIndexReg,
-                                           Reg::RegTensor<int32_t>& zeroConstReg,
-                                           Reg::RegTensor<int32_t>& wMaxReg)
+                                           Reg::RegTensor<int32_t>& zeroConstReg, Reg::RegTensor<int32_t>& wMaxReg)
 {
     AscendC::Reg::MaskReg gtMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
@@ -190,13 +188,11 @@ __aicore__ inline void GradientAcc(__ubuf__ computeType* yAddr, Reg::RegTensor<c
     AscendC::Reg::RegTensor<computeType> scatterAccResReg;
     AscendC::Reg::RegTensor<computeType> divisorCastReg;
     AscendC::Reg::RegTensor<computeType> divisorResReg;
-    AscendC::Reg::Gather(scatterAccResReg, yAddr, (AscendC::Reg::RegTensor<uint32_t>&)scatterIndexReg,
-                              pregRes);
+    AscendC::Reg::Gather(scatterAccResReg, yAddr, (AscendC::Reg::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
     AscendC::Reg::Cast<computeType, int32_t, castTraitI32F32>(divisorCastReg, divisorReg, pregRes);
     AscendC::Reg::Div(divisorResReg, gradReg, divisorCastReg, pregRes);
     AscendC::Reg::Add(scatterAccResReg, scatterAccResReg, divisorResReg, pregRes);
-    AscendC::Reg::Scatter(yAddr, scatterAccResReg, (AscendC::Reg::RegTensor<uint32_t>&)scatterIndexReg,
-                               pregRes);
+    AscendC::Reg::Scatter(yAddr, scatterAccResReg, (AscendC::Reg::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
 }
 
 template <typename T1>
@@ -206,13 +202,12 @@ __aicore__ inline void GetConCurrentInput(Reg::RegTensor<computeType>& gradReg, 
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         AscendC::Reg::RegTensor<T1> gradRegT1;
         AscendC::Reg::RegTensor<uint16_t> parallelRegIndexU16;
-        AscendC::Reg::MaskReg
-            allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegIndexU16, parallelRegIndex, allMaskU32);
         AscendC::Reg::Pack(parallelRegIndexU16, (AscendC::Reg::RegTensor<int32_t>&)parallelRegIndexU16);
         AscendC::Reg::Gather(gradRegT1, gradAddr, parallelRegIndexU16, pregT1);
         AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)gradRegT1,
-                                  (AscendC::Reg::RegTensor<uint16_t>&)gradRegT1);
+                             (AscendC::Reg::RegTensor<uint16_t>&)gradRegT1);
         AscendC::Reg::Cast<computeType, T1, castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
     } else {
         AscendC::Reg::Gather(gradReg, gradAddr, parallelRegIndex, pregT1);

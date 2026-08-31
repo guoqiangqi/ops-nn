@@ -34,8 +34,8 @@ using AscendC::Reg::RegTensor;
 constexpr static uint16_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
 
 template <typename U = float>
-__aicore__ inline void CalcYLogX(Reg::RegTensor<U>& regYLogX, Reg::RegTensor<U>& regX,
-                                 Reg::RegTensor<U>& regY, Reg::MaskReg& pregUp)
+__aicore__ inline void CalcYLogX(Reg::RegTensor<U>& regYLogX, Reg::RegTensor<U>& regX, Reg::RegTensor<U>& regY,
+                                 Reg::MaskReg& pregUp)
 {
     Reg::RegTensor<U> regLogX;
     Reg::RegTensor<U> regClipLogX;
@@ -85,8 +85,8 @@ struct CalcBinaryYLogX : public Ops::Base::Vec::ElemwiseBinaryOP<U, U, U> {
                 Reg::Add(regDataSum, regYLogX, regOneSubYLogX, pregUp);
                 Reg::Muls(regBinaryYLogX, regDataSum, (U)-1.0f, pregUp);
 
-                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(yLogXTAddr, regBinaryYLogX,
-                                                                                 (int32_t)oneRepeat, pregUp);
+                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(yLogXTAddr, regBinaryYLogX, (int32_t)oneRepeat,
+                                                                       pregUp);
             }
         }
 #endif

@@ -135,8 +135,7 @@ __aicore__ inline void SoftmaxGradExtBase::LastReduceSumSmallR(const LocalTensor
             AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
             AscendC::Reg::UnalignRegForStore UReg;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg
-                pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 Reg::LoadAlign(aReg, (__ubuf__ float*)src0 + i * stride);
                 Reg::LoadAlign(bReg, (__ubuf__ float*)src1 + i * stride);

@@ -308,8 +308,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<float> maxReg, invReg, xReg, yReg;
-        AscendC::Reg::MaskReg
-            fullMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         for (uint16_t j = 0; j < aRowsU16; j++) {
             // 每行的 max / inv_sum 广播加载进寄存器
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, maxAddr + j);
@@ -397,8 +396,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<float> sumReg, predReg, logReg;
-        AscendC::Reg::MaskReg
-            fullMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         uint32_t offset = 0;
         for (uint16_t i = 0; i < fullLoops; i++) {
             AscendC::Reg::DataCopy(sumReg, sumAddr + offset);

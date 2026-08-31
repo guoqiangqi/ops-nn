@@ -187,8 +187,7 @@ private:
             Reg::Max(finalMax, reducedMax, tailMax, first);
             Reg::Min(finalMin, reducedMin, tailMin, first);
 
-            Reg::DataCopyUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(paramsAddr, finalMax, maxUnalign,
-                                                                                      1);
+            Reg::DataCopyUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(paramsAddr, finalMax, maxUnalign, 1);
             Reg::DataCopyUnAlignPost(paramsAddr, maxUnalign, 0);
             Reg::DataCopyUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(minAddr, finalMin, minUnalign, 1);
             Reg::DataCopyUnAlignPost(minAddr, minUnalign, 0);
@@ -227,9 +226,9 @@ private:
                 Reg::Cast<half, int16_t, CAST_INT16_TO_FP16>(quantizedFp16, quantizedInt16, mask);
                 Reg::Pack(packedFp16, (Reg::RegTensor<uint32_t>&)quantizedFp16);
                 Reg::Cast<int4x2_t, half, CAST_FP16_TO_INT8>((Reg::RegTensor<int4x2_t>&)quantizedInt4,
-                                                                  (Reg::RegTensor<half>&)packedFp16, mask);
+                                                             (Reg::RegTensor<half>&)packedFp16, mask);
                 Reg::DataCopy<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(outAddr + loop * VL / 2, quantizedInt4,
-                                                                                 packMask);
+                                                                       packMask);
             }
         }
     }
@@ -256,13 +255,13 @@ private:
 
 private:
     static constexpr Reg::CastTrait CAST_B16_TO_FP32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                             Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+                                                        Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
     static constexpr Reg::CastTrait CAST_FP32_TO_INT16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                               Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+                                                          Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     static constexpr Reg::CastTrait CAST_INT16_TO_FP16 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                               Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+                                                          Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
     static constexpr Reg::CastTrait CAST_FP16_TO_INT8 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                              Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
+                                                         Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, QUEUE_DEPTH> xQueue_;

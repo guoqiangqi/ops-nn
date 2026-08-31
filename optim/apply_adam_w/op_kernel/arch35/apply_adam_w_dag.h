@@ -31,13 +31,11 @@ namespace Vec {
 using AscendC::Reg::RegTensor;
 using namespace Ops::Base;
 
-constexpr static Reg::CastTrait castTrait0 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                   Reg::MaskMergeMode::ZEROING,
-                                                   RoundMode::UNKNOWN}; // bf16/fp16 --float
+constexpr static Reg::CastTrait castTrait0 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                              RoundMode::UNKNOWN}; // bf16/fp16 --float
 
-constexpr static Reg::CastTrait castTrait1 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                   Reg::MaskMergeMode::ZEROING,
-                                                   RoundMode::CAST_RINT}; // float---bf16/fp16
+constexpr static Reg::CastTrait castTrait1 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                              RoundMode::CAST_RINT}; // float---bf16/fp16
 
 constexpr static uint16_t VECTOR_LENGTH = platform::GetVRegSize();
 
@@ -75,8 +73,8 @@ __aicore__ inline void StoreOneTensor(__ubuf__ T*& output, Reg::RegTensor<U>& sr
 }
 
 template <typename U = float>
-__aicore__ inline void CalcVarT(Reg::RegTensor<U>& regVarT, Reg::MaskReg& pregUp,
-                                Reg::RegTensor<U>& regVar, U weightDecayUp, U lrUp)
+__aicore__ inline void CalcVarT(Reg::RegTensor<U>& regVarT, Reg::MaskReg& pregUp, Reg::RegTensor<U>& regVar,
+                                U weightDecayUp, U lrUp)
 {
     // // var_t = var * (1 + (-lr * weight_decay))
     Reg::RegTensor<U> regWeightDecay;
@@ -90,8 +88,8 @@ __aicore__ inline void CalcVarT(Reg::RegTensor<U>& regVarT, Reg::MaskReg& pregUp
 }
 
 template <typename U = float>
-__aicore__ inline void CalcDenom(Reg::RegTensor<U>& regDenom, Reg::MaskReg& pregUp,
-                                 Reg::RegTensor<U>& regVOut, U beta2PowerUp, U beta2Up, U epsilonUp)
+__aicore__ inline void CalcDenom(Reg::RegTensor<U>& regDenom, Reg::MaskReg& pregUp, Reg::RegTensor<U>& regVOut,
+                                 U beta2PowerUp, U beta2Up, U epsilonUp)
 {
     Reg::RegTensor<U> regBeta2Power;
     Reg::RegTensor<U> regTmp1;
@@ -113,9 +111,9 @@ __aicore__ inline void CalcDenom(Reg::RegTensor<U>& regDenom, Reg::MaskReg& preg
 
 // CalcDataVarOut<U>(regVarOut, pregUp, regVarT, regDenom, regMOut, beta1PowerUp, beta1Up, lrUp);
 template <typename U = float>
-__aicore__ inline void CalcDataVarOut(Reg::RegTensor<U>& regVarOut, Reg::MaskReg& pregUp,
-                                      Reg::RegTensor<U>& regVarT, Reg::RegTensor<U>& regDenom,
-                                      Reg::RegTensor<U>& regMOut, U beta1PowerUp, U beta1Up, U lrUp)
+__aicore__ inline void CalcDataVarOut(Reg::RegTensor<U>& regVarOut, Reg::MaskReg& pregUp, Reg::RegTensor<U>& regVarT,
+                                      Reg::RegTensor<U>& regDenom, Reg::RegTensor<U>& regMOut, U beta1PowerUp,
+                                      U beta1Up, U lrUp)
 {
     Reg::RegTensor<U> regTmp1;
     Reg::RegTensor<U> regTmp2;

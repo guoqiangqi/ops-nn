@@ -29,13 +29,13 @@ namespace SoftmaxV2Ops {
 using namespace AscendC;
 using namespace AscendC::Reg;
 
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreDist;
-using AscendC::Reg::LoadAlign;
 using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
 
 constexpr int64_t SCALE_COEF_TWO = 2;
 constexpr int64_t SCALE_COEF_FOUR = 4;

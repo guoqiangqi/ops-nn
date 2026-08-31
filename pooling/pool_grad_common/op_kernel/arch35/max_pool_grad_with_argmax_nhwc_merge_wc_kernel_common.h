@@ -60,8 +60,7 @@ public:
             AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
             GenInitial3DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
                                 wArgmaxActual, wFullBatchCount, cOutputActual, cOutputAligned);
-            AscendC::Reg::MaskReg
-                allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::DataCopy(helpAddr, initialRegIndex, allMask);
         }
 
@@ -77,8 +76,7 @@ public:
                 AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
                 AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
 
-                AscendC::Reg::MaskReg
-                    allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
                 AscendC::Reg::DataCopy(initialRegIndex, helpAddr);
                 for (uint16_t hIdx = 0; hIdx < hArgmaxActual; hIdx++) {
                     for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; wRepeatIdx++) {
@@ -138,8 +136,7 @@ public:
             AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
             AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
 
-            AscendC::Reg::MaskReg
-                allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::DataCopy(initialRegIndex, helpAddr);
 
             for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {

@@ -17,6 +17,7 @@
 #define MAX_POOL_GRAD_WITH_ARGMAX_SIMD_FULL_LOAD_H_
 
 #include "max_pool3d_grad_with_argmax_simd.h"
+#include "pool_utils/arch35/compute/pool_fast_div.h"
 using namespace AscendC;
 namespace MaxPool3DGradWithArgmaxNCDHWNameSpace {
 
@@ -408,10 +409,11 @@ __aicore__ inline void IndexConvNcNcdhwFullLoad(Reg::RegTensor<T>& argmaxReg, in
     AscendC::Reg::RegTensor<int32_t> localIndexIncReg;
     AscendC::Reg::Arange(localIndexIncReg, 0);
     AscendC::Reg::RegTensor<uint32_t> ncIndexIncRegU32;
-    FastDivImpl(ncIndexIncRegU32, (Reg::RegTensor<uint32_t>&)localIndexIncReg, magicHighReg, shiftHigh, pregT3);
+    PoolUtils::Compute::FastDivImpl(ncIndexIncRegU32, (Reg::RegTensor<uint32_t>&)localIndexIncReg, magicHighReg,
+                                    shiftHigh, pregT3);
 
-    AscendC::Reg::Muls((Reg::RegTensor<int32_t>&)ncIndexIncRegU32,
-                            (Reg::RegTensor<int32_t>&)ncIndexIncRegU32, highOutputSize, pregT3);
+    AscendC::Reg::Muls((Reg::RegTensor<int32_t>&)ncIndexIncRegU32, (Reg::RegTensor<int32_t>&)ncIndexIncRegU32,
+                       highOutputSize, pregT3);
 
     AscendC::Reg::Adds(argmaxReg, argmaxReg, highOutputOffset, pregT3);
     AscendC::Reg::Add(argmaxReg, argmaxReg, (Reg::RegTensor<int32_t>&)ncIndexIncRegU32, pregT3);
@@ -496,10 +498,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-        GenInitial1DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize);
+        PoolGradCommon::GenInitial1DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize);
         AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-        AscendC::Reg::MaskReg
-            allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
         for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
             uint32_t highArgmaxOffset = highIdx * dhwPlaneAligned_;
@@ -581,12 +582,12 @@ MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMult
     {
         AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
         AscendC::Reg::RegTensor<uint32_t> initialRegIndexOne;
-        DhwGenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize,
-                                   hProBatchSize, wArgmaxAligned, wFullBatchCount, divW);
-        DhwGen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxAligned);
+        GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
+                                wArgmaxAligned, wFullBatchCount, divW);
+        PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize,
+                                      wArgmaxAligned);
         AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-        AscendC::Reg::MaskReg
-            allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
         for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
             uint32_t highArgmaxOffset = highIdx * dhwPlaneAligned_;
@@ -725,19 +726,18 @@ MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMult
                                 divW);
         Gen3DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOne, dProBatchSize, hProBatchSize,
                           wArgmaxAligned, hFullBatchCount, hArgmaxActual, divH);
-        GenInitial3DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize,
-                                hProBatchSize, wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned, divW,
-                                divW);
+        GenInitial3DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize, hProBatchSize,
+                                wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned, divW, divW);
         Gen3DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOneDw, dProBatchSize, hProBatchSize,
                           wArgmaxAligned, 1, hArgmaxActual, div1);
         AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
         AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
-        DhwGenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize,
-                                   hProBatchSize, wArgmaxAligned, wFullBatchCount, divW);
-        DhwGen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hProBatchSize, wArgmaxAligned);
+        GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hProBatchSize,
+                                wArgmaxAligned, wFullBatchCount, divW);
+        PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hProBatchSize,
+                                      wArgmaxAligned);
         AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-        AscendC::Reg::MaskReg
-            allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
         uint32_t highArgmaxOffset = 0;
         uint32_t highOutputOffset = 0;
@@ -958,26 +958,24 @@ MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMult
                           hFullBatchCount, dFullBatchCount, depthStride, highStride, divHD, divH);
         AscendC::Reg::RegTensor<uint32_t> initial4DRegIndexDW;
         AscendC::Reg::RegTensor<uint32_t> initial4DRegIndexOneHD;
-        GenInitial4DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndexDW, wProBatchSize,
-                                hProBatchSize, wArgmaxAligned, wFullBatchCount, 1, dFullBatchCount, depthStride,
-                                highStride, divWD, divW, divW);
-        Gen4DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndexOneHD, hProBatchSize, wArgmaxAligned,
-                          1, dFullBatchCount, depthStride, highStride, divD, div1);
+        GenInitial4DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndexDW, wProBatchSize, hProBatchSize,
+                                wArgmaxAligned, wFullBatchCount, 1, dFullBatchCount, depthStride, highStride, divWD,
+                                divW, divW);
+        Gen4DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndexOneHD, hProBatchSize, wArgmaxAligned, 1,
+                          dFullBatchCount, depthStride, highStride, divD, div1);
         AscendC::Reg::RegTensor<uint32_t> initial3DRegIndex;
         AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
-        GenInitial3DHighIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndex, highStride,
-                                    wProBatchSize, hProBatchSize, wArgmaxAligned, wFullBatchCount, hFullBatchCount,
-                                    divWH, divW);
+        GenInitial3DHighIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndex, highStride, wProBatchSize,
+                                    hProBatchSize, wArgmaxAligned, wFullBatchCount, hFullBatchCount, divWH, divW);
         Gen3DHighIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOne, highStride, hProBatchSize,
                               wArgmaxAligned, hFullBatchCount, divH);
         AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
         AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
-        GenInitial2DHighIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, highStride,
-                                    wProBatchSize, wFullBatchCount, divW);
+        GenInitial2DHighIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, highStride, wProBatchSize,
+                                    wFullBatchCount, divW);
         Gen2DHighIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, highStride);
         AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-        AscendC::Reg::MaskReg
-            allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<uint32_t> magicHighReg;
         AscendC::Reg::RegTensor<int32_t> indexIncReg;
         AscendC::Reg::Arange(indexIncReg, 0);

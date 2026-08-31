@@ -108,11 +108,10 @@ __aicore__ inline void GatherElementsFullLoadKernel<X_T, INDEX_T, DIM_NUM, AXIS>
 
 template <typename X_T, typename INDEX_T, typename OFFSET_T>
 __aicore__ inline void GatherValue(Reg::MaskReg& maskRegInput, uint16_t index, uint16_t oneRepeatSize,
-                                   __local_mem__ X_T* xPtr, __local_mem__ X_T* yPtr,
-                                   Reg::RegTensor<OFFSET_T>& RegGatherIndex)
+                                   __ubuf__ X_T* xPtr, __ubuf__ X_T* yPtr, Reg::RegTensor<OFFSET_T>& RegGatherIndex)
 {
     Reg::RegTensor<X_T> RegY;
-    __local_mem__ X_T* yPtrOffset = yPtr + index * oneRepeatSize;
+    __ubuf__ X_T* yPtrOffset = yPtr + index * oneRepeatSize;
     if constexpr (std::is_same<X_T, int8_t>::value) {
         Reg::RegTensor<int16_t> RegInt16Y;
         Reg::RegTensor<int8_t> RegInt8Y1;
@@ -120,17 +119,16 @@ __aicore__ inline void GatherValue(Reg::MaskReg& maskRegInput, uint16_t index, u
         Reg::MaskReg maskRegU16;
         Reg::MaskReg maskRegU8;
         if constexpr (std::is_same<INDEX_T, int32_t>::value) {
-            Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegInput);
+            Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegInput);
         } else {
             Reg::MaskReg maskRegU32;
-            Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU32, maskRegInput);
-            Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegU32);
+            Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU32, maskRegInput);
+            Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegU32);
         }
-        Reg::DataCopyGather(RegInt16Y, xPtr, RegGatherIndex, maskRegU16);
-        Reg::DeInterleave(RegInt8Y1, RegInt8Y2, (Reg::RegTensor<X_T>&)RegInt16Y,
-                               (Reg::RegTensor<X_T>&)RegInt16Y);
-        Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU8, maskRegU16);
-        Reg::DataCopy(yPtrOffset, RegInt8Y1, maskRegU8);
+        Reg::Gather(RegInt16Y, xPtr, RegGatherIndex, maskRegU16);
+        Reg::DeInterleave(RegInt8Y1, RegInt8Y2, (Reg::RegTensor<X_T>&)RegInt16Y, (Reg::RegTensor<X_T>&)RegInt16Y);
+        Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU8, maskRegU16);
+        Reg::StoreAlign(yPtrOffset, RegInt8Y1, maskRegU8);
     } else if constexpr (std::is_same<X_T, uint8_t>::value) {
         Reg::RegTensor<uint16_t> RegUint16Y;
         Reg::RegTensor<uint8_t> RegUint8Y1;
@@ -138,41 +136,40 @@ __aicore__ inline void GatherValue(Reg::MaskReg& maskRegInput, uint16_t index, u
         Reg::MaskReg maskRegU16;
         Reg::MaskReg maskRegU8;
         if constexpr (std::is_same<INDEX_T, int32_t>::value) {
-            Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegInput);
+            Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegInput);
         } else {
             Reg::MaskReg maskRegU32;
-            Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU32, maskRegInput);
-            Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegU32);
+            Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU32, maskRegInput);
+            Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegU32);
         }
-        Reg::DataCopyGather(RegUint16Y, xPtr, RegGatherIndex, maskRegU16);
-        Reg::DeInterleave(RegUint8Y1, RegUint8Y2, (Reg::RegTensor<X_T>&)RegUint16Y,
-                               (Reg::RegTensor<X_T>&)RegUint16Y);
-        Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU8, maskRegU16);
-        Reg::DataCopy(yPtrOffset, RegUint8Y1, maskRegU8);
+        Reg::Gather(RegUint16Y, xPtr, RegGatherIndex, maskRegU16);
+        Reg::DeInterleave(RegUint8Y1, RegUint8Y2, (Reg::RegTensor<X_T>&)RegUint16Y, (Reg::RegTensor<X_T>&)RegUint16Y);
+        Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU8, maskRegU16);
+        Reg::StoreAlign(yPtrOffset, RegUint8Y1, maskRegU8);
     } else if constexpr ((std::is_same<X_T, uint64_t>::value || std::is_same<X_T, int64_t>::value) ||
                          ((std::is_same<X_T, uint32_t>::value || std::is_same<X_T, int32_t>::value ||
                            std::is_same<X_T, float32_t>::value) &&
                           std::is_same<INDEX_T, int32_t>::value)) {
-        Reg::DataCopyGather(RegY, xPtr, RegGatherIndex, maskRegInput);
-        Reg::DataCopy(yPtrOffset, RegY, maskRegInput);
+        Reg::Gather(RegY, xPtr, RegGatherIndex, maskRegInput);
+        Reg::StoreAlign(yPtrOffset, RegY, maskRegInput);
     } else if constexpr ((std::is_same<X_T, uint32_t>::value || std::is_same<X_T, int32_t>::value ||
                           std::is_same<X_T, float32_t>::value) &&
                          std::is_same<INDEX_T, int64_t>::value) {
         Reg::MaskReg maskRegU32;
-        Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU32, maskRegInput);
-        Reg::DataCopyGather(RegY, xPtr, RegGatherIndex, maskRegU32);
-        Reg::DataCopy(yPtrOffset, RegY, maskRegU32);
+        Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU32, maskRegInput);
+        Reg::Gather(RegY, xPtr, RegGatherIndex, maskRegU32);
+        Reg::StoreAlign(yPtrOffset, RegY, maskRegU32);
     } else {
         Reg::MaskReg maskRegU16;
         if constexpr (std::is_same<INDEX_T, int32_t>::value) {
-            Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegInput);
+            Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegInput);
         } else {
             Reg::MaskReg maskRegU32;
-            Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU32, maskRegInput);
-            Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegU32);
+            Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU32, maskRegInput);
+            Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskRegU16, maskRegU32);
         }
-        Reg::DataCopyGather(RegY, xPtr, RegGatherIndex, maskRegU16);
-        Reg::DataCopy(yPtrOffset, RegY, maskRegU16);
+        Reg::Gather(RegY, xPtr, RegGatherIndex, maskRegU16);
+        Reg::StoreAlign(yPtrOffset, RegY, maskRegU16);
     }
     return;
 }
@@ -182,9 +179,9 @@ __aicore__ inline void ComputeDim1Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
                                      int64_t xRegOffset, int64_t idxRegOffset, int64_t yRegOffset, uint16_t repeatNum,
                                      uint16_t oneRepeatSize, uint32_t indexUbFactor)
 {
-    __local_mem__ X_T* xPtr = (__local_mem__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
-    __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
-    __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
+    __ubuf__ X_T* xPtr = (__ubuf__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
+    __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
+    __ubuf__ X_T* yPtr = (__ubuf__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
     uint32_t inputMask = indexUbFactor;
     __VEC_SCOPE__
@@ -201,7 +198,7 @@ __aicore__ inline void ComputeDim1Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             } else {
                 maskRegInput = Reg::UpdateMask<INDEX_T>(inputMask);
             }
-            Reg::DataCopy(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
+            Reg::LoadAlign(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
             if constexpr (std::is_same<INDEX_T, int64_t>::value) {
                 Reg::RegTensor<uint32_t> RegUint32Index;
                 Reg::DeInterleave(RegIndextmp, RegUint32Index, RegIndextmp, RegIndextmp);
@@ -209,9 +206,9 @@ __aicore__ inline void ComputeDim1Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::RegTensor<uint16_t> RegUint16Index;
                 Reg::DeInterleave(RegIndex, RegUint16Index, (Reg::RegTensor<uint16_t>&)RegIndextmp,
-                                       (Reg::RegTensor<uint16_t>&)RegIndextmp);
+                                  (Reg::RegTensor<uint16_t>&)RegIndextmp);
             } else {
-                Reg::Copy(RegIndex, RegIndextmp, maskReg);
+                Reg::Move(RegIndex, RegIndextmp, maskReg);
             }
             GatherValue<X_T, INDEX_T, OFFSET_T>(maskRegInput, i, oneRepeatSize, xPtr, yPtr, RegIndex);
         }
@@ -224,9 +221,9 @@ __aicore__ inline void ComputeDim2Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
                                      uint16_t oneRepeatSize, int64_t idxOffset, uint32_t indexUbFactor,
                                      int64_t indexStrideArr0, int64_t xStrideArr0)
 {
-    __local_mem__ X_T* xPtr = (__local_mem__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
-    __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
-    __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
+    __ubuf__ X_T* xPtr = (__ubuf__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
+    __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
+    __ubuf__ X_T* yPtr = (__ubuf__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
     uint32_t inputMask = indexUbFactor;
     __VEC_SCOPE__
@@ -250,7 +247,7 @@ __aicore__ inline void ComputeDim2Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             } else {
                 maskRegInput = Reg::UpdateMask<INDEX_T>(inputMask);
             }
-            Reg::DataCopy(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
+            Reg::LoadAlign(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
             if constexpr (std::is_same<INDEX_T, int64_t>::value) {
                 Reg::RegTensor<uint32_t> RegUint32Index;
                 Reg::DeInterleave(RegIndextmp, RegUint32Index, RegIndextmp, RegIndextmp);
@@ -258,9 +255,9 @@ __aicore__ inline void ComputeDim2Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::RegTensor<uint16_t> RegUint16Index;
                 Reg::DeInterleave(RegIndex, RegUint16Index, (Reg::RegTensor<uint16_t>&)RegIndextmp,
-                                       (Reg::RegTensor<uint16_t>&)RegIndextmp);
+                                  (Reg::RegTensor<uint16_t>&)RegIndextmp);
             } else {
-                Reg::Copy(RegIndex, RegIndextmp, maskReg);
+                Reg::Move(RegIndex, RegIndextmp, maskReg);
             }
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::Arange((Reg::RegTensor<int16_t>&)RegArange, (int16_t)idxOffset + i * oneRepeatSize);
@@ -285,9 +282,9 @@ __aicore__ inline void ComputeDim3Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
                                      int64_t indexStrideArr0, int64_t xStrideArr0, int64_t indexStrideArr1,
                                      int64_t xStrideArr1)
 {
-    __local_mem__ X_T* xPtr = (__local_mem__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
-    __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
-    __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
+    __ubuf__ X_T* xPtr = (__ubuf__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
+    __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
+    __ubuf__ X_T* yPtr = (__ubuf__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
     uint32_t inputMask = indexUbFactor;
     __VEC_SCOPE__
@@ -314,7 +311,7 @@ __aicore__ inline void ComputeDim3Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             } else {
                 maskRegInput = Reg::UpdateMask<INDEX_T>(inputMask);
             }
-            Reg::DataCopy(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
+            Reg::LoadAlign(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
             if constexpr (std::is_same<INDEX_T, int64_t>::value) {
                 Reg::RegTensor<uint32_t> RegUint32Index;
                 Reg::DeInterleave(RegIndextmp, RegUint32Index, RegIndextmp, RegIndextmp);
@@ -322,9 +319,9 @@ __aicore__ inline void ComputeDim3Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::RegTensor<uint16_t> RegUint16Index;
                 Reg::DeInterleave(RegIndex, RegUint16Index, (Reg::RegTensor<uint16_t>&)RegIndextmp,
-                                       (Reg::RegTensor<uint16_t>&)RegIndextmp);
+                                  (Reg::RegTensor<uint16_t>&)RegIndextmp);
             } else {
-                Reg::Copy(RegIndex, RegIndextmp, maskReg);
+                Reg::Move(RegIndex, RegIndextmp, maskReg);
             }
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::Arange((Reg::RegTensor<int16_t>&)RegArange, (int16_t)idxOffset + i * oneRepeatSize);
@@ -355,9 +352,9 @@ __aicore__ inline void ComputeDim4Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
                                      int64_t indexStrideArr0, int64_t xStrideArr0, int64_t indexStrideArr1,
                                      int64_t xStrideArr1, int64_t indexStrideArr2, int64_t xStrideArr2)
 {
-    __local_mem__ X_T* xPtr = (__local_mem__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
-    __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
-    __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
+    __ubuf__ X_T* xPtr = (__ubuf__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
+    __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
+    __ubuf__ X_T* yPtr = (__ubuf__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
     uint32_t inputMask = indexUbFactor;
     __VEC_SCOPE__
@@ -386,7 +383,7 @@ __aicore__ inline void ComputeDim4Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             } else {
                 maskRegInput = Reg::UpdateMask<INDEX_T>(inputMask);
             }
-            Reg::DataCopy(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
+            Reg::LoadAlign(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
             if constexpr (std::is_same<INDEX_T, int64_t>::value) {
                 Reg::RegTensor<uint32_t> RegUint32Index;
                 Reg::DeInterleave(RegIndextmp, RegUint32Index, RegIndextmp, RegIndextmp);
@@ -394,9 +391,9 @@ __aicore__ inline void ComputeDim4Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::RegTensor<uint16_t> RegUint16Index;
                 Reg::DeInterleave(RegIndex, RegUint16Index, (Reg::RegTensor<uint16_t>&)RegIndextmp,
-                                       (Reg::RegTensor<uint16_t>&)RegIndextmp);
+                                  (Reg::RegTensor<uint16_t>&)RegIndextmp);
             } else {
-                Reg::Copy(RegIndex, RegIndextmp, maskReg);
+                Reg::Move(RegIndex, RegIndextmp, maskReg);
             }
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::Arange((Reg::RegTensor<int16_t>&)RegArange, (int16_t)idxOffset + i * oneRepeatSize);
@@ -434,9 +431,9 @@ __aicore__ inline void ComputeDim5Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
                                      int64_t xStrideArr1, int64_t indexStrideArr2, int64_t xStrideArr2,
                                      int64_t indexStrideArr3, int64_t xStrideArr3)
 {
-    __local_mem__ X_T* xPtr = (__local_mem__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
-    __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
-    __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
+    __ubuf__ X_T* xPtr = (__ubuf__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
+    __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
+    __ubuf__ X_T* yPtr = (__ubuf__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
     uint32_t inputMask = indexUbFactor;
     __VEC_SCOPE__
@@ -467,7 +464,7 @@ __aicore__ inline void ComputeDim5Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             } else {
                 maskRegInput = Reg::UpdateMask<INDEX_T>(inputMask);
             }
-            Reg::DataCopy(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
+            Reg::LoadAlign(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
             if constexpr (std::is_same<INDEX_T, int64_t>::value) {
                 Reg::RegTensor<uint32_t> RegUint32Index;
                 Reg::DeInterleave(RegIndextmp, RegUint32Index, RegIndextmp, RegIndextmp);
@@ -475,9 +472,9 @@ __aicore__ inline void ComputeDim5Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::RegTensor<uint16_t> RegUint16Index;
                 Reg::DeInterleave(RegIndex, RegUint16Index, (Reg::RegTensor<uint16_t>&)RegIndextmp,
-                                       (Reg::RegTensor<uint16_t>&)RegIndextmp);
+                                  (Reg::RegTensor<uint16_t>&)RegIndextmp);
             } else {
-                Reg::Copy(RegIndex, RegIndextmp, maskReg);
+                Reg::Move(RegIndex, RegIndextmp, maskReg);
             }
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::Arange((Reg::RegTensor<int16_t>&)RegArange, (int16_t)idxOffset + i * oneRepeatSize);
@@ -522,9 +519,9 @@ __aicore__ inline void ComputeDim6Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
                                      int64_t indexStrideArr3, int64_t xStrideArr3, int64_t indexStrideArr4,
                                      int64_t xStrideArr4)
 {
-    __local_mem__ X_T* xPtr = (__local_mem__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
-    __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
-    __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
+    __ubuf__ X_T* xPtr = (__ubuf__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
+    __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
+    __ubuf__ X_T* yPtr = (__ubuf__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
     uint32_t inputMask = indexUbFactor;
     __VEC_SCOPE__
@@ -557,7 +554,7 @@ __aicore__ inline void ComputeDim6Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             } else {
                 maskRegInput = Reg::UpdateMask<INDEX_T>(inputMask);
             }
-            Reg::DataCopy(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
+            Reg::LoadAlign(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
             if constexpr (std::is_same<INDEX_T, int64_t>::value) {
                 Reg::RegTensor<uint32_t> RegUint32Index;
                 Reg::DeInterleave(RegIndextmp, RegUint32Index, RegIndextmp, RegIndextmp);
@@ -565,9 +562,9 @@ __aicore__ inline void ComputeDim6Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::RegTensor<uint16_t> RegUint16Index;
                 Reg::DeInterleave(RegIndex, RegUint16Index, (Reg::RegTensor<uint16_t>&)RegIndextmp,
-                                       (Reg::RegTensor<uint16_t>&)RegIndextmp);
+                                  (Reg::RegTensor<uint16_t>&)RegIndextmp);
             } else {
-                Reg::Copy(RegIndex, RegIndextmp, maskReg);
+                Reg::Move(RegIndex, RegIndextmp, maskReg);
             }
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::Arange((Reg::RegTensor<int16_t>&)RegArange, (int16_t)idxOffset + i * oneRepeatSize);
@@ -618,9 +615,9 @@ __aicore__ inline void ComputeDim7Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
                                      int64_t indexStrideArr3, int64_t xStrideArr3, int64_t indexStrideArr4,
                                      int64_t xStrideArr4, int64_t indexStrideArr5, int64_t xStrideArr5)
 {
-    __local_mem__ X_T* xPtr = (__local_mem__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
-    __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
-    __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
+    __ubuf__ X_T* xPtr = (__ubuf__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
+    __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
+    __ubuf__ X_T* yPtr = (__ubuf__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
     uint32_t inputMask = indexUbFactor;
     __VEC_SCOPE__
@@ -655,7 +652,7 @@ __aicore__ inline void ComputeDim7Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             } else {
                 maskRegInput = Reg::UpdateMask<INDEX_T>(inputMask);
             }
-            Reg::DataCopy(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
+            Reg::LoadAlign(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
             if constexpr (std::is_same<INDEX_T, int64_t>::value) {
                 Reg::RegTensor<uint32_t> RegUint32Index;
                 Reg::DeInterleave(RegIndextmp, RegUint32Index, RegIndextmp, RegIndextmp);
@@ -663,9 +660,9 @@ __aicore__ inline void ComputeDim7Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::RegTensor<uint16_t> RegUint16Index;
                 Reg::DeInterleave(RegIndex, RegUint16Index, (Reg::RegTensor<uint16_t>&)RegIndextmp,
-                                       (Reg::RegTensor<uint16_t>&)RegIndextmp);
+                                  (Reg::RegTensor<uint16_t>&)RegIndextmp);
             } else {
-                Reg::Copy(RegIndex, RegIndextmp, maskReg);
+                Reg::Move(RegIndex, RegIndextmp, maskReg);
             }
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::Arange((Reg::RegTensor<int16_t>&)RegArange, (int16_t)idxOffset + i * oneRepeatSize);
@@ -723,9 +720,9 @@ __aicore__ inline void ComputeDim8Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
                                      int64_t xStrideArr4, int64_t indexStrideArr5, int64_t xStrideArr5,
                                      int64_t indexStrideArr6, int64_t xStrideArr6)
 {
-    __local_mem__ X_T* xPtr = (__local_mem__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
-    __local_mem__ uint32_t* idxPtr = (__local_mem__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
-    __local_mem__ X_T* yPtr = (__local_mem__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
+    __ubuf__ X_T* xPtr = (__ubuf__ X_T*)(xLocal.GetPhyAddr() + xRegOffset);
+    __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)(idxLocal.GetPhyAddr() + idxRegOffset);
+    __ubuf__ X_T* yPtr = (__ubuf__ X_T*)(yLocal.GetPhyAddr() + yRegOffset);
     uint16_t dtypeFactor = sizeof(INDEX_T) / sizeof(uint32_t);
     uint32_t inputMask = indexUbFactor;
     __VEC_SCOPE__
@@ -762,7 +759,7 @@ __aicore__ inline void ComputeDim8Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             } else {
                 maskRegInput = Reg::UpdateMask<INDEX_T>(inputMask);
             }
-            Reg::DataCopy(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
+            Reg::LoadAlign(RegIndextmp, idxPtr + i * oneRepeatSize * dtypeFactor);
             if constexpr (std::is_same<INDEX_T, int64_t>::value) {
                 Reg::RegTensor<uint32_t> RegUint32Index;
                 Reg::DeInterleave(RegIndextmp, RegUint32Index, RegIndextmp, RegIndextmp);
@@ -770,9 +767,9 @@ __aicore__ inline void ComputeDim8Vf(LocalTensor<X_T>& xLocal, LocalTensor<INDEX
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::RegTensor<uint16_t> RegUint16Index;
                 Reg::DeInterleave(RegIndex, RegUint16Index, (Reg::RegTensor<uint16_t>&)RegIndextmp,
-                                       (Reg::RegTensor<uint16_t>&)RegIndextmp);
+                                  (Reg::RegTensor<uint16_t>&)RegIndextmp);
             } else {
-                Reg::Copy(RegIndex, RegIndextmp, maskReg);
+                Reg::Move(RegIndex, RegIndextmp, maskReg);
             }
             if constexpr (std::is_same<OFFSET_T, uint16_t>::value) {
                 Reg::Arange((Reg::RegTensor<int16_t>&)RegArange, (int16_t)idxOffset + i * oneRepeatSize);

@@ -25,21 +25,17 @@ constexpr int32_t BUFFER_NUM = 1;
 constexpr uint8_t MULTI_COPY_DIM = 2;
 constexpr int32_t BLOCK_SIZE = 32;
 
-constexpr AscendC::Reg::CastTrait CT_I32_TO_F32 = {
-    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait CT_I32_TO_F32 = {AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
+                                                   AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-constexpr AscendC::Reg::CastTrait CT_BF16_TO_F32 = {AscendC::Reg::RegLayout::ZERO,
-                                                         AscendC::Reg::SatMode::UNKNOWN,
-                                                         AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr AscendC::Reg::CastTrait CT_BF16_TO_F32 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                    AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-constexpr AscendC::Reg::CastTrait CT_F32_TO_BF16 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait CT_F32_TO_BF16 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                    AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-constexpr AscendC::Reg::CastTrait CT_F32_TO_F16 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait CT_F32_TO_F16 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                   AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 template <typename DTYPE_X, typename DTYPE_WS, typename DTYPE_B, typename DTYPE_Y, uint64_t HAS_BIAS,
           uint64_t HAS_ACTIVATE>
@@ -293,10 +289,8 @@ __aicore__ inline void DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HA
             AscendC::Reg::DataCopy<int32_t, AscendC::Reg::LoadDist::DIST_NORM>(vregX, xAddr + i * VL);
 
             if constexpr (HAS_BIAS && std::is_same_v<DTYPE_B, int32_t>) {
-                AscendC::Reg::DataCopy<int32_t, AscendC::Reg::LoadDist::DIST_NORM>(vregBiasI32,
-                                                                                             biasAddr + i * VL);
-                AscendC::Reg::Add<int32_t, AscendC::Reg::MaskMergeMode::ZEROING>(vregX, vregX, vregBiasI32,
-                                                                                           mask);
+                AscendC::Reg::DataCopy<int32_t, AscendC::Reg::LoadDist::DIST_NORM>(vregBiasI32, biasAddr + i * VL);
+                AscendC::Reg::Add<int32_t, AscendC::Reg::MaskMergeMode::ZEROING>(vregX, vregX, vregBiasI32, mask);
             }
 
             AscendC::Reg::Cast<float, int32_t, CT_I32_TO_F32>(vregXF32, vregX, mask);
@@ -304,40 +298,34 @@ __aicore__ inline void DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HA
             if constexpr (std::is_same_v<DTYPE_WS, float>) {
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vregWSF32, wsAddr + i * VL);
             } else {
-                AscendC::Reg::DataCopy<DTYPE_WS, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregWS,
-                                                                                                    wsAddr + i * VL);
+                AscendC::Reg::DataCopy<DTYPE_WS, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregWS, wsAddr + i * VL);
                 AscendC::Reg::Cast<float, DTYPE_WS, CT_BF16_TO_F32>(vregWSF32, vregWS, mask);
             }
-            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregCalc, vregXF32, vregWSF32,
-                                                                                     mask);
+            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregCalc, vregXF32, vregWSF32, mask);
 
             if constexpr (HAS_ACTIVATE) {
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vregAS, asAddr + i * VL);
-                AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregCalc, vregCalc, vregAS,
-                                                                                         mask);
+                AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregCalc, vregCalc, vregAS, mask);
             }
 
             if constexpr (HAS_BIAS && !std::is_same_v<DTYPE_B, int32_t>) {
                 if constexpr (std::is_same_v<DTYPE_B, float>) {
-                    AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vregBiasF32,
-                                                                                               biasAddr + i * VL);
+                    AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vregBiasF32, biasAddr + i * VL);
                 } else {
-                    AscendC::Reg::DataCopy<DTYPE_B, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregBias, biasAddr + i * VL);
+                    AscendC::Reg::DataCopy<DTYPE_B, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregBias,
+                                                                                             biasAddr + i * VL);
                     AscendC::Reg::Cast<float, DTYPE_B, CT_BF16_TO_F32>(vregBiasF32, vregBias, mask);
                 }
-                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregCalc, vregCalc,
-                                                                                         vregBiasF32, mask);
+                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregCalc, vregCalc, vregBiasF32, mask);
             }
 
             if constexpr (std::is_same_v<DTYPE_Y, bfloat16_t>) {
                 AscendC::Reg::Cast<bfloat16_t, float, CT_F32_TO_BF16>(vregY, vregCalc, mask);
-                AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(outAddr + i * VL,
-                                                                                                     vregY, mask);
+                AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(outAddr + i * VL, vregY,
+                                                                                           mask);
             } else {
                 AscendC::Reg::Cast<half, float, CT_F32_TO_F16>(vregY, vregCalc, mask);
-                AscendC::Reg::DataCopy<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(outAddr + i * VL, vregY,
-                                                                                               mask);
+                AscendC::Reg::DataCopy<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(outAddr + i * VL, vregY, mask);
             }
         }
     }

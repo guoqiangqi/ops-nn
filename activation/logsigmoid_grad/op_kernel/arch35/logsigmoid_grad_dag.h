@@ -23,10 +23,10 @@ namespace LogSigmoidGradOp {
 using namespace AscendC;
 using namespace Ops::Base;
 #ifdef __CCE_AICORE__
-constexpr static Reg::CastTrait castTrait0 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                   Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-constexpr static Reg::CastTrait castTrait1 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                   Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+constexpr static Reg::CastTrait castTrait0 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                              RoundMode::UNKNOWN};
+constexpr static Reg::CastTrait castTrait1 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                              RoundMode::CAST_RINT};
 #endif
 
 template <class T>
@@ -93,10 +93,10 @@ struct LogSigmoidGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
                 for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                     mask = Reg::UpdateMask<float, Reg::RegTraitNumOne>(count);
                     // OpCopyIn
-                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregInputGradOutT, (__ubuf__ T*)(src0Addr + loopIdx * vlSize));
-                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(
-                        vregInputSelfT, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregInputGradOutT,
+                                                                      (__ubuf__ T*)(src0Addr + loopIdx * vlSize));
+                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregInputSelfT,
+                                                                      (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                     Reg::Cast<float, T, castTrait0>(vregInputGradOut, vregInputGradOutT, mask);
                     Reg::Cast<float, T, castTrait0>(vregInputSelf, vregInputSelfT, mask);
                     // compute
@@ -112,8 +112,8 @@ struct LogSigmoidGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
 
                     Reg::Cast<T, float, castTrait1>(LastAnswerT, LastAnswer, mask);
                     // OpCopyOut
-                    Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(
-                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), LastAnswerT, mask);
+                    Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
+                                                                      LastAnswerT, mask);
                 }
             }
         }

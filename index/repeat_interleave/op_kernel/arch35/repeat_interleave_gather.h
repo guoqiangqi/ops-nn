@@ -20,9 +20,8 @@ using namespace AscendC;
 
 template <typename IdxT, typename GatherIdxT>
 __simd_callee__ inline void CalcGatherSrcIdx(AscendC::Reg::RegTensor<GatherIdxT>& srcIdxReg,
-                                             AscendC::Reg::RegTensor<IdxT>& idxReg,
-                                             AscendC::Reg::MaskReg& maskIdx, GatherIdxT repeatsMulCpSize,
-                                             GatherIdxT cpSize)
+                                             AscendC::Reg::RegTensor<IdxT>& idxReg, AscendC::Reg::MaskReg& maskIdx,
+                                             GatherIdxT repeatsMulCpSize, GatherIdxT cpSize)
 {
     AscendC::Reg::RegTensor<GatherIdxT> groupIdxReg;
     AscendC::Reg::RegTensor<GatherIdxT> cpSizeReg;
@@ -53,8 +52,7 @@ __simd_callee__ inline void DataCopyGatherCpBatchUnalign(__ubuf__ T* xInLocalPtr
     AscendC::Reg::RegTensor<GatherIdxT> srcIdxReg;
     AscendC::Reg::RegTensor<T> vDstReg;
     AscendC::Reg::UnalignRegForStore uOut;
-    AscendC::Reg::MaskReg
-        maskIdx = AscendC::Reg::CreateMask<GatherIdxT, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg maskIdx = AscendC::Reg::CreateMask<GatherIdxT, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<T>(sregFull);
 
     AscendC::Reg::Arange(idxReg, (IdxT)0);
@@ -63,14 +61,14 @@ __simd_callee__ inline void DataCopyGatherCpBatchUnalign(__ubuf__ T* xInLocalPtr
 
     for (uint16_t batch = 0; batch < fullBatches; batch++) {
         AscendC::Reg::Gather(vDstReg, (__ubuf__ T*)xInLocalPtr, srcIdxReg, maskFull);
-        AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(xOutLocalPtr, vDstReg,
-                                                                                             uOut, fullOutElems);
+        AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(xOutLocalPtr, vDstReg, uOut,
+                                                                                   fullOutElems);
         AscendC::Reg::Adds(srcIdxReg, srcIdxReg, (GatherIdxT)offsetStep, maskIdx);
     }
     AscendC::Reg::MaskReg maskTailDyn = AscendC::Reg::UpdateMask<T>(sreg);
     AscendC::Reg::Gather(vDstReg, (__ubuf__ T*)xInLocalPtr, srcIdxReg, maskTailDyn);
     AscendC::Reg::StoreUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(xOutLocalPtr, vDstReg, uOut,
-                                                                                         tailOutElems);
+                                                                               tailOutElems);
     AscendC::Reg::StoreUnAlignPost(xOutLocalPtr, uOut, 0);
 }
 
@@ -98,17 +96,17 @@ __simd_callee__ inline void DataCopyGatherCpBatchB8(__ubuf__ T* xInLocalPtr, __u
     for (uint16_t batch = 0; batch < fullBatches; batch++) {
         AscendC::Reg::Gather(vWideReg, (__ubuf__ T*)xInLocalPtr, srcIdxReg, maskFullU16);
         AscendC::Reg::DeInterleave<uint8_t>(vEvenReg, vOddReg, (AscendC::Reg::RegTensor<uint8_t>&)vWideReg,
-                                                 (AscendC::Reg::RegTensor<uint8_t>&)vWideReg);
-        AscendC::Reg::StoreUnAlign<uint8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(outPtr, vEvenReg,
-                                                                                                   uOut, fullOutElems);
+                                            (AscendC::Reg::RegTensor<uint8_t>&)vWideReg);
+        AscendC::Reg::StoreUnAlign<uint8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(outPtr, vEvenReg, uOut,
+                                                                                         fullOutElems);
         AscendC::Reg::Adds(srcIdxReg, srcIdxReg, (uint16_t)offsetStep, maskIdx);
     }
     AscendC::Reg::MaskReg maskTailU16Dyn = AscendC::Reg::UpdateMask<uint16_t>(sreg);
     AscendC::Reg::Gather(vWideReg, (__ubuf__ T*)xInLocalPtr, srcIdxReg, maskTailU16Dyn);
     AscendC::Reg::DeInterleave<uint8_t>(vEvenReg, vOddReg, (AscendC::Reg::RegTensor<uint8_t>&)vWideReg,
-                                             (AscendC::Reg::RegTensor<uint8_t>&)vWideReg);
+                                        (AscendC::Reg::RegTensor<uint8_t>&)vWideReg);
     AscendC::Reg::StoreUnAlign<uint8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(outPtr, vEvenReg, uOut,
-                                                                                               tailOutElems);
+                                                                                     tailOutElems);
     AscendC::Reg::StoreUnAlignPost(outPtr, uOut, 0);
 }
 

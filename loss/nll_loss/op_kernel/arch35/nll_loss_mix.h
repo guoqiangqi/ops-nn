@@ -213,8 +213,7 @@ public:
         __VEC_SCOPE__
         {
             AscendC::Reg::RegTensor<float> main1, main2, tail1, tail2, res;
-            AscendC::Reg::MaskReg
-                pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::MaskReg pregLoop;
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(tailLoop); ++i) {
@@ -227,42 +226,38 @@ public:
                 Add(main1, main1, tail1, pregLoop);
                 Add(main2, main2, tail2, pregLoop);
                 Add(main1, main1, main2, pregLoop);
-                Reduce<ReduceType::SUM>(res, main1, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(res, main1, pregLoop);
                 StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(midResAddr + i, res, pregMain);
             }
-            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE,
-                                           AscendC::Reg::MemType::VEC_LOAD>();
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
             for (uint16_t i = 0; i < static_cast<uint16_t>(mainLoop); ++i) {
                 uint32_t sreg0 = mainReduceLength - tailReduceLength;
                 pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
                 LoadAlign(main1, remainAddr + i * DOUBLE * vfFloatNum_);
                 LoadAlign(main2, remainAddr + (i * DOUBLE + 1) * vfFloatNum_);
                 Add(main1, main1, main2, pregLoop);
-                Reduce<ReduceType::SUM>(res, main1, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(res, main1, pregLoop);
                 StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(midResAddr + tailLoop + i, res,
-                                                                                        pregMain);
+                                                                                   pregMain);
             }
-            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE,
-                                           AscendC::Reg::MemType::VEC_LOAD>();
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
             for (uint16_t i = 0; i < static_cast<uint16_t>(restLoop); ++i) {
                 uint32_t sreg0 = tailLoop + mainLoop;
                 pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
                 LoadAlign(main1, midResAddr + i * DOUBLE * vfFloatNum_);
                 LoadAlign(main2, midResAddr + (i * DOUBLE + 1) * vfFloatNum_);
                 Add(main1, main1, main2, pregLoop);
-                Reduce<ReduceType::SUM>(res, main1, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(res, main1, pregLoop);
                 StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(midResAddr + i, res, pregMain);
             }
-            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE,
-                                           AscendC::Reg::MemType::VEC_LOAD>();
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
             {
                 pregLoop = AscendC::Reg::UpdateMask<float>(lengthBeforeLastReduce);
                 LoadAlign(main1, midResAddr);
-                Reduce<ReduceType::SUM>(res, main1, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(res, main1, pregLoop);
                 StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(mainAddr, res, pregMain);
             }
-            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE,
-                                           AscendC::Reg::MemType::VEC_LOAD>();
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
     }
 
@@ -276,8 +271,7 @@ public:
             AscendC::Reg::RegTensor<float> main1, main2, main3, main4, res;
             uint32_t sreg0 = vfFloatNum_;
             AscendC::Reg::MaskReg pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
-            AscendC::Reg::MaskReg
-                pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             LoadAlign(main1, mainAddr);
             LoadAlign(main2, mainAddr + vfFloatNum_);
             LoadAlign(main3, mainAddr + DOUBLE * vfFloatNum_);
@@ -286,10 +280,9 @@ public:
             Add(main1, main1, main2, pregLoop);
             Add(main3, main3, main4, pregLoop);
             Add(main1, main1, main3, pregLoop);
-            Reduce<ReduceType::SUM>(res, main1, pregLoop);
+            Reduce<AscendC::Reg::ReduceType::SUM>(res, main1, pregLoop);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(outAddr + idx, res, pregMain);
-            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE,
-                                           AscendC::Reg::MemType::VEC_LOAD>();
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
     }
 

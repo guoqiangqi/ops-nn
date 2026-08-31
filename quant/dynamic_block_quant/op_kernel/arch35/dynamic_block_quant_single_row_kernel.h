@@ -74,10 +74,10 @@ private:
     static constexpr AscendC::Reg::CastTrait castTrait32toh8Zero = []() {
         if constexpr (ROUND_MODE == 1 || ROUND_MODE == 4) {
             return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                                AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
         } else if constexpr (ROUND_MODE == 7) {
             return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                                AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
+                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
         }
     }();
 };
@@ -318,11 +318,11 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
         AscendC::Reg::Duplicate(fp8MaxValue, fp8MaxValue_);
 
         static constexpr AscendC::Reg::CastTrait castTraitZero = {
-            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-            AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+            AscendC::RoundMode::CAST_RINT};
         static constexpr AscendC::Reg::CastTrait castTraitOne = {
-            AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::NO_SAT,
-            AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+            AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+            AscendC::RoundMode::CAST_RINT};
         static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING, false};
         AscendC::Reg::Div<float, &mode>(reciprocalScale, reciprocalScale, minScaleReg, defaultMaskReg);
 
@@ -338,46 +338,44 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                     for (uint16_t vlLoopIdx = 0; vlLoopIdx < normalLoopNum; vlLoopIdx++) {
                         inputMaskReg = AscendC::Reg::UpdateMask<IN_TYPE>(curSize);
                         AscendC::Reg::LoadAlign(vReg0, xLocal + rowIdx * inputColAlign +
-                                                                colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
+                                                           colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
                         AscendC::Reg::And((AscendC::Reg::RegTensor<uint32_t>&)vReg3,
-                                               (AscendC::Reg::RegTensor<uint32_t>&)vReg0,
-                                               (AscendC::Reg::RegTensor<uint32_t>&)vRegFp32Max, inputMaskReg);
+                                          (AscendC::Reg::RegTensor<uint32_t>&)vReg0,
+                                          (AscendC::Reg::RegTensor<uint32_t>&)vRegFp32Max, inputMaskReg);
                         AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(
-                            (AscendC::Reg::RegTensor<uint32_t>&)vReg2,
-                            (AscendC::Reg::RegTensor<uint32_t>&)vReg2,
+                            (AscendC::Reg::RegTensor<uint32_t>&)vReg2, (AscendC::Reg::RegTensor<uint32_t>&)vReg2,
                             (AscendC::Reg::RegTensor<uint32_t>&)vReg3, inputMaskReg);
                     }
 
-                    AscendC::Reg::Reduce<Reg::ReduceType::MAX, uint32_t>(
-                        (AscendC::Reg::RegTensor<uint32_t>&)vReg3, (AscendC::Reg::RegTensor<uint32_t>&)vReg2,
-                        defaultMaskReg);
+                    AscendC::Reg::Reduce<Reg::ReduceType::MAX, uint32_t>((AscendC::Reg::RegTensor<uint32_t>&)vReg3,
+                                                                         (AscendC::Reg::RegTensor<uint32_t>&)vReg2,
+                                                                         defaultMaskReg);
 
                     AscendC::Reg::Duplicate(vReg4, vReg3, defaultMaskReg);
 
                     // brc(input_max) - 位模式直接参与计算
-                    AscendC::Reg::Div<float, &mode>(vReg8, (AscendC::Reg::RegTensor<float>&)vReg4,
-                                                         fp8MaxValue, defaultMaskReg);
+                    AscendC::Reg::Div<float, &mode>(vReg8, (AscendC::Reg::RegTensor<float>&)vReg4, fp8MaxValue,
+                                                    defaultMaskReg);
                     AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(
                         scaleMaskReg, (AscendC::Reg::RegTensor<uint32_t>&)vReg8, infValue_, defaultMaskReg);
-                    AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(
-                        vReg8, vReg8, reciprocalScale, scaleMaskReg);
+                    AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(vReg8, vReg8, reciprocalScale,
+                                                                                   scaleMaskReg);
 
                     // copy out scale
                     Reg::StoreUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleLocal, vReg8, ureg,
-                                                                                           static_cast<uint32_t>(1));
+                                                                                 static_cast<uint32_t>(1));
                     Reg::StoreUnAlignPost<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleLocal, ureg,
-                                                                                               static_cast<int32_t>(0));
+                                                                                     static_cast<int32_t>(0));
 
                     curSize = tilingData_->blockSizeCol;
                     for (uint16_t vlLoopIdx = 0; vlLoopIdx < normalLoopNum; vlLoopIdx++) {
                         inputMaskReg = AscendC::Reg::UpdateMask<IN_TYPE>(curSize);
                         AscendC::Reg::LoadAlign(vReg0, xLocal + rowIdx * inputColAlign +
-                                                                colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
+                                                           colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
                         AscendC::Reg::Div<float, &mode>(vReg13, vReg0, vReg8, defaultMaskReg);
 
                         if constexpr (IsSameType<OUT_TYPE, hifloat8_t>::value) {
-                            AscendC::Reg::Cast<OUT_TYPE, float, castTrait32toh8Zero>(vReg15, vReg13,
-                                                                                          defaultMaskReg);
+                            AscendC::Reg::Cast<OUT_TYPE, float, castTrait32toh8Zero>(vReg15, vReg13, defaultMaskReg);
                         } else if constexpr (IsSameType<OUT_TYPE, int8_t>::value) {
                             AscendC::Reg::Cast<int16_t, float, castTraitF32ToI16>(vReg19, vReg13, defaultMaskReg);
                             AscendC::Reg::Cast<half, int16_t, castTraitI16ToF16>(vReg20, vReg19, defaultMaskReg);
@@ -398,42 +396,40 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                 for (uint16_t vlLoopIdx = 0; vlLoopIdx < tailLoopNum; vlLoopIdx++) {
                     inputMaskReg = AscendC::Reg::UpdateMask<IN_TYPE>(curSize);
                     AscendC::Reg::LoadAlign(vReg0, xLocal + rowIdx * inputColAlign +
-                                                            normalColBlockLoop * tilingData_->blockSizeCol +
-                                                            vlLoopIdx * VL);
+                                                       normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL);
                     AscendC::Reg::And((AscendC::Reg::RegTensor<uint32_t>&)vReg3,
-                                           (AscendC::Reg::RegTensor<uint32_t>&)vReg0,
-                                           (AscendC::Reg::RegTensor<uint32_t>&)vRegFp32Max, inputMaskReg);
+                                      (AscendC::Reg::RegTensor<uint32_t>&)vReg0,
+                                      (AscendC::Reg::RegTensor<uint32_t>&)vRegFp32Max, inputMaskReg);
                     AscendC::Reg::Max<uint32_t, AscendC::Reg::MaskMergeMode::MERGING>(
                         (AscendC::Reg::RegTensor<uint32_t>&)vReg2, (AscendC::Reg::RegTensor<uint32_t>&)vReg2,
                         (AscendC::Reg::RegTensor<uint32_t>&)vReg3, inputMaskReg);
                 }
 
-                AscendC::Reg::Reduce<Reg::ReduceType::MAX, uint32_t>(
-                    (AscendC::Reg::RegTensor<uint32_t>&)vReg3, (AscendC::Reg::RegTensor<uint32_t>&)vReg2,
-                    defaultMaskReg);
+                AscendC::Reg::Reduce<Reg::ReduceType::MAX, uint32_t>((AscendC::Reg::RegTensor<uint32_t>&)vReg3,
+                                                                     (AscendC::Reg::RegTensor<uint32_t>&)vReg2,
+                                                                     defaultMaskReg);
 
                 AscendC::Reg::Duplicate(vReg4, vReg3, defaultMaskReg);
 
                 // brc(input_max) - 位模式直接参与计算
                 AscendC::Reg::Div<float, &mode>(vReg8, (AscendC::Reg::RegTensor<float>&)vReg4, fp8MaxValue,
-                                                     defaultMaskReg);
-                AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(
-                    scaleMaskReg, (AscendC::Reg::RegTensor<uint32_t>&)vReg8, infValue_, defaultMaskReg);
+                                                defaultMaskReg);
+                AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::Reg::RegTensor<uint32_t>&)vReg8,
+                                                              infValue_, defaultMaskReg);
                 AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(vReg8, vReg8, reciprocalScale,
-                                                                                         scaleMaskReg);
+                                                                               scaleMaskReg);
 
                 // copy out scale
                 Reg::StoreUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleLocal, vReg8, ureg,
-                                                                                       static_cast<uint32_t>(1));
+                                                                             static_cast<uint32_t>(1));
                 Reg::StoreUnAlignPost<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleLocal, ureg,
-                                                                                           static_cast<int32_t>(0));
+                                                                                 static_cast<int32_t>(0));
 
                 curSize = tailBlockSize;
                 for (uint16_t vlLoopIdx = 0; vlLoopIdx < tailLoopNum; vlLoopIdx++) {
                     inputMaskReg = AscendC::Reg::UpdateMask<IN_TYPE>(curSize);
                     AscendC::Reg::LoadAlign(vReg0, xLocal + rowIdx * inputColAlign +
-                                                            normalColBlockLoop * tilingData_->blockSizeCol +
-                                                            vlLoopIdx * VL);
+                                                       normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL);
                     AscendC::Reg::Div<float, &mode>(vReg13, vReg0, vReg8, defaultMaskReg);
 
                     if constexpr (IsSameType<OUT_TYPE, hifloat8_t>::value) {
@@ -464,18 +460,18 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                     for (uint16_t vlLoopIdx = 0; vlLoopIdx < normalLoopNum; vlLoopIdx++) {
                         inputMaskReg = AscendC::Reg::UpdateMask<IN_TYPE>(curSize);
                         AscendC::Reg::LoadAlign(vReg0, xLocal + rowIdx * inputColAlign +
-                                                                colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
+                                                           colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
                         AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vReg3,
-                                               (AscendC::Reg::RegTensor<uint16_t>&)vReg0,
-                                               (AscendC::Reg::RegTensor<uint16_t>&)vRegFp16Max, inputMaskReg);
+                                          (AscendC::Reg::RegTensor<uint16_t>&)vReg0,
+                                          (AscendC::Reg::RegTensor<uint16_t>&)vRegFp16Max, inputMaskReg);
 
                         AscendC::Reg::Max<IN_TYPE, AscendC::Reg::MaskMergeMode::MERGING>(vReg2, vReg2, vReg3,
-                                                                                                   inputMaskReg);
+                                                                                         inputMaskReg);
                     }
 
                     AscendC::Reg::Reduce<Reg::ReduceType::MAX>((AscendC::Reg::RegTensor<uint16_t>&)vReg3,
-                                                                         (AscendC::Reg::RegTensor<uint16_t>&)vReg2,
-                                                                         defaultMaskReg);
+                                                               (AscendC::Reg::RegTensor<uint16_t>&)vReg2,
+                                                               defaultMaskReg);
 
                     // brc(input_max)
                     AscendC::Reg::Duplicate(vReg4, vReg3, defaultMaskReg);
@@ -488,20 +484,20 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                     AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(
                         scaleMaskReg, (AscendC::Reg::RegTensor<uint32_t>&)vReg8, infValue_, defaultMaskReg);
                     // Min(input_max / FP_MAX, 1 / minScale)
-                    AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(
-                        vReg8, vReg8, reciprocalScale, scaleMaskReg);
+                    AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(vReg8, vReg8, reciprocalScale,
+                                                                                   scaleMaskReg);
 
                     // copy out scale
                     Reg::StoreUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleLocal, vReg8, ureg,
-                                                                                           static_cast<uint32_t>(1));
+                                                                                 static_cast<uint32_t>(1));
                     Reg::StoreUnAlignPost<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleLocal, ureg,
-                                                                                               static_cast<int32_t>(0));
+                                                                                     static_cast<int32_t>(0));
 
                     curSize = tilingData_->blockSizeCol;
                     for (uint16_t vlLoopIdx = 0; vlLoopIdx < normalLoopNum; vlLoopIdx++) {
                         inputMaskReg = AscendC::Reg::UpdateMask<IN_TYPE>(curSize);
                         AscendC::Reg::LoadAlign(vReg0, xLocal + rowIdx * inputColAlign +
-                                                                colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
+                                                           colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
                         AscendC::Reg::Cast<float, IN_TYPE, castTraitZero>(vReg9, vReg0, defaultMaskReg);
                         AscendC::Reg::Cast<float, IN_TYPE, castTraitOne>(vReg10, vReg0, defaultMaskReg);
                         AscendC::Reg::Interleave(vReg11, vReg12, vReg9, vReg10);
@@ -509,10 +505,8 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                         AscendC::Reg::Div<float, &mode>(vReg14, vReg12, vReg8, defaultMaskReg);
 
                         if constexpr (IsSameType<OUT_TYPE, hifloat8_t>::value) {
-                            AscendC::Reg::Cast<OUT_TYPE, float, castTrait32toh8Zero>(vReg15, vReg13,
-                                                                                          defaultMaskReg);
-                            AscendC::Reg::Cast<OUT_TYPE, float, castTrait32toh8Zero>(vReg16, vReg14,
-                                                                                          defaultMaskReg);
+                            AscendC::Reg::Cast<OUT_TYPE, float, castTrait32toh8Zero>(vReg15, vReg13, defaultMaskReg);
+                            AscendC::Reg::Cast<OUT_TYPE, float, castTrait32toh8Zero>(vReg16, vReg14, defaultMaskReg);
                         } else if constexpr (IsSameType<OUT_TYPE, int8_t>::value) {
                             AscendC::Reg::Cast<int16_t, float, castTraitF32ToI16>(vReg19, vReg13, defaultMaskReg);
                             AscendC::Reg::Cast<half, int16_t, castTraitI16ToF16>(vReg20, vReg19, defaultMaskReg);
@@ -542,19 +536,16 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                 for (uint16_t vlLoopIdx = 0; vlLoopIdx < tailLoopNum; vlLoopIdx++) {
                     inputMaskReg = AscendC::Reg::UpdateMask<IN_TYPE>(curSize);
                     AscendC::Reg::LoadAlign(vReg0, xLocal + rowIdx * inputColAlign +
-                                                            normalColBlockLoop * tilingData_->blockSizeCol +
-                                                            vlLoopIdx * VL);
+                                                       normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL);
                     AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vReg3,
-                                           (AscendC::Reg::RegTensor<uint16_t>&)vReg0,
-                                           (AscendC::Reg::RegTensor<uint16_t>&)vRegFp16Max, inputMaskReg);
+                                      (AscendC::Reg::RegTensor<uint16_t>&)vReg0,
+                                      (AscendC::Reg::RegTensor<uint16_t>&)vRegFp16Max, inputMaskReg);
 
-                    AscendC::Reg::Max<IN_TYPE, AscendC::Reg::MaskMergeMode::MERGING>(vReg2, vReg2, vReg3,
-                                                                                               inputMaskReg);
+                    AscendC::Reg::Max<IN_TYPE, AscendC::Reg::MaskMergeMode::MERGING>(vReg2, vReg2, vReg3, inputMaskReg);
                 }
 
                 AscendC::Reg::Reduce<Reg::ReduceType::MAX>((AscendC::Reg::RegTensor<uint16_t>&)vReg3,
-                                                                     (AscendC::Reg::RegTensor<uint16_t>&)vReg2,
-                                                                     defaultMaskReg);
+                                                           (AscendC::Reg::RegTensor<uint16_t>&)vReg2, defaultMaskReg);
 
                 // brc(input_max)
                 AscendC::Reg::Duplicate(vReg4, vReg3, defaultMaskReg);
@@ -564,24 +555,23 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
 
                 // input_max / FP_MAX
                 AscendC::Reg::Div<float, &mode>(vReg8, vReg5, fp8MaxValue, defaultMaskReg);
-                AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(
-                    scaleMaskReg, (AscendC::Reg::RegTensor<uint32_t>&)vReg8, infValue_, defaultMaskReg);
+                AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::Reg::RegTensor<uint32_t>&)vReg8,
+                                                              infValue_, defaultMaskReg);
                 // Min(input_max / FP_MAX, 1 / minScale)
                 AscendC::Reg::Min<float, AscendC::Reg::MaskMergeMode::MERGING>(vReg8, vReg8, reciprocalScale,
-                                                                                         scaleMaskReg);
+                                                                               scaleMaskReg);
 
                 // copy out scale
                 Reg::StoreUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleLocal, vReg8, ureg,
-                                                                                       static_cast<uint32_t>(1));
+                                                                             static_cast<uint32_t>(1));
                 Reg::StoreUnAlignPost<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleLocal, ureg,
-                                                                                           static_cast<int32_t>(0));
+                                                                                 static_cast<int32_t>(0));
 
                 curSize = tailBlockSize;
                 for (uint16_t vlLoopIdx = 0; vlLoopIdx < tailLoopNum; vlLoopIdx++) {
                     inputMaskReg = AscendC::Reg::UpdateMask<IN_TYPE>(curSize);
                     AscendC::Reg::LoadAlign(vReg0, xLocal + rowIdx * inputColAlign +
-                                                            normalColBlockLoop * tilingData_->blockSizeCol +
-                                                            vlLoopIdx * VL);
+                                                       normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL);
                     AscendC::Reg::Cast<float, IN_TYPE, castTraitZero>(vReg9, vReg0, defaultMaskReg);
                     AscendC::Reg::Cast<float, IN_TYPE, castTraitOne>(vReg10, vReg0, defaultMaskReg);
                     AscendC::Reg::Interleave(vReg11, vReg12, vReg9, vReg10);

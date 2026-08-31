@@ -284,16 +284,16 @@ __aicore__ inline void GetRowMax(int32_t onceC, LocalTensor<float>& maxUb, Local
         AscendC::Reg::Move<T1, AscendC::Reg::MaskMergeMode::MERGING>(maxReg, maxRegT, preg1);
         if constexpr (sizeof(T1) == sizeof(half)) {
             // 再做reducemax操作，因为bf16不支持vcmax, FP32不用做这个unpack操作
-            AscendC::Reg::UnPack<int32_t, int16_t, AscendC::Reg::HighLowPart::LOWEST>(
-                (RegTensor<int32_t>&)maxLowReg, (RegTensor<int16_t>&)maxReg);
-            AscendC::Reg::UnPack<int32_t, int16_t, AscendC::Reg::HighLowPart::HIGHEST>(
-                (RegTensor<int32_t>&)maxHighReg, (RegTensor<int16_t>&)maxReg);
+            AscendC::Reg::UnPack<int32_t, int16_t, AscendC::Reg::HighLowPart::LOWEST>((RegTensor<int32_t>&)maxLowReg,
+                                                                                      (RegTensor<int16_t>&)maxReg);
+            AscendC::Reg::UnPack<int32_t, int16_t, AscendC::Reg::HighLowPart::HIGHEST>((RegTensor<int32_t>&)maxHighReg,
+                                                                                       (RegTensor<int16_t>&)maxReg);
             AscendC::Reg::Cast<float, T1, castB16ToB32>(maxLowRegFp32, maxLowReg, preg2);
             AscendC::Reg::Cast<float, T1, castB16ToB32>(maxHighRegFp32, maxHighReg, preg2);
             AscendC::Reg::Max(maxRegFp32, maxLowRegFp32, maxHighRegFp32, preg2);
-            AscendC::Reg::Reduce<ReduceType::MAX>(maxRegLast, maxRegFp32, preg2);
+            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxRegLast, maxRegFp32, preg2);
         } else {
-            AscendC::Reg::Reduce<ReduceType::MAX>((RegTensor<T1>&)maxRegLast, maxReg, preg);
+            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>((RegTensor<T1>&)maxRegLast, maxReg, preg);
         }
         // 再和上一次max做比较
         AscendC::Reg::LoadAlign(maxUbReg, maxUbAddr);
@@ -329,8 +329,7 @@ __aicore__ inline void ComputeSubExp(LocalTensor<T1>& x1Local, LocalTensor<float
             AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T1>(jj, vfLenB32);
             AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(jj, vfLenB32);
             if constexpr (sizeof(T1) == 2) {
-                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, inputUbAddr,
-                                                                                               srcOffset);
+                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, inputUbAddr, srcOffset);
                 AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegfp32, vreg0, preg);
             } else {
                 AscendC::Reg::LoadAlign((RegTensor<T1>&)srcRegfp32, inputUbAddr, srcOffset);
@@ -369,8 +368,7 @@ __aicore__ inline void ComputeSubExpTail(LocalTensor<T1>& x1Local, LocalTensor<f
             AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T1>(jj, vfLenB32);
             AddrReg outOffset = AscendC::Reg::CreateAddrReg<float>(jj, vfLenB32);
             if constexpr (sizeof(T1) == 2) {
-                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, inputUbAddr,
-                                                                                               srcOffset);
+                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, inputUbAddr, srcOffset);
                 AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegfp32, vreg0, copyOutReg);
             } else {
                 AscendC::Reg::LoadAlign((RegTensor<T1>&)srcRegfp32, inputUbAddr, srcOffset);
@@ -380,8 +378,8 @@ __aicore__ inline void ComputeSubExpTail(LocalTensor<T1>& x1Local, LocalTensor<f
             AscendC::Reg::StoreAlign(tmpUbAddr, expReg, outOffset, copyOutReg);
         }
         if constexpr (sizeof(T1) == 2) {
-            AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                vreg0, inputUbAddr + repeatTimes * vfLenB32);
+            AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0,
+                                                                                 inputUbAddr + repeatTimes * vfLenB32);
             AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegfp32, vreg0, preg);
         } else {
             AscendC::Reg::LoadAlign((RegTensor<T1>&)srcRegfp32, inputUbAddr + repeatTimes * vfLenB32);
@@ -471,8 +469,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
             AddrReg srcOffsetJ = AscendC::Reg::CreateAddrReg<T1>(j, vfLenB32);
             AddrReg srcOffsety = AscendC::Reg::CreateAddrReg<float>(j, vfLenB32);
             if constexpr (sizeof(T1) == 2) {
-                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg, srcUbAddr,
-                                                                                               srcOffsetJ);
+                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg, srcUbAddr, srcOffsetJ);
                 AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegFp32, srcReg, pMask);
             } else {
                 AscendC::Reg::LoadAlign((RegTensor<T1>&)srcRegFp32, srcUbAddr, srcOffsetJ);
@@ -593,8 +590,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
                 if constexpr (sizeof(T1) == sizeof(half) && reduction == 0 && labelS == 0) {
                     AddrReg outOffset = AscendC::Reg::CreateAddrReg<T1>(j, vfLen);
                     AscendC::Reg::Cast<T1, float, castB32ToB16>(lossMulRegB16, lossMulReg1, preg);
-                    AscendC::Reg::StoreAlign<T1, StoreDist::DIST_PACK_B32>(lossOutUbAddrB16, lossMulRegB16,
-                                                                                outOffset, preg);
+                    AscendC::Reg::StoreAlign<T1, StoreDist::DIST_PACK_B32>(lossOutUbAddrB16, lossMulRegB16, outOffset,
+                                                                           preg);
                 } else {
                     AscendC::Reg::StoreAlign(lossOutUbAddr, lossMulReg1, srcOffset, preg);
                     if constexpr (labelS != 0) {
@@ -605,8 +602,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
                 if constexpr (sizeof(T1) == sizeof(half) && reduction == 0 && labelS == 0) {
                     AddrReg outOffset = AscendC::Reg::CreateAddrReg<T1>(j, vfLen);
                     AscendC::Reg::Cast<T1, float, castB32ToB16>(lossMulRegB16, lossMulReg, preg);
-                    AscendC::Reg::StoreAlign<T1, StoreDist::DIST_PACK_B32>(lossOutUbAddrB16, lossMulRegB16,
-                                                                                outOffset, preg);
+                    AscendC::Reg::StoreAlign<T1, StoreDist::DIST_PACK_B32>(lossOutUbAddrB16, lossMulRegB16, outOffset,
+                                                                           preg);
                 } else {
                     AscendC::Reg::StoreAlign(lossOutUbAddr, lossMulReg, srcOffset, preg);
                     if constexpr (labelS != 0) {
@@ -770,7 +767,7 @@ __aicore__ inline void ReduceSumOne(MaskReg& preg, MaskReg& preg2, __ubuf__ floa
     RegTensor<float> srcRegLossSum;
     AscendC::Reg::LoadAlign(regClean, clearAddr);
     AscendC::Reg::LoadAlign(srcRegLoss, lossUbAddr);
-    AscendC::Reg::Reduce<ReduceType::SUM>(srcRegLossSum, srcRegLoss, preg);
+    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(srcRegLossSum, srcRegLoss, preg);
     AscendC::Reg::Add(srcRegLoss, srcRegLossSum, regClean, preg2);
     AscendC::Reg::StoreAlign(clearAddr, srcRegLoss, preg2);
 }
@@ -833,7 +830,7 @@ __aicore__ inline void DataCopyAddSumT(RegTensor<float>& srcReg0, RegTensor<floa
     AscendC::Reg::LoadAlign(srcReg1, srcAddr + repeatTimes1 * vfLen);
     AscendC::Reg::Add(srcRegT, srcReg1, srcReg0, preg);
     AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(srcReg0, srcRegT, preg);
-    AscendC::Reg::Reduce<ReduceType::SUM>(srcRegT, srcReg0, regAllFp32);
+    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(srcRegT, srcReg0, regAllFp32);
     AscendC::Reg::StoreAlign(dstAddr, srcRegT, preg2);
 }
 
@@ -1054,8 +1051,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
             AddrReg srcOffsetJ = AscendC::Reg::CreateAddrReg<T1>(j, vfLenB32);
             AddrReg srcOffsety = AscendC::Reg::CreateAddrReg<float>(j, vfLenB32);
             if constexpr (sizeof(T1) == sizeof(half)) {
-                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg, srcUbAddr,
-                                                                                               srcOffsetJ);
+                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg, srcUbAddr, srcOffsetJ);
                 AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegFp32, srcReg, maskAll);
             } else {
                 AscendC::Reg::LoadAlign(srcRegFp32, srcUbAddrB32, srcOffsety);
@@ -1074,8 +1070,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         }
         MaskReg pMask1 = UpdateMask<float>(sreg1);
         if constexpr (sizeof(T1) == sizeof(half)) {
-            AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                srcReg, srcUbAddr + repeatTimes * vfLenB32);
+            AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg,
+                                                                                 srcUbAddr + repeatTimes * vfLenB32);
             AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegFp32, srcReg, pMask);
         } else {
             AscendC::Reg::LoadAlign(srcRegFp32, srcUbAddrB32 + repeatTimes * vfLenB32);

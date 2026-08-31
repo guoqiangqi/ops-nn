@@ -32,8 +32,7 @@ __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, Reg::Reg
         Reg::Cast<bfloat16_t, float, CASTB4TOB2>(regBf16, srcReg, maskReg);
         Reg::DataCopy<bfloat16_t, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regBf16, maskReg);
     } else if constexpr (sizeof(T) == DIGHT4) {
-        Reg::DataCopy<T, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(addr, (Reg::RegTensor<T>&)srcReg,
-                                                                           maskReg);
+        Reg::DataCopy<T, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(addr, (Reg::RegTensor<T>&)srcReg, maskReg);
     } else {
         Reg::UnalignRegForStore uReg;
         Reg::DataCopyUnAlign(addr, srcReg, uReg, 1);
@@ -42,8 +41,8 @@ __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, Reg::Reg
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, Reg::RegTensor<U>& dstReg,
-                                    Reg::MaskReg& preg, uint32_t offset)
+__aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, Reg::RegTensor<U>& dstReg, Reg::MaskReg& preg,
+                                    uint32_t offset)
 {
     auto addr = (__local_mem__ T*)srcAddr + offset;
     if constexpr (IsSameType<T, bfloat16_t>::value) {
@@ -62,15 +61,14 @@ __aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, Reg::RegT
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, Reg::RegTensor<U>& dstReg,
-                                       Reg::MaskReg& preg, Reg::AddrReg& offset)
+__aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, Reg::RegTensor<U>& dstReg, Reg::MaskReg& preg,
+                                       Reg::AddrReg& offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::DataCopy(dstReg, (__local_mem__ half*)srcAddr, offset);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         Reg::RegTensor<bfloat16_t> regBf16;
-        Reg::DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(regBf16, (__local_mem__ bfloat16_t*)srcAddr,
-                                                                            offset);
+        Reg::DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(regBf16, (__local_mem__ bfloat16_t*)srcAddr, offset);
         Reg::Cast<float, bfloat16_t, CASTB2TOB4>(dstReg, regBf16, preg);
     } else {
         Reg::DataCopy(dstReg, (__local_mem__ float*)srcAddr, offset);
@@ -138,8 +136,8 @@ __aicore__ inline void CalcDivAndMod(Reg::RegTensor<TINDEX>& totalReg, Reg::RegT
 }
 
 template <typename TINDEX, typename UINDEX, int32_t SPLIT_MODE>
-__aicore__ inline void CalcRealIndex(Reg::RegTensor<TINDEX>& resIndex, Reg::RegTensor<UINDEX>& index,
-                                     TINDEX wInDim, TINDEX inHW, TINDEX curkW, TINDEX curkHW, TINDEX curOffset)
+__aicore__ inline void CalcRealIndex(Reg::RegTensor<TINDEX>& resIndex, Reg::RegTensor<UINDEX>& index, TINDEX wInDim,
+                                     TINDEX inHW, TINDEX curkW, TINDEX curkHW, TINDEX curOffset)
 {
     Reg::MaskReg maskOne = Reg::CreateMask<UINDEX, Reg::MaskPattern::VL1>();
     Reg::RegTensor<int32_t> regTmp;
@@ -513,7 +511,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Process()
         BaseCompute(curLocalIdx);
         curLocalIdx++;
         if (curLocalIdx == BATCH_COPYOUT_COUNT) {
-            AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
+            PoolUtils::DataMove::CopyOut<T>(this->outputUB_, this->yGm_, curLocalIdx, outputOffset);
             CopyOutIndices(curLocalIdx, outputOffset);
             InitOutputBuffer();
             outputOffset = outIdx + 1;
@@ -521,7 +519,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Process()
         }
     }
     if (curLocalIdx != 0) {
-        AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
+        PoolUtils::DataMove::CopyOut<T>(this->outputUB_, this->yGm_, curLocalIdx, outputOffset);
         CopyOutIndices(curLocalIdx, outputOffset);
     }
     if constexpr (IsSameType<T, half>::value) {

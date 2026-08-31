@@ -33,15 +33,13 @@ __aicore__ inline void IndexConvNhwc(Reg::RegTensor<T>& argmaxReg, Reg::RegTenso
     AscendC::Reg::RegTensor<T> wTmpIndexReg;
     AscendC::Reg::RegTensor<T> tmpReg;
     AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::MaskReg
-        allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
     AscendC::Reg::Div(hTmpIndexReg, argmaxReg, wOutputConstReg, allMask);
     if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::Reg::Adds(tmpReg, hTmpIndexReg, T(-curHIndex), allMask);
         AscendC::Reg::Cast<int32_t, int64_t, castTraitI64I32>(hIndexReg, tmpReg, allMask);
-        AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)hIndexReg,
-                                (AscendC::Reg::RegTensor<int64_t>&)hIndexReg);
+        AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)hIndexReg, (AscendC::Reg::RegTensor<int64_t>&)hIndexReg);
     } else {
         AscendC::Reg::Adds(hIndexReg, hTmpIndexReg, T(-curHIndex), allMask);
     }
@@ -51,19 +49,18 @@ __aicore__ inline void IndexConvNhwc(Reg::RegTensor<T>& argmaxReg, Reg::RegTenso
     if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::Reg::Adds(tmpReg, wTmpIndexReg, T(-curWIndex), allMask);
         AscendC::Reg::Cast<int32_t, int64_t, castTraitI64I32>(wIndexReg, tmpReg, allMask);
-        AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)wIndexReg,
-                                (AscendC::Reg::RegTensor<int64_t>&)wIndexReg);
+        AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)wIndexReg, (AscendC::Reg::RegTensor<int64_t>&)wIndexReg);
     } else {
         AscendC::Reg::Adds(wIndexReg, wTmpIndexReg, T(-curWIndex), allMask);
     }
 
     AscendC::Reg::Muls((AscendC::Reg::RegTensor<int32_t>&)argmaxReg, hIndexReg, wOutputActual, allMaskU32);
-    AscendC::Reg::Add((AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
-                           (AscendC::Reg::RegTensor<int32_t>&)argmaxReg, wIndexReg,
-                           allMaskU32); // H + W
+    AscendC::Reg::Add((AscendC::Reg::RegTensor<int32_t>&)argmaxReg, (AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
+                      wIndexReg,
+                      allMaskU32); // H + W
 
-    AscendC::Reg::Muls((AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
-                            (AscendC::Reg::RegTensor<int32_t>&)argmaxReg, cOutputAligned, allMaskU32);
+    AscendC::Reg::Muls((AscendC::Reg::RegTensor<int32_t>&)argmaxReg, (AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
+                       cOutputAligned, allMaskU32);
     AscendC::Reg::RegTensor<int32_t> cIncReg;
     AscendC::Reg::Arange(cIncReg, (cOffset));
     if constexpr (IS_MUL_C == 1) {
@@ -75,12 +72,12 @@ __aicore__ inline void IndexConvNhwc(Reg::RegTensor<T>& argmaxReg, Reg::RegTenso
         AscendC::Reg::Sub(cIncReg, cIncReg, tmpReg, allMaskU32);
     }
 
-    AscendC::Reg::Add((AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
-                           (AscendC::Reg::RegTensor<int32_t>&)argmaxReg, cIncReg,
-                           allMaskU32); // H + W + C
-    AscendC::Reg::Adds((AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
-                            (AscendC::Reg::RegTensor<int32_t>&)argmaxReg, nOffset,
-                            allMaskU32); // H + W + C + N
+    AscendC::Reg::Add((AscendC::Reg::RegTensor<int32_t>&)argmaxReg, (AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
+                      cIncReg,
+                      allMaskU32); // H + W + C
+    AscendC::Reg::Adds((AscendC::Reg::RegTensor<int32_t>&)argmaxReg, (AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
+                       nOffset,
+                       allMaskU32); // H + W + C + N
 }
 
 template <typename T>
@@ -99,12 +96,11 @@ __aicore__ inline void GetContinuousInput(Reg::RegTensor<T3>& argmaxReg, Reg::Re
 {
     if constexpr (std::negation<std::is_same<T1, float>>::value) { // T1为16位的话
         AscendC::Reg::RegTensor<T1> gradRegT1;
-        AscendC::Reg::MaskReg
-            allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
         AscendC::Reg::DataCopy(gradRegT1, gradAddr + argmaxOffset);
         AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)gradRegT1,
-                                  (AscendC::Reg::RegTensor<uint16_t>&)gradRegT1);
+                             (AscendC::Reg::RegTensor<uint16_t>&)gradRegT1);
         AscendC::Reg::Cast<computeType, T1, castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
     } else {
         AscendC::Reg::DataCopy(gradReg, gradAddr + argmaxOffset);

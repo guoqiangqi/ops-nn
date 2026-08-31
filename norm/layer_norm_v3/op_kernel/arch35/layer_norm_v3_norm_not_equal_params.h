@@ -22,17 +22,17 @@
 namespace LayerNormV3 {
 using namespace AscendC;
 using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MaskPattern;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::MemType;
+using AscendC::Reg::Reduce;
 using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
-using AscendC::Reg::LoadAlign;
-using AscendC::Reg::Reduce;
-using AscendC::Reg::StoreAlign;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
@@ -525,7 +525,7 @@ private:
             for (uint16_t a = 0; a < currentANum; a++) {
                 LoadRegForDtype(xInUb, x, pregLoop, (a * aStride));
                 Muls(meanSum, x, n, pregLoop);
-                Reduce<ReduceType::SUM>(mean, meanSum, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregLoop);
                 Muls(mean, mean, nCorrectionFactor, pregOne);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
 
@@ -534,7 +534,7 @@ private:
                 StoreRegForDtype(xSubMeanUb, xMeanSub, pregLoop, (a * aStride));
                 Mul(square, xMeanSub, xMeanSub, pregLoop);
                 Muls(varSum, square, n, pregLoop);
-                Reduce<ReduceType::SUM>(var, varSum, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregLoop);
                 Muls(var, var, nCorrectionFactor, pregOne);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
             }
@@ -578,7 +578,7 @@ private:
                 Muls(meanSum1, x1, n, pregFull);
                 Muls(meanSum2, x2, n, pregTail);
                 Add(meanSum, meanSum1, meanSum2, pregFull);
-                Reduce<ReduceType::SUM>(mean, meanSum, pregFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
                 Muls(mean, mean, nCorrectionFactor, pregOne);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
 
@@ -592,7 +592,7 @@ private:
                 Muls(varSum1, square1, n, pregFull);
                 Muls(varSum2, square2, n, pregTail);
                 Add(varSum, varSum1, varSum2, pregFull);
-                Reduce<ReduceType::SUM>(var, varSum, pregFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
                 Muls(var, var, nCorrectionFactor, pregOne);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
             }
@@ -640,7 +640,7 @@ private:
                     Muls(x1, x1, n, pregFull);
                     Muls(x2, x2, n, pregFull);
                     Add(meanSum, x1, x2, pregFull);
-                    Reduce<ReduceType::SUM>(mean, meanSum, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + r), mean, pregOne);
                 }
@@ -654,7 +654,7 @@ private:
                     Muls(x1, x1, n, pregFull);
                     Muls(x2, x2, n, pregLoop);
                     Add(meanSum, x1, x2, pregFull);
-                    Reduce<ReduceType::SUM>(mean, meanSum, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), mean,
                         pregOne);
@@ -664,7 +664,7 @@ private:
                     LoadRegForDtype(xInUb + binaryAddRemainderCeilLoop * VL_B32, x1, pregFull,
                                     (r * VL_B32 + a * aStride));
                     Muls(x1, x1, n, pregFull);
-                    Reduce<ReduceType::SUM>(mean, x1, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r), mean,
                         pregOne);
@@ -675,7 +675,7 @@ private:
                 MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
                 for (uint16_t a = 0; a < currentANum; a++) {
                     LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
-                    Reduce<ReduceType::SUM>(mean, x1, pregLast);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregLast);
                     Muls(mean, mean, nCorrectionFactor, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
                 }
@@ -689,7 +689,7 @@ private:
                     ShiftLefts((RegTensor<uint32_t>&)shlReg, (RegTensor<uint32_t>&)x2, static_cast<int16_t>(0),
                                pregLast);
                     Add(x1, x1, shlReg, pregFull);
-                    Reduce<ReduceType::SUM>(mean, x1, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
                     Muls(mean, mean, nCorrectionFactor, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
                 }
@@ -726,7 +726,7 @@ private:
                     Muls(square1, square1, n, pregFull);
                     Muls(square2, square2, n, pregFull);
                     Add(varSum, square1, square2, pregFull);
-                    Reduce<ReduceType::SUM>(var, varSum, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + r), var, pregOne);
                 }
@@ -748,7 +748,7 @@ private:
                     Muls(square1, square1, n, pregFull);
                     Muls(square2, square2, n, pregLoop);
                     Add(varSum, square1, square2, pregFull);
-                    Reduce<ReduceType::SUM>(var, varSum, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), var,
                         pregOne);
@@ -762,7 +762,7 @@ private:
                                      (r * VL_B32 + a * aStride));
                     Mul(square1, xMeanSub1, xMeanSub1, pregFull);
                     Muls(square1, square1, n, pregFull);
-                    Reduce<ReduceType::SUM>(var, square1, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, square1, pregFull);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r), var,
                         pregOne);
@@ -773,7 +773,7 @@ private:
                 MaskReg pregLast = UpdateMask<float>(lastBinaryAddNumTmp);
                 for (uint16_t a = 0; a < currentANum; a++) {
                     LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
-                    Reduce<ReduceType::SUM>(var, x1, pregLast);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregLast);
                     Muls(var, var, nCorrectionFactor, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
                 }
@@ -787,7 +787,7 @@ private:
                     ShiftLefts((RegTensor<uint32_t>&)shlReg, (RegTensor<uint32_t>&)x2, static_cast<int16_t>(0),
                                pregLast);
                     Add(x1, x1, shlReg, pregFull);
-                    Reduce<ReduceType::SUM>(var, x1, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregFull);
                     Muls(var, var, nCorrectionFactor, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
                 }
@@ -1007,12 +1007,10 @@ private:
                 uint32_t sreg0 = reduceNum;
                 for (uint16_t r = 0; r < loopCount; r++) {
                     pregLoop = UpdateMask<float>(sreg0);
-                    AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(a, numColAlignTwo, r,
-                                                                                                  VL_B32);
-                    AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(
-                        a, numColAlignTwoGamma, r, VL_B32);
-                    AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(a, numColAlignTwo, r,
-                                                                                              VL_B32);
+                    AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(a, numColAlignTwo, r, VL_B32);
+                    AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(a, numColAlignTwoGamma, r,
+                                                                                        VL_B32);
+                    AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(a, numColAlignTwo, r, VL_B32);
                     LoadTensorForDtypeTIn<float>(xSubMeanUb, x1, pregLoop, xRegAddr);
                     LoadTensorForDtypeTIn<float>(xSubMeanUbNext, x2, pregLoop, xRegAddr);
                     Mul(y1, x1, rsqrt1, pregLoop);
@@ -1103,10 +1101,10 @@ private:
                         pregLoop = UpdateMask<float>(sreg0);
                         AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(
                             loop, numColAlignTwoSecond, a, numColAlignTwo, r, VL_B32);
-                        AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(
-                            a, numColAlignTwoGamma, r, VL_B32);
-                        AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(
-                            loop, numColAlignTwoSecond, a, numColAlignTwo, r, VL_B32);
+                        AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(a, numColAlignTwoGamma, r,
+                                                                                            VL_B32);
+                        AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(loop, numColAlignTwoSecond, a,
+                                                                                        numColAlignTwo, r, VL_B32);
                         LoadTensorForDtypeTIn<float>(xSubMeanUbFirstEnd, x1, pregLoop, xRegAddr);
                         LoadTensorForDtypeTIn<float>(xSubMeanUbFirstEndNext, x2, pregLoop, xRegAddr);
                         Mul(y1, x1, rsqrt1, pregLoop);
@@ -1142,11 +1140,11 @@ private:
                     uint32_t sreg0 = reduceNum;
                     for (uint16_t r = 0; r < loopCount; r++) {
                         pregLoop = UpdateMask<float>(sreg0);
-                        AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(
-                            loop, numColAlignTwoSecond, 0, 0, r, VL_B32);
+                        AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(loop, numColAlignTwoSecond,
+                                                                                            0, 0, r, VL_B32);
                         AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(r, VL_B32);
-                        AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(
-                            loop, numColAlignTwoSecond, 0, 0, r, VL_B32);
+                        AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(loop, numColAlignTwoSecond, 0,
+                                                                                        0, r, VL_B32);
                         LoadTensorForDtypeTIn<float>(xSubMeanUbSecondRem, xRemainder, pregLoop, xRegAddr);
                         Mul(yRemainder, xRemainder, rsqrtRemainder, pregLoop);
                         if constexpr (hasGammaFlag) {
@@ -1200,12 +1198,10 @@ private:
                 uint32_t sreg0 = reduceNum;
                 for (uint16_t r = 0; r < loopCount; r++) {
                     pregLoop = UpdateMask<float>(sreg0);
-                    AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(a, numColAlignTwo, r,
-                                                                                                  VL_B32);
-                    AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(
-                        a, numColAlignTwoGamma, r, VL_B32);
-                    AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(a, numColAlignTwo, r,
-                                                                                              VL_B32);
+                    AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(a, numColAlignTwo, r, VL_B32);
+                    AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(a, numColAlignTwoGamma, r,
+                                                                                        VL_B32);
+                    AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(a, numColAlignTwo, r, VL_B32);
                     LoadTensorForDtypeTIn<float>(xSubMeanUbThird, x1, pregLoop, xRegAddr);
                     LoadTensorForDtypeTIn<float>(xSubMeanUbThirdNext, x2, pregLoop, xRegAddr);
                     Mul(y1, x1, rsqrt1, pregLoop);
@@ -1324,12 +1320,10 @@ private:
                 uint32_t sreg0 = reduceNum;
                 for (uint16_t r = 0; r < loopCount; r++) {
                     pregLoop = UpdateMask<float>(sreg0);
-                    AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(a, numColAlignTwo, r,
-                                                                                                  VL_B32);
-                    AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(
-                        a, numColAlignTwoGamma, r, VL_B32);
-                    AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(a, numColAlignTwo, r,
-                                                                                              VL_B32);
+                    AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(a, numColAlignTwo, r, VL_B32);
+                    AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(a, numColAlignTwoGamma, r,
+                                                                                        VL_B32);
+                    AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(a, numColAlignTwo, r, VL_B32);
                     LoadTensorForDtypeTIn<float>(xSubMeanUb, x1, pregLoop, xRegAddr);
                     LoadTensorForDtypeTIn<float>(xSubMeanUbNext, x2, pregLoop, xRegAddr);
                     Mul(y1, x1, rsqrt1, pregLoop);

@@ -41,15 +41,15 @@ constexpr static uint32_t FLOAT4E1M2SYMBOL = 41; // dstType:float4e1m2
 constexpr static int64_t SWI_FACTOR = 2;
 constexpr static int64_t FP4_WEIGHT = 2;
 
-static constexpr AscendC::Reg::CastTrait CAST_FP32_TO_FP8 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+static constexpr AscendC::Reg::CastTrait CAST_FP32_TO_FP8 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                             AscendC::Reg::MaskMergeMode::ZEROING,
+                                                             AscendC::RoundMode::CAST_RINT};
 static constexpr AscendC::Reg::CastTrait CAST_BF16_FP16_TO_FP32 = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN};
-static constexpr AscendC::Reg::CastTrait CAST_FP32_TO_BF16 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+static constexpr AscendC::Reg::CastTrait CAST_FP32_TO_BF16 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                              AscendC::Reg::MaskMergeMode::ZEROING,
+                                                              AscendC::RoundMode::CAST_RINT};
 static constexpr AscendC::Reg::CastTrait CAST_BF16_TO_FP4 = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT};
@@ -77,12 +77,12 @@ static constexpr AscendC::Reg::CastTrait CAST_FP32_TO_INT16 = {
 static constexpr AscendC::Reg::CastTrait CAST_INT16_TO_FP16 = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_ROUND};
-static constexpr AscendC::Reg::CastTrait CAST_FP16_TO_INT8 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_TRUNC};
-constexpr static AscendC::Reg::CastTrait CAST_FP32_TO_HI8 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::CAST_ROUND};
+static constexpr AscendC::Reg::CastTrait CAST_FP16_TO_INT8 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                              AscendC::Reg::MaskMergeMode::ZEROING,
+                                                              AscendC::RoundMode::CAST_TRUNC};
+constexpr static AscendC::Reg::CastTrait CAST_FP32_TO_HI8 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                             AscendC::Reg::MaskMergeMode::ZEROING,
+                                                             RoundMode::CAST_ROUND};
 static constexpr AscendC::Reg::DivSpecificMode DIV_MODE = {
     AscendC::Reg::MaskMergeMode::ZEROING,
     true,
@@ -184,8 +184,7 @@ __aicore__ inline void Int32Dequant(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPt
                 AscendC::Reg::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg20, vreg24, mask);
             }
             if constexpr (IsSameType<TBias, bfloat16_t>::value) {
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg26,
-                                                                                                       biasAddr);
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg26, biasAddr);
                 AscendC::Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
             }
             // 将dequant后的结果加上bias
@@ -196,10 +195,11 @@ __aicore__ inline void Int32Dequant(__ubuf__ TXtype* xPtr, __ubuf__ float* dstPt
     }
 } // Int32Dequant end
 
-template <bool hasQuantScale, bool quantIsOne>
+template <bool hasQuantScale, bool quantIsOne, int SwigluMode_ = 0>
 __aicore__ inline void SwigluSingleYWithQuantScale(__ubuf__ float* xPtr, __ubuf__ float* qScalePtr,
                                                    __ubuf__ float* dstPtr, uint32_t offset, uint32_t repeatTimes,
-                                                   uint32_t sizePerRepeat, uint32_t count, bool ifQuantIsOne)
+                                                   uint32_t sizePerRepeat, uint32_t count, bool ifQuantIsOne,
+                                                   float clampLit = 0, float gluAlpha = 0, float gluBias = 0)
 {
     float scalarOne = 1.0f;
     uint32_t maskScalarOne = 1;
@@ -227,11 +227,35 @@ __aicore__ inline void SwigluSingleYWithQuantScale(__ubuf__ float* xPtr, __ubuf_
         AscendC::Reg::LoadAlign(vreg1, xActAddr);
         AscendC::Reg::LoadAlign(vreg2, xGateAddr);
 
-        AscendC::Reg::Muls(vreg6, vreg1, -(scalarOne), mask);
-        AscendC::Reg::Exp(vreg7, vreg6, mask);
-        AscendC::Reg::Adds(vreg8, vreg7, scalarOne, mask);
-        AscendC::Reg::Div(vreg9, vreg1, vreg8, mask);
-        AscendC::Reg::Mul(vreg15, vreg9, vreg2, mask);
+        if constexpr (SwigluMode_ == 0) {
+            // mode0: SiLU 前后半，逐指令保持不变
+            AscendC::Reg::Muls(vreg6, vreg1, -(scalarOne), mask);
+            AscendC::Reg::Exp(vreg7, vreg6, mask);
+            AscendC::Reg::Adds(vreg8, vreg7, scalarOne, mask);
+            AscendC::Reg::Div(vreg9, vreg1, vreg8, mask);
+            AscendC::Reg::Mul(vreg15, vreg9, vreg2, mask);
+        } else if constexpr (SwigluMode_ == 2) {
+            // mode2: x_glu.clamp(max=L) -> x_glu·σ(α·x_glu); x_linear clamp(±L)+bias
+            AscendC::Reg::Mins(vreg1, vreg1, clampLit, mask);
+            AscendC::Reg::Muls(vreg6, vreg1, -gluAlpha, mask);
+            AscendC::Reg::Exp(vreg7, vreg6, mask);
+            AscendC::Reg::Adds(vreg8, vreg7, scalarOne, mask);
+            AscendC::Reg::Div(vreg9, vreg1, vreg8, mask);
+            AscendC::Reg::Mins(vreg2, vreg2, clampLit, mask);
+            AscendC::Reg::Maxs(vreg2, vreg2, -clampLit, mask);
+            AscendC::Reg::Adds(vreg2, vreg2, gluBias, mask);
+            AscendC::Reg::Mul(vreg15, vreg9, vreg2, mask);
+        } else if constexpr (SwigluMode_ == 3) {
+            // mode3: SiLU(α=1) 后 clamp(max=L); x_linear clamp(±L) 无 bias
+            AscendC::Reg::Muls(vreg6, vreg1, -(scalarOne), mask);
+            AscendC::Reg::Exp(vreg7, vreg6, mask);
+            AscendC::Reg::Adds(vreg8, vreg7, scalarOne, mask);
+            AscendC::Reg::Div(vreg9, vreg1, vreg8, mask);
+            AscendC::Reg::Mins(vreg9, vreg9, clampLit, mask);
+            AscendC::Reg::Mins(vreg2, vreg2, clampLit, mask);
+            AscendC::Reg::Maxs(vreg2, vreg2, -clampLit, mask);
+            AscendC::Reg::Mul(vreg15, vreg9, vreg2, mask);
+        }
 
         if constexpr (hasQuantScale) {
             if constexpr (quantIsOne) {
@@ -313,8 +337,7 @@ __aicore__ inline void SwigluV2SingleYWithQuantScale(__ubuf__ float* x1Ptr, __ub
             if constexpr (HasQuantScale) {
                 if constexpr (quantIsOne) {
                     // quant_scale尾轴为1，swiglu(x) * quant_scale
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregQuantScale,
-                                                                                                   quantScalePtr);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScalePtr);
                     AscendC::Reg::Div(vreg6, vreg6, vregQuantScale, mask);
                 } else {
                     // quant_scale尾轴不为1，swiglu(x) / quant_scale
@@ -363,8 +386,7 @@ __aicore__ inline void SwigluV2SingleYWithQuantScale(__ubuf__ float* x1Ptr, __ub
         if constexpr (HasQuantScale) {
             if constexpr (quantIsOne) {
                 // quant_scale尾轴为1，swiglu(x) * quant_scale
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregQuantScale,
-                                                                                               quantScalePtr);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScalePtr);
                 AscendC::Reg::Div(vreg6, vreg6, vregQuantScale, tailMask);
             } else {
                 // quant_scale尾轴不为1，swiglu(x) / quant_scale
@@ -501,8 +523,7 @@ __aicore__ inline void StaticQuantWithQuantOffsetOne(__ubuf__ float* xPtr, __ubu
         auto quantOffsetAddr = quantOffsetPtr;
 
         AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregQuantScale, quantScaleAddr);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregQuantOffset,
-                                                                                       quantOffsetAddr);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregQuantOffset, quantOffsetAddr);
 
         for (uint16_t j = 0; j < static_cast<uint16_t>(xDimPerLoop); j++) {
             auto xAddr = xPtr + j * xTypeUbAlignB32 + i * sizePerRepeat;
@@ -598,18 +619,16 @@ __aicore__ inline void CastY(__ubuf__ float* xPtr, __ubuf__ TYtype* yPtr, __ubuf
             if constexpr (ifYFloat8e4m3Index_) {
                 // float32 -> float8_e4m3
                 AscendC::Reg::Cast<fp8_e4m3fn_t, float, CAST_FP32_TO_FP8>(vreg12, vreg8, mask);
-                AscendC::Reg::StoreAlign<fp8_e4m3fn_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg12,
-                                                                                                          mask);
+                AscendC::Reg::StoreAlign<fp8_e4m3fn_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg12, mask);
             } else if constexpr (ifYFloat8e5m2Index_) {
                 // float32 -> float8_e5m2
                 AscendC::Reg::Cast<fp8_e5m2_t, float, CAST_FP32_TO_FP8>(vreg13, vreg8, mask);
-                AscendC::Reg::StoreAlign<fp8_e5m2_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg13,
-                                                                                                        mask);
+                AscendC::Reg::StoreAlign<fp8_e5m2_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg13, mask);
             } else if constexpr (ifYFloat4e2m1Index_) {
                 // float32 -> bfloat16 -> float4_e2m1
                 AscendC::Reg::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg14, vreg8, mask);
                 AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint16_t>&)vreg14,
-                                        (AscendC::Reg::RegTensor<uint32_t>&)vreg14);
+                                   (AscendC::Reg::RegTensor<uint32_t>&)vreg14);
                 // 获取对应的CastTrait
                 if (roundMode == 1) {
                     AscendC::Reg::Cast<fp4x2_e2m1_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg16, vreg14, mask);
@@ -629,7 +648,7 @@ __aicore__ inline void CastY(__ubuf__ float* xPtr, __ubuf__ TYtype* yPtr, __ubuf
                 // float32 -> bfloat16 -> float4_e1m2
                 AscendC::Reg::Cast<bfloat16_t, float, CAST_FP32_TO_BF16>(vreg15, vreg8, mask);
                 AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint16_t>&)vreg15,
-                                        (AscendC::Reg::RegTensor<uint32_t>&)vreg15);
+                                   (AscendC::Reg::RegTensor<uint32_t>&)vreg15);
                 // 获取对应的CastTrait
                 if (roundMode == 1) {
                     AscendC::Reg::Cast<fp4x2_e1m2_t, bfloat16_t, CAST_BF16_TO_FP4_ROUND>(vreg17, vreg15, mask);
@@ -647,16 +666,14 @@ __aicore__ inline void CastY(__ubuf__ float* xPtr, __ubuf__ TYtype* yPtr, __ubuf
                     yFp4Addr, (AscendC::Reg::RegTensor<uint8_t>&)vreg17, maskFull8);
             } else if constexpr (ifYHiFloat8Index_) {
                 AscendC::Reg::Cast<hifloat8_t, float, CAST_FP32_TO_HI8>(vreg18, vreg8, mask);
-                AscendC::Reg::StoreAlign<hifloat8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg18,
-                                                                                                        mask);
+                AscendC::Reg::StoreAlign<hifloat8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg18, mask);
             } else {
                 // float32 -> int8
                 AscendC::Reg::Cast<int16_t, float, CAST_FP32_TO_INT16>(vreg9, vreg8, mask);
                 AscendC::Reg::Cast<half, int16_t, CAST_INT16_TO_FP16>(vreg10, vreg9, mask);
                 AscendC::Reg::Cast<int8_t, half, CAST_FP16_TO_INT8>(vreg11, vreg10, mask);
 
-                AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg11,
-                                                                                                    mask);
+                AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yAddr, vreg11, mask);
             }
         }
     }
@@ -784,10 +801,8 @@ __aicore__ inline void DequantSwigluV2(__ubuf__ TXtype* xPtr, __ubuf__ float* ds
                     AscendC::Reg::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
                 }
                 if constexpr (ifBiasBfloat16Index_) {
-                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg26,
-                                                                                                           bias1Addr);
-                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg27,
-                                                                                                           bias2Addr);
+                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg26, bias1Addr);
+                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg27, bias2Addr);
                     AscendC::Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
                     AscendC::Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
                 }
@@ -897,10 +912,8 @@ __aicore__ inline void DequantSwigluV2(__ubuf__ TXtype* xPtr, __ubuf__ float* ds
                 AscendC::Reg::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
             }
             if constexpr (ifBiasBfloat16Index_) {
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg26,
-                                                                                                       bias1Addr);
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg27,
-                                                                                                       bias2Addr);
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg26, bias1Addr);
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg27, bias2Addr);
                 AscendC::Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
                 AscendC::Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
             }
@@ -934,13 +947,14 @@ __aicore__ inline void DequantSwigluV2(__ubuf__ TXtype* xPtr, __ubuf__ float* ds
 
 template <typename TXtype, typename TBias, bool ifXIntIndex_, bool ifXFloat16Index_, bool ifXBf16Index_,
           bool hasBiasIndex_, bool hasActScale_, bool ifBiasIntIndex_, bool ifBiasFloatIndex_, bool ifBiasFloat16Index_,
-          bool ifBiasBfloat16Index_>
+          bool ifBiasBfloat16Index_, int SwigluMode_ = 0>
 __aicore__ inline void DequantSwigluV1(__ubuf__ TXtype* x1Ptr, __ubuf__ TXtype* x2Ptr, __ubuf__ float* dstPtr,
                                        __ubuf__ float* wScale1Ptr, __ubuf__ float* wScale2Ptr,
                                        __ubuf__ float* aScalePtr, __ubuf__ TBias* bias1Ptr, __ubuf__ TBias* bias2Ptr,
                                        uint32_t xDimPerLoop, uint32_t count, uint16_t repeatTimes,
                                        uint16_t sizePerRepeat, uint32_t xTypeUbAlignB32, uint32_t xTUbAlignB32,
-                                       uint32_t dstTypeUbAlignB32, uint32_t aScaleUbAlignB32, uint32_t offset)
+                                       uint32_t dstTypeUbAlignB32, uint32_t aScaleUbAlignB32, uint32_t offset,
+                                       float clampLit = 0, float gluAlpha = 0, float gluBias = 0)
 {
     AscendC::Reg::RegTensor<TXtype> vreg0, vreg10;
     AscendC::Reg::RegTensor<float> vreg1, vreg2, vreg3, vreg4, vreg5, vreg6;
@@ -1040,10 +1054,8 @@ __aicore__ inline void DequantSwigluV1(__ubuf__ TXtype* x1Ptr, __ubuf__ TXtype* 
                     AscendC::Reg::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vreg21, vreg25, mask);
                 }
                 if constexpr (ifBiasBfloat16Index_) {
-                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg26,
-                                                                                                           bias1Addr);
-                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg27,
-                                                                                                           bias2Addr);
+                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg26, bias1Addr);
+                    AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg27, bias2Addr);
                     AscendC::Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg20, vreg26, mask);
                     AscendC::Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vreg21, vreg27, mask);
                 }
@@ -1052,14 +1064,37 @@ __aicore__ inline void DequantSwigluV1(__ubuf__ TXtype* x1Ptr, __ubuf__ TXtype* 
                 AscendC::Reg::Add(vreg13, vreg13, vreg21, mask);
             }
 
-            // Swish
-            AscendC::Reg::Muls(vreg6, vreg3, -(scalarOne), mask);
-            AscendC::Reg::Exp(vreg7, vreg6, mask);
-            AscendC::Reg::Adds(vreg8, vreg7, scalarOne, mask);
-            AscendC::Reg::Div(vreg9, vreg3, vreg8, mask);
-
-            // glu
-            AscendC::Reg::Mul(vreg15, vreg9, vreg13, mask);
+            if constexpr (SwigluMode_ == 0) {
+                // mode0: SiLU 前后半，逐指令保持不变
+                // Swish
+                AscendC::Reg::Muls(vreg6, vreg3, -(scalarOne), mask);
+                AscendC::Reg::Exp(vreg7, vreg6, mask);
+                AscendC::Reg::Adds(vreg8, vreg7, scalarOne, mask);
+                AscendC::Reg::Div(vreg9, vreg3, vreg8, mask);
+                // glu
+                AscendC::Reg::Mul(vreg15, vreg9, vreg13, mask);
+            } else if constexpr (SwigluMode_ == 2) {
+                // mode2: x_glu.clamp(max=L) -> x_glu·σ(α·x_glu); x_linear clamp(±L)+bias
+                AscendC::Reg::Mins(vreg3, vreg3, clampLit, mask);
+                AscendC::Reg::Muls(vreg6, vreg3, -gluAlpha, mask);
+                AscendC::Reg::Exp(vreg7, vreg6, mask);
+                AscendC::Reg::Adds(vreg8, vreg7, scalarOne, mask);
+                AscendC::Reg::Div(vreg9, vreg3, vreg8, mask);
+                AscendC::Reg::Mins(vreg13, vreg13, clampLit, mask);
+                AscendC::Reg::Maxs(vreg13, vreg13, -clampLit, mask);
+                AscendC::Reg::Adds(vreg13, vreg13, gluBias, mask);
+                AscendC::Reg::Mul(vreg15, vreg9, vreg13, mask);
+            } else if constexpr (SwigluMode_ == 3) {
+                // mode3: SiLU(α=1) 后 clamp(max=L); x_linear clamp(±L) 无 bias
+                AscendC::Reg::Muls(vreg6, vreg3, -(scalarOne), mask);
+                AscendC::Reg::Exp(vreg7, vreg6, mask);
+                AscendC::Reg::Adds(vreg8, vreg7, scalarOne, mask);
+                AscendC::Reg::Div(vreg9, vreg3, vreg8, mask);
+                AscendC::Reg::Mins(vreg9, vreg9, clampLit, mask);
+                AscendC::Reg::Mins(vreg13, vreg13, clampLit, mask);
+                AscendC::Reg::Maxs(vreg13, vreg13, -clampLit, mask);
+                AscendC::Reg::Mul(vreg15, vreg9, vreg13, mask);
+            }
 
             // store: reg->ub
             AscendC::Reg::StoreAlign(dstAddr, vreg15, mask);

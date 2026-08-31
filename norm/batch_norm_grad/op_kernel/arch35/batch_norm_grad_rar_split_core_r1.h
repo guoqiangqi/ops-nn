@@ -611,8 +611,7 @@ public:
 
                     __VEC_SCOPE__
                     {
-                        MaskReg
-                            pregMaskAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                        MaskReg pregMaskAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
                         MaskReg pregMask;
 

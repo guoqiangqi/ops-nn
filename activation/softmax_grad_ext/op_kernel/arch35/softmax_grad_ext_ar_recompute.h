@@ -271,8 +271,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::FoldBlockVF(__ubuf__ float*
     {
         AscendC::Reg::RegTensor<float> reg0, reg1;
         AscendC::Reg::MaskReg pregMask;
-        AscendC::Reg::MaskReg
-            maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
         uint16_t loopTimes = CeilDivision(ubFactor, VL_FP32);
         uint32_t sreg = ubFactor;
@@ -652,8 +651,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::LastReduceSumSmallR(const L
             AscendC::Reg::UnalignRegForStore UReg;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
             AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(constOne);
-            AscendC::Reg::MaskReg
-                pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 AscendC::Reg::LoadAlign(aReg, (__ubuf__ float*)src0 + i * stride);
                 AscendC::Reg::LoadAlign(bReg, (__ubuf__ float*)src1 + i * stride);

@@ -20,13 +20,13 @@
 namespace BatchNormOps {
 using namespace AscendC;
 
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreDist;
-using AscendC::Reg::LoadAlign;
 using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
 
 template <typename T1, typename T2>
 class BatchNormInferLastChannel {
@@ -245,8 +245,7 @@ private:
                 // load var mean
                 LoadTwoTensorForDtypeT<T2>(var, mean, varLocal, meanLocal, pregMaskFp32, pregMaskFp32, offset, offset);
 
-                AscendC::Reg::MaskReg
-                    pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, pregRstdAll1, tilingData_->epsilon);
 
                 // load gamma、beta

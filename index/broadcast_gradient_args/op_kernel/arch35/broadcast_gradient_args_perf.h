@@ -92,11 +92,9 @@ public:
                     maskCalc = Reg::UpdateMask<int64_t>(srg0);
                     // mask未选择位置会置0，对尾块无影响
                     Reg::Cast<int32_t, int64_t, castTraitB642B32>(x_int32_reg, in_reg, maskCalc);
-                    Reg::Pack((Reg::RegTensor<uint32_t>&)x_int32_reg,
-                                   (Reg::RegTensor<uint64_t>&)x_int32_reg);
+                    Reg::Pack((Reg::RegTensor<uint32_t>&)x_int32_reg, (Reg::RegTensor<uint64_t>&)x_int32_reg);
                     Reg::Compares<int32_t, CMPMODE::EQ>(maskCompare, x_int32_reg, 1, maskAll);
-                    Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg,
-                                                                                    maskCompare);
+                    Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg, maskCompare);
                     Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
                 }
             } else {
@@ -105,8 +103,7 @@ public:
                     Reg::Adds(calc_index_reg, init_index_reg, i * vlInput, maskAll);
                     Reg::LoadAlign(in_reg, x + i * vlInput);
                     Reg::Compares<int32_t, CMPMODE::EQ>(maskCompare, in_reg, 1, maskCalc);
-                    Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg,
-                                                                                    maskCompare);
+                    Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg, maskCompare);
                     Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
                 }
             }
@@ -154,8 +151,8 @@ public:
                 Reg::Max(out_eq_reg, out_eq_reg, eq_flag_reg, maskAll);
                 Reg::Max(out_invalid_reg, out_invalid_reg, bool_reg2, maskAll);
             }
-            Reg::Reduce<ReduceType::SUM>(x1_reg, out_invalid_reg, maskAll);
-            Reg::Reduce<ReduceType::SUM>(x2_reg, out_eq_reg, maskAll);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(x1_reg, out_invalid_reg, maskAll);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(x2_reg, out_eq_reg, maskAll);
             Reg::StoreAlign(invalidFlag, x1_reg, maskMerge);
             Reg::StoreAlign(equalFlag, x2_reg, maskMerge);
         }

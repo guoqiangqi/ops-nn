@@ -27,9 +27,9 @@ using AscendC::Reg::MaskPattern;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::MemType;
 using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
-using AscendC::Reg::StoreAlign;
 
 constexpr static LayerNormConfig hasGammaBetaConfig = {
     false,
@@ -314,8 +314,7 @@ private:
             for (uint16_t i = 0; i < castLoops; i++) {
                 pregLoop = Reg::UpdateMask<float>(castCount);
                 Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_lastout,
-                                                                          batchLastoutInAddr + VL_F32 * i);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_lastout, batchLastoutInAddr + VL_F32 * i);
                 Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
                 Cast<M, float, castTraitB322B16>(output_lastout, input_lastout, pregLoop);
                 StoreAlign<M, StoreDist::DIST_PACK_B32>(((__ubuf__ M*)batchMeanOutAddr + i * VL_MEAN), output_mean,

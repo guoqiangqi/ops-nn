@@ -236,10 +236,9 @@ private:
                     CompareScalar<int64_t, CMPMODE::NE>(cmpReg, xReg, (int64_t)0, pnum);
                 }
                 AscendC::Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(packedMask, cmpReg);
-                AscendC::Reg::GatherMask<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzIdx, idsReg,
-                                                                                                     packedMask);
-                AscendC::Reg::DataCopyUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                    idxPtr, sqzIdx, uregIdx);
+                AscendC::Reg::GatherMask<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzIdx, idsReg, packedMask);
+                AscendC::Reg::DataCopyUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(idxPtr, sqzIdx,
+                                                                                                    uregIdx);
                 AscendC::Reg::Adds(idsReg, idsReg, advance, preg);
             }
             AscendC::Reg::DataCopyUnAlignPost(idxPtr, uregIdx);
@@ -316,10 +315,9 @@ private:
                     DataCopy(xReg, xPtr, xOffset);
                     Select(xReg, xReg, zeroXReg, pnum);                                // 尾部脏 UB 清 0
                     CompareScalar<TValue, CMPMODE::NE>(cmpReg, xReg, (TValue)0, pnum); // nan!=0 → nan 计非零
-                    AscendC::Reg::GatherMask<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzIdx, idsReg,
-                                                                                                         cmpReg);
-                    AscendC::Reg::DataCopyUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                        idxPtr, sqzIdx, uregIdx);
+                    AscendC::Reg::GatherMask<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzIdx, idsReg, cmpReg);
+                    AscendC::Reg::DataCopyUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(idxPtr, sqzIdx,
+                                                                                                        uregIdx);
                     AscendC::Reg::Adds(idsReg, idsReg, (int32_t)repeatElm, preg);
                 }
                 AscendC::Reg::DataCopyUnAlignPost(idxPtr, uregIdx);
@@ -360,10 +358,9 @@ private:
                     DataCopy(xReg, xPtr, xOffset);
                     Select(xReg, xReg, zeroXReg, pnum);
                     CompareScalar<TValue, CMPMODE::NE>(cmpReg, xReg, (TValue)0, pnum);
-                    AscendC::Reg::GatherMask<TValue, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzVal, xReg,
-                                                                                                        cmpReg);
-                    AscendC::Reg::DataCopyUnAlign<TValue, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                        valPtr, sqzVal, uregVal);
+                    AscendC::Reg::GatherMask<TValue, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzVal, xReg, cmpReg);
+                    AscendC::Reg::DataCopyUnAlign<TValue, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(valPtr, sqzVal,
+                                                                                                       uregVal);
                 }
                 AscendC::Reg::DataCopyUnAlignPost(valPtr, uregVal);
             }

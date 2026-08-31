@@ -38,7 +38,7 @@ struct FastGeluCustom : public Vec::ElemwiseUnaryOP<T, T> {
             AscendC::Reg::RegTensor<T, AscendC::Reg::RegTraitNumOne> denominator;
             AscendC::Reg::RegTensor<T, AscendC::Reg::RegTraitNumOne> result;
             static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING,
-                                                                        highPrecisionDiv};
+                                                                   highPrecisionDiv};
             AscendC::Reg::MaskReg mask;
 
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {

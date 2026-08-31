@@ -80,8 +80,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNone<T1, T2>::SmoothLabel(uint6
         for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
             pregUp = Reg::UpdateMask<float>(totalLen);
             this->LoadRegTensor(regLogProb, logProbAddr, pregUp, (int32_t)oneRepeat);
-            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regXGrad, xGradTmpAddr,
-                                                                                (int32_t)oneRepeat);
+            Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(regXGrad, xGradTmpAddr, (int32_t)oneRepeat);
             Reg::Exp(regLogProb, regLogProb, pregUp);
             Reg::Muls(regSmooth, regLogProb, smoothGradreduceSum, pregUp);
             Reg::Duplicate(regSmoothGrad, smoothGradScalar, pregUp);

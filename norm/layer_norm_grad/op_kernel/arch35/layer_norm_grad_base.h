@@ -125,6 +125,12 @@ public:
     __aicore__ inline static void Normalize(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
                                             const LocalTensor<float>& meanTensor, const LocalTensor<float>& varTensor,
                                             const int64_t rowSize, const int64_t colSize, const float epsilon);
+    __aicore__ inline static void NormalizeWithRstd(const LocalTensor<float>& dstTensor,
+                                                    const LocalTensor<float>& srcTensor,
+                                                    const LocalTensor<float>& meanTensor,
+                                                    const LocalTensor<float>& rstdTensor, const int64_t rowSize,
+                                                    const int64_t colSize);
+    __aicore__ inline static void ComputeRstdFromVar(LocalTensor<float>& rstdTensor, float epsilon, int64_t countIn);
     template <typename T>
     __aicore__ inline static void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
                                                        AscendC::Reg::MaskReg& preg, uint32_t offset);
@@ -209,12 +215,12 @@ __aicore__ inline void LayerNormGradBase::CastToFp32From(const LocalTensor<float
                 count = static_cast<uint32_t>(colSize);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     pMask = AscendC::Reg::UpdateMask<float>(count);
-                    AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopSrcStride,
-                                                                                                j, innerLoopStride);
+                    AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopSrcStride, j,
+                                                                                      innerLoopStride);
                     LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(b16Reg, (__ubuf__ T*)src, srcAddrReg);
                     Cast<float, T, castTraitB162B32>(fp32Reg, b16Reg, pMask);
-                    AscendC::Reg::AddrReg dstAddrReg = AscendC::Reg::CreateAddrReg<float>(
-                        i, outerLoopDstStride, j, innerLoopStride);
+                    AscendC::Reg::AddrReg dstAddrReg = AscendC::Reg::CreateAddrReg<float>(i, outerLoopDstStride, j,
+                                                                                          innerLoopStride);
                     StoreAlign((__ubuf__ float*)dst, fp32Reg, dstAddrReg, pMask);
                 }
             }
@@ -507,7 +513,7 @@ __aicore__ inline void LayerNormGradBase::LastReduceSumSmallR(const LocalTensor<
             AscendC::Reg::UnalignRegForStore UReg;
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 LoadAlign(aReg, (__ubuf__ float*)src + i * stride);
-                Reduce<ReduceType::SUM>(bReg, aReg, pMask);
+                Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pMask);
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
             }
             AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
@@ -522,14 +528,13 @@ __aicore__ inline void LayerNormGradBase::LastReduceSumSmallR(const LocalTensor<
             AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
             AscendC::Reg::UnalignRegForStore UReg;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg
-                pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 LoadAlign(aReg, (__ubuf__ float*)src0 + i * stride);
                 LoadAlign(bReg, (__ubuf__ float*)src1 + i * stride);
                 Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
                 Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
-                Reduce<ReduceType::SUM>(bReg, aReg, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
             }
             AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
@@ -591,7 +596,7 @@ __aicore__ inline void LayerNormGradBase::LastReduceSum(const LocalTensor<float>
                 LoadAlign(aReg, (__ubuf__ float*)foldSrcA + i * outerLoopStride + j * innerLoopStride);
                 LoadAlign(bReg, (__ubuf__ float*)foldSrcB + i * outerLoopStride + j * innerLoopStride);
                 Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pFull);
-                Reduce<ReduceType::SUM>(dReg, cReg, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(dReg, cReg, pFull);
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, dReg, UReg, 1);
             }
             for (uint16_t j = 0; j < tailFoldLoopTimes; ++j) {
@@ -602,13 +607,13 @@ __aicore__ inline void LayerNormGradBase::LastReduceSum(const LocalTensor<float>
                 LoadAlign(bReg, (__ubuf__ float*)tailSrcB + i * outerLoopStride + j * innerLoopStride);
                 Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
                 Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
-                Reduce<ReduceType::SUM>(bReg, aReg, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
             }
             for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
                 AscendC::Reg::RegTensor<float> aReg, bReg;
                 LoadAlign(aReg, (__ubuf__ float*)unFoldSrc + i * outerLoopStride + j * innerLoopStride);
-                Reduce<ReduceType::SUM>(bReg, aReg, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
             }
             AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
@@ -849,8 +854,7 @@ __aicore__ inline void LayerNormGradBase::Normalize(const LocalTensor<float>& ds
                 LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, (__ubuf__ float*)mean + i);
                 LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(varReg, (__ubuf__ float*)var + i);
                 LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride + 0 * innerLoopStride);
-                AscendC::Reg::MaskReg
-                    pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll1, epsilon);
                 Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
                 Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
@@ -872,8 +876,7 @@ __aicore__ inline void LayerNormGradBase::Normalize(const LocalTensor<float>& ds
                 count = static_cast<uint32_t>(colSize);
                 LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, (__ubuf__ float*)mean + i);
                 LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(varReg, (__ubuf__ float*)var + i);
-                AscendC::Reg::MaskReg
-                    pregRstdAll2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg pregRstdAll2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll2, epsilon);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     pMask = AscendC::Reg::UpdateMask<float>(count);
@@ -887,9 +890,88 @@ __aicore__ inline void LayerNormGradBase::Normalize(const LocalTensor<float>& ds
     }
 }
 
+__aicore__ inline void LayerNormGradBase::NormalizeWithRstd(const LocalTensor<float>& dstTensor,
+                                                            const LocalTensor<float>& srcTensor,
+                                                            const LocalTensor<float>& meanTensor,
+                                                            const LocalTensor<float>& rstdTensor, const int64_t rowSize,
+                                                            const int64_t colSize)
+{
+    uint16_t outerLoopTimes = rowSize;
+    uint16_t innerLoopTimes = CeilDiv(static_cast<int64_t>(colSize * sizeof(float)),
+                                      static_cast<int64_t>(GetVRegSize()));
+    uint32_t outerLoopStride = colSize;
+    uint32_t innerLoopStride = static_cast<uint32_t>(VL_FP32);
+    if (innerLoopTimes == 1) {
+        __VEC_SCOPE__
+        {
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
+            __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
+            __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+            uint32_t count = static_cast<uint32_t>(colSize);
+            AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
+            AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+            AscendC::Reg::RegTensor<float> meanReg, rstdReg;
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, (__ubuf__ float*)mean + i);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, (__ubuf__ float*)rstd + i);
+                LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride + 0 * innerLoopStride);
+                Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
+                StoreAlign((__ubuf__ float*)dst + i * outerLoopStride + 0 * innerLoopStride, cReg, pMask);
+            }
+        }
+    } else {
+        __VEC_SCOPE__
+        {
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
+            __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
+            __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+            AscendC::Reg::MaskReg pMask;
+            AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+            AscendC::Reg::RegTensor<float> meanReg, rstdReg;
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                uint32_t count = static_cast<uint32_t>(colSize);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, (__ubuf__ float*)mean + i);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, (__ubuf__ float*)rstd + i);
+                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                    pMask = AscendC::Reg::UpdateMask<float>(count);
+                    LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride + j * innerLoopStride);
+                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
+                    StoreAlign((__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride, cReg, pMask);
+                }
+            }
+        }
+    }
+}
+
+__aicore__ inline void LayerNormGradBase::ComputeRstdFromVar(LocalTensor<float>& rstdTensor, float epsilon,
+                                                             int64_t countIn)
+{
+    if (countIn <= 0) {
+        return;
+    }
+    uint16_t loopTimes = CeilDiv(static_cast<int64_t>(countIn * sizeof(float)), static_cast<int64_t>(GetVRegSize()));
+    uint32_t stride = static_cast<uint32_t>(VL_FP32);
+    uint32_t count = static_cast<uint32_t>(countIn);
+    __VEC_SCOPE__
+    {
+        __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+        AscendC::Reg::RegTensor<float> varReg, rstdReg;
+        AscendC::Reg::MaskReg pMask;
+        for (uint16_t i = 0; i < loopTimes; ++i) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            LoadAlign(varReg, rstd + i * stride);
+            NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pMask, epsilon);
+            StoreAlign(rstd + i * stride, rstdReg, pMask);
+        }
+    }
+}
+
 template <typename T>
-__aicore__ inline void LayerNormGradBase::StoreTensorForDtypeT(__ubuf__ T* dst,
-                                                               AscendC::Reg::RegTensor<float>& src,
+__aicore__ inline void LayerNormGradBase::StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
                                                                AscendC::Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {

@@ -31,21 +31,21 @@ constexpr static int32_t BUFFER_NUM = 2;
 constexpr static int64_t BUFFER_SIZE = 10 * 1024;
 constexpr static int32_t BLOCK_BYTES = 32;
 
-constexpr static AscendC::Reg::CastTrait castTrait00 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
+constexpr static AscendC::Reg::CastTrait castTrait00 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                        AscendC::Reg::MaskMergeMode::ZEROING,
+                                                        AscendC::RoundMode::UNKNOWN};
 
-constexpr static AscendC::Reg::CastTrait castTrait01 = {
-    AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
+constexpr static AscendC::Reg::CastTrait castTrait01 = {AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN,
+                                                        AscendC::Reg::MaskMergeMode::ZEROING,
+                                                        AscendC::RoundMode::UNKNOWN};
 
-constexpr static AscendC::Reg::CastTrait castTrait11 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+constexpr static AscendC::Reg::CastTrait castTrait11 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                        AscendC::Reg::MaskMergeMode::ZEROING,
+                                                        AscendC::RoundMode::CAST_RINT};
 
-constexpr static AscendC::Reg::CastTrait castTrait12 = {
-    AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+constexpr static AscendC::Reg::CastTrait castTrait12 = {AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::NO_SAT,
+                                                        AscendC::Reg::MaskMergeMode::ZEROING,
+                                                        AscendC::RoundMode::CAST_RINT};
 
 template <typename T>
 __aicore__ inline void SetGlobalBufferForGlu(GlobalTensor<T>& xGm, GlobalTensor<T>& yGm, GM_ADDR x, GM_ADDR y)
@@ -57,12 +57,10 @@ __aicore__ inline void SetGlobalBufferForGlu(GlobalTensor<T>& xGm, GlobalTensor<
 #ifdef __CCE_AICORE__
 
 template <typename T>
-__aicore__ inline void ComputeSigmoidAndMulCore(AscendC::Reg::RegTensor<T>& vregA,
-                                                AscendC::Reg::RegTensor<T>& vregB,
-                                                AscendC::Reg::RegTensor<T>& vregOutput,
-                                                __local_mem__ T* outLocalPtr, uint16_t loopIdx, uint32_t vlSize,
-                                                AscendC::Reg::MaskReg& preg0, AscendC::Reg::MaskReg& maskAll8,
-                                                AscendC::Reg::RegTensor<float>& vreg0)
+__aicore__ inline void ComputeSigmoidAndMulCore(AscendC::Reg::RegTensor<T>& vregA, AscendC::Reg::RegTensor<T>& vregB,
+                                                AscendC::Reg::RegTensor<T>& vregOutput, __local_mem__ T* outLocalPtr,
+                                                uint16_t loopIdx, uint32_t vlSize, AscendC::Reg::MaskReg& preg0,
+                                                AscendC::Reg::MaskReg& maskAll8, AscendC::Reg::RegTensor<float>& vreg0)
 {
     AscendC::Reg::RegTensor<float> vreg1;
     AscendC::Reg::RegTensor<float> vreg2;
@@ -87,20 +85,20 @@ __aicore__ inline void ComputeSigmoidAndMulCore(AscendC::Reg::RegTensor<T>& vreg
         AscendC::Reg::Cast<float, T, castTrait00>(vreg8, vregB, maskAll8);
         AscendC::Reg::Cast<float, T, castTrait01>(vreg9, vregB, maskAll8);
 
-        AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-            vreg1, vreg8, static_cast<float>(-1), maskAll8);
+        AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg1, vreg8, static_cast<float>(-1),
+                                                                               maskAll8);
         AscendC::Reg::Exp<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg2, vreg1, maskAll8);
-        AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-            vreg3, vreg2, static_cast<float>(1), maskAll8);
+        AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg3, vreg2, static_cast<float>(1),
+                                                                               maskAll8);
         AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg4, vreg0, vreg3, maskAll8);
 
         AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg7, vreg4, vreg5, maskAll8);
 
-        AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-            vreg11, vreg9, static_cast<float>(-1), maskAll8);
+        AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg11, vreg9, static_cast<float>(-1),
+                                                                               maskAll8);
         AscendC::Reg::Exp<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg12, vreg11, maskAll8);
-        AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-            vreg13, vreg12, static_cast<float>(1), maskAll8);
+        AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg13, vreg12, static_cast<float>(1),
+                                                                               maskAll8);
         AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg14, vreg0, vreg13, maskAll8);
 
         AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg10, vreg14, vreg6, maskAll8);
@@ -110,24 +108,22 @@ __aicore__ inline void ComputeSigmoidAndMulCore(AscendC::Reg::RegTensor<T>& vreg
         AscendC::Reg::Or((Reg::RegTensor<uint16_t>&)vregOutput, (Reg::RegTensor<uint16_t>&)vreg15,
                          (Reg::RegTensor<uint16_t>&)vreg16, maskAll8);
 
-        AscendC::Reg::DataCopy(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
+        AscendC::Reg::StoreAlign(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
     } else {
-        AscendC::Reg::Muls<T, T, AscendC::Reg::MaskMergeMode::ZEROING>(vreg1, vregB, static_cast<T>(-1),
-                                                                                 preg0);
+        AscendC::Reg::Muls<T, T, AscendC::Reg::MaskMergeMode::ZEROING>(vreg1, vregB, static_cast<T>(-1), preg0);
         AscendC::Reg::Exp<T, AscendC::Reg::MaskMergeMode::ZEROING>(vreg2, vreg1, preg0);
-        AscendC::Reg::Adds<T, T, AscendC::Reg::MaskMergeMode::ZEROING>(vreg3, vreg2, static_cast<T>(1),
-                                                                                 preg0);
+        AscendC::Reg::Adds<T, T, AscendC::Reg::MaskMergeMode::ZEROING>(vreg3, vreg2, static_cast<T>(1), preg0);
         AscendC::Reg::Div<T, AscendC::Reg::MaskMergeMode::ZEROING>(vreg4, vreg0, vreg3, preg0);
 
         AscendC::Reg::Mul<T, AscendC::Reg::MaskMergeMode::ZEROING>(vregOutput, vreg4, vregA, preg0);
 
-        AscendC::Reg::DataCopy(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
+        AscendC::Reg::StoreAlign(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
     }
 }
 
 template <typename T>
-__aicore__ inline void ComputeSigmoidAndMulImpl(__local_mem__ T* x1LocalPtr, __local_mem__ T* x2LocalPtr,
-                                                __local_mem__ T* outLocalPtr, const int64_t& count)
+__aicore__ inline void ComputeSigmoidAndMulImpl(__ubuf__ T* x1LocalPtr, __ubuf__ T* x2LocalPtr, __ubuf__ T* outLocalPtr,
+                                                const int64_t& count)
 {
     using namespace Ops::Base;
     constexpr uint32_t VECTOR_LENGTH = GetVRegSize();
@@ -146,14 +142,14 @@ __aicore__ inline void ComputeSigmoidAndMulImpl(__local_mem__ T* x1LocalPtr, __l
         AscendC::Reg::MaskReg preg0;
         uint32_t size = count;
         preg0 = AscendC::Reg::CreateMask<T>();
-        AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(
-            vreg0, static_cast<float>(1), preg0);
+        AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(vreg0, static_cast<float>(1),
+                                                                                    preg0);
         AscendC::Reg::MaskReg maskAll8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
 
         for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
             preg0 = AscendC::Reg::UpdateMask<T>(size);
-            AscendC::Reg::DataCopy(vregInput1, (__ubuf__ T*)(x1LocalPtr + loopIdx * vlSize));
-            AscendC::Reg::DataCopy(vregInput2, (__ubuf__ T*)(x2LocalPtr + loopIdx * vlSize));
+            AscendC::Reg::LoadAlign(vregInput1, (__ubuf__ T*)(x1LocalPtr + loopIdx * vlSize));
+            AscendC::Reg::LoadAlign(vregInput2, (__ubuf__ T*)(x2LocalPtr + loopIdx * vlSize));
 
             ComputeSigmoidAndMulCore<T>(vregInput1, vregInput2, vregOutput, outLocalPtr, loopIdx, vlSize, preg0,
                                         maskAll8, vreg0);
@@ -162,7 +158,7 @@ __aicore__ inline void ComputeSigmoidAndMulImpl(__local_mem__ T* x1LocalPtr, __l
 }
 
 template <typename T>
-__aicore__ inline void ComputeSigmoidAndMulWithDeInterleave(__local_mem__ T* xLocalPtr, __local_mem__ T* outLocalPtr,
+__aicore__ inline void ComputeSigmoidAndMulWithDeInterleave(__ubuf__ T* xLocalPtr, __ubuf__ T* outLocalPtr,
                                                             const int64_t& count)
 {
     using namespace Ops::Base;
@@ -184,15 +180,15 @@ __aicore__ inline void ComputeSigmoidAndMulWithDeInterleave(__local_mem__ T* xLo
         AscendC::Reg::MaskReg preg0;
         uint32_t size = count;
         preg0 = AscendC::Reg::CreateMask<T>();
-        AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(
-            vreg0, static_cast<float>(1), preg0);
+        AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(vreg0, static_cast<float>(1),
+                                                                                    preg0);
 
         Reg::MaskReg maskAll8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
 
         for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
             preg0 = AscendC::Reg::UpdateMask<T>(size);
-            AscendC::Reg::DataCopy(vregInput1, (__ubuf__ T*)(xLocalPtr + loopIdx * 2 * vlSize));
-            AscendC::Reg::DataCopy(vregInput2, (__ubuf__ T*)(xLocalPtr + loopIdx * 2 * vlSize + vlSize));
+            AscendC::Reg::LoadAlign(vregInput1, (__ubuf__ T*)(xLocalPtr + loopIdx * 2 * vlSize));
+            AscendC::Reg::LoadAlign(vregInput2, (__ubuf__ T*)(xLocalPtr + loopIdx * 2 * vlSize + vlSize));
 
             Reg::DeInterleave<T>(vreg1, vreg2, vregInput1, vregInput2);
 

@@ -102,11 +102,9 @@ __aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, Reg::RegTen
                                    Reg::RegTensor<T>& argmaxReg, Reg::MaskReg& pregArgmax)
 {
     AscendC::Reg::RegTensor<computeType> scatterAccResReg;
-    AscendC::Reg::DataCopyGather(scatterAccResReg, yAddr, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg,
-                                      pregArgmax);
+    AscendC::Reg::DataCopyGather(scatterAccResReg, yAddr, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
     AscendC::Reg::Add(scatterAccResReg, scatterAccResReg, gradReg, pregArgmax);
-    AscendC::Reg::DataCopyScatter(yAddr, scatterAccResReg, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg,
-                                       pregArgmax);
+    AscendC::Reg::DataCopyScatter(yAddr, scatterAccResReg, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
 }
 
 template <typename T1, typename T2, typename T3>
@@ -119,13 +117,12 @@ __aicore__ inline void GetConCurrentInput(Reg::RegTensor<T3>& argmaxReg, Reg::Re
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         AscendC::Reg::RegTensor<T1> gradRegT1;
         AscendC::Reg::RegTensor<uint16_t> parallelRegGradU16;
-        AscendC::Reg::MaskReg
-            allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegGradU16, parallelRegGrad, allMaskU32);
         AscendC::Reg::Pack(parallelRegGradU16, (AscendC::Reg::RegTensor<int32_t>&)parallelRegGradU16);
         AscendC::Reg::DataCopyGather(gradRegT1, gradAddr, parallelRegGradU16, pregT1);
         AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)gradRegT1,
-                                  (AscendC::Reg::RegTensor<uint16_t>&)gradRegT1);
+                             (AscendC::Reg::RegTensor<uint16_t>&)gradRegT1);
         AscendC::Reg::Cast<computeType, T1, castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
     } else {
         AscendC::Reg::DataCopyGather(gradReg, gradAddr, parallelRegGrad, pregT1);

@@ -84,11 +84,11 @@ private:
 
     // VF Reg CastTraits
     static constexpr AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_INT32_FLOOR = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_FLOOR};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::CAST_FLOOR};
     static constexpr AscendC::Reg::CastTrait CAST_TRAIT_INT32_TO_FP32 = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+        RoundMode::CAST_ROUND};
 
     GlobalTensor<float> gmX;
     GlobalTensor<float> gmY;
@@ -248,8 +248,7 @@ __aicore__ inline void FakeQuantWithMinMaxVars<BUFFER_MODE>::Compute(int64_t cur
                 AscendC::Reg::Cast<float, int32_t, CAST_TRAIT_INT32_TO_FP32>(vregY, vregI32, mask);
                 AscendC::Reg::Mul(vregY, vregY, vregScale, mask);
 
-                AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM>(yLocalAddr + i * VL, vregY,
-                                                                                            mask);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM>(yLocalAddr + i * VL, vregY, mask);
             }
         }
     } else {

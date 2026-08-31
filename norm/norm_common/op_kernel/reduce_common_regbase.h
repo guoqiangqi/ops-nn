@@ -528,12 +528,12 @@ __aicore__ inline void LoadTensorUnAlignForDtypeT(__local_mem__ T*& src, RegTens
 {
     if constexpr (IsSameType<T, float>::value) {
         AscendC::Reg::DataCopyUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(dst, uSrc, src,
-                                                                                                    postUpdateStride);
+                                                                                          postUpdateStride);
     } else {
         RegTensor<T> xB16;
         RegTensor<T> xB16Unpack;
         AscendC::Reg::DataCopyUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(xB16, uSrc, src,
-                                                                                                postUpdateStride);
+                                                                                      postUpdateStride);
         UnPack((RegTensor<uint32_t>&)xB16Unpack, (RegTensor<uint16_t>&)xB16);
         Cast<float, T, castTraitB162B32>(dst, xB16Unpack, preg);
     }
@@ -546,14 +546,14 @@ __aicore__ inline void StoreTensorUnAlignForDtypeT(__local_mem__ T*& dst, RegTen
 {
     if constexpr (IsSameType<T, float>::value) {
         AscendC::Reg::DataCopyUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(dst, src, uDst,
-                                                                                                    postUpdateStride);
+                                                                                          postUpdateStride);
     } else {
         RegTensor<T> xB16;
         RegTensor<T> xB16Pack;
         Cast<T, float, castTraitB322B16>(xB16, src, preg);
         Pack((RegTensor<uint16_t>&)xB16Pack, (RegTensor<uint32_t>&)xB16);
         AscendC::Reg::DataCopyUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(dst, xB16Pack, uDst,
-                                                                                                postUpdateStride);
+                                                                                      postUpdateStride);
     }
 }
 

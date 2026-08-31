@@ -92,30 +92,29 @@ constexpr uint32_t VF_LEN_FP32 = Ops::Base::GetVRegSize() / sizeof(float); // 64
 constexpr uint32_t ONE_BLOCK_UB = Ops::Base::GetUbBlockSize();
 constexpr uint32_t ONE_BLOCK_NUM = ONE_BLOCK_UB / sizeof(half); // 16
 // ==================== Cast Traits ====================
-static constexpr AscendC::Reg::CastTrait CAST_ZERO = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
+static constexpr AscendC::Reg::CastTrait CAST_ZERO = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                      AscendC::Reg::MaskMergeMode::ZEROING,
+                                                      AscendC::RoundMode::UNKNOWN};
 constexpr static AscendC::Reg::CastTrait CAST_FP32_TO_FP16_BF16 = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT};
-static constexpr AscendC::Reg::CastTrait CAST_ONE = {
-    AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
+static constexpr AscendC::Reg::CastTrait CAST_ONE = {AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
 static constexpr AscendC::Reg::CastTrait CAST_HALF_TO_BF16 = {
-    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
-static constexpr AscendC::Reg::CastTrait CAST_32_TO_80 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
-static constexpr AscendC::Reg::CastTrait CAST_32_TO_81 = {
-    AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
-static constexpr AscendC::Reg::CastTrait CAST_32_TO_82 = {
-    AscendC::Reg::RegLayout::TWO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
-static constexpr AscendC::Reg::CastTrait CAST_32_TO_83 = {
-    AscendC::Reg::RegLayout::THREE, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+    AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_TRUNC};
+static constexpr AscendC::Reg::CastTrait CAST_32_TO_80 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+                                                          AscendC::Reg::MaskMergeMode::ZEROING,
+                                                          AscendC::RoundMode::CAST_RINT};
+static constexpr AscendC::Reg::CastTrait CAST_32_TO_81 = {AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::SAT,
+                                                          AscendC::Reg::MaskMergeMode::ZEROING,
+                                                          AscendC::RoundMode::CAST_RINT};
+static constexpr AscendC::Reg::CastTrait CAST_32_TO_82 = {AscendC::Reg::RegLayout::TWO, AscendC::Reg::SatMode::SAT,
+                                                          AscendC::Reg::MaskMergeMode::ZEROING,
+                                                          AscendC::RoundMode::CAST_RINT};
+static constexpr AscendC::Reg::CastTrait CAST_32_TO_83 = {AscendC::Reg::RegLayout::THREE, AscendC::Reg::SatMode::SAT,
+                                                          AscendC::Reg::MaskMergeMode::ZEROING,
+                                                          AscendC::RoundMode::CAST_RINT};
 
 using namespace AscendC;
 
@@ -174,8 +173,7 @@ __aicore__ inline void ComputeFP4FromHalf(Reg::RegTensor<float>& Reg, Reg::MaskR
     Reg::Compares<float, CMPMODE::EQ>(zeroMask, Reg, 0, pregAll32);
     Reg::And(zeroMask, specialMask, zeroMask, pregAll32);
     Reg::Or(zeroMask, negInfMask, zeroMask, pregAll32);
-    Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)Reg, negZero, (Reg::RegTensor<int32_t>&)Reg,
-                              zeroMask);
+    Reg::Select<int32_t>((Reg::RegTensor<int32_t>&)Reg, negZero, (Reg::RegTensor<int32_t>&)Reg, zeroMask);
 }
 
 template <typename T, typename U, AscendC::RoundMode roundMode>
@@ -210,8 +208,7 @@ __aicore__ inline void ComputeScaleOcpNotLastAxis(uint16_t blockCount, __ubuf__ 
         Reg::Duplicate(specialExp, SPECIAL_EXP_THRESHOLD);
 
         for (uint16_t i = 0; i < blockCount; i++) {
-            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-                x0, x1, xAddr, 256);
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(x0, x1, xAddr, 256);
             if constexpr (IsSameType<T, half>::value) {
                 Reg::And(x0ExpFP16, (Reg::RegTensor<uint16_t>&)x0, expMaskFP16, maskAll);
                 Reg::And(x1ExpFP16, (Reg::RegTensor<uint16_t>&)x1, expMaskFP16, maskAll);
@@ -263,10 +260,9 @@ __aicore__ inline void ComputeScaleOcpNotLastAxis(uint16_t blockCount, __ubuf__ 
         Reg::Select<uint16_t>(reversedShareExp2One, reversedShareExp2One, zero, zeroMask);
         Reg::Select<uint16_t>(reversedShareExp2One, specialExp, reversedShareExp2One, invalidDataMask);
 
-        Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScaleAddr, mxScale2ZeroB8, mxScale2OneB8,
-                                                                          maskB8);
-        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(
-            mxScaleReciprocalAddr, reversedShareExp2Zero, reversedShareExp2One, maskAll);
+        Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScaleAddr, mxScale2ZeroB8, mxScale2OneB8, maskB8);
+        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScaleReciprocalAddr, reversedShareExp2Zero,
+                                                                  reversedShareExp2One, maskAll);
     }
 }
 
@@ -308,8 +304,7 @@ __aicore__ inline void ComputeScaleCuBLASNotLastAxis(uint16_t blockCount, __ubuf
         Reg::MaskReg p0, p1, p0Odd, p1Odd, infMask, invalidDataMask;
 
         for (uint16_t i = 0; i < blockCount; i++) {
-            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-                x0, x1, xAddr, 256);
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(x0, x1, xAddr, 256);
             Reg::And(absMax0, (Reg::RegTensor<uint16_t>&)x0, absMask, maskAll);
             Reg::And(absMax1, (Reg::RegTensor<uint16_t>&)x1, absMask, maskAll);
             Reg::Max(absMax1Dim2, absMax1Dim2, absMax0, maskAll);
@@ -317,10 +312,9 @@ __aicore__ inline void ComputeScaleCuBLASNotLastAxis(uint16_t blockCount, __ubuf
         }
 
         // process absMax1Dim2
-        Reg::Cast<float, T, CAST_ZERO>((Reg::RegTensor<float>&)maxFP32_0,
-                                            (Reg::RegTensor<T>&)absMax1Dim2, maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0,
-                      (Reg::RegTensor<float>&)invMax, maskFP32);
+        Reg::Cast<float, T, CAST_ZERO>((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<T>&)absMax1Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)invMax,
+                 maskFP32);
         Reg::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, ZERO_FOR_ALL, maskFP32);
@@ -332,10 +326,9 @@ __aicore__ inline void ComputeScaleCuBLASNotLastAxis(uint16_t blockCount, __ubuf
         Reg::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
         Reg::Select(manFP32_0, maxFP32_0, expFP32_0, p0);
         Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(scale1B16_0, manFP32_0);
-        Reg::Cast<float, T, CAST_ONE>((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<T>&)absMax1Dim2,
-                                           maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1,
-                      (Reg::RegTensor<float>&)invMax, maskFP32);
+        Reg::Cast<float, T, CAST_ONE>((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<T>&)absMax1Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)invMax,
+                 maskFP32);
         Reg::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, ZERO_FOR_ALL, maskFP32);
@@ -357,10 +350,9 @@ __aicore__ inline void ComputeScaleCuBLASNotLastAxis(uint16_t blockCount, __ubuf
         Reg::Select<uint16_t>(absMax0, specialExp, absMax0, invalidDataMask);
 
         // process absMax2Dim2
-        Reg::Cast<float, T, CAST_ZERO>((Reg::RegTensor<float>&)maxFP32_0,
-                                            (Reg::RegTensor<T>&)absMax2Dim2, maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0,
-                      (Reg::RegTensor<float>&)invMax, maskFP32);
+        Reg::Cast<float, T, CAST_ZERO>((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<T>&)absMax2Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)maxFP32_0, (Reg::RegTensor<float>&)invMax,
+                 maskFP32);
         Reg::ShiftRights(expFP32_0, maxFP32_0, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_0, maxFP32_0, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0, expFP32_0, ZERO_FOR_ALL, maskFP32);
@@ -372,10 +364,9 @@ __aicore__ inline void ComputeScaleCuBLASNotLastAxis(uint16_t blockCount, __ubuf
         Reg::Adds(maxFP32_0, expFP32_0, 1, maskFP32);
         Reg::Select(manFP32_0, maxFP32_0, expFP32_0, p0);
         Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(scale1B16_0, manFP32_0);
-        Reg::Cast<float, T, CAST_ONE>((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<T>&)absMax2Dim2,
-                                           maskAll);
-        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1,
-                      (Reg::RegTensor<float>&)invMax, maskFP32);
+        Reg::Cast<float, T, CAST_ONE>((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<T>&)absMax2Dim2, maskAll);
+        Reg::Mul((Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)maxFP32_1, (Reg::RegTensor<float>&)invMax,
+                 maskFP32);
         Reg::ShiftRights(expFP32_1, maxFP32_1, SHR_NUM_FOR_FP32, maskFP32);
         Reg::And(manFP32_1, maxFP32_1, manMaskFP32, maskFP32);
         Reg::Compares<uint32_t, CMPMODE::GT>(p0Odd, expFP32_1, ZERO_FOR_ALL, maskFP32);
@@ -397,8 +388,7 @@ __aicore__ inline void ComputeScaleCuBLASNotLastAxis(uint16_t blockCount, __ubuf
         Reg::Select<uint16_t>(absMax1, specialExp, absMax1, invalidDataMask);
 
         Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_INTLV_B8>(mxScaleAddr, mxScale1B8, mxScale2B8, maskB8);
-        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScaleReciprocalAddr, absMax0, absMax1,
-                                                                            maskAll);
+        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScaleReciprocalAddr, absMax0, absMax1, maskAll);
     }
 }
 
@@ -407,7 +397,7 @@ __aicore__ inline void ComputeCastToFP8NotLastAxis(int64_t dataLen, uint16_t blo
                                                    __ubuf__ uint16_t* mxScaleReciprocalAddr, __ubuf__ uint8_t* yAddr)
 {
     static constexpr Reg::CastTrait castTraitFp32toY = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                             Reg::MaskMergeMode::ZEROING, roundMode};
+                                                        Reg::MaskMergeMode::ZEROING, roundMode};
     __VEC_SCOPE__
     {
         Reg::RegTensor<T> x;
@@ -420,10 +410,10 @@ __aicore__ inline void ComputeCastToFP8NotLastAxis(int64_t dataLen, uint16_t blo
         Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
         Reg::LoadAlign<uint16_t, Reg::LoadDist::DIST_NORM>(reversedShareExp, mxScaleReciprocalAddr);
-        Reg::Cast<float, bfloat16_t, CAST_ZERO>(reversedShareExp0FP32,
-                                                     (Reg::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
-        Reg::Cast<float, bfloat16_t, CAST_ONE>(reversedShareExp1FP32,
-                                                    (Reg::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
+        Reg::Cast<float, bfloat16_t, CAST_ZERO>(reversedShareExp0FP32, (Reg::RegTensor<bfloat16_t>&)reversedShareExp,
+                                                pregAll16);
+        Reg::Cast<float, bfloat16_t, CAST_ONE>(reversedShareExp1FP32, (Reg::RegTensor<bfloat16_t>&)reversedShareExp,
+                                               pregAll16);
 
         for (uint16_t j = 0; j < blockCount; j++) {
             Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(x, xAddr + j * dataLen);
@@ -433,14 +423,14 @@ __aicore__ inline void ComputeCastToFP8NotLastAxis(int64_t dataLen, uint16_t blo
             Reg::Mul(x1FP32, x1FP32, reversedShareExp1FP32, pregAll32);
             Reg::Cast<U, float, castTraitFp32toY>(yZeroFP8, (Reg::RegTensor<float>&)x0FP32, pregAll32);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)yZeroFP8,
-                                                                              (Reg::RegTensor<uint32_t>&)yZeroFP8);
+                                                                    (Reg::RegTensor<uint32_t>&)yZeroFP8);
             Reg::Cast<U, float, castTraitFp32toY>(yOneFP8, (Reg::RegTensor<float>&)x1FP32, pregAll32);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)yOneFP8,
-                                                                              (Reg::RegTensor<uint32_t>&)yOneFP8);
+                                                                    (Reg::RegTensor<uint32_t>&)yOneFP8);
             Reg::Interleave((Reg::RegTensor<uint16_t>&)yZeroFP8, (Reg::RegTensor<uint16_t>&)yOneFP8,
-                                 (Reg::RegTensor<uint16_t>&)yZeroFP8, (Reg::RegTensor<uint16_t>&)yOneFP8);
+                            (Reg::RegTensor<uint16_t>&)yZeroFP8, (Reg::RegTensor<uint16_t>&)yOneFP8);
             Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint8_t>&)yZeroFP8,
-                                                                             (Reg::RegTensor<uint16_t>&)yZeroFP8);
+                                                                   (Reg::RegTensor<uint16_t>&)yZeroFP8);
             Reg::StoreAlign(yAddr + (j * dataLen), (Reg::RegTensor<uint8_t>&)yZeroFP8, pregAll8);
         }
     }
@@ -451,7 +441,7 @@ __aicore__ inline void ComputeYBF16ToFP4NotLastAxis(int64_t dataLen, uint16_t bl
                                                     __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr)
 {
     static constexpr Reg::CastTrait castTraitBF16toFp4 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                               Reg::MaskMergeMode::ZEROING, roundMode};
+                                                          Reg::MaskMergeMode::ZEROING, roundMode};
     __VEC_SCOPE__
     {
         Reg::MaskReg dataMaskB8 = Reg::CreateMask<uint8_t>();
@@ -463,17 +453,16 @@ __aicore__ inline void ComputeYBF16ToFP4NotLastAxis(int64_t dataLen, uint16_t bl
         Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
             reversedShareExp0, reversedShareExp1, mxScale2ReciprocalAddr, 256);
         for (uint16_t i = 0; i < blockCount; i++) {
-            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-                x0, x1, xAddr, 256);
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(x0, x1, xAddr, 256);
             Reg::Mul(dim0x0, x0, (Reg::RegTensor<T>&)reversedShareExp0, dataMaskB16);
             Reg::Mul(dim0x1, x1, (Reg::RegTensor<T>&)reversedShareExp1, dataMaskB16);
             Reg::Interleave(dim0x0, dim0x1, dim0x0, dim0x1);
             Reg::Cast<U, T, castTraitBF16toFp4>(dim0x0FP4, dim0x0, dataMaskB16);
             Reg::Cast<U, T, castTraitBF16toFp4>(dim0x1FP4, dim0x1, dataMaskB16);
-            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
-                y2Addr + (i * dataLen / 2), (Reg::RegTensor<uint8_t>&)dim0x0FP4, dataMaskB8);
-            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
-                y2Addr + 64 + (i * dataLen / 2), (Reg::RegTensor<uint8_t>&)dim0x1FP4, dataMaskB8);
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(y2Addr + (i * dataLen / 2),
+                                                                     (Reg::RegTensor<uint8_t>&)dim0x0FP4, dataMaskB8);
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(y2Addr + 64 + (i * dataLen / 2),
+                                                                     (Reg::RegTensor<uint8_t>&)dim0x1FP4, dataMaskB8);
         }
     }
 }
@@ -483,9 +472,9 @@ __aicore__ inline void ComputeYFP16ToFP4NotLastAxis(int64_t dataLen, uint16_t bl
                                                     __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr)
 {
     static constexpr Reg::CastTrait castTraitFp32toBF16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                                Reg::MaskMergeMode::ZEROING, roundMode};
+                                                           Reg::MaskMergeMode::ZEROING, roundMode};
     static constexpr Reg::CastTrait castTraitBF16toFp4 = {Reg::RegLayout::ZERO, Reg::SatMode::SAT,
-                                                               Reg::MaskMergeMode::ZEROING, roundMode};
+                                                          Reg::MaskMergeMode::ZEROING, roundMode};
     __VEC_SCOPE__
     {
         Reg::MaskReg dataMaskB8 = Reg::CreateMask<uint8_t>();
@@ -502,16 +491,15 @@ __aicore__ inline void ComputeYFP16ToFP4NotLastAxis(int64_t dataLen, uint16_t bl
         Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
             reversedShareExp0, reversedShareExp1, mxScale2ReciprocalAddr, 256);
         Reg::Cast<float, bfloat16_t, CAST_ZERO>(reversedShareExp0ZeroFP32,
-                                                     (Reg::RegTensor<bfloat16_t>&)reversedShareExp0, dataMaskB16);
-        Reg::Cast<float, bfloat16_t, CAST_ONE>(reversedShareExp0OneFP32,
-                                                    (Reg::RegTensor<bfloat16_t>&)reversedShareExp0, dataMaskB16);
+                                                (Reg::RegTensor<bfloat16_t>&)reversedShareExp0, dataMaskB16);
+        Reg::Cast<float, bfloat16_t, CAST_ONE>(reversedShareExp0OneFP32, (Reg::RegTensor<bfloat16_t>&)reversedShareExp0,
+                                               dataMaskB16);
         Reg::Cast<float, bfloat16_t, CAST_ZERO>(reversedShareExp1ZeroFP32,
-                                                     (Reg::RegTensor<bfloat16_t>&)reversedShareExp1, dataMaskB16);
-        Reg::Cast<float, bfloat16_t, CAST_ONE>(reversedShareExp1OneFP32,
-                                                    (Reg::RegTensor<bfloat16_t>&)reversedShareExp1, dataMaskB16);
+                                                (Reg::RegTensor<bfloat16_t>&)reversedShareExp1, dataMaskB16);
+        Reg::Cast<float, bfloat16_t, CAST_ONE>(reversedShareExp1OneFP32, (Reg::RegTensor<bfloat16_t>&)reversedShareExp1,
+                                               dataMaskB16);
         for (uint16_t i = 0; i < blockCount; i++) {
-            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-                x0, x1, xAddr, 256);
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(x0, x1, xAddr, 256);
             Reg::Cast<float, T, CAST_ZERO>(x0ZeroFP32, x0, dataMaskB16);
             Reg::Cast<float, T, CAST_ONE>(x0OneFP32, x0, dataMaskB16);
             Reg::Cast<float, T, CAST_ZERO>(x1ZeroFP32, x1, dataMaskB16);
@@ -522,10 +510,10 @@ __aicore__ inline void ComputeYFP16ToFP4NotLastAxis(int64_t dataLen, uint16_t bl
             ComputeFP4FromHalf<U, roundMode>(dim0x0OneFP32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim0x0ZeroBF16, dim0x0ZeroFP32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim0x0OneBF16, dim0x0OneFP32, dataMaskB32);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim0x0ZeroBF16, (Reg::RegTensor<uint32_t>&)dim0x0ZeroBF16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim0x0OneBF16, (Reg::RegTensor<uint32_t>&)dim0x0OneBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x0ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x0ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x0OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x0OneBF16);
             Reg::Interleave(dim0x0ZeroBF16, dim0x0OneBF16, dim0x0ZeroBF16, dim0x0OneBF16);
             Reg::Mul(dim0x1ZeroFP32, reversedShareExp1ZeroFP32, x1ZeroFP32, dataMaskB32);
             Reg::Mul(dim0x1OneFP32, reversedShareExp1OneFP32, x1OneFP32, dataMaskB32);
@@ -533,18 +521,18 @@ __aicore__ inline void ComputeYFP16ToFP4NotLastAxis(int64_t dataLen, uint16_t bl
             ComputeFP4FromHalf<U, roundMode>(dim0x1OneFP32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim0x1ZeroBF16, dim0x1ZeroFP32, dataMaskB32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(dim0x1OneBF16, dim0x1OneFP32, dataMaskB32);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim0x1ZeroBF16, (Reg::RegTensor<uint32_t>&)dim0x1ZeroBF16);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)dim0x1OneBF16, (Reg::RegTensor<uint32_t>&)dim0x1OneBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x1ZeroBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x1ZeroBF16);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)dim0x1OneBF16,
+                                                                    (Reg::RegTensor<uint32_t>&)dim0x1OneBF16);
             Reg::Interleave(dim0x1ZeroBF16, dim0x1OneBF16, dim0x1ZeroBF16, dim0x1OneBF16);
             Reg::Interleave(dim0x0ZeroBF16, dim0x1ZeroBF16, dim0x0ZeroBF16, dim0x1ZeroBF16);
             Reg::Cast<U, bfloat16_t, castTraitBF16toFp4>(dim0x0FP4, dim0x0ZeroBF16, dataMaskB16);
             Reg::Cast<U, bfloat16_t, castTraitBF16toFp4>(dim0x1FP4, dim0x1ZeroBF16, dataMaskB16);
-            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
-                y2Addr + (i * dataLen / 2), (Reg::RegTensor<uint8_t>&)dim0x0FP4, dataMaskB8);
-            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
-                y2Addr + 64 + (i * dataLen / 2), (Reg::RegTensor<uint8_t>&)dim0x1FP4, dataMaskB8);
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(y2Addr + (i * dataLen / 2),
+                                                                     (Reg::RegTensor<uint8_t>&)dim0x0FP4, dataMaskB8);
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(y2Addr + 64 + (i * dataLen / 2),
+                                                                     (Reg::RegTensor<uint8_t>&)dim0x1FP4, dataMaskB8);
         }
     }
 }
@@ -570,11 +558,11 @@ __aicore__ inline void ReduceAllVf(LocalTensor<T_IDX>& reduceSumUb, LocalTensor<
             AscendC::Reg::LoadAlign(srcReg, srcAddr, srcIdxOffset);
             AscendC::Reg::Add(addReg, addReg, srcReg, mask);
         }
-        AscendC::Reg::Reduce<ReduceType::SUM>(reduceSumReg, addReg, mask);
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(reduceSumReg, addReg, mask);
         for (uint16_t j = 0; j < tailTimes; j++) {
             AscendC::Reg::MaskReg maskT = AscendC::Reg::UpdateMask<T_IDX>(tailNum);
             AscendC::Reg::LoadAlign(srcReg, srcAddr1);
-            AscendC::Reg::Reduce<ReduceType::SUM>(reduceSumTReg, srcReg, maskT);
+            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(reduceSumTReg, srcReg, maskT);
             AscendC::Reg::Add(reduceSumReg, reduceSumTReg, reduceSumReg, maskT);
         }
         AscendC::Reg::MaskReg maskOne = AscendC::Reg::CreateMask<T_IDX, Reg::MaskPattern::VL1>();
@@ -608,35 +596,32 @@ __aicore__ inline void ComputeVfMaxExpVfLast(__ubuf__ T* srcAddr, __ubuf__ uint1
             scaleMask1 = AscendC::Reg::UpdateMask<T>(totalCountInUB);
             scaleMask2 = AscendC::Reg::UpdateMask<T>(totalCountInUB);
             AscendC::Reg::LoadAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                         AscendC::Reg::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr,
-                                                                                       onceNum);
+                                    AscendC::Reg::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr, onceNum);
             if constexpr (IsSame<T, half>::value) {
                 AscendC::Reg::And(vdExpSelect0, (AscendC::Reg::RegTensor<uint16_t>&)vdExp0, invalidmaskfp16,
-                                       scaleMask1);
+                                  scaleMask1);
                 AscendC::Reg::And(vdExpSelect1, (AscendC::Reg::RegTensor<uint16_t>&)vdExp1, invalidmaskfp16,
-                                       scaleMask1);
+                                  scaleMask1);
                 AscendC::Reg::Compare<uint16_t, CMPMODE::NE>(invalidDataMask0, vdExpSelect0, invalidmaskfp16,
-                                                                  scaleMask1);
+                                                             scaleMask1);
                 AscendC::Reg::Compare<uint16_t, CMPMODE::NE>(invalidDataMask1, vdExpSelect1, invalidmaskfp16,
-                                                                  scaleMask1);
+                                                             scaleMask1);
                 AscendC::Reg::Cast<bfloat16_t, T, CAST_HALF_TO_BF16>(vdExp0BF16, vdExp0, scaleMask1);
                 AscendC::Reg::Cast<bfloat16_t, T, CAST_HALF_TO_BF16>(vdExp1BF16, vdExp1, scaleMask1);
                 AscendC::Reg::And(vdExpExtract0, (AscendC::Reg::RegTensor<uint16_t>&)vdExp0BF16, expMaskBF16,
-                                       scaleMask1);
+                                  scaleMask1);
                 AscendC::Reg::And(vdExpExtract1, (AscendC::Reg::RegTensor<uint16_t>&)vdExp1BF16, expMaskBF16,
-                                       scaleMask1);
+                                  scaleMask1);
                 AscendC::Reg::Select<uint16_t>(vdExpExtract0, vdExpExtract0, expMaskBF16, invalidDataMask0);
                 AscendC::Reg::Select<uint16_t>(vdExpExtract1, vdExpExtract1, expMaskBF16, invalidDataMask1);
             } else {
-                AscendC::Reg::And(vdExpExtract0, (AscendC::Reg::RegTensor<uint16_t>&)vdExp0, expMaskBF16,
-                                       scaleMask1);
-                AscendC::Reg::And(vdExpExtract1, (AscendC::Reg::RegTensor<uint16_t>&)vdExp1, expMaskBF16,
-                                       scaleMask1);
+                AscendC::Reg::And(vdExpExtract0, (AscendC::Reg::RegTensor<uint16_t>&)vdExp0, expMaskBF16, scaleMask1);
+                AscendC::Reg::And(vdExpExtract1, (AscendC::Reg::RegTensor<uint16_t>&)vdExp1, expMaskBF16, scaleMask1);
             }
             AscendC::Reg::Max(vdMaxExp, vdExpExtract0, vdExpExtract1, scaleMask1);
-            AscendC::Reg::ReduceDataBlock<ReduceType::MAX>(vdMaxExp, vdMaxExp, scaleMask1);
-            AscendC::Reg::StoreUnAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                maxExpAddr, vdMaxExp, u1, scaleNum);
+            AscendC::Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(vdMaxExp, vdMaxExp, scaleMask1);
+            AscendC::Reg::StoreUnAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, vdMaxExp, u1,
+                                                                                              scaleNum);
         }
         AscendC::Reg::StoreUnAlignPost(maxExpAddr, u1, 0);
     }
@@ -663,17 +648,16 @@ __aicore__ inline void ComputeVfMaxExpVfBLASLast(__ubuf__ T* srcAddr, __ubuf__ u
             scaleMask1 = AscendC::Reg::UpdateMask<T>(totalCountInUB);
             scaleMask2 = AscendC::Reg::UpdateMask<T>(totalCountInUB);
             AscendC::Reg::LoadAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                         AscendC::Reg::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr,
-                                                                                       onceNum);
-            AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vdExp0,
-                                   (AscendC::Reg::RegTensor<uint16_t>&)vdExp0, absMask16Bit, scaleMask1);
-            AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vdExp1,
-                                   (AscendC::Reg::RegTensor<uint16_t>&)vdExp1, absMask16Bit, scaleMask1);
+                                    AscendC::Reg::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr, onceNum);
+            AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vdExp0, (AscendC::Reg::RegTensor<uint16_t>&)vdExp0,
+                              absMask16Bit, scaleMask1);
+            AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vdExp1, (AscendC::Reg::RegTensor<uint16_t>&)vdExp1,
+                              absMask16Bit, scaleMask1);
             AscendC::Reg::Max(vdMaxExp, (AscendC::Reg::RegTensor<uint16_t>&)vdExp0,
-                                   (AscendC::Reg::RegTensor<uint16_t>&)vdExp1, scaleMask1);
-            AscendC::Reg::ReduceDataBlock<ReduceType::MAX>(vdMaxExp, vdMaxExp, scaleMask1);
-            AscendC::Reg::StoreUnAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                maxExpAddr, vdMaxExp, u1, scaleNum);
+                              (AscendC::Reg::RegTensor<uint16_t>&)vdExp1, scaleMask1);
+            AscendC::Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(vdMaxExp, vdMaxExp, scaleMask1);
+            AscendC::Reg::StoreUnAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, vdMaxExp, u1,
+                                                                                              scaleNum);
         }
         AscendC::Reg::StoreUnAlignPost(maxExpAddr, u1, 0);
     }
@@ -710,8 +694,8 @@ __aicore__ inline void ComputeScaleLast(uint16_t fEmax, __ubuf__ uint16_t* maxEx
         AscendC::Reg::Duplicate(specialExpRegTensor, specailExpThreshold);
         for (uint16_t i = 0; i < loopNumScale; i++) {
             preMaskScale = AscendC::Reg::UpdateMask<uint16_t>(totalScaleInUB);
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                vdMaxExp, maxExpAddr, onceNum);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(vdMaxExp, maxExpAddr,
+                                                                                           onceNum);
             AscendC::Reg::Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExp, expMask, preMaskScale);
             AscendC::Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, vdMaxExp, zeroRegTensor, preMaskScale);
             AscendC::Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, vdMaxExp, maxExpValue, preMaskScale);
@@ -721,8 +705,8 @@ __aicore__ inline void ComputeScaleLast(uint16_t fEmax, __ubuf__ uint16_t* maxEx
             AscendC::Reg::Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
             AscendC::Reg::Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
             AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                          AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr, scaleValue,
-                                                                                       onceNumMxScale, preMaskScale);
+                                     AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr, scaleValue,
+                                                                             onceNumMxScale, preMaskScale);
             AscendC::Reg::Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
             AscendC::Reg::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
             AscendC::Reg::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
@@ -743,14 +727,13 @@ __aicore__ inline void ComputeDataF4Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
     int64_t elementAfterReduce = SCALE_ONCE_NUM;
     int64_t onceXNum = QUANT_ONCE_NUM;
     int64_t onceYNum = OUT_ELE_NUM_ONE_BLK;
-    static constexpr AscendC::Reg::CastTrait castTrait = {AscendC::Reg::RegLayout::ZERO,
-                                                               AscendC::Reg::SatMode::UNKNOWN,
-                                                               AscendC::Reg::MaskMergeMode::ZEROING, roundMode};
+    static constexpr AscendC::Reg::CastTrait castTrait = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                          AscendC::Reg::MaskMergeMode::ZEROING, roundMode};
     static constexpr AscendC::Reg::CastTrait castTraitHalf2Bf16 = {
-        AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, toBf16RoundMode};
+        AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        toBf16RoundMode};
     static constexpr Reg::CastTrait castTraitFp32toBF16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                                Reg::MaskMergeMode::ZEROING, roundMode};
+                                                           Reg::MaskMergeMode::ZEROING, roundMode};
     __VEC_SCOPE__
     {
         AscendC::Reg::MaskReg dataMask1;
@@ -766,39 +749,36 @@ __aicore__ inline void ComputeDataF4Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
         for (uint16_t i = 0; i < loopNum; i++) {
             dataMask1 = AscendC::Reg::UpdateMask<T>(totalCountInUB);
             AscendC::Reg::LoadAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                         AscendC::Reg::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr,
-                                                                                       onceXNum);
+                                    AscendC::Reg::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr, onceXNum);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                         AscendC::Reg::LoadDist::DIST_E2B_B16>(halfScaleForMul, halfScaleLocalAddr,
-                                                                                    elementAfterReduce);
+                                    AscendC::Reg::LoadDist::DIST_E2B_B16>(halfScaleForMul, halfScaleLocalAddr,
+                                                                          elementAfterReduce);
             if constexpr (IsSame<T, half>::value && roundMode == RoundMode::CAST_FLOOR) {
                 AscendC::Reg::RegTensor<bfloat16_t> vdExp0BF16, vdExp1BF16;
                 AscendC::Reg::Cast<bfloat16_t, T, castTraitHalf2Bf16>(vdExp0BF16, vdExp0, dataMask1);
                 AscendC::Reg::Cast<bfloat16_t, T, castTraitHalf2Bf16>(vdExp1BF16, vdExp1, dataMask1);
-                AscendC::Reg::Mul(vdExp0BF16, vdExp0BF16,
-                                       (AscendC::Reg::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
-                AscendC::Reg::Mul(vdExp1BF16, vdExp1BF16,
-                                       (AscendC::Reg::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
+                AscendC::Reg::Mul(vdExp0BF16, vdExp0BF16, (AscendC::Reg::RegTensor<bfloat16_t>&)halfScaleForMul,
+                                  dataMask1);
+                AscendC::Reg::Mul(vdExp1BF16, vdExp1BF16, (AscendC::Reg::RegTensor<bfloat16_t>&)halfScaleForMul,
+                                  dataMask1);
                 AscendC::Reg::Interleave(vdExp0BF16, vdExp1BF16, vdExp0BF16, vdExp1BF16);
                 AscendC::Reg::Cast<U, bfloat16_t, castTrait>(vdExp0FP4, vdExp0BF16, dataMask1);
                 AscendC::Reg::Cast<U, bfloat16_t, castTrait>(vdExp1FP4, vdExp1BF16, dataMask1);
             } else if constexpr (IsSame<T, half>::value && roundMode != RoundMode::CAST_FLOOR) {
-                Reg::Cast<float, bfloat16_t, CAST_ZERO>(
-                    halfScaleForMulFP32, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
+                Reg::Cast<float, bfloat16_t, CAST_ZERO>(halfScaleForMulFP32,
+                                                        (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
                 Reg::Cast<float, T, CAST_ZERO>(vdExp0ZeroFP32, vdExp0, dataMaskB16);
                 Reg::Cast<float, T, CAST_ONE>(vdExp0OneFP32, vdExp0, dataMaskB16);
                 Reg::Mul(vdExp0ZeroFP32, vdExp0ZeroFP32, halfScaleForMulFP32, dataMaskB32);
                 Reg::Mul(vdExp0OneFP32, vdExp0OneFP32, halfScaleForMulFP32, dataMaskB32);
                 ComputeFP4FromHalf<U, roundMode>(vdExp0ZeroFP32, dataMaskB32);
                 ComputeFP4FromHalf<U, roundMode>(vdExp0OneFP32, dataMaskB32);
-                AscendC::Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp0ZeroBF16, vdExp0ZeroFP32,
-                                                                                dataMaskB32);
-                AscendC::Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp0OneBF16, vdExp0OneFP32,
-                                                                                dataMaskB32);
-                Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                    (Reg::RegTensor<uint16_t>&)vdExp0ZeroBF16, (Reg::RegTensor<uint32_t>&)vdExp0ZeroBF16);
-                Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                    (Reg::RegTensor<uint16_t>&)vdExp0OneBF16, (Reg::RegTensor<uint32_t>&)vdExp0OneBF16);
+                AscendC::Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp0ZeroBF16, vdExp0ZeroFP32, dataMaskB32);
+                AscendC::Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp0OneBF16, vdExp0OneFP32, dataMaskB32);
+                Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)vdExp0ZeroBF16,
+                                                                        (Reg::RegTensor<uint32_t>&)vdExp0ZeroBF16);
+                Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)vdExp0OneBF16,
+                                                                        (Reg::RegTensor<uint32_t>&)vdExp0OneBF16);
                 Reg::Interleave(vdExp0ZeroBF16, vdExp0OneBF16, vdExp0ZeroBF16, vdExp0OneBF16);
                 Reg::Cast<float, T, CAST_ZERO>(vdExp1ZeroFP32, vdExp1, dataMaskB16);
                 Reg::Cast<float, T, CAST_ONE>(vdExp1OneFP32, vdExp1, dataMaskB16);
@@ -806,14 +786,12 @@ __aicore__ inline void ComputeDataF4Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
                 Reg::Mul(vdExp1OneFP32, vdExp1OneFP32, halfScaleForMulFP32, dataMaskB32);
                 ComputeFP4FromHalf<U, roundMode>(vdExp1ZeroFP32, dataMaskB32);
                 ComputeFP4FromHalf<U, roundMode>(vdExp1OneFP32, dataMaskB32);
-                AscendC::Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp1ZeroBF16, vdExp1ZeroFP32,
-                                                                                dataMaskB32);
-                AscendC::Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp1OneBF16, vdExp1OneFP32,
-                                                                                dataMaskB32);
-                Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                    (Reg::RegTensor<uint16_t>&)vdExp1ZeroBF16, (Reg::RegTensor<uint32_t>&)vdExp1ZeroBF16);
-                Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                    (Reg::RegTensor<uint16_t>&)vdExp1OneBF16, (Reg::RegTensor<uint32_t>&)vdExp1OneBF16);
+                AscendC::Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp1ZeroBF16, vdExp1ZeroFP32, dataMaskB32);
+                AscendC::Reg::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp1OneBF16, vdExp1OneFP32, dataMaskB32);
+                Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)vdExp1ZeroBF16,
+                                                                        (Reg::RegTensor<uint32_t>&)vdExp1ZeroBF16);
+                Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)vdExp1OneBF16,
+                                                                        (Reg::RegTensor<uint32_t>&)vdExp1OneBF16);
                 Reg::Interleave(vdExp1ZeroBF16, vdExp1OneBF16, vdExp1ZeroBF16, vdExp1OneBF16);
                 AscendC::Reg::Interleave(vdExp0ZeroBF16, vdExp1ZeroBF16, vdExp0ZeroBF16, vdExp1ZeroBF16);
                 AscendC::Reg::Cast<U, bfloat16_t, castTrait>(vdExp0FP4, vdExp0ZeroBF16, dataMask1);
@@ -826,10 +804,10 @@ __aicore__ inline void ComputeDataF4Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
                 AscendC::Reg::Cast<U, T, castTrait>(vdExp1FP4, vdExp1, dataMask1);
             }
             AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                          AscendC::Reg::StoreDist::DIST_PACK4_B32>(
+                                     AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                 outLocalAddr, (AscendC::Reg::RegTensor<int8_t>&)vdExp0FP4, onceYNum, dataMask1);
             AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                          AscendC::Reg::StoreDist::DIST_PACK4_B32>(
+                                     AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                 outLocalAddr, (AscendC::Reg::RegTensor<int8_t>&)vdExp1FP4, onceYNum, dataMask1);
         }
     }
@@ -852,17 +830,14 @@ __aicore__ inline void ComputeDataF8Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
         AscendC::Reg::RegTensor<float> vdExp1FP32Zero, vdExp1FP32One;
         AscendC::Reg::RegTensor<U> vdExp0FP8Zero, vdExp0FP8One;
         AscendC::Reg::RegTensor<U> vdExp1FP8Zero, vdExp1FP8One;
-        AscendC::Reg::MaskReg
-            maskAll = AscendC::Reg::CreateMask<uint16_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::MaskReg
-            maskAllB8 = AscendC::Reg::CreateMask<uint8_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint16_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg maskAllB8 = AscendC::Reg::CreateMask<uint8_t, AscendC::Reg::MaskPattern::ALL>();
         for (uint16_t i = 0; i < loopNum; i++) {
             AscendC::Reg::LoadAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                         AscendC::Reg::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr,
-                                                                                       onceXNum);
+                                    AscendC::Reg::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr, onceXNum);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                         AscendC::Reg::LoadDist::DIST_E2B_B16>(halfScaleForMul, halfScaleLocalAddr,
-                                                                                    elementAfterReduce);
+                                    AscendC::Reg::LoadDist::DIST_E2B_B16>(halfScaleForMul, halfScaleLocalAddr,
+                                                                          elementAfterReduce);
             if constexpr (IsSame<T, half>::value) {
                 AscendC::Reg::Cast<float, T, CAST_ZERO>(vdExp0FP32Zero, vdExp0, maskAll);
                 AscendC::Reg::Cast<float, T, CAST_ONE>(vdExp0FP32One, vdExp0, maskAll);
@@ -887,16 +862,16 @@ __aicore__ inline void ComputeDataF8Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
             AscendC::Reg::Cast<U, float, CAST_32_TO_81>(vdExp1FP8Zero, vdExp1FP32Zero, maskAll);
             AscendC::Reg::Cast<U, float, CAST_32_TO_83>(vdExp1FP8One, vdExp1FP32One, maskAll);
             AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
-                                   (AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
-                                   (AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8One, maskAllB8);
+                              (AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
+                              (AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8One, maskAllB8);
             AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
-                                   (AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
-                                   (AscendC::Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, maskAllB8);
+                              (AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
+                              (AscendC::Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, maskAllB8);
             AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
-                                   (AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
-                                   (AscendC::Reg::RegTensor<uint8_t>&)vdExp1FP8One, maskAllB8);
+                              (AscendC::Reg::RegTensor<uint8_t>&)vdExp0FP8Zero,
+                              (AscendC::Reg::RegTensor<uint8_t>&)vdExp1FP8One, maskAllB8);
             AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                          AscendC::Reg::StoreDist::DIST_NORM_B8>(
+                                     AscendC::Reg::StoreDist::DIST_NORM_B8>(
                 outLocalAddr, (AscendC::Reg::RegTensor<int8_t>&)vdExp0FP8Zero, onceXNum, maskAllB8);
         }
     }
@@ -939,14 +914,13 @@ __aicore__ inline void ComputeScaleBLASLast(uint32_t dtypeMax, __ubuf__ uint16_t
         AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<uint16_t>();
         for (uint16_t i = 0; i < loopNumScale; i++) {
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                         AscendC::Reg::LoadDist::DIST_UNPACK_B16>(max16, maxExpAddr, onceNum);
+                                    AscendC::Reg::LoadDist::DIST_UNPACK_B16>(max16, maxExpAddr, onceNum);
             AscendC::Reg::Cast<float, T, CAST_ZERO>((AscendC::Reg::RegTensor<float>&)max32,
-                                                         (AscendC::Reg::RegTensor<T>&)max16, preMaskScale);
+                                                    (AscendC::Reg::RegTensor<T>&)max16, preMaskScale);
             AscendC::Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, preMaskScale);
             AscendC::Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, preMaskScale);
-            AscendC::Reg::Mul((AscendC::Reg::RegTensor<float>&)max32,
-                                   (AscendC::Reg::RegTensor<float>&)max32,
-                                   (AscendC::Reg::RegTensor<float>&)invMax, preMaskScale);
+            AscendC::Reg::Mul((AscendC::Reg::RegTensor<float>&)max32, (AscendC::Reg::RegTensor<float>&)max32,
+                              (AscendC::Reg::RegTensor<float>&)invMax, preMaskScale);
             AscendC::Reg::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, preMaskScale);
             AscendC::Reg::And(man32, max32, manMaskFP32, preMaskScale);
             AscendC::Reg::Compares<uint32_t, CMPMODE::GT>(p0, exp32, zeroForAll, preMaskScale);
@@ -964,15 +938,15 @@ __aicore__ inline void ComputeScaleBLASLast(uint32_t dtypeMax, __ubuf__ uint16_t
             AscendC::Reg::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
             AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(expOut, extractExp);
             AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                          AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr, expOut,
-                                                                                       CONST_32, maskHalf);
+                                     AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr, expOut, CONST_32,
+                                                                             maskHalf);
             AscendC::Reg::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
             AscendC::Reg::Sub(halfScale, scaleBias, extractExp, preMaskScale);
             AscendC::Reg::Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
             AscendC::Reg::Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
             AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(recExpOut, halfScale);
-            AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                halfScaleLocalAddr, recExpOut, onceNum, mask);
+            AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(halfScaleLocalAddr,
+                                                                                            recExpOut, onceNum, mask);
         }
     }
 }
@@ -1073,12 +1047,10 @@ __aicore__ inline void ComputeVfSwigluV1(__ubuf__ T* x1UbAddr, __ubuf__ T* x2UbA
         AscendC::Reg::MaskReg mask3 = AscendC::Reg::UpdateMask<T>(mask3Num);
         for (uint16_t dim0vfLoopIdx = 0; dim0vfLoopIdx < dim0VfTimes; dim0vfLoopIdx++) {
             for (uint16_t dim1vfLoopIdx = 0; dim1vfLoopIdx < dim1VfTimes; dim1vfLoopIdx++) {
-                AscendC::Reg::AddrReg srcIdxOffset = AscendC::Reg::CreateAddrReg<T>(
-                    dim0vfLoopIdx, alignDim1In, dim1vfLoopIdx, 64);
-                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddr,
-                                                                                              srcIdxOffset);
-                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr,
-                                                                                              srcIdxOffset);
+                AscendC::Reg::AddrReg srcIdxOffset = AscendC::Reg::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1In,
+                                                                                    dim1vfLoopIdx, 64);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddr, srcIdxOffset);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr, srcIdxOffset);
                 AscendC::Reg::Cast<float, T, CAST_ZERO>(vregX1F, vregX1, mask);
                 AscendC::Reg::Cast<float, T, CAST_ZERO>(vregX2F, vregX2, mask);
 
@@ -1090,17 +1062,15 @@ __aicore__ inline void ComputeVfSwigluV1(__ubuf__ T* x1UbAddr, __ubuf__ T* x2UbA
 
                 AscendC::Reg::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask);
                 AscendC::Reg::AddrReg outOffset = AscendC::Reg::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1Out,
-                                                                                           dim1vfLoopIdx, 64);
-                AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(swigluUbAddr, outTReg,
-                                                                                              outOffset, mask);
+                                                                                 dim1vfLoopIdx, 64);
+                AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(swigluUbAddr, outTReg, outOffset,
+                                                                                    mask);
             }
             AscendC::Reg::AddrReg srcIdxOffset1 = AscendC::Reg::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1In);
             AscendC::Reg::AddrReg outOffset1 = AscendC::Reg::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1Out);
             for (uint16_t aa = 0; aa < dim1TailTimes; aa++) {
-                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddr1,
-                                                                                              srcIdxOffset1);
-                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr1,
-                                                                                              srcIdxOffset1);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX1, x1UbAddr1, srcIdxOffset1);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr1, srcIdxOffset1);
                 AscendC::Reg::Cast<float, T, CAST_ZERO>(vregX1F, vregX1, mask1);
                 AscendC::Reg::Cast<float, T, CAST_ZERO>(vregX2F, vregX2, mask1);
 
@@ -1111,8 +1081,8 @@ __aicore__ inline void ComputeVfSwigluV1(__ubuf__ T* x1UbAddr, __ubuf__ T* x2UbA
                 AscendC::Reg::Mul(outFReg, sigmoidReg, vregX2F, mask1);
 
                 AscendC::Reg::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask1);
-                AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(swigluUbAddr1, outTReg,
-                                                                                              outOffset1, mask2);
+                AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(swigluUbAddr1, outTReg, outOffset1,
+                                                                                    mask2);
             }
             for (uint16_t cc = 0; cc < dim1Tail2; cc++) {
                 Duplicate<T>(vregX1, numZero);

@@ -240,24 +240,20 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcReduceSum(const __ubuf__ T
             for (uint16_t k = 0; k < loopA0Num; k++) {
                 pregMask = Reg::UpdateMask<float>(sreg);
                 uint32_t xOffset = i * aLen + k * VL_FP32;
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregSum,
-                                                                          (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregSum, (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
                 if constexpr (xIsFp32_) {
-                    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregX0,
-                                                                              (__ubuf__ float*)gradLocalAddr + xOffset);
-                    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregX1,
-                                                                              (__ubuf__ float*)x1LocalAddr + xOffset);
+                    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregX0, (__ubuf__ float*)gradLocalAddr + xOffset);
+                    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregX1, (__ubuf__ float*)x1LocalAddr + xOffset);
                 } else { // fp16, bf16
                     Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregX0B16,
-                                                                                ((__ubuf__ T*)gradLocalAddr + xOffset));
-                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregX1B16,
-                                                                                ((__ubuf__ T*)x1LocalAddr + xOffset));
+                                                                      ((__ubuf__ T*)gradLocalAddr + xOffset));
+                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregX1B16, ((__ubuf__ T*)x1LocalAddr + xOffset));
                     Reg::Cast<float, T, castTraitFp16ToFp32>(vregX0, vregX0B16, pregMask);
                     Reg::Cast<float, T, castTraitFp16ToFp32>(vregX1, vregX1B16, pregMask);
                 }
                 Reg::MulAddDst(vregSum, vregX0, vregX1, pregMask);
-                Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM>(
-                    (__ubuf__ float*)xSumLocalAddr + k * VL_FP32, vregSum, pregMask);
+                Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM>((__ubuf__ float*)xSumLocalAddr + k * VL_FP32, vregSum,
+                                                                  pregMask);
             }
         }
     }
@@ -295,22 +291,16 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcOutput(const __ubuf__ T* g
             for (uint16_t k = 0; k < loopA0Num; k++) {
                 pregMask = Reg::UpdateMask<float>(sreg);
                 uint32_t xOffset = i * aLen + k * VL_FP32;
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregSum,
-                                                                          (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregSum, (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
                 if constexpr (xIsFp32_) {
-                    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregX0,
-                                                                              (__ubuf__ float*)gradLocalAddr + xOffset);
-                    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregX1,
-                                                                              (__ubuf__ float*)x1LocalAddr + xOffset);
-                    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregX2,
-                                                                              (__ubuf__ float*)x2LocalAddr + xOffset);
+                    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregX0, (__ubuf__ float*)gradLocalAddr + xOffset);
+                    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregX1, (__ubuf__ float*)x1LocalAddr + xOffset);
+                    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(vregX2, (__ubuf__ float*)x2LocalAddr + xOffset);
                 } else {
                     Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregX0B16,
-                                                                                ((__ubuf__ T*)gradLocalAddr + xOffset));
-                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregX1B16,
-                                                                                ((__ubuf__ T*)x1LocalAddr + xOffset));
-                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregX2B16,
-                                                                                ((__ubuf__ T*)x2LocalAddr + xOffset));
+                                                                      ((__ubuf__ T*)gradLocalAddr + xOffset));
+                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregX1B16, ((__ubuf__ T*)x1LocalAddr + xOffset));
+                    Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vregX2B16, ((__ubuf__ T*)x2LocalAddr + xOffset));
                     Reg::Cast<float, T, castTraitFp16ToFp32>(vregX0, vregX0B16, pregMask);
                     Reg::Cast<float, T, castTraitFp16ToFp32>(vregX1, vregX1B16, pregMask);
                     Reg::Cast<float, T, castTraitFp16ToFp32>(vregX2, vregX2B16, pregMask);
@@ -324,7 +314,7 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcOutput(const __ubuf__ T* g
                 } else { // fp16、bf16
                     Reg::Cast<T, float, castTraitFp32ToFp16>(vregResultB16, vregResult, pregMask);
                     Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ T*)yTempLocalAddr + xOffset,
-                                                                                vregResultB16, pregMask);
+                                                                      vregResultB16, pregMask);
                 }
             }
         }

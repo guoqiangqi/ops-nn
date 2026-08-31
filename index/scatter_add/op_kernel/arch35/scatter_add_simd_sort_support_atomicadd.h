@@ -23,8 +23,8 @@ using namespace AscendC;
 using namespace ScatterAddCommon;
 
 constexpr uint32_t SORT_PADDING = 64;
-constexpr AscendC::Reg::CastTrait castTraitU32U16 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING};
+constexpr AscendC::Reg::CastTrait castTraitU32U16 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING};
 
 template <typename T, typename U, typename CAST_T, bool updatesIsScalar, uint32_t castType, uint32_t scatterOp>
 class ScatterAddSIMDSortSupportAtomicAdd {
@@ -122,8 +122,8 @@ __aicore__ inline uint32_t ScatterAddSIMDSortSupportAtomicAdd<T, U, CAST_T, upda
 template <typename T, typename VGatherIndexDType, typename VGatherIndexDTypeInt>
 __simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, __ubuf__ T* resLocalAddr,
                                                   Reg::MaskReg& maskRegUpdate,
-                                                  Reg::RegTensor<VGatherIndexDTypeInt>& serReg,
-                                                  Reg::AddrReg& addrReg, updateAddParams& params)
+                                                  Reg::RegTensor<VGatherIndexDTypeInt>& serReg, Reg::AddrReg& addrReg,
+                                                  updateAddParams& params)
 {
     if constexpr (IsSameType<VGatherIndexDType, uint16_t>::value) {
         Reg::RegTensor<VGatherIndexDType> initIdsReg, idsReg;
@@ -137,14 +137,13 @@ __simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, 
 
         Reg::Duplicate(outReg, (T)0, maskReg);
         for (uint16_t pIdx = 0; pIdx < params.segCount; ++pIdx) {
-            Reg::LoadAlign<uint32_t, Reg::LoadDist::DIST_BRC_B32>(
-                tmReg, params.sortedIdxAddr + (params.outGmIndex + pIdx));
-            Reg::Cast<uint16_t, uint32_t, castTraitU32U16>((Reg::RegTensor<uint16_t>&)tmReg, tmReg,
-                                                                maskRegU32);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::HIGHEST>(
-                (Reg::RegTensor<uint16_t>&)initIdsReg, (Reg::RegTensor<uint32_t>&)tmReg);
-            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
-                (Reg::RegTensor<uint16_t>&)initIdsReg1, (Reg::RegTensor<uint32_t>&)tmReg);
+            Reg::LoadAlign<uint32_t, Reg::LoadDist::DIST_BRC_B32>(tmReg,
+                                                                  params.sortedIdxAddr + (params.outGmIndex + pIdx));
+            Reg::Cast<uint16_t, uint32_t, castTraitU32U16>((Reg::RegTensor<uint16_t>&)tmReg, tmReg, maskRegU32);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::HIGHEST>((Reg::RegTensor<uint16_t>&)initIdsReg,
+                                                                     (Reg::RegTensor<uint32_t>&)tmReg);
+            Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)initIdsReg1,
+                                                                    (Reg::RegTensor<uint32_t>&)tmReg);
             Reg::Add(initIdsReg, initIdsReg, initIdsReg1, maskReg);
             Reg::Muls(idsReg, initIdsReg, params.xPerRowNum, maskRegUpdate);
             Reg::Add(idsReg, (Reg::RegTensor<VGatherIndexDType>&)serReg, idsReg, maskRegUpdate);
@@ -161,8 +160,8 @@ __simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, 
 
         Reg::Duplicate(outReg, (T)0, maskReg);
         for (uint16_t pIdx = 0; pIdx < params.segCount; ++pIdx) {
-            Reg::LoadAlign<uint32_t, Reg::LoadDist::DIST_BRC_B32>(
-                (Reg::RegTensor<uint32_t>&)initIdsReg, params.sortedIdxAddr + (params.outGmIndex + pIdx));
+            Reg::LoadAlign<uint32_t, Reg::LoadDist::DIST_BRC_B32>((Reg::RegTensor<uint32_t>&)initIdsReg,
+                                                                  params.sortedIdxAddr + (params.outGmIndex + pIdx));
             Reg::Muls(idsReg, initIdsReg, params.xPerRowNum, maskRegUpdate);
             Reg::Add(idsReg, (Reg::RegTensor<VGatherIndexDType>&)serReg, idsReg, maskRegUpdate);
             Reg::Gather(gatherOut, updatesLocalAddr, idsReg, maskRegUpdate);
@@ -175,8 +174,7 @@ __simd_callee__ inline void ProcessPerUpdateGroup(__ubuf__ T* updatesLocalAddr, 
 
 template <typename T>
 __simd_callee__ inline void ProcessPerUpdateScalar(__ubuf__ T* resLocalAddr, Reg::MaskReg& maskRegUpdate,
-                                                   Reg::AddrReg& addrReg, updateAddParams& params,
-                                                   T updateScalarValue)
+                                                   Reg::AddrReg& addrReg, updateAddParams& params, T updateScalarValue)
 {
     Reg::RegTensor<T> addOut;
     Reg::RegTensor<T> outReg;

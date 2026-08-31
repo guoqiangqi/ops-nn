@@ -171,9 +171,9 @@ __aicore__ inline void CastBatchMeanLastout(LocalTensor<float>& meanTensor, Loca
             Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
             Cast<M, float, castTraitB322B16>(output_lastout, input_lastout, pregLoop);
             Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>(((__ubuf__ M*)batchMeanOutAddr + i * VL_MEAN),
-                                                                        output_mean, pregLoop);
-            Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>(
-                ((__ubuf__ M*)batchLastoutOutAddr + i * VL_MEAN), output_lastout, pregLoop);
+                                                              output_mean, pregLoop);
+            Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>(((__ubuf__ M*)batchLastoutOutAddr + i * VL_MEAN),
+                                                              output_lastout, pregLoop);
         }
     }
 }

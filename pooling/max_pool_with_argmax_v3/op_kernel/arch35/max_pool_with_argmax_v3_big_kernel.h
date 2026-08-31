@@ -31,32 +31,31 @@ constexpr int32_t EIGHT = 8;
 constexpr int32_t FOUR = 4;
 constexpr int32_t TWO = 2;
 
-constexpr Reg::CastTrait castTraitB322B16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                                  Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+constexpr Reg::CastTrait castTraitB322B16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                             RoundMode::CAST_RINT};
 
-constexpr Reg::CastTrait castTraitB162B32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                  Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castTraitB162B32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                             RoundMode::UNKNOWN};
 
-constexpr Reg::CastTrait castTraitB322B64 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                                  Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castTraitB322B64 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                             RoundMode::UNKNOWN};
 
 template <typename T, typename U>
-__aicore__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTensor<U>& src,
-                                       Reg::MaskReg& preg, uint32_t offset)
+__aicore__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTensor<U>& src, Reg::MaskReg& preg,
+                                       uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
         Reg::Cast<half, float, castTraitB322B16>(xFp16, src, preg);
-        Reg::StoreAlign<half, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>((__ubuf__ half*)(output) + offset,
-                                                                                xFp16, preg);
+        Reg::StoreAlign<half, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>((__ubuf__ half*)(output) + offset, xFp16, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         Reg::RegTensor<bfloat16_t> xBf16;
         Reg::Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
-        Reg::StoreAlign<bfloat16_t, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(
-            (__ubuf__ bfloat16_t*)(output) + offset, xBf16, preg);
+        Reg::StoreAlign<bfloat16_t, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>((__ubuf__ bfloat16_t*)(output) + offset,
+                                                                            xBf16, preg);
     } else if constexpr (sizeof(T) == FOUR) {
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            ((__ubuf__ float*)output) + offset, (Reg::RegTensor<float>&)src, preg);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)output) + offset,
+                                                                       (Reg::RegTensor<float>&)src, preg);
     } else {
         Reg::UnalignRegForStore u0;
         auto dstAddr = (__ubuf__ T*)(output) + offset;
@@ -75,8 +74,7 @@ __aicore__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor
         Reg::Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         Reg::RegTensor<bfloat16_t> xBf16;
-        Reg::LoadAlign<bfloat16_t, Reg::LoadDist::DIST_BRC_B16>(xBf16,
-                                                                          (__ubuf__ bfloat16_t*)(input) + offset);
+        Reg::LoadAlign<bfloat16_t, Reg::LoadDist::DIST_BRC_B16>(xBf16, (__ubuf__ bfloat16_t*)(input) + offset);
         Reg::Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
     } else if constexpr (sizeof(T) == FOUR) {
         Reg::LoadAlign<T, Reg::LoadDist::DIST_BRC_B32>(dst, ((__ubuf__ T*)(input)) + offset);
@@ -89,8 +87,8 @@ __aicore__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor
 }
 
 template <typename T>
-__aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst,
-                                     Reg::MaskReg& preg, Reg::AddrReg& offset)
+__aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                     Reg::AddrReg& offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -98,8 +96,7 @@ __aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<
         Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         Reg::RegTensor<bfloat16_t> xBf16;
-        Reg::LoadAlign<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input),
-                                                                             offset);
+        Reg::LoadAlign<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input), offset);
         Reg::Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
     } else {
         Reg::LoadAlign(dst, (__ubuf__ float*)(input), offset);
@@ -107,8 +104,8 @@ __aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<
 }
 
 template <typename T, bool SPLITKW>
-__aicore__ inline void CalcRealIndex(Reg::RegTensor<T>& resIndex, Reg::RegTensor<int32_t>& index,
-                                     int64_t curKw, int64_t inputW, int64_t offset)
+__aicore__ inline void CalcRealIndex(Reg::RegTensor<T>& resIndex, Reg::RegTensor<int32_t>& index, int64_t curKw,
+                                     int64_t inputW, int64_t offset)
 {
     Reg::MaskReg pregOneIndex = Reg::CreateMask<int32_t, Reg::MaskPattern::VL1>();
 
@@ -139,7 +136,7 @@ __aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t ca
 {
     Reg::RegTensor<T> v0;
     Reg::UnalignRegForStore u0;
-    DuplicateNegInfReg<T>(v0);
+    PoolUtils::Compute::DuplicateNegInfReg<T>(v0);
     __ubuf__ T* addr = (__ubuf__ T*)dstAddr + offset;
     Reg::StoreUnAlign(addr, v0, u0, calNum);
     Reg::StoreUnAlignPost(addr, u0, 0);
@@ -162,11 +159,11 @@ __aicore__ inline void ReduceMaxWithIndex(Reg::RegTensor<T>& dst, Reg::RegTensor
     Reg::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);                       // nan mask
     Reg::Not(notNanMaskReg, nanMaskReg, maskAll);                                      // not nan mask
     Reg::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                             // nan index
-    Reg::Reduce<Reg::ReduceType::MAX>(nanIndex, nanIndex, maskAll);               // max nan index
-    Reg::Reduce<Reg::ReduceType::MAX>(vd1, src, notNanMaskReg);                   // max value
+    Reg::Reduce<Reg::ReduceType::MAX>(nanIndex, nanIndex, maskAll);                    // max nan index
+    Reg::Reduce<Reg::ReduceType::MAX>(vd1, src, notNanMaskReg);                        // max value
     Reg::Duplicate(vd2, vd1, maskAll);                                                 // max value
     Reg::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll);                    // nan mask
-    Reg::Reduce<Reg::ReduceType::MIN>(dstIndex, srcIndex, notNanMaskReg);         // not nan max index
+    Reg::Reduce<Reg::ReduceType::MIN>(dstIndex, srcIndex, notNanMaskReg);              // not nan max index
     Reg::Compares<int32_t, CMPMODE::NE>(nanMaskReg, nanIndex, indexPadValue, maskAll); // nan
     Reg::Select(dstIndex, nanIndex, dstIndex, nanMaskReg);
     Reg::Duplicate(dstIndex, dstIndex, maskAll);
@@ -484,7 +481,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, T2, TINDEX>::InitOutLoca
     __VEC_SCOPE__
     {
         Reg::RegTensor<T1> v0;
-        DuplicateNegInfReg<T1>(v0);
+        PoolUtils::Compute::DuplicateNegInfReg<T1>(v0);
         for (uint16_t i = 0; i < repeatTimes; i++) {
             Reg::MaskReg p0 = Reg::UpdateMask<T1>(num);
             Reg::AddrReg offsetReg = Reg::CreateAddrReg<T1>(i, repeatElm);

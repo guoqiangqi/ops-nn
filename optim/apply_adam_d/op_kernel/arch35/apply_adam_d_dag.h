@@ -33,8 +33,7 @@ using Reg::RegTensor;
 constexpr static uint16_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
 
 template <typename U = float>
-__aicore__ inline void CalcLr(Reg::RegTensor<U>& regLrT, Reg::MaskReg& pregUp, U beta1PowerUp, U beta2PowerUp,
-                              U lrUp)
+__aicore__ inline void CalcLr(Reg::RegTensor<U>& regLrT, Reg::MaskReg& pregUp, U beta1PowerUp, U beta2PowerUp, U lrUp)
 {
     Reg::RegTensor<U> regBeta1Power;
     Reg::RegTensor<U> regBeta2Power;
@@ -57,9 +56,9 @@ __aicore__ inline void CalcLr(Reg::RegTensor<U>& regLrT, Reg::MaskReg& pregUp, U
 }
 
 template <typename U = float>
-__aicore__ inline void CalcVarTWithLr(Reg::RegTensor<U>& regVarT, Reg::RegTensor<U>& regVar,
-                                      Reg::RegTensor<U>& regLrT, Reg::RegTensor<U>& regMt,
-                                      Reg::RegTensor<U>& regVt, Reg::MaskReg& pregUp, U epsilonUp)
+__aicore__ inline void CalcVarTWithLr(Reg::RegTensor<U>& regVarT, Reg::RegTensor<U>& regVar, Reg::RegTensor<U>& regLrT,
+                                      Reg::RegTensor<U>& regMt, Reg::RegTensor<U>& regVt, Reg::MaskReg& pregUp,
+                                      U epsilonUp)
 {
     Reg::RegTensor<U> regMulLeft;
     Reg::RegTensor<U> regSqrtVt;
@@ -135,8 +134,7 @@ struct CalcMt : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, T> {
                 Reg::Mul(regMulM, regBeta1, regSubMGrad, pregUp);
                 Reg::Add(regMt, regM, regMulM, pregUp);
 
-                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(mTAddr, regMt, (int32_t)oneRepeat,
-                                                                                 pregUp);
+                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(mTAddr, regMt, (int32_t)oneRepeat, pregUp);
             }
         }
 #endif
@@ -187,8 +185,7 @@ struct CalcVt : public Ops::Base::Vec::ElemwiseTernaryOP<U, U, U, T> {
                 Reg::Mul(regMulV, regBeta2, regSubVGrad, pregUp);
                 Reg::Add(regVt, regV, regMulV, pregUp);
 
-                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(vTAddr, regVt, (int32_t)oneRepeat,
-                                                                                 pregUp);
+                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(vTAddr, regVt, (int32_t)oneRepeat, pregUp);
             }
         }
 #endif
@@ -248,8 +245,7 @@ struct CalcVarT : public Ops::Base::Vec::Elemwise7OP<U, U, U, U, T, T, T, T> {
                 CalcLr<U>(regLrT, pregUp, beta1PowerUp, beta2PowerUp, lrUp);
                 CalcVarTWithLr<U>(regVarT, regVar, regLrT, regMt, regVt, pregUp, epsilonUp);
 
-                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(varTAddr, regVarT, (int32_t)oneRepeat,
-                                                                                 pregUp);
+                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(varTAddr, regVarT, (int32_t)oneRepeat, pregUp);
             }
         }
 #endif
@@ -317,8 +313,7 @@ struct CalcVarTNesterov : public Ops::Base::Vec::Elemwise9OP<U, U, U, U, U, T, T
                 CalcMtLookAhead<U>(regMtAhead, regMt, regGrad, pregUp, beta1Up);
                 CalcVarTWithLr<U>(regVarT, regVar, regLrT, regMtAhead, regVt, pregUp, epsilonUp);
 
-                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(varTAddr, regVarT, (int32_t)oneRepeat,
-                                                                                 pregUp);
+                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(varTAddr, regVarT, (int32_t)oneRepeat, pregUp);
             }
         }
 #endif
