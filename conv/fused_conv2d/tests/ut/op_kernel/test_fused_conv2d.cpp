@@ -174,8 +174,9 @@ constexpr uint8_t Y_SENTINEL_BYTE = 0x7F;
 constexpr uint16_t Y_SENTINEL = 0x7F7Fu;
 
 // ---------------------------------------------------------------------------
-// Pack one fixpipe deq-table entry. scale1/scale2 are OPERATOR INPUTS -- the
-// kernel only stages them into L1 -- so this is the caller's job, and the
+// Pack one VREQ8 requant-table entry -- this is scale1 (conv1 -> int8 mid).
+// scale1/scale2 are OPERATOR INPUTS -- the kernel only stages them into L1 --
+// so this is the caller's job, and the
 // encoding below is the contract documented at L0C2L1_VREQ8 in
 // fused_conv2d_tensorutils.h:
 //     [31:13] fp32 bit pattern of the scale, low 13 mantissa bits DROPPED
@@ -200,6 +201,20 @@ uint64_t PackScaleEntry(float scale, int offset = 0)
     e |= (static_cast<uint64_t>(static_cast<uint32_t>(offset) & 0x1FFu)) << 37; // [45:37] offset
     e |= (1ULL << 46);                                                // [46] SIGNED saturation
     return e;
+}
+
+// Pack one VDEQF16 dequant-table entry -- this is scale2 (conv2 -> fp16 y).
+// DIFFERENT ENCODING from VREQ8 above, and the difference is the whole point of
+// having two functions: VDEQF16 uses ONLY [31:0], the fp32 bit pattern. There is
+// no offset field and no saturation bit, so the high 32 bits must be zero.
+// Reusing PackScaleEntry here would set bit 46 in a table the hardware reads as
+// a plain fp32 -- harmless if VDEQF16 truly ignores the high half, and an
+// unverified assumption if it does not. Do not merge the two.
+uint64_t PackDeqF16Entry(float scale)
+{
+    uint32_t u;
+    std::memcpy(&u, &scale, sizeof(u));
+    return static_cast<uint64_t>(u & 0xFFFFE000u); // [31:13] float19 scale, rest 0
 }
 
 // ---------------------------------------------------------------------------
@@ -369,7 +384,7 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
         reinterpret_cast<uint64_t*>(s1Buf)[co] = PackScaleEntry(gold.scale1[co]);
     }
     for (int co = 0; co < G::COUT2; ++co) {
-        reinterpret_cast<uint64_t*>(s2Buf)[co] = PackScaleEntry(gold.scale2[co]);
+        reinterpret_cast<uint64_t*>(s2Buf)[co] = PackDeqF16Entry(gold.scale2[co]);
     }
     memset(wsBuf, 0, WORKSPACE_BYTES);
     memset(tilingBuf, 0, tilingBytes);
