@@ -386,6 +386,58 @@ static bool IsMaxSmooth(const std::vector<NodeIo>& input_nodes, int64_t& patern_
     return true;
 }
 
+// Replicate the legacy (canndev) output-0 topology check for AddRmsNorm:
+//   smooth_num == 1, no reshape : AddRmsNorm out0 must have exactly 2 consumers, 1st is DynamicQuant
+//   smooth_num == 1, with reshape: AddRmsNorm out0 must have exactly 1 consumer (Reshape),
+//                                   and Reshape must have exactly 2 consumers (1st is DynamicQuant)
+//   smooth_num == 2, no reshape : AddRmsNorm out0 must have exactly 3 consumers, 1st & 2nd are DynamicQuant
+//   smooth_num == 2, with reshape: AddRmsNorm out0 must have exactly 1 consumer (Reshape),
+//                                   and Reshape must have exactly 3 consumers (1st is DynamicQuant)
+// Any deviation (e.g. an extra Cast consumer on AddRmsNorm out0) rejects the fusion so the graph
+// stays on the AddRmsNormCast + DynamicQuant path.
+static bool IsAddRmsNormOutputValid(const std::vector<NodeIo>& matched_addrns, int64_t smooth_num, bool has_reshape)
+{
+    for (const auto& addrns : matched_addrns) {
+        auto out_nodes = addrns.node.GetOutDataNodesAndPortIndexs(0);
+        if (has_reshape) {
+            if (static_cast<int64_t>(out_nodes.size()) != 1 || out_nodes[0].first == nullptr) {
+                return false;
+            }
+            AscendString reshape_type;
+            out_nodes[0].first->GetType(reshape_type);
+            if (reshape_type != "Reshape") {
+                return false;
+            }
+            auto reshape_out = out_nodes[0].first->GetOutDataNodesAndPortIndexs(0);
+            const int64_t expect_reshape_out = (smooth_num == 2) ? 3 : 2;
+            if (static_cast<int64_t>(reshape_out.size()) != expect_reshape_out || reshape_out[0].first == nullptr) {
+                return false;
+            }
+            AscendString first_dq_type;
+            reshape_out[0].first->GetType(first_dq_type);
+            if (first_dq_type != "DynamicQuant") {
+                return false;
+            }
+        } else {
+            const int64_t expect_out = (smooth_num == 2) ? 3 : 2;
+            if (static_cast<int64_t>(out_nodes.size()) != expect_out) {
+                return false;
+            }
+            for (int64_t i = 0; i < ((smooth_num == 2) ? 2 : 1); i++) {
+                if (out_nodes[i].first == nullptr) {
+                    return false;
+                }
+                AscendString dq_type;
+                out_nodes[i].first->GetType(dq_type);
+                if (dq_type != "DynamicQuant") {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 static bool IsMaxSubGraph(const std::vector<NodeIo>& input_nodes, int64_t& patern_add_num, int64_t& patern_smooth_num,
                           bool& out_has_reshape)
 {
@@ -403,6 +455,10 @@ static bool IsMaxSubGraph(const std::vector<NodeIo>& input_nodes, int64_t& pater
     }
     if (!IsMaxSmooth(input_nodes, patern_smooth_num)) {
         OP_LOGW_IF(true, PASS_NAME.c_str(), "Check IsMaxSmooth failed.");
+        return false;
+    }
+    if (!IsAddRmsNormOutputValid(matched_addrns, patern_smooth_num, has_reshape)) {
+        OPS_LOG_I(PASS_NAME.c_str(), "Check IsAddRmsNormOutputValid failed, skip MultiAdd fusion.");
         return false;
     }
 
