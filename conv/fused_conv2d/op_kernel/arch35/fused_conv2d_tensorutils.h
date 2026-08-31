@@ -118,12 +118,23 @@ __aicore__ inline T1 Max(T1 a, T2 b){
 }
 
 /* ------------- Tensor ------------- */ 
+
+
+// ---------------------------------------------------------------------------
+// 直接按位置 + 字节地址构造张量，不过 TPipe 分配器。
+//
+// kernel_tensor.h:189 提供了 LocalTensor<T>(TPosition pos, uint32_t addr,
+// uint32_t tileSize) —— 位置、字节地址、元素数，直接构出描述符。产线的
+// conv2d_v2 就是这么干的（conv2d_small_kernel_parallelism.h:354 起，直接写在
+// 内层循环里，因为它几乎不要钱）。
+//
+// 代价是地址由调用方自己管，没有分配器兜底。geometry.h 里每个地址都是 constexpr，
+// 并且有「不重叠、不越界」的 static_assert —— 比运行时分配器查得更早。
+// ---------------------------------------------------------------------------
 template <TPosition pos, typename T>
-__aicore__ inline LocalTensor<T> AllocateLocalTensor(int len){
-    TBuf<pos> tbuf;
-    TPipe* ptr = GetTPipePtr();
-    ptr->InitBuffer(tbuf, len * sizeof(T));
-    return tbuf.template Get<T>();
+__aicore__ inline LocalTensor<T> TensorAt(int byteAddr, int elems)
+{
+    return LocalTensor<T>(pos, (uint32_t)byteAddr, (uint32_t)elems);
 }
 
 
@@ -133,21 +144,11 @@ template <typename T, TPosition pos>
 class DBuff{
 public:
     __aicore__ inline DBuff(){}
-    __aicore__ inline void Init(int len){
-        TPipe* ptr = GetTPipePtr();
-        ptr->InitBuffer(buf1, len * sizeof(T));
-        ptr->InitBuffer(buf2, len * sizeof(T));
-        tsr1 = buf1.template Get<T>();
-        tsr2 = buf2.template Get<T>();
-    }
-    
-    // 一次 InitBuffer 开两个槽，再用编译期偏移切开 —— 把 DBuff 的运行时分配次数
-    // 从 2 降到 1。语义和 Init() 完全一样。
-    __aicore__ inline void InitOne(int len){
-        GetTPipePtr()->InitBuffer(buf1, len * 2 * sizeof(T));
-        LocalTensor<T> all = buf1.template Get<T>();
-        tsr1 = all[0];
-        tsr2 = all[len];
+    // 两个槽都直接构造，零次 InitBuffer。byteAddr 是第一个槽的字节地址，
+    // 第二个槽紧跟其后。
+    __aicore__ inline void InitAt(int byteAddr, int len){
+        tsr1 = LocalTensor<T>(pos, (uint32_t)byteAddr, (uint32_t)len);
+        tsr2 = LocalTensor<T>(pos, (uint32_t)(byteAddr + len * (int)sizeof(T)), (uint32_t)len);
     }
 
     __aicore__ inline LocalTensor<T> get(int i){
@@ -158,19 +159,21 @@ public:
         }
     }
 private:
-    TBuf<pos> buf1, buf2;
     LocalTensor<T> tsr1, tsr2;
 };
 
 
 /* ------------- Events ------------- */ 
 
-template <pipe_t p1, pipe_t p2, bool preset>
+// ID 由模板参数给死，不再调 AllocEventID。产线的 conv2d_v2 就是直接写字面量
+// （conv2d_small_kernel_parallelism.h:340 的 SetFlag<HardEvent::M_MTE1>(event_t(0))）。
+// 每类硬件事件的 ID 分配表在 geometry.h 里，同类不得重号 —— 那张表就是这个改动
+// 的全部正确性依据。
+template <pipe_t p1, pipe_t p2, bool preset, int ID>
 class SEvent{
 public:
     __aicore__ inline SEvent(){
-        TPipe* pipe_ptr = GetTPipePtr();
-        id1 = (event_t)pipe_ptr->AllocEventID<GetHardEventByPipe(p1, p2)>();
+        id1 = (event_t)ID;
         if constexpr (preset){
             setall();
         }
@@ -198,13 +201,12 @@ private:
 };
 
 
-template <pipe_t p1, pipe_t p2, bool preset>
+template <pipe_t p1, pipe_t p2, bool preset, int ID0, int ID1>
 class DEvent{
 public:
     __aicore__ inline DEvent(){
-        TPipe* pipe_ptr = GetTPipePtr();
-        id1 = (event_t)pipe_ptr->AllocEventID<GetHardEventByPipe(p1, p2)>();
-        id2 = (event_t)pipe_ptr->AllocEventID<GetHardEventByPipe(p1, p2)>();
+        id1 = (event_t)ID0;
+        id2 = (event_t)ID1;
         if constexpr (preset){
             setall();
         }
