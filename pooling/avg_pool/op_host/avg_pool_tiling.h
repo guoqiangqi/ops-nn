@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file avg_pool_common.h
+ * \file avg_pool_tiling.h
  * \brief
  */
 
-#ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_AVGPOOL_COMMON_H_
-#define AIR_CXX_RUNTIME_V2_OP_IMPL_AVGPOOL_COMMON_H_
+#ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_AVGPOOL_TILING_H_
+#define AIR_CXX_RUNTIME_V2_OP_IMPL_AVGPOOL_TILING_H_
 
 #include <array>
 

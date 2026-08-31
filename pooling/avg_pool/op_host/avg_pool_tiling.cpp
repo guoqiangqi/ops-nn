@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file avg_pool_common.cpp
+ * \file avg_pool_tiling.cpp
  * \brief
  */
-#include "avg_pool_common.h"
+#include "avg_pool_tiling.h"
 
 namespace optiling {
 

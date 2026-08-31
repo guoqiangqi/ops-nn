@@ -21,7 +21,7 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
-#include "pooling/avg_pool/op_host/avg_pool_common.h"
+#include "pooling/avg_pool/op_host/avg_pool_tiling.h"
 
 namespace optiling {
 using TilingBaseClass = Ops::NN::Optiling::TilingBaseClass;
