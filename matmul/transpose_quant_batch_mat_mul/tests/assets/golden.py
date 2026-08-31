@@ -13,9 +13,31 @@ import ml_dtypes
 import numpy as np
 from ml_dtypes import bfloat16, float8_e5m2, float8_e4m3fn
 
+try:
+    import en_dtypes
+    _HAS_EN_DTYPES = True
+except ImportError:
+    _HAS_EN_DTYPES = False
+
+
+def _unpack_fp4(arr):
+    """Unpack packed fp4 (1 byte = 2 elements, low nibble first) to unpacked array."""
+    raw = arr.view(np.uint8).ravel()
+    shift = np.array([0, 4], dtype=np.uint8)
+    nibbles = np.bitwise_and(raw.reshape([-1, 1]) >> shift, 0b00001111)
+    if _HAS_EN_DTYPES:
+        return nibbles.view(en_dtypes.float4_e2m1).reshape([-1]).astype(np.float32)
+    manual = np.where(nibbles & 0x8,
+                      -((nibbles & 0x7).astype(np.float32)),
+                      (nibbles & 0x7).astype(np.float32))
+    return manual.ravel()
+
 __golden__ = {
     "kernel": {
         "transpose_quant_batch_mat_mul": "transpose_quant_batch_mat_mul_golden"
+    },
+    "aclnn": {
+        "aclnnTransposeQuantBatchMatMul": "transpose_quant_batch_mat_mul_golden"
     },
     "e2e": {
         "torch_npu.npu_transpose_quant_batchmatmul": "torch_npu_npu_transpose_quant_batchmatmul_golden"
@@ -29,6 +51,36 @@ _FRACTAL_DIMS = {
     "bfloat16": (16, 16),
     "float32":  (16, 8),
 }
+
+
+def _to_numpy(x):
+    """Convert torch Tensor or None to numpy array (handles fp8/hifp8 via ml_dtypes)."""
+    import torch
+    if x is None:
+        return None
+    if isinstance(x, np.ndarray):
+        return x
+    if isinstance(x, torch.Tensor):
+        dt_str = str(x.dtype)
+        if x.dtype == torch.float8_e5m2:
+            return x.to(torch.float32).numpy().astype(float8_e5m2)
+        elif x.dtype == torch.float8_e4m3fn:
+            return x.to(torch.float32).numpy().astype(float8_e4m3fn)
+        elif "float8_e8m0" in dt_str:
+            return x.view(torch.uint8).numpy()
+        elif "hifloat8" in dt_str and _HAS_EN_DTYPES:
+            return x.to(torch.float32).numpy().astype(en_dtypes.hifloat8)
+        else:
+            return x.numpy()
+    return np.asarray(x)
+
+
+def _is_fp4_dtype(arr):
+    """Check if numpy array has a 4-bit float dtype."""
+    if arr is None:
+        return False
+    dtype_str = str(arr.dtype)
+    return "float4_e2m1" in dtype_str or "float4_e1m2" in dtype_str
 
 
 def customize_inputs(x1, x2, bias=None, x1_scale=None, x2_scale=None, *,
@@ -48,17 +100,65 @@ def pre_compare(*outputs, **kwargs):
 
 
 def transpose_quant_batch_mat_mul_golden(x1, x2, bias=None, x1_scale=None,
-                                          x2_scale=None, *, dtype=1, group_size=0,
-                                          perm_x1=(1, 0, 2), perm_x2=(0, 1, 2),
-                                          perm_y=(1, 0, 2), batch_split_factor=1,
-                                          **kwargs):
+                                          x2_scale=None, *args, **kwargs):
+    # ttk's build_args passes ALL params as positional args in C header order:
+    # (x1, x2, bias, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY, batchSplitFactor, out)
+    # The *args captures (dtype, groupSize, permX1, permX2, permY, batchSplitFactor, ...)
+    # Extract from *args or kwargs
+    dtype = args[0] if len(args) > 0 else kwargs.get('dtype', kwargs.get('dtype', 1))
+    group_size = args[1] if len(args) > 1 else kwargs.get('groupSize', kwargs.get('group_size', 0))
+    perm_x1 = tuple(args[2]) if len(args) > 2 else tuple(kwargs.get('permX1', kwargs.get('perm_x1', (1, 0, 2))))
+    perm_x2 = tuple(args[3]) if len(args) > 3 else tuple(kwargs.get('permX2', kwargs.get('perm_x2', (0, 1, 2))))
+    perm_y = tuple(args[4]) if len(args) > 4 else tuple(kwargs.get('permY', kwargs.get('perm_y', (1, 0, 2))))
+    batch_split_factor = args[5] if len(args) > 5 else kwargs.get('batchSplitFactor', kwargs.get('batch_split_factor', 1))
     x1, x2, bias, x1_scale, x2_scale = customize_inputs(
-        x1, x2, bias, x1_scale, x2_scale,
+        _to_numpy(x1), _to_numpy(x2), _to_numpy(bias), _to_numpy(x1_scale), _to_numpy(x2_scale),
         dtype=dtype, group_size=group_size, perm_x1=perm_x1, perm_x2=perm_x2,
         perm_y=perm_y, batch_split_factor=batch_split_factor, **kwargs)
 
-    x1_f32 = x1.astype(np.float32)
-    x2_f32 = x2.astype(np.float32)
+    is_fp4 = _is_fp4_dtype(x1)
+    if is_fp4:
+        # For fp4, ttk may pass 3D (unpacked view) or 1D (packed storage) arrays.
+        # If 3D: each element is 1 fp4 value, astype(float32) is correct.
+        # If 1D: each byte has 2 packed fp4 values, need _unpack_fp4.
+        if x1.ndim == 3 and x2.ndim == 3:
+            # Already unpacked (view shape with itemsize=1 per fp4 element)
+            x1_f32 = x1.astype(np.float32)
+            x2_f32 = x2.astype(np.float32)
+        else:
+            # Packed 1D: unpack and infer 3D shape from scales
+            x1_raw = x1.view(np.uint8).ravel()
+            x2_raw = x2.view(np.uint8).ravel()
+            s1 = x1_scale.reshape(-1) if x1_scale is not None else np.array([])
+            s2 = x2_scale.reshape(-1) if x2_scale is not None else np.array([])
+            found = False
+            for B_try in [1, 2, 4, 8, 16]:
+                mb_ng = s1.size // 2
+                b_ng_n = s2.size // 2
+                if mb_ng % B_try != 0 or b_ng_n % B_try != 0:
+                    continue
+                m_ng = mb_ng // B_try
+                ng_n = b_ng_n // B_try
+                for ng_try in sorted(set([m_ng // i for i in range(1, min(m_ng + 1, 65)) if m_ng % i == 0])):
+                    if ng_try == 0 or ng_n % ng_try != 0:
+                        continue
+                    M_try = m_ng // ng_try
+                    N_try = ng_n // ng_try
+                    K_try = ng_try * 64
+                    expected_x1 = M_try * B_try * ng_try * 32
+                    expected_x2 = B_try * ng_try * 32 * N_try
+                    if expected_x1 == x1_raw.size and expected_x2 == x2_raw.size:
+                        x1_f32 = _unpack_fp4(x1_raw).reshape(M_try, B_try, K_try)
+                        x2_f32 = _unpack_fp4(x2_raw).reshape(B_try, K_try, N_try)
+                        found = True
+                        break
+                if found:
+                    break
+            if not found:
+                raise ValueError(f"Cannot infer fp4 shapes: x1={x1_raw.size}, x2={x2_raw.size}, s1={s1.size}, s2={s2.size}")
+    else:
+        x1_f32 = x1.astype(np.float32)
+        x2_f32 = x2.astype(np.float32)
 
     x1_t = np.transpose(x1_f32, axes=list(perm_x1))
 
@@ -92,7 +192,11 @@ def _is_mx_scale(scale):
     if scale is None:
         return False
     dtype_str = str(scale.dtype)
-    return "e8m0" in dtype_str
+    if "e8m0" in dtype_str:
+        return True
+    # After _to_numpy, e8m0 scale becomes uint8; check tensor_dtypes in kwargs
+    # Fallback: if scale is uint8 and 4D, assume MX
+    return scale.dtype == np.uint8 and scale.ndim == 4
 
 
 def _e8m0_to_float(arr):
@@ -119,14 +223,17 @@ def _mxfp8_matmul(x1, x2, x1_scale, x2_scale):
     N = x2.shape[2]
     group_size_k = 32
     num_groups = K // group_size_k
+    num_group_pairs = -(-num_groups // 2)  # ceil(num_groups / 2)
 
     x1_scale_f = _e8m0_to_float(x1_scale)
     x2_scale_f = _e8m0_to_float(x2_scale)
 
-    x1_scale_flat = x1_scale_f.reshape(M, B, num_groups)
-    x1_scale_flat = np.transpose(x1_scale_flat, (1, 0, 2))
+    # x1_scale shape: [M, B, numGroup_pairs, 2] -> flatten to [M, B, num_groups]
+    x1_scale_flat = x1_scale_f.reshape(M, B, -1)
+    x1_scale_flat = np.transpose(x1_scale_flat, (1, 0, 2))  # [B, M, num_groups]
 
-    x2_scale_flat = x2_scale_f.reshape(B, num_groups, N)
+    # x2_scale shape: [B, numGroup_pairs, N, 2] -> flatten to [B, num_groups, N]
+    x2_scale_flat = x2_scale_f.reshape(B, -1, N)  # [B, num_groups, N]
 
     out = np.zeros((B, M, N), dtype=np.float32)
     for g in range(num_groups):
