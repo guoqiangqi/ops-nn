@@ -42,17 +42,48 @@ protected:
                             const L0TilingParams& l0Params) override;
 
 private:
+    enum class SmallKernelMpackOrigin : uint8_t {
+        COMPUTED = 0,
+        REPO = 1,
+    };
+
+    struct SmallKernelCoreScore {
+        uint64_t maxRounds = 0;
+        uint64_t totalCnt = 0;
+        uint64_t activeCoreNum = 0;
+        bool valid = false;
+    };
+
+    struct SmallKernelMpackScore {
+        uint64_t q = 0;
+        uint64_t singleCoreM = 0;
+        uint64_t mPackCnt = 0;
+        uint64_t activeCoreNum = 0;
+        uint64_t maxCoreL0TileCount = 0;
+        uint64_t maxCoreA1Bytes = 0;
+        uint64_t totalA1Bytes = 0;
+        uint64_t packTaskCount = 0;
+        uint64_t l1Used = 0;
+        bool valid = false;
+    };
+
+    struct SmallKernelResidentB0Score {
+        uint64_t fullB0Bytes = 0;
+        uint64_t perCoreRunMinUsers = 0;
+        uint64_t maxCoreCurrentBLoads = 0;
+        uint64_t maxCoreResidentBLoads = 0;
+        bool eligible = false;
+    };
+
     void SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
     void InitSmallKernelL0ABTiling(L0TilingParams& l0Params, uint64_t kTotal) const;
     uint64_t CalcSmallKernelMaxMByL0C(uint64_t cinAlign, uint32_t cl0Pbuffer) const;
     uint64_t CalcSmallKernelMaxMByL0A(uint32_t al0Pbuffer) const;
-    uint64_t CalcSmallKernelCandidateM(uint64_t hwI, uint64_t mCnt, uint64_t maxMByBuffer, uint64_t m0) const;
-    uint64_t CalcSmallKernelCoreScore(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t singleCoreM) const;
+    SmallKernelCoreScore CalcSmallKernelCoreScore(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum,
+                                                  uint64_t singleCoreM) const;
     uint64_t SelectSmallKernelCoreM(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
-                                    uint64_t maxMByBuffer) const;
-    uint64_t SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
-                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C, uint64_t singleCoreCin,
-                                                 bool& enableA1Db) const;
+                                    uint64_t maxMByBuffer, uint64_t singleCoreN, uint64_t kTotal,
+                                    const L0TilingParams& l0Params) const;
     bool HasSupportedSmallKernelDimensions() const;
     bool HasSupportedSmallKernelFormats() const;
     bool HasSupportedSmallKernelGroupProfile() const;
@@ -65,9 +96,25 @@ private:
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
     uint64_t CalcSmallKernelL1FixedSize(uint64_t singleCoreCin) const;
     uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer, uint64_t singleCoreCin) const;
+    bool ApplySmallKernelMpackPostTiling(SmallKernelMpackOrigin origin);
+    bool ValidateSmallKernelMpackSource(SmallKernelMpackOrigin origin, const char*& reason);
+    bool EvaluateSmallKernelMpackCandidate(uint64_t q, SmallKernelMpackScore& score, const char*& reason);
+    bool CalcSmallKernelPackLocalParams(uint64_t mStart, uint64_t curM, uint64_t& localHoStart, uint64_t& localHoSize,
+                                        uint64_t& localPadUp, uint64_t& localMStart);
+    bool CalcSmallKernelMpackFixedL1Bytes(uint64_t& fixedBytes);
+    bool IsBetterSmallKernelMpackScore(const SmallKernelMpackScore& lhs, const SmallKernelMpackScore& rhs) const;
+    bool EvaluateSmallKernelResidentB0(const SmallKernelMpackScore& mpackScore,
+                                       SmallKernelResidentB0Score& residentScore, const char*& reason);
+    void SetSmallKernelResidentB0Flag(bool enabled);
+    void LogSmallKernelMpackResult(SmallKernelMpackOrigin origin, const char* status, const char* reason,
+                                   const SmallKernelMpackScore& score, const SmallKernelResidentB0Score& residentScore);
+    static bool CheckedMul(uint64_t lhs, uint64_t rhs, uint64_t& result);
+    static bool CheckedAdd(uint64_t lhs, uint64_t rhs, uint64_t& result);
+    static bool CheckedAlign(uint64_t value, uint64_t align, uint64_t& result);
     bool CheckSmallKernelEnable();
 
-    bool enableA1Db_ = false;
+    uint64_t repoOriginalSingleCoreM_ = 0;
+    uint64_t repoOriginalCoreNum_ = 0;
 };
 
 } // namespace Conv
