@@ -704,15 +704,46 @@ private:
                 Add<int32_t>(idx32View, idx32View, rampUb, nElem);
 
                 AscendC::Gather<X_T>(resUb, xUb, idx32View.ReinterpretCast<uint32_t>(), 0, nElem);
-            } else {
+            } else if (paramsAxis == 1) {
+                const int64_t xRowStride = isDiffShape ? static_cast<int64_t>(xAligned) : 1;
                 for (int64_t r = 0; r < rowsThisTask; r++) {
-                    int64_t base = r * indicesAxis;
-                    int64_t xRowOff = isDiffShape ? r * xAligned : r * paramsAxis;
+                    const X_T v = xUb.GetValue(r * xRowStride);
+                    const int64_t base = r * indicesAxis;
                     for (int64_t c = 0; c < indicesAxis; c++) {
-                        int64_t idxVal = static_cast<int64_t>(idxUb.GetValue(base + c));
-                        idxVal += (idxVal >> 63) & paramsAxis;
-                        idxVal -= ((paramsAxis - 1 - idxVal) >> 63) & paramsAxis;
-                        resUb.SetValue(base + c, xUb.GetValue(xRowOff + idxVal));
+                        resUb.SetValue(base + c, v);
+                    }
+                }
+            } else {
+                const int64_t xRowStride = isDiffShape ? static_cast<int64_t>(xAligned) : paramsAxis;
+                const int64_t pAxis = paramsAxis;
+                const int64_t pm1 = paramsAxis - 1;
+                for (int64_t r = 0; r < rowsThisTask; r++) {
+                    const int64_t base = r * indicesAxis;
+                    const int64_t xRowOff = r * xRowStride;
+                    int64_t c = 0;
+                    for (; c + 4 <= indicesAxis; c += 4) {
+                        int64_t i0 = static_cast<int64_t>(idxUb.GetValue(base + c));
+                        i0 += (i0 >> 63) & pAxis;
+                        i0 -= ((pm1 - i0) >> 63) & pAxis;
+                        int64_t i1 = static_cast<int64_t>(idxUb.GetValue(base + c + 1));
+                        i1 += (i1 >> 63) & pAxis;
+                        i1 -= ((pm1 - i1) >> 63) & pAxis;
+                        int64_t i2 = static_cast<int64_t>(idxUb.GetValue(base + c + 2));
+                        i2 += (i2 >> 63) & pAxis;
+                        i2 -= ((pm1 - i2) >> 63) & pAxis;
+                        int64_t i3 = static_cast<int64_t>(idxUb.GetValue(base + c + 3));
+                        i3 += (i3 >> 63) & pAxis;
+                        i3 -= ((pm1 - i3) >> 63) & pAxis;
+                        resUb.SetValue(base + c, xUb.GetValue(xRowOff + i0));
+                        resUb.SetValue(base + c + 1, xUb.GetValue(xRowOff + i1));
+                        resUb.SetValue(base + c + 2, xUb.GetValue(xRowOff + i2));
+                        resUb.SetValue(base + c + 3, xUb.GetValue(xRowOff + i3));
+                    }
+                    for (; c < indicesAxis; c++) {
+                        int64_t iv = static_cast<int64_t>(idxUb.GetValue(base + c));
+                        iv += (iv >> 63) & pAxis;
+                        iv -= ((pm1 - iv) >> 63) & pAxis;
+                        resUb.SetValue(base + c, xUb.GetValue(xRowOff + iv));
                     }
                 }
             }

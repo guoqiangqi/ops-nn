@@ -378,6 +378,16 @@ int64_t GatherElementsTiling::CalcuRepeatUnaligned(int32_t indicesAxis, int32_t 
     return repeatPerCore;
 }
 
+static int64_t Gcd(int64_t a, int64_t b)
+{
+    while (b != 0) {
+        int64_t t = a % b;
+        a = b;
+        b = t;
+    }
+    return a;
+}
+
 bool GatherElementsTiling::ChooseTilingModeForLastAxis(bool ifSameDimValueExceptAxis)
 {
     int64_t repeatPerCore = LEAST_REPEAT_TIME;
@@ -395,6 +405,38 @@ bool GatherElementsTiling::ChooseTilingModeForLastAxis(bool ifSameDimValueExcept
     OP_TILING_CHECK(repeatPerCore == 0, OP_LOGW("GatherElements", "op GatherElementsTiling: while repeatPerCore is 0."),
                     return false);
     int64_t availableUbSize = static_cast<int64_t>(compileInfo_->ub_size) - static_cast<int64_t>(RESERVED_UB_SIZE);
+
+    const int64_t TASKS_PER_CORE_TARGET = 8;
+    if (ifSameDimValueExceptAxis && supportGather_ == 0 && availableUbSize > 0) {
+        const int64_t indicesAxis = tilingData_.get_indices_axis();
+        const int64_t paramsAxis = tilingData_.get_params_axis();
+        const int64_t blockSizeX = BLOCK_SIZE / commonInformation_.params_dsize;
+        const int64_t blockSizeIdx = BLOCK_SIZE / commonInformation_.indices_dsize;
+        const int64_t blockSizeIdx32 = BLOCK_SIZE / static_cast<int64_t>(SIZE_INT32);
+        const int64_t xAligned = ceilDiv(paramsAxis, blockSizeX) * blockSizeX;
+        const int64_t idxAligned = ceilDiv(indicesAxis, blockSizeIdx) * blockSizeIdx;
+        const int64_t resAligned = ceilDiv(indicesAxis, blockSizeX) * blockSizeX;
+        const int64_t idx32Aligned = ceilDiv(indicesAxis, blockSizeIdx32) * blockSizeIdx32;
+        // Per-row UB footprint matching the kernel buffers (incl. the int32 ramp buffer).
+        const int64_t perRowBytes = xAligned * commonInformation_.params_dsize +
+                                    idxAligned * commonInformation_.indices_dsize +
+                                    resAligned * commonInformation_.params_dsize +
+                                    idx32Aligned * 2 * static_cast<int64_t>(SIZE_INT32) +
+                                    indicesAxis * static_cast<int64_t>(SIZE_INT32);
+        const int64_t maxByUb = perRowBytes > 0 ? (availableUbSize - 1) / perRowBytes : repeatPerCore;
+        const int64_t coreNum = static_cast<int64_t>(compileInfo_->core_num);
+        const int64_t maxByRounds =
+            (coreNum > 0) ? (commonInformation_.indices_pre / (TASKS_PER_CORE_TARGET * coreNum)) : repeatPerCore;
+        const int64_t cap = std::min(maxByUb, maxByRounds > 0 ? maxByRounds : repeatPerCore);
+        // Alignment step so that repeatPerCore * indicesAxis % largeNumPerBlock == 0 is preserved.
+        const int64_t large = commonInformation_.large_num_per_block;
+        const int64_t step = (large > 0) ? (large / Gcd(large, indicesAxis)) : 1;
+        const int64_t inflated = (cap / step) * step;
+        if (inflated > repeatPerCore) {
+            repeatPerCore = inflated;
+        }
+    }
+
     tilingData_.set_repeat_per_core(repeatPerCore);
     tilingData_.set_rounds(ceilDiv(commonInformation_.indices_pre, repeatPerCore));
     tilingData_.set_rounds_tail(commonInformation_.indices_pre % repeatPerCore);
