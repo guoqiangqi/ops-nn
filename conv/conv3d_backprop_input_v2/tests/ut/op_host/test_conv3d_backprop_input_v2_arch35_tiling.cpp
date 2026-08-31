@@ -2443,17 +2443,16 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_enumerates_last_physica
     });
 }
 
-TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_accepts_5d_origin_and_4d_storage)
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_accepts_5d_filter_with_d_equal_one)
 {
     auto param = cases_params_950[0];
-    const std::initializer_list<int64_t> filterOriginShape = {32, 16, 1, 1, 1};
-    const std::initializer_list<int64_t> filterStorageShape = {2, 1, 16, 16};
+    const std::initializer_list<int64_t> filterShape = {32, 16, 1, 1, 1};
     const std::initializer_list<int64_t> outBackpropShape = {1, 32, 1, 5, 5};
     const std::initializer_list<int64_t> yShape = {1, 32, 1, 5, 5};
-    param.case_name = "conv3d_fz_accepts_5d_origin_and_4d_storage";
+    param.case_name = "conv3d_fz_accepts_5d_filter_with_d_equal_one";
     param.dtype = "float16";
-    param.filter_ori_shape = filterOriginShape;
-    param.filter_shape = filterStorageShape;
+    param.filter_ori_shape = filterShape;
+    param.filter_shape = filterShape;
     param.out_backprop_ori_shape = outBackpropShape;
     param.out_backprop_shape = outBackpropShape;
     param.y_ori_shape = yShape;
@@ -2463,39 +2462,8 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_accepts_5d_origin_and_4d_s
     param.groups = 2;
     param.tiling_result = true;
 
-    // 逻辑 origin 保持 5D NCDHW，物理 FZG 必须是 [Gopt*N1*D*H*W, C1, C0, N0]。
+    // 普通 Conv3D FZ 仍保持 5D filter 契约。
     TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
-}
-
-TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_rejects_invalid_storage_shape)
-{
-    auto baseParam = cases_params_950[0];
-    const std::initializer_list<int64_t> filterOriginShape = {24, 8, 1, 1, 1};
-    const std::initializer_list<int64_t> featureShape = {1, 24, 1, 5, 5};
-    baseParam.dtype = "float16";
-    baseParam.filter_ori_shape = filterOriginShape;
-    baseParam.out_backprop_ori_shape = featureShape;
-    baseParam.out_backprop_shape = featureShape;
-    baseParam.y_ori_shape = featureShape;
-    baseParam.y_shape = featureShape;
-    baseParam.filter_ori_format = ge::FORMAT_NCDHW;
-    baseParam.filter_format = ge::FORMAT_FRACTAL_Z;
-    baseParam.groups = 3;
-    baseParam.tiling_result = false;
-
-    const auto testInvalidStorageShape = [&](const char* caseName, std::initializer_list<int64_t> storageShape) {
-        auto param = baseParam;
-        param.case_name = caseName;
-        param.filter_shape = storageShape;
-        TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
-    };
-
-    // 正确 shape 为 [2, 1, 16, 16]；8D 展开视图和任一错误物理轴都必须拒绝。
-    testInvalidStorageShape("conv3d_fz_rejects_8d_expanded_storage", {2, 1, 1, 1, 1, 1, 16, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_gopt_n1_dhw", {3, 1, 16, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_c1", {2, 2, 16, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_c0", {2, 1, 8, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_n0", {2, 1, 16, 32});
 }
 
 TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_arch35_split_uses_direct_enlarge_route)

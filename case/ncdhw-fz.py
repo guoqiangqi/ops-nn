@@ -16,10 +16,10 @@ The logical input is ``[N, C, D, H, W]`` where ``N`` contains all groups and
 split into the two transformations used by the graph contract:
 
 1. ``(NCDHW, groups) -> [G, C, N/G, D, H, W]`` (group-local C/N transpose).
-2. Diagonal group packing through ``[Gopt, N1, D, H, W, C1, C0, N0]``.
+2. Diagonal group packing into ``[Gopt, N1, D, H, W, C1, C0, N0]``.
 
 For D=1 this is the requested ``g(N1HWC1C0N0)`` layout.  The hardware-facing
-output is ``[Gopt*N1*D*H*W, C1, C0, N0]``; both views have identical bytes.
+4-D view is ``[Gopt*N1*D*H*W, C1, C0, N0]``; both views have identical bytes.
 """
 
 import argparse
@@ -104,7 +104,7 @@ def _packing_meta(filter_gcndhw, dtype):
 
 
 def cndhw_grouped_to_fzg(filter_gcndhw):
-    """Pack ``[G,C,N,D,H,W]`` into hardware-facing 4-D FZG."""
+    """Pack ``[G,C,N,D,H,W]`` into ``[Gopt,N1,D,H,W,C1,C0,N0]``."""
     if filter_gcndhw.ndim != 6:
         raise ValueError(f"grouped CNDHW filter must be 6-D, got {filter_gcndhw.shape}")
 
@@ -132,7 +132,7 @@ def cndhw_grouped_to_fzg(filter_gcndhw):
             group_idx
         ].transpose(1, 2, 3, 4, 0)
 
-    expanded_fzg = dense.reshape(
+    fzg = dense.reshape(
         meta["group_opt"],
         meta["n_opt"] // meta["n0"],
         meta["n0"],
@@ -143,7 +143,7 @@ def cndhw_grouped_to_fzg(filter_gcndhw):
         meta["c0"],
     ).transpose(0, 1, 3, 4, 5, 6, 7, 2)
 
-    meta["expanded_shape"] = list(expanded_fzg.shape)
+    meta["expanded_shape"] = list(fzg.shape)
     meta["hardware_shape"] = [
         meta["group_opt"]
         * (meta["n_opt"] // meta["n0"])
@@ -155,8 +155,7 @@ def cndhw_grouped_to_fzg(filter_gcndhw):
         meta["n0"],
     ]
     meta["direct_kernel_supported"] = meta["d"] == 1
-    fzg = np.ascontiguousarray(expanded_fzg).reshape(meta["hardware_shape"])
-    return fzg, meta
+    return np.ascontiguousarray(fzg), meta
 
 
 def ncdhw_to_fzg(filter_ncdhw, groups):
@@ -169,14 +168,13 @@ def ncdhw_to_fzg(filter_ncdhw, groups):
 
 def fzg_to_ncdhw(fzg, meta):
     """Decode the diagonal blocks; intended for exact layout self-checks."""
-    expected_shape = tuple(meta["hardware_shape"])
+    expected_shape = tuple(meta["expanded_shape"])
     if tuple(fzg.shape) != expected_shape:
         raise ValueError(
             f"FZG shape {fzg.shape} does not match metadata {expected_shape}"
         )
 
-    expanded_fzg = fzg.reshape(meta["expanded_shape"])
-    dense = expanded_fzg.transpose(0, 1, 7, 2, 3, 4, 5, 6).reshape(
+    dense = fzg.transpose(0, 1, 7, 2, 3, 4, 5, 6).reshape(
         meta["group_opt"], meta["n_opt"], meta["d"], meta["h"], meta["w"], meta["c_opt"]
     )
     decoded = np.empty(tuple(meta["input_shape"]), dtype=fzg.dtype)

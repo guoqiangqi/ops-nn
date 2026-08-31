@@ -30,13 +30,6 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-// Direct FZG storage: [Gopt * N1 * D * H * W, C1, C0, N0].
-constexpr size_t kDirectFzgDim = 4;
-constexpr size_t kGoptN1DhwDirectFzgIdx = 0;
-constexpr size_t kC1DirectFzgIdx = 1;
-constexpr size_t kC0DirectFzgIdx = 2;
-constexpr size_t kN0DirectFzgIdx = 3;
-
 static ge::Format NormalizePrimaryFormat(const ge::Format format)
 {
     return static_cast<ge::Format>(ge::GetPrimaryFormat(format));
@@ -1126,68 +1119,6 @@ static bool SafeMulU64(uint64_t lhs, uint64_t rhs, uint64_t& result)
     return true;
 }
 
-static bool ValidateDirectFzStorageShape(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
-                                         const OtherParams& otherParams, const optiling::OpTypeV2 opType)
-{
-    if (!IsDirectFzEnabled(context, opType, runInfoV2.filterFormat)) {
-        return true;
-    }
-
-    size_t filterInputIndex = FILTER_INDEX;
-    if (opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) {
-        filterInputIndex = OUT_BACKPROP_INDEX;
-    }
-    const auto filterShape = context->GetInputShape(filterInputIndex);
-    OP_CHECK_IF(filterShape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "filter shape is null"),
-                return false);
-
-    const auto& storageShape = filterShape->GetStorageShape();
-    OP_CHECK_IF(storageShape.GetDimNum() != kDirectFzgDim,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "filter storage shape",
-                                                         std::to_string(storageShape.GetDimNum()).c_str(),
-                                                         "Direct FRACTAL_Z filter storage shape must be 4D: "
-                                                         "[Gopt*N1*D*H*W, C1, C0, N0]"),
-                return false);
-
-    uint64_t expectedFirstDim = static_cast<uint64_t>(runInfoV2.real_g);
-    const bool shapeSizeValid = runInfoV2.real_g > 0 && otherParams.co1g > 0 && otherParams.ci1g > 0 &&
-                                otherParams.b_shape.d > 0 && otherParams.b_shape.h > 0 && otherParams.b_shape.w > 0 &&
-                                otherParams.b_shape.c0 > 0 &&
-                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.co1g),
-                                           expectedFirstDim) &&
-                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.b_shape.d),
-                                           expectedFirstDim) &&
-                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.b_shape.h),
-                                           expectedFirstDim) &&
-                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.b_shape.w),
-                                           expectedFirstDim) &&
-                                expectedFirstDim <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
-    OP_CHECK_IF(!shapeSizeValid,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Direct FRACTAL_Z storage shape calculation overflow."),
-                return false);
-
-    const int64_t expectedShape[kDirectFzgDim] = {static_cast<int64_t>(expectedFirstDim), otherParams.ci1g, kBlockSize,
-                                                  otherParams.b_shape.c0};
-    const bool shapeMismatch = storageShape.GetDim(kGoptN1DhwDirectFzgIdx) != expectedShape[kGoptN1DhwDirectFzgIdx] ||
-                               storageShape.GetDim(kC1DirectFzgIdx) != expectedShape[kC1DirectFzgIdx] ||
-                               storageShape.GetDim(kC0DirectFzgIdx) != expectedShape[kC0DirectFzgIdx] ||
-                               storageShape.GetDim(kN0DirectFzgIdx) != expectedShape[kN0DirectFzgIdx];
-    const std::string actualShape = FormatString(
-        "[%ld, %ld, %ld, %ld]", storageShape.GetDim(kGoptN1DhwDirectFzgIdx), storageShape.GetDim(kC1DirectFzgIdx),
-        storageShape.GetDim(kC0DirectFzgIdx), storageShape.GetDim(kN0DirectFzgIdx));
-    const std::string expectedShapeStr = FormatString("[%ld, %ld, %ld, %ld]", expectedShape[kGoptN1DhwDirectFzgIdx],
-                                                      expectedShape[kC1DirectFzgIdx], expectedShape[kC0DirectFzgIdx],
-                                                      expectedShape[kN0DirectFzgIdx]);
-    OP_CHECK_IF(
-        shapeMismatch,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context->GetNodeName(), "filter storage shape", actualShape.c_str(),
-            ("Direct FRACTAL_Z filter storage shape must be [Gopt*N1*D*H*W, C1, C0, N0], expected " + expectedShapeStr)
-                .c_str()),
-        return false);
-    return true;
-}
-
 static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams,
                      const optiling::OpTypeV2 opType)
 {
@@ -1293,8 +1224,6 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
                                               std::to_string(otherParams.co1g).c_str(), std::to_string(co1g).c_str()),
                     return false);
     }
-    OP_CHECK_IF(!ValidateDirectFzStorageShape(context, runInfoV2, otherParams, opType),
-                OP_LOGW(context->GetNodeName(), "Validate Direct FRACTAL_Z storage shape failed."), return false);
     return true;
 }
 
