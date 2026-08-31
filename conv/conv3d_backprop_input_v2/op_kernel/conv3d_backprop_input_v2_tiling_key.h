@@ -31,7 +31,7 @@ ASCENDC_TPL_ARGS_DECL(Conv3dBackPropInputV2,
 // 用于调用GET_TPL_TILING_KEY获取TilingKey时，接口内部校验TilingKey是否合法
 ASCENDC_TPL_SEL(
     ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_UINT_SEL(loadB2Condition, ASCENDC_TPL_UI_RANGE, 1, TPL_BASEK_LT_HKWK,
+        ASCENDC_TPL_UINT_SEL(loadB2Condition, ASCENDC_TPL_UI_RANGE, 1, 0,
                              TPL_HKWK_EQ_ONE), // RANGE模式, 第一个值1表示范围个数1，后两个值表示范围起、终位置
         ASCENDC_TPL_BOOL_SEL(enableKernelSplit, 0, 1), ASCENDC_TPL_BOOL_SEL(useBasicBlock, 0, 1)), );
 
