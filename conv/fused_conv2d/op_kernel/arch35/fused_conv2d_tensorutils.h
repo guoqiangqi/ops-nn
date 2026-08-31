@@ -173,7 +173,11 @@ template <pipe_t p1, pipe_t p2, bool preset, int ID>
 class SEvent{
 public:
     __aicore__ inline SEvent(){
+#if FC2D_FIXED_EVID
         id1 = (event_t)ID;
+#else
+        id1 = (event_t)GetTPipePtr()->AllocEventID<GetHardEventByPipe(p1, p2)>();
+#endif
         if constexpr (preset){
             setall();
         }
@@ -205,8 +209,13 @@ template <pipe_t p1, pipe_t p2, bool preset, int ID0, int ID1>
 class DEvent{
 public:
     __aicore__ inline DEvent(){
+#if FC2D_FIXED_EVID
         id1 = (event_t)ID0;
         id2 = (event_t)ID1;
+#else
+        id1 = (event_t)GetTPipePtr()->AllocEventID<GetHardEventByPipe(p1, p2)>();
+        id2 = (event_t)GetTPipePtr()->AllocEventID<GetHardEventByPipe(p1, p2)>();
+#endif
         if constexpr (preset){
             setall();
         }
