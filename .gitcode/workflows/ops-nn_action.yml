@@ -287,7 +287,6 @@ stages:
             identifier: process_checkout
             uses: checkout
             with:
-              token: ${{secrets.GIT_TOKEN}}
           -
             name: download
             uses: obs-download
