@@ -83,8 +83,17 @@ class OpDependenciesParser:
 
     def find_all_dependency(self, op, result_dependencies, all_dependencies, src_op):
         if op not in self.all_ops:
-            logging.error("%s is not exists, please check.", op)
-            raise RuntimeError(f"{op} is not exists, please check.")
+            # framework-only 插件（common/src/framework 下、无独立算子目录，如 ada_cast/hardmax/size）
+            # 不在 ops_config.txt 依赖图里，属合法情形：把算子本身计入结果但不递归子依赖，
+            # 否则 parse_changed_files.py 与 build.sh --ops 解析依赖时会崩溃（CI 静默失败），
+            # 且 parse 输出的 op 字段会丢算子名导致 ASCEND_OP_NAME 为空。
+            logging.warning(
+                "%s is not in the dependency graph (framework-only plugin without an op directory); treat as no sub-dependencies.",
+                op,
+            )
+            if op not in result_dependencies:
+                result_dependencies.append(op)
+            return
         if op in result_dependencies:
             return
         result_dependencies.append(op)
