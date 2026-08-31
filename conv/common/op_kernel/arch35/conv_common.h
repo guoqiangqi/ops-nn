@@ -24,7 +24,7 @@ using namespace conv;
 
 constexpr uint8_t SINGLE_BLOCK_SIZE = 32;
 constexpr uint8_t M0 = 16;
-constexpr uint8_t N0 = 16;
+constexpr uint8_t N0 = 16; //test
 
 struct DimDataToFill {
     __aicore__ __forceinline__ DimDataToFill(uint64_t& singleCoreDim_, uint64_t& dimIdxStart_, bool& isDimTail_)
