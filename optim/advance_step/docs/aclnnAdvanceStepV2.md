@@ -471,7 +471,7 @@ int main() {
     int64_t specnum = 8;
     int64_t blocksize = 8;
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 16 * 1024 * 1024;
     aclOpExecutor* executor;
 
@@ -509,7 +509,7 @@ int main() {
     PrintOutResult(input4Shape, &input4DeviceAddr);
     PrintOutResult(input5Shape, &input5DeviceAddr);
 
-    // 6. 释放aclTensor和aclTensor，需要根据具体API的接口定义修改
+    // 6. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(input1);
     aclDestroyTensor(input2);
     aclDestroyTensor(input3);
