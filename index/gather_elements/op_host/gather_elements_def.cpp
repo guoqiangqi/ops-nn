@@ -91,7 +91,7 @@ public:
         aicoreConfig910b.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(true)
+            .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opInterface.value", "gather_elements")
             .ExtendCfgInfo("opFile.value", "gather_elements");
         aicoreConfig910b.Input("x")
