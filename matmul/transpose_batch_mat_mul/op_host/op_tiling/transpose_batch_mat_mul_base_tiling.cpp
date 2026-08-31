@@ -237,7 +237,7 @@ static void TuneBaseMKN(matmul_v3::MatmulV3RunInfo& runInfo, const matmul_v3::Ma
 void TransposeBatchMatMulBaseTiling::ResetBasicBlock(uint64_t tempBaseM, uint64_t tempBaseN)
 {
     OP_TILING_CHECK(tempBaseM == 0 && tempBaseN == 0,
-                    OP_LOGW(args_.opName, "tempBaseM == 0 && tempBaseN == 0 is invalid"), return );
+                    OP_LOGW(args_.opName, "tempBaseM == 0 && tempBaseN == 0 is invalid"), return);
     uint64_t baseKAlignNum = (!args_.isATrans && args_.isBTrans) ?
                                  GetAlignNumWithDataType(BASIC_BLOCK_SIZE_256, args_.aType) :
                                  BLOCK_CUBE;
