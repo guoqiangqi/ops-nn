@@ -19,6 +19,7 @@
 #include "cmct/utils/integral_constant.h"
 #include "cmct/utils/gemm_type.h"
 #include "cmct/utils/constant.h"
+#include "blaze/gemm/kernel/kernel_weight_quant_batch_matmul.h"
 
 using AscendC::int4b_t;
 
@@ -476,6 +477,11 @@ __aicore__ inline void InvokeKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquant
     static constexpr bool B8 = IsSameType<DTYPE_WEIGHT, int8_t>::value ||
                                IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value ||
                                IsSameType<DTYPE_WEIGHT, hifloat8_t>::value;
+    static constexpr bool USE_BLAZE = (IsSameType<DTYPE_X, half>::value || IsSameType<DTYPE_X, bfloat16_t>::value) &&
+                                      (IsSameType<DTYPE_WEIGHT, int8_t>::value ||
+                                       IsSameType<DTYPE_WEIGHT, hifloat8_t>::value ||
+                                       IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value) &&
+                                      (IsSameType<DTYPE_Y, half>::value || IsSameType<DTYPE_Y, bfloat16_t>::value);
     static constexpr uint32_t UB_MTE2_INNER_SIZE = TemplateCustom == 0 || TemplateCustom == 1 || TemplateCustom == 4 ?
                                                        512 :
                                                    TemplateCustom == 2 || TemplateCustom == 6 ? 1024 :
@@ -485,9 +491,33 @@ __aicore__ inline void InvokeKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquant
                                                     2 :
                                                     4;
 
-    ScmcKernel<UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA, TransB, ANTIQUANT_TYPE, HasAntiquantOffset, IsBiasFp32,
-               IsWeightNz>{}(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,
-                             tiling);
+    GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams, tilingDataIn, tiling);
+    if constexpr (!USE_BLAZE) {
+        ScmcKernel<UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA, TransB, ANTIQUANT_TYPE, HasAntiquantOffset, IsBiasFp32,
+                   IsWeightNz>{}(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y,
+                                 workspace, tiling);
+    } else {
+        using Kernel = Blaze::Gemm::Kernel::WeightQuantBatchMatmulKernel<
+            DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DTYPE_Y, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA, TransB,
+            static_cast<Blaze::Gemm::QuantType>(AntiquantType), HasAntiquantOffset, IsBiasFp32, IsWeightNz>;
+        using Params = typename Kernel::Params;
+        const Params params{.cubeNumBlocksM = tilingDataIn.cubeNumBlocksM,
+                            .cubeNumBlocksN = tilingDataIn.cubeNumBlocksN,
+                            .hasBias = tilingDataIn.hasBias,
+                            .firstTailBlockCount = tilingDataIn.firstTailBlockCount,
+                            .secondTailBlockCount = tilingDataIn.secondTailBlockCount,
+                            .weightL2Cacheable = tilingDataIn.weightL2Cacheable,
+                            .mainBlockL1Size = tilingDataIn.mainBlockL1Size,
+                            .firstTailBlockL1Size = tilingDataIn.firstTailBlockL1Size,
+                            .secondTailBlockL1Size = tilingDataIn.secondTailBlockL1Size,
+                            .aPreloadSize = tilingDataIn.aPreloadSize,
+                            .mainBlockCount = tilingDataIn.mainBlockCount,
+                            .mSize = tilingDataIn.mSize,
+                            .kSize = tilingDataIn.kSize,
+                            .nSize = tilingDataIn.nSize,
+                            .matmulTiling = tilingDataIn.matmulTiling};
+        Kernel{}(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, params);
+    }
 }
 } // namespace WeightQuantBatchMatmulV2
 
