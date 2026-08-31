@@ -52,23 +52,9 @@ namespace NN {
 namespace Conv {
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion91095() { return platformInfo_.npuArch == NpuArch::DAV_3510; }
 
-bool Conv3DDWV2BasicBlockTilingArch35::NeedVectorCore()
-{
-    if (blockTiling_.groupEnlarge || blockTiling_.streamkType != 0 || isWinograd) {
-        return true;
-    }
-
-    return false;
-}
-
 bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
 {
     if (!IsSocVersion91095()) {
-        return true;
-    }
-
-    // 如果tiling策略不需要用到V核，直接返回true
-    if (!NeedVectorCore()) {
         return true;
     }
 
@@ -77,7 +63,10 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     uint64_t aivCoreCount = ascendcPlatform.GetCoreNumAiv();
     uint64_t aicCoreCount = ascendcPlatform.GetCoreNumAic();
-    constexpr uint64_t AIC_AIV_RATIO_1_2 = 2; // C:V=1:2
+    if (aicCoreCount == 0) {
+        OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
+        return false;
+    }
     if (aivCoreCount < aicCoreCount * AIC_AIV_RATIO_1_2) {
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than 2:1",
                 aivCoreCount, aicCoreCount);
