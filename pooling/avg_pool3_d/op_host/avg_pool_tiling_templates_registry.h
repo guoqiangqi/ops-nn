@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file pool_tiling_templates_registry.h
+ * \file avg_pool_tiling_templates_registry.h
  * \brief
  */
 
-#ifndef POOL_TILING_TEMPLATES_REGISTRY
-#define POOL_TILING_TEMPLATES_REGISTRY
+#ifndef AVG_POOL_TILING_TEMPLATES_REGISTRY
+#define AVG_POOL_TILING_TEMPLATES_REGISTRY
 
 #include <map>
 #include <string>
@@ -40,10 +40,10 @@ public:
     void AddTiling(int32_t priority)
     {
         OP_CHECK_IF(cases_.find(priority) != cases_.end(), OP_LOGE(op_type_, "There are duplicate registrations."),
-                    return );
+                    return);
         cases_[priority] = TILING_CLASS<T>;
         OP_CHECK_IF(cases_[priority] == nullptr,
-                    OP_LOGE(op_type_, "PoolRegister op tiling func failed, please check the class name."), return );
+                    OP_LOGE(op_type_, "PoolRegister op tiling func failed, please check the class name."), return);
     }
 
     const std::map<int32_t, TilingClassCase>& GetPoolTilingCases() { return cases_; }
@@ -54,16 +54,16 @@ private:
 };
 
 // --------------------------------Interfacce without soc version --------------------------------
-class PoolTilingRegistry {
+class AvgPoolTilingRegistry {
 public:
-    PoolTilingRegistry() = default;
+    AvgPoolTilingRegistry() = default;
 
 #ifdef ASCENDC_OP_TEST
-    static PoolTilingRegistry& GetInstance();
+    static AvgPoolTilingRegistry& GetInstance();
 #else
-    static PoolTilingRegistry& GetInstance()
+    static AvgPoolTilingRegistry& GetInstance()
     {
-        static PoolTilingRegistry registry_impl_;
+        static AvgPoolTilingRegistry registry_impl_;
         return registry_impl_;
     }
 #endif
@@ -140,7 +140,7 @@ public:
     template <typename T>
     PoolRegister& tiling(int32_t priority)
     {
-        auto PoolTilingCases = PoolTilingRegistry::GetInstance().RegisterOp(op_type_);
+        auto PoolTilingCases = AvgPoolTilingRegistry::GetInstance().RegisterOp(op_type_);
         OP_CHECK_IF(PoolTilingCases == nullptr, OP_LOGE(op_type_, "PoolRegister op tiling failed, please the op name."),
                     return *this);
         PoolTilingCases->AddTiling<T>(priority);
@@ -153,7 +153,7 @@ private:
 
 // op_type: 算子名称， class_name: 注册的 tiling 类,
 // priority: tiling 类的优先级, 越小表示优先级越高, 即被选中的概率越大
-#define REGISTER_POOL_TILING_TEMPLATE(op_type, class_name, priority)                                \
+#define REGISTER_AVG_POOL_TILING_TEMPLATE(op_type, class_name, priority)                            \
     GLOBAL_REGISTER_STR_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);               \
     static PoolRegister VAR_UNUSED##op_type_##class_name##priority_register = PoolRegister(op_type) \
                                                                                   .tiling<class_name>(priority)
@@ -161,9 +161,9 @@ private:
 // op_type: 算子名称， class_name: 注册的 tiling 类,
 // priority: tiling 类的优先级, 越小表示优先级越高, 即被选中的概率越大
 // 取代 REGISTER_TILING_TEMPLATE , 传入的op_type如果是字符串常量，需要去掉引号
-#define REGISTER_OPS_POOL_TILING_TEMPLATE(op_type, class_name, priority)          \
+#define REGISTER_OPS_AVG_POOL_TILING_TEMPLATE(op_type, class_name, priority)      \
     GLOBAL_REGISTER_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__); \
     static PoolRegister __attribute__((unused))                                   \
     tiling_##op_type##_##class_name##_##priority##_register = PoolRegister(#op_type).tiling<class_name>(priority)
 } // namespace optiling
-#endif // CONV_TILING_TEMPLATES_REGISTRY
+#endif // AVG_CONV_TILING_TEMPLATES_REGISTRY
