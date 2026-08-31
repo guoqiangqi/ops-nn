@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -157,10 +157,8 @@ void MatmulEmuSplitWeightBaseTiling::SetTilingData()
     tilingData_.m = static_cast<uint32_t>(m_);
     tilingData_.n = static_cast<uint32_t>(n_);
     tilingData_.k = static_cast<uint32_t>(k_);
-    tilingData_.baseM = static_cast<uint32_t>(baseM_);
-    tilingData_.baseN = static_cast<uint32_t>(baseN_);
-    tilingData_.baseK = static_cast<uint32_t>(baseK_);
-    tilingData_.kL1 = static_cast<uint32_t>(kL1_);
+    // baseM/baseN/baseK/kL1 are compile-time Catlass L1TileShape/L0TileShape on A2;
+    // they are not consumed by the A2 kernel and are left at zero.
     tilingData_.usedCoreNum = static_cast<uint32_t>(usedCoreNum_);
     tilingData_.transX = static_cast<uint8_t>(transX_);
     tilingData_.transW = static_cast<uint8_t>(transW_);

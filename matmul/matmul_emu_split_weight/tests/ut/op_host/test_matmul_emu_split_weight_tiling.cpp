@@ -143,9 +143,13 @@ TEST_P(TilingMatmulEmuSplitWeight, matmul_emu_split_weight_tiling)
         EXPECT_EQ(tilingDataPtr->m, static_cast<uint32_t>(param.x_shape.GetOriginShape().GetDim(0)));
         EXPECT_EQ(tilingDataPtr->n, static_cast<uint32_t>(param.wHigh_shape.GetOriginShape().GetDim(1)));
         EXPECT_EQ(tilingDataPtr->k, static_cast<uint32_t>(param.x_shape.GetOriginShape().GetDim(1)));
-        EXPECT_GT(tilingDataPtr->baseM, 0U);
-        EXPECT_GT(tilingDataPtr->baseN, 0U);
-        EXPECT_GT(tilingDataPtr->baseK, 0U);
+        const bool isA2A3 = (param.compile_info.find("Ascend910B") != string::npos) ||
+                            (param.compile_info.find("ASCEND910_93") != string::npos);
+        if (!isA2A3) {
+            EXPECT_GT(tilingDataPtr->baseM, 0U);
+            EXPECT_GT(tilingDataPtr->baseN, 0U);
+            EXPECT_GT(tilingDataPtr->baseK, 0U);
+        }
         EXPECT_GT(tilingDataPtr->usedCoreNum, 0U);
         EXPECT_EQ(tiling_context->GetBlockDim(), tilingDataPtr->usedCoreNum);
     }

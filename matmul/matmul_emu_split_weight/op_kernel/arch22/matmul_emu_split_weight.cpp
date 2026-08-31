@@ -18,7 +18,7 @@
 
 #include "lib/matmul_intf.h"
 #include "matmul_emu_split_weight_tiling_key.h"
-#include "matmul_emu_split_weight_tiling_data.h"
+#include "../matmul_emu_split_weight_tiling_data.h"
 
 #include "catlass/arch/arch.hpp"
 #include "catlass/catlass.hpp"

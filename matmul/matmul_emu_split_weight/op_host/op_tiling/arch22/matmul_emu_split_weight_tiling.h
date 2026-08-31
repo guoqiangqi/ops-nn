@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -11,7 +11,7 @@
 #pragma once
 
 #include "op_host/tiling_base.h"
-#include "../../op_kernel/matmul_emu_split_weight_tiling_data.h"
+#include "../../../op_kernel/matmul_emu_split_weight_tiling_data.h"
 
 namespace optiling {
 namespace matmul_emu_split_weight {
@@ -52,7 +52,8 @@ private:
     uint64_t aicNum_{0};
     uint64_t tilingKey_{0};
     uint64_t usedCoreNum_{0};
-    // block tile: L1 <128, 256, 256>.
+    // Host-only, matches compile-time Catlass L1TileShape <128,256,256>. Used for
+    // core-count; not written into tilingData (A2 kernel does not consume baseMNK).
     uint64_t baseM_{128};
     uint64_t baseN_{256};
     uint64_t baseK_{256};

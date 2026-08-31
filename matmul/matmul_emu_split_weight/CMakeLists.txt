@@ -12,11 +12,11 @@ add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
 )
 
-set(MATMUL_EMU_SPLIT_WEIGHT_CATLASS_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/op_kernel")
+set(MATMUL_EMU_SPLIT_WEIGHT_CATLASS_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/arch22")
 if(NOT EXISTS "${MATMUL_EMU_SPLIT_WEIGHT_CATLASS_INCLUDE_DIR}/catlass/catlass.hpp")
     message(FATAL_ERROR
         "MatmulEmuSplitWeight requires the vendored Catlass source under "
-        "op_kernel/catlass and op_kernel/tla. Please make sure the directories are complete.")
+        "op_kernel/arch22/catlass and op_kernel/arch22/tla. Please make sure the directories are complete.")
 endif()
 
 if(DEFINED ASCEND_KERNEL_SRC_DST)
@@ -29,6 +29,7 @@ if(DEFINED ASCEND_KERNEL_SRC_DST)
 endif()
 
 add_kernel_sources(
+    KERNEL_SRC arch22/matmul_emu_split_weight.cpp
     COMPUTE_UNITS ascend910b ascend910_93
     SIMPLIFIED_KEY None
     AUTO_SYNC false
