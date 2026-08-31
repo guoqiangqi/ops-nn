@@ -25,20 +25,24 @@ namespace {
 // Mirrors op_kernel/arch35/fused_conv2d_geometry.h. The kernel's L1 residency
 // argument only closes for this shape, so tiling refuses everything else rather
 // than emitting a kernel launch that would read out of bounds.
-// C0 is 32 for int8 (a C0 is always 32 BYTES on Ascend), so C1 = CI/C0 = 2 and
-// x's dim 0 is 2*288*112 = 64,512 -- it was 129,024 when C0 was 16. K is
-// C1*kh*kw*C0 = 2*3*3*32 = 576, numerically unchanged but now 2 strips of 288
-// instead of 4 of 144, so an fp16-era blob is not reinterpretable.
+//     x    [1, 32, 288, 112] int8  -- conv1 3x3 s1 p1 -->
+//     mid  [1, 64, 288, 112] int8  -- conv2 3x3 s2 p1 -->
+//     y    [1, 96, 144,  56] fp16
+// C0 is 32 for int8 (a C0 is always 32 BYTES on Ascend), so C1 = CI/C0 = 1 and
+// x's dim 0 is 1*288*112 = 32,256. The two convolutions no longer share a K:
+// K1 = C1*kh*kw*C0 = 1*9*32 = 288 and K2 = (Cout1/C0)*9*32 = 576.
 constexpr int64_t C0 = 32;
-constexpr int64_t CI = 64;
+constexpr int64_t CI = 32;
 constexpr int64_t HI = 288;
 constexpr int64_t WI = 112;
-constexpr int64_t COUT = 64;
-constexpr int64_t HO = 144;
+constexpr int64_t COUT1 = 64;
+constexpr int64_t COUT2 = 96;
+constexpr int64_t HO = 144; // conv2's output height, = the operator's Ho
 constexpr int64_t WO = 56;
-constexpr int64_t KSIZE = 576; // C1*3*3*C0
+constexpr int64_t K1 = (CI / C0) * 3 * 3 * C0;    // 288
+constexpr int64_t K2 = (COUT1 / C0) * 3 * 3 * C0; // 576
 constexpr int64_t HB = 18;
-constexpr int64_t NCHUNK = HO / HB; // 24
+constexpr int64_t NCHUNK = HO / HB; // 8
 constexpr int64_t M_OUT = HO * WO;  // 8064
 } // namespace
 
@@ -89,13 +93,13 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // serve would produce wrong numbers, which is far worse than not running.
     // The four 1-D tables (bias1, scale1, bias2, scale2) are all [Cout]. They
     // are checked here because a short scale table is the one shape error that
-    // would NOT trap: the kernel copies a fixed 512 B into L1 regardless.
+    // would NOT trap: the kernel copies a fixed Cout*8 B into L1 regardless.
     bool ok = dimOr(xShape, 0) == (CI / C0) * HI * WI && dimOr(xShape, 1) == C0 &&
-              dimOr(f1Shape, 0) == COUT && dimOr(f1Shape, 1) == KSIZE &&
-              dimOr(f2Shape, 0) == COUT && dimOr(f2Shape, 1) == KSIZE &&
-              dimOr(b1Shape, 0) == COUT && dimOr(s1Shape, 0) == COUT &&
-              dimOr(b2Shape, 0) == COUT && dimOr(s2Shape, 0) == COUT &&
-              dimOr(yShape, 0) == M_OUT && dimOr(yShape, 1) == COUT;
+              dimOr(f1Shape, 0) == COUT1 && dimOr(f1Shape, 1) == K1 &&
+              dimOr(f2Shape, 0) == COUT2 && dimOr(f2Shape, 1) == K2 &&
+              dimOr(b1Shape, 0) == COUT1 && dimOr(s1Shape, 0) == COUT1 &&
+              dimOr(b2Shape, 0) == COUT2 && dimOr(s2Shape, 0) == COUT2 &&
+              dimOr(yShape, 0) == M_OUT && dimOr(yShape, 1) == COUT2;
     if (!ok) {
         return ge::GRAPH_FAILED;
     }
@@ -111,8 +115,8 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     tilingData.set_cin(static_cast<uint32_t>(CI));
     tilingData.set_hin(static_cast<uint32_t>(HI));
     tilingData.set_win(static_cast<uint32_t>(WI));
-    tilingData.set_cout1(static_cast<uint32_t>(COUT));
-    tilingData.set_cout2(static_cast<uint32_t>(COUT));
+    tilingData.set_cout1(static_cast<uint32_t>(COUT1));
+    tilingData.set_cout2(static_cast<uint32_t>(COUT2));
     tilingData.set_ho2(static_cast<uint32_t>(HO));
     tilingData.set_wo2(static_cast<uint32_t>(WO));
     tilingData.set_chunkTotal(static_cast<uint32_t>(NCHUNK));
@@ -150,7 +154,7 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
     }
     yShape->SetDimNum(2);
     yShape->SetDim(0, M_OUT);
-    yShape->SetDim(1, COUT);
+    yShape->SetDim(1, COUT2);
     return ge::GRAPH_SUCCESS;
 }
 

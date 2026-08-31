@@ -19,97 +19,79 @@
  * lands in L0C as int32, goes L0C -> L1 through the fixpipe -- REQUANTISED to
  * int8 on the way -- and conv2 img2cols straight out of that L1 buffer.
  *
+ *     x    [1, 32, 288, 112] int8   -- conv1 3x3 stride 1 pad 1 -->
+ *     mid  [1, 64, 288, 112] int8   -- conv2 3x3 stride 2 pad 1 -->
+ *     y    [8064, 96]        fp16   (= [1, 96, 144, 56], M-major)
+ *
  * The data path is the ProcessMMode path of conv2d_small_kernel_parallelism.h:
  * M = Ho*Wo flattened, the M axis split across cores, K walked in tiles with
- * L0A/L0B double buffered and the bias delivered through the BT (C2) table.
+ * L0A double buffered, the whole weight set resident in L0B, and the bias
+ * delivered through the BT (C2) table.
  *
  * The numeric pipeline, exactly
  * -----------------------------
  *   x, filter1, filter2   int8
  *   bias1, bias2          int32, seeded into L0C through the BT table
- *   both accumulators     int32, and EXACT: 576 * 127 * 127 = 9.29e6 << 2^31,
+ *   both accumulators     int32, and EXACT: K2 * 127 * 127 = 9.29e6 << 2^31,
  *                         so there is no rounding anywhere inside a convolution
- *   scale1, scale2        uint64 per-channel fixpipe requant tables, supplied
- *                         by the caller already packed (see the encoding note
- *                         at the fusion point). The kernel never computes them.
- *   mid, y                int8
+ *   scale1, scale2        uint64 per-channel fixpipe tables, supplied by the
+ *                         caller already packed. The kernel never computes them.
+ *   mid                   int8 (VREQ8 requant)
+ *   y                     fp16 (VDEQF16 per-channel dequant)
  *
- * The ONLY rounding in the operator is the two fixpipe requants.
+ * The ONLY rounding in the operator is the two fixpipe conversions.
  *
  * Why int8 at all: the 5102 cube has NO floating-point accumulator. mad() on
  * dav-510r2 exists only with an int32 L0C destination; the fp32-accumulator
  * call does not even fail to compile in the CPU simulation -- it binds the
  * bias-address mad overload with every operand shifted one slot and runs with
- * n = 0. MMAD / MMAD_BIAS in fused_conv2d_tensorutils.h static_assert on that;
- * the int8 rework is what makes the guard moot for these call sites.
+ * n = 0. MMAD / MMAD_BIAS in fused_conv2d_tensorutils.h static_assert on that.
  *
  * Why the chunking looks the way it does
  * --------------------------------------
- * Fusing costs recompute at the seams: conv2's 3x3 window needs one conv1 row
- * above and below its own band, so each chunk stages MID_ROWS = HB + 2 conv1
- * rows to produce HB conv2 rows. The chunk is the unit of work, and
- * NCHUNK = 24 chunks are handed out across cores.
+ * Fusing costs recompute at the seams. conv2 is stride 2, so its 3x3 window
+ * over a band of HB = 18 output rows needs MID_ROWS = 2*18 + 1 = 37 conv1 rows,
+ * and conv1 (stride 1) needs XROWS = 39 input rows to make those. NCHUNK = 8
+ * bands, one per core. Total conv1 rows computed: 8 * 37 = 296 for 288 needed,
+ * i.e. 2.8% recompute -- the halo is cheap here; what is expensive is that
+ * conv1 now runs at full resolution and is 2x the MACs of conv2.
  *
- * The awkward part is the image edges. A chunk in the middle stages rows
- * [6t-1, 6t+7) and neither pad applies. The first chunk has nothing above row 0,
- * the last nothing below row 143, so those two get a padded conv2 window
- * instead of a real row. `a` is the clamped first staged conv1 row, and
- * topClip/botClip recover which end got clamped.
+ * The image edges, and why they are simpler than they used to be
+ * --------------------------------------------------------------
+ * aRaw = STRIDE2*HB*chunk - PAD is the first conv1 row a band's conv2 window
+ * touches, and aRaw + MID_ROWS = 2*HB*(chunk+1) <= HO1 with equality on the
+ * last chunk (there is a static_assert on exactly that). So:
  *
- * The subtlety that cost the most: img2col's mStartPt must be 16-aligned, and a
- * row of conv2 output is WO2 = 56 wide, so a one-row shift (56) is not aligned
- * but a two-row shift (112) is. The last chunk carries BOTH padTop and
- * padBottom -- hence `padT2 = topClip + botClip`, which looks wrong until you
- * notice it is what makes m0_2 land on a multiple of 16. All of this is
- * dtype-independent and unchanged from the fp16 version.
+ *   * conv2's window never runs off the BOTTOM -> padB2 == 0 always, and its
+ *     img2col mStartPt is identically 0. Only chunk 0 clips at the top
+ *     (aRaw = -1 -> a = 0, padT2 = 1).
+ *   * conv1's window is the one that clips at the bottom: mid row a+MID_ROWS-1
+ *     wants x row a+MID_ROWS, which on the last chunk is row 288 and does not
+ *     exist. So conv1 carries a runtime padB1 and a runtime row count xRows
+ *     (38 on the first and last chunk, 39 in between) -- both are passed to
+ *     img2col, which is legal only because C1 == 1: with a single NC1HWC0 strip
+ *     there is no strip stride for the row count to shift.
  *
- * What the int8 rework had to touch, and what it did not
- * -----------------------------------------------------
- * UNCHANGED: the band schedule (HB, NCHUNK, MID_ROWS, XROWS, M1, M2, A_LAST),
- * every edge/pad expression, the event graph, and every L1/L0 offset expression
- * -- because each of them is written in ELEMENTS or in units that already carry
- * C0, so they re-derive correctly when C0 goes 16 -> 32. The two that deserve
- * an explicit audit are called out at their use sites below.
+ * The previous shape had this the other way round and had to play alignment
+ * games with mStartPt (padT2 = topClip + botClip) to keep it a multiple of 16.
+ * None of that is needed now.
  *
- * CHANGED: every dtype; TILE_K2 48 -> 64 (48 is not a multiple of the int8 cube
- * K0 = 32); two new uint64 scale tables staged in L1; both fixpipes became
- * requantising; and the L0A/L0B slot index is now a running counter instead of
- * the K-tile index (see `l0Slot`).
+ * M and K tiling
+ * --------------
+ * Two caps on an M sub-block, binding on opposite convs (see geometry.h (4)):
  *
- * K tiling, and why it is what it is
- * ----------------------------------
- * Driven by a hardware profile, not by a capacity bound. On 5102 the fused
- * kernel measured 22.73 us against 9.14 + 7.21 = 16.35 us for the two
- * convolutions run separately, and the breakdown said where it went:
+ *     conv1   L0A-bound   5 sub-blocks {4,9,8,8,8} rows x 9 K tiles of 32
+ *             = 45 mmads, 45 load3d
+ *     conv2   L0C-bound   3 sub-blocks of 6 rows   x 6 K tiles of 96
+ *             = 18 mmads, 54 load3d
  *
- *     us         mac     scalar    mte1     mte2   fixpipe   total
- *     conv1+2   7.449     0.980   6.936    4.103    7.833   16.35
- *     fused    11.265     5.219  10.368    4.979    2.316   22.73
+ * conv2 CANNOT be done in one M block any more: align16(M2)*COUT2 = 96,768
+ * int32 = 387 KB against a 256 KB L0C. The old FC2D_CONV2_MSPLIT switch is
+ * gone -- the split is structural.
  *
- * The fusion works -- fixpipe fell 70%, which is conv1's output not going to
- * GM. What ate the win is `scalar`, up 5.3x and the single largest regression,
- * with mte1's instruction count behind it. Both scale with the inner-loop trip
- * count, so the trip count is what this revision attacks:
- *
- *     TILES1  18 -> 9   (CIN_BLOCKS 2 -> 1 unlocks TILE_K1 32 -> 64)
- *     TILES2   9 -> 6   (TILE_K2 64 -> 96)
- *     per chunk: 27 -> 15 iterations, -44%
- *
- * Bit-exactness is not an assumption here: both accumulators are int32 and
- * provably non-overflowing, so regrouping the K sum cannot change an output
- * bit. The kernel UT compares against the same golden and must stay at
- * mismatches = 0 -- and does.
- *
- * NOT done in this revision, and the reason:
- *   * The `PipeBarrier<PIPE_ALL>()` at the top of the chunk loop drains every
- *     pipe at each band boundary and is the obvious next target -- it stops
- *     band b+1's 119 KB GM->L1 fill from overlapping band b's compute. It is
- *     left alone because removing a full barrier is a SYNCHRONISATION change,
- *     and the CPU simulation is functional-only: a race it introduces would not
- *     show up as a mismatch. That one needs the device.
- *   * The halo (conv1 computes 192 output rows for 144, +33%) is the other
- *     structural cost. Removing it needs the rolling L1 window, which is a
- *     different kernel, not a tuning change.
+ * Bit-exactness is not an assumption: both accumulators are int32 and provably
+ * non-overflowing, so regrouping the K sum cannot change an output bit. The
+ * kernel UT compares against the same golden and must stay at mismatches = 0.
  */
 
 #ifndef FUSED_CONV2D_IMPL_H
@@ -122,14 +104,16 @@ namespace FusedConv2d {
 
 // ---------------------------------------------------------------------------
 // fm 的分段灌：把 band 窗口的第 [r0, r1) 行（窗口第 0 行是 GM 的第 b 行）搬进 L1。
-// 两个 NC1HWC0 strip 各搬一次。
+// C1 == 1，所以 strip 循环只转一圈 —— 输入只有 32 个通道，正好一个 C0。
 //
 // 为什么可以随便切行：Nd2Nz 的 dValue 传的是 C0 = 32，正好是一个 C0 组，所以
 // NZ 里元素 (n, d) 就落在 n*C0 + d —— 行 n 的落点只跟 n 有关，与这一批搬了几行
 // 无关。于是第 r0 行的目标偏移就是 r0*WI*C0，分几次搬结果完全一样。
 //
 // dstStride 仍传整块的 XROWS*WI：img2col 按 mStartPt 自己算行偏移，它不知道也
-// 不需要知道数据是分几次到的。
+// 不需要知道数据是分几次到的。注意 img2col 的 l1H 传的是这个 band 实际灌了几行
+// （xRows，38 或 39），不是 XROWS —— 只有 C1 == 1 才允许这样，多 strip 时 l1H
+// 还兼作 strip 间距。
 // ---------------------------------------------------------------------------
 // 见 geometry.h 里 FC2D_MBARRIER 那段：默认 1 = 保留现状。
 __aicore__ inline void MmadBarrier()
@@ -159,7 +143,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> l1Free0;
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> l1Ready0;
     // w2 单独一本账：它只有 conv2 要用，所以把它的 GM->L1 挪进 band 里、排在 fm
-    // 首段之后，让这 36,864 B 和 conv1 的计算重叠，而不是压在串行前缀里。
+    // 首段之后，让这 55,296 B 和 conv1 的计算重叠，而不是压在串行前缀里。
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0B> l1Ready0b;
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> l1Free1;
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1> l1Ready1;
@@ -197,11 +181,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
     // L1 budget, in BYTES (int8 makes elements and bytes the same for four of
     // these). See L1_USED_BYTES in the geometry header for the checked total.
-    //   fm  119.0 KB (was 238.0 as fp16)     mid  28.0 KB (was 56.0)
-    //   w1   36.0 KB (was  72.0)             w2   36.0 KB (was 72.0)
-    //   s1    0.5 KB (new)                   s2    0.5 KB (new)
-    //   b1    0.25 KB                        b2    0.25 KB
-    //   total 220.5 KB of 512 KB  --  roughly half the fp16 version's 438.5 KB.
+    //   fm  136.5 KB                        mid  259.0 KB
+    //   w1   18.0 KB                        w2    54.0 KB
+    //   s1    0.5 KB                        s2     0.75 KB
+    //   b1    0.25 KB                       b2     0.375 KB
+    //   total 469.4 KB of 512 KB. 'mid' dominates now: conv2's stride-2 window
+    //   needs 37 conv1 rows per 18 conv2 rows, at full 112-wide resolution.
     // Allocation ORDER matters only for the two uint64 tables: putting them
     // after the four int8 buffers puts them on a 512 B boundary, which keeps
     // the fixpipe's L1 -> FB fetch of the deq table comfortably aligned.
@@ -243,7 +228,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // units, so align16(Cout) is right for int8 exactly as it was for fp16, and
     // K-column j lands at j * align16(Cout) * C0 elements == (j*C0) * Cout.
     GM2L1_ND2NZ(w1l1, w1, COUT1, K1, K1, COUT1);
-    // w2 不在这里灌 —— 见下面 band 里的注释。串行前缀因此少 36,864 B。
+    // w2 不在这里灌 —— 见下面 band 里的注释。串行前缀因此少 55,296 B。
     // bias is int32 now, not fp32 -- same 4 bytes, so the same burst length.
     GM2L1PAD(b1l1, b1, 1, COUT1 * (int)sizeof(BiasT), 0, 0);
     GM2L1PAD(b2l1, b2, 1, COUT2 * (int)sizeof(BiasT), 0, 0);
@@ -279,7 +264,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // acquiring). The fp16 kernel got that by writing l0a.get(g) in conv1 and
     // l0a.get(t) in conv2, which only stays in step across chunks when the
     // per-chunk wait count TILES1 + TILES2 is even -- true by luck for
-    // 18 + 12 = 30, false for the int8 9 + 6 = 15. Deriving the slot from a
+    // 18 + 12 = 30, false for the 45 + 18 = 63 here. Deriving the slot from a
     // counter that advances with the waits makes the invariant hold by
     // construction, for any TILES1/TILES2, and it survives the conv1 -> conv2
     // seam and the chunk boundary without a compensating set/wait pair.
@@ -296,39 +281,48 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             PipeBarrier<PIPE_ALL>();
         }
 
-        // First conv1 output row this chunk stages, clamped to the image.
-        int a = Min(Max(0, HB * chunk - 1), A_LAST);
-        int topClip = Max(0, a - (HB * chunk - 1)); // 1 on the first chunk
-        int botClip = Max(0, (HB * chunk - 1) - a); // 1 on the last chunk
-        // Both clips add to padTop: see the header comment on 16-alignment.
-        int padT2 = topClip + botClip;
-        int padB2 = botClip;
-        int m0_2 = (HB * chunk - a + padT2 - 1) * WO2;
-        // Corresponding first input row, and the conv1 top pad it implies.
-        int bRaw = STRIDE1 * a - 1;
+        // ---- 这个 band 的两个窗口，以及它们各自的 pad ----
+        //
+        // conv2 侧：输出行 [HB*chunk, HB*chunk+HB) 的 3x3 窗口覆盖 conv1 输出行
+        // [aRaw, aRaw+MID_ROWS)，aRaw = STRIDE2*HB*chunk - PAD。
+        // aRaw + MID_ROWS = 2*HB*(chunk+1) <= HO1，最后一个 band 取等号（
+        // geometry.h 里有 static_assert），所以下边界永远不用钳位：
+        //   padB2 恒 0，img2col 的 mStartPt 恒 0。只有 chunk 0 上边界要补一行。
+        int aRaw = STRIDE2 * HB * chunk - PAD;
+        int a = Max(0, aRaw);
+        int padT2 = a - aRaw; // 1 on chunk 0, else 0
+        // conv1 侧：mid 行 [a, a+MID_ROWS) 要 x 行 [a-PAD, a+MID_ROWS+PAD)。
+        // 上边界 chunk 0 补一行，下边界最后一个 band 补一行 —— 这次轮到 conv1
+        // 两头都可能钳，所以 xRows 和 padB1 都是运行期的。
+        int bRaw = a - PAD;
         int b = Max(0, bRaw);
-        int padT1 = b - bRaw;
+        int padT1 = b - bRaw;                    // 1 on chunk 0, else 0
+        int xEnd = Min(HI, a + MID_ROWS + PAD);  // exclusive
+        int xRows = xEnd - b;                    // 38 / 39 / 38
+        int padB1 = a + MID_ROWS + PAD - xEnd;   // 0 / 0 / 1
 
-        // ---- conv1：先把整条 band 的 x 灌进 L1，再分 M 子块产出 ----
+        // ---- conv1：x 分段灌进 L1，边灌边分 M 子块产出 ----
         //
-        // CIN_BLOCKS 已经是 1，两个 NC1HWC0 strip 一次灌完 —— 这是 64 宽的 K tile
-        // 可以跨 c1 接缝的前提。
-        // fm 分段灌 —— 这是这一轮最主要的改动。
+        // 输入只有 32 个通道 = 一个 C0，C1 = 1，所以每段只发一条 GM->L1。
         //
-        // 改之前：一次灌满 41 行（294 KB），l1Ready1.wait() 卡在所有计算前面。
-        // chunksPerCore = 1 意味着此刻没有任何别的 band 的计算能盖住这段 mte2，
-        // 探针量出来它占核内时间的 19%，且 98% 是「固定」的（不属于任何一个卷积）。
-        //
-        // 改之后：只灌 CONV1_FM_ROWS[0] = 9 行（64 KB）就放 conv1 开工，剩下的
-        // 32 行在 ct 循环里边算边灌。串行前缀 294 KB -> 64 KB。
+        // 一次灌满整窗（39 行 = 136 KB）会让 l1Ready1.wait() 卡在所有计算前面，
+        // 而 chunksPerCore = 1 意味着没有别的 band 的计算能盖住这段 mte2。
+        // 首块只做 4 行 mid，只要 6 行 x（21 KB）就能开工，剩下的在 ct 循环里
+        // 边算边灌。串行前缀 136 KB -> 21 KB。
         //
         // dstStride 仍然传整块的 XROWS*WI —— NZ 布局必须是整个 fm 缓冲的，img2col
         // 按 mStartPt 自己算行偏移，不知道数据是分几次到的。
+        //
+        // fmNeed(ct) = Min(xRows, CONV1_FM_ROWS[ct] - padT1)：表是按中间 band
+        // （padT1 = 0，xRows = 39）打的；chunk 0 有一行虚拟上 pad，少要一行；
+        // 最后一个 band 的第 39 行是 padBottom，不存在，被 xRows 截掉。三种情况
+        // 下都严格递增，所以不会发出长度为 0 的 GM->L1。
+        int fmDone = Min(xRows, CONV1_FM_ROWS[0] - padT1);
         l1Free1.wait();
-        LoadFmRows(fm, x, b, 0, CONV1_FM_ROWS[0]);
+        LoadFmRows(fm, x, b, 0, fmDone);
         l1Ready1.set();
 
-        // w2 排在 fm 首段之后：conv1 一旦开工，这 36,864 B 就在后台走，conv2 之前
+        // w2 排在 fm 首段之后：conv1 一旦开工，这 55,296 B 就在后台走，conv2 之前
         // 才 wait。放在这里而不是 kernel 前缀，是为了不挡住 fm 首段 —— MTE2 是顺序
         // 发射的，排在 fm 前面的任何东西都会加长串行前缀。
         //
@@ -341,8 +335,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // band，不是单个子块。
         midFree.wait();
 
-        // conv1 阶段的权重：整套 w1 一次装进 L0B，之后 9 x 3 条 mmad 都按 k0 偏移
-        // 去读，不再重装。
+        // conv1 阶段的权重：整套 w1（18,432 B）一次装进 L0B，之后 5 x 9 条 mmad
+        // 都按 k0 偏移去读，不再重装。
         l0bFree.wait();
         L0NZ2NZ(l0b, w1l1, COUT1, K1, COUT1, K1);
         l0bReady.set();
@@ -350,9 +344,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
         for (int rep1 = 0; rep1 < REP1; ++rep1) {  // FC2D_PROBE==1 时跑两遍
         for (int ct = 0; ct < CONV1_M_TILES; ++ct) {
-            // 子块排布查表，不再是等分：4 / 8 / 8。见 geometry 里 CONV1_TILE_ROWS。
+            // 子块排布查表，不是等分：4 / 9 / 8 / 8 / 8。见 geometry 里
+            // CONV1_TILE_ROWS —— 首块做小是为了缩短串行前缀，不额外花 mmad。
             const int rowsCt = CONV1_TILE_ROWS[ct];
-            const int mCt = rowsCt * WO1;              // 224 / 448 / 448，都 16 对齐
+            // Wo1 = 112 = 7*16，所以 rows*WO1 对任意行数都 16 对齐 —— 上一个
+            // shape 里「子块行数必须是偶数」那条约束在这里不存在。
+            const int mCt = rowsCt * WO1;              // 448 / 1008 / 896 …
             // img2col 的 mStartPt 就是子块在 conv1 输出里的 M 偏移；fm 窗口、padT1
             // 都不变 —— 硬件按 mStartPt 自己算该读哪几行 x。
             const int m0_1 = CONV1_TILE_ROW0[ct] * WO1;
@@ -366,7 +363,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             if (rep1 == 0) {
                 l1Ready1.wait();
                 if (ct + 1 < CONV1_M_TILES) {
-                    LoadFmRows(fm, x, b, CONV1_FM_ROWS[ct], CONV1_FM_ROWS[ct + 1]);
+                    const int fmNext = Min(xRows, CONV1_FM_ROWS[ct + 1] - padT1);
+                    LoadFmRows(fm, x, b, fmDone, fmNext);
+                    fmDone = fmNext;
                     l1Ready1.set();
                 }
             }
@@ -394,9 +393,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 }
                 l0Free1.wait();
                 int sl = l0Slot++;
-                // TILE_K1 = 64 = 两个 C0 fractal，每个 tile 发两条 load3d。
-                L12L0A_IMG2COL(l0a.get(sl), fm, XROWS, WI, CI, KH, KW, PAD, PAD, padT1, 0, STRIDE1, STRIDE1, 1, 1, k0,
-                               m0_1, TILE_K1, mCt);
+                // l1H = xRows（本 band 实际灌进来的行数），不是 XROWS；下边界
+                // 缺的那一行由 padB1 补。TILE_K1 = 32 = 一个 C0 fractal，每个
+                // tile 发一条 load3d。
+                L12L0A_IMG2COL(l0a.get(sl), fm, xRows, WI, CI, KH, KW, PAD, PAD, padT1, padB1, STRIDE1, STRIDE1, 1, 1,
+                               k0, m0_1, TILE_K1, mCt);
                 // 权重不在这里装了。l0b[k0 * COUT1]：L0B 的 NZ 里第 j 个 K fractal
                 // 落在 j * Ceil16(COUT1) * 32 == (j*32) * COUT1 个元素处，所以 K 列
                 // k0 的偏移就是 k0 * COUT1 —— 和 L1 侧的表达式同形。
@@ -449,8 +450,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // ---- conv2: img2col straight out of L1, never touching GM ----
         for (int rep2 = 0; rep2 < REP2; ++rep2) {  // FC2D_PROBE==2 时跑两遍
         for (int q = 0; q < CONV2_M_TILES; ++q) {
-            // FC2D_CONV2_MSPLIT = 0 时 CONV2_M_TILES = 1，rowsQ = HB，这个循环只转
-            // 一圈，生成的代码和分块前完全一样。
+            // 三个子块，各 6 行。不是可选的：整条 band 的 L0C 要 1008*96 个
+            // int32 = 387 KB，L0C 只有 256 KB。见 geometry.h 里 CONV2_TILE_ROWS。
             const int rowsQ = CONV2_TILE_ROWS[q];
             const int mQ = rowsQ * WO2;
             const int mOff = CONV2_TILE_ROW0[q] * WO2;
@@ -460,13 +461,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             l0Free1.wait();
             int sl = l0Slot++;
             // TILE_K2 = 96 = three C0 fractals, so this issues three load3d
-            // calls at kStartPt k0, k0+32, k0+64. Tile t = 3 spans
-            // K = [288, 384) and tile 2 spans [192, 288): the c1 seam at 288
-            // now falls on a tile boundary rather than inside one. Either way is
-            // harmless -- each call carries its own kStartPt and the matching
-            // L0B columns are contiguous.
-            L12L0A_IMG2COL(l0a.get(sl), mid, MID_ROWS, WO1, COUT1, KH, KW, PAD, PAD, padT2, padB2, STRIDE2, STRIDE2, 1,
-                           1, k0, m0_2 + mOff, TILE_K2, mQ);
+            // calls at kStartPt k0, k0+32, k0+64. K2 = 576 is 2 strips of 288,
+            // and 288 is a multiple of 96, so the c1 seam falls on a tile
+            // boundary. Either way is harmless -- each call carries its own
+            // kStartPt and the matching L0B columns are contiguous.
+            // mStartPt 就是 mOff：这个 band 的第一行 conv2 输出总是落在虚拟图像
+            // 的第 0 行（见上面 aRaw 那段），所以没有额外的起点偏移。padB2 恒 0。
+            L12L0A_IMG2COL(l0a.get(sl), mid, MID_ROWS, WO1, COUT1, KH, KW, PAD, PAD, padT2, 0, STRIDE2, STRIDE2, 1,
+                           1, k0, mOff, TILE_K2, mQ);
             // 权重已经整套常驻，按 k0 偏移读。
             l0Ready1.set();
             l0Ready1.wait();
@@ -481,12 +483,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             }
             MmadBarrier();
         }
-            // Output store: int32 L0C -> per-channel requant -> int8 GM, NZ2ND.
-            // y is [Ho2*Wo2, Cout2] = [8064, 64] int8, M-major，本 band 的第一行落在
-            // 元素 M2*chunk*COUT2，ND 行距是 COUT2 个元素。分块时第 q 块再偏 mOff 行。
+            // Output store: int32 L0C -> per-channel dequant -> fp16 GM, NZ2ND.
+            // y is [Ho2*Wo2, Cout2] = [8064, 96] fp16, M-major，本 band 的第一行落在
+            // 元素 M2*chunk*COUT2，ND 行距是 COUT2 个元素。第 q 块再偏 mOff 行。
             //
-            // 分块打开后这条写出发生在后半块还在算的时候，收尾那 0.9 us 的 fixpipe
-            // 就被盖住了；关掉时它就是原来那一条整块写出。
+            // 三块写出各自发生在后一块还在算的时候，收尾的 fixpipe 因此被盖住。
             fixReady.set();
             fixReady.wait();
             L0C2GM_NZ2ND_VDEQF16(y[(M2 * chunk + mOff) * COUT2], l0c, s2l1, mQ, COUT2, COUT2, mQ);

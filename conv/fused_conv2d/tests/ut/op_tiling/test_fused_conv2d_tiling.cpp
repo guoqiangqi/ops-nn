@@ -67,15 +67,17 @@ namespace {
 // op_kernel/arch35/fused_conv2d_geometry.h. Spelled out rather than included so
 // that a silent edit to the tiling constants shows up here as a failure.
 constexpr int64_t C0 = 32; // int8: a C0 is 32 BYTES
-constexpr int64_t CI = 64;
+constexpr int64_t CI = 32;
 constexpr int64_t HI = 288;
 constexpr int64_t WI = 112;
-constexpr int64_t COUT = 64;
-constexpr int64_t HO = 144;
+constexpr int64_t COUT1 = 64;
+constexpr int64_t COUT2 = 96;
+constexpr int64_t HO = 144; // conv2's output height
 constexpr int64_t WO = 56;
-constexpr int64_t KSIZE = 576;                  // C1*3*3*C0 = 2*3*3*32
-constexpr int64_t X_ROWS = (CI / C0) * HI * WI; // 64512
-constexpr int64_t M_OUT = HO * WO;              // 8064
+constexpr int64_t K1 = (CI / C0) * 3 * 3 * C0;    // 288 = 1*9*32
+constexpr int64_t K2 = (COUT1 / C0) * 3 * 3 * C0; // 576 = 2*9*32
+constexpr int64_t X_ROWS = (CI / C0) * HI * WI;   // 32256
+constexpr int64_t M_OUT = HO * WO;                // 8064
 
 constexpr uint32_t MEM_SIZE_4K = 4096;
 constexpr uint32_t AIC_NUM_5102 = 8;
@@ -145,18 +147,19 @@ struct TilingResult {
 // platform that is well-formed in every other respect and differs only in the
 // part it describes.
 TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector<int64_t>& f1Dims,
-                       const std::vector<int64_t>& f2Dims, const std::vector<int64_t>& yDims, int64_t biasLen = COUT,
-                       int64_t scaleLen = COUT, const char* npuArch = "5102")
+                       const std::vector<int64_t>& f2Dims, const std::vector<int64_t>& yDims,
+                       int64_t bias1Len = COUT1, int64_t scale1Len = COUT1, int64_t bias2Len = COUT2,
+                       int64_t scale2Len = COUT2, const char* npuArch = "5102")
 {
     TilingResult out;
 
     gert::StorageShape x = MakeShape(xShapeDims);
     gert::StorageShape f1 = MakeShape(f1Dims);
-    gert::StorageShape b1 = MakeShape({biasLen});
-    gert::StorageShape s1 = MakeShape({scaleLen});
+    gert::StorageShape b1 = MakeShape({bias1Len});
+    gert::StorageShape s1 = MakeShape({scale1Len});
     gert::StorageShape f2 = MakeShape(f2Dims);
-    gert::StorageShape b2 = MakeShape({biasLen});
-    gert::StorageShape s2 = MakeShape({scaleLen});
+    gert::StorageShape b2 = MakeShape({bias2Len});
+    gert::StorageShape s2 = MakeShape({scale2Len});
     gert::StorageShape y = MakeShape(yDims);
 
     // ABI order, pinned: x, filter1, bias1, scale1, filter2, bias2, scale2 -> y.
@@ -207,7 +210,7 @@ TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector
                       .NodeInputTd(4, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(5, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(6, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(tilingDataPtr.get())
                       .Workspace(wsSize)
                       .Build();
@@ -245,11 +248,11 @@ protected:
 // The supported shape, and the exact numbers the kernel UT hand-builds.
 TEST_F(FusedConv2dTiling, accepts_the_supported_int8_shape)
 {
-    TilingResult r = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT});
+    TilingResult r = RunTiling({X_ROWS, C0}, {COUT1, K1}, {COUT2, K2}, {M_OUT, COUT2});
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
 
-    std::cout << "[fused-conv2d-5102-tiling] x[" << X_ROWS << "," << C0 << "]int8 filter[" << COUT << "," << KSIZE
-              << "]int8 -> y[" << M_OUT << "," << COUT << "]int8"
+    std::cout << "[fused-conv2d-5102-tiling] x[" << X_ROWS << "," << C0 << "]int8 filter1[" << COUT1 << "," << K1
+              << "] filter2[" << COUT2 << "," << K2 << "]int8 -> y[" << M_OUT << "," << COUT2 << "]fp16"
               << "  blockDim=" << r.blockDim << " chunkTotal=" << r.data.chunkTotal
               << " chunksPerCore=" << r.data.chunksPerCore << " tiling_blockDim=" << r.data.blockDim
               << " raw_tiling_bytes=" << r.rawSize << " cin=" << r.data.cin << " hin=" << r.data.hin
@@ -272,8 +275,8 @@ TEST_F(FusedConv2dTiling, accepts_the_supported_int8_shape)
     EXPECT_EQ(r.data.cin, static_cast<uint32_t>(CI));
     EXPECT_EQ(r.data.hin, static_cast<uint32_t>(HI));
     EXPECT_EQ(r.data.win, static_cast<uint32_t>(WI));
-    EXPECT_EQ(r.data.cout1, static_cast<uint32_t>(COUT));
-    EXPECT_EQ(r.data.cout2, static_cast<uint32_t>(COUT));
+    EXPECT_EQ(r.data.cout1, static_cast<uint32_t>(COUT1));
+    EXPECT_EQ(r.data.cout2, static_cast<uint32_t>(COUT2));
     EXPECT_EQ(r.data.ho2, static_cast<uint32_t>(HO));
     EXPECT_EQ(r.data.wo2, static_cast<uint32_t>(WO));
 }
@@ -283,28 +286,34 @@ TEST_F(FusedConv2dTiling, accepts_the_supported_int8_shape)
 // buffer size would give it away -- only this check does.
 TEST_F(FusedConv2dTiling, rejects_fp16_era_x_shape)
 {
-    TilingResult r = RunTiling({129024, 16}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT});
+    TilingResult r = RunTiling({129024, 16}, {COUT1, K1}, {COUT2, K2}, {M_OUT, COUT2});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
 
 TEST_F(FusedConv2dTiling, rejects_wrong_x_rows)
 {
-    TilingResult r = RunTiling({X_ROWS + C0, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT});
+    TilingResult r = RunTiling({X_ROWS + C0, C0}, {COUT1, K1}, {COUT2, K2}, {M_OUT, COUT2});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
 
 TEST_F(FusedConv2dTiling, rejects_wrong_filter_k)
 {
-    TilingResult r = RunTiling({X_ROWS, C0}, {COUT, KSIZE / 2}, {COUT, KSIZE}, {M_OUT, COUT});
+    TilingResult r = RunTiling({X_ROWS, C0}, {COUT1, K1 / 2}, {COUT2, K2}, {M_OUT, COUT2});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
-    TilingResult r2 = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE * 2}, {M_OUT, COUT});
+    TilingResult r2 = RunTiling({X_ROWS, C0}, {COUT1, K1}, {COUT2, K2 * 2}, {M_OUT, COUT2});
     EXPECT_EQ(r2.status, ge::GRAPH_FAILED);
+    // 两个 filter 的 K 不再相等 —— 互换就该被拒绝，这是新 shape 独有的一条。
+    TilingResult r3 = RunTiling({X_ROWS, C0}, {COUT1, K2}, {COUT2, K1}, {M_OUT, COUT2});
+    EXPECT_EQ(r3.status, ge::GRAPH_FAILED);
 }
 
 TEST_F(FusedConv2dTiling, rejects_wrong_output_shape)
 {
-    TilingResult r = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT / 2, COUT});
+    TilingResult r = RunTiling({X_ROWS, C0}, {COUT1, K1}, {COUT2, K2}, {M_OUT / 2, COUT2});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+    // Cout2 = 96, not 64: the previous shape's y width must be refused.
+    TilingResult r2 = RunTiling({X_ROWS, C0}, {COUT1, K1}, {COUT2, K2}, {M_OUT, COUT1});
+    EXPECT_EQ(r2.status, ge::GRAPH_FAILED);
 }
 
 // MC62 / 5102 ONLY. Everything about this call is the supported case except the
@@ -315,9 +324,11 @@ TEST_F(FusedConv2dTiling, rejects_wrong_output_shape)
 // so a launch there would compute nothing; tiling refuses before that.
 TEST_F(FusedConv2dTiling, rejects_non_5102_platform)
 {
-    TilingResult r3510 = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT}, COUT, COUT, "3510");
+    TilingResult r3510 =
+        RunTiling({X_ROWS, C0}, {COUT1, K1}, {COUT2, K2}, {M_OUT, COUT2}, COUT1, COUT1, COUT2, COUT2, "3510");
     EXPECT_EQ(r3510.status, ge::GRAPH_FAILED);
-    TilingResult r2201 = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT}, COUT, COUT, "2201");
+    TilingResult r2201 =
+        RunTiling({X_ROWS, C0}, {COUT1, K1}, {COUT2, K2}, {M_OUT, COUT2}, COUT1, COUT1, COUT2, COUT2, "2201");
     EXPECT_EQ(r2201.status, ge::GRAPH_FAILED);
 }
 
@@ -328,8 +339,18 @@ TEST_F(FusedConv2dTiling, rejects_non_5102_platform)
 // can be caught.
 TEST_F(FusedConv2dTiling, rejects_short_bias_or_scale_table)
 {
-    TilingResult rBias = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT}, COUT / 2, COUT);
-    EXPECT_EQ(rBias.status, ge::GRAPH_FAILED);
-    TilingResult rScale = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT}, COUT, COUT / 2);
-    EXPECT_EQ(rScale.status, ge::GRAPH_FAILED);
+    TilingResult rBias1 =
+        RunTiling({X_ROWS, C0}, {COUT1, K1}, {COUT2, K2}, {M_OUT, COUT2}, COUT1 / 2, COUT1, COUT2, COUT2);
+    EXPECT_EQ(rBias1.status, ge::GRAPH_FAILED);
+    TilingResult rScale1 =
+        RunTiling({X_ROWS, C0}, {COUT1, K1}, {COUT2, K2}, {M_OUT, COUT2}, COUT1, COUT1 / 2, COUT2, COUT2);
+    EXPECT_EQ(rScale1.status, ge::GRAPH_FAILED);
+    // bias2/scale2 是 96 长，喂 64（也就是 Cout1）必须被拒 —— 上一个 shape 里
+    // 两者相等，这条测试当时是测不出东西的。
+    TilingResult rBias2 =
+        RunTiling({X_ROWS, C0}, {COUT1, K1}, {COUT2, K2}, {M_OUT, COUT2}, COUT1, COUT1, COUT1, COUT2);
+    EXPECT_EQ(rBias2.status, ge::GRAPH_FAILED);
+    TilingResult rScale2 =
+        RunTiling({X_ROWS, C0}, {COUT1, K1}, {COUT2, K2}, {M_OUT, COUT2}, COUT1, COUT1, COUT2, COUT1);
+    EXPECT_EQ(rScale2.status, ge::GRAPH_FAILED);
 }

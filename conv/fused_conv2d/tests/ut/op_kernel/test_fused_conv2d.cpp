@@ -104,8 +104,13 @@ static_assert(G::COUT1 == K::COUT1, "golden/kernel disagree on Cout1");
 static_assert(G::COUT2 == K::COUT2, "golden/kernel disagree on Cout2");
 static_assert(G::K1 == K::K1, "golden/kernel disagree on K1");
 static_assert(G::K2 == K::K2, "golden/kernel disagree on K2");
+static_assert(G::HO1 == K::HO1, "golden/kernel disagree on Ho1");
+static_assert(G::WO1 == K::WO1, "golden/kernel disagree on Wo1");
 static_assert(G::HO2 == K::HO2, "golden/kernel disagree on Ho2");
 static_assert(G::WO2 == K::WO2, "golden/kernel disagree on Wo2");
+static_assert(G::STRIDE1 == K::STRIDE1, "golden/kernel disagree on conv1 stride");
+static_assert(G::STRIDE2 == K::STRIDE2, "golden/kernel disagree on conv2 stride");
+static_assert(G::PAD == K::PAD && G::KH == K::KH && G::KW == K::KW, "golden/kernel disagree on the window");
 static_assert((int)G::X_ELEMS == K::X_GM_ELEMS, "golden/kernel disagree on x element count");
 static_assert((int)G::W1_ELEMS == K::W1_GM_ELEMS, "golden/kernel disagree on filter1 element count");
 static_assert((int)G::W2_ELEMS == K::W2_GM_ELEMS, "golden/kernel disagree on filter2 element count");
@@ -129,7 +134,7 @@ static_assert(sizeof(K::ScaleT) == 8, "expected uint64 requant table entries");
 // computed twice) is stated in terms of this number.
 constexpr uint32_t BLOCK_DIM = 8;
 static_assert(BLOCK_DIM == 8, "5102 has 8 fused cores; this UT is written for blockDim == 8");
-constexpr int NCHUNK = K::NCHUNK; // 24
+constexpr int NCHUNK = K::NCHUNK; // 8 -- one band per core
 
 // The kernel calls SetSysWorkspace(workspace) and returns IMMEDIATELY if it is
 // null, but never reads through it. 1 MB is plenty and, unlike a 16 MB block,
@@ -275,14 +280,14 @@ protected:
 TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
 {
     // ---- byte sizes of every GM buffer -------------------------------------
-    const size_t xBytes = G::X_ELEMS * sizeof(int8_t);      // 2,064,384
-    const size_t w1Bytes = G::W1_ELEMS * sizeof(int8_t);    //    36,864
-    const size_t w2Bytes = G::W2_ELEMS * sizeof(int8_t);    //    36,864
+    const size_t xBytes = G::X_ELEMS * sizeof(int8_t);      // 1,032,192
+    const size_t w1Bytes = G::W1_ELEMS * sizeof(int8_t);    //    18,432
+    const size_t w2Bytes = G::W2_ELEMS * sizeof(int8_t);    //    55,296
     const size_t b1Bytes = static_cast<size_t>(G::COUT1) * sizeof(int32_t);  // 256
-    const size_t b2Bytes = static_cast<size_t>(G::COUT2) * sizeof(int32_t);  // 256
+    const size_t b2Bytes = static_cast<size_t>(G::COUT2) * sizeof(int32_t);  // 384
     const size_t s1Bytes = static_cast<size_t>(G::COUT1) * sizeof(uint64_t); // 512
-    const size_t s2Bytes = static_cast<size_t>(G::COUT2) * sizeof(uint64_t); // 512
-    const size_t yBytes = G::Y_ELEMS * sizeof(G::OutElem);  // 516,096 half = 1,032,192 B
+    const size_t s2Bytes = static_cast<size_t>(G::COUT2) * sizeof(uint64_t); // 768
+    const size_t yBytes = G::Y_ELEMS * sizeof(G::OutElem);  // 774,144 half = 1,548,288 B
     // gert::TilingData rounds its size up; give the kernel a little slack past
     // the struct so a future field addition cannot read off the end of the
     // allocation before anyone notices the mirror has drifted.
