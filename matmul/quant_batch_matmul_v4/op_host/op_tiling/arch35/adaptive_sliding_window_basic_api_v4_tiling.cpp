@@ -20,12 +20,14 @@
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "matmul/common/op_host/log_format_util.h"
 #include "op_cache_tiling.h"
 #include "op_api/op_util.h"
 #include "quant_batch_matmul_v4_checker_for_mmads8s4.h"
 #include "quant_batch_matmul_v4_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 
+using Ops::NN::FormatString;
 using Ops::NN::MathUtil;
 
 namespace {
@@ -148,25 +150,18 @@ bool AdaptiveSlidingWindowBasicTilingV4::IsCapable()
 
 bool AdaptiveSlidingWindowBasicTilingV4::CheckDtype() const
 {
-    // x1 and x2 must both be INT8.
-    OP_TILING_CHECK(
-        inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "Expected x1 and x2 dtypes to be INT8, but actual x1 dtype is %s and x2 dtype is %s.",
-            ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
-        return false);
-
     auto biasDesc = context_->GetOptionalInputDesc(GetBiasIdx());
     // bias is optional. If bias exists, it must be FLOAT32.
     if (biasDesc != nullptr) {
         auto biasDtype = biasDesc->GetDataType();
+        auto biasDtypeStr = ge::TypeUtils::DataTypeToSerialString(biasDtype);
         OP_TILING_CHECK(
             biasDtype != ge::DT_FLOAT,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName, "Expected bias dtype to be FLOAT32, but actual bias dtype is %s.",
-                ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str()),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                inputParams_.opName, "bias", biasDtypeStr.c_str(),
+                FormatString("When the quant mode is G-B, the expected bias dtype to be FLOAT32, "
+                             "but actual bias dtype is %s.", biasDtypeStr.c_str())
+                    .c_str()),
             return false);
     }
 
