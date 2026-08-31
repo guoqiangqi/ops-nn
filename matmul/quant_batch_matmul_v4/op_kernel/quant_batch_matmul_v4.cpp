@@ -42,12 +42,18 @@
  * (310p-porting-skill RULE 9 — MIX-core conditional dead). Preprocessing must
  * run unconditionally on 310P. On A2/A3 only AIV cores do preprocessing. */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
-    #define MSD_DO_PREPROCESS true
+    /* Parens INSIDE the macro: the shared call site is the paren-less
+     * `if MSD_DO_PREPROCESS {` (CANN idiom, required by ASCEND_IS_AIV's
+     * `constexpr(...)` device form). `(true)` expands to `if (true) {`,
+     * ASCEND_IS_AIV expands to `if constexpr(...) {` — both valid. */
+    #define MSD_DO_PREPROCESS (true)
     /* 310P: convert ND int4 x2 into I4ZN workspace in-kernel (A2/A3 keep
      * host-side arrangement; NZ-format x2 on 310P keeps its own path). */
     #define MSD_DO_W4TRANS(WeightNz) (!(WeightNz))
     /* 310P K_G: decode the trans_quant_param u64 scale into fp32 workspace
-     * once per kernel (the manual fp32 dequant path reads it per group). */
+     * once per kernel (the manual fp32 dequant path reads it per group).
+     * K_C does NOT decode — it applies the raw u64 scale via VDEQ16
+     * (A8W8/PpMatmul discipline, in-kernel x2ScaleGlobal_ load). */
     #define MSD_DO_SCALE_DECODE(Qt) ((Qt) == QuantType::K_G)
 #else
     #define MSD_DO_PREPROCESS ASCEND_IS_AIV
@@ -55,39 +61,68 @@
     #define MSD_DO_SCALE_DECODE(Qt) (false)
 #endif
 
+/* 310P-only pre-process blocks of QBMM_MSD_IMPL_CLASS. They MUST live in
+ * per-arch sub-macros: the shared macro is also compiled for A2/A3
+ * (__CCE_AICORE__ 220 / __NPU_ARCH__ 3003), where W4TransPre/ScaleDecodePre
+ * are not declared (w4trans.h / v200.h are 310P-only includes). A plain
+ * `if (false) { ... }` still requires those names to resolve and broke the
+ * 910B A8W4 kernel build; the empty expansion below keeps non-310P
+ * translation units free of 310P-only symbols. SCALE_DECODE takes the quant
+ * type as a parameter -- a literal `quantType` inside a sub-macro body would
+ * never be substituted by the caller's macro argument (unknown identifier
+ * at the expansion site). On 310P the statements are identical to the
+ * previous inline form. */
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+    #define QBMM_MSD_W4TRANS_BLOCK                                                                                                    \
+        if (MSD_DO_W4TRANS(weightNz)) {                                                                                               \
+            /* I4ZN region byte offset: right after the parallNum*coreNum*baseM*baseN half mmOut slots                                 \
+             * (matches the tiling workspaceSize computation). */                                                                      \
+            uint64_t znOff = static_cast<uint64_t>(tilingDataIn.parallNum) *                                                          \
+                             tilingDataIn.coreNum * tilingDataIn.matmulTiling.baseM *                                                  \
+                             tilingDataIn.matmulTiling.baseN * sizeof(int16_t);                                                        \
+            QuantBatchMatmulV4W4TransPre w4Pre;                                                                                       \
+            w4Pre.Init(x2, userWS, znOff, &tilingDataIn, &tPipe);                                                                     \
+            w4Pre.Process();                                                                                                          \
+        }
+    #define QBMM_MSD_SCALE_DECODE_BLOCK(Qt)                                                                                           \
+        if (MSD_DO_SCALE_DECODE(Qt)) {                                                                                                \
+            /* 310P K_G: decode the trans_quant_param u64 scale (fp32 in the low                                                       \
+             * word) into a PER-CORE fp32 workspace region after the zn copies                                                         \
+             * (writer==reader; see ScaleDecodePre for the §8.3 rationale). */                                                         \
+            uint64_t znOff = static_cast<uint64_t>(tilingDataIn.parallNum) *                                                          \
+                             tilingDataIn.coreNum * tilingDataIn.matmulTiling.baseM *                                                  \
+                             tilingDataIn.matmulTiling.baseN * sizeof(int16_t);                                                        \
+            uint64_t znBytes = static_cast<uint64_t>(tilingDataIn.kSize) * tilingDataIn.nSize / 2;                                     \
+            QuantBatchMatmulV4ScaleDecodePre sPre;                                                                                    \
+            sPre.Init(x2_scale, userWS, znOff + tilingDataIn.coreNum * znBytes, &tilingDataIn);                                        \
+            sPre.Process();                                                                                                           \
+        }
+#else
+    #define QBMM_MSD_W4TRANS_BLOCK
+    #define QBMM_MSD_SCALE_DECODE_BLOCK(Qt)
+#endif
+
 #define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                          \
     do {                                                                                                                             \
         GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                          \
-        /* I4ZN region byte offset: right after the parallNum*coreNum*baseM*baseN half mmOut slots                                   \
-         * (matches the tiling workspaceSize computation). */                                                                        \
-        uint64_t znOff = static_cast<uint64_t>(tilingDataIn.parallNum) *                                                             \
-                         tilingDataIn.coreNum * tilingDataIn.matmulTiling.baseM *                                                    \
-                         tilingDataIn.matmulTiling.baseN * sizeof(int16_t);                                                          \
-        uint64_t znBytes = static_cast<uint64_t>(tilingDataIn.kSize) * tilingDataIn.nSize / 2;                                       \
-        if (MSD_DO_PREPROCESS) {                                                                                                     \
+        /* Paren-less `if` on purpose: on A2/A3 MSD_DO_PREPROCESS expands to                                                          \
+         * ASCEND_IS_AIV, which the CANN sys_macros define as                                                                         \
+         * `constexpr(g_coreType == AIV)` in device builds -- valid only as                                                          \
+         * `if ASCEND_IS_AIV` (== `if constexpr(...)`), NOT inside if-parens.                                                        \
+         * The parenthesized form used since 1eef825d0 was a syntax error on                                                         \
+         * every A2/A3 device compile of this file. */                                                                               \
+        if MSD_DO_PREPROCESS {                                                                                                       \
             QuantBatchMatmulV4MsdPre opPre;                                                                                          \
             opPre.Init(x1, x1, userWS, &tilingDataIn, &tPipe);                                                                       \
             opPre.Process();                                                                                                         \
-            if (MSD_DO_W4TRANS(weightNz)) {                                                                                          \
-                /* 310P ND x2: in-kernel ND->I4ZN conversion into workspace. */                                                      \
-                QuantBatchMatmulV4W4TransPre w4Pre;                                                                                  \
-                w4Pre.Init(x2, userWS, znOff, &tilingDataIn, &tPipe);                                                                \
-                w4Pre.Process();                                                                                                     \
-            }                                                                                                                        \
-            if (MSD_DO_SCALE_DECODE(quantType)) {                                                                                    \
-                /* 310P K_G: decode the trans_quant_param u64 scale (fp32 in the low                                                 \
-                 * word) into a PER-CORE fp32 workspace region after the zn copies                                                   \
-                 * (writer==reader; see ScaleDecodePre for the §8.3 rationale). */                                                   \
-                QuantBatchMatmulV4ScaleDecodePre sPre;                                                                               \
-                sPre.Init(x2_scale, userWS, znOff + tilingDataIn.coreNum * znBytes, &tilingDataIn);                                  \
-                sPre.Process();                                                                                                      \
-            }                                                                                                                        \
+            QBMM_MSD_W4TRANS_BLOCK                                                                                                   \
+            QBMM_MSD_SCALE_DECODE_BLOCK(quantType)                                                                                   \
             tPipe.Reset();                                                                                                           \
             tPipe.Destroy();                                                                                                         \
             tPipe.Init();                                                                                                            \
         }                                                                                                                            \
         SyncAll<false>();                                                                                                            \
-                                                                                                                            \
+                                                                                                                             \
         QBMMV4_MSD_CLASS<AscendC::int4b_t, AscendC::int4b_t, float, DTYPE_Y, quantType, bTrans, weightNz> op;                        \
         op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);        \
         op.Process();                                                                                                                \

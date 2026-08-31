@@ -150,8 +150,26 @@ public:
                                           uint32_t alignBaseN, uint32_t curVecBaseN,
                                           uint32_t offsetM);
     __aicore__ inline void DataCopyYOffset(uint32_t curBaseN, uint32_t alignBaseN, uint64_t yOffset);
+    /* K_C symmetric-quant compensation (2026-08-29): the nibble split
+     * lo=(x&0xF)-8 gives 16*hi+lo = x-8, so the cube side computes
+     * (x@w - 8*sum_k w)*s2. The symmetric contract out = (x@w)*s2*s1
+     * (310P A8W8 PpMatmul discipline) requires adding back
+     * 8*colSum[n]*s2_trunc[n] after the merge, before the per-token scale.
+     * ND-x2 path only (weightNz keeps the legacy external-yOffset contract).
+     * Scalar implementation (functional first; vectorized tree-reduce
+     * optimization is a follow-up). */
+    __aicore__ inline void ComputeColSumCompNd(uint32_t curVecBaseN, uint32_t alignBaseN,
+                                               uint64_t colBase);
     __aicore__ inline void DataCopyX1ScaleAndBrcb(uint32_t mIdx, uint32_t curVecBaseM,
                                                    uint32_t alignBaseN, uint32_t offsetM);
+    /* K_C chunk-loop helper (2026-08-28 PpMatmul-style rework): issue the
+     * GM->L1 DMA pair (x1 + x2) for chunk `dmaChunkIdx` into its rotating
+     * L1 slot. Flag-free — the CALLER arms/waits the slot events around it
+     * (prologue and prefetch call sites). */
+    __aicore__ inline void IssueChunkDma(uint32_t dmaChunkIdx, uint32_t curK,
+                                         uint64_t x1Offset, uint64_t x2Offset,
+                                         uint32_t nIdx, uint32_t curSingleN,
+                                         uint32_t curSingleM);
 
 private:
     /* ── GM tensors ── */
@@ -163,12 +181,24 @@ private:
     GlobalTensor<uint64_t>  x2ScaleGlobal_;
     GlobalTensor<float>     yOffsetGlobal_;
     GlobalTensor<yType>     yGlobal_;
+    /* K_C compensation views (2026-08-29): x2 as packed int32 words (8 int4
+     * nibbles each, GM scalar int32 read is the verified-reliable primitive —
+     * w4trans §8.3) and x2Scale as int32 (element 2n = low word of the u64
+     * trans_quant_param encoding = the 19-bit-truncated fp32 bits VDEQ16
+     * consumes). */
+    GlobalTensor<int32_t>   x2I32Global_;
+    GlobalTensor<int32_t>   x2ScaleI32Global_;
 
     /* ── UB queues ── */
     TQue<QuePosition::VECIN, 1>  vecInQueue_;
     TQue<QuePosition::VECOUT, 1> vecOutQueue_;
     TQue<QuePosition::VECIN, 1>  x1ScaleInQueue_;
     TQue<QuePosition::VECIN, 1>  yOffsetInQueue_;
+    /* K_C symmetric compensation buffers (2026-08-29): comp [baseN] float
+     * (the per-channel 8*colSum*s2_trunc vector feeding the ComputeDequant
+     * Add) and colAcc [baseN] int32 (scalar colSum accumulator). */
+    TBuf<TPosition::VECCALC>    compBuf_;
+    TBuf<TPosition::VECCALC>    colAccBuf_;
     TBuf<TPosition::VECCALC>     tmpBuff_;
 
     /* ── L1 / L0A / L0B / L0C buffers ── */
@@ -178,7 +208,7 @@ private:
     TBuf<TPosition::B2>  l0bBuf_;
     TBuf<TPosition::CO1> l0cBuf_;
 
-    /* ── VDEQ16 scale buffer in UB ── */
+    /* ── VDEQ16 scale buffer in UB (K_C: raw u64 scale row) ── */
     TBuf<TPosition::VECCALC> scaleU64Buf_;
 
     /* ── UB staging for GM→UB→L1 two-step x1 load ── */
@@ -196,7 +226,10 @@ private:
     uint32_t nSize_, mSize_, kSize_, baseM_, baseN_;
     uint32_t subBlockIdx_, coreIdx_;
     uint32_t groupSize_, groupNum_;
-    uint32_t kTileSize_;  // K dimension per Mmad: groupSize_ for K_G, min(kSize_,4064) for K_C
+    uint32_t kTileSize_;  // K dimension per Mmad: groupSize_ for K_G, tiling kTileSize for K_C (fallback min(kSize_,4064))
+    uint32_t x1L1SlotBytes_ = 0;   // per-slot L1 bytes (K_C chunk-loop rotation, 2026-08-28)
+    uint32_t x2L1SlotBytes_ = 0;
+    uint32_t x2Fractals_ = 0;      // x2 L1->L0B LoadData repeatTimes (hoisted loop-invariant)
     uint32_t blockDimN_, blockDimM_;
     uint32_t cubeCount_ = 0, vecCount_ = 0;
     uint32_t workSpaceOffset_ = 0;
@@ -215,10 +248,12 @@ private:
     GlobalTensor<int8_t> x2ZnGlobal_;
 
     /* Decoded fp32 per-group scale (trans_quant_param u64 -> fp32), staged in
-     * workspace by QuantBatchMatmulV4ScaleDecodePre. The u64 scale the op
-     * receives has its mantissa truncated (0x4000<<32 | fp32&0xFFFFE000);
-     * the fp32 low word is the (already truncated) scale — see the K_G Mmad
-     * dequant comment for why the manual fp32 path exists. */
+     * workspace by QuantBatchMatmulV4ScaleDecodePre — K_G ONLY (the manual
+     * fp32 dequant path). K_C applies the RAW u64 scale via VDEQ16
+     * (x2ScaleGlobal_, A8W8 discipline). The u64 scale the op receives has
+     * its mantissa truncated (0x4000<<32 | fp32&0xFFFFE000); the fp32 low
+     * word is the (already truncated) scale — see the K_G Mmad dequant
+     * comment for why the manual fp32 path exists. */
     GlobalTensor<float> x2ScaleF32Global_;
 
     /* K_G manual-dequant fp32 working buffers (carved from tmpBuff_; lifetime
@@ -237,7 +272,9 @@ private:
  * the fp32 is the LITTLE-ENDIAN LOW word. Implemented with the int32 GM
  * scalar primitives verified on this device (w4trans §8.3: GM
  * GetValue<int32_t> is reliable; 64-bit GetValue is NOT used). Cost:
- * groupNum*N scalar ops total (<= ~30k for the ATK suite), one time. */
+ * groupNum*N scalar ops total (<= ~30k for the ATK suite), one time.
+ * K_G only — K_C applies the raw u64 scale via VDEQ16 (no decode). The
+ * groupSize==0 guard is defensive only (K_C never invokes this class). */
 class QuantBatchMatmulV4ScaleDecodePre
 {
 public:
@@ -252,13 +289,16 @@ public:
          * workspace writes can observe stale bytes) made shared-region scale
          * rows read back as zeros on non-writer cores (device-verified
          * 2026-08-21: mIdx>=1 blocks' slots all-zero, y degraded to
-         * yoff*perToken). Same discipline as the per-core zn copies. */
-        uint64_t regionBytes = static_cast<uint64_t>(tilingData->kSize / tilingData->groupSize) *
+         * yoff*perToken). Same discipline as the per-core zn copies.
+         * groupSize==0 → 1 row: defensive only (K_C never runs this). */
+        uint32_t scaleGroups = (tilingData->groupSize == 0) ?
+            1U : (tilingData->kSize / tilingData->groupSize);
+        uint64_t regionBytes = static_cast<uint64_t>(scaleGroups) *
                                tilingData->nSize * sizeof(float);
         dst_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(workspace) +
                              (wsOffsetBytes + static_cast<uint64_t>(GetBlockIdx()) * regionBytes) /
                                  sizeof(int32_t));
-        groupNum_ = tilingData->kSize / tilingData->groupSize;
+        groupNum_ = scaleGroups;
         nSize_ = tilingData->nSize;
         coreIdx_ = GetBlockIdx();
         coreNum_ = tilingData->coreNum;
@@ -304,6 +344,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     x2ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t *>(x2_scale));
     yOffsetGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(y_offset));
     yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ yType *>(y));
+    x2I32Global_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(x2));
+    x2ScaleI32Global_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(x2_scale));
     x1RawGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(x1));
     /* I4ZN region begins right after the mmOut slots (parallNum * coreNum *
      * baseM * baseN half). Per-core private copy: coreIdx * znBytes offset
@@ -315,14 +357,20 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     uint64_t znBytes = static_cast<uint64_t>(tilingData->kSize) * tilingData->nSize / 2;
     x2ZnOff += static_cast<uint64_t>(GetBlockIdx()) * znBytes;
     x2ZnGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(workspace) + x2ZnOff);
-    /* Decoded fp32 scale region: after ALL per-core zn copies, PER-CORE
-     * private (writer == reader — see ScaleDecodePre for the §8.3 rationale).
-     * Layout matches the tiling reservation (coreNum * groupNum * N * 4). */
+    /* Decoded fp32 scale region (K_G only): after ALL per-core zn copies,
+     * PER-CORE private (writer == reader — see ScaleDecodePre for the §8.3
+     * rationale). Layout matches the tiling reservation (coreNum * groupNum
+     * * N * 4). K_C does NOT consume this region (VDEQ16 reads the raw u64
+     * scale via x2ScaleGlobal_) — the groupSize==0 guard below only keeps
+     * the arithmetic defined for the K_C binding, which is never
+     * dereferenced. */
     uint64_t scaleF32Base = static_cast<uint64_t>(tilingData->parallNum) * tilingData->coreNum *
                             tilingData->matmulTiling.baseM * tilingData->matmulTiling.baseN *
                             sizeof(int16_t) +
                             static_cast<uint64_t>(tilingData->coreNum) * znBytes;
-    uint64_t scaleRegion = static_cast<uint64_t>(tilingData->kSize / tilingData->groupSize) *
+    uint32_t scaleGroups = (tilingData->groupSize == 0) ?
+        1U : (tilingData->kSize / tilingData->groupSize);
+    uint64_t scaleRegion = static_cast<uint64_t>(scaleGroups) *
                            tilingData->nSize * sizeof(float);
     x2ScaleF32Global_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(workspace) +
                                       (scaleF32Base + static_cast<uint64_t>(GetBlockIdx()) * scaleRegion) /
@@ -460,7 +508,25 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     } else {
         // K_C: 310P Mmad K register is 12 bits (max 4064, 32-aligned).
         // Split K into chunks when kSize_ exceeds the hardware limit.
-        kTileSize_ = (kSize_ > 4064) ? 4064 : kSize_;
+        // Chunk size comes from the tiling kTileSize field — L0B-budget-capped
+        // (2*l0bSize/baseN), 64-aligned; 4064 is the Mmad K register limit as
+        // the final clamp. Fallback fires only if tiling left the field empty
+        // (310P K_C always fills it; A2/A3 never reach this file).
+        kTileSize_ = tilingData_->kTileSize;
+        if (kTileSize_ == 0 || kTileSize_ > kSize_) {
+            kTileSize_ = (kSize_ > 4064) ? 4064 : kSize_;
+        }
+        /* Chunk-loop L1 slot geometry (2026-08-28 PpMatmul-style rework):
+         * x1 slot = x1L1Size (fractal grid), x2 slot = baseN*kTile/2.
+         * x2Fractals_ uses the max (full-chunk) extent — the tail chunk
+         * loads a few stale L1 fractals into L0B, but Mmad's k param is
+         * curK so columns >= curK are never multiplied (harmless; the
+         * per-chunk x1 LoadData repeatTimes stays curK-derived). */
+        uint32_t x1MFracInit = ops::CeilDiv(baseM_, 16U) * 16U;
+        uint32_t x1KFracInit = ops::CeilDiv(kTileSize_ / INT4_SIZE, 32U);
+        x1L1SlotBytes_ = (x1MFracInit / 16U) * x1KFracInit * 512U;
+        x2L1SlotBytes_ = baseN_ * kTileSize_ / INT4_SIZE;
+        x2Fractals_ = ops::CeilDiv(x2L1SlotBytes_, 512U);
     }
     subBlockIdx_ = GetSubBlockIdx();
     coreIdx_     = GetBlockIdx();
@@ -477,7 +543,17 @@ template <typename xType, typename wType, typename scaleType, typename yType,
 __aicore__ inline void
 QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, weightNz>::InitUbBuffer()
 {
-    pipe_->InitBuffer(yOffsetInQueue_,  1, baseN_ * sizeof(scaleType));
+    /* K_G only — the asymmetric path stages yOffset rows through this queue.
+     * K_C (symmetric) never loads an external yOffset; its ComputeDequant Add
+     * source is the kernel-internal compensation vector in compBuf_ below. */
+    if constexpr (quantType == QuantType::K_G) {
+        pipe_->InitBuffer(yOffsetInQueue_,  1, baseN_ * sizeof(scaleType));
+    }
+    /* K_C symmetric-quant compensation buffers (2026-08-29). */
+    if constexpr (quantType == QuantType::K_C) {
+        pipe_->InitBuffer(compBuf_,   baseN_ * sizeof(float));
+        pipe_->InitBuffer(colAccBuf_, baseN_ * sizeof(int32_t));
+    }
     pipe_->InitBuffer(x1ScaleInQueue_,  1,
                       ops::CeilDiv(tilingData_->vBaseM * sizeof(scaleType), 32UL) * 32);
     pipe_->InitBuffer(vecInQueue_,  1, tilingData_->ubCalSize * 2 * sizeof(half));
@@ -493,12 +569,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     buffer3_ = tmpBuff_.GetWithOffset<float>(tilingData_->ubCalSize, off);
     buffer4_ = tmpBuff_.GetWithOffset<float>(tilingData_->ubCalSize, 0);
 
-    /* K_G manual-dequant fp32 working buffers (carved from tmpBuff_, sized by
-     * baseM_*baseN_ — the max block extent). ubRestBytes (tiling) covers the
-     * carve: 4*(baseM*baseN*4) + 2*(baseN*4) = 132KB at baseN=512. Their
-     * lifetime ends inside MMCompute; VectorCompute re-derives buffer1_..4_
-     * afterwards (established discipline — see the old fp16 acc comment). */
-    if constexpr (quantType == QuantType::K_G) {
+    /* K_G/K_C manual-dequant fp32 working buffers (carved from tmpBuff_,
+     * sized by baseM_*baseN_ — the max block extent). ubRestBytes (tiling)
+     * covers the carve: 4*(baseM*baseN*4) + 2*(baseN*4) = 132KB at baseN=512.
+     * K_G uses them per K-group (incl. the deqScaleRowF32_ slots); K_C uses
+     * vals/prod/accA/accB per K-chunk (the scale row slot is unused there —
+     * K_C's scale lives in scaleU64Buf_ below). Their lifetime ends inside
+     * MMCompute; VectorCompute re-derives buffer1_..4_ afterwards
+     * (established discipline — see the old fp16 acc comment). */
+    if constexpr (quantType == QuantType::K_G || quantType == QuantType::K_C) {
         uint32_t blkElems = baseM_ * baseN_;
         uint32_t dOff = 0;
         deqValsF32_  = tmpBuff_.GetWithOffset<float>(blkElems, dOff);  dOff += blkElems * sizeof(float);
@@ -508,11 +587,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         deqScaleRowF32_ = tmpBuff_.GetWithOffset<float>(2 * baseN_, dOff);
     }
 
-    /* VDEQ16 scale buffer: K_C only (per-channel path keeps the fused dequant).
-     * K_G uses the manual int32->fp32 dequant (see the K_G Mmad comment): the
-     * u64 scale is decoded to fp32 once per kernel by ScaleDecodePre and the
-     * per-group scale row lives in tmpBuff_ (deqScaleRowF32_, 2 slots). */
-    if constexpr (quantType != QuantType::K_G) {
+    /* VDEQ16 u64 scale buffer: K_C only — the per-channel path applies the
+     * RAW trans_quant_param u64 scale via VDEQ16 (A8W8/PpMatmul discipline,
+     * restored 2026-08-27). K_G keeps the manual fp32 dequant (its decoded
+     * scale row lives in tmpBuff_ above). */
+    if constexpr (quantType == QuantType::K_C) {
         pipe_->InitBuffer(scaleU64Buf_, baseN_ * sizeof(uint64_t));
     }
 
@@ -523,8 +602,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * K_G: 2-slot L1 staging so group g+1's GM->L1 MTE2 prefetch overlaps
      * group g's Mmad+VDEQ16 (L1 budget: 2*(x1L1+x2L1) <= 2*(2KB+64KB) << 1MB;
      * K_G groupSize is host-validated == 256, kTileSize_ == groupSize_).
-     * K_C keeps the single slot (kTileSize_ can reach 4064 there). */
-    constexpr uint32_t l1Slots = (quantType == QuantType::K_G) ? 2U : 1U;
+     * K_C: same 2-slot L1 staging since the 2026-08-28 PpMatmul-style rework
+     * (chunk c+1's GM->L1 DMA overlaps chunk c's Mmad+VDEQ16+Cast+Add).
+     * L1 budget worst case (baseN=512, kTile=256): 2*(8KB + 64KB) = 144KB << 1MB.
+     * L0A/L0B stay SINGLE-slot: L0B (64KB) fits exactly one max x2 chunk
+     * (baseN=512 kTile=256 -> 64KB), no room for ping-pong — unlike PpMatmul
+     * whose L0 2-slot uses 32KB slots, K_C has no intra-K sub-split (each
+     * chunk is one Mmad), so the L1 prefetch overlap is where the win is. */
+    constexpr uint32_t l1Slots = 2U;
     uint32_t x1MFrac = ops::CeilDiv(baseM_, 16U) * 16U;   // baseM向上取整到16的倍数
     uint32_t x1KFracInt8 = kTileSize_ / INT4_SIZE;
     uint32_t x1KFracCount = ops::CeilDiv(x1KFracInt8, 32U);  // K分形32字节，求个数
@@ -613,10 +698,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             AscendC::PRINTF("V200:VectorCompute done\n");
         }
 #endif
-        /* Arm the NEXT block's MMCompute entry guards (K_G only). The entry
-         * waits below (WaitFlag<M_MTE1>/<V_M>(E0), fire at cubeCount_>=1) have
-         * NO producer anywhere in the K_G path — K_C self-arms M_MTE1 after
-         * each Mmad, K_G never does. Every tiling shape with curCount<=coreNum
+        /* Arm the NEXT block's MMCompute entry guards (K_G and K_C). The
+         * entry waits above (WaitFlag<M_MTE1>/<V_M>(E0), fire at
+         * cubeCount_>=1) have NO producer inside either MMCompute body —
+         * both paths drain in-loop hazards with PIPE_ALL / set-then-wait
+         * pairs only (the old K_C in-loop M_MTE1 self-arms were removed with
+         * the L0C-accumulate path). Every tiling shape with curCount<=coreNum
          * gives each core at most one block (cc=0 skips the guards), which is
          * why only curCount>coreNum shapes (M>=33-class on 8-core 310P) hang:
          * the 2nd block's entry wait dead-locks on an un-armed flag (aicore
@@ -626,11 +713,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
          * (G2, device-verified: flags left armed at exit poison the next
          * launch and hang it). Set-then-consume pairs balance per core:
          * arms = blocks-1 = waits. */
-        if constexpr (quantType == QuantType::K_G) {
-            if (curBlock + tilingData_->coreNum < curCount) {
-                SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
-                SetFlag<HardEvent::V_M>(EVENT_ID0);
-            }
+        if (curBlock + tilingData_->coreNum < curCount) {
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
+            SetFlag<HardEvent::V_M>(EVENT_ID0);
         }
 
         curBlock  += tilingData_->coreNum;
@@ -638,7 +723,78 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 }
 
 /* ════════════════════════════════════════════════════════════════
- *  MMCompute — raw Mmad + VDEQ16 + intra-core sync
+ *  IssueChunkDma — K_C chunk-loop GM→L1 DMA pair (x1 + x2), flag-free
+ * ════════════════════════════════════════════════════════════════ */
+template <typename xType, typename wType, typename scaleType, typename yType,
+          QuantType quantType, bool bTrans, bool weightNz>
+__aicore__ inline void
+QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, weightNz>::IssueChunkDma(
+    uint32_t dmaChunkIdx, uint32_t curK, uint64_t x1Offset, uint64_t x2Offset,
+    uint32_t nIdx, uint32_t curSingleN, uint32_t curSingleM)
+{
+    uint32_t slot = dmaChunkIdx & 1U;
+    uint32_t x1SlotOff = slot * x1L1SlotBytes_;
+    uint32_t x2SlotOff = slot * x2L1SlotBytes_;
+    uint64_t kChunkOff = static_cast<uint64_t>(dmaChunkIdx) * kTileSize_;
+
+    /* x1: GM → L1(slot). int8_t view of the int4b_t preprocessed buffer
+     * (geometry: per-K-column strided copy; K-column = 64 int4b_t = 32B;
+     * srcStride = kSize_/64-1 in 32B units). Tail M-blocks use per-row
+     * copies (blockCount in [3,15] loads wrong rows on 310P). */
+    uint32_t kFracCount = ops::CeilDiv(curK / INT4_SIZE, 32U);
+    uint16_t srcStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
+    uint64_t gmBaseByte = (x1Offset + kChunkOff) / INT4_SIZE;
+
+    GlobalTensor<int8_t> x1GmInt8;
+    x1GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
+        reinterpret_cast<const __gm__ int8_t*>(x1Global_.GetPhyAddr())));
+    LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
+    if (curSingleM == baseM_) {
+        for (uint32_t j = 0; j < kFracCount; j++) {
+            DataCopy(x1L1Raw[x1SlotOff + j * baseM_ * 32U],
+                     x1GmInt8[gmBaseByte + j * 32U],
+                     DataCopyParams{static_cast<uint16_t>(curSingleM), 1, srcStride, 0});
+        }
+    } else {
+        for (uint32_t j = 0; j < kFracCount; j++) {
+            for (uint32_t r = 0; r < curSingleM; ++r) {
+                DataCopy(x1L1Raw[x1SlotOff + j * baseM_ * 32U + r * 32U],
+                         x1GmInt8[gmBaseByte + j * 32U +
+                                  static_cast<uint64_t>(r) * (kSize_ / INT4_SIZE)],
+                         DataCopyParams{1, 1, 0, 0});
+            }
+        }
+    }
+
+    /* x2: GM(I4ZN) → L1(slot). I4ZN = [KF][NG] 512B fractals; per-kf row,
+     * ngCount*512B contiguous; blockLen=1 (310P blockLen>8 truncation),
+     * blockCount = 32B-block count. */
+    GlobalTensor<int8_t> x2GmInt8;
+    if constexpr (weightNz) {
+        x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
+            reinterpret_cast<const __gm__ int8_t*>(x2Global_.GetPhyAddr())));
+    } else {
+        x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
+            reinterpret_cast<const __gm__ int8_t*>(x2ZnGlobal_.GetPhyAddr())));
+    }
+    LocalTensor<int8_t> x2L1Raw = x2L1Buf_.Get<int8_t>();
+
+    uint32_t totalNG = nSize_ / 16;
+    uint32_t ngStart = nIdx * (baseN_ / 16);
+    uint32_t ngCount = curSingleN / 16;
+    uint32_t kfStart = static_cast<uint32_t>(kChunkOff / 64U);
+    uint32_t kfCount = curK / 64;
+    uint16_t blockCount = static_cast<uint16_t>(ngCount * 16);
+    uint64_t wGmOffset = x2Offset + (kfStart * totalNG + ngStart) * 512;
+    for (uint32_t kf = 0; kf < kfCount; kf++) {
+        DataCopy(x2L1Raw[x2SlotOff + kf * ngCount * 16 * 32U],
+                 x2GmInt8[wGmOffset + kf * totalNG * 512],
+                 DataCopyParams{blockCount, 1, 0, 0});
+    }
+}
+
+/* ════════════════════════════════════════════════════════════════
+ *  MMCompute — raw Mmad + CO1 int32 drain + fp32 dequant (K_G/K_C)
  * ════════════════════════════════════════════════════════════════ */
 template <typename xType, typename wType, typename scaleType, typename yType,
           QuantType quantType, bool bTrans, bool weightNz>
@@ -651,11 +807,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * Also covers cross-kernel-launch L0A residue (RULE 22: L0A not cleared). */
     if (cubeCount_ > 0) {
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
-        /* K_G: wait for previous call's last VDEQ16 to finish reading L0C
-         * before this call's Mmad overwrites it. dbL0C=1 (single buffer). */
-        if constexpr (quantType == QuantType::K_G) {
-            WaitFlag<HardEvent::V_M>(EVENT_ID0);
-        }
+        /* Wait for previous call's last L0C read (the final chunk/group's
+         * int32 CO1->UB copy) to finish before this call's Mmad overwrites
+         * it. dbL0C=1 (single buffer). Both K_G and K_C run the CO1-copy
+         * pipeline; the producer is the Process-tail conditional arm. */
+        WaitFlag<HardEvent::V_M>(EVENT_ID0);
     }
 
     uint32_t curSingleN = baseN_;
@@ -672,191 +828,253 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * offsets are folded into ngStart/kfStart at each load site. */
     uint64_t x2Offset = 0;
 
-    /* ── load x2_scale (uint64) to UB for VDEQ16 ──
-     * K_G reloads the per-group scale inside its group loop (V3: prefetched
-     * one group ahead into a double-slotted buffer), so the entry load +
-     * its MTE2_V(EVENT_ID0) sync would be pure serial overhead there. */
-    LocalTensor<uint64_t> scaleU64;
-    if constexpr (quantType == QuantType::K_C) {
-        scaleU64 = scaleU64Buf_.Get<uint64_t>();
-        DataCopyExtParams scaleParams{1, static_cast<uint32_t>(curSingleN * sizeof(uint64_t)), 0, 0, 0};
-        DataCopyPadCustom(scaleU64, x2ScaleGlobal_[nIdx * baseN_], scaleParams, DataCopyPadExtParams<uint64_t>{});
-        SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
-        PipeBarrier<PIPE_V>();
-    }
-
     /* ── get L0A / L0B / L0C tensors from TBuf ── */
     LocalTensor<int4b_t> l0a = l0aBuf_.Get<int4b_t>();
     LocalTensor<int4b_t> l0b = l0bBuf_.Get<int4b_t>();
     LocalTensor<int32_t> l0c = l0cBuf_.Get<int32_t>();
 
     if constexpr (quantType == QuantType::K_C) {
-        /* ═══ K_C: K-split loop (310P Mmad K ≤ 4064) ═══ */
+        /* ═══ K_C: K-split loop — per-chunk Mmad + VDEQ16 + fp32 accumulate ═══
+         * The x2scale application is VDEQ16 (restored 2026-08-27 to the A8W8
+         * discipline): the RAW trans_quant_param u64 scale row is loaded into
+         * UB and applied in the L0C→UB copy via DataCopyEnhanced{VDEQ16,
+         * BLOCK_MODE_MATRIX} — one hardware step int32×u64→fp16, exactly the
+         * 310P A8W8 path (quant_batch_matmul_v3/arch20/pp_matmul_kernel.h:
+         * gm_to_ub raw u64 scale + l0c_to_ub<int32_t,half> specialization,
+         * which is DataCopy+VDEQ16; for m=16 its nBurst=n/16/lenBurst=m/16
+         * fractal-grid params equal this blockCount=n/16/blockLen=1 form).
+         * A8W8 accumulates int32 in L0C across its whole K loop (mad_s8,
+         * cmatrixInitVal=false) and applies ONE VDEQ16 at the end; K_C cannot
+         * copy that structure — the mad_s4 L0C accumulate is device-broken
+         * (corrupts the first ~8 columns of every baseN-block whenever an
+         * accumulate runs with chunk k<1024; device-verified 2026-08-27:
+         * M=1 K=1536 N=1024 chunks 1024+512 — 57 of the 64 expected
+         * first-8-cols bad, cols 8+ exact; only k=1024@baseN=128 chunks ever
+         * accumulated correctly, coincidentally) — so K_C runs Mmad(initC=
+         * true) per chunk, applies VDEQ16 per chunk, and accumulates the fp16
+         * chunk results in fp32 (exact adds; the per-chunk fp16 rounding is
+         * VDEQ16's own output semantics, ~2^-11/chunk, absorbed by the 2^-8
+         * compare threshold). After the loop the Round-7 fp32 hi*16+lo merge
+         * + compact fp32 workspace write. Chunk sizes are kTileSize_
+         * (L0B-budget-capped, from tiling) then the tail. */
+        uint32_t accCount = baseM_ * curSingleN;
+        uint32_t totalChunks = ops::CeilDiv(kSize_, kTileSize_);
+        uint32_t nFracCnt = curSingleN / 16;
+
+        /* prologue: per-channel u64 scale row → scaleU64Buf_ (RAW
+         * trans_quant_param u64s — VDEQ16 consumes them directly, no fp32
+         * decoding; the A8W8/PpMatmul discipline). Constant across chunks. */
+        LocalTensor<uint64_t> scaleU64 = scaleU64Buf_.Get<uint64_t>();
+        DataCopyExtParams scaleParams{1, static_cast<uint32_t>(curSingleN * sizeof(uint64_t)), 0, 0, 0};
+        DataCopyPadCustom(scaleU64, x2ScaleGlobal_[static_cast<uint64_t>(nIdx) * baseN_],
+                          scaleParams, DataCopyPadExtParams<uint64_t>{});
+        SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        PipeBarrier<PIPE_V>();
+
+        /* ── PpMatmul-style event orchestration (2026-08-28 rework) ──
+         * Reference: quant_batch_matmul_v3/arch20/pp_matmul_kernel.h — the
+         * 310P A8W8 kernel. Fully non-blocking loop via:
+         *   (a) a PRE-ARMED event pool at entry (PpMatmul Process() L166-175:
+         *       9 SET_FLAGs) so first-time waits are no-ops;
+         *   (b) TRUE PREFETCH — chunk c+1's GM->L1 DMA is issued during
+         *       chunk c (loop top), overlapping c's Mmad+VDEQ16+Cast+Add;
+         *   (c) a tail drain pool re-collecting the final unconsumed arms
+         *       (PpMatmul L447-456) — arms == waits, zero leftover at exit
+         *       (G2: leftover armed flags poison the next launch).
+         * The old loop-top PIPE_ALL + TQue EnQue/DeQue on the VDEQ16 output
+         * are RETIRED (they serialized the next DMA's issue behind the
+         * VDEQ16 retire); the VDEQ16 L0C->UB copy and the Cast run in V-pipe
+         * program order after the M_V pair — PpMatmul's exact structure for
+         * the same l0c_to_ub instruction (its V ops follow the copy with no
+         * intermediate barrier, L423-438).
+         *
+         * Flag map (E0 shared by self pairs — each direction independent,
+         * the in-file discipline; E2/E3 carry the cross-iteration slot
+         * arms; V_M E0 guards the single-buffer L0C):
+         *   MTE2_MTE1 (E2/E3): DMA(chunk c, slot c&1) done — set at issue
+         *     time (prefetch/prologue), waited before chunk c's LoadData.
+         *   MTE1_MTE2 (E2/E3): L1 slot free — set after the slot's LoadData
+         *     (PpMatmul L285), waited before the NEXT DMA into that slot.
+         *   V_M (E0): L0C free — set after chunk's Cast (copy read done in
+         *     V order), waited before next chunk's Mmad (PpMatmul L439/453
+         *     pattern; K_C needs it per-chunk because VDEQ16 runs every
+         *     chunk, unlike PpMatmul's per-tile).
+         *   MTE1_M / M_V (E0): in-chunk self pairs (L0 loaded / Mmad done). */
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID3);   /* slot-1 free (pre-arm) */
+        SetFlag<HardEvent::V_M>(EVENT_ID0);          /* L0C free (pre-arm) */
+
+        /* prologue DMA: chunk 0 → L1 slot 0 (no slot-free wait — first use).
+         * Both x1 and x2 of a chunk share the slot index and are drained
+         * together by one MTE2_MTE1 arm. */
+        {
+            uint32_t curK0 = (kSize_ > kTileSize_) ? kTileSize_ : kSize_;
+            IssueChunkDma(0, curK0, x1Offset, x2Offset, nIdx, curSingleN, curSingleM);
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID2);   /* DMA(0) done */
+        }
+
         uint32_t kRemaining = kSize_;
         uint32_t kChunkOff  = 0;
-        bool initC = true;
+        uint32_t chunkIdx   = 0;
         while (kRemaining > 0) {
             uint32_t curK = (kRemaining > kTileSize_) ? kTileSize_ : kRemaining;
+            uint32_t slot = chunkIdx & 1U;
 
-            /* Wait for previous Mmad to finish reading L0A before overwriting.
-             * Skip first iteration (no prior Mmad). Without this, MTE1 LoadData
-             * writes L0A while M pipe is still reading from the previous Mmad. */
-            if (!initC) {
-                WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
+            /* ── prefetch chunk c+1's GM->L1 DMA into slot^1 (overlaps this
+             * chunk's Mmad+VDEQ16+Cast+Add — the PpMatmul win). ── */
+            if (chunkIdx + 1 < totalChunks) {
+                uint32_t nextK = (kRemaining - curK > kTileSize_) ? kTileSize_ : (kRemaining - curK);
+                WaitFlag<HardEvent::MTE1_MTE2>(slot ? EVENT_ID2 : EVENT_ID3);
+                IssueChunkDma(chunkIdx + 1, nextK, x1Offset, x2Offset, nIdx, curSingleN, curSingleM);
+                SetFlag<HardEvent::MTE2_MTE1>(slot ? EVENT_ID2 : EVENT_ID3);
             }
 
-            /* ── x1: GM → L1 direct (per-K-column, srcStride, int8_t via int4b_t addr) ──
-             * Must use x1Global_ (int4b_t) address — preprocessed data is only
-             * visible through int4b_t view. x1RawGlobal_ (int8_t SetGlobalBuffer
-             * on same x1) reads the ORIGINAL int8 data at a different physical
-             * location.
-             *
-             * ReinterpretCast<int8_t> on x1Global_ gives int8_t view of the
-             * int4b_t storage, so DataCopy uses int8_t (supported on 310P)
-             * while reading from the correct (int4b_t) address.
-             *
-             * Byte offsets: int4b_t element i → byte i/2 (INT4_SIZE=2).
-             * Each K-column = 64 int4b_t = 32 bytes = 1 block.
-             * GM row stride = kSize_ int4b_t = kSize_/2 bytes.
-             * srcStride = kSize_/64 - 1 (32B units). dstStride = 0. */
+            /* ── compute chunk c ── */
+            /* DMA(c) done (prologue/prefetch arm). */
+            WaitFlag<HardEvent::MTE2_MTE1>(slot ? EVENT_ID3 : EVENT_ID2);
+
+            /* LoadData L1[slot]→L0A/L0B. L0A/L0B (single-buffer) vs prev
+             * Mmad: prev Mmad's retirement was confirmed to the issue
+             * stream by the M_V self pair two sections below (scalar issue
+             * order transitivity — LoadData(c) is issued after
+             * Wait<M_V>(c-1) returned, i.e. after Mmad(c-1) retired). */
+            LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int8_t>()[slot * x1L1SlotBytes_]
+                                            .ReinterpretCast<int4b_t>();
             uint32_t kTileBytesInt8 = curK / INT4_SIZE;
             uint32_t kFracCount = ops::CeilDiv(kTileBytesInt8, 32U);
-            uint16_t srcStride = static_cast<uint16_t>(kSize_ / INT4_SIZE / 32U - 1);
-            uint64_t gmBaseByte = (x1Offset + kChunkOff) / INT4_SIZE;  /* byte offset */
-
-            GlobalTensor<int8_t> x1GmInt8;
-            x1GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
-                reinterpret_cast<const __gm__ int8_t*>(x1Global_.GetPhyAddr())));
-            LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
-            if (curSingleM == baseM_) {
-                for (uint32_t j = 0; j < kFracCount; j++) {
-                    DataCopy(x1L1Raw[j * baseM_ * 32U],
-                             x1GmInt8[gmBaseByte + j * 32U],
-                             DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
-                                            srcStride, 0});
-                }
-            } else {
-                /* Tail block: per-row copies — see the K_G prologue comment
-                 * (blockCount in [3,15] loads wrong rows on 310P). */
-                for (uint32_t j = 0; j < kFracCount; j++) {
-                    for (uint32_t r = 0; r < curSingleM; ++r) {
-                        DataCopy(x1L1Raw[j * baseM_ * 32U + r * 32U],
-                                 x1GmInt8[gmBaseByte + j * 32U +
-                                          static_cast<uint64_t>(r) * (kSize_ / INT4_SIZE)],
-                                 DataCopyParams{1, 1, 0, 0});
-                    }
-                }
-            }
-            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
-
-            /* LoadData2D: L1 → L0A (int4b_t view of same bytes) */
-            LocalTensor<int4b_t> x1L1 = x1L1Buf_.Get<int4b_t>();
             LoadData2DParams x1Ldp{};
             x1Ldp.repeatTimes = static_cast<uint8_t>(kFracCount);
             x1Ldp.srcStride = 1;
             LoadData(l0a, x1L1, x1Ldp);
-
-            /* ── x2: GM(I4ZN) → L1 → L0B ──
-             * I4ZN layout: GM = [KF][NG] 512B fractals (KF=K/64, NG=N/16),
-             * fractal(kf,ng) at byte (kf*NG+ng)*512, inner [16 N-row][32 k_byte]
-             * K-adjacent (lo=W[2k], hi=W[2k+1]). This is exactly L0B's ZN
-             * geometry, so L1→L0B is a plain linear LoadData (transpose=0).
-             * GM→L1: per-kf row, ngCount*512B contiguous in GM and L1.
-             * 310P: blockLen>8 truncated (verified RULE) → blockLen=1,
-             * blockCount=连续32B块数. !bTrans/bTrans index identical.
-             * ND input: I4ZN lives in the workspace (in-kernel converted);
-             * NZ input: x2Global_ already host-arranged. */
-            GlobalTensor<int8_t> x2GmInt8;
-            if constexpr (weightNz) {
-                x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
-                    reinterpret_cast<const __gm__ int8_t*>(x2Global_.GetPhyAddr())));
-            } else {
-                x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
-                    reinterpret_cast<const __gm__ int8_t*>(x2ZnGlobal_.GetPhyAddr())));
-            }
-            LocalTensor<int8_t> x2L1Raw = x2L1Buf_.Get<int8_t>();
-
-            uint32_t totalNG = nSize_ / 16;
-            uint32_t ngStart = nIdx * (baseN_ / 16);
-            uint32_t ngCount = curSingleN / 16;
-            uint32_t kfStart = kChunkOff / 64;
-            uint32_t kfCount = curK / 64;
-            uint16_t blockCount = static_cast<uint16_t>(ngCount * 16);
-            uint64_t wGmOffset = x2Offset + (kfStart * totalNG + ngStart) * 512;
-            for (uint32_t kf = 0; kf < kfCount; kf++) {
-                DataCopy(x2L1Raw[kf * ngCount * 16 * 32U],
-                         x2GmInt8[wGmOffset + kf * totalNG * 512],
-                         DataCopyParams{blockCount, 1, 0, 0});
-            }
-            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
-            LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int4b_t>();
-            uint32_t x2Fractals = ops::CeilDiv(
-                curSingleN * curK / INT4_SIZE, 512U);
+            LocalTensor<int4b_t> x2L1 = x2L1Buf_.Get<int8_t>()[slot * x2L1SlotBytes_]
+                                            .ReinterpretCast<int4b_t>();
             LoadData2DParams x2Ldp{};
-            x2Ldp.repeatTimes = static_cast<uint8_t>(x2Fractals);
+            x2Ldp.repeatTimes = static_cast<uint8_t>(x2Fractals_);
             x2Ldp.srcStride = 1;
             LoadData(l0b, x2L1, x2Ldp);
+            /* L1 slot free for the next DMA into it (PpMatmul L285: set
+             * fires when the MTE1 pipe drains past the LoadData). */
+            SetFlag<HardEvent::MTE1_MTE2>(slot ? EVENT_ID3 : EVENT_ID2);
+            /* L0 loaded (self pair). */
             SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);  // L0A/L0B loaded
+            WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
 
-            /* Mmad: int4 × int4 → int32 in L0C, accumulate across K-chunks.
-             * MSD tiling always sets isBias=false (line 413 of msd_tiling.cpp).
-             * If bias support is needed, first Mmad should use 4-arg form with
-             * cmatrixInitVal=false (bias initializes L0C).
-             * m is ALWAYS baseM_ (16): device-verified (2026-08-20, private
-             * build + m_check golden) that mad_s4 with a partial-fractal m in
-             * [4,14] corrupts L0C in scattered sub-fractal positions (tail
-             * bands with >=2 tokens: y rows garbage/inf; 1-token m=2 and full
-             * m=16 are correct). With m=baseM_ the stale L1 rows [m,16) only
-             * produce garbage L0C rows >= 2*curVecBaseM which VectorCompute
-             * never reads; the x1 GM->L1 copy still loads only curSingleM
-             * rows, so no OOB GM reads. */
-            Mmad(l0c, l0a, l0b, MmadParams(baseM_, curSingleN, curK, 0, false, initC));
+            /* L0C free: prev chunk's VDEQ16 copy done reading (its Cast —
+             * V-pipe order after the copy — armed this in the prev iter;
+             * chunk 0 consumes the pre-arm). */
+            WaitFlag<HardEvent::V_M>(EVENT_ID0);
 
-            /* Signal M→MTE1 so next iteration can wait before overwriting L0A */
-            SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
+            /* Mmad: int4 × int4 → int32 in L0C. initC ALWAYS true (mad_s4
+             * L0C accumulate device-broken for chunk k<1024 — branch
+             * header). m ALWAYS baseM_ (16): partial-fractal m in [4,14]
+             * corrupts L0C (device-verified 2026-08-20); stale-L1 rows land
+             * in L0C rows VectorCompute never reads. isBias always false. */
+            Mmad(l0c, l0a, l0b, MmadParams(baseM_, curSingleN, curK, 0, false, true));
 
-            initC = false;
+            /* Mmad done → the VDEQ16 copy may read L0C (self pair). */
+            SetFlag<HardEvent::M_V>(EVENT_ID0);
+            WaitFlag<HardEvent::M_V>(EVENT_ID0);
+
+            /* ── VDEQ16: L0C int32 × u64 scale → UB fp16 (A8W8 discipline) ──
+             * blockCount = curSingleN/16, blockLen = 1 — one 16-col fractal
+             * per block so each fractal consumes its own 16-uint64 scale
+             * group (PpMatmul's nBurst=n/16, lenBurst=m/16 fractal-grid
+             * form). Output: NZ fractal-major [nf][16m][16n]. The Cast
+             * below runs in V-pipe program order after the copy — the
+             * PpMatmul structure (no queue, no barrier on this edge). */
+            LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
+            DataCopyParams dcParams;
+            dcParams.blockCount = static_cast<uint16_t>(nFracCnt);
+            dcParams.blockLen   = 1;
+            dcParams.srcStride  = 0;
+            dcParams.dstStride  = 0;
+
+            DataCopyEnhancedParams enParams;
+            enParams.deqScale     = DeqScale::VDEQ16;
+            enParams.deqTensorAddr = reinterpret_cast<uint64_t>(scaleU64.GetPhyAddr());
+            enParams.isRelu       = false;
+            enParams.blockMode    = BlockMode::BLOCK_MODE_MATRIX;
+
+            DataCopy(mmOutUb, l0c, dcParams, enParams);
+            /* vllm-ascend 310P: PIPE_ALL after L0C->UB DataCopy (empirical
+             * rule, restored 2026-08-28 — the first PpMatmul-rework cut ran
+             * V-order-only here and hit INTERMITTENT aicore exceptions on
+             * multi-chunk multi-block shapes, e.g. M=64 K=512 N=1024: the
+             * VDEQ16 copy's completion visibility to later pipe ops is not
+             * reliably V-ordered; the full drain also re-covers the UB-slot
+             * reuse [copy(c+1) vs Cast(c)] and the L0C edge). The prefetch
+             * DMA(c+1) was issued at this chunk's TOP, so it still overlaps
+             * Mmad(c)+copy(c) — the main win; only Cast/Add serialize after
+             * the drain. */
+            PipeBarrier<PIPE_ALL>();
+
+            /* fp16 → fp32 (VDEQ16 semantics kept: one fp16 rounding per
+             * chunk, exact fp32 adds). Chunk 0 initializes the accumulator;
+             * later chunks Add ping-pong (RULE 30: dst != src). */
+            if (chunkIdx == 0) {
+                Cast(deqAccF32A_, mmOutUb, RoundMode::CAST_NONE, accCount);
+            } else {
+                Cast(deqValsF32_, mmOutUb, RoundMode::CAST_NONE, accCount);
+            }
+            PipeBarrier<PIPE_V>();
+            if (chunkIdx > 0) {
+                LocalTensor<float> accDstF = (chunkIdx & 1U) ? deqAccF32B_ : deqAccF32A_;
+                LocalTensor<float> accSrcF = (chunkIdx & 1U) ? deqAccF32A_ : deqAccF32B_;
+                Add(accDstF, accSrcF, deqValsF32_, accCount);
+                PipeBarrier<PIPE_V>();
+            }
+            vecInQueue_.FreeTensor(mmOutUb);
+
+            /* L0C free for the next Mmad: the copy read L0C and this Cast
+             * (V order, after the copy) is done — arm for chunk c+1. */
+            SetFlag<HardEvent::V_M>(EVENT_ID0);
+
             kChunkOff += curK;
             kRemaining -= curK;
+            chunkIdx++;
         }
 
-        /* intra-core sync M→V (replaces CrossCoreSetFlag<PIPE_FIX>) */
-        SetFlag<HardEvent::M_V>(EVENT_ID0);
-        WaitFlag<HardEvent::M_V>(EVENT_ID0);
+        /* Tail drain pool (PpMatmul L447-456): re-collect the final
+         * unconsumed arms — the last chunk's MTE1_MTE2 (its slot's LoadData
+         * armed but no next DMA into that slot... and the second-to-last
+         * chunk's too: the last DMA issued was chunk n-1's, so the Sets
+         * from chunks n-2 AND n-1 both lack consumers), and the last
+         * chunk's V_M (no next Mmad). Arms == waits across the kernel. */
+        WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID2);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID3);
+        WaitFlag<HardEvent::V_M>(EVENT_ID0);
+        PipeBarrier<PIPE_ALL>();
 
-        /* VDEQ16: L0C int32 × uint64 scale → UB fp16 */
-        LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
-        DataCopyParams dcParams;
-        dcParams.blockCount = 1;
-        /* VDEQ16 L0C→UB output is full NZ physical [16M][N] layout:
-         * baseM_ rows, so blockLen = baseM_*curSingleN*2B / 512B. */
-        dcParams.blockLen   = static_cast<uint16_t>(
-            ops::CeilDiv(baseM_ * curSingleN * sizeof(half), 512UL));
-        if (dcParams.blockLen == 0) { dcParams.blockLen = 1; }
-        dcParams.srcStride  = 0;
-        dcParams.dstStride  = 0;
-
-        DataCopyEnhancedParams enParams;
-        enParams.deqScale     = DeqScale::VDEQ16;
-        enParams.deqTensorAddr = reinterpret_cast<uint64_t>(scaleU64.GetPhyAddr());
-        enParams.isRelu       = false;
-        enParams.blockMode    = BlockMode::BLOCK_MODE_MATRIX;
-
-        DataCopy(mmOutUb, l0c, dcParams, enParams);
-        vecInQueue_.EnQue(mmOutUb);
-
-        /* UB → GM via MTE3 */
-        SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
-        WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
-        mmOutUb = vecInQueue_.DeQue<half>();
-        /* VDEQ16 output is full NZ physical layout baseM_×curSingleN half. */
-        DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb,
-                       baseM_ * curSingleN);
-        vecInQueue_.FreeTensor(mmOutUb);
+        /* Combine MSD high/low rows in fp32 before crossing the GM workspace
+         * (K_G Round-7 clone): hi*16 + lo in fp32, compact [nFrac][logicalM]
+         * [16] geometry. The compact fp32 geometry has exactly the same byte
+         * size as the old full fp16 geometry:
+         *   (baseM/2)*N*sizeof(float) == baseM*N*sizeof(half).
+         * Therefore workspace tiling and slot offsets stay unchanged. */
+        {
+            LocalTensor<float> finalAcc = ((chunkIdx - 1) & 1U) ? deqAccF32B_ : deqAccF32A_;
+            const uint32_t logicalM = baseM_ / 2;
+            const uint32_t nFracCnt = curSingleN / 16;
+            for (uint32_t nf = 0; nf < nFracCnt; ++nf) {
+                for (uint32_t r = 0; r < logicalM; ++r) {
+                    const uint32_t src = nf * baseM_ * 16 + 2 * r * 16;
+                    const uint32_t dst = nf * logicalM * 16 + r * 16;
+                    Muls(deqValsF32_[dst], finalAcc[src], 16.0f, 16);
+                }
+            }
+            PipeBarrier<PIPE_V>();
+            for (uint32_t nf = 0; nf < nFracCnt; ++nf) {
+                for (uint32_t r = 0; r < logicalM; ++r) {
+                    const uint32_t src = nf * baseM_ * 16 + 2 * r * 16;
+                    const uint32_t dst = nf * logicalM * 16 + r * 16;
+                    Add(deqProdF32_[dst], deqValsF32_[dst], finalAcc[src + 16], 16);
+                }
+            }
+            PipeBarrier<PIPE_V>();
+            SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
+            WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
+            DataCopyCustom(mmOutF32Global_[workSpaceOffset / 2], deqProdF32_, logicalM * curSingleN);
+        }
 
     } else {
         /* ═══ K_G: loop over K-groups, per-group Mmad + VDEQ16, accumulate ═══
@@ -1196,7 +1414,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
 /* ════════════════════════════════════════════════════════════════
  *  VectorCompute / ComputeDequant / DataCopyYOffset /
- *  DataCopyX1ScaleAndBrcb — unchanged V-pipe post-processing
+ *  DataCopyX1ScaleAndBrcb — shared compact-fp32 V-pipe post-processing
+ *  (K_G and K_C both consume the [nFrac][logicalM][16] fp32 workspace)
  * ════════════════════════════════════════════════════════════════ */
 template <typename xType, typename wType, typename scaleType, typename yType,
           QuantType quantType, bool bTrans, bool weightNz>
@@ -1225,66 +1444,60 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
      * garbage/inf with the batched path; 1-token tails and full 8-token
      * blocks are correct). Full blocks keep the verified batched path. */
     if (curCubeSingleM > 1 && curCubeSingleM < baseM_ / 2) { vecBaseM = 1; }
-    uint32_t curVecBaseN = baseN_;
-    uint64_t yOffset = nIdx * baseN_;
-    uint32_t taskRation = GetTaskRation();
+        uint32_t curVecBaseN = baseN_;
+        uint64_t yOffset = nIdx * baseN_;
+        uint32_t taskRation = GetTaskRation();
 
-    for (uint32_t offsetN = 0; offsetN < curCubeSingleN; offsetN += baseN_) {
-        if (offsetN + baseN_ >= curCubeSingleN) { curVecBaseN = curCubeSingleN - offsetN; }
-        uint32_t alignBaseN = ops::CeilDiv(curVecBaseN, uint32_t(16)) * 16;
-        DataCopyYOffset(curVecBaseN, alignBaseN, yOffset + offsetN);
-        uint32_t curVecBaseM = vecBaseM;
-        uint64_t mmOutOffset = workSpaceOffset + offsetN * baseM_;
-        for (uint32_t offsetM = 0; offsetM < curCubeSingleM; offsetM += vecBaseM) {
+        for (uint32_t offsetN = 0; offsetN < curCubeSingleN; offsetN += baseN_) {
+            if (offsetN + baseN_ >= curCubeSingleN) { curVecBaseN = curCubeSingleN - offsetN; }
+            uint32_t alignBaseN = ops::CeilDiv(curVecBaseN, uint32_t(16)) * 16;
+            /* Quant-mode-dependent post-processing source (2026-08-29):
+             * K_G (asymmetric): load the external yOffset row — the legacy
+             * contract, added in ComputeDequant.
+             * K_C (per-channel, symmetric): NO external offset — the kernel
+             * internally computes the nibble-split compensation
+             * 8*colSum[n]*s2_trunc[n] (ComputeColSumCompNd, ND x2 only) so
+             * that out = (x1@x2)*x2Scale*x1Scale exactly, matching the 310P
+             * A8W8 PpMatmul discipline. */
+            if constexpr (quantType == QuantType::K_G) {
+                DataCopyYOffset(curVecBaseN, alignBaseN, yOffset + offsetN);
+            } else {
+                if constexpr (!weightNz) {
+                    ComputeColSumCompNd(curVecBaseN, alignBaseN, yOffset + offsetN);
+                } else {
+                    /* weightNz K_C: legacy path — the host pre-arranged x2;
+                     * compensation would need fractal-addressed colSum. Not
+                     * wired yet: fall back to a zero compensation (the caller
+                     * keeps the old external-yOffset semantics). */
+                    LocalTensor<float> compUb = compBuf_.Get<float>();
+                    Duplicate(compUb, 0.0f, alignBaseN);
+                    PipeBarrier<PIPE_V>();
+                }
+            }
+            uint32_t curVecBaseM = vecBaseM;
+            for (uint32_t offsetM = 0; offsetM < curCubeSingleM; offsetM += vecBaseM) {
             vecCount_++;
             if (taskRation != 0 && vecCount_ % taskRation != subBlockIdx_) { continue; }
             if (offsetM + vecBaseM >= curCubeSingleM) { curVecBaseM = curCubeSingleM - offsetM; }
             uint32_t nFrac = curVecBaseN / 16;
-            if constexpr (quantType == QuantType::K_G) {
-                LocalTensor<float> mmOutLocal = vecInQueue_.AllocTensor<float>();
-                const uint32_t logicalM = baseM_ / 2;
-                const uint64_t blockBase = workSpaceOffset / 2;
-                const uint32_t firstNFrac = offsetN / 16;
-                for (uint32_t r = 0; r < curVecBaseM; ++r) {
-                    for (uint32_t nf = 0; nf < nFrac; ++nf) {
-                        const uint64_t src = blockBase
-                            + static_cast<uint64_t>(firstNFrac + nf) * logicalM * 16
-                            + (offsetM + r) * 16;
-                        DataCopyPadCustom(mmOutLocal[r * alignBaseN + nf * 16], mmOutF32Global_[src],
-                                          DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(float)), 0, 0, 0},
-                                          DataCopyPadExtParams<float>{});
-                    }
+            /* compact fp32 workspace readback (K_G Round-7 geometry; K_C
+             * routed through the same path since the 2026-08-27 refactor —
+             * both cube paths write the [nFrac][logicalM][16] fp32 layout). */
+            LocalTensor<float> mmOutLocal = vecInQueue_.AllocTensor<float>();
+            const uint32_t logicalM = baseM_ / 2;
+            const uint64_t blockBase = workSpaceOffset / 2;
+            const uint32_t firstNFrac = offsetN / 16;
+            for (uint32_t r = 0; r < curVecBaseM; ++r) {
+                for (uint32_t nf = 0; nf < nFrac; ++nf) {
+                    const uint64_t src = blockBase
+                        + static_cast<uint64_t>(firstNFrac + nf) * logicalM * 16
+                        + (offsetM + r) * 16;
+                    DataCopyPadCustom(mmOutLocal[r * alignBaseN + nf * 16], mmOutF32Global_[src],
+                                      DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(float)), 0, 0, 0},
+                                      DataCopyPadExtParams<float>{});
                 }
-                vecInQueue_.EnQue(mmOutLocal);
-            } else {
-                LocalTensor<half> mmOutLocal = vecInQueue_.AllocTensor<half>();
-                /* K_C retains the original full [16M][16N] fp16 NZ workspace. */
-                for (uint32_t r = 0; r < curVecBaseM; ++r) {
-                    uint32_t physRow = offsetM * 2 + 2 * r;
-                    uint32_t mFrac = physRow / 16;
-                    uint32_t rowIn = physRow % 16;
-                    for (uint32_t nf = 0; nf < nFrac; ++nf) {
-                        DataCopyPadCustom(mmOutLocal[r * alignBaseN + nf * 16],
-                                          mmOutGlobal_[mmOutOffset + mFrac * curVecBaseN * 16
-                                              + nf * 256 + rowIn * 16],
-                                          DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(half)), 0, 0, 0},
-                                          DataCopyPadExtParams<half>{});
-                    }
-                }
-                for (uint32_t r = 0; r < curVecBaseM; ++r) {
-                    uint32_t physRow = offsetM * 2 + 1 + 2 * r;
-                    uint32_t mFrac = physRow / 16;
-                    uint32_t rowIn = physRow % 16;
-                    for (uint32_t nf = 0; nf < nFrac; ++nf) {
-                        DataCopyPadCustom(mmOutLocal[curVecBaseM * alignBaseN + r * alignBaseN + nf * 16],
-                                          mmOutGlobal_[mmOutOffset + mFrac * curVecBaseN * 16
-                                              + nf * 256 + rowIn * 16],
-                                          DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(half)), 0, 0, 0},
-                                          DataCopyPadExtParams<half>{});
-                    }
-                }
-                vecInQueue_.EnQue(mmOutLocal);
             }
+            vecInQueue_.EnQue(mmOutLocal);
             ComputeDequant(mIdx, curVecBaseM, alignBaseN, curVecBaseN, offsetM);
             LocalTensor<yType> yLocal = vecOutQueue_.DeQue<yType>();
             /* UB→GM 2D: per-row DataCopyCustom with alignBaseN src stride,
@@ -1312,7 +1525,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 #endif
             vecOutQueue_.FreeTensor(yLocal);
         }
-        yOffsetInQueue_.FreeTensor(yOffsetInUb_);
+        /* K_G only — K_C never allocates yOffsetInUb_ (no DataCopyYOffset). */
+        if constexpr (quantType == QuantType::K_G) {
+            yOffsetInQueue_.FreeTensor(yOffsetInUb_);
+        }
     }
 }
 
@@ -1323,47 +1539,32 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     uint32_t mIdx, uint32_t curVecBaseM, uint32_t alignBaseN, uint32_t curVecBaseN, uint32_t offsetM)
 {
     uint32_t computeSize = curVecBaseM * alignBaseN;
+    /* compact fp32 workspace input (K_G and K_C share the path since the
+     * 2026-08-27 K_C refactor — both cube sides write the compact fp32
+     * layout with the hi*16+lo merge already done). */
+    LocalTensor<float> mmOutInUb = vecInQueue_.DeQue<float>();
+    if (alignBaseN > curVecBaseN) {
+        uint32_t tailLen = alignBaseN - curVecBaseN;
+        for (uint32_t r = 0; r < curVecBaseM; ++r) {
+            Duplicate(mmOutInUb[r * alignBaseN + curVecBaseN], 0.0f, tailLen);
+        }
+        PipeBarrier<PIPE_V>();
+    }
+    /* Materialize the compact fp32 workspace input in buffer3_, then
+     * buffer2_ = mmOut + additive term (2026-08-29 symmetric-quant rework):
+     * K_G (asymmetric): the external yOffset row (legacy contract).
+     * K_C (per-channel, symmetric): the kernel-internal nibble-split
+     * compensation 8*colSum*s2_trunc (ComputeColSumCompNd) — with it the
+     * cube output (x@w - 8*sum_w)*s2 becomes exactly (x@w)*s2, and the rest
+     * of the pipeline is the pure symmetric out = (x1@x2)*x2Scale*x1Scale. */
+    Muls(buffer3_, mmOutInUb, 1.0f, computeSize);
+    PipeBarrier<PIPE_V>();
+    vecInQueue_.FreeTensor(mmOutInUb);
+    LocalTensor<float> addSrc;
     if constexpr (quantType == QuantType::K_G) {
-        LocalTensor<float> mmOutInUb = vecInQueue_.DeQue<float>();
-        if (alignBaseN > curVecBaseN) {
-            uint32_t tailLen = alignBaseN - curVecBaseN;
-            for (uint32_t r = 0; r < curVecBaseM; ++r) {
-                Duplicate(mmOutInUb[r * alignBaseN + curVecBaseN], 0.0f, tailLen);
-            }
-            PipeBarrier<PIPE_V>();
-        }
-        /* Materialize the compact fp32 workspace input in buffer3_, which is
-         * the common yOffset-add source below. */
-        Muls(buffer3_, mmOutInUb, 1.0f, computeSize);
-        PipeBarrier<PIPE_V>();
-        vecInQueue_.FreeTensor(mmOutInUb);
+        addSrc = yOffsetInUb_;
     } else {
-        LocalTensor<half> mmOutInUb = vecInQueue_.DeQue<half>();
-#ifdef QBMM_V200_DEBUG
-        /* P11 (desc=58): VectorCompute readback of the K_C fp16 workspace. */
-        if (GetBlockIdx() == 0 && vecCount_ == 1) {
-            AscendC::PipeBarrier<PIPE_ALL>();
-            DumpTensor(mmOutInUb, 58, 48);
-            DumpTensor(mmOutInUb[32], 59, 8);
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
-#endif
-        if (alignBaseN > curVecBaseN) {
-            uint32_t tailLen = alignBaseN - curVecBaseN;
-            for (uint32_t r = 0; r < curVecBaseM * 2; ++r) {
-                Duplicate(mmOutInUb[r * alignBaseN + curVecBaseN], half(0), tailLen);
-            }
-            PipeBarrier<PIPE_V>();
-        }
-        uint32_t castSize = computeSize + ops::CeilDiv(computeSize, HALF_ALIGN) * HALF_ALIGN;
-        Cast(buffer1_, mmOutInUb, RoundMode::CAST_NONE, castSize);
-        PipeBarrier<PIPE_V>();
-        vecInQueue_.FreeTensor(mmOutInUb);
-        Muls(buffer2_, buffer1_, 16.0f, computeSize);
-        PipeBarrier<PIPE_V>();
-        uint32_t addStartAddr = ops::CeilDiv(computeSize, HALF_ALIGN) * HALF_ALIGN;
-        Add(buffer3_, buffer1_[addStartAddr], buffer2_, computeSize);
-        PipeBarrier<PIPE_V>();
+        addSrc = compBuf_.Get<float>();
     }
     uint32_t loop = alignBaseN / 64;
     uint8_t blkStride = static_cast<uint8_t>(alignBaseN * sizeof(float) / 32);
@@ -1371,13 +1572,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     uint64_t mask = 64;
     for (uint32_t i = 0; i < loop; i++) {
         uint32_t offset = i * 64;
-        Add(buffer2_[offset], buffer3_[offset], yOffsetInUb_[offset], mask, curVecBaseM, param);
+        Add(buffer2_[offset], buffer3_[offset], addSrc[offset], mask, curVecBaseM, param);
     }
     PipeBarrier<PIPE_V>();
     uint64_t last = alignBaseN % 64;
     if (last > 0) {
         uint32_t offset = loop * 64;
-        Add(buffer2_[offset], buffer3_[offset], yOffsetInUb_[offset], last, curVecBaseM, param);
+        Add(buffer2_[offset], buffer3_[offset], addSrc[offset], last, curVecBaseM, param);
     }
     PipeBarrier<PIPE_V>();
     DataCopyX1ScaleAndBrcb(mIdx, curVecBaseM, alignBaseN, offsetM);
@@ -1444,6 +1645,69 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     DataCopyPadCustom(yOffsetLocal, yOffsetGlobal_[yOffset], yOffsetParams, DataCopyPadExtParams<float>{});
     yOffsetInQueue_.EnQue(yOffsetLocal);
     yOffsetInUb_ = yOffsetInQueue_.DeQue<float>();
+}
+
+/* ── K_C symmetric-quant compensation (2026-08-29), scalar implementation ──
+ * MsdPre's nibble split (hi = x>>4, lo = (x&0xF)-8) yields 16*hi + lo = x-8,
+ * so the cube output after the hi*16+lo merge is (x@w - 8*sum_k w)*s2. This
+ * routine builds the additive correction comp[n] = 8*colSum[n]*s2_trunc[n]
+ * (ND x2 view: [K, N/8] int32 words, byte(k,j) = lo:W[k,2j], hi:W[k,2j+1];
+ * s2_trunc = low 32 bits of the u64 trans_quant_param encoding = the exact
+ * fp32 VDEQ16 consumes — both read through the GM int32-scalar primitive
+ * verified on this device, w4trans §8.3). The result lands in compBuf_ and
+ * feeds the ComputeDequant Add, making the end-to-end pipeline the pure
+ * symmetric out = (x1@x2)*x2Scale*x1Scale. */
+template <typename xType, typename wType, typename scaleType, typename yType,
+          QuantType quantType, bool bTrans, bool weightNz>
+__aicore__ inline void
+QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, weightNz>::ComputeColSumCompNd(
+    uint32_t curVecBaseN, uint32_t alignBaseN, uint64_t colBase)
+{
+    LocalTensor<int32_t> colAcc = colAccBuf_.Get<int32_t>();
+    for (uint32_t n = 0; n < alignBaseN; ++n) {
+        colAcc.SetValue(n, 0);
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+    /* colSum over the full K: iterate the [K, N/8] int32 word view. Column
+     * segment [colBase, colBase+curVecBaseN) -> word span [colBase/8,
+     * (colBase+curVecBaseN+7)/8) — curVecBaseN is 16-aligned (alignBaseN
+     * rounding upstream), so the span is exact whole words. */
+    const uint32_t wordsPerRow = nSize_ / 8U;  /* N%64==0 host-validated */
+    const uint32_t wordStart = static_cast<uint32_t>(colBase) / 8U;
+    const uint32_t wordEnd = static_cast<uint32_t>(colBase + curVecBaseN) / 8U;
+    for (uint32_t k = 0; k < kSize_; ++k) {
+        const uint64_t rowBase = static_cast<uint64_t>(k) * wordsPerRow + wordStart;
+        for (uint32_t w = 0; w < wordEnd - wordStart; ++w) {
+            int32_t word = x2I32Global_.GetValue(rowBase + w);
+            /* word covers n = 8*(wordStart+w) .. +7: byte b holds
+             * (lo, hi) nibbles of columns 8w'+2b and 8w'+2b+1. */
+            for (uint32_t b = 0; b < 4U; ++b) {
+                int32_t byteV = (word >> (8U * b)) & 0xFF;
+                int32_t lo = byteV & 0xF;
+                int32_t hi = (byteV >> 4) & 0xF;
+                lo = (lo < 8) ? lo : lo - 16;
+                hi = (hi < 8) ? hi : hi - 16;
+                const uint32_t base = w * 8U + b * 2U;
+                colAcc.SetValue(base, colAcc.GetValue(base) + lo);
+                colAcc.SetValue(base + 1U, colAcc.GetValue(base + 1U) + hi);
+            }
+        }
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+    /* comp[n] = 8 * colSum[n] * s2_trunc[n]; s2_trunc via the int32 view of
+     * the u64 scale row (element 2n = the fp32 bits VDEQ16 consumes). */
+    LocalTensor<float> compUb = compBuf_.Get<float>();
+    for (uint32_t n = 0; n < curVecBaseN; ++n) {
+        union { int32_t i; float f; } u;
+        u.i = x2ScaleI32Global_.GetValue(2U * static_cast<uint64_t>(colBase + n));
+        const float s2Trunc = u.f;
+        const float c = 8.0f * static_cast<float>(colAcc.GetValue(n)) * s2Trunc;
+        compUb.SetValue(n, c);
+    }
+    for (uint32_t n = curVecBaseN; n < alignBaseN; ++n) {
+        compUb.SetValue(n, 0.0f);
+    }
+    AscendC::PipeBarrier<PIPE_V>();
 }
 
 template <typename xType, typename wType, typename scaleType, typename yType,

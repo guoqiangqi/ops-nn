@@ -525,8 +525,21 @@ static bool CheckDtypeA8W4Int(const TupleInput& inputTensors, const TupleQuant& 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4_Int mode, bias and yScale must be null.");
         return false;
     }
-    if (yOffset == nullptr || yOffset->IsEmpty()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4_Int mode, yOffset does not support empty tensor or nullptr.");
+    /* K_C (per-channel, groupSize==0) is symmetric quantization ONLY on 310P:
+     * out = (x1@x2) * x2Scale * x1Scale -- the v200 kernel computes the
+     * nibble-split compensation internally and never reads yOffset, so the
+     * tensor is optional there (non-null is still accepted and dtype-checked
+     * for backward compatibility). On other SOCs (910B/910_93/KIRINX90) the
+     * msd.h K_C kernel consumes the external yOffset unconditionally, so the
+     * tensor stays mandatory there (pre-existing contract unchanged).
+     * K_G (groupSize==256, asymmetric) keeps the mandatory yOffset on every
+     * SOC. Branch isolation: gate the relaxation on NpuArch DAV_2002 (310P). */
+    int64_t a8w4GroupSize = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors);
+    bool isA8W4Kc310P = (a8w4GroupSize == 0) &&
+                        (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002);
+    if (!isA8W4Kc310P && (yOffset == nullptr || yOffset->IsEmpty())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "In A8W4_Int mode, yOffset is required (K_G mode, or K_C on platforms without internal compensation).");
         return false;
     }
     if (x2Scale->GetDataType() == DataType::DT_INT64) {
@@ -537,7 +550,9 @@ static bool CheckDtypeA8W4Int(const TupleInput& inputTensors, const TupleQuant& 
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, FOUR_BIT_INT_INPUT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(yOffset, Y_OFFSET_SUPPORT_LIST, return false);
+    if (yOffset != nullptr && !yOffset->IsEmpty()) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(yOffset, Y_OFFSET_SUPPORT_LIST, return false);
+    }
     OP_CHECK_DTYPE_NOT_SUPPORT(out, Y_SUPPORT_LIST, return false);
 
     return true;
