@@ -136,21 +136,80 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::Process()
     vecOutQueueA1_.FreeTensor(xHighI4Tensor_);
     vecOutQueueA2_.FreeTensor(xLowI4Tensor_);
     vecOutQueue0F_.FreeTensor(xLowI16Tensor_);
+
+    // if (GetBlockIdx() == 0) {
+    //     PRINTF("Pre after process\n");
+    //     PRINTF("Pre:blk=0 y[0:256] (int8, GM):");
+    //     for (uint32_t i = 0; i < 256; i++) {
+    //         PRINTF(" %d", static_cast<int>(yGlobal_.GetValue(i)));
+    //     }
+    //     PRINTF("\n");
+    // }
 }
 
-__aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTensor<int8_t> dst,
-                                                                const GlobalTensor<int8_t> src)
-{
+__aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTensor<int8_t> dst, const GlobalTensor<int8_t> src) {
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+    // 310P: DataCopyPad banned. Use moe_finalize_routing_v2 pattern
+    // (moe_finalize_routing_v2_common.h line 44-64).
+    // blockLen is in BYTES (DataCopyPad semantics), convert to 32B blocks for DataCopy.
+    int64_t elem        = kSize_;                              // bytes = elements for int8_t
+    int64_t numPerBlock = 32 / sizeof(int8_t);                 // = 32
+    int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;  // 向32取整
+    // PRINTF("DataCopyGmToUb: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
+    // kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
+    // kSize = 256, numPerBlock = 32, alignElem = 256, blockLen=8
+
+    if (likely(alignElem == elem)) {
+        // blockCount(数据块个数1); blockLen(每个数据连续传输长度，32B) ; 
+        // srcStride(相邻块 尾到头的间隔，单位32B） dstStride(相邻块 尾到头的间隔，单位32B）
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 1, 1};
+        DataCopy(dst, src, copyParams);
+    } else {
+        // 非对齐时，前 n-1块可以copy，最后一块？？
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 1, 1};
+        DataCopy(dst, src, copyParams);
+    }
+#else
+    // bool isPad = false;
+    // uint8_t leftPadding = 0;
+    // uint8_t rightPadding = 0;
+    // TYPE paddingValue = 0;
     DataCopyPadExtParams<int8_t> padParams;
+    // blockCount(数据块个数1) blockLen(每个数据连续传输长度，字节) 
+    // srcStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，源操作位置GM时，单位字节)
+    // dstStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，目的操作位置GM时，单位字节)
     DataCopyExtParams xTensorParams{1, static_cast<uint32_t>(kSize_), 1, 1, 0};
     DataCopyPad(dst, src, xTensorParams, padParams);
+#endif
 }
 
-__aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(const GlobalTensor<int8_t> dst,
-                                                                const LocalTensor<int8_t> src)
-{
+__aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(GlobalTensor<int8_t> dst, const LocalTensor<int8_t> src) {
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+    // 310P: DataCopyPad banned. Use moe_finalize_routing_v2 pattern
+    // (moe_finalize_routing_v2_common.h line 66-87).
+    // blockLen is in BYTES (DataCopyPad semantics), convert to 32B blocks for DataCopy.
+    // int4 packed as int8 in storage; kSize_/2 int8 bytes = kSize_ int4 elements.
+    int64_t elem        = kSize_ / 2;                          // int8 bytes
+    int64_t numPerBlock = 32 / sizeof(int8_t);                 // = 32
+    int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;
+    // PRINTF("DataCopyUbToGm: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
+    // kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
+    // kSize = 256, numPerBlock = 32, alignElem = 128, blockLen=4
+
+    if (likely(alignElem == elem)) {
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 1, 1};
+        DataCopy(dst, src, copyParams);
+    } else {
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(alignElem / numPerBlock), 1, 1};
+        DataCopy(dst, src, copyParams);
+    }
+#else
+    // blockCount(数据块个数1) blockLen(每个数据连续传输长度，字节) 
+    // srcStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，源操作位置GM时，单位字节)
+    // dstStride(相邻块 尾到头的间隔，VECIN/VECOUT单位32B，目的操作位置GM时，单位字节)
     DataCopyExtParams xTensorParams{1, static_cast<uint32_t>(kSize_ / 2), 1, 1, 0};
     DataCopyPad(dst, src, xTensorParams);
+#endif
 }
 
 __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute()
@@ -174,8 +233,19 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute()
         PipeBarrier<PIPE_V>();
         Muls(xHighHalfTensor2_, xHighHalfTensor_, OneEight, kSize_);
         PipeBarrier<PIPE_V>();
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+        // 310P: half→int4b_t only supports CAST_NONE (round-to-nearest).
+        // Subtract 0.46875 = 7.5/16 to shift round-to-nearest into floor:
+        // round((v-7.5)/16) = floor(v/16) because (r-7.5)/16 ∈ (-0.5, 0.5) for r∈[0,15].
+        // RULE 30: dst != src on 310P, so write to xHighHalfTensor_ (freed after Muls).
+        Adds(xHighHalfTensor_, xHighHalfTensor2_, static_cast<half>(-0.46875), kSize_);
+        PipeBarrier<PIPE_V>();
+        WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
+        Cast(xHighI4Tensor_, xHighHalfTensor_, AscendC::RoundMode::CAST_NONE, kSize_);
+#else
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
         Cast(xHighI4Tensor_, xHighHalfTensor2_, AscendC::RoundMode::CAST_FLOOR, kSize_);
+#endif
         SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
         DataCopyUbToGm(yGlobal_[offset], xHighI4Tensor_.ReinterpretCast<int8_t>());
@@ -209,9 +279,12 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute()
     WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
 }
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans = false,
-          bool weightNz = false>
-class QuantBatchMatmulV4Msd {
+// QuantBatchMatmulV4Msd uses MatmulImpl + SetQuantVector + CrossCoreSetFlag<PIPE_FIX>,
+// which are A2/A3-only. On 310P (V200), use QuantBatchMatmulV4MsdV200 instead.
+#if !defined(__CCE_AICORE__) || __CCE_AICORE__ != 200
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans = false, bool weightNz = false>
+class QuantBatchMatmulV4Msd
+{
 public:
     __aicore__ inline QuantBatchMatmulV4Msd(){};
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale,
@@ -578,4 +651,5 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     BroadCast<float, 2, 1>(buffer3_, scaleTmp, broadCastDst, broadCastSrc, buffer5_);
     x1ScaleInQueue_.FreeTensor(x1ScaleLocal);
 }
+#endif // !__CCE_AICORE__ == 200
 #endif

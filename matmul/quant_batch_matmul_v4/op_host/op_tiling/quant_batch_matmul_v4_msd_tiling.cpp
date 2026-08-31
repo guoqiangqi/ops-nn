@@ -21,6 +21,7 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "op_cache_tiling.h"
 #include "op_host/tiling_key.h"
+#include "platform/platform_ascendc.h"
 #include "../../op_kernel/quant_batch_matmul_v4_tiling_key.h"
 
 using Ops::NN::TilingPrepareForOpCache;
@@ -31,7 +32,10 @@ const std::vector<uint64_t> BASEN = {64, 128, 256, 512}; // baseN切分方案
 constexpr uint32_t INT4_SIZE = 2;                        // sizeof(int4)的倒数
 constexpr uint32_t UB_CALSIZE = 32U * 256U;              // ub上每块buffer的size
 constexpr uint32_t UB_BUFFER_NUMBER = 4;                 // ub上分成4块buffer
-constexpr uint32_t UB_RESTBYTES = UB_CALSIZE * sizeof(float) * UB_BUFFER_NUMBER;
+/* +4KB: K_G manual-dequant fp32 carve in tmpBuff_ needs 4*(baseM*baseN*4) +
+ * 2*(baseN*4) = 132KB at baseN=512 (128KB base + 2 scale slots); the extra
+ * headroom covers the scale-row slots. VectorCompute keeps its 128KB view. */
+constexpr uint32_t UB_RESTBYTES = UB_CALSIZE * sizeof(float) * UB_BUFFER_NUMBER + 4U * 1024U;
 constexpr uint32_t CV_PARAll_NUM = 4;
 constexpr size_t SUPPORT_DIM = 2;
 
@@ -66,6 +70,32 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::CheckContext()
     auto x2SclaeDesc = context_->GetOptionalInputDesc(X2_SCALE_IDX);
     auto yOffsetShape = context_->GetOptionalInputShape(Y_OFFSET_IDX);
     auto yOffsetDesc = context_->GetOptionalInputDesc(Y_OFFSET_IDX);
+    /* yOffset is K_G-only on every SOC except 310P K_C (2026-08-29 symmetric
+     * fix: the v200 kernel computes the nibble-split compensation internally
+     * and skips the yOffset add entirely). Mode detection is scale-shape
+     * based (1-D both == K_C, the same rule AnalyzeAttrs uses); the
+     * relaxation is gated to ASCEND310P because msd.h (A2/A3/910 K_C)
+     * consumes the external yOffset unconditionally -- a null yOffset there
+     * would fault in-kernel. compileInfo_ is not parsed yet at this stage,
+     * so query the platform directly; on a null platformInfo fall back to
+     * the strict pre-existing behavior (yOffset mandatory). */
+    auto x1ScaleShapeForYoff = context_->GetOptionalInputShape(X1_SCALE_IDX);
+    auto x2ScaleShapeForYoff = context_->GetOptionalInputShape(X2_SCALE_IDX);
+    bool isPerChannelMode = (x1ScaleShapeForYoff != nullptr && x2ScaleShapeForYoff != nullptr &&
+                             x1ScaleShapeForYoff->GetStorageShape().GetDimNum() == 1 &&
+                             x2ScaleShapeForYoff->GetStorageShape().GetDimNum() == 1);
+    bool isKc310P = false;
+    if (isPerChannelMode) {
+        auto platformInfoPtr = context_->GetPlatformInfo();
+        if (platformInfoPtr != nullptr) {
+            isKc310P = platform_ascendc::PlatformAscendC(platformInfoPtr).GetSocVersion() ==
+                       platform_ascendc::SocVersion::ASCEND310P;
+        }
+    }
+    if (!isKc310P) {
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, yOffsetShape);
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, yOffsetDesc);
+    }
     auto outputShape = context_->GetOutputShape(Y_OUTPUT_IDX);
     auto outputDesc = context_->GetOutputDesc(Y_OUTPUT_IDX);
     auto attrs = context_->GetAttrs();
@@ -80,8 +110,6 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::CheckContext()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1ScaleDesc);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x2ScaleShape);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x2SclaeDesc);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, yOffsetShape);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, yOffsetDesc);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
@@ -148,7 +176,8 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
     inputParams_.bDtype = context_->GetInputDesc(X2_IDX)->GetDataType();
     inputParams_.perTokenScaleDtype = context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetDataType();
     inputParams_.scaleDtype = context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetDataType();
-    auto yOffsetDtype = context_->GetOptionalInputDesc(Y_OFFSET_IDX)->GetDataType();
+    auto yOffsetDescForDtype = context_->GetOptionalInputDesc(Y_OFFSET_IDX);
+    auto yOffsetDtype = yOffsetDescForDtype != nullptr ? yOffsetDescForDtype->GetDataType() : ge::DT_UNDEFINED;
     inputParams_.cDtype = context_->GetOutputDesc(Y_OUTPUT_IDX)->GetDataType();
     OP_TILING_CHECK(
         actualADtype != ge::DT_INT8,
@@ -170,7 +199,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
                         inputParams_.opName, "Input dtype of x2Scale should be uint64, actual dtype is %s",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()),
                     return false);
-    OP_TILING_CHECK(yOffsetDtype != ge::DT_FLOAT,
+    OP_TILING_CHECK(yOffsetDescForDtype != nullptr && yOffsetDtype != ge::DT_FLOAT,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
                                                     "Input dtype of yOffset should be float32, actual dtype is %s",
                                                     ge::TypeUtils::DataTypeToSerialString(yOffsetDtype).c_str()),
@@ -331,7 +360,15 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScaleInputs()
 
 bool QuantBatchMatmulV4MsdTiling::AnalyzeYOffsetInputs()
 {
-    auto yOffsetShape = GetOptionShape(Y_OFFSET_IDX);
+    /* K_C (per-channel, symmetric — 2026-08-29 fix): yOffset is optional and
+     * the kernel skips the add entirely; absent tensor (GetOptionShape's
+     * null-guard yields an empty Shape with GetDimNum()==0) simply skips the
+     * shape check. K_G (asymmetric) keeps the mandatory [nSize] requirement. */
+    auto yOffsetShapeRaw = context_->GetOptionalInputShape(Y_OFFSET_IDX);
+    if (yOffsetShapeRaw == nullptr) {
+        return true;
+    }
+    auto yOffsetShape = yOffsetShapeRaw->GetStorageShape();
     auto yOffsetShapeLen = yOffsetShape.GetDimNum();
     OP_TILING_CHECK(yOffsetShapeLen != 1,
                     VECTOR_INNER_ERR_REPORT_TILIING(
@@ -373,11 +410,105 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
 {
     SetTransAttr(trans_);
     isUbQuant_ = false;
+    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND310P) {
+        /* 310P K_C: replace the v3 basic-tiling geometry entirely — every
+         * verified v200 kernel primitive assumes baseM_=16 (Mmad m must be
+         * baseM_: mad_s4 partial-fractal m is only reliable in {1,2,16};
+         * x1 GM->L1 strided copy verified for blockCount=16 full / per-row
+         * tail; VectorCompute multi-token batching), while DoBasicTiling
+         * searches baseM in {64..512}. Geometry mirrors the device-verified
+         * K_G path (SetMatmulTilingPerGroup) instead. */
+        constexpr uint32_t baseM = 16;  //基本块大小，参考设计文档
+        uint64_t baseMNum = ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(baseM));
+        uint64_t aicNumN = ops::CeilDiv(static_cast<uint64_t>(compileInfo_.aicNum), baseMNum);
+        uint64_t baseN = ops::CeilDiv(inputParams_.nSize, aicNumN);
+        /* Align baseN UP to the smallest BASEN entry >= raw ceil(N/aicNumN).
+         * MUST use <= (not <): with the strict form, a raw baseN that exactly hits
+         * a table entry (e.g. N=1024 -> 128, N=2048 -> 256, N=512 -> 64) was
+         * rounded up to the NEXT entry, doubling baseN and halving blockDimN =
+         * ceil(N/baseN) from 8 to 4 on an 8-core 310P: half the cores idle and
+         * each active core converts 2x its W4Trans share. Exact table matches now
+         * stay put, keeping blockDimN == coreNum for the balanced case. */
+        for (size_t i = 0; i < BASEN.size(); ++i) {
+            if (baseN <= BASEN[i]) {
+                baseN = BASEN[i];
+                break;
+            }
+            if (i == BASEN.size() - 1) {
+                baseN = BASEN[i];
+            }
+        }
+        /* K-split chunk size: the K_C kernel stages each x2 chunk in a single
+         * L0B slot of baseN*curK/2 bytes — cap by the L0B budget
+         * (kCap = 2*l0bSize/baseN, aligned DOWN to 64: fractal geometry needs
+         * curK%64==0), then clamp into [64, min(kSize, 4064)] (4064 = Mmad K
+         * 12-bit register limit). On 310P (baseN>=64) kCap in {256,512,1024,
+         * 2048} is 64-aligned and always < 4064, so the L0B budget binds
+         * before the register limit; kSize is 64-aligned (IsCapable K%64==0),
+         * so kTileSize is 64-aligned for every valid input. */
+        uint64_t kCap = compileInfo_.l0bSize * 2 / baseN;
+        kCap = kCap / 64 * 64;
+        kCap = kCap < 64 ? 64 : kCap;  /* floor, unreachable: baseN<=512 on 310P */
+        uint64_t kTileSize = inputParams_.kSize < kCap ? inputParams_.kSize : kCap;
+        kTileSize = kTileSize < 4064 ? kTileSize : 4064;
+
+        tilingData_->coreNum = compileInfo_.aicNum;
+        tilingData_->groupSize = inputParams_.groupSize;
+        tilingData_->kSize = inputParams_.kSize;
+        tilingData_->nSize = inputParams_.nSize;
+        tilingData_->mSize = actualMSize;
+        tilingData_->ubCalSize = UB_CALSIZE;
+        uint32_t vBaseMMax = tilingData_->ubCalSize / static_cast<uint32_t>(baseN);
+        uint32_t vBaseMOneVector = baseM / INT4_SIZE;
+        tilingData_->vBaseM = vBaseMMax < vBaseMOneVector ? vBaseMMax : vBaseMOneVector;
+        tilingData_->ubRestBytes = UB_RESTBYTES;
+        tilingData_->parallNum = CV_PARAll_NUM;
+        tilingData_->kTileSize = static_cast<uint32_t>(kTileSize);
+
+        matmul_tiling::PlatformInfo platformInfo;
+        InitPlatformInfo(&compileInfo_, platformInfo);
+        matmul_tiling::MultiCoreMatmulTiling mm(platformInfo);
+        mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4,
+                    false);
+        mm.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4,
+                    false);
+        mm.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
+        mm.SetBias(false);
+        mm.SetOrgShape(baseM, inputParams_.nSize, inputParams_.kSize);
+        mm.SetShape(baseM, baseN, inputParams_.kSize);
+        mm.SetFixSplit(baseM, baseN, static_cast<uint32_t>(kTileSize));
+        if (mm.GetTiling(tilingData_->matmulTiling) == -1) {
+            return false;
+        }
+        constexpr uint32_t stepK = 2; // l0a l0b上开pingpong
+        tilingData_->matmulTiling.dbL0C = 1;
+        tilingData_->matmulTiling.stepKa = stepK;
+        tilingData_->matmulTiling.stepKb = stepK;
+        tilingData_->matmulTiling.depthA1 = 1;
+        tilingData_->matmulTiling.depthB1 = 1;
+        tilingData_->matmulTiling.stepM = 1;
+        tilingData_->matmulTiling.stepN = 1;
+        /* K_C: baseK documents the K-split chunk size — the v200 kernel reads
+         * matmulTiling.baseM/baseN exclusively (K_G carries baseK/stepK here). */
+        tilingData_->matmulTiling.baseK = static_cast<uint32_t>(kTileSize);
+
+        uint64_t baseSize = tilingData_->matmulTiling.baseM * tilingData_->matmulTiling.baseN;
+        workspaceSize_ = SYS_WORKSPACE_SIZE + CV_PARAll_NUM * tilingData_->coreNum * baseSize * sizeof(int16_t);
+        if (inputParams_.bFormat == ge::FORMAT_ND) {
+            /* 310P: I4ZN staging for in-kernel ND->I4ZN, per-core private copies
+             * (coreNum * K*N/2 bytes) appended after the mmOut slots. K_C needs
+             * NO decoded-scale region — it applies the raw u64 scale via VDEQ16
+             * (A8W8 discipline, x2ScaleGlobal_ consumed directly in-kernel). */
+            workspaceSize_ += tilingData_->coreNum * inputParams_.kSize * inputParams_.nSize / INT4_SIZE;
+        }
+        return true;
+    }
     OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName,
                "DoBasicTiling failed.");
     SetMatmulTilingFromBasicTiling();
+    tilingData_->kTileSize = 0; // A2/A3 K_C runs msd.h, which does not read it
     workspaceSize_ = SYS_WORKSPACE_SIZE + CV_PARAll_NUM * basicTiling_.usedCoreNum * basicTiling_.baseM *
-                                              basicTiling_.baseN * sizeof(int16_t);
+                                               basicTiling_.baseN * sizeof(int16_t);
     return true;
 }
 
@@ -419,6 +550,7 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
 bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
 {
     constexpr uint32_t vBaseMSize = 32;
+    /* Multi-core: PIPE_ALL pipeline verified at 4 cores; use full aicNum. */
     tilingData_->coreNum = compileInfo_.aicNum;
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
@@ -428,11 +560,29 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
     tilingData_->vBaseM = vBaseMSize;
     tilingData_->ubRestBytes = UB_RESTBYTES;
     tilingData_->parallNum = CV_PARAll_NUM;
+    tilingData_->kTileSize = 0; // K_G uses groupSize in-kernel; explicit-zero keeps the struct fully initialized
     if (!SetMatmulTilingPerGroup()) {
         return false;
     }
     uint64_t baseSize = tilingData_->matmulTiling.baseM * tilingData_->matmulTiling.baseN;
     workspaceSize_ = SYS_WORKSPACE_SIZE + CV_PARAll_NUM * compileInfo_.aicNum * baseSize * sizeof(int16_t);
+    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND310P &&
+        inputParams_.bFormat == ge::FORMAT_ND) {
+        /* 310P: I4ZN staging for in-kernel ND->I4ZN, per-core private copies
+         * (coreNum * K*N/2 bytes) appended after the mmOut slots.
+         * Reserve by the REAL region count: the kernel indexes per-core zn
+         * regions as coreIdx * (K*N/2) for all coreNum cores. basicTiling_ is
+         * never filled on this K_G path (NSDMI usedCoreNum=1), which under-
+         * reserved the staging area; with the load-balanced blockDimN==coreNum
+         * mapping every core writes its own region, so reserve coreNum copies. */
+        workspaceSize_ += tilingData_->coreNum * inputParams_.kSize * inputParams_.nSize / INT4_SIZE;
+        /* 310P K_G: decoded fp32 scale staging after the zn region — PER-CORE
+         * private copies (coreNum * groupNum * N * 4, writer==reader — the
+         * shared-region variant hit the 310P cross-core MTE visibility trap,
+         * archive §8.3). Written once per kernel by ScaleDecodePre. */
+        workspaceSize_ += tilingData_->coreNum *
+            (inputParams_.kSize / inputParams_.groupSize) * inputParams_.nSize * sizeof(float);
+    }
     return true;
 }
 
@@ -443,8 +593,15 @@ bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
     uint64_t baseMNum = ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(baseM));
     uint64_t aicNumN = ops::CeilDiv(static_cast<uint64_t>(compileInfo_.aicNum), baseMNum);
     uint64_t baseN = ops::CeilDiv(inputParams_.nSize, aicNumN);
+    /* Align baseN UP to the smallest BASEN entry >= raw ceil(N/aicNumN).
+     * MUST use <= (not <): with the strict form, a raw baseN that exactly hits
+     * a table entry (e.g. N=1024 -> 128, N=2048 -> 256, N=512 -> 64) was
+     * rounded up to the NEXT entry, doubling baseN and halving blockDimN =
+     * ceil(N/baseN) from 8 to 4 on an 8-core 310P: half the cores idle and
+     * each active core converts 2x its W4Trans share. Exact table matches now
+     * stay put, keeping blockDimN == coreNum for the balanced case. */
     for (size_t i = 0; i < BASEN.size(); ++i) {
-        if (baseN < BASEN[i]) {
+        if (baseN <= BASEN[i]) {
             baseN = BASEN[i];
             break;
         }
@@ -527,7 +684,13 @@ const gert::Shape QuantBatchMatmulV4MsdTiling::GetShape(const size_t index) cons
 
 const gert::Shape QuantBatchMatmulV4MsdTiling::GetOptionShape(const size_t index) const
 {
-    return context_->GetOptionalInputShape(index)->GetStorageShape();
+    /* null-guard (2026-08-29): optional tensors may be absent (e.g. K_C
+     * yOffset); return an empty Shape instead of dereferencing null. */
+    auto storageShape = context_->GetOptionalInputShape(index);
+    if (storageShape == nullptr) {
+        return gert::Shape();
+    }
+    return storageShape->GetStorageShape();
 }
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::DoLibApiTiling()
@@ -600,6 +763,21 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
                                                     "but now is %lu",
                                                     inputParams_.kSize),
                     return false);
+    /* 310P converts ND int4 x2 into I4ZN in-kernel (workspace-staged): the
+     * conversion needs the fractal geometry K0=64/N0=16 exactly divisble and
+     * 32B-aligned strided row loads (N/2 % 32 == 0, i.e. N % 64 == 0).
+     * A2/A3 keep the host-side arrangement and are not constrained here. */
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND310P &&
+        inputParams_.bFormat == ge::FORMAT_ND) {
+        OP_TILING_CHECK(inputParams_.kSize % 64 != 0 || inputParams_.nSize % 64 != 0,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+                                                        "On 310P A8W4 ND scenario, K and N should be "
+                                                        "divisible by 64 for in-kernel ND->I4ZN, "
+                                                        "but now k = %lu, n = %zu",
+                                                        inputParams_.kSize, inputParams_.nSize),
+                        return false);
+    }
     if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(inputParams_.kSize % inputParams_.groupSize != 0,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,

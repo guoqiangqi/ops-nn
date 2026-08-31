@@ -526,8 +526,21 @@ static bool CheckDtypeA8W4Int(const TupleInput& inputTensors, const TupleQuant& 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4_Int mode, bias and yScale must be null.");
         return false;
     }
-    if (yOffset == nullptr || yOffset->IsEmpty()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4_Int mode, yOffset does not support empty tensor or nullptr.");
+    /* K_C (per-channel, groupSize==0) is symmetric quantization ONLY on 310P:
+     * out = (x1@x2) * x2Scale * x1Scale -- the v200 kernel computes the
+     * nibble-split compensation internally and never reads yOffset, so the
+     * tensor is optional there (non-null is still accepted and dtype-checked
+     * for backward compatibility). On other SOCs (910B/910_93/KIRINX90) the
+     * msd.h K_C kernel consumes the external yOffset unconditionally, so the
+     * tensor stays mandatory there (pre-existing contract unchanged).
+     * K_G (groupSize==256, asymmetric) keeps the mandatory yOffset on every
+     * SOC. Branch isolation: gate the relaxation on NpuArch DAV_2002 (310P). */
+    int64_t a8w4GroupSize = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors);
+    bool isA8W4Kc310P = (a8w4GroupSize == 0) &&
+                        (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002);
+    if (!isA8W4Kc310P && (yOffset == nullptr || yOffset->IsEmpty())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "In A8W4_Int mode, yOffset is required (K_G mode, or K_C on platforms without internal compensation).");
         return false;
     }
     if (x2Scale->GetDataType() == DataType::DT_INT64) {
@@ -538,7 +551,9 @@ static bool CheckDtypeA8W4Int(const TupleInput& inputTensors, const TupleQuant& 
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, FOUR_BIT_INT_INPUT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(yOffset, Y_OFFSET_SUPPORT_LIST, return false);
+    if (yOffset != nullptr && !yOffset->IsEmpty()) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(yOffset, Y_OFFSET_SUPPORT_LIST, return false);
+    }
     OP_CHECK_DTYPE_NOT_SUPPORT(out, Y_SUPPORT_LIST, return false);
 
     return true;
@@ -839,7 +854,8 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput& inputTensors, con
                                              const TupleAttr& boolsTrans, const aclTensor* out)
 {
     auto socVer = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVer == SocVersion::ASCEND910B || socVer == SocVersion::ASCEND910_93) {
+    if (socVer == SocVersion::ASCEND910B || socVer == SocVersion::ASCEND910_93 ||
+        socVer == SocVersion::ASCEND310P) {
         // 1. 校验dtype是否符合要求
         CHECK_RET(CheckDtypeA8W4Int(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
         // 2. 检查format是否符合要求
@@ -847,7 +863,7 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput& inputTensors, con
         // 3. 检查shape是否符合要求
         CHECK_RET(CheckShape(inputTensors, quantTensors, boolsTrans, out), ACLNN_ERR_PARAM_INVALID);
     } else {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "A8W4Int only Support socversion A2 or A3");
+        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "A8W4Int only Support socversion A2, A3 or 310P");
         return ACLNN_ERR_RUNTIME_ERROR;
     }
     return ACLNN_SUCCESS;
@@ -1114,12 +1130,23 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     CHECK_RET(reformatedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* reformatedX2 = x2;
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
-        ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        if (x1Scale != nullptr && !x1Scale->IsEmpty()) {
-            OP_LOGD("ASCEND310P pertoken mode need transData x1");
-            reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
-            CHECK_RET(reformatedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (isA8W4) {
+            // A8W4 on 310P: skip TransData to FRACTAL_NZ entirely. 310P does not
+            // support int8/int4 TransData to FRACTAL_NZ (per 310p-porting-skill
+            // data-copy-nd2nz.md: int8 only via GM->UB, not GM->L1; int4 packed
+            // as int8 in storage triggers the same missing binary). The v200 MSD
+            // kernel reads both x1 and x2 in ND format and handles format
+            // conversion internally via AIV pre-processing. MSD tiling requires
+            // transposeX2=false, so no transpose either.
+            reformatedX2 = SetTensorToNDFormat(reformatedX2);
+        } else {
+            ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            if (x1Scale != nullptr && !x1Scale->IsEmpty()){
+                OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
+                reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
+                CHECK_RET(reformatedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
         }
     } else {
         if (!isA8W4F) {
