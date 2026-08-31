@@ -176,6 +176,8 @@ bool Conv3DBackpropFilterV2WinogradTiling::IsCapable()
         return false;
     }
 
+    isWinograd = true;
+
     return true;
 }
 
