@@ -440,12 +440,7 @@ ge::graphStatus FusedAdamTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(memset_s(tilingData, sizeof(FusedAdamTilingData), 0, sizeof(FusedAdamTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     tilingGenerator.SetTilingData(tilingData);
-    // OP_LOGD(context, "tiling data: %s", tilingGenerator.TilingDataToString().c_str());
-    std::cout << "debug info 09:31" << std::endl;
-    std::cout << tilingGenerator.TilingDataToString().c_str() << std::endl;
-    int i = 8;
-    std::cout << i << "\t" << tilingData->tensorStartList_[i] << "\t" << tilingData->tensorEndList_[i] << "\t"
-              << tilingData->tensorStartOffsetList_[i] << "\t" << tilingData->tensorEndOffsetList_[i] << std::endl;
+    OP_LOGD(context, "tiling data: %s", tilingGenerator.TilingDataToString().c_str());
     return ge::GRAPH_SUCCESS;
 }
 

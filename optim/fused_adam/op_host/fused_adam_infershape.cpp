@@ -75,7 +75,7 @@ static ge::graphStatus InferShapeForFusedAdam(gert::InferShapeContext* context)
 
         gert::Shape* paramsRefShape = context->GetOutputShape(paramsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, paramsRefShape);
-        gert::Shape* gradsRefShape = context->GetOutputShape(paramsOutInstanceInfo->GetInstanceStart() + i);
+        gert::Shape* gradsRefShape = context->GetOutputShape(gradsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, gradsRefShape);
         gert::Shape* expAvgsRefShape = context->GetOutputShape(expAvgsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, expAvgsRefShape);

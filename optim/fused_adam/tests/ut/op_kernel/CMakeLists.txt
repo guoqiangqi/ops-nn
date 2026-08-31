@@ -9,5 +9,5 @@
 #-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(fused_adam "ascend950" "-DDTYPE_X=float")
+    AddOpTestCase(fused_adam "Ascend950PR_9599")
 endif()

@@ -29,7 +29,7 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void fused_adam(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs,
                                                  GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale,
-                                                 GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR exp_avgs_ref,
+                                                 GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR exp_avgs_ref,
                                                  GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
                                                  GM_ADDR workspace, GM_ADDR tiling);
 
@@ -49,7 +49,7 @@ inline T1 CeilA2B(T1 a, T2 b)
 }
 
 template <typename T>
-uint8_t* CreateNormTensorList(const std::vector<std::vector<uint64_t>>& shapeInfos, const char* d_type,
+uint8_t* CreateNormTensorList(const bool isInput, const std::vector<std::vector<uint64_t>>& shapeInfos, const char* d_type,
                               const char* tag = "fused_adam")
 {
     uint64_t tensorListDescCount = 1 + shapeInfos.size() * 2;
@@ -76,9 +76,11 @@ uint8_t* CreateNormTensorList(const std::vector<std::vector<uint64_t>>& shapeInf
         addrIndex++;
         uint64_t dataSize = shapeSizeList[i] * sizeof(T);
         uint8_t* dataPtr = (uint8_t*)AscendC::GmAlloc(CeilA2B(dataSize, 32) * 32);
-        std::stringstream fileName;
-        fileName << "./adam_data/" << d_type << "_input_t_" << tag << "_" << i << ".bin";
-        ReadFile(fileName.str(), dataSize, dataPtr, dataSize);
+        if (isInput) {
+            std::stringstream fileName;
+            fileName << "./adam_data/" << d_type << "_input_t_" << tag << "_" << i << ".bin";
+            ReadFile(fileName.str(), dataSize, dataPtr, dataSize);
+        }
         *(tensorListDesc + addrIndex) = (uint64_t)dataPtr;
     }
     return (uint8_t*)tensorListDesc;
@@ -128,21 +130,22 @@ void RunFusedAdamTest(const std::vector<std::vector<uint64_t>>& shapeInfos, cons
     cmd << "' '" << d_type << "'";
     system(cmd.str().c_str());
 
-    uint8_t* paramsBuf = CreateNormTensorList<T>(shapeInfos, d_type, "params");
-    uint8_t* gradsBuf = CreateNormTensorList<T>(shapeInfos, d_type, "grads");
-    uint8_t* expAvgsBuf = CreateNormTensorList<T>(shapeInfos, d_type, "exp_avgs");
-    uint8_t* expAvgSqsBuf = CreateNormTensorList<T>(shapeInfos, d_type, "exp_avg_sqs");
+    uint8_t* paramsBuf = CreateNormTensorList<T>(true, shapeInfos, d_type, "params");
+    uint8_t* gradsBuf = CreateNormTensorList<T>(true, shapeInfos, d_type, "grads");
+    uint8_t* expAvgsBuf = CreateNormTensorList<T>(true, shapeInfos, d_type, "exp_avgs");
+    uint8_t* expAvgSqsBuf = CreateNormTensorList<T>(true, shapeInfos, d_type, "exp_avg_sqs");
     uint8_t* maxExpAvgSqsBuf = nullptr;
     if (amsgrad) {
-        maxExpAvgSqsBuf = CreateNormTensorList<T>(shapeInfos, d_type, "max_exp_avg_sqs");
+        maxExpAvgSqsBuf = CreateNormTensorList<T>(true, shapeInfos, d_type, "max_exp_avg_sqs");
     }
-    uint8_t* stateStepsBuf = CreateNormTensorList<float>(shapeInfos, d_type, "state_steps");
-    uint8_t* paramsRefBuf = CreateNormTensorList<T>(shapeInfos, d_type, "params_ref");
-    uint8_t* expAvgsRefBuf = CreateNormTensorList<T>(shapeInfos, d_type, "exp_avgs_ref");
-    uint8_t* expAvgSqsRefBuf = CreateNormTensorList<T>(shapeInfos, d_type, "exp_avg_sqs_ref");
+    uint8_t* stateStepsBuf = CreateNormTensorList<float>(true, shapeInfos, d_type, "state_steps");
+    uint8_t* paramsRefBuf = CreateNormTensorList<T>(false, shapeInfos, d_type, "params_ref");
+    uint8_t* gradsRefBuf = CreateNormTensorList<T>(false, shapeInfos, d_type, "grads_ref");
+    uint8_t* expAvgsRefBuf = CreateNormTensorList<T>(false, shapeInfos, d_type, "exp_avgs_ref");
+    uint8_t* expAvgSqsRefBuf = CreateNormTensorList<T>(false, shapeInfos, d_type, "exp_avg_sqs_ref");
     uint8_t* maxExpAvgSqsRefBuf = nullptr;
     if (amsgrad) {
-        maxExpAvgSqsRefBuf = CreateNormTensorList<T>(shapeInfos, d_type, "max_exp_avg_sqs_ref");
+        maxExpAvgSqsRefBuf = CreateNormTensorList<T>(false, shapeInfos, d_type, "max_exp_avg_sqs_ref");
     }
 
     uint8_t* gradScaleBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
@@ -161,11 +164,6 @@ void RunFusedAdamTest(const std::vector<std::vector<uint64_t>>& shapeInfos, cons
     for (auto dim : shapeInfos[0]) {
         dataCount *= dim;
     }
-    uint64_t alignSize = (sizeof(T) == sizeof(float)) ? 8 : 16;
-    uint64_t coreCalcMax = (dataCount + alignSize - 1) / alignSize * alignSize;
-    if (coreCalcMax == 0) {
-        coreCalcMax = alignSize;
-    }
 
     tilingData->lr = 0.001f;
     tilingData->beta1 = 0.9f;
@@ -175,17 +173,30 @@ void RunFusedAdamTest(const std::vector<std::vector<uint64_t>>& shapeInfos, cons
     tilingData->amsgrad = amsgrad ? 1 : 0;
     tilingData->maximize = 0;
     tilingData->useGradScale = 1;
-    tilingData->useFoundInf = 0;
+    tilingData->useFoundInf = 1;
     tilingData->tensorNum = 1;
-    tilingData->tensorsPerCore = 1;
     tilingData->usedCoreNum = 1;
-    tilingData->coreCalcMax = coreCalcMax;
-    tilingData->stepCount = 0;
-    tilingData->usedRealCoreNum = 1;
-    tilingData->lastCoreTensor = 1;
+    for (uint32_t i = 0; i < tilingData->tensorNum; i++) {
+        tilingData->tensorDataCountList_[i] = dataCount;
+    }
+    for (uint32_t i = tilingData->tensorNum; i < MAX_TENSOR_CONT_950; i++) {
+        tilingData->tensorDataCountList_[i] = 0;
+    }
+    for (uint32_t i = 0; i < tilingData->usedCoreNum; i++) {
+        tilingData->tensorStartList_[i] = 0;
+        tilingData->tensorEndList_[i] = 0;
+        tilingData->tensorStartOffsetList_[i] = 0;
+        tilingData->tensorEndOffsetList_[i] = dataCount;
+    }
+    for (uint32_t i = tilingData->usedCoreNum; i < MAX_CORE_CONT_950; i++) {
+        tilingData->tensorStartList_[i] = 0;
+        tilingData->tensorEndList_[i] = 0;
+        tilingData->tensorStartOffsetList_[i] = 0;
+        tilingData->tensorEndOffsetList_[i] = 0;
+    }
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    // tiling key: 0=FP32, 1=FP16, 2=BF16  UT中使用tilingkey去区分不同分支，实际kernel使用宏去判断分支，减少.o大小
+    // tiling key: 0=FP32, 1=FP16, 2=BF16
     if constexpr (std::is_same_v<T, half>) {
         ICPU_SET_TILING_KEY(1);
     } else if constexpr (std::is_same_v<T, bfloat16_t>) {
@@ -194,10 +205,11 @@ void RunFusedAdamTest(const std::vector<std::vector<uint64_t>>& shapeInfos, cons
         ICPU_SET_TILING_KEY(0);
     }
     ICPU_RUN_KF(fused_adam, blockDim, paramsBuf, gradsBuf, expAvgsBuf, expAvgSqsBuf, maxExpAvgSqsBuf, stateStepsBuf,
-                gradScaleBuf, foundInfBuf, paramsRefBuf, expAvgsRefBuf, expAvgSqsRefBuf, maxExpAvgSqsRefBuf, workspace,
+                gradScaleBuf, foundInfBuf, paramsRefBuf, gradsRefBuf, expAvgsRefBuf, expAvgSqsRefBuf, maxExpAvgSqsRefBuf, workspace,
                 (uint8_t*)(tiling));
 
     FreeNormTensorList<T>(paramsRefBuf, shapeInfos, d_type, "params_ref");
+    FreeNormTensorList<T>(gradsRefBuf, shapeInfos, d_type, "grads_ref");
     FreeNormTensorList<T>(expAvgsRefBuf, shapeInfos, d_type, "exp_avgs_ref");
     FreeNormTensorList<T>(expAvgSqsRefBuf, shapeInfos, d_type, "exp_avg_sqs_ref");
     if (amsgrad) {

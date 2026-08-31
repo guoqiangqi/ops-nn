@@ -21,6 +21,7 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "../../../op_host/fused_adam_tiling.h"
 
 using namespace ut_util;
 using namespace std;
@@ -44,15 +45,13 @@ TEST_F(FusedAdamTiling, test_tiling_float32)
     gert::StorageShape gradScaleShape = {{1}, {1}};
     gert::StorageShape foundInfShape = {{1}, {1}};
 
-    string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                                                        "Intrinsic_fix_pipe_l0c2out": false,
-                                                        "Intrinsic_data_move_l12ub": true,
-                                                        "Intrinsic_data_move_l0c2ub": true,
-                                                        "Intrinsic_data_move_out2l1_nd2nz": false,
-                                                        "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-                                                        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                                                        "CORE_NUM": 48}
-                                    })";
+    string compile_info_string = R"({"hardware_info":
+        {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false,
+        "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
+        "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 253952,
+        "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096,
+        "BT_SIZE": 4096, "L0C_SIZE": 262144, "CORE_NUM": 32, "cube_core_cnt": 32, "vector_core_cnt": 64,
+        "core_type_list": "CubeCore,VectorCore"}})";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -86,16 +85,15 @@ TEST_F(FusedAdamTiling, test_tiling_float32)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    auto param = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto param = gert::TilingData::CreateCap(16*1024);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(16*1024);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 4)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .NodeIoNum(8, 5)
                       .InputShapes({&paramsShape, &gradsShape, &expAvgsShape, &expAvgSqsShape, &maxExpAvgSqsShape,
                                     &stateStepsShape, &gradScaleShape, &foundInfShape})
-                      .OutputShapes({&paramsShape, &expAvgsShape, &expAvgSqsShape, &maxExpAvgSqsShape})
+                      .OutputShapes({&paramsShape, &gradsShape, &expAvgsShape, &expAvgSqsShape, &maxExpAvgSqsShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -110,6 +108,7 @@ TEST_F(FusedAdamTiling, test_tiling_float32)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"lr", Ops::NN::AnyValue::CreateFrom(0.01f)},
                                   {"beta1", Ops::NN::AnyValue::CreateFrom(0.9f)},
                                   {"beta2", Ops::NN::AnyValue::CreateFrom(0.999f)},
@@ -146,15 +145,13 @@ TEST_F(FusedAdamTiling, test_tiling_float16)
     gert::StorageShape gradScaleShape = {{1}, {1}};
     gert::StorageShape foundInfShape = {{1}, {1}};
 
-    string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                                                        "Intrinsic_fix_pipe_l0c2out": false,
-                                                        "Intrinsic_data_move_l12ub": true,
-                                                        "Intrinsic_data_move_l0c2ub": true,
-                                                        "Intrinsic_data_move_out2l1_nd2nz": false,
-                                                        "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-                                                        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                                                        "CORE_NUM": 48}
-                                    })";
+    string compile_info_string = R"({"hardware_info":
+        {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false,
+        "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
+        "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 253952,
+        "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096,
+        "BT_SIZE": 4096, "L0C_SIZE": 262144, "CORE_NUM": 32, "cube_core_cnt": 32, "vector_core_cnt": 64,
+        "core_type_list": "CubeCore,VectorCore"}})";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -188,16 +185,15 @@ TEST_F(FusedAdamTiling, test_tiling_float16)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    auto param = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto param = gert::TilingData::CreateCap(16*1024);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(16*1024);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 4)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .NodeIoNum(8, 5)
                       .InputShapes({&paramsShape, &gradsShape, &expAvgsShape, &expAvgSqsShape, &maxExpAvgSqsShape,
                                     &stateStepsShape, &gradScaleShape, &foundInfShape})
-                      .OutputShapes({&paramsShape, &expAvgsShape, &expAvgSqsShape, &maxExpAvgSqsShape})
+                      .OutputShapes({&paramsShape, &gradsShape, &expAvgsShape, &expAvgSqsShape, &maxExpAvgSqsShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -212,6 +208,7 @@ TEST_F(FusedAdamTiling, test_tiling_float16)
                       .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"lr", Ops::NN::AnyValue::CreateFrom(0.01f)},
                                   {"beta1", Ops::NN::AnyValue::CreateFrom(0.9f)},
                                   {"beta2", Ops::NN::AnyValue::CreateFrom(0.999f)},
@@ -234,5 +231,5 @@ TEST_F(FusedAdamTiling, test_tiling_float16)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 0);
+    ASSERT_EQ(tiling_key, 1);
 }

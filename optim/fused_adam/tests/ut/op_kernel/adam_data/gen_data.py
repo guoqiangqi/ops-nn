@@ -12,6 +12,7 @@
 
 import sys
 import os
+import copy
 import numpy as np
 import re
 
@@ -86,30 +87,32 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             f"{d_type}_input_t_state_steps_{index}.bin"
         )
 
-        # Compute reference (AdamW in fp32 precision)
-        p = params.astype(np.float64)
-        g = grads.astype(np.float64)
-        m = exp_avgs.astype(np.float64)
-        v = exp_avg_sqs.astype(np.float64)
-        mx = max_exp_avg_sqs.astype(np.float64)
+        # Compute reference (Adam in fp32 precision)
+        p = params.astype(np.float32)
+        g = grads.astype(np.float32)
+        g2 = copy.deepcopy(grads).astype(np.float32)
+        m = exp_avgs.astype(np.float32)
+        v = exp_avg_sqs.astype(np.float32)
+        mx = max_exp_avg_sqs.astype(np.float32)
 
         # Step 1: gradient scaling
         if use_grad_scale:
             g = g / grad_scale
+            g2 = g2 / grad_scale
 
         # Step 2: maximize
         if maximize:
-            g = -g
+            g2 = -g2
 
         # Step 3: Adam weight decay
         if weight_decay != 0.0:
-            p += p * weight_decay
+            g2 += p * weight_decay
 
         # Step 4: update first moment
-        m = beta1 * m + (1.0 - beta1) * g
+        m = beta1 * m + (1.0 - beta1) * g2
 
         # Step 5: update second moment
-        v = beta2 * v + (1.0 - beta2) * g * g
+        v = beta2 * v + (1.0 - beta2) * g2 * g2
 
         # Step 6: bias correction
         bias_correction1, bias_correction2_sqrt = compute_bias_correction(
@@ -127,15 +130,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         # Step 8: update params
         p = p - step_size * m / denom
 
-        # Save outputs (reuse same input files as ref, since output uses same tensor lists)
-        save_arr(p, d_type, f"{d_type}_input_t_params_ref_{index}.bin")
-        save_arr(m, d_type, f"{d_type}_input_t_exp_avgs_ref_{index}.bin")
-        save_arr(v, d_type, f"{d_type}_input_t_exp_avg_sqs_ref_{index}.bin")
-        if amsgrad:
-            save_arr(mx, d_type, f"{d_type}_input_t_max_exp_avg_sqs_ref_{index}.bin")
-
         # Save golden outputs
         save_arr(p, d_type, f"{d_type}_golden_t_params_ref_{index}.bin")
+        save_arr(g, d_type, f"{d_type}_golden_t_grads_ref_{index}.bin")
         save_arr(m, d_type, f"{d_type}_golden_t_exp_avgs_ref_{index}.bin")
         save_arr(v, d_type, f"{d_type}_golden_t_exp_avg_sqs_ref_{index}.bin")
         if amsgrad:
