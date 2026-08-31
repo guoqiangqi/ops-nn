@@ -17,7 +17,7 @@ echo "task_name: ${task_name}"
 cd ${WORKSPACE}
 echo $(grep -E "^VERSION_ID=" /etc/os-release | cut -d'"' -f2)
 if [[ "${task_name}" == *ubuntu24* ]]; then
-    if [[ "${target_branch}" = "master" ]]; then
+    if [[ "${TARGET_BRANCH}" = "master" ]]; then
         sudo update-alternatives --set gcc /usr/bin/gcc-15
     else
         sudo update-alternatives --set gcc /usr/bin/gcc-14
