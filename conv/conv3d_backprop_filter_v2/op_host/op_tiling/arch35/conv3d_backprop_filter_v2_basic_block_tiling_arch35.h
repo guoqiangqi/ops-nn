@@ -135,6 +135,10 @@ protected:
 
     bool IsSocVersion91095();
 
+    bool NeedVectorCore();
+
+    bool CheckVectorCoreNum();
+
     ge::graphStatus SetPlatformCompileInfo();
 
     bool CheckAttrs();
@@ -249,6 +253,7 @@ protected:
     bool deterNotSupportFormat_ = false;
     bool enableSplitW = false;
     bool isGetTilingFromRepo = false;
+    bool isWinograd = false;
 };
 } // namespace Conv
 } // namespace NN
