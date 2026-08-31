@@ -54,13 +54,19 @@ namespace ops {
  * The six scalar inputs (beta1_power/beta2_power/lr/beta1/beta2/epsilon,
  * inputs 4-9) must be DT_FLOAT per the interface contract (_def.cpp:78-107).
  */
+// Scalar input index range: beta1_power(4) .. epsilon(9), all must be DT_FLOAT.
+constexpr size_t kScalarInputFirst = 4;
+constexpr size_t kScalarInputLast = 9;
+constexpr size_t kScalarInputCount = 6;
+constexpr size_t kGradInputIndex = 10;
+
 static ge::graphStatus InferDataTypeForInplaceApplyAdamWithAmsgrad(gert::InferDataTypeContext* context)
 {
-    const ge::DataType varDtype = context->GetInputDataType(0);   // var
-    const ge::DataType mDtype = context->GetInputDataType(1);     // m
-    const ge::DataType vDtype = context->GetInputDataType(2);     // v
-    const ge::DataType vhatDtype = context->GetInputDataType(3);  // vhat
-    const ge::DataType gradDtype = context->GetInputDataType(10); // grad
+    const ge::DataType varDtype = context->GetInputDataType(0);                // var
+    const ge::DataType mDtype = context->GetInputDataType(1);                  // m
+    const ge::DataType vDtype = context->GetInputDataType(2);                  // v
+    const ge::DataType vhatDtype = context->GetInputDataType(3);               // vhat
+    const ge::DataType gradDtype = context->GetInputDataType(kGradInputIndex); // grad
     if (varDtype != mDtype || varDtype != vDtype || varDtype != vhatDtype || varDtype != gradDtype) {
         OP_LOGE("InplaceApplyAdamWithAmsgrad",
                 "InferDataType failed: element-wise tensors must share one dtype, "
@@ -69,15 +75,17 @@ static ge::graphStatus InferDataTypeForInplaceApplyAdamWithAmsgrad(gert::InferDa
                 static_cast<int>(vhatDtype), static_cast<int>(gradDtype));
         return ge::GRAPH_FAILED;
     }
-    // The six scalar inputs (indices 4-9) must be DT_FLOAT per _def.cpp:78-107.
-    for (size_t i = 4; i <= 9; ++i) {
+    // The six scalar inputs must be DT_FLOAT per _def.cpp:78-107.
+    for (size_t i = kScalarInputFirst; i <= kScalarInputLast; ++i) {
         const ge::DataType scalarDtype = context->GetInputDataType(i);
         if (scalarDtype != ge::DT_FLOAT) {
-            const char* scalarNames[6] = {"beta1_power", "beta2_power", "lr", "beta1", "beta2", "epsilon"};
+            const char* scalarNames[kScalarInputCount] = {"beta1_power", "beta2_power", "lr",
+                                                          "beta1",       "beta2",       "epsilon"};
             OP_LOGE("InplaceApplyAdamWithAmsgrad",
                     "InferDataType failed: scalar input %s (index %zu) must be DT_FLOAT(%d), "
                     "got dtype %d.",
-                    scalarNames[i - 4], i, static_cast<int>(ge::DT_FLOAT), static_cast<int>(scalarDtype));
+                    scalarNames[i - kScalarInputFirst], i, static_cast<int>(ge::DT_FLOAT),
+                    static_cast<int>(scalarDtype));
             return ge::GRAPH_FAILED;
         }
     }

@@ -54,28 +54,22 @@
 #include <cstring>
 #include <securec.h>
 
-// acl.h: aclrtMemcpy (for reading device-side scalar inputs in TilingFunc,
-// see ReadScalar helper below).  The aclnn runtime hands scalar inputs to
-// TilingFunc as device-backed tensors (aclrtMalloc + aclrtMemcpy H2D in the
-// test); the framework's TilingInputsDataDependency placement is not reliably
-// honoured for host staging, so TilingFunc must copy the scalar value from
-// device to host itself before dereferencing.
+// Includes:
+//   - acl.h: aclrtMemcpy for reading device-side scalar inputs (see ReadScalar)
+//   - tiling_struct.h: InplaceApplyAdamWithAmsgradTilingData (shared host/kernel)
+//   - tiling_context.h / tiling_parse_context.h / tensor.h: gert runtime context types
+//   - types.h: ge::DT_FLOAT / ge::DT_FLOAT16 / ge::DT_BF16
+//   - op_def_registry.h: IMPL_OP_OPTILING macro for tiling registration
+//   - platform_util.h: Ops::Base::GetAivCoreNum / GetUbSize
+//   - log.h: OP_LOGI / OP_LOGE / OP_CHECK_NULL_WITH_CONTEXT
 #include "acl/acl.h"
-// tiling_struct.h: defines InplaceApplyAdamWithAmsgradTilingData (shared host/kernel).
 #include "../../op_kernel/arch35/inplace_apply_adam_with_amsgrad_tiling_struct.h"
-// tiling_context.h: gert::TilingContext (GetTilingData / SetBlockDim).
 #include "exe_graph/runtime/tiling_context.h"
-// tiling_parse_context.h: gert::TilingParseContext (TilingParse signature).
 #include "exe_graph/runtime/tiling_parse_context.h"
-// tensor.h: gert::Tensor for querying scalar input values.
 #include "exe_graph/runtime/tensor.h"
-// types.h: ge::DT_FLOAT / ge::DT_FLOAT16 / ge::DT_BF16.
 #include "graph/types.h"
-// op_def_registry.h: IMPL_OP_OPTILING macro for tiling registration.
 #include "register/op_def_registry.h"
-// platform_util.h: Ops::Base::GetAivCoreNum / GetUbSize wrappers around PlatformAscendC.
 #include "op_common/op_host/util/platform_util.h"
-// log.h: OP_LOGI / OP_LOGE / OP_CHECK_NULL_WITH_CONTEXT.
 #include "op_common/log/log.h"
 // Own header: declares TilingFunc + TilingPrepareForInplaceApplyAdamWithAmsgrad + CompileInfo.
 #include "inplace_apply_adam_with_amsgrad_tiling_arch35.h"
@@ -129,9 +123,43 @@ static bool ResolveDtypeParams(ge::DataType dt, DtypeParams& out)
 // Local helpers — must match the UT oracle's arithmetic EXACTLY (see
 // test_tiling_gtest.cpp OracleCeilDiv / OracleAlignDown).  Defined as plain
 // (a+b-1)/b so the impl and oracle use byte-identical integer arithmetic.
-static inline int64_t CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
+static inline int64_t CeilDiv(int64_t a, int64_t b)
+{
+    if (b <= 0) {
+        OP_LOGE("InplaceApplyAdamWithAmsgrad", "CeilDiv invalid divisor b=%ld, fallback to 0.", static_cast<long>(b));
+        return 0;
+    }
+    return (a + b - 1) / b;
+}
 
-static inline int64_t AlignDown(int64_t v, int64_t f) { return (v / f) * f; }
+static inline int64_t AlignDown(int64_t v, int64_t f)
+{
+    if (f <= 0) {
+        OP_LOGE("InplaceApplyAdamWithAmsgrad", "AlignDown invalid factor f=%ld, fallback to 0.", static_cast<long>(f));
+        return 0;
+    }
+    return (v / f) * f;
+}
+
+// StorageShapesEqual — compare two StorageShapes for exact equality (rank and
+// every dimension).  Nullptr or any mismatch yields false.
+static inline bool StorageShapesEqual(const gert::StorageShape* a, const gert::StorageShape* b)
+{
+    if (a == nullptr || b == nullptr) {
+        return false;
+    }
+    const auto& sa = a->GetStorageShape();
+    const auto& sb = b->GetStorageShape();
+    if (sa.GetDimNum() != sb.GetDimNum()) {
+        return false;
+    }
+    for (size_t d = 0; d < sa.GetDimNum(); ++d) {
+        if (sa.GetDim(d) != sb.GetDim(d)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 // ---------------------------------------------------------------------------
 // ReadScalar — read a 1-element fp32 scalar input as float.
@@ -280,22 +308,9 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
     // test S6 case swaps m's view shape (e.g. [3,2] vs var [2,3]) — same
     // element count but different dimensions.  Reject with GRAPH_FAILED
     // so aclnn GetWorkspaceSize returns an error (test expects error).
-    auto shapesEqual = [](const gert::StorageShape* a, const gert::StorageShape* b) -> bool {
-        if (a == nullptr || b == nullptr)
-            return false;
-        const auto& sa = a->GetStorageShape();
-        const auto& sb = b->GetStorageShape();
-        if (sa.GetDimNum() != sb.GetDimNum())
-            return false;
-        for (size_t d = 0; d < sa.GetDimNum(); ++d) {
-            if (sa.GetDim(d) != sb.GetDim(d))
-                return false;
-        }
-        return true;
-    };
     for (size_t i = 1; i <= 4; ++i) { // m=1, v=2, vhat=3, grad=10
         const gert::StorageShape* s = context->GetInputShape(i == 4 ? 10 : i);
-        if (s != nullptr && !shapesEqual(varShape, s)) {
+        if (s != nullptr && !StorageShapesEqual(varShape, s)) {
             OP_LOGE(context->GetNodeName(), "shape mismatch: var rank/shape != input %zu", i == 4 ? 10 : i);
             return ge::GRAPH_FAILED;
         }
