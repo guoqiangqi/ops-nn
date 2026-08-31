@@ -20,6 +20,8 @@ constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
 constexpr uint8_t EVENT_ID_FIX_M = 4;
 constexpr uint8_t EVENT_ID_CHANNEL_WISE = 3;
 constexpr uint8_t EVENT_ID_M_FIX = 5;
+// resident B0 仅在 M<->MTE1 这对流水上使用事件 5；与 M_FIX 的同号事件属于不同 pipe-pair。
+constexpr uint8_t EVENT_ID_RESIDENT_B0 = 5;
 constexpr uint8_t EVENT_ID_M_MTE1_0 = 6;
 constexpr uint8_t EVENT_ID_M_MTE1_1 = 7;
 constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(0);
@@ -40,6 +42,7 @@ constexpr uint8_t LOAD3D_PAD_DOWN_VALUE = 255;
 // 32B（ONE_BLK_SIZE）对齐无法满足该约束，故偏置区长度按 64B 向上取整。
 constexpr uint32_t SMALL_KERNEL_BIAS_L1_ALIGN_BYTES = 64;
 constexpr uint32_t SMALL_KERNEL_GROUP_HALF_UB_SIZE = (TOTAL_UB_SIZE - VECTOR_REG_WIDTH) / 2;
+constexpr uint8_t SMALL_KERNEL_RESIDENT_B0_MASK = 0x1;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
@@ -139,6 +142,11 @@ private:
     uint32_t al0BufBytes_ = 0;
     uint32_t bl0BufBytes_ = 0;
     uint32_t l0Pbuffer_ = 1;
+    uint32_t a0Pbuffer_ = 1;
+    uint32_t b0Pbuffer_ = 1;
+    uint32_t fullB0ElemCount_ = 0;
+    uint32_t residentB0NIdx_ = UINT32_MAX;
+    bool residentB0_ = false;
 
     __aicore__ inline void ComputeScalarTiling()
     {
@@ -163,8 +171,10 @@ private:
         usedCoreNum_ = min(smallTotalCnt, tiling_->coreNum);
         calRound_ = usedCoreNum_ == 0 ? 0 : smallTotalCnt / usedCoreNum_;
         tailCnt_ = usedCoreNum_ == 0 ? 0 : smallTotalCnt - calRound_ * usedCoreNum_;
-        uint64_t localHoExpand = CalSmallKernelLocalHo(tiling_->baseM, tiling_->wi, tiling_->hk, tiling_->dilationH,
-                                                       hoExpand_);
+        // A1 是 pack 级资源，容量和其后的 B1 起始地址必须按 singleCoreM 的联合感受野计算；
+        // L0A/B/C 仍严格使用 baseM/baseN/baseK，不能随 pack M 一起放大。
+        uint64_t localHoExpand = CalSmallKernelLocalHo(tiling_->singleCoreM, tiling_->wi, tiling_->hk,
+                                                       tiling_->dilationH, hoExpand_);
         a1ElemCount_ = static_cast<uint32_t>(localHoExpand * woExpand_ * coutAlign_);
         a1Pbuffer_ = tiling_->al1Pbuffer == 0 ? 1 : tiling_->al1Pbuffer;
         a1BufBytes_ = a1ElemCount_ * sizeof(dedyType);
@@ -174,8 +184,22 @@ private:
         if (l0Pbuffer_ == 0) {
             l0Pbuffer_ = 1;
         }
-        al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / l0Pbuffer_;
-        bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / l0Pbuffer_;
+        uint64_t fullB0Elems = static_cast<uint64_t>(kTotal_) * tiling_->baseN;
+        uint64_t fullB0Bytes = fullB0Elems * sizeof(filterType);
+        bool residentFormat = false;
+        if constexpr (filterFormat == FORMAT_NDHWC) {
+            residentFormat = true;
+        }
+        // Kernel 对 Host flag、分组、格式、buffer 与容量做第二次联合校验，任一不符即走原 K-pingpong。
+        residentB0_ = (tiling_->reserved[0] & SMALL_KERNEL_RESIDENT_B0_MASK) != 0 && tiling_->oriGroup == 1 &&
+                      residentFormat && tiling_->al0Pbuffer == 2 && tiling_->bl0Pbuffer == 1 &&
+                      tiling_->cl0Pbuffer == 1 && tiling_->al1Pbuffer == 1 && tiling_->bl1Pbuffer == 1 &&
+                      fullB0Elems <= UINT32_MAX && fullB0Bytes <= SMALL_KERNEL_L0_AB_BUF_SIZE;
+        a0Pbuffer_ = residentB0_ ? 2 : l0Pbuffer_;
+        b0Pbuffer_ = residentB0_ ? 1 : l0Pbuffer_;
+        fullB0ElemCount_ = residentB0_ ? static_cast<uint32_t>(fullB0Elems) : 0;
+        al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / a0Pbuffer_;
+        bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / b0Pbuffer_;
     }
 
     __aicore__ inline static uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH,
@@ -244,7 +268,15 @@ private:
     {
         uint32_t loadedNIdx = nIdx;
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
-            bool needReuseA1 = roundIdx + 1 < curRound;
+            bool hasNext = roundIdx + 1 < curRound;
+            uint64_t nextBasicIdx = basicIdx + usedCoreNum_;
+            uint32_t nextBatchIdx = 0;
+            uint32_t nextMIdx = 0;
+            uint32_t nextNIdx = 0;
+            if (hasNext) {
+                CalSmallBlockIdx(nextBasicIdx, nextBatchIdx, nextMIdx, nextNIdx);
+            }
+            bool releaseResidentB0 = residentB0_ && hasNext && nextNIdx != nIdx;
             // 最后一轮 K 的 MTE1_MTE2 事件表示 MTE1 已完成对 A1 和 B1 的读取。
             // 切换 N-BLOCK 时必须先等待该事件，再由 MTE2 覆盖 B1，否则上一轮消费者可能读到新的 B1 数据。
             WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
@@ -254,10 +286,12 @@ private:
             }
             PreloadSmallBlockA1(batchIdx, mIdx, 0);
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, needReuseA1, false);
-            if (needReuseA1) {
-                basicIdx += usedCoreNum_;
-                CalSmallBlockIdx(basicIdx, batchIdx, mIdx, nIdx);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, hasNext, false, releaseResidentB0);
+            if (hasNext) {
+                basicIdx = nextBasicIdx;
+                batchIdx = nextBatchIdx;
+                mIdx = nextMIdx;
+                nIdx = nextNIdx;
             }
         }
     }
@@ -272,14 +306,18 @@ private:
             uint32_t curA1Buf = static_cast<uint32_t>(roundIdx & 1U);
             bool hasNext = roundIdx + 1 < curRound;
             bool needReuseA1 = roundIdx + 2 < curRound;
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, hasNext);
             uint32_t nextBatchIdx = 0;
             uint32_t nextMIdx = 0;
             uint32_t nextNIdx = 0;
+            uint64_t nextBasicIdx = basicIdx + usedCoreNum_;
+            if (hasNext) {
+                CalSmallBlockIdx(nextBasicIdx, nextBatchIdx, nextMIdx, nextNIdx);
+            }
+            bool releaseResidentB0 = residentB0_ && hasNext && nextNIdx != nIdx;
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, hasNext, releaseResidentB0);
             if (hasNext) {
                 WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_SERIAL);
-                basicIdx += usedCoreNum_;
-                CalSmallBlockIdx(basicIdx, nextBatchIdx, nextMIdx, nextNIdx);
+                basicIdx = nextBasicIdx;
                 event_t nextA1EventId = GetA1EventId(curA1Buf ^ 1U);
                 WaitFlag<HardEvent::MTE1_MTE2>(nextA1EventId);
                 if (nextNIdx != nIdx) {
@@ -309,6 +347,10 @@ private:
         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         if (a1Pbuffer_ > 1 && curRound > 1) {
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
+        }
+        if (residentB0_) {
+            // 首个 key 尚无 consumer，由 M pipe 仅发一次初始 B_FREE 所有权许可。
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID_RESIDENT_B0);
         }
         InitStaticL1(nIdx);
         if (a1Pbuffer_ == 1) {
@@ -366,6 +408,65 @@ private:
         }
     }
 
+    __aicore__ inline void SetSmallBlockL0FreeTokens()
+    {
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
+        // fallback 保持 P5 的双 token 次序；resident 只为真实会使用的 A0 bank 建立所有权。
+        if (!residentB0_ || kIter_ > 1) {
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
+        }
+    }
+
+    __aicore__ inline void DrainSmallBlockL0FreeTokens()
+    {
+        WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
+        if (!residentB0_ || kIter_ > 1) {
+            WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
+        }
+    }
+
+    __aicore__ inline void PrepareResidentB0(const LocalTensor<filterType>& b1, uint32_t nIdx)
+    {
+        if (!residentB0_ || residentB0NIdx_ == nIdx) {
+            return;
+        }
+        // 初次 key 的 FREE 由 M pipe 初始化；后续 key 只能消费旧 key 最后一次真实 Mmad 发出的 FREE。
+        WaitFlag<HardEvent::M_MTE1>(EVENT_ID_RESIDENT_B0);
+        LocalTensor<filterType> b0Full(TPosition::B2, 0, fullB0ElemCount_);
+        for (uint32_t kIdx = 0; kIdx < kIter_; ++kIdx) {
+            uint32_t kOff = kIdx * tiling_->baseK;
+            uint32_t curK = min(tiling_->baseK, kTotal_ - kOff);
+            // LocalTensor 下标是元素偏移；full B0 的唯一合法布局为 [kOff, baseN]。
+            LocalTensor<filterType> b0Segment = b0Full[kOff * tiling_->baseN];
+            LoadBL0(b0Segment, b1, kOff, curK, tiling_->baseN);
+        }
+        SetFlag<HardEvent::MTE1_M>(EVENT_ID_RESIDENT_B0);
+        // 新 key 的首个真实 Mmad 之前只消费一次 READY，后续 pack/sub 直接复用同一 full B0。
+        WaitFlag<HardEvent::MTE1_M>(EVENT_ID_RESIDENT_B0);
+        residentB0NIdx_ = nIdx;
+    }
+
+    __aicore__ inline void LoadResidentSmallBlockA0(const LocalTensor<dedyType>& a1, uint32_t localHoSize,
+                                                    uint32_t localPadUp, uint32_t localMStart, uint32_t validM,
+                                                    uint32_t kIter, event_t a1EventId, bool needReuseA1,
+                                                    bool syncMte1ToMte2)
+    {
+        uint32_t kOff = kIter * tiling_->baseK;
+        uint32_t curK = min(tiling_->baseK, kTotal_ - kOff);
+        uint32_t buf = kIter & 1U;
+        event_t eventId = static_cast<event_t>(buf == 0 ? EVENT_ID_M_MTE1_0 : EVENT_ID_M_MTE1_1);
+        LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
+        WaitFlag<HardEvent::M_MTE1>(eventId);
+        LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, validM, kOff, curK);
+        SetFlag<HardEvent::MTE1_M>(eventId);
+        if (kIter + 1 == kIter_ && needReuseA1) {
+            SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
+        }
+        if (kIter + 1 == kIter_ && syncMte1ToMte2) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_SERIAL);
+        }
+    }
+
     __aicore__ inline void LoadSmallBlockL0(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
                                             uint32_t localHoSize, uint32_t localPadUp, uint32_t localMStart,
                                             uint32_t validM, uint32_t computeN, uint32_t kIter, event_t a1EventId,
@@ -389,12 +490,73 @@ private:
         }
     }
 
+    __aicore__ inline void CalResidentSmallBlockMmad(const LocalTensor<dedyType>& a1, LocalTensor<L0cT>& c0,
+                                                     uint32_t localHoSize, uint32_t localPadUp, uint32_t localMStart,
+                                                     uint32_t validM, uint32_t computeM, uint32_t computeN,
+                                                     event_t a1EventId, bool needReuseA1, bool syncMte1ToMte2,
+                                                     bool releaseResidentB0)
+    {
+        MmadParams mmCommand;
+        mmCommand.m = computeM;
+        mmCommand.n = computeN;
+        bool firstMmad = true;
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+        if constexpr (std::is_same<dedyType, half>::value) {
+            mmCommand.fixShiftVal = tiling_->fixedShiftVal;
+        }
+#endif
+        // full B0 与 A0 的 bank 生命周期完全解耦：B0 固定从元素 kOff*baseN 消费，A0 继续 6/7 双缓冲。
+        LoadResidentSmallBlockA0(a1, localHoSize, localPadUp, localMStart, validM, 0, a1EventId, needReuseA1,
+                                 syncMte1ToMte2);
+        LocalTensor<filterType> b0Full(TPosition::B2, 0, fullB0ElemCount_);
+        for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
+            uint32_t kOff = kIter * tiling_->baseK;
+            uint32_t curK = min(tiling_->baseK, kTotal_ - kOff);
+            uint32_t buf = kIter & 1U;
+            event_t eventId = static_cast<event_t>(buf == 0 ? EVENT_ID_M_MTE1_0 : EVENT_ID_M_MTE1_1);
+            LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
+            LocalTensor<filterType> b0 = b0Full[kOff * tiling_->baseN];
+            WaitFlag<HardEvent::MTE1_M>(eventId);
+            if (kIter + 1 < kIter_) {
+                LoadResidentSmallBlockA0(a1, localHoSize, localPadUp, localMStart, validM, kIter + 1, a1EventId,
+                                         needReuseA1, syncMte1ToMte2);
+            }
+            mmCommand.k = curK;
+            if (firstMmad && hasBias_) {
+                LocalTensor<L0cT> biasBT(TPosition::C2, 0, computeN);
+                mmCommand.cmatrixInitVal = false;
+                mmCommand.cmatrixSource = true;
+                mmCommand.isBias = true;
+                Mmad(c0, a0, b0, biasBT, mmCommand);
+            } else {
+                mmCommand.cmatrixInitVal = firstMmad;
+                mmCommand.cmatrixSource = false;
+                mmCommand.isBias = false;
+                Mmad(c0, a0, b0, mmCommand);
+            }
+            if (computeM * computeN < SMALL_KERNEL_MN_PIPE_BARRIER_THRESHOLD) {
+                PipeBarrier<PIPE_M>();
+            }
+            firstMmad = false;
+            SetFlag<HardEvent::M_MTE1>(eventId);
+            if (releaseResidentB0 && kIter + 1 == kIter_) {
+                // 只有存在下一不同 key 时，旧 key 最后一次真实 Mmad 才归还 full B0；终态不制造悬空 token。
+                SetFlag<HardEvent::M_MTE1>(EVENT_ID_RESIDENT_B0);
+            }
+        }
+    }
+
     __aicore__ inline void CalSmallBlockMmad(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
                                              LocalTensor<L0cT>& c0, uint32_t localHoSize, uint32_t localPadUp,
                                              uint32_t localMStart, uint32_t validM, uint32_t computeM,
                                              uint32_t computeN, event_t a1EventId, bool needReuseA1,
-                                             bool syncMte1ToMte2)
+                                             bool syncMte1ToMte2, bool releaseResidentB0)
     {
+        if (residentB0_) {
+            CalResidentSmallBlockMmad(a1, c0, localHoSize, localPadUp, localMStart, validM, computeM, computeN,
+                                      a1EventId, needReuseA1, syncMte1ToMte2, releaseResidentB0);
+            return;
+        }
         MmadParams mmCommand;
         mmCommand.m = computeM;
         mmCommand.n = computeN;
@@ -448,45 +610,62 @@ private:
     }
 
     __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf,
-                                             bool needReuseA1, bool syncMte1ToMte2)
+                                             bool needReuseA1, bool syncMte1ToMte2, bool releaseResidentB0)
     {
-        uint32_t mStart = 0;
+        uint32_t packStart = 0;
         uint32_t nStart = 0;
-        uint32_t curM = 0;
+        uint32_t curPackM = 0;
         uint32_t curN = 0;
-        if (!GetSmallBlockRange(mIdx, nIdx, mStart, nStart, curM, curN)) {
+        if (!GetSmallBlockRange(mIdx, nIdx, packStart, nStart, curPackM, curN)) {
             return;
         }
 
-        LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
+        LocalTensor<dedyType> a1PackBase(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
         LocalTensor<L0cT> c0(TPosition::CO1, 0, SMALL_KERNEL_L0C_BUF_SIZE / sizeof(L0cT));
-        uint32_t computeM = Convolution3DBackpropFunc::AlignUp16(curM);
         uint32_t computeN = tiling_->baseN;
         event_t a1EventId = GetA1EventId(a1Buf);
-        SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
-        SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
-        uint32_t localHoStart = 0;
-        uint32_t localHoSize = 0;
-        uint32_t localPadUp = 0;
-        uint32_t localMStart = 0;
-        CalcLocalA1Params(mStart, curM, localHoStart, localHoSize, localPadUp, localMStart);
+        uint32_t packLocalHoStart = 0;
+        uint32_t packLocalHoSize = 0;
+        uint32_t packLocalPadUp = 0;
+        uint32_t packLocalMStart = 0;
+        CalcLocalA1Params(packStart, curPackM, packLocalHoStart, packLocalHoSize, packLocalPadUp, packLocalMStart);
+
+        // 首个子块沿用 P5 的令牌发射顺序；后续子块只能在前一子块 drain 后补发。
+        SetSmallBlockL0FreeTokens();
+        // producer ready 属于整个 A1 pack，只在第一个 baseM 子块前消费一次。
         WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
-        PrepareSmallBlockChannelWise();
+        PrepareResidentB0(b1, nIdx);
+        uint32_t mL0Cnt = static_cast<uint32_t>(
+            DivCeil(static_cast<uint64_t>(curPackM), static_cast<uint64_t>(tiling_->baseM)));
+        for (uint32_t subIdx = 0; subIdx < mL0Cnt; ++subIdx) {
+            uint32_t subOffset = subIdx * tiling_->baseM;
+            uint32_t subStart = packStart + subOffset;
+            uint32_t curM = min(tiling_->baseM, curPackM - subOffset);
+            uint32_t computeM = Convolution3DBackpropFunc::AlignUp16(curM);
+            // A1 始终使用 pack 基址和 pack 高度/padding。sub 只通过 pack 坐标中的 mStartPt 前进；
+            // 物理 H-row 偏移会破坏 [C1,H,W,C0] 的 C1 pitch，因此绝不能切 LocalTensor。
+            uint32_t mStartPt = packLocalMStart + subOffset;
 
-        CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, curM, computeM, computeN, a1EventId,
-                          needReuseA1, syncMte1ToMte2);
+            // sub H 窗口包含关系及 logicalRowOffsetElems 已由 Host 对每个 8 核任务逐一校验；
+            // Kernel 不重复计算不可观测的审计量，更不能把它用于 LocalTensor 物理偏移。
 
-        WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
-        WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
+            if (subIdx > 0) {
+                SetSmallBlockL0FreeTokens();
+            }
+            PrepareSmallBlockChannelWise();
+            bool isLastSub = subIdx + 1 == mL0Cnt;
+            CalSmallBlockMmad(a1PackBase, b1, c0, packLocalHoSize, packLocalPadUp, mStartPt, curM, computeM, computeN,
+                              a1EventId, isLastSub && needReuseA1, isLastSub && syncMte1ToMte2,
+                              isLastSub && releaseResidentB0);
 
-        SetFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
-        WaitFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
-
-        CopyOut(c0, batchIdx, mStart, nStart, curM, computeM, curN);
-
-        SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
-        WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
+            DrainSmallBlockL0FreeTokens();
+            SetFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
+            WaitFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
+            CopyOut(c0, batchIdx, subStart, nStart, curM, computeM, curN);
+            SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
+            WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
+        }
     }
 
     __aicore__ inline void CalSmallBlockGroupIdx(uint64_t basicBlockIdx, uint32_t& batchIdx, uint32_t& groupIdx,
@@ -526,43 +705,62 @@ private:
     __aicore__ inline void CalSmallBlockGroupCore(uint32_t batchIdx, uint32_t groupIdx, uint32_t mIdx, uint32_t a1Buf,
                                                   bool needReuseA1, bool syncMte1ToMte2)
     {
-        uint32_t mStart = mIdx * tiling_->singleCoreM;
-        uint32_t curM = min(static_cast<uint32_t>(tiling_->singleCoreM), static_cast<uint32_t>(hiWi_ - mStart));
+        uint32_t packStart = mIdx * tiling_->singleCoreM;
+        uint32_t curPackM = min(static_cast<uint32_t>(tiling_->singleCoreM), static_cast<uint32_t>(hiWi_ - packStart));
         uint32_t cinStart = groupIdx * tiling_->cinG;
         uint32_t curN = min(tiling_->cinG, tiling_->cin - cinStart);
-        uint32_t computeM = Convolution3DBackpropFunc::AlignUp16(curM);
         uint32_t computeN = tiling_->baseN;
-        uint32_t localHoStart = 0;
-        uint32_t localHoSize = 0;
-        uint32_t localPadUp = 0;
-        uint32_t localMStart = 0;
-        CalcLocalA1Params(mStart, curM, localHoStart, localHoSize, localPadUp, localMStart);
+        uint32_t packLocalHoStart = 0;
+        uint32_t packLocalHoSize = 0;
+        uint32_t packLocalPadUp = 0;
+        uint32_t packLocalMStart = 0;
+        CalcLocalA1Params(packStart, curPackM, packLocalHoStart, packLocalHoSize, packLocalPadUp, packLocalMStart);
 
-        LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
+        LocalTensor<dedyType> a1PackBase(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
         LocalTensor<L0cT> c0(TPosition::CO1, 0, SMALL_KERNEL_L0C_BUF_SIZE / sizeof(L0cT));
         event_t a1EventId = GetA1EventId(a1Buf);
+        // 与 group=1 一致，首个子块在 pack ready 前先发出 P5 原有的 L0 bank 初始令牌。
         SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
+        // group-enlarge 的 AIV→AIC 权重就绪与 A1 ready 都属于整个 pack，只等待一次。
         WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
             CrossCoreWaitFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE1>(
                 Convolution3DBackpropFunc::FLAG_MTE1_ID_1);
         }
-        PrepareSmallBlockChannelWise();
-        CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, curM, computeM, computeN, a1EventId,
-                          needReuseA1, syncMte1ToMte2);
+
+        uint32_t mL0Cnt = static_cast<uint32_t>(
+            DivCeil(static_cast<uint64_t>(curPackM), static_cast<uint64_t>(tiling_->baseM)));
+        for (uint32_t subIdx = 0; subIdx < mL0Cnt; ++subIdx) {
+            uint32_t subOffset = subIdx * tiling_->baseM;
+            uint32_t subStart = packStart + subOffset;
+            uint32_t curM = min(tiling_->baseM, curPackM - subOffset);
+            uint32_t computeM = Convolution3DBackpropFunc::AlignUp16(curM);
+            uint32_t mStartPt = packLocalMStart + subOffset;
+
+            // group 路径复用同一 Host 审计合同，Kernel 同样只使用 pack 基址与 mStartPt。
+
+            if (subIdx > 0) {
+                SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
+                SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
+            }
+            PrepareSmallBlockChannelWise();
+            bool isLastSub = subIdx + 1 == mL0Cnt;
+            CalSmallBlockMmad(a1PackBase, b1, c0, packLocalHoSize, packLocalPadUp, mStartPt, curM, computeM, computeN,
+                              a1EventId, isLastSub && needReuseA1, isLastSub && syncMte1ToMte2, false);
+            WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
+            WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
+            SetFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
+            WaitFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
+            CopyOutGroup(c0, batchIdx, groupIdx, subStart, curM, computeM, curN);
+            SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
+            WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
+        }
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
             CrossCoreSetFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE1>(
                 Convolution3DBackpropFunc::FLAG_MTE1_ID_2);
         }
-        WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
-        WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
-        SetFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
-        WaitFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
-        CopyOutGroup(c0, batchIdx, groupIdx, mStart, curM, computeM, curN);
-        SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
-        WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
     }
 
     __aicore__ inline void CalSmallBlockGroupSingleBuffer(uint64_t curRound, uint64_t basicIdx, uint32_t batchIdx,
