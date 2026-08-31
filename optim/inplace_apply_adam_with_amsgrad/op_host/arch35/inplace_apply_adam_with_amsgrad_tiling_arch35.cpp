@@ -182,10 +182,14 @@ static bool ReadScalar(const gert::TilingContext* ctx, size_t index, float& out)
 {
     const gert::Tensor* tensor = ctx->GetInputTensor(index);
     if (tensor == nullptr) {
+        // Expected in the aclnn runtime path (framework does not stage scalars);
+        // the kernel recomputes alpha from GM in that case.
+        OP_LOGI(ctx->GetNodeName(), "ReadScalar: input tensor %zu is nullptr (not staged).", index);
         return false;
     }
     const void* addr = tensor->GetAddr();
     if (addr == nullptr) {
+        OP_LOGI(ctx->GetNodeName(), "ReadScalar: input %zu device addr is nullptr (not staged).", index);
         return false;
     }
     // Tensor is expected to be 1-element fp32 (host TilingFunc only reads
@@ -277,6 +281,7 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
     for (size_t i = 4; i <= 9; ++i) {
         const auto* scalarDesc = context->GetInputDesc(i);
         if (scalarDesc == nullptr) {
+            OP_LOGE(context->GetNodeName(), "Scalar input desc (index %zu) is nullptr; skip dtype check for it.", i);
             continue;
         }
         const ge::DataType scalarDtype = scalarDesc->GetDataType();
