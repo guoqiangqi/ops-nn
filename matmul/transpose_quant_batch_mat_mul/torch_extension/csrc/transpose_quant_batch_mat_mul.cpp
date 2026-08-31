@@ -52,19 +52,20 @@ at::Tensor transpose_quant_batch_mat_mul(
     const at::Tensor& x1_scale_real = x1_scale.value_or(at::Tensor());
     const at::Tensor& x2_scale_real = x2_scale.value_or(at::Tensor());
 
-    // The torch interface only exposes the MX path: MXFP8 (float8_e4m3fn + e8m0
-    // scale) and MXFP4 (float4_e2m1 + e8m0 scale).  Reject FP8-INT8 / Hifp8
-    // inputs up-front so the user sees a clear error instead of a downstream
-    // aclnn/graph failure.
+    // The torch interface supports MX fp4/fp8 (float4_e2m1/float8_e4m3fn with
+    // e8m0 scale), FP8 (float8_e4m3fn with float scale), and HIFP8 (hifloat8
+    // with uint64 scale).  The aclnn op_api layer handles dtype dispatch.
     const aclDataType x1_acl = x1_dtype.has_value() ? GetAclDataType(x1_dtype.value()) :
-                                                      ConvertToAclDataType(x1.scalar_type());
+                                                       ConvertToAclDataType(x1.scalar_type());
     const aclDataType x2_acl = x2_dtype.has_value() ? GetAclDataType(x2_dtype.value()) :
-                                                      ConvertToAclDataType(x2.scalar_type());
-    const bool x1_mx = (x1_acl == ACL_FLOAT4_E2M1) || (x1_acl == ACL_FLOAT8_E4M3FN);
-    const bool x2_mx = (x2_acl == ACL_FLOAT4_E2M1) || (x2_acl == ACL_FLOAT8_E4M3FN);
-    TORCH_CHECK(x1_mx, "x1 must be float4_e2m1 or float8_e4m3fn (MX fp4/fp8) in the torch interface, got aclDataType ",
+                                                       ConvertToAclDataType(x2.scalar_type());
+    const bool x1_supported = (x1_acl == ACL_FLOAT4_E2M1) || (x1_acl == ACL_FLOAT8_E4M3FN) ||
+                              (x1_acl == ACL_HIFLOAT8);
+    const bool x2_supported = (x2_acl == ACL_FLOAT4_E2M1) || (x2_acl == ACL_FLOAT8_E4M3FN) ||
+                               (x2_acl == ACL_HIFLOAT8);
+    TORCH_CHECK(x1_supported, "x1 must be float4_e2m1, float8_e4m3fn, or hifloat8 in the torch interface, got aclDataType ",
                 x1_acl);
-    TORCH_CHECK(x2_mx, "x2 must be float4_e2m1 or float8_e4m3fn (MX fp4/fp8) in the torch interface, got aclDataType ",
+    TORCH_CHECK(x2_supported, "x2 must be float4_e2m1, float8_e4m3fn, or hifloat8 in the torch interface, got aclDataType ",
                 x2_acl);
     const aclDataType x1_scale_acl = x1_scale_dtype.has_value() ?
                                          GetAclDataType(x1_scale_dtype.value()) :
@@ -74,10 +75,23 @@ at::Tensor transpose_quant_batch_mat_mul(
                                          GetAclDataType(x2_scale_dtype.value()) :
                                          (x2_scale_real.defined() ? ConvertToAclDataType(x2_scale_real.scalar_type()) :
                                                                     ACL_DT_UNDEFINED);
-    TORCH_CHECK(x1_scale_acl == ACL_DT_UNDEFINED || x1_scale_acl == ACL_FLOAT8_E8M0,
-                "x1_scale must be float8_e8m0 (MX scale) in the torch interface, got aclDataType ", x1_scale_acl);
-    TORCH_CHECK(x2_scale_acl == ACL_DT_UNDEFINED || x2_scale_acl == ACL_FLOAT8_E8M0,
-                "x2_scale must be float8_e8m0 (MX scale) in the torch interface, got aclDataType ", x2_scale_acl);
+    // Scale dtype validation: e8m0 for MX, float for FP8, uint64 for HIFP8
+    const bool is_hifp8 = (x1_acl == ACL_HIFLOAT8) || (x2_acl == ACL_HIFLOAT8);
+    const bool is_mx = (x1_acl == ACL_FLOAT4_E2M1) || (x1_acl == ACL_FLOAT8_E4M3FN);
+    if (is_mx) {
+        TORCH_CHECK(x1_scale_acl == ACL_DT_UNDEFINED || x1_scale_acl == ACL_FLOAT8_E8M0,
+                    "x1_scale must be float8_e8m0 (MX scale) for MX input, got aclDataType ", x1_scale_acl);
+        TORCH_CHECK(x2_scale_acl == ACL_DT_UNDEFINED || x2_scale_acl == ACL_FLOAT8_E8M0,
+                    "x2_scale must be float8_e8m0 (MX scale) for MX input, got aclDataType ", x2_scale_acl);
+    } else if (is_hifp8) {
+        // HIFP8: x2_scale must be uint64 (per-channel) or undefined; x1_scale optional (float per-tensor)
+        TORCH_CHECK(x2_scale_acl == ACL_UINT64 || x2_scale_acl == ACL_DT_UNDEFINED,
+                    "x2_scale must be uint64 (HIFP8 per-channel scale) for HIFP8 input, got aclDataType ", x2_scale_acl);
+    } else {
+        // FP8: x2_scale must be float (per-channel) or undefined; x1_scale optional (float per-token)
+        TORCH_CHECK(x2_scale_acl == ACL_DT_UNDEFINED || x2_scale_acl == ACL_FLOAT,
+                    "x2_scale must be float (FP8 per-channel scale) for FP8 input, got aclDataType ", x2_scale_acl);
+    }
 
     const int64_t b_idx = 0;
     const int64_t m_idx = 1;
