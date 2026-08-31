@@ -67,7 +67,8 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
     }
     if (socVersion == platform_ascendc::SocVersion::ASCEND910B ||
         socVersion == platform_ascendc::SocVersion::ASCEND910_93 ||
-        socVersion == platform_ascendc::SocVersion::KIRINX90) {
+        socVersion == platform_ascendc::SocVersion::KIRINX90 ||
+        socVersion == platform_ascendc::SocVersion::ASCEND310P) {
         std::vector<int32_t> regitserList = {MSD_PRIORITY, PERBLOCK_PRIORITY, PERGROUP_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
     } else if (supportMmadS8S4) {

@@ -37,6 +37,9 @@ struct alignas(8) QuantBatchMatmulV4MsdTilingData {
     uint32_t kSize;
     uint32_t nSize;
     uint32_t groupSize;
+    /* 310P K_C only: K-split chunk size (L0B-budget-capped, 64-aligned).
+     * 0 = unused (K_G uses groupSize; A2/A3 kernel does not read it). */
+    uint32_t kTileSize = 0;
     TCubeTiling matmulTiling;
 };
 #pragma pack(pop)
