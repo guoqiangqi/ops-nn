@@ -336,6 +336,18 @@ def write_back(dst, src):
 # Custom compare utilities
 # ============================================================================
 
+_FPX_DTYPES = (
+    np_fp4_e2m1,
+    np_fp4_e1m2,
+    np_fp8_e4m3,
+    np_fp8_e5m2,
+    np_mx_scale,
+)
+
+
+def _is_fpx_dtype(dt):
+    return any(dt == d for d in _FPX_DTYPES)
+
 
 def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
     """基于 np.isclose 的自定义精度比较，复现 ttk --compare close 的行为。
@@ -361,8 +373,12 @@ def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
 
     csv = compare_context.csv_fields if compare_context else {}
 
-    if np.issubdtype(npu_out.dtype, np.integer):
-        match = np.abs(npu_out.astype(np.int64) - golden_out.astype(np.int64)) <= 1
+    if np.issubdtype(npu_out.dtype, np.integer) or _is_fpx_dtype(npu_out.dtype):
+        npu_cmp = npu_out.view(np.uint8) if _is_fpx_dtype(npu_out.dtype) else npu_out
+        golden_cmp = (
+            golden_out.view(np.uint8) if _is_fpx_dtype(golden_out.dtype) else golden_out
+        )
+        match = np.abs(npu_cmp.astype(np.int64) - golden_cmp.astype(np.int64)) <= 1
         precision = match.sum() / match.size
         return {"pass": bool(match.all()), "precision": round(precision * 100, 4)}
 
