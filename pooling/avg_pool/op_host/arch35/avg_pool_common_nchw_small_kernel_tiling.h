@@ -20,7 +20,7 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
-#include "avg_pool_common.h"
+#include "avg_pool_tiling.h"
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
 #include "pooling/avg_pool/op_kernel/arch35/avg_pool_struct.h"
