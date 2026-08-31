@@ -30,11 +30,13 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
         "-DKFC_L1_RESERVER_SIZE=0 -D__fp8e4m3=fp8_e5m2_t -D__fp4e2m1x2=int8_t -D__fp8e8m0=fp8_e8m0_t -DDTYPE_X1=fp8_e5m2_t -DDTYPE_X2=fp8_e5m2_t -DDTYPE_X1_SCALE=float -DDTYPE_X2_SCALE=float  -DDTYPE_Y=half"
         mat_mul_v3 batch_mat_mul_v3 quant_batch_matmul_v3
     )
-    add_custom_target(tqbmm_stub_mx_h
-        COMMAND ${CMAKE_COMMAND} -E echo "// stub for UT host compile" > ${CMAKE_BINARY_DIR}/tbe/ascendc/transpose_quant_batch_mat_mul/arch35/transpose_quant_batch_mat_mul_mx.h
+    set(STUB_DIR ${CMAKE_BINARY_DIR}/tbe/ascendc/transpose_quant_batch_mat_mul/arch35)
+    add_custom_target(tqbmm_stub_blaze_h
+        COMMAND ${CMAKE_COMMAND} -DSTUB_DIR=${STUB_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/ut/op_kernel/generate_stubs.cmake
         DEPENDS ascendc_kernel_ut_src_copy_transpose_quant_batch_mat_mul
+        COMMENT "Generating blaze stub headers for UT"
     )
     if (TARGET opkernel_transpose_quant_batch_mat_mul)
-        add_dependencies(opkernel_transpose_quant_batch_mat_mul tqbmm_stub_mx_h)
+        add_dependencies(opkernel_transpose_quant_batch_mat_mul tqbmm_stub_blaze_h)
     endif()
 endif()

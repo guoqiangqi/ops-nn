@@ -18,6 +18,8 @@
 #include "transpose_quant_batch_mat_mul_tiling_key_public.h"
 #include "transpose_quant_batch_mat_mul_asw_block_advanced.h"
 #include "transpose_quant_batch_mat_mul_mx.h"
+#include "transpose_quant_batch_mat_mul_fixpipe_quant.h"
+#include "transpose_quant_batch_mat_mul_mix.h"
 
 using namespace TransposeQuantBatchMatMulAdvanced;
 
@@ -71,6 +73,31 @@ constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG = GetMDLConfig(false, fa
         }                                                                                                              \
     } while (0)
 
+#define TQBMM_FIXPIPE_QUANT_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout)                                               \
+    do {                                                                                                               \
+        constexpr uint64_t NON_CONTIGUOUS_TYPE = (PERM_X1 == 1) ?                                                      \
+                                                     static_cast<uint64_t>(                                            \
+                                                         Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) : \
+                                                     0UL;                                                              \
+        if ASCEND_IS_AIC {                                                                                             \
+            TqbmmFixpipeQuantTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, \
+                                             cLayout, 0, PERM_X1, NON_CONTIGUOUS_TYPE>(aGM, bGM, x2_scaleGM, biasGM, \
+                                                                                          x1_scaleGM, cGM,         \
+                                                                                          tilingData);              \
+        }                                                                                                              \
+    } while (0)
+
+#define TQBMM_MIX_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout)                                                         \
+    do {                                                                                                               \
+        constexpr uint64_t NON_CONTIGUOUS_TYPE = (PERM_X1 == 1) ?                                                      \
+                                                     static_cast<uint64_t>(                                            \
+                                                         Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1) : \
+                                                     0UL;                                                              \
+        TqbmmMixTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_X1_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout,      \
+                                bLayout, cLayout, 0, PERM_X1, NON_CONTIGUOUS_TYPE>(aGM, bGM, x2_scaleGM, biasGM,      \
+                                                                                     x1_scaleGM, cGM, tilingData);    \
+    } while (0)
+
 template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t PRECISION_MODE, int8_t API_LEVEL>
 __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR x1_scaleGM,
                                                          GM_ADDR x2_scaleGM, GM_ADDR cGM, GM_ADDR workspaceGM,
@@ -78,6 +105,10 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
 {
     constexpr bool isMxfp8 = std::is_same_v<DTYPE_X1, __fp8e4m3> && std::is_same_v<DTYPE_X2_SCALE, __fp8e8m0>;
     constexpr bool isMxfp4 = std::is_same_v<DTYPE_X1, __fp4e2m1x2> && std::is_same_v<DTYPE_X2_SCALE, __fp8e8m0>;
+    constexpr bool isHifp8 = std::is_same_v<DTYPE_X2_SCALE, uint64_t>;
+    // constexpr bool isHifp8 = sizeof(DTYPE_X2_SCALE) == sizeof(uint64_t);
+    constexpr bool isFp8 = std::is_same_v<DTYPE_X1, __fp8e5m2> && std::is_same_v<DTYPE_X2_SCALE, float>;
+    // constexpr bool isFp8 = !isMxfp8 && !isMxfp4 && !isHifp8;
     constexpr bool aTran = false;
     constexpr bool bTran = (PERM_X2 == 1);
     TPipe pipe;
@@ -97,6 +128,12 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
 
     if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && (isMxfp8 || isMxfp4)) {
         TQBMM_MX_BLAZE_IMPL_CLASS(layoutA, layoutB, layoutC);
+    }
+    if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && isHifp8) {
+        TQBMM_FIXPIPE_QUANT_BLAZE_IMPL_CLASS(layoutA, layoutB, layoutC);
+    }
+    if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && isFp8) {
+        TQBMM_MIX_BLAZE_IMPL_CLASS(layoutA, layoutB, layoutC);
     }
     if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::HIGH_LEVEL)) {
         if constexpr (sizeof(DTYPE_X2_SCALE) == sizeof(uint64_t)) {
