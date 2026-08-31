@@ -411,7 +411,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint32_t curK = tiling_->kL0;
         uint32_t curKAL0 = tiling_->kL0;
         if (kl0Iter == kL0MaxIter - 1) {
-            curKAL0 = kTotalFmap_ * tiling_->kh * tiling_->kw % tiling_->kL0;
+            curKAL0 = kTotalFmap_ % tiling_->kL0;
             curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
             curK = AlignB(curKAL0, GK0);
         }
@@ -1174,7 +1174,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     GlobalTensor<OutputT> outputGm;
     outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ OutputT*>(yAddr) + batchOutOff + nOutOff);
 
-    FixpipeParamsC310<Layout> fp;
+    FixpipeParamsArch3510<Layout> fp;
 #if defined(__DAV_35_FAMILY__)
     if constexpr (AscendC::IsSameType<weightType, half>::value) {
         fp.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - tiling_->fixedShiftValue;
