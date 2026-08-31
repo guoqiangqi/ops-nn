@@ -20,14 +20,12 @@
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
-#include "matmul/common/op_host/log_format_util.h"
 #include "op_cache_tiling.h"
 #include "op_api/op_util.h"
 #include "quant_batch_matmul_v4_checker_for_mmads8s4.h"
 #include "quant_batch_matmul_v4_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 
-using Ops::NN::FormatString;
 using Ops::NN::MathUtil;
 
 namespace {
@@ -154,14 +152,11 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckDtype() const
     // bias is optional. If bias exists, it must be FLOAT32.
     if (biasDesc != nullptr) {
         auto biasDtype = biasDesc->GetDataType();
-        auto biasDtypeStr = ge::TypeUtils::DataTypeToSerialString(biasDtype);
         OP_TILING_CHECK(
             biasDtype != ge::DT_FLOAT,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                inputParams_.opName, "bias", biasDtypeStr.c_str(),
-                FormatString("When the quant mode is G-B, the expected bias dtype to be FLOAT32, "
-                             "but actual bias dtype is %s.", biasDtypeStr.c_str())
-                    .c_str()),
+                inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
+                "When the quant mode is G-B, the dtype of bias must be DT_FLOAT32"),
             return false);
     }
 
