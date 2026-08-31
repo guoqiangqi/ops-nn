@@ -29,9 +29,9 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void fused_adam(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs,
                                                  GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale,
-                                                 GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR exp_avgs_ref,
-                                                 GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
-                                                 GM_ADDR workspace, GM_ADDR tiling);
+                                                 GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR grads_ref,
+                                                 GM_ADDR exp_avgs_ref, GM_ADDR exp_avg_sqs_ref,
+                                                 GM_ADDR max_exp_avg_sqs_ref, GM_ADDR workspace, GM_ADDR tiling);
 
 class FusedAdamKernelTest : public testing::Test {
 protected:
@@ -49,8 +49,8 @@ inline T1 CeilA2B(T1 a, T2 b)
 }
 
 template <typename T>
-uint8_t* CreateNormTensorList(const bool isInput, const std::vector<std::vector<uint64_t>>& shapeInfos, const char* d_type,
-                              const char* tag = "fused_adam")
+uint8_t* CreateNormTensorList(const bool isInput, const std::vector<std::vector<uint64_t>>& shapeInfos,
+                              const char* d_type, const char* tag = "fused_adam")
 {
     uint64_t tensorListDescCount = 1 + shapeInfos.size() * 2;
     for (auto s : shapeInfos) {
@@ -205,8 +205,8 @@ void RunFusedAdamTest(const std::vector<std::vector<uint64_t>>& shapeInfos, cons
         ICPU_SET_TILING_KEY(0);
     }
     ICPU_RUN_KF(fused_adam, blockDim, paramsBuf, gradsBuf, expAvgsBuf, expAvgSqsBuf, maxExpAvgSqsBuf, stateStepsBuf,
-                gradScaleBuf, foundInfBuf, paramsRefBuf, gradsRefBuf, expAvgsRefBuf, expAvgSqsRefBuf, maxExpAvgSqsRefBuf, workspace,
-                (uint8_t*)(tiling));
+                gradScaleBuf, foundInfBuf, paramsRefBuf, gradsRefBuf, expAvgsRefBuf, expAvgSqsRefBuf,
+                maxExpAvgSqsRefBuf, workspace, (uint8_t*)(tiling));
 
     FreeNormTensorList<T>(paramsRefBuf, shapeInfos, d_type, "params_ref");
     FreeNormTensorList<T>(gradsRefBuf, shapeInfos, d_type, "grads_ref");

@@ -85,8 +85,8 @@ TEST_F(FusedAdamTiling, test_tiling_float32)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    auto param = gert::TilingData::CreateCap(16*1024);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(16*1024);
+    auto param = gert::TilingData::CreateCap(16 * 1024);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(16 * 1024);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
@@ -185,8 +185,8 @@ TEST_F(FusedAdamTiling, test_tiling_float16)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    auto param = gert::TilingData::CreateCap(16*1024);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(16*1024);
+    auto param = gert::TilingData::CreateCap(16 * 1024);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(16 * 1024);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
