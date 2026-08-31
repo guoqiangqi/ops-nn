@@ -156,27 +156,27 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // MTE2 -> MTE1 on the L1 staging buffers. Index 0 guards the weights,
     // biases and requant tables (loaded once); index 1 guards the feature-map
     // strips, which are reloaded for every cin block of every chunk.
-    SEvent<PIPE_MTE1, PIPE_MTE2, true> l1Free0;
-    SEvent<PIPE_MTE2, PIPE_MTE1, false> l1Ready0;
+    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> l1Free0;
+    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> l1Ready0;
     // w2 单独一本账：它只有 conv2 要用，所以把它的 GM->L1 挪进 band 里、排在 fm
     // 首段之后，让这 36,864 B 和 conv1 的计算重叠，而不是压在串行前缀里。
-    SEvent<PIPE_MTE2, PIPE_MTE1, false> l1Ready0b;
-    SEvent<PIPE_MTE1, PIPE_MTE2, true> l1Free1;
-    SEvent<PIPE_MTE2, PIPE_MTE1, false> l1Ready1;
+    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0B> l1Ready0b;
+    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> l1Free1;
+    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1> l1Ready1;
     // M <-> MTE1 on the double-buffered L0A/L0B pair.
     // 这一对只在前缀里用一次（BT 装载），DEvent 会白占两个 flag ID，改成 SEvent。
-    SEvent<PIPE_M, PIPE_MTE1, true> l0Free0;
-    SEvent<PIPE_MTE1, PIPE_M, false> l0Ready0;
-    DEvent<PIPE_M, PIPE_MTE1, true> l0Free1;
-    DEvent<PIPE_MTE1, PIPE_M, false> l0Ready1;
+    SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE0> l0Free0;
+    SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> l0Ready0;
+    DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> l0Free1;
+    DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B> l0Ready1;
     // M <-> MTE1 on the single L0B. 一个 band 两次：conv1 阶段装 w1 之前、conv2
     // 阶段装 w2 之前各一次 wait，对应两次 set（各自阶段最后一条 mmad 之后）。
     // 账：每 band 2 wait / 2 set，preset 补第一次，水位 1->0->1->0->1，不会为负。
-    SEvent<PIPE_M, PIPE_MTE1, true> l0bFree;
-    SEvent<PIPE_MTE1, PIPE_M, false> l0bReady;
+    SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE> l0bFree;
+    SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY> l0bReady;
     // FIX <-> M on L0C.
-    SEvent<PIPE_FIX, PIPE_M, true> fixFree;
-    SEvent<PIPE_M, PIPE_FIX, false> fixReady;
+    SEvent<PIPE_FIX, PIPE_M, true, EVID_FIXFREE> fixFree;
+    SEvent<PIPE_M, PIPE_FIX, false, EVID_FIXREADY> fixReady;
 
     GlobalTensor<FmT> x;
     x.SetGlobalBuffer((__gm__ FmT*)x_);
@@ -205,42 +205,37 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // Allocation ORDER matters only for the two uint64 tables: putting them
     // after the four int8 buffers puts them on a 512 B boundary, which keeps
     // the fixpipe's L1 -> FB fetch of the deq table comfortably aligned.
-    // 按 dtype 分三组，每组一次 InitBuffer，组内用 geometry 里的 constexpr 偏移
-    // 切开。LocalTensor 的 operator[] 是纯指针运算，编译期折叠，不产生任何调用。
-    // L1 上的运行时分配 8 次 -> 3 次。参考 conv2d_v2_c04_impl.h:161 的写法。
-    LocalTensor<FmT> l1i8 = AllocateLocalTensor<TPosition::A1, FmT>(L1_I8_ELEMS);
-    LocalTensor<ScaleT> l1u64 = AllocateLocalTensor<TPosition::A1, ScaleT>(L1_U64_ELEMS);
-    LocalTensor<BiasT> l1i32 = AllocateLocalTensor<TPosition::A1, BiasT>(L1_I32_ELEMS);
-
-    LocalTensor<FmT> fm = l1i8[FM_L1_OFF];
-    LocalTensor<MidT> mid = l1i8[MID_L1_OFF];
-    LocalTensor<WtT> w1l1 = l1i8[W1_L1_OFF];
-    LocalTensor<WtT> w2l1 = l1i8[W2_L1_OFF];
-    LocalTensor<ScaleT> s1l1 = l1u64[S1_L1_OFF];
-    LocalTensor<ScaleT> s2l1 = l1u64[S2_L1_OFF];
-    LocalTensor<BiasT> b1l1 = l1i32[B1_L1_OFF];
-    LocalTensor<BiasT> b2l1 = l1i32[B2_L1_OFF];
+    // 全部直接按字节地址构造，零次 TPipe::InitBuffer。地址表和「不重叠 / 不越界 /
+    // 对齐」的 static_assert 都在 geometry.h 里。
+    LocalTensor<FmT> fm = TensorAt<TPosition::A1, FmT>(FM_L1_ADDR, FM_L1_ELEMS);
+    LocalTensor<MidT> mid = TensorAt<TPosition::A1, MidT>(MID_L1_ADDR, MID_L1_ELEMS);
+    LocalTensor<WtT> w1l1 = TensorAt<TPosition::A1, WtT>(W1_L1_ADDR, W1_L1_ELEMS);
+    LocalTensor<WtT> w2l1 = TensorAt<TPosition::A1, WtT>(W2_L1_ADDR, W2_L1_ELEMS);
+    LocalTensor<ScaleT> s1l1 = TensorAt<TPosition::A1, ScaleT>(S1_L1_ADDR, S1_L1_ELEMS);
+    LocalTensor<ScaleT> s2l1 = TensorAt<TPosition::A1, ScaleT>(S2_L1_ADDR, S2_L1_ELEMS);
+    LocalTensor<BiasT> b1l1 = TensorAt<TPosition::A1, BiasT>(B1_L1_ADDR, B1_L1_ELEMS);
+    LocalTensor<BiasT> b2l1 = TensorAt<TPosition::A1, BiasT>(B2_L1_ADDR, B2_L1_ELEMS);
 
     // DBuff::Init takes ELEMENTS. The fp16 kernel spelled these 128*128 half =
     // 32,768 B; the same 32,768 B slot is 32,768 int8 elements.
     DBuff<FmT, TPosition::A2> l0a;
-    l0a.InitOne(L0A_SLOT_ELEMS);
+    l0a.InitAt(L0A_S0_ADDR, L0A_SLOT_ELEMS);
     // L0B 常驻整套权重，不再按 K tile 重装。一个 band 里 conv1 阶段装 w1、conv2
     // 阶段装 w2，各一次；mmad 按 k0 偏移去读。L0A 仍是 DBuff（fmap tile 每个 K
     // tile 都在变）。见 geometry 里 L0B_FULL_BYTES 那段。
-    LocalTensor<WtT> l0b = AllocateLocalTensor<TPosition::B2, WtT>(L0B_FULL_ELEMS);
+    LocalTensor<WtT> l0b = TensorAt<TPosition::B2, WtT>(L0B_ADDR, L0B_FULL_ELEMS);
     DBuff<BiasT, TPosition::C2> bt;
-    bt.InitOne(BT_SLOT_ELEMS);
+    bt.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
     // 一块共享 L0C：conv1 的 M 子块用它的前缀，conv2 用整块。两者在时间上互不
     // 重叠（conv1 最后一个子块 fixpipe 完才轮到 conv2），由 fixFree / fixReady 守。
     // 以前两个累加器必须并存，是把 HB 卡在 8 以内的那条约束；拆成两阶段之后没了。
-    LocalTensor<AccT> l0c = AllocateLocalTensor<TPosition::CO1, AccT>(L0C_SHARED_ELEMS);
+    LocalTensor<AccT> l0c = TensorAt<TPosition::CO1, AccT>(L0C_ADDR, L0C_SHARED_ELEMS);
 
     // mid is written by FIX (conv1's fixpipe) and read by MTE1 (conv2's
     // img2col), so it needs its own pair. midFree starts set because the first
     // chunk has no previous conv2 to wait for.
-    SEvent<PIPE_MTE1, PIPE_FIX, true> midFree;
-    SEvent<PIPE_FIX, PIPE_MTE1, false> midReady;
+    SEvent<PIPE_MTE1, PIPE_FIX, true, EVID_MIDFREE> midFree;
+    SEvent<PIPE_FIX, PIPE_MTE1, false, EVID_MIDREADY> midReady;
 
     // Weights, biases and requant tables are chunk-invariant: hoist them out.
     l1Free0.wait();

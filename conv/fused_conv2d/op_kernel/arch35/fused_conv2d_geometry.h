@@ -502,6 +502,57 @@ constexpr int B1_L1_OFF = 0;
 constexpr int B2_L1_OFF = B1_L1_OFF + B1_L1_ELEMS;
 constexpr int L1_I32_ELEMS = B2_L1_OFF + B2_L1_ELEMS;  // 128 elem = 512 B
 
+// ---------------------------------------------------------------------------
+// 各缓冲在自己那块 bank 里的**字节地址** —— 直接构造 LocalTensor 用。
+//
+// 从这一版起不再走 TPipe::InitBuffer：kernel_tensor.h:189 的
+// LocalTensor<T>(TPosition, byteAddr, elems) 直接构出描述符，运行时零开销。
+// 产线的 conv2d_v2 就是这么干的。代价是地址归我们管，所以下面有整套
+// static_assert 兜「不重叠、不越界、对齐」—— 比运行时分配器查得更早。
+// ---------------------------------------------------------------------------
+constexpr int FM_L1_ADDR = 0;
+constexpr int MID_L1_ADDR = FM_L1_ADDR + FM_L1_ELEMS * (int)sizeof(FmT);
+constexpr int W1_L1_ADDR = MID_L1_ADDR + MID_L1_ELEMS * (int)sizeof(MidT);
+constexpr int W2_L1_ADDR = W1_L1_ADDR + W1_L1_ELEMS * (int)sizeof(WtT);
+constexpr int S1_L1_ADDR = W2_L1_ADDR + W2_L1_ELEMS * (int)sizeof(WtT);
+constexpr int S2_L1_ADDR = S1_L1_ADDR + S1_L1_ELEMS * (int)sizeof(ScaleT);
+constexpr int B1_L1_ADDR = S2_L1_ADDR + S2_L1_ELEMS * (int)sizeof(ScaleT);
+constexpr int B2_L1_ADDR = B1_L1_ADDR + B1_L1_ELEMS * (int)sizeof(BiasT);
+constexpr int L1_END_ADDR = B2_L1_ADDR + B2_L1_ELEMS * (int)sizeof(BiasT);
+
+constexpr int L0A_S0_ADDR = 0;                       // L0A 两个槽
+constexpr int L0A_S1_ADDR = L0A_S0_ADDR + L0A_SLOT_BYTES;
+constexpr int L0B_ADDR = 0;                          // 整套权重常驻
+constexpr int BT_S0_ADDR = 0;                        // BT 两个槽（b1 / b2）
+constexpr int BT_S1_ADDR = BT_S0_ADDR + BT_SLOT_ELEMS * (int)sizeof(BiasT);
+constexpr int L0C_ADDR = 0;
+
+// ---------------------------------------------------------------------------
+// 硬件事件 ID 分配表 —— 不再调 AllocEventID，ID 在这里写死。
+//
+// **同一类硬件事件里不得重号，这是这个改动的全部正确性依据。** 跨类无所谓：
+// M_MTE1 的 0 号和 MTE1_M 的 0 号是两个不同的硬件 flag。
+//
+//   MTE1_MTE2 : l1Free0=0   l1Free1=1
+//   MTE2_MTE1 : l1Ready0=0  l1Ready0b=1  l1Ready1=2
+//   M_MTE1    : l0Free0=0   l0bFree=1    l0Free1={2,3}
+//   MTE1_M    : l0Ready0=0  l0bReady=1   l0Ready1={2,3}
+//   FIX_M     : fixFree=0
+//   M_FIX     : fixReady=0
+//   MTE1_FIX  : midFree=0
+//   FIX_MTE1  : midReady=0
+//
+// 单类最多用到 4 个（M_MTE1 / MTE1_M 的 0..3）。改之前 AllocEventID 在 M_MTE1
+// 上一度分出过 5 个且能跑，所以 4 个是安全的。
+// ---------------------------------------------------------------------------
+constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1;
+constexpr int EVID_L1READY0 = 0, EVID_L1READY0B = 1, EVID_L1READY1 = 2;
+constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3;
+constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3;
+constexpr int EVID_FIXFREE = 0, EVID_FIXREADY = 0;
+constexpr int EVID_MIDFREE = 0, EVID_MIDREADY = 0;
+constexpr int EVID_MAX_PER_KIND = 4;
+
 constexpr int L1_USED_BYTES = FM_L1_ELEMS * (int)sizeof(FmT) + MID_L1_ELEMS * (int)sizeof(MidT) +
                               W1_L1_ELEMS * (int)sizeof(WtT) + W2_L1_ELEMS * (int)sizeof(WtT) +
                               S1_L1_ELEMS * (int)sizeof(ScaleT) + S2_L1_ELEMS * (int)sizeof(ScaleT) +
@@ -633,6 +684,38 @@ static_assert(L0C1_ELEMS <= L0C_SHARED_ELEMS, "conv1 的子块必须能放进共
 static_assert(BT_SLOT_ELEMS * 2 * (int)sizeof(BiasT) <= BT_BYTES, "BT DBuff exceeds the bias table");
 static_assert(COUT1 <= BT_SLOT_ELEMS && COUT2 <= BT_SLOT_ELEMS, "bias row does not fit a BT slot");
 static_assert(L1_USED_BYTES <= L1_BYTES, "L1 residents exceed the bank");
+
+// ---- 手工管地址之后的兜底：不重叠、不越界、对齐 ----
+static_assert(L1_END_ADDR == L1_USED_BYTES, "L1 地址表首尾相接，不能有洞也不能重叠");
+static_assert(L1_END_ADDR <= L1_BYTES, "L1 地址表越界");
+static_assert(FM_L1_ADDR < MID_L1_ADDR && MID_L1_ADDR < W1_L1_ADDR && W1_L1_ADDR < W2_L1_ADDR &&
+                  W2_L1_ADDR < S1_L1_ADDR && S1_L1_ADDR < S2_L1_ADDR && S2_L1_ADDR < B1_L1_ADDR &&
+                  B1_L1_ADDR < B2_L1_ADDR,
+              "L1 地址必须严格递增");
+static_assert(FM_L1_ADDR % 512 == 0 && MID_L1_ADDR % 512 == 0 && W1_L1_ADDR % 512 == 0 &&
+                  W2_L1_ADDR % 512 == 0 && S1_L1_ADDR % 512 == 0 && S2_L1_ADDR % 512 == 0,
+              "L1 上的 int8 段和重量化表都必须 512 对齐 —— fixpipe 的 L1->FB 取数要求");
+static_assert(B1_L1_ADDR % 32 == 0 && B2_L1_ADDR % 32 == 0, "bias 地址必须 32 对齐");
+static_assert(L0A_S1_ADDR + L0A_SLOT_BYTES <= L0A_BYTES, "L0A 两个槽越界");
+static_assert(L0B_ADDR + L0B_FULL_BYTES <= L0B_BYTES, "L0B 越界");
+static_assert(BT_S1_ADDR + BT_SLOT_ELEMS * (int)sizeof(BiasT) <= BT_BYTES, "BT 两个槽越界");
+static_assert(L0C_ADDR + L0C_USED_BYTES <= L0C_BYTES, "L0C 越界");
+// 同类事件不得重号
+static_assert(EVID_L1FREE0 != EVID_L1FREE1, "MTE1_MTE2 事件重号");
+static_assert(EVID_L1READY0 != EVID_L1READY0B && EVID_L1READY0 != EVID_L1READY1 &&
+                  EVID_L1READY0B != EVID_L1READY1,
+              "MTE2_MTE1 事件重号");
+static_assert(EVID_L0FREE0 != EVID_L0BFREE && EVID_L0FREE0 != EVID_L0FREE1_A &&
+                  EVID_L0FREE0 != EVID_L0FREE1_B && EVID_L0BFREE != EVID_L0FREE1_A &&
+                  EVID_L0BFREE != EVID_L0FREE1_B && EVID_L0FREE1_A != EVID_L0FREE1_B,
+              "M_MTE1 事件重号");
+static_assert(EVID_L0READY0 != EVID_L0BREADY && EVID_L0READY0 != EVID_L0READY1_A &&
+                  EVID_L0READY0 != EVID_L0READY1_B && EVID_L0BREADY != EVID_L0READY1_A &&
+                  EVID_L0BREADY != EVID_L0READY1_B && EVID_L0READY1_A != EVID_L0READY1_B,
+              "MTE1_M 事件重号");
+static_assert(EVID_L1FREE1 < EVID_MAX_PER_KIND && EVID_L1READY1 < EVID_MAX_PER_KIND &&
+                  EVID_L0FREE1_B < EVID_MAX_PER_KIND && EVID_L0READY1_B < EVID_MAX_PER_KIND,
+              "事件 ID 超出单类可用数");
 // 三组分开开，总量不变；分组只是把 8 次 InitBuffer 变成 3 次。
 static_assert(L1_I8_ELEMS * (int)sizeof(FmT) + L1_U64_ELEMS * (int)sizeof(ScaleT) +
                       L1_I32_ELEMS * (int)sizeof(BiasT) == L1_USED_BYTES,
