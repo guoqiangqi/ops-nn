@@ -399,7 +399,7 @@ static bool CheckAscendCScenario(const aclTensor* x1, const aclTensor* x2, const
         OP_LOGI("Not mat_mul_v3 case for unsupported npu arch or unsupported Format.");
         return false;
     }
-    bool alwaysUseV3 = IsNpuArch3510Series();
+    bool alwaysUseV3 = IsNpuArch3510Series() || (npuArch == NpuArch::DAV_2201);
     return (alwaysUseV3 || Ops::NN::MmCheckHitV3Shape(x1, x2, bias, transposeX1, transposeX2,
                                                       mmOpInfo.support_info.mat2_format, mmOpInfo.supporSplitK));
 }
