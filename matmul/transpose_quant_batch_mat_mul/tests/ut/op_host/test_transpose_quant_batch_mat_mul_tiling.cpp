@@ -21,6 +21,9 @@
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
+#include "../../../op_host/op_tiling/transpose_quant_batch_mat_mul_simplifiedkey.h"
+#include "../../../op_host/op_tiling/arch35/transpose_quant_batch_mat_mul_tiling_advanced.h"
+#include "../../../op_host/op_tiling/arch35/transpose_quant_batch_mat_mul_asw_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -767,5 +770,126 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8GroupSize_Fail)
                       .Build();
     auto tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_EQ(opImpl->tiling(tiling_context), ge::GRAPH_FAILED);
+}
+
+// ================== GenSimplifiedKey tests ==================
+
+TEST(TransposeQuantBatchMatMulGenSimplifiedKeyTest, ContextNull)
+{
+    char key[128] = {0};
+    auto ret = optiling::transpose_quant_batch_matmul::GenSimplifiedKey(nullptr, key);
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+TEST(TransposeQuantBatchMatMulGenSimplifiedKeyTest, KeyNull)
+{
+    optiling::MatmulV3CompileInfo compileInfo;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    gert::StorageShape x1Shape = {{32, 16, 512}, {32, 16, 512}};
+    gert::StorageShape x2Shape = {{16, 512, 128}, {16, 512, 128}};
+    gert::StorageShape x1ScaleShape = {{32}, {32}};
+    gert::StorageShape x2ScaleShape = {{128}, {128}};
+    gert::StorageShape outShape = {{32, 16, 128}, {32, 16, 128}};
+    gert::KernelRunContextHolder holder;
+    holder = gert::TilingContextFaker()
+                 .SetOpType("TransposeQuantBatchMatMul")
+                 .NodeIoNum(5, 1)
+                 .IrInstanceNum({1, 1, 1, 1, 1})
+                 .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
+                 .OutputShapes({&outShape})
+                 .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                             {"perm_x1", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 0, 2})},
+                             {"perm_x2", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 1, 2})},
+                             {"perm_y", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 0, 2})}})
+                 .NodeInputTd(0, DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(1, DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(3, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(4, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .CompileInfo(&compileInfo)
+                 .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                 .TilingData(tilingData.get())
+                 .Workspace(wsSize)
+                 .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    auto ret = optiling::transpose_quant_batch_matmul::GenSimplifiedKey(tiling_context, nullptr);
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+TEST(TransposeQuantBatchMatMulGenSimplifiedKeyTest, ValidKey)
+{
+    optiling::MatmulV3CompileInfo compileInfo;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    gert::StorageShape x1Shape = {{32, 16, 512}, {32, 16, 512}};
+    gert::StorageShape x2Shape = {{16, 512, 128}, {16, 512, 128}};
+    gert::StorageShape x1ScaleShape = {{32}, {32}};
+    gert::StorageShape x2ScaleShape = {{128}, {128}};
+    gert::StorageShape outShape = {{32, 16, 128}, {32, 16, 128}};
+    gert::KernelRunContextHolder holder;
+    holder = gert::TilingContextFaker()
+                 .SetOpType("TransposeQuantBatchMatMul")
+                 .NodeIoNum(5, 1)
+                 .IrInstanceNum({1, 1, 1, 1, 1})
+                 .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
+                 .OutputShapes({&outShape})
+                 .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                             {"perm_x1", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 0, 2})},
+                             {"perm_x2", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 1, 2})},
+                             {"perm_y", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 0, 2})}})
+                 .NodeInputTd(0, DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(1, DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(3, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(4, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .CompileInfo(&compileInfo)
+                 .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                 .TilingData(tilingData.get())
+                 .Workspace(wsSize)
+                 .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    char key[128] = {0};
+    auto ret = optiling::transpose_quant_batch_matmul::GenSimplifiedKey(tiling_context, key);
+    EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+}
+
+TEST(TransposeQuantBatchMatMulDestructorTest, TilingAdvancedDestructor)
+{
+    auto* tiling = new optiling::transpose_quant_batch_mat_mul_advanced::TransposeQuantBatchMatMulTiling(nullptr);
+    delete tiling;
+    {
+        optiling::transpose_quant_batch_mat_mul_advanced::TransposeQuantBatchMatMulTiling stackTiling(nullptr);
+    }
+}
+
+TEST(TransposeQuantBatchMatMulDestructorTest, AswTilingDestructor)
+{
+    optiling::MatmulV3CompileInfo compileInfo;
+    optiling::matmul_v3_advanced::MatMulV3Args args;
+    optiling::MatMulTilingCfg cfg(false, &compileInfo, &args);
+    auto* tiling = new optiling::transpose_quant_batch_mat_mul_advanced::TransposeQuantBatchMatMulAswTiling(nullptr,
+                                                                                                            cfg);
+    delete tiling;
+    {
+        optiling::transpose_quant_batch_mat_mul_advanced::TransposeQuantBatchMatMulAswTiling stackTiling(nullptr, cfg);
+    }
+}
+
+TEST(TransposeQuantBatchMatMulDestructorTest, TilingDataToString)
+{
+    std::stringstream ss;
+    int32_t val = 42;
+    ss.write(reinterpret_cast<const char*>(&val), sizeof(val));
+    string result = to_string(ss);
+    EXPECT_GT(result.size(), 0);
 }
 } // namespace

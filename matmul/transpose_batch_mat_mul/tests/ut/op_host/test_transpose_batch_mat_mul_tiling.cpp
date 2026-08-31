@@ -22,6 +22,8 @@
 #include "test_cube_util.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 #include "../../../op_host/op_tiling/arch35/transpose_batch_mat_mul_tiling_advanced.h"
+#include "../../../op_host/op_tiling/transpose_batch_mat_mul_einsum_tiling.h"
+#include "../../../op_host/op_tiling/transpose_batch_mat_mul_simplifiedkey.h"
 
 using namespace std;
 using namespace ge;
@@ -699,4 +701,86 @@ TEST(TransposeBatchMatMulCheckScaleTest, ScaleNonFp16)
     EXPECT_EQ(tiling.CheckScale(scaleShape), ge::GRAPH_FAILED);
 }
 
+// ================== EinsumTiling destructor test ==================
+TEST(TransposeBatchMatMulEinsumTilingTest, Destructor)
+{
+    {
+        auto* tiling = new optiling::transpose_batch_mat_mul::TransposeBatchMatMulEinsumTiling(nullptr);
+        delete tiling;
+    }
+    {
+        optiling::transpose_batch_mat_mul::TransposeBatchMatMulEinsumTiling tiling(nullptr);
+    }
+}
+
+// ================== GenSimplifiedKey test ==================
+TEST(TransposeBatchMatMulGenSimplifiedKeyTest, ContextNull)
+{
+    char key[128] = {0};
+    auto ret = optiling::transpose_batch_matmul::GenSimplifiedKey(nullptr, key);
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+TEST(TransposeBatchMatMulGenSimplifiedKeyTest, KeyNull)
+{
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    gert::StorageShape inputShape = {{2, 64, 128}, {2, 64, 128}};
+    gert::StorageShape outputShape = {{2, 64, 64}, {2, 64, 64}};
+    gert::KernelRunContextHolder holder;
+    optiling::MatmulV3CompileInfo compileInfo;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    holder = gert::TilingContextFaker()
+                 .SetOpType("TransposeBatchMatMul")
+                 .NodeIoNum(2, 1)
+                 .IrInstanceNum({1, 1})
+                 .InputShapes({&inputShape, &inputShape})
+                 .OutputShapes({&outputShape})
+                 .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .CompileInfo(&compileInfo)
+                 .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                 .TilingData(tilingData.get())
+                 .Workspace(wsSize)
+                 .Build();
+    auto ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    auto ret = optiling::transpose_batch_matmul::GenSimplifiedKey(ctx, nullptr);
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+TEST(TransposeBatchMatMulGenSimplifiedKeyTest, ValidKey)
+{
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    gert::StorageShape inputShape = {{2, 64, 128}, {2, 64, 128}};
+    gert::StorageShape outputShape = {{2, 64, 64}, {2, 64, 64}};
+    gert::KernelRunContextHolder holder;
+    optiling::MatmulV3CompileInfo compileInfo;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    holder = gert::TilingContextFaker()
+                 .SetOpType("TransposeBatchMatMul")
+                 .NodeIoNum(2, 1)
+                 .IrInstanceNum({1, 1})
+                 .InputShapes({&inputShape, &inputShape})
+                 .OutputShapes({&outputShape})
+                 .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .CompileInfo(&compileInfo)
+                 .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                 .TilingData(tilingData.get())
+                 .Workspace(wsSize)
+                 .Build();
+    auto ctx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(ctx, nullptr);
+    char key[128] = {0};
+    auto ret = optiling::transpose_batch_matmul::GenSimplifiedKey(ctx, key);
+    EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+}
 } // namespace

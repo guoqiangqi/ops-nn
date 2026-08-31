@@ -21,6 +21,8 @@
 #include "test_cube_util.h"
 #include "../../../op_host/op_tiling/matmul_v3_compile_info.h"
 #include "../../../op_host/op_tiling/arch35/matmul_v3_tiling_advanced.h"
+#include "../../../op_host/op_tiling/matmul_v3_sc_splitk_al1_fullload_tiling.h"
+#include "../../../op_host/op_tiling/matmul_v3_tuning.h"
 
 using namespace std;
 using namespace ge;
@@ -5035,4 +5037,200 @@ TEST_F(MatMulV3TilingRuntime, 950_rowstride_noncontiguous_2d_slice)
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
 
+// ================== ScSplitKAl1FullLoad tiling tests ==================
+
+TEST(MatMulV3ScSplitKAl1FullLoadTilingTest, DoTilingSuccess)
+{
+    optiling::matmul_v3::MatmulV3Args args;
+    args.mValue = 512;
+    args.kValue = 1024;
+    args.nValue = 512;
+    args.hasBias = false;
+    args.isBTrans = false;
+    args.aType = ge::DT_FLOAT16;
+    args.bType = ge::DT_FLOAT16;
+    args.cType = ge::DT_FLOAT16;
+
+    optiling::MatmulV3CompileInfo compileInfo;
+    compileInfo.aicNum = 32;
+    compileInfo.l1Size = 512 * 1024;
+    compileInfo.l0ASize = 64 * 1024;
+    compileInfo.l0BSize = 64 * 1024;
+    compileInfo.l0CSize = 256 * 1024;
+
+    constexpr uint64_t fp16Size = 2;
+    optiling::matmul_v3::MatmulV3RunInfo runInfo;
+    bool ret = optiling::matmul_v3::MatmulV3ScSplitKAl1FullLoadTiling::DoTiling("MatMulV3", args, compileInfo, fp16Size,
+                                                                                fp16Size, runInfo);
+    EXPECT_TRUE(ret);
+    EXPECT_GE(runInfo.baseN, 1);
+    EXPECT_GE(runInfo.baseK, 1);
+}
+
+TEST(MatMulV3ScSplitKAl1FullLoadTilingTest, DoTilingMultiCandidateCompare)
+{
+    optiling::matmul_v3::MatmulV3Args args;
+    args.mValue = 256;
+    args.kValue = 1024;
+    args.nValue = 512;
+    args.hasBias = false;
+    args.isBTrans = false;
+    args.aType = ge::DT_FLOAT16;
+    args.bType = ge::DT_FLOAT16;
+    args.cType = ge::DT_FLOAT16;
+
+    optiling::MatmulV3CompileInfo compileInfo;
+    compileInfo.aicNum = 32;
+    compileInfo.l1Size = 512 * 1024;
+    compileInfo.l0ASize = 64 * 1024;
+    compileInfo.l0BSize = 64 * 1024;
+    compileInfo.l0CSize = 256 * 1024;
+
+    constexpr uint64_t fp16Size = 2;
+    optiling::matmul_v3::MatmulV3RunInfo runInfo;
+    bool ret = optiling::matmul_v3::MatmulV3ScSplitKAl1FullLoadTiling::DoTiling("MatMulV3", args, compileInfo, fp16Size,
+                                                                                fp16Size, runInfo);
+    EXPECT_TRUE(ret);
+    EXPECT_GE(runInfo.baseN, 1);
+    EXPECT_GE(runInfo.baseK, 1);
+}
+
+TEST(MatMulV3ScSplitKAl1FullLoadTilingTest, DoTilingFailLargeM)
+{
+    optiling::matmul_v3::MatmulV3Args args;
+    args.mValue = 65536;
+    args.kValue = 1024;
+    args.nValue = 512;
+    args.hasBias = false;
+    args.isBTrans = false;
+    args.aType = ge::DT_FLOAT16;
+    args.bType = ge::DT_FLOAT16;
+    args.cType = ge::DT_FLOAT16;
+
+    optiling::MatmulV3CompileInfo compileInfo;
+    compileInfo.aicNum = 32;
+    compileInfo.l1Size = 512 * 1024;
+    compileInfo.l0ASize = 64 * 1024;
+    compileInfo.l0BSize = 64 * 1024;
+    compileInfo.l0CSize = 256 * 1024;
+
+    constexpr uint64_t fp16Size = 2;
+    optiling::matmul_v3::MatmulV3RunInfo runInfo;
+    bool ret = optiling::matmul_v3::MatmulV3ScSplitKAl1FullLoadTiling::DoTiling("MatMulV3", args, compileInfo, fp16Size,
+                                                                                fp16Size, runInfo);
+    EXPECT_FALSE(ret);
+}
+
+TEST(MatMulV3ScSplitKAl1FullLoadTilingTest, CheckTilingOkSuccess)
+{
+    optiling::matmul_v3::MatmulV3Args args;
+    args.mValue = 512;
+    args.kValue = 1024;
+    args.nValue = 512;
+    args.hasBias = false;
+    args.isBTrans = false;
+
+    optiling::MatmulV3CompileInfo compileInfo;
+    compileInfo.aicNum = 32;
+    compileInfo.l1Size = 512 * 1024;
+    compileInfo.l0ASize = 64 * 1024;
+    compileInfo.l0BSize = 64 * 1024;
+    compileInfo.l0CSize = 256 * 1024;
+
+    constexpr uint64_t fp16Size = 2;
+    optiling::matmul_v3::MatmulV3RunInfo runInfo;
+    bool ret = optiling::matmul_v3::MatmulV3ScSplitKAl1FullLoadTiling::DoTiling("MatMulV3", args, compileInfo, fp16Size,
+                                                                                fp16Size, runInfo);
+    ASSERT_TRUE(ret);
+
+    bool ok = optiling::matmul_v3::MatmulV3ScSplitKAl1FullLoadTiling::CheckTilingOk("MatMulV3", runInfo, compileInfo,
+                                                                                    fp16Size, fp16Size);
+    EXPECT_TRUE(ok);
+}
+
+TEST(MatMulV3ScSplitKAl1FullLoadTilingTest, CheckTilingOkFail)
+{
+    optiling::MatmulV3CompileInfo compileInfo;
+    compileInfo.aicNum = 32;
+    compileInfo.l1Size = 512 * 1024;
+    compileInfo.l0ASize = 64 * 1024;
+    compileInfo.l0BSize = 64 * 1024;
+    compileInfo.l0CSize = 256 * 1024;
+
+    constexpr uint64_t fp16Size = 2;
+    optiling::matmul_v3::MatmulV3RunInfo runInfo;
+    runInfo.usedCoreNum = 0;
+    runInfo.singleCoreK = 1;
+    runInfo.singleCoreN = 1;
+    runInfo.baseK = 32;
+    runInfo.baseM = 128;
+    runInfo.baseN = 128;
+    runInfo.stepKa = 1;
+    runInfo.stepKb = 1;
+    runInfo.stepN = 1;
+    runInfo.depthA1 = 1;
+    runInfo.depthB1 = 2;
+
+    bool ok = optiling::matmul_v3::MatmulV3ScSplitKAl1FullLoadTiling::CheckTilingOk("MatMulV3", runInfo, compileInfo,
+                                                                                    fp16Size, fp16Size);
+    EXPECT_FALSE(ok);
+}
+
+// ================== MatMulV3TunnerTiling tests ==================
+
+TEST(MatMulV3TuningTest, TuningTilingConstructAndQuery)
+{
+    tuningtiling::MatMulV3TunnerTiling tiling;
+    tiling.usedCoreNum = 8;
+    tiling.singleCoreM = 128;
+    tiling.singleCoreN = 64;
+    tiling.singleCoreK = 32;
+    tiling.baseM = 128;
+    tiling.baseN = 64;
+    tiling.baseK = 32;
+    tiling.depthA1 = 16;
+    tiling.depthB1 = 8;
+    tiling.stepM = 1;
+    tiling.stepN = 1;
+    tiling.stepKa = 16;
+    tiling.stepKb = 8;
+    tiling.dbL0A = 1;
+    tiling.dbL0B = 1;
+    tiling.dbL0C = 1;
+
+    auto items = tiling.GetItemInfo();
+    EXPECT_GT(items.size(), 0);
+
+    auto info = tuningtiling::StructInfo<tuningtiling::MatMulV3TunnerTiling>::Info();
+    EXPECT_GT(std::tuple_size<decltype(info)>::value, 0);
+}
+
+TEST(MatMulV3TuningTest, TuningTilingJsonRoundTrip)
+{
+    tuningtiling::MatMulV3TunnerTiling tiling;
+    tiling.usedCoreNum = 8;
+    tiling.singleCoreM = 128;
+    tiling.singleCoreN = 64;
+    tiling.baseM = 128;
+    tiling.baseN = 64;
+    tiling.baseK = 32;
+    tiling.depthA1 = 16;
+    tiling.depthB1 = 8;
+    tiling.stepM = 1;
+    tiling.stepN = 1;
+    tiling.stepKa = 16;
+    tiling.stepKb = 8;
+
+    nlohmann::json j;
+    tiling.ToJson(j);
+    EXPECT_FALSE(j.empty());
+    EXPECT_EQ(j["usedCoreNum"], 8);
+    EXPECT_EQ(j["baseM"], 128);
+
+    tuningtiling::MatMulV3TunnerTiling tiling2;
+    tiling2.FromJson(j);
+    EXPECT_EQ(tiling2.usedCoreNum, 8);
+    EXPECT_EQ(tiling2.baseM, 128);
+    EXPECT_EQ(tiling2.baseN, 64);
+}
 } // namespace

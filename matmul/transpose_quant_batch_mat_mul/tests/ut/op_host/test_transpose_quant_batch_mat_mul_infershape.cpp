@@ -12,6 +12,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include <gtest/gtest.h>
+#include "infer_datatype_context_faker.h"
 #include "kernel_run_context_facker.h"
 #include "../../../op_graph/transpose_quant_batch_mat_mul_proto.h"
 #include "register/op_impl_registry.h"
@@ -484,5 +485,110 @@ TEST_F(TransposeQuantBatchMatMulInferShape, InvalidPermY)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// InferDataType tests
+TEST_F(TransposeQuantBatchMatMulInferShape, InferDataType_Fp16)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950PR_9589";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_datatype;
+    ASSERT_NE(data_type_func, nullptr);
+
+    ge::DataType outputDtype = ge::DT_FLOAT16;
+    auto context_holder = gert::InferDataTypeContextFaker()
+                              .SetOpType("TransposeQuantBatchMatMul")
+                              .IrInputNum(5)
+                              .NodeIoNum(5, 1)
+                              .IrInstanceNum({1, 1, 1, 1, 1})
+                              .NodeInputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(
+                                                        static_cast<int64_t>(ge::DT_FLOAT16))}})
+                              .OutputDataTypes({&outputDtype})
+                              .Build();
+
+    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
+}
+
+TEST_F(TransposeQuantBatchMatMulInferShape, InferDataType_Bf16)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950PR_9589";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_datatype;
+    ASSERT_NE(data_type_func, nullptr);
+
+    ge::DataType outputDtype = ge::DT_BF16;
+    auto context_holder = gert::InferDataTypeContextFaker()
+                              .SetOpType("TransposeQuantBatchMatMul")
+                              .IrInputNum(5)
+                              .NodeIoNum(5, 1)
+                              .IrInstanceNum({1, 1, 1, 1, 1})
+                              .NodeInputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeAttrs({{"dtype",
+                                           Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_BF16))}})
+                              .OutputDataTypes({&outputDtype})
+                              .Build();
+
+    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_BF16);
+}
+
+TEST_F(TransposeQuantBatchMatMulInferShape, InferDataType_InvalidDtype)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950PR_9589";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeQuantBatchMatMul")->infer_datatype;
+    ASSERT_NE(data_type_func, nullptr);
+
+    ge::DataType outputDtype = ge::DT_FLOAT;
+    auto context_holder = gert::InferDataTypeContextFaker()
+                              .SetOpType("TransposeQuantBatchMatMul")
+                              .IrInputNum(5)
+                              .NodeIoNum(5, 1)
+                              .IrInstanceNum({1, 1, 1, 1, 1})
+                              .NodeInputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeAttrs({{"dtype",
+                                           Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_FLOAT))}})
+                              .OutputDataTypes({&outputDtype})
+                              .Build();
+
+    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(data_type_func(context), ge::GRAPH_FAILED);
 }
 } // namespace

@@ -2151,6 +2151,26 @@ TEST_F(BatchMatMulV3IterBatchTilingTest, DoOpTiling_EnableMultiBatch)
     EXPECT_EQ(tiling->GetRunInfoBatchOutNum(), 0UL);
 }
 
+TEST_F(BatchMatMulV3IterBatchTilingTest, GetNumBlocks)
+{
+    SetShape(64, 128, 512);
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling->GetNumBlocks(), compileInfo_.aicNum);
+}
+
+TEST_F(BatchMatMulV3IterBatchTilingTest, GetTilingData)
+{
+    SetShape(64, 128, 512);
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    TilingResult result;
+    auto ret = tiling->GetTilingData(result);
+    EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+    EXPECT_NE(result.tilingData, nullptr);
+    EXPECT_EQ(result.tilingDataSize, sizeof(BatchMatMulV3TilingData));
+}
+
 TEST_F(BatchMatMulV3IterBatchTilingTest, DoOpTiling_DisableMultiBatch)
 {
     SetShape(1024, 2048, 512);
