@@ -640,10 +640,13 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
                                                          int32_t padRight, bool loadWeight, uint32_t batchBufBase,
                                                          bool firstCinPrefetched, event_t batchEv)
 {
-    if (!firstCinPrefetched) {
+    // Both L1 buffers were released (SetFlag<MTE1_MTE2>) by the previous
+    // ProcessCinBlocks call's epilogue. For the very first call, buffers
+    // are released by the initial SetFlag in Process() before PrefetchFirstCinBlock.
+    if (firstCinPrefetched) {
         SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
     }
-    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
 
     uint32_t cinOff;
     uint32_t curCin;
@@ -653,15 +656,13 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
     uint32_t kl1Buf;
     event_t kl1Ev;
 
-    // Load the first cin block only when it was not prefetched at the previous
-    // batch boundary. Both paths join the same ping-pong loop below.
     PrepareCinBlock(0, kernelHxW, batchBufBase, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
     if (firstCinPrefetched) {
-        if (loadWeight) {
-            WaitFlag<HardEvent::MTE2_MTE1>(batchEv);
-            LoadWeightL1Block(kOff, curKL1);
-            SetFlag<HardEvent::MTE2_MTE1>(kl1Ev);
-        }
+        // Data was loaded by PrefetchFirstCinBlock into kl1Buf with batchEv.
+        // Consume it: wait for the MTE2 load to finish, then re-arm kl1Ev
+        // so the main loop's WaitFlag<MTE2_MTE1>(kl1Ev) at kl1==0 works.
+        WaitFlag<HardEvent::MTE2_MTE1>(batchEv);
+        SetFlag<HardEvent::MTE2_MTE1>(kl1Ev);
     } else {
         WaitFlag<HardEvent::MTE1_MTE2>(kl1Ev);
         LoadFmapL1Chunk(kl1Buf, curHi, hiLoadOff, padTop, padBottom, curWi, wiLoadOff, cinOff, curCinOri);
@@ -698,11 +699,7 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
             SetFlag<HardEvent::MTE2_MTE1>(nextKl1Ev);
         }
 
-        if (kl1 == 0 && firstCinPrefetched && !loadWeight) {
-            WaitFlag<HardEvent::MTE2_MTE1>(batchEv);
-        } else {
-            WaitFlag<HardEvent::MTE2_MTE1>(kl1Ev);
-        }
+        WaitFlag<HardEvent::MTE2_MTE1>(kl1Ev);
         uint32_t curCinOriFmap = AlignB(curCinOri, this->GK0Fmap);
         SetupLoad3DForChunk(curHi, setupMOff, curM, padTop, padBottom, setupWoOff, padLeft, padRight, curWi,
                             curCinOriFmap);
@@ -716,8 +713,13 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 
     l1Pingpong_++;
 
-    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
-    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+    // Mark both L1 buffers as available for the next ProcessCinBlocks call.
+    // RunKL0Loop already SetFlag<MTE1_MTE2>(kl1Ev) for the last block;
+    // the other buffer was released by the previous iteration's RunKL0Loop.
+    // SetFlag here is idempotent (increments the counter) and ensures the
+    // pre-loop's WaitFlag<MTE1_MTE2> in the next call can proceed immediately.
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -972,6 +974,10 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     uint32_t kL0 = CalcKL0();
     uint32_t kL0Iters = CeilDiv(this->kTotalFmap_, kL0);
     uint32_t kernelHxW = this->tiling_->kh * this->tiling_->kw;
+
+    // Initial release: mark both L1 ping-pong buffers as available.
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
 
     LocalTensor<weightType> bl1Full(TPosition::B1, this->bl1OffBytes_, this->bl1ElemCount_);
 
