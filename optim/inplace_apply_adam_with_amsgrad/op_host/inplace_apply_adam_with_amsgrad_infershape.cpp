@@ -108,11 +108,13 @@ static ge::graphStatus InferShapeForInplaceApplyAdamWithAmsgrad(gert::InferShape
 
     for (size_t i = 0; i < kTensorInputCount; ++i) {
         if (tensorShapes[i] == nullptr) {
+            OP_LOGE("InplaceApplyAdamWithAmsgrad", "InferShape failed: input %zu tensorShapes is nullptr.", i);
             return GRAPH_FAILED;
         }
     }
     for (size_t j = 0; j < kOutputCount; ++j) {
         if (outputShapes[j] == nullptr) {
+            OP_LOGE("InplaceApplyAdamWithAmsgrad", "InferShape failed: output %zu outputShapes is nullptr.", j);
             return GRAPH_FAILED;
         }
     }

@@ -77,8 +77,4 @@ __global__ __aicore__ void inplace_apply_adam_with_amsgrad(GM_ADDR var, GM_ADDR 
     kernel.Init(var, m, v, vhat, beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad, var_out, m_out, v_out,
                 vhat_out, workspace, &tilingData);
     kernel.Process();
-    // Drain only MTE3 (CopyOut GM writes) at kernel exit (CODE_REVIEW S3):
-    // V is already synced via V_MTE3 flag in CopyOut; MTE2 completes before V.
-    // PIPE_ALL would unnecessarily block all pipes.
-    AscendC::PipeBarrier<PIPE_MTE3>();
 }
