@@ -35,10 +35,10 @@ extern "C" __global__ __aicore__ void fused_linear_online_max_sum(GM_ADDR input,
 
 #if (defined(DTYPE_INPUT) && defined(DTYPE_TARGET))
     if (TILING_KEY_IS(0)) {
-        FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumOp<DTYPE_INPUT, DTYPE_TARGET, DTYPE_INPUT, 0> op;
+        FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumOp<DTYPE_INPUT, DTYPE_TARGET, float, 0> op;
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(1)) {
-        FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumOp<DTYPE_INPUT, DTYPE_TARGET, DTYPE_INPUT, 1> op;
+        FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumOp<DTYPE_INPUT, DTYPE_TARGET, float, 1> op;
         INIT_AND_PROCESS;
     }
     return;
