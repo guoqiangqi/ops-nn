@@ -337,3 +337,50 @@ TEST_F(relu6grad, relu6grad_infer_shape_dynamic)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+
+TEST_F(relu6grad, relu6grad_infer_datatype_same_dtype)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu6Grad")->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    // backprops.dtype = gradients.dtype，逐 dtype 验证
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16}) {
+        ge::DataType gradientsRef = dtype;
+        ge::DataType featuresRef = dtype;
+        ge::DataType outputRef = ge::DT_UNDEFINED;
+        auto holder = gert::InferDataTypeContextFaker()
+                          .IrInputNum(2)
+                          .NodeIoNum(2, 1)
+                          .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .InputDataTypes({&gradientsRef, &featuresRef})
+                          .OutputDataTypes({&outputRef})
+                          .Build();
+        auto context = holder.GetContext<gert::InferDataTypeContext>();
+        ASSERT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(context->GetOutputDataType(0), dtype);
+    }
+}
+
+TEST_F(relu6grad, relu6grad_infer_datatype_dtype_mismatch)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu6Grad")->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    // features 与 gradients dtype 不一致，应推导失败
+    ge::DataType gradientsRef = ge::DT_FLOAT;
+    ge::DataType featuresRef = ge::DT_FLOAT16;
+    ge::DataType outputRef = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .IrInputNum(2)
+                      .NodeIoNum(2, 1)
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&gradientsRef, &featuresRef})
+                      .OutputDataTypes({&outputRef})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_EQ(inferDataTypeFunc(context), ge::GRAPH_FAILED);
+}
