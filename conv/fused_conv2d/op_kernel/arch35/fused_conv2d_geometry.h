@@ -98,7 +98,11 @@ using AccT = int32_t;   // L0C accumulator -- 5102 has no fp accumulator (was fl
 using MidT = int8_t;    // the fused intermediate in L1              (was half)
 using BiasT = int32_t;  // bias, delivered through the BT (C2) table (was float)
 using ScaleT = uint64_t; // packed per-channel requant table entry    (new)
-using OutT = int8_t;    // GM output, requantised                    (was float)
+// CHANGED int8_t -> half：最终输出改成 fp16，和 baseline 的 conv1/conv2 同口径。
+// conv2 的 fixpipe 因此从 VREQ8（int32 -> 8bit 重量化）换成 VDEQF16（int32 -> half
+// 逐通道反量化）。中间量 mid 仍是 int8 —— 那是融合省下 GM 往返的前提，而且换成
+// fp16 会让 conv2 的 mmad 从 int8 变 fp16、K fractal 32 掉到 16、mac 直接翻倍。
+using OutT = half;      // GM output, dequantised to fp16             (was int8_t)
 
 // ---------------------------------------------------------------------------
 // C0 -- CHANGED 16 -> 32.
@@ -624,7 +628,7 @@ constexpr int B2_GM_ELEMS = COUT2;            //        64 int32
 constexpr int S1_GM_ELEMS = COUT1;            //        64 uint64
 constexpr int S2_GM_ELEMS = COUT2;            //        64 uint64
 constexpr int M_ROWS = HO2 * WO2;             //     8,064
-constexpr int Y_GM_ELEMS = M_ROWS * COUT2;    //   516,096 int8
+constexpr int Y_GM_ELEMS = M_ROWS * COUT2;    //   516,096 half = 1,032,192 B
 
 // ---------------------------------------------------------------------------
 // Checks. Each one has bitten somebody.
