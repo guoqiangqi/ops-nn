@@ -147,14 +147,16 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::Process()
     // }
 }
 
-__aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTensor<int8_t> dst, const GlobalTensor<int8_t> src) {
+__aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTensor<int8_t> dst,
+                                                                const GlobalTensor<int8_t> src)
+{
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
     // 310P: DataCopyPad banned. Use moe_finalize_routing_v2 pattern
     // (moe_finalize_routing_v2_common.h line 44-64).
     // blockLen is in BYTES (DataCopyPad semantics), convert to 32B blocks for DataCopy.
-    int64_t elem        = kSize_;                              // bytes = elements for int8_t
-    int64_t numPerBlock = 32 / sizeof(int8_t);                 // = 32
-    int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;  // 向32取整
+    int64_t elem = kSize_;                                                    // bytes = elements for int8_t
+    int64_t numPerBlock = 32 / sizeof(int8_t);                                // = 32
+    int64_t alignElem = (elem + numPerBlock - 1) / numPerBlock * numPerBlock; // 向32取整
     // PRINTF("DataCopyGmToUb: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
     // kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
     // kSize = 256, numPerBlock = 32, alignElem = 256, blockLen=8
@@ -183,15 +185,16 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyGmToUb(const LocalTenso
 #endif
 }
 
-__aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(GlobalTensor<int8_t> dst, const LocalTensor<int8_t> src) {
+__aicore__ inline void QuantBatchMatmulV4MsdPre::DataCopyUbToGm(GlobalTensor<int8_t> dst, const LocalTensor<int8_t> src)
+{
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
     // 310P: DataCopyPad banned. Use moe_finalize_routing_v2 pattern
     // (moe_finalize_routing_v2_common.h line 66-87).
     // blockLen is in BYTES (DataCopyPad semantics), convert to 32B blocks for DataCopy.
     // int4 packed as int8 in storage; kSize_/2 int8 bytes = kSize_ int4 elements.
-    int64_t elem        = kSize_ / 2;                          // int8 bytes
-    int64_t numPerBlock = 32 / sizeof(int8_t);                 // = 32
-    int64_t alignElem   = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;
+    int64_t elem = kSize_ / 2;                 // int8 bytes
+    int64_t numPerBlock = 32 / sizeof(int8_t); // = 32
+    int64_t alignElem = (elem + numPerBlock - 1) / numPerBlock * numPerBlock;
     // PRINTF("DataCopyUbToGm: kSize = %u, numPerBlock = %ld, alignElem = %ld, blockLen=%d",
     // kSize_, numPerBlock, alignElem, static_cast<uint16_t>(alignElem / numPerBlock));
     // kSize = 256, numPerBlock = 32, alignElem = 128, blockLen=4
@@ -282,9 +285,9 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute()
 // QuantBatchMatmulV4Msd uses MatmulImpl + SetQuantVector + CrossCoreSetFlag<PIPE_FIX>,
 // which are A2/A3-only. On 310P (V200), use QuantBatchMatmulV4MsdV200 instead.
 #if !defined(__CCE_AICORE__) || __CCE_AICORE__ != 200
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans = false, bool weightNz = false>
-class QuantBatchMatmulV4Msd
-{
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans = false,
+          bool weightNz = false>
+class QuantBatchMatmulV4Msd {
 public:
     __aicore__ inline QuantBatchMatmulV4Msd(){};
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale,

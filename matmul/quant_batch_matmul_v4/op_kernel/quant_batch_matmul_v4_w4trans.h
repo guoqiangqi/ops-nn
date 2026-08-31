@@ -264,7 +264,6 @@
 #ifndef QUANT_BATCH_MATMUL_V4_W4TRANS_H
 #define QUANT_BATCH_MATMUL_V4_W4TRANS_H
 
-
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 #include "quant_batch_matmul_v4_tiling_data.h"
@@ -284,11 +283,11 @@ constexpr uint32_t W4T_N_IN_FRACTAL = 16;
 #if W4T_VECTOR
 /* V2: windows converted per MTE2/vector/MTE3 round; V4: 8 windows per batch */
 constexpr uint32_t W4T_BATCH = 8;
-constexpr uint32_t W4T_WIN_BYTES = W4T_WINDOW_ROWS * W4T_WINDOW_BYTES;      /* 2048 */
-constexpr uint32_t W4T_VAL_HALF = 2 * W4T_BATCH * W4T_WIN_BYTES / 2;        /* 16384: lo|hi half streams */
+constexpr uint32_t W4T_WIN_BYTES = W4T_WINDOW_ROWS * W4T_WINDOW_BYTES; /* 2048 */
+constexpr uint32_t W4T_VAL_HALF = 2 * W4T_BATCH * W4T_WIN_BYTES / 2;   /* 16384: lo|hi half streams */
 /* V6: the extraction chunk is the WHOLE batch (cnt x 2048 <= 16384 elements)
  * — one 9-call/6-barrier pass per batch instead of 8 window-sized passes. */
-constexpr uint32_t W4T_CHUNK_BYTES = W4T_BATCH * W4T_WIN_BYTES;             /* 16384 */
+constexpr uint32_t W4T_CHUNK_BYTES = W4T_BATCH * W4T_WIN_BYTES; /* 16384 */
 /* V3: ping-pong slot count. UB budget (256KB limit, MsdPre leftovers stay
  * allocated on the same TPipe until after Process).
  * V4 (batch 4 -> 8): the V3 code sized every vector scratch per-batch
@@ -317,14 +316,14 @@ constexpr uint32_t W4T_SLOTS = 2;
 
 class QuantBatchMatmulV4W4TransPre {
 public:
-    __aicore__ inline QuantBatchMatmulV4W4TransPre() {};
+    __aicore__ inline QuantBatchMatmulV4W4TransPre(){};
 
     /* x2: ND int4 [K,N] GM; workSpace: user workspace GM base;
      * znOffset: byte offset of the per-core I4ZN region array inside
      * workSpace (computed by the caller/tiling as parallNum*coreNum*baseM*
      * baseN*sizeof(int16_t); each core adds coreIdx * K*N/2 itself). */
     __aicore__ inline void Init(GM_ADDR x2, GM_ADDR workSpace, uint64_t znOffset,
-                                const QuantBatchMatmulV4MsdTilingData *tilingData, TPipe *tPipe);
+                                const QuantBatchMatmulV4MsdTilingData* tilingData, TPipe* tPipe);
 
     __aicore__ inline void Process();
 
@@ -332,8 +331,8 @@ private:
 #if W4T_VECTOR
     /* linear batch index -> (kf, w0, cnt) inside one curBlock's flattened
      * (kf x window-group) batch sequence */
-    __aicore__ inline void BatchAt(uint32_t idx, uint32_t nbPerKf, uint32_t wStart, uint32_t wEnd,
-                                   uint32_t &kf, uint32_t &w0, uint32_t &cnt) const;
+    __aicore__ inline void BatchAt(uint32_t idx, uint32_t nbPerKf, uint32_t wStart, uint32_t wEnd, uint32_t& kf,
+                                   uint32_t& w0, uint32_t& cnt) const;
     /* MTE2: GM -> UB winBuf_[slot], cnt back-to-back strided loads + lone
      * PIPE_MTE2 set point (the PIPE_ALL join deliberately lives at the loop
      * head so this load overlaps the previous batch's vector chain) */
@@ -345,30 +344,30 @@ private:
     __aicore__ inline void ConvertWindow(uint32_t kf, uint32_t w);
 #endif
 
-    GlobalTensor<int8_t> x2Global_;   /* ND int4 source (int8 byte view) */
-    GlobalTensor<int8_t> znGlobal_;   /* per-core I4ZN region (int8 byte view) */
+    GlobalTensor<int8_t> x2Global_; /* ND int4 source (int8 byte view) */
+    GlobalTensor<int8_t> znGlobal_; /* per-core I4ZN region (int8 byte view) */
 
-    TBuf<TPosition::VECCALC> winBuf_;   /* W4T_SLOTS x W4T_BATCH x 2048B source windows (ping-pong);
-                                          * V7: also the transpose-phase E/H staging (dead slot reuse) */
-    TBuf<TPosition::VECCALC> fracBuf_;  /* W4T_SLOTS x W4T_BATCH x 4 x 512B fractals out (ping-pong) */
+    TBuf<TPosition::VECCALC> winBuf_;  /* W4T_SLOTS x W4T_BATCH x 2048B source windows (ping-pong);
+                                        * V7: also the transpose-phase E/H staging (dead slot reuse) */
+    TBuf<TPosition::VECCALC> fracBuf_; /* W4T_SLOTS x W4T_BATCH x 4 x 512B fractals out (ping-pong) */
 #if W4T_VECTOR
     /* V6: the V5 standalone extraction scratch TBufs (x0/x1/hlo/chh) are GONE
      * — the whole-batch scratch (x0 / x1 / chh, 4 chunk-units = 64KB) overlays
      * sBuf, which is dead during the extraction phase (header V6 note). */
-    TBuf<TPosition::VECCALC> valBuf_;   /* [lo 8192 half | hi 8192 half] value streams */
-    TBuf<TPosition::VECCALC> sBuf_;     /* S dst: n-major k-minor half stream (also,
-                                          * V6, the extraction-phase scratch arena:
-                                          * x0 @0, x1 @16384, chh @32768; V7 drops the
-                                          * Init-time offT scratch use — offT is gone) */
-    TBuf<TPosition::VECCALC> maskBuf_;  /* 128 x int16 = 0x0F0F broadcast */
-    TBuf<TPosition::VECCALC> mask08Buf_;/* 128 x int16 = 0x0808 broadcast */
-    TBuf<TPosition::VECCALC> maskF0Buf_;/* 128 x int16 = 0xF0F0 broadcast */
+    TBuf<TPosition::VECCALC> valBuf_;                   /* [lo 8192 half | hi 8192 half] value streams */
+    TBuf<TPosition::VECCALC> sBuf_;                     /* S dst: n-major k-minor half stream (also,
+                                                         * V6, the extraction-phase scratch arena:
+                                                         * x0 @0, x1 @16384, chh @32768; V7 drops the
+                                                         * Init-time offT scratch use — offT is gone) */
+    TBuf<TPosition::VECCALC> maskBuf_;                  /* 128 x int16 = 0x0F0F broadcast */
+    TBuf<TPosition::VECCALC> mask08Buf_;                /* 128 x int16 = 0x0808 broadcast */
+    TBuf<TPosition::VECCALC> maskF0Buf_;                /* 128 x int16 = 0xF0F0 broadcast */
     bool mte3SlotInFlight_[W4T_SLOTS] = {false, false}; /* per-slot fracBuf MTE3 pending */
 #else
     /* V1 scalar-fallback resources */
-    TBuf<TPosition::VECCALC> offWBuf_;   /* 8 x 64 uint32: gather offsets {8r+wc} */
-    TBuf<TPosition::VECCALC> offHBuf_;   /* 4 x 64 uint32: gather offsets {4r+j} */
-    TBuf<TPosition::VECCALC> smaskBuf_;  /* 128 x int16 = 0x0F0F broadcast */
+    TBuf<TPosition::VECCALC> offWBuf_;  /* 8 x 64 uint32: gather offsets {8r+wc} */
+    TBuf<TPosition::VECCALC> offHBuf_;  /* 4 x 64 uint32: gather offsets {4r+j} */
+    TBuf<TPosition::VECCALC> smaskBuf_; /* 128 x int16 = 0x0F0F broadcast */
 #endif
 
     uint32_t kSize_;
@@ -376,15 +375,15 @@ private:
     uint32_t mSize_;
     uint32_t coreIdx_;
     uint32_t coreNum_;
-    const TCubeTiling *matmulTiling_;
-    TPipe *pipe_;
+    const TCubeTiling* matmulTiling_;
+    TPipe* pipe_;
 };
 
 __aicore__ inline void QuantBatchMatmulV4W4TransPre::Init(GM_ADDR x2, GM_ADDR workSpace, uint64_t znOffset,
-                                                          const QuantBatchMatmulV4MsdTilingData *tilingData,
-                                                          TPipe *tPipe)
+                                                          const QuantBatchMatmulV4MsdTilingData* tilingData,
+                                                          TPipe* tPipe)
 {
-    x2Global_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(x2));
+    x2Global_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x2));
     kSize_ = tilingData->kSize;
     nSize_ = tilingData->nSize;
     mSize_ = tilingData->mSize;
@@ -392,7 +391,7 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::Init(GM_ADDR x2, GM_ADDR wo
     coreNum_ = tilingData->coreNum;
     matmulTiling_ = &(tilingData->matmulTiling);
     uint64_t znBytes = static_cast<uint64_t>(kSize_) * nSize_ / 2;
-    znGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(workSpace) + znOffset +
+    znGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(workSpace) + znOffset +
                               static_cast<uint64_t>(coreIdx_) * znBytes);
     pipe_ = tPipe;
 #if W4T_VECTOR
@@ -458,14 +457,14 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::Process()
      * only the ng windows THIS core will consume (writer == reader still
      * holds; work and zn write traffic drop from full-copy to per-consumer
      * share, ~coreNum-fold for the common single-M case). */
-    uint32_t kfNum = kSize_ / W4T_WINDOW_ROWS;          /* K % 64 == 0 (tiling) */
+    uint32_t kfNum = kSize_ / W4T_WINDOW_ROWS; /* K % 64 == 0 (tiling) */
     uint32_t baseM = matmulTiling_->baseM;
     uint32_t baseN = matmulTiling_->baseN;
     uint32_t blockDimN = ops::CeilDiv(nSize_, baseN);
     uint32_t blockDimM = ops::CeilDiv(mSize_ * 2, baseM);
     uint32_t curCount = blockDimN * blockDimM;
     for (uint32_t curBlock = coreIdx_; curBlock < curCount; curBlock += coreNum_) {
-        uint32_t nIdx = curBlock % blockDimN;           /* mIdx = curBlock / blockDimN, unused here */
+        uint32_t nIdx = curBlock % blockDimN; /* mIdx = curBlock / blockDimN, unused here */
         uint32_t curSingleN = baseN;
         if (nIdx == blockDimN - 1) {
             curSingleN = nSize_ - nIdx * baseN;
@@ -530,8 +529,8 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::Process()
 
 #if W4T_VECTOR
 __aicore__ inline void QuantBatchMatmulV4W4TransPre::BatchAt(uint32_t idx, uint32_t nbPerKf, uint32_t wStart,
-                                                             uint32_t wEnd, uint32_t &kf, uint32_t &w0,
-                                                             uint32_t &cnt) const
+                                                             uint32_t wEnd, uint32_t& kf, uint32_t& w0,
+                                                             uint32_t& cnt) const
 {
     kf = idx / nbPerKf;
     w0 = wStart + (idx - kf * nbPerKf) * W4T_BATCH;
@@ -544,8 +543,8 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::BatchAt(uint32_t idx, uint3
 __aicore__ inline void QuantBatchMatmulV4W4TransPre::LoadBatch(uint32_t kf, uint32_t w0, uint32_t cnt, uint32_t slot)
 {
     LocalTensor<int8_t> win = winBuf_.Get<int8_t>();
-    uint32_t slotOff = slot * W4T_BATCH * W4T_WIN_BYTES;   /* int8 elements, 32B aligned */
-    uint32_t rowBytes = nSize_ / 2;                        /* ND row size in bytes */
+    uint32_t slotOff = slot * W4T_BATCH * W4T_WIN_BYTES; /* int8 elements, 32B aligned */
+    uint32_t rowBytes = nSize_ / 2;                      /* ND row size in bytes */
 
     /* ── MTE2: GM -> UB in [k][w][b] k-major order (V8): one descriptor per
      * <=2-window CHUNK fetches pw consecutive windows' 32B row spans
@@ -560,18 +559,17 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::LoadBatch(uint32_t kf, uint
      * board-proven tile) is the sweet spot — wider tiles paid nothing.
      * srcStride = rowBlocks - pw >= 0 always: pw*32 <= cnt*32 <=
      * curSingleN/2 <= rowBytes. ── */
-    const uint16_t rowBlocks = static_cast<uint16_t>(rowBytes / 32U);  /* ND row in 32B blocks */
-    uint32_t off = slotOff;                                            /* int8 elements */
+    const uint16_t rowBlocks = static_cast<uint16_t>(rowBytes / 32U); /* ND row in 32B blocks */
+    uint32_t off = slotOff;                                           /* int8 elements */
     for (uint32_t c = 0; c * 2U < cnt; c++) {
-        uint32_t pw = cnt - c * 2U;                                    /* windows in chunk (1..2) */
+        uint32_t pw = cnt - c * 2U; /* windows in chunk (1..2) */
         if (pw > 2U) {
             pw = 2U;
         }
         uint64_t gmOff = static_cast<uint64_t>(kf) * W4T_WINDOW_ROWS * rowBytes +
                          static_cast<uint64_t>(w0 + c * 2U) * W4T_WINDOW_BYTES;
         DataCopy(win[off], x2Global_[gmOff],
-                 DataCopyParams{static_cast<uint16_t>(W4T_WINDOW_ROWS),
-                                static_cast<uint16_t>(pw),
+                 DataCopyParams{static_cast<uint16_t>(W4T_WINDOW_ROWS), static_cast<uint16_t>(pw),
                                 static_cast<uint16_t>(rowBlocks - pw), 0});
         off += pw * W4T_WIN_BYTES;
     }
@@ -608,11 +606,11 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::ConvertBatch(uint32_t kf, u
      * PIPE_V barriers; batch bi+1's extraction is ordered after batch bi's
      * gather-Cast by the loop-head PIPE_ALL). */
     LocalTensor<int8_t> s8 = sBuf_.Get<int8_t>();                             /* arena base */
-    LocalTensor<int16_t> x0 = s8.ReinterpretCast<int16_t>();                   /* @0 */
-    LocalTensor<int8_t> x08 = s8;                                              /* @0 */
-    LocalTensor<int16_t> x1 = s8[W4T_CHUNK_BYTES].ReinterpretCast<int16_t>();  /* @16384 */
-    LocalTensor<int8_t> x18 = s8[W4T_CHUNK_BYTES];                             /* @16384 */
-    LocalTensor<half> chh = s8[2 * W4T_CHUNK_BYTES].ReinterpretCast<half>();   /* @32768 */
+    LocalTensor<int16_t> x0 = s8.ReinterpretCast<int16_t>();                  /* @0 */
+    LocalTensor<int8_t> x08 = s8;                                             /* @0 */
+    LocalTensor<int16_t> x1 = s8[W4T_CHUNK_BYTES].ReinterpretCast<int16_t>(); /* @16384 */
+    LocalTensor<int8_t> x18 = s8[W4T_CHUNK_BYTES];                            /* @16384 */
+    LocalTensor<half> chh = s8[2 * W4T_CHUNK_BYTES].ReinterpretCast<half>();  /* @32768 */
     /* value streams: valLo (signed lo values) then valHi (hi values), each
      * W4T_VAL_HALF half; V8: the streams are ceil(cnt/4) consecutive
      * [C=64, HW=pw*32] tiles (chunk base offsets in half == the chunk byte
@@ -623,9 +621,9 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::ConvertBatch(uint32_t kf, u
     /* V6: ONE whole-batch pass (cnt x 2048 <= 16384 elements) instead of cnt
      * window-sized passes — the chunk loop is gone. Scratch offsets stay at
      * their full-batch layout; a partial batch just runs a smaller calcount. */
-    const uint32_t ce = cnt * W4T_WIN_BYTES;   /* chunk = whole batch: elements (bytes/halfs) */
-    const uint32_t rep = ce / 256U;            /* And repeats: 128 int16 per repeat (8..64) */
-    const uint32_t w16 = winSlot / 2U;         /* int16 element base inside the win slot */
+    const uint32_t ce = cnt * W4T_WIN_BYTES; /* chunk = whole batch: elements (bytes/halfs) */
+    const uint32_t rep = ce / 256U;          /* And repeats: 128 int16 per repeat (8..64) */
+    const uint32_t w16 = winSlot / 2U;       /* int16 element base inside the win slot */
 
     /* 1) three nibble-field Ands. And #0 (t) and And #1 (t8) write
      * disjoint dsts — issued back-to-back, no interleaved barrier
@@ -687,15 +685,15 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::ConvertBatch(uint32_t kf, u
     LocalTensor<half> s = sBuf_.Get<half>();
     LocalTensor<half> winH = win.ReinterpretCast<half>();
     LocalTensor<uint8_t> tmpUnused = maskBuf_.Get<uint8_t>(); /* NCHW path ignores it */
-    const uint32_t stg = winSlot / 2U;           /* half elems: [E | H] pair in the dead slot */
-    uint32_t vOff = 0;                            /* chunk base: half elems in val == byte off in win */
+    const uint32_t stg = winSlot / 2U;                        /* half elems: [E | H] pair in the dead slot */
+    uint32_t vOff = 0;                                        /* chunk base: half elems in val == byte off in win */
     for (uint32_t c = 0; c * 2U < cnt; c++) {
-        uint32_t pw = cnt - c * 2U;               /* windows in this chunk (1..2) */
+        uint32_t pw = cnt - c * 2U; /* windows in this chunk (1..2) */
         if (pw > 2U) {
             pw = 2U;
         }
         const TransposeParamsExt tp{1, 64, static_cast<uint16_t>(pw * 4U), 8,
-                                    TransposeType::TRANSPOSE_NCHW2NHWC};   /* HW = pw*32 */
+                                    TransposeType::TRANSPOSE_NCHW2NHWC}; /* HW = pw*32 */
         LocalTensor<half> e = winH[stg];
         LocalTensor<half> h = winH[stg + pw * 2048U];
         Transpose(e, valLo[vOff], tmpUnused, tp);
@@ -726,8 +724,8 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::ConvertBatch(uint32_t kf, u
      * identical flat value stream, fewer issue units. */
     LocalTensor<int8_t> frac = fracBuf_.Get<int8_t>();
     LocalTensor<int4b_t> fracI4 = frac.ReinterpretCast<int4b_t>();
-    const uint32_t fracSlotI4 = fracSlot * 2;   /* int4b_t elements: 2 per byte */
-    const uint32_t totalI4 = cnt * 4096U;       /* int4b_t elements (2048B per window) */
+    const uint32_t fracSlotI4 = fracSlot * 2; /* int4b_t elements: 2 per byte */
+    const uint32_t totalI4 = cnt * 4096U;     /* int4b_t elements (2048B per window) */
     for (uint32_t o = 0; o < totalI4; o += 16384U) {
         uint32_t cc = totalI4 - o;
         if (cc > 16384U) {
@@ -739,9 +737,8 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::ConvertBatch(uint32_t kf, u
 
     /* ── MTE3: UB -> GM, ONE contiguous copy for all cnt windows' fractals
      * (fractal groups of consecutive windows are contiguous in zn). ── */
-    uint32_t ngNum = nSize_ / W4T_N_IN_FRACTAL;              /* NG */
-    uint64_t znBase = (static_cast<uint64_t>(kf) * ngNum + static_cast<uint64_t>(w0) * 4U) *
-                      W4T_FRACTAL_BYTES;
+    uint32_t ngNum = nSize_ / W4T_N_IN_FRACTAL; /* NG */
+    uint64_t znBase = (static_cast<uint64_t>(kf) * ngNum + static_cast<uint64_t>(w0) * 4U) * W4T_FRACTAL_BYTES;
     DataCopy(znGlobal_[znBase], frac[fracSlot],
              DataCopyParams{static_cast<uint16_t>(cnt * 4U * W4T_FRACTAL_BYTES / 32U), 1, 0, 0});
     mte3SlotInFlight_[slot] = true;
@@ -754,7 +751,7 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::ConvertWindow(uint32_t kf, 
     LocalTensor<int32_t> win32 = win.ReinterpretCast<int32_t>();
 
     /* ── MTE2: GM -> UB, 64 rows x 32B blocks (blockLen=1, 310P safe) ── */
-    uint32_t rowBytes = nSize_ / 2;                        /* ND row size in bytes */
+    uint32_t rowBytes = nSize_ / 2; /* ND row size in bytes */
     uint16_t srcStride = static_cast<uint16_t>(rowBytes / 32U - 1U);
     uint64_t gmOff = static_cast<uint64_t>(kf) * W4T_WINDOW_ROWS * rowBytes +
                      static_cast<uint64_t>(w) * W4T_WINDOW_BYTES;
@@ -772,17 +769,17 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::ConvertWindow(uint32_t kf, 
     LocalTensor<int32_t> frac32 = frac.ReinterpretCast<int32_t>();
     for (uint32_t f = 0; f < 4; f++) {
         for (uint32_t n16 = 0; n16 < W4T_N_IN_FRACTAL; n16++) {
-            uint32_t byteCol = (f * W4T_N_IN_FRACTAL + n16) >> 1;    /* within 32B row */
+            uint32_t byteCol = (f * W4T_N_IN_FRACTAL + n16) >> 1; /* within 32B row */
             uint32_t nibShift = ((f * W4T_N_IN_FRACTAL + n16) & 1U) * 4U;
-            uint32_t wordCol = byteCol >> 2;                          /* int32 col in row */
-            uint32_t byteInWord = (byteCol & 3U) * 8U;                /* bit offset of byte */
-            uint32_t outBase = f * 128U + n16 * 8U;                   /* 128 int32 per fractal */
+            uint32_t wordCol = byteCol >> 2;           /* int32 col in row */
+            uint32_t byteInWord = (byteCol & 3U) * 8U; /* bit offset of byte */
+            uint32_t outBase = f * 128U + n16 * 8U;    /* 128 int32 per fractal */
             for (uint32_t j = 0; j < 8; j++) {
                 uint32_t word = 0;
                 for (uint32_t kk = 0; kk < 8; kk++) {
-                    uint32_t row = j * 8U + kk;                       /* k within window */
-                    uint32_t byteVal = (static_cast<uint32_t>(
-                        win32.GetValue(row * 8U + wordCol)) >> byteInWord) & 0xFFU;
+                    uint32_t row = j * 8U + kk; /* k within window */
+                    uint32_t byteVal = (static_cast<uint32_t>(win32.GetValue(row * 8U + wordCol)) >> byteInWord) &
+                                       0xFFU;
                     word |= ((byteVal >> nibShift) & 0xFU) << (4U * kk);
                 }
                 frac32.SetValue(outBase + j, static_cast<int32_t>(word));
@@ -793,9 +790,8 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::ConvertWindow(uint32_t kf, 
     /* ── MTE3: UB -> GM, one 512B fractal per copy (16 x 32B blocks) ──
      * vector/scalar writes -> MTE3 visibility via PIPE_ALL. */
     PipeBarrier<PIPE_ALL>();
-    uint32_t ngNum = nSize_ / W4T_N_IN_FRACTAL;              /* NG */
-    uint64_t znBase = (static_cast<uint64_t>(kf) * ngNum + static_cast<uint64_t>(w) * 4U) *
-                      W4T_FRACTAL_BYTES;
+    uint32_t ngNum = nSize_ / W4T_N_IN_FRACTAL; /* NG */
+    uint64_t znBase = (static_cast<uint64_t>(kf) * ngNum + static_cast<uint64_t>(w) * 4U) * W4T_FRACTAL_BYTES;
     for (uint32_t f = 0; f < 4; f++) {
         DataCopy(znGlobal_[znBase + f * W4T_FRACTAL_BYTES], frac[f * W4T_FRACTAL_BYTES],
                  DataCopyParams{W4T_FRACTAL_BYTES / 32U, 1, 0, 0});

@@ -536,8 +536,7 @@ static bool CheckDtypeA8W4Int(const TupleInput& inputTensors, const TupleQuant& 
      * K_G (groupSize==256, asymmetric) keeps the mandatory yOffset on every
      * SOC. Branch isolation: gate the relaxation on NpuArch DAV_2002 (310P). */
     int64_t a8w4GroupSize = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors);
-    bool isA8W4Kc310P = (a8w4GroupSize == 0) &&
-                        (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002);
+    bool isA8W4Kc310P = (a8w4GroupSize == 0) && (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002);
     if (!isA8W4Kc310P && (yOffset == nullptr || yOffset->IsEmpty())) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "In A8W4_Int mode, yOffset is required (K_G mode, or K_C on platforms without internal compensation).");
@@ -854,8 +853,7 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput& inputTensors, con
                                              const TupleAttr& boolsTrans, const aclTensor* out)
 {
     auto socVer = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVer == SocVersion::ASCEND910B || socVer == SocVersion::ASCEND910_93 ||
-        socVer == SocVersion::ASCEND310P) {
+    if (socVer == SocVersion::ASCEND910B || socVer == SocVersion::ASCEND910_93 || socVer == SocVersion::ASCEND310P) {
         // 1. 校验dtype是否符合要求
         CHECK_RET(CheckDtypeA8W4Int(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
         // 2. 检查format是否符合要求
@@ -1142,7 +1140,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
         } else {
             ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
-            if (x1Scale != nullptr && !x1Scale->IsEmpty()){
+            if (x1Scale != nullptr && !x1Scale->IsEmpty()) {
                 OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
                 reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
                 CHECK_RET(reformatedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);

@@ -418,7 +418,7 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
          * tail; VectorCompute multi-token batching), while DoBasicTiling
          * searches baseM in {64..512}. Geometry mirrors the device-verified
          * K_G path (SetMatmulTilingPerGroup) instead. */
-        constexpr uint32_t baseM = 16;  //基本块大小，参考设计文档
+        constexpr uint32_t baseM = 16; // 基本块大小，参考设计文档
         uint64_t baseMNum = ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(baseM));
         uint64_t aicNumN = ops::CeilDiv(static_cast<uint64_t>(compileInfo_.aicNum), baseMNum);
         uint64_t baseN = ops::CeilDiv(inputParams_.nSize, aicNumN);
@@ -448,7 +448,7 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
          * so kTileSize is 64-aligned for every valid input. */
         uint64_t kCap = compileInfo_.l0bSize * 2 / baseN;
         kCap = kCap / 64 * 64;
-        kCap = kCap < 64 ? 64 : kCap;  /* floor, unreachable: baseN<=512 on 310P */
+        kCap = kCap < 64 ? 64 : kCap; /* floor, unreachable: baseN<=512 on 310P */
         uint64_t kTileSize = inputParams_.kSize < kCap ? inputParams_.kSize : kCap;
         kTileSize = kTileSize < 4064 ? kTileSize : 4064;
 
@@ -508,7 +508,7 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
     SetMatmulTilingFromBasicTiling();
     tilingData_->kTileSize = 0; // A2/A3 K_C runs msd.h, which does not read it
     workspaceSize_ = SYS_WORKSPACE_SIZE + CV_PARAll_NUM * basicTiling_.usedCoreNum * basicTiling_.baseM *
-                                               basicTiling_.baseN * sizeof(int16_t);
+                                              basicTiling_.baseN * sizeof(int16_t);
     return true;
 }
 
@@ -566,8 +566,7 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
     }
     uint64_t baseSize = tilingData_->matmulTiling.baseM * tilingData_->matmulTiling.baseN;
     workspaceSize_ = SYS_WORKSPACE_SIZE + CV_PARAll_NUM * compileInfo_.aicNum * baseSize * sizeof(int16_t);
-    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND310P &&
-        inputParams_.bFormat == ge::FORMAT_ND) {
+    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND310P && inputParams_.bFormat == ge::FORMAT_ND) {
         /* 310P: I4ZN staging for in-kernel ND->I4ZN, per-core private copies
          * (coreNum * K*N/2 bytes) appended after the mmOut slots.
          * Reserve by the REAL region count: the kernel indexes per-core zn
@@ -580,16 +579,16 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
          * private copies (coreNum * groupNum * N * 4, writer==reader — the
          * shared-region variant hit the 310P cross-core MTE visibility trap,
          * archive §8.3). Written once per kernel by ScaleDecodePre. */
-        workspaceSize_ += tilingData_->coreNum *
-            (inputParams_.kSize / inputParams_.groupSize) * inputParams_.nSize * sizeof(float);
+        workspaceSize_ += tilingData_->coreNum * (inputParams_.kSize / inputParams_.groupSize) * inputParams_.nSize *
+                          sizeof(float);
     }
     return true;
 }
 
 bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
 {
-    constexpr uint32_t baseM = 16;  //基本块大小，参考设计文档
-    constexpr uint32_t baseK = 256; //基本块大小，参考设计文档
+    constexpr uint32_t baseM = 16;  // 基本块大小，参考设计文档
+    constexpr uint32_t baseK = 256; // 基本块大小，参考设计文档
     uint64_t baseMNum = ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(baseM));
     uint64_t aicNumN = ops::CeilDiv(static_cast<uint64_t>(compileInfo_.aicNum), baseMNum);
     uint64_t baseN = ops::CeilDiv(inputParams_.nSize, aicNumN);
