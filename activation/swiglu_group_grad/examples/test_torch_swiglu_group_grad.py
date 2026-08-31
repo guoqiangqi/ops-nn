@@ -8,7 +8,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+import logging
+
 import torch
+
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
 
 # 参数设置
 T = 8
@@ -32,9 +39,9 @@ grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(
     clamp_limit=7.0,
 )
 
-print(f"grad_x shape: {grad_x.shape}")
-print(f"grad_x dtype: {grad_x.dtype}")
-print(f"grad_x[0, :10]: {grad_x[0, :10]}")
-print(f"grad_weight shape: {grad_weight.shape}")
-print(f"grad_weight dtype: {grad_weight.dtype}")
-print(f"grad_weight[0, :10]: {grad_weight[0, :10]}")
+logger.info("grad_x shape: %s", grad_x.shape)
+logger.info("grad_x dtype: %s", grad_x.dtype)
+logger.info("grad_x[0, :10]: %s", grad_x[0, :10])
+logger.info("grad_weight shape: %s", grad_weight.shape)
+logger.info("grad_weight dtype: %s", grad_weight.dtype)
+logger.info("grad_weight[0, :10]: %s", grad_weight[0, :10])
