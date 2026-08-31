@@ -157,7 +157,7 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
 static ge::graphStatus InferDataTypeForFusedConv2d(gert::InferDataTypeContext* context)
 {
     // y is the requantised int8 output, not fp32 -- see fused_conv2d_def.cpp.
-    context->SetOutputDataType(0, ge::DT_INT8);
+    context->SetOutputDataType(0, ge::DT_FLOAT16); // CHANGED：y 改成 fp16
     return ge::GRAPH_SUCCESS;
 }
 

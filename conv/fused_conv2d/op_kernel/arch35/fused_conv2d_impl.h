@@ -489,7 +489,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 就被盖住了；关掉时它就是原来那一条整块写出。
             fixReady.set();
             fixReady.wait();
-            L0C2GM_NZ2ND_VREQ8(y[(M2 * chunk + mOff) * COUT2], l0c, s2l1, mQ, COUT2, COUT2, mQ);
+            L0C2GM_NZ2ND_VDEQF16(y[(M2 * chunk + mOff) * COUT2], l0c, s2l1, mQ, COUT2, COUT2, mQ);
             // 把 L0C 还给 M 流水：下一个 M 子块，或者下一个 band。
             fixFree.set();
         }

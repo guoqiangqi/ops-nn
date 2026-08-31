@@ -88,7 +88,8 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND});
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8})
+            // CHANGED DT_INT8 -> DT_FLOAT16：输出改成 fp16，和 baseline 同口径。
+            .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
 

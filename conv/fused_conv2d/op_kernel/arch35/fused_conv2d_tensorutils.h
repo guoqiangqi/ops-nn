@@ -569,6 +569,44 @@ __aicore__ inline void L0C2GM_NZ2ND_VREQ8(GlobalTensor<T> dst, LocalTensor<T2> s
 }
 
 
+// L0C(int32) -> GM(half)，逐通道反量化，顺带 NZ2ND。
+//
+// 和上面的 VREQ8 版只差一个 quantPre，但量化表的编码完全不同：
+//
+//   VREQ8   [31:0] 重量化 scale 的 fp32 位模式，[45:37] 偏移，[46] 饱和位
+//   VDEQF16 [31:0] 反量化 scale 的 fp32 位模式，高 32 位不用。没有偏移，没有饱和。
+//
+// 硬件只认 fp32 的高 19 位（符号 1 + 阶码 8 + 尾数高 10），低 13 位被丢弃 ——
+// devkit 例子 fixpipe_co12gm_tensor_quantization_s322f16 的 gen_data.py 里
+// clear_last_10bits_of_float32() 就是 u &= 0xFFFFE000。golden 的 ChooseScale
+// 早就在做同样的掩码，所以两边的 scale 表示天然一致。
+//
+// 语义：y = (half)(acc_int32 * scale_fp32[co])，逐通道。
+template <typename T, typename T2>
+__aicore__ inline void L0C2GM_NZ2ND_VDEQF16(GlobalTensor<T> dst, LocalTensor<T2> src,
+                                            LocalTensor<uint64_t> scaleL1, int m, int n, int N, int nz_M,
+                                            bool reluEn = false, uint8_t unitFlag = 0){
+    static_assert(sizeof(T) == 2, "L0C2GM_NZ2ND_VDEQF16: VDEQF16 的目标必须是 16 位浮点(half)");
+    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
+        "L0C2GM_NZ2ND_VDEQF16: L0C 源必须是 int32 累加器");
+    FixpipeParamsArch3510<CO2Layout::ROW_MAJOR> p;
+    p.nSize = (uint16_t)n;
+    p.mSize = (uint16_t)m;
+    p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
+    p.dstStride = (uint32_t)N;
+    p.quantPre = QuantMode_t::VDEQF16;
+    p.preReluMode = ReluMode::NO_RELU;
+    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
+    p.reluEn = reluEn;
+    p.unitFlag = unitFlag;
+    p.isChannelSplit = false;
+    p.params.ndNum = 1;
+    p.params.srcNdStride = 0;
+    p.params.dstNdStride = (uint32_t)N;
+    Fixpipe<T, T2, CFG_ROW_MAJOR>(dst, src, scaleL1, p);
+}
+
+
 template <typename T1, typename T2, typename T3>
 __aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1, uint16_t m, uint16_t k, uint16_t n, bool cmatrixInitVal, uint8_t unitFlag = 0){
     // static_assert(std::is_same<T2, T3>::value, "MMAD requires src0/src1 to have the same datatype");

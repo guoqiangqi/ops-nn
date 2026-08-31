@@ -40,7 +40,9 @@
  */
 
 // int8 output path of the shared golden.
-#define FUSED_CONV2D_GOLDEN_INT8_OUT 1
+// CHANGED：输出改成 fp16（VDEQF16），走 golden 的第三条分支。
+#define FUSED_CONV2D_GOLDEN_INT8_OUT 0
+#define FUSED_CONV2D_GOLDEN_FP16_OUT 1
 
 #include <cstdint>
 #include <cstdio>
@@ -109,7 +111,10 @@ static_assert((int)G::W1_ELEMS == K::W1_GM_ELEMS, "golden/kernel disagree on fil
 static_assert((int)G::W2_ELEMS == K::W2_GM_ELEMS, "golden/kernel disagree on filter2 element count");
 static_assert((int)G::Y_ELEMS == K::Y_GM_ELEMS, "golden/kernel disagree on y element count");
 // The kernel's dtypes are what make the int32-exact / int8-out argument above true.
-static_assert(sizeof(K::FmT) == 1 && sizeof(K::WtT) == 1 && sizeof(K::OutT) == 1, "expected int8 data path");
+static_assert(sizeof(K::FmT) == 1 && sizeof(K::WtT) == 1, "expected int8 data path");
+// CHANGED：y 走 VDEQF16，输出是 half。golden 用 uint16_t 存位模式，两边必须同宽。
+static_assert(sizeof(K::OutT) == 2, "expected fp16 output (VDEQF16)");
+static_assert(sizeof(G::OutElem) == sizeof(K::OutT), "golden/kernel disagree on output element width");
 static_assert(sizeof(K::AccT) == 4 && sizeof(K::BiasT) == 4, "expected int32 accumulator and bias");
 static_assert(sizeof(K::ScaleT) == 8, "expected uint64 requant table entries");
 
@@ -157,7 +162,11 @@ constexpr size_t WORKSPACE_BYTES = 1024 * 1024;
 // "wrote a genuine value" from "wrote nothing", so `unwritten` is the check
 // that carries the guarantee and `nonZero` is compared to the golden's own
 // count (assertion (b)) rather than to Y_ELEMS.
-constexpr int8_t Y_SENTINEL = 127;
+// CHANGED：输出变 fp16，哨兵改成 0x7F7F —— 那是一个 fp16 NaN（阶码全 1、尾数非零）。
+// memset 按字节填 0x7F 就得到它，而 golden 永远算不出 NaN，所以「有没有被写过」
+// 这个判据比原来的 127 更硬：不需要再去证明合法输出取不到哨兵值。
+constexpr uint8_t Y_SENTINEL_BYTE = 0x7F;
+constexpr uint16_t Y_SENTINEL = 0x7F7Fu;
 
 // ---------------------------------------------------------------------------
 // Pack one fixpipe deq-table entry. scale1/scale2 are OPERATOR INPUTS -- the
@@ -273,7 +282,7 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     const size_t b2Bytes = static_cast<size_t>(G::COUT2) * sizeof(int32_t);  // 256
     const size_t s1Bytes = static_cast<size_t>(G::COUT1) * sizeof(uint64_t); // 512
     const size_t s2Bytes = static_cast<size_t>(G::COUT2) * sizeof(uint64_t); // 512
-    const size_t yBytes = G::Y_ELEMS * sizeof(int8_t);      //   516,096
+    const size_t yBytes = G::Y_ELEMS * sizeof(G::OutElem);  // 516,096 half = 1,032,192 B
     // gert::TilingData rounds its size up; give the kernel a little slack past
     // the struct so a future field addition cannot read off the end of the
     // allocation before anyone notices the mirror has drifted.
@@ -308,10 +317,18 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     ASSERT_GT(gold.midNonZero, 0) << "golden intermediate is all zeros";
     ASSERT_EQ(gold.sat1, 0) << "golden conv1 requant saturates; the scales are meant to prevent that";
     ASSERT_EQ(gold.sat2, 0) << "golden conv2 requant saturates; the scales are meant to prevent that";
-    // The sentinel must be unreachable as a legitimate output value.
-    ASSERT_LT(gold.yI8Max, static_cast<int>(Y_SENTINEL))
-        << "golden output reaches the sentinel value " << static_cast<int>(Y_SENTINEL)
-        << "; pick a different sentinel or the written-element check is unsound";
+    // 哨兵必须是合法输出取不到的值。0x7F7F 是 fp16 NaN，golden 全是有限值，
+    // 所以这里直接扫一遍确认，而不是靠范围推理。
+    {
+        size_t hit = 0;
+        for (size_t i = 0; i < G::Y_ELEMS; ++i) {
+            if (gold.yF16[i] == Y_SENTINEL) {
+                ++hit;
+            }
+        }
+        ASSERT_EQ(hit, 0U) << "golden output reaches the sentinel bit pattern 0x7F7F; "
+                              "pick a different sentinel or the written-element check is unsound";
+    }
 
     // ---- GM buffers --------------------------------------------------------
     // GmAlloc, not new/malloc: RunKernelFunctionOnCpu forks one process per
@@ -351,7 +368,7 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     }
     memset(wsBuf, 0, WORKSPACE_BYTES);
     memset(tilingBuf, 0, tilingBytes);
-    memset(yBuf, static_cast<int>(static_cast<uint8_t>(Y_SENTINEL)), yBytes);
+    memset(yBuf, static_cast<int>(Y_SENTINEL_BYTE), yBytes);
 
     FusedConv2dTilingData* td = reinterpret_cast<FusedConv2dTilingData*>(tilingBuf);
     FillTiling(td);
@@ -381,8 +398,8 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     ICPU_RUN_KF(fused_conv2d, BLOCK_DIM, xBuf, w1Buf, b1Buf, s1Buf, w2Buf, b2Buf, s2Buf, yBuf, wsBuf, tilingBuf);
 
     // ---- compare -----------------------------------------------------------
-    const int8_t* got = reinterpret_cast<const int8_t*>(yBuf);
-    const std::vector<int8_t>& want = gold.yI8;
+    const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);
+    const std::vector<uint16_t>& want = gold.yF16;
     ASSERT_EQ(want.size(), G::Y_ELEMS);
 
     size_t unwritten = 0;   // still holding the sentinel
@@ -412,13 +429,13 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     std::cout << "[fused-conv2d-5102] x[" << G::C1 * G::HI * G::WI << "," << G::C0 << "]int8 (NC1HWC0, ci=" << G::CI
               << " hi=" << G::HI << " wi=" << G::WI << ") -> conv1 3x3 s" << G::STRIDE1 << " p" << G::PAD << " -> mid["
               << G::COUT1 << "," << G::HO1 << "," << G::WO1 << "]int8 -> conv2 3x3 s" << G::STRIDE2 << " p" << G::PAD
-              << " -> y[" << G::M_ROWS << "," << G::COUT2 << "]int8"
+              << " -> y[" << G::M_ROWS << "," << G::COUT2 << "]fp16"
               << "  blockDim=" << BLOCK_DIM << " chunkTotal=" << td->chunkTotal
               << " chunksPerCore=" << td->chunksPerCore << " out_elems=" << G::Y_ELEMS << " nonzero=" << nonZero
               << " golden_nonzero=" << goldNonZero << " unwritten=" << unwritten << " mismatches=" << mismatches
               << " acc1_range=[" << gold.acc1Min << "," << gold.acc1Max << "]"
               << " mid_range=[" << gold.midMin << "," << gold.midMax << "]"
-              << " y_range=[" << gold.yI8Min << "," << gold.yI8Max << "]"
+              << " y_range=[" << gold.yF16Min << "," << gold.yF16Max << "]"
               << " ties=" << (gold.ties1 + gold.ties2) << " sat=" << (gold.sat1 + gold.sat2) << std::endl;
 
     // (a) DID THE KERNEL WRITE AT ALL? Checked before accuracy, because the
