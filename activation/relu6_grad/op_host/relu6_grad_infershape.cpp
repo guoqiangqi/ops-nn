@@ -25,6 +25,19 @@ static ge::graphStatus InferShape4Relu6Grad(gert::InferShapeContext* context)
     return Ops::Base::InferShape4Broadcast(context);
 }
 
-IMPL_OP_INFERSHAPE(Relu6Grad).InferShape(InferShape4Relu6Grad);
+static ge::graphStatus InferDataType4Relu6Grad(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4Relu6Grad in ops-nn");
+    ge::DataType gradientsDtype = context->GetInputDataType(0);
+    ge::DataType featuresDtype = context->GetInputDataType(1);
+    OP_CHECK_IF(featuresDtype != gradientsDtype,
+                OP_LOGE(context, "Relu6Grad: features dtype must be the same as gradients dtype, got %d vs %d",
+                        static_cast<int>(featuresDtype), static_cast<int>(gradientsDtype)),
+                return ge::GRAPH_FAILED);
+    context->SetOutputDataType(0, gradientsDtype);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(Relu6Grad).InferShape(InferShape4Relu6Grad).InferDataType(InferDataType4Relu6Grad);
 
 } // namespace ops
