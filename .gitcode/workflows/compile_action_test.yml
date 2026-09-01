@@ -62,6 +62,6 @@ jobs:
           #BuildAccelerate bash .gitcode/scripts/compile.sh
     if: "${{ default() }}"
     runs-on:  ['dedicate-hosted', 'arch=x64', 'flavor=16u32g']
-    timeout-minutes: 1200
+    #timeout-minutes: 1200
     container:
       image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1003
