@@ -28,10 +28,10 @@
 #include "platform/platform_infos_def.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
-#include "pool_tiling_templates_registry.h"
+#include "avg_pool_tiling_templates_registry.h"
 #include "op_host/tiling_util.h"
 
-using optiling::PoolTilingRegistry;
+using optiling::AvgPoolTilingRegistry;
 
 namespace {
 constexpr int32_t SHAPE_SIZE_6D = 6;
@@ -84,6 +84,7 @@ constexpr uint64_t BIG_KERNEL_SUM_LIMIT = 10240;
 constexpr uint64_t BIG_KERNEL_SINGLE_LIMIT = 1024;
 constexpr uint64_t BIG_KERNEL_CALC_LIMIT = 1.0e+10;
 constexpr uint64_t BIG_KERNEL_CHANNEL_LIMIT = 64;
+constexpr uint64_t MULTI_KW_LIMIT = 1024;
 
 struct TilingParams {
     uint64_t inN = 0;
@@ -185,7 +186,7 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
 
 ge::graphStatus Tiling4AvgPool3DNNRegBase(gert::TilingContext* context)
 {
-    return PoolTilingRegistry::GetInstance().DoTilingImpl(context);
+    return AvgPoolTilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static void ComputeCoreTilingStrategy(TilingParams& params, int32_t& usedCoreNum)
@@ -316,7 +317,7 @@ static void ComputeUBTilingStrategy(TilingParams& params, int32_t& mode)
         mode = MODE_BIG_KERNEL;
         return;
     } else if (params.dataFormat == "NCDHW") {
-        //走Nornal模板
+        // 走Nornal模板
         bool isNormal = IsCapbale(params);
         if (isNormal) {
             Tilling4NCDHWNormal(params);
@@ -363,7 +364,7 @@ static void ComputeUBTilingStrategy(TilingParams& params, int32_t& mode)
     mode = MODE_MULTI_W;
     // when multiW kw over 1024 and  datacopy step by step(avoid DataCopyParams), skip MAX_TILE_NUM limit to reduce loop
     // iterations.
-    if (!(params.socVersion == platform_ascendc::SocVersion::ASCEND310P && params.kW > 1024 &&
+    if (!(params.socVersion == platform_ascendc::SocVersion::ASCEND310P && params.kW > MULTI_KW_LIMIT &&
           alignCSingle != params.inC)) {
         windowWNum = windowWNum * params.kW <= static_cast<uint64_t>(MAX_TILE_NUM) ?
                          windowWNum :
@@ -548,7 +549,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
     auto compileInfo = static_cast<const AvgPool3DCubeCompileInfo*>(context->GetCompileInfo());
 
     const gert::Shape xShape = context->GetInputShape(X_INDEX)->GetStorageShape();
-    OP_CHECK_IF(xShape.GetDimNum() != X_DIMS, OP_LOGE(nodeName, "Check x shape failed, the dims of x not equal 5."),
+    OP_CHECK_IF(xShape.GetDimNum() != X_DIMS, OP_LOGE(nodeName, "Check x shape failed, the dims of x not equal to 5."),
                 return ge::GRAPH_FAILED);
 
     auto dataType = context->GetInputDesc(X_INDEX)->GetDataType();
@@ -558,7 +559,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
 
     const gert::Shape yShape = context->GetOutputShape(Y_INDEX)->GetStorageShape();
-    OP_CHECK_IF(yShape.GetDimNum() != Y_DIMS, OP_LOGE(nodeName, "Check y shape failed, the dims of y not equal 5."),
+    OP_CHECK_IF(yShape.GetDimNum() != Y_DIMS, OP_LOGE(nodeName, "Check y shape failed, the dims of y not equal to 5."),
                 return ge::GRAPH_FAILED);
 
     auto attrPtr = context->GetAttrs();
@@ -567,21 +568,22 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
     auto ksizePtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(KSIZE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, ksizePtr);
     OP_CHECK_IF(ksizePtr->GetSize() != 5 && ksizePtr->GetSize() != 3 && ksizePtr->GetSize() != 1,
-                OP_LOGE(nodeName, "Check kernel_size failed, the size of kernel_size not equal 5, 3 or 1."),
+                OP_LOGE(nodeName, "Check kernel_size failed, the size of kernel_size not equal to 5, 3 or 1."),
                 return ge::GRAPH_FAILED);
     auto ksize = static_cast<const int64_t*>(ksizePtr->GetData());
 
     auto stridesPtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(STRIDES_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, stridesPtr);
     OP_CHECK_IF(stridesPtr->GetSize() != 5 && stridesPtr->GetSize() != 3 && stridesPtr->GetSize() != 1,
-                OP_LOGE(nodeName, "Check stride failed, the size of strides not equal 5, 3 or 1."),
+                OP_LOGE(nodeName, "Check stride failed, the size of strides not equal to 5, 3 or 1."),
                 return ge::GRAPH_FAILED);
     auto strides = static_cast<const int64_t*>(stridesPtr->GetData());
 
     auto padsPtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsPtr);
     OP_CHECK_IF(padsPtr->GetSize() != COMPATIABLE_PAD_DIM && padsPtr->GetSize() != 3 && padsPtr->GetSize() != 1,
-                OP_LOGE(nodeName, "Check pad failed, the size of pad not equal 6, 3 or 1."), return ge::GRAPH_FAILED);
+                OP_LOGE(nodeName, "Check pad failed, the size of pad not equal to 6, 3 or 1."),
+                return ge::GRAPH_FAILED);
     auto pads = static_cast<const int64_t*>(padsPtr->GetData());
 
     const bool* ceilMode = attrPtr->GetAttrPointer<bool>(CEIL_MODE_INDEX);

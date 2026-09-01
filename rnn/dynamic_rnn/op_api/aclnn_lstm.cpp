@@ -114,7 +114,6 @@ static const int64_t WEIGHT_DIMS = 2;
 static const int64_t BIAS_DIMS = 1;
 static const int64_t INIT_DIMS = 3;
 static const int64_t OUTPUT_DIMS = 3;
-static const int64_t OUTPUT_DIMS_INFER = 2;
 static const int64_t INDEX_0 = 0;
 static const int64_t INDEX_1 = 1;
 static const int64_t INDEX_2 = 2;
@@ -420,7 +419,7 @@ static bool CheckDims(const aclTensor* input, const aclTensorList* params, const
     uint64_t bScale = hasBias == true ? 2 : 1;
     uint64_t dScale = bidirectional == true ? 2 : 1;
     uint64_t oneLayerParams = 2 * bScale * dScale;
-    for (uint64_t i = 0; i < (uint64_t)numLayers; i++) {
+    for (int64_t i = 0; i < numLayers; i++) {
         for (uint64_t j = 0; j < dScale; j++) {
             uint64_t offsets = i * oneLayerParams + j * oneLayerParams / 2;
             OP_CHECK_WRONG_DIMENSION((*params)[offsets], WEIGHT_DIMS, return false);
@@ -484,7 +483,7 @@ static bool CheckWeightShapes(const aclTensorList* params, int64_t numLayers, in
     auto bScale = has_biases == true ? 2 : 1;
     uint64_t oneLayerParams = 2 * bScale * dScale;
 
-    for (uint64_t i = 0; i < (uint64_t)numLayers; i++) {
+    for (int64_t i = 0; i < numLayers; i++) {
         op::Shape expWiShape = {4 * hiddenSize, curLayerInputSize};
         op::Shape expWhShape = {4 * hiddenSize, hiddenSize};
         op::Shape expBShape = {4 * hiddenSize};
@@ -618,6 +617,10 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
     CHECK_RET(CheckNotNull(input, params, train, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
               ACLNN_ERR_PARAM_NULLPTR);
 
+    OP_CHECK(
+        numLayers > 0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers should be a positive integer, but %lld was obtained.", numLayers),
+        return ACLNN_ERR_PARAM_INVALID);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtypeValid(input, params, hx, train, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
               ACLNN_ERR_PARAM_INVALID);
@@ -1321,12 +1324,14 @@ static aclnnStatus LstmDataGetWorkspaceSize(LstmDataParamsIn& inputs, LstmDataPa
     return ACLNN_SUCCESS;
 }
 
-const aclTensor* ProcessTrainLayerForward(
-    aclOpExecutor* executor, const op::Shape& outShape, ge::DataType dtype, const aclTensor* curInput,
-    const aclTensorList* params, const aclTensorList* hx, const aclTensorList* iOut, const aclTensorList* jOut,
-    const aclTensorList* fOut, const aclTensorList* oOut, const aclTensorList* hOut, const aclTensorList* cOut,
-    const aclTensorList* tanhCOut, uint64_t layerIdx, bool bidirectional, bool train, int64_t numLayers, bool hasBias,
-    std::vector<const aclTensor*>& hyVector, std::vector<const aclTensor*>& cyVector)
+const aclTensor* ProcessTrainLayerForward(aclOpExecutor* executor, const op::Shape& outShape, ge::DataType dtype,
+                                          const aclTensor* curInput, const aclTensorList* params,
+                                          const aclTensorList* hx, const aclTensorList* iOut, const aclTensorList* jOut,
+                                          const aclTensorList* fOut, const aclTensorList* oOut,
+                                          const aclTensorList* hOut, const aclTensorList* cOut,
+                                          const aclTensorList* tanhCOut, uint64_t layerIdx, bool bidirectional,
+                                          bool train, bool hasBias, std::vector<const aclTensor*>& hyVector,
+                                          std::vector<const aclTensor*>& cyVector)
 {
     auto yOutForward = executor->AllocTensor(outShape, dtype, op::Format::FORMAT_ND);
     CHECK_RET(yOutForward != nullptr, nullptr);
@@ -1360,7 +1365,7 @@ const aclTensor* ProcessTrainLayerBackward(
     const aclTensorList* params, const aclTensorList* hx, const aclTensor* forwardY, const aclTensorList* iOut,
     const aclTensorList* jOut, const aclTensorList* fOut, const aclTensorList* oOut, const aclTensorList* hOut,
     const aclTensorList* cOut, const aclTensorList* tanhCOut, uint64_t layerIdx, bool bidirectional, bool train,
-    int64_t numLayers, bool hasBias, std::vector<const aclTensor*>& hyVector, std::vector<const aclTensor*>& cyVector)
+    bool hasBias, std::vector<const aclTensor*>& hyVector, std::vector<const aclTensor*>& cyVector)
 {
     auto yOutBackward = executor->AllocTensor(outShape, dtype, op::Format::FORMAT_ND);
     CHECK_RET(yOutBackward != nullptr, nullptr);
@@ -1398,8 +1403,8 @@ const aclTensor* ProcessInferLayerForward(aclOpExecutor* executor, const op::Sha
                                           const aclTensor* curInput, const aclTensorList* params,
                                           const aclTensorList* hx, aclTensor* iOutForward, aclTensor* jOutForward,
                                           aclTensor* fOutForward, aclTensor* oOutForward, aclTensor* tanhCOutForward,
-                                          uint64_t layerIdx, bool bidirectional, bool train, int64_t numLayers,
-                                          bool hasBias, std::vector<const aclTensor*>& hyVector,
+                                          uint64_t layerIdx, bool bidirectional, bool train, bool hasBias,
+                                          std::vector<const aclTensor*>& hyVector,
                                           std::vector<const aclTensor*>& cyVector)
 {
     auto yOutForward = executor->AllocTensor(outShape, dtype, op::Format::FORMAT_ND);
@@ -1421,8 +1426,7 @@ const aclTensor* ProcessInferLayerBackward(aclOpExecutor* executor, const op::Sh
                                            const aclTensorList* hx, const aclTensor* forwardY, aclTensor* iOutBackward,
                                            aclTensor* jOutBackward, aclTensor* fOutBackward, aclTensor* oOutBackward,
                                            aclTensor* tanhCOutBackward, uint64_t layerIdx, bool bidirectional,
-                                           bool train, int64_t numLayers, bool hasBias,
-                                           std::vector<const aclTensor*>& hyVector,
+                                           bool train, bool hasBias, std::vector<const aclTensor*>& hyVector,
                                            std::vector<const aclTensor*>& cyVector)
 {
     auto hOutBackward = executor->AllocTensor(outShape, dtype, op::Format::FORMAT_ND);
@@ -1482,15 +1486,14 @@ aclnnStatus ProcessTrainLayers(aclOpExecutor* executor, const op::Shape& outShap
                                bool train, bool batchFirst, aclTensor* output, aclTensor* hy, aclTensor* cy,
                                std::vector<const aclTensor*>& hyVector, std::vector<const aclTensor*>& cyVector)
 {
-    for (uint64_t i = 0U; i < uint64_t(numLayers); ++i) {
+    for (int64_t i = 0; i < numLayers; ++i) {
         const aclTensor* layerInput = curInput;
         curInput = ProcessTrainLayerForward(executor, outShape, dtype, layerInput, params, hx, iOut, jOut, fOut, oOut,
-                                            hOut, cOut, tanhCOut, i, bidirectional, train, numLayers, hasBias, hyVector,
-                                            cyVector);
+                                            hOut, cOut, tanhCOut, i, bidirectional, train, hasBias, hyVector, cyVector);
         if (bidirectional == true) {
             curInput = ProcessTrainLayerBackward(executor, outShape, dtype, layerInput, params, hx, curInput, iOut,
                                                  jOut, fOut, oOut, hOut, cOut, tanhCOut, i, bidirectional, train,
-                                                 numLayers, hasBias, hyVector, cyVector);
+                                                 hasBias, hyVector, cyVector);
         }
     }
     auto outputY = curInput;
@@ -1551,15 +1554,15 @@ aclnnStatus ProcessInferLayers(aclOpExecutor* executor, const op::Shape& outShap
                                                 fOutBackward, oOutBackward, tanhCOutBackward);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    for (uint64_t i = 0U; i < uint64_t(numLayers); ++i) {
+    for (int64_t i = 0; i < numLayers; ++i) {
         const aclTensor* layerInput = curInput;
         curInput = ProcessInferLayerForward(executor, outShape, dtype, layerInput, params, hx, iOutForward, jOutForward,
-                                            fOutForward, oOutForward, tanhCOutForward, i, bidirectional, train,
-                                            numLayers, hasBias, hyVector, cyVector);
+                                            fOutForward, oOutForward, tanhCOutForward, i, bidirectional, train, hasBias,
+                                            hyVector, cyVector);
         if (bidirectional == true) {
             curInput = ProcessInferLayerBackward(
                 executor, outShape, dtype, layerInput, params, hx, curInput, iOutBackward, jOutBackward, fOutBackward,
-                oOutBackward, tanhCOutBackward, i, bidirectional, train, numLayers, hasBias, hyVector, cyVector);
+                oOutBackward, tanhCOutBackward, i, bidirectional, train, hasBias, hyVector, cyVector);
         }
     }
     auto outputY = curInput;
