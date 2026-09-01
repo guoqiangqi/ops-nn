@@ -343,7 +343,7 @@ ge::graphStatus FusedAdamTiling::CalcTilingData()
         tensorEndList_[0] = 0;
         tensorStartOffsetList_[0] = 0;
         tensorEndOffsetList_[0] = 0;
-        return;
+        return ge::GRAPH_SUCCESS;
     }
     int64_t tensorIdx = 0;           // 当前张量索引
     int64_t blockOffsetInTensor = 0; // 当前张量内的元素偏移（以elementsPerBlock为单位）
@@ -439,10 +439,8 @@ ge::graphStatus FusedAdamTilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(tilingGenerator.GetInputTensorInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetInputTensorInfo error"),
                 return ge::GRAPH_FAILED);
-
-    // no need to check outputinfo, because all outputs is just some of inputs.
-
-    tilingGenerator.CalcTilingData();
+    OP_CHECK_IF(tilingGenerator.CalcTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalcTilingData error"),
+                return ge::GRAPH_FAILED);
 
     FusedAdamTilingData* tilingData = context->GetTilingData<FusedAdamTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);

@@ -35,7 +35,7 @@ constexpr int32_t BLOCK_SIZE_FOR_FLOAT32 = 8;
 
 constexpr uint64_t SINGLE_BUFFER_COUNT = 12 * 1024 / sizeof(float);
 
-template <typename T>
+template <typename T, bool amsgrad_>
 class FusedAdamKernelRegBase {
     static constexpr bool isFloat = std::is_same_v<T, float>;
 
@@ -49,10 +49,7 @@ public:
     __aicore__ inline void Process();
     __aicore__ inline float ScalarPow(float x, float y);
     __aicore__ inline void InitCoreData(const FusedAdamTilingData& tiling);
-    __aicore__ inline void ProcessSingleFP32(uint32_t tensorIndex, uint64_t tensorStartOffset,
-                                             uint64_t tensorEndOffset);
-    __aicore__ inline void ProcessSingleFP16BF16(uint32_t tensorIndex, uint64_t tensorStartOffset,
-                                                 uint64_t tensorEndOffset);
+    __aicore__ inline void ProcessSingle(uint32_t tensorIndex, uint64_t tensorStartOffset, uint64_t tensorEndOffset);
     __aicore__ inline void ComputeFP32(uint64_t offset, uint64_t dataCount, bool pingpongflag, uint32_t oneRepeatSize);
     __aicore__ inline void ComputeFP16BF16(uint64_t offset, uint64_t dataCount, bool pingpongflag,
                                            uint32_t oneRepeatSize);
@@ -64,7 +61,6 @@ private:
     float beta2_{0.0f};
     float weightDecay_{0.0f};
     float eps_{0.0f};
-    uint64_t amsgrad_{0};
     uint64_t maximize_{0};
     uint64_t useGradScale_{0};
     uint64_t useFoundInf_{0};
@@ -135,13 +131,11 @@ private:
     TBuf<QuePosition::VECCALC> maxvB16Buf2_;
 };
 
-template <typename T>
-__aicore__ inline void FusedAdamKernelRegBase<T>::Init(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs,
-                                                       GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs,
-                                                       GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf,
-                                                       GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR exp_avgs_ref,
-                                                       GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref,
-                                                       const FusedAdamTilingData& tilingData)
+template <typename T, bool amsgrad_>
+__aicore__ inline void FusedAdamKernelRegBase<T, amsgrad_>::Init(
+    GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps,
+    GM_ADDR grad_scale, GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR exp_avgs_ref,
+    GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref, const FusedAdamTilingData& tilingData)
 {
     InitCoreData(tilingData);
     if (GetBlockIdx() >= usedCoreNum_) {
@@ -156,7 +150,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::Init(GM_ADDR params, GM_ADDR g
     gradsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(grads_ref));
     expAvgsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avgs_ref));
     expAvgSqsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avg_sqs_ref));
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         maxExpAvgSqsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(max_exp_avg_sqs));
         maxExpAvgSqsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(max_exp_avg_sqs_ref));
     }
@@ -178,10 +172,8 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::Init(GM_ADDR params, GM_ADDR g
     pipe_->InitBuffer(mBuf2_, SINGLE_BUFFER_COUNT * sizeof(float));
     pipe_->InitBuffer(vBuf1_, SINGLE_BUFFER_COUNT * sizeof(float));
     pipe_->InitBuffer(vBuf2_, SINGLE_BUFFER_COUNT * sizeof(float));
-    // if (amsgrad_) {
     pipe_->InitBuffer(maxvBuf1_, SINGLE_BUFFER_COUNT * sizeof(float));
     pipe_->InitBuffer(maxvBuf2_, SINGLE_BUFFER_COUNT * sizeof(float));
-    // }
     if constexpr (!isFloat) {
         // FP32: 直接使用float类型，无需额外的cast区域
         pipe_->InitBuffer(paramB16Buf1_, SINGLE_BUFFER_COUNT * sizeof(T));
@@ -192,24 +184,21 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::Init(GM_ADDR params, GM_ADDR g
         pipe_->InitBuffer(mB16Buf2_, SINGLE_BUFFER_COUNT * sizeof(T));
         pipe_->InitBuffer(vB16Buf1_, SINGLE_BUFFER_COUNT * sizeof(T));
         pipe_->InitBuffer(vB16Buf2_, SINGLE_BUFFER_COUNT * sizeof(T));
-        // if (amsgrad_) {
         pipe_->InitBuffer(maxvB16Buf1_, SINGLE_BUFFER_COUNT * sizeof(T));
         pipe_->InitBuffer(maxvB16Buf2_, SINGLE_BUFFER_COUNT * sizeof(T));
-        // }
     }
     pipe_->InitBuffer(powBuf1_, 32);
     pipe_->InitBuffer(powBuf2_, 32);
 }
 
-template <typename T>
-__aicore__ inline void FusedAdamKernelRegBase<T>::InitCoreData(const FusedAdamTilingData& tilingData)
+template <typename T, bool amsgrad_>
+__aicore__ inline void FusedAdamKernelRegBase<T, amsgrad_>::InitCoreData(const FusedAdamTilingData& tilingData)
 {
     lr_ = tilingData.lr;
     beta1_ = tilingData.beta1;
     beta2_ = tilingData.beta2;
     weightDecay_ = tilingData.weightDecay;
     eps_ = tilingData.eps;
-    amsgrad_ = tilingData.amsgrad;
     maximize_ = tilingData.maximize;
     useGradScale_ = tilingData.useGradScale;
     useFoundInf_ = tilingData.useFoundInf;
@@ -221,8 +210,8 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::InitCoreData(const FusedAdamTi
     tensorEndOffsetList_ = tilingData.tensorEndOffsetList_;
 }
 
-template <typename T>
-__aicore__ inline void FusedAdamKernelRegBase<T>::InitSingleTensorParam(uint32_t idx)
+template <typename T, bool amsgrad_>
+__aicore__ inline void FusedAdamKernelRegBase<T, amsgrad_>::InitSingleTensorParam(uint32_t idx)
 {
     uint64_t count = tensorDataCountList_[idx];
     gmParams_.SetGlobalBuffer(paramsList_.GetDataPtr<T>(idx), count);
@@ -233,7 +222,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::InitSingleTensorParam(uint32_t
     gmGradsOut_.SetGlobalBuffer(gradsOutList_.GetDataPtr<T>(idx), count);
     gmExpAvgOut_.SetGlobalBuffer(expAvgsOutList_.GetDataPtr<T>(idx), count);
     gmExpAvgSqsOut_.SetGlobalBuffer(expAvgSqsOutList_.GetDataPtr<T>(idx), count);
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         gmMaxExpAvgSqs_.SetGlobalBuffer(maxExpAvgSqsList_.GetDataPtr<T>(idx), count);
         gmMaxExpAvgSqsOut_.SetGlobalBuffer(maxExpAvgSqsOutList_.GetDataPtr<T>(idx), count);
     }
@@ -247,8 +236,8 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::InitSingleTensorParam(uint32_t
     biasCorrection2Sqrt_ = static_cast<float>(sqrt(biasCorrection2));
 }
 
-template <typename T>
-__aicore__ inline float FusedAdamKernelRegBase<T>::ScalarPow(float x, float y)
+template <typename T, bool amsgrad_>
+__aicore__ inline float FusedAdamKernelRegBase<T, amsgrad_>::ScalarPow(float x, float y)
 {
     LocalTensor<float> baseLocal = powBuf1_.Get<float>();
     LocalTensor<float> outLocal = powBuf2_.Get<float>();
@@ -263,8 +252,8 @@ __aicore__ inline float FusedAdamKernelRegBase<T>::ScalarPow(float x, float y)
     return result;
 }
 
-template <typename T>
-__aicore__ inline void FusedAdamKernelRegBase<T>::Process()
+template <typename T, bool amsgrad_>
+__aicore__ inline void FusedAdamKernelRegBase<T, amsgrad_>::Process()
 {
     if (GetBlockIdx() >= usedCoreNum_) {
         return;
@@ -288,17 +277,13 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::Process()
         if (idx == tensorEnd) {
             end = tensorEndOffset;
         }
-        if constexpr (isFloat) {
-            ProcessSingleFP32(idx, start, end);
-        } else {
-            ProcessSingleFP16BF16(idx, start, end);
-        }
+        ProcessSingle(idx, start, end);
     }
     PipeBarrier<PIPE_ALL>();
 }
 
-template <typename T>
-__aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx, uint64_t start, uint64_t end)
+template <typename T, bool amsgrad_>
+__aicore__ inline void FusedAdamKernelRegBase<T, amsgrad_>::ProcessSingle(uint32_t idx, uint64_t start, uint64_t end)
 {
     // Init Single Tensor HyperData
     InitSingleTensorParam(idx);
@@ -321,13 +306,20 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
     uint32_t oneRepeatSize = GetVecLen() / sizeof(float);
     uint64_t offset = start;
     for (uint64_t i = 0; i < loopNum - 1; i++) {
-        ComputeFP32(offset, SINGLE_BUFFER_COUNT, pingpongflag, oneRepeatSize);
+        if constexpr (isFloat) {
+            ComputeFP32(offset, SINGLE_BUFFER_COUNT, pingpongflag, oneRepeatSize);
+        } else {
+            ComputeFP16BF16(offset, SINGLE_BUFFER_COUNT, pingpongflag, oneRepeatSize);
+        }
         pingpongflag = !pingpongflag;
         offset += SINGLE_BUFFER_COUNT;
     }
-    // last start
-    ComputeFP32(offset, lastLoopCount, pingpongflag, oneRepeatSize);
-    // last end
+    // last loop
+    if constexpr (isFloat) {
+        ComputeFP32(offset, lastLoopCount, pingpongflag, oneRepeatSize);
+    } else {
+        ComputeFP16BF16(offset, lastLoopCount, pingpongflag, oneRepeatSize);
+    }
     WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
     WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
     WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID2);
@@ -336,9 +328,9 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
     WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID5);
 }
 
-template <typename T>
-__aicore__ inline void FusedAdamKernelRegBase<T>::ComputeFP32(uint64_t offset, uint64_t dataCount, bool pingpongflag,
-                                                              uint32_t oneRepeatSize)
+template <typename T, bool amsgrad_>
+__aicore__ inline void FusedAdamKernelRegBase<T, amsgrad_>::ComputeFP32(uint64_t offset, uint64_t dataCount,
+                                                                        bool pingpongflag, uint32_t oneRepeatSize)
 {
     uint16_t repeatTimes = CeilDivision(static_cast<uint32_t>(dataCount), oneRepeatSize);
     DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(float)), 0, 0};
@@ -391,13 +383,13 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ComputeFP32(uint64_t offset, u
     WaitFlag<HardEvent::MTE3_MTE2>(mvmaxvSyncID);
     DataCopyPad(mBuf, gmExpAvg_[offset], copyParams, padParams);
     DataCopyPad(vBuf, gmExpAvgSqs_[offset], copyParams, padParams);
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         DataCopyPad(maxvBuf, gmMaxExpAvgSqs_[offset], copyParams, padParams);
     }
     SetFlag<HardEvent::MTE2_V>(mvmaxvSyncID);
 
     WaitFlag<HardEvent::MTE2_V>(mvmaxvSyncID);
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         asc_vf_call<UpdateMVMaxVFP32>((__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)vBuf.GetPhyAddr(),
                                       (__ubuf__ float*)maxvBuf.GetPhyAddr(), (__ubuf__ float*)grad2Buf.GetPhyAddr(),
                                       beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize,
@@ -410,7 +402,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ComputeFP32(uint64_t offset, u
 
     PipeBarrier<PIPE_V>();
 
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         asc_vf_call<UpdateParamFP32>((__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)mBuf.GetPhyAddr(),
                                      (__ubuf__ float*)maxvBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, eps_,
                                      dataCount, oneRepeatSize, repeatTimes);
@@ -425,7 +417,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ComputeFP32(uint64_t offset, u
     WaitFlag<HardEvent::V_MTE3>(mvmaxvSyncID);
     DataCopyPad(gmExpAvgOut_[offset], mBuf, copyParams);
     DataCopyPad(gmExpAvgSqsOut_[offset], vBuf, copyParams);
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         DataCopyPad(gmMaxExpAvgSqsOut_[offset], maxvBuf, copyParams);
     }
     SetFlag<HardEvent::MTE3_MTE2>(mvmaxvSyncID);
@@ -435,47 +427,9 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ComputeFP32(uint64_t offset, u
     SetFlag<HardEvent::MTE3_MTE2>(paramSyncID);
 }
 
-template <typename T>
-__aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP16BF16(uint32_t idx, uint64_t start, uint64_t end)
-{
-    // Init Single Tensor HyperData
-    InitSingleTensorParam(idx);
-    uint64_t count = end - start;
-    if (count == 0) {
-        return;
-    }
-    uint64_t loopNum = (count + SINGLE_BUFFER_COUNT - 1) / SINGLE_BUFFER_COUNT;
-    uint64_t lastLoopCount = count - (loopNum - 1) * SINGLE_BUFFER_COUNT;
-    // param
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
-    // grad
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID2);
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID3);
-    // m v maxv
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID4);
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID5);
-    bool pingpongflag = 0;
-    uint32_t oneRepeatSize = GetVecLen() / sizeof(float);
-    uint64_t offset = start;
-    for (uint64_t i = 0; i < loopNum - 1; i++) {
-        ComputeFP16BF16(offset, SINGLE_BUFFER_COUNT, pingpongflag, oneRepeatSize);
-        pingpongflag = !pingpongflag;
-        offset += SINGLE_BUFFER_COUNT;
-    }
-    // last start
-    ComputeFP16BF16(offset, lastLoopCount, pingpongflag, oneRepeatSize);
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID2);
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID3);
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID4);
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID5);
-}
-
-template <typename T>
-__aicore__ inline void FusedAdamKernelRegBase<T>::ComputeFP16BF16(uint64_t offset, uint64_t dataCount,
-                                                                  bool pingpongflag, uint32_t oneRepeatSize)
+template <typename T, bool amsgrad_>
+__aicore__ inline void FusedAdamKernelRegBase<T, amsgrad_>::ComputeFP16BF16(uint64_t offset, uint64_t dataCount,
+                                                                            bool pingpongflag, uint32_t oneRepeatSize)
 {
     uint16_t repeatTimes = CeilDivision(static_cast<uint32_t>(dataCount), oneRepeatSize);
     DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(T)), 0, 0};
@@ -540,7 +494,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ComputeFP16BF16(uint64_t offse
     WaitFlag<HardEvent::MTE3_MTE2>(mvmaxvSyncID);
     DataCopyPad(mB16Buf, gmExpAvg_[offset], copyParams, padParams);
     DataCopyPad(vB16Buf, gmExpAvgSqs_[offset], copyParams, padParams);
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         DataCopyPad(maxvB16Buf, gmMaxExpAvgSqs_[offset], copyParams, padParams);
     }
     SetFlag<HardEvent::MTE2_V>(mvmaxvSyncID);
@@ -548,9 +502,11 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ComputeFP16BF16(uint64_t offse
     WaitFlag<HardEvent::MTE2_V>(mvmaxvSyncID);
     Cast(mBuf, mB16Buf, RoundMode::CAST_NONE, dataCount);
     Cast(vBuf, vB16Buf, RoundMode::CAST_NONE, dataCount);
-    Cast(maxvBuf, maxvB16Buf, RoundMode::CAST_NONE, dataCount);
+    if constexpr (amsgrad_) {
+        Cast(maxvBuf, maxvB16Buf, RoundMode::CAST_NONE, dataCount);
+    }
     PipeBarrier<PIPE_V>();
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         asc_vf_call<UpdateMVMaxVFP32>((__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)vBuf.GetPhyAddr(),
                                       (__ubuf__ float*)maxvBuf.GetPhyAddr(), (__ubuf__ float*)grad2Buf.GetPhyAddr(),
                                       beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize,
@@ -563,7 +519,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ComputeFP16BF16(uint64_t offse
 
     PipeBarrier<PIPE_V>();
 
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         asc_vf_call<UpdateParamFP32>((__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)mBuf.GetPhyAddr(),
                                      (__ubuf__ float*)maxvBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, eps_,
                                      dataCount, oneRepeatSize, repeatTimes);
@@ -575,17 +531,17 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ComputeFP16BF16(uint64_t offse
     PipeBarrier<PIPE_V>();
     Cast(mB16Buf, mBuf, RoundMode::CAST_RINT, dataCount);
     Cast(vB16Buf, vBuf, RoundMode::CAST_RINT, dataCount);
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         Cast(maxvB16Buf, maxvBuf, RoundMode::CAST_RINT, dataCount);
     }
-    SetFlag<HardEvent::V_MTE3>(mvmaxvSyncID);
     Cast(paramB16Buf, paramBuf, RoundMode::CAST_RINT, dataCount);
+    SetFlag<HardEvent::V_MTE3>(mvmaxvSyncID);
     SetFlag<HardEvent::V_MTE3>(paramSyncID);
 
     WaitFlag<HardEvent::V_MTE3>(mvmaxvSyncID);
     DataCopyPad(gmExpAvgOut_[offset], mB16Buf, copyParams);
     DataCopyPad(gmExpAvgSqsOut_[offset], vB16Buf, copyParams);
-    if (amsgrad_) {
+    if constexpr (amsgrad_) {
         DataCopyPad(gmMaxExpAvgSqsOut_[offset], maxvB16Buf, copyParams);
     }
     SetFlag<HardEvent::MTE3_MTE2>(mvmaxvSyncID);
