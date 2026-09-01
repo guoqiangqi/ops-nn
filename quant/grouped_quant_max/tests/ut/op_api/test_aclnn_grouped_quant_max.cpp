@@ -372,7 +372,7 @@ TEST_F(l2GroupedQuantMaxTest, l2_grouped_quant_max_roundmode_nullptr)
 
     aclnnStatus ret = aclnnGroupedQuantMaxGetWorkspaceSize(x, scale, groupList, roundMode, dstType, y, amax,
                                                            &workspaceSize, &executor);
-    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ret, ACLNN_ERR_PARAM_NULLPTR);
 }
 
 // Test y dtype mismatch with dstType
