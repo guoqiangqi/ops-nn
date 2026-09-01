@@ -787,7 +787,7 @@ static bool ValidateSliceParams(const op::Shape& simpleShape, const op::Strides&
         int64_t sliceK = simpleShape[dimNum - 1];
         int64_t kBytes = sliceK * ge::GetSizeByDataType(dtype);
         if (kBytes < 64) { // K轴slice后，K * dtype < 64 bytes 时不融合，避免非连续访存劣化
-            OP_LOGI("Slice K * dtype = %ld bytes < 64, skip non-contiguous slice fusion.", kBytes);
+            OP_LOGD("Slice K * dtype = %ld bytes < 64, skip non-contiguous slice fusion.", kBytes);
             return false;
         }
         return true;
