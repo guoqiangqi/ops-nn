@@ -12,7 +12,10 @@
 
 import numpy as np
 
-__golden__ = {"kernel": {"gather_nd": "gather_nd_golden"}}
+__golden__ = {
+    "aclnn": {
+        "aclnnGatherNd": "aclnn_gather_nd_golden",
+    },"kernel": {"gather_nd": "gather_nd_golden"}}
 
 
 def gather_nd_golden(params, indices, **kwargs):
@@ -49,3 +52,29 @@ def gather_nd_golden(params, indices, **kwargs):
         res = res.view(data_dtype)
 
     return res
+
+
+def aclnn_gather_nd_golden(self, indices, negativeIndexSupport=0, out=None, **kwargs):
+    """
+    Aclnn golden for aclnnGatherNd.
+    """
+    import torch
+    import tensorflow as tf
+    tf.compat.v1.disable_eager_execution()
+
+    params_data = self
+    indices_data = indices
+
+    params_shape = params_data.shape
+    indices_shape = indices_data.shape
+
+    params_dtype = str(params_data.dtype)[6:]
+    indices_dtype = str(indices_data.dtype)[6:]
+    params = tf.compat.v1.placeholder(dtype=params_dtype, shape=params_shape)
+    indices = tf.compat.v1.placeholder(dtype=indices_dtype, shape=indices_shape)
+
+    with tf.compat.v1.Session() as sess:
+        gather_res = tf.compat.v1.gather_nd(params, indices, name=None, batch_dims=0)
+        res = sess.run(gather_res, feed_dict={params: params_data, indices: indices_data})
+
+    return torch.from_numpy(res)
