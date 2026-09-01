@@ -695,7 +695,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>Softplus激活函数，当beta与x的乘积不超过threshold时输出(1/beta)×log(1+exp(beta×x))，否则直接输出x。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -789,6 +789,16 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/swiglu_group_grad/README.md">swiglu_group_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>完成ClampedSwiglu激活函数的反向梯度计算，从上游梯度grad_y和前向输入x重算clamp mask与sigmoid，输出grad_x与可选grad_weight，支持MoE场景的group_index动态分组和weight权重梯度计算。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/swiglu_group_quant/README.md">swiglu_group_quant</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -866,6 +876,16 @@
     <td>✓</td>
     <td>AI CPU</td>
     <td>断言给定条件为true，如果输入张量input_condition判定为false，则打印input_data中的张量列表。</td>
+  </tr>
+  <tr>
+    <td>control</td>
+    <td><a href="../../control/npu_get_float_status/README.md">npu_get_float_status</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>读取NPU硬件浮点溢出状态寄存器，输出固定全零的Tensor。</td>
   </tr>
   <tr>
     <td>control</td>
@@ -2110,7 +2130,7 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/arg_max_grad_d/README.md">arg_max_grad_d</a></td>
+    <td><a href="../../index/arg_max_grad/README.md">arg_max_grad</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
@@ -2740,6 +2760,16 @@
   </tr>
   <tr>
     <td>loss</td>
+    <td><a href="../../loss/sigmoid_focal_loss/README.md">sigmoid_focal_loss</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算带类别平衡和难样本聚焦因子的Sigmoid二分类损失，支持none、sum和mean归约。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
     <td><a href="../../loss/smooth_l1_loss_grad/README.md">smooth_l1_loss_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3236,7 +3266,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。AddRmsNormDynamicMxQuant算子相较于AddRmsNormQuant在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算公式中的beta。</td>
+    <td>RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。该算子支持可选输入beta（偏置项）与x3（三路残差加法），并可选输出标准差倒数rstd。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -4260,6 +4290,16 @@
   </tr>
   <tr>
     <td>optim</td>
+    <td><a href="../../optim/apply_came_part2/README.md">apply_came_part2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行CAME优化器（置信度引导的自适应内存高效随机优化器）4-Part拆分的第2段：对Part1产出的梯度行/列/总和统计与上一step的行/列二阶矩r/c做EMA更新，并用置信度归一化计算归一化更新方向u及平方和sum_square_u，原地更新r、c，供Part3/Part4继续消费。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
     <td><a href="../../optim/adam_apply_one/README.md">adam_apply_one</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4560,6 +4600,16 @@
   </tr>
   <tr>
     <td>pooling</td>
+    <td><a href="../../pooling/max_pool_ext2/README.md">max_pool_ext2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对于4维的输入张量，进行最大池化（max pooling）操作。支持NHWC和NCHW两种数据格式，支持SAME和VALID两种填充模式。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
     <td><a href="../../pooling/max_pool_v3/README.md">max_pool_v3</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4667,6 +4717,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对于输入信号的输入通道，提供3维最大池化（Max pooling）操作，输出池化后的值out和索引indices。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/avg_pool_update/README.md">avg_pool_update</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算平均池化的更新值，将求和池化结果除以池化窗口实际覆盖的有效元素个数得到平均值。</td>
   </tr>
   <tr>
     <td>pooling</td>
@@ -5117,16 +5177,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>在SwiGlu激活的反向梯度计算函数后添加group_mx_quant操作，实现输入x的Swiglu反向梯度操作后-1轴和-2轴同时量化计算，支持FP8量化输出。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
-    <td><a href="../../quant/swiglu_group_grad/README.md">swiglu_group_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>完成ClampedSwiglu激活函数的反向梯度计算，从上游梯度grad_y和前向输入x重算clamp mask与sigmoid，输出grad_x与可选grad_weight，支持MoE场景的group_index动态分组和weight权重梯度计算。</td>
   </tr>
   <tr>
     <td>quant</td>

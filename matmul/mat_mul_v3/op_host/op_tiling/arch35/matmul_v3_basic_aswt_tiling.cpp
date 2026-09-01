@@ -62,7 +62,7 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
     bool isKInner = !args_.isATrans && args_.isBTrans;
     bool isKAligned = isKInner && (args_.kValue * args_.aDtypeSize % BASIC_BLOCK_K_512_BYTE == 0);
-    if (!isKAligned && nCnt <= compileInfo_.aicNum) {
+    if (nCnt < compileInfo_.aicNum || (!isKAligned && nCnt == compileInfo_.aicNum)) {
         return false;
     }
     // 不支持Fixp Bound多轮场景
@@ -98,7 +98,7 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
     bool isKInner = !args_.isATrans && args_.isBTrans;
     bool isKAligned = isKInner && (args_.kValue * args_.aDtypeSize % BASIC_BLOCK_K_512_BYTE == 0);
-    if (!isKAligned && mCnt <= compileInfo_.aicNum) {
+    if (mCnt < compileInfo_.aicNum || (!isKAligned && mCnt == compileInfo_.aicNum)) {
         return false;
     }
     // 不超L1 Buffer
@@ -311,7 +311,7 @@ void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
     apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
     // 非连续3D M轴slice单独设置model=slice, 2D slice走BASIC由kernel运行时判断
     auto selfDimNum = context_->GetInputShape(0)->GetOriginShape().GetDimNum();
-    if (isSlice_ && selfDimNum == THREE_DIM_NUM) {
+    if (isSlice_ && selfDimNum == NUM_THREE) {
         model_ = MatMulV3Model::SLICE;
     }
 
