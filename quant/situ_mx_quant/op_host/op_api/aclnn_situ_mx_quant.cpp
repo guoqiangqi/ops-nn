@@ -90,9 +90,16 @@ static bool CheckScalarParams(int64_t axis, int64_t dstType, double beta, const 
 
 static bool CheckFormat(const aclTensor* x, const aclTensor* yOut, const aclTensor* yScaleOut)
 {
-    if (x->GetStorageFormat() != op::Format::FORMAT_ND || yOut->GetStorageFormat() != op::Format::FORMAT_ND ||
-        yScaleOut->GetStorageFormat() != op::Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x, yOut and yScaleOut only support ND format, but got x: %s, yOut: %s, "
+    // torch_npu对3/4/5维连续Tensor会推导NCL/NCHW/NCDHW格式标签，其连续存储与ND字节布局一致，
+    // 属于等效线性格式，均需放行；分形等非线性存储格式仍拦截
+    const auto isLinearFormat = [](op::Format format) {
+        return format == op::Format::FORMAT_ND || format == op::Format::FORMAT_NCL ||
+               format == op::Format::FORMAT_NCHW || format == op::Format::FORMAT_NCDHW;
+    };
+    if (!isLinearFormat(x->GetStorageFormat()) || !isLinearFormat(yOut->GetStorageFormat()) ||
+        !isLinearFormat(yScaleOut->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "x, yOut and yScaleOut only support linear formats (ND/NCL/NCHW/NCDHW), but got x: %s, yOut: %s, "
                 "yScaleOut: %s.",
                 op::ToString(x->GetStorageFormat()).GetString(),
                 op::ToString(yOut->GetStorageFormat()).GetString(),
