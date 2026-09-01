@@ -266,9 +266,10 @@ ge::graphStatus EmbeddingTilingBase::DoOpTiling()
     if (MargeAxis() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (IsSimdTwoDim()) {
-        return DoOpTilingForSimd();
-    }
+    // TODO: 临时注释SIMD，全量走SIMT验证
+    // if (IsSimdTwoDim()) {
+    //     return DoOpTilingForSimd();
+    // }
     if (IsSimtTwoDim()) {
         tilingMode_ = TILING_SIMT_TWO_DIM;
         return SimtTwoDimTiling();
