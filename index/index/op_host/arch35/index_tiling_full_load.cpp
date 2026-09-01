@@ -89,6 +89,16 @@ ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
 
 bool IndexFullLoadTiling::IsCapable()
 {
+    // ===== 新增：广播场景不走全加载 =====
+    if (indicesTensorNum_ > 1) {
+        auto firstShape = context_->GetDynamicInputShape(INDICES_IDX, 0)->GetStorageShape();
+        for (int64_t i = 1; i < indicesTensorNum_; ++i) {
+            if (context_->GetDynamicInputShape(INDICES_IDX, i)->GetStorageShape() != firstShape) {
+                return false;
+            }
+        }
+    }
+
     if (inputShape_.GetDimNum() > DIM_THRESHOLD) {
         return false;
     }
