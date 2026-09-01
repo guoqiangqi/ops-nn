@@ -46,6 +46,9 @@ struct TConv3DDwTiling {
     uint32_t dilationD = 1;
     uint32_t dilationH = 1;
     uint32_t dilationW = 1;
+    uint32_t outputPaddingD = 0;
+    uint32_t outputPaddingH = 0;
+    uint32_t outputPaddingW = 0;
     uint32_t channelSize = 1;
     uint32_t al0Pbuffer = 1;
     uint32_t bl0Pbuffer = 1;
@@ -74,6 +77,7 @@ struct TConv3DDwTiling {
     uint32_t singleCoreM = 1;
     uint32_t singleCoreN = 1;
     uint32_t singleCoreK = 1;
+    uint32_t reservedPad = 0;
     uint64_t singleCoreBatch = 1;
     uint64_t singleCoreCin = 1;
     uint64_t singleCoreBatchDout = 1;
