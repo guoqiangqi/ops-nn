@@ -20,6 +20,7 @@
  * 覆盖矩阵：两 TilingKey（RANK_4 / RANK_8）× 三 dtype（fp16/fp32/bf16）
  *   + scale/batch_variance 沿 C 广播
  *   + 边界：空 tensor（某维 0）、单核小 shape、多核大 shape
+ *   + GEIR 兼容：rank-1 参数使用 ND 或与 grads 一致的 NCHW/NHWC 元数据
  *   + 负例：dtype、format、输出描述、grads rank、scale/variance rank 与 C 长度不匹配。
  *
  * TilingKey 由 ASCENDC_TPL_SEL_PARAM(RANK) 生成，数值编码不硬编码；本 UT 通过
@@ -62,8 +63,9 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
     return ss;
 }
 
-// Ascend950 Vector 分支的 grads/x_backprop 支持 NCHW/NHWC；scale/batch_variance 固定为一维 FP32 ND。
-// scaleLen/varLen 默认取 grads format 对应的 C 轴；负例可显式改写以触发校验。
+// Ascend950 Vector 分支的 grads/x_backprop 支持 NCHW/NHWC；scale/batch_variance 为一维 FP32，规范格式为
+// ND，并兼容与 grads 一致的 NCHW/NHWC 元数据。scaleLen/varLen 默认取 grads format 对应的 C 轴；
+// 负例可显式改写以触发校验。
 static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType gradsDtype, ge::graphStatus expectStatus,
                        TilingInfo& info, int64_t scaleLenOverride = -1, int64_t varLenOverride = -1,
                        int64_t scaleRankOverride = 1, int64_t varRankOverride = 1,
@@ -219,6 +221,21 @@ TEST_F(BNInferGradTilingTest, Broadcast_NhwcChannelScaleVariance)
                            ge::FORMAT_RESERVED, ge::FORMAT_NHWC));
 }
 
+TEST_F(BNInferGradTilingTest, Broadcast_NchwChannelInputsWithFeatureFormatMetadata)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({2, 8, 4, 4}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info, -1, -1, 1, 1, ge::DT_FLOAT,
+                           ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW));
+}
+
+TEST_F(BNInferGradTilingTest, Broadcast_NhwcChannelInputsWithFeatureFormatMetadata)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({2, 3, 4, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info, -1, -1, 1, 1, ge::DT_FLOAT,
+                           ge::DT_FLOAT, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, {}, ge::DT_UNDEFINED,
+                           ge::FORMAT_RESERVED, ge::FORMAT_NHWC));
+}
+
 // ---------------------------------------------------------------------------
 // 边界：空 tensor（某维为 0）→ is_empty，total_tiles=0，block_dim 保底 1，SUCCESS
 // ---------------------------------------------------------------------------
@@ -331,14 +348,14 @@ TEST_F(BNInferGradTilingTest, Reject_Nc1hwc0FormatOnAscend950)
                             ge::FORMAT_NC1HWC0));
 }
 
-TEST_F(BNInferGradTilingTest, Reject_ScaleFormatNotNd)
+TEST_F(BNInferGradTilingTest, Reject_ScaleFeatureFormatMismatch)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({2, 8, 4, 4}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT,
                             ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NHWC));
 }
 
-TEST_F(BNInferGradTilingTest, Reject_VarianceFormatNotNd)
+TEST_F(BNInferGradTilingTest, Reject_VarianceFeatureFormatMismatch)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({2, 8, 4, 4}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT,
