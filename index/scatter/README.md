@@ -18,33 +18,35 @@
 
 - 示例：
   该算子有3个输入和一个属性：data，updates，indices和axis，其中data是待更新的tensor，updates是存储更新数据的tensor，indices表示更新位置，
-  axis是指定的更新维度。当indices为1维，存在以下两种场景：
+  axis是指定的更新维度。按indices为1维或2维划分，存在以下两种场景（indices为0维时等价于shape为(1,)的1维场景，此时updates的0轴必须为1）：
 
-  **场景一：** indices为1维，axis指定更新的维度shape为1，indices指定的是每个batch维度（最高维）在axis维度的偏移。
-
-  ```text
-  样例输入：
-  data:(a, b, c, d)
-  updates:(a, b, 1, d)
-  indices:(a,)
-  axis = -2
-  ```
-
-      data[i][j][indices[i]][k] = updates[i][j][0][k] # if dim=-2
-      data[i][j][k][indices[i]] = updates[i][j][k][0] # if dim=-1
-
-  **场景二：** indices为1维，axis指定更新的维度shape大于1，indices指定的是每个batch维度（最高维）在axis维度的偏移。
+  **场景一：** indices为1维。indices的第i个元素对应updates的第i个batch（updates的0轴），表示该batch写入data的第i个batch时在axis维上的起始偏移；
+  updates在axis维的大小s为每次写入的长度，需满足indices[i] + s不超过data在axis维的大小。
 
   ```text
   样例输入：
   data:(a, b, c, d)
-  updates:(a, b, e, d), indices[i] + e <= c
-  indices:(a,)
-  axis = -2 or 2
+  if axis = -2: updates:(n, b, e, d), indices[i] + e <= c
+  if axis = -1: updates:(n, b, c, e), indices[i] + e <= d
+  indices:(n,), n <= a
   ```
 
-      data[i][j][indices[i]+k][l] = updates[i][j][k][l] # if dim=-2
-      data[i][j][k][indices[i]+l] = updates[i][j][k][l] # if dim=-1
+      data[i][j][indices[i]+k][l] = updates[i][j][k][l] # if dim = -2
+      data[i][j][k][indices[i]+l] = updates[i][j][k][l] # if dim = -1
+
+  **场景二：** indices为2维，shape的1轴为2。indices的第i行对应updates的第i个batch：indices[i][0]指定该batch写入data的0轴位置（不同i可以写入data的不同batch），
+  indices[i][1]指定在axis维上的起始偏移；updates在axis维的大小s为每次写入的长度，需满足indices[i][1] + s不超过data在axis维的大小。
+
+  ```text
+  样例输入：
+  data:(a, b, c, d)
+  if axis = -2: updates:(n, b, e, d), indices[i][1] + e <= c
+  if axis = -1: updates:(n, b, c, e), indices[i][1] + e <= d
+  indices:(n, 2), indices[i][0] < a
+  ```
+
+      data[indices[i][0]][j][indices[i][1]+k][l] = updates[i][j][k][l] # if dim = -2
+      data[indices[i][0]][j][k][indices[i][1]+l] = updates[i][j][k][l] # if dim = -1
 
 ## 约束说明
 
@@ -54,4 +56,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口 | test_aclnn_scatter |通过[aclnnInplaceScatterUpdate](docs/aclnnInplaceScatterUpdate.md)接口方式调用Scatter算子。 |
+| aclnn接口 | [test_aclnn_inplace_scatter_update](example/test_aclnn_inplace_scatter_update.cpp) |通过[aclnnInplaceScatterUpdate](docs/aclnnInplaceScatterUpdate.md)接口方式调用Scatter算子。 |
