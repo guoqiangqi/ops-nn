@@ -180,11 +180,6 @@ static bool CheckDim(const aclTensor* y, const aclTensor* scale, const aclTensor
 
 static bool CheckXAndScaleDim(const aclTensor* x, const aclTensor* scale)
 {
-    if (scale->IsEmpty()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale cannot be an empty tensor.");
-        return false;
-    }
-
     if (x->GetDataType() != op::DataType::DT_INT32) {
         return true;
     }
@@ -399,7 +394,7 @@ aclnnStatus aclnnAscendAntiQuantGetWorkspaceSize(const aclTensor* x, const aclTe
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 空Tensor处理
-    if (x->IsEmpty()) {
+    if (x->IsEmpty() || scale->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
