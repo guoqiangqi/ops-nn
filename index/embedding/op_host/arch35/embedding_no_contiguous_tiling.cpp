@@ -384,7 +384,7 @@ ge::graphStatus EmbeddingNoContiguousTiling::DoOpTiling()
     bool yEnableInt64 = IsEnableInt64(yShape_, yStride_);
     enableInt64_ = (xEnableInt64 || indicesEnableInt64 || yEnableInt64) ? 1 : 0;
 
-    isSimd_ = true;
+    isSimd_ = false; // TODO: 临时走SIMT验证
     if (isSimd_) {
         SimdCalcuCore();
         SetSimdTilingData();
