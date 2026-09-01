@@ -10,8 +10,7 @@
 #include <gtest/gtest.h>
 #include "op_hash.h"
 namespace RuntimeKb {
-class OpHashTest : public testing::Test
-{
+class OpHashTest : public testing::Test {
 protected:
     void SetUp() {}
     void TearDown() {}
