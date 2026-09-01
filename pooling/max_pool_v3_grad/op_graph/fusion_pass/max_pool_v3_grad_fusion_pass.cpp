@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -68,6 +69,7 @@ inline static bool IsRegbasePlatform()
                kPassName.c_str(), "Get platform_info failed.");
     const std::string socVersion = info.str_info.short_soc_version;
     bool isRegbasePlatform = (socVersion == "Ascend950" || socVersion == "MC62");
+    std::cout << "MaxPoolV3GradFusionPass: soc=" << socVersion << " is_regbase=" << isRegbasePlatform << std::endl;
     OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbasePlatform);
     return isRegbasePlatform;
 }
@@ -124,8 +126,10 @@ es::EsTensorHolder CreatePatternPoolGrad(es::EsGraphBuilder& graphBuilder, const
 
 std::vector<PatternUniqPtr> MaxPoolV3GradFusionPass::Patterns()
 {
+    std::cout << "MaxPoolV3GradFusionPass: enter Patterns" << std::endl;
     std::vector<PatternUniqPtr> patterns;
     for (const char* opType : kSourceOpTypes) {
+        std::cout << "MaxPoolV3GradFusionPass: build pattern for " << opType << std::endl;
         auto graphBuilder = es::EsGraphBuilder(opType);
         auto x1 = graphBuilder.CreateInput(0, "x1");
         auto x2 = graphBuilder.CreateInput(1, "x2");
@@ -139,19 +143,24 @@ std::vector<PatternUniqPtr> MaxPoolV3GradFusionPass::Patterns()
             .CaptureTensor({*y.GetProducer(), 0});
         patterns.emplace_back(std::move(pattern));
     }
+    std::cout << "MaxPoolV3GradFusionPass: exit Patterns, count=" << patterns.size() << std::endl;
     return patterns;
 }
 
 bool MaxPoolV3GradFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
+    std::cout << "MaxPoolV3GradFusionPass: enter MeetRequirements" << std::endl;
     int32_t version = 0;
     char geCompilerName[] = "ge_compiler";
     aclsysGetVersionNum(geCompilerName, &version);
+    std::cout << "MaxPoolV3GradFusionPass: ge_compiler version=" << version << std::endl;
     OPS_LOG_D(kPassName.c_str(), "GE compiler version num: %d", version);
     if (version < GE_COMPILER_VERSION_900) {
+        std::cout << "MaxPoolV3GradFusionPass: stop at version check" << std::endl;
         return false;
     }
     if (!IsRegbasePlatform()) {
+        std::cout << "MaxPoolV3GradFusionPass: stop at platform check" << std::endl;
         return false;
     }
 
@@ -161,7 +170,9 @@ bool MaxPoolV3GradFusionPass::MeetRequirements(const std::unique_ptr<MatchResult
     TensorDesc inputDesc;
     OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, false, kPassName.c_str(),
                "Get input desc failed.");
+    std::cout << "MaxPoolV3GradFusionPass: dtype=" << static_cast<int32_t>(inputDesc.GetDataType()) << std::endl;
     if (!IsSupportedDtype(inputDesc.GetDataType())) {
+        std::cout << "MaxPoolV3GradFusionPass: stop at dtype check" << std::endl;
         return false;
     }
 
@@ -172,30 +183,39 @@ bool MaxPoolV3GradFusionPass::MeetRequirements(const std::unique_ptr<MatchResult
 
     std::vector<int64_t> ksize;
     if (!GetAttrList4(sourceNode, "ksize", ksize)) {
+        std::cout << "MaxPoolV3GradFusionPass: stop at ksize check" << std::endl;
         return false;
     }
     std::vector<int64_t> strides;
     if (!GetAttrList4(sourceNode, "strides", strides)) {
+        std::cout << "MaxPoolV3GradFusionPass: stop at strides check" << std::endl;
         return false;
     }
     AscendString paddingMode;
     if (sourceNode.GetAttr("padding", paddingMode) != SUCCESS) {
+        std::cout << "MaxPoolV3GradFusionPass: stop at padding get" << std::endl;
         return false;
     }
     const std::string padding = paddingMode.GetString();
+    std::cout << "MaxPoolV3GradFusionPass: padding=" << padding << std::endl;
     if (padding != "SAME" && padding != "VALID") {
+        std::cout << "MaxPoolV3GradFusionPass: stop at padding check" << std::endl;
         return false;
     }
 
     Format inputFormat = inputDesc.GetFormat();
+    std::cout << "MaxPoolV3GradFusionPass: format=" << static_cast<int32_t>(inputFormat) << std::endl;
     if (inputFormat != FORMAT_NCHW && inputFormat != FORMAT_NHWC) {
+        std::cout << "MaxPoolV3GradFusionPass: stop at format check" << std::endl;
         return false;
     }
+    std::cout << "MaxPoolV3GradFusionPass: MeetRequirements return true" << std::endl;
     return true;
 }
 
 GraphUniqPtr MaxPoolV3GradFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
+    std::cout << "MaxPoolV3GradFusionPass: enter Replacement" << std::endl;
     OPS_LOG_D(kPassName.c_str(), "Enter Replacement for MaxPoolV3GradFusionPass");
 
     NodeIo origInputIo;
@@ -259,6 +279,7 @@ GraphUniqPtr MaxPoolV3GradFusionPass::Replacement(const std::unique_ptr<MatchRes
     outNode->UpdateInputDesc(2, gradDesc);
 
     auto replaceGraph = graphBuilder.BuildAndReset({repY});
+    std::cout << "MaxPoolV3GradFusionPass: exit Replacement, data_format=" << dataFormat << std::endl;
     return replaceGraph;
 }
 
@@ -269,6 +290,7 @@ CustomPassStage GetMaxPoolV3GradFusionPassStage()
     int32_t version = 0;
     char geCompilerName[] = "ge_compiler";
     aclsysGetVersionNum(geCompilerName, &version);
+    std::cout << "MaxPoolV3GradFusionPass: register stage, ge_compiler version=" << version << std::endl;
     if (version >= GE_COMPILER_VERSION_900) {
         return CustomPassStage::kCompatibleInherited;
     }
