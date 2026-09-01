@@ -20,6 +20,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "poisson_nll_loss_tiling_arch35.h"
 #include "poisson_nll_loss/op_kernel/arch35/poisson_nll_loss_tiling_def.h"
 #include "poisson_nll_loss/op_kernel/arch35/poisson_nll_loss_tiling_key.h"
@@ -35,7 +36,6 @@ using Ops::Base::GetUbBlockSize;
 namespace {
 constexpr int64_t COMPUTE_TYPE_SIZE = 4; // fp32 compute
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
-constexpr size_t SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL; // system reserved workspace
 constexpr int64_t COMPARE_ALIGN_ELEMENTS = 256 / COMPUTE_TYPE_SIZE;
 constexpr int64_t BUFFER_NUM_DB = 12; // double-buffer UB split count (x/t/y * 2 + work bufs)
 constexpr int64_t BUFFER_NUM_SB = 9;  // single-buffer UB split count
@@ -104,7 +104,10 @@ ge::graphStatus PoissonNllLossTiling::RunTiling(const PoissonNllLossCompileInfo*
     // eps must not be zero: it guards log(input+eps) on the log_input=false path.
     // Aligns with ascend910b TBE entry `if eps == 0: raise "Invalid eps which should not be zero."`
     // (canndev/ops/built-in/tbe/impl/poisson_nll_loss.py L148-149).
-    OP_CHECK_IF(*epsPtr == 0.0f, OP_LOGE(context, "eps must not be zero"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*epsPtr == 0.0f,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "eps", std::to_string(*epsPtr).c_str(),
+                                                      "The value of eps must not be zero"),
+                return ge::GRAPH_FAILED);
     const char* reductionStr = attrs->GetAttrPointer<char>(ATTR_REDUCTION_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, reductionStr);
 
@@ -116,7 +119,8 @@ ge::graphStatus PoissonNllLossTiling::RunTiling(const PoissonNllLossCompileInfo*
     } else if (strcmp(reductionStr, "mean") == 0) {
         reduction = REDUCTION_MEAN;
     } else {
-        OP_LOGE(context, "reduction must be none/sum/mean, got %s", reductionStr);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduction", reductionStr,
+                                              "The value of reduction must be none, sum or mean");
         return ge::GRAPH_FAILED;
     }
 
@@ -132,6 +136,8 @@ ge::graphStatus PoissonNllLossTiling::RunTiling(const PoissonNllLossCompileInfo*
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    const size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
     int64_t usedCoreNum = 1;
     bool useDoubleBuffer = false;
@@ -151,9 +157,9 @@ ge::graphStatus PoissonNllLossTiling::RunTiling(const PoissonNllLossCompileInfo*
         if (reduction != REDUCTION_NONE) {
             constexpr int64_t WS_CORE_STRIDE = 8;
             currentWorkspace[0] = static_cast<size_t>(usedCoreNum) * WS_CORE_STRIDE * sizeof(float) +
-                                  SYS_WORKSPACE_SIZE;
+                                  sysWorkspaceSize;
         } else {
-            currentWorkspace[0] = 0U;
+            currentWorkspace[0] = sysWorkspaceSize;
         }
     } else {
         // Empty tensor (totalNum=0), block_dim stays 1. mean of empty = sum/N = 0/0 = nan;
@@ -163,9 +169,9 @@ ge::graphStatus PoissonNllLossTiling::RunTiling(const PoissonNllLossCompileInfo*
         tiling->meanCof = std::numeric_limits<float>::infinity();
         if (reduction != REDUCTION_NONE) {
             constexpr int64_t WS_CORE_STRIDE = 8;
-            currentWorkspace[0] = WS_CORE_STRIDE * sizeof(float) + SYS_WORKSPACE_SIZE;
+            currentWorkspace[0] = WS_CORE_STRIDE * sizeof(float) + sysWorkspaceSize;
         } else {
-            currentWorkspace[0] = 0U;
+            currentWorkspace[0] = sysWorkspaceSize;
         }
     }
 
