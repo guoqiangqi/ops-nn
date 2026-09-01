@@ -81,14 +81,12 @@ public:
                                              UB_BLOCK_SIZE) *
                                    rowFactor_;
 
-        // MxQuantComputeScaleOCP loads VL_F32 uint16_t elements (128 bytes) via LoadAlign per iteration.
-        // Ensure buffer can accommodate at least one such load even when blockNumInColAxis is small.
-        constexpr uint64_t minScaleBufSize = static_cast<uint64_t>(VL_F32) * sizeof(uint16_t);
-        uint64_t maxExpBufSize = CeilAlign(blockNumInColAxis_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
-        if (maxExpBufSize < minScaleBufSize) {
-            maxExpBufSize = minScaleBufSize;
-        }
+        // LoadAlign/StoreAlign access one full B16 vector even when the tail lanes are masked.
+        uint64_t scaleCount = rowFactor_ * blockNumInColAxis_;
+        uint64_t scaleCountAligned = CeilAlign(scaleCount, static_cast<uint64_t>(VL_B16));
+        uint64_t maxExpBufSize = scaleCountAligned * sizeof(uint16_t);
         uint64_t halfScaleBufSize = maxExpBufSize;
+        uint64_t scaleBufPerIter = scaleCountAligned * sizeof(uint8_t);
 
         uint64_t quantYBufSize;
         if constexpr (IsFP4Type<T_Y>::value) {
@@ -98,8 +96,6 @@ public:
             quantYBufSize = CeilAlign(CeilDiv(numColAlign_ * rowFactor_, MX_STEP_PROCESS_NUM), DIGIT_FOUR) *
                             MX_STEP_PROCESS_NUM;
         }
-
-        uint64_t scaleBufPerIter = CeilAlign(mxScaleSize_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
 
         pPipe_->InitBuffer(inQueueX1_, DOUBLE_BUFFER_NUM,
                            CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);

@@ -81,9 +81,9 @@ public:
         }
         pipe_->InitBuffer(yOutQueue_, DOUBLE_BUFFER, yOutBufSize);
 
-        int64_t scaleBufSize = ops::CeilAlign(
-            static_cast<int64_t>(tilingData_->mUbFactor * tilingData_->nMxblockNumAlignedTwo * sizeof(T_X)),
-            UB_BLOCK_SIZE);
+        int64_t scaleCount = tilingData_->mUbFactor * tilingData_->nMxblockNumAlignedTwo;
+        int64_t scaleBufSize = ops::CeilAlign(scaleCount, static_cast<int64_t>(VL_B16)) *
+                               static_cast<int64_t>(sizeof(uint16_t));
 
         pipe_->InitBuffer(scaleOutQueue_, DOUBLE_BUFFER, scaleBufSize);
         pipe_->InitBuffer(maxExpBuffer_, scaleBufSize);

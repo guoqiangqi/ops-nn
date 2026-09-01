@@ -66,17 +66,31 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
     int64_t gammaAlignedSize = Ops::Base::CeilAlign(numN_ * gammaDtypeSize_, ubBlockSize_);
     int64_t gammaBetaUbSize = hasInputBeta_ ? gammaAlignedSize * CONST_TWO : gammaAlignedSize;
 
-    int64_t mUbFactorMax = 0;
+    int64_t fixedUbSize = gammaBetaUbSize + RESERVED_UB_SIZE;
+    int64_t yOutBufSizePerRow = nMxblockAligned / CONST_TWO * DOUBLE_BUFFER;
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) == 0) { // fp8量化
-        mUbFactorMax = (ubSize_ - gammaBetaUbSize - RESERVED_UB_SIZE - CONST_THREE * nMxblockAligned * DOUBLE_BUFFER) /
-                       (nMxblockAligned * FP16_BYTES * CONST_THREE + binAddOutBufLen * FP32_BYTES +
-                        FP32_BYTES * CONST_THREE + nMxblockAligned * DOUBLE_BUFFER +
-                        nMxblockNumAlignedTwo * FP16_BYTES * CONST_FOUR);
-    } else { // fp4量化
-        mUbFactorMax = (ubSize_ - gammaBetaUbSize - RESERVED_UB_SIZE) /
-                       (nMxblockAligned * FP16_BYTES * CONST_THREE + binAddOutBufLen * FP32_BYTES +
-                        FP32_BYTES * CONST_THREE + nMxblockAligned / CONST_TWO * DOUBLE_BUFFER +
-                        nMxblockNumAlignedTwo * FP16_BYTES * CONST_FOUR);
+        // Kernel aligns mUbFactor to four rows for the FP8 output queue.
+        fixedUbSize += CONST_THREE * nMxblockAligned * DOUBLE_BUFFER;
+        yOutBufSizePerRow = nMxblockAligned * DOUBLE_BUFFER;
+    }
+
+    int64_t perRowUbSize = nMxblockAligned * FP16_BYTES * CONST_THREE + binAddOutBufLen * FP32_BYTES +
+                           FP32_BYTES * CONST_THREE + yOutBufSizePerRow;
+    int64_t scaleBufSizePerRow = nMxblockNumAlignedTwo * FP16_BYTES * CONST_FOUR;
+    int64_t mUbFactorMax = 0;
+    if (ubSize_ > fixedUbSize) {
+        mUbFactorMax = (ubSize_ - fixedUbSize) / (perRowUbSize + scaleBufSizePerRow);
+    }
+
+    // The four scale buffers are accessed in full B16 vectors, so their shared element count is nonlinear in M.
+    int64_t scaleVregElements = vlFp32_ * CONST_TWO;
+    while (mUbFactorMax > 0) {
+        int64_t scaleCountAligned = Ops::Base::CeilAlign(mUbFactorMax * nMxblockNumAlignedTwo, scaleVregElements);
+        int64_t actualUbSize = fixedUbSize + mUbFactorMax * perRowUbSize + scaleCountAligned * FP16_BYTES * CONST_FOUR;
+        if (actualUbSize <= ubSize_) {
+            break;
+        }
+        --mUbFactorMax;
     }
 
     OP_CHECK_IF(

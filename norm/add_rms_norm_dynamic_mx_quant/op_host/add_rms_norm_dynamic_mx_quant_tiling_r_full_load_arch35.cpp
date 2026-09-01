@@ -23,17 +23,10 @@ using namespace NormCheck;
 uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
 {
     uint64_t R_Align = numColAlign_;
-    // mxscale buffer per row: CeilAlign(CeilDiv(R, 32), 32) * FP8_SIZE
-    uint64_t mxscaleBufPerRow = mxScaleSize_ * xDtypeSize_;
-
     // binAdd buffer per row
     uint64_t vlfp32 = vecLengthFP32_;
     uint64_t ubfp32 = ubBlockSize_ / FP32_SIZE;
     uint64_t binAddBufPerRow = Ops::Base::CeilAlign(Ops::Base::CeilDiv(binAddQuotient_, vlfp32), ubfp32) * FP32_SIZE;
-
-    // Max_tmp and Half_tmp per row: CeilDiv(R, 32) * B16_SIZE, 32-byte aligned
-    uint64_t maxTmpPerRow = Ops::Base::CeilAlign(blockNumInColAxis_ * xDtypeSize_, ubBlockSize_);
-    uint64_t halfTmpPerRow = maxTmpPerRow;
 
     // InQue (per row)
     uint64_t x1Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
@@ -45,17 +38,12 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
     // estimates and actual rowFactor-scaled buffer sizes. CalFixedCost computes the exact cost instead,
     // avoiding UB overflow when numCol is not aligned to MX_STEP_PROCESS_NUM (256) and rowFactor=1.
     uint64_t xOutBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
-    uint64_t mxscaleBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(mxscaleBufPerRow, ubBlockSize_);
-
     // TmpBuffer (per row)
     uint64_t xTmpBuf = Ops::Base::CeilAlign(R_Align * FP32_SIZE, ubBlockSize_);
     uint64_t binAddBuf = Ops::Base::CeilAlign(binAddBufPerRow, ubBlockSize_);
 
-    uint64_t maxTmpBuf = maxTmpPerRow;
-    uint64_t halfTmpBuf = halfTmpPerRow;
-
-    // Per-row total only (excludes rstd/xReduce/quantY which are rowFactor-dependent fixed costs)
-    return x1Buf + x2Buf + x3Buf + xOutBuf + mxscaleBuf + xTmpBuf + binAddBuf + maxTmpBuf + halfTmpBuf;
+    // Per-row total only. Scale, rstd/xReduce and quantY buffers depend on the selected rowFactor.
+    return x1Buf + x2Buf + x3Buf + xOutBuf + xTmpBuf + binAddBuf;
 }
 
 uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalFixedCost(uint64_t rowFactor)
@@ -79,7 +67,13 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalFixedCost(uint64_t rowFacto
                              mxStepProcessNum;
     uint64_t quantYCost = DOUBLE_BUFFER * quantYBufSize;
 
-    return rstdXReduceCost + quantYCost;
+    // maxExp/halfScale and mxScale are accessed in full B16 vectors, including their masked tail iteration.
+    uint64_t scaleCount = rowFactor * blockNumInColAxis_;
+    uint64_t scaleCountAligned = Ops::Base::CeilAlign(scaleCount, vecLengthFP32_ * NUM_TWO);
+    uint64_t maxExpHalfScaleCost = NUM_TWO * scaleCountAligned * B16_SIZE;
+    uint64_t mxScaleCost = DOUBLE_BUFFER * scaleCountAligned * FP8_SIZE;
+
+    return rstdXReduceCost + quantYCost + maxExpHalfScaleCost + mxScaleCost;
 }
 
 ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
@@ -100,7 +94,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
 
     uint64_t gammaBuf = Ops::Base::CeilAlign(numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
     uint64_t betaBuf = Ops::Base::CeilAlign(betaFlag_ * numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
-    uint64_t availableUb = maxUbSize_ - gammaBuf - betaBuf;
+    uint64_t gammaBetaBuf = gammaBuf + betaBuf;
+    uint64_t availableUb = maxUbSize_ > gammaBetaBuf ? maxUbSize_ - gammaBetaBuf : 0;
 
     uint64_t perRowCost = CalUBTotalSize();
 
@@ -108,7 +103,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
 
     if (availableUb > 0 && numColAlign_ <= binaryAddElemtMaxLen) {
         // Two-pass: first estimate rowFactor ignoring fixed costs, then compute actual fixed costs and re-estimate
-        uint64_t estRowFactor = availableUb / perRowCost;
+        uint64_t estRowFactor = std::min(availableUb / perRowCost, blockFactor_);
         if (estRowFactor > 0) {
             uint64_t fixedCost = CalFixedCost(estRowFactor);
             if (availableUb > fixedCost) {
