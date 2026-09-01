@@ -14,8 +14,7 @@
 #include "op_runtime_bank.h"
 #include "rnn_tuning_tiling.h"
 namespace RuntimeKb {
-class OpRuntimeKbTest : public testing::Test
-{
+class OpRuntimeKbTest : public testing::Test {
 protected:
     void SetUp() {}
     void TearDown() {}
@@ -67,8 +66,8 @@ TEST_F(OpRuntimeKbTest, UpdateAndSaveTest)
     const std::string optype = "DynamicRNN";
     auto ret = aoe_bank.Update(1, nullptr, 0, optype, nullptr);
     EXPECT_EQ(ret, FAILED);
-    tuningtiling::TuningTilingDefPtr tiling =
-        tuningtiling::TuningTilingClassFactory::CreateTilingDataInstance(optype.c_str());
+    tuningtiling::TuningTilingDefPtr tiling = tuningtiling::TuningTilingClassFactory::CreateTilingDataInstance(
+        optype.c_str());
     ASSERT_TRUE(tiling != nullptr);
     ret = aoe_bank.Update(2, nullptr, 0, optype, tiling);
     EXPECT_EQ(ret, SUCCESS);
@@ -107,8 +106,8 @@ TEST_F(OpRuntimeKbTest, SaveTest_2)
         outfile.close();
         OpRuntimeBank aoe_bank_failed(tmp_json, test_file, RuntimeBankType::AOE);
         const std::string optype = "DynamicRNN";
-        tuningtiling::TuningTilingDefPtr tiling =
-            tuningtiling::TuningTilingClassFactory::CreateTilingDataInstance(optype.c_str());
+        tuningtiling::TuningTilingDefPtr tiling = tuningtiling::TuningTilingClassFactory::CreateTilingDataInstance(
+            optype.c_str());
         ASSERT_TRUE(tiling != nullptr);
         aoe_bank_failed.Update(2, nullptr, 0, optype, tiling);
         chmod(tmp_dir.c_str(), 444);

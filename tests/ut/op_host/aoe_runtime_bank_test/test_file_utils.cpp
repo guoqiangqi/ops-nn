@@ -16,13 +16,9 @@ void CreateEmptyFile(const std::string file_path)
     file.close();
 }
 
-class FileUtilsTest : public testing::Test
-{
+class FileUtilsTest : public testing::Test {
 protected:
-    void SetUp()
-    {
-        CreateEmptyFile(test_file);
-    }
+    void SetUp() { CreateEmptyFile(test_file); }
     void TearDown() {}
     const std::string test_file = "/tmp/ascend310P3.json";
 };

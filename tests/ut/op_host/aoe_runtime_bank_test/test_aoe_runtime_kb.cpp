@@ -28,22 +28,12 @@ static std::string GetTestCaseName()
     const testing::TestInfo* const test_info = testing::UnitTest::GetInstance()->current_test_info();
     return std::string(test_info->name());
 }
-class test_kb_api : public testing::Test
-{
+class test_kb_api : public testing::Test {
 protected:
-    void SetUp()
-    {
-        PrepareTest();
-    }
+    void SetUp() { PrepareTest(); }
 
-    void TearDown()
-    {
-        unsetenv("TUNE_BANK_PATH");
-    }
-    static void TearDownTestCase()
-    {
-        Configuration::Instance().Finalize();
-    }
+    void TearDown() { unsetenv("TUNE_BANK_PATH"); }
+    static void TearDownTestCase() { Configuration::Instance().Finalize(); }
     void PrepareTest()
     {
         rnn_tiling.scheduleId = 0;
@@ -75,8 +65,7 @@ TEST_F(test_kb_api, runtimekb_atc_query_failed_test)
     PlatformInfo plat;
     plat.soc_version = "Ascend710";
     plat.core_num = 20;
-    struct input_args
-    {
+    struct input_args {
         int64_t a_shape = 0;
         int64_t b_shape = 1;
     } matmul_args;
@@ -94,9 +83,9 @@ TEST_F(test_kb_api, runtimekb_aoe_init_fail_test)
     PlatformInfo plat;
     plat.soc_version = "Ascend710";
     plat.core_num = 20;
-    const std::set<std::string> kOpWhiteLists{"DynamicRNN", "MatMulV2", "Conv2DBackpropInput", "Conv2DBackpropFilter",
-                                              "Conv2DTranspose",   "Conv3DBackpropInput", "Conv3DTranspose",
-                                              "BatchMatmulFixpipe"};
+    const std::set<std::string> kOpWhiteLists{"DynamicRNN",           "MatMulV2",          "Conv2DBackpropInput",
+                                              "Conv2DBackpropFilter", "Conv2DTranspose",   "Conv3DBackpropInput",
+                                              "Conv3DTranspose",      "BatchMatmulFixpipe"};
     auto ret = RuntimeBankManager::Instance().InitAoeOpBank(plat, kOpWhiteLists);
     EXPECT_TRUE(ret != SUCCESS);
 }
@@ -133,9 +122,9 @@ TEST_F(test_kb_api, runtimekb_init_aoe_success_test)
     PlatformInfo plat;
     plat.soc_version = "Ascend710";
     plat.core_num = 20;
-    const std::set<std::string> kOpWhiteLists{"DynamicRNN", "MatMulV2", "Conv2DBackpropInput", "Conv2DBackpropFilter",
-                                              "Conv2DTranspose",   "Conv3DBackpropInput", "Conv3DTranspose",
-                                              "BatchMatmulFixpipe"};
+    const std::set<std::string> kOpWhiteLists{"DynamicRNN",           "MatMulV2",          "Conv2DBackpropInput",
+                                              "Conv2DBackpropFilter", "Conv2DTranspose",   "Conv3DBackpropInput",
+                                              "Conv3DTranspose",      "BatchMatmulFixpipe"};
     ret = RuntimeBankManager::Instance().InitAoeOpBank(plat, kOpWhiteLists);
     EXPECT_EQ(ret, SUCCESS);
     unsetenv("ASCEND_CACHE_PATH");
@@ -151,9 +140,9 @@ TEST_F(test_kb_api, runtimekb_aoe_test)
     PlatformInfo plat;
     plat.soc_version = "Ascend710";
     plat.core_num = 20;
-    const std::set<std::string> kOpWhiteLists{"DynamicRNN", "MatMulV2", "Conv2DBackpropInput", "Conv2DBackpropFilter",
-                                              "Conv2DTranspose",   "Conv3DBackpropInput", "Conv3DTranspose",
-                                              "BatchMatmulFixpipe"};
+    const std::set<std::string> kOpWhiteLists{"DynamicRNN",           "MatMulV2",          "Conv2DBackpropInput",
+                                              "Conv2DBackpropFilter", "Conv2DTranspose",   "Conv3DBackpropInput",
+                                              "Conv3DTranspose",      "BatchMatmulFixpipe"};
     ret = RuntimeBankManager::Instance().InitAoeOpBank(plat, kOpWhiteLists);
     EXPECT_EQ(ret, SUCCESS);
     tuningtiling::TuningTilingDefPtr test = nullptr;
@@ -199,9 +188,9 @@ TEST_F(test_kb_api, runtimekb_aoe_test_aoe)
     PlatformInfo plat;
     plat.soc_version = "Ascend710";
     plat.core_num = 20;
-    const std::set<std::string> kOpWhiteLists{"DynamicRNN", "MatMulV2", "Conv2DBackpropInput", "Conv2DBackpropFilter",
-                                              "Conv2DTranspose",   "Conv3DBackpropInput", "Conv3DTranspose",
-                                              "BatchMatmulFixpipe"};
+    const std::set<std::string> kOpWhiteLists{"DynamicRNN",           "MatMulV2",          "Conv2DBackpropInput",
+                                              "Conv2DBackpropFilter", "Conv2DTranspose",   "Conv3DBackpropInput",
+                                              "Conv3DTranspose",      "BatchMatmulFixpipe"};
     ret = RuntimeBankManager::Instance().InitAoeOpBank(plat, kOpWhiteLists);
     EXPECT_EQ(ret, SUCCESS);
     tuningtiling::TuningTilingDefPtr test = nullptr;
@@ -242,9 +231,9 @@ TEST_F(test_kb_api, runtimekb_aoe_update_save_test)
     PlatformInfo plat;
     plat.soc_version = "Ascend710";
     plat.core_num = 24;
-    const std::set<std::string> kOpWhiteLists{"DynamicRNN", "MatMulV2", "Conv2DBackpropInput", "Conv2DBackpropFilter",
-                                              "Conv2DTranspose",   "Conv3DBackpropInput", "Conv3DTranspose",
-                                              "BatchMatmulFixpipe"};
+    const std::set<std::string> kOpWhiteLists{"DynamicRNN",           "MatMulV2",          "Conv2DBackpropInput",
+                                              "Conv2DBackpropFilter", "Conv2DTranspose",   "Conv3DBackpropInput",
+                                              "Conv3DTranspose",      "BatchMatmulFixpipe"};
     ret = RuntimeBankManager::Instance().InitAoeOpBank(plat, kOpWhiteLists);
     EXPECT_EQ(ret, SUCCESS);
     tuningtiling::TuningTilingDefPtr tiling = tuningtiling::TuningTilingClassFactory::CreateTilingDataInstance(optype);

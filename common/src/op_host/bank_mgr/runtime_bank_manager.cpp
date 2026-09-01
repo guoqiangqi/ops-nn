@@ -135,8 +135,7 @@ RuntimeBankManager& RuntimeBankManager::Instance()
     return inst;
 }
 
-Status RuntimeBankManager::InitAoeOpBank(const PlatformInfo& plat,
-                                                                                const std::set<std::string>& opLists)
+Status RuntimeBankManager::InitAoeOpBank(const PlatformInfo& plat, const std::set<std::string>& opLists)
 {
     std::lock_guard<std::mutex> lock(mtx_);
     if (Configuration::Instance().Initialize() != SUCCESS) {
@@ -307,10 +306,8 @@ std::string RuntimeBankManager::GetAoeOpBankId(const std::string& optype) const
     return it->second;
 }
 
-Status RuntimeBankManager::Query(const void* src, size_t src_len,
-                                                                        const std::string& optype,
-                                                                        const PlatformInfo& plat,
-                                                                        tuningtiling::TuningTilingDefPtr& tiling)
+Status RuntimeBankManager::Query(const void* src, size_t src_len, const std::string& optype, const PlatformInfo& plat,
+                                 tuningtiling::TuningTilingDefPtr& tiling)
 {
     RTKB_CHECK(src == nullptr, CANNKB_LOGE("Src is nullptr!"), return FAILED);
     rwlock_.rdlock();
@@ -336,10 +333,8 @@ Status RuntimeBankManager::Query(const void* src, size_t src_len,
     return KEY_NOT_EXIST;
 }
 
-Status RuntimeBankManager::Query(const gert::TilingContext* op,
-                                                                        const std::string& optype,
-                                                                        const PlatformInfo& plat,
-                                                                        tuningtiling::TuningTilingDefPtr& tiling)
+Status RuntimeBankManager::Query(const gert::TilingContext* op, const std::string& optype, const PlatformInfo& plat,
+                                 tuningtiling::TuningTilingDefPtr& tiling)
 {
     RTKB_CHECK(op == nullptr, CANNKB_LOGE("TilingContext is nullptr!"), return FAILED);
     auto& func = tuningtiling::OpBankKeyFuncRegistryV2::RegisteredOpFuncInfoV2();
@@ -356,9 +351,8 @@ Status RuntimeBankManager::Query(const gert::TilingContext* op,
     return Query(in_args.get(), in_args_size, optype, plat, tiling);
 }
 
-Status RuntimeBankManager::Update(const gert::TilingContext* op,
-                                                                         const std::string& optype,
-                                                                         const tuningtiling::TuningTilingDefPtr& tiling)
+Status RuntimeBankManager::Update(const gert::TilingContext* op, const std::string& optype,
+                                  const tuningtiling::TuningTilingDefPtr& tiling)
 {
     RTKB_CHECK(op == nullptr, CANNKB_LOGE("TilingContext is nullptr!"), return FAILED);
     RTKB_CHECK(tiling == nullptr, CANNKB_LOGE("Tiling is nullptr!"), return FAILED);
@@ -394,9 +388,8 @@ Status RuntimeBankManager::Save()
     return SUCCESS;
 }
 
-Status RuntimeBankManager::SetTuningTiling(const gert::TilingContext* op,
-                                                                                  const std::string& optype,
-                                                                                  const std::string& tiling)
+Status RuntimeBankManager::SetTuningTiling(const gert::TilingContext* op, const std::string& optype,
+                                           const std::string& tiling)
 {
     std::lock_guard<std::mutex> lock(mtx_);
     RTKB_CHECK(op == nullptr, CANNKB_LOGE("TilingContext is nullptr!"), return FAILED);

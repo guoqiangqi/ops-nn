@@ -37,19 +37,15 @@ struct PlatformInfo {
 class RuntimeBankManager {
 public:
     static RuntimeBankManager& Instance();
-    Status InitAoeOpBank(const PlatformInfo& plat,
-                                                                const std::set<std::string>& opLists);
-    Status Query(const void* src, size_t src_len, const std::string& optype,
-                                                        const PlatformInfo& plat,
-                                                        tuningtiling::TuningTilingDefPtr& tiling);
-    Status Query(const gert::TilingContext* op, const std::string& optype,
-                                                        const PlatformInfo& plat,
-                                                        tuningtiling::TuningTilingDefPtr& tiling);
+    Status InitAoeOpBank(const PlatformInfo& plat, const std::set<std::string>& opLists);
+    Status Query(const void* src, size_t src_len, const std::string& optype, const PlatformInfo& plat,
+                 tuningtiling::TuningTilingDefPtr& tiling);
+    Status Query(const gert::TilingContext* op, const std::string& optype, const PlatformInfo& plat,
+                 tuningtiling::TuningTilingDefPtr& tiling);
     Status Update(const gert::TilingContext* op, const std::string& optype,
-                                                         const tuningtiling::TuningTilingDefPtr& tiling);
+                  const tuningtiling::TuningTilingDefPtr& tiling);
     Status Save();
-    Status SetTuningTiling(const gert::TilingContext* op,
-                                                                  const std::string& optype, const std::string& tiling);
+    Status SetTuningTiling(const gert::TilingContext* op, const std::string& optype, const std::string& tiling);
     Status SetTuningTiling(const uint32_t pid, const std::string& optype, const std::string& tiling);
 
 private:
