@@ -243,6 +243,53 @@ static const inline std::initializer_list<DataType>& GetAicoreSupportDtypeList()
     return AICORE_DTYPE_SUPPORT_LIST;
 }
 
+// broadcast capability boundary for index tensors with different shapes, only reached on regbase(950) arch
+static bool CheckBroadcastCapable(const FVector<const aclTensor*, 8>& indices)
+{
+    if (indices.size() < 2) {
+        return false;
+    }
+    size_t maxDimNum = 0;
+    for (size_t idx = 0; idx < indices.size(); idx++) {
+        size_t curDimNum = indices[idx]->GetViewShape().GetDimNum();
+        if (curDimNum > MAX_DIM_LEN) {
+            return false;
+        }
+        if (curDimNum > maxDimNum) {
+            maxDimNum = curDimNum;
+        }
+    }
+    // right-aligned broadcast shape and validity: each dim must be 1 or the max dim
+    int64_t broadcastSize = 1;
+    for (size_t d = 0; d < maxDimNum; d++) {
+        int64_t maxDim = 1;
+        for (size_t idx = 0; idx < indices.size(); idx++) {
+            auto curShape = indices[idx]->GetViewShape();
+            int64_t dimIdx = static_cast<int64_t>(curShape.GetDimNum()) - static_cast<int64_t>(maxDimNum) +
+                             static_cast<int64_t>(d);
+            if (dimIdx >= 0 && curShape.GetDim(dimIdx) > maxDim) {
+                maxDim = curShape.GetDim(dimIdx);
+            }
+        }
+        for (size_t idx = 0; idx < indices.size(); idx++) {
+            auto curShape = indices[idx]->GetViewShape();
+            int64_t dimIdx = static_cast<int64_t>(curShape.GetDimNum()) - static_cast<int64_t>(maxDimNum) +
+                             static_cast<int64_t>(d);
+            if (dimIdx >= 0) {
+                int64_t curDim = curShape.GetDim(dimIdx);
+                if (curDim != 1 && curDim != maxDim) {
+                    return false;
+                }
+            }
+        }
+        if (broadcastSize > DATA_LIMIT_MULTI_INDEX / maxDim) {
+            return false;
+        }
+        broadcastSize *= maxDim;
+    }
+    return broadcastSize <= DATA_LIMIT_MULTI_INDEX;
+}
+
 bool check_index_aicore(const aclTensor* self, const FVector<const aclTensor*, 8>& indices,
                         const FVector<int64_t, 8>& masks)
 {
@@ -253,19 +300,24 @@ bool check_index_aicore(const aclTensor* self, const FVector<const aclTensor*, 8
         }
     }
 
-    // indices must have same shape
+    // indices must have same shape, broadcast is only allowed on regbase arch within capability boundary
+    bool shapeAllEqual = true;
     for (size_t idx = 1; idx < indices.size(); idx++) {
         if (indices[idx]->GetViewShape() != indices[idx - 1]->GetViewShape()) {
-            return false;
+            shapeAllEqual = false;
+            break;
         }
     }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool isRegbase = Ops::NN::AclnnUtil::IsRegbase(curArch);
+    if (!shapeAllEqual && (!isRegbase || !CheckBroadcastCapable(indices))) {
+        return false;
+    }
     const auto& dTypeSupportList = GetAicoreSupportDtypeList();
     if (!CheckType(self->GetDataType(), dTypeSupportList)) {
         return false;
     }
 
-    bool isRegbase = Ops::NN::AclnnUtil::IsRegbase(curArch);
     // indices must be continuous
     if (!isRegbase) {
         for (size_t idx = 1; idx < masks.size(); idx++) {
