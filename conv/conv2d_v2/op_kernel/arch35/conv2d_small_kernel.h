@@ -200,6 +200,9 @@ protected:
     uint64_t load3dXtBase_;
     uint64_t load3dXmTmp_;
 
+    // pingpong field
+    uint32_t l1Pingpong_ = 0;
+
     GlobalTensor<uint64_t> scale0Gm_;
     GlobalTensor<uint64_t> scale1Gm_;
     GlobalTensor<float> reluWeight0Gm_;
