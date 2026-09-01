@@ -40,6 +40,7 @@ static ge::graphStatus InferShape4Conv2DBackpropInput(gert::InferShapeContext* c
 
 IMPL_OP_INFERSHAPE(Conv2DBackpropInput)
     .InferShape(Ops::NN::Conv::InferShape4Conv2DBackpropInput)
+    .InferDataType(Ops::NN::Conv::InferDataTypeForConvBackpropInputV2)
     .InputsDataDependency({0})
     .PrivateAttr("padding", "")
     .PrivateAttr("_op_impl_mode_enum", -1L);

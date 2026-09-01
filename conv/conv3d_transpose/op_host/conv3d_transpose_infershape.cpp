@@ -51,6 +51,7 @@ static ge::graphStatus InferShape4Conv3DTranspose(gert::InferShapeContext* conte
 
 IMPL_OP_INFERSHAPE(Conv3DTranspose)
     .InferShape(Ops::NN::Conv::InferShape4Conv3DTranspose)
+    .InferDataType(Ops::NN::Conv::InferDataTypeForConvTransposeV2)
     .InputsDataDependency({0})
     .PrivateAttr("padding", "")
     .PrivateAttr("_op_impl_mode_enum", 0L);

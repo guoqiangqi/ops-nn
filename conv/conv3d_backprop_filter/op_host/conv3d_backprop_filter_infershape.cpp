@@ -51,6 +51,7 @@ static ge::graphStatus InferShape4Conv3DBackpropFilter(gert::InferShapeContext* 
 
 IMPL_OP_INFERSHAPE(Conv3DBackpropFilter)
     .InferShape(Ops::NN::Conv::InferShape4Conv3DBackpropFilter)
+    .InferDataType(Ops::NN::Conv::InferDataTypeForConv2DBackpropFilter)
     .InputsDataDependency({1})
     .PrivateAttr("padding", "")
     .PrivateAttr("_op_impl_mode_enum", 0L);

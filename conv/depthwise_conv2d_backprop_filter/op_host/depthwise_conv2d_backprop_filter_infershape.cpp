@@ -74,6 +74,7 @@ static ge::graphStatus InferShape4DepthwiseConv2DBackpropFilter(gert::InferShape
 
 IMPL_OP_INFERSHAPE(DepthwiseConv2DBackpropFilter)
     .InferShape(Ops::NN::Conv::InferShape4DepthwiseConv2DBackpropFilter)
+    .InferDataType(Ops::NN::Conv::InferDataTypeForConv2DBackpropFilter)
     .InputsDataDependency({1})
     .PrivateAttr("padding", "")
     .PrivateAttr("_op_impl_mode_enum", 0L);
