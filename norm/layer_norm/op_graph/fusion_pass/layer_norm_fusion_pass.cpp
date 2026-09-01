@@ -14,15 +14,14 @@
  */
 #include "layer_norm_fusion_pass.h"
 
-#include <iostream>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
+#include "common/inc/error_util.h"
 #include "cube_utils/cube_fp16_t.h"
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
-#include <cstdlib>
-
 #include "platform/platform_info.h"
 
 namespace ops {
@@ -72,18 +71,10 @@ constexpr int32_t kSupportedNpuArch = 3510;
 const char* const kPlatformLabelVersion = "version";
 const char* const kPlatformKeyNpuArch = "NpuArch";
 
-void Event(const char* event, const char* reason = nullptr)
-{
-    std::cout << "[" << kPassName << "] " << event;
-    if (reason != nullptr) {
-        std::cout << " : " << reason;
-    }
-    std::cout << std::endl;
-}
-
 bool IsBitSet(size_t config, size_t bit) { return ((config >> bit) & 1U) != 0U; }
 
-// 本规则仅支持 Ascend950。非 950 平台不建任何 pattern，匹配不会发生。
+// 本规则仅支持 Ascend950。门禁在 MeetRequirements() 里判：pattern 照常构建，
+// 命中后再按平台决定是否改图。
 // 【与源规则有意不同】源规则无平台门禁：它按 IsAfterV35() 在 ReduceMean / ReduceMeanD 之间
 // 选 op type，两类平台都会融合。本实现按新需求收窄为仅 950。
 bool IsSupportedPlatform()
@@ -92,21 +83,21 @@ bool IsSupportedPlatform()
     fe::OptionalInfos optional_infos;
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_infos, optional_infos) !=
         SUCCESS) {
-        Event("platform_rejected", "get platform info failed");
+        OPS_LOG_D(kPassName.c_str(), "platform_rejected : get platform info failed.");
         return false;
     }
     std::string arch_str;
     if (!platform_infos.GetPlatformRes(kPlatformLabelVersion, kPlatformKeyNpuArch, arch_str)) {
-        std::cout << "[" << kPassName << "] platform_rejected : NpuArch not found" << std::endl;
+        OPS_LOG_D(kPassName.c_str(), "platform_rejected : NpuArch not found.");
         return false;
     }
     char* end = nullptr;
     const long arch = std::strtol(arch_str.c_str(), &end, 10);
     if (end == arch_str.c_str() || arch != static_cast<long>(kSupportedNpuArch)) {
-        std::cout << "[" << kPassName << "] platform_rejected : NpuArch=" << arch_str << std::endl;
+        OPS_LOG_D(kPassName.c_str(), "platform_rejected : NpuArch=%s.", arch_str.c_str());
         return false;
     }
-    std::cout << "[" << kPassName << "] platform_accepted : NpuArch=" << arch_str << std::endl;
+    OPS_LOG_D(kPassName.c_str(), "platform_accepted : NpuArch=%s.", arch_str.c_str());
     return true;
 }
 
@@ -114,7 +105,7 @@ bool GetCapturedNode(const std::unique_ptr<MatchResult>& match_result, size_t in
 {
     NodeIo node_io;
     if (match_result->GetCapturedTensor(index, node_io) != SUCCESS) {
-        Event("guard_rejected", "get captured node failed");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : get captured node failed.");
         return false;
     }
     node = node_io.node;
@@ -174,9 +165,9 @@ bool GetEpsilon(const GNode& add0, float32_t& epsilon)
     Tensor tensor;
     int32_t const_index = 0;
     if (add0.GetInputConstData(0, tensor) != GRAPH_SUCCESS) {
-        Event("guard_probe", "add0 x1 is not const, check x2");
+        OPS_LOG_D(kPassName.c_str(), "guard_probe : add0 x1 is not const, check x2.");
         if (add0.GetInputConstData(1, tensor) != GRAPH_SUCCESS) {
-            Event("guard_rejected", "add0 has no const input");
+            OPS_LOG_D(kPassName.c_str(), "guard_rejected : add0 has no const input.");
             return false;
         }
         const_index = 1;
@@ -189,7 +180,7 @@ bool GetEpsilon(const GNode& add0, float32_t& epsilon)
     }
     const uint8_t* data = tensor.GetData();
     if (data == nullptr) {
-        Event("guard_rejected", "add0 const data is null");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : add0 const data is null.");
         return false;
     }
     const DataType dtype = desc.GetDataType();
@@ -201,7 +192,7 @@ bool GetEpsilon(const GNode& add0, float32_t& epsilon)
         epsilon = static_cast<float32_t>(fp16_t(*(reinterpret_cast<const uint16_t*>(data))));
         return true;
     }
-    Event("guard_rejected", "add0 dtype is neither float nor fp16");
+    OPS_LOG_D(kPassName.c_str(), "guard_rejected : add0 dtype is neither float nor fp16.");
     return false;
 }
 
@@ -211,29 +202,29 @@ bool CheckAxesAndDim(const std::vector<int64_t>& axes0, const std::vector<int64_
                      bool keep_dims1)
 {
     if ((axes0.size() != 1U) || (axes1.size() != 1U) || (axes0[0] != axes1[0])) {
-        Event("guard_rejected", "the axes of mean are not same");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : the axes of mean are not same.");
         return false;
     }
     if (!keep_dims0 || !keep_dims1) {
-        Event("guard_rejected", "the attr keep_dims of mean is not true");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : the attr keep_dims of mean is not true.");
         return false;
     }
     const size_t dims_size = input_dims.size();
     if (dims_size < 1U) {
-        Event("guard_rejected", "input shape must be greater to one");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : input shape must be greater to one.");
         return false;
     }
     if ((axes0[0] != kLastAxis) && (axes0[0] != static_cast<int64_t>(dims_size - 1U))) {
-        Event("guard_rejected", "the axes of mean is not the last dim of input");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : the axes of mean is not the last dim of input.");
         return false;
     }
     if (!add0_dims.empty()) {
         if (IsUnknownDim(add0_dims[0])) {
-            Event("guard_rejected", "cannot be applied for unknown shape");
+            OPS_LOG_D(kPassName.c_str(), "guard_rejected : cannot be applied for unknown shape.");
             return false;
         }
         if ((add0_dims.size() != kScalarDimNum) || (add0_dims[0] != kScalarDimValue)) {
-            Event("guard_rejected", "the const input of add0 must be scalar");
+            OPS_LOG_D(kPassName.c_str(), "guard_rejected : the const input of add0 must be scalar.");
             return false;
         }
     }
@@ -244,15 +235,15 @@ bool CheckAxesAndDim(const std::vector<int64_t>& axes0, const std::vector<int64_
 bool CheckConstInput(const std::vector<int64_t>& add1_dims, const std::vector<int64_t>& input_dims)
 {
     if (add1_dims.size() != kScalarDimNum) {
-        Event("guard_rejected", "the const input of add1 must be 1D");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : the const input of add1 must be 1D.");
         return false;
     }
     if (IsUnknownDim(add1_dims[0])) {
-        Event("guard_rejected", "cannot be applied for unknown shape");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : cannot be applied for unknown shape.");
         return false;
     }
     if (add1_dims[0] != input_dims[input_dims.size() - 1U]) {
-        Event("guard_rejected", "add1 const size must equal the last dim of input");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : add1 const size must equal the last dim of input.");
         return false;
     }
     return true;
@@ -265,10 +256,10 @@ bool CheckAdd1Source(const GNode& add1)
     if (add1.GetInputConstData(0, tensor) == GRAPH_SUCCESS) {
         return true;
     }
-    Event("guard_probe", "add1 x1 is not const, check peer node");
+    OPS_LOG_D(kPassName.c_str(), "guard_probe : add1 x1 is not const, check peer node.");
     const auto peer = add1.GetInDataNodesAndPortIndexs(0);
     if ((peer.first == nullptr) || (TypeOf(*peer.first) != std::string(kTypeEnter))) {
-        Event("guard_rejected", "add1 x1 is neither const nor produced by Enter");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : add1 x1 is neither const nor produced by Enter.");
         return false;
     }
     return true;
@@ -295,17 +286,17 @@ bool CollectMatched(const std::unique_ptr<MatchResult>& match_result, Matched& m
     }
 
     if (!GetConstIntVec(matched.mean0, 1, matched.axes0)) {
-        Event("guard_rejected", "the first mean cannot get axis const input");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : the first mean cannot get axis const input.");
         return false;
     }
     if (!GetConstIntVec(matched.mean1, 1, matched.axes1)) {
-        Event("guard_rejected", "the second mean cannot get axis const input");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : the second mean cannot get axis const input.");
         return false;
     }
 
     TensorDesc input_desc;
     if (matched.mean0.GetInputDesc(0, input_desc) != GRAPH_SUCCESS) {
-        Event("guard_rejected", "cannot get input desc of mean0");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : cannot get input desc of mean0.");
         return false;
     }
     matched.input_dims = input_desc.GetShape().GetDims();
@@ -355,11 +346,6 @@ PatternUniqPtr MakePattern(size_t config, bool form_b)
 std::vector<PatternUniqPtr> LayerNormFusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patterns;
-    if (!IsSupportedPlatform()) {
-        std::cout << "[" << kPassName << "] patterns_built : 0 (platform unsupported)"
-                  << std::endl;
-        return patterns;
-    }
     patterns.reserve(kCommConfigNum * 2U);
     for (size_t config = 0U; config < kCommConfigNum; ++config) {
         for (const bool form_b : {false, true}) {
@@ -369,13 +355,19 @@ std::vector<PatternUniqPtr> LayerNormFusionPass::Patterns()
             }
         }
     }
-    std::cout << "[" << kPassName << "] patterns_built : " << patterns.size() << std::endl;
+    OPS_LOG_D(kPassName.c_str(), "patterns_built : %zu.", patterns.size());
     return patterns;
 }
 
 bool LayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
-    Event("guard_begin");
+    OPS_LOG_D(kPassName.c_str(), "guard_begin.");
+    // 平台门禁放在匹配之后：Patterns() 每次图编译都会被调用，与图里有没有本规则的结构无关，
+    // 在那里判平台会在所有非 950 环境上无差别打印。放这里则命中 pattern 才判，日志有诊断价值，
+    // 也与同目录 LayerNormRemoveBroadcastFusionPass 的做法一致。
+    if (!IsSupportedPlatform()) {
+        return false;
+    }
     Matched matched;
     if (!CollectMatched(match_result, matched)) {
         return false;
@@ -389,13 +381,13 @@ bool LayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& m
     bool keep_dims1 = false;
     if ((matched.mean0.GetAttr(kAttrKeepDims, keep_dims0) != GRAPH_SUCCESS) ||
         (matched.mean1.GetAttr(kAttrKeepDims, keep_dims1) != GRAPH_SUCCESS)) {
-        Event("guard_rejected", "get attr keep_dims failed");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : get attr keep_dims failed.");
         return false;
     }
 
     TensorDesc add0_input0_desc;
     if (matched.add0.GetInputDesc(0, add0_input0_desc) != GRAPH_SUCCESS) {
-        Event("guard_rejected", "cannot get input desc of add0");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : cannot get input desc of add0.");
         return false;
     }
     if (!CheckAxesAndDim(matched.axes0, matched.axes1, matched.input_dims, add0_input0_desc.GetShape().GetDims(),
@@ -414,20 +406,20 @@ bool LayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& m
 
     TensorDesc add1_input0_desc;
     if (matched.add1.GetInputDesc(0, add1_input0_desc) != GRAPH_SUCCESS) {
-        Event("guard_rejected", "cannot get input desc of add1");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : cannot get input desc of add1.");
         return false;
     }
     if (!CheckConstInput(add1_input0_desc.GetShape().GetDims(), matched.input_dims)) {
         return false;
     }
 
-    Event("guard_passed");
+    OPS_LOG_D(kPassName.c_str(), "guard_passed.");
     return true;
 }
 
 std::unique_ptr<Graph> LayerNormFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
 {
-    Event("replacement_begin");
+    OPS_LOG_D(kPassName.c_str(), "replacement_begin.");
     Matched matched;
     if (!CollectMatched(match_result, matched)) {
         return nullptr;
@@ -441,12 +433,12 @@ std::unique_ptr<Graph> LayerNormFusionPass::Replacement(const std::unique_ptr<Ma
     std::vector<SubgraphInput> subgraph_inputs;
     const auto boundary = match_result->ToSubgraphBoundary();
     if ((boundary == nullptr) || (boundary->GetAllInputs(subgraph_inputs) != SUCCESS)) {
-        Event("replacement_rejected", "cannot get subgraph boundary inputs");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot get subgraph boundary inputs.");
         return nullptr;
     }
     const size_t expect_input_num = kInputNum;
     if (subgraph_inputs.size() != expect_input_num) {
-        Event("replacement_rejected", "subgraph input num mismatch");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : subgraph input num mismatch.");
         return nullptr;
     }
 
@@ -458,13 +450,13 @@ std::unique_ptr<Graph> LayerNormFusionPass::Replacement(const std::unique_ptr<Ma
     for (size_t i = 0U; i < expect_input_num; ++i) {
         const auto node_inputs = subgraph_inputs[i].GetAllInputs();
         if (node_inputs.empty()) {
-            Event("replacement_rejected", "subgraph input has no consumer");
+            OPS_LOG_E(kPassName.c_str(), "replacement_rejected : subgraph input has no consumer.");
             return nullptr;
         }
         const auto& node_io = node_inputs.at(0);
         TensorDesc desc;
         if (node_io.node.GetInputDesc(static_cast<int32_t>(node_io.index), desc) != GRAPH_SUCCESS) {
-            Event("replacement_rejected", "cannot get boundary input desc");
+            OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot get boundary input desc.");
             return nullptr;
         }
         const std::string input_name = "input_" + std::to_string(i);
@@ -483,7 +475,7 @@ std::unique_ptr<Graph> LayerNormFusionPass::Replacement(const std::unique_ptr<Ma
     // 与源规则一致：三个输出的 desc 从被消除的节点直接拷贝，不做 shape 推导。
     GNode* layer_norm_node = layer_norm.y.GetProducer();
     if (layer_norm_node == nullptr) {
-        Event("replacement_rejected", "cannot get producer of LayerNorm");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot get producer of LayerNorm.");
         return nullptr;
     }
     // 与源规则的 AddInputDesc(0/1/2) 对应：LayerNorm 自身的输入 desc 必须显式设置，
@@ -491,7 +483,7 @@ std::unique_ptr<Graph> LayerNormFusionPass::Replacement(const std::unique_ptr<Ma
     if ((layer_norm_node->UpdateInputDesc(0, boundary_descs[kInputX]) != GRAPH_SUCCESS) ||
         (layer_norm_node->UpdateInputDesc(1, boundary_descs[idx_gamma]) != GRAPH_SUCCESS) ||
         (layer_norm_node->UpdateInputDesc(2, boundary_descs[idx_beta]) != GRAPH_SUCCESS)) {
-        Event("replacement_rejected", "cannot update input desc of LayerNorm");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot update input desc of LayerNorm.");
         return nullptr;
     }
 
@@ -501,19 +493,19 @@ std::unique_ptr<Graph> LayerNormFusionPass::Replacement(const std::unique_ptr<Ma
     if ((matched.add1.GetOutputDesc(0, y_desc) != GRAPH_SUCCESS) ||
         (matched.mean0.GetOutputDesc(0, mean_desc) != GRAPH_SUCCESS) ||
         (matched.mean1.GetOutputDesc(0, variance_desc) != GRAPH_SUCCESS)) {
-        Event("replacement_rejected", "cannot get output desc from matched nodes");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot get output desc from matched nodes.");
         return nullptr;
     }
     if ((layer_norm_node->UpdateOutputDesc(0, y_desc) != GRAPH_SUCCESS) ||
         (layer_norm_node->UpdateOutputDesc(1, mean_desc) != GRAPH_SUCCESS) ||
         (layer_norm_node->UpdateOutputDesc(2, variance_desc) != GRAPH_SUCCESS)) {
-        Event("replacement_rejected", "cannot update output desc of LayerNorm");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot update output desc of LayerNorm.");
         return nullptr;
     }
 
     // axes / eps 折进 LayerNorm 属性后不再是数据输入，其 Const 节点变为悬空，
     // 交由 GE 后续的死代码消除处理——与源规则一致，源规则同样不做任何控制边处理。
-    Event("replacement_done");
+    OPS_LOG_D(kPassName.c_str(), "replacement_done.");
     return graph_builder.BuildAndReset({layer_norm.y});
 }
 

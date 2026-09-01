@@ -14,15 +14,14 @@
  */
 #include "layernorm_inference_fusion_pass.h"
 
-#include <iostream>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
+#include "common/inc/error_util.h"
 #include "cube_utils/cube_fp16_t.h"
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
-#include <cstdlib>
-
 #include "platform/platform_info.h"
 
 namespace ops {
@@ -63,18 +62,10 @@ constexpr int32_t kSupportedNpuArch = 3510;
 const char* const kPlatformLabelVersion = "version";
 const char* const kPlatformKeyNpuArch = "NpuArch";
 
-void Event(const char* event, const char* reason = nullptr)
-{
-    std::cout << "[" << kPassName << "] " << event;
-    if (reason != nullptr) {
-        std::cout << " : " << reason;
-    }
-    std::cout << std::endl;
-}
-
 bool IsBitSet(size_t config, size_t bit) { return ((config >> bit) & 1U) != 0U; }
 
-// 本规则仅支持 Ascend950。非 950 平台不建任何 pattern，匹配不会发生。
+// 本规则仅支持 Ascend950。门禁在 MeetRequirements() 里判：pattern 照常构建，
+// 命中后再按平台决定是否改图。
 // 【与源规则有意不同】源规则无平台门禁：它按 IsAfterV35() 在 ReduceMean / ReduceMeanD 之间
 // 选 op type，两类平台都会融合。本实现按新需求收窄为仅 950。
 bool IsSupportedPlatform()
@@ -83,21 +74,21 @@ bool IsSupportedPlatform()
     fe::OptionalInfos optional_infos;
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_infos, optional_infos) !=
         SUCCESS) {
-        Event("platform_rejected", "get platform info failed");
+        OPS_LOG_D(kPassName.c_str(), "platform_rejected : get platform info failed.");
         return false;
     }
     std::string arch_str;
     if (!platform_infos.GetPlatformRes(kPlatformLabelVersion, kPlatformKeyNpuArch, arch_str)) {
-        std::cout << "[" << kPassName << "] platform_rejected : NpuArch not found" << std::endl;
+        OPS_LOG_D(kPassName.c_str(), "platform_rejected : NpuArch not found.");
         return false;
     }
     char* end = nullptr;
     const long arch = std::strtol(arch_str.c_str(), &end, 10);
     if (end == arch_str.c_str() || arch != static_cast<long>(kSupportedNpuArch)) {
-        std::cout << "[" << kPassName << "] platform_rejected : NpuArch=" << arch_str << std::endl;
+        OPS_LOG_D(kPassName.c_str(), "platform_rejected : NpuArch=%s.", arch_str.c_str());
         return false;
     }
-    std::cout << "[" << kPassName << "] platform_accepted : NpuArch=" << arch_str << std::endl;
+    OPS_LOG_D(kPassName.c_str(), "platform_accepted : NpuArch=%s.", arch_str.c_str());
     return true;
 }
 
@@ -105,7 +96,7 @@ bool GetCapturedNode(const std::unique_ptr<MatchResult>& match_result, size_t in
 {
     NodeIo node_io;
     if (match_result->GetCapturedTensor(index, node_io) != SUCCESS) {
-        Event("guard_rejected", "get captured node failed");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : get captured node failed.");
         return false;
     }
     node = node_io.node;
@@ -189,7 +180,7 @@ float32_t GetEpsilon(const GNode& add1)
     float32_t epsilon = kDefaultEpsilon;
     if (!ReadConstFloatScalar(add1, 0, epsilon)) {
         if (!ReadConstFloatScalar(add1, 1, epsilon)) {
-            Event("guard_probe", "set epsilon to default value");
+            OPS_LOG_D(kPassName.c_str(), "guard_probe : set epsilon to default value.");
         }
     }
     return epsilon;
@@ -218,37 +209,37 @@ bool CheckReduceOpAttr(const GNode& mean1, const GNode& mean2, std::vector<int64
 {
     bool keep_dims1 = false;
     if (!GetReduceOpAttr(mean1, axes1, keep_dims1)) {
-        Event("guard_rejected", "unsuccess to get attribute of mean1");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : unsuccess to get attribute of mean1.");
         return false;
     }
 
     std::vector<int64_t> axes2;
     bool keep_dims2 = false;
     if (!GetReduceOpAttr(mean2, axes2, keep_dims2)) {
-        Event("guard_rejected", "unsuccess to get attributes of mean2");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : unsuccess to get attributes of mean2.");
         return false;
     }
     if ((axes1.size() != 1U) || (axes1 != axes2)) {
-        Event("guard_rejected", "the axes of mean nodes are not same");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : the axes of mean nodes are not same.");
         return false;
     }
     if (!keep_dims1 || !keep_dims2) {
-        Event("guard_rejected", "the keep_dims of mean is false");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : the keep_dims of mean is false.");
         return false;
     }
 
     TensorDesc input_desc;
     if (mean1.GetInputDesc(0, input_desc) != GRAPH_SUCCESS) {
-        Event("guard_rejected", "mean1's input is nullptr");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : mean1's input is nullptr.");
         return false;
     }
     const size_t dims_size = input_desc.GetShape().GetDims().size();
     if (dims_size < 1U) {
-        Event("guard_rejected", "input shape should be greater than 0");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : input shape should be greater than 0.");
         return false;
     }
     if ((axes1[0] != kLastAxis) && (axes1[0] != static_cast<int64_t>(dims_size - 1U))) {
-        Event("guard_rejected", "the axes is not the last axis");
+        OPS_LOG_D(kPassName.c_str(), "guard_rejected : the axes is not the last axis.");
         return false;
     }
     return true;
@@ -294,11 +285,6 @@ PatternUniqPtr MakePattern(size_t config)
 std::vector<PatternUniqPtr> LayerNormInferenceFusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patterns;
-    if (!IsSupportedPlatform()) {
-        std::cout << "[" << kPassName << "] patterns_built : 0 (platform unsupported)"
-                  << std::endl;
-        return patterns;
-    }
     patterns.reserve(kCommConfigNum);
     for (size_t config = 0U; config < kCommConfigNum; ++config) {
         auto pattern = MakePattern(config);
@@ -306,13 +292,19 @@ std::vector<PatternUniqPtr> LayerNormInferenceFusionPass::Patterns()
             patterns.emplace_back(std::move(pattern));
         }
     }
-    std::cout << "[" << kPassName << "] patterns_built : " << patterns.size() << std::endl;
+    OPS_LOG_D(kPassName.c_str(), "patterns_built : %zu.", patterns.size());
     return patterns;
 }
 
 bool LayerNormInferenceFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
-    Event("guard_begin");
+    OPS_LOG_D(kPassName.c_str(), "guard_begin.");
+    // 平台门禁放在匹配之后：Patterns() 每次图编译都会被调用，与图里有没有本规则的结构无关，
+    // 在那里判平台会在所有非 950 环境上无差别打印。放这里则命中 pattern 才判，日志有诊断价值，
+    // 也与同目录 LayerNormRemoveBroadcastFusionPass 的做法一致。
+    if (!IsSupportedPlatform()) {
+        return false;
+    }
     Matched matched;
     if (!CollectMatched(match_result, matched)) {
         return false;
@@ -323,13 +315,13 @@ bool LayerNormInferenceFusionPass::MeetRequirements(const std::unique_ptr<MatchR
     if (!CheckReduceOpAttr(matched.mean1, matched.mean2, matched.axes)) {
         return false;
     }
-    Event("guard_passed");
+    OPS_LOG_D(kPassName.c_str(), "guard_passed.");
     return true;
 }
 
 std::unique_ptr<Graph> LayerNormInferenceFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
 {
-    Event("replacement_begin");
+    OPS_LOG_D(kPassName.c_str(), "replacement_begin.");
     Matched matched;
     if (!CollectMatched(match_result, matched)) {
         return nullptr;
@@ -342,11 +334,11 @@ std::unique_ptr<Graph> LayerNormInferenceFusionPass::Replacement(const std::uniq
     std::vector<SubgraphInput> subgraph_inputs;
     const auto boundary = match_result->ToSubgraphBoundary();
     if ((boundary == nullptr) || (boundary->GetAllInputs(subgraph_inputs) != SUCCESS)) {
-        Event("replacement_rejected", "cannot get subgraph boundary inputs");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot get subgraph boundary inputs.");
         return nullptr;
     }
     if (subgraph_inputs.size() != kInputNum) {
-        Event("replacement_rejected", "subgraph input num mismatch");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : subgraph input num mismatch.");
         return nullptr;
     }
 
@@ -358,13 +350,13 @@ std::unique_ptr<Graph> LayerNormInferenceFusionPass::Replacement(const std::uniq
     for (size_t i = 0U; i < kInputNum; ++i) {
         const auto node_inputs = subgraph_inputs[i].GetAllInputs();
         if (node_inputs.empty()) {
-            Event("replacement_rejected", "subgraph input has no consumer");
+            OPS_LOG_E(kPassName.c_str(), "replacement_rejected : subgraph input has no consumer.");
             return nullptr;
         }
         const auto& node_io = node_inputs.at(0);
         TensorDesc desc;
         if (node_io.node.GetInputDesc(static_cast<int32_t>(node_io.index), desc) != GRAPH_SUCCESS) {
-            Event("replacement_rejected", "cannot get boundary input desc");
+            OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot get boundary input desc.");
             return nullptr;
         }
         const std::string input_name = "input_" + std::to_string(i);
@@ -382,14 +374,14 @@ std::unique_ptr<Graph> LayerNormInferenceFusionPass::Replacement(const std::uniq
     // 输出 0 取自 add2 的输出（源规则由 FusionTurbo::MultiInOne 代劳）。
     GNode* layer_norm_node = layer_norm.y.GetProducer();
     if (layer_norm_node == nullptr) {
-        Event("replacement_rejected", "cannot get producer of LayerNorm");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot get producer of LayerNorm.");
         return nullptr;
     }
     // 与源规则 MultiInOne 的接线对应：LayerNorm 自身的输入 desc 必须显式设置。
     if ((layer_norm_node->UpdateInputDesc(0, boundary_descs[kInputX]) != GRAPH_SUCCESS) ||
         (layer_norm_node->UpdateInputDesc(1, boundary_descs[kInputGamma]) != GRAPH_SUCCESS) ||
         (layer_norm_node->UpdateInputDesc(2, boundary_descs[kInputBeta]) != GRAPH_SUCCESS)) {
-        Event("replacement_rejected", "cannot update input desc of LayerNorm");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot update input desc of LayerNorm.");
         return nullptr;
     }
 
@@ -399,19 +391,19 @@ std::unique_ptr<Graph> LayerNormInferenceFusionPass::Replacement(const std::uniq
     if ((matched.add2.GetOutputDesc(0, y_desc) != GRAPH_SUCCESS) ||
         (matched.mean1.GetOutputDesc(0, mean_desc) != GRAPH_SUCCESS) ||
         (matched.rsqrt.GetOutputDesc(0, variance_desc) != GRAPH_SUCCESS)) {
-        Event("replacement_rejected", "cannot get output desc from matched nodes");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot get output desc from matched nodes.");
         return nullptr;
     }
     if ((layer_norm_node->UpdateOutputDesc(0, y_desc) != GRAPH_SUCCESS) ||
         (layer_norm_node->UpdateOutputDesc(1, mean_desc) != GRAPH_SUCCESS) ||
         (layer_norm_node->UpdateOutputDesc(2, variance_desc) != GRAPH_SUCCESS)) {
-        Event("replacement_rejected", "cannot update output desc of LayerNorm");
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot update output desc of LayerNorm.");
         return nullptr;
     }
 
     // axes / eps 折进 LayerNorm 属性后不再是数据输入，其 Const 节点变为悬空，
     // 交由 GE 后续的死代码消除处理——与源规则一致，源规则同样不做任何控制边处理。
-    Event("replacement_done");
+    OPS_LOG_D(kPassName.c_str(), "replacement_done.");
     return graph_builder.BuildAndReset({layer_norm.y});
 }
 
