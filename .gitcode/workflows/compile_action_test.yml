@@ -47,12 +47,18 @@ jobs:
             cd ${{ steps.process_checkout.outputs.path }}
             export task_name=${{ inputs.task_name }}
             export TARGET_BRANCH=${{ env.TARGET_BRANCH }}
+            unset NB_NO_HOOK
+            unset XCACHE_IN_NEXTBUILD
+            unset NB_RDECO_TOOL_PATH
+            unset NB_UNLOAD_CMD_PATTERN
+            export NB_LOCAL_CMD_PATTERN=CMakeScratch/TryCompile
+            unset NB_RDECO_ENABLE
             export JOB_NUM=16
             BuildAccelerate bash .gitcode/scripts/compile.sh
           #AC_SERVER_IP: ${{ vars.AC_SERVER_IP }}
           AC_MODE: dis
           AC_DIS_IMAGE: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1003
-          # AC_REP_CMD: .gitcode/scripts/acc_compile.sh
+          #AC_REP_CMD: /tmp/codearts/nextbuild/NextBuild /tmp/codearts/nextbuild/NextCache
           #BuildAccelerate bash .gitcode/scripts/compile.sh
     if: "${{ default() }}"
     runs-on:  ['dedicate-hosted', 'arch=x64', 'flavor=16u32g']
