@@ -72,7 +72,6 @@ private:
 template <typename IDX_T, const uint16_t SIMD_MODE>
 __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y)
 {
-    AscendC::printf("-----------init enter");
     yGm_.SetGlobalBuffer((__gm__ int8_t*)(y));
     updatesGm_.SetGlobalBuffer((__gm__ int8_t*)(updates));
     indicesGm_.SetGlobalBuffer((__gm__ IDX_T*)(indices));
@@ -83,7 +82,6 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::Init(GM_ADDR x, GM_ADDR in
     blockIdx_ = GetBlockIdx();
     curCoreData_ = blockIdx_ != (tilingData_->aivCoreNum - 1) ? tilingData_->blockFactor : tilingData_->tailBlockData;
     maxIndex_ = tilingData_->indicesUbSize / sizeof(IDX_T);
-    AscendC::printf("-----------init exit");
 }
 
 template <typename IDX_T, const uint16_t SIMD_MODE>
@@ -328,9 +326,7 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::SplitColProcessForMode1(in
 template <typename IDX_T, const uint16_t SIMD_MODE>
 __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::Process()
 {
-    AscendC::printf("-----------Process enter");
     if (blockIdx_ >= tilingData_->aivCoreNum) {
-        AscendC::printf("-----------Process enter 01");
         return;
     }
     int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
@@ -356,7 +352,6 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::Process()
             SplitColProcess<1>(colsAlign);
         }
     }
-    AscendC::printf("-----------Process exit 02");
 }
 } // namespace SCATTER
 
