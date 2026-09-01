@@ -68,6 +68,12 @@ else
     echo "buildout_package=build_out/*.run" >> $ATOMGIT_OUTPUT
 fi
 
+# 写入内容到 pr_filelist.txt
+cat > pr_filelist.txt <<'EOF'
+matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_asw_tiling.cpp
+matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3.cpp
+EOF
+
 case "${task_name}" in
     x86_compile)
         bash build.sh --pkg --jit -f --cann_3rd_lib_path=/home/jenkins/opensource -j16
