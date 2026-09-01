@@ -4,7 +4,7 @@
 
 **模式一：**
 
-当Transpose（可选）、BatchMatMul、Transpose这几个节点按下图所示顺序连接时，可融合为TransposeBatchMatmul算子节点。
+当Transpose（可选）、BatchMatMul、Transpose这几个节点按下图所示顺序连接时，可融合为TransposeBatchMatMul算子节点。
 
 <!-- npu="A3,910b" id4 -->
 如下融合模式支持的型号为：
@@ -33,7 +33,7 @@ Ascend 950PR/Ascend 950DT场景下，融合模式如下。
 
 **模式三：**
 
-当Transpose（可选）、Transpose（可选）、BatchMatMul、Transpose、Reshape、Reshape、Transpose这几个节点按下图所示顺序连接时，可融合为TransposeBatchMatmul算子节点。
+当Transpose（可选）、Transpose（可选）、BatchMatMul、Transpose、Reshape、Reshape、Transpose这几个节点按下图所示顺序连接时，可融合为TransposeBatchMatMul算子节点。
 
 ![](../../../docs/zh/figures/BatchMatMul2TransposeBatchMatMulFusionPass_4.png)
 
@@ -61,7 +61,7 @@ Ascend 950PR/Ascend 950DT场景下，融合模式如下。
 
 **模式二：**
 
-- x1的输入为\[B2,B1,1,K\]，x2的输入为\[1,B1,K,N\] 或者 \[1,B1,N,K\]，对应的BatchMatmul的属性为adj\_x1=false，adj\_x2=false/true。
+- x1的输入为\[B2,B1,1,K\]，x2的输入为\[1,B1,K,N\] 或者 \[1,B1,N,K\]，对应的BatchMatMul的属性为adj\_x1=false，adj\_x2=false/true。
 - 输入x1、x2与输出out（输入与输出要对应）支持的数据类型：FLOAT32。
 - 输入输出支持的数据格式：ND。
   <!-- npu="A3,910b" id12 -->
