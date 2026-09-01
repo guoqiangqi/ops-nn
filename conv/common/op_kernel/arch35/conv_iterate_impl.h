@@ -905,8 +905,8 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf* self)
         self->ctx.cl0 = self->ctx.queueCL0.template AllocTensor<typename Intf::L0cT>();
     } else {
         if ((self->ctx.convTilingData->pBufferFlag & 0x04) >> 2) { // cl0 db
-            self->ctx.cl0 = self->ctx
-                                .wholeCl0Tensor[(self->ctx.cl0PingPongFlag & 0x1) * L0C_HALF_SIZE / Intf::sizeOfL0c];
+            self->ctx.cl0 = self->ctx.wholeCl0Tensor[(self->ctx.cl0PingPongFlag & 0x1) * (ASC_L0C_SIZE / 2) /
+                                                     Intf::sizeOfL0c];
         } else {
             self->ctx.cl0 = self->ctx.wholeCl0Tensor;
         }

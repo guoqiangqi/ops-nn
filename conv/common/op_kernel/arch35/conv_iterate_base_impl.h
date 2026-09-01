@@ -330,7 +330,7 @@ __aicore__ inline void ReduceKOpenL0APingPong(Intf* self, const uint64_t& kIter,
 {
     event_t eventID = static_cast<event_t>(al0PingPongFlag);
     const LocalTensor<typename Intf::FmapT>&
-        al0 = self->ctx.wholeAl0Tensor[(al0PingPongFlag)*L0A_HALF_SIZE / Intf::sizeOfFmap];
+        al0 = self->ctx.wholeAl0Tensor[(al0PingPongFlag) * (ASC_L0A_SIZE / 2) / Intf::sizeOfFmap];
     ;
 
     AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
@@ -387,7 +387,7 @@ __aicore__ inline void ReduceKOpenL0BPingPong(Intf* self, const uint64_t& kIter,
     if constexpr (Intf::isL0BFullLoadable) {
         bl0 = self->ctx.wholeBl0Tensor[kIter * self->ctx.currentNL0Align * self->ctx.convTilingData->kL0];
     } else {
-        bl0 = self->ctx.wholeBl0Tensor[(bl0PingPongFlag)*L0B_HALF_SIZE / Intf::sizeOfWeight];
+        bl0 = self->ctx.wholeBl0Tensor[(bl0PingPongFlag) * (ASC_L0B_SIZE / 2) / Intf::sizeOfWeight];
         self->ctx.loadBL0Ins.LoadBL0(KStartPosition, kStep, bl0);
     }
 
@@ -426,7 +426,7 @@ __aicore__ inline void ReduceKOpenL0AL0BPingPong(Intf* self, const uint64_t& kIt
                                                  const MmadParams& mmadParams)
 {
     const LocalTensor<typename Intf::FmapT>&
-        al0 = self->ctx.wholeAl0Tensor[(al0PingPongFlag)*L0A_HALF_SIZE / Intf::sizeOfFmap];
+        al0 = self->ctx.wholeAl0Tensor[(al0PingPongFlag) * (ASC_L0A_SIZE / 2) / Intf::sizeOfFmap];
     event_t eventID = static_cast<event_t>(al0PingPongFlag);
     AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(eventID);
 
@@ -439,7 +439,7 @@ __aicore__ inline void ReduceKOpenL0AL0BPingPong(Intf* self, const uint64_t& kIt
     if constexpr (Intf::isL0BFullLoadable) {
         bl0 = self->ctx.wholeBl0Tensor[kIter * self->ctx.currentNL0Align * self->ctx.convTilingData->kL0];
     } else {
-        bl0 = self->ctx.wholeBl0Tensor[(al0PingPongFlag)*L0B_HALF_SIZE / Intf::sizeOfWeight];
+        bl0 = self->ctx.wholeBl0Tensor[(al0PingPongFlag) * (ASC_L0B_SIZE / 2) / Intf::sizeOfWeight];
         self->ctx.loadBL0Ins.LoadBL0(KStartPosition, kStep, bl0);
     }
 
