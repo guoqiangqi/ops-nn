@@ -67,7 +67,7 @@ const static std::map<ge::DataType, uint64_t> BYTES_MAP = {
 namespace optiling {
 class FusedLinearOnlineMaxSumTiling {
 public:
-    explicit FusedLinearOnlineMaxSumTiling(gert::TilingContext* context) : tilingContext_(context){};
+    explicit FusedLinearOnlineMaxSumTiling(gert::TilingContext* context) : tilingContext_(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
 
@@ -112,6 +112,7 @@ private:
     float vocabStartIndex_ = 0;
     float vocabEndIndex_ = 0;
     uint64_t vocabParallelLogitsOutFlag_ = 1;
+    bool isArch35Soc_ = false;
 };
 
 ge::graphStatus FusedLinearOnlineMaxSumTiling::Init()
@@ -119,6 +120,9 @@ ge::graphStatus FusedLinearOnlineMaxSumTiling::Init()
     opName_ = tilingContext_->GetNodeName();
     OP_LOGD(opName_, "FusedLinearOnlineMaxSumTiling init.");
     auto platformInfo = platform_ascendc::PlatformAscendC(tilingContext_->GetPlatformInfo());
+    auto socVersion = platformInfo.GetSocVersion();
+    isArch35Soc_ = (socVersion == platform_ascendc::SocVersion::ASCEND950) ||
+                   (socVersion == platform_ascendc::SocVersion::ASCEND350);
 
     aiVecNum_ = platformInfo.GetCoreNumAiv();
     aiCubeNum_ = platformInfo.GetCoreNumAic();
@@ -200,7 +204,8 @@ bool FusedLinearOnlineMaxSumTiling::GetMatmulTiling()
     matmul_tiling::MatmulApiTiling mmTiling;
     mmTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, DTYPE_MAP.at(inputDataType), false);
     mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, DTYPE_MAP.at(inputDataType), true);
-    mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT);
+    matmul_tiling::DataType cType = isArch35Soc_ ? matmul_tiling::DataType::DT_FLOAT : DTYPE_MAP.at(inputDataType);
+    mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, cType);
     mmTiling.SetBias(false);
     mmTiling.SetOrgShape(btSize_, vSize_, hSize_); // 设置Matmul计算时的原始完整的形状M、N、K或Ka/Kb，单位均为元素个数。
     mmTiling.SetShape(
@@ -276,7 +281,11 @@ ge::graphStatus FusedLinearOnlineMaxSumTiling::RunKernelTiling()
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(1);
     workspaces[0] = SYS_WORKSPACE_BYTES;
     workspaces[0] += btSize_ * BYTES_B32 * aiCubeNum_ * DOUBLE_COF; // high_performance
-    workspaces[0] += BASE_M * BASE_N * BYTES_B32 * aiCubeNum_ * DOUBLE_COF * nBlockNum; // mmOut workspace
+    if (isArch35Soc_) {
+        workspaces[0] += BASE_M * BASE_N * BYTES_B32 * aiCubeNum_ * DOUBLE_COF * nBlockNum; // mmOut workspace
+    } else if (!static_cast<bool>(vocabParallelLogitsOutFlag_)) {
+        workspaces[0] += BASE_M * BASE_N * BYTES_B16 * aiCubeNum_ * DOUBLE_COF; // low memory
+    }
 
     tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
                              tilingContext_->GetRawTilingData()->GetCapacity());
