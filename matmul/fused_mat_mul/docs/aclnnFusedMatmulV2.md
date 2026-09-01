@@ -56,12 +56,6 @@
   y = gelu\_erf(x1 @ x2)
   $$
 
-  sigmoid运算:
-
-  $$
-  y = sigmoid(x1 @ x2)
-  $$
-
   relu运算:
 
   $$
@@ -198,7 +192,7 @@ aclnnStatus aclnnFusedMatmulV2(
         <td>fusedOpType</td>
         <td>输入</td>
         <td>表示指定Matmul算子支持的融合模式，对应公式中的OP。</td>
-        <td><li>融合模式取值必须是""（表示不做融合）、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"、"sigmoid"中的一种。</li>
+        <td><li>融合模式取值必须是""（表示不做融合）、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li>
         <li>"scale_add"是算子内部使用的融合模式，不支持用户直接传入。当fusedOpType为"add"，且alphaOptional或betaOptional不为1时，算子内部会使用"scale_add"，因此运行日志中可能出现该取值。</li></td>
         <td>STRING</td>
         <td>-</td>
@@ -283,18 +277,15 @@ aclnnStatus aclnnFusedMatmulV2(
       </tr></thead>
     <tbody>
       <tr>
-        <td rowspan="4">ACLNN_ERR_PARAM_NULLPTR</td>
-        <td rowspan="4">161001</td>
+        <td rowspan="3">ACLNN_ERR_PARAM_NULLPTR</td>
+        <td rowspan="3">161001</td>
         <td>传入的x1、x2和y是空指针。</td>
       </tr>
       <tr>
         <td>fusedOpType为add、mul时，传入的x3为空指针。</td>
       </tr>
       <tr>
-        <td>fusedOpType为gelu_tanh、gelu_erf、sigmoid，传入的bias不是空指针。</td>
-      </tr>
-      <tr>
-        <td>fusedOpType为sigmoid时，传入的x3不是空指针。</td>
+        <td>fusedOpType为gelu_tanh、gelu_erf，传入的bias不是空指针。</td>
       </tr>
       <tr>
         <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
@@ -314,7 +305,7 @@ aclnnStatus aclnnFusedMatmulV2(
         <td>fusedOpType为"add"、"mul"时，x3的shape不满足要求：x3为二维时，Shape[-2]、Shape[-1]需要与y的Shape[-2]、Shape[-1]保持一致；x3为三维时，Shape[-2]、Shape[-1]需要与y的Shape[-2]、Shape[-1]保持一致，且batch轴需要与y一致或为1。</td>
       </tr>
       <tr>
-        <td>传入的fusedOpType不属于""、"16cast32"、"add"、"mul"、"gelu_tanh"、"gelu_erf"、"relu"以及"sigmoid"中的一种。</td>
+        <td>传入的fusedOpType不属于""、"16cast32"、"add"、"mul"、"gelu_tanh"、"gelu_erf"以及"relu"中的一种。</td>
       </tr>
       <tr>
         <td>x1和x2无法做数据类型推导。</td>
@@ -377,8 +368,7 @@ aclnnStatus aclnnFusedMatmulV2(
 
   <!-- end id8 -->
 
-- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"、"sigmoid"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16；当fusedOpType为""、"relu"时，x1、x2的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16；当fusedOpType取值为"16cast32"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16；当fusedOpType为"add"、"mul"时，x1、x2、x3的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16。
-- 当fusedOpType取值为"sigmoid"时，仅支持二维非空输入，不支持bias和x3。
+- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16；当fusedOpType为""、"relu"时，x1、x2的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16；当fusedOpType取值为"16cast32"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16；当fusedOpType为"add"、"mul"时，x1、x2、x3的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16。
 - 当fusedOpType取值为""、"relu"、"add"、"mul"、"gelu_tanh"、"gelu_erf"、"16cast32"时，在多维场景下，不满足broadcast场景，batch维度需要一致。
 - 当fusedOpType取值为"add"、"mul"时，在BMM（三维）场景下，x1、x2和y支持三维；x3支持2-3维，二维x3可按矩阵广播用于三维输出，三维x3的batch轴需要与y一致或为1。
 - 当fusedOpType取值为"16cast32"时，输出y的数据类型必须为FLOAT32。
