@@ -52,7 +52,7 @@ struct tagAdaptParam {
     aclIntArray* adaptStride{nullptr};
     aclIntArray* adaptDilation{nullptr};
     aclIntArray* adaptPad{nullptr};
-    bool vecMode{false}; // cube超L1时走vector兜底：强制V2分派，调用方保持ND原始格式不转私有格式
+    bool vecMode{false};
 };
 using AdaptParam = struct tagAdaptParam;
 // Conv2dBackpropInput

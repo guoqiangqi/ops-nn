@@ -17,9 +17,6 @@
 #include <cstdint>
 
 namespace AscendC {
-// Vec mode input/output dtype tag. Used by the kernel entry to instantiate the
-// correct `KernelConv3dBackpropInputVecImpl<T>` specialization at runtime.
-// `dtypeBytes` alone cannot distinguish FP16 from BF16 (both are 2 bytes).
 enum class Conv3DDxVecDtype : uint8_t {
     FP16 = 0,
     BF16 = 1,
@@ -95,7 +92,6 @@ struct TConv3DInputV2Tiling {
     uint64_t singleCoreM = 1;
     uint64_t singleCoreCin = 1;
 
-    // Vec mode fields (used when useVecMode=true)
     int32_t padHDx = 0;
     int32_t padTDx = 0;
     int32_t padUDx = 0;
@@ -116,8 +112,6 @@ struct TConv3DInputV2Tiling {
     uint8_t dtypeBytes = 2;
     uint8_t vecDtype = static_cast<uint8_t>(Conv3DDxVecDtype::FP16);
     uint8_t vecScalarOnly = 0;
-    // vecScalarOnly=1 时，若 rowAcc+outH（alignedWi*8B）放得下 UB，则置 1 走
-    // ComputeRowScalarAcc（FP32 累加，精度口径与向量路径一致）；否则退纯标量 ComputeRow。
     uint8_t useScalarAcc = 0;
 };
 
