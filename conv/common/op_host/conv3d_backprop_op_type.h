@@ -23,6 +23,7 @@ enum OpTypeV2 : size_t {
     kConv3DBackpropInputV2,
     kConv3DTransposeV2,
     kExtendConvTranspose,
+    kExtendConvTransposeV2,
 };
 } // namespace optiling
 
