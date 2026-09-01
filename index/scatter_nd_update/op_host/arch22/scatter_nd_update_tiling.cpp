@@ -499,6 +499,10 @@ ge::graphStatus ScatterNdUpdateArch22Tiling::Init()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, compileInfo);
     coreNum_ = std::min(static_cast<uint64_t>(compileInfo->vectorCoreNum), std::min(info.totalLength, info.indexRow));
     coreNum_ = coreNum_ == 0 ? 1 : coreNum_;
+    // scatter_nd_update 需要偶数核，奇数核时 +1
+    if (coreNum_ % 2 != 0) {
+        coreNum_ += 1;
+    }
     ubSize_ = compileInfo->ubSize;
     GetDtypeSize();
     SetTilingKeyMode();
