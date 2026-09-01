@@ -27,9 +27,6 @@ enum class Conv3DDxVecDtype : uint8_t {
 };
 
 // TConv3DInputV2Tiling对齐到第33行
-// TConv3DInputV2Tiling对齐到第33行
-// TConv3DInputV2Tiling对齐到第33行
-// TConv3DInputV2Tiling对齐到第33行
 struct TConv3DInputV2Tiling {
     uint32_t batch = 1;
     uint32_t cin = 1;

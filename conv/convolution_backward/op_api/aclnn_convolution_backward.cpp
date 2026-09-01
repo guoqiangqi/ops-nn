@@ -700,6 +700,11 @@ static aclnnStatus InputPreProcess(const aclTensor*& inputTensor, const string& 
                      "%s with Contiguous return nullptr.",
                      tensorName.c_str()),
              return ACLNN_ERR_INNER_NULLPTR);
+    if (vecMode) {
+        // vector 兜底保持原始 dtype 与 ND 系格式：跳过 Cast（含 cubeMathType=USE_FP16 的
+        // 降精度 Cast）与 TransData。vec 能力圈已保证三输入同 dtype，无需 promote。
+        return ACLNN_SUCCESS;
+    }
     bool useFp16Input = (params.cubeMathType == USE_FP16 ||
                          (!IsInputSupportFp32Local() && params.cubeMathType == ALLOW_FP32_DOWN_PRECISION));
     if (useFp16Input) {
@@ -728,10 +733,6 @@ static aclnnStatus InputPreProcess(const aclTensor*& inputTensor, const string& 
     }
     auto inputDim = inputTensor->GetViewShape().GetDimNum();
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return ACLNN_SUCCESS;
-    }
-    if (vecMode) {
-        // vector 兜底：保持 ND 系原始格式直接进算子，不转 cube 私有格式（FRACTAL_Z_3D/NDC1HWC0）
         return ACLNN_SUCCESS;
     }
     if (inputDim == CONV3DINPUTDIM) {

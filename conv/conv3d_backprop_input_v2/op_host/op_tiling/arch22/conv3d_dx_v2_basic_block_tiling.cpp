@@ -71,7 +71,9 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
     }
     // vector 兜底组合（filter 为 NCDHW 原始格式）：无分形数据，TBE cube tiling 无法计算也无需计算，
     // 跳过 GetTbeTiling，交由后续 IsCapable 让位给 Conv3DDXV2VecTiling
-    bool isVecCombo = (ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()) == ge::FORMAT_NCDHW);
+    auto filterDesc = context_->GetInputDesc(1); // 1 = filter 输入索引
+    bool isVecCombo = (filterDesc != nullptr &&
+                       ge::GetPrimaryFormat(filterDesc->GetStorageFormat()) == ge::FORMAT_NCDHW);
     if (!isVecCombo && !GetTbeTiling(context_, tbeTiling_, opType_)) {
         OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;

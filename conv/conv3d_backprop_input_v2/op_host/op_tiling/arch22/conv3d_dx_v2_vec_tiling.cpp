@@ -63,7 +63,12 @@ bool Conv3DDXV2VecTiling::IsCapable()
 ge::graphStatus Conv3DDXV2VecTiling::GetShapeAttrsInfo()
 {
     // arch3510 直接返回，IsCapable 会返回 false 跳过本模板
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
+    auto compileInfo = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
+    if (compileInfo == nullptr) {
+        OP_LOGE(context_->GetNodeName(), "GetCompileInfo returned nullptr in VecTiling");
+        return ge::GRAPH_FAILED;
+    }
+    if (compileInfo->npuArch == NpuArch::DAV_3510) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -101,11 +106,10 @@ ge::graphStatus Conv3DDXV2VecTiling::DoLibApiTiling()
 {
     // ComputeVecTiling 会设置 useVecMode_=true、loadB2Condition_=0
     // 并填充 tilingData_ 的所有 Vec 专用字段
-    ComputeVecTiling();
-    return ge::GRAPH_SUCCESS;
+    return ComputeVecTiling();
 }
 
-void Conv3DDXV2VecTiling::ComputeVecTiling()
+ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
 {
     opName_ = context_->GetNodeName();
 
@@ -269,6 +273,20 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
         }
     }
 
+    // 兜底路径（vecScalarOnly=1 且 useScalarAcc=0）下 kernel 只分配 weightDilated：
+    // 极端 kernel×dilation（dilatedHk*alignedDilatedW 超 UB 预算）会让 InitBuffer 越界，
+    // 此处 fail-stop 提前暴露，比运行时 UB 溢出更可诊断。
+    if (dx.vecScalarOnly != 0 && dx.useScalarAcc == 0) {
+        const uint64_t weightUbNeed = static_cast<uint64_t>(dx.dilatedHk) * dx.alignedDilatedW * dtypeByte_;
+        if (weightUbNeed > ubSize / 2) {
+            OP_LOGE(opName_, "vec weightDilated buffer %uKB exceeds UB budget %uKB (dilatedHk=%u, "
+                             "alignedDilatedW=%u): fail-stop, cannot degrade safely",
+                    static_cast<uint32_t>(weightUbNeed / 1024), static_cast<uint32_t>((ubSize / 2) / 1024),
+                    dx.dilatedHk, dx.alignedDilatedW);
+            return ge::GRAPH_FAILED;
+        }
+    }
+
     // 阶段D：多核分区（Phase1）+ 重置 Cube 字段
     // 归约维(co,dk)完整保留在单元内，按 gradInput 的 (n,ci,di,hi) 行分区，无竞争
     int32_t archCores = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
@@ -322,6 +340,7 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
             dx.batch, dx.dout, dx.ho, dx.wo, dx.cin, dx.di, dx.hi, dx.wi,
             dx.dk, dx.hk, dx.wk, dx.padHDx, dx.padUDx, dx.padLDx,
             dx.gradOutPadD, dx.gradOutPadH, dx.gradOutPadW);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus Conv3DDXV2VecTiling::GetWorkspaceSize()
