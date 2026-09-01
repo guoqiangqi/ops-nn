@@ -127,7 +127,6 @@ aclnnStatus aclnnInverse(
     <!-- end id7 -->
     <!-- npu="910b" id8 -->
     - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：数据类型不支持DOUBLE。
-
     <!-- end id8 -->
 
 - **返回值**
@@ -304,7 +303,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnInverse第一段接口

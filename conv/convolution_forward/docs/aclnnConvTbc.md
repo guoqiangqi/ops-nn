@@ -252,8 +252,12 @@ aclnnStatus aclnnConvTbc(
    <thead>
     <tr>
      <th>约束类型</th>
+     <!-- npu="A3,910b" id7 -->
      <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <!-- end id7 -->
+     <!-- npu="950" id8 -->
      <th><term>Ascend 950PR/Ascend 950DT</term></th>
+     <!-- end id8 -->
    </tr>
    </thead>
    <tbody>
@@ -445,7 +449,7 @@ int aclnnConvTbcTest(int32_t deviceId, aclrtStream& stream)
   std::unique_ptr<void, aclError (*)(void *)> deviceDataResultPtr(deviceDataResult, aclrtFree);
   CHECK_FREE_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnConvTbc第一段接口

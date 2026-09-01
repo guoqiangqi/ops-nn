@@ -125,7 +125,7 @@ aclnnStatus aclnnConvolution(
   <td>bias（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的bias，表示卷积偏置。</td>
-  <td><ul><li>无bias场景，可传入nullptr。</li><li>当transposed=false时为一维且数值与weight第一维相等；当transposed=true时为一维且数值与weight.shape[1] * groups相等，format仅支持ND格式。</li></ul></td>
+  <td><ul><li>无bias场景，可传入nullptr。</li><li>当transposed=false时为一维且数值与weight第一维相等；当transposed=true时为一维且数值与weight.shape[1] * groups相等。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16</td>
   <td>ND、NCL、NCHW、NCDHW</td>
   <td>1-5</td>
@@ -176,7 +176,7 @@ aclnnStatus aclnnConvolution(
   <td>输入</td>
   <td>转置卷积情况下，对输出所有边的填充。</td>
   <td>非转置卷积情况下忽略该配置。数组长度需等于input的维度减2。值应大于等于0，且小于stride或dilation对应维度的值。</td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -339,10 +339,18 @@ aclnnStatus aclnnConvolution(
    <thead>
     <tr>
      <th>约束类型</th>
+     <!-- npu="A3,910b" id7 -->
      <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <!-- end id7 -->
+     <!-- npu="310b" id8 -->
      <th><term>Atlas 200I/500 A2 推理产品</term></th>
+     <!-- end id8 -->
+     <!-- npu="310p" id9 -->
      <th><term>Atlas 推理系列产品</term></th>
+     <!-- end id9 -->
+     <!-- npu="950" id10 -->
      <th><term>Ascend 950PR/Ascend 950DT</term></th>
+     <!-- end id10 -->
    </tr>
    </thead>
    <tbody>
@@ -585,10 +593,10 @@ int aclnnConvolutionTest(int32_t deviceId, aclrtStream& stream)
   std::vector<float> inputData(GetShapeSize(shapeInput), 1);
   std::vector<float> weightData(GetShapeSize(shapeWeight), 1);
   std::vector<float> outputData(GetShapeSize(shapeResult), 1);
-  convStrides = {1, 1, 1, 1};
-  convPads = {0, 0, 0, 0};
-  convOutPads = {0, 0, 0, 0};
-  convDilations = {1, 1, 1, 1};
+  convStrides = {1, 1};
+  convPads = {0, 0};
+  convOutPads = {0, 0};
+  convDilations = {1, 1};
 
   // 创建input aclTensor
   ret = CreateAclTensor(inputData, shapeInput, &deviceDataA, aclDataType::ACL_FLOAT, &input);

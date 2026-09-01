@@ -59,8 +59,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)
-，必须先调用“aclnnConvTbcBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvTbcBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnConvTbcBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvTbcBackward”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(
@@ -391,9 +390,15 @@ aclnnStatus aclnnConvTbcBackward(
    <thead>
     <tr>
      <th>约束类型</th>
+     <!-- npu="950" id9 -->
      <th><term>Ascend 950PR/Ascend 950DT</term></th>
+     <!-- end id9 -->
+     <!-- npu="A3,910b" id10 -->
      <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <!-- end id10 -->
+     <!-- npu="910" id11 -->
      <th><term>Atlas 训练系列产品</term></th>
+    <!-- end id11 -->
    </tr>
    </thead>
    <tbody>
@@ -653,7 +658,7 @@ int aclnnConvTbcBackwardTest(int32_t deviceId, aclrtStream &stream)
     std::unique_ptr<void, aclError (*)(void *)> gradBiasDeviceAddrPtr(gradBiasDeviceAddr, aclrtFree);
     CHECK_FREE_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor *executor;
     // 调用aclnnConvTbcBackward第一段接口

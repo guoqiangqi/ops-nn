@@ -10,10 +10,36 @@
 # -----------------------------------------------------------------------------------------------------------
 set -x
 echo $(grep -E "^VERSION_ID=" /etc/os-release | cut -d'"' -f2)
-sudo update-alternatives --set gcc /usr/bin/gcc-14
+if [[ "${TARGET_BRANCH}" = "master" ]]; then
+    sudo update-alternatives --set gcc /usr/bin/gcc-15
+else
+    sudo update-alternatives --set gcc /usr/bin/gcc-14
+fi
+
+if gcc --version | head -n1 | grep -q "15\."; then
+    rm -rf /home/jenkins/opensource/lib_cache
+    if [ -d  /home/jenkins/opensource/gcc15 ];then
+        rm -rf /home/jenkins/opensource/gcc15/lib_cache/abseil-cpp
+        rm -rf /home/jenkins/opensource/gcc15/lib_cache/device/abseil-cpp
+        ln -s /home/jenkins/opensource/gcc15/lib_cache /home/jenkins/opensource/lib_cache
+    elif [ -d  /home/jenkins/opensource/gcc15x86 ];then
+        rm -rf /home/jenkins/opensource/gcc15x86/lib_cache/abseil-cpp
+        rm -rf /home/jenkins/opensource/gcc15x86/lib_cache/device/abseil-cpp
+        ln -s /home/jenkins/opensource/gcc15x86/lib_cache /home/jenkins/opensource/lib_cache
+    fi
+else
+    rm -rf /home/jenkins/opensource/lib_cache
+    ln -s /home/jenkins/opensource/ubuntu20/lib_cache /home/jenkins/opensource/lib_cache
+fi
 gcc --version
 source /home/jenkins/Ascend/cann/bin/setenv.bash
 set +e
+
+non_skip_count=$(grep -vE '(\.md$)' "${WORKSPACE}/pr_filelist.txt" | grep -cv '^$')
+if [ "${non_skip_count}" -eq 0 ]; then
+    echo "pr_filelist.txt only contains .md  files, skip ut"
+    exit 0
+fi
 if [ "$TARGET_BRANCH" = "master" ];then
     case "${ut_type}" in
         ophost)
@@ -34,7 +60,6 @@ if [ "$TARGET_BRANCH" = "master" ];then
         opkernel)
             bash scripts/ci/check_kernel_ut.sh "pr_filelist.txt" "${repo_name}" "-j16" | tee output.txt
             ret=$?
-            coverage_save="true"
             ;;
     esac
 else

@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_matmul_v3_asw_bl1_full_load_basic_tiling.cc
+ * \file batch_matmul_v3_asw_bl1_full_load_basic_tiling.cpp
  * \brief
  */
 
@@ -30,6 +30,10 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTilin
 
 bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
 {
+    if (IsInputNonContiguousTranspose(context_, 0UL) || IsInputNonContiguousTranspose(context_, 1UL)) {
+        OP_LOGD(args_.opName, "Non-contiguous transpose does not support BL1 full load.");
+        return false;
+    }
     bool isSupportType = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
                          (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
                          (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16 || args_.cType == ge::DT_FLOAT);
@@ -79,10 +83,11 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
     uint64_t bL1TensorSize = alignKbValue * alignNValue * args_.bDtypeSize;
 
     uint64_t aL1TensorSize = runInfo_.baseM * runInfo_.baseK * runInfo_.stepKa * args_.aDtypeSize;
+    uint64_t bias4BufferSize = args_.hasBias ? alignNValue * GetSizeByDataType(args_.biasType) * NUM_FOUR : 0UL;
     uint64_t dtypeSize = GetSizeByDataType(ge::DT_FLOAT);
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     runInfo_.stepN = ops::CeilDiv(args_.nValue, runInfo_.baseN);
-    if (aL1TensorSize * NUM_FOUR + bL1TensorSize <= compileInfo_.l1Size) {
+    if (aL1TensorSize * NUM_FOUR + bL1TensorSize + bias4BufferSize <= compileInfo_.l1Size) {
         runInfo_.l1BufferNum = NUM_FOUR;
     } else {
         runInfo_.l1BufferNum = NUM_TWO;
@@ -90,7 +95,8 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
     // DAV_RESV当前只支持基础API 、后融合场景不支持TensorAPI
     bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
     apiLevel_ = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
-                    MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL;
+                    MatMulV3ApiLevel::BASIC_LEVEL :
+                    MatMulV3ApiLevel::TENSOR_LEVEL;
 
     return ge::GRAPH_SUCCESS;
 }

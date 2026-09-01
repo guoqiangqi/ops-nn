@@ -23,9 +23,9 @@
 namespace BatchNormV3Ops {
 using namespace AscendC;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormV3InferSmallAB1 {
@@ -141,12 +141,12 @@ private:
         LocalTensor<float> meanFp32 = meanFp32Buf_.Get<float>();
         LocalTensor<float> rstdFp32 = rstdFp32Buf_.Get<float>();
 
-        __local_mem__ T* xLocal = (__local_mem__ T*)x.GetPhyAddr();
-        __local_mem__ T* yLocal = (__local_mem__ T*)y.GetPhyAddr();
-        __local_mem__ float* betaFp32Local = (__local_mem__ float*)betaFp32.GetPhyAddr();
-        __local_mem__ float* gammaFp32Local = (__local_mem__ float*)gammaFp32.GetPhyAddr();
-        __local_mem__ float* meanFp32Local = (__local_mem__ float*)meanFp32.GetPhyAddr();
-        __local_mem__ float* rstdFp32Local = (__local_mem__ float*)rstdFp32.GetPhyAddr();
+        __ubuf__ T* xLocal = (__ubuf__ T*)x.GetPhyAddr();
+        __ubuf__ T* yLocal = (__ubuf__ T*)y.GetPhyAddr();
+        __ubuf__ float* betaFp32Local = (__ubuf__ float*)betaFp32.GetPhyAddr();
+        __ubuf__ float* gammaFp32Local = (__ubuf__ float*)gammaFp32.GetPhyAddr();
+        __ubuf__ float* meanFp32Local = (__ubuf__ float*)meanFp32.GetPhyAddr();
+        __ubuf__ float* rstdFp32Local = (__ubuf__ float*)rstdFp32.GetPhyAddr();
 
         VFNormalize(xLocal, gammaFp32Local, betaFp32Local, meanFp32Local, rstdFp32Local, yLocal, curTileB0Len);
 
@@ -155,10 +155,9 @@ private:
         xQueue_.FreeTensor<T>(x);
     }
 
-    __aicore__ inline void VFNormalize(__local_mem__ T* xLocal, __local_mem__ float* gammaFp32Local,
-                                       __local_mem__ float* betaFp32Local, __local_mem__ float* meanFp32Local,
-                                       __local_mem__ float* rstdFp32Local, __local_mem__ T* yLocal,
-                                       uint16_t curTileB0Len)
+    __aicore__ inline void VFNormalize(__ubuf__ T* xLocal, __ubuf__ float* gammaFp32Local,
+                                       __ubuf__ float* betaFp32Local, __ubuf__ float* meanFp32Local,
+                                       __ubuf__ float* rstdFp32Local, __ubuf__ T* yLocal, uint16_t curTileB0Len)
     {
         __VEC_SCOPE__
         {
@@ -172,27 +171,27 @@ private:
             uint32_t elemLen = static_cast<uint32_t>(curTileB0Len * tilingData_->totalALen * tilingData_->totalB1Len);
             uint32_t paramCacheElemLen = GetSmallAB1ParamCacheElemLen();
             uint16_t loopNum = CeilDiv(elemLen, paramCacheElemLen);
-            __local_mem__ T* xLocalTmp = xLocal;
-            __local_mem__ T* yLocalTmp = yLocal;
-            AscendC::MicroAPI::UnalignReg uX;
-            AscendC::MicroAPI::UnalignReg uY;
-            AscendC::MicroAPI::DataCopyUnAlignPre(uX, xLocalTmp);
-            DataCopy<float, LoadDist::DIST_NORM>(gamma, gammaFp32Local);
-            DataCopy<float, LoadDist::DIST_NORM>(beta, betaFp32Local);
-            DataCopy<float, LoadDist::DIST_NORM>(mean, meanFp32Local);
-            DataCopy<float, LoadDist::DIST_NORM>(rstd, rstdFp32Local);
+            __ubuf__ T* xLocalTmp = xLocal;
+            __ubuf__ T* yLocalTmp = yLocal;
+            AscendC::Reg::UnalignRegForLoad uX;
+            AscendC::Reg::UnalignRegForStore uY;
+            AscendC::Reg::LoadUnAlignPre(uX, xLocalTmp);
+            LoadAlign<float, LoadDist::DIST_NORM>(gamma, gammaFp32Local);
+            LoadAlign<float, LoadDist::DIST_NORM>(beta, betaFp32Local);
+            LoadAlign<float, LoadDist::DIST_NORM>(mean, meanFp32Local);
+            LoadAlign<float, LoadDist::DIST_NORM>(rstd, rstdFp32Local);
             for (uint16_t i = 0; i < loopNum; i++) {
                 uint32_t elemOffset = i * paramCacheElemLen;
                 uint32_t activeLen = elemLen - elemOffset > paramCacheElemLen ? paramCacheElemLen :
                                                                                 elemLen - elemOffset;
                 uint32_t maskLen = activeLen;
-                MaskReg pregMask = AscendC::MicroAPI::UpdateMask<float>(maskLen);
+                MaskReg pregMask = AscendC::Reg::UpdateMask<float>(maskLen);
 
                 NormCommon::LoadTensorUnAlignForDtypeT(xLocalTmp, x, uX, pregMask, activeLen);
                 NormCommon::NormalizeWithScaleBiasReg(x, gamma, beta, mean, rstd, y, pregMask);
                 NormCommon::StoreTensorUnAlignForDtypeT(yLocalTmp, y, uY, pregMask, activeLen);
             }
-            AscendC::MicroAPI::DataCopyUnAlignPost(yLocalTmp, uY, 0);
+            AscendC::Reg::StoreUnAlignPost(yLocalTmp, uY, 0);
         }
     }
 

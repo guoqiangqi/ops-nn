@@ -16,6 +16,10 @@
 #define MAX_POOL_V3_NHWC_SMALL_KERNEL_H_
 
 #include "max_pool_v3_common.h"
+#include "pool_utils/arch35/data_move/pool_2d_multi_channel_data_move.h"
+#include "pool_utils/arch35/data_move/pool_2d_nhwc_small_kernel_data_move.h"
+#include "pool_utils/arch35/index/pool_2d_nhwc_small_kernel_index.h"
+#include "pool_utils/arch35/data_move/pool_2d_row_data_move.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;
@@ -31,15 +35,6 @@ public:
 private:
     template <typename M, typename U, int32_t GATHER_MODE>
     __aicore__ inline void BaseCompute();
-    __aicore__ inline void CopyInSingleRow(int64_t offset, int64_t blockLen);
-    __aicore__ inline void CopyInMultiRows(int64_t offset, int64_t n, int64_t blockCount, int64_t blockLen,
-                                           uint32_t inColsElms, uint32_t channels);
-    __aicore__ inline void CopyInMultiChannels(int64_t offset, int64_t n, int64_t rows, int64_t cols, int64_t channels,
-                                               int64_t alignChannels, int64_t winDim);
-    __aicore__ inline void CopyMaxOut(int64_t offset, int64_t n, int64_t blockCount, int64_t blockLen,
-                                      int64_t channels);
-    __aicore__ inline void CopyOutMultiChannels(int64_t offset, int64_t n, int64_t rows, int64_t cols,
-                                                int64_t channels);
     template <typename M, typename U>
     __aicore__ inline void ComputeMultiRow(int64_t n, int64_t inRows, int64_t inColsElms, int64_t outRows,
                                            int64_t outCols);
@@ -52,10 +47,6 @@ private:
     template <typename M, typename U>
     __aicore__ inline void ComputeSingleChannels(int64_t inRows, int64_t cols, int64_t outRows, int64_t outCols,
                                                  int64_t alignChannels);
-    template <typename U, int32_t GATHER_MODE>
-    __aicore__ inline void GenGatherIndex(uint32_t hFactorOut, uint32_t wFactorOut, uint32_t hIn, uint32_t wInElms,
-                                          uint32_t hStride, uint32_t wStride, uint32_t channels,
-                                          LocalTensor<U>& indexLocal);
     __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
@@ -136,8 +127,8 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::BaseCompute()
                                                   static_cast<uint32_t>(Ops::Base::GetUbBlockSize() / sizeof(T)));
     if constexpr (GATHER_MODE != NOT_GATHER) {
         LocalTensor<U> indexLocal = indexBuf_.Get<U>();
-        GenGatherIndex<U, GATHER_MODE>(outUbFactorH, outUbFactorW, tilingData_->hInDim, alignColsElms, sH, sW, channels,
-                                       indexLocal);
+        PoolUtils::Index::GenGatherIndex<U, GATHER_MODE>(outUbFactorH, outUbFactorW, tilingData_->hInDim, alignColsElms,
+                                                         sH, sW, channels, indexLocal);
     }
 
     for (int64_t idx = startIdx; idx < endIdx; idx++) {
@@ -160,9 +151,12 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::BaseCompute()
         int64_t inCols = tilingData_->splitMode != SPLIT_COLS ? tilingData_->wInDim : (cols - 1) * sW + tilingData_->kW;
 
         if constexpr (GATHER_MODE == NOT_GATHER) {
-            CopyInMultiChannels(srcOffset, n, inRows, inCols, channels, alignChannels, tilingData_->wInDim);
+            PoolUtils::DataMove::CopyInMultiChannels(
+                inputQue_, xGm_,
+                {srcOffset, n, inRows, inCols, channels, alignChannels, tilingData_->wInDim, tilingData_->splitMode});
         } else {
-            CopyInMultiRows(srcOffset, n, inRows, inCols, alignColsElms, channels);
+            PoolUtils::DataMove::NoPad::CopyInMultiRows(inputQue_, xGm_, srcOffset, n, inRows, inCols, alignColsElms,
+                                                        channels, tilingData_->splitMode, tilingData_->wInDim);
         }
         if constexpr (GATHER_MODE == NOT_GATHER) {
             ComputeSingleChannels<M, U>(inRows, inCols, rows, cols, alignChannels);
@@ -174,141 +168,10 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::BaseCompute()
             ComputeMultiBatch<M, U>(n, inRows, alignColsElms, rows, cols);
         }
         if constexpr (GATHER_MODE == NOT_GATHER) {
-            CopyOutMultiChannels(dstOffset, n, rows, cols, channels);
+            PoolUtils::DataMove::CopyOutMultiChannels(maxUBOutput_, maxGm_, {dstOffset, n, rows, cols, channels});
         } else {
-            CopyMaxOut(dstOffset, n, rows, cols, channels);
+            PoolUtils::DataMove::CopyMaxOut(maxUBOutput_, maxGm_, dstOffset, n, rows, cols, channels);
         }
-    }
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::CopyInSingleRow(int64_t offset, int64_t blockLen)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::CopyInMultiRows(int64_t offset, int64_t n, int64_t blockCount,
-                                                                    int64_t blockLen, uint32_t inColsElms,
-                                                                    uint32_t channels)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    if (tilingData_->splitMode != SPLIT_COLS) {
-        DataCopyExtParams extParams;
-        extParams.blockCount = 1;
-        extParams.blockLen = n * blockCount * blockLen * channels * sizeof(T);
-        extParams.srcStride = 0;
-        extParams.dstStride = 0;
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-    } else {
-        uint32_t dstStride = (inColsElms - blockLen * channels) * sizeof(T) / Ops::Base::GetUbBlockSize();
-        DataCopyExtParams extParams;
-        extParams.blockCount = blockCount;
-        extParams.blockLen = blockLen * channels * sizeof(T);
-        extParams.srcStride = (tilingData_->wInDim - blockLen) * channels * sizeof(T);
-        extParams.dstStride = dstStride;
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-    }
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::CopyInMultiChannels(int64_t offset, int64_t n, int64_t rows,
-                                                                        int64_t cols, int64_t channels,
-                                                                        int64_t alignChannels, int64_t winDim)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-    uint32_t dstStride = (alignChannels - channels) * sizeof(T) / Ops::Base::GetUbBlockSize();
-    DataCopyExtParams extParams;
-    extParams.blockCount = n * rows * cols;
-    extParams.blockLen = channels * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = dstStride;
-    // w不切，地址连续
-    if (tilingData_->splitMode != SPLIT_COLS) {
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-    } else {
-        LoopModeParams loopParams;
-        loopParams.loop2Size = 1;
-        loopParams.loop1Size = rows;
-        loopParams.loop2SrcStride = 0;
-        loopParams.loop2DstStride = 0;
-        loopParams.loop1SrcStride = winDim * channels * sizeof(T);
-        loopParams.loop1DstStride = cols * alignChannels * sizeof(T);
-        SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-        extParams.blockCount = cols;
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    }
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::CopyMaxOut(int64_t offset, int64_t n, int64_t blockCount,
-                                                               int64_t blockLen, int64_t channels)
-{
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = (n * blockCount * blockLen * channels) * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::CopyOutMultiChannels(int64_t offset, int64_t n, int64_t rows,
-                                                                         int64_t cols, int64_t channels)
-{
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = n * rows * cols;
-    extParams.blockLen = channels * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
-}
-
-template <typename T>
-template <typename U, int32_t GATHER_MODE>
-__aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::GenGatherIndex(uint32_t hFactorOut, uint32_t wFactorOut,
-                                                                   uint32_t hIn, uint32_t wInElms, uint32_t hStride,
-                                                                   uint32_t wStride, uint32_t channels,
-                                                                   LocalTensor<U>& indexLocal)
-{
-    if constexpr (GATHER_MODE == GATHER_SINGLE_ROW) {
-        NHWCGenGatherIndexSingleRow<U>(wStride, channels, indexLocal);
-    } else if constexpr (GATHER_MODE == GATHER_MULTI_ROW) {
-        NHWCGenGatherIndexMultiRow<U>(wFactorOut, wInElms, hStride, wStride, channels, indexLocal);
-    } else {
-        NHWCGenGatherIndexMultiBatch<U>(hFactorOut, wFactorOut, hIn, wInElms, hStride, wStride, channels, indexLocal);
     }
 }
 
@@ -321,8 +184,8 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiBatch(int64_t n,
     LocalTensor<M> xLocal = inputQue_.DeQue<M>();
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
-    __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
+    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
+    __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
     constexpr uint16_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
@@ -343,8 +206,8 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiBatch(int64_t n,
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        Reg::RegTensor<U> v0;
+        Reg::LoadAlign(v0, indexAddr);
         MaxPoolSplitBatch<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inColsElms, oneLoopStride, oneLoopElements,
                                 tailLoopElements, channels);
     }
@@ -361,8 +224,8 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiRow(int64_t n, i
     LocalTensor<M> xLocal = inputQue_.DeQue<M>();
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
-    __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
+    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
+    __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
 
@@ -383,8 +246,8 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiRow(int64_t n, i
     uint32_t tailLoopElements = static_cast<uint32_t>(tailH * outUbFactorW * channels);
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
+        Reg::RegTensor<U> v0;
+        Reg::LoadAlign(v0, indexAddr);
         MaxPoolSplitH<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inColsElms,
                             oneLoopStrideH, oneLoopElements, tailLoopElements, channels);
     }
@@ -401,8 +264,8 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleRow(int64_t n, 
     LocalTensor<M> xLocal = inputQue_.DeQue<M>();
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
-    __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
+    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
+    __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
@@ -428,19 +291,19 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleRow(int64_t n, 
     if (ubFactorN == 1U) {
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<U> v0;
-            MicroAPI::DataCopy(v0, indexAddr);
+            Reg::RegTensor<U> v0;
+            Reg::LoadAlign(v0, indexAddr);
             MaxPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
                                 inColsElms, oneLoopElements, tailLoopElements, channels);
         }
     } else {
         for (uint16_t i = 0; i < loopN; i++) {
-            __local_mem__ M* srcAddr = xLocalAddr + i * oneChannelElements;
-            __local_mem__ M* dstAddr = dstLocalAddr + i * oneChannelOutElements;
+            __ubuf__ M* srcAddr = xLocalAddr + i * oneChannelElements;
+            __ubuf__ M* dstAddr = dstLocalAddr + i * oneChannelOutElements;
             __VEC_SCOPE__
             {
-                MicroAPI::RegTensor<U> v0;
-                MicroAPI::DataCopy(v0, indexAddr);
+                Reg::RegTensor<U> v0;
+                Reg::LoadAlign(v0, indexAddr);
                 MaxPoolSplitW<M, U>(dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
                                     inColsElms, oneLoopElements, tailLoopElements, channels);
             }
@@ -458,8 +321,8 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleChannels(int64_
 {
     LocalTensor<M> maxOutLocal = maxUBOutput_.AllocTensor<M>();
     LocalTensor<M> xLocal = inputQue_.DeQue<M>();
-    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
-    __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
+    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
+    __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
 
     uint16_t kH = tilingData_->kH;
     uint16_t kW = tilingData_->kW;

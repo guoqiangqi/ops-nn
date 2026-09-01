@@ -124,7 +124,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>输入</td>
   <td>卷积扫描步长。</td>
   <td><ul><li>数组长度需等于self维度-2。</li><li>strideH和strideW∈[1,63]。</li></ul></td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>输入</td>
   <td>对self的填充。</td>
   <td><ul><li>数组长度需等于self维度-2。</li><li>paddingH、paddingW∈[0,255]。</li></ul></td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>输入</td>
   <td>卷积核中元素的间隔。</td>
   <td><ul><li>数组长度需等于self维度-2。</li><li>dilationH、dilationW∈[1,255]。</li></ul></td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -283,8 +283,12 @@ aclnnStatus aclnnConvDepthwise2d(
   <thead>
   <tr>
     <th>约束类型</th>
+    <!-- npu="A3,910b" id7 -->
     <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+    <!-- end id7 -->
+    <!-- npu="950" id8 -->
     <th><term>Ascend 950PR/Ascend 950DT</term></th>
+    <!-- end id8 -->
   </tr>
   </thead>
   <tbody>

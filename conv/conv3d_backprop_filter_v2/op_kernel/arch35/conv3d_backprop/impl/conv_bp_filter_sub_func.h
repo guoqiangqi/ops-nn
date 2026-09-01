@@ -119,9 +119,9 @@ __aicore__ inline void InitTque(Intf* self)
     if ASCEND_IS_AIC {
         // 解L1 bank冲突，当前算子al1、bl1同时开db，此处简化处理
         uint32_t al1BoundByteSize = self->ctx.tiling_->al1Bound * sizeof(typename Intf::SrcT);
-        uint32_t al1BoundByteSizeAligned = AlignUp(al1BoundByteSize, L1_ALIGN_32);
+        uint32_t al1BoundByteSizeAligned = CeilDivision(al1BoundByteSize, L1_ALIGN_32) * L1_ALIGN_32;
         uint32_t bl1BoundByteSize = self->ctx.tiling_->bl1Bound * sizeof(typename Intf::SrcT);
-        uint32_t bl1BoundByteSizeAligned = AlignUp(bl1BoundByteSize, L1_ALIGN_32);
+        uint32_t bl1BoundByteSizeAligned = CeilDivision(bl1BoundByteSize, L1_ALIGN_32) * L1_ALIGN_32;
 
         // 默认布局：A在offset 0，B紧接A；双缓冲pong在halfL1Size偏移处
         constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
@@ -156,7 +156,8 @@ static __aicore__ inline void InitLoadToA2Params(Intf* self)
 {
     self->ctx.dstL12L0aOffset_ = 0;
     self->ctx.srcL12L0aOffset_ = 0;
-    self->ctx.alignedL1UseKa_ = 0;
+    self->ctx.alignedL1UseKaPing_ = 0;
+    self->ctx.alignedL1UseKaPong_ = 0;
     self->ctx.load2dv2_.mStartPosition = 0;
     self->ctx.load2dv2_.kStartPosition = 0;
     self->ctx.load2dv2_.mStep = 0;
@@ -165,7 +166,8 @@ static __aicore__ inline void InitLoadToA2Params(Intf* self)
     self->ctx.load2dv2_.dstStride = 0;
     self->ctx.load2dv2_.ifTranspose = 1;
     if constexpr (IsSameType<typename Intf::SrcT, float>::value) {
-        self->ctx.alignedL1UseM_ = 0;
+        self->ctx.alignedL1UseMPing_ = 0;
+        self->ctx.alignedL1UseMPong_ = 0;
     }
 }
 

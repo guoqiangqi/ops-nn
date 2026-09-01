@@ -91,16 +91,14 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::UpdateTilingData()
         return ge::GRAPH_FAILED);
 
     if (tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile != 0) {
-        OP_TILING_CHECK(
-            (tilingData_.mmTilingData.matmulTiling.baseN / tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile) %
-                    MX_BASEN_ALIGN !=
-                0,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "div(baseN, nTailTile)",
-                                                  std::to_string(tilingData_.mmTilingData.matmulTiling.baseN /
-                                                                 tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile)
-                                                      .c_str(),
-                                                  "div(baseN, nTailTile) should be aligned to 32."),
-            return ge::GRAPH_FAILED);
+        uint64_t nTailTile = tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile;
+        uint64_t baseN = tilingData_.mmTilingData.matmulTiling.baseN;
+        uint64_t ceilDiv = ops::CeilDiv(baseN, nTailTile);
+        OP_TILING_CHECK(ceilDiv % MX_BASEN_ALIGN != 0,
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "CeilDiv(baseN, nTailTile)",
+                                                              std::to_string(ceilDiv).c_str(),
+                                                              "CeilDiv(baseN, nTailTile) should be aligned to 32."),
+                        return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
@@ -113,8 +111,12 @@ uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetKernelType() const
 
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetTilingKey() const
 {
+    uint64_t bFormat = static_cast<ge::Format>(GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat())) ==
+                               ge::FORMAT_FRACTAL_NZ ?
+                           TPL_B_FORMAT_NZ :
+                           TPL_B_FORMAT_ND;
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetKernelType());
+                              GetKernelType(), bFormat);
 }
 
 // 为算子QuantMatmulActivationQuant注册Tiling类QuantMatmulActivationQuantMXBasicAPITiling，唯一Tiling实现

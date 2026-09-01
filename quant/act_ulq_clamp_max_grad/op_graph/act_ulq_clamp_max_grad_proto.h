@@ -39,13 +39,15 @@ namespace ge {
  *@par Outputs:
  *clamp_max_grad: 0-D scalar gradient for the learnable clamp-max bound. dtype follows y_grad.
  */
+#ifndef OPS_PROTO_DEF_ACTULQCLAMPMAXGRAD
+#define OPS_PROTO_DEF_ACTULQCLAMPMAXGRAD
 REG_OP(ActULQClampMaxGrad)
     .INPUT(y_grad, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(clamp_max_mask, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT}))
     .INPUT(x_clamped_loss, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(clamp_max_grad, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OP_END_FACTORY_REG(ActULQClampMaxGrad)
-
+#endif
 } // namespace ge
 
 #endif // OPS_OP_PROTO_INC_ACT_ULQ_CLAMP_MAX_GRAD_H_

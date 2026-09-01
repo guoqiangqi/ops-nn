@@ -18,12 +18,15 @@ using namespace ge;
 
 namespace ops {
 
+static constexpr int64_t INPUT_X_INDEX = 0;
+static constexpr int64_t OUTPUT_Y_INDEX = 0;
+
 static ge::graphStatus InferShape4DataFormatDimMap(gert::InferShapeContext* context)
 {
-    const gert::Shape* inputShape = context->GetInputShape(0);
+    const gert::Shape* inputShape = context->GetInputShape(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
 
-    gert::Shape* outputShape = context->GetOutputShape(0);
+    gert::Shape* outputShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
 
     *outputShape = *inputShape;

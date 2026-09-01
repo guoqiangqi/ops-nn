@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,7 +14,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "level0/mul.h"
 #include "level0/reduce_sum_op.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
@@ -348,7 +348,7 @@ static aclnnStatus OutputParamCastAndViewCopy(const aclTensor* sumDyOut, const a
 static bool CheckSyncResultNotNull(TupleArraySum outArray)
 {
     if (std::tuple_size<decltype(outArray)>::value != 2) { // 2: for sumDyXmu and gradWeight output
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "sync return %lu out tensors, less than 2",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "sync return %lu out tensors, not equal to 2",
                 std::tuple_size<decltype(outArray)>::value);
         return false;
     }

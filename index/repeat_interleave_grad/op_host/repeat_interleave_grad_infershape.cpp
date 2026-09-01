@@ -77,7 +77,8 @@ static graphStatus InferShape4RepeatInterleaveGrad(gert::InferShapeContext* cont
     int64_t axisAttr = *axis;
     int64_t inputDimNum = inputGradShape->GetDimNum();
     if (axisAttr < -inputDimNum || axisAttr >= inputDimNum) {
-        OP_LOGE(context, "InferShape4RepeatInterleaveGrad FAILED, axisAttr is %ld, not support", axisAttr);
+        OP_LOGE(context, "InferShape4RepeatInterleaveGrad FAILED, axisAttr %ld is out of range, expected in [%ld, %ld)",
+                axisAttr, -inputDimNum, inputDimNum);
         return ge::GRAPH_FAILED;
     }
     if (axisAttr < 0) {
@@ -92,12 +93,20 @@ static graphStatus InferShape4RepeatInterleaveGrad(gert::InferShapeContext* cont
             case DT_INT32:
                 OP_CHECK_IF(repeatsInput->GetData<int32_t>() == nullptr,
                             OP_LOGE(context, "repeatsInput->GetData() is nullptr"), return ge::GRAPH_FAILED);
+                if (repeatsShape->GetShapeSize() == 1 && repeatsInput->GetData<int32_t>()[0] == 0) {
+                    OP_LOGE(context, "InferShape4RepeatInterleaveGrad FAILED, repeats must not be 0");
+                    return ge::GRAPH_FAILED;
+                }
                 outputGradShape->SetDim(
                     axisAttr, GetOutputZeroAxisLen<int32_t>(inputGradShape, repeatsShape, repeatsInput, axisAttr));
                 break;
             case DT_INT64:
                 OP_CHECK_IF(repeatsInput->GetData<int64_t>() == nullptr,
                             OP_LOGE(context, "repeatsInput->GetData() is nullptr"), return ge::GRAPH_FAILED);
+                if (repeatsShape->GetShapeSize() == 1 && repeatsInput->GetData<int64_t>()[0] == 0) {
+                    OP_LOGE(context, "InferShape4RepeatInterleaveGrad FAILED, repeats must not be 0");
+                    return ge::GRAPH_FAILED;
+                }
                 outputGradShape->SetDim(
                     axisAttr, GetOutputZeroAxisLen<int64_t>(inputGradShape, repeatsShape, repeatsInput, axisAttr));
                 break;
@@ -107,7 +116,7 @@ static graphStatus InferShape4RepeatInterleaveGrad(gert::InferShapeContext* cont
         }
     } else {
         OP_LOGD(context,
-                "If not satisfy that repeats is ConstTensor and input[dim] != -1, then set output shape to -2");
+                "If it does not satisfy that repeats is a ConstTensor and input[dim] != -1, set output shape to -2");
         Ops::Base::SetUnknownRank(*outputGradShape);
         return ge::GRAPH_SUCCESS;
     }

@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file matmul_v3_base_tiling.cc
+ * \file matmul_v3_base_tiling.cpp
  * \brief
  */
 
@@ -95,7 +95,7 @@ static const int64_t SINGLE_CORE_SPLIT_SMALL_K = 1536;
 static const int64_t SINGLE_CORE_SPLIT_SMALL_MN = 384;
 static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 49152; // 128 * 384
 
-#define DO_CACL_TILING_ENABLE(func) \
+#define DO_CALC_TILING_ENABLE(func) \
     if (func) {                     \
         break;                      \
     }
@@ -765,7 +765,7 @@ bool MatmulV3BaseTiling::IsPowerOfTwo(uint64_t x) const { return x > 0UL && (x &
 void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
 {
     OP_LOGI(args_.opName, "Optimize LoadBalance for BasicKernel");
-    // 判决门限
+    // 判断门限
     //  1. 需要tiling_key==10000000000000000001UL或10000000000000000000UL，表示时BasicKernel场景
     //  2. baseM==128或256，baseN==256或128, baseK==128/dtypesize，刚好将L0 cache的利用最大化
     //  3. 要求m,n方向分合小于4轮或调小m可以不增加轮次
@@ -807,7 +807,7 @@ void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
 
 void MatmulV3BaseTiling::OptimizeBasicKernelStepK()
 {
-    // 判决门限
+    // 判断门限
     //  1. 需要tiling_key==10000000000000000001UL，表示时BasicKernel场景
     //  2. baseM==128或256，baseN==256或128,baseK==64，刚好将L0 cache的利用最大化
     //  3. 要求m,n是256的倍数且大于等于768, k是256的倍数但不能是2的幂次方 或者m=[10368, 18000] && n,k=[1280, 5120]
@@ -980,7 +980,7 @@ bool MatmulV3BaseTiling::GetTilingInputArgs(std::shared_ptr<void>& inputArgs, si
     try {
         matmulInputArgs = std::make_shared<tuningtiling::MatMulV3InputArgs>();
     } catch (const std::bad_alloc&) {
-        OP_LOGI(args_.opName, "get tiling from repo error: input args is nullptr.");
+        OP_LOGE(args_.opName, "get tiling from repo error: input args is nullptr.");
         return false;
     }
 
@@ -1407,24 +1407,24 @@ void MatmulV3BaseTiling::DoSelectTiling()
 {
     switch (tilingSelect_) {
         case TilingCalcSelect::ALL:
-            DO_CACL_TILING_ENABLE(DoBL1FullloadWithFixpipeTiling())
-            DO_CACL_TILING_ENABLE(DoAL1FullLoadTiling())
-            DO_CACL_TILING_ENABLE(DoSingleCoreSplitKAL1FullLoadTiling())
-            DO_CACL_TILING_ENABLE(DoBL1FullLoadTiling())
-            DO_CACL_TILING_ENABLE(DoL2CacheTiling())
-            DO_CACL_TILING_ENABLE(DoSingleCoreSplitKTiling())
-            DO_CACL_TILING_ENABLE(DoDeterministicMultiCoreSplitKTiling())
-            DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
+            DO_CALC_TILING_ENABLE(DoBL1FullloadWithFixpipeTiling())
+            DO_CALC_TILING_ENABLE(DoAL1FullLoadTiling())
+            DO_CALC_TILING_ENABLE(DoSingleCoreSplitKAL1FullLoadTiling())
+            DO_CALC_TILING_ENABLE(DoBL1FullLoadTiling())
+            DO_CALC_TILING_ENABLE(DoL2CacheTiling())
+            DO_CALC_TILING_ENABLE(DoSingleCoreSplitKTiling())
+            DO_CALC_TILING_ENABLE(DoDeterministicMultiCoreSplitKTiling())
+            DO_CALC_TILING_ENABLE(DoL2CacheTiling310P())
             break;
         case TilingCalcSelect::BASE:
-            DO_CACL_TILING_ENABLE(DoL2CacheTiling())
-            DO_CACL_TILING_ENABLE(DoL2CacheTiling310P())
+            DO_CALC_TILING_ENABLE(DoL2CacheTiling())
+            DO_CALC_TILING_ENABLE(DoL2CacheTiling310P())
             break;
         case TilingCalcSelect::SINGLE_CORE_SPLIT_K:
-            DO_CACL_TILING_ENABLE(DoSingleCoreSplitKTiling())
+            DO_CALC_TILING_ENABLE(DoSingleCoreSplitKTiling())
             break;
         case TilingCalcSelect::DETERMINISTIC_SPLIT_K:
-            DO_CACL_TILING_ENABLE(DoDeterministicMultiCoreSplitKTiling())
+            DO_CALC_TILING_ENABLE(DoDeterministicMultiCoreSplitKTiling())
             break;
         default:
             break;
