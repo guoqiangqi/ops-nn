@@ -45,7 +45,7 @@ struct DtFmtSpec {
     std::string unknownshapeFormat;
 };
 
-enum TensorIdx { X1 = 0, X2, SCALE, OFFSET, BIAS, PERTOKEN_SCALE, Y, END };
+enum class TensorIdx : uint64_t { X1 = 0, X2, SCALE, OFFSET, BIAS, PERTOKEN_SCALE, Y, END };
 
 template <typename T>
 std::string Join(const std::vector<T>& sequence, std::string const& separator)
