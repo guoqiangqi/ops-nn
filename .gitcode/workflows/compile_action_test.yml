@@ -49,7 +49,6 @@ jobs:
             export TARGET_BRANCH=${{ env.TARGET_BRANCH }}
             export JOB_NUM=16
             BuildAccelerate bash .gitcode/scripts/compile.sh
-            #sleep 10000000s
           #AC_SERVER_IP: ${{ vars.AC_SERVER_IP }}
           AC_MODE: dis
           AC_DIS_IMAGE: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1003
