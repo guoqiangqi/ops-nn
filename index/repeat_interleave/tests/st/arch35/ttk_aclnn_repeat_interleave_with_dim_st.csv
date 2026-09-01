@@ -1,0 +1,16 @@
+testcase_name,api_name,tensor_dtypes,tensor_formats,attributes,tensor_view_shapes,output_tensor_indexes,input_data_ranges,precision_tolerances,strict_precision_mode,is_enabled
+repeat_interleave_test_000000,aclnnRepeatInterleaveWithDim,"('float32', 'int32', 'float32')","('ND',)","{'dim':0, 'outputSize':6}","((3, 4), (3,), (6, 4))","(2,)","((-100, 100), (2, 2))","((0.001, 0.001),)",,1
+repeat_interleave_test_000001,aclnnRepeatInterleaveWithDim,"('float32', 'int64', 'float32')","('ND',)","{'dim':0, 'outputSize':9}","((3, 4, 8), (3,), (9, 4, 8))","(2,)","((-100, 100), (3, 3))","((0.001, 0.001),)",,1
+repeat_interleave_test_000002,aclnnRepeatInterleaveWithDim,"('int32', 'int64', 'int32')","('ND',)","{'dim':1, 'outputSize':20}","((3, 4, 8), (4,), (3, 20, 8))","(2,)","((-100, 100), (5, 5))","((0.001, 0.001),)",,1
+repeat_interleave_test_000003,aclnnRepeatInterleave,"('float32', 'int32', 'float32')","('ND',)",{'outputSize':24},"((3, 4), (1,), (24,))","(2,)","((-100, 100), (2, 2))","((0.001, 0.001),)",,1
+repeat_interleave_test_000004,aclnnRepeatInterleave,"('float32', 'int64', 'float32')","('ND',)",{'outputSize':288},"((3, 4, 8), (96,), (288,))","(2,)","((-100, 100), (3, 3))","((0.001, 0.001),)",,1
+repeat_interleave_test_000005,aclnnRepeatInterleave,"('int32', 'int64', 'int32')","('ND',)",{'outputSize':480},"((3, 4, 8), (1,), (480,))","(2,)","((-100, 100), (5, 5))","((0.001, 0.001),)",,1
+repeat_interleave_test_000006,aclnnRepeatInterleaveInt,"('float32', 'float32')","('ND',)","{'repeats':2, 'outputSize':24}","((3, 4), (24,))","(1,)","((-100, 100),)","((0.001, 0.001),)",,1
+repeat_interleave_test_000007,aclnnRepeatInterleaveInt,"('float32', 'float32')","('ND',)","{'repeats':3, 'outputSize':18}","((3, 2), (18,))","(1,)","((-100, 100),)","((0.001, 0.001),)",,1
+repeat_interleave_test_000008,aclnnRepeatInterleaveInt,"('int32', 'int32')","('ND',)","{'repeats':4, 'outputSize':12}","((3,), (12,))","(1,)","((-100, 100),)","((0.001, 0.001),)",,1
+repeat_interleave_test_000009,aclnnRepeatInterleaveIntWithDim,"('float32', 'float32')","('ND',)","{'repeats':2, 'dim':0, 'outputSize':6}","((3, 4), (6, 4))","(1,)","((-100, 100),)","((0.001, 0.001),)",,1
+repeat_interleave_test_000010,aclnnRepeatInterleaveIntWithDim,"('float32', 'float32')","('ND',)","{'repeats':3, 'dim':1, 'outputSize':12}","((3, 4, 8), (3, 12, 8))","(1,)","((-100, 100),)","((0.001, 0.001),)",,1
+repeat_interleave_test_000011,aclnnRepeatInterleaveIntWithDim,"('int32', 'int32')","('ND',)","{'repeats':2, 'dim':2, 'outputSize':16}","((3, 4, 8), (3, 4, 16))","(1,)","((-100, 100),)","((0.001, 0.001),)",,1
+repeat_interleave_test_000012,aclnnRepeatInterleaveTensor,"('int32', 'int32')","('ND',)",{'outputSize':6},"((3,), (6,))","(1,)","((2, 2),)","((0.001, 0.001),)",,1
+repeat_interleave_test_000013,aclnnRepeatInterleaveTensor,"('int32', 'int32')","('ND',)",{'outputSize':12},"((4,), (12,))","(1,)","((3, 3),)","((0.001, 0.001),)",,1
+repeat_interleave_test_000014,aclnnRepeatInterleaveTensor,"('int32', 'int32')","('ND',)",{'outputSize':5},"((5,), (5,),)","(1,)","((1, 1),)","((0.001, 0.001),)",,1

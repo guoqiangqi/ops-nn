@@ -13,6 +13,9 @@ import numpy as np
 
 
 __golden__ = {
+    "aclnn": {
+        "aclnnIndex": "aclnn_index_golden",
+    },
     "kernel": {
         "index": "index_golden"
     }
@@ -59,3 +62,13 @@ def index_golden(x, mask, out, indices, **kwargs):
         res.to(torch.bfloat16)
     res = res.numpy()
     return res
+
+
+def aclnn_index_golden(self, indices, out=None, **kwargs):
+    """
+    Aclnn golden for aclnnIndex.
+    Parameters follow @aclnnIndexGetWorkspaceSize without workspaceSize & executor.
+    All the input Tensors are torch.Tensor.
+    """
+    import torch
+    return [torch.ops.aten.index(self, indices)]
