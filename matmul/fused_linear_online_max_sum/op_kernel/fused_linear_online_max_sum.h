@@ -65,8 +65,8 @@ constexpr int32_t FLOAT32_NEG_INF = 0xFF800000;
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
 constexpr uint16_t BF16_NEG_INF = 0xFF80;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-constexpr MatmulConfig matmulCFGUnitFlag = GetMDLConfig(false, false, 0, false, false, false, true, true,
-                                                        false, false, false);
+constexpr MatmulConfig matmulCFGUnitFlag = GetMDLConfig(false, false, 0, false, false, false, true, true, false, false,
+                                                        false);
 #else
 constexpr MatmulConfig matmulCFGUnitFlag{false, false, true, 0, 0, 0, false, false, false, false,
                                          false, 0,     0,    0, 0, 0, 0,     0,     true};
@@ -214,7 +214,9 @@ protected:
     GlobalTensor<float> gmPredictedLogitsLocal_;
     GlobalTensor<uint8_t> gmTargetMask_;
     GlobalTensor<targetT> gmMaskedTarget_;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     GlobalTensor<inputT> gmVocabParallelLogitsOut_;
+#endif
     GlobalTensor<mmT> mmOutTensor_;
     // gm workspace
     GlobalTensor<float> gmOnlineMax_;
@@ -256,7 +258,9 @@ protected:
 
     LocalTensor<int32_t> vecIndexTensor;
     LocalTensor<float> vocabParallelLogitsOutTensor;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     LocalTensor<inputT> vocabParallelLogitsOutCastTensor;
+#endif
     LocalTensor<float> maxTensor;
     LocalTensor<float> brcbMaxTensor;
     LocalTensor<float> brcbSumTensor;
@@ -339,10 +343,18 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     gmPredictedLogitsLocal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(predictedLogitsLocal));
     gmTargetMask_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(targetMask));
     gmMaskedTarget_.SetGlobalBuffer(reinterpret_cast<__gm__ targetT*>(maskedTarget));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     mmOutTensor_.SetGlobalBuffer(reinterpret_cast<__gm__ mmT*>(userWorkspace) + m_ * cubeCoreNum_ * DOUBLE_COF);
     if constexpr (mmOutFlag) {
         gmVocabParallelLogitsOut_.SetGlobalBuffer(reinterpret_cast<__gm__ inputT*>(vocabParallelLogitsOut));
     }
+#else
+    if constexpr (mmOutFlag) {
+        mmOutTensor_.SetGlobalBuffer(reinterpret_cast<__gm__ mmT*>(vocabParallelLogitsOut));
+    } else {
+        mmOutTensor_.SetGlobalBuffer(reinterpret_cast<__gm__ mmT*>(userWorkspace) + m_ * cubeCoreNum_ * NUM_FOUR);
+    }
+#endif
 
     gmOnlineMax_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(userWorkspace));
     gmOnlineSum_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(userWorkspace) + m_ * cubeCoreNum_);
@@ -404,23 +416,33 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     uint64_t mnLoopNumTail = mLoopNum * n_ % (initWorkspaceLength_ * NUM_TWO);
     uint64_t mmStartOffset = mOffset * n_;
     DataCopyExtParams copyMmParams{1, static_cast<uint32_t>(sizeof(mmT) * initWorkspaceLength_ * NUM_TWO), 0, 0, 0};
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(sizeof(inputT) * initWorkspaceLength_ * NUM_TWO), 0, 0, 0};
+#endif
     for (uint64_t lpMm = 0; lpMm < mnLoopNum; lpMm++) {
         uint64_t mmOffset = mmStartOffset + lpMm * initWorkspaceLength_ * NUM_TWO;
         DataCopyPad(mmOutTensor_[mmOffset], zeroTensor.template ReinterpretCast<mmT>(), copyMmParams);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         if constexpr (mmOutFlag) {
-            DataCopyPad(gmVocabParallelLogitsOut_[mmOffset], zeroTensor.template ReinterpretCast<inputT>(), copyOutParams);
+            DataCopyPad(gmVocabParallelLogitsOut_[mmOffset], zeroTensor.template ReinterpretCast<inputT>(),
+                        copyOutParams);
         }
+#endif
     }
 
     if (mnLoopNumTail > 0) {
         DataCopyExtParams copyMmTailParams{1, static_cast<uint32_t>(sizeof(mmT) * mnLoopNumTail), 0, 0, 0};
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         DataCopyExtParams copyOutTailParams{1, static_cast<uint32_t>(sizeof(inputT) * mnLoopNumTail), 0, 0, 0};
+#endif
         uint64_t mmOffset = mmStartOffset + mnLoopNum * initWorkspaceLength_ * NUM_TWO;
         DataCopyPad(mmOutTensor_[mmOffset], zeroTensor.template ReinterpretCast<mmT>(), copyMmTailParams);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         if constexpr (mmOutFlag) {
-            DataCopyPad(gmVocabParallelLogitsOut_[mmOffset], zeroTensor.template ReinterpretCast<inputT>(), copyOutTailParams);
+            DataCopyPad(gmVocabParallelLogitsOut_[mmOffset], zeroTensor.template ReinterpretCast<inputT>(),
+                        copyOutTailParams);
         }
+#endif
         PipeBarrier<PIPE_ALL>();
     }
 }
@@ -482,6 +504,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
 
     for (uint64_t count = 0; count < loopCount; count++, curBlock += cubeCoreNum_) {
         MNBlockIdxCompute(mnConfig, curBlock, 0, thresholdM_dimN);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         if ASCEND_IS_AIC {
             if (count >= ppCount) {
                 CrossCoreWaitFlag<SYNC_MODE_CROSS_CORE, PIPE_FIX>(SYNC_AIV_AIC_FLAG_LIST[pp]);
@@ -504,6 +527,35 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
                 CrossCoreSetFlag<SYNC_MODE_CROSS_CORE, PIPE_V>(SYNC_AIV_AIC_FLAG_LIST[pp]);
             }
         }
+#else
+        if ASCEND_IS_AIC {
+            if (count >= ppCount) {
+                CrossCoreWaitFlag(SYNC_AIV_AIC_FLAG_LIST[pp]);
+            }
+            tailN = mnConfig.nIdx * mnConfig.singleN;
+            if constexpr (mmOutFlag) {
+                outOffset = mnConfig.mIdx * mnConfig.singleM * mnConfig.n + tailN;
+                MMCompute(mnConfig, tailN, outOffset, false);
+            } else {
+                outOffset = blockIdx_ * DOUBLE_BASE_BLOCK_SIZE + BASE_BLOCK_SIZE * pp;
+                MMCompute(mnConfig, tailN, outOffset, true);
+            }
+            CrossCoreSetFlag<SYNC_MODE2, PIPE_FIX>(SYNC_AIC_AIV_FLAG_FIVE);
+        }
+        if ASCEND_IS_AIV {
+            CrossCoreWaitFlag(SYNC_AIC_AIV_FLAG_FIVE);
+            tailN = mnConfig.nIdx * mnConfig.singleN;
+            if constexpr (mmOutFlag) {
+                outOffset = mnConfig.mIdx * mnConfig.singleM * mnConfig.n + tailN;
+            } else {
+                outOffset = this->blockIdx_ / NUM_TWO * DOUBLE_BASE_BLOCK_SIZE + BASE_BLOCK_SIZE * pp;
+            }
+            OnlineMaxSumProcess(mnConfig, mnConfig.rowSize, tailN, outOffset);
+            if ((count + ppCount < loopCount) && (loopCount > ppCount)) {
+                CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(SYNC_AIV_AIC_FLAG_LIST[pp]);
+            }
+        }
+#endif
         pp = 1 - pp;
     }
 }
@@ -656,7 +708,15 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     mnConfig.singleN = mnConfig.baseN;
     mnConfig.blockDimM = Ceil(mnConfig.m, mnConfig.singleM);
     mnConfig.blockDimN = Ceil(mnConfig.n, mnConfig.singleN);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     mnConfig.rowSize = mnConfig.baseN;
+#else
+    if constexpr (mmOutFlag) {
+        mnConfig.rowSize = mnConfig.n;
+    } else {
+        mnConfig.rowSize = mnConfig.baseN;
+    }
+#endif
 }
 
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
@@ -703,7 +763,15 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     uint64_t curSingleM = mnConfig.mIdx < mnConfig.blockDimM - 1 ? mnConfig.singleM :
                                                                    mnConfig.m - mnConfig.mIdx * mnConfig.singleM;
     uint64_t xOffset = mnConfig.mIdx * mnConfig.singleM * mnConfig.k;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     mm_.SetOrgShape(BASE_M, BASE_N, mnConfig.k);
+#else
+    if constexpr (mmOutFlag) {
+        mm_.SetOrgShape(mnConfig.m, mnConfig.n, mnConfig.k);
+    } else {
+        mm_.SetOrgShape(BASE_M, BASE_N, mnConfig.k);
+    }
+#endif
     mm_.SetSingleShape(curSingleM, curSingleN, mnConfig.k);
     mm_.SetTensorA(gmInput_[xOffset], false);
     mm_.SetTensorB(gmWeight_[mnConfig.nIdx * mnConfig.k * mnConfig.baseN], true);
@@ -728,7 +796,8 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
             mmT negInfValue = *reinterpret_cast<mmT*>(&negInfFp16);
             padExtParams.paddingValue = negInfValue;
         } else if constexpr (IsSameType<mmT, float>::value) {
-            Duplicate(tmpTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, QUARTER_BASIC_BLOCK_SIZE / NUM_TWO);
+            Duplicate(tmpTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF,
+                      QUARTER_BASIC_BLOCK_SIZE / NUM_TWO);
             Duplicate(tmpTensor.template ReinterpretCast<int32_t>()[QUARTER_BASIC_BLOCK_SIZE / NUM_TWO],
                       FLOAT32_NEG_INF, QUARTER_BASIC_BLOCK_SIZE / NUM_TWO);
             int32_t negInfFp32 = FLOAT32_NEG_INF;
@@ -786,15 +855,16 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
         // source and dest are same size, so write directly to offset 0.
         LocalTensor<uint16_t> tmpTensor = vocabParallelLogitsOutTensor.template ReinterpretCast<uint16_t>();
         SetDataCopyPadParamsAndInit(tmpTensor, extParams, padExtParams, mnConfig, curSingleN);
-        DataCopyPad(vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>(), mmOutTensor_[outOffset],
-                    extParams, padExtParams);
+        DataCopyPad(vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>(), mmOutTensor_[outOffset], extParams,
+                    padExtParams);
         PIPE_MTE2_V();
     } else {
         // half/bf16 mmT: DataCopyPad to upper half of buffer, then Cast (16-bit->32-bit) to lower half.
-        LocalTensor<uint16_t> tmpTensor = vocabParallelLogitsOutTensor.template ReinterpretCast<uint16_t>()[mmOutputOffset];
+        LocalTensor<uint16_t> tmpTensor = vocabParallelLogitsOutTensor
+                                              .template ReinterpretCast<uint16_t>()[mmOutputOffset];
         SetDataCopyPadParamsAndInit(tmpTensor, extParams, padExtParams, mnConfig, curSingleN);
-        DataCopyPad(vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>()[mmOutputOffset], mmOutTensor_[outOffset],
-                    extParams, padExtParams);
+        DataCopyPad(vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>()[mmOutputOffset],
+                    mmOutTensor_[outOffset], extParams, padExtParams);
         PIPE_MTE2_V();
         Cast(vocabParallelLogitsOutTensor, vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>()[mmOutputOffset],
              RoundMode::CAST_NONE, mmOutputOffset);
@@ -814,10 +884,13 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     bufOffset += sizeof(int32_t) * baseMDivTwo;
     vocabParallelLogitsOutTensor = calcBuf_.GetWithOffset<float>(mmTilingData_->baseN * baseMDivTwo, bufOffset);
     bufOffset += sizeof(float) * mmTilingData_->baseN * baseMDivTwo;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     if constexpr (mmOutFlag) {
-        vocabParallelLogitsOutCastTensor = calcBuf_.GetWithOffset<inputT>(mmTilingData_->baseN * baseMDivTwo, bufOffset);
+        vocabParallelLogitsOutCastTensor = calcBuf_.GetWithOffset<inputT>(mmTilingData_->baseN * baseMDivTwo,
+                                                                          bufOffset);
         bufOffset += sizeof(inputT) * mmTilingData_->baseN * baseMDivTwo;
     }
+#endif
     preMaxTensor = calcBuf_.GetWithOffset<float>(baseMDivTwo, bufOffset);
     bufOffset += sizeof(float) * baseMDivTwo;
     preSumTensor = calcBuf_.GetWithOffset<float>(baseMDivTwo, bufOffset);
@@ -989,9 +1062,10 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     CreateVecIndex(vecIndexTensor, int32_t(0), loopNum);
     OnlineCopyIn(mnConfig, loopStart, loopNum, curSingleN, outOffset);
     PIPE_MTE2_V();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     if constexpr (mmOutFlag) {
-        Cast(vocabParallelLogitsOutCastTensor, vocabParallelLogitsOutTensor,
-             RoundMode::CAST_ROUND, loopNum * mnConfig.baseN);
+        Cast(vocabParallelLogitsOutCastTensor, vocabParallelLogitsOutTensor, RoundMode::CAST_ROUND,
+             loopNum * mnConfig.baseN);
         PipeBarrier<PIPE_V>();
         PIPE_V_MTE3();
         uint64_t gmOutOffset = mnConfig.mIdx * mnConfig.baseM * mnConfig.n + loopStart * mnConfig.n +
@@ -1000,10 +1074,12 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
         uint32_t srcStride = static_cast<uint32_t>((mnConfig.baseN - curSingleN) * sizeof(inputT) / BLOCK_BYTES);
         // dstStride is GM-side (GlobalTensor): unit = bytes (NOT 32B blocks)
         uint32_t dstStride = static_cast<uint32_t>((mnConfig.n - curSingleN) * sizeof(inputT));
-        DataCopyExtParams copyOutParams{static_cast<uint16_t>(loopNum), static_cast<uint32_t>(curSingleN * sizeof(inputT)), srcStride, dstStride, 0};
+        DataCopyExtParams copyOutParams{static_cast<uint16_t>(loopNum),
+                                        static_cast<uint32_t>(curSingleN * sizeof(inputT)), srcStride, dstStride, 0};
         DataCopyPad(gmVocabParallelLogitsOut_[gmOutOffset], vocabParallelLogitsOutCastTensor, copyOutParams);
         PIPE_MTE3_MTE2();
     }
+#endif
     OnlineMaxCompute(mnConfig, loopNum);
     PIPE_V_MTE3();
     DataCopyPad(gmOnlineMax_[wsOffset + mnConfig.mIdx * mnConfig.baseM + loopStart], maxTensor,
