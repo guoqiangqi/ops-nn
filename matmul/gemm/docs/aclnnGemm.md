@@ -116,10 +116,10 @@ aclnnStatus aclnnGemm(
       <td>输入</td>
       <td>公式中的输入C，Device侧的aclTensor。</td>
       <td><ul><li>数据类型需要与AB计算后的结果构成互相推导关系。</li>
-      <li>shape需要与A@B计算后的结果一致或满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li></ul></td>
+      <li>shape支持一维或二维，需要与A@B计算后的结果一致或满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>2</td>
+      <td>1、2</td>
       <td>√</td>
     </tr>
     <tr>
@@ -349,7 +349,7 @@ aclnnStatus aclnnGemm(
     - out的数据类型为FLOAT32时，MatMul使用FLOAT32累加，beta×C、alpha×(A@B)以及两部分相加的中间结果均使用FLOAT32，最终结果以FLOAT32写入out。
     - out的数据类型为FLOAT16或BFLOAT16且cubeMathType=4时，上述中间结果使用FLOAT32，最终结果转换为out指定的数据类型。
     - out的数据类型为FLOAT16或BFLOAT16且cubeMathType不为4时，中间结果不会转换为FLOAT32。
-    - C的shape为[1, n]且alpha=1、beta=1时，C直接作为MatMul的bias输入，加法在MatMul内部完成。
+    - C的shape为[n]或[1, n]且alpha=1、beta=1时，C直接作为MatMul的bias输入，加法在MatMul内部完成。
 
 <!-- end id13 -->
 
