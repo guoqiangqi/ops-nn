@@ -20,6 +20,12 @@ from dependency_parser import OpDependenciesParser
 OP_CATEGORY_LIST = []
 logging.basicConfig(level=logging.INFO, stream=sys.stdout)
 SOC_VERSION_MAP = {"arch22": "ascend910b", "arch35": "ascend950", "default": "default"}
+COMMON_FRAMEWORK_PLUGIN_RE = re.compile(
+    r"^common/src/framework/([^/]+)_onnx_plugin\.cpp$"
+)
+COMMON_FRAMEWORK_UT_RE = re.compile(
+    r"^common/tests/ut/framework/test_[^/]+_onnx_plugin\.cpp$"
+)
 
 
 class UtMatcher:
@@ -33,9 +39,11 @@ class UtMatcher:
         self.is_infershape = False
 
     def match(self, changed_file, is_experimental=False, soc_hit=False):
-        changed_file = str(
-            os.path.relpath(changed_file, os.getenv("BASE_PATH"))
-        ).strip()
+        changed_file = (
+            str(os.path.relpath(changed_file, os.getenv("BASE_PATH")))
+            .strip()
+            .replace(os.sep, "/")
+        )
         self.splited_path = changed_file.split("/")
         # common 集中目录下的 onnx 插件 framework 路径：不经 category 目录校验，按文件名取算子名
         # （common/src/framework/<op>_onnx_plugin.cpp 与 common/tests/ut/framework/test_<op>_onnx_plugin.cpp
@@ -45,6 +53,9 @@ class UtMatcher:
             and "framework" in self.splited_path
             and changed_file.endswith("_onnx_plugin.cpp")
         ):
+            # common framework 插件/UT 不带 arch 子目录，仅在 default 维度触发，避免被首个 soc matcher 抢占。
+            if is_common_framework_file(changed_file) and self.soc_version != "default":
+                return False
             if self._ut_match(changed_file):
                 return True
         if (
@@ -173,6 +184,47 @@ def file_filter(path):
     return True
 
 
+def is_common_framework_plugin(changed_file):
+    return COMMON_FRAMEWORK_PLUGIN_RE.match(changed_file) is not None
+
+
+def is_common_framework_file(changed_file):
+    return (
+        is_common_framework_plugin(changed_file)
+        or COMMON_FRAMEWORK_UT_RE.match(changed_file) is not None
+    )
+
+
+def get_common_framework_plugin_op(changed_file):
+    match = COMMON_FRAMEWORK_PLUGIN_RE.match(changed_file)
+    if not match:
+        return None
+    return match.group(1)
+
+
+def check_common_framework_ut(changed_file):
+    op_name = get_common_framework_plugin_op(changed_file)
+    if op_name is None:
+        return
+    base_path = os.getenv("BASE_PATH")
+    ut_file = os.path.join(
+        base_path,
+        "common",
+        "tests",
+        "ut",
+        "framework",
+        f"test_{op_name}_onnx_plugin.cpp",
+    )
+    if not os.path.exists(ut_file):
+        logging.error(
+            "%s is a common ONNX framework plugin, but %s is not found. "
+            "Please add the corresponding framework UT to avoid CI trigger gaps.",
+            changed_file,
+            os.path.relpath(ut_file, base_path).replace(os.sep, "/"),
+        )
+        exit(1)
+
+
 if __name__ == "__main__":
     changed_files_info_file = sys.argv[1]
     is_experimental = sys.argv[2] == "TRUE"
@@ -189,8 +241,15 @@ if __name__ == "__main__":
     for changed_file in changed_files:
         if not os.path.exists(r"{}".format(changed_file.strip())):
             continue
+        changed_file = (
+            str(os.path.relpath(changed_file, os.getenv("BASE_PATH")))
+            .strip()
+            .replace(os.sep, "/")
+        )
         if file_filter(changed_file) is False:
             continue
+        check_common_framework_ut(changed_file)
+        changed_file = os.path.join(os.getenv("BASE_PATH"), changed_file)
         for ut_matchers in UT_MATCHERS.values():
             soc_hit = False
             for _, ut_matcher in ut_matchers.items():
