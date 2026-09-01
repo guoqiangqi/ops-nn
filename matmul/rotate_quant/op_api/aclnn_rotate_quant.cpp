@@ -161,11 +161,12 @@ static bool CheckMxRotationShape(const aclTensor* x, const aclTensor* rotation)
                  FormatString("The shape dim of %s must be in range [%d, %d]", "x", 1, MAX_X_DIM_NUM).c_str()),
              return false);
     for (size_t i = 0; i < xDimNum; i++) {
-        OP_CHECK(xShape.GetDim(i) > 0,
-                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                     kOpName, "x", op::ToString(xShape).GetString(),
-                     FormatString("The dim[%zu] of %s must be positive, got %ld", i, "x", xShape.GetDim(i)).c_str()),
-                 return false);
+        OP_CHECK(
+            xShape.GetDim(i) >= 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                kOpName, "x", op::ToString(xShape).GetString(),
+                FormatString("The dim[%zu] of %s must be non-negative, got %ld", i, "x", xShape.GetDim(i)).c_str()),
+            return false);
     }
     auto rotDimNum = rotShape.GetDimNum();
     OP_CHECK(rotDimNum >= MIN_ROT_DIM_NUM && rotDimNum <= MAX_ROT_DIM_NUM,
