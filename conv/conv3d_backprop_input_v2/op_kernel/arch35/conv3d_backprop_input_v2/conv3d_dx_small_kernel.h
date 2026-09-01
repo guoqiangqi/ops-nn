@@ -204,7 +204,7 @@ private:
             residentFormat = true;
         }
         // Kernel 对 Host flag、分组、格式、buffer 与容量做第二次联合校验，任一不符即走原 K-pingpong。
-        residentB0_ = (tiling_->reserved[0] & SMALL_KERNEL_RESIDENT_B0_MASK) != 0 && tiling_->oriGroup == 1 &&
+        residentB0_ = (tiling_->smallKernelFlags & SMALL_KERNEL_RESIDENT_B0_MASK) != 0 && tiling_->oriGroup == 1 &&
                       residentFormat && tiling_->al0Pbuffer == 2 && tiling_->bl0Pbuffer == 1 &&
                       tiling_->cl0Pbuffer == 1 && tiling_->al1Pbuffer == 1 && tiling_->bl1Pbuffer == 1 &&
                       fullB0Elems <= UINT32_MAX && fullB0Bytes <= SMALL_KERNEL_L0_AB_BUF_SIZE;
