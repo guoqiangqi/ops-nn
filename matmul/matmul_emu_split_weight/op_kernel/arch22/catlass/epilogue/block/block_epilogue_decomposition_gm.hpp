@@ -11,11 +11,11 @@
 #ifndef CATLASS_EPILOGUE_BLOCK_BLOCK_EPILOGUE_DECOMPOSITION_GM_HPP
 #define CATLASS_EPILOGUE_BLOCK_BLOCK_EPILOGUE_DECOMPOSITION_GM_HPP
 
-#include "../../catlass.hpp"
-#include "../../arch/arch.hpp"
-#include "../../gemm/gemm_type.hpp"
-#include "../../gemm_coord.hpp"
-#include "../../../tla/layout.hpp"
+#include "../../matmul_emu_catlass.hpp"
+#include "../../arch/matmul_emu_arch.hpp"
+#include "../../gemm/matmul_emu_gemm_type.hpp"
+#include "../../matmul_emu_gemm_coord.hpp"
+#include "../../../tla/matmul_emu_layout.hpp"
 
 namespace Catlass::Epilogue::Tile {
 

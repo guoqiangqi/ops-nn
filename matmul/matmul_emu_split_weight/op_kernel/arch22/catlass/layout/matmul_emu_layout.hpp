@@ -8,11 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CATLASS_LAYOUT_LAYOUT_HPP
-#define CATLASS_LAYOUT_LAYOUT_HPP
+#ifndef MATMUL_EMU_CATLASS_LAYOUT_LAYOUT_HPP
+#define MATMUL_EMU_CATLASS_LAYOUT_LAYOUT_HPP
 
-#include "../catlass.hpp"
-#include "../gemm_coord.hpp"
+#include "../matmul_emu_catlass.hpp"
+#include "../matmul_emu_gemm_coord.hpp"
 
 namespace Catlass::layout {
 
@@ -853,4 +853,4 @@ private:
 
 } // namespace Catlass::layout
 
-#endif // CATLASS_LAYOUT_LAYOUT_HPP
+#endif // MATMUL_EMU_CATLASS_LAYOUT_LAYOUT_HPP

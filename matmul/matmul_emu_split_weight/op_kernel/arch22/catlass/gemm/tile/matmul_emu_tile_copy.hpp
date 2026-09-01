@@ -8,16 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CATLASS_GEMM_TILE_TILE_COPY_HPP
-#define CATLASS_GEMM_TILE_TILE_COPY_HPP
+#ifndef MATMUL_EMU_CATLASS_GEMM_TILE_TILE_COPY_HPP
+#define MATMUL_EMU_CATLASS_GEMM_TILE_TILE_COPY_HPP
 
 #include <type_traits>
 
-#include "../../catlass.hpp"
-#include "../../arch/arch.hpp"
-#include "../gemm_type.hpp"
-#include "../../layout/layout.hpp"
-#include "../../../tla/layout.hpp"
+#include "../../matmul_emu_catlass.hpp"
+#include "../../arch/matmul_emu_arch.hpp"
+#include "../matmul_emu_gemm_type.hpp"
+#include "../../layout/matmul_emu_layout.hpp"
+#include "../../../tla/matmul_emu_layout.hpp"
 
 namespace Catlass::detail {
 
@@ -719,4 +719,4 @@ struct TileMmadTla {
 
 } // namespace Catlass::Gemm::Tile
 
-#endif // CATLASS_GEMM_TILE_TILE_COPY_HPP
+#endif // MATMUL_EMU_CATLASS_GEMM_TILE_TILE_COPY_HPP

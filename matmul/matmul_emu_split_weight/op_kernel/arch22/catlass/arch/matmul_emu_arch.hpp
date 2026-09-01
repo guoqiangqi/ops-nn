@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CATLASS_ARCH_ARCH_HPP
-#define CATLASS_ARCH_ARCH_HPP
+#ifndef MATMUL_EMU_CATLASS_ARCH_ARCH_HPP
+#define MATMUL_EMU_CATLASS_ARCH_ARCH_HPP
 
-#include "../catlass.hpp"
+#include "../matmul_emu_catlass.hpp"
 
 namespace Catlass::Arch {
 
@@ -268,4 +268,4 @@ CATLASS_DEVICE void CrossCoreWaitFlagWithReverse(CrossCoreFlagWithReverse<REVERS
 
 } // namespace Catlass::Arch
 
-#endif // CATLASS_ARCH_ARCH_HPP
+#endif // MATMUL_EMU_CATLASS_ARCH_ARCH_HPP

@@ -8,14 +8,14 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef TLA_LAYOUT_HPP
-#define TLA_LAYOUT_HPP
+#ifndef MATMUL_EMU_TLA_LAYOUT_HPP
+#define MATMUL_EMU_TLA_LAYOUT_HPP
 
 #include <tuple>
 
-#include "../catlass/catlass.hpp"
-#include "../catlass/arch/arch.hpp"
-#include "../catlass/layout/layout.hpp"
+#include "../catlass/matmul_emu_catlass.hpp"
+#include "../catlass/arch/matmul_emu_arch.hpp"
+#include "../catlass/layout/matmul_emu_layout.hpp"
 
 #define TLA_REQUIRES(...) typename std::enable_if<(__VA_ARGS__)>::type* = nullptr
 
@@ -1760,4 +1760,4 @@ CATLASS_HOST_DEVICE constexpr auto MakeTensorLike(BuiltinTensor const& builtinTe
 
 } // namespace tla
 
-#endif // TLA_LAYOUT_HPP
+#endif // MATMUL_EMU_TLA_LAYOUT_HPP

@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CATLASS_GEMM_GEMM_TYPE_HPP
-#define CATLASS_GEMM_GEMM_TYPE_HPP
+#ifndef MATMUL_EMU_CATLASS_GEMM_GEMM_TYPE_HPP
+#define MATMUL_EMU_CATLASS_GEMM_GEMM_TYPE_HPP
 
-#include "../catlass.hpp"
+#include "../matmul_emu_catlass.hpp"
 
 namespace Catlass::Gemm {
 
@@ -26,4 +26,4 @@ struct GemmType {
 
 } // namespace Catlass::Gemm
 
-#endif // CATLASS_GEMM_GEMM_TYPE_HPP
+#endif // MATMUL_EMU_CATLASS_GEMM_GEMM_TYPE_HPP

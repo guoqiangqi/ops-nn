@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CATLASS_CATLASS_HPP
-#define CATLASS_CATLASS_HPP
+#ifndef MATMUL_EMU_CATLASS_CATLASS_HPP
+#define MATMUL_EMU_CATLASS_CATLASS_HPP
 
 #include <cstdint>
 #include <cstddef>
@@ -477,4 +477,4 @@ CATLASS_HOST_DEVICE constexpr Coord<7, T> MakeCoord(T dim0, T dim1, T dim2, T di
 
 } // namespace Catlass
 
-#endif // CATLASS_CATLASS_HPP
+#endif // MATMUL_EMU_CATLASS_CATLASS_HPP
