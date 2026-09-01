@@ -18,6 +18,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_info.h"
 #include "op_host/tiling_key.h"
+#include "op_host/pcie_through_util.h"
 #include "util/const_util.h"
 
 namespace optiling {
@@ -599,18 +600,6 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
     return isTwoDim;
 }
 
-bool Gatherv2TilingBase::IsPcieThrough()
-{
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    bool result = context_->GetPcieThroughFlag();
-    OP_LOGD(context_, "IsPcieThrough:%s", (result ? "true" : "false"));
-    return context_->GetPcieThroughFlag();
-#else
-    OP_LOGD(context_, "IsPcieThrough:false");
-    return false;
-#endif
-}
-
 ge::graphStatus Gatherv2TilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
@@ -622,7 +611,7 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
         tilingMode_ = TILING_EMPTY;
         return CalcEmptyCoreElement();
     }
-    if (IsPcieThrough()) {
+    if (ops::IsPcieThrough(context_)) {
         tilingMode_ = TILING_SIMD;
         CalcSimdTiling();
         return ge::GRAPH_SUCCESS;

@@ -20,6 +20,7 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "scatter_tiling.h"
+#include "op_host/pcie_through_util.h"
 #include "util/math_util.h"
 #include "error_util.h"
 
@@ -515,18 +516,6 @@ void ScatterTiling::SetTilingData()
     tilingData.set_updatesTailBlockTailLoopSize(updatesTailBlockTailLoopSize_);
 }
 
-bool ScatterTiling::IsPcieThrough()
-{
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    bool result = context_->GetPcieThroughFlag();
-    OP_LOGD(context_, "IsPcieThrough:%s", (result ? "true" : "false"));
-    return context_->GetPcieThroughFlag();
-#else
-    OP_LOGD(context_, "IsPcieThrough:false");
-    return false;
-#endif
-}
-
 ge::graphStatus ScatterTiling::DoOpTiling()
 {
     if (GetShapes() != ge::GRAPH_SUCCESS) {
@@ -545,7 +534,7 @@ ge::graphStatus ScatterTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
 
-    bool isPcieThrough = IsPcieThrough();
+    bool isPcieThrough = ops::IsPcieThrough(context_);
     if (isDeterministic_) {
         // 确定性场景走 ScatterDeterministic（纯 DataCopyPad，PCIe安全）
         if (DoDeterministicTiling() != ge::GRAPH_SUCCESS) {

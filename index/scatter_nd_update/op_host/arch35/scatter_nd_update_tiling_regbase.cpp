@@ -21,6 +21,7 @@
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_common/op_host/util/math_util.h"
+#include "op_host/pcie_through_util.h"
 #include "error_util.h"
 
 using namespace AscendC;
@@ -855,18 +856,6 @@ void ScatterNdUpdateTiling::CalcDeterministicIndicesSplit(int64_t ubBlock)
     tailBlockTail_ = tailCoreHandleIdx_ - (tailBlockLoop_ - 1) * indicesUbFactor_;
 }
 
-bool ScatterNdUpdateTiling::IsPcieThrough()
-{
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    bool result = context_->GetPcieThroughFlag();
-    OP_LOGD(context_, "IsPcieThrough:%s", (result ? "true" : "false"));
-    return context_->GetPcieThroughFlag();
-#else
-    OP_LOGD(context_, "IsPcieThrough:false");
-    return false;
-#endif
-}
-
 void ScatterNdUpdateTiling::DoOpTilingForDeterministicSplitCol()
 {
     isDeterminSimt_ = 0;
@@ -960,7 +949,7 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
         outOfSetDtype_ = ge::DataType::DT_INT64;
     }
 
-    if (IsPcieThrough()) {
+    if (ops::IsPcieThrough(context_)) {
         isPcieThrough_ = 1;
         if (isDeterminstic_ != 1) {
             isSimdNonDeterminstic_ = 1;

@@ -21,6 +21,7 @@
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_common/op_host/util/math_util.h"
+#include "op_host/pcie_through_util.h"
 
 using namespace AscendC;
 
@@ -659,18 +660,6 @@ void ScatterUpdateTiling::DoDeterministicTiling()
     }
 }
 
-bool ScatterUpdateTiling::IsPcieThrough()
-{
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    bool result = context_->GetPcieThroughFlag();
-    OP_LOGD(context_, "IsPcieThrough:%s", (result ? "true" : "false"));
-    return context_->GetPcieThroughFlag();
-#else
-    OP_LOGD(context_, "IsPcieThrough:false");
-    return false;
-#endif
-}
-
 ge::graphStatus ScatterUpdateTiling::DoOpTiling()
 {
     uint64_t totalSize = varShape_[1] * indicesSize_;
@@ -680,7 +669,7 @@ ge::graphStatus ScatterUpdateTiling::DoOpTiling()
         return ge::GRAPH_SUCCESS;
     }
 
-    bool isPcieThrough = IsPcieThrough();
+    bool isPcieThrough = ops::IsPcieThrough(context_);
     if (isPcieThrough && isDeterministic_) {
         isDeterministicSplitCol_ = 1;
     }
