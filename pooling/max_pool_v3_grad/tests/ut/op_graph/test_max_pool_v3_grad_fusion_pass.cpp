@@ -136,6 +136,75 @@ void CheckFusedNodeExists(const std::shared_ptr<Graph>& graph, bool expectFound)
     }
     EXPECT_EQ(found, expectFound);
 }
+
+// 融合后源算子必须已从图中摘除，避免出现 MaxPoolGrad 与 MaxPoolV3Grad 并存
+void CheckSourceNodeRemoved(const std::shared_ptr<Graph>& graph)
+{
+    for (auto node : graph->GetAllNodes()) {
+        AscendString nodeType;
+        node.GetType(nodeType);
+        EXPECT_NE(std::string(nodeType.GetString()), std::string("MaxPoolGrad"));
+    }
+}
+
+// ES 图构建器会省略取值与 IR 默认值相同的属性，落图后由 GE 按 IR 定义补齐。
+// 因此下面这组断言的语义是：属性要么显式落在节点上且等于期望值，要么缺省（此时期望值必须就是 IR 默认值）。
+// 这样既能捕获"映射成了错误取值"，也不会误判框架的默认值省略行为。
+template <typename T>
+void ExpectAttrEqOrDefaulted(const GNode& node, const char* attrName, const T& expect, const T& irDefault)
+{
+    T value{};
+    if (node.GetAttr(attrName, value) == GRAPH_SUCCESS) {
+        EXPECT_EQ(value, expect) << "attr " << attrName << " 落图取值与期望不符";
+    } else {
+        EXPECT_EQ(expect, irDefault) << "attr " << attrName << " 未落图，隐含取 IR 默认值，但期望值并非默认值";
+    }
+}
+
+void ExpectStringAttrEqOrDefaulted(const GNode& node, const char* attrName, const std::string& expect,
+                                   const std::string& irDefault)
+{
+    AscendString value;
+    if (node.GetAttr(attrName, value) == GRAPH_SUCCESS) {
+        EXPECT_EQ(std::string(value.GetString()), expect) << "attr " << attrName << " 落图取值与期望不符";
+    } else {
+        EXPECT_EQ(expect, irDefault) << "attr " << attrName << " 未落图，隐含取 IR 默认值，但期望值并非默认值";
+    }
+}
+
+// 校验 MaxPoolGrad -> MaxPoolV3Grad 的属性映射与输入连边
+void CheckFusedNodeAttrs(const std::shared_ptr<Graph>& graph, const std::vector<int64_t>& expectKsize,
+                         const std::vector<int64_t>& expectStrides, const std::string& expectPaddingMode,
+                         const std::string& expectDataFormat)
+{
+    GNode node = FindNodeByType(graph, "MaxPoolV3Grad");
+    AscendString nodeType;
+    ASSERT_EQ(node.GetType(nodeType), GRAPH_SUCCESS);
+
+    // MaxPoolV3Grad 的 IR 输入为 orig_input / orig_output / grad，与 MaxPoolGrad 的 x1 / x2 / grad 一一对应
+    EXPECT_EQ(node.GetInputsSize(), 3U);
+
+    // ksize / strides 是 REQUIRED_ATTR，必定落图
+    std::vector<int64_t> ksize;
+    EXPECT_EQ(node.GetAttr("ksize", ksize), GRAPH_SUCCESS);
+    EXPECT_EQ(ksize, expectKsize);
+
+    std::vector<int64_t> strides;
+    EXPECT_EQ(node.GetAttr("strides", strides), GRAPH_SUCCESS);
+    EXPECT_EQ(strides, expectStrides);
+
+    // MaxPoolGrad 的 padding(SAME/VALID) 透传为 MaxPoolV3Grad 的 padding_mode，
+    // 二者都不等于 IR 默认值 CALCULATED，因此必定落图
+    AscendString paddingMode;
+    EXPECT_EQ(node.GetAttr("padding_mode", paddingMode), GRAPH_SUCCESS);
+    EXPECT_EQ(std::string(paddingMode.GetString()), expectPaddingMode);
+
+    // padding_mode 为 SAME/VALID 时 pad 由算子内部推导，融合时固定填 0
+    ExpectAttrEqOrDefaulted<std::vector<int64_t>>(node, "pads", {0, 0, 0, 0}, {0, 0, 0, 0});
+    ExpectStringAttrEqOrDefaulted(node, "data_format", expectDataFormat, "NCHW");
+    ExpectAttrEqOrDefaulted<bool>(node, "global_pooling", false, false);
+    ExpectAttrEqOrDefaulted<bool>(node, "ceil_mode", false, false);
+}
 } // namespace
 
 class MaxPoolV3GradFusionPassTest : public testing::Test {
@@ -157,6 +226,8 @@ TEST_F(MaxPoolV3GradFusionPassTest, max_pool_v3_grad_fusion_pass_test_nhwc_same)
     MaxPoolV3GradFusionPass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
     CheckFusedNodeExists(graph, true);
+    CheckSourceNodeRemoved(graph);
+    CheckFusedNodeAttrs(graph, {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC");
 }
 
 // test2: MaxPoolGrad NCHW VALID -> 融合成功
@@ -173,6 +244,8 @@ TEST_F(MaxPoolV3GradFusionPassTest, max_pool_v3_grad_fusion_pass_test_nchw_valid
     MaxPoolV3GradFusionPass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
     CheckFusedNodeExists(graph, true);
+    CheckSourceNodeRemoved(graph);
+    CheckFusedNodeAttrs(graph, {1, 1, 2, 2}, {1, 1, 2, 2}, "VALID", "NCHW");
 }
 
 // test3: MaxPoolGrad missing ksize -> 融合失败
@@ -228,6 +301,25 @@ TEST_F(MaxPoolV3GradFusionPassTest, max_pool_v3_grad_fusion_pass_unsupported_soc
 {
     SetPlatform("Ascend310");
     auto graphBuilder = es::EsGraphBuilder("max_pool_v3_grad_fusion_pass_unsupported_soc");
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT, FORMAT_NHWC, {1, 4, 4, 3});
+    auto grad = graphBuilder.CreateInput(2, "grad", DT_FLOAT, FORMAT_NHWC, {1, 4, 4, 3});
+    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGrad", x1, x2, grad, {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC");
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
+
+    CustomPassContext passContext;
+    MaxPoolV3GradFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    CheckFusedNodeExists(graph, false);
+}
+
+// test6.1: MC62 -> 融合失败
+// MaxPoolV3Grad 当前仅在 ascend950 上有 kernel 实现，MC62 上必须不融合，
+// 否则会产出无法编译的算子。此用例用于锁定该行为。
+TEST_F(MaxPoolV3GradFusionPassTest, max_pool_v3_grad_fusion_pass_mc62_not_fused)
+{
+    SetPlatform("MC62");
+    auto graphBuilder = es::EsGraphBuilder("max_pool_v3_grad_fusion_pass_mc62_not_fused");
     auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
     auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT, FORMAT_NHWC, {1, 4, 4, 3});
     auto grad = graphBuilder.CreateInput(2, "grad", DT_FLOAT, FORMAT_NHWC, {1, 4, 4, 3});
