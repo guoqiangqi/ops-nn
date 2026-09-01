@@ -13,6 +13,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "multilabel_margin_loss.h"
 #include "level0/unsqueeze.h"
+#include "level0/fill.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -142,6 +143,10 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, i
     return ACLNN_SUCCESS;
 }
 
+// reduction 取值约定与 GetReductionStr 一致: 0=none, 1=mean, 2=sum
+static constexpr int64_t REDUCTION_NONE_VAL = 0;
+static constexpr int64_t REDUCTION_MEAN_VAL = 1;
+
 static const std::string& GetReductionStr(int64_t reduction)
 {
     if (reduction == 0) {
@@ -178,7 +183,30 @@ aclnnStatus aclnnMultilabelMarginLossGetWorkspaceSize(const aclTensor* self, con
     auto ret = CheckParams(self, target, reduction, out, isTarget);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (self->IsEmpty()) {
-        // 根据实际支持情况补充
+        // 空 tensor(仅 N 轴为空, 即 [0,C]): reduction=none 时 out 本身也是空, 无需写;
+        // sum/mean 的 out 是单元素, **必须按标准填值**, 否则调用方读到未初始化内存。
+        // 标准取 torch 的归约约定: sum(空)=0, mean(空)=0/0=nan(与 torch .mean() 一致)。
+        // 写法对齐仓内先例 loss/binary_cross_entropy。
+        if (reduction != REDUCTION_NONE_VAL && !out->IsEmpty()) {
+            const aclScalar* valueScalar = (reduction == REDUCTION_MEAN_VAL) ? uniqueExecutor.get()->AllocScalar(NAN) :
+                                                                               uniqueExecutor.get()->AllocScalar(0);
+            CHECK_COND(valueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR, "alloc empty-tensor scalar failed!");
+            auto valueTensor = uniqueExecutor.get()->ConvertToTensor(valueScalar, self->GetDataType());
+            CHECK_COND(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR, "convert empty-tensor scalar failed!");
+            auto fillShape = op::ToShapeVector(out->GetOriginalShape());
+            aclIntArray* shapeArray = uniqueExecutor.get()->AllocIntArray(fillShape.data(), fillShape.size());
+            CHECK_COND(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR, "alloc fill shape failed!");
+            const aclTensor* dims = uniqueExecutor.get()->ConvertToTensor(fillShape.data(), fillShape.size(),
+                                                                          op::DataType::DT_INT64);
+            CHECK_COND(dims != nullptr, ACLNN_ERR_INNER_NULLPTR, "convert fill dims failed!");
+            auto filled = l0op::Fill(dims, valueTensor, shapeArray, uniqueExecutor.get());
+            CHECK_COND(filled != nullptr, ACLNN_ERR_INNER_NULLPTR, "fill empty out failed!");
+            auto viewCopyEmpty = l0op::ViewCopy(filled, out, uniqueExecutor.get());
+            CHECK_COND(viewCopyEmpty != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewcopy empty out failed!");
+            *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+            uniqueExecutor.ReleaseTo(executor);
+            return ACLNN_SUCCESS;
+        }
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;

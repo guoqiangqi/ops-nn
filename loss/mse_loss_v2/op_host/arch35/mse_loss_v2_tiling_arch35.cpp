@@ -47,11 +47,12 @@ constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 constexpr size_t SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL; // system reserved workspace
 constexpr int64_t COMPARE_ALIGN_ELEMENTS = 256 / COMPUTE_TYPE_SIZE;
 // UB split counts (fp32-element units). Counted from the kernel's resident buffers with margin
-// for the fixed partialBuf + alignment (worst case fp32 DB=8 / fp16 DB=7; SB max 6). See 02 design
+// for partialBuf + alignment (worst case fp32 DB=8 / fp16 DB=7; SB max 6). See 02 design
 // §4. Over-estimating shrinks ubFactor (safe); under-estimating overflows UB (VEC_ERROR).
 constexpr int64_t BUFFER_NUM_DB = 10;
 constexpr int64_t BUFFER_NUM_SB = 7;
 constexpr int64_t WS_CORE_STRIDE = 8; // 32B(=8 fp32) per-core partial slot
+constexpr int64_t MERGE_VL_FP32 = 64; // 跨核合并的矢量车道数(fp32)
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t ATTR_REDUCTION_IDX = 0;
 constexpr uint32_t REDUCTION_NONE = 0;
@@ -191,6 +192,11 @@ static ge::graphStatus Tiling4MSELossV2Arch35(gert::TilingContext* context)
     tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / COMPUTE_TYPE_SIZE, bufferNum), alignUnit);
     tiling->meanCof = 1.0f / static_cast<float>(totalIdx);
     tiling->reduction = reduction;
+    // 跨核合并的 UB 用量由 host 按真实核数算(kernel 不再假设平台最大核数):
+    // 矢量合并整轮读 MERGE_VL_FP32 车道, 故按整轮向上取整。
+    tiling->partialUbElems = (reduction == REDUCTION_NONE) ?
+                                 0U :
+                                 static_cast<uint32_t>(CeilAlign(usedCoreNum * WS_CORE_STRIDE, MERGE_VL_FP32));
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);

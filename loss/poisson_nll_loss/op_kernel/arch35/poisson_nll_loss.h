@@ -50,11 +50,8 @@ constexpr uint32_t PNLL_REDUCTION_MEAN = 2;
 // are atomic at 32B granularity, so adjacent cores writing dense 4B slots into one block would
 // race and corrupt each other. Give each core its own block. (aligns with norm/batch_norm_grad_v3)
 constexpr int32_t PNLL_WS_CORE_STRIDE = 8;
-// Max vector cores on Ascend950 (vector_core_cnt <= 64). Phase-2 reads usedCoreNum*8 fp32
-// partials back into a fixed buffer of this capacity, decoupled from ubFactor so it never
-// overflows regardless of shape/core split.
-constexpr int32_t PNLL_MAX_CORE_NUM = 64;
-constexpr int32_t PNLL_PARTIAL_BUF_ELEMS = PNLL_MAX_CORE_NUM * PNLL_WS_CORE_STRIDE; // 512 fp32 = 2KB
+// 一个 fp32 向量寄存器的车道数(256B / 4B)
+constexpr int32_t PNLL_VL_FP32 = 64;
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
 class KernelPoissonNllLoss {
@@ -87,7 +84,7 @@ private:
     TBuf<QuePosition::VECCALC> workBuf2_;
     TBuf<QuePosition::VECCALC> workBuf3_;
     TBuf<QuePosition::VECCALC> reduceBuf_;  // per-tile reduce scratch + this-core partial staging
-    TBuf<QuePosition::VECCALC> partialBuf_; // Phase-2: read back all cores' partials (fixed 2KB)
+    TBuf<QuePosition::VECCALC> partialBuf_; // Phase-2: read back all cores' partials
     TBuf<QuePosition::VECCALC> cmpBuf_;
     TBuf<QuePosition::VECCALC> castXBuf_;
     TBuf<QuePosition::VECCALC> castTBuf_;
@@ -102,6 +99,7 @@ private:
     int64_t totalNum_ = 0;
     int64_t blockFactor_ = 0;
     int64_t usedCoreNum_ = 0;
+    int32_t partialUbElems_ = 0;
     float eps_ = 1e-8f;
     bool logInput_ = true;
     bool full_ = false;
@@ -124,6 +122,7 @@ __aicore__ inline void KernelPoissonNllLoss<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
     // Empty tensor (blockFactor_==0): keep usedCoreNum_ at 1 so the reduction path stages/reads
     // exactly one (zero) partial instead of doing 0-length DataCopy in Phase 2. block_dim is 1 too.
     usedCoreNum_ = (blockFactor_ > 0) ? ((totalNum_ + blockFactor_ - 1) / blockFactor_) : 1;
+    partialUbElems_ = static_cast<int32_t>(tilingData->partialUbElems);
 
     int64_t startOffset = blockFactor_ * static_cast<int64_t>(blockIdx_);
     int64_t remaining = totalNum_ - startOffset;
@@ -152,7 +151,7 @@ __aicore__ inline void KernelPoissonNllLoss<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
     pipe_.InitBuffer(workBuf3_, allocElems * static_cast<int64_t>(sizeof(T_COMPUTE)));
     pipe_.InitBuffer(reduceBuf_, allocElems * static_cast<int64_t>(sizeof(T_COMPUTE)));
     if (reduction_ != PNLL_REDUCTION_NONE) {
-        pipe_.InitBuffer(partialBuf_, PNLL_PARTIAL_BUF_ELEMS * static_cast<int64_t>(sizeof(float)));
+        pipe_.InitBuffer(partialBuf_, static_cast<int64_t>(partialUbElems_) * static_cast<int64_t>(sizeof(float)));
     }
 
     int64_t cmpBufSize = ((allocElems / 8 + 255) / 256) * 256;
@@ -324,12 +323,17 @@ __aicore__ inline void KernelPoissonNllLoss<T_IN, T_COMPUTE, BUFFER_MODE>::Proce
 
     // Stage this core's partial sum into its own 32B-aligned workspace slot (blockIdx_*8),
     // so adjacent cores never share a 32B GM write block (see PNLL_WS_CORE_STRIDE).
+    // 写整 32B 块(partial + 7 个 0): 跨核 GM 写本就是 32B 粒度, 补零后 phase 2 能一次连续读入
+    // 直接做矢量累加(补零车道加 0 不改变结果), 不必逐核 GetValue。
     LocalTensor<float> stage = reduceBuf_.Get<float>();
+    for (int32_t k = 0; k < PNLL_WS_CORE_STRIDE; k++) {
+        stage.SetValue(k, 0.0f);
+    }
     stage.SetValue(0, partial);
     event_t evtSMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
     SetFlag<HardEvent::S_MTE3>(evtSMTE3);
     WaitFlag<HardEvent::S_MTE3>(evtSMTE3);
-    DataCopyExtParams wsParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+    DataCopyExtParams wsParams{1, static_cast<uint32_t>(PNLL_WS_CORE_STRIDE * sizeof(float)), 0, 0, 0};
     DataCopyPad(wsGm_[blockIdx_ * PNLL_WS_CORE_STRIDE], stage, wsParams);
 
     SyncAll();
@@ -341,25 +345,76 @@ __aicore__ inline void KernelPoissonNllLoss<T_IN, T_COMPUTE, BUFFER_MODE>::Proce
         return;
     }
     LocalTensor<float> partials = partialBuf_.Get<float>();
+    const uint16_t mergeRounds = static_cast<uint16_t>(partialUbElems_ / PNLL_VL_FP32);
     DataCopyExtParams inParams{1, static_cast<uint32_t>(usedCoreNum_ * PNLL_WS_CORE_STRIDE * sizeof(float)), 0, 0, 0};
     DataCopyPadExtParams<float> inPad{false, 0, 0, 0};
     DataCopyPad(partials, wsGm_, inParams, inPad);
-    event_t evtMTE2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-    SetFlag<HardEvent::MTE2_S>(evtMTE2S);
-    WaitFlag<HardEvent::MTE2_S>(evtMTE2S);
+    event_t evtMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(evtMTE2V);
+    WaitFlag<HardEvent::MTE2_V>(evtMTE2V);
 
-    // Kahan 补偿累加:裸的 total += p 每加一次都会把加数末位舍掉,total 越大丢得越多,
-    // 且不会互相抵消。补偿法把每次丢掉的零头算出来,下一轮加回去:
-    //     y = p - comp             先补上轮丢的
-    //     t = total + y            这一步会丢零头
-    //     comp = (t - total) - y   实际加进去的 减 本来要加的 = 这次丢的零头
-    //     total = t
+    // 只清**补零区**: 矢量合并整轮读满 PNLL_VL_FP32 车道、收尾标量循环也按 stride 读满
+    // PNLL_VL_FP32/PNLL_WS_CORE_STRIDE 条车道, 而 DataCopyPad 只搬入 usedCoreNum_ 个槽; 余下车道若不清零读到的是
+    // UB 残留(可能含 ±inf/NaN), 会被当作 partial 累加 —— 核数越少无效车道越多。
+    // 放在搬入之后只清尾巴, 比"搬入前清整段"省一次 V->MTE2 同步和大部分清零量(实测小 shape 的
+    // sum 快回 4~5%); Duplicate 与下面的矢量循环同为 V 流水, 按序发射无需额外同步。
+    const int32_t copiedElems = static_cast<int32_t>(usedCoreNum_ * PNLL_WS_CORE_STRIDE);
+    if (partialUbElems_ > copiedElems) {
+        Duplicate(partials[copiedElems], 0.0f, partialUbElems_ - copiedElems);
+    }
+
+    // ── 跨核合并: **矢量(regbase)形态的 Kahan 补偿累加** ───────────────────────────────
+    // 每核占一个 32B 块(首元素有效、其余为 0), 一次寄存器载入(64 车道)覆盖 8 个核; 64 核 = 8 轮,
+    // 即 8 车道并行、每车道顺序累加 8 个 partial, Kahan 的补偿项覆盖这 8 步。补零车道不产生补偿量。
+    // 原写法是 block 0 上串行 usedCoreNum_(最多 64)次的标量循环, 实测占小 shape 整核时延四成。
+    // inf/nan: 补偿量 c = (t - sum) - y 在 t 为 ±inf 时算出 NaN, 会污染后续每一轮, 把本该 inf 的
+    // 和变成 nan(单核不复现、多核必现)。自比 Compare<EQ>(c, c) + Select 把 NaN 车道的补偿量清零,
+    // 只清补偿量、不动 sum, 真 nan 仍如实传播。(同款写法见 norm/instance_norm_grad。)
+    __local_mem__ float* partialUb = (__local_mem__ float*)partials.GetPhyAddr();
+    {
+        AscendC::Reg::RegTensor<float> sumReg;
+        AscendC::Reg::RegTensor<float> compReg;
+        AscendC::Reg::RegTensor<float> zeroReg;
+        AscendC::Reg::RegTensor<float> pReg;
+        AscendC::Reg::RegTensor<float> kY;
+        AscendC::Reg::RegTensor<float> kT;
+        AscendC::Reg::RegTensor<float> kD;
+        AscendC::Reg::MaskReg preg;
+        AscendC::Reg::MaskReg finiteMask;
+        uint32_t sreg = static_cast<uint32_t>(mergeRounds) * PNLL_VL_FP32;
+        __VEC_SCOPE__
+        {
+            preg = AscendC::Reg::UpdateMask<float>(sreg);
+            AscendC::Reg::Duplicate(sumReg, 0.0f, preg);
+            AscendC::Reg::Duplicate(compReg, 0.0f, preg);
+            AscendC::Reg::Duplicate(zeroReg, 0.0f, preg);
+            for (uint16_t r = 0; r < mergeRounds; ++r) {
+                AscendC::Reg::DataCopy(pReg, partialUb + r * PNLL_VL_FP32);
+                AscendC::Reg::Sub(kY, pReg, compReg, preg);
+                AscendC::Reg::Add(kT, sumReg, kY, preg);
+                AscendC::Reg::Sub(kD, kT, sumReg, preg);
+                AscendC::Reg::Sub(compReg, kD, kY, preg);
+                AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(finiteMask, compReg, compReg, preg);
+                AscendC::Reg::Select(compReg, compReg, zeroReg, finiteMask);
+                AscendC::Reg::Move(sumReg, kT, preg);
+            }
+            AscendC::Reg::DataCopy(partialUb, sumReg, preg);
+        }
+    }
+    // 收尾: 只对 PNLL_VL_FP32/PNLL_WS_CORE_STRIDE 条有效车道做标量 Kahan(核数 64 时是 8 步, 不是原来的 64 步)。
+    // 车道内已补偿过各自的顺序累加, 这里再补偿车道之间 —— 实测(同一批 partial 配对比较)
+    // 与原标量 Kahan 6 例中 5 例逐位相同; 若这里改用无补偿的树形规约, 会有 3/6 变差。
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
     float total = 0.0f;
-    float comp = 0.0f;
-    for (int64_t i = 0; i < usedCoreNum_; i++) {
-        float y = partials.GetValue(i * PNLL_WS_CORE_STRIDE) - comp;
+    float mergeComp = 0.0f;
+    for (int32_t lane = 0; lane < PNLL_VL_FP32; lane += static_cast<int32_t>(PNLL_WS_CORE_STRIDE)) {
+        float y = partials.GetValue(lane) - mergeComp;
         float t = total + y;
-        comp = (t - total) - y;
+        mergeComp = (t - total) - y;
+        if (__isinf(t) || __isnan(t)) {
+            mergeComp = 0.0f;
+        }
         total = t;
     }
     if (reduction_ == PNLL_REDUCTION_MEAN) {

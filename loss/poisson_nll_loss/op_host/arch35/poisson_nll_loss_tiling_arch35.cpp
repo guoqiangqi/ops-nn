@@ -35,6 +35,7 @@ using Ops::Base::GetUbBlockSize;
 namespace {
 constexpr int64_t COMPUTE_TYPE_SIZE = 4; // fp32 compute
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
+constexpr int64_t MERGE_VL_FP32 = 64;                         // 跨核合并的矢量车道数(fp32)
 constexpr size_t SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL; // system reserved workspace
 constexpr int64_t COMPARE_ALIGN_ELEMENTS = 256 / COMPUTE_TYPE_SIZE;
 constexpr int64_t BUFFER_NUM_DB = 12; // double-buffer UB split count (x/t/y * 2 + work bufs)
@@ -152,6 +153,8 @@ ge::graphStatus PoissonNllLossTiling::RunTiling(const PoissonNllLossCompileInfo*
             constexpr int64_t WS_CORE_STRIDE = 8;
             currentWorkspace[0] = static_cast<size_t>(usedCoreNum) * WS_CORE_STRIDE * sizeof(float) +
                                   SYS_WORKSPACE_SIZE;
+            // 跨核合并整轮读 MERGE_VL_FP32 车道, UB 用量按整轮向上取整, 由 host 下发。
+            tiling->partialUbElems = static_cast<uint32_t>(CeilAlign(usedCoreNum * WS_CORE_STRIDE, MERGE_VL_FP32));
         } else {
             currentWorkspace[0] = 0U;
         }
@@ -164,6 +167,7 @@ ge::graphStatus PoissonNllLossTiling::RunTiling(const PoissonNllLossCompileInfo*
         if (reduction != REDUCTION_NONE) {
             constexpr int64_t WS_CORE_STRIDE = 8;
             currentWorkspace[0] = WS_CORE_STRIDE * sizeof(float) + SYS_WORKSPACE_SIZE;
+            tiling->partialUbElems = static_cast<uint32_t>(MERGE_VL_FP32);
         } else {
             currentWorkspace[0] = 0U;
         }

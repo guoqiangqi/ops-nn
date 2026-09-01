@@ -39,6 +39,7 @@ constexpr int32_t RED_NONE = 0;
 
 // mean/sum 每核独占槽位:8 个 float = 32B,保证相邻核不共享 GM 写块(故不需要原子加)。
 constexpr uint32_t WS_CORE_STRIDE = 8U;
+constexpr uint32_t MERGE_VL_FP32 = 64U; // 跨核合并的矢量车道数(fp32)
 // UB 分块粒度的对齐单位:同时满足 float 的 8 元素(32B)与 fp16/bf16 的 16 元素对齐。
 constexpr uint32_t TILE_ALIGN = 16U;
 // 分块下限:低于此值分块收益为负,且需保证 mean/sum 的单元素暂存可用。
@@ -188,8 +189,15 @@ ge::graphStatus DoMultilabelMarginLossTiling950(gert::TilingContext* context)
     uint32_t tSize = static_cast<uint32_t>(ge::GetSizeByDataType(xDesc->GetDataType()));
     uint32_t isTgtSize = static_cast<uint32_t>(ge::GetSizeByDataType(isTargetDesc->GetDataType()));
 
-    // 固定开销:核0 回读各核 partial(usedCoreNum 个跨步槽)+ 标量暂存。
-    uint32_t fixedBytes = CeilAlign(usedCoreNum * WS_CORE_STRIDE * static_cast<uint32_t>(sizeof(float)), 32U) + 32U;
+    // 固定开销:核0 回读各核 partial + 标量暂存。跨核合并按整轮 MERGE_VL_FP32 车道读, 所以
+    // 这里必须按整轮算(只按 usedCoreNum 个跨步槽算会少估, 且让 kernel 读出张量边界)。
+    uint32_t partialUbElems = static_cast<uint32_t>(MERGE_VL_FP32) *
+                              ((usedCoreNum * WS_CORE_STRIDE + static_cast<uint32_t>(MERGE_VL_FP32) - 1U) /
+                               static_cast<uint32_t>(MERGE_VL_FP32));
+    if (partialUbElems == 0U) {
+        partialUbElems = static_cast<uint32_t>(MERGE_VL_FP32);
+    }
+    uint32_t fixedBytes = partialUbElems * static_cast<uint32_t>(sizeof(float)) + 32U;
     uint32_t perRowBytes = PerRowUbBytes(C, tSize, isTgtSize);
 
     uint64_t used = static_cast<uint64_t>(perRowBytes) + fixedBytes + UB_RESERVE_BYTES;
@@ -258,6 +266,7 @@ ge::graphStatus DoMultilabelMarginLossTiling950(gert::TilingContext* context)
     tiling->reduction = reduction;
     tiling->ubFactor = ubFactor;
     tiling->wsCoreStride = WS_CORE_STRIDE;
+    tiling->partialUbElems = partialUbElems;
     tiling->cFactor = cFactor;
 
     // Float 工作区:reduction=none 每行一个槽;mean/sum 每核一个 32B 独占槽(不用原子加,

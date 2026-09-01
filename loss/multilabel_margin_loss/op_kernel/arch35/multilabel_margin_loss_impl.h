@@ -21,6 +21,8 @@
 #include <type_traits>
 
 namespace NsMultilabelMarginLoss {
+// 一个 fp32 向量寄存器的车道数(256B / 4B)
+constexpr int32_t MML_VL_FP32 = 64;
 using namespace AscendC;
 
 constexpr int32_t RED_NONE = 0;
@@ -65,11 +67,12 @@ private:
     uint32_t myRows;
     uint32_t myStartRow;
     uint32_t programId;
-    uint32_t ubFactor;     // host 侧实算下发:每轮 UB 处理的元素数(已对齐)
-    uint32_t wsCoreStride; // host 侧实算下发:mean/sum 每核独占槽位跨步(float 个数)
-    uint32_t cFactor;      // host 侧实算下发:C 方向每段元素数; == C 表示整行装得下, 走全行路径
-    bool splitC;           // cFactor < C
-    uint32_t rowElems;     // 行缓冲按它分配: splitC ? cFactor : C
+    uint32_t ubFactor;       // host 侧实算下发:每轮 UB 处理的元素数(已对齐)
+    uint32_t wsCoreStride;   // host 侧实算下发:mean/sum 每核独占槽位跨步(float 个数)
+    uint32_t partialUbElems; // host 侧实算下发:跨核合并回读 partial 的 UB 元素数(整轮对齐)
+    uint32_t cFactor;  // host 侧实算下发:C 方向每段元素数; == C 表示整行装得下, 走全行路径
+    bool splitC;       // cFactor < C
+    uint32_t rowElems; // 行缓冲按它分配: splitC ? cFactor : C
 
 public:
     __aicore__ inline KernelMultilabelMarginLoss() {}
@@ -85,6 +88,7 @@ public:
         this->reduction = tilingData->reduction;
         this->ubFactor = tilingData->ubFactor;
         this->wsCoreStride = tilingData->wsCoreStride;
+        this->partialUbElems = tilingData->partialUbElems;
         this->cFactor = (tilingData->cFactor == 0u) ? this->C : tilingData->cFactor;
         this->splitC = (this->cFactor < this->C);
         this->rowElems = this->splitC ? this->cFactor : this->C;
@@ -146,14 +150,22 @@ public:
                 float y = ProcessRowSum(this->myStartRow + r) - comp;
                 float t = coreSum + y;
                 comp = (t - coreSum) - y;
+                if (__isinf(t) || __isnan(t)) { // t 非有限: 补偿项 inf-inf=NaN 会污染后续行, 清零
+                    comp = 0.0f;
+                }
                 coreSum = t;
             }
             // 只写本核原始 partial,不再各自先除 N:sum(coreSum_c / N) 每核都舍一次,
             // 改由 FinalizeReduced 合并后统一除一次。独占槽位 -> 不用原子加。
+            // 写整槽(coreSum + 其余补 0): 跨核 GM 写本就是 32B 粒度, 补零后 FinalizeReduced 能
+            // 一次连续读入直接矢量累加(补零车道加 0 不改变结果), 不必逐核 GetValue。
             LocalTensor<float> one = rowLossBuf.Get<float>();
+            for (uint32_t k = 0; k < this->wsCoreStride; k++) {
+                one.SetValue(k, 0.0f);
+            }
             one.SetValue(0, coreSum);
             PipeBarrier<HardEvent::S_MTE3>();
-            DataCopyExtParams cpWs{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+            DataCopyExtParams cpWs{1, static_cast<uint32_t>(this->wsCoreStride * sizeof(float)), 0, 0, 0};
             DataCopyPad(workspaceGm[this->programId * this->wsCoreStride], one, cpWs);
         }
 
@@ -214,9 +226,8 @@ private:
             vfRowBytes = 32u;
 
         // 核0 读回全部 partial:每核一个 this->wsCoreStride 槽,故按跨步总量分配。
-        uint32_t partialsBytes = ((usedCoreNum * this->wsCoreStride * sizeof(float) + 31u) / 32u) * 32u;
-        if (partialsBytes < 32u)
-            partialsBytes = 32u;
+        // 跨核合并按 MML_VL_FP32 条车道整批读, 缓冲区大小由 host 按整轮算好下发。
+        uint32_t partialsBytes = this->partialUbElems * static_cast<uint32_t>(sizeof(float));
         uint32_t scalarBytes = 32u;
 
         pipe.InitBuffer(inputQueue, 1, inputRowBytes);
@@ -682,19 +693,76 @@ private:
             DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(workspaceGm[off]);
         }
         LocalTensor<float> partials = partialsInQueue.AllocTensor<float>();
+        const uint16_t mergeRounds = static_cast<uint16_t>(this->partialUbElems / MML_VL_FP32);
         DataCopyExtParams cpIn{1, wsElems * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padIn{false, 0, 0, 0};
         DataCopyPad(partials, workspaceGm[0], cpIn, padIn);
-        SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+        SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
 
-        // Kahan 补偿累加(同 Process 中的核内累加)。跨核合并顺序由 blockIdx 定,与调度无关 -> 结果可复现。
+        // 只清**补零区**: 矢量合并整轮读满 MML_VL_FP32 车道、收尾标量循环也按 stride 读满
+        // MML_VL_FP32/wsCoreStride 条车道, 而 DataCopyPad 只搬入 wsElems 个元素; 余下车道若不清零
+        // 读到的是 UB 残留(可能含 ±inf/NaN), 会被当作 partial 累加 —— 核数越少无效车道越多。
+        // 放在搬入之后只清尾巴, 省一次 V->MTE2 同步和大部分清零量; Duplicate 与下面的矢量循环
+        // 同为 V 流水, 按序发射无需额外同步。
+        if (this->partialUbElems > wsElems) {
+            Duplicate(partials[wsElems], 0.0f, static_cast<int32_t>(this->partialUbElems - wsElems));
+        }
+
+        // ── 跨核合并: **矢量(regbase)形态的 Kahan 补偿累加** ───────────────────────────
+        // 每核占一个 wsCoreStride 槽(首元素有效、其余为 0), 一次寄存器载入(64 车道)覆盖
+        // 64/wsCoreStride 个核; 车道并行做 Kahan, 补偿项覆盖各车道的顺序步数。补零车道不产生补偿量。
+        // 原写法是核 0 上串行 usedCoreNum(最多 64)次的标量循环。
+        // inf/nan: 补偿量 c = (t - sum) - y 在 t 为 ±inf 时算出 NaN, 会污染后续每一轮, 把本该 inf
+        // 的和变成 nan。自比 Compare<EQ>(c, c) + Select 清掉 NaN 车道的补偿量, 只清补偿、不动 sum,
+        // 真 nan 仍如实传播。(同款写法见 norm/instance_norm_grad。)
+        __local_mem__ float* partialUb = (__local_mem__ float*)partials.GetPhyAddr();
+        {
+            AscendC::Reg::RegTensor<float> sumReg;
+            AscendC::Reg::RegTensor<float> compReg;
+            AscendC::Reg::RegTensor<float> zeroReg;
+            AscendC::Reg::RegTensor<float> pReg;
+            AscendC::Reg::RegTensor<float> kY;
+            AscendC::Reg::RegTensor<float> kT;
+            AscendC::Reg::RegTensor<float> kD;
+            AscendC::Reg::MaskReg preg;
+            AscendC::Reg::MaskReg finiteMask;
+            uint32_t sreg = static_cast<uint32_t>(mergeRounds) * MML_VL_FP32;
+            __VEC_SCOPE__
+            {
+                preg = AscendC::Reg::UpdateMask<float>(sreg);
+                AscendC::Reg::Duplicate(sumReg, 0.0f, preg);
+                AscendC::Reg::Duplicate(compReg, 0.0f, preg);
+                AscendC::Reg::Duplicate(zeroReg, 0.0f, preg);
+                for (uint16_t r = 0; r < mergeRounds; ++r) {
+                    AscendC::Reg::DataCopy(pReg, partialUb + r * MML_VL_FP32);
+                    AscendC::Reg::Sub(kY, pReg, compReg, preg);
+                    AscendC::Reg::Add(kT, sumReg, kY, preg);
+                    AscendC::Reg::Sub(kD, kT, sumReg, preg);
+                    AscendC::Reg::Sub(compReg, kD, kY, preg);
+                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(finiteMask, compReg, compReg, preg);
+                    AscendC::Reg::Select(compReg, compReg, zeroReg, finiteMask);
+                    AscendC::Reg::Move(sumReg, kT, preg);
+                }
+                // 车道总账与欠账都写回: 收尾要按 (tot - comp) 再做一次标量 Kahan
+                AscendC::Reg::Sub(kT, sumReg, compReg, preg);
+                AscendC::Reg::DataCopy(partialUb, kT, preg);
+            }
+        }
+        // 收尾: 只对 MML_VL_FP32/this->wsCoreStride 条有效车道做标量 Kahan(核数 64 时是 8 步, 不是原来的 64 步)。
+        // 车道内已补偿过各自的顺序累加, 这里再补偿车道之间 —— 实测(同一批 partial 配对比较)
+        // 与原标量 Kahan 6 例中 5 例逐位相同; 若这里改用无补偿的树形规约, 会有 3/6 变差。
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
         float total = 0.0f;
-        float comp = 0.0f;
-        for (uint32_t i = 0; i < this->usedCoreNum; i++) {
-            float y = partials.GetValue(i * this->wsCoreStride) - comp;
+        float mergeComp = 0.0f;
+        for (int32_t lane = 0; lane < MML_VL_FP32; lane += static_cast<int32_t>(this->wsCoreStride)) {
+            float y = partials.GetValue(lane) - mergeComp;
             float t = total + y;
-            comp = (t - total) - y;
+            mergeComp = (t - total) - y;
+            if (__isinf(t) || __isnan(t)) {
+                mergeComp = 0.0f;
+            }
             total = t;
         }
         partialsInQueue.FreeTensor(partials);
@@ -719,7 +787,9 @@ private:
             return total / static_cast<float>(static_cast<int32_t>(this->C));
         }
         if (this->N == 0u) {
-            return total;
+            // 空 tensor 的 mean 按标准是 0/0=nan(与 torch .mean() 一致), 不是 0。
+            // 走 GE 图直下 kernel 时由这里保证; aclnn 通路在 L2 层空分支已按同一标准填值。
+            return total / 0.0f;
         }
         uint64_t denom = static_cast<uint64_t>(this->C) * static_cast<uint64_t>(this->N);
         constexpr uint64_t FP32_EXACT_INT_MAX = 1ULL << 24;
