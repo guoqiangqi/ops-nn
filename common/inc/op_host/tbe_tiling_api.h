@@ -20,9 +20,9 @@
 #include <tiling/platform/platform_ascendc.h>
 #include "graph/utils/type_utils.h"
 #include "platform/platform_infos_def.h"
-#include "conv/common/op_host/conv3d_backprop_op_type.h"
 
 namespace optiling {
+enum OpTypeV2 : size_t;
 struct Conv3dBackpropV2TBETilingData {
     // L0 tiling parameters
     int32_t m_l0; // Base M dimension at L0
