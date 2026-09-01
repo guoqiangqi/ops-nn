@@ -41,6 +41,7 @@ static ge::graphStatus InferShape4Conv2DTranspose(gert::InferShapeContext* conte
 
 IMPL_OP_INFERSHAPE(Conv2DTranspose)
     .InferShape(Ops::NN::Conv::InferShape4Conv2DTranspose)
+    .InferDataType(Ops::NN::Conv::InferDataTypeForConvTransposeV2)
     .InputsDataDependency({0})
     .PrivateAttr("padding", "")
     .PrivateAttr("auto_pad", "NOTSET")
