@@ -110,7 +110,7 @@ TILING_DATA_FIELD_DEF(uint8_t, fixedShiftVal);
 TILING_DATA_FIELD_DEF(uint8_t, dualOutput);
 TILING_DATA_FIELD_DEF(uint8_t, enRelu1);
 TILING_DATA_FIELD_DEF(uint8_t, quantMode1);
-TILING_DATA_FIELD_DEF_ARR(uint8_t, 5, reserved);
+TILING_DATA_FIELD_DEF(uint8_t, smallKernelFlags);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputArch35TilingData);

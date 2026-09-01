@@ -1027,10 +1027,8 @@ bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelResidentB0(const SmallKerne
 
 void Conv3DDXV2SmallKernelTiling::SetSmallKernelResidentB0Flag(bool enabled)
 {
-    // reserved[0] 的 bit0 只描述本轮 resident B0 模式，其余 ABI 预留位逐位保留。
-    uint8_t* reserved = tilingData_.get_reserved();
-    reserved[0] = enabled ? static_cast<uint8_t>(reserved[0] | 0x1U) :
-                            static_cast<uint8_t>(reserved[0] & static_cast<uint8_t>(~0x1U));
+    // smallKernelFlags 的 bit0 描述本轮 resident B0 模式。
+    tilingData_.set_smallKernelFlags(enabled ? static_cast<uint8_t>(0x1U) : static_cast<uint8_t>(0U));
 }
 
 void Conv3DDXV2SmallKernelTiling::LogSmallKernelMpackResult(SmallKernelMpackOrigin origin, const char* status,
