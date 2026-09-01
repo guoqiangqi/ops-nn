@@ -147,11 +147,12 @@ struct LpNormReduceTilingData {
 
 1. 校验 `x/y` 同 dtype，且 dtype 为 FLOAT16、FLOAT 或 BFLOAT16；格式为 ND，逻辑 rank 为 0~8。
 2. 使用逻辑 rank 校验属性轴。空 axes 映射为全部逻辑轴；rank-0 的空 axes 在物理标量形状 `[1]` 上映射为轴 0；rank-0 的任何显式轴均非法。负轴规范化，重复轴按首次出现去重。
-3. `p` 使用 `GetInt`/`int64_t` 读取。仅 `INT32_MIN` 允许为负；其他有限负值拒绝。`INT32_MAX/MIN` 先做精确整数哨兵判断。
-4. 检查归约轴长度。若任一归约轴为 0 且 `p` 是无穷哨兵，返回属性值错误；有限 `p` 保留空归约路径。非归约轴为 0 不报错。
-5. 将轴集合写入`ReduceOpInputParam`，按§3.2选择DAG，并调用`Tiling4ReduceOp`。BF16用`Dag<bfloat16_t, float, bfloat16_t>`做容量推导。`POther`在调用前把`reservedSize`至少设为32KB，并把LocalMemorySize设为平台UB减32KB，为SIMT Data Cache保留空间。
-6. 用 `GEN_REDUCE_TILING_KEY` 设置现有模板参数；`POther` 不再申请 `Power` 高阶 API 临时空间。把 `p_` 原样写入 `int64_t` TilingData。
-7. workspace 由 ReduceSch 公共 tiling 计算并校验；不新增算子专属 GM workspace。
+3. 按 `axes/keepdim` 重算输出形状。InferShape 保持 canonical rank-0 标量 `[]`；执行期同时接受旧 GEIR/Kernel 直调把同一单元素标量的 logical/storage shape 物化为 `[1]`，其他不匹配仍拒绝。
+4. `p` 使用 `GetInt`/`int64_t` 读取。仅 `INT32_MIN` 允许为负；其他有限负值拒绝。`INT32_MAX/MIN` 先做精确整数哨兵判断。
+5. 检查归约轴长度。若任一归约轴为 0 且 `p` 是无穷哨兵，返回属性值错误；有限 `p` 保留空归约路径。非归约轴为 0 不报错。
+6. 将轴集合写入`ReduceOpInputParam`，按§3.2选择DAG，并调用`Tiling4ReduceOp`。BF16用`Dag<bfloat16_t, float, bfloat16_t>`做容量推导。`POther`在调用前把`reservedSize`至少设为32KB，并把LocalMemorySize设为平台UB减32KB，为SIMT Data Cache保留空间。
+7. 用 `GEN_REDUCE_TILING_KEY` 设置现有模板参数；`POther` 不再申请 `Power` 高阶 API 临时空间。把 `p_` 原样写入 `int64_t` TilingData。
+8. workspace 由 ReduceSch 公共 tiling 计算并校验；不新增算子专属 GM workspace。
 
 ### 3.5 Kernel 侧计算方案
 
@@ -164,7 +165,7 @@ Kernel 入口按 Reduce 模板参数和 `TemplateNum` 静态实例化 `ReduceSch
 5. `PInf/PNInf`：`Abs -> ReduceMax/ReduceMin`。
 6. `POther`：`Abs` 后进入 SIMT 节点。每个线程对一个或多个元素执行：`result=1`、`base=abs(x)`，按 `uint64_t exponent` 的二进制位执行平方和条件乘，最后写回 UB；ReduceSch 再执行 `ReduceSum`。指数的控制流只读取 `int64_t p`，不发生 float 转换。对正整数剩余幂不可逆的 `base/result=0、1、+Inf` 状态提前结束，NaN 仍沿原二进制幂路径传播；该优化不改变 FP32 位级结果。
 
-rank-0 在 Kernel 中以物理 `[1]` 处理，但输出保持 rank-0。有效空 Tensor：有限空归约域填 0；非归约零维直接空出。无穷空归约域不会进入 Kernel。尾块由 ReduceSch 的有效长度和 mask 处理。
+rank-0 在 Kernel 中以物理 `[1]` 处理；InferShape 输出保持 canonical rank-0，执行期兼容旧链将标量整体物化为 `[1]`。有效空 Tensor：有限空归约域填 0；非归约零维直接空出。无穷空归约域不会进入 Kernel。尾块由 ReduceSch 的有效长度和 mask 处理。
 
 ### 3.6 API 映射
 

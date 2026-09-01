@@ -19,7 +19,9 @@
 ## 接口与支持面
 
 - 输入 `x`：FLOAT16、FLOAT、BFLOAT16。
-- 输出 `y`：与 `x` 同 dtype；shape 由 `axes` 和 `keepdim` 推导。
+- 输出 `y`：与 `x` 同 dtype；shape 由 `axes` 和 `keepdim` 推导。全轴归约且
+  `keepdim=false` 时 InferShape 产出 rank-0，执行期兼容旧 GEIR/Kernel 直调以 `[1]`
+  物化同一个标量。
 - 属性：`p:Int=2`、`axes:ListInt={}`、`keepdim:Bool=false`、
   `epsilon:Float=1e-12`。
 - `p`：`INT32_MAX/MIN` 分别为 `+inf/-inf` sentinel；除此以外支持全部非负

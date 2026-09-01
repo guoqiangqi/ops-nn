@@ -198,6 +198,15 @@ TEST_F(LpNormReduceTilingTest, empty_axes_reduces_all)
     EXPECT_EQ(DoLpNormReduceTiling(x, y, ge::DT_FLOAT, ge::DT_FLOAT, 2, {}, false), ge::GRAPH_SUCCESS);
 }
 
+// InferShape 的 canonical 输出是 rank-0；旧 GEIR/Kernel 直调也可能把标量整体物化为 [1]。
+TEST_F(LpNormReduceTilingTest, materialized_scalar_output_is_supported)
+{
+    gert::StorageShape x = {{8, 16, 32}, {8, 16, 32}};
+    gert::StorageShape materializedScalarY = {{1}, {1}};
+    EXPECT_EQ(DoLpNormReduceTiling(x, materializedScalarY, ge::DT_FLOAT, ge::DT_FLOAT, 2, {}, false),
+              ge::GRAPH_SUCCESS);
+}
+
 TEST_F(LpNormReduceTilingTest, negative_axis_normalized)
 {
     gert::StorageShape x = {{8, 16, 32}, {8, 16, 32}};
@@ -348,8 +357,9 @@ TEST_F(LpNormReduceTilingTest, mismatched_output_logical_or_storage_shape_reject
     gert::StorageShape wrongStorageRankY = {{8}, {1, 8}};
     EXPECT_EQ(DoLpNormReduceTiling(x, wrongStorageRankY, ge::DT_FLOAT, ge::DT_FLOAT, 2, {1}, false), ge::GRAPH_FAILED);
 
-    gert::StorageShape scalarLogicalY = {{1}, {1}};
-    EXPECT_EQ(DoLpNormReduceTiling(x, scalarLogicalY, ge::DT_FLOAT, ge::DT_FLOAT, 2, {}, false), ge::GRAPH_FAILED);
+    gert::StorageShape wrongScalarElementCountY = {{2}, {2}};
+    EXPECT_EQ(DoLpNormReduceTiling(x, wrongScalarElementCountY, ge::DT_FLOAT, ge::DT_FLOAT, 2, {}, false),
+              ge::GRAPH_FAILED);
 }
 
 TEST_F(LpNormReduceTilingTest, invalid_concrete_shape_and_rank_rejected)

@@ -69,7 +69,8 @@ outputs:
     data_dependent_shape: true
     shape_rule_description: >-
       输出 shape 由运行时 rank、axes 和 keepdim 决定：axes 为空时归约全部轴；负轴规范化且
-      重复轴去重；keepdim=true 时相应轴置 1，否则删除；rank-0 输入输出保持 rank-0。
+      重复轴去重；keepdim=true 时相应轴置 1，否则删除；InferShape 对标量保持 rank-0，
+      执行期兼容旧 GEIR/Kernel 直调以 logical/storage [1] 物化同一个标量。
     shape_bounds:
       max_elements: "prod(x.shape)"
       output_rank: 8
@@ -87,7 +88,7 @@ shape_constraints:
   global_constraints:
     - "0 <= rank(x) <= 8"
     - "执行期 storage shape 各维必须具体且非负，且元素总数乘积 <= INT64_MAX"
-    - "非标量 ND 输入的 storage rank 必须等于逻辑 rank；rank-0 标量的物理 shape 允许 [] 或 [1]"
+    - "非标量 ND 输入的 storage rank 必须等于逻辑 rank；标量输出执行期允许 canonical logical [] 或旧链物化 logical [1]，其 storage 允许 [] 或 [1]"
     - "axes 为空时等价于全部轴"
     - "axes 中的负轴规范化后必须位于 [0, rank(x))"
     - "axes 中的重复轴按首次出现去重"

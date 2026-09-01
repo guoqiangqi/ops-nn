@@ -253,13 +253,17 @@ ge::graphStatus LpNormReduceTiling::CheckOutputShape()
         expectedStorageShape.push_back(1);
     }
 
-    OP_CHECK_IF(!ShapeMatches(yOriginShape, expectedOriginShape),
+    // InferShape 始终产出 canonical rank-0 标量；旧 GEIR/Kernel 直调链可能把同一标量
+    // 的 logical/storage shape 都物化为 [1]。两种描述都只有一个元素且 Kernel 行为一致。
+    const bool isLogicalScalar = expectedOriginShape.empty();
+    const bool isMaterializedScalarOrigin = isLogicalScalar && yOriginShape.GetDimNum() == SCALAR_SHAPE_DIM_NUM &&
+                                            yOriginShape.GetDim(0) == 1;
+    OP_CHECK_IF(!ShapeMatches(yOriginShape, expectedOriginShape) && !isMaterializedScalarOrigin,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     tilingContext_->GetNodeName(), "y", ShapeToString(yOriginShape).c_str(),
-                    "The logical shape of y must match the logical shape inferred from x, axes and keepdim"),
+                    "The logical shape of y must match x, axes and keepdim; a scalar may use [] or [1]"),
                 return ge::GRAPH_FAILED);
 
-    const bool isLogicalScalar = expectedOriginShape.empty();
     const bool isValidScalarStorage = isLogicalScalar && (rawYStorageShape.GetDimNum() == 0UL ||
                                                           (rawYStorageShape.GetDimNum() == SCALAR_SHAPE_DIM_NUM &&
                                                            rawYStorageShape.GetDim(0) == 1));
