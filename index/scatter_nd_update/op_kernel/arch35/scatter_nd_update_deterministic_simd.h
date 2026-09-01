@@ -77,15 +77,19 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
         return;
     }
 
-    int64_t colCount = (this->blockIdx == this->tiling_.usedCoreNumForCol - 1) ? this->tiling_.tailBlockColNum : this->tiling_.normBlockColNum;
+    int64_t colCount = (this->blockIdx == this->tiling_.usedCoreNumForCol - 1) ? this->tiling_.tailBlockColNum :
+                                                                                 this->tiling_.normBlockColNum;
     int64_t colUbFactor = this->tiling_.updateColUbFactor;
     colBlockLoop_ = Ops::Base::CeilDiv(colCount, colUbFactor);
     colBlockTail_ = colCount - colUbFactor * (colBlockLoop_ - 1);
     colOffset_ = this->blockIdx * this->tiling_.normBlockColNum;
 
-    this->pipe_.InitBuffer(this->indicesQue_, 1, Ops::Base::CeilAlign(this->indicesUbFactor * this->rankSize_ * sizeof(INDICES_T), UB_AGLIN_VALUE));
+    this->pipe_.InitBuffer(
+        this->indicesQue_, 1,
+        Ops::Base::CeilAlign(this->indicesUbFactor * this->rankSize_ * sizeof(INDICES_T), UB_AGLIN_VALUE));
     this->pipe_.InitBuffer(this->strideBuf_, MAX_SHAPE_RANK * sizeof(INDICES_T));
-    this->pipe_.InitBuffer(this->outOfstBuf_, Ops::Base::CeilAlign(this->indicesUbFactor * sizeof(OFFSET_T), UB_AGLIN_VALUE));
+    this->pipe_.InitBuffer(this->outOfstBuf_,
+                           Ops::Base::CeilAlign(this->indicesUbFactor * sizeof(OFFSET_T), UB_AGLIN_VALUE));
     this->pipe_.InitBuffer(inQueue_, 2, Ops::Base::CeilAlign(colUbFactor * sizeof(PARAMS_T), UB_AGLIN_VALUE));
 
     LocalTensor<INDICES_T> strideLocal = this->strideBuf_.template Get<INDICES_T>();
@@ -181,7 +185,8 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
         event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-        this->ComputeOutOfset(indicesLocal, flatOfstLocal, static_cast<int32_t>(indicesCount), static_cast<int32_t>(this->rankSize_));
+        this->ComputeOutOfset(indicesLocal, flatOfstLocal, static_cast<int32_t>(indicesCount),
+                              static_cast<int32_t>(this->rankSize_));
         this->indicesQue_.FreeTensor(indicesLocal);
 
         event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -194,10 +199,12 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
                 continue;
             }
 
-            uint64_t updatesGmOffset = (indicesGmOffset + i) * static_cast<uint64_t>(this->tiling_.sliceSize) + colOffset_;
+            uint64_t updatesGmOffset = (indicesGmOffset + i) * static_cast<uint64_t>(this->tiling_.sliceSize) +
+                                       colOffset_;
             uint64_t varGmOffset = static_cast<uint64_t>(indicesValue) + colOffset_;
             for (int64_t j = 0; j < colBlockLoop_; j++) {
-                this->updateCount = (j == colBlockLoop_ - 1) ? static_cast<int32_t>(colBlockTail_) : static_cast<int32_t>(colUbFactor);
+                this->updateCount = (j == colBlockLoop_ - 1) ? static_cast<int32_t>(colBlockTail_) :
+                                                               static_cast<int32_t>(colUbFactor);
                 this->updateOffSet = updatesGmOffset + j * colUbFactor;
                 uint64_t varOutOffset = varGmOffset + j * colUbFactor;
 
