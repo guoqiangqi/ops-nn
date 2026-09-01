@@ -20,7 +20,6 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "scatter_tiling.h"
-#include "op_host/pcie_through_util.h"
 #include "util/math_util.h"
 #include "error_util.h"
 
