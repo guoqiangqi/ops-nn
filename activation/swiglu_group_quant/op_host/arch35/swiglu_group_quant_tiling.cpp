@@ -104,9 +104,10 @@ ge::graphStatus SwigluGroupQuantTiling::GetPlatformInfoCommon(gert::TilingContex
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         ubSize = ubSizePlatForm;
     }
-    OP_CHECK_IF((coreNum == 0 || ubSize == 0),
-                OP_LOGE(context->GetNodeName(), "GetPlatformInfo failed, coreNum=%lu, ubSize=%lu.", coreNum, ubSize),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (coreNum == 0 || ubSize == 0),
+        OP_LOGE(context->GetNodeName(), "GetPlatformInfo failed, coreNum=%lu, ubSize=%lu bytes.", coreNum, ubSize),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

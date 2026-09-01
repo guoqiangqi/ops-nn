@@ -37,7 +37,7 @@ static ge::graphStatus CheckGradYAndXShape(const gert::Shape* gradYShape, const 
     int64_t xDimNum = xShape->GetDimNum();
 
     if (gradYDimNum < 1 || xDimNum < 1) {
-        D_OP_LOGE("SwigluGroupQuantGrad", "Input shape dimension must >= 1.");
+        D_OP_LOGE("SwigluGroupQuantGrad", "Input shape dimension must be >= 1.");
         return GRAPH_FAILED;
     }
 
