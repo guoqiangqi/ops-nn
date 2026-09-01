@@ -92,10 +92,52 @@ bool DepthwiseDwMulFusionPass::ValidateFilterDesc(const GNode& matchedNode)
     }
 
     int64_t groups = 0;
-    OP_CHECK_IF(matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Failed to get groups attr"), return false);
+    if (matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS || groups <= 0) {
+        ge::Format format = outputDesc.GetOriginFormat();
+        if (filterSize.size() == FILTER_DIM_EXPECT) {
+            if (format == ge::FORMAT_NCHW) {
+                groups = filterSize[C_DIM_NCHW_INDEX];
+            } else {
+                groups = filterSize[C_DIM_HWCN_INDEX];
+            }
+        }
+        OP_LOGD(GetNodeType().GetString(), "groups attr not set, computed from filter shape: groups=%ld", groups);
+    }
     OP_CHECK_IF(groups <= 0 || groups > GROUP_MAX_RANGE,
                 OP_LOGE(GetNodeType().GetString(), "groups=%ld should be in range [1, 65535].", groups), return false);
+    convBpAttr.groups = groups;
+    return true;
+}
+
+bool DepthwiseDwMulFusionPass::GetNodeAttrs(const GNode& node)
+{
+    AscendString name;
+    node.GetName(name);
+
+    AscendString format;
+    OP_CHECK_IF(node.GetAttr("strides", convBpAttr.strides) != GRAPH_SUCCESS ||
+                    node.GetAttr("pads", convBpAttr.pads) != GRAPH_SUCCESS ||
+                    node.GetAttr("dilations", convBpAttr.dilations) != GRAPH_SUCCESS ||
+                    node.GetAttr("data_format", format) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Get attrs from %s failed", name.GetString()), return false);
+
+    if (node.GetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum) != GRAPH_SUCCESS) {
+        OP_LOGD(GetNodeType().GetString(), "Get _op_impl_mode_enum attrs from %s failed, set default value",
+                name.GetString());
+    }
+
+    convBpAttr.dataFormat = std::string(format.GetString());
+
+    if (isDynamic) {
+        convBpAttr.hf32 = input2Desc.GetDataType() == DataType::DT_FLOAT &&
+                          convBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
+    } else {
+        convBpAttr.hf32 = input1Desc.GetDataType() == DataType::DT_FLOAT &&
+                          convBpAttr.opImplModeEnum == HF32_PRECISION_MODE_INT;
+    }
+
+    convBpAttr.opImplModeEnum = convBpAttr.hf32 ? convBpAttr.opImplModeEnum : 0x1;
+
     return true;
 }
 
