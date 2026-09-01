@@ -82,9 +82,9 @@
 // TEN arguments, in this order. scale1 and scale2 were INSERTED after their
 // respective biases; this is the pinned ABI (fused_conv2d.cpp, and
 // op_host/fused_conv2d_def.cpp).
-extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR scale1,
-                                                   GM_ADDR filter2, GM_ADDR bias2, GM_ADDR scale2, GM_ADDR y,
-                                                   GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR scale_x, GM_ADDR filter1, GM_ADDR bias1,
+                                                   GM_ADDR scale1, GM_ADDR filter2, GM_ADDR bias2, GM_ADDR scale2,
+                                                   GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
 namespace {
 
@@ -102,36 +102,28 @@ static_assert(G::HI == K::HI, "golden/kernel disagree on Hi");
 static_assert(G::WI == K::WI, "golden/kernel disagree on Wi");
 static_assert(G::COUT1 == K::COUT1, "golden/kernel disagree on Cout1");
 static_assert(G::COUT2 == K::COUT2, "golden/kernel disagree on Cout2");
-static_assert(G::K1 == K::K1, "golden/kernel disagree on K1");
-static_assert(G::K2 == K::K2, "golden/kernel disagree on K2");
-static_assert(G::HO1 == K::HO1, "golden/kernel disagree on Ho1");
-static_assert(G::WO1 == K::WO1, "golden/kernel disagree on Wo1");
-static_assert(G::HO2 == K::HO2, "golden/kernel disagree on Ho2");
-static_assert(G::WO2 == K::WO2, "golden/kernel disagree on Wo2");
-static_assert(G::STRIDE1 == K::STRIDE1, "golden/kernel disagree on conv1 stride");
-static_assert(G::STRIDE2 == K::STRIDE2, "golden/kernel disagree on conv2 stride");
+static_assert(G::K1 == K::K1 && G::K2 == K::K2, "golden/kernel disagree on K");
+static_assert(G::HO1 == K::HO1 && G::WO1 == K::WO1, "golden/kernel disagree on conv1's output");
+static_assert(G::HO2 == K::HO2 && G::WO2 == K::WO2, "golden/kernel disagree on conv2's output");
+static_assert(G::STRIDE1 == K::STRIDE1 && G::STRIDE2 == K::STRIDE2, "golden/kernel disagree on the strides");
 static_assert(G::PAD == K::PAD && G::KH == K::KH && G::KW == K::KW, "golden/kernel disagree on the window");
 static_assert((int)G::X_ELEMS == K::X_GM_ELEMS, "golden/kernel disagree on x element count");
 static_assert((int)G::W1_ELEMS == K::W1_GM_ELEMS, "golden/kernel disagree on filter1 element count");
 static_assert((int)G::W2_ELEMS == K::W2_GM_ELEMS, "golden/kernel disagree on filter2 element count");
 static_assert((int)G::Y_ELEMS == K::Y_GM_ELEMS, "golden/kernel disagree on y element count");
-// The kernel's dtypes are what make the int32-exact / int8-out argument above true.
-static_assert(sizeof(K::FmT) == 1 && sizeof(K::WtT) == 1, "expected int8 data path");
-// CHANGED：y 走 VDEQF16，输出是 half。golden 用 uint16_t 存位模式，两边必须同宽。
-static_assert(sizeof(K::OutT) == 2, "expected fp16 output (VDEQF16)");
-static_assert(sizeof(G::OutElem) == sizeof(K::OutT), "golden/kernel disagree on output element width");
-static_assert(sizeof(K::AccT) == 4 && sizeof(K::BiasT) == 4, "expected int32 accumulator and bias");
-static_assert(sizeof(K::ScaleT) == 8, "expected uint64 requant table entries");
 
-// CORE COUNT, PINNED. MC62CM12AA (5102) has 8 fused cores. The host tiling
-// never hard-codes that -- it reads it from the platform via GetCoreNumAic()
-// -- but this UT cannot ask the platform, so it pins the value here and then
-// ASSERTS it (static_assert below, and ASSERT_EQ(td->blockDim, 8U) in the
-// tripwire block). The point is not to prevent the operator from ever running
-// on a different core count; it is to make that a LOUD change. Silently
-// launching on a different blockDim would change the chunk->core mapping under
-// a test whose whole coverage argument (24 = 3 * 8, no core idle, no chunk
-// computed twice) is stated in terms of this number.
+// dtype 契约。x 进来是 fp16，量化之后才是 int8；y 出去是 fp16。
+static_assert(sizeof(K::XT) == 2, "expected an fp16 input");
+static_assert(sizeof(K::FmT) == 1 && sizeof(K::WtT) == 1, "expected an int8 compute path");
+static_assert(sizeof(K::MidT) == 1, "the fused intermediate must stay int8");
+static_assert(sizeof(K::OutT) == 2, "expected fp16 output (VDEQF16 + fp16 bias)");
+static_assert(sizeof(G::OutElem) == sizeof(K::OutT), "golden/kernel disagree on output element width");
+static_assert(sizeof(K::AccT) == 4, "expected an int32 accumulator");
+static_assert(sizeof(K::Bias1T) == 4, "conv1's bias rides the BT table as int32");
+static_assert(sizeof(K::Bias2T) == 4, "conv2's bias rides the BT table as int32, like conv1's");
+static_assert(sizeof(K::ScaleT) == 8, "expected uint64 requant table entries");
+static_assert(sizeof(K::QScaleT) == 4, "the quantisation scale is an fp32 scalar");
+
 constexpr uint32_t BLOCK_DIM = 8;
 static_assert(BLOCK_DIM == 8, "5102 has 8 fused cores; this UT is written for blockDim == 8");
 constexpr int NCHUNK = K::NCHUNK; // 8 -- one band per core
@@ -295,9 +287,10 @@ protected:
 TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
 {
     // ---- byte sizes of every GM buffer -------------------------------------
-    const size_t xBytes = G::X_ELEMS * sizeof(int8_t);      // 1,032,192
-    const size_t w1Bytes = G::W1_ELEMS * sizeof(int8_t);    //    18,432
-    const size_t w2Bytes = G::W2_ELEMS * sizeof(int8_t);    //    55,296
+    const size_t xBytes = G::X_ELEMS * sizeof(uint16_t);   // 1,032,192 half = 2,064,384 B
+    const size_t qsBytes = sizeof(float);                  //         4
+    const size_t w1Bytes = G::W1_ELEMS * sizeof(int8_t);   //    18,432
+    const size_t w2Bytes = G::W2_ELEMS * sizeof(int8_t);   //    55,296
     const size_t b1Bytes = static_cast<size_t>(G::COUT1) * sizeof(int32_t);  // 256
     const size_t b2Bytes = static_cast<size_t>(G::COUT2) * sizeof(int32_t);  // 384
     const size_t s1Bytes = static_cast<size_t>(G::COUT1) * sizeof(uint64_t); // 512
@@ -308,7 +301,8 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     // allocation before anyone notices the mirror has drifted.
     const size_t tilingBytes = std::max(sizeof(FusedConv2dTilingData), static_cast<size_t>(64));
     const size_t gmTotal =
-        xBytes + w1Bytes + w2Bytes + b1Bytes + b2Bytes + s1Bytes + s2Bytes + yBytes + WORKSPACE_BYTES + tilingBytes;
+        xBytes + qsBytes + w1Bytes + w2Bytes + b1Bytes + b2Bytes + s1Bytes + s2Bytes + yBytes + WORKSPACE_BYTES +
+        tilingBytes;
 
     // GM SIZES vs THE CPU MODEL'S Hardware::GM ENTRY. kernel_utils_mode_cpu.h
     // lists bufferInitLen[Hardware::GM] = 1 MB for the 3510/5102 branch, and the
@@ -320,7 +314,8 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     // GM and runs. The on-chip caps that DO bind this kernel are L1 512 KB
     // (kernel uses 220.5 KB), L0A/L0B 64 KB each, L0C 256 KB (uses 196 KB) and
     // BT 4 KB (uses exactly 4 KB) -- all static_asserted in the geometry header.
-    std::cout << "[fused-conv2d-5102] GM bytes: x=" << xBytes << " filter1=" << w1Bytes << " filter2=" << w2Bytes
+    std::cout << "[fused-conv2d-5102] GM bytes: x=" << xBytes << " scale_x=" << qsBytes << " filter1=" << w1Bytes
+              << " filter2=" << w2Bytes
               << " bias1=" << b1Bytes << " bias2=" << b2Bytes << " scale1=" << s1Bytes << " scale2=" << s2Bytes
               << " y=" << yBytes << " workspace=" << WORKSPACE_BYTES << " tiling=" << tilingBytes
               << " total=" << gmTotal << " (model bufferInitLen[Hardware::GM]=" << (1024 * 1024)
@@ -334,9 +329,22 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     const G::Golden gold = G::BuildGolden(in);
 
     // The golden must be non-degenerate, or the comparison below proves nothing.
+    ASSERT_GT(gold.qNonZero, 0) << "golden quantised input is all zeros";
     ASSERT_GT(gold.midNonZero, 0) << "golden intermediate is all zeros";
+    ASSERT_GT(gold.yNonZero, 0) << "golden output is all zeros";
+    ASSERT_EQ(gold.satQ, 0) << "golden input quantisation saturates; scale_x is meant to prevent that";
     ASSERT_EQ(gold.sat1, 0) << "golden conv1 requant saturates; the scales are meant to prevent that";
-    ASSERT_EQ(gold.sat2, 0) << "golden conv2 requant saturates; the scales are meant to prevent that";
+    ASSERT_EQ(gold.midMin, 0) << "conv1 的 relu 之后 mid 不该有负数";
+    ASSERT_GE(gold.yMin, 0.0f) << "conv2 的 relu 之后 y 不该有负数";
+    // relu 砍掉的应当是「一部分」。全 0 或者一个都没砍，都说明数据造得不对，
+    // 那时候即使逐位相等也证明不了 relu 真的接上了。
+    ASSERT_GT(gold.midNonZero * 5, (long long)gold.midNchw.size())
+        << "mid 的非零比例低于 20%，这组数据验不出 conv1 的 relu";
+    ASSERT_LT(gold.midNonZero, (long long)gold.midNchw.size())
+        << "mid 一个 0 都没有 —— conv1 的 relu 在这组数据上是恒等变换，验不出东西";
+    ASSERT_GT(gold.yNonZero * 5, (long long)G::Y_ELEMS) << "y 的非零比例低于 20%，这组数据验不出 conv2 的 relu";
+    ASSERT_LT(gold.yNonZero, (long long)G::Y_ELEMS)
+        << "y 一个 0 都没有 —— conv2 的 relu 在这组数据上是恒等变换，验不出东西";
     // 哨兵必须是合法输出取不到的值。0x7F7F 是 fp16 NaN，golden 全是有限值，
     // 所以这里直接扫一遍确认，而不是靠范围推理。
     {
@@ -355,6 +363,7 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     // block, so the kernel's writes are only visible here because GmAlloc hands
     // back shared memory.
     uint8_t* xBuf = static_cast<uint8_t*>(AscendC::GmAlloc(xBytes));
+    uint8_t* qsBuf = static_cast<uint8_t*>(AscendC::GmAlloc(qsBytes));
     uint8_t* w1Buf = static_cast<uint8_t*>(AscendC::GmAlloc(w1Bytes));
     uint8_t* b1Buf = static_cast<uint8_t*>(AscendC::GmAlloc(b1Bytes));
     uint8_t* s1Buf = static_cast<uint8_t*>(AscendC::GmAlloc(s1Bytes));
@@ -365,6 +374,7 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     uint8_t* wsBuf = static_cast<uint8_t*>(AscendC::GmAlloc(WORKSPACE_BYTES));
     uint8_t* tilingBuf = static_cast<uint8_t*>(AscendC::GmAlloc(tilingBytes));
     ASSERT_NE(xBuf, nullptr);
+    ASSERT_NE(qsBuf, nullptr);
     ASSERT_NE(w1Buf, nullptr);
     ASSERT_NE(b1Buf, nullptr);
     ASSERT_NE(s1Buf, nullptr);
@@ -375,9 +385,11 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     ASSERT_NE(wsBuf, nullptr);
     ASSERT_NE(tilingBuf, nullptr);
 
-    memcpy(xBuf, in.xDev.data(), xBytes);
-    memcpy(w1Buf, in.w1Dev.data(), w1Bytes);
-    memcpy(w2Buf, in.w2Dev.data(), w2Bytes);
+    // x 是 NCHW fp16，golden 里那个 vector 直接就是设备缓冲，没有第二份布局。
+    memcpy(xBuf, in.xNchw.data(), xBytes);
+    memcpy(qsBuf, &in.qScaleF32, qsBytes);
+    memcpy(w1Buf, in.w1Dev.data(), w1Bytes); // FRACTAL_Z
+    memcpy(w2Buf, in.w2Dev.data(), w2Bytes); // FRACTAL_Z
     memcpy(b1Buf, in.b1.data(), b1Bytes);
     memcpy(b2Buf, in.b2.data(), b2Bytes);
     for (int co = 0; co < G::COUT1; ++co) {
@@ -414,8 +426,9 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
         << "chunksPerCore * blockDim does not cover chunkTotal -- the written-element check "
            "below would then be a tiling bug, not a kernel bug";
 
-    AscendC::SetKernelMode(KernelMode::AIC_MODE);
-    ICPU_RUN_KF(fused_conv2d, BLOCK_DIM, xBuf, w1Buf, b1Buf, s1Buf, w2Buf, b2Buf, s2Buf, yBuf, wsBuf, tilingBuf);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(fused_conv2d, BLOCK_DIM, xBuf, qsBuf, w1Buf, b1Buf, s1Buf, w2Buf, b2Buf, s2Buf, yBuf, wsBuf,
+                tilingBuf);
 
     // ---- compare -----------------------------------------------------------
     const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);
@@ -431,10 +444,11 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
         if (got[i] == Y_SENTINEL) {
             ++unwritten;
         }
-        if (got[i] != 0) {
+        // 忽略符号位:fixpipe 的 relu 对负数输出 -0（0x8000），那在数值上就是 0。
+        if ((got[i] & 0x7FFFu) != 0) {
             ++nonZero;
         }
-        if (want[i] != 0) {
+        if ((want[i] & 0x7FFFu) != 0) {
             ++goldNonZero;
         }
         if (got[i] != want[i]) {
@@ -446,17 +460,19 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
     }
 
     // ONE tagged summary line, per the brief.
-    std::cout << "[fused-conv2d-5102] x[" << G::C1 * G::HI * G::WI << "," << G::C0 << "]int8 (NC1HWC0, ci=" << G::CI
-              << " hi=" << G::HI << " wi=" << G::WI << ") -> conv1 3x3 s" << G::STRIDE1 << " p" << G::PAD << " -> mid["
-              << G::COUT1 << "," << G::HO1 << "," << G::WO1 << "]int8 -> conv2 3x3 s" << G::STRIDE2 << " p" << G::PAD
-              << " -> y[" << G::M_ROWS << "," << G::COUT2 << "]fp16"
+    std::cout << "[fused-conv2d-5102] x[1," << G::CI << "," << G::HI << "," << G::WI << "]fp16 NCHW -> quant(int8) -> "
+              << "conv1 3x3 s" << G::STRIDE1 << " p" << G::PAD << " +bias1 +relu -> mid[" << G::COUT1 << "," << G::HO1
+              << "," << G::WO1 << "]int8 -> conv2 3x3 s" << G::STRIDE2 << " p" << G::PAD
+              << " +bias2 -> deq +relu -> y[1," << G::COUT2 << "," << G::HO2 << "," << G::WO2 << "]fp16 NCHW"
               << "  blockDim=" << BLOCK_DIM << " chunkTotal=" << td->chunkTotal
               << " chunksPerCore=" << td->chunksPerCore << " out_elems=" << G::Y_ELEMS << " nonzero=" << nonZero
               << " golden_nonzero=" << goldNonZero << " unwritten=" << unwritten << " mismatches=" << mismatches
+              << " q_range=[" << gold.qMin << "," << gold.qMax << "]"
               << " acc1_range=[" << gold.acc1Min << "," << gold.acc1Max << "]"
               << " mid_range=[" << gold.midMin << "," << gold.midMax << "]"
-              << " y_range=[" << gold.yF16Min << "," << gold.yF16Max << "]"
-              << " ties=" << (gold.ties1 + gold.ties2) << " sat=" << (gold.sat1 + gold.sat2) << std::endl;
+              << " acc2_range=[" << gold.acc2Min << "," << gold.acc2Max << "]"
+              << " y_range=[" << gold.yMin << "," << gold.yMax << "]"
+              << " ties=" << (gold.tiesQ + gold.ties1) << " sat=" << (gold.satQ + gold.sat1) << std::endl;
 
     // (a) DID THE KERNEL WRITE AT ALL? Checked before accuracy, because the
     //     no-op failure mode would otherwise be indistinguishable from a broken
@@ -482,6 +498,7 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
                               << static_cast<int>(firstBad < G::Y_ELEMS ? want[firstBad] : 0);
 
     AscendC::GmFree(xBuf);
+    AscendC::GmFree(qsBuf);
     AscendC::GmFree(w1Buf);
     AscendC::GmFree(b1Buf);
     AscendC::GmFree(s1Buf);

@@ -47,48 +47,70 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+// 所有张量都声明成 FORMAT_ND，kernel 直接读裸缓冲。这不是偷懒，是刻意的:
+//   x / y 的字节序就是 NCHW（4 维 ND 行主序 == NCHW），
+//   filter1 / filter2 的字节序就是昇腾的 FRACTAL_Z（把它的 4 个维度摊开成 ND）。
+// 声明成 FORMAT_NCHW / FORMAT_FRACTAL_Z 会让框架有机会插入布局变换，而 kernel
+// 依赖的正是这个确切排布 —— 变换一插进来就全错。维度写全（不再拍平成二维）
+// 是为了让 shape 校验能逐维对，也是调用方要的形状。
 class FusedConv2d : public OpDef {
 public:
     explicit FusedConv2d(const char* name) : OpDef(name)
     {
+        // [1, 32, 288, 112] fp16，NCHW 字节序
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8})
+            .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
+        // [1] fp32。q = round_half_even(x * scale_x)，对称量化，无 zero-point。
+        this->Input("scale_x")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
+        // [9, 4, 16, 32] int8 —— [64, 32, 3, 3] 的 FRACTAL_Z
         this->Input("filter1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT8})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
+        // [64] int32。经 BT（C2）表进 L0C 当累加初值 —— 也就是加在累加器的量纲上，
+        // 落在重量化和 conv1 的 relu 之前，顺序正好是 conv + bias -> relu。
         this->Input("bias1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT32})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
+        // [64] uint64，conv1 的 int32 -> int8 逐通道重量化表（VREQ8）
         this->Input("scale1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_UINT64})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
+        // [18, 6, 16, 32] int8 —— [96, 64, 3, 3] 的 FRACTAL_Z
         this->Input("filter2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT8})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
+        // [96] int32。和 bias1 走同一条路:经 BT（C2）表进 L0C 当累加初值。于是
+        // conv2 的收尾没有任何向量指令 —— 反量化、relu、NCHW 排布全由 fixpipe
+        // 随路做掉。
         this->Input("bias2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT32})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
+        // [96] uint64，conv2 的 int32 -> fp16 逐通道反量化表（VDEQF16）
         this->Input("scale2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_UINT64})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
+        // [1, 96, 144, 56] fp16，NCHW 字节序
         this->Output("y")
             .ParamType(REQUIRED)
-            // CHANGED DT_INT8 -> DT_FLOAT16：输出改成 fp16，和 baseline 同口径。
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
@@ -104,14 +126,10 @@ public:
             .ExtendCfgInfo("opInterface.value", "fused_conv2d")
             .ExtendCfgInfo("jitCompile.flag", "false");
 
-        // mc62 only. This operator is int8 in / int32 accumulate, which exists
-        // on 5102 and nowhere else in this tree: dav-510r2's mad() has an int32
-        // L0C destination and no float one, while dav-c310-cube (ascend950) is
-        // the exact mirror -- float only, no int32. Registering ascend950 here
-        // would advertise a configuration its cube cannot execute.
-        // "mc62" (not "MC62CM12AA") is the spelling AddConfig takes; it is the
-        // compute-unit short name from build.sh's SUPPORT_COMPUTE_UNIT_SHORT,
-        // and the same string names the op_host/config/<unit>/ directory.
+        // mc62 only. 这个算子在同一个核里既做 cube 又做 vector —— MC62CM12AA.ini
+        // 的 cube_vector_combine=fuse，kernel_macros.h 把 5102 归到
+        // ASCEND_IS_AICORE constexpr(true)。而且它是 int8 输入 / int32 累加，
+        // dav-510r2 的 mad() 只有 int32 目的地，dav-c310-cube 正好相反。
         this->AICore().AddConfig("mc62", aicoreConfig);
     }
 };

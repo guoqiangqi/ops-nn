@@ -259,6 +259,79 @@ private:
 
 
 /* ------------- Funcs -------------- */
+
+// CANN 预定义的 CFG_* 都是 isToUB = false。L0C -> UB 那条路要自己拼一个。
+// 第二个字段就是 isToUB，只有 __NPU_ARCH__ == 3510/5102 才有这个字段。
+constexpr FixpipeConfig CFG_ROW_MAJOR_UB = {CO2Layout::ROW_MAJOR, true};
+
+// GM -> UB。按 32 B 块计的 burst 形式:blockLen / srcStride / dstStride 都是块数。
+// 输入 x 是 NCHW，一个通道的一段行是连续的，所以一条指令搬完 CI 个通道:
+// blockCount = CI、blockLen = 这一段的字节数/32、srcStride = 通道之间的空洞。
+template<typename T>
+__aicore__ inline void GM2UB(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst, int burstLen, int srcStride,
+                             int dstStride){
+    DataCopyParams param;
+    param.blockCount = (uint16_t)nBurst;
+    param.blockLen = (uint16_t)burstLen;
+    param.srcStride = (uint16_t)srcStride;
+    param.dstStride = (uint16_t)dstStride;
+    DataCopy(dst, src, param);
+}
+
+// GM -> UB，字节粒度（copy_gm_to_ubuf_align_v2）。只用来取那个标量量化 scale ——
+// 它在 GM 上只有 4 个字节，用 32 B 粒度的 DataCopy 会读过界。
+template<typename T>
+__aicore__ inline void GM2UBPAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst, int burstLenByte,
+                                int srcStrideByte, int dstStride){
+    DataCopyExtParams param;
+    param.blockCount = (uint16_t)nBurst;
+    param.blockLen = (uint32_t)burstLenByte;
+    param.srcStride = (uint32_t)srcStrideByte;
+    param.dstStride = (uint32_t)dstStride;
+    DataCopyPadExtParams<T> padparam;
+    padparam.isPad = false;
+    padparam.leftPadding = 0;
+    padparam.rightPadding = 0;
+    DataCopyPad<T, PaddingMode::Normal>(dst, src, param, padparam);
+}
+
+// UB -> L1。量化完的 int8 特征图就是走这条进 L1 的，之后 img2col 照常读。
+template<typename T>
+__aicore__ inline void UB2L1(LocalTensor<T> dst, LocalTensor<T> src, int nBurst, int burstLen, int srcStride,
+                             int dstStride){
+    DataCopyParams param;
+    param.blockCount = (uint16_t)nBurst;
+    param.blockLen = (uint16_t)burstLen;
+    param.srcStride = (uint16_t)srcStride;
+    param.dstStride = (uint16_t)dstStride;
+    DataCopy(dst, src, param);
+}
+
+// UB -> UB。用来把 CI 个 half 的量化 scale 复制成一个整 repeat 宽的图案。
+template<typename T>
+__aicore__ inline void UB2UB(LocalTensor<T> dst, LocalTensor<T> src, int nBurst, int burstLen, int srcStride,
+                             int dstStride){
+    DataCopyParams param;
+    param.blockCount = (uint16_t)nBurst;
+    param.blockLen = (uint16_t)burstLen;
+    param.srcStride = (uint16_t)srcStride;
+    param.dstStride = (uint16_t)dstStride;
+    DataCopy(dst, src, param);
+}
+
+// UB -> GM。输出是 NCHW，一个通道的一段行连续，所以同样一条指令搬完 COUT2 个
+// 通道:blockCount = COUT2、dstStride = 通道之间的空洞。
+template<typename T>
+__aicore__ inline void UB2GM(GlobalTensor<T> dst, LocalTensor<T> src, int nBurst, int burstLen, int srcStride,
+                             int dstStride){
+    DataCopyParams param;
+    param.blockCount = (uint16_t)nBurst;
+    param.blockLen = (uint16_t)burstLen;
+    param.srcStride = (uint16_t)srcStride;
+    param.dstStride = (uint16_t)dstStride;
+    DataCopy(dst, src, param);
+}
+
 template<typename T>
 __aicore__ inline void GM2L1_ND2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int h, int w, int W, int Hdst){
     Nd2NzParams param;
@@ -582,6 +655,83 @@ __aicore__ inline void L0C2GM_NZ2ND_VREQ8(GlobalTensor<T> dst, LocalTensor<T2> s
 // 早就在做同样的掩码，所以两边的 scale 表示天然一致。
 //
 // 语义：y = (half)(acc_int32 * scale_fp32[co])，逐通道。
+// L0C(int32) -> UB(half)，逐通道反量化 + NZ2ND。和上面的 GM 版只差目的地。
+//
+// 5102 的 Fixpipe 有一支专门的 L0C -> UB 重载，由 FixpipeConfig::isToUB 选中
+// （kernel_operator_fixpipe_intf_impl.h 里那个 __NPU_ARCH__ == 3510 || 5102 的
+// 块）。走它而不是「先 fixpipe 到 GM 再读回来」，是这个算子能把 bias 加在 fp16
+// 上、又不多一次 GM 往返的全部原因。
+//
+//   N     目的地的 ND 行距，单位是元素（>= n）
+//   nz_M  L0C 自己的 M，用来算 srcStride = align16(nz_M)
+// L0C(int32) -> GM(half)，逐通道反量化 + 随路 ReLU + NZ2DN。
+//
+// CO2Layout::COLUMN_MAJOR 写出来是 dst[n][m]:n 是输出通道、m 是像素位置，行距
+// dstStride —— 那正好就是 NCHW。ROW_MAJOR 写的是 dst[m][n]（NHWC），要转成 NCHW
+// 还得在向量侧再转一次;走 COLUMN_MAJOR 就一步到位，输出侧一点 UB 都不碰。
+//
+// reluEn = true:硬件把 relu 做在量化之后。bias 已经在 L0C 里（经 BT 表），所以
+// 顺序是 conv + bias -> 反量化 -> relu，正是要的。
+//
+//   N     目的地按通道走的行距，单位是元素（= Ho*Wo）
+//   nz_M  L0C 自己的 M，用来算 srcStride = align16(nz_M)
+template <typename T, typename T2>
+__aicore__ inline void L0C2GM_NZ2DN_VDEQF16(GlobalTensor<T> dst, LocalTensor<T2> src, LocalTensor<uint64_t> scaleL1,
+                                            int m, int n, int N, int nz_M, bool reluEn = false, uint8_t unitFlag = 0){
+    static_assert(sizeof(T) == 2, "L0C2GM_NZ2DN_VDEQF16: VDEQF16 的目标必须是 16 位浮点(half)");
+    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
+        "L0C2GM_NZ2DN_VDEQF16: L0C 源必须是 int32 累加器");
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> p;
+    p.nSize = (uint16_t)n;
+    p.mSize = (uint16_t)m;
+    p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
+    p.dstStride = (uint32_t)N;
+    p.quantPre = QuantMode_t::VDEQF16;
+    p.preReluMode = ReluMode::NO_RELU;
+    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
+    p.reluEn = reluEn;
+    p.unitFlag = unitFlag;
+    p.isChannelSplit = false;
+    // 单个矩阵:dnNum = 1，loop3 的两个 stride 都用不上。
+    //
+    // srcNzC0Stride 是 **loop0（M 方向）** 的源步长，恒为 1 —— NZ 里同一个 n 的
+    // 相邻 m 就是挨着的一个 fractal 行。它不是 align16(M):那是 loop1（N 方向）
+    // 的步长，也就是 srcStride。写成 align16(M) 的话 m 方向每步跨 336 倍，一个
+    // 通道只落得下前几个元素，后面全是没写过的 0（实测就是这个现象）。
+    // 参考 CANN 自带的 conv3d_backprop_input_v2 里的 LoadL0c2GmForNz2Dn。
+    p.params.dnNum = 1;
+    p.params.srcNzMatrixStride = 0; // loop3_src_stride，dnNum = 1 时不用
+    p.params.dstDnMatrixStride = 0; // loop3_dst_stride，同上
+    p.params.srcNzC0Stride = 1;     // loop0_src_stride，M 方向
+    Fixpipe<T, T2, CFG_COLUMN_MAJOR>(dst, src, scaleL1, p);
+}
+
+
+template <typename T, typename T2>
+__aicore__ inline void L0C2UB_NZ2ND_VDEQF16(LocalTensor<T> dst, LocalTensor<T2> src,
+                                            LocalTensor<uint64_t> scaleL1, int m, int n, int N, int nz_M,
+                                            bool reluEn = false, uint8_t unitFlag = 0){
+    static_assert(sizeof(T) == 2, "L0C2UB_NZ2ND_VDEQF16: VDEQF16 的目标必须是 16 位浮点(half)");
+    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
+        "L0C2UB_NZ2ND_VDEQF16: L0C 源必须是 int32 累加器");
+    FixpipeParamsArch3510<CO2Layout::ROW_MAJOR> p;
+    p.nSize = (uint16_t)n;
+    p.mSize = (uint16_t)m;
+    p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
+    p.dstStride = (uint32_t)N;
+    p.quantPre = QuantMode_t::VDEQF16;
+    p.preReluMode = ReluMode::NO_RELU;
+    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
+    p.reluEn = reluEn;
+    p.unitFlag = unitFlag;
+    p.isChannelSplit = false;
+    p.params.ndNum = 1;
+    p.params.srcNdStride = 0;
+    p.params.dstNdStride = (uint32_t)N;
+    Fixpipe<T, T2, CFG_ROW_MAJOR_UB>(dst, src, scaleL1, p);
+}
+
+
 template <typename T, typename T2>
 __aicore__ inline void L0C2GM_NZ2ND_VDEQF16(GlobalTensor<T> dst, LocalTensor<T2> src,
                                             LocalTensor<uint64_t> scaleL1, int m, int n, int N, int nz_M,
