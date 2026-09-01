@@ -61,6 +61,9 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
     tilingRunInfo_.enableSmallKernel = true;
 
     if (isGetTilingFromRepo) {
+        if (hasBiasFlag_) {
+            tilingData_.set_initOutputFlag(0);
+        }
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: SmallKernel get tiling from knowledge_tiling success.");
         PrintTilingSummary();
@@ -323,9 +326,8 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
         biasSize = Ops::Base::CeilAlign(cinAlign * dtypeByteBtBuffer, BYTE_64);
     }
     uint64_t scaleSize = 0;
-    const uint32_t vectorScaleCount = GetVectorScaleCount();
-    if (vectorScaleCount != 0U) {
-        scaleSize = cinAlign * ge::GetSizeByDataType(ge::DT_INT64) * vectorScaleCount;
+    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        scaleSize = cinAlign * ge::GetSizeByDataType(ge::DT_INT64);
     }
     return b1Size + biasSize + scaleSize;
 }
