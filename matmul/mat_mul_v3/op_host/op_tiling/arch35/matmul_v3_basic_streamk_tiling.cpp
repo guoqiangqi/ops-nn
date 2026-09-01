@@ -65,7 +65,6 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
         OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK value[%lu]", args.kValue);
         return false;
     }
-
     uint64_t alignValue = BASIC_BLOCK_SIZE_256;
     if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32) {
         alignValue = BLOCK_BYTE_SIZE; // 如果是Fp32 基本块判断要用32

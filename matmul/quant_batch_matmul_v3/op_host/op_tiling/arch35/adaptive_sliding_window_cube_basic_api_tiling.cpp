@@ -77,6 +77,7 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
         inputParams_.aDtype = originADtype;
         inputParams_.bDtype = originBDtype;
     }
+
     return capable;
 }
 

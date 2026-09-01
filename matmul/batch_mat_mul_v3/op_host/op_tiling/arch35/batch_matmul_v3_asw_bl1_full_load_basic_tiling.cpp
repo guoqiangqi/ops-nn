@@ -97,7 +97,6 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
     apiLevel_ = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
                     MatMulV3ApiLevel::BASIC_LEVEL :
                     MatMulV3ApiLevel::TENSOR_LEVEL;
-
     return ge::GRAPH_SUCCESS;
 }
 
