@@ -18,6 +18,7 @@
 #include "kernel_operator.h"
 
 using namespace AscendC;
+
 namespace ApplyTopKTopPWithSortedOp {
 constexpr uint32_t BUFFER_NUM = 1;
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;    // -inf 64512
@@ -799,7 +800,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
 {
     int32_t firstKLoop = 0;
     GetFirstKLoopTopK(loopBatch, firstKLoop);
-    // Start the scatter calculation from the first loop in the row where the value is ≥ kthValue.
+    // Start the scatter calculation from the first loop in the row where the value is >= kthValue.
     ScatterFromFirstKLoopTopK(loopBatch, firstKLoop);
     /* Perform scatter calculation on the maximum number of ubFactorElementAligned_,
        which does not overlap with the previous ones.*/
