@@ -170,6 +170,12 @@ ge::graphStatus RotateQuantTiling::AnalyzeShapes()
     inputParams_.K = rotShape.GetDim(0);
     int64_t rotK = rotShape.GetDim(1);
 
+    OP_TILING_CHECK(inputParams_.M <= 0, OP_LOGE(inputParams_.opName, "M(%ld) must be positive.", inputParams_.M),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(inputParams_.K <= 0 || rotK <= 0,
+                    OP_LOGE(inputParams_.opName, "K(%ld) and rotK(%ld) must be positive.", inputParams_.K, rotK),
+                    return ge::GRAPH_FAILED);
+
     OP_TILING_CHECK(inputParams_.N % inputParams_.K != 0,
                     OP_LOGE(inputParams_.opName, "N(%ld) must be divisible by K(%ld).", inputParams_.N, inputParams_.K),
                     return ge::GRAPH_FAILED);
@@ -240,6 +246,10 @@ ge::graphStatus RotateQuantTiling::CaclVecTilingData()
     uint32_t ubSize = static_cast<uint32_t>(compileInfo_.ubSize);
 
     uint32_t maxHandleRowsPerUb = CalcMaxHandleRowsPerUb(ubSize);
+    OP_TILING_CHECK(maxHandleRowsPerUb == 0,
+                    OP_LOGE(inputParams_.opName, "maxHandleRowsPerUb is 0, ubSize(%u) cannot hold one row of N(%ld).",
+                            ubSize, inputParams_.N),
+                    return ge::GRAPH_FAILED);
 
     uint32_t loopM = (maxHandleRowsPerUb == 0) ?
                          0 :
@@ -404,6 +414,7 @@ ge::graphStatus RotateQuantTiling::PostTiling()
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
