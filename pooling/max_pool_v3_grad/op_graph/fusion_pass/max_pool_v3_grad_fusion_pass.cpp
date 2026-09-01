@@ -60,16 +60,18 @@ const int64_t kCaptureGrad = 2L;
 const int64_t kCapturePool = 3L;
 const size_t kShapeAttrSize = 4U;
 
-inline static bool IsRegbasePlatform()
+inline static bool IsSupportedPlatform()
 {
     PlatformInfo info;
     OptionalInfo optInfo;
     OP_LOGE_IF(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(info, optInfo) != SUCCESS, false,
                kPassName.c_str(), "Get platform_info failed.");
     const std::string socVersion = info.str_info.short_soc_version;
-    bool isRegbasePlatform = (socVersion == "Ascend950" || socVersion == "MC62");
-    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbasePlatform);
-    return isRegbasePlatform;
+    // MaxPoolV3Grad 当前仅在 ascend950 上提供 kernel 实现（见 scripts/kernel/binary_config/ascendc_config.json），
+    // 因此这里不放行 MC62，避免在无实现的平台上融合出无法编译的算子。
+    bool isSupportedPlatform = (socVersion == "Ascend950");
+    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_supported: %d", socVersion.c_str(), isSupportedPlatform);
+    return isSupportedPlatform;
 }
 
 bool IsSupportedDtype(const DataType dtype)
@@ -79,8 +81,7 @@ bool IsSupportedDtype(const DataType dtype)
     return std::find(kSupportedDtypes.begin(), kSupportedDtypes.end(), dtype) != kSupportedDtypes.end();
 }
 
-// 读取指定名称的 int64 列表属性，并校验其长度必须为 4（kShapeAttrSize）
-bool GetAttrList4(const GNode& node, const char* attrName, std::vector<int64_t>& values)
+bool GetAttrVector4(const GNode& node, const char* attrName, std::vector<int64_t>& values)
 {
     if (node.GetAttr(attrName, values) != SUCCESS) {
         OPS_LOG_D(kPassName.c_str(), "Get attr %s failed.", attrName);
@@ -151,7 +152,7 @@ bool MaxPoolV3GradFusionPass::MeetRequirements(const std::unique_ptr<MatchResult
     if (version < GE_COMPILER_VERSION_900) {
         return false;
     }
-    if (!IsRegbasePlatform()) {
+    if (!IsSupportedPlatform()) {
         return false;
     }
 
@@ -171,11 +172,11 @@ bool MaxPoolV3GradFusionPass::MeetRequirements(const std::unique_ptr<MatchResult
     GNode sourceNode = poolIo.node;
 
     std::vector<int64_t> ksize;
-    if (!GetAttrList4(sourceNode, "ksize", ksize)) {
+    if (!GetAttrVector4(sourceNode, "ksize", ksize)) {
         return false;
     }
     std::vector<int64_t> strides;
-    if (!GetAttrList4(sourceNode, "strides", strides)) {
+    if (!GetAttrVector4(sourceNode, "strides", strides)) {
         return false;
     }
     AscendString paddingMode;
@@ -225,9 +226,9 @@ GraphUniqPtr MaxPoolV3GradFusionPass::Replacement(const std::unique_ptr<MatchRes
     GNode sourceNode = poolIo.node;
 
     std::vector<int64_t> ksize;
-    OP_LOGE_IF(!GetAttrList4(sourceNode, "ksize", ksize), nullptr, kPassName.c_str(), "Get ksize failed.");
+    OP_LOGE_IF(!GetAttrVector4(sourceNode, "ksize", ksize), nullptr, kPassName.c_str(), "Get ksize failed.");
     std::vector<int64_t> strides;
-    OP_LOGE_IF(!GetAttrList4(sourceNode, "strides", strides), nullptr, kPassName.c_str(), "Get strides failed.");
+    OP_LOGE_IF(!GetAttrVector4(sourceNode, "strides", strides), nullptr, kPassName.c_str(), "Get strides failed.");
 
     AscendString paddingMode;
     OP_LOGE_IF(sourceNode.GetAttr("padding", paddingMode) != SUCCESS, nullptr, kPassName.c_str(),
