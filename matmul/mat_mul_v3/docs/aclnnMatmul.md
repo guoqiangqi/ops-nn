@@ -23,14 +23,11 @@
 
 ## 功能说明
 
-- 接口功能：完成张量self与张量mat2的矩阵乘计算。
+- 接口功能：完成张量self与张量mat2的矩阵乘计算。（支持1维到6维作为输入的矩阵乘）。
   相似接口有aclnnMm（支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatmul（仅支持3维的矩阵乘，其中第1维为batch）。
   <!-- npu="A3,910b" id14 -->
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持1维到8维作为输入的矩阵乘。
   <!-- end id14 -->
-  <!-- npu="950,910,310p" id15 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：支持1维到6维作为输入的矩阵乘，不支持7维、8维输入。
-  <!-- end id15 -->
 - 计算公式：
 
   $$
