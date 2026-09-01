@@ -10,6 +10,8 @@
 
 #include "onnx_common.h"
 #include "op_nn_proto_extend.h"
+#include "conv/conv2d_transpose/op_graph/conv2d_transpose_proto.h"
+#include "conv/conv3d_transpose/op_graph/conv3d_transpose_proto.h"
 
 namespace domi {
 
