@@ -594,7 +594,7 @@ uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
 bool Conv3DDXV2InnerProductTiling::NeedVectorCore()
 {
     if (groupConvMode_ == TILING_GROUP_MODE_ENLARGE || kernelSplitMode_ != 0 || loadB1Condition_ == ENABLE_C04 ||
-        tilingRunInfo_.enableVecTransFlag) {
+        tilingRunInfo_.enableVecTransFlag || runInfo_.initOutputFlag == 1 || tilingRunInfo_.useUbAccumForSplitK == 1) {
         return true;
     }
 
