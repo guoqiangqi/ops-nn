@@ -19,6 +19,7 @@
 #include "arch35/index_full_load.h"
 #include "arch35/index_no_continuous.h"
 #include "arch35/index_perf_no_continuous.h"
+#include "arch35/index_broadcast.h"
 #include "arch35/index_tiling_key.h"
 #include "arch35/index_tiling_data.h"
 
@@ -78,10 +79,18 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
             "FULL_LOAD_TYPE == INDEX_NOT_FULL_LOAD && IS_NOCON == false && IS_PERF == false && IS_SIMD == false",
             IndexSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-        KernelIndex<inputComputeType, IndexAssign<inputComputeType, indexOffsetType>, DTYPE_INDICES, indexOffsetType>
-            op;
-        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-        op.Process();
+        if (tilingData.isBroadcast == 1) {
+            KernelIndexBroadcast<inputComputeType, IndexAssign<inputComputeType, indexOffsetType>, DTYPE_INDICES,
+                                 indexOffsetType>
+                op;
+            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+            op.Process();
+        } else {
+            KernelIndex<inputComputeType, IndexAssign<inputComputeType, indexOffsetType>, DTYPE_INDICES, indexOffsetType>
+                op;
+            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+            op.Process();
+        }
         // ---------------- Perf SIMT --------------------
     } else if constexpr (FULL_LOAD_TYPE == INDEX_NOT_FULL_LOAD && !IS_NOCON && IS_PERF && !IS_SIMD) {
         REGISTER_TILING_FOR_TILINGKEY(
