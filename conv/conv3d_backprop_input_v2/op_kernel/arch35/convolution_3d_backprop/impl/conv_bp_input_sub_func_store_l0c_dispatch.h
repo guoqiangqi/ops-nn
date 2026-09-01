@@ -30,7 +30,7 @@ static __aicore__ inline void FreeTensorC1Buf(Intf* self, LocalTensor<typename I
     if ASCEND_IS_AIC_SCALAR {
         SetFlag<HardEvent::FIX_M>(self->ctx.curL0cEventId_);
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            self->ctx.l0cPingPongFlag_ = !self->ctx.l0cPingPongFlag_;
+            self->ctx.l0cPingPongFlag_ ^= 1;
         }
     }
 }
@@ -44,11 +44,8 @@ static __aicore__ inline void L0CDeQue(Intf* self, LocalTensor<typename Intf::L0
 
     self->ctx.curL0cEventId_ = GetL0cEventIdByFlag<Intf>(self, self->ctx.l0cPingPongFlag_);
     WaitFlag<HardEvent::M_FIX>(self->ctx.curL0cEventId_);
-    if (self->ctx.l0cPingPongFlag_) {
-        useC1Buf = self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
-    } else {
-        useC1Buf = self->ctx.l0cPong_.template Get<typename Intf::L0cT>();
-    }
+    useC1Buf = (self->ctx.l0cPingPongFlag_ == 0) ? self->ctx.l0cPong_.template Get<typename Intf::L0cT>()
+                                                  : self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
 }
 
 template <class Intf>
