@@ -387,11 +387,6 @@ protected:
                 this->dedx_.FreeB1Tensor();
             }
         }
-        // Release bias after full load.
-        // Note: Currently only the bias full-load scenario exists.
-        if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
-            this->dedx_.FreeBiasTensor();
-        }
     }
 };
 } // namespace AscendC
