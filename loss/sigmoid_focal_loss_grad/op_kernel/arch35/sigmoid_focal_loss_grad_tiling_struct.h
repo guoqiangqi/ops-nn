@@ -25,4 +25,5 @@ struct SigmoidFocalLossGradTilingData {
     float alpha;                 // Runtime focal-loss positive-class weight.
     float gamma;                 // Runtime focal-loss focusing exponent.
     float reduceMeanCoef;        // Runtime reduction coefficient.
+    int32_t weightDtype;         // 0: float16; 1: float32; ignored when weight is absent.
 };

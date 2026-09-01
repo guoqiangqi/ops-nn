@@ -13,6 +13,14 @@
 
 #include <cstring>
 
+#ifndef DTYPE_PRED
+#define DTYPE_PRED float
+#endif
+
+#ifndef DTYPE_DOUT
+#define DTYPE_DOUT float
+#endif
+
 #ifndef GET_TILING_DATA_WITH_STRUCT
 #define GET_TILING_DATA_WITH_STRUCT(tilingStruct, tilingData, tilingPointer)                        \
     tilingStruct tilingData;                                                                        \

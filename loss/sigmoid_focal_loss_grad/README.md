@@ -60,6 +60,7 @@ $$
 - `target`只支持INT32，业务标签语义为0或1；IR和Kernel不在运行前逐元素检查Device侧数值。
 - `pred`、`dout`和`weight`可分别使用FLOAT16或FLOAT，`grad`的数据类型必须与`pred`相同。
 - `alpha`和`gamma`必须为有限数；`reduction`只能为mean、sum或none。
+- Ascend 950图模式支持动态Shape（-1未知维），不支持动态Rank（-2未知秩）。
 
 ## 调用说明
 

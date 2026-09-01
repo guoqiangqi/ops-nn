@@ -20,6 +20,7 @@
 #include <gtest/gtest.h>
 
 #include "../../../../op_host/arch35/sigmoid_focal_loss_grad_tiling_arch35.h"
+#include "../../../../op_kernel/arch35/sigmoid_focal_loss_grad_struct.h"
 #include "base/context_builder/op_tiling_context_builder.h"
 #include "exe_graph/runtime/continuous_vector.h"
 #include "exe_graph/runtime/expand_dims_type.h"
@@ -67,8 +68,7 @@ struct CaseSpec {
     int64_t platformUbBytes = 253952;
 };
 
-struct ModeCase {
-    uint32_t mode;
+struct DtypeProfileCase {
     ge::DataType predDtype;
     ge::DataType doutDtype;
     ge::DataType weightDtype;
@@ -90,15 +90,7 @@ int64_t AlignDown(int64_t value, int64_t factor) { return value / factor * facto
 
 int64_t DtypeBytes(ge::DataType dtype) { return dtype == ge::DT_FLOAT16 ? 2 : 4; }
 
-uint64_t ChooseMode(const CaseSpec& c)
-{
-    const uint64_t predBit = c.predDtype == ge::DT_FLOAT ? 4U : 0U;
-    const uint64_t doutBit = c.doutDtype == ge::DT_FLOAT ? 2U : 0U;
-    if (c.hasWeight) {
-        return predBit + doutBit + (c.weightDtype == ge::DT_FLOAT ? 1U : 0U);
-    }
-    return 8U + predBit / 2U + doutBit / 2U;
-}
+uint64_t ChooseTilingKey(const CaseSpec& c) { return GET_TPL_TILING_KEY(static_cast<uint64_t>(c.hasWeight)); }
 
 OracleResult ComputeOracle(const CaseSpec& c)
 {
@@ -134,11 +126,12 @@ OracleResult ComputeOracle(const CaseSpec& c)
     result.td.ubTailOfFormerBlock = blockFormer - (result.td.ubLoopOfFormerBlock - 1) * ubFormer;
     result.td.ubLoopOfTailBlock = CeilDiv(blockTail, ubFormer);
     result.td.ubTailOfTailBlock = blockTail - (result.td.ubLoopOfTailBlock - 1) * ubFormer;
+    result.td.weightDtype = c.hasWeight && c.weightDtype == ge::DT_FLOAT ? 1 : 0;
     result.td.alpha = c.alpha;
     result.td.gamma = c.gamma;
     result.td.reduceMeanCoef = c.reduction == "mean" ? 1.0F / static_cast<float>(dim0) : 1.0F;
     result.blockDim = static_cast<uint32_t>(blockNum);
-    result.tilingKey = ChooseMode(c);
+    result.tilingKey = ChooseTilingKey(c);
     return result;
 }
 
@@ -268,6 +261,7 @@ protected:
         EXPECT_EQ(actual_.ubTailOfFormerBlock, expected.td.ubTailOfFormerBlock);
         EXPECT_EQ(actual_.ubLoopOfTailBlock, expected.td.ubLoopOfTailBlock);
         EXPECT_EQ(actual_.ubTailOfTailBlock, expected.td.ubTailOfTailBlock);
+        EXPECT_EQ(actual_.weightDtype, expected.td.weightDtype);
         EXPECT_FLOAT_EQ(actual_.alpha, expected.td.alpha);
         EXPECT_FLOAT_EQ(actual_.gamma, expected.td.gamma);
         EXPECT_FLOAT_EQ(actual_.reduceMeanCoef, expected.td.reduceMeanCoef);
@@ -283,41 +277,40 @@ protected:
     size_t workspaceBytes_ = 0;
 };
 
-class SigmoidFocalLossGradModeTest : public SigmoidFocalLossGradTilingTest,
-                                     public ::testing::WithParamInterface<ModeCase> {};
+class SigmoidFocalLossGradDtypeProfileTest : public SigmoidFocalLossGradTilingTest,
+                                             public ::testing::WithParamInterface<DtypeProfileCase> {};
 
-TEST_P(SigmoidFocalLossGradModeTest, RoutesAndSerializesExpectedTiling)
+TEST_P(SigmoidFocalLossGradDtypeProfileTest, RoutesAndSerializesExpectedTiling)
 {
-    const auto& modeCase = GetParam();
+    const auto& profile = GetParam();
     CaseSpec c;
-    c.predDtype = modeCase.predDtype;
-    c.doutDtype = modeCase.doutDtype;
-    c.weightDtype = modeCase.weightDtype;
-    c.gradDtype = modeCase.predDtype;
-    c.hasWeight = modeCase.hasWeight;
-    c.reduction = modeCase.reduction;
+    c.predDtype = profile.predDtype;
+    c.doutDtype = profile.doutDtype;
+    c.weightDtype = profile.weightDtype;
+    c.gradDtype = profile.predDtype;
+    c.hasWeight = profile.hasWeight;
+    c.reduction = profile.reduction;
     c.alpha = -0.125F;
     c.gamma = 3.25F;
     ExpectMatchesOracle(c);
-    EXPECT_EQ(tilingKey_, modeCase.mode);
+    EXPECT_EQ(tilingKey_, GET_TPL_TILING_KEY(static_cast<uint64_t>(profile.hasWeight)));
 }
 
-INSTANTIATE_TEST_SUITE_P(AllTilingKeys, SigmoidFocalLossGradModeTest,
-                         ::testing::Values(ModeCase{0, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "mean"},
-                                           ModeCase{1, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, true, "sum"},
-                                           ModeCase{2, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, true, "none"},
-                                           ModeCase{3, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, true, "mean"},
-                                           ModeCase{4, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "sum"},
-                                           ModeCase{5, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT, true, "none"},
-                                           ModeCase{6, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, true, "mean"},
-                                           ModeCase{7, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, true, "sum"},
-                                           ModeCase{8, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED, false, "none"},
-                                           ModeCase{9, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_UNDEFINED, false, "mean"},
-                                           ModeCase{10, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_UNDEFINED, false, "sum"},
-                                           ModeCase{11, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_UNDEFINED, false, "none"}),
-                         [](const ::testing::TestParamInfo<ModeCase>& info) {
-                             return "Mode" + std::to_string(info.param.mode);
-                         });
+INSTANTIATE_TEST_SUITE_P(
+    AllDtypeProfiles, SigmoidFocalLossGradDtypeProfileTest,
+    ::testing::Values(DtypeProfileCase{ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "mean"},
+                      DtypeProfileCase{ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, true, "sum"},
+                      DtypeProfileCase{ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, true, "none"},
+                      DtypeProfileCase{ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, true, "mean"},
+                      DtypeProfileCase{ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "sum"},
+                      DtypeProfileCase{ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT, true, "none"},
+                      DtypeProfileCase{ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, true, "mean"},
+                      DtypeProfileCase{ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, true, "sum"},
+                      DtypeProfileCase{ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED, false, "none"},
+                      DtypeProfileCase{ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_UNDEFINED, false, "mean"},
+                      DtypeProfileCase{ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_UNDEFINED, false, "sum"},
+                      DtypeProfileCase{ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_UNDEFINED, false, "none"}),
+    [](const ::testing::TestParamInfo<DtypeProfileCase>& info) { return "Profile" + std::to_string(info.index); });
 
 TEST_F(SigmoidFocalLossGradTilingTest, MultiCoreAndUbTailMatchOracle)
 {

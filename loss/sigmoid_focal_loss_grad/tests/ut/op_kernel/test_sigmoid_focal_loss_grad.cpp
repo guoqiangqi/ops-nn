@@ -56,15 +56,40 @@ __aicore__ inline void SigmoidFocalLossGradUtPower(const LocalTensor<T>& dst, co
 // instructions or the advanced Power implementation, and its queued data-copy
 // model cannot interleave with scalar runners. Replace only this test
 // translation unit's memory and compute dispatch points with scalar equivalents.
-// The real kernel source is still included and all mode/tile/control-flow
+// The real kernel source is still included and all dtype/profile/control-flow
 // templates are instantiated by these tests.
 #define asc_vf_call SigmoidFocalLossGradUtVfCall
 #define DataCopyPad SigmoidFocalLossGradUtDataCopyPad
 #define Power SigmoidFocalLossGradUtPower
+#ifdef DTYPE_PRED
+#undef DTYPE_PRED
+#endif
+#ifdef DTYPE_DOUT
+#undef DTYPE_DOUT
+#endif
+#ifdef DTYPE_WEIGHT
+#undef DTYPE_WEIGHT
+#endif
+#define DTYPE_PRED float
+#define DTYPE_DOUT float
+#define DTYPE_WEIGHT float
 #include "../../../op_kernel/arch35/sigmoid_focal_loss_grad.cpp"
+#undef DTYPE_WEIGHT
+#undef DTYPE_DOUT
+#undef DTYPE_PRED
 #undef Power
 #undef DataCopyPad
 #undef asc_vf_call
+
+template <uint32_t PROFILE>
+struct TestDtypeProfile {
+    static_assert(PROFILE <= 11, "invalid SigmoidFocalLossGrad test profile");
+    using PredT = std::conditional_t<(PROFILE < 4 || PROFILE == 8 || PROFILE == 9), half, float>;
+    using DoutT = std::conditional_t<
+        (PROFILE == 0 || PROFILE == 1 || PROFILE == 4 || PROFILE == 5 || PROFILE == 8 || PROFILE == 10), half, float>;
+    static constexpr bool kHasWeight = PROFILE < 8;
+    using WeightT = std::conditional_t<(PROFILE == 0 || PROFILE == 2 || PROFILE == 4 || PROFILE == 6), half, float>;
+};
 
 template <auto Func>
 struct SigmoidFocalLossGradUtVfRunner;
@@ -316,7 +341,7 @@ SigmoidFocalLossGradTilingData MakeTiling(int64_t dim0, int64_t blockFormer, int
 template <uint32_t MODE>
 void RunAndVerify(const SigmoidFocalLossGradTilingData& td, bool useExtremeValues = false)
 {
-    using Traits = ModeTraits<MODE>;
+    using Traits = TestDtypeProfile<MODE>;
     using PredT = typename Traits::PredT;
     using DoutT = typename Traits::DoutT;
     using WeightT = typename Traits::WeightT;
@@ -377,12 +402,14 @@ void RunAndVerify(const SigmoidFocalLossGradTilingData& td, bool useExtremeValue
     std::memcpy(tiling, &td, sizeof(td));
 
     auto kernel = [](GM_ADDR predAddr, GM_ADDR targetAddr, GM_ADDR doutAddr, GM_ADDR weightAddr, GM_ADDR gradAddr,
-                     GM_ADDR workspaceAddr, GM_ADDR tilingAddr) {
-        ::sigmoid_focal_loss_grad<MODE>(predAddr, targetAddr, doutAddr, weightAddr, gradAddr, workspaceAddr,
-                                        tilingAddr);
+                     GM_ADDR, GM_ADDR tilingAddr) {
+        SigmoidFocalLossGradKernel<PredT, DoutT, WeightT, kHasWeight> kernel;
+        kernel.Init(predAddr, targetAddr, doutAddr, weightAddr, gradAddr,
+                    reinterpret_cast<const SigmoidFocalLossGradTilingData*>(tilingAddr));
+        kernel.Process();
     };
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_SET_TILING_KEY(MODE);
+    ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(static_cast<uint64_t>(kHasWeight)));
     ICPU_RUN_KF(kernel, static_cast<uint32_t>(td.blockNum), pred, target, dout, weight, grad, workspace, tiling);
 
     const auto* actual = reinterpret_cast<const PredT*>(grad);
@@ -396,9 +423,9 @@ void RunAndVerify(const SigmoidFocalLossGradTilingData& td, bool useExtremeValue
                                                  weightValue, td.alpha, td.gamma, td.reduceMeanCoef);
         const float expected = ToFloat(static_cast<PredT>(expectedFp32));
         const float actualValue = ToFloat(actual[i]);
-        ASSERT_TRUE(std::isfinite(actualValue)) << "mode=" << MODE << " index=" << i;
+        ASSERT_TRUE(std::isfinite(actualValue)) << "profile=" << MODE << " index=" << i;
         EXPECT_NEAR(actualValue, expected, atol + rtol * std::abs(expected))
-            << "mode=" << MODE << " index=" << i << " pred=" << predValue
+            << "profile=" << MODE << " index=" << i << " pred=" << predValue
             << " target=" << targetSource[static_cast<size_t>(i)];
     }
 
@@ -465,10 +492,10 @@ TEST(SigmoidFocalLossGradKernelTest, EntryGuardsLeaveOutputUntouched)
 
     auto weightedKernel = [](GM_ADDR pred, GM_ADDR targetAddr, GM_ADDR dout, GM_ADDR weight, GM_ADDR grad,
                              GM_ADDR workspace, GM_ADDR tilingAddr) {
-        ::sigmoid_focal_loss_grad<7>(pred, targetAddr, dout, weight, grad, workspace, tilingAddr);
+        ::sigmoid_focal_loss_grad<1>(pred, targetAddr, dout, weight, grad, workspace, tilingAddr);
     };
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_SET_TILING_KEY(7);
+    ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(1));
     ICPU_RUN_KF(weightedKernel, 1, input, target, input, nullptr, output, nullptr, tiling);
     EXPECT_EQ(std::memcmp(output, expected.data(), expected.size()), 0);
 

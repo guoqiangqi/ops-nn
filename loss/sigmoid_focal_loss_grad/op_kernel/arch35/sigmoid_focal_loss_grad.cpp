@@ -14,7 +14,7 @@
 #include "sigmoid_focal_loss_grad_struct.h"
 #include "sigmoid_focal_loss_grad_tiling_struct.h"
 
-template <uint32_t MODE>
+template <uint64_t hasWeight>
 __global__ __aicore__ void sigmoid_focal_loss_grad(GM_ADDR pred, GM_ADDR target, GM_ADDR dout, GM_ADDR weight,
                                                    GM_ADDR grad, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -23,7 +23,7 @@ __global__ __aicore__ void sigmoid_focal_loss_grad(GM_ADDR pred, GM_ADDR target,
     if (pred == nullptr || target == nullptr || dout == nullptr || grad == nullptr) {
         return;
     }
-    if constexpr (MODE < 8) {
+    if constexpr (hasWeight == 1) {
         if (weight == nullptr) {
             return;
         }
@@ -33,9 +33,20 @@ __global__ __aicore__ void sigmoid_focal_loss_grad(GM_ADDR pred, GM_ADDR target,
     if (tilingData.dim0 <= 0 || tilingData.blockNum <= 0 || tilingData.ubFormer <= 0) {
         return;
     }
-    if constexpr (MODE == 0 || MODE == 1 || MODE == 2 || MODE == 3 || MODE == 4 || MODE == 5 || MODE == 6 ||
-                  MODE == 7 || MODE == 8 || MODE == 9 || MODE == 10 || MODE == 11) {
-        SigmoidFocalLossGradKernel<MODE> kernel;
+    if constexpr (hasWeight == 1) {
+        if (tilingData.weightDtype == 0) {
+            SigmoidFocalLossGradKernel<DTYPE_PRED, DTYPE_DOUT, half, true> kernel;
+            kernel.Init(pred, target, dout, weight, grad, &tilingData);
+            kernel.Process();
+        } else if (tilingData.weightDtype == 1) {
+            SigmoidFocalLossGradKernel<DTYPE_PRED, DTYPE_DOUT, float, true> kernel;
+            kernel.Init(pred, target, dout, weight, grad, &tilingData);
+            kernel.Process();
+        } else {
+            return;
+        }
+    } else {
+        SigmoidFocalLossGradKernel<DTYPE_PRED, DTYPE_DOUT, half, false> kernel;
         kernel.Init(pred, target, dout, weight, grad, &tilingData);
         kernel.Process();
     }
