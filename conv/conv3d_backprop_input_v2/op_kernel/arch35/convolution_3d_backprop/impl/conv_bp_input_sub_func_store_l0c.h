@@ -135,7 +135,6 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf* self, const GlobalTensor<
     // loop2_dst_stride, element
     fixPipeParams.dstStride = self->ctx.tiling_->cin; // dst N stride, loop2_dst_stride (unit: element)
     SetFixPipeQuantVal<Intf, CO2Layout::ROW_MAJOR>(self, fixPipeParams);
-    // SplitK/SplitDk场景需将FP32中间结果写入workspace继续累加，避免Fixpipe提前量化为DstT
     if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
         fixPipeParams.quantPre = QuantMode_t::NoQuant;
     }

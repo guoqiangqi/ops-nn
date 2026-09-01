@@ -76,11 +76,8 @@ bool CheckAttrRangeDilations(const gert::TilingContext* context, const int64_t* 
 {
     const auto op_name = context->GetNodeName();
     int32_t kDilationUpTmp = (IsArchAfter35(context) || IsSocVersionFuse(context)) ? kDimUp : kDilationUp;
-    // Conv3DTranspose/ExtendConvTranspose 的 strides/dilations 维度顺序以 filter 的 origin format 为准，
-    // 而非输出 y 的 format：融合后输出可能改为 NDHWC，但属性仍保持 NCDHW 顺序，需按 filter 解释。
     auto input_format = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetOriginFormat();
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
-        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
         input_format = context->GetInputDesc(FILTER_INDEX)->GetOriginFormat();
     }
     if (input_format == ge::FORMAT_NCDHW) {
@@ -152,8 +149,7 @@ bool CheckAttrRangeStrides(const gert::TilingContext* context, const int64_t* st
 {
     const auto op_name = context->GetNodeName();
     auto input_format = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetOriginFormat();
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
-        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
         input_format = context->GetInputDesc(FILTER_INDEX)->GetOriginFormat();
     }
     if (input_format == ge::FORMAT_NCDHW) {
@@ -547,9 +543,8 @@ bool CheckStorageFormat(const gert::TilingContext* context, size_t filter_input_
     }
 
     std::unordered_set<ge::Format> valid_y_format;
-    // 融合 SoC 上允许 ExtendConvTranspose 输出 NDHWC（摘除 Transpose 后直接产 NDHWC），故不限制为 NCDHW。
-    if (IsArchAfter35(context) && (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
-                                   op_type == optiling::OpTypeV2::kExtendConvTransposeV2)) {
+    if (op_type == optiling::OpTypeV2::kExtendConvTransposeV2 ||
+        (IsArchAfter35(context) && op_type == optiling::OpTypeV2::kExtendConvTranspose)) {
         valid_y_format = {ge::FORMAT_NCDHW};
     } else {
         valid_y_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
@@ -748,7 +743,6 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     auto out_backprop_ori_format = out_backprop_desc->GetOriginFormat();
     auto filter_ori_format = filter_desc->GetOriginFormat();
     auto y_ori_format = y_desc->GetOriginFormat();
-    // 融合 SoC 上允许 out_backprop 与 y 格式不同（摘除 Transpose 后 y 为 NDHWC、out_backprop 可仍为 NCDHW）。
     if (!IsSocVersionFuse(context)) {
         OP_CHECK_IF(
             out_backprop_ori_format != y_ori_format,

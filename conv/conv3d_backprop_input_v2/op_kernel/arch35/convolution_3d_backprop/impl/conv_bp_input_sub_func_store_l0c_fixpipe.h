@@ -76,8 +76,6 @@ static __aicore__ inline void LoadL0c2GMFixPipe(Intf* self, const int64_t srcOff
     }
 }
 
-// 行主序(NDHWC)版本的 FixPipe 写回：与 LoadL0c2GMFixPipe(列主序) 对称，用于 NZ2Nd 输出路径。
-// VECTOR_QUANT 时携带 L1 scale tensor，避免 NDHWC 输出路径漏传 scale。
 template <class Intf>
 static __aicore__ inline void LoadL0c2GMFixPipeRow(Intf* self, const int64_t srcOffset, const int64_t dstOffset,
                                                    const GlobalTensor<typename Intf::DstT>& output,
