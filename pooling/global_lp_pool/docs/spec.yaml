@@ -1,0 +1,170 @@
+# ============================================================
+# global_lp_pool — L0 数学约束 spec
+# 覆盖范式: Reduction
+# 算子功能: 对输入张量的空间维度进行全局Lp池化, y=(sum(|x|^p))^(1/p), keepdims=True
+# 支持 4D(NCHW) 和 5D(NCD0D1D2) 输入, 空间维度归约为1
+# ============================================================
+schema_version: 1
+
+op:
+  name: global_lp_pool
+  version: "1.0"
+  description: "Global Lp pooling: y = (sum(|x|^p over spatial dims))^(1/p), keepdims=True"
+  category: Reduction
+  paradigms: [Reduction]
+  lifecycle: stable
+  error_codes:
+    - null_input
+    - attribute_value_out_of_range
+    - shape_mismatch
+  platform_constraints:
+    supported_chips: [Ascend950PR, Ascend950DT]
+    requires_hccl: false
+
+inputs:
+  - name: x
+    role: tensor
+    dtype_set: [float16, float32, bfloat16]
+    rank_range: [4, 5]
+    layout: ND
+    data_distribution: normal
+    shape:
+      symbolic: ["N", "C", "H", "W"]
+
+attributes:
+  - name: p
+    type: float32
+    semantics: "Lp norm exponent; p=1 → L1 norm, p=2 → L2 norm (default)"
+    default: 2.0
+    machine_constraint:
+      kind: float_in_range
+
+outputs:
+  - name: y
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      y.shape = np.reduce_shape(np.reduce_shape(x.shape, axis=3, keepdims=True), axis=2, keepdims=True)
+    shape_rule_description: "4D: [N,C,H,W]→[N,C,1,1]; 5D: [N,C,D0,D1,D2]→[N,C,1,1,1]; keepdims=True"
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = x.dtype
+    layout: ND
+    aliasing: none
+
+reduction:
+  axis_source: fixed
+  fixed_value: 2
+
+shape_constraints:
+  symbols:
+    N: {kind: dim, range: [0, 2147483647]}
+    C: {kind: dim, range: [0, 2147483647]}
+    H: {kind: dim, range: [0, 2147483647]}
+    W: {kind: dim, range: [0, 2147483647]}
+  global_constraints:
+    - "rank(x) == 4 or rank(x) == 5"
+    - "x.shape[0] >= 0"
+    - "x.shape[1] >= 0"
+  notes:
+    - "4D input (NCHW): output shape = [N, C, 1, 1]"
+    - "5D input (NCD0D1D2): output shape = [N, C, 1, 1, 1]"
+    - "N*C is the non-reduction (A) axis; spatial product is the reduction (R) axis"
+
+dtype_policy:
+  promotion: same_as_first_input
+  supported_combinations:
+    - {inputs: {x: float16},  outputs: {y: float16}}
+    - {inputs: {x: float32},  outputs: {y: float32}}
+    - {inputs: {x: bfloat16}, outputs: {y: bfloat16}}
+  accumulator_dtype: float32
+
+broadcast:
+  kind: none
+
+math_semantics:
+  formula_kind: numpy_expr
+  formula: |
+    spatial_axes = tuple(range(2, len(x.shape)))
+    y = np.power(np.sum(np.power(np.abs(x), p), axis=spatial_axes, keepdims=True), 1.0 / p)
+
+  reference_oracle:
+    framework: numpy
+    api: numpy.power
+    kwargs: {}
+    available_for_dtype: [float32]
+    absent: true
+
+  invariants:
+    - name: zero_input_zero_output
+      kind: equals_when_input_is_zero
+      value: 0.0
+
+numerical_stability:
+  required: true
+  techniques:
+    - name: intermediate_accumulation_in_float32
+      applies_to: reduce_sum
+      rationale: "All intermediate computation (power, sum, root) done in float32 to preserve precision for fp16/bf16 inputs"
+    - name: fast_path_for_p1_abs
+      applies_to: pre_elewise
+      rationale: "p=1 uses Abs only (no Pow chain), highest precision"
+    - name: fast_path_for_p2_mul
+      applies_to: pre_elewise
+      rationale: "p=2 uses Mul(x,x) only (no Abs+Pow), avoids Ln/Exp precision loss"
+  affects_invariants: false
+
+numerical_tolerance:
+  source: "ops-precision-standard/float_compute_community.md"
+  per_dtype:
+    float32:  {rtol: 1.0e-5, atol: 1.0e-5, metric: max_relative}
+    float16:  {rtol: 1.0e-3, atol: 1.0e-3, metric: max_relative}
+    bfloat16: {rtol: 4.0e-3, atol: 4.0e-3, metric: max_relative}
+
+boundary_conditions:
+  - case: "spatial dims = 1 (reduce axis length = 1)"
+    tags: [reduce_axis_size_1]
+    synthesize: {x.shape: "[2, 32, 1, 1]"}
+    machine_check: {kind: matches_oracle}
+  - case: "empty tensor - N=0"
+    tags: [empty_tensor]
+    synthesize: {x.shape: "[0, 64, 32, 32]"}
+    machine_check: {kind: returns_empty}
+  - case: "empty tensor - spatial=0"
+    tags: [empty_tensor]
+    synthesize: {x.shape: "[1, 64, 0, 0]"}
+    machine_check: {kind: returns_empty}
+  - case: "large spatial dimensions"
+    tags: [large_spatial]
+    synthesize: {x.shape: "[1, 64, 32, 32]"}
+    machine_check: {kind: matches_oracle}
+  - case: "rank=0 标量输入 (不支持)"
+    tags: [rank_zero_scalar]
+    synthesize: {x.shape: "[]"}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+
+extreme_inputs:
+  - case: "含 NaN"
+    synthesize:
+      shapes: {x: "[1, 64, 32, 32]"}
+      patterns:
+        - {pattern: inject_nan_one_element, target: x}
+    machine_check: {kind: produces_nan}
+
+  - case: "含 +Inf"
+    synthesize:
+      shapes: {x: "[1, 64, 32, 32]"}
+      patterns:
+        - {pattern: single_pos_inf, target: x}
+    machine_check: {kind: matches_oracle}
+
+  - case: "全零输入"
+    synthesize:
+      shapes: {x: "[2, 32, 4, 4]"}
+      patterns:
+        - {pattern: all_zero, target: x}
+    machine_check: {kind: equals, value: 0.0}
+
+determinism:
+  required: true
+  accumulation_order: stable_in_axis
+  bitwise_reproducible: true
