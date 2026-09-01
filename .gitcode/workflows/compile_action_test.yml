@@ -47,18 +47,16 @@ jobs:
             cd ${{ steps.process_checkout.outputs.path }}
             export task_name=${{ inputs.task_name }}
             export TARGET_BRANCH=${{ env.TARGET_BRANCH }}
-            chmod +x .gitcode/scripts/acc_compile.sh .gitcode/my_project/build.sh > ac_build.sh 2>&1
             export JOB_NUM=16
             BuildAccelerate bash .gitcode/scripts/compile.sh
-            sleep 10000000s
+            #sleep 10000000s
           #AC_SERVER_IP: ${{ vars.AC_SERVER_IP }}
-          AC_SERVER_IP: 192.168.0.178:192.168.0.6:192.168.0.241
           AC_MODE: dis
-          AC_DIS_IMAGE: swr.cn-south-1.myhuaweicloud.com/pre_smoke/ubuntu24.04_x86:lv6_v1.1118
-          AC_REP_CMD: .gitcode/scripts/acc_compile.sh
+          AC_DIS_IMAGE: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1003
+          # AC_REP_CMD: .gitcode/scripts/acc_compile.sh
           #BuildAccelerate bash .gitcode/scripts/compile.sh
     if: "${{ default() }}"
     runs-on:  ['dedicate-hosted', 'arch=x64', 'flavor=16u32g']
     timeout-minutes: 1200
     container:
-      image: swr.cn-south-1.myhuaweicloud.com/pre_smoke/ubuntu24.04_x86:lv6_v1.1118
+      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1003
