@@ -50,7 +50,13 @@ ge::graphStatus InferShapeForConvBackprop(gert::InferShapeContext* context, size
     auto const_tensor = context->GetInputTensor(const_tensor_idx);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null %s tensor", const_tensor_name),
                 return ge::GRAPH_FAILED);
-    size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
+    // unknown场景（[-2]unknown rank / [-1]shape未知），输出直接设为全-1，与V1行为对齐
+    const auto& const_tensor_shape = const_tensor->GetOriginShape();
+    if (Ops::Base::IsUnknownRank(const_tensor_shape) || Ops::Base::IsUnknownShape(const_tensor_shape)) {
+        Ops::Base::SetUnknownShape(static_cast<int64_t>(dim_num), *y_shape);
+        return ge::GRAPH_SUCCESS;
+    }
+    size_t const_tensor_dim_num = static_cast<size_t>(const_tensor_shape.GetShapeSize());
     OP_CHECK_IF(const_tensor_dim_num != dim_num,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, const_tensor_name, std::to_string(const_tensor_dim_num).c_str(),
                                              std::to_string(dim_num).c_str()),
@@ -202,7 +208,13 @@ ge::graphStatus InferShapeForConvBackpropExtend3D(gert::InferShapeContext* conte
     const auto op_name = context->GetNodeName();
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null %s tensor", const_tensor_name),
                 return ge::GRAPH_FAILED);
-    size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
+    // unknown场景（[-2]unknown rank / [-1]shape未知），输出直接设为全-1，与V1行为对齐
+    const auto& const_tensor_shape = const_tensor->GetOriginShape();
+    if (Ops::Base::IsUnknownRank(const_tensor_shape) || Ops::Base::IsUnknownShape(const_tensor_shape)) {
+        Ops::Base::SetUnknownShape(extendDimSizeLimit, *y_shape);
+        return ge::GRAPH_SUCCESS;
+    }
+    size_t const_tensor_dim_num = static_cast<size_t>(const_tensor_shape.GetShapeSize());
     OP_CHECK_IF(const_tensor_dim_num != kConv2dDimSizeLimit,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, const_tensor_name, std::to_string(const_tensor_dim_num).c_str(),
                                              std::to_string(kConv2dDimSizeLimit).c_str()),
