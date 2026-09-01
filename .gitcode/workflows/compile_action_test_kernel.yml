@@ -1,0 +1,69 @@
+name: compile_action
+
+on:
+  workflow_call:
+    inputs:
+      task_name:
+        required: true
+        type: string
+      image_version:
+        required: true
+        type: string
+      package_name:
+        required: false
+        type: string
+        default: ''
+      arch:
+        required: false
+        type: string
+        default: 'x64'
+    outputs:
+      arm_run_url:
+        value: ${{jobs.JOB_compile.outputs.primary-url}}
+      arm_run_key:
+        value: ${{jobs.JOB_compile.outputs.primary-key}}
+      package_name:
+        value: ${{jobs.JOB_compile.outputs.package_name}}
+
+jobs:
+  JOB_compile:
+    name: compile
+    steps:
+      -
+        name: Checkout
+        identifier: process_checkout
+        uses: checkout
+        with:
+          ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+          skip-ssl-verify: true
+          token: ${{secrets.GIT_TOKEN}}
+      -
+        name: compile_acc
+        identifier: compile
+        uses: build-accelerate
+        with:
+          command: |
+            export WORKSPACE=${{ steps.process_checkout.outputs.path }}
+            cd ${{ steps.process_checkout.outputs.path }}
+            export task_name=${{ inputs.task_name }}
+            export TARGET_BRANCH=${{ env.TARGET_BRANCH }}
+            chmod +x .gitcode/scripts/acc_compile.sh .gitcode/my_project/build.sh
+            export JOB_NUM=64
+            BuildAccelerate bash .gitcode/scripts/compile.sh
+          #AC_SERVER_IP: ${{ vars.AC_SERVER_IP }}
+          AC_SERVER_IP: 192.168.0.178:192.168.0.6:192.168.0.241
+          AC_MODE: dis
+          AC_DIS_IMAGE: swr.cn-south-1.myhuaweicloud.com/pre_smoke/ubuntu24.04_x86:lv6_v1.1118
+          AC_REP_CMD: .gitcode/scripts/acc_compile.sh
+          #BuildAccelerate bash .gitcode/scripts/compile.sh
+          #  echo hello1
+          #  grep -C 10 "error" /tmp/nextbuild/nextbuild.log
+          #  echo hello2
+          #  grep -C 10 "Error" /tmp/nextbuild/nextbuild.log
+          #  echo hello3
+          #  grep -C 10 "failed" /tmp/nextbuild/nextbuild.log
+          #  echo hello4
+    if: "${{ default() }}"
+    runs-on:  ['dedicate-hosted', 'arch=x64', 'flavor=16u32g']
+    container:
+      image: swr.cn-south-1.myhuaweicloud.com/pre_smoke/ubuntu24.04_x86:lv6_v1.1118
