@@ -290,6 +290,7 @@ static ge::graphStatus PrepareTilingInput(gert::TilingContext* context, TilingIn
 // tiling 分发入口
 static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1、获取平台/属性信息并初始化 TilingData
     TilingInputInfo info{};
     OP_CHECK_IF(PrepareTilingInput(context, info) != ge::GRAPH_SUCCESS, OP_LOGE(context, "PrepareTilingInput failed"),
