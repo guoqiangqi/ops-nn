@@ -38,11 +38,17 @@
 using namespace AscendC;
 
 // Cube-only: there is no vector work in this operator at all.
-KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
+// AIC_ONLY -> AICORE。5102 是 fuse 核（MC62CM12AA.ini 的 cube_vector_combine=fuse，
+// kernel_macros.h 把它归到 ASCEND_IS_AICORE constexpr(true)），cube 和向量在同一个
+// 核里。声明成 AIC_ONLY 时框架按「只有 cube、没有 UB」给资源，TPipe::InitBuffer
+// 拿不到真实的 UB —— 表现为所有 GM->UB 搬运静默落空（读回来全 0）、第一条向量
+// 指令 SIGSEGV。这个算子要在同一段程序里做量化（向量）和两个卷积（cube），
+// 所以必须是统一核类型。
+KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AICORE);
 
-extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR scale1,
-                                                   GM_ADDR filter2, GM_ADDR bias2, GM_ADDR scale2, GM_ADDR y,
-                                                   GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR scale_x, GM_ADDR filter1, GM_ADDR bias1,
+                                                   GM_ADDR scale1, GM_ADDR filter2, GM_ADDR bias2, GM_ADDR scale2,
+                                                   GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -51,6 +57,6 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
 
     GET_TILING_DATA(tilingData, tiling);
 
-    FusedConv2d::FusedConv2dKernel(x, filter1, bias1, scale1, filter2, bias2, scale2, y, tilingData.chunksPerCore,
-                                   tilingData.chunkTotal);
+    FusedConv2d::FusedConv2dKernel(x, scale_x, filter1, bias1, scale1, filter2, bias2, scale2, y,
+                                   tilingData.chunksPerCore, tilingData.chunkTotal);
 }

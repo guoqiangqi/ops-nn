@@ -22,28 +22,38 @@
 #include "platform/soc_spec.h"
 
 namespace {
-// Mirrors op_kernel/arch35/fused_conv2d_geometry.h. The kernel's L1 residency
-// argument only closes for this shape, so tiling refuses everything else rather
-// than emitting a kernel launch that would read out of bounds.
-//     x    [1, 32, 288, 112] int8  -- conv1 3x3 s1 p1 -->
-//     mid  [1, 64, 288, 112] int8  -- conv2 3x3 s2 p1 -->
-//     y    [1, 96, 144,  56] fp16
-// C0 is 32 for int8 (a C0 is always 32 BYTES on Ascend), so C1 = CI/C0 = 1 and
-// x's dim 0 is 1*288*112 = 32,256. The two convolutions no longer share a K:
-// K1 = C1*kh*kw*C0 = 1*9*32 = 288 and K2 = (Cout1/C0)*9*32 = 576.
+// Mirrors op_kernel/arch35/fused_conv2d_geometry.h. The kernel's on-chip
+// residency argument only closes for this shape, so tiling refuses everything
+// else rather than emitting a launch that would read out of bounds.
+//
+//     x        [1, 32, 288, 112] fp16   NCHW 字节序
+//     scale_x  [1]               fp32
+//     filter1  [9, 4, 16, 32]    int8   [64, 32, 3, 3] 的 FRACTAL_Z
+//     bias1    [64]              int32
+//     scale1   [64]              uint64
+//     filter2  [18, 6, 16, 32]   int8   [96, 64, 3, 3] 的 FRACTAL_Z
+//     bias2    [96]              fp16
+//     scale2   [96]              uint64
+//     y        [1, 96, 144, 56]  fp16   NCHW 字节序
+//
+// FRACTAL_Z 的四个维度是 [Cin1*KH*KW, Cout1, 16, C0]，C0 = 32（int8）。摊平之后
+// 和 kernel 在 L1 里要的 NZ 块逐字节相同，所以 GM->L1 是一条连续拷贝。
 constexpr int64_t C0 = 32;
 constexpr int64_t CI = 32;
 constexpr int64_t HI = 288;
 constexpr int64_t WI = 112;
 constexpr int64_t COUT1 = 64;
 constexpr int64_t COUT2 = 96;
-constexpr int64_t HO = 144; // conv2's output height, = the operator's Ho
-constexpr int64_t WO = 56;
-constexpr int64_t K1 = (CI / C0) * 3 * 3 * C0;    // 288
-constexpr int64_t K2 = (COUT1 / C0) * 3 * 3 * C0; // 576
+constexpr int64_t HO2 = 144;
+constexpr int64_t WO2 = 56;
+constexpr int64_t KH = 3;
+constexpr int64_t KW = 3;
+constexpr int64_t FZ1_K = (CI / C0) * KH * KW;    // 9
+constexpr int64_t FZ1_N = COUT1 / 16;             // 4
+constexpr int64_t FZ2_K = (COUT1 / C0) * KH * KW; // 18
+constexpr int64_t FZ2_N = COUT2 / 16;             // 6
 constexpr int64_t HB = 18;
-constexpr int64_t NCHUNK = HO / HB; // 8
-constexpr int64_t M_OUT = HO * WO;  // 8064
+constexpr int64_t NCHUNK = HO2 / HB; // 8
 } // namespace
 
 namespace optiling {
@@ -73,33 +83,39 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     //   0 x, 1 filter1, 2 bias1, 3 scale1, 4 filter2, 5 bias2, 6 scale2.
     // scale1/scale2 were INSERTED after their biases, so filter2 moved 3 -> 4.
     const gert::StorageShape* xShape = context->GetInputShape(0);
-    const gert::StorageShape* f1Shape = context->GetInputShape(1);
-    const gert::StorageShape* b1Shape = context->GetInputShape(2);
-    const gert::StorageShape* s1Shape = context->GetInputShape(3);
-    const gert::StorageShape* f2Shape = context->GetInputShape(4);
-    const gert::StorageShape* b2Shape = context->GetInputShape(5);
-    const gert::StorageShape* s2Shape = context->GetInputShape(6);
+    const gert::StorageShape* qsShape = context->GetInputShape(1);
+    const gert::StorageShape* f1Shape = context->GetInputShape(2);
+    const gert::StorageShape* b1Shape = context->GetInputShape(3);
+    const gert::StorageShape* s1Shape = context->GetInputShape(4);
+    const gert::StorageShape* f2Shape = context->GetInputShape(5);
+    const gert::StorageShape* b2Shape = context->GetInputShape(6);
+    const gert::StorageShape* s2Shape = context->GetInputShape(7);
     const gert::StorageShape* yShape = context->GetOutputShape(0);
-    if (xShape == nullptr || f1Shape == nullptr || b1Shape == nullptr || s1Shape == nullptr || f2Shape == nullptr ||
-        b2Shape == nullptr || s2Shape == nullptr || yShape == nullptr) {
+    if (xShape == nullptr || qsShape == nullptr || f1Shape == nullptr || b1Shape == nullptr || s1Shape == nullptr ||
+        f2Shape == nullptr || b2Shape == nullptr || s2Shape == nullptr || yShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
 
     auto dimOr = [](const gert::StorageShape* s, size_t i) -> int64_t {
         return i < s->GetStorageShape().GetDimNum() ? s->GetStorageShape().GetDim(i) : -1;
     };
+    auto nDims = [](const gert::StorageShape* s) -> size_t { return s->GetStorageShape().GetDimNum(); };
 
     // Refuse loudly. A fused operator that silently accepted a shape it cannot
     // serve would produce wrong numbers, which is far worse than not running.
-    // The four 1-D tables (bias1, scale1, bias2, scale2) are all [Cout]. They
-    // are checked here because a short scale table is the one shape error that
-    // would NOT trap: the kernel copies a fixed Cout*8 B into L1 regardless.
-    bool ok = dimOr(xShape, 0) == (CI / C0) * HI * WI && dimOr(xShape, 1) == C0 &&
-              dimOr(f1Shape, 0) == COUT1 && dimOr(f1Shape, 1) == K1 &&
-              dimOr(f2Shape, 0) == COUT2 && dimOr(f2Shape, 1) == K2 &&
+    // 四张 1-D 表（bias1/scale1 长 64、bias2/scale2 长 96）也在这里校验:表短了
+    // 是唯一不会自行暴露的 shape 错误，因为 kernel 无论如何都搬固定的字节数。
+    bool ok = nDims(xShape) == 4 && dimOr(xShape, 0) == 1 && dimOr(xShape, 1) == CI && dimOr(xShape, 2) == HI &&
+              dimOr(xShape, 3) == WI &&
+              dimOr(qsShape, 0) == 1 &&
+              nDims(f1Shape) == 4 && dimOr(f1Shape, 0) == FZ1_K && dimOr(f1Shape, 1) == FZ1_N &&
+              dimOr(f1Shape, 2) == 16 && dimOr(f1Shape, 3) == C0 &&
+              nDims(f2Shape) == 4 && dimOr(f2Shape, 0) == FZ2_K && dimOr(f2Shape, 1) == FZ2_N &&
+              dimOr(f2Shape, 2) == 16 && dimOr(f2Shape, 3) == C0 &&
               dimOr(b1Shape, 0) == COUT1 && dimOr(s1Shape, 0) == COUT1 &&
               dimOr(b2Shape, 0) == COUT2 && dimOr(s2Shape, 0) == COUT2 &&
-              dimOr(yShape, 0) == M_OUT && dimOr(yShape, 1) == COUT2;
+              nDims(yShape) == 4 && dimOr(yShape, 0) == 1 && dimOr(yShape, 1) == COUT2 &&
+              dimOr(yShape, 2) == HO2 && dimOr(yShape, 3) == WO2;
     if (!ok) {
         return ge::GRAPH_FAILED;
     }
@@ -117,8 +133,8 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     tilingData.set_win(static_cast<uint32_t>(WI));
     tilingData.set_cout1(static_cast<uint32_t>(COUT1));
     tilingData.set_cout2(static_cast<uint32_t>(COUT2));
-    tilingData.set_ho2(static_cast<uint32_t>(HO));
-    tilingData.set_wo2(static_cast<uint32_t>(WO));
+    tilingData.set_ho2(static_cast<uint32_t>(HO2));
+    tilingData.set_wo2(static_cast<uint32_t>(WO2));
     tilingData.set_chunkTotal(static_cast<uint32_t>(NCHUNK));
     tilingData.set_chunksPerCore(chunksPerCore);
     tilingData.set_blockDim(blockDim);
@@ -152,9 +168,11 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
     if (yShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    yShape->SetDimNum(2);
-    yShape->SetDim(0, M_OUT);
+    yShape->SetDimNum(4);
+    yShape->SetDim(0, 1);
     yShape->SetDim(1, COUT2);
+    yShape->SetDim(2, HO2);
+    yShape->SetDim(3, WO2);
     return ge::GRAPH_SUCCESS;
 }
 
