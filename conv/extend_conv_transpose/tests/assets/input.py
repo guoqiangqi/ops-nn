@@ -12,11 +12,7 @@
 
 import numpy as np
 
-__input__ = {
-    "kernel": {
-        "extend_conv_transpose": "extend_conv_transpose_input"
-    }
-}
+__input__ = {"kernel": {"extend_conv_transpose": "extend_conv_transpose_input"}}
 
 
 def encode_deq_scale_u64(fp32_vals):
@@ -31,18 +27,24 @@ def encode_deq_scale_u64(fp32_vals):
     return u32.astype(np.uint64)
 
 
-def extend_conv_transpose_input(input_size, x, filter, bias=None, scale=None,
-                                 *,
-                                 strides: list = None,
-                                 pads: list = None,
-                                 dilations: list = None,
-                                 groups: int = 1,
-                                 data_format: str = "NDHWC",
-                                 output_padding: list = None,
-                                 offset_x: int = 0,
-                                 fusion_mode: int = 0,
-                                 y_quant_mode: int = 0,
-                                 **kwargs):
+def extend_conv_transpose_input(
+    input_size,
+    x,
+    filter,
+    bias=None,
+    scale=None,
+    *,
+    strides: list = None,
+    pads: list = None,
+    dilations: list = None,
+    groups: int = 1,
+    data_format: str = "NDHWC",
+    output_padding: list = None,
+    offset_x: int = 0,
+    fusion_mode: int = 0,
+    y_quant_mode: int = 0,
+    **kwargs,
+):
     """
     Input function for extend_conv_transpose.
     All the parameters (names and order) follow @extend_conv_transpose_def.cpp without outputs.

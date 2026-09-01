@@ -36,11 +36,7 @@ Quantization semantics (INT8 x * INT8 filter -> INT32 accumulator -> fixpipe deq
   bit 46 = offset-present flag.
 """
 
-__golden__ = {
-    "kernel": {
-        "extend_conv_transpose": "extend_conv_transpose_golden"
-    }
-}
+__golden__ = {"kernel": {"extend_conv_transpose": "extend_conv_transpose_golden"}}
 
 NCDHW_FORMAT = "NCDHW"
 NDHWC_FORMAT = "NDHWC"
@@ -48,7 +44,9 @@ FP32_STR = "float32"
 
 # conv_bp_input_sub_func_utils.h: DQ_SCALAR_QF_ONE = 0x37800000, used by fixpipe
 # SetQuantInt32ToHalf/SetQuantInt8 when no scale input is connected (NO_QUANT).
-DQ_SCALAR_QF_ONE = float(np.array([0x37800000], dtype=np.uint32).view(np.float32)[0])  # 2^-16
+DQ_SCALAR_QF_ONE = float(
+    np.array([0x37800000], dtype=np.uint32).view(np.float32)[0]
+)  # 2^-16
 
 DEQ_SCALE_MASK = np.uint32(0xFFFFE000)
 
@@ -95,7 +93,13 @@ def ceil_div(a, b):
 def determine_c0(dtype):
     if dtype in ["float16", "bfloat16"]:
         return 16
-    elif dtype in ["float8_e4m3fn", "float8_e5m2", "float4_e2m1", "float4_e1m2", "hifloat8"]:
+    elif dtype in [
+        "float8_e4m3fn",
+        "float8_e5m2",
+        "float4_e2m1",
+        "float4_e1m2",
+        "hifloat8",
+    ]:
         return 32
     elif dtype == "int8":
         return 32
@@ -121,7 +125,9 @@ def to_NDC1HWC0_from_NCDHW(data, ori_shape):
     c1 = ceil_div(c, c0)
     if c1 * c0 > c:
         num_2_padding_in_c = c1 * c0 - c
-        zero_padding_array = np.zeros((n, num_2_padding_in_c, d, h, w), dtype=data.dtype)
+        zero_padding_array = np.zeros(
+            (n, num_2_padding_in_c, d, h, w), dtype=data.dtype
+        )
         data = np.concatenate((data, zero_padding_array), axis=1)
     data = data.reshape((n, c1, c0, d, h, w))
     data = data.transpose(0, 3, 1, 4, 5, 2)
@@ -141,8 +147,12 @@ def process_input_formats(x, filter, input_formats, input_ori_shapes=None):
     if input_x_format == NDHWC_FORMAT:
         # NDHWC -> NCDHW: (N, D, H, W, C) -> (N, C, D, H, W)
         x = x.transpose(0, 4, 1, 2, 3)
-    elif input_x_format == NCDHW_FORMAT and x.ndim == 6 and input_ori_shapes is not None \
-            and len(input_ori_shapes) > 1:
+    elif (
+        input_x_format == NCDHW_FORMAT
+        and x.ndim == 6
+        and input_ori_shapes is not None
+        and len(input_ori_shapes) > 1
+    ):
         # NDC1HWC0 (6D physical) -> NCDHW (5D logical)
         x = to_NCDHW_from_NDC1HWC0(x, input_ori_shapes[1])
 
@@ -165,8 +175,12 @@ def process_output_format(out, output_format, output_ori_shapes=None, x_was_6d=F
     if output_format == NDHWC_FORMAT:
         # NCDHW -> NDHWC: (N, C, D, H, W) -> (N, D, H, W, C)
         out = out.transpose(0, 2, 3, 4, 1)
-    elif output_format == NCDHW_FORMAT and x_was_6d and output_ori_shapes \
-            and len(output_ori_shapes) > 0:
+    elif (
+        output_format == NCDHW_FORMAT
+        and x_was_6d
+        and output_ori_shapes
+        and len(output_ori_shapes) > 0
+    ):
         # NCDHW (5D logical) -> NDC1HWC0 (6D physical)
         out = to_NDC1HWC0_from_NCDHW(out, output_ori_shapes[0])
     return out
@@ -181,9 +195,23 @@ def parse_pads(pads):
     """
     if isinstance(pads, (list, tuple)):
         if len(pads) == 6:
-            return int(pads[0]), int(pads[1]), int(pads[2]), int(pads[3]), int(pads[4]), int(pads[5])
+            return (
+                int(pads[0]),
+                int(pads[1]),
+                int(pads[2]),
+                int(pads[3]),
+                int(pads[4]),
+                int(pads[5]),
+            )
         elif len(pads) == 3:
-            return int(pads[0]), int(pads[0]), int(pads[1]), int(pads[1]), int(pads[2]), int(pads[2])
+            return (
+                int(pads[0]),
+                int(pads[0]),
+                int(pads[1]),
+                int(pads[1]),
+                int(pads[2]),
+                int(pads[2]),
+            )
         else:
             val = int(pads[0])
             return val, val, val, val, val, val
@@ -215,19 +243,24 @@ def parse_dhw_attrs(vals, data_format):
         return val, val, val
 
 
-def extend_conv_transpose_golden(input_size, x, filter, bias=None, scale=None,
-                                  *,
-                                  strides: list,
-                                  pads: list,
-                                  dilations: list = [1, 1, 1, 1, 1],
-                                  groups: int = 1,
-                                  data_format: str = NDHWC_FORMAT,
-                                  output_padding: list = [0, 0, 0, 0, 0],
-                                  offset_x: int = 0,
-                                  fusion_mode: int = 0,
-                                  y_quant_mode: int = 0,
-                                  **kwargs,
-                                  ):
+def extend_conv_transpose_golden(
+    input_size,
+    x,
+    filter,
+    bias=None,
+    scale=None,
+    *,
+    strides: list,
+    pads: list,
+    dilations: list = [1, 1, 1, 1, 1],
+    groups: int = 1,
+    data_format: str = NDHWC_FORMAT,
+    output_padding: list = [0, 0, 0, 0, 0],
+    offset_x: int = 0,
+    fusion_mode: int = 0,
+    y_quant_mode: int = 0,
+    **kwargs,
+):
     """
     Kernel golden for extend_conv_transpose (INT8 quantized conv transpose, Ascend950).
 
@@ -242,7 +275,9 @@ def extend_conv_transpose_golden(input_size, x, filter, bias=None, scale=None,
     """
     import torch
 
-    input_formats = kwargs.get("input_formats", [NCDHW_FORMAT, NCDHW_FORMAT, NCDHW_FORMAT])
+    input_formats = kwargs.get(
+        "input_formats", [NCDHW_FORMAT, NCDHW_FORMAT, NCDHW_FORMAT]
+    )
     input_ori_shapes = kwargs.get("input_ori_shapes", None)
     output_dtypes = kwargs.get("output_dtypes", [FP32_STR])
     output_formats = kwargs.get("output_formats", [NCDHW_FORMAT])
@@ -299,14 +334,25 @@ def extend_conv_transpose_golden(input_size, x, filter, bias=None, scale=None,
     extra_pad_left = max(0, pad_left - pad_right)
     extra_pad_right = max(0, pad_right - pad_left)
 
-    if any([extra_pad_d_front, extra_pad_d_back, extra_pad_top, extra_pad_bottom,
-            extra_pad_left, extra_pad_right]):
+    if any(
+        [
+            extra_pad_d_front,
+            extra_pad_d_back,
+            extra_pad_top,
+            extra_pad_bottom,
+            extra_pad_left,
+            extra_pad_right,
+        ]
+    ):
         # out shape is (N, C, D, H, W)
         _, _, d, h, w = out.shape
-        out = out[:, :,
-                  extra_pad_d_front:d - extra_pad_d_back,
-                  extra_pad_top:h - extra_pad_bottom,
-                  extra_pad_left:w - extra_pad_right]
+        out = out[
+            :,
+            :,
+            extra_pad_d_front : d - extra_pad_d_back,
+            extra_pad_top : h - extra_pad_bottom,
+            extra_pad_left : w - extra_pad_right,
+        ]
 
     # Dequantization on the fixpipe: y = acc_i32 * deq_scale (+ requant offset for int8 output)
     output_dtype = output_dtypes[0]
