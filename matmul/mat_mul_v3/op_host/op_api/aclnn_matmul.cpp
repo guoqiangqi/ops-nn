@@ -624,9 +624,6 @@ public:
 
     aclnnStatus Impl() override
     {
-        if (IsCapableForMultiMul(matA, matB, cubeMathType)) {
-            CHECK_RET(MultiMulTranspose(matA, matB, cubeMathType, executor), ACLNN_ERR_INNER_NULLPTR);
-        }
         const aclTensor* out = MatmulProcess(matA, matB, output, cubeMathType, opInfo, executor);
         CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

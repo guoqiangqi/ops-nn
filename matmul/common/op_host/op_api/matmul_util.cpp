@@ -1443,6 +1443,12 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
                          output
   */
 
+    // 2D高精度模式下转置为false true
+    if (!(self->IsEmpty() || mat2->IsEmpty()) && IsCapableForMultiMul(self, mat2, cubeMathType)) {
+        CHECK_RET(MultiMulTranspose(self, mat2, cubeMathType, executor), nullptr);
+        transposeX2 = IsTransposeLastTwoDims(mat2);
+    }
+
     // 左输入矩阵非连续
     bool isSelfSlice = IsSliceNonContiguous(self, mat2, cubeMathType);
     CHECK_RET(CheckShapeValid(self, mat2, transposeX2, isSelfSlice), nullptr);
