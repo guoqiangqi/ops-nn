@@ -28,7 +28,7 @@ class FusedAdamTiling {
 public:
     explicit FusedAdamTiling(gert::TilingContext* context) : tilingContext_(context) {};
 
-    void CalcTilingData();
+    ge::graphStatus CalcTilingData();
     uint64_t CalcTilingKey();
     void SetTilingData(FusedAdamTilingData* tilingData);
     ge::graphStatus GetPlatformInfo();

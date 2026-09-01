@@ -19,7 +19,6 @@
 #include "kernel_operator.h"
 #include "fused_adam_utils.h"
 #include "fused_adam_tiling_data.h"
-// #include "utils/debug/asc_printf.h"
 
 namespace FusedAdam {
 using namespace AscendC;

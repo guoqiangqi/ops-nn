@@ -312,9 +312,13 @@ ge::graphStatus FusedAdamTiling::GetInputTensorInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-void FusedAdamTiling::CalcTilingData()
+ge::graphStatus FusedAdamTiling::CalcTilingData()
 {
     int64_t sizePerElem = ge::GetSizeByDataType(dataType_);
+    if (sizePerElem == 0) {
+        OP_LOGE(tilingContext_, "sizePerElem must be greater than 0");
+        return ge::GRAPH_FAILED;
+    }
     int64_t elementsPerBlock = BLOCK_SIZE / sizePerElem;
     int64_t blocksPerCore = SINGLE_CORE_PROCESS_BYTES_LOWER_BOUND / BLOCK_SIZE;
     usedCoreNum_ = std::min<uint64_t>(coreNum_, MAX_CORE_CONT_950); // just defense
@@ -328,6 +332,10 @@ void FusedAdamTiling::CalcTilingData()
     }
     uint32_t tempBlockPerCore = (totalBlocks + usedCoreNum_ - 1) / usedCoreNum_;
     blocksPerCore = max(blocksPerCore, static_cast<int64_t>(tempBlockPerCore));
+    if (blocksPerCore == 0) {
+        OP_LOGE(tilingContext_, "blocksPerCore must be greater than 0");
+        return ge::GRAPH_FAILED;
+    }
     usedCoreNum_ = (totalBlocks + blocksPerCore - 1) / blocksPerCore;
     if (totalDataCount_ == 0) {
         usedCoreNum_ = 1;
@@ -365,6 +373,7 @@ void FusedAdamTiling::CalcTilingData()
             tensorEndOffsetList_[coreIdx] = blockOffsetInTensor * elementsPerBlock;
         }
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 uint64_t FusedAdamTiling::CalcTilingKey()
