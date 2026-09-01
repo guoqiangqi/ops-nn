@@ -26,7 +26,7 @@
 #include "platform/platform_infos_def.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
-#include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
+#include "../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "test_cube_util.h"
 
 #define SUCCESS 0
@@ -1090,47 +1090,23 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      0,
      ""}};
 
-static std::string GetPlatformConfigKey(const std::string& compile_info)
+static void ThreadFunc(const Conv3DBpInputV2TilingTestParam* params, size_t testcase_num, size_t thread_idx,
+                       size_t thread_num)
 {
-    try {
-        auto j = nlohmann::json::parse(compile_info);
-        std::string key;
-        if (j.contains("hardware_info")) {
-            key += j["hardware_info"].dump();
-        }
-        if (j.contains("block_dim")) {
-            key += j["block_dim"].dump();
-        }
-        return key;
-    } catch (...) {
-        return compile_info;
+    for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
+        TestOneParamCase(params[idx]);
     }
 }
 
 static void TestMultiThread(const Conv3DBpInputV2TilingTestParam* params, size_t testcase_num, size_t thread_num)
 {
-    if (thread_num == 0) {
-        return;
-    }
-    std::map<std::string, std::vector<size_t>> config_groups;
-    for (size_t i = 0; i < testcase_num; ++i) {
-        config_groups[GetPlatformConfigKey(params[i].compile_info)].push_back(i);
+    std::thread threads[thread_num];
+    for (size_t idx = 0; idx < thread_num; ++idx) {
+        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num);
     }
 
-    for (const auto& kv : config_groups) {
-        const auto& indices = kv.second;
-        std::vector<std::thread> threads;
-        threads.reserve(thread_num);
-        for (size_t t = 0; t < thread_num; ++t) {
-            threads.emplace_back([&indices, params, t, thread_num]() {
-                for (size_t i = t; i < indices.size(); i += thread_num) {
-                    TestOneParamCase(params[indices[i]]);
-                }
-            });
-        }
-        for (auto& thread : threads) {
-            thread.join();
-        }
+    for (size_t idx = 0; idx < thread_num; ++idx) {
+        threads[idx].join();
     }
 }
 
