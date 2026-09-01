@@ -37,8 +37,9 @@ void L2Cache::SetL2CacheFlagBase(bool& aEnableL2Cache, bool& bEnableL2Cache) con
     }
 
     auto& matmulTiling = tilingData_.matmulTiling;
-    // m切多核
-    if (static_cast<uint64_t>(matmulTiling.singleCoreM) < args_.mValue) {
+    // m切多核(含单核内M按baseM分块: baseM<mValue时B会被多次扫描, 也需开L2)
+    if (static_cast<uint64_t>(matmulTiling.singleCoreM) < args_.mValue ||
+        static_cast<uint64_t>(matmulTiling.baseM) < args_.mValue) {
         bEnableL2Cache = true;
     }
     // n切多核
