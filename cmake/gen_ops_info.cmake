@@ -537,6 +537,10 @@ function(gen_ops_info_and_python)
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
     COMMAND cp -r ${BLAZE}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass
+    COMMAND cp -r ${CATLASS}/catlass/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tla
+    COMMAND cp -r ${CATLASS}/tla/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tla
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/impl/tensor_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/impl/tensor_api
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/include/tensor_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/include/tensor_api
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/impl/c_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/impl/c_api
@@ -554,6 +558,14 @@ function(gen_ops_info_and_python)
     install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze/
       DESTINATION ${IMPL_INSTALL_DIR}/common/blaze
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/catlass
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tla/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/tla
     )
     install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/

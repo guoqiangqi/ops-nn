@@ -28,16 +28,6 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAY
 __aicore__ inline void MatMulBasicKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
                                          const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {
-    if (AscendC::GetBlockIdx() == 0) {
-        AscendC::printf("[MatMulV3-KERNEL(BASIC)] kernel=MatMulBasicKernel m=%u n=%u k=%u baseM=%u baseN=%u baseK=%u "
-                        "mL1=%u nL1=%u kL1=%u l1BufferNum=%u l0cDB=%u ubDB=%u usedCoreNum=%u, mmadParams=%u, l2CacheDisable=%u\n",
-                        tilingData.m, tilingData.n, tilingData.k, tilingData.baseM, tilingData.baseN, tilingData.baseK,
-                        tilingData.mL1, tilingData.nL1, tilingData.kL1, static_cast<uint32_t>(tilingData.l1BufferNum),
-                        static_cast<uint32_t>(tilingData.l0cDB), static_cast<uint32_t>(tilingData.ubDB),
-                        tilingData.usedCoreNum,
-                        static_cast<uint32_t>(tilingData.mmadParam),
-                        static_cast<uint32_t>(tilingData.l2CacheDisable));
-    }
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
     using BType = B_TYPE;
