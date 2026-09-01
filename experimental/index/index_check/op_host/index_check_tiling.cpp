@@ -141,8 +141,8 @@ void IndexCheckTiling::CalcCoreAndBatch()
         OP_LOGD(tilingContext_, "CalcCoreAndBatch: maxBatchSize is 0, use alignUnit %lu as fallback.", alignUnit);
         maxBatchSize_ = alignUnit;
     }
-    OP_LOGD(tilingContext_, "CalcCoreAndBatch: usedCoreNum: %lu, bytesPerElement: %lu, maxBatchSize: %lu",
-            usedCoreNum_, bytesPerElement, maxBatchSize_);
+    OP_LOGD(tilingContext_, "CalcCoreAndBatch: usedCoreNum: %lu, bytesPerElement: %lu, maxBatchSize: %lu", usedCoreNum_,
+            bytesPerElement, maxBatchSize_);
 }
 
 ge::graphStatus IndexCheckTiling::RunKernelTiling()
