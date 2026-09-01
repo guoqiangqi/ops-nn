@@ -70,6 +70,8 @@ std::vector<ge::fusion::PatternUniqPtr> BuildMatMulV2Patterns(const std::string&
 std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulPatterns(const std::string& prefix);
 std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulV2Patterns(const std::string& prefix);
 
+bool GetTransposePermFromConst(const ge::GNode& transposeNode, std::vector<int64_t>& permValue);
+
 } // namespace ops
 
 #endif // NN_MATMUL_FUSION_UTILS_PASS_H

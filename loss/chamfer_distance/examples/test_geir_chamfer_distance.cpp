@@ -44,7 +44,8 @@ string GetTime()
     return string(b);
 }
 
-// pred 落在 (0,1) 开区间: 取 0.5; target 为 one-hot, 这里整行置 1 只为构图打通, 不校验数值
+// 构图打通用的常量输入: 点坐标一律填 0.5(fp16 用 0x3800 表示 ~0.5), 整型分支填 1。
+// 本样例只验证 GE 图能否构建与执行, 不校验数值结果。
 int32_t GenData(vector<int64_t> shapes, Tensor& tensor, TensorDesc& desc, DataType dt)
 {
     desc.SetRealDimCnt(shapes.size());
