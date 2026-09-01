@@ -1,18 +1,15 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of the
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS PROGRAM IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
  * \file conv3d_dx_v2_vec_impl.h
- * \brief Multi-core scalar vector implementation of Conv3DBackpropInput.
- *        Reads gradOutput directly from GM (no workspace expand) — eliminates
- *        all workspace/expand/sync complexity. UB staging (MTE bulk load +
- *        vector accumulation) is a known future optimization.
+ * \brief Conv3DBackpropInput vector 兜底 kernel：逐行累加，超 L1 场景下替代 cube 路径。
  */
 #ifndef CONV3D_DX_V2_VEC_IMPL_H
 #define CONV3D_DX_V2_VEC_IMPL_H
@@ -48,8 +45,8 @@ class KernelConv3dBackpropInputVecImpl {
 public:
     __aicore__ inline KernelConv3dBackpropInputVecImpl() {}
 
-    __aicore__ inline void Init(GM_ADDR gradOutput, GM_ADDR weight, GM_ADDR gradInput,
-                                GM_ADDR workspace, const Conv3DBackpropInputV2TilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR gradOutput, GM_ADDR weight, GM_ADDR gradInput, GM_ADDR workspace,
+                                const Conv3DBackpropInputV2TilingData* tilingData)
     {
         const auto& dx = tilingData->conv3DDxTiling;
         batch = dx.batch;
@@ -64,20 +61,27 @@ public:
         kernelD = dx.dk;
         kernelH = dx.hk;
         kernelW = dx.wk;
-        // groups>1 时 weight 为 [Cout, Cin/groups, kD,kH,kW] 分组布局，需按组定位
+        // groups>1 时 weight 为分组布局，需按组定位
         groups = dx.group == 0 ? 1 : dx.group;
         cinPerGroup = gradInC / groups;
         coutPerGroup = gradOutC / groups;
 
-        strideD = dx.strideD; strideH = dx.strideH; strideW = dx.strideW;
-        dilationD = dx.dilationD; dilationH = dx.dilationH; dilationW = dx.dilationW;
+        strideD = dx.strideD;
+        strideH = dx.strideH;
+        strideW = dx.strideW;
+        dilationD = dx.dilationD;
+        dilationH = dx.dilationH;
+        dilationW = dx.dilationW;
         padFront = dx.padFront;
-        padHDx = dx.padHDx; padUDx = dx.padUDx; padLDx = dx.padLDx;
-        dilatedHk = dx.dilatedHk; dilatedWk = dx.dilatedWk;
+        padHDx = dx.padHDx;
+        padUDx = dx.padUDx;
+        padLDx = dx.padLDx;
+        dilatedHk = dx.dilatedHk;
+        dilatedWk = dx.dilatedWk;
         alignedDilatedW = dx.alignedDilatedW;
         dataPerBlock = dx.dataPerBlock == 0 ? static_cast<uint32_t>(32 / sizeof(T)) : dx.dataPerBlock;
         alignedWi = ((gradInW + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
-        // strideW>1 时相位分解的类缓冲长度：类元素 wi = p + k*strideW，类长 ≈ gradInW/strideW
+        // strideW>1 时相位分解的类缓冲长度 ≈ gradInW/strideW
         const uint32_t sW = strideW > 1 ? static_cast<uint32_t>(strideW) : 1;
         classAlignedWi = (((gradInW + sW - 1) / sW + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
         vecScalarOnly = dx.vecScalarOnly;
@@ -94,13 +98,10 @@ public:
         gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalGradIn);
 
         pipe.InitBuffer(tmpBufWeightDilated, dilatedHk * alignedDilatedW * sizeof(T));
-        // BF16/FP16 共用：W 维向量化快路径（DataCopyPad + FP32 rowAcc）+ 标量 FP32 累加兜底；
-        // strideW>1 相位分解类缓冲仅 BF16 使用（tiling 只对 BF16 置 vecScalarOnly）。
+        // BF16/FP16 共用：W 维向量化快路径 + FP32 累加兜底；strideW>1 相位分解仅 BF16 使用
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             if (vecScalarOnly) {
-                // tiling 已按 UB 预算降级（仅 BF16）：放得下 rowAcc+outH 时走
-                // ComputeRowScalarAcc（FP32 累加，精度口径与向量路径一致）；极端大 wi
-                // 仅保留 weightDilated，走逐点舍入的纯标量 ComputeRow。
+                // UB 预算降级：放得下 rowAcc+outH 时走 ComputeRowScalarAcc，否则纯标量 ComputeRow
                 if (useScalarAcc) {
                     pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
                     pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
@@ -119,11 +120,9 @@ public:
                 pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
             }
         } else if constexpr (std::is_same<T, half>::value) {
-            // FP16 与 BF16 共用 FP32 累加路径：strideW==1 快路径需要全行缓冲；
-            // 其余场景（标量 FP32 累加兜底）只需 rowAcc/outH 两个缓冲（省一半 UB）。
+            // FP16 与 BF16 共用：快路径需全行缓冲，标量兜底只需 rowAcc/outH
             if (vecScalarOnly) {
-                // tiling 已按 UB 预算降级：放得下 rowAcc+outH 时走 ComputeRowScalarAcc
-                // （FP32 累加），极端大 wi 仅保留 weightDilated，走纯标量 ComputeRow。
+                // UB 预算降级：放得下 rowAcc+outH 时走 ComputeRowScalarAcc，否则纯标量 ComputeRow
                 if (useScalarAcc) {
                     pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
                     pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
@@ -138,9 +137,7 @@ public:
                 pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
             }
         } else if constexpr (std::is_same<T, float>::value) {
-            // FP32 与 FP16/BF16 共用 FP32 累加向量路径：strideW==1 走 W 维向量化快路径
-            // （消除逐 tap 标量 GM 读改写，大 shape 不再 AI core 超时）；strideW>1 或
-            // pad 超限时降级 ComputeRowScalarAcc，只需 rowAcc/outH 两个缓冲（省一半 UB）。
+            // FP32：strideW==1 走 W 维向量化快路径，否则降级 ComputeRowScalarAcc
             if (vecScalarOnly) {
                 // 极端大 wi 时 tiling 已降级：仅保留 weightDilated，走 ComputeRow 标量路径
             } else if (CanUseBf16VecRow()) {
@@ -155,8 +152,7 @@ public:
         }
         if constexpr (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value ||
                       std::is_same<T, float>::value) {
-            // 事件 ID 一次性获取、循环内复用。禁止在热循环里反复 FetchEventID
-            // （EventID 数量有限，且连续 Set 同一 ID 是未定义行为）。
+            // 事件 ID 一次性获取、循环内复用（热循环内反复 Fetch 是未定义行为）
             evtVToMte2_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
             evtMte2ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
             evtVToMte3_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
@@ -172,8 +168,7 @@ public:
         if (blockIdx >= blockDim) {
             return;
         }
-        // 行分区：gradInput 的 (n,ci,di,hi) 行扁平化后均分给各核。
-        // 行内完整持有 (co,dk) 归约 → 无竞争；gradOutput 只读 → 无需 SyncAll。
+        // 行分区：各行独立归约 (co,dk)，无竞争、无需 SyncAll
         uint64_t totalRows = static_cast<uint64_t>(batch) * gradInC * gradInD * gradInH;
         uint64_t start, end;
         Partition(blockIdx, blockDim, totalRows, start, end);
@@ -193,9 +188,7 @@ public:
                     ComputeRowScalarAcc(r);
                 }
             } else if constexpr (std::is_same<T, half>::value) {
-                // FP16 与 BF16 共用 FP32 累加：strideW==1 走 W 维向量化快路径（FP32 rowAcc，
-                // 末尾单次 CAST_RINT 舍入），其余场景走标量 FP32 累加兜底。消除逐点半精度
-                // 舍入漂移，大 kernel 归约精度满足 L2。
+                // FP16/BF16：FP32 累加 + 行末单次舍入，消除逐点舍入漂移满足 L2
                 if (vecScalarOnly) {
                     if (useScalarAcc) {
                         ComputeRowScalarAcc(r);
@@ -208,9 +201,7 @@ public:
                     ComputeRowScalarAcc(r);
                 }
             } else if constexpr (std::is_same<T, float>::value) {
-                // FP32 原生 fp32 累加，数值语义与 ComputeRow 完全一致（同累加顺序、无中间
-                // 舍入），向量化后无精度变化；向量快路径把 W 维从逐元素标量变成向量指令，
-                // 33~67M 元素大 shape 不再因纯标量 ComputeRow 导致 AI core 超时。
+                // FP32：累加顺序与 ComputeRow 一致，向量化无精度变化，避免大 shape 超时
                 if (vecScalarOnly) {
                     ComputeRow(r);
                 } else if (CanUseBf16VecRow()) {
@@ -225,17 +216,16 @@ public:
     }
 
 private:
-    __aicore__ inline void Partition(uint32_t idx, uint32_t cores, uint64_t total, uint64_t& start,
-                                     uint64_t& end) const
+    __aicore__ inline void Partition(uint32_t idx, uint32_t cores, uint64_t total, uint64_t& start, uint64_t& end) const
     {
         uint64_t per = (total + cores - 1) / cores;
         start = static_cast<uint64_t>(idx) * per;
         end = (start + per < total) ? (start + per) : total;
-        if (start > total) start = total;
+        if (start > total)
+            start = total;
     }
 
-    // 仅 BF16 使用：strideW=1 时，W 维的错位用 DataCopyPad 的左右零填充在 UB
-    // 内构造出来，从而避免逐点 scalar GetValue/SetValue。
+    // 仅 BF16：strideW=1 时用 DataCopyPad 零填充构造 W 维错位
     __aicore__ inline bool CanUseBf16VecRow() const
     {
         if (strideW != 1) {
@@ -247,9 +237,7 @@ private:
         if (dilatedWk > 255 || gradInW == 0 || gradOutW == 0 || dataPerBlock == 0) {
             return false;
         }
-        // DataCopyPad 的左右填充区按字节计不能超过 32B（元素级 uint8 上限对 bf16/fp16 不够）。
-        // 左填充最大为 padLDx 个元素；右填充最大为 gradInW - gradOutW + padLeft 个元素
-        // （padLeft = (kernelW-1)*dilationW - padLDx，见 AccumulateBf16Tap 的 rightPad 上界）。
+        // DataCopyPad 左右填充按字节计不能超过 32B（bf16/fp16 元素上限不够）
         if (static_cast<int64_t>(padLDx) * sizeof(T) > 32) {
             return false;
         }
@@ -261,10 +249,7 @@ private:
         return alignedWi <= 0xFFFFU;
     }
 
-    // 仅 BF16 使用：strideW>1 时按相位分解把 W 维向量化（ComputeRowBf16VecStrided）。
-    // 每个相位 p 的输入位置 wi = p + k*strideW 与输出位置 wo = delta + k 一一对应，
-    // wo 为连续序列，因此每个 tap 仍是一条连续 DataCopyPad，rowAcc 用紧凑类缓冲。
-    // 约束：padLDx 与最坏 leftPad/rightPad 必须在 DataCopyPad uint8 范围内。
+    // 仅 BF16：strideW>1 按相位分解向量化，每相位 tap 仍是一条连续 DataCopyPad
     __aicore__ inline bool CanUseBf16VecStridedRow() const
     {
         if (strideW <= 1) {
@@ -287,8 +272,7 @@ private:
             if (kMax == 0) {
                 continue;
             }
-            const uint32_t kAligned = ((static_cast<uint32_t>(kMax) + dataPerBlock - 1) / dataPerBlock) *
-                                      dataPerBlock;
+            const uint32_t kAligned = ((static_cast<uint32_t>(kMax) + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
             const int32_t dw0 = ((padLDx - p) % sW + sW) % sW;
             const int32_t c0 = (dw0 + p - padLDx) / sW;
             for (int32_t dw = dw0; dw < static_cast<int32_t>(dilatedWk); dw += sW) {
@@ -304,8 +288,7 @@ private:
                 if (first > 255 || static_cast<int32_t>(kAligned) - endExclusive > 255) {
                     return false;
                 }
-                // DataCopyPad 左填充区按字节计不能超过 32B（bf16 下 16 元素即达上限），
-                // 否则降级标量路径；右填充在 AccumulateBf16TapClass 内按字节上限置 0 处理。
+                // DataCopyPad 左填充按字节计不能超 32B，否则降级标量路径
                 if (first * static_cast<int32_t>(sizeof(T)) > 32) {
                     return false;
                 }
@@ -314,9 +297,8 @@ private:
         return true;
     }
 
-    __aicore__ inline void AccumulateBf16Tap(uint64_t goRowBase, uint32_t dw, float wv,
-                                             LocalTensor<float>& rowAcc, LocalTensor<float>& prod,
-                                             LocalTensor<T>& gradRow)
+    __aicore__ inline void AccumulateBf16Tap(uint64_t goRowBase, uint32_t dw, float wv, LocalTensor<float>& rowAcc,
+                                             LocalTensor<float>& prod, LocalTensor<T>& gradRow)
     {
         const int32_t delta = static_cast<int32_t>(dw) - padLDx;
         const int32_t first = delta < 0 ? -delta : 0;
@@ -346,32 +328,28 @@ private:
         SetFlag<HardEvent::V_MTE2>(evtVToMte2_);
         WaitFlag<HardEvent::V_MTE2>(evtVToMte2_);
         DataCopyExtParams tapParams(1, validLen * sizeof(T), 0, 0, 0);
-        DataCopyPadExtParams<T> tapPad(true, static_cast<uint8_t>(leftPad),
-                                       static_cast<uint8_t>(rightPad), static_cast<T>(0));
+        DataCopyPadExtParams<T> tapPad(true, static_cast<uint8_t>(leftPad), static_cast<uint8_t>(rightPad),
+                                       static_cast<T>(0));
         DataCopyPad<T>(gradRow, gradOutputGm[goRowBase + srcStart], tapParams, tapPad);
         SetFlag<HardEvent::MTE2_V>(evtMte2ToV_);
         WaitFlag<HardEvent::MTE2_V>(evtMte2ToV_);
 
         if constexpr (std::is_same<T, float>::value) {
-            // 同型 Cast 不被 AscendC 支持（CheckFunVecBinaryScalarDiffType 校验源/目标
-            // 类型必须不同）：fp32 下 gradRow 已是 fp32，用 Adds+0 等价拷贝到 prod，
-            // 后续 Muls/Add 与 FP16/BF16 路径完全一致。
+            // 同型 Cast 不被 AscendC 支持，fp32 用 Adds+0 等价拷贝
             Adds(prod, gradRow, 0.0f, alignedWi);
         } else {
             Cast(prod, gradRow, RoundMode::CAST_NONE, alignedWi);
         }
-        SetFlag<HardEvent::V_S>(evtVToS_);   // 屏障1: Cast 完成后 Muls 才能读 prod（缺失会读到旧 prod）
+        SetFlag<HardEvent::V_S>(evtVToS_); // V->S 屏障：Cast 完成后 Muls 才能读 prod
         WaitFlag<HardEvent::V_S>(evtVToS_);
         Muls(prod, prod, wv, alignedWi);
-        SetFlag<HardEvent::V_S>(evtVToS_);   // 屏障2: Muls 完成后 Add 才能读 prod（缺失=未加权累加）
+        SetFlag<HardEvent::V_S>(evtVToS_); // V->S 屏障：Muls 完成后 Add 才能读 prod
         WaitFlag<HardEvent::V_S>(evtVToS_);
         Add(rowAcc, rowAcc, prod, alignedWi);
     }
 
-    // FP32 下 Cast 同型不被 AscendC 支持：CAST_RINT(fp32→fp32) 本为恒等，
-    // 用 Adds+0 等价拷贝，语义与 CAST_RINT 一致。
-    __aicore__ inline void CastRowAccToOutH(const LocalTensor<float>& rowAcc, const LocalTensor<T>& outH,
-                                            uint32_t len)
+    // FP32 下 Cast 同型不被支持，用 Adds+0 等价拷贝
+    __aicore__ inline void CastRowAccToOutH(const LocalTensor<float>& rowAcc, const LocalTensor<T>& outH, uint32_t len)
     {
         if constexpr (std::is_same<T, float>::value) {
             Adds(outH, rowAcc, 0.0f, len);
@@ -380,9 +358,7 @@ private:
         }
     }
 
-    // 相位分解的 tap 累加：与 AccumulateBf16Tap 同构，但作用于紧凑类缓冲。
-    // 类内输入位置 k 与输出位置 wo = delta + k 一一对应，wo 为连续序列，
-    // 因此 src 仍是一次连续 DataCopyPad（左/右零填充覆盖类边界）。
+    // 相位分解 tap 累加：与 AccumulateBf16Tap 同构，作用于紧凑类缓冲
     __aicore__ inline void AccumulateBf16TapClass(uint64_t goRowBase, int32_t delta, float wv,
                                                   LocalTensor<float>& rowAcc, LocalTensor<float>& prod,
                                                   LocalTensor<T>& gradRow, uint32_t outLen, uint32_t alignedLen)
@@ -405,12 +381,7 @@ private:
             return;
         }
         const uint32_t rightPad = alignedLen - endExclusive;
-        // DataCopyPad 官方约束：leftPadding/rightPadding 每侧字节数不能超过 32B
-        // （元素级 uint8 上限对 bf16 不够，例如 k9/dil2/pad0 时 rightPad=20 元素=40B 属
-        // 未定义行为，真机表现为有效类位置被污染）。超限时 clamp 到 32B 上限而非置 0：
-        // 置 0 会使 leftPad/rightPad 同时为 0，非 32B 对齐时引擎补的 dummy 取"待搬运
-        // 数据块第一个元素值"（非 0）而污染有效位置；clamp 后 rightPadding 非 0，
-        // isPad=true 时 dummy=paddingValue=0，剩余区保留上方 Duplicate 预置的零值。
+        // DataCopyPad 每侧填充按字节计不能超 32B：超限 clamp 到 32B（置 0 会污染有效位置）
         const uint32_t maxPad = 32U / static_cast<uint32_t>(sizeof(T));
         const uint32_t copyRightPad = (rightPad > maxPad) ? maxPad : rightPad;
         const uint32_t srcStart = delta > 0 ? static_cast<uint32_t>(delta) : 0;
@@ -422,8 +393,8 @@ private:
         SetFlag<HardEvent::V_MTE2>(evtVToMte2_);
         WaitFlag<HardEvent::V_MTE2>(evtVToMte2_);
         DataCopyExtParams tapParams(1, validLen * sizeof(T), 0, 0, 0);
-        DataCopyPadExtParams<T> tapPad(true, static_cast<uint8_t>(leftPad),
-                                       static_cast<uint8_t>(copyRightPad), static_cast<T>(0));
+        DataCopyPadExtParams<T> tapPad(true, static_cast<uint8_t>(leftPad), static_cast<uint8_t>(copyRightPad),
+                                       static_cast<T>(0));
         DataCopyPad<T>(gradRow, gradOutputGm[goRowBase + srcStart], tapParams, tapPad);
         SetFlag<HardEvent::MTE2_V>(evtMte2ToV_);
         WaitFlag<HardEvent::MTE2_V>(evtMte2ToV_);
@@ -440,14 +411,16 @@ private:
     __aicore__ inline void ComputeRowBf16Vec(uint64_t r)
     {
         uint64_t rest = r;
-        const uint32_t hi = rest % gradInH; rest /= gradInH;
-        const uint32_t diRow = rest % gradInD; rest /= gradInD;
-        const uint32_t ci = rest % gradInC; rest /= gradInC;
+        const uint32_t hi = rest % gradInH;
+        rest /= gradInH;
+        const uint32_t diRow = rest % gradInD;
+        rest /= gradInD;
+        const uint32_t ci = rest % gradInC;
+        rest /= gradInC;
         const uint32_t n = static_cast<uint32_t>(rest);
 
         const uint64_t rowBase = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
-                                 static_cast<uint64_t>(diRow) * gradInH * gradInW +
-                                 static_cast<uint64_t>(hi) * gradInW;
+                                 static_cast<uint64_t>(diRow) * gradInH * gradInW + static_cast<uint64_t>(hi) * gradInW;
 
         LocalTensor<float> rowAcc = tmpBufRowAcc.Get<float>();
         LocalTensor<float> prod = tmpBufProd.Get<float>();
@@ -455,10 +428,9 @@ private:
         LocalTensor<T> outH = tmpBufOutH.Get<T>();
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
-
         Duplicate(rowAcc, 0.0f, alignedWi);
 
-        // groups>1：输入行 ci 只归约同组输出通道 [coStart, coEnd)，weight 通道步长为 cinPerGroup
+        // groups>1：输入行 ci 只归约同组输出通道
         const uint32_t group = ci / cinPerGroup;
         const uint32_t ciLocal = ci - group * cinPerGroup;
         const uint32_t coStart = group * coutPerGroup;
@@ -466,15 +438,16 @@ private:
         for (uint32_t co = coStart; co < coEnd; co++) {
             for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
                 for (uint32_t dk = 0; dk < kernelD; dk++) {
-                    const int32_t di = static_cast<int32_t>(doIdx) * strideD +
-                                       static_cast<int32_t>(dk) * dilationD - padFront;
-                    if (di != static_cast<int32_t>(diRow)) continue;
+                    const int32_t di = static_cast<int32_t>(doIdx) * strideD + static_cast<int32_t>(dk) * dilationD -
+                                       padFront;
+                    if (di != static_cast<int32_t>(diRow))
+                        continue;
 
                     for (uint32_t i = 0; i < dilatedHk * alignedDilatedW; i++) {
                         weightDilated.SetValue(i, static_cast<T>(0));
                     }
-                    const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) *
-                                               kernelD * kernelH * kernelW +
+                    const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) * kernelD * kernelH *
+                                               kernelW +
                                            static_cast<uint64_t>(dk) * kernelH * kernelW;
                     for (uint32_t kh = 0; kh < kernelH; kh++) {
                         for (uint32_t kw = 0; kw < kernelW; kw++) {
@@ -485,22 +458,24 @@ private:
                         }
                     }
 
-                    const uint64_t goPlaneBase = (static_cast<uint64_t>(n) * gradOutC + co) *
-                                                     gradOutD * gradOutH * gradOutW +
+                    const uint64_t goPlaneBase = (static_cast<uint64_t>(n) * gradOutC + co) * gradOutD * gradOutH *
+                                                     gradOutW +
                                                  static_cast<uint64_t>(doIdx) * gradOutH * gradOutW;
 
                     for (uint32_t dh = 0; dh < dilatedHk; dh++) {
                         const int32_t hoRaw = static_cast<int32_t>(dh + hi) - padUDx;
-                        if (hoRaw < 0 || hoRaw % strideH != 0) continue;
+                        if (hoRaw < 0 || hoRaw % strideH != 0)
+                            continue;
                         const int32_t ho = hoRaw / strideH;
-                        if (ho >= static_cast<int32_t>(gradOutH)) continue;
+                        if (ho >= static_cast<int32_t>(gradOutH))
+                            continue;
 
                         const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
 
                         for (uint32_t dw = 0; dw < dilatedWk; dw++) {
-                            const float wv = VecToFloat(
-                                weightDilated.GetValue(dh * alignedDilatedW + dw));
-                            if (wv == 0.0f) continue;
+                            const float wv = VecToFloat(weightDilated.GetValue(dh * alignedDilatedW + dw));
+                            if (wv == 0.0f)
+                                continue;
                             AccumulateBf16Tap(goRowBase, dw, wv, rowAcc, prod, gradRow);
                         }
                     }
@@ -508,38 +483,32 @@ private:
             }
         }
 
-
         CastRowAccToOutH(rowAcc, outH, alignedWi);
         SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
         WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
 
-
         DataCopyExtParams outParams(1, static_cast<uint32_t>(gradInW) * sizeof(T), 0, 0, 0);
         DataCopyPad<T>(gradInputGm[rowBase], outH, outParams);
 
-        // 等本次 MTE3 读完 outH，下一行的 Cast 才能覆写 outH。
+        // 等待 MTE3 读完 outH 后才能覆写
         SetFlag<HardEvent::MTE3_V>(evtMte3ToV_);
         WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
-
     }
 
-    // BF16 strided-W vector path: strideW>1 时按相位分解把 W 维向量化。
-    // 相位 p 的输入位置 wi = p + k*strideW 只接收相位 tap（dw ≡ padLDx - p mod strideW）
-    // 的贡献，且 wo = delta + k 为连续序列 → 每个 tap 一条连续 DataCopyPad；
-    // rowAcc 用紧凑类缓冲全程 fp32，末尾单次 CAST_RINT 后按类回写 GM
-    // （类内位置在行内间隔 strideW，用标量写回，写回量 = gradInW/行，与标量路径的
-    //  累加量相比可忽略）。舍入口径与 ComputeRowBf16Vec/ComputeRowScalarAcc 一致。
+    // BF16 strided-W：按相位分解向量化，rowAcc 紧凑类缓冲全程 fp32，行末单次 CAST_RINT
     __aicore__ inline void ComputeRowBf16VecStrided(uint64_t r)
     {
         uint64_t rest = r;
-        const uint32_t hi = rest % gradInH; rest /= gradInH;
-        const uint32_t diRow = rest % gradInD; rest /= gradInD;
-        const uint32_t ci = rest % gradInC; rest /= gradInC;
+        const uint32_t hi = rest % gradInH;
+        rest /= gradInH;
+        const uint32_t diRow = rest % gradInD;
+        rest /= gradInD;
+        const uint32_t ci = rest % gradInC;
+        rest /= gradInC;
         const uint32_t n = static_cast<uint32_t>(rest);
 
         const uint64_t rowBase = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
-                                 static_cast<uint64_t>(diRow) * gradInH * gradInW +
-                                 static_cast<uint64_t>(hi) * gradInW;
+                                 static_cast<uint64_t>(diRow) * gradInH * gradInW + static_cast<uint64_t>(hi) * gradInW;
 
         LocalTensor<float> rowAccP = tmpBufRowAccP.Get<float>();
         LocalTensor<float> prodP = tmpBufProdP.Get<float>();
@@ -549,7 +518,7 @@ private:
 
         const uint32_t sW = static_cast<uint32_t>(strideW);
 
-        // groups>1：输入行 ci 只归约同组输出通道 [coStart, coEnd)，weight 通道步长为 cinPerGroup
+        // groups>1：输入行 ci 只归约同组输出通道
         const uint32_t group = ci / cinPerGroup;
         const uint32_t ciLocal = ci - group * cinPerGroup;
         const uint32_t coStart = group * coutPerGroup;
@@ -562,7 +531,8 @@ private:
             }
             const uint32_t kAligned = ((kMax + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
             const int32_t dw0 = ((padLDx - static_cast<int32_t>(p)) % static_cast<int32_t>(sW) +
-                                 static_cast<int32_t>(sW)) % static_cast<int32_t>(sW);
+                                 static_cast<int32_t>(sW)) %
+                                static_cast<int32_t>(sW);
             const int32_t c0 = (dw0 + static_cast<int32_t>(p) - padLDx) / static_cast<int32_t>(sW);
 
             Duplicate(rowAccP, 0.0f, kAligned);
@@ -572,13 +542,14 @@ private:
                     for (uint32_t dk = 0; dk < kernelD; dk++) {
                         const int32_t di = static_cast<int32_t>(doIdx) * strideD +
                                            static_cast<int32_t>(dk) * dilationD - padFront;
-                        if (di != static_cast<int32_t>(diRow)) continue;
+                        if (di != static_cast<int32_t>(diRow))
+                            continue;
 
                         for (uint32_t i = 0; i < dilatedHk * alignedDilatedW; i++) {
                             weightDilated.SetValue(i, static_cast<T>(0));
                         }
-                        const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) *
-                                                   kernelD * kernelH * kernelW +
+                        const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) * kernelD * kernelH *
+                                                   kernelW +
                                                static_cast<uint64_t>(dk) * kernelH * kernelW;
                         for (uint32_t kh = 0; kh < kernelH; kh++) {
                             for (uint32_t kw = 0; kw < kernelW; kw++) {
@@ -589,25 +560,28 @@ private:
                             }
                         }
 
-                        const uint64_t goPlaneBase = (static_cast<uint64_t>(n) * gradOutC + co) *
-                                                         gradOutD * gradOutH * gradOutW +
+                        const uint64_t goPlaneBase = (static_cast<uint64_t>(n) * gradOutC + co) * gradOutD * gradOutH *
+                                                         gradOutW +
                                                      static_cast<uint64_t>(doIdx) * gradOutH * gradOutW;
 
                         for (uint32_t dh = 0; dh < dilatedHk; dh++) {
                             const int32_t hoRaw = static_cast<int32_t>(dh + hi) - padUDx;
-                            if (hoRaw < 0 || hoRaw % strideH != 0) continue;
+                            if (hoRaw < 0 || hoRaw % strideH != 0)
+                                continue;
                             const int32_t ho = hoRaw / strideH;
-                            if (ho >= static_cast<int32_t>(gradOutH)) continue;
+                            if (ho >= static_cast<int32_t>(gradOutH))
+                                continue;
 
                             const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
 
-                            for (int32_t dw = dw0; dw < static_cast<int32_t>(dilatedWk); dw += static_cast<int32_t>(sW)) {
+                            for (int32_t dw = dw0; dw < static_cast<int32_t>(dilatedWk);
+                                 dw += static_cast<int32_t>(sW)) {
                                 const float wv = VecToFloat(
                                     weightDilated.GetValue(dh * alignedDilatedW + static_cast<uint32_t>(dw)));
-                                if (wv == 0.0f) continue;
+                                if (wv == 0.0f)
+                                    continue;
                                 const int32_t delta = c0 + (dw - dw0) / static_cast<int32_t>(sW);
-                                AccumulateBf16TapClass(goRowBase, delta, wv, rowAccP, prodP, gradRowP,
-                                                       kMax, kAligned);
+                                AccumulateBf16TapClass(goRowBase, delta, wv, rowAccP, prodP, gradRowP, kMax, kAligned);
                             }
                         }
                     }
@@ -621,48 +595,42 @@ private:
             SetFlag<HardEvent::V_S>(evtVToS_);
             WaitFlag<HardEvent::V_S>(evtVToS_);
 
-            // 按类回写：类内位置在行内间隔 strideW，标量写回（量 = gradInW/行）
+            // 按类回写：类内位置行内间隔 strideW，标量写回
             const uint64_t rowBaseP = rowBase + p;
             for (uint32_t k = 0; k < kMax; k++) {
                 gradInputGm.SetValue(rowBaseP + static_cast<uint64_t>(k) * sW, outHP.GetValue(k));
             }
-            // 标量回写完成后才能进入下一相位（防止下一相位 Cast 覆写 outHP）
+            // 标量回写完成后才能进入下一相位（防 Cast 覆写 outHP）
             SetFlag<HardEvent::S_V>(evtSToV_);
             WaitFlag<HardEvent::S_V>(evtSToV_);
         }
     }
 
-    // BF16/FP16 fallback path: used when the vector fast-path conditions are not met
-    // (strideW != 1, padLDx out of range, or row width out of range).
-    // Keeps the same rounding semantics as ComputeRowBf16Vec: FP32 row accumulation
-    // in UB and a single rounding at the row end (CAST_RINT), which eliminates the
-    // per-tap BF16/FP16 rounding drift and per-tap GM writeback of the old scalar path.
-    // gradOutput is still read via scalar GM access, but the writeback becomes a
-    // per-row bulk copy (segmented to satisfy DataCopyPad length limits).
-    // Shared by BF16 and FP16: for half the input/output stay FP16 while rowAcc
-    // accumulates in FP32, so FP16 large-kernel reductions meet L2 precision.
+    // BF16/FP16 标量兜底：UB 内 FP32 行累加、行末单次舍入，消除逐 tap 舍入漂移满足 L2
     __aicore__ inline void ComputeRowScalarAcc(uint64_t r)
     {
         uint64_t rest = r;
-        const uint32_t hi = rest % gradInH; rest /= gradInH;
-        const uint32_t diRow = rest % gradInD; rest /= gradInD;
-        const uint32_t ci = rest % gradInC; rest /= gradInC;
+        const uint32_t hi = rest % gradInH;
+        rest /= gradInH;
+        const uint32_t diRow = rest % gradInD;
+        rest /= gradInD;
+        const uint32_t ci = rest % gradInC;
+        rest /= gradInC;
         const uint32_t n = static_cast<uint32_t>(rest);
 
         const uint64_t rowBase = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
-                                 static_cast<uint64_t>(diRow) * gradInH * gradInW +
-                                 static_cast<uint64_t>(hi) * gradInW;
+                                 static_cast<uint64_t>(diRow) * gradInH * gradInW + static_cast<uint64_t>(hi) * gradInW;
 
         LocalTensor<float> rowAcc = tmpBufRowAcc.Get<float>();
         LocalTensor<T> outH = tmpBufOutH.Get<T>();
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
         Duplicate(rowAcc, 0.0f, alignedWi);
-        // Vector zeroing must finish before scalar reads of rowAcc (V->S sync).
+        // V->S 同步：清零完成后标量才能读 rowAcc
         SetFlag<HardEvent::V_S>(evtVToS_);
         WaitFlag<HardEvent::V_S>(evtVToS_);
 
-        // groups>1: row ci only reduces over same-group output channels [coStart, coEnd).
+        // groups>1：输入行 ci 只归约同组输出通道
         const uint32_t group = ci / cinPerGroup;
         const uint32_t ciLocal = ci - group * cinPerGroup;
         const uint32_t coStart = group * coutPerGroup;
@@ -670,15 +638,16 @@ private:
         for (uint32_t co = coStart; co < coEnd; co++) {
             for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
                 for (uint32_t dk = 0; dk < kernelD; dk++) {
-                    const int32_t di = static_cast<int32_t>(doIdx) * strideD +
-                                       static_cast<int32_t>(dk) * dilationD - padFront;
-                    if (di != static_cast<int32_t>(diRow)) continue;
+                    const int32_t di = static_cast<int32_t>(doIdx) * strideD + static_cast<int32_t>(dk) * dilationD -
+                                       padFront;
+                    if (di != static_cast<int32_t>(diRow))
+                        continue;
 
                     for (uint32_t i = 0; i < dilatedHk * alignedDilatedW; i++) {
                         weightDilated.SetValue(i, static_cast<T>(0));
                     }
-                    const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) *
-                                               kernelD * kernelH * kernelW +
+                    const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) * kernelD * kernelH *
+                                               kernelW +
                                            static_cast<uint64_t>(dk) * kernelH * kernelW;
                     for (uint32_t kh = 0; kh < kernelH; kh++) {
                         for (uint32_t kw = 0; kw < kernelW; kw++) {
@@ -689,28 +658,32 @@ private:
                         }
                     }
 
-                    const uint64_t goPlaneBase = (static_cast<uint64_t>(n) * gradOutC + co) *
-                                                     gradOutD * gradOutH * gradOutW +
+                    const uint64_t goPlaneBase = (static_cast<uint64_t>(n) * gradOutC + co) * gradOutD * gradOutH *
+                                                     gradOutW +
                                                  static_cast<uint64_t>(doIdx) * gradOutH * gradOutW;
 
                     for (uint32_t dh = 0; dh < dilatedHk; dh++) {
                         const int32_t hoRaw = static_cast<int32_t>(dh + hi) - padUDx;
-                        if (hoRaw < 0 || hoRaw % strideH != 0) continue;
+                        if (hoRaw < 0 || hoRaw % strideH != 0)
+                            continue;
                         const int32_t ho = hoRaw / strideH;
-                        if (ho >= static_cast<int32_t>(gradOutH)) continue;
+                        if (ho >= static_cast<int32_t>(gradOutH))
+                            continue;
 
                         const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
 
                         for (uint32_t dw = 0; dw < dilatedWk; dw++) {
-                            const float wv = VecToFloat(
-                                weightDilated.GetValue(dh * alignedDilatedW + dw));
-                            if (wv == 0.0f) continue;
+                            const float wv = VecToFloat(weightDilated.GetValue(dh * alignedDilatedW + dw));
+                            if (wv == 0.0f)
+                                continue;
 
                             for (uint32_t wi = 0; wi < gradInW; wi++) {
                                 const int32_t woRaw = static_cast<int32_t>(dw + wi) - padLDx;
-                                if (woRaw < 0 || woRaw % strideW != 0) continue;
+                                if (woRaw < 0 || woRaw % strideW != 0)
+                                    continue;
                                 const int32_t wo = woRaw / strideW;
-                                if (wo >= static_cast<int32_t>(gradOutW)) continue;
+                                if (wo >= static_cast<int32_t>(gradOutW))
+                                    continue;
 
                                 const float gVal = VecToFloat(
                                     gradOutputGm.GetValue(goRowBase + static_cast<uint32_t>(wo)));
@@ -722,7 +695,7 @@ private:
             }
         }
 
-        // Scalar accumulation must finish before vector Cast reads rowAcc (S->V sync).
+        // S->V 同步：标量累加完成后 Cast 才能读 rowAcc
         SetFlag<HardEvent::S_V>(evtSToV_);
         WaitFlag<HardEvent::S_V>(evtSToV_);
 
@@ -730,8 +703,7 @@ private:
         SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
         WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
 
-        // Segmented writeback: DataCopyPad block length is limited, so split the row
-        // into fixed-size segments to support arbitrary gradInW.
+        // 分段回写：DataCopyPad 长度受限，按固定段拆分支持任意 gradInW
         constexpr uint32_t kMaxCopyElems = 0x7FF8;
         uint32_t wiOffset = 0;
         while (wiOffset < gradInW) {
@@ -747,20 +719,22 @@ private:
     __aicore__ inline void ComputeRow(uint64_t r)
     {
         uint64_t rest = r;
-        const uint32_t hi = rest % gradInH; rest /= gradInH;
-        const uint32_t diRow = rest % gradInD; rest /= gradInD;
-        const uint32_t ci = rest % gradInC; rest /= gradInC;
+        const uint32_t hi = rest % gradInH;
+        rest /= gradInH;
+        const uint32_t diRow = rest % gradInD;
+        rest /= gradInD;
+        const uint32_t ci = rest % gradInC;
+        rest /= gradInC;
         const uint32_t n = static_cast<uint32_t>(rest);
 
         const uint64_t rowBase = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
-                                 static_cast<uint64_t>(diRow) * gradInH * gradInW +
-                                 static_cast<uint64_t>(hi) * gradInW;
+                                 static_cast<uint64_t>(diRow) * gradInH * gradInW + static_cast<uint64_t>(hi) * gradInW;
         for (uint32_t wi = 0; wi < gradInW; wi++) {
             gradInputGm.SetValue(rowBase + wi, T(0));
         }
 
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
-        // groups>1：输入行 ci 只归约同组输出通道 [coStart, coEnd)，weight 通道步长为 cinPerGroup
+        // groups>1：输入行 ci 只归约同组输出通道
         const uint32_t group = ci / cinPerGroup;
         const uint32_t ciLocal = ci - group * cinPerGroup;
         const uint32_t coStart = group * coutPerGroup;
@@ -768,15 +742,16 @@ private:
         for (uint32_t co = coStart; co < coEnd; co++) {
             for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
                 for (uint32_t dk = 0; dk < kernelD; dk++) {
-                    const int32_t di = static_cast<int32_t>(doIdx) * strideD +
-                                       static_cast<int32_t>(dk) * dilationD - padFront;
-                    if (di != static_cast<int32_t>(diRow)) continue;
+                    const int32_t di = static_cast<int32_t>(doIdx) * strideD + static_cast<int32_t>(dk) * dilationD -
+                                       padFront;
+                    if (di != static_cast<int32_t>(diRow))
+                        continue;
 
                     for (uint32_t i = 0; i < dilatedHk * alignedDilatedW; i++) {
                         weightDilated.SetValue(i, T(0));
                     }
-                    const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) *
-                                               kernelD * kernelH * kernelW +
+                    const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) * kernelD * kernelH *
+                                               kernelW +
                                            static_cast<uint64_t>(dk) * kernelH * kernelW;
                     for (uint32_t kh = 0; kh < kernelH; kh++) {
                         for (uint32_t kw = 0; kw < kernelW; kw++) {
@@ -787,28 +762,32 @@ private:
                         }
                     }
 
-                    const uint64_t goPlaneBase = (static_cast<uint64_t>(n) * gradOutC + co) *
-                                                     gradOutD * gradOutH * gradOutW +
+                    const uint64_t goPlaneBase = (static_cast<uint64_t>(n) * gradOutC + co) * gradOutD * gradOutH *
+                                                     gradOutW +
                                                  static_cast<uint64_t>(doIdx) * gradOutH * gradOutW;
 
                     for (uint32_t dh = 0; dh < dilatedHk; dh++) {
                         const int32_t hoRaw = static_cast<int32_t>(dh + hi) - padUDx;
-                        if (hoRaw < 0 || hoRaw % strideH != 0) continue;
+                        if (hoRaw < 0 || hoRaw % strideH != 0)
+                            continue;
                         const int32_t ho = hoRaw / strideH;
-                        if (ho >= static_cast<int32_t>(gradOutH)) continue;
+                        if (ho >= static_cast<int32_t>(gradOutH))
+                            continue;
 
                         const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
 
                         for (uint32_t dw = 0; dw < dilatedWk; dw++) {
-                            const float wv = VecToFloat(
-                                weightDilated.GetValue(dh * alignedDilatedW + dw));
-                            if (wv == 0.0f) continue;
+                            const float wv = VecToFloat(weightDilated.GetValue(dh * alignedDilatedW + dw));
+                            if (wv == 0.0f)
+                                continue;
 
                             for (uint32_t wi = 0; wi < gradInW; wi++) {
                                 const int32_t woRaw = static_cast<int32_t>(dw + wi) - padLDx;
-                                if (woRaw < 0 || woRaw % strideW != 0) continue;
+                                if (woRaw < 0 || woRaw % strideW != 0)
+                                    continue;
                                 const int32_t wo = woRaw / strideW;
-                                if (wo >= static_cast<int32_t>(gradOutW)) continue;
+                                if (wo >= static_cast<int32_t>(gradOutW))
+                                    continue;
 
                                 const float gVal = VecToFloat(
                                     gradOutputGm.GetValue(goRowBase + static_cast<uint32_t>(wo)));

@@ -240,10 +240,7 @@ static bool isConv3dDwV2Valid(const aclTensor* gradOutput, const aclTensor* inpu
     return IsPaddingValidFor3D(weight, params) && !IsExceedL1For3DDw(gradOutput, input, weight, params);
 }
 
-// dx 侧 L1 超限预估：与 conv3d_backprop_input_v2 的 cube tiling CheckL1SizeLimit 对齐，
-// 计算 dedy(A) + filter(B) + fill_zero 的最小 L1 载入量；超过 L1_SIZE 或 W 超限时，
-// cube 切不出合法 L1 tiling（运行时报错），此时改走 vector 分支兜底。
-// 对齐口径：a=gradOutput(out_backprop), b=weight(filter), c=gradInput(dx)。
+// dx 侧 L1 超限预估，对齐 cube tiling 的 CheckL1SizeLimit：超 L1 或 W 超限时改走 vector 兜底。
 static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
                               const ConvolutionBackwardParams& params)
 {
@@ -291,7 +288,7 @@ static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
 
     bool isFp32 = (aDtype == DataType::DT_FLOAT);
     int64_t aC0 = isFp32 ? kFP32BlockReduce : kBlockSize;
-    // filter 在 cube 路径已转 FRACTAL_Z_3D：FP16 下 co0/ci0 均为 16；FP32 按 BYTE_BLOCK/dtype 近似
+    // filter 转 FRACTAL_Z_3D 后的 co0/ci0（FP32 按字节块近似）
     int64_t filterCo0 = isFp32 ? (kByteBlock / bDtypeBytes) : kBlockSize;
     int64_t filterCi0 = kBlockSize;
 
@@ -305,9 +302,7 @@ static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
     }
     hValueMax = std::min(hValueMax, aH * strideH);
 
-    // a_l1_d 反推（对齐 GetDfactor 的 estimate_d 分支；dilation_d == stride_d 时 tiling 另有
-    // estimate_d-1 / GetDfactorSdEqKd 特殊分支，aclnn 侧无 intrinsic 标志，保守保留 estimate_d，
-    // 避免低估 A 矩阵导致漏判超限）
+    // aL1D 对齐 GetDfactor 的 estimate_d，保守估计避免漏判超限
     int64_t aC1 = (aC + aC0 - 1) / aC0;
     int64_t l1RealDkCheck = (aC1 == 1) ? kD : 1;
     int64_t kdFactorNumerator = l1RealDkCheck - 2 + 1;
@@ -325,27 +320,26 @@ static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
     }
 
     bool wSizeLimit = std::max(cW, wValue) <= kDimWNormalUp;
-    OP_LOGD("IsExceedL1For3DDx: aL1=%ld, bL1=%ld, fillZero=%ld, l1=%lu, wLimit=%d",
-            aL1Size, bL1Size, fillZeroSize, l1Size, wSizeLimit ? 1 : 0);
+    OP_LOGD("IsExceedL1For3DDx: aL1=%ld, bL1=%ld, fillZero=%ld, l1=%lu, wLimit=%d", aL1Size, bL1Size, fillZeroSize,
+            l1Size, wSizeLimit ? 1 : 0);
     return (static_cast<uint64_t>(aL1Size + bL1Size + fillZeroSize) > l1Size) || !wSizeLimit;
 }
 
-// vec 兜底能力圈判定（不含HF32检查，调用点对 vec 分支关闭 HF32）：
-// 超 L1 且满足 vector 分支约束时才启用（FP16/BF16/FP32、groups>=1 分组感知寻址、910b系、dx未被matmul承接）
+// vec 兜底能力圈：超 L1 且满足 vector 分支约束（dtype/分组/910b/dx 未被 matmul 承接）才启用
 static bool IsConv3DVecFallbackCase(const ConvolutionBackwardInputTensor& inputTensor,
                                     const ConvolutionBackwardParams& params, const NpuArch curArch,
                                     const aclBoolArray* outputMask, const vector<bool>& matmulMask)
 {
-    OP_LOGI("conv3d dx vec check: groups=%d, curArch=%d, outputMask0=%d, matmulMask0=%d",
-            params.groups, static_cast<int>(curArch), (*outputMask)[0] ? 1 : 0, matmulMask[0] ? 1 : 0);
-    if (curArch != NpuArch::DAV_2201) { // vec 仅注册于 910b/910_93，其余架构强制V2会找不到算子
+    OP_LOGI("conv3d dx vec check: groups=%d, curArch=%d, outputMask0=%d, matmulMask0=%d", params.groups,
+            static_cast<int>(curArch), (*outputMask)[0] ? 1 : 0, matmulMask[0] ? 1 : 0);
+    if (curArch != NpuArch::DAV_2201) {
         return false;
     }
-    if (!(*outputMask)[0] || matmulMask[0]) { // 仅dx场景；matmul方案优先
+    if (!(*outputMask)[0] || matmulMask[0]) {
         return false;
     }
     if ((*outputMask)[1] && !matmulMask[1]) {
-        // dw同请求且未由matmul承接：weight/gradOutput仍需转私有格式走cube，不能进vec兜底
+        // dw 未由 matmul 承接时仍需走 cube，不能进 vec 兜底
         return false;
     }
     auto dtype = inputTensor.input->GetDataType();
@@ -353,7 +347,7 @@ static bool IsConv3DVecFallbackCase(const ConvolutionBackwardInputTensor& inputT
         return false;
     }
     if (inputTensor.weight->GetDataType() != dtype || inputTensor.gradOutput->GetDataType() != dtype) {
-        // 三输入必须同 dtype，防 promote 时 Cast 改变 dtype 导致 def 的 vec 组合失配
+        // 三输入必须同 dtype，防 promote 改变 dtype 导致 def 组合失配
         return false;
     }
     return IsExceedL1For3DDx(inputTensor, params);
@@ -701,8 +695,7 @@ static aclnnStatus InputPreProcess(const aclTensor*& inputTensor, const string& 
                      tensorName.c_str()),
              return ACLNN_ERR_INNER_NULLPTR);
     if (vecMode) {
-        // vector 兜底保持原始 dtype 与 ND 系格式：跳过 Cast（含 cubeMathType=USE_FP16 的
-        // 降精度 Cast）与 TransData。vec 能力圈已保证三输入同 dtype，无需 promote。
+        // vector 兜底保持原始 dtype 与 ND 系格式，跳过 Cast/TransData
         return ACLNN_SUCCESS;
     }
     bool useFp16Input = (params.cubeMathType == USE_FP16 ||
@@ -2866,11 +2859,8 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor& input
     }
     auto promoteType = CalcPromoteType(inputTensor);
     bool useHf32 = ConvBackGoHf32(inputTensor, params.cubeMathType);
-    // vector 兜底判定：cube 方案超 L1Size（切不出合法 L1 tiling 会报错）且在 vec 能力圈内时，
-    // 不转私有格式、保持 ND 原始格式直接喂 Conv3DBackpropInputV2 的 vector 分支。
-    // FP32 的 vec kernel 为原生 FP32 累加，不依赖 cube HF32，因此这里不再用 !useHf32 拦截 FP32。
-    bool vecModeFlag = IsConv3DVecFallbackCase(inputTensor, params, curArch, params.outputMask,
-                                               conv3DBp2MatmulMask);
+    // 超 L1 且在 vec 能力圈内时保持 ND 原始格式直接走 vector 分支
+    bool vecModeFlag = IsConv3DVecFallbackCase(inputTensor, params, curArch, params.outputMask, conv3DBp2MatmulMask);
     if (vecModeFlag) {
         useV2Flag = true;
         OP_LOGI("Conv3dBackpropInput cube exceeds L1 size, fallback to vector branch.");
@@ -2883,8 +2873,8 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor& input
                               vecModeFlag) == ACLNN_SUCCESS,
               ACLNN_ERR_INNER_NULLPTR);
 
-    CHECK_RET(InputPreProcess(inputTensor.weight, "weight", params, promoteType, executor, false, true,
-                              vecModeFlag) == ACLNN_SUCCESS,
+    CHECK_RET(InputPreProcess(inputTensor.weight, "weight", params, promoteType, executor, false, true, vecModeFlag) ==
+                  ACLNN_SUCCESS,
               ACLNN_ERR_INNER_NULLPTR);
 
     OP_LOGD("after InputPreProcess with input");
@@ -2902,19 +2892,17 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor& input
         AdaptParam adptParams = {nullptr};
         auto tempTensor = inputTensor;
         adptParams.vecMode = vecModeFlag;
-        CHECK_RET(PrepareConv3DBackpropInputParams(tempTensor, params, adptParams, executor, vecModeFlag) ==
-                      ACLNN_SUCCESS,
-                  ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(
+            PrepareConv3DBackpropInputParams(tempTensor, params, adptParams, executor, vecModeFlag) == ACLNN_SUCCESS,
+            ACLNN_ERR_INNER_NULLPTR);
         if (vecModeFlag) {
-            // vec 组合（def 第11/12条）：filter NCDHW + out_backprop/y NCDHW。
-            // NCDHW/ND 同为 ND 系公开格式（内存布局等价），仅重标签，不搬数据。
+            // NCDHW/ND 布局等价，仅重标签不搬数据
             const_cast<aclTensor*>(tempTensor.weight)->SetStorageFormat(op::Format::FORMAT_NCDHW);
             const_cast<aclTensor*>(tempTensor.weight)->SetViewFormat(op::Format::FORMAT_NCDHW);
             const_cast<aclTensor*>(tempTensor.gradOutput)->SetStorageFormat(op::Format::FORMAT_NCDHW);
             const_cast<aclTensor*>(tempTensor.gradOutput)->SetViewFormat(op::Format::FORMAT_NCDHW);
         }
-        // 进入 vec 分支后 dx 调用必须关闭 HF32：否则 Conv3DBackpropInputV2 会按 enable_hf32=1
-        // 走 cube 路径，weight 被转 FZ3D 后再次触发 CheckL1SizeLimit 超限。
+        // vec 分支必须关闭 HF32，否则会回退 cube 路径再次触发 L1 超限
         bool dxUseHf32 = useHf32 && !vecModeFlag;
         if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
             useV2Flag = true;
@@ -2923,7 +2911,7 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor& input
             gradInputNDC1HWC0 = GetGradInputNDC1HWC0(tempTensor, params, executor, dxUseHf32, &adptParams);
         }
         if (useV2Flag && (vecModeFlag || (!useHf32 && tempTensor.weight->GetDataType() != DataType::DT_FLOAT))) {
-            // V2 非 HF32：非 FP32 不在黑名单；Vec 分支输出本身是 NCDHW，FP32 同样无需 TransData。
+            // vec 输出为 NCDHW，FP32 同样无需 TransData
             outputTransdataFlag = false;
         }
         OP_CHECK(gradInputNDC1HWC0 != nullptr,

@@ -898,7 +898,7 @@ static bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
         auto out_backprop_format = static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
         auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
         auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
-        // vector 兜底组合：out_backprop/filter 均为 NCDHW 原始格式（FP16），由 vec tiling 模板处理
+        // vector 兜底组合（NCDHW 原始格式），由 vec tiling 模板处理
         bool isVecFormatCombo = (out_backprop_format == ge::FORMAT_NCDHW && filter_format == ge::FORMAT_NCDHW);
         OP_CHECK_IF(!isVecFormatCombo &&
                         (out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D),
@@ -1292,7 +1292,7 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
         }
     }
 
-    // vector 兜底组合（filter 为 NCDHW 原始格式）无分形 storage 维，分形交叉校验无意义，跳过
+    // vector 兜底组合无分形 storage 维，跳过分形交叉校验
     if (!IsArchAfter35(context) && !IsSocVersionFuse(context) &&
         ge::GetPrimaryFormat(context->GetInputDesc(static_cast<size_t>(FILTER_INDEX))->GetStorageFormat()) !=
             ge::FORMAT_NCDHW) {
@@ -1590,8 +1590,7 @@ static bool CheckL1SizeLimit(Conv3dBpInputV2RunInfo& runInfoV2, gert::TilingCont
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
         return true;
     }
-    // vector 兜底组合（filter 为 NCDHW 原始格式）：vec 实现不依赖 L1 分形 tiling，
-    // cube 的 L1 最小载入校验对其无意义，跳过——超 L1 的场景正是要路由到 vector 分支的场景
+    // vector 兜底组合不依赖 L1 分形 tiling，跳过 L1 最小载入校验
     if (ge::GetPrimaryFormat(context->GetInputDesc(static_cast<size_t>(FILTER_INDEX))->GetStorageFormat()) ==
         ge::FORMAT_NCDHW) {
         return true;

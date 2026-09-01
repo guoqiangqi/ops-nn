@@ -60,7 +60,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR 
 #endif
 
     if constexpr (useVecMode) {
-        if ASCEND_IS_AIV { // MIX_AIC_1_1下同一kernel会发射到AIC/AIV两侧，vec实现仅含vector指令，只允许AIV执行
+        if ASCEND_IS_AIV {
             switch (tilingData.conv3DDxTiling.vecDtype) {
                 case static_cast<uint8_t>(Conv3DDxVecDtype::BF16): {
                     KernelConv3dBackpropInputVecImpl<bfloat16_t> op;
