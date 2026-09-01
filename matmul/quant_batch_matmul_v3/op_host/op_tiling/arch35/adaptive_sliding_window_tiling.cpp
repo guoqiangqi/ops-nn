@@ -53,7 +53,7 @@ AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(gert::TilingContext* co
     : QuantBatchMatmulV3TilingBase(context, true), tilingData_(out == nullptr ? tilingDataSelf_ : *out)
 {}
 
-void AdaptiveSlidingWindowTiling::Reset()
+void AdaptiveSlidingWindowTiling::ResetTilingData()
 {
     isBf16Opt_ = false;
 
@@ -244,8 +244,9 @@ uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
                           static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_MMAPI);
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch) const
+uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch npuArch) const
 {
+    (void)npuArch;
     return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
 }
 
