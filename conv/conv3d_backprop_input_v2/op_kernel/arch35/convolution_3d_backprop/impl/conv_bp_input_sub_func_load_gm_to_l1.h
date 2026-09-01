@@ -426,10 +426,10 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curC
 }
 
 template <class Intf, class src1_T, bool ksCoutFullLoad>
-__aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkIdx)
+__aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkIdx, uint8_t flag)
 {
-    LocalTensor<typename Intf::SrcBT> useB1Buf = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
-    event_t b1EventId = GetB1EventIdByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
+    LocalTensor<typename Intf::SrcBT> useB1Buf = GetB1TbufByFlag<Intf>(self, flag);
+    event_t b1EventId = GetB1EventIdByFlag<Intf>(self, flag);
     WaitFlag<HardEvent::MTE1_MTE2>(b1EventId);
 
     uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
@@ -486,7 +486,7 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
 }
 
 template <class Intf, class src1_T, bool ksCoutFullLoad>
-__aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bool loadFlag)
+__aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bool loadFlag, uint8_t flag)
 {
     if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isB1FullLoadFlag_ && !self->ctx.isLoadB1_))) {
         return;
@@ -504,7 +504,7 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         self->ctx.c04LoadToB1IterIdx_ += 1;
     } else {
         if ASCEND_IS_AIC_SCALAR {
-            LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
+            LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx, flag);
         }
     }
 }

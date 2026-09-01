@@ -99,8 +99,8 @@ public:
         DEFINE_STUCT_FIELD(event_t, biasL1EventId_);
         DEFINE_STUCT_FIELD(event_t, biasL1Mte2Mte1EventId_);
         DEFINE_STUCT_FIELD(event_t, btEventId_);
-        DEFINE_STUCT_FIELD(bool, a1PingPongFlag_);
-        DEFINE_STUCT_FIELD(bool, b1PingPongFlag_);
+        DEFINE_STUCT_FIELD(uint8_t, a1PingPongFlag_);
+        DEFINE_STUCT_FIELD(uint8_t, b1PingPongFlag_);
         DEFINE_STUCT_FIELD(uint32_t, aMatrixByteSize_);
         DEFINE_STUCT_FIELD(uint32_t, bMatrixByteSize_);
         DEFINE_STUCT_FIELD(uint32_t, curLoadKbl1_);

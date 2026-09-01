@@ -498,24 +498,24 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         InitScaleTque(self, curOffset);
     }
 
-    self->ctx.a1PingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-    self->ctx.a1PongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-    self->ctx.b1PingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-    self->ctx.b1PongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-    self->ctx.l0cPingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_M>());
-    self->ctx.l0cPongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_M>());
-    self->ctx.l0aPingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
-    self->ctx.l0aPongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
-    self->ctx.scaleEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_MTE2>());
+    self->ctx.a1PingEventId_ = static_cast<event_t>(0);
+    self->ctx.a1PongEventId_ = static_cast<event_t>(1);
+    self->ctx.b1PingEventId_ = static_cast<event_t>(2);
+    self->ctx.b1PongEventId_ = static_cast<event_t>(3);
+    self->ctx.l0cPingEventId_ = static_cast<event_t>(0);
+    self->ctx.l0cPongEventId_ = static_cast<event_t>(1);
+    self->ctx.l0aPingEventId_ = static_cast<event_t>(0);
+    self->ctx.l0aPongEventId_ = static_cast<event_t>(1);
+    self->ctx.scaleEventId_ = static_cast<event_t>(0);
     if (unlikely(hasBias)) {
-        self->ctx.biasL1EventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-        self->ctx.biasL1Mte2Mte1EventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>());
-        self->ctx.btEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
+        self->ctx.biasL1EventId_ = static_cast<event_t>(4);
+        self->ctx.biasL1Mte2Mte1EventId_ = static_cast<event_t>(0);
+        self->ctx.btEventId_ = static_cast<event_t>(0);
     }
 
     if ASCEND_IS_AIC_SCALAR {
-        self->ctx.a1PingPongFlag_ = true;
-        self->ctx.b1PingPongFlag_ = true;
+        self->ctx.a1PingPongFlag_ = 1;
+        self->ctx.b1PingPongFlag_ = 1;
         if (a1DoubleBuf) {
             SetFlag<HardEvent::MTE1_MTE2>(self->ctx.a1PingEventId_);
             SetFlag<HardEvent::MTE1_MTE2>(self->ctx.a1PongEventId_);
@@ -621,11 +621,8 @@ static __aicore__ inline void ComputeStart(Intf* self, LocalTensor<typename Intf
         UpdateLoadToB2ParamsN<Intf>(self);
         self->ctx.curL0cEventId_ = GetL0cEventIdByFlag<Intf>(self, self->ctx.l0cPingPongFlag_);
         WaitFlag<HardEvent::FIX_M>(self->ctx.curL0cEventId_);
-        if (self->ctx.l0cPingPongFlag_) {
-            l0c = self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
-        } else {
-            l0c = self->ctx.l0cPong_.template Get<typename Intf::L0cT>();
-        }
+        l0c = (self->ctx.l0cPingPongFlag_ == 0) ? self->ctx.l0cPong_.template Get<typename Intf::L0cT>()
+                                                 : self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
     }
 
     CrossCoreSetHead<Intf>(self);
@@ -1254,20 +1251,6 @@ struct End {
     static __aicore__ inline void call(Intf* self)
     {
         CrossCoreWaitTailForMix<Intf>(self);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.a1PingEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.a1PongEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.b1PingEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.b1PongEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::FIX_M>(self->ctx.l0cPingEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::FIX_M>(self->ctx.l0cPongEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPingEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPongEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
-        if (unlikely(self->ctx.hasBias_)) {
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::M_MTE1>(self->ctx.btEventId_);
-        }
 
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);
