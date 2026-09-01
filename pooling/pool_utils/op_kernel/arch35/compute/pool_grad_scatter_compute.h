@@ -31,21 +31,21 @@ constexpr AscendC::Reg::CastTrait castTraitT1ComputeType = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::UNKNOWN,
     AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::Reg::RoundMode::UNKNOWN,
+    AscendC::RoundMode::UNKNOWN,
 };
 
 constexpr AscendC::Reg::CastTrait castTraitI64I32 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::NO_SAT,
     AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::Reg::RoundMode::CAST_ROUND,
+    AscendC::RoundMode::CAST_ROUND,
 };
 
 constexpr AscendC::Reg::CastTrait castTraitU32U16 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::NO_SAT,
     AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::Reg::RoundMode::CAST_RINT,
+    AscendC::RoundMode::CAST_RINT,
 };
 
 __aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride)
