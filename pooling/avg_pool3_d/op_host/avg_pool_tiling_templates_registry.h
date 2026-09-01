@@ -74,7 +74,8 @@ public:
             registry_map_[op_type] = std::make_shared<AvgPoolTilingCases>(AvgPoolTilingCases(op_type));
         }
         OP_CHECK_IF(registry_map_[op_type] == nullptr,
-                    OP_LOGE(op_type, "AvgPoolRegister tiling func failed, please check the class name."), return nullptr);
+                    OP_LOGE(op_type, "AvgPoolRegister tiling func failed, please check the class name."),
+                    return nullptr);
         return registry_map_[op_type];
     }
 
@@ -141,8 +142,8 @@ public:
     AvgPoolRegister& tiling(int32_t priority)
     {
         auto AvgPoolTilingCases = AvgPoolTilingRegistry::GetInstance().RegisterOp(op_type_);
-        OP_CHECK_IF(AvgPoolTilingCases == nullptr, OP_LOGE(op_type_, "AvgPoolRegister op tiling failed, please the op name."),
-                    return *this);
+        OP_CHECK_IF(AvgPoolTilingCases == nullptr,
+                    OP_LOGE(op_type_, "AvgPoolRegister op tiling failed, please the op name."), return *this);
         AvgPoolTilingCases->AddTiling<T>(priority);
         return *this;
     }
@@ -153,17 +154,17 @@ private:
 
 // op_type: 算子名称， class_name: 注册的 tiling 类,
 // priority: tiling 类的优先级, 越小表示优先级越高, 即被选中的概率越大
-#define REGISTER_AVG_POOL_TILING_TEMPLATE(op_type, class_name, priority)                            \
-    GLOBAL_REGISTER_STR_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);               \
+#define REGISTER_AVG_POOL_TILING_TEMPLATE(op_type, class_name, priority)                                  \
+    GLOBAL_REGISTER_STR_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);                     \
     static AvgPoolRegister VAR_UNUSED##op_type_##class_name##priority_register = AvgPoolRegister(op_type) \
-                                                                                  .tiling<class_name>(priority)
+                                                                                     .tiling<class_name>(priority)
 
 // op_type: 算子名称， class_name: 注册的 tiling 类,
 // priority: tiling 类的优先级, 越小表示优先级越高, 即被选中的概率越大
 // 取代 REGISTER_TILING_TEMPLATE , 传入的op_type如果是字符串常量，需要去掉引号
 #define REGISTER_OPS_AVG_POOL_TILING_TEMPLATE(op_type, class_name, priority)      \
     GLOBAL_REGISTER_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__); \
-    static AvgPoolRegister __attribute__((unused))                                   \
+    static AvgPoolRegister __attribute__((unused))                                \
     tiling_##op_type##_##class_name##_##priority##_register = AvgPoolRegister(#op_type).tiling<class_name>(priority)
 } // namespace optiling
 #endif // AVG_POOL_TILING_TEMPLATES_REGISTRY
