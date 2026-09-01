@@ -28,14 +28,9 @@ template <class Intf>
 static __aicore__ inline void FreeTensorC1Buf(Intf* self, LocalTensor<typename Intf::L0cT>& useC1Buf)
 {
     if ASCEND_IS_AIC_SCALAR {
-        // l0c不搬运数据，需释放l0c的空间，否则会等待卡死
-        if (self->ctx.l0cPingPongFlag_) {
-            self->ctx.l0cPing_.FreeTensor(useC1Buf);
-        } else {
-            self->ctx.l0cPong_.FreeTensor(useC1Buf);
-        }
+        SetFlag<HardEvent::FIX_M>(self->ctx.curL0cEventId_);
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            self->ctx.l0cPingPongFlag_ = !self->ctx.l0cPingPongFlag_;
+            self->ctx.l0cPingPongFlag_ ^= 1;
         }
     }
 }
@@ -47,11 +42,10 @@ static __aicore__ inline void L0CDeQue(Intf* self, LocalTensor<typename Intf::L0
         return;
     }
 
-    if (self->ctx.l0cPingPongFlag_) {
-        useC1Buf = self->ctx.l0cPing_.template DeQue<typename Intf::L0cT>();
-    } else {
-        useC1Buf = self->ctx.l0cPong_.template DeQue<typename Intf::L0cT>();
-    }
+    self->ctx.curL0cEventId_ = GetL0cEventIdByFlag<Intf>(self, self->ctx.l0cPingPongFlag_);
+    WaitFlag<HardEvent::M_FIX>(self->ctx.curL0cEventId_);
+    useC1Buf = (self->ctx.l0cPingPongFlag_ == 0) ? self->ctx.l0cPong_.template Get<typename Intf::L0cT>()
+                                                  : self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
 }
 
 template <class Intf>
@@ -126,9 +120,8 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
     SetEnAtomic<Intf>(self, enAtomic);
     if (Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
         static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_FIX));
-        SetFlag<HardEvent::MTE2_FIX>(eventId);
-        WaitFlag<HardEvent::MTE2_FIX>(eventId);
+        SetFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
+        WaitFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
     }
     if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadL0c2OutForNz2Dn<Intf>(self, output, useC1Buf);
@@ -145,6 +138,7 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
         }
     }
     FreeTensorC1Buf(self, useC1Buf);
+    }
 }
 
 template <class Intf>
@@ -170,9 +164,8 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
                           self->ctx.tiling_->quantMode1 ==
                               static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
     if (hasVectorScale) {
-        event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_FIX));
-        SetFlag<HardEvent::MTE2_FIX>(eventId);
-        WaitFlag<HardEvent::MTE2_FIX>(eventId);
+        SetFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
+        WaitFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
     }
     if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadL0c2OutForNz2Dn<Intf>(self, output0, useC1Buf);

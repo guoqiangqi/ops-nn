@@ -158,14 +158,6 @@ public:
         }
     }
 
-    __aicore__ inline void FreeBiasTensor()
-    {
-        using Local = typename Ext::FreeBiasTensor;
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this)) {
-            Local::call(this);
-        }
-    }
-
     template <bool sync = true>
     __aicore__ inline bool Iterate(bool enPartialSum = false, bool hasBias = false)
     {
@@ -212,7 +204,7 @@ public:
         bool hasBias = ctx.hasBias_;
         if (unlikely(hasBias && ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
-                FreeBiasTensor();
+                SetFlag<HardEvent::M_MTE1>(ctx.btEventId_);
             }
             if (fullLoadBiasFlag_) {
                 Convolution3DBackpropFunc::FullLoadBias<ConvBpIntf<Config_, Impl>>(this);
