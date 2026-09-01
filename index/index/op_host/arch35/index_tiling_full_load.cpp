@@ -89,6 +89,17 @@ ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
 
 bool IndexFullLoadTiling::IsCapable()
 {
+    if (indicesTensorNum_ > 1) {
+        auto firstIndexShape = context_->GetDynamicInputShape(INDICES_IDX, 0);
+        if (firstIndexShape != nullptr) {
+            for (int64_t i = 1; i < indicesTensorNum_; ++i) {
+                auto curIndexShape = context_->GetDynamicInputShape(INDICES_IDX, i);
+                if (curIndexShape != nullptr && curIndexShape->GetStorageShape() != firstIndexShape->GetStorageShape()) {
+                    return false;
+                }
+            }
+        }
+    }
     if (inputShape_.GetDimNum() > DIM_THRESHOLD) {
         return false;
     }

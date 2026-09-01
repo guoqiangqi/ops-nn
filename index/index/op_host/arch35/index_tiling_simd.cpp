@@ -128,6 +128,17 @@ bool IndexTilingSimd::MargeInputAxis()
 
 bool IndexTilingSimd::IsCapable()
 {
+    if (indexedDimNum_ > 1) {
+        auto firstIndexShape = context_->GetDynamicInputShape(INDICES_IDX, 0);
+        if (firstIndexShape != nullptr) {
+            for (uint32_t i = 1; i < indexedDimNum_; ++i) {
+                auto curIndexShape = context_->GetDynamicInputShape(INDICES_IDX, i);
+                if (curIndexShape != nullptr && curIndexShape->GetStorageShape() != firstIndexShape->GetStorageShape()) {
+                    return false;
+                }
+            }
+        }
+    }
     if (!MargeInputAxis()) {
         OP_LOGE(context_->GetNodeName(), "merge input shape error!");
         return false;

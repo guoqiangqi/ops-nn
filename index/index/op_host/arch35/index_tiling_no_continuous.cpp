@@ -60,6 +60,17 @@ inline bool IndexNonContinuousTiling::ParamTypeIsInvalid(ge::DataType& x)
 
 bool IndexNonContinuousTiling::IsCapable()
 {
+    if (tensorNum_ > 1) {
+        auto firstIndexShape = context_->GetDynamicInputShape(paramIndicesIdx_, 0);
+        if (firstIndexShape != nullptr) {
+            for (int64_t i = 1; i < tensorNum_ && i < MAX_SUPPORT_DIM_NUM; ++i) {
+                auto curIndexShape = context_->GetDynamicInputShape(paramIndicesIdx_, i);
+                if (curIndexShape != nullptr && curIndexShape->GetStorageShape() != firstIndexShape->GetStorageShape()) {
+                    return false;
+                }
+            }
+        }
+    }
     if (indexShape_.GetDimNum() > MAX_SUPPORT_DIM_NUM || xShape_.GetDimNum() > MAX_SUPPORT_DIM_NUM) {
         return false;
     } else {

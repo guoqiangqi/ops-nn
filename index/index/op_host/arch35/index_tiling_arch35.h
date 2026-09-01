@@ -35,6 +35,7 @@ protected:
 
     // customized functions
     ge::graphStatus GetParamsShapeInfo();
+    ge::graphStatus DeriveBroadcastInfo(int32_t paramIndicesIdx, int32_t indicesNum);
     uint32_t ParamsDtypeImprove(uint32_t lastDimSize, uint32_t dataTypeBytes);
     uint64_t UpdateTilingData();
 
@@ -51,6 +52,12 @@ private:
     uint32_t indexedSizesNum_ = 0;
     uint64_t indexLength_ = 0;
     bool isPerfTemplate_{false};
+    bool isBroadcast_{false};
+    uint32_t broadcastDimNum_{0};
+    uint64_t broadcastShape_[8] = {1, 1, 1, 1, 1, 1, 1, 1};
+    uint64_t indexOriginalStride_[8][8] = {{0}};
+    uint64_t broadcastMask_[8][8] = {{0}};
+    uint64_t broadcastIndexLength_{0};
     uint64_t factor4Index_ = 1;
     uint64_t xDtype_ = 0;
     IndexSimtTilingData* tilingData_{nullptr};
