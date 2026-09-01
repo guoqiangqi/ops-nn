@@ -76,7 +76,7 @@ inline ge::graphStatus CheckWeightDtype(const gert::TilingContext* context)
     if (weightDesc != nullptr) {
         auto weightDtype = weightDesc->GetDataType();
         if (weightDtype != ge::DataType::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "input weight dtype is only support fp32.");
+            OP_LOGE(context->GetNodeName(), "input weight dtype only supports fp32.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -89,7 +89,7 @@ inline ge::graphStatus CheckYOriginDtype(const gert::TilingContext* context, ge:
     if (yOriginDesc != nullptr) {
         auto yOriginDtype = yOriginDesc->GetDataType();
         if (yOriginDtype != ge::DT_FLOAT16 && yOriginDtype != ge::DT_BF16 && yOriginDtype != ge::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "input y_origin dtype is only support fp16/bf16/fp32.");
+            OP_LOGE(context->GetNodeName(), "input y_origin dtype only supports fp16/bf16/fp32.");
             return ge::GRAPH_FAILED;
         }
         if (yOriginDtype != xDtype) {
@@ -106,7 +106,7 @@ inline ge::graphStatus CheckGroupIndexDtype(const gert::TilingContext* context)
     if (groupIndexDesc != nullptr) {
         auto groupIndexDtype = groupIndexDesc->GetDataType();
         if (groupIndexDtype != ge::DataType::DT_INT64) {
-            OP_LOGE(context->GetNodeName(), "input group_index dtype is only support int64.");
+            OP_LOGE(context->GetNodeName(), "input group_index dtype only supports int64.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -125,12 +125,12 @@ inline ge::graphStatus CheckAllInputDtype(const gert::TilingContext* context)
     auto xDtype = xDesc->GetDataType();
 
     if (gradYDtype != ge::DT_FLOAT16 && gradYDtype != ge::DT_BF16 && gradYDtype != ge::DT_FLOAT) {
-        OP_LOGE(context->GetNodeName(), "input grad_y dtype is only support fp16/bf16/fp32.");
+        OP_LOGE(context->GetNodeName(), "input grad_y dtype only supports fp16/bf16/fp32.");
         return ge::GRAPH_FAILED;
     }
 
     if (xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16 && xDtype != ge::DT_FLOAT) {
-        OP_LOGE(context->GetNodeName(), "input x dtype is only support fp16/bf16/fp32.");
+        OP_LOGE(context->GetNodeName(), "input x dtype only supports fp16/bf16/fp32.");
         return ge::GRAPH_FAILED;
     }
 
@@ -174,7 +174,7 @@ inline ge::graphStatus CheckAllOutputDtype(const gert::TilingContext* context)
     if (gradWeightDesc != nullptr) {
         auto gradWeightDtype = gradWeightDesc->GetDataType();
         if (gradWeightDtype != ge::DataType::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "output grad_weight dtype is only support fp32.");
+            OP_LOGE(context->GetNodeName(), "output grad_weight dtype only supports fp32.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -207,7 +207,7 @@ inline ge::graphStatus CheckGradYAndXShapeDim(const gert::TilingContext* context
     auto gradYShape = context->GetInputShape(INPUT_GRAD_Y_INDEX);
     auto xShape = context->GetInputShape(INPUT_OP_X_INDEX);
     if (gradYShape == nullptr || xShape == nullptr) {
-        OP_LOGE(context->GetNodeName(), "input grad_y or x shape is nullptr.");
+        OP_LOGE(context->GetNodeName(), "CheckGradYAndXShapeDim failed, input grad_y or x shape is nullptr.");
         return ge::GRAPH_FAILED;
     }
 
@@ -215,7 +215,7 @@ inline ge::graphStatus CheckGradYAndXShapeDim(const gert::TilingContext* context
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
 
     if (gradYDimNum < ONE || xDimNum < ONE) {
-        OP_LOGE(context->GetNodeName(), "Input shape dimension must >= 1.");
+        OP_LOGE(context->GetNodeName(), "Input shape dimension must be >= 1.");
         return ge::GRAPH_FAILED;
     }
 
@@ -261,7 +261,7 @@ inline ge::graphStatus CheckWeightShapeDim(const gert::TilingContext* context,
     auto gradYShape = context->GetInputShape(INPUT_GRAD_Y_INDEX);
     auto xShape = context->GetInputShape(INPUT_OP_X_INDEX);
     if (gradYShape == nullptr || xShape == nullptr) {
-        OP_LOGE(context->GetNodeName(), "input grad_y or x shape is nullptr.");
+        OP_LOGE(context->GetNodeName(), "CheckWeightShapeDim failed, input grad_y or x shape is nullptr.");
         return ge::GRAPH_FAILED;
     }
     size_t gradYDimNum = gradYShape->GetStorageShape().GetDimNum();
@@ -563,7 +563,7 @@ inline ge::graphStatus SetBasicTilingData(gert::TilingContext* context,
     auto gradYShape = context->GetInputShape(INPUT_GRAD_Y_INDEX);
     auto xShape = context->GetInputShape(INPUT_OP_X_INDEX);
     if (gradYShape == nullptr || xShape == nullptr) {
-        OP_LOGE(context->GetNodeName(), "input grad_y or x shape is nullptr.");
+        OP_LOGE(context->GetNodeName(), "SetBasicTilingData failed, input grad_y or x shape is nullptr.");
         return ge::GRAPH_FAILED;
     }
     uint32_t totalTokens = 0;
