@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -11,19 +11,107 @@
 #ifndef CATLASS_EPILOGUE_BLOCK_BLOCK_EPILOGUE_DECOMPOSITION_GM_HPP
 #define CATLASS_EPILOGUE_BLOCK_BLOCK_EPILOGUE_DECOMPOSITION_GM_HPP
 
-#include "catlass/catlass.hpp"
-#include "catlass/arch/arch.hpp"
-#include "catlass/arch/resource.hpp"
-#include "catlass/detail/alignment.hpp"
-#include "catlass/gemm_coord.hpp"
-#include "catlass/matrix_coord.hpp"
-#include "catlass/gemm/gemm_type.hpp"
-#include "catlass/epilogue/tile/tile_elemwise_muls.hpp"
-#include "catlass/epilogue/tile/tile_elemwise_add.hpp"
-#include "catlass/epilogue/tile/copy_gm_to_ub_tla.hpp"
-#include "catlass/epilogue/tile/copy_ub_to_gm_tla.hpp"
-#include "tla/tensor.hpp"
-#include "tla/layout.hpp"
+#include "../../catlass.hpp"
+#include "../../arch/arch.hpp"
+#include "../../gemm/gemm_type.hpp"
+#include "../../gemm_coord.hpp"
+#include "../../../tla/layout.hpp"
+
+namespace Catlass::Epilogue::Tile {
+
+template <class ArchTag_, class ComputeType_, uint32_t COMPUTE_LENGTH_>
+struct TileElemWiseMuls {
+    using ArchTag = ArchTag_;
+    using ElementCompute = typename ComputeType_::Element;
+    static constexpr uint32_t COMPUTE_LENGTH = COMPUTE_LENGTH_;
+
+    CATLASS_DEVICE
+    TileElemWiseMuls() {}
+
+    CATLASS_DEVICE
+    void operator()(AscendC::LocalTensor<ElementCompute> dstLocal, AscendC::LocalTensor<ElementCompute> srcTensor,
+                    ElementCompute scalar)
+    {
+        AscendC::Muls(dstLocal, srcTensor, scalar, COMPUTE_LENGTH);
+    }
+};
+
+template <class ArchTag_, class ComputeType_, uint32_t COMPUTE_LENGTH_>
+struct TileElemWiseAdd {
+    using ArchTag = ArchTag_;
+    using ElementCompute = typename ComputeType_::Element;
+    static constexpr uint32_t COMPUTE_LENGTH = COMPUTE_LENGTH_;
+
+    CATLASS_DEVICE
+    TileElemWiseAdd() {}
+
+    CATLASS_DEVICE
+    void operator()(AscendC::LocalTensor<ElementCompute> const& ubOut,
+                    AscendC::LocalTensor<ElementCompute> const& ubIn0,
+                    AscendC::LocalTensor<ElementCompute> const& ubIn1)
+    {
+        AscendC::Add(ubOut, ubIn0, ubIn1, COMPUTE_LENGTH);
+    }
+};
+
+template <class ArchTag, class TensorSrc, class TensorDst, class Enable = void>
+struct CopyGm2UbTla {
+    static_assert(DEPENDENT_FALSE<ArchTag>, "Unsupported CopyGm2UbTla, can not find the specialization.");
+};
+
+template <class ElementSrc, class ElementDst, class LayoutSrc, class LayoutDst, class CoordSrc, class CoordDst>
+struct CopyGm2UbTla<
+    Arch::AtlasA2, tla::Tensor<AscendC::GlobalTensor<ElementSrc>, LayoutSrc, CoordSrc, AscendC::TPosition::GM>,
+    tla::Tensor<AscendC::LocalTensor<ElementDst>, LayoutDst, CoordDst, AscendC::TPosition::VECCALC>,
+    std::enable_if_t<tla::detail::isRowMajor<LayoutSrc>::value && tla::detail::isRowMajor<LayoutDst>::value>> {
+    static constexpr uint32_t ELE_NUM_PER_BLK = BYTE_PER_BLK / sizeof(ElementSrc);
+
+    CATLASS_DEVICE
+    CopyGm2UbTla() = default;
+
+    template <class TensorDst, class TensorSrc>
+    CATLASS_DEVICE void operator()(TensorDst const& dstTensor, TensorSrc const& srcTensor)
+    {
+        AscendC::DataCopyExtParams dataCopyParams(
+            tla::get<0>(srcTensor.originShape()), tla::get<1>(srcTensor.originShape()) * sizeof(ElementSrc),
+            (tla::get<0>(srcTensor.stride()) - tla::get<1>(srcTensor.originShape())) * sizeof(ElementSrc),
+            (tla::get<0>(dstTensor.stride()) - tla::get<1>(srcTensor.originShape())) / ELE_NUM_PER_BLK, 0);
+        AscendC::DataCopyPadExtParams<ElementSrc> padParams(false, 0, 0, 0);
+        auto dstOffset = dstTensor.layout()(dstTensor.coord());
+        auto srcOffset = srcTensor.layout()(srcTensor.coord());
+        AscendC::DataCopyPad(dstTensor.data()[dstOffset], srcTensor.data()[srcOffset], dataCopyParams, padParams);
+    };
+};
+
+template <class ArchTag, class TensorSrc, class TensorDst, class Enable = void>
+struct CopyUb2GmTla {
+    static_assert(DEPENDENT_FALSE<ArchTag>, "Unsupported CopyUb2GmTla, can not find the specialization.");
+};
+
+template <class ElementSrc, class ElementDst, class LayoutSrc, class LayoutDst, class CoordSrc, class CoordDst>
+struct CopyUb2GmTla<
+    Arch::AtlasA2, tla::Tensor<AscendC::LocalTensor<ElementSrc>, LayoutSrc, CoordSrc, AscendC::TPosition::VECCALC>,
+    tla::Tensor<AscendC::GlobalTensor<ElementDst>, LayoutDst, CoordDst, AscendC::TPosition::GM>,
+    std::enable_if_t<tla::detail::isRowMajor<LayoutSrc>::value && tla::detail::isRowMajor<LayoutDst>::value>> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BYTE_PER_C0 / sizeof(ElementSrc);
+
+    CATLASS_DEVICE
+    CopyUb2GmTla() = default;
+
+    template <class TensorDst, class TensorSrc>
+    CATLASS_DEVICE void operator()(TensorDst const& dstTensor, TensorSrc const& srcTensor)
+    {
+        AscendC::DataCopyExtParams dataCopyParams(
+            tla::get<0>(dstTensor.originShape()), tla::get<1>(dstTensor.originShape()) * sizeof(ElementSrc),
+            (tla::get<0>(srcTensor.stride()) - tla::get<1>(dstTensor.originShape())) / ELE_NUM_PER_C0,
+            (tla::get<0>(dstTensor.stride()) - tla::get<1>(dstTensor.originShape())) * sizeof(ElementSrc), 0);
+        auto dstOffset = dstTensor.layout()(dstTensor.coord());
+        auto srcOffset = srcTensor.layout()(srcTensor.coord());
+        AscendC::DataCopyPad(dstTensor.data()[dstOffset], srcTensor.data()[srcOffset], dataCopyParams);
+    };
+};
+
+} // namespace Catlass::Epilogue::Tile
 
 namespace Catlass::Epilogue::Block {
 

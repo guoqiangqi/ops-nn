@@ -1,295 +1,638 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 #ifndef CATLASS_GEMM_TILE_TILE_COPY_HPP
 #define CATLASS_GEMM_TILE_TILE_COPY_HPP
 
 #include <type_traits>
 
-#include "catlass/catlass.hpp"
-#include "catlass/detail/tag_to_layout.hpp"
-#include "catlass/gemm/helper.hpp"
-#include "catlass/gemm/tile/copy_gm_to_l1.hpp"
-#include "catlass/gemm/tile/copy_l0c_to_gm.hpp"
-#include "catlass/gemm/tile/copy_l1_to_bt.hpp"
-#include "catlass/gemm/tile/copy_l1_to_fp.hpp"
-#include "catlass/gemm/tile/copy_l1_to_l0a.hpp"
-#include "catlass/gemm/tile/copy_l1_to_l0b.hpp"
-#include "catlass/gemm/tile/tile_copy_tla.hpp"
-#include "tla/tensor.hpp"
+#include "../../catlass.hpp"
+#include "../../arch/arch.hpp"
+#include "../gemm_type.hpp"
+#include "../../layout/layout.hpp"
+#include "../../../tla/layout.hpp"
+
+namespace Catlass::detail {
+
+template <class Element, class LayoutTag>
+struct TagToLayout {
+    using type = LayoutTag;
+};
+
+template <class Element>
+struct TagToLayout<Element, layout::RowMajor> {
+    using type = tla::Layout<tla::Shape<uint32_t, uint32_t>, tla::Stride<int64_t, tla::Int<1>>>;
+};
+
+template <class Element>
+struct TagToLayout<Element, layout::ColumnMajor> {
+    using type = tla::Layout<tla::Shape<uint32_t, uint32_t>, tla::Stride<tla::Int<1>, int64_t>>;
+};
+
+template <class Element>
+struct TagToLayout<Element, layout::VectorLayout> {
+    using type = tla::Layout<tla::Shape<uint32_t>, tla::Stride<tla::Int<1>>>;
+};
+
+template <class Element>
+struct TagToLayout<Element, layout::zN> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
+    static constexpr uint32_t ELE_NUM_PER_FRACTAL = BytesToBits(BYTE_PER_FRACTAL) / SizeOfBits<Element>::value;
+    using type = tla::Layout<
+        tla::Shape<tla::Shape<tla::Int<C0_NUM_PER_FRACTAL>, uint32_t>, tla::Shape<tla::Int<ELE_NUM_PER_C0>, uint32_t>>,
+        tla::Stride<tla::Stride<tla::Int<ELE_NUM_PER_C0>, tla::Int<ELE_NUM_PER_FRACTAL>>,
+                    tla::Stride<tla::Int<1>, int64_t>>>;
+};
+
+template <class Element>
+struct TagToLayout<Element, layout::zZ> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
+    static constexpr uint32_t ELE_NUM_PER_FRACTAL = BytesToBits(BYTE_PER_FRACTAL) / SizeOfBits<Element>::value;
+    using type = tla::Layout<
+        tla::Shape<tla::Shape<tla::Int<C0_NUM_PER_FRACTAL>, uint32_t>, tla::Shape<tla::Int<ELE_NUM_PER_C0>, uint32_t>>,
+        tla::Stride<tla::Stride<tla::Int<ELE_NUM_PER_C0>, int64_t>,
+                    tla::Stride<tla::Int<1>, tla::Int<ELE_NUM_PER_FRACTAL>>>>;
+};
+
+template <class Element>
+struct TagToLayout<Element, layout::nZ> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
+    static constexpr uint32_t ELE_NUM_PER_FRACTAL = BytesToBits(BYTE_PER_FRACTAL) / SizeOfBits<Element>::value;
+    using type = tla::Layout<
+        tla::Shape<tla::Shape<tla::Int<ELE_NUM_PER_C0>, uint32_t>, tla::Shape<tla::Int<C0_NUM_PER_FRACTAL>, uint32_t>>,
+        tla::Stride<tla::Stride<tla::Int<1>, int64_t>,
+                    tla::Stride<tla::Int<ELE_NUM_PER_C0>, tla::Int<ELE_NUM_PER_FRACTAL>>>>;
+};
+
+template <class Element, class LayoutTag>
+using TagToLayout_t = typename TagToLayout<Element, LayoutTag>::type;
+
+constexpr uint32_t ELE_NUM_PER_FRACTAL_L0C = 256;
+using LayoutL0C = tla::Layout<
+    tla::Shape<tla::Shape<tla::Int<C0_NUM_PER_FRACTAL>, uint32_t>, tla::Shape<tla::Int<C0_NUM_PER_FRACTAL>, uint32_t>>,
+    tla::Stride<tla::Stride<tla::Int<C0_NUM_PER_FRACTAL>, tla::Int<ELE_NUM_PER_FRACTAL_L0C>>,
+                tla::Stride<tla::Int<1>, int64_t>>>;
+
+} // namespace Catlass::detail
+
+namespace Catlass::Gemm::helper {
+
+template <class Element, class Layout>
+struct L1AlignHelper {
+    static_assert(DEPENDENT_FALSE<Element>, "Unsupported align helper, can not find the specialization.");
+};
+
+template <class Element>
+struct L1AlignHelper<Element, layout::RowMajor> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
+    static constexpr uint32_t M_ALIGNED = C0_NUM_PER_FRACTAL;
+    static constexpr uint32_t K_ALIGNED = ELE_NUM_PER_C0;
+    static constexpr uint32_t N_ALIGNED = ELE_NUM_PER_C0;
+};
+
+template <class Element>
+struct L1AlignHelper<Element, layout::ColumnMajor> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
+    static constexpr uint32_t M_ALIGNED = ELE_NUM_PER_C0;
+    static constexpr uint32_t K_ALIGNED = ELE_NUM_PER_C0;
+    static constexpr uint32_t N_ALIGNED = C0_NUM_PER_FRACTAL;
+};
+
+template <class Element>
+struct L1AlignHelper<Element, layout::zN> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
+    static constexpr uint32_t M_ALIGNED = C0_NUM_PER_FRACTAL;
+    static constexpr uint32_t K_ALIGNED = ELE_NUM_PER_C0;
+    static constexpr uint32_t N_ALIGNED = ELE_NUM_PER_C0;
+};
+
+template <class Element>
+struct L1AlignHelper<Element, layout::nZ> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
+    static constexpr uint32_t M_ALIGNED = ELE_NUM_PER_C0;
+    static constexpr uint32_t K_ALIGNED = ELE_NUM_PER_C0;
+    static constexpr uint32_t N_ALIGNED = C0_NUM_PER_FRACTAL;
+};
+
+template <class ElementA, class ElementB>
+struct ElementAccumulatorSelector {
+    static_assert(DEPENDENT_FALSE<ElementA>,
+                  "Unsupported element accumulator selector, can not find the specialization.");
+};
+
+template <>
+struct ElementAccumulatorSelector<bfloat16_t, bfloat16_t> {
+    using ElementAccumulator = float;
+};
+
+template <class GmAType>
+struct L1ATypeSelector {
+    static_assert(DEPENDENT_FALSE<GmAType>, "Unsupported layout selector, can not find the specialization.");
+};
+
+template <class Element>
+struct L1ATypeSelector<Gemm::GemmType<Element, layout::RowMajor>> {
+    using L1AType = Gemm::GemmType<Element, layout::zN, AscendC::TPosition::A1>;
+};
+
+template <class Element>
+struct L1ATypeSelector<Gemm::GemmType<Element, layout::ColumnMajor>> {
+    using L1AType = Gemm::GemmType<Element, layout::nZ, AscendC::TPosition::A1>;
+};
+
+template <class GmBType>
+struct L1BTypeSelector {
+    static_assert(DEPENDENT_FALSE<GmBType>, "Unsupported layout selector, can not find the specialization.");
+};
+
+template <class Element>
+struct L1BTypeSelector<Gemm::GemmType<Element, layout::RowMajor>> {
+    using L1BType = Gemm::GemmType<Element, layout::zN, AscendC::TPosition::A1>;
+};
+
+template <class Element>
+struct L1BTypeSelector<Gemm::GemmType<Element, layout::ColumnMajor>> {
+    using L1BType = Gemm::GemmType<Element, layout::nZ, AscendC::TPosition::A1>;
+};
+
+template <class ArchTag>
+struct L0ALayoutSelector {
+    static_assert(DEPENDENT_FALSE<ArchTag>, "Unsupported layout selector, can not find the specialization.");
+};
+
+template <>
+struct L0ALayoutSelector<Arch::AtlasA2> {
+    using Layout = layout::zZ;
+};
+
+} // namespace Catlass::Gemm::helper
 
 namespace Catlass::Gemm::Tile {
 
-template <
-    /// Tag indicating architecture
-    class ArchTag,
-    /// GemmType for A matrix operand
-    class AType,
-    /// GemmType type for B matrix operand
-    class BType,
-    /// GemmType type for C matrix operand
-    class CType,
-    /// GemmType type for Bias operand
-    class BiasType = void>
-struct TileCopy {
-    using ElementA = typename AType::Element;
-    using ElementB = typename BType::Element;
-    using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementA,
-                                                                                 ElementB>::ElementAccumulator;
-
-    using CopyGmToL1A = Gemm::Tile::CopyGmToL1<ArchTag, AType>;
-    using CopyGmToL1B = Gemm::Tile::CopyGmToL1<ArchTag, BType>;
-    using CopyL1ToL0A = Gemm::Tile::CopyL1ToL0A<ArchTag, typename helper::L1ATypeSelector<AType>::L1AType>;
-    using CopyL1ToL0B = Gemm::Tile::CopyL1ToL0B<ArchTag, typename helper::L1BTypeSelector<BType>::L1BType>;
-    using CopyL0CToGm = Gemm::Tile::CopyL0CToGm<ArchTag, ElementAccumulator, CType>;
-    using BiasTypeSelector = helper::L1BiasTypeSelector<BiasType, ElementAccumulator>;
-    using CopyGmToL1Bias = std::conditional_t<
-        std::is_same_v<BiasType, void>, void,
-        Gemm::Tile::CopyGmToL1<ArchTag, typename BiasTypeSelector::GMBiasType, typename BiasTypeSelector::L1BiasType>>;
-    using CopyL1ToBT = std::conditional_t<
-        std::is_same_v<BiasType, void>, void,
-        Gemm::Tile::CopyL1ToBT<ArchTag, typename BiasTypeSelector::L1BiasType, typename BiasTypeSelector::L0BiasType>>;
+template <class ArchTag, class TensorSrc, class TensorDst, class Enable = void>
+struct TileCopyTla {
+    static_assert(DEPENDENT_FALSE<ArchTag>, "Unsupported TileCopyTla, can not find the specialization.");
 };
 
-#if (defined(CATLASS_ARCH) && CATLASS_ARCH == 2201)
-template <class ArchTag, class AType, class BType, class CType, class PrologueA_, class PrologueB_,
-          class BiasType = void>
-struct TileCopyWithPrologueDeqPerTensor {
-    using ElementA = typename AType::Element;
-    using ElementB = typename BType::Element;
+///////////////////////////////////////////TileCopyTla//////////////////////////////////////////////////////
+/// Partial specialization for CopyGmToL1, AtlasA2, RowMajor in and zN out.
+template <class ElementSrc, class ElementDst, class LayoutSrc, class LayoutDst, class CoordSrc, class CoordDst>
+struct TileCopyTla<
+    Arch::AtlasA2, tla::Tensor<AscendC::GlobalTensor<ElementSrc>, LayoutSrc, CoordSrc, AscendC::TPosition::GM>,
+    tla::Tensor<AscendC::LocalTensor<ElementDst>, LayoutDst, CoordDst, AscendC::TPosition::A1>,
+    std::enable_if_t<tla::detail::isRowMajor<LayoutSrc>::value && tla::detail::iszN<ElementDst, LayoutDst>::value>> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<ElementSrc>::value;
 
-    using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementA,
-                                                                                 ElementB>::ElementAccumulator;
+    // Methods
 
-    using CopyGmToL1A = Gemm::Tile::CopyGmToL1<ArchTag, AType>;
-    using CopyGmToL1B = Gemm::Tile::CopyGmToL1<ArchTag, BType>;
+    CATLASS_DEVICE
+    TileCopyTla() {};
 
-    using PrologueA = PrologueA_;
-    using PrologueB = PrologueB_;
+    template <class TensorDst, class TensorSrc>
+    CATLASS_DEVICE void operator()(TensorDst const& dstTensor, TensorSrc const& srcTensor)
+    {
+        static_assert(
+            tla::detail::isRowMajor<typename TensorSrc::Layout>::value &&
+                tla::detail::iszN<typename TensorDst::Element, typename TensorDst::Layout>::value &&
+                TensorSrc::position == AscendC::TPosition::GM && TensorDst::position == AscendC::TPosition::A1,
+            "The input parameters do not match. TensorSrc must be GM and RowMajor, while TensorDst must be L1 and zN");
 
-    using CopyL1ToL0A = Gemm::Tile::CopyL1ToL0A<ArchTag, typename helper::L1ATypeSelector<AType>::L1AType>;
-    using CopyL1ToL0B = Gemm::Tile::CopyL1ToL0B<ArchTag, typename helper::L1BTypeSelector<BType>::L1BType>;
-    using CopyL0CToGm = Gemm::Tile::CopyL0CToGm<ArchTag, ElementAccumulator, CType, Tile::ScaleGranularity::PER_TENSOR>;
-    using BiasTypeSelector = helper::L1BiasTypeSelector<BiasType, ElementAccumulator>;
-    using CopyGmToL1Bias = std::conditional_t<
-        std::is_same_v<BiasType, void>, void,
-        Gemm::Tile::CopyGmToL1<ArchTag, typename BiasTypeSelector::GMBiasType, typename BiasTypeSelector::L1BiasType>>;
-    using CopyL1ToBT = std::conditional_t<
-        std::is_same_v<BiasType, void>, void,
-        Gemm::Tile::CopyL1ToBT<ArchTag, typename BiasTypeSelector::L1BiasType, typename BiasTypeSelector::L0BiasType>>;
+        const uint32_t nValue = tla::get<0>(srcTensor.originShape());
+        const uint32_t dValue = tla::get<1>(srcTensor.originShape());
+        const uint32_t srcDValue = tla::get<0>(srcTensor.stride());
+        const uint32_t dstInnerStrideRow = tla::get<0, 0>(dstTensor.stride());
+        const uint32_t dstOuterStrideCol = tla::get<1, 1>(dstTensor.stride());
+
+        AscendC::Nd2NzParams intriParams;
+
+        intriParams.ndNum = 1;
+        intriParams.dValue = dValue;
+        intriParams.srcNdMatrixStride = 0;
+        intriParams.dstNzC0Stride = dstOuterStrideCol / ELE_NUM_PER_C0;
+        intriParams.dstNzMatrixStride = 0;
+
+        auto dstOffset = dstTensor.layout()(dstTensor.coord());
+        auto srcOffset = srcTensor.layout()(srcTensor.coord());
+
+        if (srcDValue < STRIDE_LIMIT) {
+            intriParams.nValue = nValue;
+            intriParams.srcDValue = srcDValue;
+            intriParams.dstNzNStride = dstInnerStrideRow / ELE_NUM_PER_C0;
+            AscendC::DataCopy(dstTensor.data()[dstOffset], srcTensor.data()[srcOffset], intriParams);
+        } else {
+            intriParams.nValue = 1;
+            intriParams.srcDValue = 0;
+            intriParams.dstNzNStride = 0;
+            for (uint32_t i = 0; i < nValue; i++) {
+                AscendC::DataCopy(dstTensor.data()[dstOffset + i * ELE_NUM_PER_C0],
+                                  srcTensor.data()[srcOffset + i * srcDValue], intriParams);
+            }
+        }
+    }
 };
 
-template <class ArchTag, class AType, class BType, class CType, class PrologueA_, class PrologueB_,
-          class BiasType = void>
-struct TileCopyWithPrologue {
-    using ElementA = typename AType::Element;
-    using ElementB = typename BType::Element;
+/// Partial specialization for CopyGmToL1, AtlasA2, ColumnMajor in and nZ out.
+template <class ElementSrc, class ElementDst, class LayoutSrc, class LayoutDst, class CoordSrc, class CoordDst>
+struct TileCopyTla<
+    Arch::AtlasA2, tla::Tensor<AscendC::GlobalTensor<ElementSrc>, LayoutSrc, CoordSrc, AscendC::TPosition::GM>,
+    tla::Tensor<AscendC::LocalTensor<ElementDst>, LayoutDst, CoordDst, AscendC::TPosition::A1>,
+    std::enable_if_t<tla::detail::isColumnMajor<LayoutSrc>::value && tla::detail::isnZ<ElementDst, LayoutDst>::value>> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<ElementSrc>::value;
 
-    using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementA,
-                                                                                 ElementB>::ElementAccumulator;
+    // Methods
 
-    using CopyGmToL1A = Gemm::Tile::CopyGmToL1<ArchTag, AType>;
-    using CopyGmToL1B = Gemm::Tile::CopyGmToL1<ArchTag, BType>;
+    CATLASS_DEVICE
+    TileCopyTla() {};
 
-    using PrologueA = PrologueA_;
-    using PrologueB = PrologueB_;
+    template <class TensorDst, class TensorSrc>
+    CATLASS_DEVICE void operator()(TensorDst const& dstTensor, TensorSrc const& srcTensor)
+    {
+        static_assert(tla::detail::isColumnMajor<typename TensorSrc::Layout>::value &&
+                          tla::detail::isnZ<typename TensorDst::Element, typename TensorDst::Layout>::value &&
+                          TensorSrc::position == AscendC::TPosition::GM &&
+                          TensorDst::position == AscendC::TPosition::A1,
+                      "The input parameters do not match. TensorSrc must be GM and ColumnMajor, "
+                      "while TensorDst must be L1 and nZ");
 
-    using CopyL1ToL0A = Gemm::Tile::CopyL1ToL0A<ArchTag, typename helper::L1ATypeSelector<AType>::L1AType>;
-    using CopyL1ToL0B = Gemm::Tile::CopyL1ToL0B<ArchTag, typename helper::L1BTypeSelector<BType>::L1BType>;
-    using CopyL0CToGm = Gemm::Tile::CopyL0CToGm<ArchTag, ElementAccumulator, CType>;
-    using BiasTypeSelector = helper::L1BiasTypeSelector<BiasType, ElementAccumulator>;
-    using CopyGmToL1Bias = std::conditional_t<
-        std::is_same_v<BiasType, void>, void,
-        Gemm::Tile::CopyGmToL1<ArchTag, typename BiasTypeSelector::GMBiasType, typename BiasTypeSelector::L1BiasType>>;
-    using CopyL1ToBT = std::conditional_t<
-        std::is_same_v<BiasType, void>, void,
-        Gemm::Tile::CopyL1ToBT<ArchTag, typename BiasTypeSelector::L1BiasType, typename BiasTypeSelector::L0BiasType>>;
+        const uint32_t nValue = tla::get<1>(srcTensor.originShape());
+        const uint32_t dValue = tla::get<0>(srcTensor.originShape());
+        const uint32_t srcDValue = tla::get<1>(srcTensor.stride());
+        const uint32_t dstInnerStrideRow = tla::get<1, 0>(dstTensor.stride());
+        const uint32_t dstOuterStrideCol = tla::get<0, 1>(dstTensor.stride());
+
+        AscendC::Nd2NzParams intriParams;
+
+        intriParams.ndNum = 1;
+        intriParams.dValue = dValue;
+        intriParams.srcNdMatrixStride = 0;
+        intriParams.dstNzC0Stride = dstOuterStrideCol / ELE_NUM_PER_C0;
+        intriParams.dstNzMatrixStride = 0;
+
+        auto dstOffset = dstTensor.layout()(dstTensor.coord());
+        auto srcOffset = srcTensor.layout()(srcTensor.coord());
+
+        if (srcDValue < STRIDE_LIMIT) {
+            intriParams.nValue = nValue;
+            intriParams.srcDValue = srcDValue;
+            intriParams.dstNzNStride = dstInnerStrideRow / ELE_NUM_PER_C0;
+            AscendC::DataCopy(dstTensor.data()[dstOffset], srcTensor.data()[srcOffset], intriParams);
+        } else {
+            intriParams.nValue = 1;
+            intriParams.srcDValue = 0;
+            intriParams.dstNzNStride = 0;
+            for (uint32_t i = 0; i < nValue; i++) {
+                AscendC::DataCopy(dstTensor.data()[dstOffset + i * ELE_NUM_PER_C0],
+                                  srcTensor.data()[srcOffset + i * srcDValue], intriParams);
+            }
+        }
+    }
 };
 
-///////////////////////////////////
-/// new add
-template <
-    /// Tag indicating architecture
-    class ArchTag,
-    /// GemmType for A matrix operand
-    class AType,
-    /// GemmType type for B matrix operand
-    class BType,
-    /// GemmType type for C matrix operand
-    class CType,
-    /// GemmTpe type for Bias operand
-    class BiasType = void>
-struct TileCopyGemm {
-    using ElementA = typename AType::Element;
-    using ElementB = typename BType::Element;
-    using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementA,
-                                                                                 ElementB>::ElementAccumulator;
-    // change structual
-    using L1AType = typename Gemm::helper::L1AndL0TypeSelectorGemm<AType, BType>::L1AType;
-    using L1BType = typename Gemm::helper::L1AndL0TypeSelectorGemm<AType, BType>::L1BType;
-    using L0AType = typename Gemm::helper::L1AndL0TypeSelectorGemm<AType, BType>::L0AType;
-    using L0BType = typename Gemm::helper::L1AndL0TypeSelectorGemm<AType, BType>::L0BType;
+enum class ScaleGranularity { UNDEFINED = -1, NO_QUANT = 0, PER_TENSOR, PER_CHANNEL, PER_GROUP };
 
-    using CopyGmToL1A = Gemm::Tile::CopyGmToL1<ArchTag, AType, L1AType>;
-    using CopyGmToL1B = Gemm::Tile::CopyGmToL1<ArchTag, BType, L1BType>;
-    using CopyL1ToL0A = Gemm::Tile::CopyL1ToL0A<ArchTag, L1AType, L0AType>;
-    using CopyL1ToL0B = Gemm::Tile::CopyL1ToL0B<ArchTag, L1BType, L0BType>;
-    using CopyL0CToGm = Gemm::Tile::CopyL0CToGm<ArchTag, ElementAccumulator, CType>;
-};
-//////////////////////////////
-template <
-    /// Tag indicating architecture
-    class ArchTag,
-    /// GemmType for A matrix operand
-    class AType,
-    /// GemmType type for B matrix operand
-    class BType,
-    /// GemmType type for C matrix operand
-    class CType,
-    /// GemmType type for Bias operand
-    class BiasType>
-struct ConvTileCopy {
-    using ElementA = typename AType::Element;
-    using ElementB = typename BType::Element;
-    using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementA,
-                                                                                 ElementB>::ElementAccumulator;
-
-    using CopyGmToL1A = Gemm::Tile::CopyGmToL1<ArchTag, AType>;
-    using CopyGmToL1B = Gemm::Tile::CopyGmToL1<ArchTag, BType>;
-    using CopyL1ToL0A = Gemm::Tile::CopyL1ToL0A<ArchTag, typename helper::L1ATypeSelector<AType>::L1AType>;
-    using CopyL1ToL0B = Gemm::Tile::CopyL1ToL0B<ArchTag, typename helper::L1BTypeSelector<BType>::L1BType>;
-    using CopyL0CToGm = Gemm::Tile::CopyL0CToGm<ArchTag, ElementAccumulator, CType>;
-    using BiasTypeSelector = helper::L1BiasTypeSelector<BiasType, ElementAccumulator>;
-    using CopyGmToL1Bias = std::conditional_t<
-        std::is_same_v<BiasType, void>, void,
-        Gemm::Tile::CopyGmToL1<ArchTag, typename BiasTypeSelector::GMBiasType, typename BiasTypeSelector::L1BiasType>>;
-    using CopyL1ToBT = std::conditional_t<
-        std::is_same_v<BiasType, void>, void,
-        Gemm::Tile::CopyL1ToBT<ArchTag, typename BiasTypeSelector::L1BiasType, typename BiasTypeSelector::L0BiasType>>;
+template <class ArchTag, class ElementSrc, class ElementDst,
+          ScaleGranularity DEQUANT_GRANULARITY = ScaleGranularity::NO_QUANT>
+struct CopyL0CToGmQuantMode {
+    static_assert(DEPENDENT_FALSE<ArchTag>, "Unsupported copy l0c to gm, can not find the specialization.");
 };
 
-// fixpipe开启relu开关
-template <
-    /// Tag indicating architecture
-    class ArchTag,
-    /// GemmType for A matrix operand
-    class AType,
-    /// GemmType type for B matrix operand
-    class BType,
-    /// GemmType type for C matrix operand
-    class CType,
-    /// GemmType type for Bias operand
-    class BiasType = void>
-struct ReluTileCopy : public TileCopy<ArchTag, AType, BType, CType, BiasType> {
-    // 重写 CopyL0CToGm
-    using ElementAccumulator = typename TileCopy<ArchTag, AType, BType, CType, BiasType>::ElementAccumulator;
-    using CopyL0CToGm = Gemm::Tile::CopyL0CToGm<ArchTag, ElementAccumulator, CType,
-                                                Catlass::Gemm::Tile::ScaleGranularity::NO_QUANT, true>;
+// CopyL0CToGm fp32 to fp32
+template <>
+struct CopyL0CToGmQuantMode<Catlass::Arch::AtlasA2, float, float, ScaleGranularity::NO_QUANT> {
+    static constexpr auto VALUE = QuantMode_t::NoQuant;
 };
 
-// fixpipe开启随路量化
-template <
-    /// Tag indicating architecture
-    class ArchTag,
-    /// GemmType for A matrix operand
-    class AType,
-    /// GemmType type for B matrix operand
-    class BType,
-    /// GemmType type for C matrix operand
-    class CType,
-    /// GemmType type for Bias operand
-    class BiasType = void,
-    /// GemmType type for Bias operand
-    ScaleGranularity SCALE_GRANU = ScaleGranularity::PER_TENSOR>
-struct QuantTileCopy : public TileCopy<ArchTag, AType, BType, CType, BiasType> {
-    // 重写 CopyL0CToGm
-    using ElementAccumulator = typename TileCopy<ArchTag, AType, BType, CType, BiasType>::ElementAccumulator;
-    using CopyL0CToGm = Gemm::Tile::CopyL0CToGm<ArchTag, ElementAccumulator, CType, SCALE_GRANU, false>;
+///////////////////////////////////////////CopyL0CToGmTla/////////////////////////////////////////////////
+// L0C copy mode
+struct CopyToGM {};
+struct CopyToL1 {};
 
-    using CopyGmToL1Scale = Gemm::Tile::CopyGmToL1<
-        ArchTag, Gemm::GemmType<uint64_t, layout::VectorLayout, AscendC::TPosition::GM>,
-        Gemm::GemmType<uint64_t, layout::VectorLayout, AscendC::TPosition::A1>>;
-
-    using CopyL1ToFP = Gemm::Tile::CopyL1ToFP<
-        ArchTag, Gemm::GemmType<uint64_t, layout::VectorLayout, AscendC::TPosition::A1>,
-        Gemm::GemmType<uint64_t, layout::VectorLayout, AscendC::TPosition::C2PIPE2GM>>;
+template <class ArchTag, class TensorSrc, class TensorDst,
+          ScaleGranularity DEQUANT_GRANULARITY = ScaleGranularity::NO_QUANT, bool ReluEnable = false,
+          class Enable = void>
+struct CopyL0CToGmTla {
+    static_assert(DEPENDENT_FALSE<ArchTag>, "Unsupported copy l0c to gm, can not find the specialization.");
 };
 
-// sparse Tile
-template <
-    /// Tag indicating architecture
-    class ArchTag, class ElementA_, class LayoutTagA, class ElementB_, class LayoutTagB, class ElementC_,
-    class LayoutTagC>
-struct SparseTileCopyTla {
-    using ElementA = ElementA_;
-    using ElementB = ElementB_;
-    using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementA,
-                                                                                 ElementB>::ElementAccumulator;
+template <class TensorSrc_, class ElementDst_, class LayoutDst_, class CoordDst_, bool ReluEnable_>
+struct CopyL0CToGmTla<Catlass::Arch::AtlasA2, TensorSrc_,
+                      tla::Tensor<AscendC::GlobalTensor<ElementDst_>, LayoutDst_, CoordDst_, AscendC::TPosition::GM>,
+                      ScaleGranularity::NO_QUANT, ReluEnable_,
+                      std::enable_if_t<tla::detail::isRowMajor<LayoutDst_>::value>> {
+    using ArchTag = Catlass::Arch::AtlasA2;
+    using ElementDst = ElementDst_;
+    using ElementSrc = typename TensorSrc_::Element;
+    static constexpr auto
+        quantPre = CopyL0CToGmQuantMode<ArchTag, ElementSrc, ElementDst, ScaleGranularity::NO_QUANT>::VALUE;
+    static constexpr auto reluEn = ReluEnable_;
 
-    using LayoutTagL1A = typename helper::L1ATypeSelector<Gemm::GemmType<ElementA, LayoutTagA>>::L1AType::Layout;
-    using LayoutTagL1B = typename helper::L1BTypeSelector<Gemm::GemmType<ElementB, LayoutTagB>>::L1BType::Layout;
-    using LayoutTagL0A = layout::zZ;
-    using LayoutTagL0B = layout::nZ;
-    using LayoutTagL1BIdx = typename helper::L1BTypeSelector<Gemm::GemmType<ElementB, LayoutTagB>>::L1BType::Layout;
+    struct Params {};
 
-    using LayoutA = detail::TagToLayout_t<ElementA, LayoutTagA>;
-    using LayoutB = detail::TagToLayout_t<ElementB, LayoutTagB>;
-    using LayoutC = detail::TagToLayout_t<ElementC_, LayoutTagC>;
+    template <class TensorDst, class TensorSrc>
+    CATLASS_DEVICE void operator()(TensorDst const& dstTensor, TensorSrc const& srcTensor, uint8_t unitFlag = 0)
+    {
+        static_assert(
+            tla::detail::isRowMajor<typename TensorDst::Layout>::value &&
+                TensorSrc::position == AscendC::TPosition::CO1 && TensorDst::position == AscendC::TPosition::GM,
+            "The input parameters do not match. TensorSrc must be L0C, while TensorDst must be GM and RowMajor");
 
-    using LayoutL1A = detail::TagToLayout_t<ElementA, LayoutTagL1A>;
-    using LayoutL1B = detail::TagToLayout_t<ElementB, LayoutTagL1B>;
-    using LayoutL1BIdx = detail::TagToLayout_t<int32_t, LayoutTagL1BIdx>;
-    using LayoutL0A = detail::TagToLayout_t<ElementA, LayoutTagL0A>;
-    using LayoutL0B = detail::TagToLayout_t<ElementB, LayoutTagL0B>;
-    using LayoutL0C = typename detail::LayoutL0C;
+        AscendC::FixpipeParamsV220 intriParams;
 
-    using TensorL1A = tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL1A, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::A1>;
-    using TensorL1B = tla::Tensor<AscendC::LocalTensor<ElementB>, LayoutL1B, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::A1>;
-    using TensorL1BIdx = tla::Tensor<AscendC::LocalTensor<int32_t>, LayoutL1BIdx, tla::Coord<tla::_0, tla::_0>,
-                                     AscendC::TPosition::A1>;
-    using TensorL0A = tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL0A, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::A2>;
-    using TensorL0B = tla::Tensor<AscendC::LocalTensor<ElementB>, LayoutL0B, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::B2>;
-    using TensorL0C = tla::Tensor<AscendC::LocalTensor<ElementAccumulator>, LayoutL0C, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::CO1>;
+        // Fixpipe layout information
+        intriParams.nSize = tla::get<1>(dstTensor.originShape());
+        intriParams.mSize = tla::get<0>(dstTensor.originShape());
+        intriParams.srcStride = tla::get<1, 1>(srcTensor.stride()) / tla::get<0, 0>(srcTensor.stride());
+        intriParams.dstStride = tla::get<0>(dstTensor.stride());
 
-    using L1AAlignHelper = Gemm::helper::L1AlignHelper<ElementA, LayoutTagA>;
-    using L1BAlignHelper = Gemm::helper::L1AlignHelper<ElementB, LayoutTagB>;
+        // Fixpipe auxiliary arguments
+        intriParams.quantPre = quantPre;
+        intriParams.reluEn = reluEn;
+        intriParams.unitFlag = unitFlag;
 
-    template <class TensorA>
-    using CopyGmToL1A = Gemm::Tile::TileCopySparseTla<ArchTag, TensorA, TensorL1A>;
+        auto dstOffset = dstTensor.layout()(dstTensor.coord());
+        auto srcOffset = srcTensor.layout()(srcTensor.coord());
 
-    template <class TensorB>
-    using CopyGmToL1B = Gemm::Tile::TileCopySparseTla<ArchTag, TensorB, TensorL1B>;
-
-    template <class TensorIdx>
-    using CopyGmToL1BIdx = Gemm::Tile::TileCopySparseTla<ArchTag, TensorIdx, TensorL1BIdx>;
-
-    using CopyL1ToL0A = Gemm::Tile::TileCopySparseTla<ArchTag, TensorL1A, TensorL0A>;
-
-    using CopyL1ToL0B = Gemm::Tile::CopyL1ToL0BSparseTla<ArchTag, ElementA, TensorL1B, TensorL0B, TensorL1BIdx>;
-
-    template <class TensorC>
-    using CopyL0CToGm = Gemm::Tile::CopyL0CToGmSparseTla<ArchTag, TensorL0C, TensorC>;
+        // Call AscendC Fixpipe
+        AscendC::Fixpipe<ElementDst, ElementSrc, AscendC::CFG_ROW_MAJOR>(dstTensor.data()[dstOffset],
+                                                                         srcTensor.data()[srcOffset], intriParams);
+    }
 };
 
-#endif
+///////////////////////////////////////////TileCopyTla//////////////////////////////////////////////////////
 
-template <
-    /// Tag indicating architecture
-    class ArchTag, class ElementA_, class LayoutTagA_, class ElementB_, class LayoutTagB_, class ElementC_,
-    class LayoutTagC_, class ElementBias = void, bool ReluEnable_ = false,
-    ScaleGranularity DEQUANT_GRANULARITY_ = ScaleGranularity::NO_QUANT, class L0CCopyMode = CopyToGM>
+/// Partial specialization for CopyL1ToL0A, AtlasA2, zN in and zZ out.
+template <class ElementSrc, class ElementDst, class LayoutSrc, class LayoutDst, class CoordSrc, class CoordDst>
+struct TileCopyTla<Arch::AtlasA2,
+                   tla::Tensor<AscendC::LocalTensor<ElementSrc>, LayoutSrc, CoordSrc, AscendC::TPosition::A1>,
+                   tla::Tensor<AscendC::LocalTensor<ElementDst>, LayoutDst, CoordDst, AscendC::TPosition::A2>,
+                   std::enable_if_t<tla::detail::iszN<ElementSrc, LayoutSrc>::value &&
+                                    tla::detail::iszZ<ElementDst, LayoutDst>::value>> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<ElementSrc>::value;
+    static constexpr uint32_t ELE_NUM_PER_FRACTAL = BytesToBits(BYTE_PER_FRACTAL) / SizeOfBits<ElementSrc>::value;
+
+    // Methods
+
+    CATLASS_DEVICE
+    TileCopyTla() {};
+
+    template <class TensorDst, class TensorSrc>
+    CATLASS_DEVICE void operator()(TensorDst const& dstTensor, TensorSrc const& srcTensor)
+    {
+        static_assert(
+            tla::detail::iszN<typename TensorSrc::Element, typename TensorSrc::Layout>::value &&
+                tla::detail::iszZ<typename TensorDst::Element, typename TensorDst::Layout>::value &&
+                TensorSrc::position == AscendC::TPosition::A1 && TensorDst::position == AscendC::TPosition::A2,
+            "The input parameters do not match. TensorSrc must be L1 and zN, while TensorDst must be L0A and zZ");
+
+        const uint32_t srcOuterStrideRow = tla::get<0, 1>(srcTensor.stride());
+        const uint32_t srcOuterStrideCol = tla::get<1, 1>(srcTensor.stride());
+        const uint32_t dstOuterShapeRow = CeilDiv(tla::get<0>(dstTensor.originShape()),
+                                                  tla::get<0, 0>(dstTensor.shape()));
+        const uint32_t dstOuterShapeCol = CeilDiv(tla::get<1>(dstTensor.originShape()),
+                                                  tla::get<1, 0>(dstTensor.shape()));
+        const uint32_t dstOuterStrideRow = tla::get<0, 1>(dstTensor.stride());
+
+        AscendC::LoadData2DParams loadDataParams;
+
+        loadDataParams.startIndex = 0;
+        loadDataParams.repeatTimes = dstOuterShapeCol;
+        loadDataParams.srcStride = srcOuterStrideCol / ELE_NUM_PER_FRACTAL;
+        loadDataParams.sid = 0;
+        loadDataParams.dstGap = 0;
+        loadDataParams.ifTranspose = false;
+        loadDataParams.addrMode = 0;
+
+        auto dstOffset = dstTensor.layout()(dstTensor.coord());
+        auto srcOffset = srcTensor.layout()(srcTensor.coord());
+
+        for (uint32_t i = 0; i < dstOuterShapeRow; i++) {
+            AscendC::LoadData(dstTensor.data()[dstOffset + i * dstOuterStrideRow],
+                              srcTensor.data()[srcOffset + i * srcOuterStrideRow], loadDataParams);
+        }
+    }
+};
+
+/// Partial specialization for CopyL1ToL0A, AtlasA2, float, zN in and zZ out.
+template <class LayoutSrc, class LayoutDst, class CoordSrc, class CoordDst>
+struct TileCopyTla<
+    Arch::AtlasA2, tla::Tensor<AscendC::LocalTensor<float>, LayoutSrc, CoordSrc, AscendC::TPosition::A1>,
+    tla::Tensor<AscendC::LocalTensor<float>, LayoutDst, CoordDst, AscendC::TPosition::A2>,
+    std::enable_if_t<tla::detail::iszN<float, LayoutSrc>::value && tla::detail::iszZ<float, LayoutDst>::value>> {
+    using Element = float;
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
+    static constexpr uint32_t ELE_NUM_PER_FRACTAL = BytesToBits(BYTE_PER_FRACTAL) / SizeOfBits<Element>::value;
+
+    // Methods
+
+    CATLASS_DEVICE
+    TileCopyTla() {};
+
+    template <class TensorDst, class TensorSrc>
+    CATLASS_DEVICE void operator()(TensorDst const& dstTensor, TensorSrc const& srcTensor)
+    {
+        static_assert(
+            std::is_same_v<float, typename TensorSrc::Element> && std::is_same_v<float, typename TensorDst::Element> &&
+                tla::detail::iszN<float, typename TensorSrc::Layout>::value &&
+                tla::detail::iszZ<float, typename TensorDst::Layout>::value &&
+                TensorSrc::position == AscendC::TPosition::A1 && TensorDst::position == AscendC::TPosition::A2,
+            "The input parameters do not match. TensorSrc must be float, L1 and zN, "
+            "while TensorDst must be float, L0A and zZ");
+
+        constexpr uint8_t PAD_LIST[4] = {0, 0, 0, 0};
+        uint16_t l1M = tla::get<1, 1>(srcTensor.stride()) / tla::get<1, 0>(srcTensor.shape());
+        uint16_t l1K = RoundUp<ELE_NUM_PER_C0>(tla::get<1>(srcTensor.originShape()));
+        uint16_t l0M = RoundUp<ELE_NUM_PER_C0>(tla::get<0>(dstTensor.originShape()));
+        uint16_t l0K = RoundUp<ELE_NUM_PER_C0>(tla::get<1>(dstTensor.originShape()));
+        AscendC::SetFmatrix(1, l1M, PAD_LIST, AscendC::FmatrixMode::FMATRIX_LEFT);
+        static constexpr AscendC::IsResetLoad3dConfig config = {false, false};
+        AscendC::LoadData3DParamsV2<Element> loadDataParams;
+        loadDataParams.kExtension = l0K;
+        loadDataParams.mExtension = l0M;
+        loadDataParams.channelSize = l1K;
+
+        auto dstOffset = dstTensor.layout()(dstTensor.coord());
+        auto srcOffset = srcTensor.layout()(srcTensor.coord());
+
+        AscendC::LoadData<Element, config>(dstTensor.data()[dstOffset], srcTensor.data()[srcOffset], loadDataParams);
+    }
+};
+
+/// Partial specialization for CopyL1ToL0A, AtlasA2, nZ in and zZ out. (Transpose A)
+template <class ElementSrc, class ElementDst, class LayoutSrc, class LayoutDst, class CoordSrc, class CoordDst>
+struct TileCopyTla<Arch::AtlasA2,
+                   tla::Tensor<AscendC::LocalTensor<ElementSrc>, LayoutSrc, CoordSrc, AscendC::TPosition::A1>,
+                   tla::Tensor<AscendC::LocalTensor<ElementDst>, LayoutDst, CoordDst, AscendC::TPosition::A2>,
+                   std::enable_if_t<tla::detail::isnZ<ElementSrc, LayoutSrc>::value &&
+                                    tla::detail::iszZ<ElementDst, LayoutDst>::value>> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<ElementSrc>::value;
+    static constexpr uint32_t ELE_NUM_PER_FRACTAL = BytesToBits(BYTE_PER_FRACTAL) / SizeOfBits<ElementSrc>::value;
+
+    // Methods
+
+    CATLASS_DEVICE
+    TileCopyTla() {};
+
+    template <class TensorDst, class TensorSrc>
+    CATLASS_DEVICE void operator()(TensorDst const& dstTensor, TensorSrc const& srcTensor)
+    {
+        static_assert(
+            tla::detail::isnZ<typename TensorSrc::Element, typename TensorSrc::Layout>::value &&
+                tla::detail::iszZ<typename TensorDst::Element, typename TensorDst::Layout>::value &&
+                TensorSrc::position == AscendC::TPosition::A1 && TensorDst::position == AscendC::TPosition::A2,
+            "The input parameters do not match. TensorSrc must be L1 and nZ, while TensorDst must be L0A and zZ");
+
+        const uint32_t srcOuterStrideRow = tla::get<0, 1>(srcTensor.stride());
+        const uint32_t dstOuterShapeRow = CeilDiv(tla::get<0>(dstTensor.originShape()),
+                                                  tla::get<0, 0>(dstTensor.shape()));
+        const uint32_t dstOuterShapeCol = CeilDiv(tla::get<1>(dstTensor.originShape()),
+                                                  tla::get<1, 0>(dstTensor.shape()));
+        const uint32_t dstOuterStrideRow = tla::get<0, 1>(dstTensor.stride());
+
+        AscendC::LoadData2DParams loadDataParams;
+
+        loadDataParams.startIndex = 0;
+        loadDataParams.repeatTimes = dstOuterShapeCol;
+        loadDataParams.srcStride = 1;
+        loadDataParams.sid = 0;
+        loadDataParams.dstGap = 0;
+        loadDataParams.ifTranspose = true;
+        loadDataParams.addrMode = 0;
+
+        auto dstOffset = dstTensor.layout()(dstTensor.coord());
+        auto srcOffset = srcTensor.layout()(srcTensor.coord());
+
+        for (uint32_t i = 0; i < dstOuterShapeRow; i++) {
+            AscendC::LoadData(dstTensor.data()[dstOffset + i * dstOuterStrideRow],
+                              srcTensor.data()[srcOffset + i * srcOuterStrideRow], loadDataParams);
+        }
+    }
+};
+
+///////////////////////////////////////////TileCopyTla//////////////////////////////////////////////////////
+/// Partial specialization for CopyL1ToL0B, AtlasA2, zN in and nZ out.
+template <class ElementSrc, class ElementDst, class LayoutSrc, class LayoutDst, class CoordSrc, class CoordDst>
+struct TileCopyTla<Arch::AtlasA2,
+                   tla::Tensor<AscendC::LocalTensor<ElementSrc>, LayoutSrc, CoordSrc, AscendC::TPosition::A1>,
+                   tla::Tensor<AscendC::LocalTensor<ElementDst>, LayoutDst, CoordDst, AscendC::TPosition::B2>,
+                   std::enable_if_t<tla::detail::iszN<ElementSrc, LayoutSrc>::value &&
+                                    tla::detail::isnZ<ElementDst, LayoutDst>::value>> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<ElementSrc>::value;
+    static constexpr uint32_t ELE_NUM_PER_FRACTAL = BytesToBits(BYTE_PER_FRACTAL) / SizeOfBits<ElementSrc>::value;
+
+    // Methods
+
+    CATLASS_DEVICE
+    TileCopyTla() {};
+
+    template <class TensorDst, class TensorSrc>
+    CATLASS_DEVICE void operator()(TensorDst const& dstTensor, TensorSrc const& srcTensor)
+    {
+        static_assert(
+            tla::detail::iszN<typename TensorSrc::Element, typename TensorSrc::Layout>::value &&
+                tla::detail::isnZ<typename TensorDst::Element, typename TensorDst::Layout>::value &&
+                TensorSrc::position == AscendC::TPosition::A1 && TensorDst::position == AscendC::TPosition::B2,
+            "The input parameters do not match. TensorSrc must be L1 and zN, while TensorDst must be L0B and nZ");
+
+        const uint32_t srcOuterStrideRow = tla::get<0, 1>(srcTensor.stride());
+        const uint32_t srcOuterStrideCol = tla::get<1, 1>(srcTensor.stride());
+        const uint32_t dstOuterShapeRow = CeilDiv(tla::get<0>(dstTensor.originShape()),
+                                                  tla::get<0, 0>(dstTensor.shape()));
+        const uint32_t dstOuterShapeCol = CeilDiv(tla::get<1>(dstTensor.originShape()),
+                                                  tla::get<1, 0>(dstTensor.shape()));
+        const uint32_t dstOuterStrideRow = tla::get<0, 1>(dstTensor.stride());
+
+        AscendC::LoadData2DParams loadDataParams;
+
+        loadDataParams.startIndex = 0;
+        loadDataParams.repeatTimes = dstOuterShapeCol;
+        loadDataParams.srcStride = srcOuterStrideCol / ELE_NUM_PER_FRACTAL;
+        loadDataParams.sid = 0;
+        loadDataParams.dstGap = 0;
+        loadDataParams.ifTranspose = true;
+        loadDataParams.addrMode = 0;
+
+        auto dstOffset = dstTensor.layout()(dstTensor.coord());
+        auto srcOffset = srcTensor.layout()(srcTensor.coord());
+
+        for (uint32_t i = 0; i < dstOuterShapeRow; i++) {
+            AscendC::LoadData(dstTensor.data()[dstOffset + i * dstOuterStrideRow],
+                              srcTensor.data()[srcOffset + i * srcOuterStrideRow], loadDataParams);
+        }
+    }
+};
+
+/// Partial specialization for CopyL1ToL0B, AtlasA2, nZ in and nZ out. (Transpose B)
+template <class ElementSrc, class ElementDst, class LayoutSrc, class LayoutDst, class CoordSrc, class CoordDst>
+struct TileCopyTla<Arch::AtlasA2,
+                   tla::Tensor<AscendC::LocalTensor<ElementSrc>, LayoutSrc, CoordSrc, AscendC::TPosition::A1>,
+                   tla::Tensor<AscendC::LocalTensor<ElementDst>, LayoutDst, CoordDst, AscendC::TPosition::B2>,
+                   std::enable_if_t<tla::detail::isnZ<ElementSrc, LayoutSrc>::value &&
+                                    tla::detail::isnZ<ElementDst, LayoutDst>::value>> {
+    static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<ElementSrc>::value;
+    static constexpr uint32_t ELE_NUM_PER_FRACTAL = BytesToBits(BYTE_PER_FRACTAL) / SizeOfBits<ElementSrc>::value;
+
+    // Methods
+
+    CATLASS_DEVICE
+    TileCopyTla() {};
+
+    template <class TensorDst, class TensorSrc>
+    CATLASS_DEVICE void operator()(TensorDst const& dstTensor, TensorSrc const& srcTensor)
+    {
+        static_assert(
+            tla::detail::isnZ<typename TensorSrc::Element, typename TensorSrc::Layout>::value &&
+                tla::detail::isnZ<typename TensorDst::Element, typename TensorDst::Layout>::value &&
+                TensorSrc::position == AscendC::TPosition::A1 && TensorDst::position == AscendC::TPosition::B2,
+            "The input parameters do not match. TensorSrc must be L1 and nZ, while TensorDst must be L0B and nZ");
+
+        const uint32_t srcOuterStrideRow = tla::get<0, 1>(srcTensor.stride());
+        const uint32_t srcOuterStrideCol = tla::get<1, 1>(srcTensor.stride());
+        const uint32_t dstOuterShapeRow = CeilDiv(tla::get<0>(dstTensor.originShape()),
+                                                  tla::get<0, 0>(dstTensor.shape()));
+        const uint32_t dstOuterShapeCol = CeilDiv(tla::get<1>(dstTensor.originShape()),
+                                                  tla::get<1, 0>(dstTensor.shape()));
+        const uint32_t dstOuterStrideRow = tla::get<0, 1>(dstTensor.stride());
+
+        auto dstOffset = dstTensor.layout()(dstTensor.coord());
+        auto srcOffset = srcTensor.layout()(srcTensor.coord());
+
+        AscendC::LoadData2DParams loadDataParams;
+        if (srcOuterStrideRow == dstOuterStrideRow) {
+            loadDataParams.startIndex = 0;
+            loadDataParams.repeatTimes = dstOuterShapeRow * dstOuterShapeCol;
+            loadDataParams.srcStride = 1;
+            loadDataParams.sid = 0;
+            loadDataParams.dstGap = 0;
+            loadDataParams.ifTranspose = false;
+            loadDataParams.addrMode = 0;
+
+            AscendC::LoadData(dstTensor.data()[dstOffset], srcTensor.data()[srcOffset], loadDataParams);
+        } else {
+            loadDataParams.startIndex = 0;
+            loadDataParams.repeatTimes = dstOuterShapeCol;
+            loadDataParams.srcStride = 1;
+            loadDataParams.sid = 0;
+            loadDataParams.dstGap = 0;
+            loadDataParams.ifTranspose = false;
+            loadDataParams.addrMode = 0;
+
+            for (uint32_t i = 0; i < dstOuterShapeRow; i++) {
+                AscendC::LoadData(dstTensor.data()[dstOffset + i * dstOuterStrideRow],
+                                  srcTensor.data()[srcOffset + i * srcOuterStrideRow], loadDataParams);
+            }
+        }
+    }
+};
+
+template <class ArchTag, class ElementA_, class LayoutTagA_, class ElementB_, class LayoutTagB_, class ElementC_,
+          class LayoutTagC_, class ElementBias = void>
 struct PackedTileCopyTla {
     using ElementA = ElementA_;
     using ElementB = ElementB_;
@@ -298,11 +641,10 @@ struct PackedTileCopyTla {
     using LayoutTagC = LayoutTagC_;
     using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementA,
                                                                                  ElementB>::ElementAccumulator;
-    static constexpr bool ReluEnable = ReluEnable_;
-    static constexpr ScaleGranularity DEQUANT_GRANULARITY = DEQUANT_GRANULARITY_;
-
-    static constexpr bool HAS_BIAS = !std::is_void_v<ElementBias>;
-    static constexpr bool HAS_QUANT_TENSOR = (DEQUANT_GRANULARITY == ScaleGranularity::PER_CHANNEL);
+    static constexpr bool ReluEnable = false;
+    static constexpr ScaleGranularity DEQUANT_GRANULARITY = ScaleGranularity::NO_QUANT;
+    static constexpr bool HAS_BIAS = false;
+    static constexpr bool HAS_QUANT_TENSOR = false;
 
     using LayoutTagL1A = typename helper::L1ATypeSelector<Gemm::GemmType<ElementA, LayoutTagA>>::L1AType::Layout;
     using LayoutTagL1B = typename helper::L1BTypeSelector<Gemm::GemmType<ElementB, LayoutTagB>>::L1BType::Layout;
@@ -320,92 +662,6 @@ struct PackedTileCopyTla {
     using LayoutL0B = detail::TagToLayout_t<ElementB, LayoutTagL0B>;
     using LayoutL0C = typename detail::LayoutL0C;
 
-    using TensorL1AVectorLayout = tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL1A, tla::Coord<tla::_0>,
-                                              AscendC::TPosition::A1>;
-    using TensorL1ALayout = tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL1A, tla::Coord<tla::_0, tla::_0>,
-                                        AscendC::TPosition::A1>;
-
-    using TensorL1A = std::conditional_t<tla::detail::isVector<LayoutTagA>::value, TensorL1AVectorLayout,
-                                         TensorL1ALayout>;
-    using TensorL1B = tla::Tensor<AscendC::LocalTensor<ElementB>, LayoutL1B, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::A1>;
-    using TensorL0A = tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL0A, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::A2>;
-    using TensorL0B = tla::Tensor<AscendC::LocalTensor<ElementB>, LayoutL0B, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::B2>;
-    using TensorL0C = tla::Tensor<AscendC::LocalTensor<ElementAccumulator>, LayoutL0C, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::CO1>;
-    using TensorL1Bias = std::conditional_t<
-        HAS_BIAS,
-        tla::Tensor<AscendC::LocalTensor<ElementBias>, detail::TagToLayout_t<ElementBias, layout::VectorLayout>,
-                    tla::Coord<tla::_0>, AscendC::TPosition::A1>,
-        EmptyClass>;
-    using TensorL0Bias = tla::Tensor<AscendC::LocalTensor<ElementAccumulator>,
-                                     detail::TagToLayout_t<ElementAccumulator, layout::VectorLayout>,
-                                     tla::Coord<tla::_0>, AscendC::TPosition::C2>;
-    using TensorL1Quant = std::conditional_t<
-        HAS_QUANT_TENSOR,
-        tla::Tensor<AscendC::LocalTensor<uint64_t>, detail::TagToLayout_t<uint64_t, layout::VectorLayout>,
-                    tla::Coord<tla::_0>, AscendC::TPosition::A1>,
-        EmptyClass>;
-
-    using L1AAlignHelper = Gemm::helper::L1AlignHelper<ElementA, LayoutTagA>;
-    using L1BAlignHelper = Gemm::helper::L1AlignHelper<ElementB, LayoutTagB>;
-
-    template <class TensorA>
-    using CopyGmToL1A = Gemm::Tile::TileCopyTla<ArchTag, TensorA, TensorL1A>;
-
-    template <class TensorB>
-    using CopyGmToL1B = Gemm::Tile::TileCopyTla<ArchTag, TensorB, TensorL1B>;
-
-    template <class TensorBias>
-    using CopyGmToL1Bias = std::conditional_t<HAS_BIAS, Gemm::Tile::TileCopyTla<ArchTag, TensorBias, TensorL1Bias>,
-                                              EmptyClass>;
-
-    template <class TensorQuant>
-    using CopyGmToL1Scale = std::conditional_t<
-        HAS_QUANT_TENSOR, Gemm::Tile::TileCopyTla<ArchTag, TensorQuant, TensorL1Quant>, EmptyClass>;
-
-    using CopyL1ToL0A = Gemm::Tile::TileCopyTla<ArchTag, TensorL1A, TensorL0A>;
-    using CopyL1ToL0B = Gemm::Tile::TileCopyTla<ArchTag, TensorL1B, TensorL0B>;
-    using CopyL1ToBT = std::conditional_t<HAS_BIAS, Gemm::Tile::TileCopyTla<ArchTag, TensorL1Bias, TensorL0Bias>,
-                                          EmptyClass>;
-
-#if (defined(CATLASS_ARCH) && CATLASS_ARCH == 3510)
-    template <class TensorC>
-    using CopyL0CToDst = Gemm::Tile::CopyL0CToGmTla<ArchTag, TensorL0C, TensorC, DEQUANT_GRANULARITY, ReluEnable>;
-#endif
-#if (defined(CATLASS_ARCH) && CATLASS_ARCH == 2201)
-    template <class TensorC>
-    using CopyL0CToGm = Gemm::Tile::CopyL0CToGmTla<ArchTag, TensorL0C, TensorC, DEQUANT_GRANULARITY, ReluEnable>;
-#endif
-};
-
-template <
-    /// Tag indicating architecture
-    class ArchTag, class TensorA, class LayoutTagA, class TensorB, class LayoutTagB, class TensorC, class LayoutTagC,
-    class TensorBias = void, class LayoutTagBias = void, bool IS_PADDING_A = false, bool IS_PADDING_B = false>
-struct PaddingPackedTileCopyTla {
-    static_assert(std::is_same_v<LayoutTagA, layout::RowMajor> || std::is_same_v<LayoutTagA, layout::ColumnMajor>,
-                  "Unsupported layout, only can be RowMajor and ColumnMajor");
-    static_assert(std::is_same_v<LayoutTagB, layout::RowMajor> || std::is_same_v<LayoutTagB, layout::ColumnMajor>,
-                  "Unsupported layout, only can be RowMajor and ColumnMajor");
-    using ElementA = typename TensorA::Element;
-    using ElementB = typename TensorB::Element;
-    using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementA,
-                                                                                 ElementB>::ElementAccumulator;
-
-    using LayoutTagL1A = typename helper::L1ATypeSelector<Gemm::GemmType<ElementA, LayoutTagA>>::L1AType::Layout;
-    using LayoutTagL1B = typename helper::L1BTypeSelector<Gemm::GemmType<ElementB, LayoutTagB>>::L1BType::Layout;
-    using LayoutTagL0A = layout::zZ;
-    using LayoutTagL0B = layout::nZ;
-
-    using LayoutL1A = detail::TagToLayout_t<ElementA, LayoutTagL1A>;
-    using LayoutL1B = detail::TagToLayout_t<ElementB, LayoutTagL1B>;
-    using LayoutL0A = detail::TagToLayout_t<ElementA, LayoutTagL0A>;
-    using LayoutL0B = detail::TagToLayout_t<ElementB, LayoutTagL0B>;
-    using LayoutL0C = typename detail::LayoutL0C;
-
     using TensorL1A = tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL1A, tla::Coord<tla::_0, tla::_0>,
                                   AscendC::TPosition::A1>;
     using TensorL1B = tla::Tensor<AscendC::LocalTensor<ElementB>, LayoutL1B, tla::Coord<tla::_0, tla::_0>,
@@ -420,139 +676,46 @@ struct PaddingPackedTileCopyTla {
     using L1AAlignHelper = Gemm::helper::L1AlignHelper<ElementA, LayoutTagA>;
     using L1BAlignHelper = Gemm::helper::L1AlignHelper<ElementB, LayoutTagB>;
 
-    using LayoutPaddingTagA = std::conditional_t<std::is_same_v<LayoutTagA, layout::RowMajor>, layout::PaddingRowMajor,
-                                                 layout::PaddingColumnMajor>;
-    using LayoutPaddingTagB = std::conditional_t<std::is_same_v<LayoutTagB, layout::RowMajor>, layout::PaddingRowMajor,
-                                                 layout::PaddingColumnMajor>;
+    template <class TensorA>
+    using CopyGmToL1A = Gemm::Tile::TileCopyTla<ArchTag, TensorA, TensorL1A>;
 
-    using CopyGmToL1A = std::conditional_t<
-        IS_PADDING_A, Gemm::Tile::TileCopyTlaExt<ArchTag, TensorA, TensorL1A, LayoutPaddingTagA, LayoutTagL1A>,
-        Gemm::Tile::TileCopyTlaExt<ArchTag, TensorA, TensorL1A, LayoutTagA, LayoutTagL1A>>;
-    using CopyGmToL1B = std::conditional_t<
-        IS_PADDING_B, Gemm::Tile::TileCopyTlaExt<ArchTag, TensorB, TensorL1B, LayoutPaddingTagB, LayoutTagL1B>,
-        Gemm::Tile::TileCopyTlaExt<ArchTag, TensorB, TensorL1B, LayoutTagB, LayoutTagL1B>>;
+    template <class TensorB>
+    using CopyGmToL1B = Gemm::Tile::TileCopyTla<ArchTag, TensorB, TensorL1B>;
 
     using CopyL1ToL0A = Gemm::Tile::TileCopyTla<ArchTag, TensorL1A, TensorL0A>;
     using CopyL1ToL0B = Gemm::Tile::TileCopyTla<ArchTag, TensorL1B, TensorL0B>;
-#if (defined(CATLASS_ARCH) && CATLASS_ARCH == 3510)
-    using CopyL0CToDst = Gemm::Tile::CopyL0CToGmTla<ArchTag, TensorL0C, TensorC>;
-#endif
-#if (defined(CATLASS_ARCH) && CATLASS_ARCH == 2201)
-    using CopyL0CToGm = Gemm::Tile::CopyL0CToGmTla<ArchTag, TensorL0C, TensorC>;
-#endif
-};
-
-#if (defined(CATLASS_ARCH) && CATLASS_ARCH == 3510)
-template <
-    /// Tag indicating architecture
-    class ArchTag, class ElementA_, class LayoutTagA, class ElementB_, class LayoutTagB, class ElementC_,
-    class LayoutTagC, class ElementBias = void, CopyL0CToUBMode CopyMode_ = CopyL0CToUBMode::NO_SPLIT,
-    bool ReluEnable = false, ScaleGranularity DEQUANT_GRANULARITY = ScaleGranularity::NO_QUANT>
-struct PackedTileCopyTlaToUB : public PackedTileCopyTla<ArchTag, ElementA_, LayoutTagA, ElementB_, LayoutTagB,
-                                                        ElementC_, LayoutTagC, ElementBias> {
-    static constexpr CopyL0CToUBMode CopyMode = CopyMode_;
-    // 重写 CopyL0CToDst
-    using TensorL0C = typename PackedTileCopyTla<ArchTag, ElementA_, LayoutTagA, ElementB_, LayoutTagB, ElementC_,
-                                                 LayoutTagC, ElementBias>::TensorL0C;
+    using CopyL1ToBT = EmptyClass;
 
     template <class TensorC>
-    using CopyL0CToDst = Gemm::Tile::CopyL0CToUBTla<ArchTag, TensorL0C, TensorC, CopyMode, DEQUANT_GRANULARITY,
-                                                    ReluEnable>;
+    using CopyL0CToGm = Gemm::Tile::CopyL0CToGmTla<ArchTag, TensorL0C, TensorC, DEQUANT_GRANULARITY, ReluEnable>;
 };
 
-template <class ArchTag, class ElementA_, class LayoutTagA, class ElementB_, class LayoutTagB, class ElementMxScaleA_,
-          class LayoutMxScaleA_, class ElementMxScaleB_, class LayoutMxScaleB_, class ElementC_, class LayoutTagC,
-          class ElementBias = void, bool ReluEnable_ = false,
-          ScaleGranularity DEQUANT_GRANULARITY = ScaleGranularity::NO_QUANT, class L0CCopyMode = CopyToGM>
-struct PackedMxTileCopyTla
-    : public PackedTileCopyTla<ArchTag, ElementA_, LayoutTagA, ElementB_, LayoutTagB, ElementC_, LayoutTagC,
-                               ElementBias, ReluEnable_, DEQUANT_GRANULARITY, L0CCopyMode> {
-    using ElementMxScaleA = ElementMxScaleA_;
-    using ElementMxScaleB = ElementMxScaleB_;
+template <class ArchTag, class ElementA, class LayoutTagL1A>
+struct TileMmadTla {
+    CATLASS_DEVICE
+    TileMmadTla() {}
 
-    using LayoutMxScaleA = LayoutMxScaleA_;
-    using LayoutMxScaleB = LayoutMxScaleB_;
+    template <class TensorC, class TensorA, class TensorB>
+    CATLASS_DEVICE void operator()(TensorC const& l0CTensor, TensorA const& l0ATensor, TensorB const& l0BTensor,
+                                   uint32_t m, uint32_t n, uint32_t k, bool initC = true, uint8_t unitFlag = 0)
+    {
+        AscendC::MmadParams mmadParams;
+        mmadParams.m = m;
+        mmadParams.n = n;
+        mmadParams.k = k;
+        mmadParams.unitFlag = unitFlag;
+        mmadParams.cmatrixInitVal = initC;
+        if constexpr (std::is_same_v<ElementA, float> && std::is_same_v<LayoutTagL1A, layout::nZ>) {
+            mmadParams.kDirectionAlign = true;
+        }
+        AscendC::Mmad(l0CTensor.data(), l0ATensor.data(), l0BTensor.data(), mmadParams);
 
-    using LayoutTagL1MxScaleA = layout::zZ;
-    using LayoutTagL1MxScaleB = layout::nN;
-    using LayoutL1MxScaleA = detail::TagToLayout_t<ElementMxScaleA, LayoutTagL1MxScaleA>;
-    using LayoutL1MxScaleB = detail::TagToLayout_t<ElementMxScaleB, LayoutTagL1MxScaleB>;
-
-    using TensorL1MxScaleA = tla::Tensor<AscendC::LocalTensor<ElementMxScaleA>, LayoutL1MxScaleA,
-                                         tla::Coord<tla::_0, tla::_0>, AscendC::TPosition::A1>;
-    using TensorL1MxScaleB = tla::Tensor<AscendC::LocalTensor<ElementMxScaleB>, LayoutL1MxScaleB,
-                                         tla::Coord<tla::_0, tla::_0>, AscendC::TPosition::A1>;
-
-    template <class TensorMxScaleA>
-    using CopyGmToL1MxScaleA = Gemm::Tile::TileCopyTla<ArchTag, TensorMxScaleA, TensorL1MxScaleA>;
-
-    template <class TensorMxScaleB>
-    using CopyGmToL1MxScaleB = Gemm::Tile::TileCopyTla<ArchTag, TensorMxScaleB, TensorL1MxScaleB>;
+        const uint32_t PIPE_M_BARRIER_THRESHOLD = 10;
+        if ((m / C0_NUM_PER_FRACTAL) * (n / C0_NUM_PER_FRACTAL) < PIPE_M_BARRIER_THRESHOLD) {
+            AscendC::PipeBarrier<PIPE_M>();
+        }
+    }
 };
-
-template <class ArchTag, class ElementA_, class LayoutTagA, class ElementB_, class LayoutTagB, class ElementMxScaleA_,
-          class LayoutMxScaleA_, class ElementMxScaleB_, class LayoutMxScaleB_, class ElementC_, class LayoutTagC,
-          class ElementBias = void, CopyL0CToUBMode CopyMode_ = CopyL0CToUBMode::NO_SPLIT,
-          ScaleGranularity DEQUANT_GRANULARITY = ScaleGranularity::NO_QUANT>
-struct PackedMxTileCopyTlaToUB : public PackedMxTileCopyTla<ArchTag, ElementA_, LayoutTagA, ElementB_, LayoutTagB,
-                                                            ElementMxScaleA_, LayoutMxScaleA_, ElementMxScaleB_,
-                                                            LayoutMxScaleB_, ElementC_, LayoutTagC, ElementBias> {
-    static constexpr CopyL0CToUBMode CopyMode = CopyMode_;
-
-    using TensorL0C = typename PackedMxTileCopyTla<ArchTag, ElementA_, LayoutTagA, ElementB_, LayoutTagB,
-                                                   ElementMxScaleA_, LayoutMxScaleA_, ElementMxScaleB_, LayoutMxScaleB_,
-                                                   ElementC_, LayoutTagC, ElementBias>::TensorL0C;
-
-    template <class TensorC>
-    using CopyL0CToDst = Gemm::Tile::CopyL0CToUBTla<ArchTag, TensorL0C, TensorC, CopyMode, DEQUANT_GRANULARITY, false>;
-};
-
-template <class ArchTag, class ElementA_, class LayoutTagA, class ElementPrologueB_, class LayoutTagPrologueB,
-          class ElementB_, class LayoutTagB, class ElementMxScaleA_, class LayoutMxScaleA_, class ElementMxScaleB_,
-          class LayoutMxScaleB_, class ElementC_, class LayoutTagC, class ElementBias = void, bool ReluEnable_ = false,
-          ScaleGranularity DEQUANT_GRANULARITY = ScaleGranularity::NO_QUANT, class L0CCopyMode = CopyToGM>
-struct PackedMxA8W4TileCopyTla
-    : public PackedTileCopyTla<ArchTag, ElementA_, LayoutTagA, ElementB_, LayoutTagB, ElementC_, LayoutTagC,
-                               ElementBias, ReluEnable_, DEQUANT_GRANULARITY, L0CCopyMode> {
-    using ElementMxScaleA = ElementMxScaleA_;
-    using ElementMxScaleB = ElementMxScaleB_;
-
-    using LayoutMxScaleA = LayoutMxScaleA_;
-    using LayoutMxScaleB = LayoutMxScaleB_;
-
-    using LayoutTagL1MxScaleA = layout::zZ;
-    using LayoutTagL1MxScaleB = layout::nN;
-    using LayoutL1MxScaleA = detail::TagToLayout_t<ElementMxScaleA, LayoutTagL1MxScaleA>;
-    using LayoutL1MxScaleB = detail::TagToLayout_t<ElementMxScaleB, LayoutTagL1MxScaleB>;
-
-    using ElementPrologueB = ElementPrologueB_;
-    using LayoutPrologueB = detail::TagToLayout_t<ElementPrologueB, LayoutTagPrologueB>;
-    using LayoutTagL1B = typename helper::L1BTypeSelector<Gemm::GemmType<ElementB_, LayoutTagB>>::L1BType::Layout;
-    using LayoutTagL0B = layout::nZ;
-
-    using LayoutL1B = detail::TagToLayout_t<ElementB_, LayoutTagL1B>;
-    using LayoutL0B = detail::TagToLayout_t<ElementB_, LayoutTagL0B>;
-
-    using TensorL1B = tla::Tensor<AscendC::LocalTensor<ElementB_>, LayoutL1B, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::A1>;
-    using TensorL0B = tla::Tensor<AscendC::LocalTensor<ElementB_>, LayoutL0B, tla::Coord<tla::_0, tla::_0>,
-                                  AscendC::TPosition::B2>;
-
-    using TensorL1MxScaleA = tla::Tensor<AscendC::LocalTensor<ElementMxScaleA>, LayoutL1MxScaleA,
-                                         tla::Coord<tla::_0, tla::_0>, AscendC::TPosition::A1>;
-    using TensorL1MxScaleB = tla::Tensor<AscendC::LocalTensor<ElementMxScaleB>, LayoutL1MxScaleB,
-                                         tla::Coord<tla::_0, tla::_0>, AscendC::TPosition::A1>;
-
-    template <class TensorMxScaleA>
-    using CopyGmToL1MxScaleA = Gemm::Tile::TileCopyTla<ArchTag, TensorMxScaleA, TensorL1MxScaleA>;
-
-    template <class TensorMxScaleB>
-    using CopyGmToL1MxScaleB = Gemm::Tile::TileCopyTla<ArchTag, TensorMxScaleB, TensorL1MxScaleB>;
-
-    using CopyL1ToL0B = Gemm::Tile::TileCopyTla<ArchTag, TensorL1B, TensorL0B>;
-};
-
-#endif
 
 } // namespace Catlass::Gemm::Tile
 
