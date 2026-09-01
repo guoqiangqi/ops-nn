@@ -119,11 +119,24 @@ public:
                 pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
             }
         } else if constexpr (std::is_same<T, half>::value) {
-            // FP16 与 BF16 共用 FP32 累加路径：strideW==1 快路径或标量兜底均需全行缓冲
-            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
-            pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
-            pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
-            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            // FP16 与 BF16 共用 FP32 累加路径：strideW==1 快路径需要全行缓冲；
+            // 其余场景（标量 FP32 累加兜底）只需 rowAcc/outH 两个缓冲（省一半 UB）。
+            if (vecScalarOnly) {
+                // tiling 已按 UB 预算降级：放得下 rowAcc+outH 时走 ComputeRowScalarAcc
+                // （FP32 累加），极端大 wi 仅保留 weightDilated，走纯标量 ComputeRow。
+                if (useScalarAcc) {
+                    pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                    pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+                }
+            } else if (CanUseBf16VecRow()) {
+                pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
+                pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            } else {
+                pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            }
         } else if constexpr (std::is_same<T, float>::value) {
             // FP32 与 FP16/BF16 共用 FP32 累加向量路径：strideW==1 走 W 维向量化快路径
             // （消除逐 tap 标量 GM 读改写，大 shape 不再 AI core 超时）；strideW>1 或
@@ -142,8 +155,8 @@ public:
         }
         if constexpr (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value ||
                       std::is_same<T, float>::value) {
-            // F1 fix: 事件 ID 一次性获取、循环内复用。禁止在热循环里反复
-            // FetchEventID（EventID 数量有限，且连续 Set 同一 ID 是未定义行为）。
+            // 事件 ID 一次性获取、循环内复用。禁止在热循环里反复 FetchEventID
+            // （EventID 数量有限，且连续 Set 同一 ID 是未定义行为）。
             evtVToMte2_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
             evtMte2ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
             evtVToMte3_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
@@ -183,7 +196,13 @@ public:
                 // FP16 与 BF16 共用 FP32 累加：strideW==1 走 W 维向量化快路径（FP32 rowAcc，
                 // 末尾单次 CAST_RINT 舍入），其余场景走标量 FP32 累加兜底。消除逐点半精度
                 // 舍入漂移，大 kernel 归约精度满足 L2。
-                if (CanUseBf16VecRow()) {
+                if (vecScalarOnly) {
+                    if (useScalarAcc) {
+                        ComputeRowScalarAcc(r);
+                    } else {
+                        ComputeRow(r);
+                    }
+                } else if (CanUseBf16VecRow()) {
                     ComputeRowBf16Vec(r);
                 } else {
                     ComputeRowScalarAcc(r);

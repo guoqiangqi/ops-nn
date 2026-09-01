@@ -209,13 +209,13 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
     uint32_t ubNeeded = hwWindowSize * dtypeByte_ * 3;
     dx.useWholeWindow = (ubNeeded <= ubSize / 2) ? 1 : 0;
 
-    // BF16 vector path UB budget check（与 kernel InitBuffer 一致的口径）：
+    // BF16/FP16 vector path UB budget check（与 kernel InitBuffer 一致的口径）：
     //   行缓冲 rowAcc/prod(FP32) + gradRow/outH(BF16) = alignedWi*12B；
     //   strideW>1 相位分解路径只分配类缓冲（≈alignedWi/strideW*12B）；
     //   weightDilated 按 dilatedHk*alignedDilatedW（不能用 hk，dilationH>1 会低估）。
     // 超限不再 GRAPH_FAILED：降级为标量路径（vecScalarOnly=1，kernel 只保留
     // weightDilated 缓冲），保证大 shape 用例可正常执行而不在 tiling 处被拦截。
-    if (vecDtype_ == ge::DT_BF16) {
+    if (vecDtype_ == ge::DT_BF16 || vecDtype_ == ge::DT_FLOAT16) {
         const uint32_t alignedWi =
             ((static_cast<uint32_t>(dx.wi) + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
         const uint32_t sW = static_cast<uint32_t>(dx.strideW > 1 ? dx.strideW : 1);
@@ -228,7 +228,7 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
                               static_cast<uint64_t>(classAlignedWi) * 12 +
                               static_cast<uint64_t>(dx.dilatedHk) * dx.alignedDilatedW * sizeof(uint16_t);
         if (bf16UbNeed > ubSize / 2) {
-            OP_LOGI(opName_, "vec BF16 row buffer %uKB exceeds UB budget %uKB (wi=%u, strideW=%u, "
+            OP_LOGI(opName_, "vec BF16/FP16 row buffer %uKB exceeds UB budget %uKB (wi=%u, strideW=%u, "
                              "dilatedHk=%u): degrade to scalar-only path",
                     static_cast<uint32_t>(bf16UbNeed / 1024), static_cast<uint32_t>((ubSize / 2) / 1024),
                     dx.wi, dx.strideW, dx.dilatedHk);
