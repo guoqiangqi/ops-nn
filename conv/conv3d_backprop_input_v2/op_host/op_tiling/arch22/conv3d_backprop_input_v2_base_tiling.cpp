@@ -278,8 +278,9 @@ uint64_t Conv3DBackpropInputV2Tiling::GetTilingKey() const
 {
     const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, enableKernelSplit_, useBasicBlock_, useVecMode_);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
-    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, enableKernelSplit_, useBasicBlock_, useVecMode_ is: [%u, %u, %u, %u]",
-            loadB2Condition_, enableKernelSplit_, useBasicBlock_, useVecMode_);
+    OP_LOGD(context_->GetNodeName(),
+            "loadB2Condition_, enableKernelSplit_, useBasicBlock_, useVecMode_ is: [%u, %u, %u, %u]", loadB2Condition_,
+            enableKernelSplit_, useBasicBlock_, useVecMode_);
     return tilingKey;
 }
 
