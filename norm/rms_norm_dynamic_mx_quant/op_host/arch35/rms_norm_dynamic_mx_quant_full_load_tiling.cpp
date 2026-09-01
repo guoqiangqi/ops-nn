@@ -63,17 +63,12 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
 
     // ub切分
     constexpr int64_t RESERVED_UB_SIZE = 1024; // reserved for ub block align
-    int64_t gammaAlignedSize = Ops::Base::CeilAlign(numN_ * gammaDtypeSize_, ubBlockSize_);
+    int64_t gammaAlignedSize = nMxblockAligned * gammaDtypeSize_;
     int64_t gammaBetaUbSize = hasInputBeta_ ? gammaAlignedSize * CONST_TWO : gammaAlignedSize;
 
     int64_t fixedUbSize = gammaBetaUbSize + RESERVED_UB_SIZE;
-    int64_t yOutBufSizePerRow = nMxblockAligned / CONST_TWO * DOUBLE_BUFFER;
-    if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) == 0) { // fp8量化
-        // Kernel aligns mUbFactor to four rows for the FP8 output queue.
-        fixedUbSize += CONST_THREE * nMxblockAligned * DOUBLE_BUFFER;
-        yOutBufSizePerRow = nMxblockAligned * DOUBLE_BUFFER;
-    }
-
+    bool isFp4 = Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0;
+    int64_t yOutBufSizePerRow = isFp4 ? nMxblockAligned : nMxblockAligned * DOUBLE_BUFFER;
     int64_t perRowUbSize = nMxblockAligned * FP16_BYTES * CONST_THREE + binAddOutBufLen * FP32_BYTES +
                            FP32_BYTES * CONST_THREE + yOutBufSizePerRow;
     int64_t scaleBufSizePerRow = nMxblockNumAlignedTwo * FP16_BYTES * CONST_FOUR;
@@ -82,11 +77,29 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::DoOpTiling()
         mUbFactorMax = (ubSize_ - fixedUbSize) / (perRowUbSize + scaleBufSizePerRow);
     }
 
-    // The four scale buffers are accessed in full B16 vectors, so their shared element count is nonlinear in M.
+    // Match every nonlinear Kernel allocation exactly: DINTLV input, compact reduction scratch tail, rstd vectors,
+    // quant output and scale scratch.
     int64_t scaleVregElements = vlFp32_ * CONST_TWO;
+    int64_t quantInputElementsPerStep = vlFp32_ * CONST_FOUR;
+    int64_t vectorTailGuardSize = vlFp32_ * FP32_BYTES - ubBlockSize_;
     while (mUbFactorMax > 0) {
+        int64_t xInUbSize = mUbFactorMax * nMxblockAligned * FP16_BYTES * DOUBLE_BUFFER;
+        int64_t normOutUbSize = Ops::Base::CeilAlign(mUbFactorMax * nMxblockAligned, quantInputElementsPerStep) *
+                                FP16_BYTES;
+        int64_t binAddUbSize = mUbFactorMax * binAddOutBufLen * FP32_BYTES + vectorTailGuardSize;
+        int64_t rstdUbSize = Ops::Base::CeilAlign(mUbFactorMax, vlFp32_) * FP32_BYTES * CONST_THREE;
+        int64_t yOutUbSize;
+        if (isFp4) {
+            yOutUbSize = Ops::Base::CeilAlign(mUbFactorMax * nMxblockAligned / CONST_TWO, vlFp32_ * CONST_TWO) *
+                         DOUBLE_BUFFER;
+        } else {
+            int64_t mUbFactorAlignedFour = Ops::Base::CeilAlign(mUbFactorMax, CONST_FOUR);
+            yOutUbSize = Ops::Base::CeilAlign(mUbFactorAlignedFour * nMxblockAligned, ubBlockSize_) * DOUBLE_BUFFER;
+        }
         int64_t scaleCountAligned = Ops::Base::CeilAlign(mUbFactorMax * nMxblockNumAlignedTwo, scaleVregElements);
-        int64_t actualUbSize = fixedUbSize + mUbFactorMax * perRowUbSize + scaleCountAligned * FP16_BYTES * CONST_FOUR;
+        int64_t scaleUbSize = scaleCountAligned * FP16_BYTES * CONST_FOUR;
+        int64_t actualUbSize = fixedUbSize + xInUbSize + normOutUbSize + binAddUbSize + rstdUbSize + yOutUbSize +
+                               scaleUbSize;
         if (actualUbSize <= ubSize_) {
             break;
         }

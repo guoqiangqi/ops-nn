@@ -47,7 +47,7 @@ public:
         mxScaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxScale);
 
         // rms norm
-        int64_t gammaBufSize = ops::CeilAlign(static_cast<int64_t>(tilingData_->numN * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
+        int64_t gammaBufSize = tilingData_->nMxblockAligned * sizeof(T_GAMMA);
         pipe_->InitBuffer(gammaInQueue_, 1, gammaBufSize);
         if (tilingData_->hasInputBeta) {
             pipe_->InitBuffer(betaInQueue_, 1, gammaBufSize);
@@ -55,15 +55,18 @@ public:
 
         int64_t xBufSize = tilingData_->mUbFactor * tilingData_->nMxblockAligned * sizeof(T_X);
         pipe_->InitBuffer(xInQueue_, DOUBLE_BUFFER, xBufSize);
-        pipe_->InitBuffer(normOutBuffer_, xBufSize); // 缓存norm中间结果，补pad0
+        int64_t quantInputElements = tilingData_->mUbFactor * tilingData_->nMxblockAligned;
+        int64_t quantInputElementsAligned = ops::CeilAlign(quantInputElements, static_cast<int64_t>(VL_B16 * NUM_TWO));
+        pipe_->InitBuffer(normOutBuffer_, quantInputElementsAligned * sizeof(T_X)); // 缓存norm中间结果，补pad0
 
         int64_t binAddVls = ops::CeilDiv(tilingData_->binAddFoldPoint, static_cast<int64_t>(VL_FP32));
         int64_t binAddVlsAligned = ops::CeilAlign(binAddVls, UB_BLOCK_SIZE_FP32);
-        int64_t binAddTmpBufSize = tilingData_->mUbFactor * binAddVlsAligned * sizeof(float);
+        // The shared reduction helper loads one full VL from the final compact scratch slot.
+        int64_t binAddTmpBufSize = tilingData_->mUbFactor * binAddVlsAligned * sizeof(float) + VECTOR_LENGTH -
+                                   UB_BLOCK_SIZE;
         pipe_->InitBuffer(xReduceTmpBuffer_, binAddTmpBufSize);
 
-        int64_t rstdBufSize = ops::CeilAlign(static_cast<int64_t>(tilingData_->mUbFactor * sizeof(float)),
-                                             UB_BLOCK_SIZE);
+        int64_t rstdBufSize = ops::CeilAlign(tilingData_->mUbFactor, static_cast<int64_t>(VL_FP32)) * sizeof(float);
         pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, rstdBufSize);
         pipe_->InitBuffer(xReduceOutBuffer_, rstdBufSize);
 
