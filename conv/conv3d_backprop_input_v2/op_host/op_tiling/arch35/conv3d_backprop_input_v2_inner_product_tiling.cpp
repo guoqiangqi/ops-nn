@@ -181,31 +181,51 @@ DynamicWSplitChoice SelectBalancedMSplit(uint64_t width, uint64_t baseM, uint64_
         return best;
     }
     qLimit = std::min(qLimit, coreNum);
+    if (qLimit < 2) {
+        return best;
+    }
 
-    // Keep the current payload as q0. A candidate is committed only when it
-    // strictly shortens the estimated per-core critical path. This protects
-    // bank entries that already use a fine-grained M split.
-    for (uint64_t q = 1; q <= qLimit; ++q) {
-        uint64_t rawTileM = 0;
-        uint64_t tileM = 0;
-        uint64_t mCnt = 0;
-        uint64_t taskCount = 0;
-        uint64_t rounds = 0;
-        uint64_t tileWork = 0;
-        uint64_t criticalWork = 0;
-        if (!CheckedCeilDiv(width, q, rawTileM) || !CheckedCeilAlign(rawTileM, m0, tileM) || tileM < baseM ||
-            tileM >= width || !CheckedCeilDiv(width, tileM, mCnt) ||
-            !CheckedMul(parallelWork, mCnt, taskCount) || !CheckedCeilDiv(taskCount, coreNum, rounds) ||
-            !CheckedCeilDiv(tileM, baseM, tileWork) || !CheckedMul(rounds, tileWork, criticalWork)) {
-            continue;
-        }
-        if (criticalWork < best.criticalWork) {
-            best.enabled = true;
-            best.q = q;
-            best.tileW = tileM;
-            best.mCnt = mCnt;
-            best.criticalWork = criticalWork;
-        }
+    // Select one input-dependent candidate in closed form: target one-wave
+    // core occupancy and compress q values sharing the same tileWork. Commit
+    // only at the theoretical lower bound and with a strict improvement.
+    const uint64_t qWave = std::min(qLimit, std::max<uint64_t>(1, coreNum / parallelWork));
+    uint64_t rawWaveTile = 0;
+    uint64_t waveTile = 0;
+    uint64_t waveWork = 0;
+    uint64_t tileCapacity = 0;
+    uint64_t qTarget = 0;
+    if (!CheckedCeilDiv(width, qWave, rawWaveTile) || !CheckedCeilAlign(rawWaveTile, m0, waveTile) ||
+        !CheckedCeilDiv(waveTile, baseM, waveWork) || !CheckedMul(waveWork, baseM, tileCapacity) ||
+        !CheckedCeilDiv(width, tileCapacity, qTarget)) {
+        return best;
+    }
+    qTarget = std::min(std::max(qTarget, uint64_t{1}), qLimit);
+
+    uint64_t rawTileM = 0;
+    uint64_t tileM = 0;
+    uint64_t mCnt = 0;
+    uint64_t taskCount = 0;
+    uint64_t rounds = 0;
+    uint64_t tileWork = 0;
+    uint64_t candidateCriticalWork = 0;
+    uint64_t baseBlockCount = 0;
+    uint64_t totalBaseWork = 0;
+    uint64_t lowerBound = 0;
+    if (!CheckedCeilDiv(width, qTarget, rawTileM) || !CheckedCeilAlign(rawTileM, m0, tileM) || tileM < baseM ||
+        tileM >= width || !CheckedCeilDiv(width, tileM, mCnt) ||
+        !CheckedMul(parallelWork, mCnt, taskCount) || !CheckedCeilDiv(taskCount, coreNum, rounds) ||
+        !CheckedCeilDiv(tileM, baseM, tileWork) || !CheckedMul(rounds, tileWork, candidateCriticalWork) ||
+        !CheckedCeilDiv(width, baseM, baseBlockCount) ||
+        !CheckedMul(parallelWork, baseBlockCount, totalBaseWork) ||
+        !CheckedCeilDiv(totalBaseWork, coreNum, lowerBound)) {
+        return best;
+    }
+    if (candidateCriticalWork == lowerBound && candidateCriticalWork < currentCriticalWork) {
+        best.enabled = true;
+        best.q = qTarget;
+        best.tileW = tileM;
+        best.mCnt = mCnt;
+        best.criticalWork = candidateCriticalWork;
     }
     return best;
 }
