@@ -11,6 +11,7 @@
 /* !
  * \file unsorted_segment_max_def.cpp
  * \brief unsorted_segment_max op host config
+
  */
 
 #include "register/op_def_registry.h"
