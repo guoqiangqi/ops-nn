@@ -50,3 +50,44 @@ def __golden_foreach_log_inplace(x_list, **kwargs):
 
 
 __golden__ = {"kernel": {"foreach_log_inplace": "__golden_foreach_log_inplace"}}
+
+# ----------------------------------------------------------------------------
+# TTK 新版 spec 注册（kernel 通路）: 在保留原 golden 的基础上补三方标杆能力。
+# third_party 直接对标 torch 的 _foreach_* 竞品 API，在设备侧跑，供 cross_check 比对。
+# ----------------------------------------------------------------------------
+_TOL_KERNEL = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+}
+
+
+def _tp_list(xs):
+    """third_party 入参: kernel 通路由框架把 numpy 转成 torch 并置于目标设备。"""
+    out = []
+    for a in xs:
+        t = a if isinstance(a, torch.Tensor) else torch.as_tensor(_to_fp32(a))
+        out.append(t.to(torch.float32))
+    return out
+
+
+def _tp_scalar(x):
+    t = x if isinstance(x, torch.Tensor) else torch.as_tensor(np.asarray(x, "float32"))
+    return float(t.reshape(-1)[0])
+
+
+_GOLDEN_FN = __golden_foreach_log_inplace
+
+
+class _ForeachLogInplaceCompose:
+    def __call__(self, x, **kwargs):
+        return torch._foreach_log(_tp_list(x))
+
+
+class ForeachLogInplaceKernelSpec:
+    golden = _GOLDEN_FN
+    third_party = {"torch": _ForeachLogInplaceCompose}
+    tolerance = _TOL_KERNEL
+
+
+__spec__ = {"foreach_log_inplace": "ForeachLogInplaceKernelSpec"}

@@ -33,6 +33,7 @@ and docs/aclnnClippedSwiglu.md):
 """
 
 import numpy as np
+import torch
 
 try:
     from ml_dtypes import bfloat16 as _bf16
@@ -118,3 +119,94 @@ def __golden_clipped_swiglu(*input_arrays, **kwargs):
 
 
 __golden__ = {"kernel": {"clipped_swiglu": "__golden_clipped_swiglu"}}
+
+# ----------------------------------------------------------------------------
+# TTK 新版 spec 注册（kernel 通路）。
+# 上面的 golden 是纯 numpy 公式；这里补一份 torch 竞品拼接作为三方标杆，在设备侧跑，
+# 供 cross_check 比对——纯 numpy 参照与被测 kernel 易犯同类舍入错误，会掩盖精度短板。
+# 参数名与序严格照 clipped_swiglu_def.cpp: 输入 x / group_index，属性 dim / alpha /
+# limit / bias / interleaved / clamp_mode。
+# ----------------------------------------------------------------------------
+_TOL_KERNEL = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+}
+
+
+class _ClippedSwigluCompose:
+    """签名里只点名必选输入 x：TTK 的 bind_by_name 不认参数默认值，签名里出现而 pool
+    里没有就抛 UnknownParamError。group_index 是 OPTIONAL 输入，dim/alpha/limit/bias/
+    interleaved/clamp_mode 是 OPTIONAL 属性，用例未提供时不在 pool 中，故一律从 kwargs
+    取，并回落到 def 声明的默认值。"""
+
+    def __call__(self, x, **kwargs):
+        group_index = kwargs.get("group_index")
+        dim = int(kwargs.get("dim", -1))
+        alpha = float(kwargs.get("alpha", 1.702))
+        limit = float(kwargs.get("limit", 7.0))
+        bias = float(kwargs.get("bias", 1.0))
+        interleaved = kwargs.get("interleaved", True)
+        if isinstance(interleaved, str):
+            interleaved = interleaved.strip().lower() in ("1", "true", "yes")
+        clamp_mode = int(kwargs.get("clamp_mode", 0))
+        xt = (
+            x
+            if isinstance(x, torch.Tensor)
+            else torch.as_tensor(np.asarray(x, "float32"))
+        )
+        xt = xt.to(torch.float32)
+        orig_shape = list(xt.shape)
+        ndim = len(orig_shape)
+        dim_pos = int(dim) % ndim
+        pre = 1
+        for s in orig_shape[:dim_pos]:
+            pre *= int(s)
+        cut = 1
+        for s in orig_shape[dim_pos:]:
+            cut *= int(s)
+        xf = xt.reshape(pre, cut)
+
+        group = pre
+        if group_index is not None:
+            gi = (
+                group_index
+                if isinstance(group_index, torch.Tensor)
+                else torch.as_tensor(np.asarray(group_index))
+            )
+            group = min(int(gi.sum().item()), pre)
+
+        head = xf[:group]
+        if bool(interleaved):
+            a, b = head[:, 0::2], head[:, 1::2]
+        else:
+            h = cut // 2
+            a, b = head[:, :h], head[:, h:]
+
+        limit_f, alpha_f, bias_f = float(limit), float(alpha), float(bias)
+        if int(clamp_mode) == 0:
+            a = torch.clamp(a, max=limit_f)
+            b = torch.clamp(b, min=-limit_f, max=limit_f)
+            res = a * torch.sigmoid(alpha_f * a) * (b + bias_f)
+        else:
+            b = torch.clamp(b, min=-limit_f, max=limit_f)
+            a = torch.clamp(a * torch.sigmoid(a), max=limit_f)
+            res = a * b
+
+        y = torch.ones((pre, cut // 2), dtype=torch.float32, device=xf.device)
+        y[:group] = res
+        out_shape = list(orig_shape)
+        out_shape[dim_pos] = out_shape[dim_pos] // 2
+        return [y.reshape(out_shape)]
+
+
+_GOLDEN_FN = __golden_clipped_swiglu
+
+
+class ClippedSwigluKernelSpec:
+    golden = _GOLDEN_FN
+    third_party = {"torch": _ClippedSwigluCompose}
+    tolerance = _TOL_KERNEL
+
+
+__spec__ = {"clipped_swiglu": "ClippedSwigluKernelSpec"}

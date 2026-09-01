@@ -117,3 +117,44 @@ def __golden_foreach_add_list_inplace(x1_list, x2_list, alpha, **kwargs):
 __golden__ = {
     "kernel": {"foreach_add_list_inplace": "__golden_foreach_add_list_inplace"}
 }
+
+# ----------------------------------------------------------------------------
+# TTK 新版 spec 注册（kernel 通路）: 在保留原 golden 的基础上补三方标杆能力。
+# third_party 直接对标 torch 的 _foreach_* 竞品 API，在设备侧跑，供 cross_check 比对。
+# ----------------------------------------------------------------------------
+_TOL_KERNEL = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+}
+
+
+def _tp_list(xs):
+    """third_party 入参: kernel 通路由框架把 numpy 转成 torch 并置于目标设备。"""
+    out = []
+    for a in xs:
+        t = a if isinstance(a, torch.Tensor) else torch.as_tensor(_to_fp32(a))
+        out.append(t.to(torch.float32))
+    return out
+
+
+def _tp_scalar(x):
+    t = x if isinstance(x, torch.Tensor) else torch.as_tensor(np.asarray(x, "float32"))
+    return float(t.reshape(-1)[0])
+
+
+_GOLDEN_FN = __golden_foreach_add_list_inplace
+
+
+class _ForeachAddListInplaceCompose:
+    def __call__(self, x1, x2, alpha, **kwargs):
+        return torch._foreach_add(_tp_list(x1), _tp_list(x2), alpha=_tp_scalar(alpha))
+
+
+class ForeachAddListInplaceKernelSpec:
+    golden = _GOLDEN_FN
+    third_party = {"torch": _ForeachAddListInplaceCompose}
+    tolerance = _TOL_KERNEL
+
+
+__spec__ = {"foreach_add_list_inplace": "ForeachAddListInplaceKernelSpec"}

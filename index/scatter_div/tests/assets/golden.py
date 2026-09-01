@@ -88,3 +88,103 @@ def __golden_scatter_div(*input_arrays, **kwargs):
 
 
 __golden__ = {"kernel": {"scatter_div": "__golden_scatter_div"}}
+
+# ----------------------------------------------------------------------------
+# TTK 新版 spec 注册（kernel 通路）: 保留原 golden，补三方标杆与自定义输入。
+# third_party 用 torch 竞品算子在设备侧跑，供 cross_check 比对；
+# customize_inputs 即原 input.py 的合法索引重采样（原文件保留，不影响旧机制）。
+# ----------------------------------------------------------------------------
+_TOL_KERNEL = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+    "int32": {"standard": "binary_equal"},
+    "int64": {"standard": "binary_equal"},
+}
+
+
+def _tp_t(x):
+    """third_party 入参: kernel 通路由框架把 numpy 转成 torch 并置于目标设备。"""
+    t = x if isinstance(x, torch.Tensor) else torch.as_tensor(np.asarray(x))
+    if t.dtype in (torch.float16, torch.bfloat16):
+        t = t.to(torch.float32)
+    return t.clone()
+
+
+def scatter_div_input(var, indices, updates, **kwargs):
+    """
+    Input function for scatter_div.
+    All the parameters (names and order) follow scatter_div_def.cpp without outputs.
+    All the input Tensors are numpy.ndarray.
+
+    Default random indices may fall out of [0, var.shape[0]); resample them into
+    the legal first-dim range so var[indices[i]] is always addressable (kernel
+    silently skips out-of-range indices, but golden/kernel agree only on legal ones).
+
+    Args:
+        **kwargs: input_dtypes, full_soc_version, short_soc_version, testcase_name
+
+    Returns:
+        Input tensors
+    """
+    shape_indices, dtype_indices, size_indices = (
+        indices.shape,
+        indices.dtype,
+        indices.size,
+    )
+    max_indices = var.shape[0]
+
+    if var.size * indices.size * updates.size == 0:
+        return [var, indices, updates]
+
+    replace = size_indices > max_indices
+    indices = np.random.choice(max_indices, size_indices, replace=replace).astype(
+        dtype_indices
+    )
+    indices = np.reshape(indices, shape_indices)
+    return [var, indices, updates]
+
+
+class _ScatterDivCompose:
+    def __call__(self, var, indices, updates, **kwargs):
+        work = _tp_t(var)
+        upd = _tp_t(updates).reshape((-1,) + tuple(work.shape[1:]))
+        it = (
+            indices
+            if isinstance(indices, torch.Tensor)
+            else torch.as_tensor(np.asarray(indices))
+        )
+        idx = it.reshape(-1).to(torch.int64)
+        valid = (idx >= 0) & (idx < work.shape[0])
+        idx, upd = idx[valid], upd[valid]
+        # div 无 index_reduce 归约模式: 按索引顺序逐条相除(重复索引累除, 与算子语义一致)。
+        # 整型必须走截断除且除数为 0 时保持原值, 不能升 fp32——大 int32 经 float32 会静默丢精度。
+        # 整型判定与 golden 同源(_INT_DTYPES = int32/int8/uint8, 即 def 注册的整型面),
+        # 不用 dtype.is_floating_point 泛判, 避免与 golden 的分支口径分叉。
+        # _INT_DTYPES = {int32, int8, uint8}（def 注册的整型面）的 torch 对应;
+        # 不能用 work.numpy() 反查——CUDA 张量转不了 numpy。
+        is_int = work.dtype in (torch.int32, torch.int8, torch.uint8)
+        for k in range(idx.numel()):
+            i = int(idx[k])
+            if is_int:
+                denom = upd[k]
+                nonzero = denom != 0
+                safe = torch.where(nonzero, denom, torch.ones_like(denom))
+                q = torch.div(work[i], safe, rounding_mode="trunc")
+                work[i] = torch.where(nonzero, q, work[i])
+            else:
+                work[i] = torch.div(work[i], upd[k])
+        return [work]
+
+
+_GOLDEN_FN = __golden_scatter_div
+
+
+class ScatterDivKernelSpec:
+    golden = _GOLDEN_FN
+    third_party = {"torch": _ScatterDivCompose}
+    customize_inputs = scatter_div_input
+    tolerance = _TOL_KERNEL
+
+
+__spec__ = {"scatter_div": "ScatterDivKernelSpec"}
