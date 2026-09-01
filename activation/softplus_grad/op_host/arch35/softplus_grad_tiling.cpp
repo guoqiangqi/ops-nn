@@ -95,6 +95,7 @@ static ge::graphStatus TilingForSoftplusGrad(gert::TilingContext* context)
         OP_LOGE("SoftplusGradTiling", "Tiling context is null");
         return ge::GRAPH_FAILED;
     }
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter SoftplusGradTilingFunc");
     return DoOpTiling(context);
 }
