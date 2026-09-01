@@ -253,8 +253,8 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
             MODEL == MAT_MUL_BASIC && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE,
             "Sigmoid only supports the Blaze Basic Fixpipe template");
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        FusedMatMulAdvanced::FusedMatMulSigmoidAswBasicKernel<DTYPE_X1, aTran, bTran>(x1GM, x2GM, yGM, workspaceGM,
-                                                                                      tilingData);
+        FusedMatMulAdvanced::FusedMatMulSigmoidAswBasicKernel<DTYPE_X1, DTYPE_BIAS, aTran, bTran>(
+            x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData);
         return;
     }
     REGISTER_TILING_DEFAULT(FusedMatMulTilingData);

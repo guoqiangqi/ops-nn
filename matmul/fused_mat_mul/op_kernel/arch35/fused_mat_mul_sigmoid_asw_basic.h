@@ -24,8 +24,9 @@
 
 namespace FusedMatMulAdvanced {
 
-template <typename ElementType, bool TransA, bool TransB>
-__aicore__ inline void FusedMatMulSigmoidAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR yGm, GM_ADDR workspaceGm,
+template <typename ElementType, typename BiasType, bool TransA, bool TransB>
+__aicore__ inline void FusedMatMulSigmoidAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR biasGm, GM_ADDR yGm,
+                                                        GM_ADDR workspaceGm,
                                                         const MatMulV3BasicTilingData& matmulTiling)
 {
     using AccType = float;
@@ -41,14 +42,14 @@ __aicore__ inline void FusedMatMulSigmoidAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, Blaze::Gemm::NONE_FULL_LOAD_MODE,
                                                                          false, true>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, ElementType, LayoutA, ElementType, LayoutB, AccType,
-                                                    LayoutC, ElementType, LayoutC>;
+                                                    LayoutC, BiasType, LayoutC>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueFmmWithSigmoid<DispatchPolicy, ElementType>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using KernelParams = typename MatmulKernel::Params;
 
     KernelParams params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, 1},
-        {x1Gm, x2Gm, nullptr, nullptr, nullptr, workspaceGm, matmulTiling.k, matmulTiling.mL1, matmulTiling.nL1,
+        {x1Gm, x2Gm, nullptr, biasGm, nullptr, workspaceGm, matmulTiling.k, matmulTiling.mL1, matmulTiling.nL1,
          matmulTiling.kL1, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK, matmulTiling.l1BufferNum,
          matmulTiling.l0cDB, splitM, singleUbBuffer},
         {yGm},
