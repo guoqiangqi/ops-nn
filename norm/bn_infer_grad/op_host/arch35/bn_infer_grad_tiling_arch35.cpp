@@ -274,10 +274,12 @@ ge::graphStatus BNInferGradTiling::ValidateTensorDescs()
                         static_cast<int>(inputFormats[0])),
                 return ge::GRAPH_FAILED);
     for (size_t i = 1; i < 3; ++i) {
-        OP_CHECK_IF(inputFormats[i] != ge::FORMAT_ND,
-                    OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: input %s format %d must be FORMAT_ND", inputNames[i],
-                            static_cast<int>(inputFormats[i])),
-                    return ge::GRAPH_FAILED);
+        const bool formatCompatible = inputFormats[i] == ge::FORMAT_ND || inputFormats[i] == inputFormats[0];
+        OP_CHECK_IF(
+            !formatCompatible,
+            OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: input %s format %d must be FORMAT_ND or match grads format %d",
+                    inputNames[i], static_cast<int>(inputFormats[i]), static_cast<int>(inputFormats[0])),
+            return ge::GRAPH_FAILED);
     }
 
     OP_CHECK_IF(
@@ -313,8 +315,8 @@ ge::graphStatus BNInferGradTiling::ValidateTensorDescs()
 
     data_format_ = inputFormats[0];
     OP_LOGI(ctx_->GetNodeName(),
-            "BNInferGrad: validated grads/x_backprop format=%d, scale/batch_variance format=ND, input dtypes "
-            "grads=%d scale=%d batch_variance=%d",
+            "BNInferGrad: validated grads/x_backprop format=%d, scale/batch_variance format=ND or matching feature "
+            "format, input dtypes grads=%d scale=%d batch_variance=%d",
             static_cast<int>(data_format_), static_cast<int>(inputDtypes[0]), static_cast<int>(inputDtypes[1]),
             static_cast<int>(inputDtypes[2]));
     return ge::GRAPH_SUCCESS;
