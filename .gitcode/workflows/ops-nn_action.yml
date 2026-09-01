@@ -11,7 +11,7 @@ concurrency:
 on:
   pull_request_comment:
     types: [created]
-    branches: [ '*' ]
+    branches: [ '**' ]
     comments: [ '^(?:\/)?compile*' ]
   pr_comment:
       types: [ created ]
@@ -26,6 +26,7 @@ env:
   SOURCE_BRANCH: ${{atomgit.head_ref}}
   obs_smoke_path: "${{ env.obs_path }}/presmoke/2"
   online: ${{ vars.APPLY_LABEL }}
+  run_package_name: "cann-ops-nn-custom_linux-x86_64_950.run"
 
 stages:
   stage1:
@@ -41,91 +42,17 @@ stages:
               repo_name: "ops-nn"
               target_branch: ${{ env.TARGET_BRANCH }}
               repo_url: ${{ vars.CI_PATH }}
+              comment: ${{ atomgit.event.comment.body }}
+              token: ${{ secrets.TESTTOKEN }}
           -
             name: show_output
             run: |
               echo "image: ${{ steps.revise_image.outputs.Compile_Ascend_X86  }}"
         if: "${{ default() }}"
         runs-on: ["self-hosted", "arch=x64", "spec=small"]
-      JOB_pr:
-        name: Test_get-pr
-        steps:
-          -
-            name: Checkout
-            identifier: process_checkout
-            uses: checkout
-            with:
-              ref: ${{ atomgit.event.pull_request.merge_commit_sha || atomgit.sha }}
-              token: ${{secrets.GIT_TOKEN}}
-          -
-            name: get_pr
-            identifier: get_pr
-            uses: cann/.gitcode/actions/get-pr@master
-            with:
-              workspace: ${{ steps.process_checkout.outputs.path }}
-              target_branch: ${{ env.TARGET_BRANCH }}
-              owner: ${{ env.org_name }}
-              repo: ${{ env.repo_name }}
-              pr_number: ${{ atomgit.event.pull_request.number }}
-              git_token: ${{secrets.GIT_TOKEN}}
-          -
-            name: upload
-            uses: obs-upload
-            with:
-              endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
-              bucket: "ascend-ci"
-              access-key: ${{secrets.AK}}
-              secret-key: ${{secrets.SK}}
-              artifact-path: |
-                ${{ steps.process_checkout.outputs.path }}/pr_filelist.txt
-                ${{ steps.process_checkout.outputs.path }}/pr_filelist_mod.txt
-                ${{ steps.process_checkout.outputs.path }}/pr_filelist_precommit.txt
-                ${{ steps.process_checkout.outputs.path }}/update_file_detail.txt
-                ${{ steps.process_checkout.outputs.path }}/gitdiff.txt
-              object-prefix: ${{ env.obs_path }}/
-        runs-on:
-        - default
-      JOB_shell:
-        name: Test_get-shell
-        steps:
-          -
-            name: Checkout
-            identifier: process_checkout
-            uses: checkout
-            with:
-              ref: master
-              token: ${{secrets.GIT_TOKEN}}
-          -
-            name: upload
-            uses: obs-upload
-            with:
-              endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
-              bucket: "ascend-ci"
-              access-key: ${{secrets.AK}}
-              secret-key: ${{secrets.SK}}
-              artifact-path: |
-                ${{ steps.process_checkout.outputs.path }}/.gitcode/scripts/*
-              object-prefix: ${{ env.obs_path }}/
-        if: "${{ default() }}"
-        runs-on:
-        - default
       JOB_pre:
-        name: Test_pre_pipeline
-        steps:
-          - name: pre_pipeline
-            uses: cann/.gitcode/actions/pre-pipeline@master
-            with:
-              owner: ${{ env.org_name }}
-              repo: ${{ env.repo_name }}
-              pr_number: ${{ atomgit.event.pull_request.number }}
-              token: ${{ secrets.GIT_TOKEN }}
-              apply_label: ${{ vars.APPLY_LABEL }}
-          - name: associate-pr-comment
-            uses: associate-pr-comment
-            if: env.online == 'true'
-        runs-on: [self-hosted, arch=x64, spec=small]
-        container:
-          image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu20.04.05_x86:k8s_v1.1006
+        name: Test_PreBuild
+        uses: cann/.gitcode/.gitcode/workflows/pre_action.yml@master
     pre:
     - type: auto
     fail-fast: true
@@ -144,6 +71,7 @@ stages:
         with:
           task_name: 'x86_compile'
           arch: 'x64'
+          size: 'large'
           package_name: 'cann-ops-nn_9.1.0_linux-x86_64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86 }}
       JOB_x86_compile_ubuntu24:
@@ -152,6 +80,7 @@ stages:
         with:
           task_name: 'x86_compile_ubuntu24'
           arch: 'x64'
+          size: 'large'
           package_name: 'cann-ops-nn_9.1.0_linux-x86_64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_ubuntu24 }}
       JOB_X86_monitor_910b:
@@ -160,6 +89,7 @@ stages:
         with:
           task_name: 'X86_monitor_910b'
           arch: 'x64'
+          size: 'large'
           package_name: 'cann-ops-nn-monitor-910b_linux-x86_64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_X86_monitor }}
       JOB_X86_monitor_910c:
@@ -168,6 +98,7 @@ stages:
         with:
           task_name: 'X86_monitor_910c'
           arch: 'x64'
+          size: 'large'
           package_name: 'cann-ops-nn-monitor-910c_linux-x86_64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_X86_monitor }}
       JOB_X86_monitor_950:
@@ -176,6 +107,7 @@ stages:
         with:
           task_name: 'X86_monitor_950'
           arch: 'x64'
+          size: 'large'
           package_name: 'cann-ops-nn-monitor-950_linux-x86_64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_X86_monitor_9_0_0 }}
       JOB_Compile_Ascend_X86_950_ubuntu24:
@@ -184,6 +116,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_X86_950_ubuntu24'
           arch: 'x64'
+          size: 'xlarge'
           package_name: 'cann-ops-nn-custom_linux-x86_64_950_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_950_ubuntu24 }}
       JOB_Compile_Ascend_X86_mobile_station:
@@ -192,6 +125,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_X86_mobile_station'
           arch: 'x64'
+          size: 'large'
           package_name: 'cann-ops-nn-kirinx90_linux-x86_64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_mobile_station }}
       JOB_Compile_Ascend_X86_mobile_station_ubuntu24:
@@ -200,6 +134,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_X86_mobile_station_ubuntu24'
           arch: 'x64'
+          size: 'large'
           package_name: 'cann-ops-nn-kirinx90_linux-x86_64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_mobile_station_ubuntu24 }}
       JOB_Compile_Ascend_X86_950:
@@ -208,6 +143,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_X86_950'
           arch: 'x64'
+          size: 'xlarge'
           package_name: 'cann-ops-nn-custom_linux-x86_64_950.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_950 }}
       JOB_Pre_compile:
@@ -216,6 +152,7 @@ stages:
         with:
           task_name: 'Pre_compile'
           arch: 'arm64'
+          size: 'xlarge'
           package_name: 'cann-ops-nn-fatrelu_mul_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Pre_Compile }}
       JOB_compile_single:
@@ -224,6 +161,7 @@ stages:
         with:
           task_name: 'compile_single'
           arch: 'arm64'
+          size: 'xlarge'
           package_name: 'single.tar.gz'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_single }}
       JOB_arm_compile:
@@ -232,6 +170,7 @@ stages:
         with:
           task_name: 'arm_compile'
           arch: 'arm64'
+          size: 'xlarge'
           package_name: 'cann-ops-nn_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM }}
       JOB_arm_compile_ubuntu24:
@@ -240,6 +179,7 @@ stages:
         with:
           task_name: 'arm_compile_ubuntu24'
           arch: 'arm64'
+          size: 'xlarge'
           package_name: 'cann-ops-nn_linux-aarch64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM_ubuntu24 }}
       JOB_compile_single_ubuntu24:
@@ -248,6 +188,7 @@ stages:
         with:
           task_name: 'compile_single_ubuntu24'
           arch: 'arm64'
+          size: 'xlarge'
           package_name: 'single_ubuntu24.tar.gz'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_single_ubuntu24 }}
       JOB_Compile_Ascend_experimental:
@@ -256,6 +197,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_experimental'
           arch: 'arm64'
+          size: 'large'
           package_name: 'cann-ops-nn-experimental_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_experimental }}
       JOB_Compile_Ascend_experimental_ubuntu24:
@@ -264,6 +206,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_experimental_ubuntu24'
           arch: 'arm64'
+          size: 'large'
           package_name: 'cann-ops-nn-experimental_linux-aarch64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_experimental_ubuntu24 }}
       JOB_Compile_Ascend_ARM_950_ubuntu24:
@@ -272,6 +215,7 @@ stages:
         with:
           task_name: 'Compile_Ascend_ARM_950_ubuntu24'
           arch: 'arm64'
+          size: 'xlarge'
           package_name: 'cann-ops-nn-950_linux-aarch64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM_950_ubuntu24 }}
       JOB_Compile_Ascend_ARM_950:
@@ -280,8 +224,18 @@ stages:
         with:
           task_name: 'Compile_Ascend_ARM_950'
           arch: 'arm64'
+          size: 'xlarge'
           package_name: 'cann-ops-nn-950_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM_950 }}
+      JOB_Compile_Ascend_X86_mobile_station_9030_ubuntu24:
+        name: Compile_Ascend_X86_mobile_station_9030_ubuntu24
+        uses: .gitcode/workflows/compile_action.yml
+        with:
+          task_name: 'Compile_Ascend_X86_mobile_station_9030_ubuntu24'
+          arch: 'x64'
+          size: 'large'
+          package_name: 'cann-ops-nn-kirinx90_linux-x86_64_9030_ubuntu24.run'
+          image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_X86_mobile_station_ubuntu24 }}
       JOB_staticcheck_md_check:
         name: staticcheck_md_check
         uses: .gitcode/workflows/staticcheck_action.yml
@@ -336,7 +290,6 @@ stages:
             identifier: process_checkout
             uses: checkout
             with:
-              token: ${{secrets.GIT_TOKEN}}
           -
             name: download
             uses: obs-download
@@ -373,12 +326,15 @@ stages:
               bucket: "ascend-ci"
               access-key: ${{ secrets.AK }}
               secret-key: ${{ secrets.SK }}
-              artifact-path: "${{ steps.process_checkout.outputs.path }}/slog.tar.gz"
+              artifact-path: "${{ steps.process_checkout.outputs.path }}/slog*.tar.gz"
               object-prefix: ${obs_smoke_path}/plog/
         if: "${{ default() }}"
         runs-on: ['self-hosted','npu=1','smoke=204']
         container:
           image: swr.cn-south-1.myhuaweicloud.com/pre_smoke/${{ jobs.JOB_image.outputs.PreSmoke_A900 }}
+      JOB_st_test_950:
+        name: ST_test_950
+        uses: .gitcode/workflows/st_test_action.yml
     pre:
     - type: auto
     fail-fast: true

@@ -35,7 +35,7 @@
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/op_api/batch_matmul_util.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 
 using Ops::Base::CeilDiv;
 using namespace Ops::NN;
@@ -49,7 +49,16 @@ static constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 static const int NZ_K0_VALUE_16 = 16;
 static const int NZ_K0_VALUE_32 = 8;
 static const int NZ_STORAGE_PENULTIMATE_DIM = 16;
-static const size_t MAX_SUPPORT_MATMUL_DIMS_NUMS = 6;
+static const size_t MAX_SUPPORT_MATMUL_DIMS_NUMS = 8;
+static const size_t MAX_SUPPORT_MATMUL_DIMS_NUMS_DEFAULT = 6;
+
+static inline size_t GetMaxSupportMatmulDims()
+{
+    // 8D is only for A2/A3 (910B/910C), which share DAV_2201. Other chips keep 6D.
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_2201) ? MAX_SUPPORT_MATMUL_DIMS_NUMS : MAX_SUPPORT_MATMUL_DIMS_NUMS_DEFAULT;
+}
+
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
                                                                        DataType::DT_BF16};
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {DataType::DT_FLOAT,
@@ -98,7 +107,7 @@ inline static bool CheckWeightNzDtypeValid(const aclTensor* self, const aclTenso
     if (curArch != NpuArch::DAV_2201 && mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
         (self->GetDataType() == DataType::DT_FLOAT || mat2->GetDataType() == DataType::DT_FLOAT)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Float32 weight NZ is unsupported by the current SOC version [%s], now self is %s, mat2 is %s .",
+                "Float32 weight NZ is unsupported by the current SOC version [%s], now self is %s, mat2 is %s.",
                 op::ToString(socVersion).GetString(), op::ToString(self->GetDataType()).GetString(),
                 op::ToString(mat2->GetDataType()).GetString());
         return false;
@@ -116,14 +125,14 @@ inline static bool CheckWeightNzDtypeValid(const aclTensor* self, const aclTenso
     // keeptype模式支持类型检查
     if (cubeMathType == KEEP_DTYPE && !IsInputSupportFp32() &&
         (self->GetDataType() == DataType::DT_FLOAT || mat2->GetDataType() == DataType::DT_FLOAT)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self dtype %s or mat2 dtype %s not support under keep type mode.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self dtype %s or mat2 dtype %s are not supported under keep type mode.",
                 op::ToString(self->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString());
         return false;
     }
     if (cubeMathType == KEEP_DTYPE && out->GetDataType() == op::DataType::DT_FLOAT16 &&
         self->GetDataType() == op::DataType::DT_FLOAT) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Input tensor's dtype[DT_FLOAT] should be same with output's dtype[DT_FLOAT16].");
+                "Input tensor's dtype[DT_FLOAT] should be the same as output's dtype[DT_FLOAT16].");
         return false;
     }
     return CheckWeightNzDtype(self, mat2);
@@ -154,13 +163,14 @@ static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2)
     int64_t selfKDim = 0;
     int64_t mat2KDim = 0;
 
-    // 超出最大支持维度返回
-    OP_CHECK_MAX_DIM(self, MAX_SUPPORT_MATMUL_DIMS_NUMS, return false);
-    OP_CHECK_MAX_DIM(mat2, MAX_SUPPORT_MATMUL_DIMS_NUMS, return false);
+    // 超出最大支持维度返回。仅 A2/A3（910B/910C）支持 8 维，其余芯片为 6 维。
+    const size_t maxDims = GetMaxSupportMatmulDims();
+    OP_CHECK_MAX_DIM(self, maxDims, return false);
+    OP_CHECK_MAX_DIM(mat2, maxDims, return false);
 
     // Tensor1 dims number is 0 OR error dims number is 0
     if (dimTensor1 == 0 || dimTensor2 == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Matmul not support %s, %s", op::ToString(selfShape).GetString(),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Matmul does not support %s, %s", op::ToString(selfShape).GetString(),
                 op::ToString(mat2Shape).GetString());
         return false;
     } else if (dimTensor2 == 1 || dimTensor2 == 2) { // tensor1 dims number is 1 OR tensor2 dims number is 2
@@ -203,7 +213,7 @@ static bool CheckFormat(const aclTensor* selfTensor, [[maybe_unused]] const aclT
     bool noSupportFormat = ((selfFormat == Format::FORMAT_FRACTAL_NZ) ||
                             (outTensorFormat == Format::FORMAT_FRACTAL_NZ));
     if (noSupportFormat) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, " The 'self' or 'out' tensor currently does not support NZ format");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The 'self' or 'out' tensor currently does not support NZ format");
         return false;
     }
     return true;
@@ -422,7 +432,7 @@ static const aclTensor* BuildMatMulWeightNzGraph(const aclTensor* self, const ac
 
     const aclTensor* matmulOut = nullptr;
 
-    // adpat for weightNz transpose scene
+    // adapt for weightNz transpose scene
     bool transposeX2 = GetTransposeAttrValue(mat2);
     // swap last two dims value
     if (transposeX2) {
@@ -693,7 +703,7 @@ public:
         if (dimTensor1 == 1) {
             dimData = FVector<int64_t>{0}; // unsquee dim 0
         } else {
-            dimData = FVector<int64_t>{0, 1}; //  unsquee dim 0,1
+            dimData = FVector<int64_t>{0, 1}; // unsquee dim 0,1
         }
         auto selfUnsqueeze = ContiguousUnsqueezeNd(matA, dimData, executor);
         CHECK_RET(selfUnsqueeze != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -827,13 +837,14 @@ aclnnStatus aclnnMatmulWeightNzGetWorkspaceSize(const aclTensor* self, const acl
                                                 int8_t cubeMathType, size_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnMatmulWeightNz, DFX_IN(self, mat2, cubeMathType), DFX_OUT(out));
-    // 固定写法，创建OpExecutor
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 入参检查
     auto ret = CheckWeightNzParam(self, mat2, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 固定写法，创建OpExecutor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 构建matmul计算图
     auto matmulOut = BuildMatMulWeightNzGraph(self, mat2, out, cubeMathType, uniqueExecutor.get());

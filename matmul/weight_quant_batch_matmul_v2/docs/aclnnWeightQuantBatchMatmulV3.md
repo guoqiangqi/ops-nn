@@ -191,7 +191,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
       <tr>
         <td>antiquantGroupSize</td>
         <td>输入</td>
-        <td>表示伪量化per_group算法模式下，对输入`weight`进行反量化计算的groupSize输入，描述一组反量化参数对应的待反量化数据量在Reduce方向的大小。当伪量化算法模式不为per_group时传入0；当伪量化算法模式为per_group时传入值的范围为[32, k-1]且值要求是32的倍数。</td>
+        <td>表示伪量化per_group算法模式下，对输入`weight`进行反量化计算的groupSize，描述一组反量化参数对应的待反量化数据量在Reduce方向的大小。当伪量化算法模式不为per_group时传入0；当伪量化算法模式为per_group时传入值的范围为[32, k-1]且值要求是32的倍数。</td>
         <td>-</td>
         <td>INT</td>
         <td>-</td>
@@ -448,7 +448,6 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
     | FLOAT16/BFLOAT16 | INT4/INT32 | ND | 与x一致 | 与x一致/null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | 0 | 与x一致 | T量化 |
     | FLOAT16/BFLOAT16 | INT4/INT32 | ND | 与x一致 | 与x一致/null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | pergroup: [32, k-1]且为32倍数<br>其他: 0 | 与x一致 | C & G量化 |
     | FLOAT16/BFLOAT16 | FLOAT4_E2M1/FLOAT | ND | FLOAT8_E8M0 | null | null | null | 与x一致/null | 32 | 与x一致 | MX量化 |
-    | FLOAT16/BFLOAT16 | FLOAT4_E2M1/FLOAT | ND | FLOAT16/BFLOAT16 | null | null | null | 与x一致/null | 32/64/128/256 | 与x一致 | G量化 |
 
     - x、weight、antiquantScale、antiquantOffsetOptional、biasOptional和antiquantGroupSize的取值关系：
 
@@ -623,7 +622,7 @@ A16W8调用示例。
     std::unique_ptr<void, aclError (*)(void*)> yFp16DeviceAddrPtr(yFp16DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     void* workspaceAddr = nullptr;
@@ -947,7 +946,7 @@ A16MxFp4调用示例。
       std::unique_ptr<void, aclError (*)(void*)> yFp16DeviceAddrPtr(yFp16DeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       aclFormat weightFormat = aclFormat::ACL_FORMAT_ND; // 可选：ACL_FORMAT_FRACTAL_NZ
       aclTensor* weightPacked = nullptr;
 

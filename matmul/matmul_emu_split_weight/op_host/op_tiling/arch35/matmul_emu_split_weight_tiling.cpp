@@ -38,7 +38,16 @@ static constexpr float EXPECTED_SCALE = 0.00390625f;
 namespace optiling {
 namespace matmul_emu_split_weight {
 
-bool MatmulEmuSplitWeightTiling::IsCapable() { return true; }
+bool MatmulEmuSplitWeightTiling::IsCapable()
+{
+    if (aicNum_ == 0 || aivNum_ != aicNum_ * 2) {
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                              "MatmulEmuSplitWeight is only supported for aicNum:aivNum=1:2, aicNum=%lu, aivNum=%lu",
+                              aicNum_, aivNum_);
+        return false;
+    }
+    return true;
+}
 
 ge::graphStatus MatmulEmuSplitWeightTiling::GetPlatformInfo()
 {
@@ -53,6 +62,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::GetPlatformInfo()
                                           static_cast<int32_t>(socVersion)),
                     return ge::GRAPH_FAILED);
     aicNum_ = ascendcPlatform.GetCoreNumAic();
+    aivNum_ = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size_);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, l0aSize_);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, l0bSize_);
@@ -99,7 +109,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ExtractShape()
 
 // ====== Validate phases ======
 
-ge::graphStatus MatmulEmuSplitWeightTiling::ValidateDtype()
+ge::graphStatus MatmulEmuSplitWeightTiling::ValidateDtype() const
 {
     ge::DataType dtypeX = context_->GetInputDesc(INDEX_X)->GetDataType();
     ge::DataType dtypeWHigh = context_->GetInputDesc(INDEX_W_HIGH)->GetDataType();
@@ -117,7 +127,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ValidateDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MatmulEmuSplitWeightTiling::ValidateFormat()
+ge::graphStatus MatmulEmuSplitWeightTiling::ValidateFormat() const
 {
     auto formatX = ge::GetPrimaryFormat(context_->GetInputDesc(INDEX_X)->GetStorageFormat());
     auto formatWHigh = ge::GetPrimaryFormat(context_->GetInputDesc(INDEX_W_HIGH)->GetStorageFormat());
@@ -134,7 +144,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ValidateFormat()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MatmulEmuSplitWeightTiling::ValidateShape()
+ge::graphStatus MatmulEmuSplitWeightTiling::ValidateShape() const
 {
     auto xShape = context_->GetInputShape(INDEX_X)->GetOriginShape();
     auto wHighShape = context_->GetInputShape(INDEX_W_HIGH)->GetOriginShape();
@@ -165,7 +175,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ValidateShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MatmulEmuSplitWeightTiling::ValidateAttrs()
+ge::graphStatus MatmulEmuSplitWeightTiling::ValidateAttrs() const
 {
     OP_TILING_CHECK(yDtype_ != Y_DTYPE_FP32,
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "y_dtype only supports 0 (FP32), got %d", yDtype_),
