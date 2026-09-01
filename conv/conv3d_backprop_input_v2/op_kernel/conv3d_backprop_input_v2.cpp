@@ -41,6 +41,34 @@ __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR 
 #endif
 }
 #else
+template <typename T>
+__aicore__ inline void RunVecConv3dDx(GM_ADDR outBackprop, GM_ADDR filter, GM_ADDR y, GM_ADDR usrWsp,
+                                      const Conv3DBackpropInputV2TilingData* tilingData)
+{
+    KernelConv3dBackpropInputVecImpl<T> op;
+    op.Init(outBackprop, filter, y, usrWsp, tilingData);
+    op.Process();
+}
+
+__aicore__ inline void LaunchVecConv3dDx(GM_ADDR outBackprop, GM_ADDR filter, GM_ADDR y, GM_ADDR usrWsp,
+                                         const Conv3DBackpropInputV2TilingData* tilingData)
+{
+    if ASCEND_IS_AIV {
+        switch (tilingData->conv3DDxTiling.vecDtype) {
+            case static_cast<uint8_t>(Conv3DDxVecDtype::BF16):
+                RunVecConv3dDx<bfloat16_t>(outBackprop, filter, y, usrWsp, tilingData);
+                break;
+            case static_cast<uint8_t>(Conv3DDxVecDtype::FP32):
+                RunVecConv3dDx<float>(outBackprop, filter, y, usrWsp, tilingData);
+                break;
+            case static_cast<uint8_t>(Conv3DDxVecDtype::FP16):
+            default:
+                RunVecConv3dDx<half>(outBackprop, filter, y, usrWsp, tilingData);
+                break;
+        }
+    }
+}
+
 template <uint8_t loadB2Condition, bool enableKernelSplit, bool useBasicBlock, bool useVecMode = false>
 __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR filter, GM_ADDR out_backprop, GM_ADDR y,
                                                     GM_ADDR workSpace, GM_ADDR tiling)
@@ -60,29 +88,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR 
 #endif
 
     if constexpr (useVecMode) {
-        if ASCEND_IS_AIV {
-            switch (tilingData.conv3DDxTiling.vecDtype) {
-                case static_cast<uint8_t>(Conv3DDxVecDtype::BF16): {
-                    KernelConv3dBackpropInputVecImpl<bfloat16_t> op;
-                    op.Init(out_backprop, filter, y, usrWsp, &tilingData);
-                    op.Process();
-                    break;
-                }
-                case static_cast<uint8_t>(Conv3DDxVecDtype::FP32): {
-                    KernelConv3dBackpropInputVecImpl<float> op;
-                    op.Init(out_backprop, filter, y, usrWsp, &tilingData);
-                    op.Process();
-                    break;
-                }
-                case static_cast<uint8_t>(Conv3DDxVecDtype::FP16):
-                default: {
-                    KernelConv3dBackpropInputVecImpl<half> op;
-                    op.Init(out_backprop, filter, y, usrWsp, &tilingData);
-                    op.Process();
-                    break;
-                }
-            }
-        }
+        LaunchVecConv3dDx(out_backprop, filter, y, usrWsp, &tilingData);
         return;
     }
 

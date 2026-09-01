@@ -109,12 +109,9 @@ ge::graphStatus Conv3DDXV2VecTiling::DoLibApiTiling()
     return ComputeVecTiling();
 }
 
-ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
+void Conv3DDXV2VecTiling::FillShapeFields()
 {
-    opName_ = context_->GetNodeName();
-
     auto& dx = tilingData_.conv3DDxTiling;
-
     // 阶段A：从 runInfo_ 填充基础 shape 字段
     dx.batch = runInfo_.batch_n;
     dx.cin = runInfo_.dedx_cin;
@@ -153,7 +150,11 @@ ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
     dx.dilationH = runInfo_.dilation_h;
     dx.dilationW = runInfo_.dilation_w;
     dx.dilationD = runInfo_.dilation_d;
+}
 
+void Conv3DDXV2VecTiling::CalcReversePadding()
+{
+    auto& dx = tilingData_.conv3DDxTiling;
     // 阶段B：计算反向卷积 padding
     int32_t kernelD = static_cast<int32_t>(dx.dk);
     int32_t kernelH = static_cast<int32_t>(dx.hk);
@@ -196,12 +197,16 @@ ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
 
     dx.dilatedHk = static_cast<uint32_t>((kernelH - 1) * dilationH + 1);
     dx.dilatedWk = static_cast<uint32_t>((kernelW - 1) * dilationW + 1);
+}
 
+ge::graphStatus Conv3DDXV2VecTiling::CalcUbStrategy()
+{
+    auto& dx = tilingData_.conv3DDxTiling;
     // 阶段C：对齐参数 + UB 策略
     dx.dtypeBytes = static_cast<uint8_t>(dtypeByte_);
     dx.dataPerBlock = 32 / dtypeByte_;
-    dx.alignedWo = ((static_cast<uint32_t>(gradOutW) + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
-    dx.alignedWoStride = ((static_cast<uint32_t>(gradOutW) * strideW + dx.dataPerBlock - 1) / dx.dataPerBlock) *
+    dx.alignedWo = ((static_cast<uint32_t>(dx.wo) + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
+    dx.alignedWoStride = ((static_cast<uint32_t>(dx.wo) * dx.strideW + dx.dataPerBlock - 1) / dx.dataPerBlock) *
                          dx.dataPerBlock;
     dx.alignedDilatedW = ((dx.dilatedWk + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
 
@@ -213,6 +218,14 @@ ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
     uint32_t ubNeeded = hwWindowSize * dtypeByte_ * 3;
     dx.useWholeWindow = (ubNeeded <= ubSize / 2) ? 1 : 0;
 
+    CalcB16UbBudget(ubSize);
+    CalcFp32UbBudget(ubSize);
+    return CheckWeightUbBudget(ubSize);
+}
+
+void Conv3DDXV2VecTiling::CalcB16UbBudget(uint64_t ubSize)
+{
+    auto& dx = tilingData_.conv3DDxTiling;
     // BF16/FP16 vector path UB budget check（与 kernel InitBuffer 一致的口径）：
     //   行缓冲 rowAcc/prod(FP32) + gradRow/outH(BF16) = alignedWi*12B；
     //   strideW>1 相位分解路径只分配类缓冲（≈alignedWi/strideW*12B）；
@@ -247,7 +260,11 @@ ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
                                   0;
         }
     }
+}
 
+void Conv3DDXV2VecTiling::CalcFp32UbBudget(uint64_t ubSize)
+{
+    auto& dx = tilingData_.conv3DDxTiling;
     // FP32 vector path UB budget check（与 kernel InitBuffer 一致的口径）：
     //   向量快路径（CanUseBf16VecRow 同款条件）行缓冲 rowAcc/prod/gradRow/outH = alignedWi*16B；
     //   strideW>1 或 pad 超限时降级 ComputeRowScalarAcc，只需 rowAcc/outH = alignedWi*8B；
@@ -271,7 +288,11 @@ ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
             dx.vecScalarOnly = 1;
         }
     }
+}
 
+ge::graphStatus Conv3DDXV2VecTiling::CheckWeightUbBudget(uint64_t ubSize)
+{
+    auto& dx = tilingData_.conv3DDxTiling;
     // 兜底路径（vecScalarOnly=1 且 useScalarAcc=0）下 kernel 只分配 weightDilated：
     // 极端 kernel×dilation（dilatedHk*alignedDilatedW 超 UB 预算）会让 InitBuffer 越界，
     // 此处 fail-stop 提前暴露，比运行时 UB 溢出更可诊断。
@@ -286,7 +307,12 @@ ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
             return ge::GRAPH_FAILED;
         }
     }
+    return ge::GRAPH_SUCCESS;
+}
 
+void Conv3DDXV2VecTiling::SetupMultiCorePartition()
+{
+    auto& dx = tilingData_.conv3DDxTiling;
     // 阶段D：多核分区（Phase1）+ 重置 Cube 字段
     // 归约维(co,dk)完整保留在单元内，按 gradInput 的 (n,ci,di,hi) 行分区，无竞争
     int32_t archCores = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
@@ -331,6 +357,19 @@ ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
     dx.singleCoreDin = dx.di;
     dx.singleCoreM = static_cast<uint64_t>(dx.hi) * dx.wi;
     dx.singleCoreHo = 1;
+}
+
+ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
+{
+    opName_ = context_->GetNodeName();
+    auto& dx = tilingData_.conv3DDxTiling;
+
+    FillShapeFields();
+    CalcReversePadding();
+    if (CalcUbStrategy() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    SetupMultiCorePartition();
 
     useVecMode_ = true;
     loadB2Condition_ = 0;
@@ -351,7 +390,6 @@ ge::graphStatus Conv3DDXV2VecTiling::GetWorkspaceSize()
     // Vec 模式 workspace 用于存放展开后的 gradOutput。
     // 注意：kernel 侧 GetUserWorkspace 返回的是 workspace 基址 + RESERVED_WORKSPACE(2201为16MB)，
     // 因此声明总量必须包含系统保留区，否则用户区指针越界（此前只声明净需求导致 AIV 写 workspace 即异常）。
-    auto& dx = tilingData_.conv3DDxTiling;
     constexpr size_t kReservedWorkspace = 16 * 1024 * 1024; // 与 base tiling 的 WORKSIZE 惯例一致
     // workspace 存 dilatedWk 份错位副本（replica）：tap dw 读第 dw 份行首（对齐），
     // 错位在写入侧消化，向量读取无需 lane 偏移

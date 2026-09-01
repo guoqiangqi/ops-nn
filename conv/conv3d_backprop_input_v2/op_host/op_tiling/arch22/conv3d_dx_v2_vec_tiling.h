@@ -35,6 +35,13 @@ protected:
 
 private:
     ge::graphStatus ComputeVecTiling();
+    void FillShapeFields();
+    void CalcReversePadding();
+    ge::graphStatus CalcUbStrategy();
+    void CalcB16UbBudget(uint64_t ubSize);
+    void CalcFp32UbBudget(uint64_t ubSize);
+    ge::graphStatus CheckWeightUbBudget(uint64_t ubSize);
+    void SetupMultiCorePartition();
     // 原始输入 dtype，用于区分 FP16/BF16/FP32（SetRunInfoToV2 会把 BF16 归一为 FP16）
     ge::DataType vecDtype_ = ge::DT_FLOAT16;
 };

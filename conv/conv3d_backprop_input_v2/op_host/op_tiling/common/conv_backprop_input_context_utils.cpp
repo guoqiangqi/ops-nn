@@ -184,6 +184,12 @@ static bool IsArchAfter35(const gert::TilingContext* context)
     return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510;
 }
 
+static bool IsFilterDxStorageNcdhw(const gert::TilingContext* context)
+{
+    return ge::GetPrimaryFormat(context->GetInputDesc(static_cast<size_t>(FILTER_INDEX))->GetStorageFormat()) ==
+           ge::FORMAT_NCDHW;
+}
+
 static bool IsSupportedDtypeForOutputPadding(const ge::DataType dtype)
 {
     return dtype == ge::DT_BF16 || dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT || dtype == ge::DT_INT8;
@@ -899,14 +905,12 @@ static bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
         auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
         auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
         // vector 兜底组合（NCDHW 原始格式），由 vec tiling 模板处理
-        bool isVecFormatCombo = (out_backprop_format == ge::FORMAT_NCDHW && filter_format == ge::FORMAT_NCDHW);
-        OP_CHECK_IF(!isVecFormatCombo &&
+        auto formatStr = ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " +
+                         ge::TypeUtils::FormatToSerialString(filter_format);
+        OP_CHECK_IF(!(out_backprop_format == ge::FORMAT_NCDHW && filter_format == ge::FORMAT_NCDHW) &&
                         (out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D),
                     OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-                        op_name, "out_backprop and filter",
-                        (ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " +
-                         ge::TypeUtils::FormatToSerialString(filter_format))
-                            .c_str(),
+                        op_name, "out_backprop and filter", formatStr.c_str(),
                         "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D"),
                     return false);
         if (!isV2Impl || op_type == optiling::OpTypeV2::kConv3DTransposeV2 ||
@@ -1235,6 +1239,25 @@ static bool IsNeedTilingHkWk(gert::TilingContext* context, const Conv3dBpInputV2
     return true;
 }
 
+// 分形 storage 维交叉校验（仅 cube 路径）：filter 为 NCDHW 时无分形维，跳过
+static bool CheckFilterFractalShape(gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
+                                    const OtherParams& otherParams, int32_t co1g)
+{
+    int64_t filterGDkCi1gHW = static_cast<int64_t>(runInfoV2.real_g) * otherParams.b_shape.d * otherParams.ci1g *
+                              otherParams.b_shape.h * otherParams.b_shape.w;
+
+    OP_CHECK_IF(filterGDkCi1gHW != otherParams.filter_gdkci1ghw,
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "the 1st dim of filter shape",
+                                          std::to_string(otherParams.filter_gdkci1ghw).c_str(),
+                                          std::to_string(filterGDkCi1gHW).c_str()),
+                return false);
+    OP_CHECK_IF(co1g != otherParams.co1g,
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "the 2nd dim of filter shape",
+                                          std::to_string(otherParams.co1g).c_str(), std::to_string(co1g).c_str()),
+                return false);
+    return true;
+}
+
 static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams)
 {
     // calc real g and check shape
@@ -1293,21 +1316,9 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
     }
 
     // vector 兜底组合无分形 storage 维，跳过分形交叉校验
-    if (!IsArchAfter35(context) && !IsSocVersionFuse(context) &&
-        ge::GetPrimaryFormat(context->GetInputDesc(static_cast<size_t>(FILTER_INDEX))->GetStorageFormat()) !=
-            ge::FORMAT_NCDHW) {
-        int64_t filterGDkCi1gHW = static_cast<int64_t>(runInfoV2.real_g) * otherParams.b_shape.d * otherParams.ci1g *
-                                  otherParams.b_shape.h * otherParams.b_shape.w;
-
-        OP_CHECK_IF(filterGDkCi1gHW != otherParams.filter_gdkci1ghw,
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "the 1st dim of filter shape",
-                                              std::to_string(otherParams.filter_gdkci1ghw).c_str(),
-                                              std::to_string(filterGDkCi1gHW).c_str()),
-                    return false);
-        OP_CHECK_IF(co1g != otherParams.co1g,
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "the 2nd dim of filter shape",
-                                              std::to_string(otherParams.co1g).c_str(), std::to_string(co1g).c_str()),
-                    return false);
+    if (!IsArchAfter35(context) && !IsSocVersionFuse(context) && !IsFilterDxStorageNcdhw(context) &&
+        !CheckFilterFractalShape(context, runInfoV2, otherParams, co1g)) {
+        return false;
     }
     return true;
 }
@@ -1591,8 +1602,7 @@ static bool CheckL1SizeLimit(Conv3dBpInputV2RunInfo& runInfoV2, gert::TilingCont
         return true;
     }
     // vector 兜底组合不依赖 L1 分形 tiling，跳过 L1 最小载入校验
-    if (ge::GetPrimaryFormat(context->GetInputDesc(static_cast<size_t>(FILTER_INDEX))->GetStorageFormat()) ==
-        ge::FORMAT_NCDHW) {
+    if (IsFilterDxStorageNcdhw(context)) {
         return true;
     }
     int64_t w_value = otherParams.a_shape.w * runInfoV2.stride_w;

@@ -241,14 +241,66 @@ static bool isConv3dDwV2Valid(const aclTensor* gradOutput, const aclTensor* inpu
 }
 
 // dx 侧 L1 超限预估，对齐 cube tiling 的 CheckL1SizeLimit：超 L1 或 W 超限时改走 vector 兜底。
-static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
-                              const ConvolutionBackwardParams& params)
+struct Conv3DDxL1Estimate {
+    int64_t aL1Size = 0;
+    int64_t bL1Size = 0;
+    int64_t fillZeroSize = 0;
+    bool wSizeLimit = false;
+};
+
+static Conv3DDxL1Estimate CalcConv3DDxL1Estimate(int64_t aC, int64_t aD, int64_t aH, int64_t aW, int64_t kD, int64_t kH,
+                                                 int64_t kW, int64_t cW, bool isFp32, int32_t aDtypeBytes,
+                                                 int32_t bDtypeBytes, const ConvolutionBackwardParams& params)
 {
+    if (cW <= 0) {
+        return Conv3DDxL1Estimate{};
+    }
     constexpr int64_t kBlockSize = 16;
     constexpr int64_t kFP32BlockReduce = 8;
     constexpr int64_t kDimWNormalUp = 4096;
     constexpr int64_t kByteBlock = 32;
 
+    // stride/dilation 支持 3 维[d,h,w] / 5 维[n,c,d,h,w]
+    bool attr3d = (params.stride->Size() == CONV3D_ATTR_DIM);
+    int64_t strideD = (*params.stride)[attr3d ? 0 : 2];
+    int64_t strideH = (*params.stride)[attr3d ? 1 : 3];
+    int64_t strideW = (*params.stride)[attr3d ? 2 : 4];
+    int64_t dilationH = (*params.dilation)[attr3d ? 1 : 3];
+    int64_t filterHDilation = (kH - 1) * dilationH + 1;
+
+    // filter 转 FRACTAL_Z_3D 后的 co0/ci0（FP32 按字节块近似）
+    int64_t aC0 = isFp32 ? kFP32BlockReduce : kBlockSize;
+    int64_t filterCo0 = isFp32 ? (kByteBlock / bDtypeBytes) : kBlockSize;
+    int64_t filterCi0 = kBlockSize;
+
+    // w_value 与 h_value_max 对齐 cube tiling 的 CheckL1SizeLimit
+    int64_t wValue = aW * strideW;
+    int64_t hValueMax = (filterHDilation - 1) + kBlockSize / cW + 2;
+    if (kBlockSize < cW) {
+        hValueMax = filterHDilation + 1;
+    } else if (kBlockSize % cW == 0) {
+        hValueMax = (filterHDilation - 1) + kBlockSize / cW;
+    }
+    hValueMax = std::min(hValueMax, aH * strideH);
+
+    // aL1D 对齐 GetDfactor 的 estimate_d，保守估计避免漏判超限
+    int64_t aC1 = (aC + aC0 - 1) / aC0;
+    int64_t l1RealDkCheck = (aC1 == 1) ? kD : 1;
+    int64_t kdFactorNumerator = l1RealDkCheck - 2 + 1;
+    int64_t aL1D = (kdFactorNumerator + strideD - 1) / strideD + 1;
+    aL1D = std::max(std::min(aL1D, aD), static_cast<int64_t>(1));
+
+    Conv3DDxL1Estimate est;
+    est.aL1Size = hValueMax * wValue * aL1D * aC0 * aDtypeBytes;
+    est.bL1Size = 1 * kH * filterCo0 * kW * filterCi0 * bDtypeBytes;
+    est.fillZeroSize = isFp32 ? 0 : kBlockSize * kBlockSize * bDtypeBytes;
+    est.wSizeLimit = std::max(cW, wValue) <= kDimWNormalUp;
+    return est;
+}
+
+static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
+                              const ConvolutionBackwardParams& params)
+{
     auto gradOutputShape = inputTensor.gradOutput->GetViewShape();
     auto inputShape = inputTensor.input->GetViewShape();
     auto weightShape = inputTensor.weight->GetViewShape();
@@ -271,47 +323,18 @@ static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
     int64_t kH = weightShape.GetDim(k5dHIdx);
     int64_t kW = weightShape.GetDim(k5dWIdx);
     int64_t cW = inputShape.GetDim(k5dWIdx);
-
-    // stride/dilation 支持 3 维[d,h,w] / 5 维[n,c,d,h,w]
-    bool attr3d = (params.stride->Size() == CONV3D_ATTR_DIM);
-    int64_t strideD = (*params.stride)[attr3d ? 0 : 2];
-    int64_t strideH = (*params.stride)[attr3d ? 1 : 3];
-    int64_t strideW = (*params.stride)[attr3d ? 2 : 4];
-    int64_t dilationH = (*params.dilation)[attr3d ? 1 : 3];
-
-    int64_t filterHDilation = (kH - 1) * dilationH + 1;
+    if (cW <= 0) {
+        return false;
+    }
 
     DataType aDtype = inputTensor.gradOutput->GetDataType();
     DataType bDtype = inputTensor.weight->GetDataType();
     int32_t aDtypeBytes = static_cast<int32_t>(ge::GetSizeByDataType(aDtype));
     int32_t bDtypeBytes = static_cast<int32_t>(ge::GetSizeByDataType(bDtype));
-
     bool isFp32 = (aDtype == DataType::DT_FLOAT);
-    int64_t aC0 = isFp32 ? kFP32BlockReduce : kBlockSize;
-    // filter 转 FRACTAL_Z_3D 后的 co0/ci0（FP32 按字节块近似）
-    int64_t filterCo0 = isFp32 ? (kByteBlock / bDtypeBytes) : kBlockSize;
-    int64_t filterCi0 = kBlockSize;
 
-    // w_value 与 h_value_max 对齐 cube tiling 的 CheckL1SizeLimit
-    int64_t wValue = aW * strideW;
-    int64_t hValueMax = (filterHDilation - 1) + kBlockSize / cW + 2;
-    if (kBlockSize < cW) {
-        hValueMax = filterHDilation + 1;
-    } else if (kBlockSize % cW == 0) {
-        hValueMax = (filterHDilation - 1) + kBlockSize / cW;
-    }
-    hValueMax = std::min(hValueMax, aH * strideH);
-
-    // aL1D 对齐 GetDfactor 的 estimate_d，保守估计避免漏判超限
-    int64_t aC1 = (aC + aC0 - 1) / aC0;
-    int64_t l1RealDkCheck = (aC1 == 1) ? kD : 1;
-    int64_t kdFactorNumerator = l1RealDkCheck - 2 + 1;
-    int64_t aL1D = (kdFactorNumerator + strideD - 1) / strideD + 1;
-    aL1D = std::max(std::min(aL1D, aD), static_cast<int64_t>(1));
-
-    int64_t aL1Size = hValueMax * wValue * aL1D * aC0 * aDtypeBytes;
-    int64_t bL1Size = 1 * kH * filterCo0 * kW * filterCi0 * bDtypeBytes;
-    int64_t fillZeroSize = isFp32 ? 0 : kBlockSize * kBlockSize * bDtypeBytes;
+    Conv3DDxL1Estimate est = CalcConv3DDxL1Estimate(aC, aD, aH, aW, kD, kH, kW, cW, isFp32, aDtypeBytes, bDtypeBytes,
+                                                    params);
 
     uint64_t l1Size = 0;
     auto platformInfo = GetCurrentPlatformInfo().GetPlatformInfos();
@@ -319,10 +342,9 @@ static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
         platformInfo->GetLocalMemSize(fe::LocalMemType::L1, l1Size);
     }
 
-    bool wSizeLimit = std::max(cW, wValue) <= kDimWNormalUp;
-    OP_LOGD("IsExceedL1For3DDx: aL1=%ld, bL1=%ld, fillZero=%ld, l1=%lu, wLimit=%d", aL1Size, bL1Size, fillZeroSize,
-            l1Size, wSizeLimit ? 1 : 0);
-    return (static_cast<uint64_t>(aL1Size + bL1Size + fillZeroSize) > l1Size) || !wSizeLimit;
+    OP_LOGD("IsExceedL1For3DDx: aL1=%ld, bL1=%ld, fillZero=%ld, l1=%lu, wLimit=%d", est.aL1Size, est.bL1Size,
+            est.fillZeroSize, l1Size, est.wSizeLimit ? 1 : 0);
+    return (static_cast<uint64_t>(est.aL1Size + est.bL1Size + est.fillZeroSize) > l1Size) || !est.wSizeLimit;
 }
 
 // vec 兜底能力圈：超 L1 且满足 vector 分支约束（dtype/分组/910b/dx 未被 matmul 承接）才启用
@@ -689,17 +711,12 @@ static aclnnStatus InputPreProcess(const aclTensor*& inputTensor, const string& 
     // API输入预处理 l0ResultTensor -> l0op::Contiguous -> l0op::Cast -> l0op::TransData -> inputTensor
     inputTensor = l0op::Contiguous(inputTensor, executor);
     OP_CHECK(inputTensor != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                     "The input preprocess failed, "
-                     "%s with Contiguous return nullptr.",
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
                      tensorName.c_str()),
              return ACLNN_ERR_INNER_NULLPTR);
-    if (vecMode) {
-        // vector 兜底保持原始 dtype 与 ND 系格式，跳过 Cast/TransData
-        return ACLNN_SUCCESS;
-    }
-    bool useFp16Input = (params.cubeMathType == USE_FP16 ||
-                         (!IsInputSupportFp32Local() && params.cubeMathType == ALLOW_FP32_DOWN_PRECISION));
+    // vector 兜底保持原始 dtype 与 ND 系格式，跳过 Cast/TransData
+    bool useFp16Input = !vecMode && (params.cubeMathType == USE_FP16 ||
+                                     (!IsInputSupportFp32Local() && params.cubeMathType == ALLOW_FP32_DOWN_PRECISION));
     if (useFp16Input) {
         if (Ops::NN::AclnnUtil::IsRegbase() &&
             (promoteDtype == DataType::DT_HIFLOAT8 || promoteDtype == DataType::DT_FLOAT8_E4M3FN)) {
@@ -709,23 +726,19 @@ static aclnnStatus InputPreProcess(const aclTensor*& inputTensor, const string& 
             OP_LOGD("According to the configuration of cubeMathType, use Fp16 to calculation.");
             inputTensor = l0op::Cast(inputTensor, DataType::DT_FLOAT16, executor);
             OP_CHECK(inputTensor != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                             "The input preprocess failed, "
-                             "%s with Cast return nullptr.",
+                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Cast return nullptr.",
                              tensorName.c_str()),
                      return ACLNN_ERR_INNER_NULLPTR);
         }
-    } else {
+    } else if (!vecMode) {
         inputTensor = l0op::Cast(inputTensor, promoteDtype, executor);
         OP_CHECK(inputTensor != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The input preprocess failed,"
-                         " %s with Cast return nullptr.",
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Cast return nullptr.",
                          tensorName.c_str()),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
     auto inputDim = inputTensor->GetViewShape().GetDimNum();
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    if (Ops::NN::AclnnUtil::IsRegbase() || vecMode) {
         return ACLNN_SUCCESS;
     }
     if (inputDim == CONV3DINPUTDIM) {
@@ -2828,6 +2841,53 @@ static aclnnStatus PrepareConv3DBackpropInputParams(ConvolutionBackwardInputTens
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus CalculateConv3DBackwardDx(ConvolutionBackwardInputTensor& inputTensor,
+                                             ConvolutionBackwardResult& outputTensor, ConvolutionBackwardParams& params,
+                                             aclOpExecutor* executor, bool useHf32, bool vecModeFlag, bool useV2Flag,
+                                             const NpuArch curArch)
+{
+    OP_LOGD("Enter dx Calculate");
+    const aclTensor* gradInputNDC1HWC0 = nullptr;
+    AdaptParam adptParams = {nullptr};
+    auto tempTensor = inputTensor;
+    bool outputTransdataFlag = true;
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        outputTransdataFlag = false;
+    }
+    adptParams.vecMode = vecModeFlag;
+    CHECK_RET(PrepareConv3DBackpropInputParams(tempTensor, params, adptParams, executor, vecModeFlag) == ACLNN_SUCCESS,
+              ACLNN_ERR_INNER_NULLPTR);
+    if (vecModeFlag) {
+        // NCDHW/ND 布局等价，仅重标签不搬数据
+        const_cast<aclTensor*>(tempTensor.weight)->SetStorageFormat(op::Format::FORMAT_NCDHW);
+        const_cast<aclTensor*>(tempTensor.weight)->SetViewFormat(op::Format::FORMAT_NCDHW);
+        const_cast<aclTensor*>(tempTensor.gradOutput)->SetStorageFormat(op::Format::FORMAT_NCDHW);
+        const_cast<aclTensor*>(tempTensor.gradOutput)->SetViewFormat(op::Format::FORMAT_NCDHW);
+    }
+    // vec 分支必须关闭 HF32，否则会回退 cube 路径再次触发 L1 超限
+    bool dxUseHf32 = useHf32 && !vecModeFlag;
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        useV2Flag = true;
+        gradInputNDC1HWC0 = l0op::Conv3DBackpropInput(tempTensor, params, executor, dxUseHf32, &adptParams);
+    } else {
+        gradInputNDC1HWC0 = GetGradInputNDC1HWC0(tempTensor, params, executor, dxUseHf32, &adptParams);
+    }
+    if (useV2Flag && (vecModeFlag || (!useHf32 && tempTensor.weight->GetDataType() != DataType::DT_FLOAT))) {
+        // vec 输出为 NCDHW，FP32 同样无需 TransData
+        outputTransdataFlag = false;
+    }
+    OP_CHECK(gradInputNDC1HWC0 != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
+                     "The calculation with empty tensor failed, Conv3DBackpropInput return nullptr."),
+             return ACLNN_ERR_INNER_NULLPTR);
+    aclnnStatus status = outputTransdataFlag ? OutputPostProcess(outputTensor.gradInput, gradInputNDC1HWC0, "gradInput",
+                                                                 params.groups, executor) :
+                                               OutputPostProcessWithoutTransdata(
+                                                   outputTensor.gradInput, gradInputNDC1HWC0, "gradInput", executor);
+    CHECK_RET(status == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor& inputTensor,
                                            ConvolutionBackwardResult& outputTensor, ConvolutionBackwardParams& params,
                                            aclOpExecutor* executor)
@@ -2882,48 +2942,10 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor& input
     OP_LOGD("inputTensor.weight is: %s", inputTensor.weight->ToString().GetString());
     OP_LOGD("inputTensor.gradOutput is: %s", inputTensor.gradOutput->ToString().GetString());
 
-    bool outputTransdataFlag = true;
-    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-        outputTransdataFlag = false;
-    }
     if ((*params.outputMask)[0] && !conv3DBp2MatmulMask[0]) {
-        OP_LOGD("Enter dx Calculate");
-        const aclTensor* gradInputNDC1HWC0 = nullptr;
-        AdaptParam adptParams = {nullptr};
-        auto tempTensor = inputTensor;
-        adptParams.vecMode = vecModeFlag;
-        CHECK_RET(
-            PrepareConv3DBackpropInputParams(tempTensor, params, adptParams, executor, vecModeFlag) == ACLNN_SUCCESS,
-            ACLNN_ERR_INNER_NULLPTR);
-        if (vecModeFlag) {
-            // NCDHW/ND 布局等价，仅重标签不搬数据
-            const_cast<aclTensor*>(tempTensor.weight)->SetStorageFormat(op::Format::FORMAT_NCDHW);
-            const_cast<aclTensor*>(tempTensor.weight)->SetViewFormat(op::Format::FORMAT_NCDHW);
-            const_cast<aclTensor*>(tempTensor.gradOutput)->SetStorageFormat(op::Format::FORMAT_NCDHW);
-            const_cast<aclTensor*>(tempTensor.gradOutput)->SetViewFormat(op::Format::FORMAT_NCDHW);
-        }
-        // vec 分支必须关闭 HF32，否则会回退 cube 路径再次触发 L1 超限
-        bool dxUseHf32 = useHf32 && !vecModeFlag;
-        if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-            useV2Flag = true;
-            gradInputNDC1HWC0 = l0op::Conv3DBackpropInput(tempTensor, params, executor, dxUseHf32, &adptParams);
-        } else {
-            gradInputNDC1HWC0 = GetGradInputNDC1HWC0(tempTensor, params, executor, dxUseHf32, &adptParams);
-        }
-        if (useV2Flag && (vecModeFlag || (!useHf32 && tempTensor.weight->GetDataType() != DataType::DT_FLOAT))) {
-            // vec 输出为 NCDHW，FP32 同样无需 TransData
-            outputTransdataFlag = false;
-        }
-        OP_CHECK(gradInputNDC1HWC0 != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, Conv3DBackpropInput return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
-        aclnnStatus status = outputTransdataFlag ?
-                                 OutputPostProcess(outputTensor.gradInput, gradInputNDC1HWC0, "gradInput",
-                                                   params.groups, executor) :
-                                 OutputPostProcessWithoutTransdata(outputTensor.gradInput, gradInputNDC1HWC0,
-                                                                   "gradInput", executor);
-        CHECK_RET(status == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+        aclnnStatus dxStatus = CalculateConv3DBackwardDx(inputTensor, outputTensor, params, executor, useHf32,
+                                                         vecModeFlag, useV2Flag, curArch);
+        CHECK_RET(dxStatus == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     }
 
     if ((*params.outputMask)[1] && !conv3DBp2MatmulMask[1]) {
