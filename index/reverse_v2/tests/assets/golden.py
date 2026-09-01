@@ -11,28 +11,47 @@
 # ----------------------------------------------------------------------------
 
 
-__golden__ = {"kernel": {"reverse_v2": "reverse_v2_golden"}}
+__golden__ = {
+    "aclnn": {
+        "aclnnFlip": "aclnn_flip_golden",
+    },"kernel": {"reverse_v2": "reverse_v2_golden"}}
 
 
-def reverse_v2_golden(x, axis, **kwargs):
+# def reverse_v2_golden(x, axis, **kwargs):
+#     """
+#     Golden function for reverse_v2.
+#     All the parameters (names and order) follow @reverse_v2_def.cpp without outputs.
+#     All the input Tensors are numpy.ndarray.
+
+#     Args:
+#         **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
+#                   full_soc_version, short_soc_version, testcase_name
+
+#     Returns:
+#         Output tensor
+#     """
+#     import tensorflow.compat.v1 as tf
+
+#     tf.disable_v2_behavior()
+
+#     x_holder = tf.placeholder(x.dtype, shape=x.shape)
+#     out = tf.reverse(x_holder, axis)
+#     with tf.Session() as sess:
+#         res = sess.run(out, feed_dict={x_holder: x})
+#     return res
+
+
+def aclnn_flip_golden(self, dims=0, out=None, **kwargs):
     """
-    Golden function for reverse_v2.
-    All the parameters (names and order) follow @reverse_v2_def.cpp without outputs.
-    All the input Tensors are numpy.ndarray.
-
-    Args:
-        **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
-                  full_soc_version, short_soc_version, testcase_name
-
-    Returns:
-        Output tensor
+    Aclnn golden for aclnnFlip.
+    Parameters follow @aclnnFlipGetWorkspaceSize without workspaceSize & executor.
+    All the input Tensors are torch.Tensor.
     """
-    import tensorflow.compat.v1 as tf
-
-    tf.disable_v2_behavior()
-
-    x_holder = tf.placeholder(x.dtype, shape=x.shape)
-    out = tf.reverse(x_holder, axis)
-    with tf.Session() as sess:
-        res = sess.run(out, feed_dict={x_holder: x})
-    return res
+    import torch
+    if hasattr(dims, "item"):
+        dims = [dims.item()]
+    elif isinstance(dims, (list, tuple)):
+        dims = [int(d) for d in dims]
+    else:
+        dims = [int(dims)]
+    return [torch.flip(self, dims)]
