@@ -20,7 +20,7 @@
 #include <tiling/platform/platform_ascendc.h>
 #include "graph/utils/type_utils.h"
 #include "platform/platform_infos_def.h"
-#include "conv3d_backprop_op_type.h"
+#include "conv/common/op_host/conv3d_backprop_op_type.h"
 
 namespace optiling {
 struct Conv3dBackpropV2TBETilingData {
