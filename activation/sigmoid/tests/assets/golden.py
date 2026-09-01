@@ -17,13 +17,11 @@ __golden__ = {
     "aclnn": {
         "aclnnSigmoid": "aclnn_sigmoid_golden",
         "aclnnInplaceSigmoid": "aclnn_inplace_sigmoid_golden",
-    },
-    "kernel": {"sigmoid": "sigmoid_golden"},
-}
+    },"kernel": {"sigmoid": "sigmoid_golden"}}
 
 
 def sigmoid_golden(x, **kwargs):
-    """
+    '''
     Golden function for sigmoid.
     All the parameters (names and order) follow @sigmoid_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -34,7 +32,7 @@ def sigmoid_golden(x, **kwargs):
 
     Returns:
         Output tensor
-    """
+    '''
     input_dtype = x.dtype
     if input_dtype.name in ("bfloat16",):
         x = x.astype("float32")
@@ -45,17 +43,14 @@ def sigmoid_golden(x, **kwargs):
     return res.astype(input_dtype, copy=False)
 
 
-def aclnn_inplace_sigmoid_golden(selfRef=None, **kwargs):
+def aclnn_inplace_sigmoid_golden(selfRef, **kwargs):
     """
     Aclnn golden for aclnnInplaceSigmoid.
     Parameters follow @aclnnInplaceSigmoidGetWorkspaceSize without workspaceSize & executor.
     All the input Tensors are torch.Tensor.
     """
-    return [
-        torch.nn.functional.sigmoid(selfRef)
-        if hasattr(torch.nn.functional, "sigmoid")
-        else torch.sigmoid(selfRef)
-    ]
+    import torch
+    return [torch.nn.functional.sigmoid(selfRef) if hasattr(torch.nn.functional, 'sigmoid') else torch.sigmoid(selfRef)]
 
 
 def aclnn_sigmoid_golden(self, out=None, **kwargs):
@@ -64,4 +59,5 @@ def aclnn_sigmoid_golden(self, out=None, **kwargs):
     Parameters follow @aclnnSigmoidGetWorkspaceSize without workspaceSize & executor.
     All the input Tensors are torch.Tensor.
     """
+    import torch
     return [torch.sigmoid(self)]
