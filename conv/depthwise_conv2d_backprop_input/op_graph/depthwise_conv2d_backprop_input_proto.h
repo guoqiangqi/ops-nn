@@ -28,6 +28,8 @@ namespace ge {
 * @par Outputs:
 * @li input_grad: A required 4D tensor, with the same type as out_backprop.
 */
+#ifndef OPS_PROTO_DEF_DEPTHWISECONV2DBACKPROPINPUT
+#define OPS_PROTO_DEF_DEPTHWISECONV2DBACKPROPINPUT
 REG_OP(DepthwiseConv2DBackpropInput)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
     .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
@@ -38,6 +40,7 @@ REG_OP(DepthwiseConv2DBackpropInput)
     .REQUIRED_ATTR(pads, ListInt)
     .ATTR(data_format, String, "NHWC")
     .OP_END_FACTORY_REG(DepthwiseConv2DBackpropInput)
+#endif
 
 } // namespace ge
 #endif // DEPTHWISE_CONV2D_BACKPROP_INPUT_PROTO_H

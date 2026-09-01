@@ -33,6 +33,8 @@ namespace ge {
 * @par Outputs:
 * @li y: A required 4D tensor of type float16, int32, float32 or bfloat16.
 */
+#ifndef OPS_PROTO_DEF_CONV2DTRANSPOSE
+#define OPS_PROTO_DEF_CONV2DTRANSPOSE
 REG_OP(Conv2DTranspose)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
     .INPUT(x, TensorType({DT_FLOAT16, DT_INT8, DT_FLOAT, DT_BF16}))
@@ -48,6 +50,7 @@ REG_OP(Conv2DTranspose)
     .ATTR(output_padding, ListInt, {0, 0, 0, 0})
     .ATTR(offset_x, Int, 0)
     .OP_END_FACTORY_REG(Conv2DTranspose)
+#endif
 
 } // namespace ge
 #endif // CONV2D_TRANSPOSE_PROTO_H

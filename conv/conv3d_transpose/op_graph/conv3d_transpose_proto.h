@@ -33,6 +33,8 @@ namespace ge {
 * @par Outputs:
 * @li y: A required 5D tensor of type float16, float32 or bfloat16.
 */
+#ifndef OPS_PROTO_DEF_CONV3DTRANSPOSE
+#define OPS_PROTO_DEF_CONV3DTRANSPOSE
 REG_OP(Conv3DTranspose)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
@@ -48,6 +50,7 @@ REG_OP(Conv3DTranspose)
     .ATTR(output_padding, ListInt, {0, 0, 0, 0, 0})
     .ATTR(offset_x, Int, 0)
     .OP_END_FACTORY_REG(Conv3DTranspose)
+#endif
 
 } // namespace ge
 #endif // CONV3D_TRANSPOSE_PROTO_H

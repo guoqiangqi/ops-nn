@@ -29,6 +29,8 @@ namespace ge {
 * @par Outputs:
 * @li y: A required 5D tensor, with the same type as out_backprop.
 */
+#ifndef OPS_PROTO_DEF_CONV3DBACKPROPINPUT
+#define OPS_PROTO_DEF_CONV3DBACKPROPINPUT
 REG_OP(Conv3DBackpropInput)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
     .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
@@ -40,6 +42,7 @@ REG_OP(Conv3DBackpropInput)
     .ATTR(groups, Int, 1)
     .ATTR(data_format, String, "NDHWC")
     .OP_END_FACTORY_REG(Conv3DBackpropInput)
+#endif
 
 } // namespace ge
 #endif // CONV3D_BACKPROP_INPUT_PROTO_H

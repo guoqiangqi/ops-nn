@@ -28,6 +28,8 @@ namespace ge {
 * @par Outputs:
 * @li filter_grad: A required 4D tensor of type float32.
 */
+#ifndef OPS_PROTO_DEF_DEPTHWISECONV2DBACKPROPFILTER
+#define OPS_PROTO_DEF_DEPTHWISECONV2DBACKPROPFILTER
 REG_OP(DepthwiseConv2DBackpropFilter)
     .INPUT(input, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(filter_size, TensorType({DT_INT32, DT_INT64}))
@@ -38,6 +40,7 @@ REG_OP(DepthwiseConv2DBackpropFilter)
     .REQUIRED_ATTR(pads, ListInt)
     .ATTR(data_format, String, "NHWC")
     .OP_END_FACTORY_REG(DepthwiseConv2DBackpropFilter)
+#endif
 
 } // namespace ge
 #endif // DEPTHWISE_CONV2D_BACKPROP_FILTER_PROTO_H

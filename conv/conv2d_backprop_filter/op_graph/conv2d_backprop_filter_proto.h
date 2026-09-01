@@ -29,6 +29,8 @@ namespace ge {
 * @par Outputs:
 * @li y: A required 4D tensor of type float32.
 */
+#ifndef OPS_PROTO_DEF_CONV2DBACKPROPFILTER
+#define OPS_PROTO_DEF_CONV2DBACKPROPFILTER
 REG_OP(Conv2DBackpropFilter)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(filter_size, TensorType({DT_INT32}))
@@ -40,5 +42,6 @@ REG_OP(Conv2DBackpropFilter)
     .ATTR(groups, Int, 1)
     .ATTR(data_format, String, "NHWC")
     .OP_END_FACTORY_REG(Conv2DBackpropFilter)
+#endif
 } // namespace ge
 #endif // CONV2D_BACKPROP_FILTER_PROTO_H
