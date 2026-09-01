@@ -40,7 +40,7 @@ from asc_op_compile_base.asc_op_compiler import compile_op, replay_op, check_op_
 from asc_op_compile_base.common.buildcfg import get_default_build_config
 from asc_op_compile_base.common.buildcfg import get_current_build_config
 from asc_op_compile_base.common import register as tbe_register
-PYF_PATH = os.path.dirname(os.path.realpath(__file__))
+{}PYF_PATH = os.path.dirname(os.path.realpath(__file__))
 
 __version__ = '2.0.0'
 
@@ -275,6 +275,22 @@ COMPILE_OP_API_BUILT_IN = '''
         compile_op(src, origin_func_name, op_info, options, code_channel, op_compile_option)
 '''
 
+# pypto-pro variant of COMPILE_OP_API
+PYPTO_COMPILE_OP_API = '''
+    print("start compile pypto Operator {}. kernel name is " + kernel_name)
+    op_type = "{}"
+    if not os.path.exists(src):
+        raise RuntimeError("pypto DSL kernel not found: " + src)
+    code_channel = -1
+    op_info = OpInfo(kernel_name = kernel_name, op_type = op_type, inputs = __inputs__, outputs = __outputs__,\\
+        attrs = __attrs__, impl_mode = impl_mode, origin_inputs=[{}], origin_outputs = [{}],\\
+                param_type_dynamic = {}, mc2_ctx = {}, param_type_list = {}, init_value_list = {},\\
+                output_shape_depend_on_compute = {})
+    pypto_compile_op(src, origin_func_name, op_info, options, code_channel, '{}')
+'''
+
+PYPTO_IMPORT_HEADER = "from pypto_pro.runtime.opc.pypto_compile import pypto_compile_op\n"
+
 SUP_API = '''
 def {}({}, impl_mode=""):
     __inputs__, __outputs__, __attrs__ = _build_args({})
@@ -340,6 +356,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
     def __init__(self: any, op_type: str):
         self.argsdefv = []
         self.op_compile_option:str = '{}'
+        self.is_pypto = False
         super().__init__(op_type)
 
 
@@ -348,16 +365,17 @@ class AdpBuilder(opdesc_parser.OpDesc):
         if os.environ.get('BUILD_BUILTIN_OPP') != '1' and impl_path != "":
             if not self.kernel_src:
                 self.kernel_src = self.op_file
+            kernel_ext = ".py" if self.is_pypto else ".cpp"
             if self.op_file.endswith("_apt"):
                 op_dir = self.op_file.replace("_apt", "")
-                src_file = os.path.join(impl_path, op_dir, self.kernel_src + ".cpp")
+                src_file = os.path.join(impl_path, op_dir, self.kernel_src + kernel_ext)
             elif self.op_file.endswith("_910b"):
                 op_dir = self.op_file.replace("_910b", "")
                 if (op_dir == "dynamic_rnn_v2"):
                     op_dir = "dynamic_rnnv2"
-                src_file = os.path.join(impl_path, op_dir, self.kernel_src + ".cpp")
+                src_file = os.path.join(impl_path, op_dir, self.kernel_src + kernel_ext)
             else:
-                src_file = os.path.join(impl_path, self.op_file, self.kernel_src + ".cpp")
+                src_file = os.path.join(impl_path, self.op_file, self.kernel_src + kernel_ext)
             if not os.path.exists(src_file):
                 print(f"[WARNING]: operator: {self.op_file} source file: {src_file} does not found, please check.")
                 return
@@ -516,7 +534,8 @@ class AdpBuilder(opdesc_parser.OpDesc):
         now = datetime.datetime.now()
         curr_year = now.year
         former_year = curr_year - 1
-        fd.write(IMPL_HEAD.format(former_year, curr_year, self.input_ori_name, self.output_ori_name))
+        import_header = PYPTO_IMPORT_HEADER if self.is_pypto else ""
+        fd.write(IMPL_HEAD.format(former_year, curr_year, import_header, self.input_ori_name, self.output_ori_name))
 
     def _write_argparse(self: any, fd: object):
         args = self._build_paralist(False)
@@ -585,7 +604,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
             kern_name = self.kern_name
         else:
             kern_name = self.op_intf
-        src = self.kernel_src + '.cpp'
+        src = self.kernel_src + ('.py' if self.is_pypto else '.cpp')
         virt_exprs = self._build_virtual()
         fd.write(IMPL_API.format(self.op_type, pchk, self.op_intf, argsdef, kern_name, virt_exprs, argsval,\
                                  self.custom_compile_options, self.custom_all_compile_options, self.op_intf,\
@@ -593,6 +612,11 @@ class AdpBuilder(opdesc_parser.OpDesc):
         if self.op_replay_flag:
             fd.write(REPLAY_OP_API.format(self.op_type, kern_name, self.op_file, self.op_type, self.op_file,\
                 self.param_type_dynamic, self.op_compile_option))
+        elif self.is_pypto:
+            fd.write(PYPTO_COMPILE_OP_API.format(self.op_type, self.op_type, ', '.join(self.input_name),\
+                ', '.join(self.output_name), self.param_type_dynamic, self._build_mc2_ctx(),\
+                self.input_type + self.output_type, self.output_init_value, self.output_shape_depend_on_compute,\
+                self.op_compile_option))
         else:
             if os.environ.get('BUILD_BUILTIN_OPP') == '1':
                 relative_kernel_src_path = os.path.realpath(self._get_kernel_source(impl_path, src,\
@@ -626,13 +650,21 @@ class AdpBuilder(opdesc_parser.OpDesc):
         fd.write(GLZ_API.format(self.op_type, self.op_intf, argsdef, argsval, self.op_type))
 
 
-def write_scripts(cfgfile: str, cfgs: dict, dirs: dict, ops: list = None, op_compile_option:list = None):
+def _parse_pypto_ops(value: str) -> set:
+    """Split a comma/semicolon separated op_file list into a set, dropping empties."""
+    return {o for o in (value or '').replace(';', ',').split(',') if o}
+
+
+def write_scripts(cfgfile: str, cfgs: dict, dirs: dict, ops: list = None, op_compile_option:list = None,
+                  pypto_ops: set = None):
     batch_lists = cfgs.get(const_var.REPLAY_BATCH).split(';')
     iterator_lists = cfgs.get(const_var.REPLAY_ITERATE).split(';')
+    pypto_ops = pypto_ops or _parse_pypto_ops(os.environ.get('PYPTO_OPS'))
     file_map = {}
     op_descs = opdesc_parser.get_op_desc(cfgfile, batch_lists, iterator_lists, AdpBuilder,\
                                          ops, dirs.get(const_var.AUTO_GEN_DIR))
     for op_desc in op_descs:
+        op_desc.is_pypto = op_desc.op_file in pypto_ops
         op_desc.write_adapt(dirs.get(const_var.CFG_IMPL_DIR), dirs.get(const_var.CFG_OUT_DIR), op_compile_option)
         file_map[op_desc.op_type] = op_desc.op_file
     return file_map
@@ -657,6 +689,7 @@ def parse_args(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument('argv', nargs='+')
     parser.add_argument('--opsinfo-dir', nargs='*', default=None)
+    parser.add_argument('--pypto-ops', nargs='?', const='', default='')
     return parser.parse_args(argv)
 
 
@@ -683,5 +716,6 @@ if __name__ == '__main__':
     else:
         ops_infos.append(args.argv[1])
 
+    pypto_ops = _parse_pypto_ops(args.pypto_ops)
     for ops_info in ops_infos:
-        write_scripts(cfgfile=ops_info, cfgs=rep_cfg, dirs=cfg_dir)
+        write_scripts(cfgfile=ops_info, cfgs=rep_cfg, dirs=cfg_dir, pypto_ops=pypto_ops)
