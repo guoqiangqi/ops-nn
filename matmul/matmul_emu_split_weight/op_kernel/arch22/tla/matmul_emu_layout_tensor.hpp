@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef MATMUL_EMU_TLA_LAYOUT_PART4_HPP
-#define MATMUL_EMU_TLA_LAYOUT_PART4_HPP
+#ifndef MATMUL_EMU_LAYOUT_TENSOR_HPP
+#define MATMUL_EMU_LAYOUT_TENSOR_HPP
 
-#include "matmul_emu_layout_part3.hpp"
+#include "matmul_emu_layout_make.hpp"
 
 namespace tla {
 //
@@ -428,4 +428,4 @@ CATLASS_HOST_DEVICE constexpr auto MakeTensorLike(BuiltinTensor const& builtinTe
 
 } // namespace tla
 
-#endif // MATMUL_EMU_TLA_LAYOUT_PART4_HPP
+#endif // MATMUL_EMU_LAYOUT_TENSOR_HPP

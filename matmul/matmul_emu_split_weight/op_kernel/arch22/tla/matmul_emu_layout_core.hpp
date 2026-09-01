@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef MATMUL_EMU_TLA_LAYOUT_PART2_HPP
-#define MATMUL_EMU_TLA_LAYOUT_PART2_HPP
+#ifndef MATMUL_EMU_LAYOUT_CORE_HPP
+#define MATMUL_EMU_LAYOUT_CORE_HPP
 
-#include "matmul_emu_layout_part1.hpp"
+#include "matmul_emu_layout_tuple.hpp"
 
 namespace tla {
 // Aliases
@@ -488,4 +488,4 @@ struct isMxScaleFornN<
 
 } // namespace tla
 
-#endif // MATMUL_EMU_TLA_LAYOUT_PART2_HPP
+#endif // MATMUL_EMU_LAYOUT_CORE_HPP

@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef MATMUL_EMU_TLA_LAYOUT_PART3_HPP
-#define MATMUL_EMU_TLA_LAYOUT_PART3_HPP
+#ifndef MATMUL_EMU_LAYOUT_MAKE_HPP
+#define MATMUL_EMU_LAYOUT_MAKE_HPP
 
-#include "matmul_emu_layout_part2.hpp"
+#include "matmul_emu_layout_core.hpp"
 
 namespace tla {
 
@@ -277,16 +277,9 @@ CATLASS_HOST_DEVICE constexpr auto GetTileLayout(Layout const& layout, TileShape
 template <class T, class U>
 CATLASS_HOST_DEVICE constexpr auto MakeLayoutL0C(T const& rows, U const& cols)
 {
-    constexpr uint32_t ELE_NUM_PER_FRACTAL = 256;
-    return MakeLayout(
-        MakeShape(MakeShape(Int<Catlass::C0_NUM_PER_FRACTAL>{}, CeilDiv(rows, Int<Catlass::C0_NUM_PER_FRACTAL>{})),
-                  MakeShape(Int<Catlass::C0_NUM_PER_FRACTAL>{}, CeilDiv(cols, Int<Catlass::C0_NUM_PER_FRACTAL>{}))),
-        MakeStride(MakeStride(Int<Catlass::C0_NUM_PER_FRACTAL>{}, Int<ELE_NUM_PER_FRACTAL>{}),
-                   MakeStride(Int<1>{}, RoundUp((int64_t)rows, Int<Catlass::C0_NUM_PER_FRACTAL>{}) *
-                                            Catlass::C0_NUM_PER_FRACTAL)),
-        MakeShape(rows, cols));
+    return MakeLayout<int8_t, Catlass::layout::L0C>(rows, cols);
 }
 
 } // namespace tla
 
-#endif // MATMUL_EMU_TLA_LAYOUT_PART3_HPP
+#endif // MATMUL_EMU_LAYOUT_MAKE_HPP

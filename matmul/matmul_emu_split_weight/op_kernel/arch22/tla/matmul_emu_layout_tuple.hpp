@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef MATMUL_EMU_TLA_LAYOUT_PART1_HPP
-#define MATMUL_EMU_TLA_LAYOUT_PART1_HPP
+#ifndef MATMUL_EMU_LAYOUT_TUPLE_HPP
+#define MATMUL_EMU_LAYOUT_TUPLE_HPP
 
 #include <tuple>
 
@@ -645,4 +645,4 @@ CATLASS_HOST_DEVICE constexpr auto Add(IntTupleA const& a, IntTupleB const& b)
 
 } // end namespace tla
 
-#endif // MATMUL_EMU_TLA_LAYOUT_PART1_HPP
+#endif // MATMUL_EMU_LAYOUT_TUPLE_HPP

@@ -78,6 +78,39 @@ protected:
     OrgShape orgShape_{};
 };
 
+/// Shared fractal (nZ/zN/zZ/L0C) origin/shape/stride storage and constructors.
+struct FractalLayoutBase : public LayoutOrgShape<Coord<2, uint32_t>>,
+                           public LayoutShapeStride<Coord<4, uint32_t>, Coord<4, int64_t>> {
+    static constexpr int RANK = 4;
+    using Index = uint32_t;
+    using LongIndex = int64_t;
+    static constexpr int ORG_SHAPE_RANK = 2;
+    using OrgShape = Coord<ORG_SHAPE_RANK, Index>;
+    using Shape = Coord<RANK, Index>;
+    using Stride = Coord<RANK, LongIndex>;
+
+    CATLASS_HOST_DEVICE constexpr FractalLayoutBase(
+        Index orgRows = 0,                 /// Number of rows of origin matrices
+        Index orgCols = 0,                 /// Number of cols of origin matrices
+        Index rowsInFractal = 0,           /// Number of rows inside the fractal
+        Index rowsByFractal = 0,           /// number of rows by the fractal
+        Index colsInFractal = 0,           /// number of cols inside the fractal
+        Index colsByFractal = 0,           /// number of cols by the fractal
+        LongIndex strideRowsInFractal = 0, /// number of elements between adjacent rows inside the fractal
+        LongIndex strideRowsByFractal = 0, /// number of elements between adjacent fractal rows
+        LongIndex strideColsInFractal = 0, /// number of elements between adjacent cols inside the fractal
+        LongIndex strideColsByFractal = 0) /// number of elements between adjacent fractal cols
+        : LayoutOrgShape(MakeCoord(orgRows, orgCols)),
+          LayoutShapeStride(
+              MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal),
+              MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
+    {}
+
+    CATLASS_HOST_DEVICE constexpr FractalLayoutBase(OrgShape orgShape, Shape shape, Stride stride)
+        : LayoutOrgShape(orgShape), LayoutShapeStride(shape, stride)
+    {}
+};
+
 /// Mapping function for row-major matrices
 struct RowMajor : public LayoutShapeStride<Coord<2, uint32_t>, Coord<2, int64_t>> {
 public:
@@ -214,54 +247,9 @@ public:
 };
 
 /// Mapping function for nZ matrices which is col-major inside fractal and row-major between fractal
-struct nZ : public LayoutOrgShape<Coord<2, uint32_t>>, public LayoutShapeStride<Coord<4, uint32_t>, Coord<4, int64_t>> {
+struct nZ : public FractalLayoutBase {
 public:
-    /// Logical rank of tensor
-    static constexpr int RANK = 4;
-
-    /// Index type used for coordinates
-    using Index = uint32_t;
-
-    /// Long index type used for offsets
-    using LongIndex = int64_t;
-
-    /// Logical rank of orgshape
-    static constexpr int ORG_SHAPE_RANK = 2;
-
-    /// Logical coordinate
-    using OrgShape = Coord<ORG_SHAPE_RANK, Index>;
-
-    /// Logical coordinate
-    using Shape = Coord<RANK, Index>;
-
-    /// Stride vector
-    using Stride = Coord<RANK, LongIndex>;
-
-public:
-    // Methods
-
-    /// Constructor
-    CATLASS_HOST_DEVICE constexpr nZ(
-        Index orgRows = 0,                 /// Number of rows of origin matrices
-        Index orgCols = 0,                 /// Number of cols of origin matrices
-        Index rowsInFractal = 0,           /// Number of rows inside the fractal
-        Index rowsByFractal = 0,           /// number of rows by the fractal
-        Index colsInFractal = 0,           /// number of cols inside the fractal
-        Index colsByFractal = 0,           /// number of cols by the fractal
-        LongIndex strideRowsInFractal = 0, /// number of elements between adjacent rows inside the fractal
-        LongIndex strideRowsByFractal = 0, /// number of elements between adjacent fractal rows
-        LongIndex strideColsInFractal = 0, /// number of elements between adjacent cols inside the fractal
-        LongIndex strideColsByFractal = 0) /// number of elements between adjacent fractal cols
-        : LayoutOrgShape(MakeCoord(orgRows, orgCols)),
-          LayoutShapeStride(
-              MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal),
-              MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
-    {}
-
-    /// Ctor
-    CATLASS_HOST_DEVICE constexpr nZ(OrgShape orgShape, Shape shape, Stride stride)
-        : LayoutOrgShape(orgShape), LayoutShapeStride(shape, stride)
-    {}
+    using FractalLayoutBase::FractalLayoutBase;
 
     /// Make the layout of a coordinate (row, column)
     template <class Element>
@@ -299,54 +287,9 @@ public:
 };
 
 /// Mapping function for zN matrices which is row-major inside fractal and col-major between fractal
-struct zN : public LayoutOrgShape<Coord<2, uint32_t>>, public LayoutShapeStride<Coord<4, uint32_t>, Coord<4, int64_t>> {
+struct zN : public FractalLayoutBase {
 public:
-    /// Logical rank of tensor
-    static constexpr int RANK = 4;
-
-    /// Index type used for coordinates
-    using Index = uint32_t;
-
-    /// Long index type used for offsets
-    using LongIndex = int64_t;
-
-    /// Logical rank of orgshape
-    static constexpr int ORG_SHAPE_RANK = 2;
-
-    /// Logical coordinate
-    using OrgShape = Coord<ORG_SHAPE_RANK, Index>;
-
-    /// Logical coordinate
-    using Shape = Coord<RANK, Index>;
-
-    /// Stride vector
-    using Stride = Coord<RANK, LongIndex>;
-
-public:
-    // Methods
-
-    /// Constructor
-    CATLASS_HOST_DEVICE constexpr zN(
-        Index orgRows = 0,                 /// Number of rows of origin matrices
-        Index orgCols = 0,                 /// Number of cols of origin matrices
-        Index rowsInFractal = 0,           /// Number of rows inside the fractal
-        Index rowsByFractal = 0,           /// number of rows by the fractal
-        Index colsInFractal = 0,           /// number of cols inside the fractal
-        Index colsByFractal = 0,           /// number of cols by the fractal
-        LongIndex strideRowsInFractal = 0, /// number of elements between adjacent rows inside the fractal
-        LongIndex strideRowsByFractal = 0, /// number of elements between adjacent fractal rows
-        LongIndex strideColsInFractal = 0, /// number of elements between adjacent cols inside the fractal
-        LongIndex strideColsByFractal = 0) /// number of elements between adjacent fractal cols
-        : LayoutOrgShape(MakeCoord(orgRows, orgCols)),
-          LayoutShapeStride(
-              MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal),
-              MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
-    {}
-
-    /// Ctor
-    CATLASS_HOST_DEVICE constexpr zN(OrgShape orgShape, Shape shape, Stride stride)
-        : LayoutOrgShape(orgShape), LayoutShapeStride(shape, stride)
-    {}
+    using FractalLayoutBase::FractalLayoutBase;
 
     /// Make the layout of a coordinate (row, column)
     template <class Element>
@@ -393,54 +336,9 @@ public:
 };
 
 /// Mapping function for zN matrices which is row-major inside fractal and row-major between fractal
-struct zZ : public LayoutOrgShape<Coord<2, uint32_t>>, public LayoutShapeStride<Coord<4, uint32_t>, Coord<4, int64_t>> {
+struct zZ : public FractalLayoutBase {
 public:
-    /// Logical rank of tensor
-    static constexpr int RANK = 4;
-
-    /// Index type used for coordinates
-    using Index = uint32_t;
-
-    /// Long index type used for offsets
-    using LongIndex = int64_t;
-
-    /// Logical rank of orgshape
-    static constexpr int ORG_SHAPE_RANK = 2;
-
-    /// Logical coordinate
-    using OrgShape = Coord<ORG_SHAPE_RANK, Index>;
-
-    /// Logical coordinate
-    using Shape = Coord<RANK, Index>;
-
-    /// Stride vector
-    using Stride = Coord<RANK, LongIndex>;
-
-public:
-    // Methods
-
-    /// Constructor
-    CATLASS_HOST_DEVICE constexpr zZ(
-        Index orgRows = 0,                 /// Number of rows of origin matrices
-        Index orgCols = 0,                 /// Number of cols of origin matrices
-        Index rowsInFractal = 0,           /// Number of rows inside the fractal
-        Index rowsByFractal = 0,           /// number of rows by the fractal
-        Index colsInFractal = 0,           /// number of cols inside the fractal
-        Index colsByFractal = 0,           /// number of cols by the fractal
-        LongIndex strideRowsInFractal = 0, /// number of elements between adjacent rows inside the fractal
-        LongIndex strideRowsByFractal = 0, /// number of elements between adjacent fractal rows
-        LongIndex strideColsInFractal = 0, /// number of elements between adjacent cols inside the fractal
-        LongIndex strideColsByFractal = 0) /// number of elements between adjacent fractal cols
-        : LayoutOrgShape(MakeCoord(orgRows, orgCols)),
-          LayoutShapeStride(
-              MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal),
-              MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
-    {}
-
-    /// Ctor
-    CATLASS_HOST_DEVICE constexpr zZ(OrgShape orgShape, Shape shape, Stride stride)
-        : LayoutOrgShape(orgShape), LayoutShapeStride(shape, stride)
-    {}
+    using FractalLayoutBase::FractalLayoutBase;
 
     /// Make the layout of a coordinate (row, column)
     template <class Element>
@@ -466,55 +364,9 @@ public:
 /// Mapping function for L0C matrices
 /// A special data layout for L0C memory, used for accumulator storage.
 /// This layout similar to zN layout, but uses C0_NUM_PER_FRACTAL for both row and column inner dimensions.
-struct L0C : public LayoutOrgShape<Coord<2, uint32_t>>,
-             public LayoutShapeStride<Coord<4, uint32_t>, Coord<4, int64_t>> {
+struct L0C : public FractalLayoutBase {
 public:
-    /// Logical rank of tensor
-    static constexpr int RANK = 4;
-
-    /// Index type used for coordinates
-    using Index = uint32_t;
-
-    /// Long index type used for offsets
-    using LongIndex = int64_t;
-
-    /// Logical rank of orgshape
-    static constexpr int ORG_SHAPE_RANK = 2;
-
-    /// Logical coordinate
-    using OrgShape = Coord<ORG_SHAPE_RANK, Index>;
-
-    /// Logical coordinate
-    using Shape = Coord<RANK, Index>;
-
-    /// Stride vector
-    using Stride = Coord<RANK, LongIndex>;
-
-public:
-    // Methods
-
-    /// Constructor
-    CATLASS_HOST_DEVICE constexpr L0C(
-        Index orgRows = 0,                 /// Number of rows of origin matrices
-        Index orgCols = 0,                 /// Number of cols of origin matrices
-        Index rowsInFractal = 0,           /// Number of rows inside the fractal
-        Index rowsByFractal = 0,           /// number of rows by the fractal
-        Index colsInFractal = 0,           /// number of cols inside the fractal
-        Index colsByFractal = 0,           /// number of cols by the fractal
-        LongIndex strideRowsInFractal = 0, /// number of elements between adjacent rows inside the fractal
-        LongIndex strideRowsByFractal = 0, /// number of elements between adjacent fractal rows
-        LongIndex strideColsInFractal = 0, /// number of elements between adjacent cols inside the fractal
-        LongIndex strideColsByFractal = 0) /// number of elements between adjacent fractal cols
-        : LayoutOrgShape(MakeCoord(orgRows, orgCols)),
-          LayoutShapeStride(
-              MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal),
-              MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
-    {}
-
-    /// Ctor
-    CATLASS_HOST_DEVICE constexpr L0C(OrgShape orgShape, Shape shape, Stride stride)
-        : LayoutOrgShape(orgShape), LayoutShapeStride(shape, stride)
-    {}
+    using FractalLayoutBase::FractalLayoutBase;
 
     /// Make the layout of a coordinate (row, column)
     template <class Element>

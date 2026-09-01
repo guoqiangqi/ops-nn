@@ -11,9 +11,9 @@
 #ifndef MATMUL_EMU_TLA_LAYOUT_HPP
 #define MATMUL_EMU_TLA_LAYOUT_HPP
 
-#include "matmul_emu_layout_part1.hpp"
-#include "matmul_emu_layout_part2.hpp"
-#include "matmul_emu_layout_part3.hpp"
-#include "matmul_emu_layout_part4.hpp"
+#include "matmul_emu_layout_tuple.hpp"  // compile-time tuple, Int, arithmetic
+#include "matmul_emu_layout_core.hpp"   // Layout type, Shape/Stride/Coord
+#include "matmul_emu_layout_make.hpp"   // MakeLayout / GetTileLayout factories
+#include "matmul_emu_layout_tensor.hpp" // Tensor views and layout transforms
 
 #endif // MATMUL_EMU_TLA_LAYOUT_HPP

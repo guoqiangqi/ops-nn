@@ -33,6 +33,20 @@ constexpr bool DEPENDENT_BOOL_VALUE = VALUE;
 template <class... Args>
 constexpr bool DEPENDENT_FALSE = DEPENDENT_BOOL_VALUE<false, Args...>;
 
+namespace MatmulEmuAlign {
+template <class T>
+using RemoveCvrefT = std::remove_cv_t<std::remove_reference_t<T>>;
+template <class T>
+struct IsStatic : std::bool_constant<std::is_empty<RemoveCvrefT<T>>::value> {};
+template <auto V>
+struct Int {
+    static constexpr auto value = V;
+    using value_type = decltype(V);
+    CATLASS_HOST_DEVICE constexpr operator value_type() const noexcept { return value; }
+    CATLASS_HOST_DEVICE constexpr value_type operator()() const noexcept { return value; }
+};
+} // namespace MatmulEmuAlign
+
 template <uint32_t ALIGN, typename T>
 CATLASS_HOST_DEVICE constexpr T RoundUp(const T& val)
 {
@@ -43,12 +57,16 @@ CATLASS_HOST_DEVICE constexpr T RoundUp(const T& val)
 template <class T, class U>
 CATLASS_HOST_DEVICE constexpr auto RoundUp(T const& val, U const& align)
 {
-    if constexpr (std::is_integral_v<U>) {
-        if (align == static_cast<U>(0)) {
-            return val;
-        }
+    if constexpr (MatmulEmuAlign::IsStatic<T>::value && MatmulEmuAlign::IsStatic<U>::value) {
+        constexpr uint32_t res = (T::value + U::value - 1) / U::value * U::value;
+        return MatmulEmuAlign::Int<res>{};
+    } else if constexpr (MatmulEmuAlign::IsStatic<T>::value) {
+        return (T::value + align - 1) / align * align;
+    } else if constexpr (MatmulEmuAlign::IsStatic<U>::value) {
+        return (val + U::value - 1) / U::value * U::value;
+    } else {
+        return (val + align - 1) / align * align;
     }
-    return (val + align - 1) / align * align;
 }
 
 template <uint32_t ALIGN, typename T>
@@ -61,12 +79,16 @@ CATLASS_HOST_DEVICE constexpr T RoundDown(const T val)
 template <class T, class U>
 CATLASS_HOST_DEVICE constexpr auto RoundDown(T const& val, U const& align)
 {
-    if constexpr (std::is_integral_v<U>) {
-        if (align == static_cast<U>(0)) {
-            return val;
-        }
+    if constexpr (MatmulEmuAlign::IsStatic<T>::value && MatmulEmuAlign::IsStatic<U>::value) {
+        constexpr uint32_t res = T::value / U::value * U::value;
+        return MatmulEmuAlign::Int<res>{};
+    } else if constexpr (MatmulEmuAlign::IsStatic<T>::value) {
+        return T::value / align * align;
+    } else if constexpr (MatmulEmuAlign::IsStatic<U>::value) {
+        return val / U::value * U::value;
+    } else {
+        return val / align * align;
     }
-    return val / align * align;
 }
 
 template <uint32_t DIVISOR, typename T>
@@ -79,12 +101,16 @@ CATLASS_HOST_DEVICE constexpr T CeilDiv(const T dividend)
 template <class T, class U>
 CATLASS_HOST_DEVICE constexpr auto CeilDiv(T const& dividend, U const& divisor)
 {
-    if constexpr (std::is_integral_v<U>) {
-        if (divisor == static_cast<U>(0)) {
-            return dividend;
-        }
+    if constexpr (MatmulEmuAlign::IsStatic<T>::value && MatmulEmuAlign::IsStatic<U>::value) {
+        constexpr uint32_t res = (T::value + U::value - 1) / U::value;
+        return MatmulEmuAlign::Int<res>{};
+    } else if constexpr (MatmulEmuAlign::IsStatic<T>::value) {
+        return (T::value + divisor - 1) / divisor;
+    } else if constexpr (MatmulEmuAlign::IsStatic<U>::value) {
+        return (dividend + U::value - 1) / U::value;
+    } else {
+        return (dividend + divisor - 1) / divisor;
     }
-    return (dividend + divisor - 1) / divisor;
 }
 
 template <class T, class U>
