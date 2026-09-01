@@ -481,6 +481,16 @@ static bool CheckMxA8W4Dtype(const aclTensor* bias, const aclTensor* yScale, con
     return true;
 }
 
+static bool CheckA8W8Dtype(const aclTensor* bias)
+{
+    if (bias != nullptr && bias->GetDataType() != op::DataType::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
+                                              "When the quant mode is G-B, the dtype of bias must be FLOAT32");
+        return false;
+    }
+    return true;
+}
+
 static bool CheckDtype(const TupleInput& inputTensors, const TupleQuant& quantTensors, const aclTensor* out)
 {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
@@ -853,15 +863,17 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput& inputTensors, con
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F)
+static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F, bool isA8W8Perblock)
 {
     if (isA8W4I) {
         return CheckParamsA8W4Int(qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_,
                                   qmmV3Checker.out_);
-    }
-    if (isA8W4F) {
+    } else if (isA8W4F) {
         return CheckParamsA8W4Float(qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_,
                                     qmmV3Checker.out_);
+    } else if (isA8W8Perblock) {
+        auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(qmmV3Checker.quantTensors_);
+        CHECK_RET(CheckA8W8Dtype(bias), ACLNN_ERR_PARAM_INVALID);
     }
     aclnnStatus ret = qmmV3Checker.CheckParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -1158,7 +1170,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     qmmV3Checker.Init();
     bool isA4W4PergroupNonSymmetric = qmmV3Checker.IsA4W4PergroupNonSymmetric(groupSizeK) &&
                                       CheckFormat(inputTensors, quantTensors, out);
-    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
+    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F, isA8W8Perblock);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     const aclTensor* matmulRet = nullptr;
