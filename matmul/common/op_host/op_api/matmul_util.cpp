@@ -78,6 +78,13 @@ static const int64_t SC_SPLITK_AL1_FULLLOAD_K_MIN = 9216;
 static const int64_t SC_SPLITK_AL1_FULLLOAD_K_MAX = 20480;
 static const int64_t SC_SPLITK_AL1_FULLLOAD_N_MIN = 9216;
 static const int64_t SC_SPLITK_AL1_FULLLOAD_N_MAX = 32768;
+// SC2 shape-aware MatMulV3 routing threshold on DAV_2201: force V3 only for small-M shapes (mDim < SC2_V3_FORCE_M_MAX).
+// Routing table expectation:
+//   M < 128 (i.e. M <= 96 on 16-aligned shapes): keep forced V3 (last-round 1.25x-1.33x gain band);
+//   128 <= M < 1024: fall back to native MmCheckHitV3Shape criteria (always false for this shape family,
+//                    verified by disassembly of LegacyMmCheckHitV3Shape) -> native MatMulV2 path (CANN factory default);
+//   M >= 1024: native criteria may hit V3 on its own.
+static const int64_t SC2_V3_FORCE_M_MAX = 128;
 static const int64_t SINGLE_CORE_SPLIT_K = 27392;
 static const int64_t BLOCK_CUBE = 16;
 static const int64_t BLOCK_BYTE_SIZE = 32;
@@ -399,7 +406,14 @@ static bool CheckAscendCScenario(const aclTensor* x1, const aclTensor* x2, const
         OP_LOGI("Not mat_mul_v3 case for unsupported npu arch or unsupported Format.");
         return false;
     }
-    bool alwaysUseV3 = IsNpuArch3510Series() || (npuArch == NpuArch::DAV_2201);
+    // SC2 shape-aware routing: on DAV_2201 force V3 only for small M (mDim < SC2_V3_FORCE_M_MAX);
+    // larger M falls back to the native MmCheckHitV3Shape criteria (V2 path for this shape family).
+    // Do NOT remove the alwaysUseV3 short-circuit entirely: that would send small-M shapes back to V2
+    // as well and lose the last-round 1.25x-1.33x gain (MMV3-FR-002).
+    bool alwaysUseV3 = IsNpuArch3510Series() || (npuArch == NpuArch::DAV_2201 &&
+                                                  mmOpInfo.shapeInfo.mDim < SC2_V3_FORCE_M_MAX);
+    OP_LOGI("MatMulV3 shape-aware routing: mDim=%ld, route=%s.",
+            mmOpInfo.shapeInfo.mDim, alwaysUseV3 ? "V3-forced" : "native");
     return (alwaysUseV3 || Ops::NN::MmCheckHitV3Shape(x1, x2, bias, transposeX1, transposeX2,
                                                       mmOpInfo.support_info.mat2_format, mmOpInfo.supporSplitK));
 }
