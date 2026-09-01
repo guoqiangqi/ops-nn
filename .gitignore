@@ -76,3 +76,5 @@ oat_reports/
 log/
 .claude/
 .opencode/
+msprof_sat2/
+msprof_wrap/

@@ -34,6 +34,7 @@
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
 #include "simt_api/common_functions.h"
+#include "simt_api/device_functions.h"
 
 namespace NsForeachAddList {
 
@@ -91,6 +92,54 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
         float x2_val = CastBf16ToFloat(x2[index]);
         float result = x1_val + x2_val * alphaVal;
         y[index] = CastFloatToBf16(result);
+    }
+}
+
+// ========== INT16 Cast compute kernel: y = x1 + x2 * alpha (via FP32 intermediate) ==========
+// int16 -> float (exact) -> compute -> round(__float2int_rn) -> wrap to int16 (lo-hi)
+template <typename IDX_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListInt16CastSimt(
+    IDX_T count, __gm__ int16_t* x1, __gm__ int16_t* x2, float alphaVal, __gm__ int16_t* y)
+{
+    for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
+         index += static_cast<IDX_T>(Simt::GetThreadNum())) {
+        float x1_val = static_cast<float>(x1[index]);
+        float x2_val = static_cast<float>(x2[index]);
+        float result = x1_val + x2_val * alphaVal;
+        int32_t r = __float2int_rn(result);
+        y[index] = static_cast<int16_t>((r & 0x7FFF) - (r & 0x8000));
+    }
+}
+
+// ========== INT8 Cast compute kernel: y = x1 + x2 * alpha (via FP32 intermediate) ==========
+// wrap to int8 (lo-hi)
+template <typename IDX_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListInt8CastSimt(
+    IDX_T count, __gm__ int8_t* x1, __gm__ int8_t* x2, float alphaVal, __gm__ int8_t* y)
+{
+    for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
+         index += static_cast<IDX_T>(Simt::GetThreadNum())) {
+        float x1_val = static_cast<float>(x1[index]);
+        float x2_val = static_cast<float>(x2[index]);
+        float result = x1_val + x2_val * alphaVal;
+        int32_t r = __float2int_rn(result);
+        y[index] = static_cast<int8_t>((r & 0x7F) - (r & 0x80));
+    }
+}
+
+// ========== UINT8 Cast compute kernel: y = x1 + x2 * alpha (via FP32 intermediate) ==========
+// wrap to uint8 (mask low 8 bits)
+template <typename IDX_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListUint8CastSimt(
+    IDX_T count, __gm__ uint8_t* x1, __gm__ uint8_t* x2, float alphaVal, __gm__ uint8_t* y)
+{
+    for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
+         index += static_cast<IDX_T>(Simt::GetThreadNum())) {
+        float x1_val = static_cast<float>(x1[index]);
+        float x2_val = static_cast<float>(x2[index]);
+        float result = x1_val + x2_val * alphaVal;
+        int32_t r = __float2int_rn(result);
+        y[index] = static_cast<uint8_t>(r & 0xFF);
     }
 }
 
@@ -260,6 +309,126 @@ __aicore__ inline void ForeachAddListProcessBf16(float alphaVal, GM_ADDR x1, GM_
                 Simt::VF_CALL<OpForeachAddListBf16CastSimt<int64_t>>(Simt::Dim3(THREAD_NUM_VF<int64_t>), localCount,
                                                                      x1_t + localStart, x2_t + localStart, alphaVal,
                                                                      y_t + localStart);
+            }
+        }
+    }
+}
+
+// INT16 Process: iterates tensors, dispatches INT16 Cast VF kernel with IDX_T selection
+__aicore__ inline void ForeachAddListProcessInt16(float alphaVal, GM_ADDR x1, GM_ADDR x2, GM_ADDR y,
+                                                  const ForeachAddListTilingData* tilingData)
+{
+    int32_t coreId = GetBlockIdx();
+    if (coreId >= tilingData->needCoreNum) {
+        return;
+    }
+
+    int32_t startT = static_cast<int32_t>(tilingData->tensorStartList[coreId]);
+    int32_t endT = static_cast<int32_t>(tilingData->tensorEndList[coreId]);
+
+    ListTensorDesc x1List(reinterpret_cast<__gm__ void*>(x1));
+    ListTensorDesc x2List(reinterpret_cast<__gm__ void*>(x2));
+    ListTensorDesc yList(reinterpret_cast<__gm__ void*>(y));
+
+    for (int32_t t = startT; t <= endT; t++) {
+        __gm__ int16_t* x1_t = x1List.GetDataPtr<int16_t>(t);
+        __gm__ int16_t* x2_t = x2List.GetDataPtr<int16_t>(t);
+        __gm__ int16_t* y_t = yList.GetDataPtr<int16_t>(t);
+
+        int64_t totalCount = tilingData->tensorDataCountList[t];
+        int64_t localStart = (t == startT) ? tilingData->tensorStartOffsetList[coreId] : 0;
+        int64_t localEnd = (t == endT) ? tilingData->tensorEndOffsetList[coreId] + 1 : totalCount;
+        int64_t localCount = localEnd - localStart;
+
+        if (localCount > 0) {
+            if (localCount <= static_cast<int64_t>(INT32_MAX)) {
+                Simt::VF_CALL<OpForeachAddListInt16CastSimt<int32_t>>(
+                    Simt::Dim3(THREAD_NUM_VF<int32_t>), static_cast<int32_t>(localCount), x1_t + localStart,
+                    x2_t + localStart, alphaVal, y_t + localStart);
+            } else {
+                Simt::VF_CALL<OpForeachAddListInt16CastSimt<int64_t>>(Simt::Dim3(THREAD_NUM_VF<int64_t>), localCount,
+                                                                       x1_t + localStart, x2_t + localStart, alphaVal,
+                                                                       y_t + localStart);
+            }
+        }
+    }
+}
+
+// INT8 Process: iterates tensors, dispatches INT8 Cast VF kernel with IDX_T selection
+__aicore__ inline void ForeachAddListProcessInt8(float alphaVal, GM_ADDR x1, GM_ADDR x2, GM_ADDR y,
+                                                 const ForeachAddListTilingData* tilingData)
+{
+    int32_t coreId = GetBlockIdx();
+    if (coreId >= tilingData->needCoreNum) {
+        return;
+    }
+
+    int32_t startT = static_cast<int32_t>(tilingData->tensorStartList[coreId]);
+    int32_t endT = static_cast<int32_t>(tilingData->tensorEndList[coreId]);
+
+    ListTensorDesc x1List(reinterpret_cast<__gm__ void*>(x1));
+    ListTensorDesc x2List(reinterpret_cast<__gm__ void*>(x2));
+    ListTensorDesc yList(reinterpret_cast<__gm__ void*>(y));
+
+    for (int32_t t = startT; t <= endT; t++) {
+        __gm__ int8_t* x1_t = x1List.GetDataPtr<int8_t>(t);
+        __gm__ int8_t* x2_t = x2List.GetDataPtr<int8_t>(t);
+        __gm__ int8_t* y_t = yList.GetDataPtr<int8_t>(t);
+
+        int64_t totalCount = tilingData->tensorDataCountList[t];
+        int64_t localStart = (t == startT) ? tilingData->tensorStartOffsetList[coreId] : 0;
+        int64_t localEnd = (t == endT) ? tilingData->tensorEndOffsetList[coreId] + 1 : totalCount;
+        int64_t localCount = localEnd - localStart;
+
+        if (localCount > 0) {
+            if (localCount <= static_cast<int64_t>(INT32_MAX)) {
+                Simt::VF_CALL<OpForeachAddListInt8CastSimt<int32_t>>(
+                    Simt::Dim3(THREAD_NUM_VF<int32_t>), static_cast<int32_t>(localCount), x1_t + localStart,
+                    x2_t + localStart, alphaVal, y_t + localStart);
+            } else {
+                Simt::VF_CALL<OpForeachAddListInt8CastSimt<int64_t>>(Simt::Dim3(THREAD_NUM_VF<int64_t>), localCount,
+                                                                      x1_t + localStart, x2_t + localStart, alphaVal,
+                                                                      y_t + localStart);
+            }
+        }
+    }
+}
+
+// UINT8 Process: iterates tensors, dispatches UINT8 Cast VF kernel with IDX_T selection
+__aicore__ inline void ForeachAddListProcessUint8(float alphaVal, GM_ADDR x1, GM_ADDR x2, GM_ADDR y,
+                                                  const ForeachAddListTilingData* tilingData)
+{
+    int32_t coreId = GetBlockIdx();
+    if (coreId >= tilingData->needCoreNum) {
+        return;
+    }
+
+    int32_t startT = static_cast<int32_t>(tilingData->tensorStartList[coreId]);
+    int32_t endT = static_cast<int32_t>(tilingData->tensorEndList[coreId]);
+
+    ListTensorDesc x1List(reinterpret_cast<__gm__ void*>(x1));
+    ListTensorDesc x2List(reinterpret_cast<__gm__ void*>(x2));
+    ListTensorDesc yList(reinterpret_cast<__gm__ void*>(y));
+
+    for (int32_t t = startT; t <= endT; t++) {
+        __gm__ uint8_t* x1_t = x1List.GetDataPtr<uint8_t>(t);
+        __gm__ uint8_t* x2_t = x2List.GetDataPtr<uint8_t>(t);
+        __gm__ uint8_t* y_t = yList.GetDataPtr<uint8_t>(t);
+
+        int64_t totalCount = tilingData->tensorDataCountList[t];
+        int64_t localStart = (t == startT) ? tilingData->tensorStartOffsetList[coreId] : 0;
+        int64_t localEnd = (t == endT) ? tilingData->tensorEndOffsetList[coreId] + 1 : totalCount;
+        int64_t localCount = localEnd - localStart;
+
+        if (localCount > 0) {
+            if (localCount <= static_cast<int64_t>(INT32_MAX)) {
+                Simt::VF_CALL<OpForeachAddListUint8CastSimt<int32_t>>(
+                    Simt::Dim3(THREAD_NUM_VF<int32_t>), static_cast<int32_t>(localCount), x1_t + localStart,
+                    x2_t + localStart, alphaVal, y_t + localStart);
+            } else {
+                Simt::VF_CALL<OpForeachAddListUint8CastSimt<int64_t>>(Simt::Dim3(THREAD_NUM_VF<int64_t>), localCount,
+                                                                       x1_t + localStart, x2_t + localStart, alphaVal,
+                                                                       y_t + localStart);
             }
         }
     }

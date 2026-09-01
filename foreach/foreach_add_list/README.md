@@ -77,7 +77,7 @@
   </tbody></table>
 
 - Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16、INT16、INT8、UINT8。
-- Ascend 950PR/Ascend 950DT：不支持INT16、INT8、UINT8。
+- Ascend 950PR/Ascend 950DT：支持 INT16/INT8/UINT8（整数溢出按二补码回绕，对齐 torch._foreach_add，与 910B 实现一致）。
 
 ## 约束说明
 
@@ -90,3 +90,19 @@
 | aclnn接口  | [test_aclnn_foreach_add_list](examples/test_aclnn_foreach_add_list.cpp) | 通过[aclnnForeachAddList](docs/aclnnForeachAddList.md)接口方式调用ForeachAddList算子。 |
 | aclnn接口  | [test_aclnn_foreach_add_list_v2](examples/test_aclnn_foreach_add_list_v2.cpp) | 通过[aclnnForeachAddListV2](docs/aclnnForeachAddListV2.md)接口方式调用ForeachAddList算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/foreach_add_list_proto.h)构图方式调用ForeachAddList算子。         |
+
+## INT16/INT8/UINT8 回绕语义与测试
+
+ascend950(arch35) 对 int16/int8/uint8 的整数溢出采用**二补码回绕**（与 torch `_foreach_add`、910B 实现一致；非饱和截断）。
+kernel 用 lo-hi 收口：int8 `(r & 0x7F) - (r & 0x80)`、uint8 `r & 0xFF`、int16 `(r & 0x7FFF) - (r & 0x8000)`。
+
+### 一键测试
+
+```bash
+# CUDA/CPU 机：验证 torch 本身回绕（红线参照）
+bash scripts/verify_torch_wrap.sh
+
+# 950 黄区机：build + install + gen golden + 边界驱动（int8/16/uint8 21 case）
+source <cann>/set_env.sh
+bash scripts/run_950_test.sh
+```
