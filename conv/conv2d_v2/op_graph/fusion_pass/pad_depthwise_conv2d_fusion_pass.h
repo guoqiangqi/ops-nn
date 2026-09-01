@@ -61,9 +61,11 @@ protected:
     bool MeetRequirements(const ge::GNode& convNode) override;
     std::set<ge::AscendString> GetNodeTypes() const override;
     void PrintGraphStructure() const override;
-    bool ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode, ge::CustomPassContext& passContext) override;
+    bool ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode,
+                               ge::CustomPassContext& passContext) override;
 
 private:
+    bool CheckPadDynamicShape() const;
     bool GetPaddingsFromConst();
     bool ExtractPaddingByFormat();
     bool CheckPaddingRange() const;
