@@ -192,18 +192,7 @@ static aclnnStatus CheckParams(const aclTensor* grad_output, const aclTensor* in
 {
     // 1.scale和shift参数可以为空，所以只检查grad_out input grad_input这三个参数是否为空指针
     CHECK_RET(CheckNotNull(grad_output, input, grad_input), ACLNN_ERR_PARAM_NULLPTR);
-    // 2.检查optional输出参数grad_scale和grad_shift不能为nullptr
-    if (grad_scale == nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR,
-                "Expected a value of type [aclTensor] for argument [grad_scale] but instead found nullptr.");
-        return ACLNN_ERR_PARAM_NULLPTR;
-    }
-    if (grad_shift == nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR,
-                "Expected a value of type [aclTensor] for argument [grad_shift] but instead found nullptr.");
-        return ACLNN_ERR_PARAM_NULLPTR;
-    }
-    // 3.检查数据类型是否在支持的范围内
+    // 2.检查数据类型是否在支持的范围内
     CHECK_RET(CheckDtypeValid(grad_output, input, scale, shift, grad_input, grad_scale, grad_shift),
               ACLNN_ERR_PARAM_INVALID);
     // 3.检查数据类型一致性
