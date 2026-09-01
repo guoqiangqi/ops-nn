@@ -584,99 +584,99 @@ def avg_pool3_d_grad_golden_arch35(
 # __spec__ is scanned by TestSpecManager; __golden__ above by CustomPluginManager,
 # the two loaders are independent, so both can live in this file.
 # ---------------------------------------------------------------------------
-# import torch  # noqa: E402
-# import torch.nn as nn  # noqa: E402
+import torch  # noqa: E402
+import torch.nn as nn  # noqa: E402
 
-# try:
-#     import cann_ops_nn  # noqa: F401  # ensure torch.ops.cann_ops_nn.avg_pool3d_backward is registered
-# except ImportError:
-#     pass
+try:
+    import cann_ops_nn  # noqa: F401  # ensure torch.ops.cann_ops_nn.avg_pool3d_backward is registered
+except ImportError:
+    pass
 
-# __spec__ = {
-#     "torch.ops.aten.avg_pool3d_backward": "AvgPool3DGradTestSpec",
-#     "torch.ops.cann_ops_nn.avg_pool3d_backward": "CannOpsNnAvgPool3dBackwardTestSpec",
-# }
-
-
-# class AvgPool3DGradTestSpec:
-#     @staticmethod
-#     def golden(
-#         grad_output,
-#         self_tensor,
-#         kernel_size,
-#         stride,
-#         padding,
-#         ceil_mode,
-#         count_include_pad,
-#         divisor_override,
-#         **kwargs,
-#     ):
-#         orig_dtype = grad_output.dtype
-#         # 对标 torch：divisor_override=0 表示默认（不覆盖），传给 aten 用 None
-#         divisor = None if (divisor_override or 0) == 0 else int(divisor_override)
-#         out = _avg_pool_backward_3d_checked(
-#             grad_output.float(),
-#             self_tensor.float(),
-#             kernel_size,
-#             stride,
-#             padding,
-#             ceil_mode,
-#             count_include_pad,
-#             divisor,
-#         )
-#         return [out.to(orig_dtype)]
+__spec__ = {
+    "torch.ops.aten.avg_pool3d_backward": "AvgPool3DGradTestSpec",
+    "torch.ops.cann_ops_nn.avg_pool3d_backward": "CannOpsNnAvgPool3dBackwardTestSpec",
+}
 
 
-# class CannOpsNnAvgPool3dBackwardGraph(nn.Module):
-#     def forward(
-#         self,
-#         grad_output,
-#         self_tensor,
-#         kernel_size,
-#         stride,
-#         padding,
-#         ceil_mode,
-#         count_include_pad,
-#         divisor_override,
-#     ):
-#         return torch.ops.cann_ops_nn.avg_pool3d_backward(
-#             grad_output,
-#             self_tensor,
-#             list(kernel_size),
-#             list(stride),
-#             list(padding),
-#             ceil_mode,
-#             count_include_pad,
-#             divisor_override,
-#         )
+class AvgPool3DGradTestSpec:
+    @staticmethod
+    def golden(
+        grad_output,
+        self_tensor,
+        kernel_size,
+        stride,
+        padding,
+        ceil_mode,
+        count_include_pad,
+        divisor_override,
+        **kwargs,
+    ):
+        orig_dtype = grad_output.dtype
+        # 对标 torch：divisor_override=0 表示默认（不覆盖），传给 aten 用 None
+        divisor = None if (divisor_override or 0) == 0 else int(divisor_override)
+        out = _avg_pool_backward_3d_checked(
+            grad_output.float(),
+            self_tensor.float(),
+            kernel_size,
+            stride,
+            padding,
+            ceil_mode,
+            count_include_pad,
+            divisor,
+        )
+        return [out.to(orig_dtype)]
 
 
-# class CannOpsNnAvgPool3dBackwardTestSpec:
-#     torch_graph = CannOpsNnAvgPool3dBackwardGraph
+class CannOpsNnAvgPool3dBackwardGraph(nn.Module):
+    def forward(
+        self,
+        grad_output,
+        self_tensor,
+        kernel_size,
+        stride,
+        padding,
+        ceil_mode,
+        count_include_pad,
+        divisor_override,
+    ):
+        return torch.ops.cann_ops_nn.avg_pool3d_backward(
+            grad_output,
+            self_tensor,
+            list(kernel_size),
+            list(stride),
+            list(padding),
+            ceil_mode,
+            count_include_pad,
+            divisor_override,
+        )
 
-#     @staticmethod
-#     def golden(
-#         grad_output,
-#         self_tensor,
-#         kernel_size,
-#         stride,
-#         padding,
-#         ceil_mode,
-#         count_include_pad,
-#         divisor_override,
-#         **kwargs,
-#     ):
-#         orig_dtype = grad_output.dtype
-#         # 对标 torch：divisor_override=0 表示默认（不覆盖），传给 aten 用 None
-#         divisor = None if (divisor_override or 0) == 0 else int(divisor_override)
-#         out = _avg_pool_backward_3d_checked(
-#             grad_output.float(),
-#             self_tensor.float(),
-#             kernel_size,
-#             stride,
-#             padding,
-#             ceil_mode,
-#             count_include_pad,
-#             divisor,
-#         )
-#         return [out.to(orig_dtype)]
+
+class CannOpsNnAvgPool3dBackwardTestSpec:
+    torch_graph = CannOpsNnAvgPool3dBackwardGraph
+
+    @staticmethod
+    def golden(
+        grad_output,
+        self_tensor,
+        kernel_size,
+        stride,
+        padding,
+        ceil_mode,
+        count_include_pad,
+        divisor_override,
+        **kwargs,
+    ):
+        orig_dtype = grad_output.dtype
+        # 对标 torch：divisor_override=0 表示默认（不覆盖），传给 aten 用 None
+        divisor = None if (divisor_override or 0) == 0 else int(divisor_override)
+        out = _avg_pool_backward_3d_checked(
+            grad_output.float(),
+            self_tensor.float(),
+            kernel_size,
+            stride,
+            padding,
+            ceil_mode,
+            count_include_pad,
+            divisor,
+        )
+        return [out.to(orig_dtype)]
