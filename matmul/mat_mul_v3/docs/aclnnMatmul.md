@@ -291,10 +291,6 @@ aclnnStatus aclnnMatmul(
   - 对其余场景，先对除最后两维外的batch维按broadcast规则对齐，再按上述规则移除因一维输入补齐的维度。
   - 例如：`(K) @ (K, N) -> (N)`、`(M, K) @ (K) -> (M)`、`(B, M, K) @ (K, N) -> (B, M, N)`。
 
-<!-- npu="950,910,310p" id22 -->
-- <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：self、mat2仅支持1~6维。超过6维时，第一段接口`aclnnMatmulGetWorkspaceSize`返回`ACLNN_ERR_PARAM_INVALID`。
-<!-- end id22 -->
-
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
