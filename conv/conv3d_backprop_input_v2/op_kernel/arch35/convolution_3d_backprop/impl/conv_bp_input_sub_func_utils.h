@@ -106,19 +106,23 @@ template <class DType>
 static __aicore__ inline uint32_t DivDtypeByte(uint32_t a)
 {
     if constexpr (std::is_same<DType, bfloat16_t>::value || std::is_same<DType, half>::value ||
-                  std::is_same<DType, uint16_t>::value) {
+                  std::is_same<DType, uint16_t>::value || std::is_same<DType, int16_t>::value) {
         return a >> 1; // 除以2字节
-    } else if constexpr (std::is_same<DType, float>::value || std::is_same<DType, uint32_t>::value) {
+    } else if constexpr (std::is_same<DType, float>::value || std::is_same<DType, uint32_t>::value ||
+                         std::is_same<DType, int32_t>::value) {
         return a >> 2; // 2: 除以4字节
-    } else {           // hifloat8_t || fp8_e4m3fn_t
+    } else if constexpr (std::is_same<DType, uint64_t>::value || std::is_same<DType, int64_t>::value) {
+        return a >> 3; // 3: 除以8字节
+    } else {           // hifloat8_t || fp8_e4m3fn_t || int8_t
         return a;
     }
 }
 
 template <class Intf, typename SrcType>
-__aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf, bool useOffsetX = false)
+__aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf, uint32_t lenBytes,
+                                     bool useOffsetX = false)
 {
-    uint32_t len = buf.GetSize() * sizeof(SrcType);
+    uint32_t len = lenBytes;
     uint16_t padValue = 0;
     if constexpr (std::is_same<SrcType, int8_t>::value) {
         if (useOffsetX) {
@@ -138,22 +142,6 @@ __aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf
         Fill(buf, initConstValueParams);
     }
     PipeBarrier<PIPE_MTE2>();
-}
-
-template <class Intf>
-__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
-{
-    bool b1PingPongFlag = true;
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
-        b1PingPongFlag = (1 + kIdx / self->ctx.tiling_->stepKb) & 1;
-    }
-    LocalTensor<typename Intf::SrcBT> useB1Tbuf;
-    if (b1PingPongFlag) {
-        useB1Tbuf = self->ctx.b1UbPing_.template Get<typename Intf::SrcBT>();
-    } else {
-        useB1Tbuf = self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
-    }
-    return useB1Tbuf;
 }
 
 } // namespace Convolution3DBackpropFunc
