@@ -384,10 +384,19 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
 
 ge::graphStatus RotateQuantAptTiling::ValidateScaleShape(const gert::Shape& mxscaleShape, const gert::Shape& scaleShape)
 {
+    // kernel按扁平偏移写scale输出，仅要求总元素数一致，允许调用方传入扁平等总量的view（如一维[M*CeilDiv(N,64)*2]）
+    for (size_t i = 0; i < scaleShape.GetDimNum(); i++) {
+        if (scaleShape.GetDim(i) < 0) {
+            return ge::GRAPH_SUCCESS; // 动态shape未知维度，无法校验，放行
+        }
+    }
     OP_CHECK_IF(
-        mxscaleShape != scaleShape,
-        OP_LOGE(inputParams_.opName, "The shape of output mxscale %s is incorrect, correct shape is %s, please check.",
-                Shape2String(scaleShape).c_str(), Shape2String(mxscaleShape).c_str()),
+        mxscaleShape.GetShapeSize() != scaleShape.GetShapeSize(),
+        OP_LOGE(inputParams_.opName,
+                "The element size of output mxscale %s is %ld, expected element size is %ld (derived shape %s), "
+                "please check.",
+                Shape2String(scaleShape).c_str(), scaleShape.GetShapeSize(), mxscaleShape.GetShapeSize(),
+                Shape2String(mxscaleShape).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -415,7 +424,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
     OP_TILING_CHECK(ValidateRotShape(rotShape) != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid rot shape."),
                     return ge::GRAPH_FAILED);
 
-    // 校验输出scale shape与推导结果一致：x除最后一维外保持不变，末维替换为CeilDiv(N,64)，并追加尾维2
+    // 校验输出scale总元素数与推导结果一致（允许扁平等总量view）：M*CeilDiv(N,64)*2
     const auto& scaleShape = context_->GetOutputShape(SCALE_INDEX)->GetStorageShape();
     gert::Shape mxScaleShape = xShape;
     mxScaleShape.SetDim(mxScaleShape.GetDimNum() - 1, Ops::Base::CeilDiv(inputParams_.N, MX_SCALE_CEIL_NUM));
