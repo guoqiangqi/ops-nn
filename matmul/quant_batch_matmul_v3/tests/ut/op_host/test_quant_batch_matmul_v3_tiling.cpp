@@ -950,7 +950,7 @@ TEST(QuantBatchMatmulV3StreamKFixpipeCost, UsesEightyPercentPeakBandwidthForAlig
     EXPECT_EQ(result.timeNs, 111UL);
 }
 
-TEST(QuantBatchMatmulV3StreamKFixpipeCost, UsesHalfPeakBandwidthWhenAnyNTileIsUnaligned)
+TEST(QuantBatchMatmulV3StreamKFixpipeCost, UsesQuarterPeakBandwidthWhenAnyNTileIsUnaligned)
 {
     streamk_cost_model::FixpipeCostInput input;
     input.m = 235UL;
@@ -967,7 +967,7 @@ TEST(QuantBatchMatmulV3StreamKFixpipeCost, UsesHalfPeakBandwidthWhenAnyNTileIsUn
     ASSERT_TRUE(result.valid);
     EXPECT_FALSE(result.allNTilesAligned);
     EXPECT_EQ(result.writeBytes, 5500880UL);
-    EXPECT_EQ(result.timeNs, 2116UL);
+    EXPECT_EQ(result.timeNs, 4232UL);
 }
 
 TEST(QuantBatchMatmulV3StreamKFixpipeCost, IgnoresUnalignedNTilesOutsideTheStreamKTail)

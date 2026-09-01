@@ -51,8 +51,9 @@ using optiling::qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
 using optiling::qmmv3_tiling_const::NUM_HALF;
 // Benefit thresholds are tuned for DAV_3510/Ascend950 QBMM MX StreamK. Sizes are bytes, time is ns, and permille
 // values use 1000 as the denominator. The transfer model uses 4 TB/s for MTE2/AIV paths. Fixpipe uses 80% of
-// 5.2 TB/s for aligned N tiles and 50% when any workspace-writing N tile is unaligned. The fixed overhead and
-// safety margin come from ops-test-kit single-op profiling and cover StreamK scheduling/reduce overhead.
+// 5.2 TB/s for aligned N tiles and 25% when any workspace-writing N tile is unaligned. The unaligned value is
+// based on the 1.308 TB/s median measured by the N-tail profiling suite. The fixed overhead and safety margin
+// come from ops-test-kit single-op profiling and cover StreamK scheduling/reduce/Fixpipe uncertainty.
 // The StreamK RPC workspace is sized in MiB and is reserved for the multi-block reduce synchronization path.
 constexpr uint64_t STREAMK_RPC_WORKSPACE_SIZE = STREAMK_RPC_WORKSPACE_MB * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
@@ -64,7 +65,7 @@ constexpr uint64_t BENEFIT_MTE2_BW_BYTES_PER_NS = 4000UL;
 constexpr uint64_t BENEFIT_AIV_BW_BYTES_PER_NS = 4000UL;
 constexpr uint64_t BENEFIT_FIXPIPE_BASE_BW_BYTES_PER_NS = 5200UL;
 constexpr uint64_t BENEFIT_FIXPIPE_ALIGNED_BW_BYTES_PER_NS = BENEFIT_FIXPIPE_BASE_BW_BYTES_PER_NS * 80UL / 100UL;
-constexpr uint64_t BENEFIT_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS = BENEFIT_FIXPIPE_BASE_BW_BYTES_PER_NS * 50UL / 100UL;
+constexpr uint64_t BENEFIT_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS = BENEFIT_FIXPIPE_BASE_BW_BYTES_PER_NS * 25UL / 100UL;
 constexpr uint64_t BENEFIT_STREAMK_FIXED_OVERHEAD_NS = 500UL;
 constexpr uint64_t BENEFIT_STREAMK_MIN_MARGIN_NS = 300UL;
 constexpr uint64_t BENEFIT_TIME_SAFETY_NUM = 6UL;
@@ -757,9 +758,9 @@ void FillMte2SavingEval(const BenefitGateSearchResult& result, BenefitGateEval& 
     eval.savedMte2Permille = CalcPermille(eval.savedMte2Bytes, eval.aswtMte2Bytes);
     eval.extraCostPermille = CalcPermille(eval.extraBytes, eval.aswtMte2Bytes);
     eval.savedMte2TimeNs = CalcTransferTimeNs(eval.savedMte2Bytes, BENEFIT_MTE2_BW_BYTES_PER_NS);
+    const uint64_t estimatedExtraTimeNs = SaturatingAdd(eval.extraCostTimeNs, eval.fixpipeTimeNs);
     eval.requiredSavedTimeNs = SaturatingAdd(
-        SaturatingAdd(SaturatingMulDiv(eval.extraCostTimeNs, BENEFIT_TIME_SAFETY_NUM, BENEFIT_TIME_SAFETY_DEN),
-                      eval.fixpipeTimeNs),
+        SaturatingMulDiv(estimatedExtraTimeNs, BENEFIT_TIME_SAFETY_NUM, BENEFIT_TIME_SAFETY_DEN),
         BENEFIT_STREAMK_MIN_MARGIN_NS);
     eval.requiredSavedBytes = std::max(BENEFIT_MTE2_MIN_SAVED_BYTES,
                                        SaturatingMul(eval.requiredSavedTimeNs, BENEFIT_MTE2_BW_BYTES_PER_NS));
