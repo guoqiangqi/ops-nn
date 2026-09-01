@@ -23,8 +23,14 @@
 
 ## 功能说明
 
-- 接口功能：完成张量self与张量mat2的矩阵乘计算（支持1维到8维作为输入的矩阵乘）。
+- 接口功能：完成张量self与张量mat2的矩阵乘计算。
   相似接口有aclnnMm（支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatmul（仅支持3维的矩阵乘，其中第1维为batch）。
+  <!-- npu="A3,910b" id14 -->
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持1维到8维作为输入的矩阵乘。
+  <!-- end id14 -->
+  <!-- npu="950,910,310p" id15 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：支持1维到6维作为输入的矩阵乘，不支持7维、8维输入。
+  <!-- end id15 -->
 - 计算公式：
 
   $$
@@ -86,7 +92,7 @@ aclnnStatus aclnnMatmul(
       <li>需要与mat2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>1~8</td>
+      <td><!-- npu="A3,910b" id16 -->1~8<!-- end id16 --><!-- npu="950,910,310p" id17 -->1~6<!-- end id17 --></td>
       <td>√</td>
     </tr>
     <tr>
@@ -97,7 +103,7 @@ aclnnStatus aclnnMatmul(
       </td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>1~8</td>
+      <td><!-- npu="A3,910b" id18 -->1~8<!-- end id18 --><!-- npu="950,910,310p" id19 -->1~6<!-- end id19 --></td>
       <td>√</td>
     </tr>
     <tr>
@@ -107,7 +113,7 @@ aclnnStatus aclnnMatmul(
       <td>数据类型需要与self与mat2推导之后的数据类型满足推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>1~8</td>
+      <td><!-- npu="A3,910b" id20 -->1~8<!-- end id20 --><!-- npu="950,910,310p" id21 -->1~6<!-- end id21 --></td>
       <td>-</td>
     </tr>
     <tr>
@@ -286,6 +292,10 @@ aclnnStatus aclnnMatmul(
   - 两个输入均为一维`(K)`时，输出为标量；Reduce维K必须相等。
   - 对其余场景，先对除最后两维外的batch维按broadcast规则对齐，再按上述规则移除因一维输入补齐的维度。
   - 例如：`(K) @ (K, N) -> (N)`、`(M, K) @ (K) -> (M)`、`(B, M, K) @ (K, N) -> (B, M, N)`。
+
+<!-- npu="950,910,310p" id22 -->
+- <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：self、mat2仅支持1~6维。超过6维时，第一段接口`aclnnMatmulGetWorkspaceSize`返回`ACLNN_ERR_PARAM_INVALID`。
+<!-- end id22 -->
 
 ## 调用示例
 
