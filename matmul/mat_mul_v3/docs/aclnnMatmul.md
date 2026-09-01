@@ -110,7 +110,7 @@ aclnnStatus aclnnMatmul(
       <td>数据类型需要与self与mat2推导之后的数据类型满足推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td><!-- npu="A3,910b" id20 -->1~8<!-- end id20 --><!-- npu="950,910,310p" id21 -->1~6<!-- end id21 --></td>
+      <td>1~6</td>
       <td>-</td>
     </tr>
     <tr>
