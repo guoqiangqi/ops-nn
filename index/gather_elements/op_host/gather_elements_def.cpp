@@ -21,8 +21,8 @@ namespace {
 constexpr int64_t INT_MAX_NUM = 2147483647;
 constexpr int64_t HALF = 2;
 constexpr int64_t DOUBLE_UB = 2;
-constexpr int64_t SELF_BOUND = 3000 * 1024;
-constexpr int64_t INDEX_BOUND = 2000;
+constexpr int64_t CONVERT_TO_AICPU_UB = 3000 * 1024;
+constexpr int64_t INDICES_NUM_THRESHOULD = 2048;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t LEAST_REPEAT_TIME = 1;
 constexpr int64_t SMALL_UB_SIZE = 192 * 1024;
@@ -185,14 +185,19 @@ ge::graphStatus CheckIfAICoreSupported(const ge::Operator& op, ge::AscendString&
 
     const int64_t xDsize = GetDtypeSize(xDtype);
     const int64_t xSize = GetTensorSize(xShape);
-    if (xDsize * xSize > INT_MAX_NUM) {
-        result = ge::AscendString(
-            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "x is too large for aicore."})");
-        return ge::GRAPH_FAILED;
-    }
+    const int64_t indexSize = GetTensorSize(indexShape);
+
     if (xShape.GetDim(axis) > INT_MAX_NUM / HALF) {
         result = ge::AscendString(
-            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "shape range of x axis is too large for aicore."})");
+            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "shape range of x axis is larger than the threshold."})");
+        return ge::GRAPH_FAILED;
+    }
+
+    const int64_t paramsBlockNum = BLOCK_SIZE / xDsize;
+    const int64_t paramsTotalCeil = (xSize + paramsBlockNum - 1) / paramsBlockNum * paramsBlockNum * xDsize;
+    if (paramsTotalCeil > INT_MAX_NUM) {
+        result = ge::AscendString(
+            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "params num is too large."})");
         return ge::GRAPH_FAILED;
     }
 
@@ -202,10 +207,9 @@ ge::graphStatus CheckIfAICoreSupported(const ge::Operator& op, ge::AscendString&
         return ge::GRAPH_SUCCESS;
     }
 
-    const int64_t indexSize = GetTensorSize(indexShape);
-    if (xDsize * xSize > SELF_BOUND && indexSize > INDEX_BOUND) {
+    if (paramsTotalCeil >= CONVERT_TO_AICPU_UB && indexSize >= INDICES_NUM_THRESHOULD) {
         result = ge::AscendString(
-            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "shape is too large for aicore."})");
+            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "params num is larger than convert_to_aicpu_ub and indices num is larger than 2k."})");
         return ge::GRAPH_FAILED;
     }
 
@@ -346,12 +350,5 @@ public:
 };
 
 OP_ADD(GatherElements);
-// 手动注册opDef.AICore()里设置的CheckSupport函数
-// 需要当前目录下的CMakeLists.txt将本_def.cpp加入${OPHOST_NAME}_tiling_obj编译目标内
-static int GATHER_ELEMENTS_REGISTERED = [](const char* name) {
-    GatherElements opDef(name);
-    optiling::OpCheckFuncHelper(FUNC_CHECK_SUPPORTED, name, opDef.AICore().GetCheckSupport());
-    return 0;
-}("GatherElements");
 
 } // namespace ops

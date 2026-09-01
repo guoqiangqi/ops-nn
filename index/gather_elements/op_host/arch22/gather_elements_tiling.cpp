@@ -62,6 +62,7 @@ const int64_t LEAST_REPEAT_TIME = 1;
 
 const size_t INDEX_ATTR_AXIS = 0;
 const size_t SIZE_INT32 = 4;
+const size_t EXTRA_THREE_UB = 3;
 const std::string OP_NAME = "GatherElements";
 
 const std::set<ge::DataType> GATHER_DTYPES = {ge::DT_INT16, ge::DT_UINT16, ge::DT_FLOAT16, ge::DT_BF16,
@@ -342,19 +343,9 @@ bool GatherElementsTiling::LastAxisCutIntoSlices(bool sameShapeExceptAxisFlag, i
     if (sameShapeExceptAxisFlag && lastDimSize >= availableUbSize &&
         tilingData_.get_params_axis() * commonInformation_.params_dsize <= availableUbSize / HALF &&
         tilingData_.get_indices_axis() % commonInformation_.large_num_per_block == 0) {
-        const int64_t repeatPerCore = tilingData_.get_repeat_per_core();
-        const int64_t paramsAxis = tilingData_.get_params_axis();
-        const int64_t paramsDsize = commonInformation_.params_dsize;
-        const int64_t indicesDsize = commonInformation_.indices_dsize;
-        const int64_t blockSizeX = BLOCK_SIZE / paramsDsize;
-        const int64_t xAligned = ceilDiv(paramsAxis, blockSizeX) * blockSizeX;
-        const int64_t fixedPerRow = xAligned * paramsDsize;
-        const int64_t perElem = indicesDsize + paramsDsize + SIZE_INT32 * 2;
-        int64_t cutSlice = (availableUbSize - repeatPerCore * fixedPerRow) / (repeatPerCore * perElem) /
+        int64_t cutSlice = (availableUbSize - tilingData_.get_params_axis() * commonInformation_.params_dsize) /
+                           (commonInformation_.params_dsize + SIZE_INT32 * EXTRA_THREE_UB) /
                            commonInformation_.large_num_per_block * commonInformation_.large_num_per_block;
-        if (cutSlice <= 0) {
-            return false;
-        }
         int64_t sliceNum = ceilDiv(tilingData_.get_indices_axis(), cutSlice);
         int64_t lastSlice = tilingData_.get_indices_axis() - (sliceNum - 1) * cutSlice;
         tilingData_.set_slice_num(sliceNum);
@@ -378,16 +369,6 @@ int64_t GatherElementsTiling::CalcuRepeatUnaligned(int32_t indicesAxis, int32_t 
     return repeatPerCore;
 }
 
-static int64_t Gcd(int64_t a, int64_t b)
-{
-    while (b != 0) {
-        int64_t t = a % b;
-        a = b;
-        b = t;
-    }
-    return a;
-}
-
 bool GatherElementsTiling::ChooseTilingModeForLastAxis(bool ifSameDimValueExceptAxis)
 {
     int64_t repeatPerCore = LEAST_REPEAT_TIME;
@@ -405,43 +386,13 @@ bool GatherElementsTiling::ChooseTilingModeForLastAxis(bool ifSameDimValueExcept
     OP_TILING_CHECK(repeatPerCore == 0, OP_LOGW("GatherElements", "op GatherElementsTiling: while repeatPerCore is 0."),
                     return false);
     int64_t availableUbSize = static_cast<int64_t>(compileInfo_->ub_size) - static_cast<int64_t>(RESERVED_UB_SIZE);
-
-    const int64_t TASKS_PER_CORE_TARGET = 8;
-    if (ifSameDimValueExceptAxis && supportGather_ == 0 && availableUbSize > 0) {
-        const int64_t indicesAxis = tilingData_.get_indices_axis();
-        const int64_t paramsAxis = tilingData_.get_params_axis();
-        const int64_t blockSizeX = BLOCK_SIZE / commonInformation_.params_dsize;
-        const int64_t blockSizeIdx = BLOCK_SIZE / commonInformation_.indices_dsize;
-        const int64_t blockSizeIdx32 = BLOCK_SIZE / static_cast<int64_t>(SIZE_INT32);
-        const int64_t xAligned = ceilDiv(paramsAxis, blockSizeX) * blockSizeX;
-        const int64_t idxAligned = ceilDiv(indicesAxis, blockSizeIdx) * blockSizeIdx;
-        const int64_t resAligned = ceilDiv(indicesAxis, blockSizeX) * blockSizeX;
-        const int64_t idx32Aligned = ceilDiv(indicesAxis, blockSizeIdx32) * blockSizeIdx32;
-        // Per-row UB footprint matching the kernel buffers (incl. the int32 ramp buffer).
-        const int64_t perRowBytes = xAligned * commonInformation_.params_dsize +
-                                    idxAligned * commonInformation_.indices_dsize +
-                                    resAligned * commonInformation_.params_dsize +
-                                    idx32Aligned * 2 * static_cast<int64_t>(SIZE_INT32) +
-                                    indicesAxis * static_cast<int64_t>(SIZE_INT32);
-        const int64_t maxByUb = perRowBytes > 0 ? (availableUbSize - 1) / perRowBytes : repeatPerCore;
-        const int64_t coreNum = static_cast<int64_t>(compileInfo_->core_num);
-        const int64_t maxByRounds = (coreNum > 0) ?
-                                        (commonInformation_.indices_pre / (TASKS_PER_CORE_TARGET * coreNum)) :
-                                        repeatPerCore;
-        const int64_t cap = std::min(maxByUb, maxByRounds > 0 ? maxByRounds : repeatPerCore);
-        // Alignment step so that repeatPerCore * indicesAxis % largeNumPerBlock == 0 is preserved.
-        const int64_t large = commonInformation_.large_num_per_block;
-        const int64_t step = (large > 0) ? (large / Gcd(large, indicesAxis)) : 1;
-        const int64_t inflated = (cap / step) * step;
-        if (inflated > repeatPerCore) {
-            repeatPerCore = inflated;
-        }
-    }
-
     tilingData_.set_repeat_per_core(repeatPerCore);
     tilingData_.set_rounds(ceilDiv(commonInformation_.indices_pre, repeatPerCore));
     tilingData_.set_rounds_tail(commonInformation_.indices_pre % repeatPerCore);
 
+    int64_t allDataSize = tilingData_.get_params_axis() * commonInformation_.params_dsize +
+                          tilingData_.get_indices_axis() * (commonInformation_.params_dsize +
+                                                            commonInformation_.indices_dsize * static_cast<int64_t>(2));
     int64_t lastDimSize = repeatPerCore * tilingData_.get_params_axis() * commonInformation_.params_dsize +
                           repeatPerCore * tilingData_.get_indices_axis() *
                               (static_cast<int64_t>(commonInformation_.params_dsize) +
@@ -456,27 +407,14 @@ bool GatherElementsTiling::ChooseTilingModeForLastAxis(bool ifSameDimValueExcept
         return true;
     }
 
-    const int64_t blockSizeX = BLOCK_SIZE / commonInformation_.params_dsize;
-    const int64_t blockSizeIdx = BLOCK_SIZE / commonInformation_.indices_dsize;
-    const int64_t blockSizeIdx32 = BLOCK_SIZE / static_cast<int64_t>(SIZE_INT32);
-    const int64_t paramsAxis = tilingData_.get_params_axis();
-    const int64_t indicesAxis = tilingData_.get_indices_axis();
-    const int64_t xAligned = ceilDiv(paramsAxis, blockSizeX) * blockSizeX;
-    const int64_t idxAligned = ceilDiv(indicesAxis, blockSizeIdx) * blockSizeIdx;
-    const int64_t resAligned = ceilDiv(indicesAxis, blockSizeX) * blockSizeX;
-    const int64_t idx32Aligned = ceilDiv(indicesAxis, blockSizeIdx32) * blockSizeIdx32;
-    const int64_t lastAxisUbSize = repeatPerCore * (xAligned * commonInformation_.params_dsize +
-                                                    idxAligned * commonInformation_.indices_dsize +
-                                                    resAligned * commonInformation_.params_dsize +
-                                                    idx32Aligned * 2 * static_cast<int64_t>(SIZE_INT32) +
-                                                    indicesAxis * static_cast<int64_t>(SIZE_INT32));
-
-    if ((supportGather_ == 1) && (lastAxisUbSize < availableUbSize) && ifSameDimValueExceptAxis) {
+    if ((supportGather_ == 1) && (allDataSize < availableUbSize) && ifSameDimValueExceptAxis) {
         tilingData_.set_tilingMode(TILING_MODE_FOR_LAST_AXIS_GATHER);
-        tilingData_.set_dbFlag(lastAxisUbSize < availableUbSize / HALF ? 1 : 0);
+        tilingData_.set_dbFlag(allDataSize < availableUbSize / HALF ? 1 : 0);
+    } else {
+        allDataSize = lastDimSize;
     }
     OP_TILING_CHECK(
-        lastAxisUbSize >= availableUbSize,
+        allDataSize >= availableUbSize,
         OP_LOGW("GatherElements", "op GatherElementsTiling: while axis is the last dim, the shape is too large."),
         return false);
     return true;
