@@ -82,7 +82,10 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ExtractAttrs()
     const int32_t* yDtypePtr = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_Y_DTYPE);
     yDtype_ = (yDtypePtr != nullptr) ? *yDtypePtr : Y_DTYPE_FP32;
 
-    scale_ = *(attrs->GetAttrPointer<float>(INDEX_ATTR_W_LOW_SCALE));
+    const float* scalePtr = attrs->GetAttrPointer<float>(INDEX_ATTR_W_LOW_SCALE);
+    OP_TILING_CHECK(scalePtr == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "attr w_low_scale is null"),
+                    return ge::GRAPH_FAILED);
+    scale_ = *scalePtr;
 
     const bool* transXPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_X);
     transX_ = (transXPtr != nullptr) ? *transXPtr : false;
@@ -93,9 +96,17 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ExtractAttrs()
 
 ge::graphStatus MatmulEmuSplitWeightTiling::ExtractShape()
 {
-    auto xShape = context_->GetInputShape(INDEX_X)->GetOriginShape();
-    auto wHighShape = context_->GetInputShape(INDEX_W_HIGH)->GetOriginShape();
-    auto wLowShape = context_->GetInputShape(INDEX_W_LOW)->GetOriginShape();
+    auto* xShapePtr = context_->GetInputShape(INDEX_X);
+    auto* wHighShapePtr = context_->GetInputShape(INDEX_W_HIGH);
+    auto* wLowShapePtr = context_->GetInputShape(INDEX_W_LOW);
+    OP_TILING_CHECK(xShapePtr == nullptr || wHighShapePtr == nullptr || wLowShapePtr == nullptr,
+                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                                          "input shape is null, x=%d, w_high=%d, w_low=%d",
+                                          xShapePtr != nullptr, wHighShapePtr != nullptr, wLowShapePtr != nullptr),
+                    return ge::GRAPH_FAILED);
+    auto xShape = xShapePtr->GetOriginShape();
+    auto wHighShape = wHighShapePtr->GetOriginShape();
+    auto wLowShape = wLowShapePtr->GetOriginShape();
 
     m_ = transX_ ? static_cast<uint64_t>(xShape.GetDim(1)) : static_cast<uint64_t>(xShape.GetDim(0));
     k_ = transX_ ? static_cast<uint64_t>(xShape.GetDim(0)) : static_cast<uint64_t>(xShape.GetDim(1));
@@ -146,9 +157,17 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ValidateFormat() const
 
 ge::graphStatus MatmulEmuSplitWeightTiling::ValidateShape() const
 {
-    auto xShape = context_->GetInputShape(INDEX_X)->GetOriginShape();
-    auto wHighShape = context_->GetInputShape(INDEX_W_HIGH)->GetOriginShape();
-    auto wLowShape = context_->GetInputShape(INDEX_W_LOW)->GetOriginShape();
+    auto* xShapePtr = context_->GetInputShape(INDEX_X);
+    auto* wHighShapePtr = context_->GetInputShape(INDEX_W_HIGH);
+    auto* wLowShapePtr = context_->GetInputShape(INDEX_W_LOW);
+    OP_TILING_CHECK(xShapePtr == nullptr || wHighShapePtr == nullptr || wLowShapePtr == nullptr,
+                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                                          "input shape is null, x=%d, w_high=%d, w_low=%d",
+                                          xShapePtr != nullptr, wHighShapePtr != nullptr, wLowShapePtr != nullptr),
+                    return ge::GRAPH_FAILED);
+    auto xShape = xShapePtr->GetOriginShape();
+    auto wHighShape = wHighShapePtr->GetOriginShape();
+    auto wLowShape = wLowShapePtr->GetOriginShape();
     // 仅支持2维
     OP_TILING_CHECK(
         xShape.GetDimNum() != NUM_TWO || wHighShape.GetDimNum() != NUM_TWO || wLowShape.GetDimNum() != NUM_TWO,
