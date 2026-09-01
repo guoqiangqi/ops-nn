@@ -46,6 +46,12 @@ else
     ln -s /home/jenkins/opensource/ubuntu20/lib_cache /home/jenkins/opensource/lib_cache
 fi
 
+# 写入内容到 pr_filelist.txt
+cat > pr_filelist.txt <<'EOF'
+matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_asw_tiling.cpp
+matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3.cpp
+EOF
+
 gcc --version
 source /home/jenkins/Ascend/cann/bin/setenv.bash
 set +e
@@ -68,12 +74,6 @@ else
     echo "buildout_package=build_out/*.run" >> $ATOMGIT_OUTPUT
 fi
 
-# 写入内容到 pr_filelist.txt
-pwd
-cat > pr_filelist.txt <<'EOF'
-matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_asw_tiling.cpp
-matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3.cpp
-EOF
 
 case "${task_name}" in
     x86_compile)
