@@ -43,6 +43,13 @@ constexpr int64_t SIZE_5 = 5;
 constexpr int64_t SIZE_8 = 8;
 constexpr int64_t SIZE_11 = 11;
 
+struct HardSwishGradRuntimeInfo {
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    int64_t totalIdx = 0;
+    ge::DataType dataType = ge::DT_UNDEFINED;
+};
+
 static const gert::Shape g_vec_1_shape = {1};
 
 static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
@@ -95,50 +102,52 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus PrepareHardSwishGradRuntime(gert::TilingContext* context, HardSwishGradRuntimeInfo& info)
+{
+    OP_CHECK_IF(GetPlatformInfo(context, info.ubSize, info.coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "HardSwishGrad GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeAttrsInfo(context, info.totalIdx, info.dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "HardSwishGrad GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
 {
-    // 1. Get platform info
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
+    HardSwishGradRuntimeInfo runtimeInfo;
+    OP_CHECK_IF(PrepareHardSwishGradRuntime(context, runtimeInfo) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "PrepareHardSwishGradRuntime error"), return ge::GRAPH_FAILED);
 
-    // 2. Get shape and dtype
-    int64_t totalIdx;
-    ge::DataType dataType;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
-    // 3. Set workspace
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
 
-    // 4. Compute tiling parameters
     HardSwishGradTilingData* tiling = context->GetTilingData<HardSwishGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(HardSwishGradTilingData), 0, sizeof(HardSwishGradTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    if (totalIdx == 0) {
+    if (runtimeInfo.totalIdx == 0) {
         tiling->totalNum = 0;
         tiling->blockFactor = 0;
         tiling->ubFactor = 0;
         context->SetBlockDim(1);
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
+        uint32_t dTypeX = static_cast<uint32_t>(runtimeInfo.dataType);
         ASCENDC_TPL_SEL_PARAM(context, dTypeX, 0ULL);
+        OP_LOGI(context->GetNodeName(), "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld", tiling->totalNum,
+                tiling->blockFactor, tiling->ubFactor);
         return ge::GRAPH_SUCCESS;
     }
 
-    int64_t typeSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
+    int64_t typeSize = (runtimeInfo.dataType == ge::DT_FLOAT) ? 4 : 2;
 
-    tiling->totalNum = totalIdx;
-    tiling->blockFactor = CeilDiv(totalIdx, coreNum);
-    int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
+    tiling->totalNum = runtimeInfo.totalIdx;
+    tiling->blockFactor = CeilDiv(runtimeInfo.totalIdx, runtimeInfo.coreNum);
+    int64_t usedCoreNum = CeilDiv(runtimeInfo.totalIdx, tiling->blockFactor);
 
-    uint64_t useDoubleBuffer = totalIdx > MIN_SPLIT_THRESHOLD;
+    uint64_t useDoubleBuffer = runtimeInfo.totalIdx > MIN_SPLIT_THRESHOLD;
     int64_t bufferNum;
-    if (dataType == ge::DT_FLOAT) {
+    if (runtimeInfo.dataType == ge::DT_FLOAT) {
         bufferNum = (useDoubleBuffer != 0) ? SIZE_8 : SIZE_5;
     } else {
         bufferNum = (useDoubleBuffer != 0) ? SIZE_11 : SIZE_8;
@@ -147,13 +156,15 @@ static ge::graphStatus HardSwishGradTilingFunc(gert::TilingContext* context)
     constexpr int64_t VECTOR_ALIGN_ELEM = 256 / static_cast<int64_t>(sizeof(float));
     int64_t ubBlockSize = GetUbBlockSize(context);
     int64_t alignUnit = std::max(ubBlockSize, VECTOR_ALIGN_ELEM);
-    tiling->ubFactor = FloorAlign(FloorDiv((static_cast<int64_t>(ubSize) / typeSize), bufferNum), alignUnit);
+    tiling->ubFactor = FloorAlign(FloorDiv((static_cast<int64_t>(runtimeInfo.ubSize) / typeSize), bufferNum),
+                                  alignUnit);
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
 
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    uint32_t dTypeX = static_cast<uint32_t>(runtimeInfo.dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
-
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld", tiling->totalNum,
+            tiling->blockFactor, tiling->ubFactor);
     return ge::GRAPH_SUCCESS;
 }
 

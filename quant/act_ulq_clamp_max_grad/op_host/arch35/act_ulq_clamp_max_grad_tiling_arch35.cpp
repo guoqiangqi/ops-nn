@@ -766,6 +766,8 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, const Ctx& c
     td->tmpBufUbSize = ctx.tmpBufUbSize;
     td->cacheBufUbSize = kCacheBufBytes;
     td->rGroupCnt = ctx.rGroupCnt;
+    OP_LOGI(context->GetNodeName(), "[TilingData] axisNum=%d, usedCoreNum=%d, aUbFactor=%ld, rUbFactor=%ld",
+            td->axisNum, td->usedCoreNum, td->aUbFactor, td->rUbFactor);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -882,6 +884,7 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, Ctx& ctx)
 // ─────────────────────────────────────────────────────────────────────────────
 static ge::graphStatus ActULQClampMaxGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter ActULQClampMaxGradTilingFunc");
     OP_LOGD(context, "Begin ActULQClampMaxGradTilingFunc");
     Ctx ctx;

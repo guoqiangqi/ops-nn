@@ -204,11 +204,51 @@ static ge::graphStatus ComputeTilingSplit(gert::TilingContext* context, LpNormUp
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus InitLpNormUpdateV2Tiling(gert::TilingContext* context, LpNormUpdateV2TilingData*& tiling)
+{
+    tiling = context->GetTilingData<LpNormUpdateV2TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(LpNormUpdateV2TilingData), 0, sizeof(LpNormUpdateV2TilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static void SetLpNormUpdateV2BaseTiling(LpNormUpdateV2TilingData* tiling, int64_t dim0, float epsilonEff, float invP,
+                                        int32_t tilingKey)
+{
+    tiling->dim0 = dim0;
+    tiling->epsilonEff = epsilonEff;
+    tiling->invP = invP;
+    tiling->tilingKey = tilingKey;
+}
+
+static ge::graphStatus HandleLpNormUpdateV2Empty(gert::TilingContext* context, const LpNormUpdateV2TilingData* tiling)
+{
+    context->SetBlockDim(1);
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(0));
+    OP_LOGI(context,
+            "[TilingData] dim0=0, epsilonEff=%f, invP=%f, tilingKey=%d, coreNum=0, blockFormer=0, blockNum=0, "
+            "ubFormer=0, ubLoopOfFormerBlock=0, ubLoopOfTailBlock=0, ubTailOfFormerBlock=0, ubTailOfTailBlock=0",
+            tiling->epsilonEff, tiling->invP, tiling->tilingKey);
+    return ge::GRAPH_SUCCESS;
+}
+
+static void LogLpNormUpdateV2Tiling(gert::TilingContext* context, const LpNormUpdateV2TilingData* tiling)
+{
+    OP_LOGI(
+        context,
+        "[TilingData] dim0=%ld, epsilonEff=%f, invP=%f, tilingKey=%d, coreNum=%d, blockFormer=%ld, blockNum=%ld, "
+        "ubFormer=%ld, ubLoopOfFormerBlock=%ld, ubLoopOfTailBlock=%ld, ubTailOfFormerBlock=%ld, ubTailOfTailBlock=%ld",
+        tiling->dim0, tiling->epsilonEff, tiling->invP, tiling->tilingKey, tiling->coreNum, tiling->blockFormer,
+        tiling->blockNum, tiling->ubFormer, tiling->ubLoopOfFormerBlock, tiling->ubLoopOfTailBlock,
+        tiling->ubTailOfFormerBlock, tiling->ubTailOfTailBlock);
+}
+
 // Tiling 分发入口
 static ge::graphStatus LpNormUpdateV2TilingFunc(gert::TilingContext* context)
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    OP_LOGI(context->GetNodeName(), "Enter LpNormUpdateV2TilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
 
     // Step 1: 获取平台运行信息
     uint64_t ubSize = 0;
@@ -229,10 +269,9 @@ static ge::graphStatus LpNormUpdateV2TilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
 
     // Step 4: 设置 TilingData
-    LpNormUpdateV2TilingData* tiling = context->GetTilingData<LpNormUpdateV2TilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(LpNormUpdateV2TilingData), 0, sizeof(LpNormUpdateV2TilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    LpNormUpdateV2TilingData* tiling = nullptr;
+    OP_CHECK_IF(InitLpNormUpdateV2Tiling(context, tiling) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "InitLpNormUpdateV2Tiling error"), return ge::GRAPH_FAILED);
 
     // 计算 TilingKey、epsilonEff、invP
     int32_t tilingKey = ComputeTilingKey(p);
@@ -243,16 +282,11 @@ static ge::graphStatus LpNormUpdateV2TilingFunc(gert::TilingContext* context)
         invP = (invP > 0.0f) ? FLT_MAX : -FLT_MAX;
     }
 
-    tiling->dim0 = dim0;
-    tiling->epsilonEff = epsilonEff;
-    tiling->invP = invP;
-    tiling->tilingKey = tilingKey;
+    SetLpNormUpdateV2BaseTiling(tiling, dim0, epsilonEff, invP, tilingKey);
 
     // Step 5: 空 tensor 处理
     if (dim0 == 0) {
-        context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(0));
-        return ge::GRAPH_SUCCESS;
+        return HandleLpNormUpdateV2Empty(context, tiling);
     }
 
     // Step 6: 多核与 UB 切分
@@ -262,11 +296,7 @@ static ge::graphStatus LpNormUpdateV2TilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(tiling->coreNum);
     ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(tilingKey));
-    OP_LOGD(context,
-            "LpNormUpdateV2: TilingKey=%d | dtype=%s | dim0=%ld, coreNum=%d, blockFormer=%ld, blockNum=%ld, "
-            "ubFormer=%ld, epsilonEff=%f, invP=%f",
-            tilingKey, ge::TypeUtils::DataTypeToAscendString(dataType).GetString(), dim0, tiling->coreNum,
-            tiling->blockFormer, tiling->blockNum, tiling->ubFormer, epsilonEff, invP);
+    LogLpNormUpdateV2Tiling(context, tiling);
 
     return ge::GRAPH_SUCCESS;
 }

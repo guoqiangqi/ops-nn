@@ -123,9 +123,63 @@ static ge::graphStatus BuildExpandedTable(gert::TilingContext* context, int32_t 
     return ge::GRAPH_SUCCESS;
 }
 
+static void LogDataFormatDimMapTiling(gert::TilingContext* context, const DataFormatDimMapTilingData* tiling)
+{
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, formatLen=%d, "
+            "expandedTable=[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]",
+            tiling->totalNum, tiling->blockFactor, tiling->ubFactor, tiling->formatLen, tiling->expandedTable[0],
+            tiling->expandedTable[1], tiling->expandedTable[2], tiling->expandedTable[3], tiling->expandedTable[4],
+            tiling->expandedTable[5], tiling->expandedTable[6], tiling->expandedTable[7], tiling->expandedTable[8],
+            tiling->expandedTable[9]);
+}
+
+static ge::graphStatus InitDataFormatDimMapTiling(gert::TilingContext* context, DataFormatDimMapTilingData*& tiling)
+{
+    tiling = context->GetTilingData<DataFormatDimMapTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(DataFormatDimMapTilingData), 0, sizeof(DataFormatDimMapTilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus HandleDataFormatDimMapEmpty(gert::TilingContext* context)
+{
+    DataFormatDimMapTilingData* tilingZero = nullptr;
+    OP_CHECK_IF(InitDataFormatDimMapTiling(context, tilingZero) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "InitDataFormatDimMapTiling error"), return ge::GRAPH_FAILED);
+    context->SetBlockDim(1);
+    uint32_t modeZero = 0;
+    ASCENDC_TPL_SEL_PARAM(context, modeZero);
+    LogDataFormatDimMapTiling(context, tilingZero);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus SetDataFormatDimMapTiling(gert::TilingContext* context, DataFormatDimMapTilingData* tiling,
+                                                 int64_t totalIdx, ge::DataType dataType, uint64_t ubSize,
+                                                 int64_t coreNum)
+{
+    int32_t expandedTable[10] = {0};
+    int32_t formatLen = 0;
+    OP_CHECK_IF(BuildExpandedTable(context, expandedTable, formatLen) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "BuildExpandedTable error"), return ge::GRAPH_FAILED);
+
+    int64_t typeSize = (dataType == ge::DT_INT64) ? 8 : 4;
+    int64_t ubBlockSize = GetUbBlockSize(context);
+    tiling->totalNum = totalIdx;
+    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
+    int64_t bytesPerElement = 4 * typeSize + 4 * 4 + 1;
+    tiling->ubFactor = FloorAlign(static_cast<int64_t>(ubSize) / bytesPerElement, ubBlockSize);
+    tiling->formatLen = formatLen;
+    for (int i = 0; i < 2 * formatLen && i < 10; i++) {
+        tiling->expandedTable[i] = expandedTable[i];
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter DataFormatDimMapTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -140,42 +194,18 @@ static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
 
     // 空 tensor 短路：避免 SetBlockDim 除零，kernel 端依靠 blockLength_<=0 早返。
     if (totalIdx == 0) {
-        DataFormatDimMapTilingData* tilingZero = context->GetTilingData<DataFormatDimMapTilingData>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, tilingZero);
-        OP_CHECK_IF(
-            memset_s(tilingZero, sizeof(DataFormatDimMapTilingData), 0, sizeof(DataFormatDimMapTilingData)) != EOK,
-            OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-        context->SetBlockDim(1);
-        uint32_t modeZero = 0;
-        ASCENDC_TPL_SEL_PARAM(context, modeZero);
-        return ge::GRAPH_SUCCESS;
+        return HandleDataFormatDimMapEmpty(context);
     }
 
-    int32_t expandedTable[10] = {0};
-    int32_t formatLen = 0;
-    OP_CHECK_IF(BuildExpandedTable(context, expandedTable, formatLen) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "BuildExpandedTable error"), return ge::GRAPH_FAILED);
-
-    int64_t typeSize = (dataType == ge::DT_INT64) ? 8 : 4;
-    int64_t ubBlockSize = GetUbBlockSize(context);
-
-    DataFormatDimMapTilingData* tiling = context->GetTilingData<DataFormatDimMapTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(DataFormatDimMapTilingData), 0, sizeof(DataFormatDimMapTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    tiling->totalNum = totalIdx;
-    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
-    int64_t bytesPerElement = 4 * typeSize + 4 * 4 + 1;
-    tiling->ubFactor = FloorAlign(static_cast<int64_t>(ubSize) / bytesPerElement, ubBlockSize);
-    tiling->formatLen = formatLen;
-    for (int i = 0; i < 2 * formatLen && i < 10; i++) {
-        tiling->expandedTable[i] = expandedTable[i];
-    }
-
+    DataFormatDimMapTilingData* tiling = nullptr;
+    OP_CHECK_IF(InitDataFormatDimMapTiling(context, tiling) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "InitDataFormatDimMapTiling error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetDataFormatDimMapTiling(context, tiling, totalIdx, dataType, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "SetDataFormatDimMapTiling error"), return ge::GRAPH_FAILED);
     context->SetBlockDim(CeilDiv(totalIdx, tiling->blockFactor));
     uint32_t mode = 0;
     ASCENDC_TPL_SEL_PARAM(context, mode);
+    LogDataFormatDimMapTiling(context, tiling);
     return ge::GRAPH_SUCCESS;
 }
 

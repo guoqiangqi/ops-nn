@@ -210,11 +210,14 @@ static ge::graphStatus FillTilingForNonEmpty(gert::TilingContext* context, int64
     // analyzers that don't track the postcondition through the call.
     uint32_t padTail = (ubBlockSize > 0 && (totalElements % ubBlockSize) != 0) ? 1U : 0U;
     SetTilingKey(context, dataType, padTail);
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%ld, blockFactor=%ld, ubFactor=%ld", totalElements,
+            blockFactor, ubFactor);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus ApplyProximalAdagradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,

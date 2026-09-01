@@ -153,6 +153,18 @@ static void PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t
 }
 
 template <int64_t R>
+static void LogSoftMarginLossGradTilingData(gert::TilingContext* ctx, const SoftMarginLossGradTilingData<R>* t)
+{
+    OP_LOGI(ctx->GetNodeName(),
+            "[TilingData] split.axis=%ld, split.a_i=%ld, split.a_o=%ld, split.a_i_tail=%ld, multicore.num_cores=%ld, "
+            "multicore.total_tiles=%ld, multicore.tiles_main=%ld, multicore.cores_tail=%ld, rank=%ld, "
+            "per_buf_bytes=%ld, cof_is_mean=%ld, total_num=%ld, num_inputs=%ld, num_outputs=%ld",
+            t->split.axis, t->split.a_i, t->split.a_o, t->split.a_i_tail, t->multicore.num_cores,
+            t->multicore.total_tiles, t->multicore.tiles_main, t->multicore.cores_tail, t->rank, t->per_buf_bytes,
+            t->cof_is_mean, t->total_num, t->num_inputs, t->num_outputs);
+}
+
+template <int64_t R>
 static ge::graphStatus DoTilingAndSet(gert::TilingContext* ctx, const std::vector<int64_t>& max_bro,
                                       const std::vector<std::vector<int64_t>>& nin, const std::vector<int64_t>& nout,
                                       int64_t cof_is_mean, int64_t total_num, int64_t ub, int64_t cores)
@@ -201,12 +213,12 @@ static ge::graphStatus DoTilingAndSet(gert::TilingContext* ctx, const std::vecto
         t->output_strides[0][d + delta] = os[d];
     }
     ctx->SetBlockDim(t->multicore.num_cores);
+    LogSoftMarginLossGradTilingData(ctx, t);
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
+static ge::graphStatus CheckSoftMarginLossGradDtypes(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Start SoftMarginLossGradTiling.");
     const auto* predictDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, predictDesc);
     const auto* labelDesc = context->GetInputDesc(1);
@@ -229,16 +241,24 @@ static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
                                                dtypes.c_str(), "All input and output dtypes must be the same");
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
 
+static ge::graphStatus GetSoftMarginLossGradPlatform(gert::TilingContext* context, uint64_t& ubSize, int64_t& cores)
+{
     fe::PlatFormInfos* pinfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, pinfo);
     auto plat = platform_ascendc::PlatformAscendC(pinfo);
-    int64_t cores = plat.GetCoreNumAiv();
-    uint64_t ubSize = 0;
+    cores = plat.GetCoreNumAiv();
     plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(cores == 0 || ubSize == 0, OP_LOGE(context, "platform info invalid"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    std::vector<std::vector<int64_t>> ins;
+static ge::graphStatus CollectSoftMarginLossGradShapes(gert::TilingContext* context,
+                                                       std::vector<std::vector<int64_t>>& ins)
+{
+    ins.clear();
     for (size_t i = 0; i < kMaxInputSlots; i++) {
         auto sh = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, sh);
@@ -248,18 +268,30 @@ static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
             d.push_back(s.GetDim(k));
         ins.push_back(d);
     }
-    std::vector<int64_t> maxb, nout;
-    std::vector<std::vector<int64_t>> nin;
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus NormalizeSoftMarginLossGradShapes(gert::TilingContext* context,
+                                                         const std::vector<std::vector<int64_t>>& ins,
+                                                         std::vector<int64_t>& maxb,
+                                                         std::vector<std::vector<int64_t>>& nin,
+                                                         std::vector<int64_t>& nout, int64_t& rank)
+{
     PadAndSqueeze(ins, maxb, nin, nout);
-    int64_t rank = (int64_t)maxb.size();
+    rank = (int64_t)maxb.size();
     OP_CHECK_IF(rank > SMLG_RANK_8, OP_LOGE(context, "rank %ld exceeds %d", rank, SMLG_RANK_8),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckBroadcastShape(nin, rank), OP_LOGE(context, "broadcast incompatible"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    int64_t total_num = 1;
-    bool empty = false;
+static void CalcSoftMarginLossGradTotal(const std::vector<int64_t>& maxb, const std::vector<std::vector<int64_t>>& ins,
+                                        int64_t& totalNum, bool& empty)
+{
+    totalNum = 1;
+    empty = false;
     for (auto v : maxb) {
-        total_num *= v;
+        totalNum *= v;
         if (v == 0)
             empty = true;
     }
@@ -267,8 +299,10 @@ static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
         for (auto v : d)
             if (v == 0)
                 empty = true;
+}
 
-    // reduction attr (String): "none"/"mean"/"sum" → cof_is_mean
+static ge::graphStatus GetSoftMarginLossGradReduction(gert::TilingContext* context, int64_t& cofIsMean)
+{
     auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const char* red = attrs->GetStr(0);
@@ -277,34 +311,77 @@ static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
     OP_CHECK_IF(reduction != "none" && reduction != "mean" && reduction != "sum",
                 OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "reduction", red, "none, mean or sum"),
                 return ge::GRAPH_FAILED);
-    const int64_t cof_is_mean = (reduction == "mean") ? 1 : 0;
+    cofIsMean = (reduction == "mean") ? 1 : 0;
+    return ge::GRAPH_SUCCESS;
+}
 
-    // workspace = sysWorkspace (0)
+static ge::graphStatus SetSoftMarginLossGradWorkspace(gert::TilingContext* context)
+{
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
     ws[0] = 0U;
+    return ge::GRAPH_SUCCESS;
+}
 
-    // GE may still launch an empty-tensor kernel, so provide valid tiling data for its early return.
-    if (empty || total_num == 0) {
-        auto* t = context->GetTilingData<SoftMarginLossGradTilingData<SMLG_RANK_4>>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, t);
-        *t = {};
-        t->total_num = 0;
-        context->SetBlockDim(1);
-        context->SetTilingKey(GET_TPL_TILING_KEY(SMLG_RANK_4));
-        return ge::GRAPH_SUCCESS;
-    }
+static ge::graphStatus SetSoftMarginLossGradEmptyTiling(gert::TilingContext* context)
+{
+    auto* t = context->GetTilingData<SoftMarginLossGradTilingData<SMLG_RANK_4>>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, t);
+    *t = {};
+    t->total_num = 0;
+    context->SetBlockDim(1);
+    context->SetTilingKey(GET_TPL_TILING_KEY(SMLG_RANK_4));
+    return ge::GRAPH_SUCCESS;
+}
 
+static ge::graphStatus DispatchSoftMarginLossGradTiling(gert::TilingContext* context, const std::vector<int64_t>& maxb,
+                                                        const std::vector<std::vector<int64_t>>& nin,
+                                                        const std::vector<int64_t>& nout, int64_t cofIsMean,
+                                                        int64_t totalNum, uint64_t ubSize, int64_t cores)
+{
+    const int64_t rank = (int64_t)maxb.size();
     int64_t mapped = (rank <= SMLG_RANK_4) ? SMLG_RANK_4 : SMLG_RANK_8;
     ge::graphStatus ret;
     if (mapped == SMLG_RANK_4) {
-        ret = DoTilingAndSet<SMLG_RANK_4>(context, maxb, nin, nout, cof_is_mean, total_num, (int64_t)ubSize, cores);
+        ret = DoTilingAndSet<SMLG_RANK_4>(context, maxb, nin, nout, cofIsMean, totalNum, (int64_t)ubSize, cores);
         context->SetTilingKey(GET_TPL_TILING_KEY(SMLG_RANK_4));
     } else {
-        ret = DoTilingAndSet<SMLG_RANK_8>(context, maxb, nin, nout, cof_is_mean, total_num, (int64_t)ubSize, cores);
+        ret = DoTilingAndSet<SMLG_RANK_8>(context, maxb, nin, nout, cofIsMean, totalNum, (int64_t)ubSize, cores);
         context->SetTilingKey(GET_TPL_TILING_KEY(SMLG_RANK_8));
     }
     return ret;
+}
+
+static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Start SoftMarginLossGradTiling.");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
+    OP_CHECK_IF(CheckSoftMarginLossGradDtypes(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "CheckSoftMarginLossGradDtypes error"), return ge::GRAPH_FAILED);
+    uint64_t ubSize = 0;
+    int64_t cores = 0;
+    OP_CHECK_IF(GetSoftMarginLossGradPlatform(context, ubSize, cores) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetSoftMarginLossGradPlatform error"), return ge::GRAPH_FAILED);
+    std::vector<std::vector<int64_t>> ins;
+    OP_CHECK_IF(CollectSoftMarginLossGradShapes(context, ins) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "CollectSoftMarginLossGradShapes error"), return ge::GRAPH_FAILED);
+    std::vector<int64_t> maxb, nout;
+    std::vector<std::vector<int64_t>> nin;
+    int64_t rank = 0;
+    OP_CHECK_IF(NormalizeSoftMarginLossGradShapes(context, ins, maxb, nin, nout, rank) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "NormalizeSoftMarginLossGradShapes error"), return ge::GRAPH_FAILED);
+    int64_t totalNum = 1;
+    bool empty = false;
+    CalcSoftMarginLossGradTotal(maxb, ins, totalNum, empty);
+    int64_t cofIsMean = 0;
+    OP_CHECK_IF(GetSoftMarginLossGradReduction(context, cofIsMean) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetSoftMarginLossGradReduction error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetSoftMarginLossGradWorkspace(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "SetSoftMarginLossGradWorkspace error"), return ge::GRAPH_FAILED);
+    if (empty || totalNum == 0) {
+        return SetSoftMarginLossGradEmptyTiling(context);
+    }
+    return DispatchSoftMarginLossGradTiling(context, maxb, nin, nout, cofIsMean, totalNum, ubSize, cores);
 }
 
 static ge::graphStatus TilingParseForSoftMarginLossGrad([[maybe_unused]] gert::TilingParseContext* context)

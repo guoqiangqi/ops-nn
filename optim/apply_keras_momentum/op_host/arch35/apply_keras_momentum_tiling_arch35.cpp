@@ -196,7 +196,7 @@ static void CalcUbLoopInfo(ApplyKerasMomentumTilingData* tiling, int64_t totalEl
 
 static ge::graphStatus ApplyKerasMomentumTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter ApplyKerasMomentumTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
 
     uint64_t ubSize;
     int64_t coreNum;
@@ -236,6 +236,8 @@ static ge::graphStatus ApplyKerasMomentumTilingFunc(gert::TilingContext* context
 
     context->SetBlockDim(tiling->blockDim);
 
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%u, blockDim=%u, useNesterov=%u", tiling->totalElements,
+            tiling->blockDim, tiling->useNesterov);
     return ge::GRAPH_SUCCESS;
 }
 

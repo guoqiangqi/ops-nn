@@ -35,6 +35,13 @@ constexpr int64_t BUFFER_NUM_CAST_SB = 5;
 constexpr int64_t BUFFER_NUM_NOCAST_DB = 7;
 constexpr int64_t BUFFER_NUM_NOCAST_SB = 4;
 
+struct SoftsignGradRuntimeInfo {
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    int64_t totalNum = 0;
+    ge::DataType dataType = ge::DT_UNDEFINED;
+};
+
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
@@ -97,50 +104,58 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus PrepareSoftsignGradRuntime(gert::TilingContext* context, SoftsignGradRuntimeInfo& info)
+{
+    OP_CHECK_IF(GetPlatformInfo(context, info.ubSize, info.coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "SoftsignGrad GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeAttrsInfo(context, info.totalNum, info.dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "SoftsignGrad GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "SoftsignGrad GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus SoftsignGradTilingFunc(gert::TilingContext* context)
 {
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-
-    int64_t totalNum;
-    ge::DataType dataType;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
+    SoftsignGradRuntimeInfo runtimeInfo;
+    OP_CHECK_IF(PrepareSoftsignGradRuntime(context, runtimeInfo) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "PrepareSoftsignGradRuntime error"), return ge::GRAPH_FAILED);
 
     SoftsignGradTilingData* tiling = context->GetTilingData<SoftsignGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(SoftsignGradTilingData), 0, sizeof(SoftsignGradTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(totalNum <= 0, OP_LOGE(context, "SoftsignGrad: totalNum=%ld, empty shape is not supported", totalNum),
+    OP_CHECK_IF(runtimeInfo.totalNum <= 0,
+                OP_LOGE(context, "SoftsignGrad: totalNum=%ld, empty shape is not supported", runtimeInfo.totalNum),
                 return ge::GRAPH_FAILED);
 
-    tiling->totalNum = totalNum;
-    tiling->blockFactor = CeilDiv(totalNum, coreNum);
-    int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
+    tiling->totalNum = runtimeInfo.totalNum;
+    tiling->blockFactor = CeilDiv(runtimeInfo.totalNum, runtimeInfo.coreNum);
+    int64_t usedCoreNum = CeilDiv(runtimeInfo.totalNum, tiling->blockFactor);
 
     int64_t ubBlockSize = GetUbBlockSize(context);
-    bool useDoubleBuffer = (totalNum > MIN_SPLIT_THRESHOLD);
+    bool useDoubleBuffer = (runtimeInfo.totalNum > MIN_SPLIT_THRESHOLD);
 
     int64_t bufferNum;
-    bool needsCast = (dataType != ge::DT_FLOAT);
+    bool needsCast = (runtimeInfo.dataType != ge::DT_FLOAT);
     if (needsCast) {
         bufferNum = useDoubleBuffer ? BUFFER_NUM_CAST_DB : BUFFER_NUM_CAST_SB;
     } else {
         bufferNum = useDoubleBuffer ? BUFFER_NUM_NOCAST_DB : BUFFER_NUM_NOCAST_SB;
     }
 
-    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / FP32_SIZE, bufferNum), ubBlockSize);
+    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(runtimeInfo.ubSize) / FP32_SIZE, bufferNum),
+                                  ubBlockSize);
 
     context->SetBlockDim(usedCoreNum);
 
     uint64_t bufferModeKey = useDoubleBuffer ? 1U : 0U;
     ASCENDC_TPL_SEL_PARAM(context, bufferModeKey);
+
+    OP_LOGI(context->GetNodeName(), "[TilingData] blockFactor=%ld, totalNum=%ld, ubFactor=%ld", tiling->blockFactor,
+            tiling->totalNum, tiling->ubFactor);
 
     return ge::GRAPH_SUCCESS;
 }

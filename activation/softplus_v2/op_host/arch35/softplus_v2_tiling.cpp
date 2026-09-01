@@ -184,6 +184,10 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataT
     context->SetBlockDim(1);
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] totalLength=%ld, blockFactor=%ld, tileLength=%ld, beta=%f, threshold=%f, invBeta=%f",
+            tiling->totalLength, tiling->blockFactor, tiling->tileLength, tiling->beta, tiling->threshold,
+            tiling->invBeta);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -236,11 +240,16 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
 
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] totalLength=%ld, blockFactor=%ld, tileLength=%ld, beta=%f, threshold=%f, invBeta=%f",
+            tiling->totalLength, tiling->blockFactor, tiling->tileLength, tiling->beta, tiling->threshold,
+            tiling->invBeta);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus SoftplusV2TilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1. Platform info
     uint64_t ubSize;
     int64_t coreNum;

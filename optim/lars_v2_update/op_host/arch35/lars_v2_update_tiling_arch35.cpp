@@ -16,6 +16,8 @@
  */
 
 #include "register/op_def_registry.h"
+#include <set>
+#include <sstream>
 #include "../lars_v2_update_tiling.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "exe_graph/runtime/tiling_context.h"
@@ -32,6 +34,19 @@ const std::set<ge::DataType> SUPPORTED_DTYPES = {ge::DT_FLOAT};
 // TilingKey constants. The kernel binary uses these to select the
 // RANK=4 / RANK=8 template instantiation.
 // LARS_V2_UPDATE_RANK_4 / LARS_V2_UPDATE_RANK_8 defined in tiling_key.h
+
+struct LarsV2UpdatePlatformInfo {
+    uint32_t coreNum = 0;
+    uint64_t ubSize = 0;
+    size_t workspaceSize = 0;
+};
+
+struct LarsV2UpdateBroadcastInfo {
+    std::vector<int64_t> maxBro;
+    std::vector<std::vector<int64_t>> normalIn;
+    std::vector<std::vector<int64_t>> normalOut;
+    int64_t effectiveRank = 0;
+};
 
 // Extract an origin-shape dim list from a StorageShape (GetShapeInfo).
 std::vector<int64_t> ShapeToVector(const gert::StorageShape* shp)
@@ -113,6 +128,147 @@ void FillTilingData(LarsV2UpdateTilingData<kRank>* td, const SplitResult& split,
         }
     }
 }
+
+std::string LarsArr2String(const int64_t* data, int64_t size)
+{
+    std::ostringstream os;
+    os << "[";
+    for (int64_t i = 0; i < size; ++i) {
+        if (i != 0) {
+            os << ",";
+        }
+        os << data[i];
+    }
+    os << "]";
+    return os.str();
+}
+
+template <int64_t kRank>
+void LogTilingData(gert::TilingContext* context, const LarsV2UpdateTilingData<kRank>& td)
+{
+    std::ostringstream details;
+    details << "max_bro_shape=" << LarsArr2String(td.max_bro_shape, kRank);
+    for (int64_t i = 0; i < kMaxInputSlots; i++) {
+        details << ", input_shapes[" << i << "]=" << LarsArr2String(td.input_shapes[i], kRank) << ", input_strides["
+                << i << "]=" << LarsArr2String(td.input_strides[i], kRank);
+    }
+    for (int64_t o = 0; o < kMaxOutputSlots; o++) {
+        details << ", output_shapes[" << o << "]=" << LarsArr2String(td.output_shapes[o], kRank) << ", output_strides["
+                << o << "]=" << LarsArr2String(td.output_strides[o], kRank);
+    }
+    const std::string detailsText = details.str();
+    OP_LOGI(context,
+            "[TilingData] split.axis=%ld, split.a_i=%ld, split.a_o=%ld, split.a_i_tail=%ld, multicore.num_cores=%ld, "
+            "multicore.total_tiles=%ld, multicore.tiles_main=%ld, multicore.cores_tail=%ld, rank=%ld, "
+            "per_buf_bytes=%ld, num_inputs=%ld, num_outputs=%ld, hyperpara=%f, epsilon=%f, use_clip=%ld, %s",
+            td.split.axis, td.split.a_i, td.split.a_o, td.split.a_i_tail, td.multicore.num_cores,
+            td.multicore.total_tiles, td.multicore.tiles_main, td.multicore.cores_tail, td.rank, td.per_buf_bytes,
+            td.num_inputs, td.num_outputs, td.hyperpara, td.epsilon, td.use_clip, detailsText.c_str());
+}
+
+ge::graphStatus GetLarsPlatformInfo(gert::TilingContext* context, LarsV2UpdatePlatformInfo& info)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    platform_ascendc::PlatformAscendC plat(platformInfo);
+    info.coreNum = plat.GetCoreNumAiv();
+    OP_CHECK_IF(info.coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info.ubSize);
+    OP_CHECK_IF(info.ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    info.workspaceSize = static_cast<size_t>(plat.GetLibApiWorkSpaceSize());
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CheckLarsInputDtypes(gert::TilingContext* context)
+{
+    for (int64_t i = 0; i < kMaxInputSlots; i++) {
+        auto inputDesc = context->GetInputDesc((size_t)i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        auto dt = inputDesc->GetDataType();
+        OP_CHECK_IF(SUPPORTED_DTYPES.count(dt) == 0,
+                    OP_LOGE(context, "LarsV2Update: input%d has incorrect dtype %s. It should be DT_FLOAT.",
+                            static_cast<int32_t>(i), ToString(dt).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CollectLarsShapes(gert::TilingContext* context, std::vector<std::vector<int64_t>>& inShapes,
+                                  std::vector<std::vector<int64_t>>& outShapes)
+{
+    inShapes.assign(kMaxInputSlots, std::vector<int64_t>());
+    for (int64_t i = 0; i < kMaxInputSlots; i++) {
+        inShapes[i] = ShapeToVector(context->GetInputShape((size_t)i));
+        OP_CHECK_IF(inShapes[i].size() > MAX_DIM_NUM,
+                    OP_LOGE(context, "LarsV2Update: input%d dim num %zu must be less than or equal to 8.",
+                            static_cast<int32_t>(i), inShapes[i].size()),
+                    return ge::GRAPH_FAILED);
+    }
+    outShapes.assign(kMaxOutputSlots, std::vector<int64_t>());
+    outShapes[0] = ShapeToVector(context->GetOutputShape(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+void ResolveLarsAttrs(gert::TilingContext* context, LarsAttrs& larsAttrs)
+{
+    const gert::RuntimeAttrs* attrs = context->GetAttrs();
+    const float* hpAttr = (attrs != nullptr) ? attrs->GetFloat(0) : nullptr;
+    const float* epsAttr = (attrs != nullptr) ? attrs->GetFloat(1) : nullptr;
+    const bool* ucAttr = (attrs != nullptr) ? attrs->GetBool(2) : nullptr;
+    ResolveAttrs(hpAttr, epsAttr, ucAttr, larsAttrs);
+}
+
+ge::graphStatus PrepareLarsBroadcast(gert::TilingContext* context, const std::vector<std::vector<int64_t>>& inShapes,
+                                     const std::vector<std::vector<int64_t>>& outShapes,
+                                     LarsV2UpdateBroadcastInfo& broadcastInfo)
+{
+    if (!PadAndSqueeze(inShapes, outShapes, broadcastInfo.maxBro, broadcastInfo.normalIn, broadcastInfo.normalOut)) {
+        return ge::GRAPH_FAILED;
+    }
+    broadcastInfo.effectiveRank = (int64_t)broadcastInfo.maxBro.size();
+    int64_t badDim = -1;
+    if (!CheckBroadcastShape(broadcastInfo.normalIn, broadcastInfo.normalOut, broadcastInfo.effectiveRank, &badDim)) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus CalcLarsSplit(const LarsV2UpdatePlatformInfo& platformInfo,
+                              const LarsV2UpdateBroadcastInfo& broadcastInfo, SplitResult& split, MultiCoreResult& mc,
+                              int64_t& perBufBytes)
+{
+    constexpr int64_t dtypeSize = 4;
+    if (!FindSplitAxis(broadcastInfo.maxBro, dtypeSize, (int64_t)platformInfo.ubSize, kPhysNodes, split)) {
+        return ge::GRAPH_FAILED;
+    }
+    if (!MultiCoreSplit(broadcastInfo.maxBro, split, (int64_t)platformInfo.coreNum, mc)) {
+        return ge::GRAPH_FAILED;
+    }
+    perBufBytes = ComputePerBufBytes((int64_t)platformInfo.ubSize, kPhysNodes);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus DispatchLarsTiling(gert::TilingContext* context, int64_t tilingKey,
+                                   const LarsV2UpdateBroadcastInfo& broadcastInfo, const SplitResult& split,
+                                   const MultiCoreResult& mc, int64_t perBufBytes, const LarsAttrs& larsAttrs)
+{
+    if (tilingKey == LARS_V2_UPDATE_RANK_8) {
+        TilingData8* td = context->GetTilingData<TilingData8>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, td);
+        FillTilingData<8>(td, split, mc, broadcastInfo.effectiveRank, perBufBytes, broadcastInfo.maxBro,
+                          broadcastInfo.normalIn, broadcastInfo.normalOut, larsAttrs);
+        LogTilingData<8>(context, *td);
+        context->SetTilingKey(GET_TPL_TILING_KEY(LARS_V2_UPDATE_RANK_8));
+        return ge::GRAPH_SUCCESS;
+    }
+    TilingData4* td = context->GetTilingData<TilingData4>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, td);
+    FillTilingData<4>(td, split, mc, broadcastInfo.effectiveRank, perBufBytes, broadcastInfo.maxBro,
+                      broadcastInfo.normalIn, broadcastInfo.normalOut, larsAttrs);
+    LogTilingData<4>(context, *td);
+    context->SetTilingKey(GET_TPL_TILING_KEY(LARS_V2_UPDATE_RANK_4));
+    return ge::GRAPH_SUCCESS;
+}
 } // namespace
 
 // TilingFunc glue (Tiling 整体结构):
@@ -124,98 +280,42 @@ void FillTilingData(LarsV2UpdateTilingData<kRank>* td, const SplitResult& split,
 // key=4 -> TilingData4 (RANK=4 template), key=8 -> TilingData8 (RANK=8 template).
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter LarsV2UpdateTilingFunc");
-    // --- step 0: platform info ---
-    auto platformInfo = context->GetPlatformInfo();
-    platform_ascendc::PlatformAscendC plat(platformInfo);
-    uint32_t coreNum = plat.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    uint64_t ubSize = 0;
-    plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
+    LarsV2UpdatePlatformInfo platformInfo;
+    OP_CHECK_IF(GetLarsPlatformInfo(context, platformInfo) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetLarsPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckLarsInputDtypes(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckLarsInputDtypes error"),
+                return ge::GRAPH_FAILED);
 
-    // --- step 1: collect 6 in / 1 out shapes + dtype_size + attrs ---
-    // dtype check: all 6 inputs must be DT_FLOAT (def.cpp:26-31)
-    for (int64_t i = 0; i < kMaxInputSlots; i++) {
-        auto inputDesc = context->GetInputDesc((size_t)i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-        auto dt = inputDesc->GetDataType();
-        OP_CHECK_IF(SUPPORTED_DTYPES.count(dt) == 0,
-                    OP_LOGE(context, "LarsV2Update: input%d has incorrect dtype %s. It should be DT_FLOAT.",
-                            static_cast<int32_t>(i), ToString(dt).c_str()),
-                    return ge::GRAPH_FAILED);
-    }
-
-    std::vector<std::vector<int64_t>> in_shapes(kMaxInputSlots);
-    for (int64_t i = 0; i < kMaxInputSlots; i++) {
-        in_shapes[i] = ShapeToVector(context->GetInputShape((size_t)i));
-        OP_CHECK_IF(in_shapes[i].size() > MAX_DIM_NUM,
-                    OP_LOGE(context, "LarsV2Update: input%d dim num %zu must be less than or equal to 8.",
-                            static_cast<int32_t>(i), in_shapes[i].size()),
-                    return ge::GRAPH_FAILED);
-    }
-    std::vector<std::vector<int64_t>> out_shapes(kMaxOutputSlots);
-    out_shapes[0] = ShapeToVector(context->GetOutputShape(0));
-
-    int64_t dtypeSize = 4; // 固定 FP32
-
-    const gert::RuntimeAttrs* attrs = context->GetAttrs();
-    const float* hpAttr = (attrs != nullptr) ? attrs->GetFloat(0) : nullptr;
-    const float* epsAttr = (attrs != nullptr) ? attrs->GetFloat(1) : nullptr;
-    const bool* ucAttr = (attrs != nullptr) ? attrs->GetBool(2) : nullptr;
+    std::vector<std::vector<int64_t>> inShapes;
+    std::vector<std::vector<int64_t>> outShapes;
+    OP_CHECK_IF(CollectLarsShapes(context, inShapes, outShapes) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "CollectLarsShapes error"), return ge::GRAPH_FAILED);
     LarsAttrs larsAttrs;
-    ResolveAttrs(hpAttr, epsAttr, ucAttr, larsAttrs);
+    ResolveLarsAttrs(context, larsAttrs);
 
-    // --- step 1b: PadAndSqueeze + CheckBroadcastShape ---
-    std::vector<int64_t> max_bro;
-    std::vector<std::vector<int64_t>> normal_in, normal_out;
-    if (!PadAndSqueeze(in_shapes, out_shapes, max_bro, normal_in, normal_out)) {
-        return ge::GRAPH_FAILED;
-    }
-    int64_t eff_rank = (int64_t)max_bro.size();
-    int64_t bad_dim = -1;
-    if (!CheckBroadcastShape(normal_in, normal_out, eff_rank, &bad_dim)) {
-        return ge::GRAPH_FAILED;
-    }
-
-    // --- step 2: TilingKey dispatch ---
-    int64_t tilingKey = ChooseTilingKey(eff_rank);
+    LarsV2UpdateBroadcastInfo broadcastInfo;
+    OP_CHECK_IF(PrepareLarsBroadcast(context, inShapes, outShapes, broadcastInfo) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "PrepareLarsBroadcast error"), return ge::GRAPH_FAILED);
+    int64_t tilingKey = ChooseTilingKey(broadcastInfo.effectiveRank);
     if (tilingKey < 0) {
         return ge::GRAPH_FAILED; // effective rank > 8 unsupported
     }
 
-    // --- step 3: UB split + multi-core split + per_buf ---
     SplitResult split{};
-    if (!FindSplitAxis(max_bro, dtypeSize, (int64_t)ubSize, kPhysNodes, split)) {
-        return ge::GRAPH_FAILED;
-    }
     MultiCoreResult mc{};
-    if (!MultiCoreSplit(max_bro, split, (int64_t)coreNum, mc)) {
-        return ge::GRAPH_FAILED;
-    }
-    int64_t perBufBytes = ComputePerBufBytes((int64_t)ubSize, kPhysNodes);
-
-    // --- step 4: fill TilingData + set key/block-dim/workspace ---
-    // key=4 -> TilingData4 (RANK=4 template), key=8 -> TilingData8 (RANK=8 template).
-    if (tilingKey == LARS_V2_UPDATE_RANK_8) {
-        TilingData8* td = context->GetTilingData<TilingData8>();
-        if (td != nullptr) {
-            FillTilingData<8>(td, split, mc, eff_rank, perBufBytes, max_bro, normal_in, normal_out, larsAttrs);
-        }
-        context->SetTilingKey(GET_TPL_TILING_KEY(LARS_V2_UPDATE_RANK_8));
-    } else {
-        TilingData4* td = context->GetTilingData<TilingData4>();
-        if (td != nullptr) {
-            FillTilingData<4>(td, split, mc, eff_rank, perBufBytes, max_bro, normal_in, normal_out, larsAttrs);
-        }
-        context->SetTilingKey(GET_TPL_TILING_KEY(LARS_V2_UPDATE_RANK_4));
-    }
+    int64_t perBufBytes = 0;
+    OP_CHECK_IF(CalcLarsSplit(platformInfo, broadcastInfo, split, mc, perBufBytes) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "CalcLarsSplit error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        DispatchLarsTiling(context, tilingKey, broadcastInfo, split, mc, perBufBytes, larsAttrs) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "DispatchLarsTiling error"), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(static_cast<uint32_t>(mc.num_cores > 0 ? mc.num_cores : 1));
 
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-    ws[0] = static_cast<size_t>(plat.GetLibApiWorkSpaceSize());
+    ws[0] = platformInfo.workspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 

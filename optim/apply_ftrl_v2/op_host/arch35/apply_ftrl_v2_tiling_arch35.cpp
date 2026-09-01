@@ -23,12 +23,14 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_common/op_host/tiling_base_util.h"
 #include "../../op_kernel/arch35/apply_ftrl_v2_tiling_data.h"
 
 namespace optiling {
 
 using Ops::Base::CeilAlign;
 using Ops::Base::CeilDiv;
+using Ops::Base::EnsureNotScalar;
 using Ops::Base::FloorAlign;
 using Ops::Base::FloorDiv;
 
@@ -54,15 +56,12 @@ constexpr uint32_t UB_UTILIZATION_NUM = 90; // UB 利用率上限分子（90%）
 constexpr uint32_t UB_UTILIZATION_DEN = 100;
 constexpr uint64_t UB_SIZE_FALLBACK = 192 * 1024; // UB 大小兜底值（192KB）
 
-static const gert::Shape g_vec_1_shape = {1};
-
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
-{
-    if (in_shape.GetDimNum() == 0) {
-        return g_vec_1_shape;
-    }
-    return in_shape;
-}
+struct ApplyFtrlV2RuntimeInfo {
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    int64_t totalElements = 0;
+    ge::DataType dataType = ge::DT_UNDEFINED;
+};
 
 // 获取平台信息
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
@@ -155,6 +154,17 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus PrepareApplyFtrlV2Runtime(gert::TilingContext* context, ApplyFtrlV2RuntimeInfo& info)
+{
+    OP_CHECK_IF(GetPlatformInfo(context, &info.ubSize, &info.coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ApplyFtrlV2 GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeAttrsInfo(context, &info.totalElements, &info.dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ApplyFtrlV2 GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ApplyFtrlV2 GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 // UB 切分：计算 tileLength / ubFormer（先于多核切分，用于限制 blockFormer 上限）
 static void CalcUbTiling(uint64_t ubSize, uint32_t minDtypeBits, ge::DataType dataType, ApplyFtrlV2TilingData* tiling,
                          gert::TilingContext* context)
@@ -218,57 +228,43 @@ static void CalcUbLoops(int64_t totalElements, ApplyFtrlV2TilingData* tiling)
 // Tiling 分发入口
 static ge::graphStatus ApplyFtrlV2TilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter ApplyFtrlV2TilingFunc");
-    // 1. 获取平台信息
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
+    ApplyFtrlV2RuntimeInfo runtimeInfo;
+    OP_CHECK_IF(PrepareApplyFtrlV2Runtime(context, runtimeInfo) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "PrepareApplyFtrlV2Runtime error"), return ge::GRAPH_FAILED);
 
-    // 2. 获取 shape/dtype
-    int64_t totalElements;
-    ge::DataType dataType;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalElements, &dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
-    // 3. Workspace
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
-
-    // 4. 初始化 TilingData
     ApplyFtrlV2TilingData* tiling = context->GetTilingData<ApplyFtrlV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ApplyFtrlV2TilingData), 0, sizeof(ApplyFtrlV2TilingData)) != EOK,
                 OP_LOGE(context, "memset tiling error"), return ge::GRAPH_FAILED);
 
     // 5. dtype 相关参数
-    uint32_t dtypeSize = (dataType == ge::DT_FLOAT) ? BYTES_PER_FP32 : BYTES_PER_HALF;
+    uint32_t dtypeSize = (runtimeInfo.dataType == ge::DT_FLOAT) ? BYTES_PER_FP32 : BYTES_PER_HALF;
     uint32_t minDtypeBits = dtypeSize * BITS_PER_BYTE;
 
     // 空 Tensor 快速返回
-    if (totalElements == 0) {
+    if (runtimeInfo.totalElements == 0) {
         tiling->totalElements = 0;
         context->SetBlockDim(1);
         return ge::GRAPH_SUCCESS;
     }
 
-    // 6. UB 切分
-    CalcUbTiling(ubSize, minDtypeBits, dataType, tiling, context);
+    CalcUbTiling(runtimeInfo.ubSize, minDtypeBits, runtimeInfo.dataType, tiling, context);
 
-    // 7. 多核切分
-    CalcBlockTiling(totalElements, minDtypeBits, coreNum, tiling);
+    CalcBlockTiling(runtimeInfo.totalElements, minDtypeBits, runtimeInfo.coreNum, tiling);
 
-    // 8. 循环次数计算
-    CalcUbLoops(totalElements, tiling);
+    CalcUbLoops(runtimeInfo.totalElements, tiling);
 
     // 9. 标量参数（lr/l1/l2/l2_shrinkage/lr_power 由 kernel 从 GM_ADDR 读取，
     //    tiling data 中保留字段但置 0，避免 tiling 阶段无法读 0-d tensor 数据）
-    tiling->totalElements = static_cast<uint32_t>(totalElements);
+    tiling->totalElements = static_cast<uint32_t>(runtimeInfo.totalElements);
     tiling->dtypeSize = static_cast<uint8_t>(dtypeSize);
 
     // 10. 设置 BlockDim 和 TilingKey
     context->SetBlockDim(tiling->blockDim);
 
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%u, blockDim=%u, tileLength=%u", tiling->totalElements,
+            tiling->blockDim, tiling->tileLength);
     return ge::GRAPH_SUCCESS;
 }
 

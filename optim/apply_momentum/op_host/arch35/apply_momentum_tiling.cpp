@@ -177,6 +177,8 @@ ge::graphStatus ApplyMomentumRegbaseTiling::SetTilingData()
     uint32_t blockDim = static_cast<uint32_t>(tiling_->elewiseTiling.blockNum);
     OP_CHECK_IF(blockDim <= 0, OP_LOGE(tilingContext_, "Get blockDim failed"), return ge::GRAPH_FAILED);
     tilingContext_->SetBlockDim(blockDim);
+    OP_LOGI(tilingContext_->GetNodeName(), "[TilingData] tilingKey=%lu, blockDim=%u",
+            static_cast<unsigned long>(tilingKey_), blockDim);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -199,7 +201,7 @@ ge::graphStatus ApplyMomentumRegbaseTiling::RunTiling()
 
 ge::graphStatus Tiling4ApplyMomentum(gert::TilingContext* context)
 {
-    OP_LOGD(context, "Tiling4ApplyMomentum running begin");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     ApplyMomentumRegbaseTiling tiling(context);
     return tiling.RunTiling();
 }

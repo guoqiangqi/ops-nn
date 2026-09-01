@@ -18,6 +18,7 @@
  * 输出 dtype = 输入 dtype（same_as_first_input）
  */
 
+#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
@@ -37,10 +38,17 @@ static ge::graphStatus InferShape4LpNormUpdateV2(gert::InferShapeContext* contex
 
     // 输出形状 = 输入形状
     *outputShape = *inputShape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s", Ops::Base::ToString(*outputShape).c_str());
 
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(LpNormUpdateV2).InferShape(InferShape4LpNormUpdateV2);
+static ge::graphStatus InferDataType4LpNormUpdateV2(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(LpNormUpdateV2).InferShape(InferShape4LpNormUpdateV2).InferDataType(InferDataType4LpNormUpdateV2);
 
 } // namespace ops

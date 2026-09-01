@@ -29,93 +29,121 @@ static constexpr size_t IDX_DOUT = 2;
 static constexpr size_t WORKSPACE_NUM = 1;
 static constexpr size_t MAX_DIM_NUM = 8;
 
-static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingContext* context)
+struct SigmoidCrossEntropyGradInputInfo {
+    gert::Shape predictShape;
+    int64_t totalElements = 1;
+    ge::DataType inputDtype = ge::DT_UNDEFINED;
+};
+
+static bool IsSigmoidCrossEntropyGradSupportedDtype(ge::DataType dtype)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
+    switch (dtype) {
+        case ge::DT_FLOAT16:
+        case ge::DT_FLOAT:
+        case ge::DT_BF16:
+            return true;
+        default:
+            return false;
     }
+}
+
+static int64_t CalcShapeElements(const gert::Shape& shape)
+{
+    int64_t totalElements = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        totalElements *= shape.GetDim(i);
+    }
+    return totalElements;
+}
+
+static ge::graphStatus ReadPredictInfo(gert::TilingContext* context, SigmoidCrossEntropyGradInputInfo& info)
+{
     auto nodeName = context->GetNodeName();
-    if (nodeName != nullptr) {
-        OP_LOGI(nodeName, "Enter SigmoidCrossEntropyWithLogitsGradTilingFunc");
-    }
     auto predictShapePtr = context->GetInputShape(IDX_PREDICT);
     if (predictShapePtr == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    auto predictShape = predictShapePtr->GetStorageShape();
+    info.predictShape = predictShapePtr->GetStorageShape();
 
-    OP_CHECK_IF(predictShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(nodeName, "predict dim num must be <= 8, got %zu", predictShape.GetDimNum()),
+    OP_CHECK_IF(info.predictShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(nodeName, "predict dim num must be <= 8, got %zu", info.predictShape.GetDimNum()),
                 return ge::GRAPH_FAILED);
-
-    int64_t totalElements = 1;
-    for (size_t i = 0; i < predictShape.GetDimNum(); ++i) {
-        totalElements *= predictShape.GetDim(i);
-    }
+    info.totalElements = CalcShapeElements(info.predictShape);
 
     auto predictDesc = context->GetInputDesc(IDX_PREDICT);
     if (predictDesc == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    ge::DataType inputDtype = predictDesc->GetDataType();
-
-    const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
-    OP_CHECK_IF(supportedDtypes.count(inputDtype) == 0,
-                OP_LOGE(nodeName, "predict only support FP16/FP32/BF16, got %d", static_cast<int32_t>(inputDtype)),
+    info.inputDtype = predictDesc->GetDataType();
+    OP_CHECK_IF(!IsSigmoidCrossEntropyGradSupportedDtype(info.inputDtype),
+                OP_LOGE(nodeName, "predict only support FP16/FP32/BF16, got %d", static_cast<int32_t>(info.inputDtype)),
                 return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    auto targetDesc = context->GetInputDesc(IDX_TARGET);
-    if (targetDesc == nullptr) {
+static ge::graphStatus CheckInputDtype(gert::TilingContext* context, size_t inputIdx, const char* inputName,
+                                       ge::DataType expectDtype)
+{
+    auto nodeName = context->GetNodeName();
+    auto desc = context->GetInputDesc(inputIdx);
+    if (desc == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    ge::DataType targetDtype = targetDesc->GetDataType();
-    OP_CHECK_IF(supportedDtypes.count(targetDtype) == 0,
-                OP_LOGE(nodeName, "target only support FP16/FP32/BF16, got %d", static_cast<int32_t>(targetDtype)),
+    ge::DataType dtype = desc->GetDataType();
+    OP_CHECK_IF(!IsSigmoidCrossEntropyGradSupportedDtype(dtype),
+                OP_LOGE(nodeName, "%s only support FP16/FP32/BF16, got %d", inputName, static_cast<int32_t>(dtype)),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(expectDtype != dtype,
+                OP_LOGE(nodeName, "predict and %s dtype must be the same, predict=%d, %s=%d", inputName,
+                        static_cast<int32_t>(expectDtype), inputName, static_cast<int32_t>(dtype)),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    auto doutDesc = context->GetInputDesc(IDX_DOUT);
-    if (doutDesc == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    ge::DataType doutDtype = doutDesc->GetDataType();
-    OP_CHECK_IF(supportedDtypes.count(doutDtype) == 0,
-                OP_LOGE(nodeName, "dout only support FP16/FP32/BF16, got %d", static_cast<int32_t>(doutDtype)),
+static ge::graphStatus CheckShapeRank(gert::TilingContext* context, const gert::Shape& shape, const char* inputName)
+{
+    auto nodeName = context->GetNodeName();
+    OP_CHECK_IF(shape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(nodeName, "%s dim num must be <= 8, got %zu", inputName, shape.GetDimNum()),
                 return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    OP_CHECK_IF(inputDtype != targetDtype,
-                OP_LOGE(nodeName, "predict and target dtype must be the same, predict=%d, target=%d",
-                        static_cast<int32_t>(inputDtype), static_cast<int32_t>(targetDtype)),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputDtype != doutDtype,
-                OP_LOGE(nodeName, "predict and dout dtype must be the same, predict=%d, dout=%d",
-                        static_cast<int32_t>(inputDtype), static_cast<int32_t>(doutDtype)),
-                return ge::GRAPH_FAILED);
-
+static ge::graphStatus CheckTargetAndDoutInfo(gert::TilingContext* context,
+                                              const SigmoidCrossEntropyGradInputInfo& info)
+{
+    auto nodeName = context->GetNodeName();
+    OP_CHECK_IF(CheckInputDtype(context, IDX_TARGET, "target", info.inputDtype) != ge::GRAPH_SUCCESS,
+                OP_LOGE(nodeName, "Check target dtype failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckInputDtype(context, IDX_DOUT, "dout", info.inputDtype) != ge::GRAPH_SUCCESS,
+                OP_LOGE(nodeName, "Check dout dtype failed"), return ge::GRAPH_FAILED);
     auto targetShapePtr = context->GetInputShape(IDX_TARGET);
     OP_CHECK_NULL_WITH_CONTEXT(context, targetShapePtr);
     auto targetShape = targetShapePtr->GetStorageShape();
-    OP_CHECK_IF(targetShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(nodeName, "target dim num must be <= 8, got %zu", targetShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShapeRank(context, targetShape, "target") != ge::GRAPH_SUCCESS,
+                OP_LOGE(nodeName, "Check target shape rank failed"), return ge::GRAPH_FAILED);
 
     auto doutShapePtr = context->GetInputShape(IDX_DOUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, doutShapePtr);
     auto doutShape = doutShapePtr->GetStorageShape();
-    OP_CHECK_IF(doutShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(nodeName, "dout dim num must be <= 8, got %zu", doutShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShapeRank(context, doutShape, "dout") != ge::GRAPH_SUCCESS,
+                OP_LOGE(nodeName, "Check dout shape rank failed"), return ge::GRAPH_FAILED);
 
-    bool targetShapeEqual = (predictShape.GetDimNum() == targetShape.GetDimNum());
-    for (size_t i = 0; i < predictShape.GetDimNum() && targetShapeEqual; ++i) {
-        if (predictShape.GetDim(i) != targetShape.GetDim(i)) {
+    bool targetShapeEqual = (info.predictShape.GetDimNum() == targetShape.GetDimNum());
+    for (size_t i = 0; i < info.predictShape.GetDimNum() && targetShapeEqual; ++i) {
+        if (info.predictShape.GetDim(i) != targetShape.GetDim(i)) {
             targetShapeEqual = false;
         }
     }
     OP_CHECK_IF(!targetShapeEqual, OP_LOGE(nodeName, "target shape must be equal to predict shape"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(predictShape.GetShapeSize() != doutShape.GetShapeSize(),
+    OP_CHECK_IF(info.predictShape.GetShapeSize() != doutShape.GetShapeSize(),
                 OP_LOGE(nodeName, "predict and dout shape size must be equal"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
+static ge::graphStatus SetSigmoidCrossEntropyGradTiling(gert::TilingContext* context, int64_t totalElements)
+{
     SigmoidCrossEntropyWithLogitsGradTilingData*
         tilingData = context->GetTilingData<SigmoidCrossEntropyWithLogitsGradTilingData>();
     if (tilingData == nullptr) {
@@ -130,7 +158,27 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
         ws[0] = 0;
     }
     context->SetBlockDim(1);
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalLength=%lu, tileNum=%u", tilingData->totalLength,
+            tilingData->tileNum);
     return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto nodeName = context->GetNodeName();
+    OP_LOGD(nodeName, "Begin the tiling process for Arch35 architecture");
+    if (nodeName != nullptr) {
+        OP_LOGI(nodeName, "Enter SigmoidCrossEntropyWithLogitsGradTilingFunc");
+    }
+    SigmoidCrossEntropyGradInputInfo inputInfo;
+    OP_CHECK_IF(ReadPredictInfo(context, inputInfo) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "ReadPredictInfo failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckTargetAndDoutInfo(context, inputInfo) != ge::GRAPH_SUCCESS,
+                OP_LOGE(nodeName, "CheckTargetAndDoutInfo failed"), return ge::GRAPH_FAILED);
+    return SetSigmoidCrossEntropyGradTiling(context, inputInfo.totalElements);
 }
 
 static ge::graphStatus ParseForSigmoidCrossEntropyWithLogitsGrad(gert::TilingParseContext* context)

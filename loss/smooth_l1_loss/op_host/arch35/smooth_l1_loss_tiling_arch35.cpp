@@ -59,100 +59,168 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
-{
-    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+struct SmoothL1LossRuntimeInfo {
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    int64_t totalIdx = 0;
+    ge::DataType dataType = ge::DT_UNDEFINED;
+    float sigma = 1.0f;
+};
 
+static bool IsSmoothL1LossSupportedDtype(ge::DataType dataType)
+{
+    switch (dataType) {
+        case ge::DT_FLOAT16:
+        case ge::DT_FLOAT:
+        case ge::DT_BF16:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static ge::graphStatus CheckSmoothL1LossShape(const gert::Shape& predictShape, const gert::Shape& labelShape,
+                                              gert::TilingContext* context)
+{
+    OP_CHECK_IF(predictShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "predict dim num must be <= 8, got %zu", predictShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(labelShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "label dim num must be <= 8, got %zu", labelShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(predictShape.GetDimNum() != labelShape.GetDimNum(),
+                OP_LOGE(context, "predict and label dim num must be the same, predict %zu, label %zu",
+                        predictShape.GetDimNum(), labelShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < predictShape.GetDimNum(); i++) {
+        int64_t predictDim = predictShape.GetDim(i);
+        int64_t labelDim = labelShape.GetDim(i);
+        OP_CHECK_IF(predictDim != -1 && labelDim != -1 && predictDim != labelDim,
+                    OP_LOGE(context, "predict and label shape mismatch at dim %zu, predict %ld, label %ld", i,
+                            predictDim, labelDim),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus ReadSmoothL1LossShapeInfo(gert::TilingContext* context, SmoothL1LossRuntimeInfo& info)
+{
     auto predictShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, predictShape);
     auto predictStorageShape = EnsureNotScalar(predictShape->GetStorageShape());
-    int64_t totalIdx = predictStorageShape.GetShapeSize();
-
-    OP_CHECK_IF(predictStorageShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(context, "predict dim num must be <= 8, got %zu", predictStorageShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
-
     auto labelShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, labelShape);
     auto labelStorageShape = EnsureNotScalar(labelShape->GetStorageShape());
-    OP_CHECK_IF(labelStorageShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE(context, "label dim num must be <= 8, got %zu", labelStorageShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(predictStorageShape.GetDimNum() != labelStorageShape.GetDimNum(),
-                OP_LOGE(context, "predict and label dim num must be the same, predict %zu, label %zu",
-                        predictStorageShape.GetDimNum(), labelStorageShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
-    for (size_t i = 0; i < predictStorageShape.GetDimNum(); i++) {
-        int64_t predictDim = predictStorageShape.GetDim(i);
-        int64_t labelDim = labelStorageShape.GetDim(i);
-        if (predictDim != -1 && labelDim != -1 && predictDim != labelDim) {
-            OP_LOGE(context, "predict and label shape mismatch at dim %zu, predict %ld, label %ld", i, predictDim,
-                    labelDim);
-            return ge::GRAPH_FAILED;
-        }
-    }
+    OP_CHECK_IF(CheckSmoothL1LossShape(predictStorageShape, labelStorageShape, context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "CheckSmoothL1LossShape error"), return ge::GRAPH_FAILED);
+    info.totalIdx = predictStorageShape.GetShapeSize();
+    return ge::GRAPH_SUCCESS;
+}
 
+static ge::graphStatus ReadSmoothL1LossDtypeInfo(gert::TilingContext* context, SmoothL1LossRuntimeInfo& info)
+{
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
-
-    const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
-    OP_CHECK_IF(supportedDtypes.count(dataType) == 0,
-                OP_LOGE(context, "predict only support FP16/FP32/BF16, got %d", static_cast<int32_t>(dataType)),
+    info.dataType = inputDesc->GetDataType();
+    OP_CHECK_IF(!IsSmoothL1LossSupportedDtype(info.dataType),
+                OP_LOGE(context, "predict only support FP16/FP32/BF16, got %d", static_cast<int32_t>(info.dataType)),
                 return ge::GRAPH_FAILED);
 
     auto labelDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, labelDesc);
-    OP_CHECK_IF(dataType != labelDesc->GetDataType(), OP_LOGE(context, "predict and label dtype must be the same"),
+    OP_CHECK_IF(info.dataType != labelDesc->GetDataType(), OP_LOGE(context, "predict and label dtype must be the same"),
                 return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    SmoothL1Loss::SmoothL1LossTilingData* tiling = context->GetTilingData<SmoothL1Loss::SmoothL1LossTilingData>();
+static ge::graphStatus ReadSmoothL1LossAttrs(gert::TilingContext* context, SmoothL1LossRuntimeInfo& info)
+{
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const float* sigmaPtr = attrs->GetAttrPointer<float>(0);
+    info.sigma = (sigmaPtr == nullptr) ? 1.0f : *sigmaPtr;
+    OP_CHECK_IF(
+        info.sigma < 0,
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "sigma", std::to_string(info.sigma).c_str(), "non-negative"),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus PrepareSmoothL1LossRuntime(gert::TilingContext* context, SmoothL1LossRuntimeInfo& info)
+{
+    OP_CHECK_IF(GetPlatformInfo(context, info.ubSize, info.coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ReadSmoothL1LossShapeInfo(context, info) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ReadSmoothL1LossShapeInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ReadSmoothL1LossDtypeInfo(context, info) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ReadSmoothL1LossDtypeInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ReadSmoothL1LossAttrs(context, info) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ReadSmoothL1LossAttrs error"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus InitSmoothL1LossTiling(gert::TilingContext* context,
+                                              SmoothL1Loss::SmoothL1LossTilingData*& tiling)
+{
+    tiling = context->GetTilingData<SmoothL1Loss::SmoothL1LossTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(SmoothL1Loss::SmoothL1LossTilingData), 0,
                          sizeof(SmoothL1Loss::SmoothL1LossTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const float* sigmaPtr = attrs->GetAttrPointer<float>(0);
-    float sigma = (sigmaPtr == nullptr) ? 1.0f : *sigmaPtr;
-    OP_CHECK_IF(
-        sigma < 0,
-        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "sigma", std::to_string(sigma).c_str(), "non-negative"),
-        return ge::GRAPH_FAILED);
-
+static void SetSmoothL1LossScalarTiling(SmoothL1Loss::SmoothL1LossTilingData* tiling, float sigma)
+{
     tiling->Sigma = sigma;
     tiling->MultiplyValue = fabsf(sigma) < 1e-6f ? 0.0f : 0.5f / sigma;
     tiling->AddsValue = NEGTIVE_CONST_HALF * sigma;
+}
+
+static void SetSmoothL1LossNonEmptyTiling(gert::TilingContext* context, SmoothL1Loss::SmoothL1LossTilingData* tiling,
+                                          const SmoothL1LossRuntimeInfo& info)
+{
+    int64_t ubBlockSize = GetUbBlockSize(context);
+    int64_t inputTypeSize = (info.dataType == ge::DT_FLOAT) ? 4 : 2;
+    tiling->totalNum = info.totalIdx;
+    tiling->blockFactor = CeilAlign(CeilDiv(info.totalIdx, info.coreNum), ubBlockSize);
+    int64_t bufferNum = BUFFER_NUM_SB;
+    int64_t alignUnit = (ubBlockSize > COMPARE_ALIGN_ELEMENTS) ? ubBlockSize : COMPARE_ALIGN_ELEMENTS;
+    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(info.ubSize) / inputTypeSize, bufferNum), alignUnit);
+    int64_t maxUbElems = static_cast<int64_t>(info.ubSize) / 4 / 6;
+    if (tiling->ubFactor > maxUbElems) {
+        tiling->ubFactor = FloorAlign(maxUbElems, alignUnit);
+    }
+}
+
+static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
+    SmoothL1LossRuntimeInfo runtimeInfo;
+    OP_CHECK_IF(PrepareSmoothL1LossRuntime(context, runtimeInfo) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "PrepareSmoothL1LossRuntime error"), return ge::GRAPH_FAILED);
+    SmoothL1Loss::SmoothL1LossTilingData* tiling = nullptr;
+    OP_CHECK_IF(InitSmoothL1LossTiling(context, tiling) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "InitSmoothL1LossTiling error"), return ge::GRAPH_FAILED);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    SetSmoothL1LossScalarTiling(tiling, runtimeInfo.sigma);
 
     int64_t usedCoreNum = 1;
-
-    if (totalIdx > 0) {
-        int64_t ubBlockSize = GetUbBlockSize(context);
-        int64_t inputTypeSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
-        tiling->totalNum = totalIdx;
-        tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
-        usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
-        int64_t bufferNum = BUFFER_NUM_SB;
-        int64_t alignUnit = (ubBlockSize > COMPARE_ALIGN_ELEMENTS) ? ubBlockSize : COMPARE_ALIGN_ELEMENTS;
-        tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / inputTypeSize, bufferNum), alignUnit);
-        int64_t maxUbElems = static_cast<int64_t>(ubSize) / 4 / 6;
-        if (tiling->ubFactor > maxUbElems) {
-            tiling->ubFactor = FloorAlign(maxUbElems, alignUnit);
-        }
+    if (runtimeInfo.totalIdx > 0) {
+        SetSmoothL1LossNonEmptyTiling(context, tiling, runtimeInfo);
+        usedCoreNum = CeilDiv(runtimeInfo.totalIdx, tiling->blockFactor);
         currentWorkspace[0] = WS_SYS_SIZE;
     } else {
         currentWorkspace[0] = 0;
     }
 
     context->SetBlockDim(usedCoreNum);
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] Sigma=%f, MultiplyValue=%f, AddsValue=%f, totalNum=%ld, blockFactor=%ld, ubFactor=%ld",
+            tiling->Sigma, tiling->MultiplyValue, tiling->AddsValue, tiling->totalNum, tiling->blockFactor,
+            tiling->ubFactor);
     return ge::GRAPH_SUCCESS;
 }
 

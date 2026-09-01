@@ -42,6 +42,15 @@ constexpr int64_t DOUBLE_BUFFER_MULTIPLIER = 2;
 constexpr float DEFAULT_NEGATIVE_SLOPE = 0.2f;
 constexpr float DEFAULT_SCALE = 1.414213562373f;
 
+struct FusedBiasLeakyReluRuntimeInfo {
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    int64_t totalNum = 0;
+    ge::DataType dataType = ge::DT_UNDEFINED;
+    float negativeSlope = DEFAULT_NEGATIVE_SLOPE;
+    float scale = DEFAULT_SCALE;
+};
+
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
@@ -130,76 +139,94 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus FusedBiasLeakyReluTilingFunc(gert::TilingContext* context)
+static ge::graphStatus PrepareFusedBiasLeakyReluRuntime(gert::TilingContext* context,
+                                                        FusedBiasLeakyReluRuntimeInfo& info)
 {
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(GetPlatformInfo(context, info.ubSize, info.coreNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-
-    int64_t totalNum;
-    ge::DataType dataType;
-    float negativeSlope;
-    float scale;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, totalNum, dataType, negativeSlope, scale) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
+    OP_CHECK_IF(
+        GetShapeAttrsInfo(context, info.totalNum, info.dataType, info.negativeSlope, info.scale) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    FusedBiasLeakyReluTilingData* tiling = context->GetTilingData<FusedBiasLeakyReluTilingData>();
+static ge::graphStatus InitFusedBiasLeakyReluTiling(gert::TilingContext* context, FusedBiasLeakyReluTilingData*& tiling)
+{
+    tiling = context->GetTilingData<FusedBiasLeakyReluTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(FusedBiasLeakyReluTilingData), 0, sizeof(FusedBiasLeakyReluTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    if (totalNum == 0) {
-        tiling->totalNum = 0;
-        tiling->blockFactor = 0;
-        tiling->ubFactor = 0;
-        tiling->negativeSlope = negativeSlope;
-        tiling->scale = scale;
-        context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(0));
-        return ge::GRAPH_SUCCESS;
-    }
+static ge::graphStatus HandleFusedBiasLeakyReluEmpty(gert::TilingContext* context, FusedBiasLeakyReluTilingData* tiling,
+                                                     const FusedBiasLeakyReluRuntimeInfo& info)
+{
+    tiling->totalNum = 0;
+    tiling->blockFactor = 0;
+    tiling->ubFactor = 0;
+    tiling->negativeSlope = info.negativeSlope;
+    tiling->scale = info.scale;
+    context->SetBlockDim(1);
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(0));
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, negativeSlope=%f, scale=%f", tiling->totalNum,
+            tiling->blockFactor, tiling->ubFactor, tiling->negativeSlope, tiling->scale);
+    return ge::GRAPH_SUCCESS;
+}
 
-    int64_t typeSize = (dataType == ge::DT_FLOAT16) ? TYPE_SIZE_FP16 : TYPE_SIZE_FP32;
-    int64_t ubBlockSize = BLOCK_ALIGN_BYTES / typeSize;
-
-    int64_t blockFactor = CeilAlign(CeilDiv(totalNum, coreNum), ubBlockSize);
-    int64_t usedCoreNum = CeilDiv(totalNum, blockFactor);
-
-    // FP16 path needs extra Cast buffers (xFp32, biasFp32, yFp32) at FP32 size
-    bool isFp16 = (dataType == ge::DT_FLOAT16);
-    int64_t extraBuf = isFp16 ? FP16_CAST_BUF_NUM : 0;
-    int64_t totalBufNum = TENSOR_NUM + extraBuf;
-
-    int64_t loopCountIfDouble = CeilDiv(
-        blockFactor, static_cast<int64_t>(ubSize) / typeSize / (totalBufNum * DOUBLE_BUFFER_MULTIPLIER));
-    uint64_t useDoubleBuffer = (loopCountIfDouble >= DOUBLE_BUFFER_THRESHOLD) ? 1 : 0;
-
-    // UB budget: TENSOR_NUM queue buffers (doubled if double buffer) + extraBuf cast bufs (single)
-    int64_t queueBufNum = TENSOR_NUM * (useDoubleBuffer ? DOUBLE_BUFFER_MULTIPLIER : 1);
-    int64_t ubFactor;
+static int64_t CalcFusedBiasLeakyReluUbFactor(uint64_t ubSize, ge::DataType dataType, int64_t queueBufNum,
+                                              int64_t ubBlockSize)
+{
+    const bool isFp16 = (dataType == ge::DT_FLOAT16);
     if (isFp16) {
-        // FP16: queue buffers × sizeof(half) + cast bufs × sizeof(float)
-        // Queue buffers are doubled in double buffer mode; cast bufs (TBuf) are single
         int64_t bytesPerElem = queueBufNum * TYPE_SIZE_FP16 + FP16_CAST_BUF_NUM * TYPE_SIZE_FP32;
-        ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem), ubBlockSize);
-    } else {
-        ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / typeSize, queueBufNum), ubBlockSize);
+        return FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem), ubBlockSize);
     }
+    return FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / TYPE_SIZE_FP32, queueBufNum), ubBlockSize);
+}
 
-    tiling->totalNum = totalNum;
+static uint64_t SetFusedBiasLeakyReluNonEmptyTiling(gert::TilingContext* context, FusedBiasLeakyReluTilingData* tiling,
+                                                    const FusedBiasLeakyReluRuntimeInfo& info)
+{
+    int64_t typeSize = (info.dataType == ge::DT_FLOAT16) ? TYPE_SIZE_FP16 : TYPE_SIZE_FP32;
+    int64_t ubBlockSize = BLOCK_ALIGN_BYTES / typeSize;
+    int64_t blockFactor = CeilAlign(CeilDiv(info.totalNum, info.coreNum), ubBlockSize);
+    int64_t usedCoreNum = CeilDiv(info.totalNum, blockFactor);
+    const bool isFp16 = (info.dataType == ge::DT_FLOAT16);
+    int64_t totalBufNum = TENSOR_NUM + (isFp16 ? FP16_CAST_BUF_NUM : 0);
+    int64_t loopCountIfDouble = CeilDiv(
+        blockFactor, static_cast<int64_t>(info.ubSize) / typeSize / (totalBufNum * DOUBLE_BUFFER_MULTIPLIER));
+    uint64_t useDoubleBuffer = (loopCountIfDouble >= DOUBLE_BUFFER_THRESHOLD) ? 1 : 0;
+    int64_t queueBufNum = TENSOR_NUM * (useDoubleBuffer ? DOUBLE_BUFFER_MULTIPLIER : 1);
+    tiling->totalNum = info.totalNum;
     tiling->blockFactor = blockFactor;
-    tiling->ubFactor = ubFactor;
-    tiling->negativeSlope = negativeSlope;
-    tiling->scale = scale;
-
+    tiling->ubFactor = CalcFusedBiasLeakyReluUbFactor(info.ubSize, info.dataType, queueBufNum, ubBlockSize);
+    tiling->negativeSlope = info.negativeSlope;
+    tiling->scale = info.scale;
     context->SetBlockDim(usedCoreNum);
+    return useDoubleBuffer;
+}
 
+static ge::graphStatus FusedBiasLeakyReluTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
+    FusedBiasLeakyReluRuntimeInfo runtimeInfo;
+    OP_CHECK_IF(PrepareFusedBiasLeakyReluRuntime(context, runtimeInfo) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "PrepareFusedBiasLeakyReluRuntime error"), return ge::GRAPH_FAILED);
+    FusedBiasLeakyReluTilingData* tiling = nullptr;
+    OP_CHECK_IF(InitFusedBiasLeakyReluTiling(context, tiling) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "InitFusedBiasLeakyReluTiling error"), return ge::GRAPH_FAILED);
+    if (runtimeInfo.totalNum == 0) {
+        return HandleFusedBiasLeakyReluEmpty(context, tiling, runtimeInfo);
+    }
+    uint64_t useDoubleBuffer = SetFusedBiasLeakyReluNonEmptyTiling(context, tiling, runtimeInfo);
     ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
-
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, negativeSlope=%f, scale=%f", tiling->totalNum,
+            tiling->blockFactor, tiling->ubFactor, tiling->negativeSlope, tiling->scale);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <set>
+#include <sstream>
 #include <graph/utils/type_utils.h>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -222,6 +223,87 @@ static std::string Arr2String(const int64_t* arr, int64_t n)
     return oss.str();
 }
 
+template <int64_t R>
+static void FillApplyAdamV2MaxShape(ApplyAdamV2TilingData<R>* tiling, const std::vector<int64_t>& maxBroShape,
+                                    int64_t rank, int64_t delta)
+{
+    for (int64_t d = 0; d < delta; d++)
+        tiling->maxBroShape[d] = 1;
+    for (int64_t d = 0; d < rank; d++)
+        tiling->maxBroShape[d + delta] = maxBroShape[d];
+}
+
+template <int64_t R>
+static void FillApplyAdamV2InputSlots(ApplyAdamV2TilingData<R>* tiling,
+                                      const std::vector<std::vector<int64_t>>& inputShapes,
+                                      const std::vector<std::vector<int64_t>>& inputStrides, int64_t numIn,
+                                      int64_t rank, int64_t delta)
+{
+    for (int64_t i = 0; i < numIn; i++) {
+        for (int64_t d = 0; d < delta; d++) {
+            tiling->inputShapes[i][d] = 1;
+            tiling->inputStrides[i][d] = 0;
+        }
+        for (int64_t d = 0; d < rank; d++) {
+            tiling->inputShapes[i][d + delta] = inputShapes[i][d];
+            tiling->inputStrides[i][d + delta] = inputStrides[i][d];
+        }
+    }
+    for (int64_t i = numIn; i < kMaxInputSlots; i++)
+        for (int64_t d = 0; d < R; d++) {
+            tiling->inputShapes[i][d] = 1;
+            tiling->inputStrides[i][d] = 0;
+        }
+}
+
+template <int64_t R>
+static void FillApplyAdamV2OutputSlots(ApplyAdamV2TilingData<R>* tiling,
+                                       const std::vector<std::vector<int64_t>>& outputShapes,
+                                       const std::vector<std::vector<int64_t>>& outputStrides, int64_t numOut,
+                                       int64_t rank, int64_t delta)
+{
+    for (int64_t i = 0; i < numOut; i++) {
+        for (int64_t d = 0; d < delta; d++) {
+            tiling->outputShapes[i][d] = 1;
+            tiling->outputStrides[i][d] = 0;
+        }
+        for (int64_t d = 0; d < rank; d++) {
+            tiling->outputShapes[i][d + delta] = outputShapes[i][d];
+            tiling->outputStrides[i][d + delta] = outputStrides[i][d];
+        }
+    }
+    for (int64_t i = numOut; i < kMaxOutputSlots; i++)
+        for (int64_t d = 0; d < R; d++) {
+            tiling->outputShapes[i][d] = 1;
+            tiling->outputStrides[i][d] = 0;
+        }
+}
+
+template <int64_t R>
+static void LogApplyAdamV2TilingData(gert::TilingContext* ctx, const ApplyAdamV2TilingData<R>* tiling, int64_t numIn,
+                                     int64_t numOut, int64_t rank)
+{
+    std::ostringstream details;
+    details << "max_bro_shape=" << Arr2String(tiling->maxBroShape, R);
+    for (int64_t i = 0; i < numIn; i++) {
+        details << ", input[" << i << "]: shape=" << Arr2String(tiling->inputShapes[i], R)
+                << " stride=" << Arr2String(tiling->inputStrides[i], R);
+    }
+    for (int64_t i = 0; i < numOut; i++) {
+        details << ", output[" << i << "]: shape=" << Arr2String(tiling->outputShapes[i], R)
+                << " stride=" << Arr2String(tiling->outputStrides[i], R);
+    }
+    const std::string detailsText = details.str();
+    OP_LOGI(ctx->GetNodeName(),
+            "[TilingData] perBufBytes=%ld, rank=%ld, R=%d, split(axis=%ld, a_i=%ld, a_o=%ld, a_i_tail=%ld), "
+            "multicore(numCores=%ld, totalTiles=%ld, tilesMain=%ld, coresTail=%ld), numInputs=%ld, numOutputs=%ld, "
+            "adamModeFlag=%ld, clipCoeff=%f, %s",
+            tiling->perBufBytes, rank, (int)R, tiling->split.axis, tiling->split.aI, tiling->split.aO,
+            tiling->split.aITail, tiling->multicore.numCores, tiling->multicore.totalTiles, tiling->multicore.tilesMain,
+            tiling->multicore.coresTail, tiling->numInputs, tiling->numOutputs, tiling->adamModeFlag, tiling->clipCoeff,
+            detailsText.c_str());
+}
+
 ApplyAdamV2Tiling::ApplyAdamV2Tiling(gert::TilingContext* ctx) : ctx_(ctx) {}
 
 void ApplyAdamV2Tiling::SetCompileInfo(uint64_t coreNum, uint64_t ubSize, int64_t adamModeFlag)
@@ -404,53 +486,13 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
     tiling->rank = rank_;
     int64_t delta = R - rank_; // front-padding count
 
-    // max_bro_shape: front-pad with 1s, actual values shifted right
-    for (int64_t d = 0; d < delta; d++)
-        tiling->maxBroShape[d] = 1;
-    for (int64_t d = 0; d < rank_; d++)
-        tiling->maxBroShape[d + delta] = max_bro_shape_[d];
-
-    // split axis shifted right by delta
+    FillApplyAdamV2MaxShape(tiling, max_bro_shape_, rank_, delta);
     tiling->split.axis += delta;
-
     tiling->numInputs = num_in;
     tiling->numOutputs = num_out;
 
-    // Each input: front-pad shape=1 stride=0, actual values shifted right
-    for (int64_t i = 0; i < num_in; i++) {
-        for (int64_t d = 0; d < delta; d++) {
-            tiling->inputShapes[i][d] = 1;
-            tiling->inputStrides[i][d] = 0;
-        }
-        for (int64_t d = 0; d < rank_; d++) {
-            tiling->inputShapes[i][d + delta] = normal_input_shapes_[i][d];
-            tiling->inputStrides[i][d + delta] = in_strides[i][d];
-        }
-    }
-    // Unused input slots: fill with shape=1, stride=0
-    for (int64_t i = num_in; i < kMaxInputSlots; i++)
-        for (int64_t d = 0; d < R; d++) {
-            tiling->inputShapes[i][d] = 1;
-            tiling->inputStrides[i][d] = 0;
-        }
-
-    // Each output: front-pad shape=1 stride=0, actual values shifted right
-    for (int64_t i = 0; i < num_out; i++) {
-        for (int64_t d = 0; d < delta; d++) {
-            tiling->outputShapes[i][d] = 1;
-            tiling->outputStrides[i][d] = 0;
-        }
-        for (int64_t d = 0; d < rank_; d++) {
-            tiling->outputShapes[i][d + delta] = normal_output_shapes_[i][d];
-            tiling->outputStrides[i][d + delta] = out_strides[i][d];
-        }
-    }
-    // Unused output slots: fill with shape=1, stride=0
-    for (int64_t i = num_out; i < kMaxOutputSlots; i++)
-        for (int64_t d = 0; d < R; d++) {
-            tiling->outputShapes[i][d] = 1;
-            tiling->outputStrides[i][d] = 0;
-        }
+    FillApplyAdamV2InputSlots(tiling, normal_input_shapes_, in_strides, num_in, rank_, delta);
+    FillApplyAdamV2OutputSlots(tiling, normal_output_shapes_, out_strides, num_out, rank_, delta);
 
     // ApplyAdamV2 specific fields
     tiling->adamModeFlag = adam_mode_flag_;
@@ -461,25 +503,7 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
     tiling->lrVal = 0.0f;       // kernel reads from GM if needed
 
     ctx_->SetBlockDim(tiling->multicore.numCores);
-
-    OP_LOGI(ctx_->GetNodeName(),
-            "TilingData: per_buf_bytes=%ld rank=%ld->R=%d "
-            "max_bro_shape=%s "
-            "split(axis=%ld a_i=%ld a_o=%ld a_i_tail=%ld) "
-            "multi(cores=%ld tiles=%ld main=%ld core_tail=%ld) num_in=%ld num_out=%ld "
-            "adam_mode=%ld clip_coeff=%f",
-            tiling->perBufBytes, rank_, (int)R, Arr2String(tiling->maxBroShape, R).c_str(), tiling->split.axis,
-            tiling->split.aI, tiling->split.aO, tiling->split.aITail, tiling->multicore.numCores,
-            tiling->multicore.totalTiles, tiling->multicore.tilesMain, tiling->multicore.coresTail, num_in, num_out,
-            tiling->adamModeFlag, tiling->clipCoeff);
-
-    for (int64_t i = 0; i < num_in; i++)
-        OP_LOGI(ctx_->GetNodeName(), "TilingData input[%ld]: shape=%s stride=%s", i,
-                Arr2String(tiling->inputShapes[i], R).c_str(), Arr2String(tiling->inputStrides[i], R).c_str());
-    for (int64_t i = 0; i < num_out; i++)
-        OP_LOGI(ctx_->GetNodeName(), "TilingData output[%ld]: shape=%s stride=%s", i,
-                Arr2String(tiling->outputShapes[i], R).c_str(), Arr2String(tiling->outputStrides[i], R).c_str());
-
+    LogApplyAdamV2TilingData(ctx_, tiling, num_in, num_out, rank_);
     return GRAPH_SUCCESS;
 }
 
@@ -505,6 +529,7 @@ ge::graphStatus ApplyAdamV2Tiling::RunTiling()
 
 static ge::graphStatus TilingFuncApplyAdamV2(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter ApplyAdamV2TilingFunc");
 
     // Read platform info

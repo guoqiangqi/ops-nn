@@ -208,6 +208,103 @@ static const int kTensorGmIdx[kNumTensorInputs] = {0, 1, 3};
 
 FusedMulApplyKerasMomentumTiling::FusedMulApplyKerasMomentumTiling(gert::TilingContext* ctx) : ctx_(ctx) {}
 
+static std::string FmakmArr2String(const int64_t* data, int64_t size)
+{
+    std::ostringstream os;
+    os << "[";
+    for (int64_t i = 0; i < size; ++i) {
+        if (i != 0) {
+            os << ",";
+        }
+        os << data[i];
+    }
+    os << "]";
+    return os.str();
+}
+
+template <int64_t R>
+static void FillFmakmMaxShape(FusedMulApplyKerasMomentumTilingData<R>* tiling, const std::vector<int64_t>& maxBroShape,
+                              int64_t delta, int64_t rank)
+{
+    for (int64_t d = 0; d < delta; d++) {
+        tiling->max_bro_shape[d] = 1;
+    }
+    for (int64_t d = 0; d < rank; d++) {
+        tiling->max_bro_shape[d + delta] = maxBroShape[d];
+    }
+}
+
+template <int64_t R>
+static void FillFmakmInputSlots(FusedMulApplyKerasMomentumTilingData<R>* tiling,
+                                const std::vector<std::vector<int64_t>>& normalInputShapes,
+                                const std::vector<std::vector<int64_t>>& inputStrides, int64_t numIn, int64_t delta,
+                                int64_t rank)
+{
+    for (int64_t i = 0; i < numIn; i++) {
+        for (int64_t d = 0; d < delta; d++) {
+            tiling->input_shapes[i][d] = 1;
+            tiling->input_strides[i][d] = 0;
+        }
+        for (int64_t d = 0; d < rank; d++) {
+            tiling->input_shapes[i][d + delta] = normalInputShapes[i][d];
+            tiling->input_strides[i][d + delta] = inputStrides[i][d];
+        }
+    }
+    for (int64_t i = numIn; i < kMaxInputSlots; i++) {
+        for (int64_t d = 0; d < R; d++) {
+            tiling->input_shapes[i][d] = 1;
+            tiling->input_strides[i][d] = 0;
+        }
+    }
+}
+
+template <int64_t R>
+static void FillFmakmOutputSlots(FusedMulApplyKerasMomentumTilingData<R>* tiling,
+                                 const std::vector<std::vector<int64_t>>& normalOutputShapes,
+                                 const std::vector<std::vector<int64_t>>& outputStrides, int64_t numOut, int64_t delta,
+                                 int64_t rank)
+{
+    for (int64_t i = 0; i < numOut; i++) {
+        for (int64_t d = 0; d < delta; d++) {
+            tiling->output_shapes[i][d] = 1;
+            tiling->output_strides[i][d] = 0;
+        }
+        for (int64_t d = 0; d < rank; d++) {
+            tiling->output_shapes[i][d + delta] = normalOutputShapes[i][d];
+            tiling->output_strides[i][d + delta] = outputStrides[i][d];
+        }
+    }
+    for (int64_t i = numOut; i < kMaxOutputSlots; i++) {
+        for (int64_t d = 0; d < R; d++) {
+            tiling->output_shapes[i][d] = 1;
+            tiling->output_strides[i][d] = 0;
+        }
+    }
+}
+
+template <int64_t R>
+static void LogFmakmTilingData(gert::TilingContext* context, const FusedMulApplyKerasMomentumTilingData<R>* tiling)
+{
+    std::ostringstream details;
+    details << "max_bro_shape=" << FmakmArr2String(tiling->max_bro_shape, R);
+    for (int64_t i = 0; i < kMaxInputSlots; ++i) {
+        details << ", input_shapes[" << i << "]=" << FmakmArr2String(tiling->input_shapes[i], R) << ", input_strides["
+                << i << "]=" << FmakmArr2String(tiling->input_strides[i], R);
+    }
+    for (int64_t o = 0; o < kMaxOutputSlots; ++o) {
+        details << ", output_shapes[" << o << "]=" << FmakmArr2String(tiling->output_shapes[o], R)
+                << ", output_strides[" << o << "]=" << FmakmArr2String(tiling->output_strides[o], R);
+    }
+    const std::string detailsText = details.str();
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] per_buf_bytes=%ld, rank=%ld, use_nesterov=%ld, split=(%ld,%ld,%ld,%ld), "
+            "multicore=(%ld,%ld,%ld,%ld), num_inputs=%ld, num_outputs=%ld, %s",
+            tiling->per_buf_bytes, tiling->rank, tiling->use_nesterov, tiling->split.axis, tiling->split.a_i,
+            tiling->split.a_o, tiling->split.a_i_tail, tiling->multicore.num_cores, tiling->multicore.total_tiles,
+            tiling->multicore.tiles_main, tiling->multicore.cores_tail, tiling->num_inputs, tiling->num_outputs,
+            detailsText.c_str());
+}
+
 ge::graphStatus FusedMulApplyKerasMomentumTiling::GetShapeInfo()
 {
     auto compileInfo = static_cast<const FusedMulApplyKerasMomentumCompileInfo*>(ctx_->GetCompileInfo());
@@ -308,48 +405,16 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::DoTilingAndSet()
     tiling->rank = rank_;
     int64_t delta = R - rank_;
 
-    for (int64_t d = 0; d < delta; d++)
-        tiling->max_bro_shape[d] = 1;
-    for (int64_t d = 0; d < rank_; d++)
-        tiling->max_bro_shape[d + delta] = max_bro_shape_[d];
+    FillFmakmMaxShape(tiling, max_bro_shape_, delta, rank_);
     tiling->split.axis += delta;
 
     tiling->num_inputs = num_in;
     tiling->num_outputs = num_out;
 
-    for (int64_t i = 0; i < num_in; i++) {
-        for (int64_t d = 0; d < delta; d++) {
-            tiling->input_shapes[i][d] = 1;
-            tiling->input_strides[i][d] = 0;
-        }
-        for (int64_t d = 0; d < rank_; d++) {
-            tiling->input_shapes[i][d + delta] = normal_input_shapes_[i][d];
-            tiling->input_strides[i][d + delta] = in_strides[i][d];
-        }
-    }
-    for (int64_t i = num_in; i < kMaxInputSlots; i++)
-        for (int64_t d = 0; d < R; d++) {
-            tiling->input_shapes[i][d] = 1;
-            tiling->input_strides[i][d] = 0;
-        }
-
-    for (int64_t i = 0; i < num_out; i++) {
-        for (int64_t d = 0; d < delta; d++) {
-            tiling->output_shapes[i][d] = 1;
-            tiling->output_strides[i][d] = 0;
-        }
-        for (int64_t d = 0; d < rank_; d++) {
-            tiling->output_shapes[i][d + delta] = normal_output_shapes_[i][d];
-            tiling->output_strides[i][d + delta] = out_strides[i][d];
-        }
-    }
-    for (int64_t i = num_out; i < kMaxOutputSlots; i++)
-        for (int64_t d = 0; d < R; d++) {
-            tiling->output_shapes[i][d] = 1;
-            tiling->output_strides[i][d] = 0;
-        }
-
+    FillFmakmInputSlots(tiling, normal_input_shapes_, in_strides, num_in, delta, rank_);
+    FillFmakmOutputSlots(tiling, normal_output_shapes_, out_strides, num_out, delta, rank_);
     ctx_->SetBlockDim(tiling->multicore.num_cores);
+    LogFmakmTilingData(ctx_, tiling);
     return GRAPH_SUCCESS;
 }
 
@@ -371,7 +436,7 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::RunTiling()
 
 static ge::graphStatus TilingFuncFmakm(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter FusedMulApplyKerasMomentumTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     FusedMulApplyKerasMomentumTiling tiling(context);
     auto ret = tiling.RunTiling();
     if (ret != GRAPH_SUCCESS)

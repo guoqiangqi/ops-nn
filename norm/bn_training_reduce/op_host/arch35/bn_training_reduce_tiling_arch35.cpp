@@ -242,29 +242,30 @@ bool IsLegalTilingKey(int64_t tilingKey)
            key == BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_R;
 }
 
-} // namespace
-
-ge::graphStatus TilingFunc(gert::TilingContext* context)
+void LogBNTrainingReduceTilingData(gert::TilingContext* context, const BNTrainingReduceTilingData* tilingData)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] axisNum=%d, axisShape=[%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld], "
+            "axisStride=[%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld], aLoopCntTotal=%ld, aSplitChunkCnt=%ld, "
+            "aBigCoreLoopCnt=%ld, aSmallCoreLoopCnt=%ld, aBigCoreCnt=%d, usedCoreNum=%d, aSplitAxisIdx=%d, "
+            "rSplitAxisIdx=%d, aUbFactor=%ld, aUbFactorAlign=%ld, rUbFactor=%ld, rUbFactorAlign=%ld, "
+            "innerAProd=%ld, innerAProdAlign=%ld, innerRProd=%ld, innerRProdAlign=%ld, rLoopCntTotal=%ld, "
+            "preReduceUbSize=%ld, postReduceUbSize=%ld, tmpBufUbSize=%ld, cacheBufUbSize=%ld, rGroupCnt=%ld",
+            tilingData->axisNum, tilingData->axisShape[0], tilingData->axisShape[1], tilingData->axisShape[2],
+            tilingData->axisShape[3], tilingData->axisShape[4], tilingData->axisShape[5], tilingData->axisShape[6],
+            tilingData->axisShape[7], tilingData->axisShape[8], tilingData->axisStride[0], tilingData->axisStride[1],
+            tilingData->axisStride[2], tilingData->axisStride[3], tilingData->axisStride[4], tilingData->axisStride[5],
+            tilingData->axisStride[6], tilingData->axisStride[7], tilingData->axisStride[8], tilingData->aLoopCntTotal,
+            tilingData->aSplitChunkCnt, tilingData->aBigCoreLoopCnt, tilingData->aSmallCoreLoopCnt,
+            tilingData->aBigCoreCnt, tilingData->usedCoreNum, tilingData->aSplitAxisIdx, tilingData->rSplitAxisIdx,
+            tilingData->aUbFactor, tilingData->aUbFactorAlign, tilingData->rUbFactor, tilingData->rUbFactorAlign,
+            tilingData->innerAProd, tilingData->innerAProdAlign, tilingData->innerRProd, tilingData->innerRProdAlign,
+            tilingData->rLoopCntTotal, tilingData->preReduceUbSize, tilingData->postReduceUbSize,
+            tilingData->tmpBufUbSize, tilingData->cacheBufUbSize, tilingData->rGroupCnt);
+}
 
-    OP_LOGI(context->GetNodeName(), "Enter TilingFunc");
-    BNTrainingReducePublicInputs inputs;
-    if (!PopulateInterfaceInputs(context, inputs) || !PopulatePlatformInputs(context, inputs)) {
-        OP_LOGE(context, "Failed to populate BNTrainingReduce tiling inputs.");
-        return ge::GRAPH_FAILED;
-    }
-    BNTrainingReducePublicResult result;
-    if (!TryBuildSmallRConfig(inputs, result)) {
-        result = ComputeBNTrainingReducePublicTiling(inputs);
-    }
-    if (result.status != BNTrainingReducePublicStatus::SUCCESS || !IsLegalTilingKey(result.tilingKey)) {
-        OP_LOGE(context, "Failed to compute a legal BNTrainingReduce tiling result.");
-        return ge::GRAPH_FAILED;
-    }
-
+ge::graphStatus ApplyBNTrainingReduceResult(gert::TilingContext* context, const BNTrainingReducePublicResult& result)
+{
     auto* tilingData = context->GetTilingData<BNTrainingReduceTilingData>();
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     if (tilingData == nullptr || workspaceSizes == nullptr) {
@@ -280,10 +281,35 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "Failed to set BNTrainingReduce tiling key or block dim.");
         return ge::GRAPH_FAILED;
     }
-
     *tilingData = result.tilingData;
     workspaceSizes[0] = result.workspaceSize;
+    LogBNTrainingReduceTilingData(context, tilingData);
     return ge::GRAPH_SUCCESS;
+}
+
+} // namespace
+
+ge::graphStatus TilingFunc(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
+    BNTrainingReducePublicInputs inputs;
+    if (!PopulateInterfaceInputs(context, inputs) || !PopulatePlatformInputs(context, inputs)) {
+        OP_LOGE(context, "Failed to populate BNTrainingReduce tiling inputs.");
+        return ge::GRAPH_FAILED;
+    }
+    BNTrainingReducePublicResult result;
+    if (!TryBuildSmallRConfig(inputs, result)) {
+        result = ComputeBNTrainingReducePublicTiling(inputs);
+    }
+    if (result.status != BNTrainingReducePublicStatus::SUCCESS || !IsLegalTilingKey(result.tilingKey)) {
+        OP_LOGE(context, "Failed to compute a legal BNTrainingReduce tiling result.");
+        return ge::GRAPH_FAILED;
+    }
+    return ApplyBNTrainingReduceResult(context, result);
 }
 
 IMPL_OP_OPTILING(BNTrainingReduce)
