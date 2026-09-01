@@ -15,6 +15,12 @@
 
 #include "../inc/macro.h"
 
+#if ASC_DEVKIT_MAJOR < 9 || (ASC_DEVKIT_MAJOR == 9 && ASC_DEVKIT_MINOR <= 0)
+#define IS_BLAZE false
+#else
+#define IS_BLAZE true
+#endif
+
 #if (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510) || __FIXED_POINT_ONLY_CUBE_TO_L0C__
 #include "../mat_mul_v3/mat_mul_v3_common.h"          // 共有,BLOCK_SIZE等定义
 #include "./arch35/fused_mat_mul_tilingkey.h"         // 共有,tilingKey模板参数
@@ -33,6 +39,12 @@
 #include "../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h" // 3510独有,K=0清零输出
 #include "./arch35/fused_mat_mul_input_k_eq_zero_copy_x3.h"            // 3510 K=0 add returns x3
 #include "./arch35/fused_mat_mul_with_scale_add_asw_basic.h"           // BMM scale/add epilogue
+#if IS_BLAZE
+#include "../mat_mul_v3/arch35/mat_mul_pingpong_basic.h"
+#include "../mat_mul_v3/arch35/mat_mul_fixpipe.h"
+#include "../mat_mul_v3/arch35/mat_mul_al1_full_load.h"
+#include "../mat_mul_v3/arch35/mat_mul_bl1_full_load.h"
+#endif
 #endif
 
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
@@ -239,6 +251,19 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
     constexpr bool bTran = (TRANS_MODEL == 2 || TRANS_MODEL == 3);
     using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
     using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
+
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && IS_BLAZE
+    using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
+    using layoutB = AscendC::Std::conditional_t<
+        bTran,
+        AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), AscendC::Te::ZNLayoutPtn,
+                                    AscendC::Te::DNExtLayoutPtn>,
+        AscendC::Std::conditional_t<(format_x2 == CubeFormat::NZ), AscendC::Te::NZLayoutPtn,
+                                    AscendC::Te::NDExtLayoutPtn>>;
+    // C GM layout
+    using layoutC = AscendC::Te::NDExtLayoutPtn;
+#endif
+
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     constexpr bool isScaleAdd = OPTYPE == F_OPTYPE_SCALE_ADD;
     if constexpr (isScaleAdd) {
@@ -790,6 +815,85 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                 }
             } else { // 不支持非Basic、STREAM_K
                 static_assert(AscendC::Std::always_false_v<decltype(MODEL)>, "not support yet");
+            }
+        }
+    } else if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL) {
+        if constexpr (OPTYPE == F_OPTYPE_RELU) { // Relu
+            if constexpr (MODEL == MAT_MUL_BASIC) {
+                if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
+                    if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+                        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+#if IS_BLAZE
+                        MatmulV3Advanced::MatMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
+                                                            layoutC, MAT_MUL_NO_FULL_LOAD, OP_TYPE_RELU>(
+                            x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
+#else
+                        MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,
+                                                          layout::RowMajor, MAT_MUL_NO_FULL_LOAD, OP_TYPE_RELU>(
+                            x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
+#endif
+                    } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
+                        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+#if IS_BLAZE
+                        MatmulV3Advanced::MatMulFixpipeOptiTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS,
+                                                                        layoutA, layoutB, layoutC, MAT_MUL_NO_FULL_LOAD,
+                                                                        L0C2OUT_MODEL, OP_TYPE_RELU>(
+                            x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData);
+#else
+                        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout,
+                                                                     bLayout, layout::RowMajor, MAT_MUL_NO_FULL_LOAD,
+                                                                     OP_TYPE_RELU>(x1GM, x2GM, biasGM, yGM, workspaceGM,
+                                                                                   tilingData);
+#endif
+                    } else {
+                        static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
+                    }
+                } else if constexpr (FULL_LOAD == MAT_MUL_A_FULL_LOAD) {
+                    if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+                        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+#if IS_BLAZE
+                        MatmulV3Advanced::MatMulAL1FullLoadKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA,
+                                                                  layoutB, layoutC, A_FULL_LOAD_MODE, OP_TYPE_RELU>(
+                            x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
+#else
+                        MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,
+                                                          layout::RowMajor, A_FULL_LOAD_MODE, OP_TYPE_EMPTY>(
+                            x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
+#endif
+                    } else {
+                        static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
+                    }
+                } else if constexpr (FULL_LOAD == MAT_MUL_B_FULL_LOAD) {
+                    if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+                        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+#if IS_BLAZE
+                        MatmulV3Advanced::MatMulBL1FullLoadKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA,
+                                                                  layoutB, layoutC, B_FULL_LOAD_MODE, OP_TYPE_RELU>(
+                            x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
+#else
+                        MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,
+                                                          layout::RowMajor, B_FULL_LOAD_MODE, OP_TYPE_EMPTY>(
+                            x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
+#endif
+                    } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
+                        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+#if IS_BLAZE
+                        MatmulV3Advanced::MatMulBL1FullLoadKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA,
+                                                                  layoutB, layoutC, FULL_LOAD, B_FULL_LOAD_MODE,
+                                                                  OP_TYPE_RELU>(x1GM, x2GM, biasGM, yGM, workspaceGM,
+                                                                                tilingData);
+#else
+                        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout,
+                                                                     bLayout, layout::RowMajor, B_FULL_LOAD_MODE,
+                                                                     OP_TYPE_EMPTY>(x1GM, x2GM, biasGM, yGM,
+                                                                                    workspaceGM, tilingData);
+#endif
+                    } else {
+                        static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
+                    }
+                } else {
+                    static_assert(AscendC::Std::always_false_v<decltype(FULL_LOAD)>, "not support yet");
+                }
             }
         }
     } else { // 高阶API
