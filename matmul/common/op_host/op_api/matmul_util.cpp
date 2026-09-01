@@ -1449,6 +1449,11 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
                          output
   */
 
+    // 2D高精度模式下转置为false true
+    if (!(self->IsEmpty() || mat2->IsEmpty()) && IsCapableForMultiMul(self, mat2, cubeMathType)) {
+        CHECK_RET(MultiMulTranspose(self, mat2, cubeMathType, transposeX2, executor), nullptr);
+    }
+
     // 左输入矩阵非连续
     bool isSelfSlice = IsSliceNonContiguous(self, mat2, cubeMathType);
     CHECK_RET(CheckShapeValid(self, mat2, transposeX2, isSelfSlice), nullptr);
@@ -1604,8 +1609,10 @@ bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, int8_t c
 /*
 true : 转置流程正常完成（包括无需转置的提前退出场景）
 false : 转置过程中 l0op::Contiguous / AllocIntArray / l0op::Transpose 返回了 nullptr，说明算子图构建失败
+transposeX2 : 引用传出, 内部对mat2执行l0op::Transpose时置为true
 */
-bool MultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, int8_t cubeMathType, aclOpExecutor* executor)
+bool MultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, int8_t cubeMathType, bool& transposeX2,
+                       aclOpExecutor* executor)
 {
     bool isATrans = IsTransposeLastTwoDims(self);
     bool isBTrans = IsTransposeLastTwoDims(mat2);
@@ -1644,6 +1651,7 @@ bool MultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, int8_t cu
         CHECK_RET(perm != nullptr, false);
         mat2 = l0op::Transpose(mat2, perm, executor);
         CHECK_RET(mat2 != nullptr, false);
+        transposeX2 = true;
     }
     return true;
 }
