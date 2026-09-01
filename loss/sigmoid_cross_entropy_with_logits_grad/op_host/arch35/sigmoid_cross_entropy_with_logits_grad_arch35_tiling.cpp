@@ -35,6 +35,7 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
         return ge::GRAPH_FAILED;
     }
     auto nodeName = context->GetNodeName();
+    OP_LOGD(nodeName, "Begin the tiling process for Arch35 architecture");
     if (nodeName != nullptr) {
         OP_LOGI(nodeName, "Enter SigmoidCrossEntropyWithLogitsGradTilingFunc");
     }
@@ -130,6 +131,8 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
         ws[0] = 0;
     }
     context->SetBlockDim(1);
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalLength=%lu, tileNum=%u", tilingData->totalLength,
+            tilingData->tileNum);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -22,6 +22,7 @@
  * 输出 shape = 输入 shape。canndev 仓原 InferShape 逻辑保留不删，长尾算子仍使用。
  */
 
+#include "util/shape_util.h"
 #include "infershape_elewise_util.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -30,8 +31,14 @@ using namespace ge;
 namespace ops {
 static ge::graphStatus InferShape4Softshrink(gert::InferShapeContext* context)
 {
-    return Ops::Base::InferShape4Elewise(context);
+    const auto ret = Ops::Base::InferShape4Elewise(context);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "SoftShrink InferShape failed"), return ret);
+    const auto outputShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s", Ops::Base::ToString(*outputShape).c_str());
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(Softshrink).InferShape(InferShape4Softshrink);
+IMPL_OP_INFERSHAPE(SoftShrink).InferShape(InferShape4Softshrink);
 } // namespace ops

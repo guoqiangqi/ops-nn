@@ -246,7 +246,7 @@ static ge::graphStatus InitTilingData(gert::TilingContext* context, int64_t tota
 
 static ge::graphStatus ApplyRMSPropTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter ApplyRMSPropTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize = 0; // Minor-4 fix: 显式初始化
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -276,6 +276,8 @@ static ge::graphStatus ApplyRMSPropTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, static_cast<uint32_t>(bufferMode));
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld", tiling->totalNum,
+            tiling->blockFactor, tiling->ubFactor);
     return ge::GRAPH_SUCCESS;
 }
 

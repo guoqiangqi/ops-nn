@@ -350,6 +350,27 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::DoTilingAndSet()
         }
 
     ctx_->SetBlockDim(tiling->multicore.num_cores);
+    OP_LOGI(ctx_->GetNodeName(),
+            "[TilingData] per_buf_bytes=%ld, rank=%ld, use_nesterov=%ld, "
+            "split=(%ld,%ld,%ld,%ld), multicore=(%ld,%ld,%ld,%ld), num_inputs=%ld, num_outputs=%ld",
+            tiling->per_buf_bytes, tiling->rank, tiling->use_nesterov, tiling->split.axis, tiling->split.a_i,
+            tiling->split.a_o, tiling->split.a_i_tail, tiling->multicore.num_cores, tiling->multicore.total_tiles,
+            tiling->multicore.tiles_main, tiling->multicore.cores_tail, tiling->num_inputs, tiling->num_outputs);
+    for (int64_t d = 0; d < R; ++d) {
+        OP_LOGI(ctx_, "[TilingData] max_bro_shape[%ld]=%ld", d, tiling->max_bro_shape[d]);
+    }
+    for (int64_t i = 0; i < kMaxInputSlots; ++i) {
+        for (int64_t d = 0; d < R; ++d) {
+            OP_LOGI(ctx_, "[TilingData] input_shapes[%ld][%ld]=%ld, input_strides[%ld][%ld]=%ld", i, d,
+                    tiling->input_shapes[i][d], i, d, tiling->input_strides[i][d]);
+        }
+    }
+    for (int64_t o = 0; o < kMaxOutputSlots; ++o) {
+        for (int64_t d = 0; d < R; ++d) {
+            OP_LOGI(ctx_, "[TilingData] output_shapes[%ld][%ld]=%ld, output_strides[%ld][%ld]=%ld", o, d,
+                    tiling->output_shapes[o][d], o, d, tiling->output_strides[o][d]);
+        }
+    }
     return GRAPH_SUCCESS;
 }
 
@@ -371,7 +392,7 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::RunTiling()
 
 static ge::graphStatus TilingFuncFmakm(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter FusedMulApplyKerasMomentumTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     FusedMulApplyKerasMomentumTiling tiling(context);
     auto ret = tiling.RunTiling();
     if (ret != GRAPH_SUCCESS)

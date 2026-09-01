@@ -22,7 +22,7 @@
 namespace optiling {
 ge::graphStatus TilingForSoftMarginLoss(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "start tiling");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     auto compileInfo = static_cast<const SoftMarginLossCompileInfo*>(context->GetCompileInfo());
 
     auto selfInputShape = context->GetInputShape(0);
@@ -38,7 +38,21 @@ ge::graphStatus TilingForSoftMarginLoss(gert::TilingContext* context)
 
     OP_LOGD("SoftMarginLossTiling", "Enter SoftMarginLossTiling");
     SoftMarginLossTiling tiling(context);
-    return tiling.RunTiling(compileInfo);
+    ge::graphStatus ret = tiling.RunTiling(compileInfo);
+    if (ret == ge::GRAPH_SUCCESS) {
+        auto* td = context->GetTilingData<SoftMarginLossTilingData>();
+        if (td != nullptr) {
+            OP_LOGI(context->GetNodeName(),
+                    "[TilingData] dim0=%ld, coreNum=%d, ubFormer=%d, blockFormer=%ld, blockNum=%ld, "
+                    "ubLoopOfFormerBlock=%ld, ubLoopOfTailBlock=%ld, ubTailOfFormerBlock=%ld, ubTailOfTailBlock=%ld, "
+                    "elemNum=%ld, scheMode=%lu",
+                    td->baseTiling.dim0, td->baseTiling.coreNum, td->baseTiling.ubFormer, td->baseTiling.blockFormer,
+                    td->baseTiling.blockNum, td->baseTiling.ubLoopOfFormerBlock, td->baseTiling.ubLoopOfTailBlock,
+                    td->baseTiling.ubTailOfFormerBlock, td->baseTiling.ubTailOfTailBlock, td->baseTiling.elemNum,
+                    td->baseTiling.scheMode);
+        }
+    }
+    return ret;
 }
 
 ge::graphStatus TilingPrePareForSoftMarginLoss(gert::TilingParseContext* context)

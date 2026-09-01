@@ -238,6 +238,7 @@ static void ComputeTilingParams(int64_t totalLength, ge::DataType dataType, uint
 static ge::graphStatus SmoothL1LossGradTilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter SmoothL1LossGradTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1. 平台信息 + shape/dtype/属性 + workspace
     uint64_t ubSize;
     int64_t availableCoreNum;
@@ -279,6 +280,11 @@ static ge::graphStatus SmoothL1LossGradTilingFunc(gert::TilingContext* context)
     tiling->blockTail = blockTail;
     tiling->ubFormer = ubFormer;
     context->SetBlockDim(static_cast<uint32_t>(blockNum));
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] totalLength=%ld, sigma=%f, negSigma=%f, recipSigma=%f, coreNum=%d, blockFormer=%ld, "
+            "blockNum=%ld, blockTail=%ld, ubFormer=%ld",
+            tiling->totalLength, tiling->sigma, tiling->negSigma, tiling->recipSigma, tiling->coreNum,
+            tiling->blockFormer, tiling->blockNum, tiling->blockTail, tiling->ubFormer);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -250,7 +250,7 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    OP_LOGI(context->GetNodeName(), "Enter TilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     BNTrainingReducePublicInputs inputs;
     if (!PopulateInterfaceInputs(context, inputs) || !PopulatePlatformInputs(context, inputs)) {
         OP_LOGE(context, "Failed to populate BNTrainingReduce tiling inputs.");
@@ -283,6 +283,29 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
 
     *tilingData = result.tilingData;
     workspaceSizes[0] = result.workspaceSize;
+    OP_LOGI(context->GetNodeName(), "[TilingData] axisNum=%d, axisShape=[%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld]",
+            tilingData->axisNum, tilingData->axisShape[0], tilingData->axisShape[1], tilingData->axisShape[2],
+            tilingData->axisShape[3], tilingData->axisShape[4], tilingData->axisShape[5], tilingData->axisShape[6],
+            tilingData->axisShape[7], tilingData->axisShape[8]);
+    OP_LOGI(context->GetNodeName(), "[TilingData] axisStride=[%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld]",
+            tilingData->axisStride[0], tilingData->axisStride[1], tilingData->axisStride[2], tilingData->axisStride[3],
+            tilingData->axisStride[4], tilingData->axisStride[5], tilingData->axisStride[6], tilingData->axisStride[7],
+            tilingData->axisStride[8]);
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] aLoopCntTotal=%ld, aSplitChunkCnt=%ld, aBigCoreLoopCnt=%ld, "
+            "aSmallCoreLoopCnt=%ld, aBigCoreCnt=%d, usedCoreNum=%d, aSplitAxisIdx=%d, rSplitAxisIdx=%d, "
+            "aUbFactor=%ld, aUbFactorAlign=%ld, rUbFactor=%ld, rUbFactorAlign=%ld, innerAProd=%ld, "
+            "innerAProdAlign=%ld, innerRProd=%ld, innerRProdAlign=%ld, rLoopCntTotal=%ld",
+            tilingData->aLoopCntTotal, tilingData->aSplitChunkCnt, tilingData->aBigCoreLoopCnt,
+            tilingData->aSmallCoreLoopCnt, tilingData->aBigCoreCnt, tilingData->usedCoreNum, tilingData->aSplitAxisIdx,
+            tilingData->rSplitAxisIdx, tilingData->aUbFactor, tilingData->aUbFactorAlign, tilingData->rUbFactor,
+            tilingData->rUbFactorAlign, tilingData->innerAProd, tilingData->innerAProdAlign, tilingData->innerRProd,
+            tilingData->innerRProdAlign, tilingData->rLoopCntTotal);
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] preReduceUbSize=%ld, postReduceUbSize=%ld, tmpBufUbSize=%ld, "
+            "cacheBufUbSize=%ld, rGroupCnt=%ld",
+            tilingData->preReduceUbSize, tilingData->postReduceUbSize, tilingData->tmpBufUbSize,
+            tilingData->cacheBufUbSize, tilingData->rGroupCnt);
     return ge::GRAPH_SUCCESS;
 }
 

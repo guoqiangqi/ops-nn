@@ -113,6 +113,33 @@ void FillTilingData(LarsV2UpdateTilingData<kRank>* td, const SplitResult& split,
         }
     }
 }
+
+template <int64_t kRank>
+void LogTilingData(gert::TilingContext* context, const LarsV2UpdateTilingData<kRank>& td)
+{
+    OP_LOGI(context,
+            "[TilingData] split.axis=%ld, split.a_i=%ld, split.a_o=%ld, split.a_i_tail=%ld, multicore.num_cores=%ld, "
+            "multicore.total_tiles=%ld, multicore.tiles_main=%ld, multicore.cores_tail=%ld, rank=%ld, "
+            "per_buf_bytes=%ld, num_inputs=%ld, num_outputs=%ld, hyperpara=%f, epsilon=%f, use_clip=%ld",
+            td.split.axis, td.split.a_i, td.split.a_o, td.split.a_i_tail, td.multicore.num_cores,
+            td.multicore.total_tiles, td.multicore.tiles_main, td.multicore.cores_tail, td.rank, td.per_buf_bytes,
+            td.num_inputs, td.num_outputs, td.hyperpara, td.epsilon, td.use_clip);
+    for (int64_t d = 0; d < kRank; d++) {
+        OP_LOGI(context, "[TilingData] max_bro_shape[%ld]=%ld", d, td.max_bro_shape[d]);
+    }
+    for (int64_t i = 0; i < kMaxInputSlots; i++) {
+        for (int64_t d = 0; d < kRank; d++) {
+            OP_LOGI(context, "[TilingData] input_shapes[%ld][%ld]=%ld, input_strides[%ld][%ld]=%ld", i, d,
+                    td.input_shapes[i][d], i, d, td.input_strides[i][d]);
+        }
+    }
+    for (int64_t o = 0; o < kMaxOutputSlots; o++) {
+        for (int64_t d = 0; d < kRank; d++) {
+            OP_LOGI(context, "[TilingData] output_shapes[%ld][%ld]=%ld, output_strides[%ld][%ld]=%ld", o, d,
+                    td.output_shapes[o][d], o, d, td.output_strides[o][d]);
+        }
+    }
+}
 } // namespace
 
 // TilingFunc glue (Tiling 整体结构):
@@ -124,7 +151,7 @@ void FillTilingData(LarsV2UpdateTilingData<kRank>* td, const SplitResult& split,
 // key=4 -> TilingData4 (RANK=4 template), key=8 -> TilingData8 (RANK=8 template).
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter LarsV2UpdateTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // --- step 0: platform info ---
     auto platformInfo = context->GetPlatformInfo();
     platform_ascendc::PlatformAscendC plat(platformInfo);
@@ -201,12 +228,14 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         TilingData8* td = context->GetTilingData<TilingData8>();
         if (td != nullptr) {
             FillTilingData<8>(td, split, mc, eff_rank, perBufBytes, max_bro, normal_in, normal_out, larsAttrs);
+            LogTilingData<8>(context, *td);
         }
         context->SetTilingKey(GET_TPL_TILING_KEY(LARS_V2_UPDATE_RANK_8));
     } else {
         TilingData4* td = context->GetTilingData<TilingData4>();
         if (td != nullptr) {
             FillTilingData<4>(td, split, mc, eff_rank, perBufBytes, max_bro, normal_in, normal_out, larsAttrs);
+            LogTilingData<4>(context, *td);
         }
         context->SetTilingKey(GET_TPL_TILING_KEY(LARS_V2_UPDATE_RANK_4));
     }

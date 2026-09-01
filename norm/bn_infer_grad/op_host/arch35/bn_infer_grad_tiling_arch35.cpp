@@ -548,7 +548,7 @@ ge::graphStatus BNInferGradTiling::DoTilingAndSet()
     ctx_->SetBlockDim(tiling->multicore.num_cores);
 
     OP_LOGI(ctx_->GetNodeName(),
-            "TilingData: per_buf_bytes=%ld rank=%ld->R=%d max_bro_shape=%s "
+            "[TilingData] per_buf_bytes=%ld rank=%ld->R=%d max_bro_shape=%s "
             "split(axis=%ld a_i=%ld a_o=%ld a_i_tail=%ld) "
             "multi(cores=%ld tiles=%ld main=%ld core_tail=%ld) eps=%f",
             tiling->per_buf_bytes, rank_, (int)R, Arr2String(tiling->max_bro_shape, R).c_str(), tiling->split.axis,
@@ -584,7 +584,7 @@ ge::graphStatus BNInferGradTiling::RunTiling()
 
 static ge::graphStatus BNInferGradTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter BNInferGradTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     BNInferGradTiling tiling(context);
     auto ret = tiling.RunTiling();
     if (ret != GRAPH_SUCCESS)

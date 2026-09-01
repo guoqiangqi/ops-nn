@@ -208,7 +208,7 @@ static ge::graphStatus ComputeTilingSplit(gert::TilingContext* context, LpNormUp
 static ge::graphStatus LpNormUpdateV2TilingFunc(gert::TilingContext* context)
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    OP_LOGI(context->GetNodeName(), "Enter LpNormUpdateV2TilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
 
     // Step 1: 获取平台运行信息
     uint64_t ubSize = 0;
@@ -252,6 +252,10 @@ static ge::graphStatus LpNormUpdateV2TilingFunc(gert::TilingContext* context)
     if (dim0 == 0) {
         context->SetBlockDim(1);
         ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(0));
+        OP_LOGI(context,
+                "[TilingData] dim0=0, epsilonEff=%f, invP=%f, tilingKey=%d, coreNum=0, blockFormer=0, blockNum=0, "
+                "ubFormer=0, ubLoopOfFormerBlock=0, ubLoopOfTailBlock=0, ubTailOfFormerBlock=0, ubTailOfTailBlock=0",
+                tiling->epsilonEff, tiling->invP, tiling->tilingKey);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -262,11 +266,13 @@ static ge::graphStatus LpNormUpdateV2TilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(tiling->coreNum);
     ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(tilingKey));
-    OP_LOGD(context,
-            "LpNormUpdateV2: TilingKey=%d | dtype=%s | dim0=%ld, coreNum=%d, blockFormer=%ld, blockNum=%ld, "
-            "ubFormer=%ld, epsilonEff=%f, invP=%f",
-            tilingKey, ge::TypeUtils::DataTypeToAscendString(dataType).GetString(), dim0, tiling->coreNum,
-            tiling->blockFormer, tiling->blockNum, tiling->ubFormer, epsilonEff, invP);
+    OP_LOGI(
+        context,
+        "[TilingData] dim0=%ld, epsilonEff=%f, invP=%f, tilingKey=%d, coreNum=%d, blockFormer=%ld, blockNum=%ld, "
+        "ubFormer=%ld, ubLoopOfFormerBlock=%ld, ubLoopOfTailBlock=%ld, ubTailOfFormerBlock=%ld, ubTailOfTailBlock=%ld",
+        tiling->dim0, tiling->epsilonEff, tiling->invP, tiling->tilingKey, tiling->coreNum, tiling->blockFormer,
+        tiling->blockNum, tiling->ubFormer, tiling->ubLoopOfFormerBlock, tiling->ubLoopOfTailBlock,
+        tiling->ubTailOfFormerBlock, tiling->ubTailOfTailBlock);
 
     return ge::GRAPH_SUCCESS;
 }

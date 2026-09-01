@@ -228,6 +228,26 @@ static void FillIOStrides(FusedBiasLeakyReluGradTilingData<kRank>* td, const std
     }
 }
 
+template <int64_t kRank>
+static void LogIOStrides(gert::TilingContext* context, const FusedBiasLeakyReluGradTilingData<kRank>& td)
+{
+    for (int64_t d = 0; d < kRank; ++d) {
+        OP_LOGI(context, "[TilingData] max_bro_shape[%ld]=%ld", d, td.max_bro_shape[d]);
+    }
+    for (int64_t i = 0; i < kMaxInputSlots; ++i) {
+        for (int64_t d = 0; d < kRank; ++d) {
+            OP_LOGI(context, "[TilingData] input_shapes[%ld][%ld]=%ld, input_strides[%ld][%ld]=%ld", i, d,
+                    td.input_shapes[i][d], i, d, td.input_strides[i][d]);
+        }
+    }
+    for (int64_t o = 0; o < kMaxOutputSlots; ++o) {
+        for (int64_t d = 0; d < kRank; ++d) {
+            OP_LOGI(context, "[TilingData] output_shapes[%ld][%ld]=%ld, output_strides[%ld][%ld]=%ld", o, d,
+                    td.output_shapes[o][d], o, d, td.output_strides[o][d]);
+        }
+    }
+}
+
 // ===========================================================================
 // Tiling main function
 // ===========================================================================
@@ -282,7 +302,13 @@ static ge::graphStatus DoTiling(gert::TilingContext* context, const std::vector<
     if (ws != nullptr) {
         ws[0] = 0;
     }
-
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] rank=%ld, per_buf_bytes=%ld, num_inputs=%ld, num_outputs=%ld, "
+            "negative_slope=%f, scale=%f, split=(%ld,%ld,%ld,%ld), multicore=(%ld,%ld,%ld,%ld)",
+            td->rank, td->per_buf_bytes, td->num_inputs, td->num_outputs, td->negative_slope, td->scale, td->split.axis,
+            td->split.a_i, td->split.a_o, td->split.a_i_tail, td->multicore.num_cores, td->multicore.total_tiles,
+            td->multicore.tiles_main, td->multicore.cores_tail);
+    LogIOStrides<kRank>(context, *td);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -376,6 +402,13 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context)
         }
         td->per_buf_bytes = kAlignBytes;
         td->multicore.num_cores = 1;
+        OP_LOGI(context->GetNodeName(),
+                "[TilingData] rank=%ld, per_buf_bytes=%ld, num_inputs=%ld, num_outputs=%ld, "
+                "negative_slope=%f, scale=%f, split=(%ld,%ld,%ld,%ld), multicore=(%ld,%ld,%ld,%ld)",
+                td->rank, td->per_buf_bytes, td->num_inputs, td->num_outputs, td->negative_slope, td->scale,
+                td->split.axis, td->split.a_i, td->split.a_o, td->split.a_i_tail, td->multicore.num_cores,
+                td->multicore.total_tiles, td->multicore.tiles_main, td->multicore.cores_tail);
+        LogIOStrides<4>(context, *td);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -385,7 +418,7 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context)
 // ===========================================================================
 static ge::graphStatus TilingFuncFusedBiasLeakyReluGrad(gert::TilingContext* context)
 {
-    OP_LOGD(context, "Enter TilingFuncFusedBiasLeakyReluGrad");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
 
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);

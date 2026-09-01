@@ -132,6 +132,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus FusedBiasLeakyReluTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -160,6 +161,9 @@ static ge::graphStatus FusedBiasLeakyReluTilingFunc(gert::TilingContext* context
         tiling->scale = scale;
         context->SetBlockDim(1);
         ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(0));
+        OP_LOGI(context->GetNodeName(),
+                "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, negativeSlope=%f, scale=%f",
+                tiling->totalNum, tiling->blockFactor, tiling->ubFactor, tiling->negativeSlope, tiling->scale);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -199,7 +203,9 @@ static ge::graphStatus FusedBiasLeakyReluTilingFunc(gert::TilingContext* context
     context->SetBlockDim(usedCoreNum);
 
     ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
-
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, negativeSlope=%f, scale=%f", tiling->totalNum,
+            tiling->blockFactor, tiling->ubFactor, tiling->negativeSlope, tiling->scale);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -462,6 +462,9 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
 
     ctx_->SetBlockDim(tiling->multicore.numCores);
 
+    OP_LOGI(ctx_->GetNodeName(), "[TilingData] rank=%ld, perBufBytes=%ld, numCores=%ld", tiling->rank,
+            tiling->perBufBytes, tiling->multicore.numCores);
+
     OP_LOGI(ctx_->GetNodeName(),
             "TilingData: per_buf_bytes=%ld rank=%ld->R=%d "
             "max_bro_shape=%s "
@@ -505,6 +508,7 @@ ge::graphStatus ApplyAdamV2Tiling::RunTiling()
 
 static ge::graphStatus TilingFuncApplyAdamV2(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter ApplyAdamV2TilingFunc");
 
     // Read platform info

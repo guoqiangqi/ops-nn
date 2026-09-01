@@ -163,17 +163,16 @@ ge::graphStatus IndexCheckTiling::RunKernelTiling()
 
 void IndexCheckTiling::TilingDataPrint() const
 {
-    OP_LOGD(tilingContext_, "tilingKey:              %lu", tilingKey_);
-    OP_LOGD(tilingContext_, "usedCoreNum:            %lu", usedCoreNum_);
-    OP_LOGD(tilingContext_, "tensorId:               %lu", tensorId_);
-    OP_LOGD(tilingContext_, "maxBatchSize:           %lu", maxBatchSize_);
+    OP_LOGI(tilingContext_, "[TilingData] tilingKey=%lu, usedCoreNum=%lu, tensorId=%lu, maxBatchSize=%lu", tilingKey_,
+            usedCoreNum_, tensorId_, maxBatchSize_);
     for (uint64_t i = 0; i < tensorId_; i++) {
-        OP_LOGD(tilingContext_, "tensorLen[%lu]:         %lu", i, tensorLens_[i]);
+        OP_LOGI(tilingContext_, "[TilingData] tensorLens[%lu]=%lu", i, tensorLens_[i]);
     }
 }
 
 ge::graphStatus TilingIndexCheck(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     IndexCheckTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
         OP_LOGE(context, "tiling init fail");
