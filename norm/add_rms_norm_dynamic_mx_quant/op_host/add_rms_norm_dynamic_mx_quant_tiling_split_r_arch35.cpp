@@ -47,39 +47,43 @@ uint64_t AddRmsNormDynamicMxQuantSplitRTiling::GetMaxBaseN(uint64_t initialN)
     uint64_t rstdBufSize = Ops::Base::CeilAlign(baseM_ * FP32_SIZE, ubBlockSize_) * DOUBLE_BUFFER;
     uint64_t binaryAddBufSize = Ops::Base::CeilAlign(vlfp32 * FP32_SIZE * NUM_TWO, ubBlockSize_);
 
+    uint64_t vectorTailGuardSize = vlfp32 * FP32_SIZE - ubBlockSize_;
     int64_t powerSplit = GetPowerSplit(initialN);
-    uint64_t cacheBufSize = static_cast<uint64_t>(GetCacheId(powerSplit - 1) + 1) * ubBlockSize_;
 
     while (powerSplit > 1 && NUM_TWO * initialN <= binaryAddElemtMaxLen) {
         uint64_t candidateN = NUM_TWO * initialN;
+        uint64_t quantInputElementsAligned = Ops::Base::CeilAlign(candidateN, vlfp32 * NUM_FOUR);
+        int64_t candidatePowerSplit = GetPowerSplit(candidateN);
+        uint64_t cacheBufSize = static_cast<uint64_t>(GetCacheId(candidatePowerSplit - 1) + 1) * ubBlockSize_ +
+                                vectorTailGuardSize;
         uint64_t xInputBuf = (NUM_TWO + hasX3_) * candidateN * xDtypeSize_ * DOUBLE_BUFFER;
         uint64_t gammaBetaBuf = (1 + betaFlag_) * candidateN * gammaDtypeSize_ * DOUBLE_BUFFER;
         uint64_t yBuf = 0;
         if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
-            yBuf = Ops::Base::CeilAlign(candidateN * FP8_SIZE, ubBlockSize_) * DOUBLE_BUFFER;
+            yBuf = quantInputElementsAligned * FP8_SIZE * DOUBLE_BUFFER;
         } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-            yBuf = Ops::Base::CeilAlign(candidateN / NUM_TWO, ubBlockSize_) * DOUBLE_BUFFER;
+            yBuf = quantInputElementsAligned / NUM_TWO * DOUBLE_BUFFER;
         }
         uint64_t xOutBuf = candidateN * xDtypeSize_ * DOUBLE_BUFFER;
-        uint64_t mxScaleBuf = Ops::Base::CeilAlign(
-            Ops::Base::CeilDiv(candidateN, static_cast<uint64_t>(MX_BLOCK_SIZE_32)) * sizeof(uint8_t), ubBlockSize_);
+        uint64_t scaleCount = Ops::Base::CeilDiv(candidateN, static_cast<uint64_t>(MX_BLOCK_SIZE_32));
+        uint64_t scaleCountAligned = Ops::Base::CeilAlign(scaleCount, vecLengthFP32_ * NUM_TWO);
+        uint64_t mxScaleBuf = scaleCountAligned * FP8_SIZE * DOUBLE_BUFFER;
 
         uint64_t xFp32Buf = Ops::Base::CeilAlign(candidateN * FP32_SIZE, ubBlockSize_);
-        uint64_t yTmpBuf = Ops::Base::CeilAlign(candidateN * xDtypeSize_, ubBlockSize_);
-        uint64_t maxExpBuf = Ops::Base::CeilAlign(
-            Ops::Base::CeilDiv(candidateN, static_cast<uint64_t>(MX_BLOCK_SIZE_32)) * sizeof(uint16_t), ubBlockSize_);
+        uint64_t yTmpBuf = quantInputElementsAligned * xDtypeSize_;
+        uint64_t maxExpBuf = scaleCountAligned * B16_SIZE;
         uint64_t halfScaleBuf = maxExpBuf;
 
         uint64_t totalNDependent = xInputBuf + gammaBetaBuf + yBuf + xOutBuf + mxScaleBuf + xFp32Buf + yTmpBuf +
                                    maxExpBuf + halfScaleBuf;
 
-        if (totalNDependent > maxUbSize_ - RETAINED_SIZE_256 - (rstdBufSize + cacheBufSize + binaryAddBufSize)) {
+        uint64_t totalUbSize = RETAINED_SIZE_256 + rstdBufSize + cacheBufSize + binaryAddBufSize + totalNDependent;
+        if (totalUbSize > maxUbSize_) {
             break;
         }
 
         initialN = candidateN;
-        powerSplit = GetPowerSplit(initialN);
-        cacheBufSize = static_cast<uint64_t>(GetCacheId(powerSplit - 1) + 1) * ubBlockSize_;
+        powerSplit = candidatePowerSplit;
     }
     return initialN;
 }

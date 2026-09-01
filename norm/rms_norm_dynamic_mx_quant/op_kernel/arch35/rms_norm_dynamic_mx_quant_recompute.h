@@ -60,7 +60,9 @@ public:
 
         pipe_->InitBuffer(xFp32TmpBuf_, tilingData_->baseN * sizeof(float));
         pipe_->InitBuffer(binaryAddBuf_, VL_FP32 * NUM_TWO * sizeof(float));
-        pipe_->InitBuffer(cacheBuf_, (tilingData_->resultCacheId + 1) * UB_BLOCK_SIZE);
+        // Cache slots are 32B apart, while every cache read loads a full 256B vector.
+        int64_t cacheBufSize = (tilingData_->resultCacheId + 1) * UB_BLOCK_SIZE + VECTOR_LENGTH - UB_BLOCK_SIZE;
+        pipe_->InitBuffer(cacheBuf_, cacheBufSize);
 
         pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, tilingData_->baseM * sizeof(float));
 
@@ -70,11 +72,12 @@ public:
             pipe_->InitBuffer(betaInQueue_, DOUBLE_BUFFER, gammaBufSize);
         }
 
-        pipe_->InitBuffer(normOutBuffer_, xBufSize);
+        int64_t quantInputElementsAligned = ops::CeilAlign(tilingData_->baseN, static_cast<int64_t>(VL_B16 * NUM_TWO));
+        pipe_->InitBuffer(normOutBuffer_, quantInputElementsAligned * sizeof(T_X));
 
         int64_t scaleBufSize = ops::CeilAlign(static_cast<uint32_t>(tilingData_->baseN / tilingData_->mxBlockSize),
                                               VL_B16) *
-                               sizeof(T_X);
+                               sizeof(uint16_t);
         pipe_->InitBuffer(scaleOutQueue_, DOUBLE_BUFFER, scaleBufSize);
         pipe_->InitBuffer(maxExpBuffer_, scaleBufSize);
         pipe_->InitBuffer(maxhalfScaleBuffer_, scaleBufSize);

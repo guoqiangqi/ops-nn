@@ -83,27 +83,27 @@ public:
 
         uint64_t xBufSize = CeilAlign(baseN_ * sizeof(T_X), UB_BLOCK_SIZE);
         uint64_t xFp32BufSize = CeilAlign(baseN_ * sizeof(float), UB_BLOCK_SIZE);
-        uint64_t yTmpBufSize = CeilAlign(baseN_ * sizeof(T_X), UB_BLOCK_SIZE);
+        uint64_t quantInputElementsAligned = CeilAlign(baseN_, static_cast<uint64_t>(VL_B16 * DIGIT_TWO));
+        uint64_t yTmpBufSize = quantInputElementsAligned * sizeof(T_X);
         uint64_t rstdBufSize = CeilAlign(baseM_ * sizeof(float), UB_BLOCK_SIZE);
+        // Cache slots are 32B apart, while every cache read loads a full 256B vector.
         uint64_t cacheBufSize = CeilAlign(
-            static_cast<uint64_t>((resultCacheID_ + 1) * sizeof(float)) * AR_RECOMPUTE_SUM_LEN, UB_BLOCK_SIZE);
+                                    static_cast<uint64_t>((resultCacheID_ + 1) * sizeof(float)) * AR_RECOMPUTE_SUM_LEN,
+                                    UB_BLOCK_SIZE) +
+                                static_cast<uint64_t>(VECTOR_LENGTH - UB_BLOCK_SIZE);
         uint64_t binaryAddBufSize = CeilAlign(VL_F32 * DIGIT_TWO * sizeof(float), UB_BLOCK_SIZE);
 
         uint64_t quantYBufSize;
         if constexpr (IsFP4Type<T_Y>::value) {
-            quantYBufSize = CeilAlign(baseN_ / DIGIT_TWO, UB_BLOCK_SIZE);
+            quantYBufSize = quantInputElementsAligned / DIGIT_TWO;
         } else {
-            quantYBufSize = CeilAlign(baseN_ * sizeof(T_Y), UB_BLOCK_SIZE);
+            quantYBufSize = quantInputElementsAligned * sizeof(T_Y);
         }
-        // MxQuantComputeScaleOCP loads VL_F32 uint16_t elements (128 bytes) via LoadAlign per iteration.
-        // Ensure buffer can accommodate at least one such load even when baseNBlockSize is small.
-        constexpr uint64_t minScaleBufSize = static_cast<uint64_t>(VL_F32) * sizeof(uint16_t);
-        uint64_t maxExpBufSize = CeilAlign(baseNBlockSize_ * sizeof(uint16_t), UB_BLOCK_SIZE);
-        if (maxExpBufSize < minScaleBufSize) {
-            maxExpBufSize = minScaleBufSize;
-        }
+        // maxExp is loaded one full B16 vector at a time. Use the same aligned extent for all scale scratch buffers.
+        uint64_t scaleCountAligned = CeilAlign(baseNBlockSize_, static_cast<uint64_t>(VL_B16));
+        uint64_t maxExpBufSize = scaleCountAligned * sizeof(uint16_t);
         uint64_t halfScaleBufSize = maxExpBufSize;
-        uint64_t scaleBufSize = CeilAlign(baseNBlockSize_ * sizeof(uint8_t), UB_BLOCK_SIZE);
+        uint64_t scaleBufSize = scaleCountAligned * sizeof(uint8_t);
 
         pPipe_->InitBuffer(inQueueX1_, DOUBLE_BUFFER_NUM, xBufSize);
         pPipe_->InitBuffer(inQueueX2_, DOUBLE_BUFFER_NUM, xBufSize);

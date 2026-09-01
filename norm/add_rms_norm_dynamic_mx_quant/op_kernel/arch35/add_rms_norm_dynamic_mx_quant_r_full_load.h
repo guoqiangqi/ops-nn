@@ -77,18 +77,24 @@ public:
 
         uint64_t rstdUbSizeAlignSize = CeilAlign(rowFactor_, static_cast<uint64_t>(VL_F32)) * sizeof(float);
         uint16_t binaryAddQuotientLoop = CeilDiv(binAddQuotient_, VL_F32);
-        uint32_t binaryAddBufLen = CeilAlign(CeilAlign(binaryAddQuotientLoop, BLOCK_F32_ALIGN_NUM) * sizeof(float),
+        // The shared reduction helper loads one full VL from the final compact scratch slot.
+        uint64_t binaryAddBufLen = CeilAlign(CeilAlign(binaryAddQuotientLoop, BLOCK_F32_ALIGN_NUM) * sizeof(float),
                                              UB_BLOCK_SIZE) *
-                                   rowFactor_;
+                                       rowFactor_ +
+                                   static_cast<uint64_t>(VECTOR_LENGTH - UB_BLOCK_SIZE);
 
-        // MxQuantComputeScaleOCP loads VL_F32 uint16_t elements (128 bytes) via LoadAlign per iteration.
-        // Ensure buffer can accommodate at least one such load even when blockNumInColAxis is small.
-        constexpr uint64_t minScaleBufSize = static_cast<uint64_t>(VL_F32) * sizeof(uint16_t);
-        uint64_t maxExpBufSize = CeilAlign(blockNumInColAxis_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
-        if (maxExpBufSize < minScaleBufSize) {
-            maxExpBufSize = minScaleBufSize;
-        }
+        // maxExp is loaded one full B16 vector at a time. Use the same aligned extent for all scale scratch buffers.
+        uint64_t scaleCount = rowFactor_ * blockNumInColAxis_;
+        uint64_t scaleCountAligned = CeilAlign(scaleCount, static_cast<uint64_t>(VL_B16));
+        uint64_t maxExpBufSize = scaleCountAligned * sizeof(uint16_t);
         uint64_t halfScaleBufSize = maxExpBufSize;
+        uint64_t scaleBufPerIter = scaleCountAligned * sizeof(uint8_t);
+
+        // DIST_DINTLV_B16 consumes 2 * VL_B16 elements per iteration without a load mask.
+        uint64_t quantInputElements = rowFactor_ * numColAlign_;
+        uint64_t quantInputElementsAligned = CeilAlign(quantInputElements, static_cast<uint64_t>(VL_B16 * DIGIT_TWO));
+        uint64_t quantInputBufSize = quantInputElementsAligned * sizeof(T_X);
+        uint64_t gammaBetaBufSize = numColAlign_ * sizeof(T_GAMMA);
 
         uint64_t quantYBufSize;
         if constexpr (IsFP4Type<T_Y>::value) {
@@ -99,8 +105,6 @@ public:
                             MX_STEP_PROCESS_NUM;
         }
 
-        uint64_t scaleBufPerIter = CeilAlign(mxScaleSize_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
-
         pPipe_->InitBuffer(inQueueX1_, DOUBLE_BUFFER_NUM,
                            CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
         pPipe_->InitBuffer(inQueueX2_, DOUBLE_BUFFER_NUM,
@@ -110,14 +114,11 @@ public:
                                CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
         }
         if (betaFlag_ != 0) {
-            pPipe_->InitBuffer(inQueueGammabeta_, 1,
-                               DIGIT_TWO * CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
+            pPipe_->InitBuffer(inQueueGammabeta_, 1, DIGIT_TWO * gammaBetaBufSize);
         } else {
-            pPipe_->InitBuffer(inQueueGammabeta_, 1,
-                               CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
+            pPipe_->InitBuffer(inQueueGammabeta_, 1, gammaBetaBufSize);
         }
-        pPipe_->InitBuffer(outQueueX_, DOUBLE_BUFFER_NUM,
-                           CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
+        pPipe_->InitBuffer(outQueueX_, DOUBLE_BUFFER_NUM, quantInputBufSize);
         pPipe_->InitBuffer(outQueueRstd_, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);
         pPipe_->InitBuffer(xReduceBuff_, rstdUbSizeAlignSize);
         pPipe_->InitBuffer(xFp32Buff_, CeilAlign(numColAlign_ * sizeof(float), UB_BLOCK_SIZE) * rowFactor_);
@@ -403,8 +404,7 @@ private:
         gammaLocal_ = gammabetaLocal.ReinterpretCast<T_GAMMA>();
         DataCopyPad<T_GAMMA>(gammaLocal_, gammaGm_, copyParams, padParams);
         if (betaFlag_ != 0) {
-            betaLocal_ = gammabetaLocal[CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA)]
-                             .ReinterpretCast<T_GAMMA>();
+            betaLocal_ = gammabetaLocal[numColAlign_ * sizeof(T_GAMMA)].ReinterpretCast<T_GAMMA>();
             DataCopyPad<T_GAMMA>(betaLocal_, betaGm_, copyParams, padParams);
         }
     }
