@@ -33,6 +33,7 @@
 #define POISSON_NLL_LOSS_H
 
 #include "kernel_operator.h"
+#include "../../inc/reduce_kahan_merge.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "poisson_nll_loss_tiling_def.h"
 #ifndef __CCE_KT_TEST__
@@ -50,11 +51,8 @@ constexpr uint32_t PNLL_REDUCTION_MEAN = 2;
 // are atomic at 32B granularity, so adjacent cores writing dense 4B slots into one block would
 // race and corrupt each other. Give each core its own block. (aligns with norm/batch_norm_grad_v3)
 constexpr int32_t PNLL_WS_CORE_STRIDE = 8;
-// Max vector cores on Ascend950 (vector_core_cnt <= 64). Phase-2 reads usedCoreNum*8 fp32
-// partials back into a fixed buffer of this capacity, decoupled from ubFactor so it never
-// overflows regardless of shape/core split.
-constexpr int32_t PNLL_MAX_CORE_NUM = 64;
-constexpr int32_t PNLL_PARTIAL_BUF_ELEMS = PNLL_MAX_CORE_NUM * PNLL_WS_CORE_STRIDE; // 512 fp32 = 2KB
+// 一个 fp32 向量寄存器的车道数(256B / 4B)
+constexpr int32_t PNLL_VL_FP32 = 64;
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
 class KernelPoissonNllLoss {
@@ -87,7 +85,7 @@ private:
     TBuf<QuePosition::VECCALC> workBuf2_;
     TBuf<QuePosition::VECCALC> workBuf3_;
     TBuf<QuePosition::VECCALC> reduceBuf_;  // per-tile reduce scratch + this-core partial staging
-    TBuf<QuePosition::VECCALC> partialBuf_; // Phase-2: read back all cores' partials (fixed 2KB)
+    TBuf<QuePosition::VECCALC> partialBuf_; // Phase-2: read back all cores' partials
     TBuf<QuePosition::VECCALC> cmpBuf_;
     TBuf<QuePosition::VECCALC> castXBuf_;
     TBuf<QuePosition::VECCALC> castTBuf_;
@@ -102,6 +100,7 @@ private:
     int64_t totalNum_ = 0;
     int64_t blockFactor_ = 0;
     int64_t usedCoreNum_ = 0;
+    int32_t partialUbElems_ = 0;
     float eps_ = 1e-8f;
     bool logInput_ = true;
     bool full_ = false;
@@ -124,6 +123,7 @@ __aicore__ inline void KernelPoissonNllLoss<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
     // Empty tensor (blockFactor_==0): keep usedCoreNum_ at 1 so the reduction path stages/reads
     // exactly one (zero) partial instead of doing 0-length DataCopy in Phase 2. block_dim is 1 too.
     usedCoreNum_ = (blockFactor_ > 0) ? ((totalNum_ + blockFactor_ - 1) / blockFactor_) : 1;
+    partialUbElems_ = static_cast<int32_t>(tilingData->partialUbElems);
 
     int64_t startOffset = blockFactor_ * static_cast<int64_t>(blockIdx_);
     int64_t remaining = totalNum_ - startOffset;
@@ -152,7 +152,7 @@ __aicore__ inline void KernelPoissonNllLoss<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
     pipe_.InitBuffer(workBuf3_, allocElems * static_cast<int64_t>(sizeof(T_COMPUTE)));
     pipe_.InitBuffer(reduceBuf_, allocElems * static_cast<int64_t>(sizeof(T_COMPUTE)));
     if (reduction_ != PNLL_REDUCTION_NONE) {
-        pipe_.InitBuffer(partialBuf_, PNLL_PARTIAL_BUF_ELEMS * static_cast<int64_t>(sizeof(float)));
+        pipe_.InitBuffer(partialBuf_, static_cast<int64_t>(partialUbElems_) * static_cast<int64_t>(sizeof(float)));
     }
 
     int64_t cmpBufSize = ((allocElems / 8 + 255) / 256) * 256;
@@ -324,12 +324,17 @@ __aicore__ inline void KernelPoissonNllLoss<T_IN, T_COMPUTE, BUFFER_MODE>::Proce
 
     // Stage this core's partial sum into its own 32B-aligned workspace slot (blockIdx_*8),
     // so adjacent cores never share a 32B GM write block (see PNLL_WS_CORE_STRIDE).
+    // 写整 32B 块(partial + 7 个 0): 跨核 GM 写本就是 32B 粒度, 补零后 phase 2 能一次连续读入
+    // 直接做矢量累加(补零车道加 0 不改变结果), 不必逐核 GetValue。
     LocalTensor<float> stage = reduceBuf_.Get<float>();
+    for (int32_t k = 0; k < PNLL_WS_CORE_STRIDE; k++) {
+        stage.SetValue(k, 0.0f);
+    }
     stage.SetValue(0, partial);
     event_t evtSMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
     SetFlag<HardEvent::S_MTE3>(evtSMTE3);
     WaitFlag<HardEvent::S_MTE3>(evtSMTE3);
-    DataCopyExtParams wsParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+    DataCopyExtParams wsParams{1, static_cast<uint32_t>(PNLL_WS_CORE_STRIDE * sizeof(float)), 0, 0, 0};
     DataCopyPad(wsGm_[blockIdx_ * PNLL_WS_CORE_STRIDE], stage, wsParams);
 
     SyncAll();
@@ -344,24 +349,15 @@ __aicore__ inline void KernelPoissonNllLoss<T_IN, T_COMPUTE, BUFFER_MODE>::Proce
     DataCopyExtParams inParams{1, static_cast<uint32_t>(usedCoreNum_ * PNLL_WS_CORE_STRIDE * sizeof(float)), 0, 0, 0};
     DataCopyPadExtParams<float> inPad{false, 0, 0, 0};
     DataCopyPad(partials, wsGm_, inParams, inPad);
-    event_t evtMTE2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-    SetFlag<HardEvent::MTE2_S>(evtMTE2S);
-    WaitFlag<HardEvent::MTE2_S>(evtMTE2S);
+    event_t evtMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(evtMTE2V);
+    WaitFlag<HardEvent::MTE2_V>(evtMTE2V);
 
-    // Kahan 补偿累加:裸的 total += p 每加一次都会把加数末位舍掉,total 越大丢得越多,
-    // 且不会互相抵消。补偿法把每次丢掉的零头算出来,下一轮加回去:
-    //     y = p - comp             先补上轮丢的
-    //     t = total + y            这一步会丢零头
-    //     comp = (t - total) - y   实际加进去的 减 本来要加的 = 这次丢的零头
-    //     total = t
-    float total = 0.0f;
-    float comp = 0.0f;
-    for (int64_t i = 0; i < usedCoreNum_; i++) {
-        float y = partials.GetValue(i * PNLL_WS_CORE_STRIDE) - comp;
-        float t = total + y;
-        comp = (t - total) - y;
-        total = t;
-    }
+    // 跨核合并: 补零区清零 + 矢量(regbase)Kahan + 车道间标量 Kahan, 见 ../../inc/reduce_kahan_merge.h。
+    // 原写法是 block 0 上串行 usedCoreNum_(最多 64)次的标量循环, 实测占小 shape 整核时延四成。
+    const int32_t copiedElems = static_cast<int32_t>(usedCoreNum_ * PNLL_WS_CORE_STRIDE);
+    float total = ops::MergeCorePartialsKahan<PNLL_VL_FP32>(partials, partialUbElems_, copiedElems,
+                                                            PNLL_WS_CORE_STRIDE);
     if (reduction_ == PNLL_REDUCTION_MEAN) {
         // 用除法而不是乘 1/N:N 不是 2 的幂时 1/N 在 fp32 里存不下,先舍一次,
         // 乘的时候再舍一次,双重舍入会多丢半个 ULP。IEEE754 的除法只舍一次,
