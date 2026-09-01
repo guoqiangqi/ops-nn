@@ -523,6 +523,9 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable kernel split tiling");
     if (isGetTilingFromRepo) {
+        if (hasBiasFlag_) {
+            tilingData_.set_initOutputFlag(0);
+        }
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: KernelSplit get tiling from knowledge_tiling success.");
         PrintTilingSummary();
