@@ -21,6 +21,8 @@
 
 $$
 \begin{aligned}
+&t=t+1 \\
+
 &\tilde{g}_t = \begin{cases}
 g_t / s & s \neq \text{None} \\
 g_t & \text{otherwise}
@@ -33,7 +35,7 @@ g_t & \text{otherwise}
 \tilde{g}_t & \text{otherwise}
 \end{cases} \\
 
-&\bar{g}_t = \hat{g}_t + \text{weightDecay} \cdot \theta_t \\
+&\bar{g}_t = \hat{g}_t + \lambda \cdot \theta_t \\
 
 &m_t=\beta_1 m_{t-1} + (1-\beta_1) \bar{g}_t\\
 
@@ -50,9 +52,6 @@ max\_v_{t-1} & \text{otherwise}
 \end{cases} \\
 
 &\theta_{t+1} = \theta_t - \frac{\eta}{\sqrt{\hat{v}_t}+\epsilon} \hat{m}_t \\
-
-&t=t+1
-
 \end{aligned}
 $$
 
@@ -325,7 +324,7 @@ aclnnStatus aclnnFusedAdam(
       <td>当amsgrad为true时，maxExpAvgSqsRef和paramsRef的shape不一致时。</td>
       </tr>
       <tr>
-      <td>stateSteps中每个Tensor的元素个数不为1时。</td>
+      <td>stateSteps的tensor个数和paramsRef不一致时。</td>
       </tr>
     </tbody></table>
 
@@ -373,10 +372,14 @@ aclnnStatus aclnnFusedAdam(
 
 ## 约束说明
 
-- 输入tensorList中paramsRef、gradsRef、expAvgsRef、expAvgSqsRef的数据类型必须一致，且数据类型仅支持FLOAT16、BFLOAT16、FLOAT32。
-- 输入tensorList中paramsRef、gradsRef、expAvgsRef、expAvgSqsRef中，tensor个数和下标相同的tensor的shape必须保持一致。
-- stateSteps支持INT64、FLOAT32，tensor个数必须和paramsRef、grads、expAvgsRef、expAvgSqsRef、maxExpAvgSqsRef一致。每个tensor元素个数至少为1，如果元素个数大于1则取第0个元素的值作为stateSteps的值。
-- amsgrad为false时，maxExpAvgSqsRef可为空；amsgrad为true时，maxExpAvgSqsRef必选且shape需与paramsRef一致。
+- 输入paramsRef、gradsRef、expAvgsRef、expAvgSqsRef这些tensorList中每个tensor的数据类型必须一致，且数据类型仅支持FLOAT16、BFLOAT16、FLOAT32。
+
+- 输入tensorList中paramsRef、gradsRef、expAvgsRef、expAvgSqsRef中，tensor个数必须保持一致，且下标相同的tensor的shape必须保持一致。
+
+- stateSteps类型为tensorList，支持INT64、FLOAT32，其tensor个数必须和paramsRef、gradsRef、expAvgsRef、expAvgSqsRef、maxExpAvgSqsRef一致。每个tensor元素个数至少为1，如果元素个数大于1则取第0个元素的值作为stateSteps的值。
+
+- amsgrad为false时，maxExpAvgSqsRef可为空；amsgrad为true时，maxExpAvgSqsRef必选tensor数量，每个tensor的shape和dtype必须与paramsRef、gradsRef、expAvgsRef、expAvgSqsRef一致。
+
 - 确定性计算：
   - aclnnFusedAdam默认确定性实现。
 
