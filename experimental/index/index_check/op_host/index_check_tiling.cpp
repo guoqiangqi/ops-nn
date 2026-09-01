@@ -39,12 +39,12 @@ private:
     gert::TilingContext* tilingContext_ = nullptr;
     IndexCheckTilingData tilingData_;
     uint64_t workspaceSize_ = 0;
-    uint64_t tilingKey_ = 0;
     uint64_t ubSize_ = 0;
     uint64_t totalCoreNum_ = 0;
     uint64_t usedCoreNum_ = 0;
     uint64_t tensorId_ = 0;
     uint64_t maxBatchSize_ = 0;
+    ge::DataType idxDtype_ = ge::DT_UNDEFINED;
     std::vector<uint64_t> tensorLens_;
 };
 
@@ -80,12 +80,11 @@ ge::graphStatus IndexCheckTiling::Init()
 
     auto idxTensorDtypePtr = tilingContext_->GetDynamicInputDesc(1, 0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorDtypePtr);
-    auto idxDtype = idxTensorDtypePtr->GetDataType();
-    if (idxDtype != ge::DT_INT32 && idxDtype != ge::DT_INT64) {
+    idxDtype_ = idxTensorDtypePtr->GetDataType();
+    if (idxDtype_ != ge::DT_INT32 && idxDtype_ != ge::DT_INT64) {
         OP_LOGE(tilingContext_, "indices only support int32 or int64");
         return ge::GRAPH_FAILED;
     }
-    tilingKey_ = (idxDtype == ge::DT_INT32) ? 1 : 0;
 
     tensorLens_.resize(MAX_TENSOR_NUM, 0);
     uint64_t maxTensorLen = 0;
@@ -122,13 +121,15 @@ void IndexCheckTiling::CalcCoreAndBatch()
             maxTensorLen = tensorLens_[i];
         }
     }
+    OP_LOGD(tilingContext_, "CalcCoreAndBatch: maxTensorLen: %lu, totalCoreNum: %lu", maxTensorLen, totalCoreNum_);
     usedCoreNum_ = std::min(totalCoreNum_, maxTensorLen);
     if (usedCoreNum_ == 0) {
+        OP_LOGD(tilingContext_, "CalcCoreAndBatch: maxTensorLen is 0, use 1 core for fallback.");
         usedCoreNum_ = 1;
     }
 
     uint64_t bytesPerElement = sizeof(int32_t) + sizeof(int32_t) + sizeof(float) + sizeof(float) + sizeof(int32_t);
-    if (tilingKey_ == 0) {
+    if (idxDtype_ == ge::DT_INT64) {
         bytesPerElement += sizeof(int64_t);
     } else {
         bytesPerElement += sizeof(int32_t);
@@ -137,8 +138,11 @@ void IndexCheckTiling::CalcCoreAndBatch()
     uint64_t maxBatch = ubSize_ / bytesPerElement;
     maxBatchSize_ = (maxBatch / alignUnit) * alignUnit;
     if (maxBatchSize_ == 0) {
+        OP_LOGD(tilingContext_, "CalcCoreAndBatch: maxBatchSize is 0, use alignUnit %lu as fallback.", alignUnit);
         maxBatchSize_ = alignUnit;
     }
+    OP_LOGD(tilingContext_, "CalcCoreAndBatch: usedCoreNum: %lu, bytesPerElement: %lu, maxBatchSize: %lu",
+            usedCoreNum_, bytesPerElement, maxBatchSize_);
 }
 
 ge::graphStatus IndexCheckTiling::RunKernelTiling()
@@ -152,7 +156,7 @@ ge::graphStatus IndexCheckTiling::RunKernelTiling()
     tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
                              tilingContext_->GetRawTilingData()->GetCapacity());
     tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
-    tilingContext_->SetTilingKey(tilingKey_);
+    tilingContext_->SetTilingKey(0);
     tilingContext_->SetBlockDim(usedCoreNum_);
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(1);
     workspaces[0] = workspaceSize_;
@@ -163,7 +167,6 @@ ge::graphStatus IndexCheckTiling::RunKernelTiling()
 
 void IndexCheckTiling::TilingDataPrint() const
 {
-    OP_LOGD(tilingContext_, "tilingKey:              %lu", tilingKey_);
     OP_LOGD(tilingContext_, "usedCoreNum:            %lu", usedCoreNum_);
     OP_LOGD(tilingContext_, "tensorId:               %lu", tensorId_);
     OP_LOGD(tilingContext_, "maxBatchSize:           %lu", maxBatchSize_);

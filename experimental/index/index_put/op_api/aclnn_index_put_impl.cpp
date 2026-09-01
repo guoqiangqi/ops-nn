@@ -353,6 +353,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
     for (int32_t i = 0; i < indicesSize; i++) {
         if ((*indices)[i] && (*indices)[i]->GetViewShape().GetShapeSize() != 0) {
             auto indicesContiguous = l0op::Contiguous((*indices)[i], uniqueExecutor.get());
+            CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
             allDefinedIndices.emplace_back(indicesContiguous);
             masks.emplace_back(1);
             indicesNum += 1;

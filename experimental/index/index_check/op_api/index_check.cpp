@@ -56,10 +56,9 @@ static bool IsAiCoreSupport(const aclTensorList* indices)
 
 void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
-        !Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_LOGD("IndexCheck only support ASCEND910B, ASCEND910_93 and ASCEND950, skip.");
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_2201 && !Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
+        OP_LOGD("IndexCheck only support DAV_2201 (Ascend910B/910_93) and regbase (Ascend950), skip.");
         return;
     }
 
