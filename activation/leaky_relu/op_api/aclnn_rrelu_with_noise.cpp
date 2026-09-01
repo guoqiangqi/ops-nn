@@ -16,10 +16,8 @@
 #include "leaky_relu.h"
 #include "level0/select.h"
 #include "level0/ones_like.h"
-#include "level0/stateless_random_uniform_v2.h"
-#include "level0/muls.h"
+#include "level0/stateless_uniform.h"
 #include "level0/mul.h"
-#include "level0/sub.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/dsa_random_uniform.h"
@@ -167,21 +165,15 @@ static aclnnStatus GenerateUniformRandom(const aclTensor* selfReshapeOut, const 
         CHECK_RET(high != nullptr, ACLNN_ERR_INNER_NULLPTR);
         *computeOut = l0op::DSARandomUniform(inputShapeArray, seed, offset, low, high, executor);
     } else {
-        int32_t alg = 1;
-        auto uniformOut = l0op::StatelessRandomUniformV2(selfReshapeOut, seed, offset, alg, executor);
-        CHECK_RET(uniformOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto mulsOut = l0op::Muls(uniformOut, lower->ToFloat(), executor);
-        CHECK_RET(mulsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto fromTensor = executor->ConvertToTensor(lower, mulsOut->GetDataType());
-        auto subOut = l0op::Sub(mulsOut, fromTensor, executor);
-        CHECK_RET(subOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto mulsOut2 = l0op::Muls(uniformOut, upper->ToFloat(), executor);
-        CHECK_RET(mulsOut2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        *computeOut = l0op::Sub(mulsOut2, subOut, executor);
+        if (seed < 0 || offset < 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "seed and offset should be non-negative, seed: %ld, offset: %ld.", seed,
+                    offset);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        auto from = static_cast<double>(lower->ToFloat());
+        auto to = static_cast<double>(upper->ToFloat());
+        *computeOut = l0op::StatelessUniform(selfReshapeOut, static_cast<uint64_t>(seed),
+                                             static_cast<uint64_t>(offset), from, to, executor);
     }
     CHECK_RET(*computeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
