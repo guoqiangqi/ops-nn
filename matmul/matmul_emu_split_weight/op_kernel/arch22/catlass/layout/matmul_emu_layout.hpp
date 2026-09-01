@@ -16,8 +16,70 @@
 
 namespace Catlass::layout {
 
+/// Shared shape/stride accessors for all layout types.
+template <class ShapeT, class StrideT>
+struct LayoutShapeStride {
+    using Shape = ShapeT;
+    using Stride = StrideT;
+
+    CATLASS_HOST_DEVICE
+    constexpr LayoutShapeStride() = default;
+
+    CATLASS_HOST_DEVICE
+    constexpr LayoutShapeStride(Shape shape, Stride stride) : shape_(shape), stride_(stride) {}
+
+    CATLASS_HOST_DEVICE
+    constexpr Shape shape() const { return shape_; }
+
+    CATLASS_HOST_DEVICE
+    constexpr Shape& shape() { return shape_; }
+
+    CATLASS_HOST_DEVICE
+    constexpr typename Shape::Index shape(int idx) const { return shape_[idx]; }
+
+    CATLASS_HOST_DEVICE
+    constexpr typename Shape::Index& shape(int idx) { return shape_[idx]; }
+
+    CATLASS_HOST_DEVICE
+    constexpr Stride stride() const { return stride_; }
+
+    CATLASS_HOST_DEVICE
+    constexpr Stride& stride() { return stride_; }
+
+    CATLASS_HOST_DEVICE
+    constexpr typename Stride::Index stride(int idx) const { return stride_[idx]; }
+
+    CATLASS_HOST_DEVICE
+    constexpr typename Stride::Index& stride(int idx) { return stride_[idx]; }
+
+protected:
+    Shape shape_{};
+    Stride stride_{};
+};
+
+/// Shared origin-shape accessors for fractal layouts.
+template <class OrgShapeT>
+struct LayoutOrgShape {
+    using OrgShape = OrgShapeT;
+
+    CATLASS_HOST_DEVICE
+    constexpr LayoutOrgShape() = default;
+
+    CATLASS_HOST_DEVICE
+    constexpr LayoutOrgShape(OrgShape orgShape) : orgShape_(orgShape) {}
+
+    CATLASS_HOST_DEVICE
+    constexpr typename OrgShape::Index orgShape(int idx) const { return orgShape_[idx]; }
+
+    CATLASS_HOST_DEVICE
+    constexpr typename OrgShape::Index& orgShape(int idx) { return orgShape_[idx]; }
+
+protected:
+    OrgShape orgShape_{};
+};
+
 /// Mapping function for row-major matrices
-struct RowMajor {
+struct RowMajor : public LayoutShapeStride<Coord<2, uint32_t>, Coord<2, int64_t>> {
 public:
     /// Logical rank of tensor
     static constexpr int RANK = 2;
@@ -38,18 +100,18 @@ public:
     /// Constructor
     CATLASS_HOST_DEVICE
     RowMajor(Index rows = 0, Index cols = 0)
-        : shape_(MakeCoord(rows, cols)), stride_(MakeCoord(LongIndex(cols), LongIndex(1)))
+        : LayoutShapeStride(MakeCoord(rows, cols), MakeCoord(LongIndex(cols), LongIndex(1)))
     {}
 
     /// Constructor
     CATLASS_HOST_DEVICE
     RowMajor(Index rows, Index cols, LongIndex ldm)
-        : shape_(MakeCoord(rows, cols)), stride_(MakeCoord(ldm, LongIndex(1)))
+        : LayoutShapeStride(MakeCoord(rows, cols), MakeCoord(ldm, LongIndex(1)))
     {}
 
     /// Ctor
     CATLASS_HOST_DEVICE
-    RowMajor(Shape shape, Stride stride) : shape_(shape), stride_(stride) {}
+    RowMajor(Shape shape, Stride stride) : LayoutShapeStride(shape, stride) {}
 
     template <class Element>
     CATLASS_HOST_DEVICE static RowMajor MakeLayout(Index rows, Index cols)
@@ -81,56 +143,13 @@ public:
     CATLASS_HOST_DEVICE
     RowMajor GetTileLayout(MatrixCoord const& tileShape) const { return RowMajor(tileShape, stride()); }
 
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape shape() const { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape& shape() { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index shape(int idx) const { return shape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index& shape(int idx) { return shape_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride stride() const { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride& stride() { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index stride(int idx) const { return stride_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index& stride(int idx) { return stride_[idx]; }
-
     /// Returns the length of the layout
     CATLASS_HOST_DEVICE
     LongIndex Capacity() const { return static_cast<LongIndex>(shape_[0]) * stride_[0]; }
-
-protected:
-    //
-    // Data members
-    //
-
-    /// Shape data member
-    Shape shape_;
-
-    /// Stride data member
-    Stride stride_;
 };
 
 /// Mapping function for col-major matrices
-struct ColumnMajor {
+struct ColumnMajor : public LayoutShapeStride<Coord<2, uint32_t>, Coord<2, int64_t>> {
 public:
     /// Logical rank of tensor
     static constexpr int RANK = 2;
@@ -153,18 +172,18 @@ public:
     /// Constructor
     CATLASS_HOST_DEVICE
     ColumnMajor(Index rows = 0, Index cols = 0)
-        : shape_(MakeCoord(rows, cols)), stride_(MakeCoord(LongIndex(1), LongIndex(rows)))
+        : LayoutShapeStride(MakeCoord(rows, cols), MakeCoord(LongIndex(1), LongIndex(rows)))
     {}
 
     /// Constructor
     CATLASS_HOST_DEVICE
     ColumnMajor(Index rows, Index cols, LongIndex ldm)
-        : shape_(MakeCoord(rows, cols)), stride_(MakeCoord(LongIndex(1), ldm))
+        : LayoutShapeStride(MakeCoord(rows, cols), MakeCoord(LongIndex(1), ldm))
     {}
 
     /// Ctor
     CATLASS_HOST_DEVICE
-    ColumnMajor(Shape shape, Stride stride) : shape_(shape), stride_(stride) {}
+    ColumnMajor(Shape shape, Stride stride) : LayoutShapeStride(shape, stride) {}
 
     template <class Element>
     CATLASS_HOST_DEVICE static ColumnMajor MakeLayout(Index rows, Index cols)
@@ -189,56 +208,13 @@ public:
     CATLASS_HOST_DEVICE
     ColumnMajor GetTileLayout(MatrixCoord const& tileShape) const { return ColumnMajor(tileShape, stride()); }
 
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape shape() const { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape& shape() { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index shape(int idx) const { return shape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index& shape(int idx) { return shape_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride stride() const { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride& stride() { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index stride(int idx) const { return stride_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index& stride(int idx) { return stride_[idx]; }
-
     /// Returns the length of the layout
     CATLASS_HOST_DEVICE
     LongIndex Capacity() const { return static_cast<LongIndex>(shape_[1]) * stride_[1]; }
-
-protected:
-    //
-    // Data members
-    //
-
-    /// Shape data member
-    Shape shape_;
-
-    /// Stride data member
-    Stride stride_;
 };
 
 /// Mapping function for nZ matrices which is col-major inside fractal and row-major between fractal
-struct nZ {
+struct nZ : public LayoutOrgShape<Coord<2, uint32_t>>, public LayoutShapeStride<Coord<4, uint32_t>, Coord<4, int64_t>> {
 public:
     /// Logical rank of tensor
     static constexpr int RANK = 4;
@@ -276,14 +252,15 @@ public:
         LongIndex strideRowsByFractal = 0, /// number of elements between adjacent fractal rows
         LongIndex strideColsInFractal = 0, /// number of elements between adjacent cols inside the fractal
         LongIndex strideColsByFractal = 0) /// number of elements between adjacent fractal cols
-        : orgShape_(MakeCoord(orgRows, orgCols)),
-          shape_(MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal)),
-          stride_(MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
+        : LayoutOrgShape(MakeCoord(orgRows, orgCols)),
+          LayoutShapeStride(
+              MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal),
+              MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
     {}
 
     /// Ctor
     CATLASS_HOST_DEVICE constexpr nZ(OrgShape orgShape, Shape shape, Stride stride)
-        : orgShape_(orgShape), shape_(shape), stride_(stride)
+        : LayoutOrgShape(orgShape), LayoutShapeStride(shape, stride)
     {}
 
     /// Make the layout of a coordinate (row, column)
@@ -316,63 +293,13 @@ public:
         return nZ(tileOriShape, tileShape, stride());
     }
 
-    /// Returns the origin shape of the layout
-    CATLASS_HOST_DEVICE
-    typename OrgShape::Index orgShape(int idx) const { return orgShape_[idx]; }
-
-    /// Returns the origin shape of the layout
-    CATLASS_HOST_DEVICE
-    typename OrgShape::Index& orgShape(int idx) { return orgShape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape shape() const { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape& shape() { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index shape(int idx) const { return shape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index& shape(int idx) { return shape_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride stride() const { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride& stride() { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index stride(int idx) const { return stride_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index& stride(int idx) { return stride_[idx]; }
-
     /// Returns the length of the layout
     CATLASS_HOST_DEVICE
     LongIndex Capacity() const { return static_cast<LongIndex>(stride_[1]) * shape_[1]; }
-
-private:
-    /// Origin Shape data member
-    OrgShape orgShape_;
-
-    /// Shape data member
-    Shape shape_;
-
-    /// Stride data member
-    Stride stride_;
 };
 
 /// Mapping function for zN matrices which is row-major inside fractal and col-major between fractal
-struct zN {
+struct zN : public LayoutOrgShape<Coord<2, uint32_t>>, public LayoutShapeStride<Coord<4, uint32_t>, Coord<4, int64_t>> {
 public:
     /// Logical rank of tensor
     static constexpr int RANK = 4;
@@ -410,14 +337,15 @@ public:
         LongIndex strideRowsByFractal = 0, /// number of elements between adjacent fractal rows
         LongIndex strideColsInFractal = 0, /// number of elements between adjacent cols inside the fractal
         LongIndex strideColsByFractal = 0) /// number of elements between adjacent fractal cols
-        : orgShape_(MakeCoord(orgRows, orgCols)),
-          shape_(MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal)),
-          stride_(MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
+        : LayoutOrgShape(MakeCoord(orgRows, orgCols)),
+          LayoutShapeStride(
+              MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal),
+              MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
     {}
 
     /// Ctor
     CATLASS_HOST_DEVICE constexpr zN(OrgShape orgShape, Shape shape, Stride stride)
-        : orgShape_(orgShape), shape_(shape), stride_(stride)
+        : LayoutOrgShape(orgShape), LayoutShapeStride(shape, stride)
     {}
 
     /// Make the layout of a coordinate (row, column)
@@ -459,63 +387,13 @@ public:
         return zN(tileOriShape, tileShape, stride());
     }
 
-    /// Returns the origin shape of the layout
-    CATLASS_HOST_DEVICE
-    typename OrgShape::Index orgShape(int idx) const { return orgShape_[idx]; }
-
-    /// Returns the origin shape of the layout
-    CATLASS_HOST_DEVICE
-    typename OrgShape::Index& orgShape(int idx) { return orgShape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape shape() const { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape& shape() { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index shape(int idx) const { return shape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index& shape(int idx) { return shape_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride stride() const { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride& stride() { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index stride(int idx) const { return stride_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index& stride(int idx) { return stride_[idx]; }
-
     /// Returns the length of the layout
     CATLASS_HOST_DEVICE
     LongIndex Capacity() const { return static_cast<LongIndex>(stride_[3]) * shape_[3]; }
-
-private:
-    /// Origin Shape data member
-    OrgShape orgShape_;
-
-    /// Shape data member
-    Shape shape_;
-
-    /// Stride data member
-    Stride stride_;
 };
 
 /// Mapping function for zN matrices which is row-major inside fractal and row-major between fractal
-struct zZ {
+struct zZ : public LayoutOrgShape<Coord<2, uint32_t>>, public LayoutShapeStride<Coord<4, uint32_t>, Coord<4, int64_t>> {
 public:
     /// Logical rank of tensor
     static constexpr int RANK = 4;
@@ -553,14 +431,15 @@ public:
         LongIndex strideRowsByFractal = 0, /// number of elements between adjacent fractal rows
         LongIndex strideColsInFractal = 0, /// number of elements between adjacent cols inside the fractal
         LongIndex strideColsByFractal = 0) /// number of elements between adjacent fractal cols
-        : orgShape_(MakeCoord(orgRows, orgCols)),
-          shape_(MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal)),
-          stride_(MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
+        : LayoutOrgShape(MakeCoord(orgRows, orgCols)),
+          LayoutShapeStride(
+              MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal),
+              MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
     {}
 
     /// Ctor
     CATLASS_HOST_DEVICE constexpr zZ(OrgShape orgShape, Shape shape, Stride stride)
-        : orgShape_(orgShape), shape_(shape), stride_(stride)
+        : LayoutOrgShape(orgShape), LayoutShapeStride(shape, stride)
     {}
 
     /// Make the layout of a coordinate (row, column)
@@ -582,62 +461,13 @@ public:
     {
         return LongIndex(coord.row()) / shape_[0] * stride_[1] + LongIndex(coord.column()) / shape_[2] * stride_[3];
     }
-
-    /// Returns the origin shape of the layout
-    CATLASS_HOST_DEVICE
-    typename OrgShape::Index orgShape(int idx) const { return orgShape_[idx]; }
-
-    /// Returns the origin shape of the layout
-    CATLASS_HOST_DEVICE
-    typename OrgShape::Index& orgShape(int idx) { return orgShape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape shape() const { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape& shape() { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index shape(int idx) const { return shape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index& shape(int idx) { return shape_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride stride() const { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride& stride() { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index stride(int idx) const { return stride_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index& stride(int idx) { return stride_[idx]; }
-
-private:
-    /// Origin Shape data member
-    OrgShape orgShape_;
-
-    /// Shape data member
-    Shape shape_;
-
-    /// Stride data member
-    Stride stride_;
 };
 
 /// Mapping function for L0C matrices
 /// A special data layout for L0C memory, used for accumulator storage.
 /// This layout similar to zN layout, but uses C0_NUM_PER_FRACTAL for both row and column inner dimensions.
-struct L0C {
+struct L0C : public LayoutOrgShape<Coord<2, uint32_t>>,
+             public LayoutShapeStride<Coord<4, uint32_t>, Coord<4, int64_t>> {
 public:
     /// Logical rank of tensor
     static constexpr int RANK = 4;
@@ -675,14 +505,15 @@ public:
         LongIndex strideRowsByFractal = 0, /// number of elements between adjacent fractal rows
         LongIndex strideColsInFractal = 0, /// number of elements between adjacent cols inside the fractal
         LongIndex strideColsByFractal = 0) /// number of elements between adjacent fractal cols
-        : orgShape_(MakeCoord(orgRows, orgCols)),
-          shape_(MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal)),
-          stride_(MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
+        : LayoutOrgShape(MakeCoord(orgRows, orgCols)),
+          LayoutShapeStride(
+              MakeCoord(rowsInFractal, rowsByFractal, colsInFractal, colsByFractal),
+              MakeCoord(strideRowsInFractal, strideRowsByFractal, strideColsInFractal, strideColsByFractal))
     {}
 
     /// Ctor
     CATLASS_HOST_DEVICE constexpr L0C(OrgShape orgShape, Shape shape, Stride stride)
-        : orgShape_(orgShape), shape_(shape), stride_(stride)
+        : LayoutOrgShape(orgShape), LayoutShapeStride(shape, stride)
     {}
 
     /// Make the layout of a coordinate (row, column)
@@ -715,62 +546,12 @@ public:
         return L0C(tileOriShape, tileShape, stride());
     }
 
-    /// Returns the origin shape of the layout
-    CATLASS_HOST_DEVICE
-    typename OrgShape::Index orgShape(int idx) const { return orgShape_[idx]; }
-
-    /// Returns the origin shape of the layout
-    CATLASS_HOST_DEVICE
-    typename OrgShape::Index& orgShape(int idx) { return orgShape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape shape() const { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape& shape() { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index shape(int idx) const { return shape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index& shape(int idx) { return shape_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride stride() const { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride& stride() { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index stride(int idx) const { return stride_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index& stride(int idx) { return stride_[idx]; }
-
     /// Returns the length of the layout
     CATLASS_HOST_DEVICE
     LongIndex Capacity() const { return static_cast<LongIndex>(stride_[3]) * shape_[3]; }
-
-private:
-    /// Origin Shape data member
-    OrgShape orgShape_;
-
-    /// Shape data member
-    Shape shape_;
-
-    /// Stride data member
-    Stride stride_;
 };
 
-struct VectorLayout {
+struct VectorLayout : public LayoutShapeStride<Coord<1, uint32_t>, Coord<1, int64_t>> {
 public:
     /// Logical rank of tensor
     static constexpr int RANK = 1;
@@ -794,10 +575,10 @@ public:
     // Methods
 
     CATLASS_HOST_DEVICE
-    VectorLayout(Index size = 0) : shape_(MakeCoord(size)), stride_(MakeCoord(LongIndex(1))) {}
+    VectorLayout(Index size = 0) : LayoutShapeStride(MakeCoord(size), MakeCoord(LongIndex(1))) {}
 
     CATLASS_HOST_DEVICE
-    VectorLayout(Shape shape, Stride stride) : shape_(shape), stride_(stride) {}
+    VectorLayout(Shape shape, Stride stride) : LayoutShapeStride(shape, stride) {}
 
     template <class Element>
     CATLASS_HOST_DEVICE static VectorLayout MakeLayoutInUb(TensorCoord const& tileShape)
@@ -812,43 +593,6 @@ public:
     /// Returns the layout of a tile.
     CATLASS_HOST_DEVICE
     VectorLayout GetTileLayout(TensorCoord const& tileShape) const { return VectorLayout(tileShape, stride()); }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape shape() const { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    Shape& shape() { return shape_; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index shape(int idx) const { return shape_[idx]; }
-
-    /// Returns the shape of the layout
-    CATLASS_HOST_DEVICE
-    typename Shape::Index& shape(int idx) { return shape_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride stride() const { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    Stride& stride() { return stride_; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index stride(int idx) const { return stride_[idx]; }
-
-    /// Returns the stride of the layout
-    CATLASS_HOST_DEVICE
-    typename Stride::Index& stride(int idx) { return stride_[idx]; }
-
-private:
-    /// Stride data member
-    Shape shape_;
-    Stride stride_;
 };
 
 } // namespace Catlass::layout

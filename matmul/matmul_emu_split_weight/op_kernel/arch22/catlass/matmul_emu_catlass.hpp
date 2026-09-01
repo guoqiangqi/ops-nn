@@ -43,6 +43,11 @@ CATLASS_HOST_DEVICE constexpr T RoundUp(const T& val)
 template <class T, class U>
 CATLASS_HOST_DEVICE constexpr auto RoundUp(T const& val, U const& align)
 {
+    if constexpr (std::is_integral_v<U>) {
+        if (align == static_cast<U>(0)) {
+            return val;
+        }
+    }
     return (val + align - 1) / align * align;
 }
 
@@ -56,6 +61,11 @@ CATLASS_HOST_DEVICE constexpr T RoundDown(const T val)
 template <class T, class U>
 CATLASS_HOST_DEVICE constexpr auto RoundDown(T const& val, U const& align)
 {
+    if constexpr (std::is_integral_v<U>) {
+        if (align == static_cast<U>(0)) {
+            return val;
+        }
+    }
     return val / align * align;
 }
 
@@ -69,6 +79,11 @@ CATLASS_HOST_DEVICE constexpr T CeilDiv(const T dividend)
 template <class T, class U>
 CATLASS_HOST_DEVICE constexpr auto CeilDiv(T const& dividend, U const& divisor)
 {
+    if constexpr (std::is_integral_v<U>) {
+        if (divisor == static_cast<U>(0)) {
+            return dividend;
+        }
+    }
     return (dividend + divisor - 1) / divisor;
 }
 

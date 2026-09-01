@@ -120,10 +120,18 @@ public:
             uint32_t swizzleDir = (params.problemShape.m() > params.problemShape.n()) ? 0u : 1u;
             scheduler.SetSwizzleParams(3u, swizzleDir);
         }
-        uint32_t coreLoops = scheduler.GetCoreLoops();
-
         BlockMmad blockMmad(resource);
         BlockEpilogue blockEpilogue(resource, params.epilogueParams);
+        RunCoreLoops(params, scheduler, blockMmad, blockEpilogue);
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+
+private:
+    template <class Scheduler, class Mmad, class Epilogue>
+    CATLASS_DEVICE void RunCoreLoops(Params const& params, Scheduler& scheduler, Mmad& blockMmad,
+                                     Epilogue& blockEpilogue)
+    {
+        uint32_t coreLoops = scheduler.GetCoreLoops();
 
         AscendC::GlobalTensor<ElementA> gmX;
         gmX.SetGlobalBuffer((__gm__ ElementA*)params.ptrX);
@@ -154,59 +162,78 @@ public:
             aicoreIndex /= AscendC::GetSubBlockNum();
         }
         uint32_t loopStep = AscendC::GetBlockNum();
-
         Catlass::GemmCoord blockShape(L1_TILE_M, L1_TILE_N, L1_TILE_K);
 
         for (uint32_t loopIdx = aicoreIndex; loopIdx < coreLoops; loopIdx += loopStep) {
-            Catlass::GemmCoord blockCoord = scheduler.GetBlockCoord(loopIdx);
-            Catlass::GemmCoord actualBlockShape = scheduler.GetActualBlockShape(blockCoord);
-
-            auto tileOffset = tla::MakeCoord(blockCoord.m() * L1_TILE_M, blockCoord.n() * L1_TILE_N);
-            auto tileShape = tla::MakeShape(actualBlockShape.m(), actualBlockShape.n());
-            auto layoutTile = tla::GetTileLayout(layoutWs, tileShape, tla::MakeCoord(0, 0));
-
-            if ASCEND_IS_AIC {
-                auto tensorBlockA = GetTile(tensorX,
-                                            tla::MakeCoord(blockCoord.m() * L1_TILE_M, blockCoord.k() * L1_TILE_K),
-                                            tla::MakeShape(actualBlockShape.m(), actualBlockShape.k()));
-                auto tensorBlockBh = GetTile(tensorWh,
-                                             tla::MakeCoord(blockCoord.k() * L1_TILE_K, blockCoord.n() * L1_TILE_N),
-                                             tla::MakeShape(actualBlockShape.k(), actualBlockShape.n()));
-                auto tensorBlockBl = GetTile(tensorWl,
-                                             tla::MakeCoord(blockCoord.k() * L1_TILE_K, blockCoord.n() * L1_TILE_N),
-                                             tla::MakeShape(actualBlockShape.k(), actualBlockShape.n()));
-                auto tensorBlockY0 = GetTile(tensorWs0, tileOffset, tileShape);
-                auto tensorBlockY1 = GetTile(tensorWs1, tileOffset, tileShape);
-
-                blockMmad(tensorBlockA, tensorBlockBh, tensorBlockY0, actualBlockShape);
-
-                AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_L0C_REUSE);
-                AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_L0C_REUSE);
-                // Y0 is staged in GM: publish so the AIV can start the GM->UB load now,
-                // overlapping the second mmad below.
-                Catlass::Arch::CrossCoreSetFlagWithReverse<0x2, PIPE_FIX>(flagY0Ready);
-
-                blockMmad(tensorBlockA, tensorBlockBl, tensorBlockY1, actualBlockShape);
-                // Y1 is staged in GM.
-                Catlass::Arch::CrossCoreSetFlagWithReverse<0x2, PIPE_FIX>(flagY1Ready);
-            } else if ASCEND_IS_AIV {
-                auto gmBlockY0 = gmWs0[layoutWs(tileOffset)];
-                auto gmBlockY1 = gmWs1[layoutWs(tileOffset)];
-
-                // Wait on PIPE_MTE2: the GM->UB copies must not run ahead of the AIC's
-                // L0C->GM writebacks into the workspace.
-                Catlass::Arch::CrossCoreWaitFlagWithReverse<0x2, PIPE_MTE2>(flagY0Ready);
-                blockEpilogue.LoadY0(actualBlockShape, gmBlockY0, layoutTile);
-                Catlass::Arch::CrossCoreWaitFlagWithReverse<0x2, PIPE_MTE2>(flagY1Ready);
-                blockEpilogue.LoadY1(actualBlockShape, gmBlockY1, layoutTile);
-                blockEpilogue.FuseAndStore(blockShape, blockCoord, actualBlockShape, layoutTile);
-            }
+            ProcessOneBlock(scheduler, blockMmad, blockEpilogue, tensorX, tensorWh, tensorWl, tensorWs0, tensorWs1,
+                            gmWs0, gmWs1, layoutWs, blockShape, loopIdx);
         }
-
-        AscendC::PipeBarrier<PIPE_ALL>();
     }
 
-private:
+    template <class Scheduler, class Mmad, class Epilogue, class TensorX, class TensorW, class TensorWs, class GmWs,
+              class LayoutWs>
+    CATLASS_DEVICE void ProcessOneBlock(Scheduler& scheduler, Mmad& blockMmad, Epilogue& blockEpilogue,
+                                        TensorX& tensorX, TensorW& tensorWh, TensorW& tensorWl, TensorWs& tensorWs0,
+                                        TensorWs& tensorWs1, GmWs& gmWs0, GmWs& gmWs1, LayoutWs const& layoutWs,
+                                        Catlass::GemmCoord const& blockShape, uint32_t loopIdx)
+    {
+        Catlass::GemmCoord blockCoord = scheduler.GetBlockCoord(loopIdx);
+        Catlass::GemmCoord actualBlockShape = scheduler.GetActualBlockShape(blockCoord);
+
+        auto tileOffset = tla::MakeCoord(blockCoord.m() * L1_TILE_M, blockCoord.n() * L1_TILE_N);
+        auto tileShape = tla::MakeShape(actualBlockShape.m(), actualBlockShape.n());
+        auto layoutTile = tla::GetTileLayout(layoutWs, tileShape, tla::MakeCoord(0, 0));
+
+        if ASCEND_IS_AIC {
+            RunAicBlock(blockMmad, tensorX, tensorWh, tensorWl, tensorWs0, tensorWs1, blockCoord, actualBlockShape,
+                        tileOffset, tileShape);
+        } else if ASCEND_IS_AIV {
+            RunAivBlock(blockEpilogue, gmWs0, gmWs1, layoutWs, layoutTile, blockShape, blockCoord, actualBlockShape,
+                        tileOffset);
+        }
+    }
+
+    template <class Mmad, class TensorX, class TensorW, class TensorWs, class TileOffset, class TileShape>
+    CATLASS_DEVICE void RunAicBlock(Mmad& blockMmad, TensorX& tensorX, TensorW& tensorWh, TensorW& tensorWl,
+                                    TensorWs& tensorWs0, TensorWs& tensorWs1, Catlass::GemmCoord const& blockCoord,
+                                    Catlass::GemmCoord const& actualBlockShape, TileOffset const& tileOffset,
+                                    TileShape const& tileShape)
+    {
+        auto tensorBlockA = GetTile(tensorX, tla::MakeCoord(blockCoord.m() * L1_TILE_M, blockCoord.k() * L1_TILE_K),
+                                    tla::MakeShape(actualBlockShape.m(), actualBlockShape.k()));
+        auto tensorBlockBh = GetTile(tensorWh, tla::MakeCoord(blockCoord.k() * L1_TILE_K, blockCoord.n() * L1_TILE_N),
+                                     tla::MakeShape(actualBlockShape.k(), actualBlockShape.n()));
+        auto tensorBlockBl = GetTile(tensorWl, tla::MakeCoord(blockCoord.k() * L1_TILE_K, blockCoord.n() * L1_TILE_N),
+                                     tla::MakeShape(actualBlockShape.k(), actualBlockShape.n()));
+        auto tensorBlockY0 = GetTile(tensorWs0, tileOffset, tileShape);
+        auto tensorBlockY1 = GetTile(tensorWs1, tileOffset, tileShape);
+
+        blockMmad(tensorBlockA, tensorBlockBh, tensorBlockY0, actualBlockShape);
+
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_L0C_REUSE);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_L0C_REUSE);
+        Catlass::Arch::CrossCoreSetFlagWithReverse<0x2, PIPE_FIX>(flagY0Ready);
+
+        blockMmad(tensorBlockA, tensorBlockBl, tensorBlockY1, actualBlockShape);
+        Catlass::Arch::CrossCoreSetFlagWithReverse<0x2, PIPE_FIX>(flagY1Ready);
+    }
+
+    template <class Epilogue, class GmWs, class LayoutWs, class LayoutTile, class TileOffset>
+    CATLASS_DEVICE void RunAivBlock(Epilogue& blockEpilogue, GmWs& gmWs0, GmWs& gmWs1, LayoutWs const& layoutWs,
+                                    LayoutTile const& layoutTile, Catlass::GemmCoord const& blockShape,
+                                    Catlass::GemmCoord const& blockCoord, Catlass::GemmCoord const& actualBlockShape,
+                                    TileOffset const& tileOffset)
+    {
+        auto gmBlockY0 = gmWs0[layoutWs(tileOffset)];
+        auto gmBlockY1 = gmWs1[layoutWs(tileOffset)];
+
+        Catlass::Arch::CrossCoreWaitFlagWithReverse<0x2, PIPE_MTE2>(flagY0Ready);
+        blockEpilogue.LoadY0(actualBlockShape, gmBlockY0, layoutTile);
+        Catlass::Arch::CrossCoreWaitFlagWithReverse<0x2, PIPE_MTE2>(flagY1Ready);
+        blockEpilogue.LoadY1(actualBlockShape, gmBlockY1, layoutTile);
+        blockEpilogue.FuseAndStore(blockShape, blockCoord, actualBlockShape, layoutTile);
+    }
+
     // Two independent single-direction handshakes: Y0 staged -> AIV load Y0 (overlaps
     // mmad1), Y1 staged -> AIV load Y1. Reverse flags drain the AIVs every 15 tiles.
     static constexpr Catlass::Arch::FlagID FLAG_AIC_Y0_READY = 0;
