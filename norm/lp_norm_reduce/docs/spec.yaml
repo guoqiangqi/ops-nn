@@ -1,0 +1,234 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+# Generated from ops-spec-gen and completed from REQUIREMENTS.md.
+schema_version: 1
+
+op:
+  name: lp_norm_reduce
+  version: "1.0"
+  description: "旧 Lp 范数拆分链的 reduce-only 阶段，按整数 p 和规范化 axes 输出计数、幂和或绝对值极值"
+  category: Reduction
+  paradigms: [Reduction, DynamicShape]
+  lifecycle: deprecated
+  error_codes:
+    - null_input
+    - dtype_not_supported
+    - shape_mismatch
+    - attribute_value_out_of_range
+    - out_of_memory
+  platform_constraints:
+    supported_chips: [Ascend950PR, Ascend950DT]
+    requires_hccl: false
+
+inputs:
+  - name: x
+    role: tensor
+    dtype_set: [float16, float32, bfloat16]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...x"]
+    contiguous: required
+
+attributes:
+  - name: p
+    type: int64
+    default: 2
+    semantics: >-
+      范数阶的整数编码。INT32_MAX/INT32_MIN 分别表示 +inf/-inf；除此以外支持全部非负
+      int64，其他有限负值非法。有限值执行时不得先降为 float。
+  - name: axes
+    type: list[int64]
+    default: []
+    semantics: "归约轴；空列表表示全部轴；负轴按 rank 折算；重复轴去重"
+    machine_constraint:
+      kind: list_of_int_in_range_relative_to_rank
+      target: x
+      lower_inclusive: "-rank(x)"
+      upper_exclusive: "rank(x)"
+  - name: keepdim
+    type: bool
+    default: false
+    semantics: "true 时把归约轴保留为长度 1，false 时删除归约轴"
+    machine_constraint: {kind: bool}
+  - name: epsilon
+    type: float32
+    default: 1.0e-12
+    semantics: "旧 ABI 保留属性；在 LpNormReduce 中数值 no-op，由 LpNormUpdate 消费"
+
+outputs:
+  - name: y
+    description: "reduce-only 中间结果"
+    shape_rule_kind: data_dependent
+    data_dependent_shape: true
+    shape_rule_description: >-
+      输出 shape 由运行时 rank、axes 和 keepdim 决定：axes 为空时归约全部轴；负轴规范化且
+      重复轴去重；keepdim=true 时相应轴置 1，否则删除；InferShape 对标量保持 rank-0，
+      执行期兼容旧 GEIR/Kernel 直调以 logical/storage [1] 物化同一个标量。
+    shape_bounds:
+      max_elements: "prod(x.shape)"
+      output_rank: 8
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = x.dtype
+    layout: ND
+    aliasing: none
+
+reduction:
+  axis_source: attribute
+
+shape_constraints:
+  symbols: {}
+  global_constraints:
+    - "0 <= rank(x) <= 8"
+    - "执行期 storage shape 各维必须具体且非负，且元素总数乘积 <= INT64_MAX"
+    - "非标量 ND 输入的 storage rank 必须等于逻辑 rank；标量输出执行期允许 canonical logical [] 或旧链物化 logical [1]，其 storage 允许 [] 或 [1]"
+    - "axes 为空时等价于全部轴"
+    - "axes 中的负轴规范化后必须位于 [0, rank(x))"
+    - "axes 中的重复轴按首次出现去重"
+    - "任一归约轴长度为 0 且 p 为任一无穷 sentinel 时返回 attribute_value_out_of_range"
+  notes:
+    - "unknown rank 和动态维在图推导阶段透传，执行期 shape 具体化后完成轴与规模校验"
+
+dtype_policy:
+  promotion: upcast_for_accum
+  accumulator_dtype: float32
+  supported_combinations:
+    - {inputs: {x: float16}, outputs: {y: float16}}
+    - {inputs: {x: float32}, outputs: {y: float32}}
+    - {inputs: {x: bfloat16}, outputs: {y: bfloat16}}
+
+broadcast:
+  kind: none
+
+math_semantics:
+  formula_kind: numpy_expr
+  formula: |
+    axis = None if len(axes) == 0 else tuple(axes)
+    a = np.abs(x)
+    r = (np.max(a, axis=axis, keepdims=keepdim) if p == 2147483647 else
+         (np.min(a, axis=axis, keepdims=keepdim) if p == -2147483648 else
+          (np.sum(a != 0, axis=axis, keepdims=keepdim) if p == 0 else
+           (np.sum(a, axis=axis, keepdims=keepdim) if p == 1 else
+            np.sum(a ** p, axis=axis, keepdims=keepdim)))))
+    y = np.asarray(r, dtype=x.dtype)
+
+  reference_oracle:
+    framework: torch
+    available_for_dtype: [float16, float32, bfloat16]
+    absent: true
+
+  invariants:
+    - name: zero_input_zero_output
+      kind: equals_when_input_is_zero
+      value: 0.0
+      tolerance_inherit: true
+    - name: output_nonnegative_for_finite_input
+      kind: elementwise_ge
+      value: 0.0
+      tolerance_inherit: true
+
+  notes:
+    - "无单一公开 torch.lp_norm_reduce API；测试 golden 用 torch.abs/pow/sum/amax/amin 按契约拼接"
+    - "所有分支均不执行通用 1/p 次幂；epsilon 不参与 Reduce 数值"
+    - "INT32_MAX 是 +inf sentinel，因此不是有限 p=2147483647；大于该值的非负 int64 仍是有限阶"
+
+numerical_stability:
+  required: false
+  techniques: []
+  affects_invariants: false
+
+numerical_tolerance:
+  source: "ops-precision-standard/references/float_compute.md"
+  comparison: mixed_tolerance
+  required_matched_ratio: 0.99
+  per_dtype:
+    float16:
+      {rtol: 1.953125e-3, atol: 1.953125e-3, metric: max_relative, max_abs_error_limit: 1.0e-1}
+    float32:
+      {rtol: 9.765625e-4, atol: 1.52587890625e-5, metric: max_relative, max_abs_error_limit: 1.0e-2}
+    bfloat16:
+      {rtol: 1.5625e-2, atol: 1.5625e-2, metric: max_relative, max_abs_error_limit: 1.0}
+
+boundary_conditions:
+  - case: "reduce 轴长度为 1"
+    tags: [reduce_axis_size_1]
+    synthesize:
+      x.shape: "[2, 1, 3]"
+      attr.axes: [1]
+      attr.keepdim: false
+      attr.p: 2
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: matches_invariant, name: zero_input_zero_output}
+  - case: "rank=0 标量输入"
+    tags: [rank_zero_scalar]
+    synthesize:
+      x.shape: "[]"
+      attr.axes: []
+      attr.keepdim: false
+      attr.p: 2
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals, value: 0.0}
+  - case: "空 Tensor：有限 p 的归约域为空时输出加法单位元 0"
+    tags: [empty_tensor]
+    synthesize: {x.shape: "[0, 4]", attr.axes: [0], attr.keepdim: true, attr.p: 2}
+    machine_check: {kind: equals, value: 0.0}
+  - case: "空 Tensor：零长度只在非归约轴时输出为空"
+    synthesize: {x.shape: "[0, 4]", attr.axes: [1], attr.keepdim: false, attr.p: 2}
+    machine_check: {kind: returns_empty}
+  - case: "空归约域与 +inf sentinel 组合非法"
+    synthesize: {x.shape: "[0, 4]", attr.axes: [0], attr.keepdim: false, attr.p: 2147483647}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "空归约域与 -inf sentinel 组合非法"
+    synthesize: {x.shape: "[2, 0]", attr.axes: [1], attr.keepdim: false, attr.p: -2147483648}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "负轴规范化和重复轴去重"
+    synthesize:
+      x.shape: "[2, 1, 3]"
+      attr.axes: [-2, 1, -2]
+      attr.keepdim: true
+      attr.p: 1
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: matches_invariant, name: zero_input_zero_output}
+  - case: "axes 越界时报错"
+    synthesize: {x.shape: "[2, 3]", attr.axes: [2], attr.keepdim: false, attr.p: 2}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "有限负 p 非法"
+    synthesize: {x.shape: "[2, 3]", attr.axes: [1], attr.keepdim: false, attr.p: -1}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "INT32_MAX 后继值是有限整数阶"
+    synthesize:
+      x.shape: "[2]"
+      attr.axes: [0]
+      attr.keepdim: false
+      attr.p: 2147483648
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals, value: 0.0}
+  - case: "int64 最大非负 p 保持为有限整数阶"
+    synthesize:
+      x.shape: "[2]"
+      attr.axes: [0]
+      attr.keepdim: false
+      attr.p: 9223372036854775807
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: equals, value: 0.0}
+
+extreme_inputs:
+  - case: "全零输入覆盖全部合法 p 分支的共同不变量"
+    synthesize:
+      shapes: {x: "[8]"}
+      attrs: {axes: [0], keepdim: false, p: 3}
+      patterns: [{pattern: all_zero, target: x}]
+    machine_check: {kind: matches_invariant, name: zero_input_zero_output}
+
+determinism:
+  required: false
+  accumulation_order: tree
+  partition_constraint: "不新增算子专属 bitwise 顺序承诺；服从平台全局确定性机制"
+  bitwise_reproducible: false
