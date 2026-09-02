@@ -18,6 +18,7 @@
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "apply_came_part2_tiling_arch35.h"
+#include "../../op_kernel/arch35/apply_came_part2_tiling_key.h"
 #include <cmath>
 #include <sstream>
 
@@ -67,8 +68,9 @@ static const size_t INDEX_IN_SUM_GRAD_C = 2;
 static const size_t INDEX_IN_SUM_GRAD_RC = 3;
 static const size_t INDEX_IN_R = 4;
 static const size_t INDEX_IN_C = 5;
-static const size_t INDEX_IN_SUM_R = 6;
-static const size_t INDEX_IN_GLOBAL_SHAPE = 7;
+static const size_t INDEX_IN_BETA2 = 6;
+static const size_t INDEX_IN_SUM_R = 7;
+static const size_t INDEX_IN_GLOBAL_SHAPE = 8;
 
 static const size_t INDEX_OUT_R = 0;
 static const size_t INDEX_OUT_C = 1;
@@ -78,21 +80,12 @@ static const size_t INDEX_OUT_SUM_SQUARE_U = 3;
 static const int NUM_SCALAR_IN_UB = 7;
 static const int REDUCE_SUM_SIZE_PER_CORE = 1024;
 
-static const int32_t FLOAT16_SIZE = 2;
 static const int32_t FLOAT_SIZE = 4;
 
 static const int32_t RATIO_LOOP = 4; // for calc size per loop
 static const int64_t BLOCK_SIZE = 32;
 static const int64_t CALC_SIZE = 256;
 static const int64_t CACHE_LINE = 512;
-
-static const int64_t FLOAT_TILING_KEY = 101;
-static const int64_t FLOAT16_TILING_KEY = 102;
-static const int64_t BF16_TILING_KEY = 103;
-
-static const int64_t TYPICAL_FLOAT_TILING_KEY = 201;
-static const int64_t TYPICAL_FLOAT16_TILING_KEY = 202;
-static const int64_t TYPICAL_BF16_TILING_KEY = 203;
 
 static const int64_t TYPICAL_1024 = 1024;
 static const int64_t TYPICAL_4096 = 4096;
@@ -316,7 +309,7 @@ static inline void Print(ApplyCamePart2TilingData& tilingData)
              rNumTailLoopTailCore:%ld, cLoopCount:%ld, cNumPerLoop:%ld, cNumTailLoop:%ld, cLoopCountTailCore:%ld,\n\
              cNumTailLoopTailCore:%ld, rRcLoopCount:%ld, rRcNumPerLoop:%ld, rRcNumTailLoop:%ld,\n\
              rRcLoopCountTailCore:%ld, rRcNumTailLoopTailCore:%ld, cRcLoopCount:%ld, cRcNumPerLoop:%ld,\n\
-             cRcNumTailLoop:%ld, tilingKey:%ld \n",
+             cRcNumTailLoop:%ld \n",
             tilingData.get_ubSize(), tilingData.get_totalCoreNum(), tilingData.get_n(), tilingData.get_m(),
             tilingData.get_rNumPerCore(), tilingData.get_rNumOnTailCore(), tilingData.get_rCoreNumToUse(),
             tilingData.get_cNumPerCore(), tilingData.get_cNumOnTailCore(), tilingData.get_cCoreNumToUse(),
@@ -327,7 +320,7 @@ static inline void Print(ApplyCamePart2TilingData& tilingData)
             tilingData.get_cNumTailLoopTailCore(), tilingData.get_rRcLoopCount(), tilingData.get_rRcNumPerLoop(),
             tilingData.get_rRcNumTailLoop(), tilingData.get_rRcLoopCountTailCore(),
             tilingData.get_rRcNumTailLoopTailCore(), tilingData.get_cRcLoopCount(), tilingData.get_cRcNumPerLoop(),
-            tilingData.get_cRcNumTailLoop(), tilingData.get_tilingKey());
+            tilingData.get_cRcNumTailLoop());
 }
 
 static ge::graphStatus SetWorkspace(ApplyCamePart2TilingData& tilingData, gert::TilingContext* context)
@@ -350,40 +343,6 @@ static ge::graphStatus SetWorkspace(ApplyCamePart2TilingData& tilingData, gert::
     currentWorkspace[0] = sysWorkspaceSize + sumRWorkspace + sumSquareUWsSize;
     tilingData.set_workspaceSize(currentWorkspace[0]);
     return ge::GRAPH_SUCCESS;
-}
-
-static void SetTilingKey(DataType dataType, ApplyCamePart2TilingData& tilingData)
-{
-    switch (dataType) {
-        case DT_FLOAT:
-            tilingData.set_tilingKey(FLOAT_TILING_KEY);
-            break;
-        case DT_FLOAT16:
-            tilingData.set_tilingKey(FLOAT16_TILING_KEY);
-            break;
-        case DT_BF16:
-            tilingData.set_tilingKey(BF16_TILING_KEY);
-            break;
-        default:
-            break;
-    }
-}
-
-static void SetTypicalTilingKey(DataType dataType, ApplyCamePart2TilingData& tilingData)
-{
-    switch (dataType) {
-        case DT_FLOAT:
-            tilingData.set_tilingKey(TYPICAL_FLOAT_TILING_KEY);
-            break;
-        case DT_FLOAT16:
-            tilingData.set_tilingKey(TYPICAL_FLOAT16_TILING_KEY);
-            break;
-        case DT_BF16:
-            tilingData.set_tilingKey(TYPICAL_BF16_TILING_KEY);
-            break;
-        default:
-            break;
-    }
 }
 
 static inline void Tiling4CalcTypicalNet(ApplyCamePart2TilingData& tilingData, const int32_t typeSize)
@@ -480,14 +439,71 @@ static bool CheckParamsShape(const gert::TilingContext* context)
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_grad_c.shape[0] != grad.shape[1], please check."),
                     return false);
 
+    // check scalar shape: sum_grad_rc/beta2/sum_r must be [1], global_shape must be [2]（spec shape_constraints）
+    OP_TILING_CHECK(sumGradRcShape.GetDim(0) != 1,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_grad_rc.shape[0] must be 1, please check."),
+                    return false);
+    auto beta2Shape = context->GetInputShape(INDEX_IN_BETA2);
+    OP_TILING_CHECK(beta2Shape == nullptr,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "beta2 input shape is nullptr, please check."),
+                    return false);
+    OP_TILING_CHECK(beta2Shape->GetStorageShape().GetDimNum() != 1 || beta2Shape->GetStorageShape().GetDim(0) != 1,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "beta2 shape must be [1], please check."), return false);
+    // sum_r/global_shape 为可选输入，nullptr 表示缺省，缺省时跳过校验
+    auto sumRShape = context->GetOptionalInputShape(INDEX_IN_SUM_R);
+    if (sumRShape != nullptr) {
+        OP_TILING_CHECK(sumRShape->GetStorageShape().GetDimNum() != 1 || sumRShape->GetStorageShape().GetDim(0) != 1,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_r shape must be [1], please check."),
+                        return false);
+    }
+    auto globalShape = context->GetOptionalInputShape(INDEX_IN_GLOBAL_SHAPE);
+    if (globalShape != nullptr) {
+        OP_TILING_CHECK(
+            globalShape->GetStorageShape().GetDimNum() != 1 || globalShape->GetStorageShape().GetDim(0) != 2,
+            VECTOR_INNER_ERR_REPORT_TILIING(context, "global_shape shape must be [2], please check."), return false);
+    }
+
     // check dtype: grad/r/c 须同 dtype（spec dtype_policy: same_as_first_input）
-    DataType rDtype = context->GetInputDesc(INDEX_IN_R)->GetDataType();
-    DataType gradDtype = context->GetInputDesc(INDEX_IN_GRAD)->GetDataType();
-    DataType cDtype = context->GetInputDesc(INDEX_IN_C)->GetDataType();
+    auto gradDesc = context->GetInputDesc(INDEX_IN_GRAD);
+    auto rDesc = context->GetInputDesc(INDEX_IN_R);
+    auto cDesc = context->GetInputDesc(INDEX_IN_C);
+    OP_TILING_CHECK(gradDesc == nullptr || rDesc == nullptr || cDesc == nullptr,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "get grad/r/c input desc failed, please check."),
+                    return false);
+    DataType gradDtype = gradDesc->GetDataType();
+    DataType rDtype = rDesc->GetDataType();
+    DataType cDtype = cDesc->GetDataType();
     OP_TILING_CHECK(rDtype != gradDtype || rDtype != cDtype,
                     VECTOR_INNER_ERR_REPORT_TILIING(
                         context, "grad/r/c dtype must be the same (same_as_first_input), please check."),
                     return false);
+
+    // check dtype: sum_grad_r/sum_grad_c/sum_grad_rc/beta2/sum_r 须为 FLOAT32，global_shape 须为 INT64
+    // （spec dtype_policy）
+    auto sumGradRDesc = context->GetInputDesc(INDEX_IN_SUM_GRAD_R);
+    auto sumGradCDesc = context->GetInputDesc(INDEX_IN_SUM_GRAD_C);
+    auto sumGradRcDesc = context->GetInputDesc(INDEX_IN_SUM_GRAD_RC);
+    auto beta2Desc = context->GetInputDesc(INDEX_IN_BETA2);
+    OP_TILING_CHECK(
+        sumGradRDesc == nullptr || sumGradCDesc == nullptr || sumGradRcDesc == nullptr || beta2Desc == nullptr,
+        VECTOR_INNER_ERR_REPORT_TILIING(context, "get scalar input desc failed, please check."), return false);
+    OP_TILING_CHECK(sumGradRDesc->GetDataType() != ge::DT_FLOAT || sumGradCDesc->GetDataType() != ge::DT_FLOAT ||
+                        sumGradRcDesc->GetDataType() != ge::DT_FLOAT || beta2Desc->GetDataType() != ge::DT_FLOAT,
+                    VECTOR_INNER_ERR_REPORT_TILIING(
+                        context, "sum_grad_r/sum_grad_c/sum_grad_rc/beta2 dtype must be float32, please check."),
+                    return false);
+    if (sumRShape != nullptr) { // 可选输入已提供时校验 dtype
+        auto sumRDesc = context->GetOptionalInputDesc(INDEX_IN_SUM_R);
+        OP_TILING_CHECK(sumRDesc == nullptr || sumRDesc->GetDataType() != ge::DT_FLOAT,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_r dtype must be float32, please check."),
+                        return false);
+    }
+    if (globalShape != nullptr) { // 可选输入已提供时校验 dtype
+        auto globalShapeDesc = context->GetOptionalInputDesc(INDEX_IN_GLOBAL_SHAPE);
+        OP_TILING_CHECK(globalShapeDesc == nullptr || globalShapeDesc->GetDataType() != ge::DT_INT64,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context, "global_shape dtype must be int64, please check."),
+                        return false);
+    }
 
     return true;
 }
@@ -511,7 +527,7 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
     tilingData.set_n(n);
     tilingData.set_m(m);
     // 空 Tensor（n==0 或 m==0）允许通过，返回空结果（u 为空、sum_square_u=0），对齐 spec boundary_conditions
-    // returns_empty。 kernel 通过 rCoreNumToUse/cCoreNumToUse/rRcCoreNumToUse=0 使 ProcessR/C/U 全核提前返回。
+    // returns_empty。 kernel 侧通过 SCH_MODE_EMPTY 独立 tiling key 走极简分支，仅置 sum_square_u=0。
 
     // platform info: core num, ub size
     auto compileInfo = reinterpret_cast<const ApplyCamePart2CompileInfo*>(context->GetCompileInfo());
@@ -528,7 +544,7 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
 
     if (n == 0 || m == 0) {
-        SetTilingKey(dataType, tilingData);
+        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(SCH_MODE_EMPTY));
         OP_TILING_CHECK(SetWorkspace(tilingData, context) != ge::GRAPH_SUCCESS,
                         VECTOR_INNER_ERR_REPORT_TILIING(context, "ApplyCamePart2 SetWorkspace fail."),
                         return ge::GRAPH_FAILED);
@@ -536,18 +552,17 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
                         VECTOR_INNER_ERR_REPORT_TILIING(context, "ApplyCamePart2SetTilingData set tiling data fail."),
                         return ge::GRAPH_FAILED);
         context->SetBlockDim(1);
-        context->SetTilingKey(tilingData.get_tilingKey());
         return ge::GRAPH_SUCCESS;
     }
 
     if (IsTypicalNet(n, m)) {
         Tiling4CalcTypicalNet(tilingData, typeSize);
-        SetTypicalTilingKey(dataType, tilingData);
+        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(SCH_MODE_TYPICAL));
     } else {
         Tiling4CalcR(typeSize, tilingData, context);
         Tiling4CalcC(typeSize, tilingData, context);
         Tiling4CalcRc(typeSize, tilingData);
-        SetTilingKey(dataType, tilingData);
+        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(SCH_MODE_NORMAL));
     }
 
     // set workspace
@@ -560,7 +575,6 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
 
     context->SetBlockDim(GetMaxCoreNumToUse(tilingData));
-    context->SetTilingKey(tilingData.get_tilingKey());
 
     Print(tilingData);
     return ge::GRAPH_SUCCESS;
