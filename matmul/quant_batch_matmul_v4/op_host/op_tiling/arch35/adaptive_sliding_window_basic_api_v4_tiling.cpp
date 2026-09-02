@@ -148,6 +148,14 @@ bool AdaptiveSlidingWindowBasicTilingV4::IsCapable()
 
 bool AdaptiveSlidingWindowBasicTilingV4::CheckDtype() const
 {
+    // Only check bias dtype in the A8W8 G-B scenario.
+    bool isA8W8GBDtype = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
+                         inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.scaleDtype == ge::DT_FLOAT &&
+                         inputParams_.cDtype == ge::DT_BF16;
+    if (!isA8W8GBDtype) {
+        return true;
+    }
+
     auto biasDesc = context_->GetOptionalInputDesc(GetBiasIdx());
     // bias is optional. If bias exists, it must be FLOAT32.
     if (biasDesc != nullptr) {
