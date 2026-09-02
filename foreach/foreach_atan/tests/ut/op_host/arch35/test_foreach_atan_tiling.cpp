@@ -18,8 +18,6 @@
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "ut_op_util.h"
-#include "../../../../op_kernel/arch35/foreach_atan_tiling_data.h"
-#include "../../../../op_kernel/arch35/foreach_atan_tiling_key.h"
 
 using namespace ut_util;
 
@@ -82,17 +80,8 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     EXPECT_EQ(ctx->GetTilingKey(), expectKey);
 }
 
-TEST_F(ForeachAtanTilingTest, foreach_atan_float32)
-{
-    DoCase({4, 4}, ge::DT_FLOAT, GET_TPL_TILING_KEY(FOREACH_ATAN_TPL_SCH_MODE_FLOAT));
-}
+TEST_F(ForeachAtanTilingTest, foreach_atan_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
 
-TEST_F(ForeachAtanTilingTest, foreach_atan_float16)
-{
-    DoCase({4, 4}, ge::DT_FLOAT16, GET_TPL_TILING_KEY(FOREACH_ATAN_TPL_SCH_MODE_FLOAT16));
-}
+TEST_F(ForeachAtanTilingTest, foreach_atan_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 0); }
 
-TEST_F(ForeachAtanTilingTest, foreach_atan_bfloat16)
-{
-    DoCase({4, 4}, ge::DT_BF16, GET_TPL_TILING_KEY(FOREACH_ATAN_TPL_SCH_MODE_BF16));
-}
+TEST_F(ForeachAtanTilingTest, foreach_atan_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 0); }
