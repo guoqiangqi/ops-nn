@@ -259,3 +259,46 @@ TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_c_skip_compare)
     RunInfershape({1, -1, 4, 4}, {1, 2, 2, 2}, {1, 2, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
                   {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, -1, -1, -1]");
 }
+
+// ======================== pads 与 ksize 的相对约束 ========================
+// pad_top >= ksize[H]
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_pad_top_ge_ksize_h)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {2, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// pad_bottom >= ksize[H]
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_pad_bottom_ge_ksize_h)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 3, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// pad_left >= ksize[W]
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_pad_left_ge_ksize_w)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 2, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// pad_right >= ksize[W]，NHWC 格式
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_pad_right_ge_ksize_w_nhwc)
+{
+    RunInfershape({1, 4, 4, 1}, {1, 2, 2, 1}, {1, 2, 2, 1}, ge::DT_FLOAT, {1, 2, 2, 1}, {1, 2, 2, 1}, "CALCULATED",
+                  {0, 0, 0, 2}, "NHWC", false, false, ge::GRAPH_FAILED);
+}
+
+// SAME 模式下 pads 不生效，不做 pads 与 ksize 的比较
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_pads_ge_ksize_ignored_in_same_mode)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "SAME",
+                  {8, 8, 8, 8}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
+}
+
+// global_pooling 为 true 时忽略 ksize 和 pads，不做该校验
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_pads_ge_ksize_ignored_in_global_pooling)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 1, 1}, {1, 1, 1, 1}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 1, 1}, "CALCULATED",
+                  {8, 8, 8, 8}, "NCHW", true, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
+}

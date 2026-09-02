@@ -102,7 +102,7 @@
 |ksize|属性|池化窗口大小，长度为4的列表。N维和C维必须为1，H/W维取值范围为[1, 255]。global_pooling为true时忽略。|INT64|-|
 |strides|属性|池化步长，长度为4的列表。N维和C维必须为1，H/W维取值范围为[1, 63]。|INT64|-|
 |padding_mode|属性|padding模式，支持"CALCULATED"、"SAME"、"VALID"，默认"CALCULATED"。|STRING|-|
-|pads|属性|padding大小，长度为4的列表，顺序为[pad_top, pad_bottom, pad_left, pad_right]，仅在padding_mode为"CALCULATED"时生效，每个值必须大于等于0，默认[0, 0, 0, 0]。|INT64|-|
+|pads|属性|padding大小，长度为4的列表，顺序为[pad_top, pad_bottom, pad_left, pad_right]，仅在padding_mode为"CALCULATED"时生效，pad_top/pad_bottom取值范围为[0, ksize[H])，pad_left/pad_right取值范围为[0, ksize[W])，默认[0, 0, 0, 0]。|INT64|-|
 |data_format|属性|逻辑数据格式，支持"NCHW"、"NHWC"，默认"NCHW"。决定H、W、C维度的索引位置，输入输出均为4D ND格式，不做5HD格式转换。|STRING|-|
 |global_pooling|属性|是否全局池化，默认false。为true时忽略ksize和pads，池化窗口覆盖整个H/W维度，输出H/W维度为1。|BOOL|-|
 |ceil_mode|属性|是否使用ceil模式计算输出尺寸，默认false。仅在padding_mode为"CALCULATED"时生效。|BOOL|-|
@@ -138,6 +138,7 @@
 - **padding_mode约束：**
   - 仅支持"CALCULATED"、"SAME"、"VALID"三种模式，其他值报错。
   - pads属性仅在padding_mode为"CALCULATED"时生效，pads长度必须为4，顺序为[pad_top, pad_bottom, pad_left, pad_right]，每个值必须大于等于0。
+  - pads每个值必须小于对应空间轴的ksize，即pad_top、pad_bottom小于ksize[H]，pad_left、pad_right小于ksize[W]，超出范围报错。该约束与正向MaxPoolV3保持一致：若pad大于等于ksize，会出现完全落在填充区内的滑窗，该滑窗没有合法的argmax位置。global_pooling为true时忽略pads，不做该校验。
   - ceil_mode仅在padding_mode为"CALCULATED"时生效；SAME、VALID模式下忽略ceil_mode。
 
 - **global_pooling约束：**
