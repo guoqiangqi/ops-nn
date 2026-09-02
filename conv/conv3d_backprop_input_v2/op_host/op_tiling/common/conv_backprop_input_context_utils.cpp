@@ -77,7 +77,7 @@ bool CheckAttrRangeDilations(const gert::TilingContext* context, const int64_t* 
     const auto op_name = context->GetNodeName();
     int32_t kDilationUpTmp = (IsArchAfter35(context) || IsSocVersionFuse(context)) ? kDimUp : kDilationUp;
     auto input_format = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetOriginFormat();
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (IsSocVersionFuse(context) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
         input_format = context->GetInputDesc(FILTER_INDEX)->GetOriginFormat();
     }
     if (input_format == ge::FORMAT_NCDHW) {
@@ -149,7 +149,7 @@ bool CheckAttrRangeStrides(const gert::TilingContext* context, const int64_t* st
 {
     const auto op_name = context->GetNodeName();
     auto input_format = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetOriginFormat();
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (IsSocVersionFuse(context) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
         input_format = context->GetInputDesc(FILTER_INDEX)->GetOriginFormat();
     }
     if (input_format == ge::FORMAT_NCDHW) {
@@ -544,7 +544,7 @@ bool CheckStorageFormat(const gert::TilingContext* context, size_t filter_input_
 
     std::unordered_set<ge::Format> valid_y_format;
     if (op_type == optiling::OpTypeV2::kExtendConvTransposeV2 ||
-        (op_type == optiling::OpTypeV2::kExtendConvTranspose && !IsArchAfter35(context))) {
+        (op_type == optiling::OpTypeV2::kExtendConvTranspose && !IsSocVersionFuse(context))) {
         valid_y_format = {ge::FORMAT_NCDHW};
     } else {
         valid_y_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
