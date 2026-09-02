@@ -362,6 +362,14 @@ uint64_t ForeachRegbaseTiling::GetTilingKey() const
     }
 }
 
+uint64_t ForeachRegbaseTilingZero::GetTilingKey() const
+{
+    if (dataType_ == ge::DT_INT16) {
+        return TILING_KEY_INT;
+    }
+    return ForeachRegbaseTiling::GetTilingKey();
+}
+
 ge::graphStatus ForeachRegbaseTiling::CheckOutput()
 {
     size_t outputCount = context_->GetComputeNodeOutputNum();
@@ -964,6 +972,7 @@ REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalarList, ForeachRegbaseTilingUnaryScal
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddScalarList, ForeachRegbaseTilingUnaryScalarList2, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalarList, ForeachRegbaseTilingUnaryScalarList2, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachSqrt, ForeachRegbaseTilingUnary, TPL_REGISTER_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(ForeachZeroInplace, ForeachRegbaseTilingZero, TPL_REGISTER_PRIORITY);
 // in-place foreach operators (Ascend 950)
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalarInplace, ForeachRegbaseTilingUnaryScalar, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachSubScalarInplace, ForeachRegbaseTilingUnaryScalar, TPL_REGISTER_PRIORITY);

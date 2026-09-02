@@ -112,6 +112,9 @@ static ge::graphStatus Tiling4ForeachSqrtTiling(gert::TilingContext* context)
 
 static ge::graphStatus Tiling4ForeachZeroInplaceTiling(gert::TilingContext* context)
 {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+    }
     ForeachCommonTiling tilingObject(context);
     if (tilingObject.Init(ZERO_OP_CODE, ForeachInputType::TYPE_TENSORS, ForeachReturnType::TYPE_INPLACE) !=
         ge::GRAPH_SUCCESS) {

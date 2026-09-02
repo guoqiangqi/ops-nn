@@ -213,6 +213,17 @@ public:
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
 };
+
+class ForeachRegbaseTilingZero : public ForeachRegbaseTilingUnary {
+public:
+    explicit ForeachRegbaseTilingZero(gert::TilingContext* context) : ForeachRegbaseTilingUnary(context) {}
+    ~ForeachRegbaseTilingZero() override = default;
+
+    void Reset(gert::TilingContext* context) override { ForeachRegbaseTilingUnary::Reset(context); }
+
+protected:
+    uint64_t GetTilingKey() const override;
+};
 } // namespace optiling
 
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_SOLO_REGBASE_H_
