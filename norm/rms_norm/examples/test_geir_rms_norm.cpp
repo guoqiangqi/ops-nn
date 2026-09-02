@@ -112,6 +112,45 @@ static int32_t AddDataInput(Graph& graph, const string& name, const vector<int64
     return SUCCESS;
 }
 
+static bool ValidateOutputMeta(const Tensor& tensor, const vector<int64_t>& expectedShape, const char* graphName,
+                               const char* outputName)
+{
+    const TensorDesc desc = tensor.GetTensorDesc();
+    bool valid = true;
+    if (desc.GetShape().GetDims() != expectedShape) {
+        LOG_PRINT("[CHECK][%s] %s shape mismatch\n", graphName, outputName);
+        valid = false;
+    }
+    if (desc.GetDataType() != DT_FLOAT) {
+        LOG_PRINT("[CHECK][%s] %s dtype %d != %d\n", graphName, outputName, static_cast<int32_t>(desc.GetDataType()),
+                  static_cast<int32_t>(DT_FLOAT));
+        valid = false;
+    }
+    if (desc.GetFormat() != FORMAT_ND) {
+        LOG_PRINT("[CHECK][%s] %s format %d != %d\n", graphName, outputName, static_cast<int32_t>(desc.GetFormat()),
+                  static_cast<int32_t>(FORMAT_ND));
+        valid = false;
+    }
+    size_t expectedSize = sizeof(float);
+    for (int64_t dim : expectedShape) {
+        expectedSize *= static_cast<size_t>(dim);
+    }
+    if (tensor.GetSize() != expectedSize) {
+        LOG_PRINT("[CHECK][%s] %s data size %zu != %zu\n", graphName, outputName, tensor.GetSize(), expectedSize);
+        valid = false;
+    }
+    if (expectedSize > 0 && tensor.GetData() == nullptr) {
+        LOG_PRINT("[CHECK][%s] %s data is null\n", graphName, outputName);
+        valid = false;
+    }
+    return valid;
+}
+
+static bool Close(float actual, float expected, float tolerance)
+{
+    return std::isfinite(actual) && std::fabs(actual - expected) <= tolerance;
+}
+
 // 构造并运行一张仅含 RmsNorm 节点的图，校验输出。
 static int32_t RunGraphCase(const char* graphName)
 {
@@ -199,23 +238,29 @@ static int32_t RunGraphCase(const char* graphName)
         LOG_PRINT("[CHECK][%s] output num %zu != 2\n", graphName, output.size());
         failCnt++;
     } else {
-        float* yRes = reinterpret_cast<float*>(output[0].GetData());
-        int64_t ySize = output[0].GetTensorDesc().GetShape().GetShapeSize();
-        for (int64_t i = 0; i < ySize; i++) {
-            if (fabsf(yRes[i] - expectY) > 1e-4f) {
-                LOG_PRINT("y[%ld] = %f, expect %f\n", i, yRes[i], expectY);
-                failCnt++;
+        const bool yMetaValid = ValidateOutputMeta(output[0], xShape, graphName, "y");
+        const bool rstdMetaValid = ValidateOutputMeta(output[1], rstdShape, graphName, "rstd");
+        if (!yMetaValid || !rstdMetaValid) {
+            failCnt++;
+        } else {
+            const float* yRes = reinterpret_cast<const float*>(output[0].GetData());
+            int64_t ySize = output[0].GetTensorDesc().GetShape().GetShapeSize();
+            for (int64_t i = 0; i < ySize; i++) {
+                if (!Close(yRes[i], expectY, 1e-4f)) {
+                    LOG_PRINT("y[%ld] = %f, expect %f\n", i, yRes[i], expectY);
+                    failCnt++;
+                }
             }
-        }
-        float* rstdRes = reinterpret_cast<float*>(output[1].GetData());
-        int64_t rstdSize = output[1].GetTensorDesc().GetShape().GetShapeSize();
-        for (int64_t i = 0; i < rstdSize; i++) {
-            if (fabsf(rstdRes[i] - expectRstd) > 1e-4f) {
-                LOG_PRINT("rstd[%ld] = %f, expect %f\n", i, rstdRes[i], expectRstd);
-                failCnt++;
+            const float* rstdRes = reinterpret_cast<const float*>(output[1].GetData());
+            int64_t rstdSize = output[1].GetTensorDesc().GetShape().GetShapeSize();
+            for (int64_t i = 0; i < rstdSize; i++) {
+                if (!Close(rstdRes[i], expectRstd, 1e-4f)) {
+                    LOG_PRINT("rstd[%ld] = %f, expect %f\n", i, rstdRes[i], expectRstd);
+                    failCnt++;
+                }
             }
+            LOG_PRINT("[CHECK][%s] y[0]=%f rstd[0]=%f\n", graphName, yRes[0], rstdRes[0]);
         }
-        LOG_PRINT("[CHECK][%s] y[0]=%f rstd[0]=%f\n", graphName, yRes[0], rstdRes[0]);
     }
     LOG_PRINT("[CHECK][%s] %s\n", graphName, failCnt == 0 ? "PASS" : "FAIL");
     return failCnt == 0 ? SUCCESS : FAILED;

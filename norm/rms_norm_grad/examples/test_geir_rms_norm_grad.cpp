@@ -116,6 +116,45 @@ static int32_t AddDataInput(Graph& graph, const string& name, const vector<int64
     return SUCCESS;
 }
 
+static bool ValidateOutputMeta(const Tensor& tensor, const vector<int64_t>& expectedShape, const char* graphName,
+                               const char* outputName)
+{
+    const TensorDesc desc = tensor.GetTensorDesc();
+    bool valid = true;
+    if (desc.GetShape().GetDims() != expectedShape) {
+        LOG_PRINT("[CHECK][%s] %s shape mismatch\n", graphName, outputName);
+        valid = false;
+    }
+    if (desc.GetDataType() != DT_FLOAT) {
+        LOG_PRINT("[CHECK][%s] %s dtype %d != %d\n", graphName, outputName, static_cast<int32_t>(desc.GetDataType()),
+                  static_cast<int32_t>(DT_FLOAT));
+        valid = false;
+    }
+    if (desc.GetFormat() != FORMAT_ND) {
+        LOG_PRINT("[CHECK][%s] %s format %d != %d\n", graphName, outputName, static_cast<int32_t>(desc.GetFormat()),
+                  static_cast<int32_t>(FORMAT_ND));
+        valid = false;
+    }
+    size_t expectedSize = sizeof(float);
+    for (int64_t dim : expectedShape) {
+        expectedSize *= static_cast<size_t>(dim);
+    }
+    if (tensor.GetSize() != expectedSize) {
+        LOG_PRINT("[CHECK][%s] %s data size %zu != %zu\n", graphName, outputName, tensor.GetSize(), expectedSize);
+        valid = false;
+    }
+    if (expectedSize > 0 && tensor.GetData() == nullptr) {
+        LOG_PRINT("[CHECK][%s] %s data is null\n", graphName, outputName);
+        valid = false;
+    }
+    return valid;
+}
+
+static bool Close(float actual, float expected, float tolerance)
+{
+    return std::isfinite(actual) && std::fabs(actual - expected) <= tolerance;
+}
+
 // 构造并运行一张仅含 RmsNormGrad 节点的图，校验输出。
 static int32_t RunGraphCase(const char* graphName)
 {
@@ -217,23 +256,29 @@ static int32_t RunGraphCase(const char* graphName)
         LOG_PRINT("[CHECK][%s] output num %zu != 2\n", graphName, output.size());
         failCnt++;
     } else {
-        float* dxRes = reinterpret_cast<float*>(output[0].GetData());
-        int64_t dxSize = output[0].GetTensorDesc().GetShape().GetShapeSize();
-        for (int64_t i = 0; i < dxSize; i++) {
-            if (fabsf(dxRes[i] - expectDx) > 1e-4f) {
-                LOG_PRINT("dx[%ld] = %f, expect %f\n", i, dxRes[i], expectDx);
-                failCnt++;
+        const bool dxMetaValid = ValidateOutputMeta(output[0], xShape, graphName, "dx");
+        const bool dgammaMetaValid = ValidateOutputMeta(output[1], gammaShape, graphName, "dgamma");
+        if (!dxMetaValid || !dgammaMetaValid) {
+            failCnt++;
+        } else {
+            const float* dxRes = reinterpret_cast<const float*>(output[0].GetData());
+            int64_t dxSize = output[0].GetTensorDesc().GetShape().GetShapeSize();
+            for (int64_t i = 0; i < dxSize; i++) {
+                if (!Close(dxRes[i], expectDx, 1e-4f)) {
+                    LOG_PRINT("dx[%ld] = %f, expect %f\n", i, dxRes[i], expectDx);
+                    failCnt++;
+                }
             }
-        }
-        float* dgammaRes = reinterpret_cast<float*>(output[1].GetData());
-        int64_t dgammaSize = output[1].GetTensorDesc().GetShape().GetShapeSize();
-        for (int64_t i = 0; i < dgammaSize; i++) {
-            if (fabsf(dgammaRes[i] - expectDgamma) > 1e-4f) {
-                LOG_PRINT("dgamma[%ld] = %f, expect %f\n", i, dgammaRes[i], expectDgamma);
-                failCnt++;
+            const float* dgammaRes = reinterpret_cast<const float*>(output[1].GetData());
+            int64_t dgammaSize = output[1].GetTensorDesc().GetShape().GetShapeSize();
+            for (int64_t i = 0; i < dgammaSize; i++) {
+                if (!Close(dgammaRes[i], expectDgamma, 1e-4f)) {
+                    LOG_PRINT("dgamma[%ld] = %f, expect %f\n", i, dgammaRes[i], expectDgamma);
+                    failCnt++;
+                }
             }
+            LOG_PRINT("[CHECK][%s] dx[0]=%f dgamma[0]=%f\n", graphName, dxRes[0], dgammaRes[0]);
         }
-        LOG_PRINT("[CHECK][%s] dx[0]=%f dgamma[0]=%f\n", graphName, dxRes[0], dgammaRes[0]);
     }
     LOG_PRINT("[CHECK][%s] %s\n", graphName, failCnt == 0 ? "PASS" : "FAIL");
     return failCnt == 0 ? SUCCESS : FAILED;
