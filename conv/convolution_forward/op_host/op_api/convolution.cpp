@@ -1228,7 +1228,7 @@ static bool GetN2HNoHkWkProbeParams(const aclTensor* input, const aclTensor* wei
 
 static N2HNoHkWkProbeResult CalculateN2HNoHkWkProbe(const N2HNoHkWkProbeParams& params)
 {
-    const uint64_t wo = params.wi * params.strideW + params.wk + params.outputPaddingW;
+    const uint64_t wo = (params.wi - 1) * params.strideW + params.wk + params.outputPaddingW;
     uint64_t curHo = 0;
     if (N2H_NO_HKWK_BASE_M % wo == 0 || wo % N2H_NO_HKWK_BASE_M == 0) {
         curHo = N2H_NO_HKWK_BASE_M / wo + static_cast<uint64_t>(N2H_NO_HKWK_BASE_M % wo != 0);
