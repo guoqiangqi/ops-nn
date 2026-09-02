@@ -94,11 +94,7 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
             uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curMIdx_;
             uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNIdx_;
             // A1和B1只Load一次的情况不需要走预取处理
-            if (self->ctx.stepKaRound == 1 || self->ctx.stepKbRound == 1) {
-                ComputeLoop<Intf, false>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx, 0);
-            } else {
-                ComputeLoop<Intf, true>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx, 0);
-            }
+            ComputeLoop<Intf>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx, 0);
         }
         out2L1Params.out2A1SrcAddr = out2A1SrcAddrStart;
         out2L1Params.out2B1SrcAddr = out2B1SrcAddrStart;
