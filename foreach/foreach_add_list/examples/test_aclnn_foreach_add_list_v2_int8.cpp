@@ -96,7 +96,7 @@ static void* ReadBin(const char* path, int64_t bytes) {
     return buf;
 }
 
-int main(int argc, char* argv[]) {
+int main() {
     const char* goldenDir = getenv("GOLDEN_DIR");
     if (!goldenDir) { LOG_PRINT("ERROR: GOLDEN_DIR not set\n"); return -1; }
 
@@ -117,7 +117,8 @@ int main(int argc, char* argv[]) {
         LOG_PRINT("[%2d/%d] %s (alpha=%lld) ... ", ci + 1, nCases, c.tag, (long long)c.alpha);
 
         aclTensorList *x1List = nullptr, *x2List = nullptr, *outList = nullptr;
-        aclScalar* alphaScalar = aclCreateScalar(&c.alpha, ACL_INT64);
+        int64_t alphaVal = c.alpha;
+        aclScalar* alphaScalar = aclCreateScalar(&alphaVal, ACL_INT64);
         std::vector<void*> x1Bufs, x2Bufs, outBufs;
         std::vector<aclTensor*> x1Tensors, x2Tensors, outTensors;
 
@@ -136,30 +137,29 @@ int main(int argc, char* argv[]) {
                 aclrtMalloc(&x1Dev, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
                 aclrtMalloc(&x2Dev, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
                 aclrtMalloc(&outDev, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-                aclrtMemcpy(x1Dev, x1Host, bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-                aclrtMemcpy(x2Dev, x2Host, bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+                aclrtMemcpy(x1Dev, bytes, x1Host, bytes, ACL_MEMCPY_HOST_TO_DEVICE);
+                aclrtMemcpy(x2Dev, bytes, x2Host, bytes, ACL_MEMCPY_HOST_TO_DEVICE);
             }
 
             x1Bufs.push_back(x1Dev); x2Bufs.push_back(x2Dev); outBufs.push_back(outDev);
             free(x1Host); free(x2Host);
 
-            aclTensor* x1T = aclCreateTensor(t.dims, t.ndim, ACL_FORMAT_ND, &dt, nullptr, nullptr, 0);
-            if (bytes > 0) aclSetTensorAddress(x1T, x1Dev, bytes);
-            aclTensor* x2T = aclCreateTensor(t.dims, t.ndim, ACL_FORMAT_ND, &dt, nullptr, nullptr, 0);
-            if (bytes > 0) aclSetTensorAddress(x2T, x2Dev, bytes);
-            aclTensor* outT = aclCreateTensor(t.dims, t.ndim, ACL_FORMAT_ND, &dt, nullptr, nullptr, 0);
-            if (bytes > 0) aclSetTensorAddress(outT, outDev, bytes);
+            // 1-D 连续 tensor，strides = {1}；空 tensor 地址为 nullptr
+            int64_t strides[1] = {1};
+            aclTensor* x1T = aclCreateTensor(t.dims, t.ndim, dt, strides, 0, ACL_FORMAT_ND, t.dims, t.ndim, x1Dev);
+            aclTensor* x2T = aclCreateTensor(t.dims, t.ndim, dt, strides, 0, ACL_FORMAT_ND, t.dims, t.ndim, x2Dev);
+            aclTensor* outT = aclCreateTensor(t.dims, t.ndim, dt, strides, 0, ACL_FORMAT_ND, t.dims, t.ndim, outDev);
             x1Tensors.push_back(x1T); x2Tensors.push_back(x2T); outTensors.push_back(outT);
         }
 
-        x1List = aclCreateTensorList(x1Tensors.size(), x1Tensors.data());
-        x2List = aclCreateTensorList(x2Tensors.size(), x2Tensors.data());
-        outList = aclCreateTensorList(outTensors.size(), outTensors.data());
+        x1List = aclCreateTensorList(x1Tensors.data(), x1Tensors.size());
+        x2List = aclCreateTensorList(x2Tensors.data(), x2Tensors.size());
+        outList = aclCreateTensorList(outTensors.data(), outTensors.size());
 
         uint64_t wsSize = 0;
         aclOpExecutor* executor = nullptr;
         aclnnStatus ret = aclnnForeachAddListV2GetWorkspaceSize(x1List, x2List, alphaScalar, outList, &wsSize, &executor);
-        if (ret != ACLNN_SUCCESS) {
+        if (ret != ACL_SUCCESS) {
             LOG_PRINT("FAIL (GetWorkspaceSize ret=%d)\n", ret);
             nFail++;
         } else {
@@ -167,7 +167,7 @@ int main(int argc, char* argv[]) {
             if (wsSize > 0) aclrtMalloc(&ws, wsSize, ACL_MEM_MALLOC_HUGE_FIRST);
             ret = aclnnForeachAddListV2(ws, wsSize, executor, stream);
             aclrtSynchronizeStream(stream);
-            if (ret != ACLNN_SUCCESS) {
+            if (ret != ACL_SUCCESS) {
                 LOG_PRINT("FAIL (aclnn ret=%d)\n", ret);
                 nFail++;
             } else {
@@ -176,7 +176,7 @@ int main(int argc, char* argv[]) {
                     int64_t bytes = c.t[ti].count * dsize;
                     if (bytes == 0) continue;
                     void* outHost = malloc(bytes);
-                    aclrtMemcpy(outHost, outBufs[ti], bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+                    aclrtMemcpy(outHost, bytes, outBufs[ti], bytes, ACL_MEMCPY_DEVICE_TO_HOST);
                     char path[256];
                     snprintf(path, sizeof(path), "%s/%s_t%d_golden.bin", goldenDir, c.tag, ti);
                     void* golden = ReadBin(path, bytes);
@@ -189,13 +189,13 @@ int main(int argc, char* argv[]) {
                 if (ok) LOG_PRINT("PASS\n");
                 else nFail++;
             }
-            if (ws) aclrtFree(ws, wsSize, ACL_MEM_MALLOC_HUGE_FIRST);
+            if (ws) aclrtFree(ws);
         }
 
         for (size_t i = 0; i < x1Bufs.size(); i++) {
-            if (x1Bufs[i]) aclrtFree(x1Bufs[i], c.t[i].count * dsize, ACL_MEM_MALLOC_HUGE_FIRST);
-            if (x2Bufs[i]) aclrtFree(x2Bufs[i], c.t[i].count * dsize, ACL_MEM_MALLOC_HUGE_FIRST);
-            if (outBufs[i]) aclrtFree(outBufs[i], c.t[i].count * dsize, ACL_MEM_MALLOC_HUGE_FIRST);
+            if (x1Bufs[i]) aclrtFree(x1Bufs[i]);
+            if (x2Bufs[i]) aclrtFree(x2Bufs[i]);
+            if (outBufs[i]) aclrtFree(outBufs[i]);
         }
         for (auto t : x1Tensors) aclDestroyTensor(t);
         for (auto t : x2Tensors) aclDestroyTensor(t);
