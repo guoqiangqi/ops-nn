@@ -366,7 +366,7 @@ setup_cann_env() {
 # Find the source directory of an op by name
 find_op_code_path() {
     local op_name="$1"
-    local code_path=$(find "${framework_path}" -type d -name "${op_name}" -not -path "*/build/*" -not -path "*/.git/*" -not -path "*/build_out/*" | head -1)
+    local code_path=$(find "${framework_path}" -type d -name "${op_name}" -not -path "*/build/*" -not -path "*/.git/*" -not -path "*/build_out/*" -not -path "*/third_party/*" | head -1)
 
     if [[ -z "${code_path}" ]]; then
         return 1
@@ -813,9 +813,11 @@ run_single_op_test() {
         print_msg "No tests directory found, skipping ${op_name}"
         return 0
     fi
+    print_msg "ops_test_path: $ops_test_path"
 
     local test_cases=$(find_test_cases "${op_name}" "${op_type}" "${arch}")
 
+    print_msg "test_cases: $test_cases"
     if [[ -z "${test_cases}" ]]; then
         print_msg "No test cases found for ${op_name}"
         return 0
