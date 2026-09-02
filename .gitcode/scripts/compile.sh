@@ -48,12 +48,14 @@ fi
 
 # 写入内容到 pr_filelist.txt
 pwd
-ls
+
 cat > pr_filelist.txt <<'EOF'
 matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_asw_tiling.cpp
 matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3.cpp
 EOF
 
+echo "===========all files=========="
+ls
 gcc --version
 source /home/jenkins/Ascend/cann/bin/setenv.bash
 set +e
