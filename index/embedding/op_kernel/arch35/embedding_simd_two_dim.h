@@ -17,20 +17,9 @@
 #ifndef EMBEDDING_SIMD_TWO_DIM_H
 #define EMBEDDING_SIMD_TWO_DIM_H
 
-#ifndef K_MAX_SHAPE_DIM
-#define K_MAX_SHAPE_DIM 0
-#endif
-
-#if ASC_DEVKIT_MAJOR >= 9
-#include "basic_api/kernel_vec_intf.h"
-#else
-#include "kernel_operator.h"
-#endif
-#include "op_kernel/platform_util.h"
 #include "embedding_simd_base.h"
 
 namespace Embedding {
-using namespace AscendC;
 
 template <typename INDICES_T>
 class EmbeddingSimdTwoDim : public EmbeddingSimdBase<INDICES_T> {
@@ -43,6 +32,23 @@ public:
     __aicore__ inline void Process();
 
 private:
+    struct RowCache {
+        int64_t idx[3];
+        int32_t offset[3];
+    };
+
+    __aicore__ inline void InitRowCache(RowCache& cache);
+    __aicore__ inline void CacheShift(RowCache& cache, int64_t xIndex, int32_t backOffset);
+    __aicore__ inline int32_t FindCacheOffset(const RowCache& cache, int64_t xIndex) const;
+    __aicore__ inline void CopyRowFromCache(LocalTensor<int8_t>& xLocal, int64_t rowOffset, int32_t backStep);
+    __aicore__ inline void CopyRowFromGm(LocalTensor<int8_t>& xLocal, int64_t rowOffset, int64_t xIndex,
+                                         int64_t offset);
+    __aicore__ inline void FillRowZero(LocalTensor<int8_t>& xLocal, int64_t rowOffset);
+    __aicore__ inline void ProcessRowBlockImpl(LocalTensor<int8_t>& xLocal, int64_t colsAlign, int64_t rows,
+                                               int64_t rowBase, int64_t indiceEndIdx);
+    __aicore__ inline void ProcessSplitRow(LocalTensor<int8_t>& xLocal, int64_t cols, int64_t j, INDICES_T index,
+                                           int64_t xIndex);
+
     const EmbeddingTilingDataSimdTwoDim* tilingData_ = nullptr;
 };
 
@@ -75,61 +81,109 @@ __aicore__ inline INDICES_T EmbeddingSimdTwoDim<INDICES_T>::GetIndex(int64_t idx
 }
 
 template <typename INDICES_T>
+__aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::InitRowCache(RowCache& cache)
+{
+    cache.idx[0] = -1;
+    cache.idx[1] = -1;
+    cache.idx[2] = -1;
+    cache.offset[0] = 0;
+    cache.offset[1] = 0;
+    cache.offset[2] = 0;
+}
+
+template <typename INDICES_T>
+__aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::CacheShift(RowCache& cache, int64_t xIndex, int32_t backOffset)
+{
+    cache.idx[2] = cache.idx[1];
+    cache.idx[1] = cache.idx[0];
+    cache.idx[0] = xIndex;
+    cache.offset[2] = cache.offset[1];
+    cache.offset[1] = cache.offset[0];
+    cache.offset[0] = backOffset;
+}
+
+template <typename INDICES_T>
+__aicore__ inline int32_t EmbeddingSimdTwoDim<INDICES_T>::FindCacheOffset(const RowCache& cache, int64_t xIndex) const
+{
+    if (xIndex == cache.idx[0]) {
+        return cache.offset[0];
+    }
+    if (xIndex == cache.idx[1]) {
+        return cache.offset[1];
+    }
+    return cache.offset[2];
+}
+
+template <typename INDICES_T>
+__aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::CopyRowFromCache(LocalTensor<int8_t>& xLocal, int64_t rowOffset,
+                                                                        int32_t backStep)
+{
+    event_t eventIdMTE2toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
+    WaitFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
+    Copy(xLocal[rowOffset], xLocal[backStep], tilingData_->innerSize * tilingData_->dtypeSize);
+}
+
+template <typename INDICES_T>
+__aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::CopyRowFromGm(LocalTensor<int8_t>& xLocal, int64_t rowOffset,
+                                                                     int64_t xIndex, int64_t offset)
+{
+    this->CopyInContiguous(xLocal[rowOffset], this->xGm_, offset, 1, tilingData_->innerSize * tilingData_->dtypeSize);
+}
+
+template <typename INDICES_T>
+__aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::FillRowZero(LocalTensor<int8_t>& xLocal, int64_t rowOffset)
+{
+    Duplicate<int8_t>(xLocal[rowOffset], 0, tilingData_->innerSize * tilingData_->dtypeSize);
+}
+
+template <typename INDICES_T>
+__aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::ProcessRowBlockImpl(LocalTensor<int8_t>& xLocal,
+                                                                           int64_t colsAlign, int64_t rows,
+                                                                           int64_t rowBase, int64_t indiceEndIdx)
+{
+    RowCache cache;
+    InitRowCache(cache);
+    for (int64_t j = 0; j < rows; j++) {
+        int64_t yIdx = rowBase + j;
+
+        INDICES_T index = GetIndex(yIdx, indiceEndIdx);
+        int64_t xIndex = static_cast<int64_t>(index) * tilingData_->innerSize;
+        int64_t offset = xIndex * tilingData_->dtypeSize;
+        if (unlikely(index >= 0 && index < tilingData_->gatherDimSize)) {
+            if (unlikely(xIndex == cache.idx[0] || xIndex == cache.idx[1] || xIndex == cache.idx[2])) {
+                CopyRowFromCache(xLocal, j * colsAlign, FindCacheOffset(cache, xIndex));
+            } else {
+                CopyRowFromGm(xLocal, j * colsAlign, xIndex, offset);
+                CacheShift(cache, xIndex, static_cast<int32_t>(j * colsAlign));
+            }
+        } else {
+            FillRowZero(xLocal, j * colsAlign);
+        }
+    }
+}
+
+template <typename INDICES_T>
 __aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::NoSplitColProcess(int64_t colsAlign)
 {
     int64_t yStart = 0;
     int64_t yEnd = 0;
     this->GetYStartYEnd(yStart, yEnd, tilingData_->blockFactor, tilingData_->tailBlockFactor);
-    int64_t currentCoreElements = yEnd - yStart;
-    int64_t onceMaxRows = tilingData_->maxElement * tilingData_->dtypeSize / colsAlign;
-    int64_t loopNum = Ops::Base::CeilDiv(currentCoreElements, onceMaxRows);
+    int64_t onceMaxRows = this->CalcOnceMaxRows(colsAlign, tilingData_->maxElement, tilingData_->dtypeSize);
+    int64_t loopNum = this->CalcLoopNum(yEnd - yStart, onceMaxRows);
+    this->RunRowLoop(yStart, yEnd, colsAlign, onceMaxRows, loopNum, tilingData_->innerSize, tilingData_->dtypeSize);
+}
 
-    int64_t indiceEndIdx = yEnd;
-    for (int64_t i = 0; i < loopNum; i++) {
-        int64_t rows = (i == loopNum - 1) ? (currentCoreElements - i * onceMaxRows) : onceMaxRows;
-        int64_t cols = tilingData_->innerSize;
-        LocalTensor<int8_t> xLocal = this->inQueue_.template AllocTensor<int8_t>();
-        event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
-        WaitFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
-        int64_t preIdx0 = -1;
-        int64_t preIdx1 = -1;
-        int64_t preIdx2 = -1;
-        int32_t backOffset0 = 0;
-        int32_t backOffset1 = 0;
-        int32_t backOffset2 = 0;
-        for (int64_t j = 0; j < rows; j++) {
-            int64_t yIdx = yStart + i * onceMaxRows + j;
-
-            INDICES_T index = GetIndex(yIdx, indiceEndIdx);
-            int64_t xIndex = static_cast<int64_t>(index) * tilingData_->innerSize;
-            int64_t offset = xIndex * tilingData_->dtypeSize;
-            if (likely(index >= 0 && index < tilingData_->gatherDimSize)) {
-                if (unlikely(xIndex == preIdx0 || xIndex == preIdx1 || xIndex == preIdx2)) {
-                    event_t eventIdMTE2toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-                    SetFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
-                    WaitFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
-                    int32_t backStep = (xIndex == preIdx0) ? backOffset0 :
-                                       (xIndex == preIdx1) ? backOffset1 :
-                                                             backOffset2;
-                    Copy(xLocal[j * colsAlign], xLocal[backStep], tilingData_->innerSize * tilingData_->dtypeSize);
-                } else {
-                    this->CopyInContiguous(xLocal[j * colsAlign], this->xGm_, offset, 1,
-                                           tilingData_->innerSize * tilingData_->dtypeSize);
-                    preIdx2 = preIdx1;
-                    preIdx1 = preIdx0;
-                    preIdx0 = xIndex;
-                    backOffset2 = backOffset1;
-                    backOffset1 = backOffset0;
-                    backOffset0 = j * colsAlign;
-                }
-            } else {
-                Duplicate<int8_t>(xLocal[j * colsAlign], 0, tilingData_->innerSize * tilingData_->dtypeSize);
-            }
-        }
-        this->inQueue_.template EnQue<int8_t>(xLocal);
-        int64_t yOffset = (yStart + i * onceMaxRows) * tilingData_->innerSize * tilingData_->dtypeSize;
-        this->CopyOut(yOffset, rows, cols * tilingData_->dtypeSize);
+template <typename INDICES_T>
+__aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::ProcessSplitRow(LocalTensor<int8_t>& xLocal, int64_t cols,
+                                                                       int64_t j, INDICES_T index, int64_t xIndex)
+{
+    int64_t offset = (xIndex + j * tilingData_->maxElement) * tilingData_->dtypeSize;
+    if (likely(index >= 0 && index < tilingData_->gatherDimSize)) {
+        this->CopyInContiguous(xLocal[0], this->xGm_, offset, 1, cols * tilingData_->dtypeSize);
+    } else {
+        this->SyncMte3ToV();
+        Duplicate<int8_t>(xLocal[0], 0, cols * tilingData_->dtypeSize);
     }
 }
 
@@ -140,7 +194,7 @@ __aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::SplitColProcess(int64_t c
     int64_t yEnd = 0;
     this->GetYStartYEnd(yStart, yEnd, tilingData_->blockFactor, tilingData_->tailBlockFactor);
     int64_t indiceEndIdx = yEnd;
-    int64_t loopSize = Ops::Base::CeilDiv(tilingData_->innerSize, tilingData_->maxElement);
+    int64_t loopSize = this->CalcLoopNum(tilingData_->innerSize, tilingData_->maxElement);
     for (int64_t i = yStart; i < yEnd; i++) {
         INDICES_T index = GetIndex(i, indiceEndIdx);
         int64_t xIndex = static_cast<int64_t>(index) * tilingData_->innerSize;
@@ -149,18 +203,10 @@ __aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::SplitColProcess(int64_t c
             int64_t cols = (j == loopSize - 1) ? (tilingData_->innerSize - j * tilingData_->maxElement) :
                                                  tilingData_->maxElement;
             LocalTensor<int8_t> xLocal = this->inQueue_.template AllocTensor<int8_t>();
-            int64_t offset = (xIndex + j * tilingData_->maxElement) * tilingData_->dtypeSize;
-            if (likely(index >= 0 && index < tilingData_->gatherDimSize)) {
-                this->CopyInContiguous(xLocal[0], this->xGm_, offset, 1, cols * tilingData_->dtypeSize);
-            } else {
-                event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-                SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
-                WaitFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
-                Duplicate<int8_t>(xLocal[0], 0, cols * tilingData_->dtypeSize);
-            }
+            ProcessSplitRow(xLocal, cols, j, index, xIndex);
             this->inQueue_.template EnQue<int8_t>(xLocal);
             int64_t yOffset = (yIndex + j * tilingData_->maxElement) * tilingData_->dtypeSize;
-            this->CopyOut(yOffset, 1, cols * tilingData_->dtypeSize);
+            this->CopyOut(yOffset, 1, static_cast<uint32_t>(cols * tilingData_->dtypeSize));
         }
     }
 }
@@ -168,10 +214,7 @@ __aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::SplitColProcess(int64_t c
 template <typename INDICES_T>
 __aicore__ inline void EmbeddingSimdTwoDim<INDICES_T>::Process()
 {
-    if (static_cast<int32_t>(GetBlockIdx()) >= tilingData_->needCoreNum) {
-        return;
-    }
-    if (tilingData_->gatherSize == 0 || tilingData_->innerSize == 0) {
+    if (this->ShouldSkipCore(tilingData_->needCoreNum) || tilingData_->gatherSize == 0 || tilingData_->innerSize == 0) {
         return;
     }
     int64_t colsAlign = this->GetColsAlign(tilingData_->innerSize, tilingData_->dtypeSize);

@@ -126,6 +126,48 @@ public:
     {
         return Ops::Base::CeilAlign(innerSize * dtypeSize, static_cast<int64_t>(Ops::Base::GetUbBlockSize()));
     }
+
+    __aicore__ inline void SyncMte3ToV()
+    {
+        event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
+        WaitFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
+    }
+
+    __aicore__ inline int64_t CalcOnceMaxRows(int64_t colsAlign, int64_t maxElement, int64_t dtypeSize)
+    {
+        return maxElement * dtypeSize / colsAlign;
+    }
+
+    __aicore__ inline int64_t CalcLoopNum(int64_t totalRows, int64_t onceRows)
+    {
+        return Ops::Base::CeilDiv(totalRows, onceRows);
+    }
+
+    __aicore__ inline int64_t CalcLoopRows(int64_t loopIdx, int64_t loopNum, int64_t totalRows, int64_t onceRows)
+    {
+        return (loopIdx == loopNum - 1) ? (totalRows - loopIdx * onceRows) : onceRows;
+    }
+
+    __aicore__ inline bool ShouldSkipCore(int32_t needCoreNum)
+    {
+        return static_cast<int32_t>(GetBlockIdx()) >= needCoreNum;
+    }
+
+    __aicore__ inline void RunRowLoop(int64_t yStart, int64_t yEnd, int64_t colsAlign, int64_t onceMaxRows,
+                                      int64_t loopNum, int64_t innerSize, int64_t dtypeSize)
+    {
+        int64_t currentCoreElements = yEnd - yStart;
+        for (int64_t i = 0; i < loopNum; i++) {
+            int64_t rows = CalcLoopRows(i, loopNum, currentCoreElements, onceMaxRows);
+            LocalTensor<int8_t> xLocal = inQueue_.template AllocTensor<int8_t>();
+            SyncMte3ToV();
+            ProcessRowBlockImpl(xLocal, colsAlign, rows, yStart + i * onceMaxRows, yEnd);
+            inQueue_.template EnQue<int8_t>(xLocal);
+            int64_t yOffset = (yStart + i * onceMaxRows) * innerSize * dtypeSize;
+            CopyOut(yOffset, static_cast<uint32_t>(rows), static_cast<uint32_t>(innerSize * dtypeSize));
+        }
+    }
 };
 } // namespace Embedding
 #endif // EMBEDDING_SIMD_BASE_H
