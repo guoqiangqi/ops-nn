@@ -163,8 +163,9 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | ├─ 1.2.5 spec 生成 | ✅ 已完成 | 2026-09-02 17:30 | 2026-09-02 18:31 | 初版及第1次修订均通过 9-stage 与 `--strict`；stage 9 实际 PASS |
 | ├─ 1.2.5R spec 评审 | ✅ 已完成 | 2026-09-02 17:53 | 2026-09-02 18:31 | 第1次修订后通过：✓7 / ⚠6 / ❌0 |
 | ├─ CP1.5 spec 确认 | ✅ 已完成 | 2026-09-02 18:31 | 2026-09-02 20:12 | 用户授权代理确认（见 2026-09-02 20:12 开发记录） |
-| ├─ 1.3 方案设计 | 🔄 进行中 | 2026-09-02 20:12 | - | 设计准备、切片、分段生成、组装校验 |
-| ├─ 1.3R 方案评审 | ⬜ 未开始 | - | - | |
+| ├─ 1.3 方案设计 | ✅ 已完成 | 2026-09-02 20:12 | 2026-09-02 21:33 | 含 impl-inspect 审查修正轮 |
+| ├─ 1.3R 方案评审 | ✅ 已完成 | 2026-09-02 21:40 | 2026-09-02 22:10 | 初审❌(2H/1M/1L)→修复14处→复审✅(17条款全过)→非阻断5条清理 |
+| ├─ 1.4 测试设计 | 🔄 进行中 | 2026-09-02 22:10 | - | |
 | ├─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
 | └─ 1.4R 测试设计评审 | ⬜ 未开始 | - | - | |
 | 第二阶段：开发 | ⬜ 未开始 | - | - | 动态迭代，次数由 PLAN.md 确定 |
@@ -373,5 +374,71 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 #### 下一步计划
 
 - 启动 1.3a 设计准备（ascendc-ops-designer, scene: design-prepare）。
+
+---
+
+**当前阶段**：第一阶段：需求与设计
+**当前任务**：1.3 方案设计（1.3a → 1.3d）
+
+#### Paradigm trace（1.3b slice_design_inputs.py 输出）
+
+```text
+category:         ReductionComposite
+category refs:    (none)
+paradigms declared: ['Reduction', 'Broadcast']
+paradigm_partitions (分区激活):
+  axis={"[]"}:
+    active_paradigms: ['Elementwise']
+      -> /workspace/cannbot-skills/ops/ascendc-tiling-design/references/elewise/patterns.md
+  axis={"non_empty"}:
+    active_paradigms: ['Reduction', 'Broadcast']
+      -> /workspace/cannbot-skills/ops/ascendc-tiling-design/references/reduction/patterns.md
+      -> /workspace/cannbot-skills/ops/ascendc-tiling-design/references/broadcast/patterns.md
+fallback:  not used
+```
+
+#### 完成的工作
+
+- 1.3a 设计准备完成：DESIGN_PREP.md 生成——RegBase 路线（DAV_3510 + vector 类）、两分区模板（axis=[] ElewiseNorm / axis≠空 AR-FullLoad、AR-SplitD、ARA-Strided、MultiSeg + Empty 兜底）、6 个 TilingKey（EMPTY/ELEWISE/AR_FULLLOAD/AR_SPLIT_D/ARA_STRIDED/MULTI_SEG）→ iteration_count=2（必须穿刺）；22 个 API 全部经 SDK header + RegBase 白名单双源预验证。
+- 1.3b 分段切片完成：5 个 bundle 生成，Paradigm trace 见上。
+- 1.3c 并行分段生成完成：01-overview-contract / 02-architecture / 03-implementation / 04-quality-plan / 05-plan 五分段同响应并行生成并落盘。
+- 1.3d 范式审查（impl-inspect）完成：11 条差距（HIGH 2 / MED 6 / LOW 3）；修正轮全部闭环——HIGH#4 rChunkMax 补 UB 侧两步推导（fp32 上界 255→188，消除 319KB 超限）；HIGH#7 ReduceSum AR/RA 确认需 tmpBuffer（SDK reduce.h 实测），四处（§3.5 调用/§3.6 签名/§3.9 预算表/§3.10 不等式）统一为显式 tmpBuffer 重载；DESIGN_PREP.md 联动回填（REGISTER_NONE_TILING / GET_TILING_DATA_WITH_STRUCT 转已验证等）。
+- 1.3d 组装+校验通过：DESIGN.md + PLAN.md 生成；validate_design.py OK；validate_completeness.py OK。
+
+#### 关键决策
+
+- TilingKey 分发强制使用 ASCENDC_TPL_ARGS_DECL/ASCENDC_TPL_SEL_PARAM 新模板参数机制，全文禁用 TILING_KEY_IS/BEGIN_TILING_DATA_DEF。
+- 公式顺序红线：本算子 sqrt(max(sq,eps))（先 Maxs 后 Sqrt）与同族 grad 的 max(sqrt(sq),eps) 相反，分段生成与实现严禁照抄 grad 顺序。
+- ARA 全载/分载两形态同构合一为 ARA_STRIDED 单 TilingKey（rChunk 字段区分），维持 6 个 TilingKey / iteration_count=2 不变。
+
+#### 下一步计划
+
+- 1.3R 方案评审（ascendc-ops-design-reviewer, scene: design-review）。
+
+---
+
+**当前阶段**：第一阶段：需求与设计
+**当前任务**：1.3R 方案评审（design-review）
+
+#### 完成的工作
+
+- 1.3R 初审（17 条款）状态=❌失败：2 HIGH（DESIGN §7 迭代一 float32 vs PLAN.md float16 互斥矛盾；§3.9 AR_FULLLOAD tmpSumBuf 公式 `⌈U/VL⌉×4` 漏 ×VL 因子，按文档实现将越界写）+ 1 MED + 1 LOW。
+- design-fix 修复 14 处：主 Agent 裁决迭代一口径以 PLAN.md float16 为准（迭代一即验证 VF 寄存器 Cast 链最难路径，4 项穿刺在 4 个模板上下文验证 Cast 公共组件）；tmpSumBuf 改 `AlignUp(ubFactorN, VL)×4`（U_max 各档结论不变，229632B ≤ 245760B）；dtype 机制措辞统一；公共头共存说明补充。
+- 重新组装+校验后复审：状态=✅通过（17 条款全过，0 HIGH，上轮 4 条问题 4/4 闭环确认）。
+- 复审遗留 2 MED + 3 LOW 非阻断问题，主 Agent 裁决全部清理（design-fix 第二轮）：MED-B reduce 轴长 1 路由消歧（采"R 维保留 → ARA rChunk=1"，判定表无死角）；MED-A dtype 措辞 3 处旧口径清零（含纠正 DESIGN_PREP "与 bnll 形态一致"错误论断——bnll 为 dtype 进 DECL 的另一机制）；LOW×3（穿刺4 累加器列向量口径、AR_SPLIT_D 4B 记账消歧、infershape UT 排期统一）。
+- 最终组装+校验：validate_design / validate_completeness / checklist --stage design-review 全部 PASS。
+
+#### 关键决策
+
+- 迭代一主线 dtype = float16（以 PLAN.md 为准，验证 Cast 链最难路径）；迭代二扩展 float16/float32 双 binary。
+- reduce 轴长度 1 的消歧：R 维保留走 ARA rChunk=1（与 §3.2 ELEWISE 严格 switch 语义一致，避免 segCount=0 死角）。
+
+#### Git 记录
+
+- 1.3 产物 checkpoint：`feat(l2_normalize): 1.3 方案设计 + 1.3R 评审通过`。
+
+#### 下一步计划
+
+- 1.4 测试设计（ascendc-ops-tester, scene: test-design）→ 1.4R 测试设计评审 → CP2。
 
 ---
