@@ -48,6 +48,11 @@ CASES = [
     ("i8_empty",   "int8", 2, [([0], [], [])]),                         # empty tensor
     ("i8_multi",   "int8", 2, [([2], [100, 100], [100, 100]),
                               ([3], [100, 100, 100], [100, 100, 100])]),  # 2-tensor list
+    # --- large alpha regression (float mantissa 24-bit precision loss) ---
+    ("i8_alpha2p24",  "int8",  16777217,   [([2], [0, 0], [1, 1])]),    # alpha=2^24+1, mod256=1 (float would give 0)
+    ("i8_alphamax",   "int8",  2147483647, [([2], [0, 0], [1, 1])]),    # alpha=INT32_MAX, mod256=255
+    ("i16_alpha2p24", "int16", 16777217,   [([2], [0, 0], [1, 1])]),    # mod65536=1 (float would give 0)
+    ("u8_alphamax",   "uint8", 2147483647, [([2], [0, 0], [1, 1])]),    # mod256=255
 ]
 
 manifest = []

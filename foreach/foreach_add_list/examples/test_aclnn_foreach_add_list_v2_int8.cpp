@@ -40,6 +40,10 @@ static const T T_i8_align32[]= {{1, {32, 0, 0, 0}, 32}};
 static const T T_i8_align33[]= {{1, {33, 0, 0, 0}, 33}};
 static const T T_i8_empty[]  = {{1, {0, 0, 0, 0}, 0}};
 static const T T_i8_multi[]  = {{1, {2, 0, 0, 0}, 2}, {1, {3, 0, 0, 0}, 3}};
+static const T T_i8_alpha2p24[]  = {{1, {2, 0, 0, 0}, 2}};
+static const T T_i8_alphamax[]   = {{1, {2, 0, 0, 0}, 2}};
+static const T T_i16_alpha2p24[] = {{1, {2, 0, 0, 0}, 2}};
+static const T T_u8_alphamax[]   = {{1, {2, 0, 0, 0}, 2}};
 
 static const Case CASES[] = {
     {"i8_upper",  "int8",  1,   1, T_i8_upper},
@@ -63,6 +67,10 @@ static const Case CASES[] = {
     {"i8_align33","int8",  2,   1, T_i8_align33},
     {"i8_empty",  "int8",  2,   1, T_i8_empty},
     {"i8_multi",  "int8",  2,   2, T_i8_multi},
+    {"i8_alpha2p24",  "int8",  16777217,   1, T_i8_alpha2p24},
+    {"i8_alphamax",   "int8",  2147483647, 1, T_i8_alphamax},
+    {"i16_alpha2p24", "int16", 16777217,   1, T_i16_alpha2p24},
+    {"u8_alphamax",   "uint8", 2147483647, 1, T_u8_alphamax},
 };
 
 static aclDataType GetDtype(const char* dt) {

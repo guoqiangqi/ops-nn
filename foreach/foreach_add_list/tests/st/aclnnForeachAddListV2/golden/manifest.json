@@ -277,5 +277,57 @@
     "count": 3
    }
   ]
+ },
+ {
+  "tag": "i8_alpha2p24",
+  "dtype": "int8",
+  "alpha": 16777217,
+  "tensors": [
+   {
+    "shape": [
+     2
+    ],
+    "count": 2
+   }
+  ]
+ },
+ {
+  "tag": "i8_alphamax",
+  "dtype": "int8",
+  "alpha": 2147483647,
+  "tensors": [
+   {
+    "shape": [
+     2
+    ],
+    "count": 2
+   }
+  ]
+ },
+ {
+  "tag": "i16_alpha2p24",
+  "dtype": "int16",
+  "alpha": 16777217,
+  "tensors": [
+   {
+    "shape": [
+     2
+    ],
+    "count": 2
+   }
+  ]
+ },
+ {
+  "tag": "u8_alphamax",
+  "dtype": "uint8",
+  "alpha": 2147483647,
+  "tensors": [
+   {
+    "shape": [
+     2
+    ],
+    "count": 2
+   }
+  ]
  }
 ]
