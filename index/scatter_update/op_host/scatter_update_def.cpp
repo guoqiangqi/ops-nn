@@ -15,6 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 static const std::vector<ge::DataType> SUPPORT_DTYPE = {
     ge::DT_FLOAT16, ge::DT_FLOAT,  ge::DT_BF16,   ge::DT_INT32,       ge::DT_INT64,         ge::DT_UINT8,
     ge::DT_INT8,    ge::DT_UINT32, ge::DT_UINT64, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
@@ -66,6 +67,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "scatter_update_apt");
         this->AICore().AddConfig("ascend950", aicore_config);
+        this->AICore().AddConfig("ascend350", aicore_config);
     }
 };
 

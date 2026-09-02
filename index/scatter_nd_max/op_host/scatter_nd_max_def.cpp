@@ -15,6 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 class ScatterNdMax : public OpDef {
 public:
     explicit ScatterNdMax(const char* name) : OpDef(name)
@@ -84,6 +85,7 @@ public:
             .PrecisionReduceFlag(true);
 
         this->AICore().AddConfig("ascend950", aicore_config);
+        this->AICore().AddConfig("ascend350", aicore_config);
     }
 };
 
