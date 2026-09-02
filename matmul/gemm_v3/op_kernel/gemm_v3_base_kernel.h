@@ -224,7 +224,7 @@ private:
     uint64_t cBatchStride_{0};
     uint64_t cMStride_{0};
     uint64_t cNStride_{0};
-    bool enShuffleK_{false};
+    bool enShuffleK_{false};  // 是否启用shuffleK
 };
 
 template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
