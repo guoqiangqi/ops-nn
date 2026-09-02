@@ -137,7 +137,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         a0 = xStorageShape.GetDim(DIM_1);
         if (a1 <= 0 || a0 <= 0) {
             std::string reasonMsg = "The N and C dimensions of input x must be positive numbers "
-                                     "when the format of x is ND";
+                                    "when the format of x is ND";
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
                                                   reasonMsg.c_str());
             return ge::GRAPH_FAILED;
