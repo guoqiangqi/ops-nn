@@ -43,12 +43,6 @@ static ge::graphStatus InferShape4LpNormUpdateV2(gert::InferShapeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4LpNormUpdateV2(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(LpNormUpdateV2).InferShape(InferShape4LpNormUpdateV2).InferDataType(InferDataType4LpNormUpdateV2);
+IMPL_OP_INFERSHAPE(LpNormUpdateV2).InferShape(InferShape4LpNormUpdateV2);
 
 } // namespace ops

@@ -43,12 +43,6 @@ static ge::graphStatus InferShape4HardSwishGrad(gert::InferShapeContext* context
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4HardSwishGrad(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(HardSwishGrad).InferShape(InferShape4HardSwishGrad).InferDataType(InferDataType4HardSwishGrad);
+IMPL_OP_INFERSHAPE(HardSwishGrad).InferShape(InferShape4HardSwishGrad);
 
 } // namespace ops

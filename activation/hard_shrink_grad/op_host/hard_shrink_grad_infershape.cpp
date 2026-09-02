@@ -42,12 +42,6 @@ static ge::graphStatus InferShape4HardShrinkGrad(gert::InferShapeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4HardShrinkGrad(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(HardShrinkGrad).InferShape(InferShape4HardShrinkGrad).InferDataType(InferDataType4HardShrinkGrad);
+IMPL_OP_INFERSHAPE(HardShrinkGrad).InferShape(InferShape4HardShrinkGrad);
 
 } // namespace ops

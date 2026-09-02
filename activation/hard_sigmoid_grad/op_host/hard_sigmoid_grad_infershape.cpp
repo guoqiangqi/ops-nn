@@ -41,12 +41,6 @@ static ge::graphStatus InferShape4HardSigmoidGrad(gert::InferShapeContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4HardSigmoidGrad(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(HardSigmoidGrad).InferShape(InferShape4HardSigmoidGrad).InferDataType(InferDataType4HardSigmoidGrad);
+IMPL_OP_INFERSHAPE(HardSigmoidGrad).InferShape(InferShape4HardSigmoidGrad);
 
 } // namespace ops

@@ -82,16 +82,7 @@ static ge::graphStatus InferShape4FusedMulApplyMomentumExtern(gert::InferShapeCo
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4FusedMulApplyMomentumExtern(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(OUT_VAR, context->GetInputDataType(IDX_VAR));
-    context->SetOutputDataType(OUT_VAR_COPY, context->GetInputDataType(IDX_VAR_COPY));
-    context->SetOutputDataType(OUT_ACCUM, context->GetInputDataType(IDX_ACCUM));
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_INFERSHAPE(FusedMulApplyMomentumExtern)
-    .InferShape(InferShape4FusedMulApplyMomentumExtern)
-    .InferDataType(InferDataType4FusedMulApplyMomentumExtern);
+    .InferShape(InferShape4FusedMulApplyMomentumExtern);
 
 } // namespace ops

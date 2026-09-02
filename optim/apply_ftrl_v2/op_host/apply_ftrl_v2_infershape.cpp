@@ -39,12 +39,6 @@ static ge::graphStatus InferShape4ApplyFtrlV2(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4ApplyFtrlV2(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(VAR_INDEX, context->GetInputDataType(VAR_INDEX));
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(ApplyFtrlV2).InferShape(InferShape4ApplyFtrlV2).InferDataType(InferDataType4ApplyFtrlV2);
+IMPL_OP_INFERSHAPE(ApplyFtrlV2).InferShape(InferShape4ApplyFtrlV2);
 
 } // namespace ops

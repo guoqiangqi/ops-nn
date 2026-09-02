@@ -237,6 +237,5 @@ static ge::graphStatus TilingParseForSoftshrink([[maybe_unused]] gert::TilingPar
 }
 
 IMPL_OP_OPTILING(Softshrink).Tiling(SoftshrinkTilingFunc).TilingParse<SoftshrinkCompileInfo>(TilingParseForSoftshrink);
-IMPL_OP_OPTILING(SoftShrink).Tiling(SoftshrinkTilingFunc).TilingParse<SoftshrinkCompileInfo>(TilingParseForSoftshrink);
 
 } // namespace optiling
