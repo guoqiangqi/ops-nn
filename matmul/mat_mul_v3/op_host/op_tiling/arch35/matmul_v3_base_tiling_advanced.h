@@ -107,7 +107,7 @@ protected:
 
     std::vector<size_t> GetWorkspaceSize() const override
     {
-        std::vector<size_t> workspaceSize{0};
+        std::vector<size_t> workspaceSize{RPC_WORKSIZE * MB_SIZE};
         return workspaceSize; // 20MB workspace for RPC
     };
 

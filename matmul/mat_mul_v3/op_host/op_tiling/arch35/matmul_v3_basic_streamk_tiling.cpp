@@ -213,7 +213,8 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
 
 std::vector<size_t> MatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 {
-    size_t workspaceSize = compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32;
+    size_t workspaceSize = compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32 +
+                           RPC_WORKSIZE * MB_SIZE;
     OP_LOGI(args_.opName, "MatMulV3 tiling workspace size is %lu", workspaceSize);
     return {workspaceSize};
 }
