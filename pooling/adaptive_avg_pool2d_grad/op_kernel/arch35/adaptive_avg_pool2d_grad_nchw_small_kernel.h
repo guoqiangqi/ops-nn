@@ -21,21 +21,22 @@
 #include "../inc/platform.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool2d_grad_struct.h"
+#include "adaptive_avg_pool2d_grad_axes_fields.h"
+#include "pool_utils/arch35/compute/adaptive_avg_pool_grad_compute.h"
 #include "pool_utils/arch35/data_move/adaptive_avg_pool_grad_data_move.h"
 #include "pool_utils/arch35/data_move/adaptive_pool_transpose_data_move.h"
+#include "pool_utils/arch35/sync/pool_pipe_sync.h"
 #include <type_traits>
 
 namespace AdaptiveAvgPool2dGradOp {
 using namespace AscendC;
 using namespace ops;
 
-constexpr uint64_t TRANS_ADDR_LEN = 16;
-constexpr uint64_t TRANS_LEN_B32 = 8;
 
 using COMPUTE_TYPE = float;
 
 template <typename T, typename INDEX>
-class AdaptiveAvgPool2dGradNCHWSmallKernel {
+class AdaptiveAvgPool2dGradNCHWSmallKernel : public AdaptiveAvgPool2dGradAxesFields {
 public:
     __aicore__ inline AdaptiveAvgPool2dGradNCHWSmallKernel() {}
 
@@ -47,7 +48,6 @@ public:
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void CopyIn();
     __aicore__ inline void Compute();
-    __aicore__ inline void TransOut();
     __aicore__ inline void CopyOut();
 
 private:
@@ -78,36 +78,12 @@ private:
 
     const AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35* tiling_ = nullptr;
 
-    uint32_t blockIdx_ = 0;
-
-    int64_t highAxisActual_ = 1;
     int64_t highAxisLocalStride_ = 1;
-    int64_t hOutputActual_ = 1;
-    int64_t wOutputActual_ = 1;
-    int64_t curCoreProcessNum_ = 1;
 
-    int64_t highAxisIndex_ = 0;
-    int64_t hAxisIndex_ = 0;
-    int64_t wAxisIndex_ = 0;
-
-    int64_t hGradInputActual_ = 0;
-    int64_t wGradInputActual_ = 0;
-
-    int64_t gradInputPlaneSize_ = 0;
     int64_t outputPlaneSize_ = 0;
-
-    int64_t highAxisGradInputOffset_ = 0;
-    int64_t hAxisGradInputOffset_ = 0;
-    int64_t wAxisGradInputOffset_ = 0;
-
-    int64_t hStLeftCornerIdx_ = 0;
-    int64_t wStLeftCornerIdx_ = 0;
-    int64_t hEndRightCornerIdx_ = 0;
-    int64_t wEndRightCornerIdx_ = 0;
 
     int64_t wGradInputAligned_ = 1;
     int64_t inputColNum_ = 1;
-    int64_t wOutputAligned_ = 1;
     int64_t outputRowNum_ = 1;
     int64_t outputRowNumAligned_ = 1;
 
@@ -158,7 +134,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ScalarCom
 
     highAxisIndex_ = baseBlockIdx / (tiling_->hOutputOuter * tiling_->wOutputOuter);
     highAxisActual_ = (highAxisIndex_ == (tiling_->highAxisOuter - 1)) ? tiling_->highAxisTail : tiling_->highAxisInner;
-    highAxisLocalStride_ = CeilAlign(highAxisActual_, static_cast<int64_t>(TRANS_ADDR_LEN));
+    highAxisLocalStride_ =
+        CeilAlign(highAxisActual_, static_cast<int64_t>(PoolUtils::DataMove::ADAPTIVE_TRANS_ADDR_LEN));
 
     int64_t tempTail = baseBlockIdx % (tiling_->hOutputOuter * tiling_->wOutputOuter);
     hAxisIndex_ = tempTail / tiling_->wOutputOuter;
@@ -167,15 +144,15 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ScalarCom
     wAxisIndex_ = tempTail % tiling_->wOutputOuter;
     wOutputActual_ = (wAxisIndex_ == (tiling_->wOutputOuter - 1)) ? tiling_->wOutputTail : tiling_->wOutputInner;
 
-    hStLeftCornerIdx_ = GetStartFromOutputInputSize(hAxisIndex_ * tiling_->hOutputInner, tiling_->hInput,
-                                                    tiling_->hOutput);
-    wStLeftCornerIdx_ = GetStartFromOutputInputSize(wAxisIndex_ * tiling_->wOutputInner, tiling_->wInput,
-                                                    tiling_->wOutput);
+    hStLeftCornerIdx_ = PoolUtils::Compute::GetStartFromOutputInputSize(hAxisIndex_ * tiling_->hOutputInner,
+                                                                       tiling_->hInput, tiling_->hOutput);
+    wStLeftCornerIdx_ = PoolUtils::Compute::GetStartFromOutputInputSize(wAxisIndex_ * tiling_->wOutputInner,
+                                                                       tiling_->wInput, tiling_->wOutput);
 
-    hEndRightCornerIdx_ = GetEndFromOutputInputSize(hAxisIndex_ * tiling_->hOutputInner + hOutputActual_ - 1,
-                                                    tiling_->hInput, tiling_->hOutput);
-    wEndRightCornerIdx_ = GetEndFromOutputInputSize(wAxisIndex_ * tiling_->wOutputInner + wOutputActual_ - 1,
-                                                    tiling_->wInput, tiling_->wOutput);
+    hEndRightCornerIdx_ = PoolUtils::Compute::GetEndFromOutputInputSize(
+        hAxisIndex_ * tiling_->hOutputInner + hOutputActual_ - 1, tiling_->hInput, tiling_->hOutput);
+    wEndRightCornerIdx_ = PoolUtils::Compute::GetEndFromOutputInputSize(
+        wAxisIndex_ * tiling_->wOutputInner + wOutputActual_ - 1, tiling_->wInput, tiling_->wOutput);
 
     hGradInputActual_ = hEndRightCornerIdx_ - hStLeftCornerIdx_;
     wGradInputActual_ = wEndRightCornerIdx_ - wStLeftCornerIdx_;
@@ -187,7 +164,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ScalarCom
     wOutputAligned_ = CeilAlign(wOutputActual_, static_cast<int64_t>(MAX_DATA_NUM_IN_ONE_BLOCK));
 
     outputRowNum_ = hOutputActual_ * wOutputAligned_;
-    outputRowNumAligned_ = CeilAlign(outputRowNum_, static_cast<int64_t>(TRANS_ADDR_LEN));
+    outputRowNumAligned_ =
+        CeilAlign(outputRowNum_, static_cast<int64_t>(PoolUtils::DataMove::ADAPTIVE_TRANS_ADDR_LEN));
 
     highAxisGradInputOffset_ = highAxisIndex_ * tiling_->highAxisInner * gradInputPlaneSize_;
     hAxisGradInputOffset_ = hStLeftCornerIdx_ * tiling_->wInput;
@@ -428,7 +406,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
                 Reg::StoreAlign(coverWAddr, cover, batchMask);
             }
 
-            PIPE_V_S();
+            PoolUtils::Sync::PIPE_V_S();
 
             for (int64_t wi = 0; wi < curBatchCount; ++wi) {
                 const int64_t cw = static_cast<int64_t>(coverWAddr[wi]);
@@ -487,7 +465,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Compute()
 
         ComputeFp32Core(srcLocal, dstLocal, dstElemCount);
 
-        PIPE_V_S();
+        PoolUtils::Sync::PIPE_V_S();
 
         transQue_.FreeTensor(srcLocalT);
         transOutQue_.EnQue(dstLocalT);
@@ -503,39 +481,18 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Compute()
             const uint32_t curCount = remain > computeVfLen ? computeVfLen : remain;
             Cast(srcLocal[castOffset], srcLocalT[castOffset], RoundMode::CAST_NONE, curCount);
         }
-        PIPE_V_S();
+        PoolUtils::Sync::PIPE_V_S();
 
         ComputeFp32Core(srcLocal, dstLocal, dstElemCount);
 
-        PIPE_V_S();
+        PoolUtils::Sync::PIPE_V_S();
 
         Cast(dstLocal.template ReinterpretCast<T>(), dstLocal, RoundMode::CAST_RINT, dstElemCount);
-        PIPE_V_S();
+        PoolUtils::Sync::PIPE_V_S();
 
         transQue_.FreeTensor(srcLocalT);
         transOutQue_.EnQue(dstLocal.template ReinterpretCast<T>());
     }
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::TransOut()
-{
-    const uint32_t rowNum = static_cast<uint32_t>(outputRowNumAligned_);
-    const uint32_t colNum = static_cast<uint32_t>(highAxisLocalStride_);
-
-    LocalTensor<T> srcLocal = transOutQue_.DeQue<T>();
-    LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
-
-    if constexpr (IsSameType<T, float>::value) {
-        PoolUtils::DataMove::TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum, BLOCK_SIZE);
-    } else {
-        PoolUtils::DataMove::TransposeB16<T>(dstLocal, srcLocal, rowNum, colNum, BLOCK_SIZE);
-    }
-
-    PIPE_V_S();
-
-    transOutQue_.FreeTensor(srcLocal);
-    transQue_.EnQue(dstLocal);
 }
 
 template <typename T, typename INDEX>
@@ -582,7 +539,9 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ProcessPe
     PoolUtils::DataMove::TransInput<T, BUFFER_NUM>(inputQue_, transQue_, static_cast<uint32_t>(highAxisLocalStride_),
                                                    static_cast<uint32_t>(inputColNum_), BLOCK_SIZE);
     Compute();
-    TransOut();
+    PoolUtils::DataMove::TransOutAdaptiveGradSmallKernel<T, BUFFER_NUM>(
+        transOutQue_, transQue_, static_cast<uint32_t>(outputRowNumAligned_),
+        static_cast<uint32_t>(highAxisLocalStride_), BLOCK_SIZE);
     CopyOut();
 }
 

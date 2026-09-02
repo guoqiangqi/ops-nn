@@ -22,6 +22,7 @@
 #include "../inc/platform.h"
 #include "../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include "max_pool_grad_struct.h"
+#include "pool_utils/arch35/simt/pool_simt_index.h"
 
 #ifdef __CCE_KT_TEST__
 #define LAUNCH_BOUND(threads)
@@ -41,31 +42,11 @@ enum SimtParamIndex {
     SIMT_PARAMS_NUM = 10
 };
 
-enum MaxSelectPolicy : int64_t { MAX_SELECT_NAN_PROPAGATE = 0, MAX_SELECT_NAN_IGNORE = 1 };
-
 template <typename VALUE_T>
 struct GradAccumType {
     using IntegerType = typename std::conditional<std::is_signed<VALUE_T>::value, int64_t, uint64_t>::type;
     using Type = typename std::conditional<std::is_integral<VALUE_T>::value, IntegerType, float>::type;
 };
-
-template <typename VALUE_T, typename PROCESS_T, int64_t Policy>
-__simt_callee__ __aicore__ inline static void CycleUpdate(VALUE_T val, PROCESS_T idxOffset, VALUE_T* maxVal,
-                                                          PROCESS_T* maxIdx)
-{
-    if constexpr (Policy == MAX_SELECT_NAN_PROPAGATE) {
-        if ((static_cast<VALUE_T>(val) > *maxVal) || isnan(static_cast<float>(val))) {
-            *maxIdx = idxOffset;
-            *maxVal = val;
-        }
-    } else {
-        if (!isnan(static_cast<float>(val)) &&
-            ((*maxIdx < static_cast<PROCESS_T>(0)) || static_cast<VALUE_T>(val) > *maxVal)) {
-            *maxIdx = idxOffset;
-            *maxVal = val;
-        }
-    }
-}
 
 template <typename PROCESS_T>
 __simt_callee__ __aicore__ inline static void CalcPoolWindowBounds(PROCESS_T ph, PROCESS_T pw, int32_t strideH,
@@ -88,7 +69,8 @@ __simt_callee__ __aicore__ inline static void CalcPoolWindowBounds(PROCESS_T ph,
     maxIdx = hStart * width + wStart;
 }
 
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T, int64_t Policy = MAX_SELECT_NAN_PROPAGATE>
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T,
+          int64_t Policy = PoolUtils::Simt::MAX_SELECT_NAN_PROPAGATE>
 class MaxPoolGradSIMT {
 public:
     using TilingData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData;
@@ -152,7 +134,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNchw(
         CalcPoolWindowBounds<PROCESS_T>(ph, pw, strideH, strideW, padH, padW, kernelH, kernelW, dilationH, dilationW,
                                         height, width, hStart, wStart, hEnd, wEnd, maxIdx);
         VAL_T maxVal = static_cast<VAL_T>(0);
-        if constexpr (Policy == MAX_SELECT_NAN_PROPAGATE) {
+        if constexpr (Policy == PoolUtils::Simt::MAX_SELECT_NAN_PROPAGATE) {
             maxVal = AscendC::NumericLimits<VAL_T>::NegativeInfinity();
         } else {
             maxIdx = static_cast<PROCESS_T>(-1);
@@ -162,7 +144,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNchw(
             for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                 PROCESS_T idxOffset = h * width + w;
                 VAL_T val = static_cast<VAL_T>(firData[idxOffset]);
-                CycleUpdate<VAL_T, PROCESS_T, Policy>(val, idxOffset, &maxVal, &maxIdx);
+                PoolUtils::Simt::CycleUpdate<VAL_T, PROCESS_T, Policy>(val, idxOffset, &maxVal, &maxIdx);
             }
         }
         topMask[index] = static_cast<IDX_T>(maxIdx);
@@ -190,7 +172,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNhwc(
         CalcPoolWindowBounds<PROCESS_T>(ph, pw, strideH, strideW, padH, padW, kernelH, kernelW, dilationH, dilationW,
                                         height, width, hStart, wStart, hEnd, wEnd, maxIdx);
         VAL_T maxVal = static_cast<VAL_T>(0);
-        if constexpr (Policy == MAX_SELECT_NAN_PROPAGATE) {
+        if constexpr (Policy == PoolUtils::Simt::MAX_SELECT_NAN_PROPAGATE) {
             maxVal = AscendC::NumericLimits<VAL_T>::NegativeInfinity();
         } else {
             maxIdx = static_cast<PROCESS_T>(-1);
@@ -200,37 +182,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNhwc(
             for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                 PROCESS_T idxOffset = h * width + w;
                 VAL_T val = static_cast<VAL_T>(firData[idxOffset * channels]);
-                CycleUpdate<VAL_T, PROCESS_T, Policy>(val, idxOffset, &maxVal, &maxIdx);
+                PoolUtils::Simt::CycleUpdate<VAL_T, PROCESS_T, Policy>(val, idxOffset, &maxVal, &maxIdx);
             }
         }
         topMask[index] = static_cast<IDX_T>(maxIdx);
     }
-}
-
-template <typename IDX_T>
-__simt_callee__ __aicore__ inline static IDX_T PStart(int64_t size, int64_t pad, int64_t kernel, int64_t dilation,
-                                                      IDX_T magicStride, IDX_T shiftStride)
-{
-    if (size + pad < ((kernel - 1) * dilation + 1)) {
-        return 0;
-    } else {
-        using DIV_T = typename std::conditional<std::is_same<IDX_T, int32_t>::value, uint32_t, uint64_t>::type;
-        IDX_T phStart = size + pad - ((kernel - 1) * dilation + 1);
-        phStart = Simt::UintDiv<DIV_T>(phStart, magicStride, shiftStride);
-        phStart += 1;
-        return phStart;
-    }
-}
-
-template <typename IDX_T>
-__simt_callee__ __aicore__ inline static IDX_T PEnd(int64_t size, int64_t pad, int64_t poolSize, IDX_T magicStride,
-                                                    IDX_T shiftStride)
-{
-    using DIV_T = typename std::conditional<std::is_same<IDX_T, int32_t>::value, uint32_t, uint64_t>::type;
-    IDX_T pEnd = size + pad;
-    pEnd = Simt::UintDiv<DIV_T>(pEnd, magicStride, shiftStride);
-    pEnd += 1;
-    return (pEnd > poolSize) ? static_cast<IDX_T>(poolSize) : pEnd;
 }
 
 template <typename VALUE_T, typename IDX_T, typename DIV_T>
@@ -261,10 +217,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolGradNchw(
         DIV_T c = temp2 - n * cDims;
 
         DIV_T inputIdx = h * wDims + w;
-        IDX_T phStarts = PStart<IDX_T>(h, padH, kernelH, dilationH, magicStrideH, shiftStrideH);
-        IDX_T phEnds = PEnd<IDX_T>(h, padH, hOutDim, magicStrideH, shiftStrideH);
-        IDX_T pwStarts = PStart<IDX_T>(w, padW, kernelW, dilationW, magicStrideW, shiftStrideW);
-        IDX_T pwEnds = PEnd<IDX_T>(w, padW, wOutDim, magicStrideW, shiftStrideW);
+        IDX_T phStarts = PoolUtils::Simt::PStart<IDX_T>(h, padH, kernelH, dilationH, magicStrideH, shiftStrideH);
+        IDX_T phEnds = PoolUtils::Simt::PEnd<IDX_T>(h, padH, hOutDim, magicStrideH, shiftStrideH);
+        IDX_T pwStarts = PoolUtils::Simt::PStart<IDX_T>(w, padW, kernelW, dilationW, magicStrideW, shiftStrideW);
+        IDX_T pwEnds = PoolUtils::Simt::PEnd<IDX_T>(w, padW, wOutDim, magicStrideW, shiftStrideW);
 
         using ACC_T = typename GradAccumType<VALUE_T>::Type;
         ACC_T gradient = 0;
@@ -308,10 +264,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolGradNhwc(
         DIV_T h = temp2 - n * hDims;
 
         DIV_T inputIdx = h * wDims + w;
-        IDX_T phStart = PStart<IDX_T>(h, padH, kernelH, dilationH, magicStrideH, shiftStrideH);
-        IDX_T phEnd = PEnd<IDX_T>(h, padH, hOutDim, magicStrideH, shiftStrideH);
-        IDX_T pwStart = PStart<IDX_T>(w, padW, kernelW, dilationW, magicStrideW, shiftStrideW);
-        IDX_T pwEnd = PEnd<IDX_T>(w, padW, wOutDim, magicStrideW, shiftStrideW);
+        IDX_T phStart = PoolUtils::Simt::PStart<IDX_T>(h, padH, kernelH, dilationH, magicStrideH, shiftStrideH);
+        IDX_T phEnd = PoolUtils::Simt::PEnd<IDX_T>(h, padH, hOutDim, magicStrideH, shiftStrideH);
+        IDX_T pwStart = PoolUtils::Simt::PStart<IDX_T>(w, padW, kernelW, dilationW, magicStrideW, shiftStrideW);
+        IDX_T pwEnd = PoolUtils::Simt::PEnd<IDX_T>(w, padW, wOutDim, magicStrideW, shiftStrideW);
 
         using ACC_T = typename GradAccumType<VALUE_T>::Type;
         ACC_T gradient = 0;

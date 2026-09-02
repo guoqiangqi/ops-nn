@@ -18,7 +18,8 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "../inc/platform.h"
-#include "max_pool3d_grad_struct.h"
+#include "../../pool_grad_common/arch35/pool3d_grad_struct_common.h"
+#include "pool_utils/arch35/simt/pool_simt_index.h"
 
 #include "simt_api/asc_simt.h"
 #ifdef __CCE_KT_TEST__
@@ -44,15 +45,6 @@ constexpr static uint32_t MAGIC_STRIDE_D_IDX = 8;
 constexpr static uint32_t MAGIC_STRIDE_H_IDX = 10;
 constexpr static uint32_t MAGIC_STRIDE_W_IDX = 12;
 
-template <typename VALUE_T, typename PROCESS_T>
-__simt_callee__ __aicore__ inline static void CycleUpdate(VALUE_T val, PROCESS_T idxOffset, VALUE_T* maxVal,
-                                                          PROCESS_T* maxIdx)
-{
-    if ((static_cast<VALUE_T>(val) > *maxVal) || isnan(static_cast<float>(val))) {
-        *maxIdx = idxOffset;
-        *maxVal = val;
-    }
-}
 template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, typename OFFSET_T>
 class MaxPool3DGradSimtKernel {
 public:
@@ -141,7 +133,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNcdhw(
                 for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                     PROCESS_T idxOffset = d * height * width + h * width + w;
                     VAL_T val = static_cast<VAL_T>(firData[idxOffset]);
-                    CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
+                    PoolUtils::Simt::CycleUpdate<VAL_T, PROCESS_T, PoolUtils::Simt::MAX_SELECT_NAN_PROPAGATE>(
+                        val, idxOffset, &maxVal, &maxIdx);
                 }
             }
         }
@@ -195,38 +188,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNdhwc(
                 for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                     PROCESS_T idxOffset = d * height * width + h * width + w;
                     VAL_T val = static_cast<VAL_T>(firData[idxOffset * channels]);
-                    CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
+                    PoolUtils::Simt::CycleUpdate<VAL_T, PROCESS_T, PoolUtils::Simt::MAX_SELECT_NAN_PROPAGATE>(
+                        val, idxOffset, &maxVal, &maxIdx);
                 }
             }
         }
         topMask[index] = static_cast<IDX_T>(maxIdx);
     }
-}
-
-template <typename OFFSET_T>
-__simt_callee__ __aicore__ inline static OFFSET_T PStart(int64_t size, int64_t pad, int64_t kernel, int64_t dilation,
-                                                         OFFSET_T magicStride, OFFSET_T shiftStride)
-{
-    if (size + pad < ((kernel - 1) * dilation + 1)) {
-        return 0;
-    } else {
-        using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-        OFFSET_T phStart = size + pad - ((kernel - 1) * dilation + 1);
-        phStart = Simt::UintDiv<DIV_T>(phStart, magicStride, shiftStride);
-        phStart += 1;
-        return phStart;
-    }
-}
-
-template <typename OFFSET_T>
-__simt_callee__ __aicore__ inline static OFFSET_T PEnd(int64_t size, int64_t pad, int64_t poolSize,
-                                                       OFFSET_T magicStride, OFFSET_T shiftStride)
-{
-    using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    OFFSET_T pEnd = size + pad;
-    pEnd = Simt::UintDiv<DIV_T>(pEnd, magicStride, shiftStride);
-    pEnd += 1;
-    return (pEnd > poolSize) ? static_cast<OFFSET_T>(poolSize) : pEnd;
 }
 
 template <typename VALUE_T, typename INDICES_T, typename OFFSET_T>
@@ -263,15 +231,21 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArg
         DIV_T c = temp3 - n * static_cast<DIV_T>(tilingData_->cDim);
 
         DIV_T inputIdx = d * tilingData_->hInDim * tilingData_->wInDim + h * tilingData_->wInDim + w;
-        OFFSET_T pdStarts = PStart<OFFSET_T>(d, tilingData_->padD, tilingData_->kSizeD, tilingData_->dilationD,
-                                             magicStrideD, shiftStrideD);
-        OFFSET_T pdEnds = PEnd<OFFSET_T>(d, tilingData_->padD, tilingData_->dOutDim, magicStrideD, shiftStrideD);
-        OFFSET_T phStarts = PStart<OFFSET_T>(h, tilingData_->padH, tilingData_->kSizeH, tilingData_->dilationH,
-                                             magicStrideH, shiftStrideH);
-        OFFSET_T phEnds = PEnd<OFFSET_T>(h, tilingData_->padH, tilingData_->hOutDim, magicStrideH, shiftStrideH);
-        OFFSET_T pwStarts = PStart<OFFSET_T>(w, tilingData_->padW, tilingData_->kSizeW, tilingData_->dilationW,
-                                             magicStrideW, shiftStrideW);
-        OFFSET_T pwEnds = PEnd<OFFSET_T>(w, tilingData_->padW, tilingData_->wOutDim, magicStrideW, shiftStrideW);
+        OFFSET_T pdStarts = PoolUtils::Simt::PStart<OFFSET_T>(d, tilingData_->padD, tilingData_->kSizeD,
+                                                              tilingData_->dilationD,
+                                                              magicStrideD, shiftStrideD);
+        OFFSET_T pdEnds = PoolUtils::Simt::PEnd<OFFSET_T>(d, tilingData_->padD,
+                                                          tilingData_->dOutDim, magicStrideD, shiftStrideD);
+        OFFSET_T phStarts = PoolUtils::Simt::PStart<OFFSET_T>(h, tilingData_->padH, tilingData_->kSizeH,
+                                                              tilingData_->dilationH,
+                                                              magicStrideH, shiftStrideH);
+        OFFSET_T phEnds = PoolUtils::Simt::PEnd<OFFSET_T>(h, tilingData_->padH,
+                                                          tilingData_->hOutDim, magicStrideH, shiftStrideH);
+        OFFSET_T pwStarts = PoolUtils::Simt::PStart<OFFSET_T>(w, tilingData_->padW, tilingData_->kSizeW,
+                                                              tilingData_->dilationW,
+                                                              magicStrideW, shiftStrideW);
+        OFFSET_T pwEnds = PoolUtils::Simt::PEnd<OFFSET_T>(w, tilingData_->padW,
+                                                          tilingData_->wOutDim, magicStrideW, shiftStrideW);
 
         float gradient = 0.0f;
         for (OFFSET_T pd = pdStarts; pd < pdEnds; ++pd) {
@@ -325,15 +299,21 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArg
         DIV_T d = temp3 - n * static_cast<DIV_T>(tilingData_->dInDim);
 
         DIV_T inputIdx = d * tilingData_->hInDim * tilingData_->wInDim + h * tilingData_->wInDim + w;
-        OFFSET_T pdStart = PStart<OFFSET_T>(d, tilingData_->padD, tilingData_->kSizeD, tilingData_->dilationD,
-                                            magicStrideD, shiftStrideD);
-        OFFSET_T pdEnd = PEnd<OFFSET_T>(d, tilingData_->padD, tilingData_->dOutDim, magicStrideD, shiftStrideD);
-        OFFSET_T phStart = PStart<OFFSET_T>(h, tilingData_->padH, tilingData_->kSizeH, tilingData_->dilationH,
-                                            magicStrideH, shiftStrideH);
-        OFFSET_T phEnd = PEnd<OFFSET_T>(h, tilingData_->padH, tilingData_->hOutDim, magicStrideH, shiftStrideH);
-        OFFSET_T pwStart = PStart<OFFSET_T>(w, tilingData_->padW, tilingData_->kSizeW, tilingData_->dilationW,
-                                            magicStrideW, shiftStrideW);
-        OFFSET_T pwEnd = PEnd<OFFSET_T>(w, tilingData_->padW, tilingData_->wOutDim, magicStrideW, shiftStrideW);
+        OFFSET_T pdStart = PoolUtils::Simt::PStart<OFFSET_T>(d, tilingData_->padD, tilingData_->kSizeD,
+                                                             tilingData_->dilationD,
+                                                             magicStrideD, shiftStrideD);
+        OFFSET_T pdEnd = PoolUtils::Simt::PEnd<OFFSET_T>(d, tilingData_->padD,
+                                                         tilingData_->dOutDim, magicStrideD, shiftStrideD);
+        OFFSET_T phStart = PoolUtils::Simt::PStart<OFFSET_T>(h, tilingData_->padH, tilingData_->kSizeH,
+                                                             tilingData_->dilationH,
+                                                             magicStrideH, shiftStrideH);
+        OFFSET_T phEnd = PoolUtils::Simt::PEnd<OFFSET_T>(h, tilingData_->padH,
+                                                         tilingData_->hOutDim, magicStrideH, shiftStrideH);
+        OFFSET_T pwStart = PoolUtils::Simt::PStart<OFFSET_T>(w, tilingData_->padW, tilingData_->kSizeW,
+                                                             tilingData_->dilationW,
+                                                             magicStrideW, shiftStrideW);
+        OFFSET_T pwEnd = PoolUtils::Simt::PEnd<OFFSET_T>(w, tilingData_->padW,
+                                                         tilingData_->wOutDim, magicStrideW, shiftStrideW);
 
         float gradient = 0.0f;
         for (OFFSET_T pd = pdStart; pd < pdEnd; ++pd) {
