@@ -351,6 +351,15 @@ struct Init {
                                           AlignB(bl1Spacesize * self->ctx.sizeOfWeight, C0_SIZE));
             }
         }
+
+        uint64_t al1Actual = AlignB(al1Spacesize * self->ctx.sizeOfFmap, C0_SIZE) * (al1db ? 2 : 1);
+        uint64_t bl1Actual = 0;
+        if constexpr (!Intf::bl1bypass) {
+            bl1Actual = AlignB(bl1Spacesize * self->ctx.sizeOfWeight, C0_SIZE) * (bl1db ? 2 : 1);
+        }
+        ascendc_assert(al1Actual + bl1Actual <= TOTAL_L1_SIZE,
+                       "Conv3DV2 L1 buffer overflow: al1=%lu, bl1=%lu, total=%lu, limit=%lu",
+                       al1Actual, bl1Actual, al1Actual + bl1Actual, static_cast<uint64_t>(TOTAL_L1_SIZE));
     }
 };
 

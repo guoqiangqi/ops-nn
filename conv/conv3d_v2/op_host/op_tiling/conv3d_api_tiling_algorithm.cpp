@@ -149,7 +149,13 @@ bool Conv3dTilingAlgorithm::CheckL1Buffer() const
         currentWeightL1Size = INITIAL_SIZE;
     }
 
-    uint64_t l1SizeCur = currentFmL1Size + currentWeightL1Size + currentBiasL1Size;
+    // kernel uses AlignB(..., C0_SIZE) for each L1 buffer, adding up to C0_SIZE-1 bytes
+    // alignment overhead per buffer. Reserve margin for alignment + biasL1 + calculation
+    // discrepancy between tiling-side and kernel-side L1 size computation.
+    constexpr uint64_t L1_ALIGNMENT_OVERHEAD = 3 * (C0_SIZE - 1);
+    constexpr uint64_t L1_SAFETY_MARGIN = 4 * 1024;
+    uint64_t l1SizeCur = currentFmL1Size + currentWeightL1Size + currentBiasL1Size +
+                         L1_ALIGNMENT_OVERHEAD + L1_SAFETY_MARGIN;
 
     return l1SizeCur <= tilingIns_->platformInfo.l1Size;
 }
