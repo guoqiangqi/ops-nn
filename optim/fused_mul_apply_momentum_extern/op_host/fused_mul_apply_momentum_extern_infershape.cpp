@@ -82,7 +82,6 @@ static ge::graphStatus InferShape4FusedMulApplyMomentumExtern(gert::InferShapeCo
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(FusedMulApplyMomentumExtern)
-    .InferShape(InferShape4FusedMulApplyMomentumExtern);
+IMPL_OP_INFERSHAPE(FusedMulApplyMomentumExtern).InferShape(InferShape4FusedMulApplyMomentumExtern);
 
 } // namespace ops

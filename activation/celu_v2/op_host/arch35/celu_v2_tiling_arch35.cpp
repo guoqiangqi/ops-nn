@@ -133,8 +133,8 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
 
     // Logical UB buffers per tile: half-width types need the 2 extra in/out queues
     // (see HALF_PRECISION_MAX_BYTES / UB_LOGICAL_BUFFER_NUM_* above for the rationale).
-    uint32_t ubDataNumber =
-        (inputBytes <= HALF_PRECISION_MAX_BYTES) ? UB_LOGICAL_BUFFER_NUM_HALF : UB_LOGICAL_BUFFER_NUM_FP32;
+    uint32_t ubDataNumber = (inputBytes <= HALF_PRECISION_MAX_BYTES) ? UB_LOGICAL_BUFFER_NUM_HALF :
+                                                                       UB_LOGICAL_BUFFER_NUM_FP32;
     uint64_t tmp = (ubSize / BLOCK_SIZE / BUFFER_NUM);
     uint32_t tileBlockNum = 1U;
     if (tmp > 0) {
