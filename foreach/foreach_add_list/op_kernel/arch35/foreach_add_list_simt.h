@@ -96,7 +96,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
 }
 
 // ========== INT16 Cast compute kernel: y = x1 + x2 * alpha (via FP32 intermediate) ==========
-// int16 -> float (exact) -> compute -> round(__float2int_rn) -> wrap to int16 (lo-hi)
 template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListInt16CastSimt(
     IDX_T count, __gm__ int16_t* x1, __gm__ int16_t* x2, float alphaVal, __gm__ int16_t* y)
@@ -112,7 +111,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
 }
 
 // ========== INT8 Cast compute kernel: y = x1 + x2 * alpha (via FP32 intermediate) ==========
-// wrap to int8 (lo-hi)
 template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListInt8CastSimt(
     IDX_T count, __gm__ int8_t* x1, __gm__ int8_t* x2, float alphaVal, __gm__ int8_t* y)
@@ -128,7 +126,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
 }
 
 // ========== UINT8 Cast compute kernel: y = x1 + x2 * alpha (via FP32 intermediate) ==========
-// wrap to uint8 (mask low 8 bits)
 template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListUint8CastSimt(
     IDX_T count, __gm__ uint8_t* x1, __gm__ uint8_t* x2, float alphaVal, __gm__ uint8_t* y)
