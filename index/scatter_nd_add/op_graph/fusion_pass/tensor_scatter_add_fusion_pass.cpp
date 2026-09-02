@@ -28,6 +28,7 @@
 #include "compliant_node_builder.h"
 #include "common/inc/error_util.h"
 #include "platform/platform_info.h"
+#include "platform/soc_spec.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
 #include <set>
@@ -59,7 +60,7 @@ static bool IsAscend950()
         OPS_LOG_D(PASS_NAME.c_str(), "Get platformInfo failed.");
         return false;
     }
-    return platformInfo.str_info.short_soc_version == "Ascend950";
+    return platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_3510);
 }
 
 static void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
