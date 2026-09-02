@@ -66,7 +66,7 @@ jobs:
           #AC_REP_CMD: /tmp/codearts/nextbuild/NextBuild /tmp/codearts/nextbuild/NextCache
           #BuildAccelerate bash .gitcode/scripts/compile.sh
     if: "${{ default() }}"
-    runs-on:  ['dedicate-hosted', 'arch=x64', 'flavor=16u32g']
+    runs-on: [self-hosted, arch=x64, spec=xlarge]
     #timeout-minutes: 1200
     container:
       image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1003
