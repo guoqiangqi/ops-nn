@@ -544,7 +544,7 @@ bool CheckStorageFormat(const gert::TilingContext* context, size_t filter_input_
 
     std::unordered_set<ge::Format> valid_y_format;
     if (op_type == optiling::OpTypeV2::kExtendConvTransposeV2 ||
-        (IsArchAfter35(context) && op_type == optiling::OpTypeV2::kExtendConvTranspose)) {
+        (op_type == optiling::OpTypeV2::kExtendConvTranspose && !IsArchAfter35(context))) {
         valid_y_format = {ge::FORMAT_NCDHW};
     } else {
         valid_y_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
