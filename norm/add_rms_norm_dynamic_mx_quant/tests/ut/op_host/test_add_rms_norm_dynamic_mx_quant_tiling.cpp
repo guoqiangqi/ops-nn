@@ -53,7 +53,7 @@ static string to_string(void* buf, size_t size)
     return result;
 }
 
-TEST_F(AddRmsNormDynamicMxQuantTilingTest, add_rms_norm_dynamic_mx_quant_fp8_full_load)
+TEST_F(AddRmsNormDynamicMxQuantTilingTest, add_rms_norm_dynamic_mx_quant_round_mode_null_uses_default_rint)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape x1_shape = {{8, 64}, {8, 64}};
@@ -131,23 +131,22 @@ TEST_F(AddRmsNormDynamicMxQuantTilingTest, add_rms_norm_dynamic_mx_quant_fp8_ful
                       .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      // The faker stores attributes positionally, so later optional attributes are omitted as well.
                       .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-06)},
-                                  {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
-                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)},
-                                  {"output_rstd", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                                  {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    ASSERT_EQ(tiling_context->GetAttrs()->GetStr(2), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
+    // Missing round_mode falls back to rint and selects the FP8 full-load template.
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 0);
