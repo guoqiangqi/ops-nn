@@ -126,6 +126,28 @@ public:
     {
         return Ops::Base::CeilAlign(innerSize * dtypeSize, static_cast<int64_t>(Ops::Base::GetUbBlockSize()));
     }
+
+    __aicore__ inline void SyncMte3ToV()
+    {
+        event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
+        WaitFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
+    }
+
+    __aicore__ inline int64_t CalcOnceMaxRows(int64_t colsAlign, int64_t maxElement, int64_t dtypeSize)
+    {
+        return maxElement * dtypeSize / colsAlign;
+    }
+
+    __aicore__ inline int64_t CalcLoopNum(int64_t totalRows, int64_t onceRows)
+    {
+        return Ops::Base::CeilDiv(totalRows, onceRows);
+    }
+
+    __aicore__ inline int64_t CalcLoopRows(int64_t loopIdx, int64_t loopNum, int64_t totalRows, int64_t onceRows)
+    {
+        return (loopIdx == loopNum - 1) ? (totalRows - loopIdx * onceRows) : onceRows;
+    }
 };
 } // namespace Embedding
 #endif // EMBEDDING_SIMD_BASE_H
