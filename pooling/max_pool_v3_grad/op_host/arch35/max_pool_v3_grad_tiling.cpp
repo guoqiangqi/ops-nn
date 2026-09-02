@@ -234,21 +234,6 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
 
     effectivePadBefore = padBefore;
 
-    if (useCeilMode && outputSize > 0) {
-        int64_t lastWindowStart = 0;
-        int64_t validLimit = 0;
-
-        if (ge::MulOverflow(outputSize - 1, stride, lastWindowStart) ||
-            ge::AddOverflow(inputSize, effectivePadBefore, validLimit)) {
-            OP_LOGE(context->GetNodeName(), "Overflow occurred during ceil_mode adjustment.");
-            return ge::GRAPH_FAILED;
-        }
-
-        if (lastWindowStart >= validLimit) {
-            --outputSize;
-        }
-    }
-
     outputSize = std::max(outputSize, static_cast<int64_t>(0));
     return ge::GRAPH_SUCCESS;
 }
