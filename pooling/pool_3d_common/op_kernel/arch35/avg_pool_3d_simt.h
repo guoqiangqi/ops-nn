@@ -225,31 +225,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPool3dNcSimtCompu
                 divisorFactor = (dEnd - dStart) * (hEnd - hStart) * (wEnd - wStart);
             }
         }
-        // 行指针递增代替每元素全量寻址
+        // 行指针递增代替每元素全量寻址（单sum顺序累加，浮点语义与基线逐位一致）
         __gm__ X_T* dPtr = x + pnc * (dInDim * planeSize) + dStart * planeSize + hStart * rowSize;
-        float s0 = 0;
-        float s1 = 0;
-        float s2 = 0;
-        float s3 = 0;
+        float sum = 0;
         for (TYPE_T d = dStart; d < dEnd; d++) {
             __gm__ X_T* rowPtr = dPtr;
             for (TYPE_T h = hStart; h < hEnd; h++) {
-                TYPE_T len = wEnd - wStart;
-                TYPE_T len4 = len / 4 * 4;
-                for (TYPE_T j = 0; j < len4; j += 4) {
-                    s0 += static_cast<float>(rowPtr[wStart + j]);
-                    s1 += static_cast<float>(rowPtr[wStart + j + 1]);
-                    s2 += static_cast<float>(rowPtr[wStart + j + 2]);
-                    s3 += static_cast<float>(rowPtr[wStart + j + 3]);
-                }
-                for (TYPE_T j = len4; j < len; j++) {
-                    s0 += static_cast<float>(rowPtr[wStart + j]);
+                for (TYPE_T w = wStart; w < wEnd; w++) {
+                    sum += static_cast<float>(rowPtr[w]);
                 }
                 rowPtr += rowSize;
             }
             dPtr += planeSize;
         }
-        float sum = (s0 + s1) + (s2 + s3);
         y[i] = static_cast<X_T>(sum / static_cast<float>(divisorFactor));
     }
 }
@@ -334,34 +322,21 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPool3dNdSimtCompu
                 divisorFactor = (dEnd - dStart) * (hEnd - hStart) * (wEnd - wStart);
             }
         }
-        // 指针递增代替每元素全量寻址
+        // 指针递增代替每元素全量寻址（单sum顺序累加，浮点语义与基线逐位一致）
         __gm__ X_T* dPtr = x + pn * (dInDim * planeSize) + dStart * planeSize + hStart * rowSize + wStart * cStep + pc;
-        float s0 = 0;
-        float s1 = 0;
-        float s2 = 0;
-        float s3 = 0;
+        float sum = 0;
         for (TYPE_T d = dStart; d < dEnd; d++) {
             __gm__ X_T* rowPtr = dPtr;
             for (TYPE_T h = hStart; h < hEnd; h++) {
                 __gm__ X_T* wPtr = rowPtr;
-                TYPE_T len = wEnd - wStart;
-                TYPE_T len4 = len / 4 * 4;
-                for (TYPE_T j = 0; j < len4; j += 4) {
-                    s0 += static_cast<float>(wPtr[0]);
-                    s1 += static_cast<float>(wPtr[cStep]);
-                    s2 += static_cast<float>(wPtr[2 * cStep]);
-                    s3 += static_cast<float>(wPtr[3 * cStep]);
-                    wPtr += 4 * cStep;
-                }
-                for (TYPE_T j = len4; j < len; j++) {
-                    s0 += static_cast<float>(*wPtr);
+                for (TYPE_T w = wStart; w < wEnd; w++) {
+                    sum += static_cast<float>(*wPtr);
                     wPtr += cStep;
                 }
                 rowPtr += rowSize;
             }
             dPtr += planeSize;
         }
-        float sum = (s0 + s1) + (s2 + s3);
         y[i] = static_cast<X_T>(sum / static_cast<float>(divisorFactor));
     }
 }
