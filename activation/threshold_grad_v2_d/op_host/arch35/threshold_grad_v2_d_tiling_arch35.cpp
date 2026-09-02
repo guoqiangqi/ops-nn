@@ -87,6 +87,7 @@ ge::graphStatus ThresholdGradV2DTiling::DoOpTiling()
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), THRESHOLD_GRAD_V2_D_TPL_FP32);
         brcBaseTiling.SetScalar<float>(thresHold);
     } else if (input0DType == ge::DT_INT32) {
+        thresHold = static_cast<float>(static_cast<int32_t>(thresHold));
         BroadcastBaseTiling<ThresholdGradV2DInt32Dag<int32_t>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
         OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
