@@ -16,6 +16,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 class ScatterElements : public OpDef {
 public:
     explicit ScatterElements(const char* name) : OpDef(name)
@@ -74,6 +75,7 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "scatter_elements_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 

@@ -15,6 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 static const std::vector<ge::DataType> varSupportedTypes = {
     ge::DT_BF16,  ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_UINT8, ge::DT_INT8,    ge::DT_INT16,
     ge::DT_INT32, ge::DT_INT64,   ge::DT_BOOL,  ge::DT_BF16,  ge::DT_FLOAT16, ge::DT_FLOAT,
@@ -57,6 +58,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "inplace_index_add_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 

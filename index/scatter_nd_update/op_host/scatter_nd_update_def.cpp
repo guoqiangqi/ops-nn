@@ -14,6 +14,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 class ScatterNdUpdate : public OpDef {
 public:
     explicit ScatterNdUpdate(const char* name) : OpDef(name)
@@ -84,6 +85,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "scatter_nd_update_apt");
         this->AICore().AddConfig("ascend950", aicore_config);
+        this->AICore().AddConfig("ascend350", aicore_config);
 
         OpAICoreConfig aicoreConfigArch22;
         aicoreConfigArch22.Input("var")

@@ -15,6 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 class SortedSparseSegmentMeanGrad : public OpDef {
 public:
     explicit SortedSparseSegmentMeanGrad(const char* name) : OpDef(name)
@@ -121,6 +122,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "sorted_sparse_segment_mean_grad_apt");
         this->AICore().AddConfig("ascend950", aicore_config);
+        this->AICore().AddConfig("ascend350", aicore_config);
     }
 };
 

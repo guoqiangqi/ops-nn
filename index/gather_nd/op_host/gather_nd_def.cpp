@@ -16,6 +16,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 class GatherNd : public OpDef {
 public:
     explicit GatherNd(const char* name) : OpDef(name)
@@ -85,6 +86,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "gather_nd_apt");
         this->AICore().AddConfig("ascend950", aicore_config);
+        this->AICore().AddConfig("ascend350", aicore_config);
     }
 };
 

@@ -15,6 +15,7 @@
 #include <cstdint>
 #include "register/op_def_registry.h"
 namespace {
+
 static const std::vector<ge::DataType> xDataType = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,    ge::DT_INT64,
                                                     ge::DT_INT32,   ge::DT_BOOL,  ge::DT_FLOAT16, ge::DT_FLOAT,
                                                     ge::DT_BF16,    ge::DT_INT64, ge::DT_INT32,   ge::DT_BOOL};
@@ -87,6 +88,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "index_fill_apt");
         this->AICore().AddConfig("ascend950", config_950);
+        this->AICore().AddConfig("ascend350", config_950);
     }
 };
 
