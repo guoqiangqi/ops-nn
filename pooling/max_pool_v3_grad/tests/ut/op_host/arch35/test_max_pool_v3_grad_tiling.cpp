@@ -230,3 +230,77 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_fail_strides_length2)
     tc.expectResult = ge::GRAPH_FAILED;
     DoTilingTest(ge::DT_FLOAT, tc);
 }
+
+// pads 小于对应轴 ksize 时正常出图：H/W 各补 1，输出 (4 - 2 + 1 + 1) / 2 + 1 = 3
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_pads_less_than_ksize)
+{
+    TilingTestCase tc;
+    tc.origOutput = {1, 1, 3, 3};
+    tc.grad = {1, 1, 3, 3};
+    tc.pads = {1, 1, 1, 1};
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+// pad_top >= ksize[H]：滑窗可能完全落在填充区，非法输入需在 host 侧拦截
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_fail_pad_top_ge_ksize_h)
+{
+    TilingTestCase tc;
+    tc.pads = {2, 0, 0, 0};
+    tc.expectResult = ge::GRAPH_FAILED;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+// pad_bottom >= ksize[H]
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_fail_pad_bottom_ge_ksize_h)
+{
+    TilingTestCase tc;
+    tc.pads = {0, 3, 0, 0};
+    tc.expectResult = ge::GRAPH_FAILED;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+// pad_left >= ksize[W]
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_fail_pad_left_ge_ksize_w)
+{
+    TilingTestCase tc;
+    tc.pads = {0, 0, 2, 0};
+    tc.expectResult = ge::GRAPH_FAILED;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+// pad_right >= ksize[W]，NHWC 格式下 ksize[W] 取 ksize[2]
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_fail_pad_right_ge_ksize_w_nhwc)
+{
+    TilingTestCase tc;
+    tc.origInput = {1, 4, 4, 1};
+    tc.origOutput = {1, 2, 2, 1};
+    tc.grad = {1, 2, 2, 1};
+    tc.outGrad = {1, 4, 4, 1};
+    tc.ksize = {1, 2, 2, 1};
+    tc.strides = {1, 2, 2, 1};
+    tc.dataFormat = "NHWC";
+    tc.pads = {0, 0, 0, 2};
+    tc.expectResult = ge::GRAPH_FAILED;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+// SAME 模式下 pads 不生效，不做 pads 与 ksize 的比较
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_pads_ge_ksize_ignored_in_same_mode)
+{
+    TilingTestCase tc;
+    tc.paddingMode = "SAME";
+    tc.pads = {8, 8, 8, 8};
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+// global_pooling 为 true 时忽略 ksize 和 pads，不做该校验
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_pads_ge_ksize_ignored_in_global_pooling)
+{
+    TilingTestCase tc;
+    tc.origOutput = {1, 1, 1, 1};
+    tc.grad = {1, 1, 1, 1};
+    tc.strides = {1, 1, 1, 1};
+    tc.pads = {8, 8, 8, 8};
+    tc.globalPooling = true;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}

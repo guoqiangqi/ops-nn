@@ -180,6 +180,18 @@ ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& p
             OP_LOGE(context->GetNodeName(), "pads must be nonnegative under CALCULATED mode.");
             return ge::GRAPH_FAILED;
         }
+
+        // pad 必须小于对应轴的 ksize，与正向 MaxPoolV3 的约束保持一致：
+        // 否则存在完全落在填充区内的滑窗，该滑窗没有合法的 argmax 位置，梯度回传结果无意义；
+        // 同时可避免超大 pad 在 kernel 侧窗口边界计算中被窄化为 int32 后产生越界访问。
+        if (paddingMode == "CALCULATED" && (pads[0] >= ksize[heightIndex] || pads[1] >= ksize[heightIndex] ||
+                                            pads[2] >= ksize[widthIndex] || pads[3] >= ksize[widthIndex])) {
+            OP_LOGE(context->GetNodeName(),
+                    "pads must be less than the corresponding ksize under CALCULATED mode, "
+                    "ksize H=%ld, W=%ld.",
+                    ksize[heightIndex], ksize[widthIndex]);
+            return ge::GRAPH_FAILED;
+        }
     }
 
     return ge::GRAPH_SUCCESS;
@@ -233,21 +245,6 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
     }
 
     effectivePadBefore = padBefore;
-
-    if (useCeilMode && outputSize > 0) {
-        int64_t lastWindowStart = 0;
-        int64_t validLimit = 0;
-
-        if (ge::MulOverflow(outputSize - 1, stride, lastWindowStart) ||
-            ge::AddOverflow(inputSize, effectivePadBefore, validLimit)) {
-            OP_LOGE(context->GetNodeName(), "Overflow occurred during ceil_mode adjustment.");
-            return ge::GRAPH_FAILED;
-        }
-
-        if (lastWindowStart >= validLimit) {
-            --outputSize;
-        }
-    }
 
     outputSize = std::max(outputSize, static_cast<int64_t>(0));
     return ge::GRAPH_SUCCESS;

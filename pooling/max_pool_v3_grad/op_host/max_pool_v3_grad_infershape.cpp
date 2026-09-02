@@ -119,6 +119,17 @@ static ge::graphStatus CheckAttrsValid(const gert::InferShapeContext* context)
             OP_LOGE(context->GetNodeName(), "pads must be nonnegative under CALCULATED mode.");
             return ge::GRAPH_FAILED;
         }
+
+        // pad 必须小于对应轴的 ksize，与正向 MaxPoolV3 的约束保持一致：
+        // 否则存在完全落在填充区内的滑窗，该滑窗没有合法的 argmax 位置，梯度回传结果无意义。
+        if (paddingModeString == "CALCULATED" && (pads[0] >= ksize[heightIndex] || pads[1] >= ksize[heightIndex] ||
+                                                  pads[2] >= ksize[widthIndex] || pads[3] >= ksize[widthIndex])) {
+            OP_LOGE(context->GetNodeName(),
+                    "pads must be less than the corresponding ksize under CALCULATED mode, "
+                    "ksize H=%ld, W=%ld.",
+                    ksize[heightIndex], ksize[widthIndex]);
+            return ge::GRAPH_FAILED;
+        }
     }
 
     return ge::GRAPH_SUCCESS;
