@@ -287,7 +287,6 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("dim").AttrType(OPTIONAL).Int(0);
-        this->AICore().SetCheckSupport(CheckIfAICoreSupported);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
@@ -305,7 +304,8 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(true)
             .ExtendCfgInfo("opInterface.value", "gather_elements")
-            .ExtendCfgInfo("opFile.value", "gather_elements");
+            .ExtendCfgInfo("opFile.value", "gather_elements")
+            .ExtendCfgInfo("aclnnSupport.value", "aclnn_only");
         aicoreConfig910b.Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_FLOAT,  ge::DT_UINT8,  ge::DT_INT8,   ge::DT_UINT16,
@@ -353,6 +353,7 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND});
         this->AICore().AddConfig("ascend910b", aicoreConfig910b);
         this->AICore().AddConfig("ascend910_93", aicoreConfig910b);
+        this->AICore().SetCheckSupport(CheckIfAICoreSupported);
     }
 };
 
