@@ -305,6 +305,7 @@ inline aclnnStatus ParseAclnnStatus(const std::string& value)
         {"ACLNN_SUCCESS", ACLNN_SUCCESS},
         {"ACLNN_ERR_PARAM_INVALID", ACLNN_ERR_PARAM_INVALID},
         {"ACLNN_ERR_PARAM_NULLPTR", ACLNN_ERR_PARAM_NULLPTR},
+        {"ACLNN_ERR_RUNTIME_ERROR", ACLNN_ERR_RUNTIME_ERROR}
     };
     const auto it = kStatusMap.find(Trim(value));
     if (it != kStatusMap.end()) {
