@@ -80,7 +80,11 @@ def convert_output_dtype(out, output_dtype):
     if output_dtype == "float16":
         return due_fp16_overflow(out).astype(np.float16)
     if output_dtype == "int8":
-        return np.clip(np.round(out), -128, 127).astype(np.int8)
+        # REQ8/VREQ8 (fixpipe int8 requant) saturates to the UNSIGNED 8-bit range
+        # [0, 255] with round-half-to-even, and the result bytes are stored in the
+        # int8 output tensor (negative values clamp to 0; values > 127 wrap negative
+        # when read back as int8). Verified bitwise against hardware dumps.
+        return np.clip(np.round(out), 0, 255).astype(np.uint8).view(np.int8)
     if output_dtype == "int32":
         return out.astype(np.int32)
     return out.astype(np.float32)
@@ -363,19 +367,19 @@ def extend_conv_transpose_golden(
     else:
         scale_np = scale if isinstance(scale, np.ndarray) else np.array(scale)
         deq_scale = u64_to_deq_scale(scale_np)
+        if deq_scale.size == 1:
+            # SCALAR_QUANT: DEQF16/REQ8 with deqScalar read from scale[0]
+            out = out * float(deq_scale.reshape(-1)[0])
+        else:
+            # VECTOR_QUANT: VDEQF16/VREQ8 with per-output-channel scale
+            out = out * deq_scale.astype(calc_dtype).reshape(1, -1, 1, 1, 1)
         if output_dtype == "int8":
-            # REQ8/VREQ8 requant offset packed in scale bits [45:37]
+            # REQ8/VREQ8 requant offset packed in scale bits [45:37], added AFTER scaling
             offset = u64_to_offset(scale_np)
             if scale_np.size == 1:
                 out = out + float(offset.reshape(-1)[0])
             else:
                 out = out + offset.astype(calc_dtype).reshape(1, -1, 1, 1, 1)
-        if deq_scale.size == 1:
-            # SCALAR_QUANT: DEQF16 with deqScalar read from scale[0]
-            out = out * float(deq_scale.reshape(-1)[0])
-        else:
-            # VECTOR_QUANT: VDEQF16 with per-output-channel scale
-            out = out * deq_scale.astype(calc_dtype).reshape(1, -1, 1, 1, 1)
 
     out = convert_output_dtype(out, output_dtype)
     out = process_output_format(out, output_formats[0], output_ori_shapes, x_was_6d)
