@@ -1183,24 +1183,6 @@ static bool CheckN2HTransposeNativeAttrAvailable(const aclTensor* input, const a
     return CheckN2HTransposeAttrCriteria(wi, outputChannels);
 }
 
-static bool SafeMulN2HProbe(uint64_t lhs, uint64_t rhs, uint64_t& result)
-{
-    if (lhs != 0 && rhs > std::numeric_limits<uint64_t>::max() / lhs) {
-        return false;
-    }
-    result = lhs * rhs;
-    return true;
-}
-
-static bool SafeAddN2HProbe(uint64_t lhs, uint64_t rhs, uint64_t& result)
-{
-    if (rhs > std::numeric_limits<uint64_t>::max() - lhs) {
-        return false;
-    }
-    result = lhs + rhs;
-    return true;
-}
-
 static bool IsN2HNoHkWkDtype(DataType dataType)
 {
     return dataType == DataType::DT_FLOAT16 || dataType == DataType::DT_BF16 || dataType == DataType::DT_FLOAT;
@@ -1213,14 +1195,6 @@ static bool CheckN2HNoHkWkL1Probe(const aclTensor* input, const aclTensor* weigh
     const auto weightDtype = weight->GetDataType();
     const int inputDtypeBytes = ge::GetSizeByDataType(inputDtype);
     const int weightDtypeBytes = ge::GetSizeByDataType(weightDtype);
-    if (inputDtype != weightDtype || !IsN2HNoHkWkDtype(inputDtype) || !IsN2HNoHkWkDtype(weightDtype) ||
-        inputDtypeBytes <= 0 || weightDtypeBytes <= 0 ||
-        N2H_CUBE_BLOCK_BYTES % static_cast<uint64_t>(weightDtypeBytes) != 0) {
-        OP_LOGD("[N2H] no-HkWk L1 probe rejected unsupported dtype combination: inputDtype=%d, weightDtype=%d, "
-                "inputBytes=%d, weightBytes=%d.",
-                static_cast<int>(inputDtype), static_cast<int>(weightDtype), inputDtypeBytes, weightDtypeBytes);
-        return false;
-    }
 
     if (stride5 == nullptr || outputPadding5 == nullptr || stride5->Size() != conv3dDimNum ||
         outputPadding5->Size() != conv3dDimNum) {
@@ -1242,13 +1216,7 @@ static bool CheckN2HNoHkWkL1Probe(const aclTensor* input, const aclTensor* weigh
         return false;
     }
 
-    uint64_t wo = 0;
-    if (!SafeMulN2HProbe(static_cast<uint64_t>(wi - 1), static_cast<uint64_t>(strideW), wo) ||
-        !SafeAddN2HProbe(wo, static_cast<uint64_t>(wk), wo) ||
-        !SafeAddN2HProbe(wo, static_cast<uint64_t>(outputPaddingW), wo) || wo == 0) {
-        OP_LOGD("[N2H] no-HkWk L1 probe rejected because Wo calculation overflowed.");
-        return false;
-    }
+    uint64_t wo =  wi * strideW + wk + outputPaddingW;
 
     uint64_t curHo = 0;
     if (N2H_NO_HKWK_BASE_M % wo == 0 || wo % N2H_NO_HKWK_BASE_M == 0) {
@@ -1261,30 +1229,21 @@ static bool CheckN2HNoHkWkL1Probe(const aclTensor* input, const aclTensor* weigh
     const uint64_t h1024 = std::min(static_cast<uint64_t>(batch), curHo);
     const uint64_t k0 = N2H_CUBE_BLOCK_BYTES / static_cast<uint64_t>(weightDtypeBytes);
 
-    uint64_t aProbe = static_cast<uint64_t>(inputDtypeBytes);
-    uint64_t bProbe = static_cast<uint64_t>(weightDtypeBytes);
-    uint64_t requiredL1 = 0;
-    if (!SafeMulN2HProbe(aProbe, h1024, aProbe) || !SafeMulN2HProbe(aProbe, static_cast<uint64_t>(wi), aProbe) ||
-        !SafeMulN2HProbe(aProbe, static_cast<uint64_t>(strideW), aProbe) || !SafeMulN2HProbe(aProbe, k0, aProbe) ||
-        !SafeMulN2HProbe(bProbe, static_cast<uint64_t>(wk), bProbe) || !SafeMulN2HProbe(bProbe, k0, bProbe) ||
-        !SafeMulN2HProbe(bProbe, N2H_NO_HKWK_BASE_N, bProbe) || !SafeAddN2HProbe(aProbe, bProbe, requiredL1)) {
-        OP_LOGD("[N2H] no-HkWk L1 probe rejected because required L1 calculation overflowed.");
-        return false;
-    }
+    const uint64_t aProbe = static_cast<uint64_t>(inputDtypeBytes) * h1024 * static_cast<uint64_t>(wi) *
+                        static_cast<uint64_t>(strideW) * k0;
+    const uint64_t bProbe = static_cast<uint64_t>(weightDtypeBytes) * static_cast<uint64_t>(wk) * k0 *
+                            N2H_NO_HKWK_BASE_N;
+    const uint64_t requiredL1 = aProbe + bProbe;
 
     auto platformInfo = GetCurrentPlatformInfo().GetPlatformInfos();
     uint64_t availableL1 = 0;
     if (platformInfo == nullptr) {
-        OP_LOGD("[N2H] no-HkWk L1 probe rejected: platform info is null, required=%lu, available=0, N=%lld, "
-                "Wi=%lld, Wo=%lu, Wk=%lld, strideW=%lld, outputPaddingW=%lld, inputBytes=%d, weightBytes=%d.",
-                requiredL1, batch, wi, wo, wk, strideW, outputPaddingW, inputDtypeBytes, weightDtypeBytes);
+        OP_LOGW("[N2H] no-HkWk L1 probe rejected: platform info is null");
         return false;
     }
     platformInfo->GetLocalMemSize(fe::LocalMemType::L1, availableL1);
     if (availableL1 == 0) {
-        OP_LOGD("[N2H] no-HkWk L1 probe rejected: L1 query returned zero, required=%lu, available=0, N=%lld, "
-                "Wi=%lld, Wo=%lu, Wk=%lld, strideW=%lld, outputPaddingW=%lld, inputBytes=%d, weightBytes=%d.",
-                requiredL1, batch, wi, wo, wk, strideW, outputPaddingW, inputDtypeBytes, weightDtypeBytes);
+        OP_LOGW("[N2H] no-HkWk L1 probe rejected: L1 query returned zero");
         return false;
     }
 
@@ -1300,8 +1259,7 @@ bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, ac
                              aclIntArray* dilation5, aclIntArray* pad5, aclIntArray* outputPadding5, int groups)
 {
     OP_LOGD("Conv3d Transpose Check N2H attribute.");
-    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 || input == nullptr || weight == nullptr ||
-        stride5 == nullptr || dilation5 == nullptr || pad5 == nullptr || outputPadding5 == nullptr || groups != 1) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 || groups != 1) {
         return false;
     }
     // check stride, padding and dilation
