@@ -639,6 +639,48 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
                                                          int32_t padRight, bool loadWeight, uint32_t batchBufBase,
                                                          bool firstCinPrefetched, event_t batchEv)
 {
+    if constexpr (isNHWCin) {
+        // Diagnostic path: keep the Parallelism K split, but remove cross-Cin
+        // MTE2/MTE1 overlap for single-batch group convolution.
+        if (this->tiling_->groups > 1 && this->singleCoreBatch_ <= 1) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+            SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+
+            for (uint32_t kl1 = 0; kl1 < cinL1Blocks_; kl1++) {
+                uint32_t cinOff;
+                uint32_t curCin;
+                uint32_t curCinOri;
+                uint32_t kOff;
+                uint32_t curKL1;
+                uint32_t kl1Buf;
+                event_t kl1Ev;
+                PrepareCinBlock(kl1, kernelHxW, batchBufBase, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
+
+                WaitFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+                LoadFmapL1Chunk(kl1Buf, curHi, hiLoadOff, padTop, padBottom, curWi, wiLoadOff, cinOff, curCinOri);
+                if (loadWeight) {
+                    LoadWeightL1Block(kOff, curKL1);
+                }
+                SetFlag<HardEvent::MTE2_MTE1>(kl1Ev);
+                WaitFlag<HardEvent::MTE2_MTE1>(kl1Ev);
+
+                uint32_t curCinOriFmap = AlignB(curCinOri, this->GK0Fmap);
+                SetupLoad3DForChunk(curHi, setupMOff, curM, padTop, padBottom, setupWoOff, padLeft, padRight, curWi,
+                                    curCinOriFmap);
+
+                uint32_t al1ElemCount = curHi * curWi * curCinOriFmap;
+                uint32_t al1BufOff = kl1Buf * al1BufBytes_;
+                LocalTensor<FmapType> al1(TPosition::A1, al1BufOff, al1ElemCount);
+                uint32_t curKL1Fmap = curCinOriFmap * kernelHxW;
+                RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1Fmap, kl1, kL0, kL0Iters, true, kl1Ev);
+            }
+
+            WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+            WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+            return;
+        }
+    }
+
     if (!firstCinPrefetched) {
         SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
     }
@@ -778,6 +820,7 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
                                                       uint32_t batchBufBase, bool firstCinPrefetched, event_t batchEv)
 {
     // HW-mode: nested Ho/Wo-chunk loop; each chunk accumulates over all cin blocks.
+    bool needRowSplit = (this->actualWo_ < static_cast<uint32_t>(this->tiling_->wout));
     bool firstChunk = true;
     for (uint32_t hoOff = 0; hoOff < this->actualHo_; hoOff += this->hoL0_) {
         uint32_t curHo = this->hoL0_;
@@ -813,7 +856,6 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 
             uint32_t outOff = (this->hoIdxStart_ + hoOff) * static_cast<uint32_t>(this->tiling_->wout) +
                               this->woIdxStart_ + woOff;
-            bool needRowSplit = curHo > 1 && curWo < static_cast<uint32_t>(this->tiling_->wout);
             uint32_t fpMSize = needRowSplit ? curWo : curM;
             uint32_t fpDnNum = needRowSplit ? curHo : 1;
             uint32_t fpDstDnStride = needRowSplit ? static_cast<uint32_t>(this->tiling_->wout) :
