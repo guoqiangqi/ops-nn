@@ -39,6 +39,7 @@ public:
             .ExtendCfgInfo("opFile.value", "index_fill_d_apt");
 
         this->AICore().AddConfig("ascend950", aicore_config);
+        this->AICore().AddConfig("ascend350", aicore_config);
     }
 };
 
