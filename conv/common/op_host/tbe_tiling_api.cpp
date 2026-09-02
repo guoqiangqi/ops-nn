@@ -12,11 +12,11 @@
  * \file tbe_tiling_api.cpp
  * \brief
  */
-#include "op_host/tbe_tiling_api.h"
+#include "tbe_tiling_api.h"
 #include "log/log.h"
 #include "legacy_common_manager.h"
 
-// 兼容opp整包场景：整包不编译本文件，仅子包编译
+#ifdef NN_ENABLE_DLOPEN_LEGACY
 namespace Ops {
 namespace NN {
 bool GetTbeTiling(gert::TilingContext* context, optiling::Conv3dBackpropV2TBETilingData& tbeTilingForV2,
@@ -37,3 +37,4 @@ bool GetTbeTiling(gert::TilingContext* context, optiling::Conv3dBackpropV2TBETil
 }
 } // namespace NN
 } // namespace Ops
+#endif

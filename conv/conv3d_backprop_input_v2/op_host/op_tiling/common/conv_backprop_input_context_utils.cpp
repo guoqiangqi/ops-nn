@@ -14,6 +14,7 @@
  */
 #include "conv_backprop_input_context_utils.h"
 #include "conv_backprop_input_context_utils_internal.h"
+#include <platform/platform_infos_def.h>
 #include <log/log.h>
 #include <util/math_util.h>
 #include <unordered_set>

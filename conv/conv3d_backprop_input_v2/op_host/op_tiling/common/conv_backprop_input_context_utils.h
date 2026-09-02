@@ -16,7 +16,7 @@
 #define CONV_BACKPROP_INPUT_CONTEXT_UTILS_H
 
 #include "exe_graph/runtime/tiling_context.h"
-#include "tbe_tiling_api.h"
+#include "conv/common/op_host/conv3d_backprop_op_type.h"
 
 namespace Ops {
 namespace NN {
