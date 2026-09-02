@@ -41,6 +41,12 @@ void QuantMatmulActivationQuantMXBasicAPITiling::Reset()
 
 bool QuantMatmulActivationQuantMXBasicAPITiling::IsCapable()
 {
+    if (aicNum_ == 0 || aivNum_ != aicNum_ * 2) {
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                              "MatmulEmuSplitWeight is only supported for aicNum:aivNum=1:2, aicNum=%lu, aivNum=%lu",
+                              aicNum_, aivNum_);
+        return false;
+    }
     return IsMxQuant() && AdaptiveSlidingWindowMXBasicAPITiling::IsCapable();
 }
 

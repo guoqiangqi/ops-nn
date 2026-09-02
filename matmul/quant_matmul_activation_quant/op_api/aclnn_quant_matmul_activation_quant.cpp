@@ -94,7 +94,9 @@ static aclnnStatus CheckInputOutDims(const QBMMActivationQuant::QuantMatmulActiv
 static aclnnStatus CheckWeightNdParamsDAV3510(const aclTensor* x1, const aclTensor* x2)
 {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
-        return ACLNN_SUCCESS;
+        SocVersion socVersion = op::GetCurrentPlatformInfo().GetSocVersion();
+        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
+        return ACLNN_ERR_RUNTIME_ERROR;
     }
 
     if (x1 == nullptr) {
