@@ -224,7 +224,7 @@ public:
 
     bool CheckConv2DTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
                                     const op::Shape& gradOutShape);
-                                    
+
     aclnnStatus CheckParamsFor8Bit();
 
     aclnnStatus CheckParams();

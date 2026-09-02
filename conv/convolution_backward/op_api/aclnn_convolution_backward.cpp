@@ -2890,7 +2890,7 @@ static aclnnStatus CalcConv3DBackTransposeInputGrad(ConvolutionBackwardInputTens
         OP_CHECK(gradInputTmp != nullptr,
                  OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "l0function result of Conv3dv2NCDHW return nullptr."),
                  return ACLNN_ERR_INNER_NULLPTR);
-                if (params.transposed && params.outputPadding != nullptr) {
+        if (params.transposed && params.outputPadding != nullptr) {
             bool hasNonZeroOutputPadding = false;
             for (uint64_t i = 0; i < params.outputPadding->Size(); ++i) {
                 if ((*params.outputPadding)[i] != 0) {
