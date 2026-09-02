@@ -162,7 +162,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPool3dNcSimtCompu
     TYPE_T magicW = AvgPool3DSimtParam[4];
     TYPE_T shiftW = AvgPool3DSimtParam[5];
 
-    // 循环不变量外提：tiling字段一次性载入寄存器，消除每输出点重复UB访问
+    // 循环不变量外提
     const TYPE_T dInDim = static_cast<TYPE_T>(SimtTilingData->dInDim);
     const TYPE_T hInDim = static_cast<TYPE_T>(SimtTilingData->hInDim);
     const TYPE_T wInDim = static_cast<TYPE_T>(SimtTilingData->wInDim);
@@ -187,9 +187,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPool3dNcSimtCompu
     const TYPE_T planeSize = hInDim * wInDim;
     const TYPE_T rowSize = wInDim;
     const bool hasOverride = divisorOverride != 0;
-    const TYPE_T fullPool = kD * kH * kW;
-    const float invOverride = hasOverride ? 1.0f / static_cast<float>(divisorOverride) : 1.0f;
-    const float invFullDiv = 1.0f / static_cast<float>(fullPool);
 
     using DIV_T = typename std::conditional<std::is_same<TYPE_T, int32_t>::value, uint32_t, uint64_t>::type;
     for (DIV_T i = blockIdx.x * blockDim.x + threadIdx.x; i < outSize; i += gridDim.x * blockDim.x) {
@@ -253,16 +250,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPool3dNcSimtCompu
             dPtr += planeSize;
         }
         float sum = (s0 + s1) + (s2 + s3);
-        // 常量除数走预计算倒数乘法，变除数仅pad边界点保留除法
-        float outVal;
-        if (hasOverride) {
-            outVal = sum * invOverride;
-        } else if (divisorFactor == fullPool) {
-            outVal = sum * invFullDiv;
-        } else {
-            outVal = sum / static_cast<float>(divisorFactor);
-        }
-        y[i] = static_cast<X_T>(outVal);
+        y[i] = static_cast<X_T>(sum / static_cast<float>(divisorFactor));
     }
 }
 
@@ -306,9 +294,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPool3dNdSimtCompu
     const TYPE_T rowSize = wInDim * cDim;
     const TYPE_T cStep = cDim;
     const bool hasOverride = divisorOverride != 0;
-    const TYPE_T fullPool = kD * kH * kW;
-    const float invOverride = hasOverride ? 1.0f / static_cast<float>(divisorOverride) : 1.0f;
-    const float invFullDiv = 1.0f / static_cast<float>(fullPool);
 
     using DIV_T = typename std::conditional<std::is_same<TYPE_T, int32_t>::value, uint32_t, uint64_t>::type;
     for (DIV_T i = blockIdx.x * blockDim.x + threadIdx.x; i < outSize; i += gridDim.x * blockDim.x) {
@@ -349,7 +334,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPool3dNdSimtCompu
                 divisorFactor = (dEnd - dStart) * (hEnd - hStart) * (wEnd - wStart);
             }
         }
-        // 指针递增代替每元素全量寻址（跨通道步进）
+        // 指针递增代替每元素全量寻址
         __gm__ X_T* dPtr = x + pn * (dInDim * planeSize) + dStart * planeSize + hStart * rowSize + wStart * cStep + pc;
         float s0 = 0;
         float s1 = 0;
@@ -377,16 +362,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPool3dNdSimtCompu
             dPtr += planeSize;
         }
         float sum = (s0 + s1) + (s2 + s3);
-        // 常量除数走预计算倒数乘法，变除数仅pad边界点保留除法
-        float outVal;
-        if (hasOverride) {
-            outVal = sum * invOverride;
-        } else if (divisorFactor == fullPool) {
-            outVal = sum * invFullDiv;
-        } else {
-            outVal = sum / static_cast<float>(divisorFactor);
-        }
-        y[i] = static_cast<X_T>(outVal);
+        y[i] = static_cast<X_T>(sum / static_cast<float>(divisorFactor));
     }
 }
 } // namespace AvgPool3DSimt
