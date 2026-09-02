@@ -53,10 +53,12 @@ jobs:
             unset NB_UNLOAD_CMD_PATTERN
             export NB_LOCAL_CMD_PATTERN=CMakeScratch/TryCompile
             unset NB_RDECO_ENABLE
+            env|grep NB
+            env|grep XCACHE
             export JOB_NUM=16
             BuildAccelerate bash .gitcode/scripts/compile.sh
           #AC_SERVER_IP: ${{ vars.AC_SERVER_IP }}
-          AC_MODE: dis
+          #AC_MODE: dis
           AC_DIS_IMAGE: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1003
           #AC_REP_CMD: /tmp/codearts/nextbuild/NextBuild /tmp/codearts/nextbuild/NextCache
           #BuildAccelerate bash .gitcode/scripts/compile.sh
