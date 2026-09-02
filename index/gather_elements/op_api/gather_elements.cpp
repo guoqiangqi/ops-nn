@@ -22,6 +22,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
+#include "aclnn_kernels/cast.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -233,6 +234,21 @@ const aclTensor* GatherElements(const aclTensor* self, const int64_t dim, const 
     L0_DFX(GatherElements, self, dim, index);
     CHECK_RET(self != nullptr, nullptr);
     CHECK_RET(index != nullptr, nullptr);
+
+    // 非Regbase平台(如A3/ascend910_93) AICore侧GatherElements暂不支持BOOL输入，BOOL会落入
+    // AI_CPU慢路径。BOOL与UINT8均为1字节且GatherElements仅做逐字节搬运，因此先Cast为UINT8走
+    // 原AICore/AICPU选择逻辑，再Cast回BOOL，语义完全等价。Regbase平台(A5)已原生支持BOOL，
+    // 保持原路径不动。
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (self->GetDataType() == op::DataType::DT_BOOL && !Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
+        const aclTensor *selfUint8 = Cast(self, op::DataType::DT_UINT8, executor);
+        CHECK_RET(selfUint8 != nullptr, nullptr);
+        const aclTensor *outUint8 = GatherElements(selfUint8, dim, index, executor);
+        CHECK_RET(outUint8 != nullptr, nullptr);
+        const aclTensor *outBool = Cast(outUint8, op::DataType::DT_BOOL, executor);
+        CHECK_RET(outBool != nullptr, nullptr);
+        return outBool;
+    }
 
     auto out = executor->AllocTensor(index->GetViewShape(), self->GetDataType());
     auto ret = ACL_SUCCESS;
