@@ -94,9 +94,13 @@ jobs:
           source /usr/local/Ascend/cann/bin/setenv.bash 2>/dev/null || true
           export CI_ONLINE_ST=1
           bash scripts/ci/ops_st_test.sh --pr_filelist=./pr_filelist.txt --soc_version=ascend950
+          st_ret=$?
+          rm -f st_950_log.tar.gz
+          tar -zcf st_950_log.tar.gz st || true
+          exit ${st_ret}
       -
         name: upload_results
-        if: ${{ steps.check_950_pkg.outputs.need_st == 'yes' }}
+        if: ${{ always() && steps.check_950_pkg.outputs.need_st == 'yes' }}
         uses: obs-upload
         with:
           endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
@@ -104,7 +108,7 @@ jobs:
           access-key: ${{secrets.AK}}
           secret-key: ${{secrets.SK}}
           artifact-path: |
-            ${{ steps.process_checkout.outputs.path }}/st/log/**/*
+            ${{ steps.process_checkout.outputs.path }}/st_950_log.tar.gz
           object-prefix: ${{ env.obs_path }}/st_results/
     if: "${{ default() }}"
     runs-on: ['self-hosted', 'os=ubuntu', 'evb=a5', 'repo=nn']
