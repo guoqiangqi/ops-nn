@@ -94,7 +94,7 @@ public:
     using TilingData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData;
 
     __aicore__ inline MaxPoolGradSIMT(TPipe* pipe, const TilingData* __restrict__ tilingData)
-        : pipe_(pipe), tilingData_(tilingData)
+        : pipe_(pipe), tilingData_(tilingData), blockIdx_(GetBlockIdx()), blockNum_(GetBlockNum())
     {}
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void Process();
@@ -128,8 +128,19 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::In
 template <typename VALUE_T, typename INDICES_T, int64_t Format_T, int64_t Policy>
 __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::Process()
 {
-    ComputePos();
-    AscendC::SyncAll();
+    // 空张量必须在所有除法（GetUintDivMagicAndShift 的 magic 计算）与地址计算之前返回：
+    // 维度为 0 时除数为 0，会产生除零。
+    // orig_input 为空时 out_grad 也为空，无需回写；
+    // orig_input 非空而池化输出为空（无梯度回传）时，ComputeBack 的窗口范围为空，直接回写全 0。
+    const int64_t totalOutputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->hOutDim * tilingData_->wOutDim;
+    const int64_t totalInputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->hInDim * tilingData_->wInDim;
+    if (totalInputSize == 0) {
+        return;
+    }
+    if (totalOutputSize > 0) {
+        ComputePos();
+        AscendC::SyncAll();
+    }
     ComputeBack();
 }
 

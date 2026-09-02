@@ -136,6 +136,26 @@ void CheckFusedNodeExists(const std::shared_ptr<Graph>& graph, bool expectFound)
     }
     EXPECT_EQ(found, expectFound);
 }
+
+// 校验融合生成节点的 data_format 属性与源 MaxPoolGrad 节点一致；
+// 属性值等于 op 定义默认值("NCHW")时可能不物化到节点，缺失时按默认值处理
+void CheckFusedNodeDataFormat(const std::shared_ptr<Graph>& graph, const std::string& expectDataFormat)
+{
+    for (auto node : graph->GetAllNodes()) {
+        AscendString nodeType;
+        node.GetType(nodeType);
+        if (nodeType != "MaxPoolV3Grad") {
+            continue;
+        }
+        AscendString dataFormat;
+        const std::string actualDataFormat = (node.GetAttr("data_format", dataFormat) == SUCCESS) ?
+                                                 dataFormat.GetString() :
+                                                 "NCHW";
+        EXPECT_EQ(actualDataFormat, expectDataFormat);
+        return;
+    }
+    FAIL() << "MaxPoolV3Grad node not found";
+}
 } // namespace
 
 class MaxPoolV3GradFusionPassTest : public testing::Test {
@@ -264,6 +284,72 @@ TEST_F(MaxPoolV3GradFusionPassTest, max_pool_v3_grad_fusion_pass_invalid_ksize)
     auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT, FORMAT_NHWC, {1, 4, 4, 3});
     auto grad = graphBuilder.CreateInput(2, "grad", DT_FLOAT, FORMAT_NHWC, {1, 4, 4, 3});
     auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGrad", x1, x2, grad, {1, 2, 2}, {1, 2, 2, 1}, "SAME", "NHWC");
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
+
+    CustomPassContext passContext;
+    MaxPoolV3GradFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    CheckFusedNodeExists(graph, false);
+}
+
+// test9: TensorDesc 物理Format=ND、源节点 data_format=NHWC -> 融合成功且新节点属性为 NHWC
+TEST_F(MaxPoolV3GradFusionPassTest, max_pool_v3_grad_fusion_pass_nd_format_nhwc)
+{
+    auto graphBuilder = es::EsGraphBuilder("max_pool_v3_grad_fusion_pass_nd_format_nhwc");
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT, FORMAT_ND, {1, 8, 8, 3});
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT, FORMAT_ND, {1, 4, 4, 3});
+    auto grad = graphBuilder.CreateInput(2, "grad", DT_FLOAT, FORMAT_ND, {1, 4, 4, 3});
+    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGrad", x1, x2, grad, {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC");
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
+
+    CustomPassContext passContext;
+    MaxPoolV3GradFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    CheckFusedNodeExists(graph, true);
+    CheckFusedNodeDataFormat(graph, "NHWC");
+}
+
+// test10: TensorDesc 物理Format=ND、源节点 data_format=NCHW -> 融合成功且新节点属性为 NCHW
+TEST_F(MaxPoolV3GradFusionPassTest, max_pool_v3_grad_fusion_pass_nd_format_nchw)
+{
+    auto graphBuilder = es::EsGraphBuilder("max_pool_v3_grad_fusion_pass_nd_format_nchw");
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT, FORMAT_ND, {1, 3, 8, 8});
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT, FORMAT_ND, {1, 3, 4, 4});
+    auto grad = graphBuilder.CreateInput(2, "grad", DT_FLOAT, FORMAT_ND, {1, 3, 4, 4});
+    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGrad", x1, x2, grad, {1, 1, 2, 2}, {1, 1, 2, 2}, "VALID", "NCHW");
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
+
+    CustomPassContext passContext;
+    MaxPoolV3GradFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    CheckFusedNodeExists(graph, true);
+    CheckFusedNodeDataFormat(graph, "NCHW");
+}
+
+// test11: 源节点 data_format=NCDHW 非法 -> 融合失败
+TEST_F(MaxPoolV3GradFusionPassTest, max_pool_v3_grad_fusion_pass_invalid_data_format)
+{
+    auto graphBuilder = es::EsGraphBuilder("max_pool_v3_grad_fusion_pass_invalid_data_format");
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT, FORMAT_ND, {1, 8, 8, 3});
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT, FORMAT_ND, {1, 4, 4, 3});
+    auto grad = graphBuilder.CreateInput(2, "grad", DT_FLOAT, FORMAT_ND, {1, 4, 4, 3});
+    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGrad", x1, x2, grad, {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NCDHW");
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
+
+    CustomPassContext passContext;
+    MaxPoolV3GradFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    CheckFusedNodeExists(graph, false);
+}
+
+// test12: 源节点缺少 data_format 属性，无法确认逻辑格式 -> 融合失败
+TEST_F(MaxPoolV3GradFusionPassTest, max_pool_v3_grad_fusion_pass_missing_data_format)
+{
+    auto graphBuilder = es::EsGraphBuilder("max_pool_v3_grad_fusion_pass_missing_data_format");
+    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT, FORMAT_ND, {1, 8, 8, 3});
+    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT, FORMAT_ND, {1, 4, 4, 3});
+    auto grad = graphBuilder.CreateInput(2, "grad", DT_FLOAT, FORMAT_ND, {1, 4, 4, 3});
+    auto y = CreatePoolGradNode(graphBuilder, "MaxPoolGrad", x1, x2, grad, {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "");
     std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
 
     CustomPassContext passContext;

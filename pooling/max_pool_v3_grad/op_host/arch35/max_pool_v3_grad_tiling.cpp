@@ -40,6 +40,7 @@ constexpr uint64_t DCACHE_SIZE = 128UL * 1024UL;
 constexpr int64_t PER_CORE_MIN_ELEMENTS = 1024;
 constexpr int64_t INT32_SIZE = 4;
 constexpr int64_t INT64_SIZE = 8;
+constexpr uint32_t BATCH_MODE = 1;
 
 constexpr int32_t ATTR_INDEX_KSIZE = 0;
 constexpr int32_t ATTR_INDEX_STRIDES = 1;
@@ -180,6 +181,16 @@ ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& p
             OP_LOGE(context->GetNodeName(), "pads must be nonnegative under CALCULATED mode.");
             return ge::GRAPH_FAILED;
         }
+
+        // 该约束与正向 MaxPoolV3 保持一致。
+        if (paddingMode == "CALCULATED" && (pads[0] >= ksize[heightIndex] || pads[1] >= ksize[heightIndex] ||
+                                            pads[2] >= ksize[widthIndex] || pads[3] >= ksize[widthIndex])) {
+            OP_LOGE(context->GetNodeName(),
+                    "pads must be less than the corresponding ksize under CALCULATED mode, "
+                    "ksize H=%ld, W=%ld.",
+                    ksize[heightIndex], ksize[widthIndex]);
+            return ge::GRAPH_FAILED;
+        }
     }
 
     return ge::GRAPH_SUCCESS;
@@ -232,22 +243,22 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
         return ge::GRAPH_FAILED;
     }
 
-    effectivePadBefore = padBefore;
-
-    if (useCeilMode && outputSize > 0) {
+    // 与正向 MaxPoolV3 一致的 ceil 末窗口回退：若 (outputSize - 1) * stride >= inputSize + padBefore，
+    // 末窗口起始位置落在下侧 pad 填充位，该窗口被舍弃，输出尺寸减 1
+    if (useCeilMode) {
         int64_t lastWindowStart = 0;
-        int64_t validLimit = 0;
-
+        int64_t inputWithPadBefore = 0;
         if (ge::MulOverflow(outputSize - 1, stride, lastWindowStart) ||
-            ge::AddOverflow(inputSize, effectivePadBefore, validLimit)) {
-            OP_LOGE(context->GetNodeName(), "Overflow occurred during ceil_mode adjustment.");
+            ge::AddOverflow(inputSize, padBefore, inputWithPadBefore)) {
+            OP_LOGE(context->GetNodeName(), "Overflow occurred while computing the output size.");
             return ge::GRAPH_FAILED;
         }
-
-        if (lastWindowStart >= validLimit) {
+        if (lastWindowStart >= inputWithPadBefore) {
             --outputSize;
         }
     }
+
+    effectivePadBefore = padBefore;
 
     outputSize = std::max(outputSize, static_cast<int64_t>(0));
     return ge::GRAPH_SUCCESS;
@@ -445,14 +456,25 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
 
     // argmax workspace：对齐 MaxPoolGrad SIMT，hIn * wIn <= INT32_MAX 用 int32 indices，
     // 否则用 int64 indices；argmax 数量 = n * c * hOut * wOut。
+    // INDICES_T 的值域由平面内 argmax 索引(hIn * wIn)决定；SIMT kernel 中全局线性循环变量
+    // (N*C*H*W / N*C*Ho*Wo) 在 int32 模板下为 uint32，任一全局元素总数超过 uint32 范围时
+    // 必须升级为 int64 模板，避免循环计数回绕。
+    constexpr int64_t MAX_UINT32 = 4294967295LL;
     const int64_t planeSize = inputHW;
-    const size_t indicesSize = (planeSize > MAX_INT32) ? static_cast<size_t>(INT64_SIZE) :
-                                                         static_cast<size_t>(INT32_SIZE);
+    const bool needInt64Indices = planeSize > MAX_INT32 || totalInputElements > MAX_UINT32 ||
+                                  totalOutputElements > MAX_UINT32;
+    const size_t indicesSize = needInt64Indices ? static_cast<size_t>(INT64_SIZE) : static_cast<size_t>(INT32_SIZE);
     const int64_t argmaxCount = totalOutputElements;
 
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
-    workspaceSizes[0] = static_cast<size_t>(argmaxCount) * indicesSize + WS_SYS_SIZE;
+    size_t argmaxWorkspaceSize = 0;
+    if (ge::MulOverflow(static_cast<size_t>(argmaxCount), indicesSize, argmaxWorkspaceSize) ||
+        ge::AddOverflow(argmaxWorkspaceSize, WS_SYS_SIZE, argmaxWorkspaceSize)) {
+        OP_LOGE(context->GetNodeName(), "The argmax workspace size computation overflowed.");
+        return ge::GRAPH_FAILED;
+    }
+    workspaceSizes[0] = argmaxWorkspaceSize;
 
     MaxPoolGradWithArgmaxSimtTilingCommonData*
         tilingData = context->GetTilingData<MaxPoolGradWithArgmaxSimtTilingCommonData>();
@@ -478,9 +500,14 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(needCoreNum);
 
+    // 公共 SIMT kernel 的 Process() 在 ComputePos 与 ComputeBack 之间调用 SyncAll()，
+    // 需设置为 batch mode 保证所有 block 同时启动，避免跨 block 同步死锁
+    // （与 MaxPoolGrad/MaxPool3DGrad 的 SIMT tiling 行为一致）
+    context->SetScheduleMode(BATCH_MODE);
+
     const uint32_t kernelMode = TPL_SIMT_KERNEL;
     const uint32_t format = inputFormat == 0 ? TPL_NCHW_FORMAT : TPL_NHWC_FORMAT;
-    const uint32_t indicesDtype = (planeSize > MAX_INT32) ? TPL_INT64 : TPL_INT32;
+    const uint32_t indicesDtype = needInt64Indices ? TPL_INT64 : TPL_INT32;
     const uint32_t isCheckRange = TPL_NO_CHECK_RANGE;
     const uint64_t tilingKey = GET_TPL_TILING_KEY(kernelMode, format, indicesDtype, isCheckRange);
 

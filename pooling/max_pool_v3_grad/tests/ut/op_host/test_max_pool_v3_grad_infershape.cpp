@@ -150,112 +150,165 @@ TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_non_4d_shape)
 // ======================== Unknown Rank (-2) ========================
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_orig_input)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3Grad")->infer_shape;
-    gert::StorageShape origInputS = {{-2}, {}};
-    gert::StorageShape origOutputS = {{1, 1, 2, 2}, {1, 1, 2, 2}};
-    gert::StorageShape gradS = {{1, 1, 2, 2}, {1, 1, 2, 2}};
-    gert::StorageShape outGradS = {{}, {}};
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                                  {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-                      .InputShapes({&origInputS, &origOutputS, &gradS})
-                      .OutputShapes({&outGradS})
-                      .Build();
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Shape2String(*output), "[-2]");
+    RunInfershape({-2}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-2]");
 }
 
+// orig_input 已知时，grad 为 unknown rank 不影响输出继承 orig_input
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_grad)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3Grad")->infer_shape;
-    gert::StorageShape origInputS = {{1, 1, 4, 4}, {1, 1, 4, 4}};
-    gert::StorageShape origOutputS = {{1, 1, 2, 2}, {1, 1, 2, 2}};
-    gert::StorageShape gradS = {{-2}, {}};
-    gert::StorageShape outGradS = {{}, {}};
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                                  {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-                      .InputShapes({&origInputS, &origOutputS, &gradS})
-                      .OutputShapes({&outGradS})
-                      .Build();
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Shape2String(*output), "[-2]");
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {-2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
 }
 
+// orig_input 已知时，orig_output 为 unknown rank 不影响输出继承 orig_input
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_orig_output)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3Grad")->infer_shape;
-    gert::StorageShape origInputS = {{1, 1, 4, 4}, {1, 1, 4, 4}};
-    gert::StorageShape origOutputS = {{-2}, {}};
-    gert::StorageShape gradS = {{1, 1, 2, 2}, {1, 1, 2, 2}};
-    gert::StorageShape outGradS = {{}, {}};
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                                  {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-                      .InputShapes({&origInputS, &origOutputS, &gradS})
-                      .OutputShapes({&outGradS})
-                      .Build();
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Shape2String(*output), "[-2]");
+    RunInfershape({1, 1, 4, 4}, {-2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
 }
 
 // ======================== Unknown Dim (-1) ========================
+// orig_input 静态、grad 含 -1：out_grad 仍等于静态 orig_input
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_grad_skip_compare)
 {
     RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, -1, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, -1, -1, -1]");
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
 }
 
+// orig_input 静态、orig_output 含 -1：out_grad 仍等于静态 orig_input
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_orig_output_skip_compare)
 {
     RunInfershape({1, 1, 4, 4}, {1, 1, -1, 2}, {1, 1, -1, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, -1, -1, -1]");
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
 }
 
+// orig_input 部分动态：out_grad 直接继承 orig_input 的完整 shape（含 -1），
+// 不因 orig_output/grad 含 -1 退化为 (-1,-1,-1,-1)
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_partial_dynamic_orig_input)
+{
+    RunInfershape({2, 4, -1, 64}, {2, 4, -1, -1}, {2, 4, -1, -1}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2},
+                  "CALCULATED", {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[2, 4, -1, 64]");
+}
+
+// orig_input 的 N 维未知：输出保留 -1
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_nc_skip_compare)
 {
     RunInfershape({-1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, -1, -1, -1]");
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, 1, 4, 4]");
 }
 
+// orig_input 的 C 维未知：输出保留 -1
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_c_skip_compare)
 {
     RunInfershape({1, -1, 4, 4}, {1, 2, 2, 2}, {1, 2, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, -1, -1, -1]");
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, -1, 4, 4]");
+}
+
+// 未知维度不应被误判为不一致：orig_input N=-1 与 orig_output N=2 共存时仍成功
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_not_misjudged)
+{
+    RunInfershape({-1, 1, 4, 4}, {2, 1, 2, 2}, {2, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, 1, 4, 4]");
+}
+
+// ======================== rank 校验（先于 unknown-shape 判断） ========================
+// rank=3 且包含 -1 仍然非法，不能被 unknown-shape 分支提前放行
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_rank3_with_unknown_dim)
+{
+    RunInfershape({2, 3, -1}, {2, 3, 2}, {2, 3, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// rank=5 且包含 -1 仍然非法
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_rank5_with_unknown_dim)
+{
+    RunInfershape({2, 3, -1, 4, 5}, {2, 3, -1, 4, 5}, {2, 3, -1, 4, 5}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2},
+                  "CALCULATED", {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// orig_input 已知 rank 时，orig_output rank=3 非法
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_orig_output_rank3)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 2, 2}, {1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// ======================== shape 兼容性校验（仅比较已知维度） ========================
+// 已知维度下 grad 与 orig_output 不一致：失败
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_grad_shape_mismatch)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 3}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// grad 部分维度未知，但已知维度（W=2 vs 3）与 orig_output 不一致：仍失败
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_grad_partial_mismatch)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, -1, 3}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// orig_output 的 C 维与 orig_input 不一致（NCHW）：失败
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_orig_output_c_mismatch)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 2, 2, 2}, {1, 2, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// orig_output 的 N 维与 orig_input 不一致：失败
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_orig_output_n_mismatch)
+{
+    RunInfershape({2, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// NHWC 下 orig_output 的 C 维（dim=3）与 orig_input 不一致：失败
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_orig_output_c_mismatch_nhwc)
+{
+    RunInfershape({1, 4, 4, 8}, {1, 2, 2, 9}, {1, 2, 2, 9}, ge::DT_FLOAT, {1, 2, 2, 1}, {1, 2, 2, 1}, "CALCULATED",
+                  {0, 0, 0, 0}, "NHWC", false, false, ge::GRAPH_FAILED);
+}
+
+// ======================== pads 与 ksize 的相对约束 ========================
+// pad_top >= ksize[H]
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_pad_top_ge_ksize_h)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {2, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// pad_bottom >= ksize[H]
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_pad_bottom_ge_ksize_h)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 3, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// pad_left >= ksize[W]
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_pad_left_ge_ksize_w)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
+                  {0, 0, 2, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
+// pad_right >= ksize[W]，NHWC 格式
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_pad_right_ge_ksize_w_nhwc)
+{
+    RunInfershape({1, 4, 4, 1}, {1, 2, 2, 1}, {1, 2, 2, 1}, ge::DT_FLOAT, {1, 2, 2, 1}, {1, 2, 2, 1}, "CALCULATED",
+                  {0, 0, 0, 2}, "NHWC", false, false, ge::GRAPH_FAILED);
+}
+
+// SAME 模式下 pads 不生效，不做 pads 与 ksize 的比较
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_pads_ge_ksize_ignored_in_same_mode)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "SAME",
+                  {8, 8, 8, 8}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
+}
+
+// global_pooling 为 true 时忽略 ksize 和 pads，不做该校验
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_pads_ge_ksize_ignored_in_global_pooling)
+{
+    RunInfershape({1, 1, 4, 4}, {1, 1, 1, 1}, {1, 1, 1, 1}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 1, 1}, "CALCULATED",
+                  {8, 8, 8, 8}, "NCHW", true, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
 }
