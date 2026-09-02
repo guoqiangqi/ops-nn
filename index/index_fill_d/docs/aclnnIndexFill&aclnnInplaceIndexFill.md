@@ -5,6 +5,9 @@
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
+<!-- npu="350" id7 -->
+- <term>Ascend 350</term>：支持
+<!-- end id7 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
 <!-- end id2 -->
@@ -195,6 +198,9 @@
     <!-- npu="950" id8 -->
     - <term>Ascend 950PR/Ascend 950DT</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE。
     <!-- end id8 -->
+    <!-- npu="350" id11 -->
+    - <term>Ascend 350</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE。
+    <!-- end id11 -->
 
 - **返回值**
 
@@ -372,6 +378,9 @@
     <!-- npu="950" id10 -->
     - <term>Ascend 950PR/Ascend 950DT</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE。
     <!-- end id10 -->
+    <!-- npu="350" id12 -->
+    - <term>Ascend 350</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE。
+    <!-- end id12 -->
 
 - **返回值**
 
