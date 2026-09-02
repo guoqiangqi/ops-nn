@@ -1,0 +1,262 @@
+# L2Normalize 开发日志
+
+## 基本信息
+
+| 项目 | 内容 |
+|------|------|
+| **算子名称** | L2Normalize（snake_case：`l2_normalize`） |
+| **开发开始时间** | 2026-09-02 16:46（Asia/Shanghai） |
+| **最后更新时间** | 2026-09-02 16:52（Asia/Shanghai） |
+| **算子目录** | `/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize` |
+| **开发分支** | `operators/l2_normalize`（由主 Agent 创建；1.1 Subagent 未执行 Git 操作） |
+| **目标芯片** | Ascend 950；实机 `Ascend950PR_9579`，NpuArch `3510` |
+| **门控等级** | L0（算子目录适用范围内未发现 `AGENTS.md` 门控配置） |
+| **用户原始需求** | 完整原文见下文“用户原始需求（完整记录）” |
+
+## 用户原始需求（完整记录）
+
+### 本轮直接指令
+
+```text
+需求： /workspace/cannbot-debug/开发找问题提示词.txt
+工作目录：/workspace/cannbot-debug/L2Normalize
+我们要在950上支持L2Normalize这个算子，开发算子新建分支。
+ops-registry-invoke-workflow 使用这个skills开发算子。
+```
+
+### `/workspace/cannbot-debug/开发找问题提示词.txt` 原文
+
+```text
+
+
+算子调：
+
+我想让你调研我们接下来的算子开发任务。
+
+第一。我们要开发的是950平台的算子。只做950的代码。不能影响A2A3的行为。
+
+第二 优先看当前工作目录下ops-nn。 ops-math。ops-transformer 这三个仓库
+如果这个三个仓库有我们准备开发的算子的文件夹。那么，说明在
+A2A3上已经有实现了。我们在对应的文件夹里面继续开发A5的代码。
+并且如果对应的实现已经有了aclnn接口，那我们也要适配A5上对应算子的aclnn接口。
+注意。接口要和A2保持严格的一致。
+
+如果 这三个仓库里没有。
+那么一定能在/workspace/长尾算子8月调研方案/canndev里面找到对应的REG_OP接口。
+那我们就选择对应的算子仓库去新建文件夹。开发这个算子的A5的需求。
+这个时候，我们不需要适配新的算子的aclnn接口。
+但是请注意，新开发的A5的算子的REG_OP一定要和已实现的保持严格的一致。
+
+
+但是在实测和调研代码的时候，我们有一个原则：
+canndev里面我们调查到REG_OP接口之后，上面一般会有注释写一些公共契约，这些公共契约非常重要。
+可能canndev的实际能力是比这个注释说明的功能要强的，那我们不管，我们不要多做，我们要做的兼容性是只看REG_OP的公开契约，
+比如公开契约说支持NCHW，实际上NCHDW也支持了。但是我们不管，契约说只有NCHW，我们950就只做NCHW。
+也就是说，我们说的支持面不能比canndev窄，指的是不能比canndev的公开契约窄。（当然私有格式还是有特殊情况的别忘记）
+只有这样才是标准化的，有依据的。
+
+还有一个原则，在调研中，我们可能会遇到各种问题，没法确定下来。
+比如说注释没有说清楚，注释缺失啊。
+如果是注释没有说清楚，注释缺失了，
+我们应该结合：
+1/canndev的实际代码能力
+2/ops-math或者ops-nn或者ops-transformer里面同族算子的做法。
+3/业界通用做法，torch怎么做的？GPU怎么做的？
+来结合给出开发建议。
+
+如果有特殊情况，你就分析一下放在那里。
+
+注意。这里你只负责调研和设计大致的方案。不用写代码。
+
+注意，有一条红线， 我们实现的功能和语义，必须要和canndev里面支持的功能和语义一样。
+REG_OP的定义两边必须完全一致！
+
+另外；
+关于format，950应当和canndev支持的一样。
+但是canndev里面支持了很多私有格式，其实我们950是不需要支持私有格式的。
+如果：
+canndev支持了NDC1HWC0，我们不要在950的文档里说支持这个了。
+对应的 我们在950上应该支持 NCDHW、NDHWC 这两种。
+canndev支持了NC1HWC0，我们不要在950的文档里说支持这个了。
+对应的 我们在950上应该支持 NCHW、NHWC 这两种。
+如果canndev支持的是ND，我们就支持ND，如果是NCHW，那我们就对应支持NCHW就行了。其他的公有格式也都是保持一致的。
+
+
+
+CP2，工作目录准备。
+
+/workspace/cannbot-debug这里面有算子命名的文件夹，也是我们当前的工作目录。
+在开发目录下，给每个算子建立一个文件夹，名字是算子名（我已经建好了，你应该不用新建，没建好你就新建。）
+这是我们的代码仓拉取命令。
+git clone https://gitcode.com/raoliang_sac/ops-transformer.git
+git clone https://gitcode.com/raoliang_sac/ops-nn.git
+
+git clone https://gitcode.com/raoliang_sac/ops-math.git
+
+上面三个仓库，按需拉取，在哪个仓库开发，拉取哪个。
+下面的，每个算子都要拉。
+执行
+git clone https://gitcode.com/raoliang_sac/ops-test-kit.git
+cd ops-test-kit
+git checkout add_ops_onto_master
+cd ../
+
+git clone https://gitcode.com/cann/canndev.git
+
+然后，把每个算子的调研文档和问题文档也都放进去对应的算子开发文件夹。
+
+
+
+CP3： 开发算子
+使用开发算子的技能：
+ops-registry-invoke-workflow 使用这个skills开发算子。
+
+我们始终只能使用/workspace/cannbot-skills这里面的skills。
+当然跟ttk相关的  我们可以用/workspace/ascendc-ttk-devops
+
+总之你先走流程执行吧。
+
+如果你使用cann包  应当使用我们工作目录下的cann包，如果没有你就自己安装。
+用这个：/workspace/CANN/INSTALL_GUIDE.md
+
+```
+
+## 环境信息
+
+> 2026-09-02 在加载工作目录内 CANN 包后，使用 `/workspace/cannbot-skills/ops/ascendc-env-check` 完成检查。芯片型号取自 `get_npu_arch.py` 的 asys 证据链，不使用 `npu-smi` Chip Name 推断。
+
+| 项目 | 内容 |
+|------|------|
+| **芯片类型/芯片号** | `Ascend950PR_9579`（full_soc 来源：asys）；short_soc：`Ascend950` |
+| **NPU 架构** | NpuArch `3510`（来源：asys）；CCE AIV：`dav-c310-vec`；variant：`dav_c310` |
+| **CANN 版本** | `9.2.0`；运行时依赖基线 `9.2` |
+| **ASCEND_HOME_PATH** | `/workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0` |
+| **ASCEND_OPP_PATH** | `/workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0/opp` |
+| **CANN 平台配置** | `/workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0/x86_64-linux/data/platform_config/Ascend950PR_9579.ini` |
+| **NPU 设备数量** | 1（设备 ID `0`） |
+| **NPU 设备状态** | `Alarm`，错误码 `8C4BA00C`；详见 [NPU 健康告警 issue](../issues/issue_20260902_npu-health-alarm_01.md) |
+| **NPU 资源** | 50°C；196.9 W；HBM 131072 MB、占用 4%；AICore/AIVector/NPU 利用率均 0%；无活跃进程 |
+| **驱动查询工具** | `npu-smi 25.7.rc1` |
+| **CANN Ops** | 已安装；vendors 数量 0 |
+| **自定义算子包** | 未安装（开发准备阶段可接受，运行自定义算子前需要安装） |
+| **CANN 工具** | `msprof`、`cannsim` 可用；环境检查整体通过 |
+| **编译工具** | CMake 3.20.5；G++ 13.3.0 |
+
+## 当前开发状态
+
+| 项目 | 状态 |
+|------|------|
+| **当前阶段** | 第一阶段：需求与设计 |
+| **当前子阶段** | 1.2 需求分析（待开始） |
+| **当前迭代** | 不适用 |
+| **当前任务** | 等待主 Agent 调度 1.2 需求分析 |
+
+## 开发进度跟踪
+
+### 四阶段进度
+
+| 阶段 | 状态 | 开始时间 | 完成时间 | 备注 |
+|------|------|----------|----------|------|
+| 第一阶段：需求与设计 | 🔄 进行中 | 2026-09-02 16:46 | - | |
+| ├─ 1.1 开发准备 | ✅ 已完成 | 2026-09-02 16:46 | 2026-09-02 16:46 | 日志、问题目录、环境检查 |
+| ├─ 1.2 需求分析 | ⬜ 未开始 | - | - | |
+| ├─ 1.2.5 spec 生成 | ⬜ 未开始 | - | - | L0 数学契约 + 9-stage 校验 |
+| ├─ 1.2.5R spec 评审 | ⬜ 未开始 | - | - | 13 条 SPEC-* 条款评审 |
+| ├─ CP1.5 spec 确认 | ⬜ 未开始 | - | - | |
+| ├─ 1.3 方案设计 | ⬜ 未开始 | - | - | 设计准备、切片、分段生成、组装校验 |
+| ├─ 1.3R 方案评审 | ⬜ 未开始 | - | - | |
+| ├─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
+| └─ 1.4R 测试设计评审 | ⬜ 未开始 | - | - | |
+| 第二阶段：开发 | ⬜ 未开始 | - | - | 动态迭代，次数由 PLAN.md 确定 |
+| 第三阶段：验收 | ⬜ 未开始 | - | - | |
+| ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
+| └─ 3.2 性能达标验收 | ⬜ 未开始 | - | - | 按需求决定是否执行 |
+| 第四阶段：上库 | ⬜ 未开始 | - | - | |
+| ├─ 4.1 文档与示例 | ⬜ 未开始 | - | - | |
+| ├─ 4.2 代码检视 | ⬜ 未开始 | - | - | |
+| └─ 4.3 开发总结 | ⬜ 未开始 | - | - | |
+
+> 状态标记：⬜ 未开始 | 🔄 进行中 | ✅ 已完成 | ⏸️ 暂停 | ❌ 失败需重做
+
+### 第二阶段迭代进度（双轨道并行）
+
+| 迭代 | 状态 | 开始时间 | 完成时间 | A1-Main + A1-P | A2 | B | 汇合验证 |
+|------|------|----------|----------|----------------|-----|-----|---------|
+| 待 PLAN.md 确定 | ⬜ 未开始 | - | - | ⬜ | ⬜ | ⬜ | ⬜ |
+
+## 任务清单
+
+### 当前任务
+
+- [ ] 1.2 需求分析：锁定 canndev 公开契约、REG_OP 定义、950 公有格式支持面及仓库适配范围
+
+### 待完成任务
+
+- [ ] 按 `ops-registry-invoke-workflow` 顺序执行后续阶段与门控
+- [ ] 在首次真实 NPU 测试前处理或确认 NPU 健康告警
+
+### 已完成任务
+
+- [x] 1.1 开发准备：建立日志和问题目录，完整记录需求，完成环境检查
+
+## 交付件记录
+
+> 使用绝对路径记录各阶段交付件，便于任务中断后快速定位。
+
+- 开发日志：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/LOG.md`（已完成）
+- 问题目录：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/issues/`（已完成）
+- 需求文档：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/REQUIREMENTS.md`（待生成）
+- L0 数学契约：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/spec.yaml`（待生成）
+- spec 评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/SPEC_REVIEW.md`（待生成）
+- 详细设计：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/DESIGN.md`（待生成）
+- 方案评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/DESIGN_REVIEW.md`（待生成）
+- 测试设计：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/TEST.md`（待生成）
+- 测试设计评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/TEST_REVIEW.md`（待生成）
+
+## 场景恢复信息
+
+### 恢复检查点
+
+| 项目 | 内容 | 用途 |
+|------|------|------|
+| **中断时的迭代** | 不适用 | 当前仍在第一阶段 |
+| **中断时的轨道** | 1.2 需求分析 | 快速定位后续任务 |
+| **中断时的任务** | 锁定 L2Normalize 公开契约并生成需求文档 | 快速恢复工作 |
+| **待解决问题** | [NPU 健康告警](../issues/issue_20260902_npu-health-alarm_01.md)（不阻塞文档设计，真实 NPU 测试前需处理） | 避免验收阶段上板失败 |
+
+### 自动恢复提示
+
+> 主 Agent 读取此日志后，应按 `task-prompts.md` 的任务恢复映射调用对应 Subagent；不得在主 Agent 内直接执行开发任务。
+
+## 开发记录
+
+> 只记结论，不记过程；复杂问题单独存放于 `issues/`，此处只保留摘要和链接。
+
+### 2026-09-02
+
+**当前阶段**：第一阶段：需求与设计
+**当前任务**：1.1 开发准备
+
+#### 完成的工作
+
+- 完整记录用户原始需求，确认目标为仅在 Ascend 950 上新增 L2Normalize 支持且不得影响 A2/A3。
+- 使用工作目录内 CANN 9.2.0 完成环境检查，确认实机为 `Ascend950PR_9579`、NpuArch `3510`，1 个 NPU 可见。
+
+#### 问题解决
+
+- NPU 0 健康状态为 `Alarm`、错误码 `8C4BA00C`，已归档待跟进：[issue_20260902_npu-health-alarm_01.md](../issues/issue_20260902_npu-health-alarm_01.md)。
+
+#### 关键决策
+
+- CANN 只使用工作目录内 `/workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0`。
+- 1.1 阶段不写算子实现代码；Git 分支与 checkpoint 由主 Agent 负责。
+
+#### Git 记录
+
+- Subagent 未执行 Git 操作；开发分支 `operators/l2_normalize` 由主 Agent 创建。
+
+#### 下一步计划
+
+- 由主 Agent启动 1.2 需求分析，依据 canndev 公开契约锁定 L2Normalize 的 REG_OP、语义、dtype、format 与约束。
+
+---

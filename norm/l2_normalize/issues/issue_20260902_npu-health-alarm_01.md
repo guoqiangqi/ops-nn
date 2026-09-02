@@ -1,0 +1,65 @@
+# Issue: 20260902_NPU-health-alarm
+
+## 基本信息
+
+| 项目 | 内容 |
+|------|------|
+| **日期** | 2026-09-02 |
+| **阶段** | 第一阶段：需求与设计，1.1 开发准备 |
+| **任务** | Ascend C 开发环境检查 |
+| **严重程度** | 高（不阻塞文档设计，可能阻塞后续真实 NPU 验证） |
+| **状态** | 待跟进 |
+
+## 问题描述
+
+使用 `/workspace/cannbot-skills/ops/ascendc-env-check` 检查工作目录环境时，系统能够识别 NPU 0，但健康状态为 `Alarm`：
+
+```text
+NPU ID            : 0
+Health Status     : Alarm
+Error Code        : 8C4BA00C
+Error Information : node type=driver_kernel, sensor type=General Software,
+                    event state=The software has failed and cannot recover.
+```
+
+设备当前无活跃进程，AICore/AIVector/NPU 利用率均为 0%，HBM 占用 4%。
+
+### 复现步骤
+
+1. 加载工作目录内 CANN 环境：`source /workspace/cannbot-debug/L2Normalize/Ascend/ascend-toolkit/set_env.sh`。
+2. 执行 `npu-smi info -t health -i 0`。
+3. 稳定返回上述 `Alarm`、错误码 `8C4BA00C`。
+
+## 根因分析
+
+结构化健康查询把错误定位到 `driver_kernel` 的 `General Software` 事件，但现有只读证据不足以确定是驱动异常、设备固件状态还是宿主机侧软件故障。为避免对共享 NPU 做有副作用的恢复操作，本阶段未执行设备复位、驱动重载或重启。
+
+## 解决过程
+
+| 尝试 | 方案 | 结果 |
+|------|------|------|
+| 1 | 使用技能自带 `npu_info.sh` 综合检查 | 检测到 1 个 NPU，状态为 `Alarm`，资源空闲 |
+| 2 | 使用结构化命令 `npu-smi info -t health -i 0` 核验 | 确认错误码 `8C4BA00C` 和不可恢复的软件故障信息 |
+
+## 解决方案
+
+当前未擅自修复。建议由设备/环境维护人员结合驱动日志确认错误码 `8C4BA00C`，按共享环境运维规范恢复设备；恢复后重新执行：
+
+```bash
+npu-smi info -t health -i 0
+bash /workspace/cannbot-skills/ops/ascendc-env-check/scripts/npu_info.sh
+```
+
+验收条件为健康状态恢复为 `OK`，且 NPU 仍可被架构检测脚本识别为 `Ascend950PR_9579` / NpuArch `3510`。若真实 NPU 验证开始前仍未恢复，应将其视为测试环境阻塞项。
+
+## 经验教训
+
+环境检查不能只以设备可见或脚本总状态通过为准；必须单独记录结构化健康状态，并在上板测试前关闭未恢复的硬件/驱动告警。
+
+## 关联
+
+| 项目 | 内容 |
+|------|------|
+| **日志条目** | [LOG.md#2026-09-02](../docs/LOG.md#2026-09-02) |
+| **相关提交** | 无（1.1 Subagent 未执行 Git 操作） |
+| **相关设计** | 无 |
