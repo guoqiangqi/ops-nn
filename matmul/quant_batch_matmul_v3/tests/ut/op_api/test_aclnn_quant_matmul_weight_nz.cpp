@@ -299,6 +299,13 @@ static aclnnStatus RunCaseWithMask(const QuantBatchMatmulWeightNzParam& param)
                                 OUTPUT(outDesc));
             return ut.TestGetWorkspaceSize(&workspace_size);
         }
+        case 127U: {
+            auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                INPUT(x1Desc, x2Desc, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                      param.transposeX1, param.transposeX2, param.groupSize),
+                                OUTPUT(outDesc));
+            return ut.TestGetWorkspaceSize(&workspace_size);
+        }
         case 223U: {
             auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
                                 INPUT(x1Desc, nullptr, nullptr, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr,
