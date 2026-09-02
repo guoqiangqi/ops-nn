@@ -1,0 +1,302 @@
+summary:
+  level: L0
+  strategy: single_factor_coverage
+  total_factors: 16
+  total_factor_values: 53
+  covered_factor_values: 53
+  uncovered_factor_values: 0
+  coverage_rate: 100.00%
+  minimal_case_count: 53
+details:
+  axis.value_range:
+    target_values:
+    - '[-1, -1]'
+    - '[-1, 0]'
+    - '[0, 0]'
+    covered_values:
+    - '[-1, -1]'
+    - '[-1, 0]'
+    - '[0, 0]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.dtype:
+    target_values:
+    - float16
+    - float32
+    covered_values:
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  y.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  y.dtype:
+    target_values:
+    - float16
+    - float32
+    covered_values:
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  eps.value_range:
+    target_values:
+    - '[''1e-06'', ''1e-03'']'
+    - '[0.0001, 0.0001]'
+    - '[0.001, 0.1]'
+    - '[0.5, 2.0]'
+    covered_values:
+    - '[''1e-06'', ''1e-03'']'
+    - '[0.0001, 0.0001]'
+    - '[0.001, 0.1]'
+    - '[0.5, 2.0]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.value_range:
+    target_values:
+    - '[-0.001, 0]'
+    - '[-0.01, -0.001]'
+    - '[-0.01, 0.01]'
+    - '[-1, -0.01]'
+    - '[-1, 1]'
+    - '[-10, -2]'
+    - '[-100, 100]'
+    - '[-1000, -10]'
+    - '[-2, -1]'
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.01, 1]'
+    - '[1, 2]'
+    - '[10, 1000]'
+    - '[2, 10]'
+    covered_values:
+    - '[-0.001, 0]'
+    - '[-0.01, -0.001]'
+    - '[-0.01, 0.01]'
+    - '[-1, -0.01]'
+    - '[-1, 1]'
+    - '[-10, -2]'
+    - '[-100, 100]'
+    - '[-1000, -10]'
+    - '[-2, -1]'
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.01, 1]'
+    - '[1, 2]'
+    - '[10, 1000]'
+    - '[2, 10]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  axis.dtype:
+    target_values:
+    - int64
+    covered_values:
+    - int64
+    uncovered_values: []
+    coverage_rate: 100.00%
+  axis.exist:
+    target_values:
+    - 'False'
+    - 'True'
+    covered_values:
+    - 'False'
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  y.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  eps.dtype:
+    target_values:
+    - float32
+    covered_values:
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  y.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  axis.length_ranges:
+    target_values:
+    - '[1, 1]'
+    covered_values:
+    - '[1, 1]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  eps.exist:
+    target_values:
+    - 'False'
+    - 'True'
+    covered_values:
+    - 'False'
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+
+# ====== 规格用例补充（08_规格用例补充.py 追加）======
+curated_case_count: 15
+total_case_count: 30
+enabled_case_count: 30
+branch_coverage_inference:
+  ELEWISE: 3
+  AR_FULLLOAD: 5
+  AR_SPLIT_D: 2
+  ARA_STRIDED: 3
+  MULTI_SEG: 2
+spec_coverage:
+  spec_source: docs/spec.yaml
+  boundary_conditions:
+    total: 11
+    positive_matches_oracle:
+      bc1_axis_empty:
+      - l2_normalize_L1_spec_bc1_axis_empty_2x3_fp16
+      - l2_normalize_L1_spec_bc1_axis_empty_2x3_fp32
+      bc2_reduce_axis_size_1:
+      - l2_normalize_L1_spec_bc2_reduce_len1_2x1x3_fp16
+      - l2_normalize_L1_spec_bc2_reduce_len1_2x1x3_fp32
+      bc3_negative_axis:
+      - l2_normalize_L1_spec_bc3_neg_axis_2x3x4_fp16
+      - l2_normalize_L1_spec_bc3_neg_axis_2x3x4_fp32
+      bc4_multi_axis_keepdims_broadcast:
+      - l2_normalize_L1_spec_bc4_multi_ax_2x3x4_fp16
+      - l2_normalize_L1_spec_bc4_multi_ax_2x3x4_fp32
+      - l2_normalize_L0_tk_mseg_2x3x4_ax02
+      bc5_eps_zero_nonzero_sum:
+      - l2_normalize_L1_spec_bc5_eps0_2x3_fp16
+      - l2_normalize_L1_spec_bc5_eps0_2x3_fp32
+      bc6_eps_negative_nonzero_sum:
+      - l2_normalize_L1_spec_bc6_epsneg_2x3_fp16
+      - l2_normalize_L1_spec_bc6_epsneg_2x3_fp32
+    negative_raises_error:
+      bc7_axis_positive_oob_attribute_value_out_of_range:
+      - l2_normalize_L2_neg_bc7_axis_oob_pos_2x3_fp16
+      - l2_normalize_L2_neg_bc7_axis_oob_pos_2x3_fp32
+      bc8_axis_negative_oob_attribute_value_out_of_range:
+      - l2_normalize_L2_neg_bc8_axis_oob_neg_2x3_fp16
+      - l2_normalize_L2_neg_bc8_axis_oob_neg_2x3_fp32
+      bc9_rank0_shape_mismatch:
+      - l2_normalize_L2_neg_bc9_rank0_scalar_fp16
+      - l2_normalize_L2_neg_bc9_rank0_scalar_fp32
+      bc11_rank9_shape_mismatch:
+      - l2_normalize_L2_neg_bc11_rank9_fp16
+      - l2_normalize_L2_neg_bc11_rank9_fp32
+    pending_device_probe:
+      bc10_empty_tensor:
+      - l2_normalize_probe_empty_tensor_0x4
+      note: 'pending_device_probe: probe-only, no golden/no assertion; EMPTY branch
+        is protection-only; conclusion gated by spec completion_gate (device probe
+        -> REQUIREMENTS review)'
+  extreme_inputs:
+    total: 4
+    xt1_all_zero_positive_eps_equals_zero:
+    - l2_normalize_L1_spec_xt1_allzero_2x8_fp16
+    - l2_normalize_L1_spec_xt1_allzero_2x8_fp32
+    xt2_fp16_overflow_boundary_60000:
+    - l2_normalize_L1_spec_xt2_fp16_overflow_60000
+    xt3_subnormal_only_matches_oracle:
+    - l2_normalize_L1_spec_xt3_subnormal_2x8_fp16
+    - l2_normalize_L1_spec_xt3_subnormal_2x8_fp32
+    xt4_min_max_alternate_fp16:
+    - l2_normalize_L1_spec_xt4_minmax_alt_2x8_fp16
+  pending_device_probes:
+    total_spec_items: 8
+    probe_cases_file: l2_normalize_probe_test_cases.csv
+    governance: normative_result=unset; automatic_golden_generation=forbidden; is_enabled=0
+      (enable only in device probe campaign); conclusion writes back to REQUIREMENTS
+      + spec review
+    cases:
+      empty_tensor: l2_normalize_probe_empty_tensor_0x4
+      input_nan:
+      - l2_normalize_probe_input_nan_4x64
+      - l2_normalize_probe_input_nan_mixed_4x64
+      input_pos_inf: l2_normalize_probe_input_pos_inf_4x64
+      input_neg_inf: l2_normalize_probe_input_neg_inf_4x64
+      eps_nan: l2_normalize_probe_eps_nan_4x64
+      eps_pos_inf: l2_normalize_probe_eps_pos_inf_4x64
+      eps_neg_inf: l2_normalize_probe_eps_neg_inf_4x64
+      eps_nonpositive_zero_denominator: l2_normalize_probe_zero_denominator_4x64
+  numerical_tolerance:
+    source: spec numerical_tolerance.per_dtype (truth source)
+    comparison_rule: abs(actual-golden) <= atol + rtol * abs(golden)
+    float16:
+      rtol: 0.001953125
+      atol: 0.001953125
+      required_matched_ratio: 0.99
+      max_abs_error_limit: 0.1
+    float32:
+      rtol: 0.0009765625
+      atol: 1.52587890625e-05
+      required_matched_ratio: 0.99
+      max_abs_error_limit: 0.01
+    golden: 'FP64 canndev formula: cast fp64 -> square -> sum(axis,keepdims) -> maximum(eps)
+      -> sqrt -> divide; max BEFORE sqrt; PyTorch F.normalize is FORBIDDEN as golden'
+  determinism:
+    required: true
+    bitwise_reproducible: true
+    cases:
+    - l2_normalize_L1_det_fullload_256x1000
+    - l2_normalize_L1_det_mseg_2x3x4x5
+    - l2_normalize_L1_det_split_thr_4x16384
+    protocol: repeat run >=2 with same input/attr/shape/tiling, bitwise compare

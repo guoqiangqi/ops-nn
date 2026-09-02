@@ -165,7 +165,8 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | ├─ CP1.5 spec 确认 | ✅ 已完成 | 2026-09-02 18:31 | 2026-09-02 20:12 | 用户授权代理确认（见 2026-09-02 20:12 开发记录） |
 | ├─ 1.3 方案设计 | ✅ 已完成 | 2026-09-02 20:12 | 2026-09-02 21:33 | 含 impl-inspect 审查修正轮 |
 | ├─ 1.3R 方案评审 | ✅ 已完成 | 2026-09-02 21:40 | 2026-09-02 22:10 | 初审❌(2H/1M/1L)→修复14处→复审✅(17条款全过)→非阻断5条清理 |
-| ├─ 1.4 测试设计 | 🔄 进行中 | 2026-09-02 22:10 | - | |
+| ├─ 1.4 测试设计 | ✅ 已完成 | 2026-09-02 22:10 | 2026-09-02 22:40 | TEST.md + L0/L1/L2/probe 用例 629 条 |
+| ├─ 1.4R 测试设计评审 | ✅ 已完成 | 2026-09-02 22:40 | 2026-09-02 23:00 | 7/7 条款通过，2 LOW 已修 |
 | ├─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
 | └─ 1.4R 测试设计评审 | ⬜ 未开始 | - | - | |
 | 第二阶段：开发 | ⬜ 未开始 | - | - | 动态迭代，次数由 PLAN.md 确定 |
@@ -440,5 +441,31 @@ fallback:  not used
 #### 下一步计划
 
 - 1.4 测试设计（ascendc-ops-tester, scene: test-design）→ 1.4R 测试设计评审 → CP2。
+
+---
+
+**当前阶段**：第一阶段：需求与设计
+**当前任务**：1.4 测试设计 + 1.4R 评审 + CP2
+
+#### 完成的工作
+
+- 1.4 测试设计完成：TEST.md（318 行，含 spec.yaml 测试映射）+ testcases/（L0=30 / L1=576 / L2=14 / probe=9）+ design/ 流水线工件 11 件 + arch35 TTK 执行 CSV（629 行，启用 601，与同族 grad 26 列同构）。6 TilingKey 分支全路由（ELEWISE 279 / AR_FULLLOAD 170 / AR_SPLIT_D 27 / ARA 118 / MULTI_SEG 12），每分支双 dtype。
+- 文件名大小写对齐 workflow checker 约定（L0→l0 等，TEST.md/design 脚本引用同步）。
+- 1.4R 评审通过：7/7 条款，0 HIGH / 0 MED / 2 LOW；全量 629 行程序化校验 0 违规（容差逐字一致、锁定域无违规、probe 全部 is_enabled=0）。
+- 2 LOW 已由主 Agent 修复：TEST.md 隐式约束计数 8→7（实测 05_约束定义.yaml）；xt1 equals 0.0 断言显式化指令补入 TEST.md（测试工程阶段逐元素 ==0 独立校验）。
+
+#### 关键决策
+
+- pending_device_probe 8 项仅探测用例（无断言/无 golden/is_enabled=0），带 completion_gate 治理协议。
+- 空 Tensor 未按脚本默认自动派生（--skip-empty），由探测集显式构造。
+- L2 负向用例因技能脚本数组属性 bug 按规格手工构造 14 条（axis 越界/rank 0/9/dtype 拒绝），错误码 ⊂ spec public_operator_contract。
+
+#### Git 记录
+
+- 1.4 checkpoint：`feat(l2_normalize): 1.4 测试设计 + 1.4R 评审通过`（tag operators/l2_normalize/design-test-approved 由 CP2 一并处理）。
+
+#### 下一步计划
+
+- CP2 确认后进入阶段二：迭代一 Wave 1（A1-Main AR_FULLLOAD float16 主线 + 4 项穿刺 + B ST 测试工程）并行启动。
 
 ---

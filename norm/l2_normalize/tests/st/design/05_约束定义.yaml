@@ -1,0 +1,114 @@
+# ============================================================================
+# l2_normalize 约束定义
+# ============================================================================
+# 生成时间: 2026-09-02
+# 隐式约束由 generate_implicit_constraints.py 自动生成；
+# 算子特定约束（C-L2N-*）依据 docs/spec.yaml 手工补充：
+#   - outputs[0].shape_rule: y.shape = x.shape（直接等值拷贝）
+#   - outputs[0].dtype_rule: y.dtype = x.dtype（dtype_policy: same_as_first_input）
+# axis 的 [-rank, rank) 相对约束不进入通用求解器（随机因子值域已收敛到 {-1,0}
+# 保证任意 rank 合法；单正轴/多轴/全轴/越界由规格用例显式构造，见 08_规格用例补充.py）。
+# ============================================================================
+
+metadata:
+  operator: "l2_normalize"
+  version: "1.0"
+  description: "l2_normalize 算子约束关系定义（GE IR / registry invoke，Ascend950PR/DT）"
+
+factors:
+  # ── 输入 Tensor x ──
+  x.dtype: {type: dtype, param: x, io_type: input}
+  x.shape: {type: shape, param: x, io_type: input}
+  x.format: {type: format, param: x, io_type: input}
+  x.exist: {type: exist, param: x, io_type: input}
+  x.dimensions: {type: dimensions, param: x, io_type: input}
+  x.value_range: {type: value_range, param: x, io_type: input}
+  # ── 输出 Tensor y ──
+  y.dtype: {type: dtype, param: y, io_type: output}
+  y.shape: {type: shape, param: y, io_type: output}
+  y.format: {type: format, param: y, io_type: output}
+  y.exist: {type: exist, param: y, io_type: output}
+  y.dimensions: {type: dimensions, param: y, io_type: output}
+  # ── 属性 axis（ListInt → aclIntArray）──
+  axis.dtype: {type: dtype, param: axis, io_type: input}
+  axis.exist: {type: exist, param: axis, io_type: input}
+  axis.length_ranges: {type: length_ranges, param: axis, io_type: input}
+  axis.length: {type: length, param: axis, io_type: input}
+  axis.value_range: {type: value_range, param: axis, io_type: input}
+  axis.value: {type: value, param: axis, io_type: input}
+  # ── 属性 eps（Float）──
+  eps.dtype: {type: dtype, param: eps, io_type: input}
+  eps.exist: {type: exist, param: eps, io_type: input}
+  eps.value_range: {type: value_range, param: eps, io_type: input}
+  eps.value: {type: value, param: eps, io_type: input}
+
+constraints:
+  # ───────────────────────── 算子特定约束（spec.yaml）─────────────────────────
+  # spec outputs[0].shape_rule_kind: numpy_expr, "y.shape = x.shape"
+  # 直接等值拷贝（不经 y.dimensions 重新随机），保证逐维一致
+  - id: "C-L2N-001"
+    type: calculate
+    sources: [x.shape]
+    target: "y.shape"
+    expression: "sources[0]"
+    description: "y.shape = x.shape（spec: 输出与输入 shape 完全相同，ND 1D-8D，含已知 rank 动态维）"
+
+  # spec outputs[0].dtype_rule_kind: numpy_expr, "y.dtype = x.dtype"
+  # spec dtype_policy.promotion: same_as_first_input（无 dtype 提升）
+  - id: "C-L2N-002"
+    type: calculate
+    sources: [x.dtype]
+    target: "y.dtype"
+    expression: "sources[0]"
+    description: "y.dtype = x.dtype（float16→float16，float32→float32，无提升）"
+
+  # ───────────────────────── 隐式约束（脚本自动生成）─────────────────────────
+  - id: "IMPLICIT-SHAPE-x"
+    type: calculate
+    sources: [x.dimensions]
+    target: "x.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成x.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-x"
+    type: calculate
+    sources: [x.dtype]
+    target: "x.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择x.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-axis"
+    type: calculate
+    sources: [axis.dtype]
+    target: "axis.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择axis.value_range"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-axis"
+    type: calculate
+    sources: [axis.length_ranges]
+    target: "axis.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成axis.length"
+    implicit: True
+  - id: "IMPLICIT-VALUE-LIST-axis"
+    type: calculate
+    sources: [axis.length, axis.value_range]
+    target: "axis.value"
+    expression: "derive_array_value_from_length_and_value_range(sources[0], sources[1])"
+    description: "根据length和value_range生成axis.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-eps"
+    type: calculate
+    sources: [eps.dtype]
+    target: "eps.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择eps.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-eps"
+    type: calculate
+    sources: [eps.value_range]
+    target: "eps.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成eps.value"
+    implicit: True

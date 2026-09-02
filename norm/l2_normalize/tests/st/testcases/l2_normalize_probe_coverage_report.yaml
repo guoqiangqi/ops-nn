@@ -1,0 +1,48 @@
+level: probe
+total_case_count: 9
+governance: normative_result=unset; automatic_golden_generation=forbidden; is_enabled=0
+  (enable only in device probe campaign); conclusion writes back to REQUIREMENTS +
+  spec review
+spec_probe_mapping:
+  empty_tensor: l2_normalize_probe_empty_tensor_0x4
+  input_nan:
+  - l2_normalize_probe_input_nan_4x64
+  - l2_normalize_probe_input_nan_mixed_4x64
+  input_pos_inf: l2_normalize_probe_input_pos_inf_4x64
+  input_neg_inf: l2_normalize_probe_input_neg_inf_4x64
+  eps_nan: l2_normalize_probe_eps_nan_4x64
+  eps_pos_inf: l2_normalize_probe_eps_pos_inf_4x64
+  eps_neg_inf: l2_normalize_probe_eps_neg_inf_4x64
+  eps_nonpositive_zero_denominator: l2_normalize_probe_zero_denominator_4x64
+cases:
+- name: l2_normalize_probe_empty_tensor_0x4
+  remark: 'PROBE pending_device_probe: no golden/no assertion, record observed behavior
+    only; pending_device_probes[0]; stimulus [0,4]/ax[1]/eps1e-4; probe compile/accept
+    + y.shape + return code; EMPTY branch is protection-only (no semantic commitment);
+    fp32 variant advised'
+- name: l2_normalize_probe_input_nan_4x64
+  remark: 'PROBE pending_device_probe: no golden/no assertion, record observed behavior
+    only; pending_device_probes[1]; all-NaN input; probe NaN classification/propagation'
+- name: l2_normalize_probe_input_nan_mixed_4x64
+  remark: 'PROBE pending_device_probe: no golden/no assertion, record observed behavior
+    only; pending_device_probes[1] supplement; pattern:partial_nan needs __input__
+    plugin; probe lane-level propagation'
+- name: l2_normalize_probe_input_pos_inf_4x64
+  remark: 'PROBE pending_device_probe: no golden/no assertion, record observed behavior
+    only; pending_device_probes[2]; +Inf through square/max/sqrt/div; probe classification'
+- name: l2_normalize_probe_input_neg_inf_4x64
+  remark: 'PROBE pending_device_probe: no golden/no assertion, record observed behavior
+    only; pending_device_probes[3]; -Inf through square/max/sqrt/div; probe classification'
+- name: l2_normalize_probe_eps_nan_4x64
+  remark: 'PROBE pending_device_probe: no golden/no assertion, record observed behavior
+    only; pending_device_probes[4]; eps=NaN; probe device max instruction NaN selection/propagation'
+- name: l2_normalize_probe_eps_pos_inf_4x64
+  remark: 'PROBE pending_device_probe: no golden/no assertion, record observed behavior
+    only; pending_device_probes[5]; eps=+Inf; probe max/sqrt/div classification'
+- name: l2_normalize_probe_eps_neg_inf_4x64
+  remark: 'PROBE pending_device_probe: no golden/no assertion, record observed behavior
+    only; pending_device_probes[6]; eps=-Inf; probe max/sqrt/div classification'
+- name: l2_normalize_probe_zero_denominator_4x64
+  remark: 'PROBE pending_device_probe: no golden/no assertion, record observed behavior
+    only; pending_device_probes[7]; all-zero x + eps=0 -> zero denominator; probe
+    NaN/Inf classification & return'
