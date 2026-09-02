@@ -191,19 +191,19 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     do {                                                                                      \
         GET_TILING_DATA_WITH_STRUCT(QuantMatmulPertokenTilingDataArch20, tilingData, tiling); \
         if (tilingData.swizzleDirect == 0 && tilingData.withBias == false) {                  \
-            templateClass<0, false> op;                                                       \
+            templateClass<0, false, format_x1, format_x2, format_y> op;                       \
             op.Init(x1, x2, bias, scale, pertokenScale, y, &tilingData);                      \
             op.Process();                                                                     \
         } else if (tilingData.swizzleDirect == 0 && tilingData.withBias == true) {            \
-            templateClass<0, true> op;                                                        \
+            templateClass<0, true, format_x1, format_x2, format_y> op;                        \
             op.Init(x1, x2, bias, scale, pertokenScale, y, &tilingData);                      \
             op.Process();                                                                     \
         } else if (tilingData.swizzleDirect == 1 && tilingData.withBias == false) {           \
-            templateClass<1, false> op;                                                       \
+            templateClass<1, false, format_x1, format_x2, format_y> op;                       \
             op.Init(x1, x2, bias, scale, pertokenScale, y, &tilingData);                      \
             op.Process();                                                                     \
         } else if (tilingData.swizzleDirect == 1 && tilingData.withBias == true) {            \
-            templateClass<1, true> op;                                                        \
+            templateClass<1, true, format_x1, format_x2, format_y> op;                        \
             op.Init(x1, x2, bias, scale, pertokenScale, y, &tilingData);                      \
             op.Process();                                                                     \
         }                                                                                     \
