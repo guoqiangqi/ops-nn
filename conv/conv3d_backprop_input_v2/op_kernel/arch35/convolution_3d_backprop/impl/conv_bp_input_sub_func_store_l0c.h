@@ -138,6 +138,11 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf* self, const GlobalTensor<
     if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
         fixPipeParams.quantPre = QuantMode_t::NoQuant;
     }
+    fixPipeParams.reluEn = Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu0;
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+    fixPipeParams.preReluMode = static_cast<ReluMode>(Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 :
+                                                                             self->ctx.tiling_->enRelu0);
+#endif
     if (self->ctx.useUbAccumForSplitK_) {
 #if !__CUBE_VECTOR_FUSION_ONLY__
         // 写入workspace需要保证数据连续便于UB搬运和Cast
