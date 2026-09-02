@@ -47,6 +47,8 @@ jobs:
             cd ${{ steps.process_checkout.outputs.path }}
             export task_name=${{ inputs.task_name }}
             export TARGET_BRANCH=${{ env.TARGET_BRANCH }}
+            hostname -I
+            whoami
             unset NB_NO_HOOK
             unset XCACHE_IN_NEXTBUILD
             unset NB_RDECO_TOOL_PATH
