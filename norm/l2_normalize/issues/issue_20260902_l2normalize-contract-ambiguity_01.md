@@ -2,7 +2,7 @@
 
 ## 状态
 
-待CP1人工确认；不阻塞需求文档生成。
+核心公式、`axis` 与 `eps` 语义已在CP1获用户批准并由spec固化；空Tensor、NaN/Inf和特殊`eps`设备行为仍待Ascend950健康设备probe。
 
 ## 背景
 
@@ -46,7 +46,20 @@ canndev实际公式与TensorFlow式公式匹配，但默认axis仍不同于Tenso
 2. `axis={}`保持不归约的逐元素语义，不替换为reduce-all或dim=1。
 3. 支持单轴、多轴和负轴；重复轴保持去重后的实际结果，但不作为公开宣传能力。
 4. `eps`保持任意Float属性，不新增`eps > 0`、有限值或其他Host校验；默认字面值精确为`1e-4f`。
-5. CP1必须人工查看并确认以上四项；确认后该issue可关闭。
+5. CP1已确认以上四项，`docs/spec.yaml`和`tmp/checks/SPEC_REVIEW.md`已完成对应固化与评审。
+
+## CP1后续进展
+
+- `spec.yaml`普通与`--strict` 9-stage校验均全PASS，TensorFlow 2.21 oracle为真实可达PASS。
+- 独立13条款评审在第1次自动修订后通过，统计为`✓7 / ⚠6 / ❌0`。
+- 本地编译期探测显示：canndev/CANN 9.2.0静态TBE控制shape `[1,4]`构建成功，空shape `[0,4]`在旧调度器内触发`ZeroDivisionError`。该结果不是Ascend950规范行为，也不能解释为正式`shape_mismatch`。
+- spec已把空Tensor、输入NaN/±Inf、`eps=NaN/±Inf`及非正`eps`零分母列为`pending_device_probes`，目标结果未设置，禁止使用TensorFlow/NumPy自动生成设备Golden。
+
+## 关闭条件
+
+1. 核心公式/属性歧义部分已闭合。
+2. 待NPU健康告警解除后，在Ascend950PR/DT完成上述设备probe并把结果回写REQUIREMENTS和spec。
+3. probe结果复审通过后关闭本issue。
 
 ## 影响范围
 

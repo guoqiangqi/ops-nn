@@ -6,7 +6,7 @@
 |------|------|
 | **算子名称** | L2Normalize（snake_case：`l2_normalize`） |
 | **开发开始时间** | 2026-09-02 16:46（Asia/Shanghai） |
-| **最后更新时间** | 2026-09-02 17:53（Asia/Shanghai） |
+| **最后更新时间** | 2026-09-02 20:12（Asia/Shanghai） |
 | **算子目录** | `/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize` |
 | **开发分支** | `operators/l2_normalize`（由主 Agent 创建；1.1 Subagent 未执行 Git 操作） |
 | **目标芯片** | Ascend 950；实机 `Ascend950PR_9579`，NpuArch `3510` |
@@ -147,9 +147,9 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | 项目 | 状态 |
 |------|------|
 | **当前阶段** | 第一阶段：需求与设计 |
-| **当前子阶段** | 1.2.5R spec 独立评审 |
+| **当前子阶段** | 1.3a 设计准备 |
 | **当前迭代** | 不适用 |
-| **当前任务** | `spec.yaml` 已通过 9-stage 与 strict 校验；执行独立 13 条款评审 |
+| **当前任务** | CP1.5 已获批，按 ops-registry-invoke-workflow 进入 1.3 方案设计 |
 
 ## 开发进度跟踪
 
@@ -160,10 +160,10 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | 第一阶段：需求与设计 | 🔄 进行中 | 2026-09-02 16:46 | - | |
 | ├─ 1.1 开发准备 | ✅ 已完成 | 2026-09-02 16:46 | 2026-09-02 16:46 | 日志、问题目录、环境检查 |
 | ├─ 1.2 需求分析 | ✅ 已完成 | 2026-09-02 16:55 | 2026-09-02 17:13 | requirements 门禁 PASS |
-| ├─ 1.2.5 spec 生成 | ✅ 已完成 | 2026-09-02 17:30 | 2026-09-02 17:53 | 9-stage 与 `--strict` 均全 PASS；stage 9 实际 PASS |
-| ├─ 1.2.5R spec 评审 | 🔄 进行中 | 2026-09-02 17:53 | - | 独立 13 条 SPEC-* 条款评审 |
-| ├─ CP1.5 spec 确认 | ⬜ 未开始 | - | - | |
-| ├─ 1.3 方案设计 | ⬜ 未开始 | - | - | 设计准备、切片、分段生成、组装校验 |
+| ├─ 1.2.5 spec 生成 | ✅ 已完成 | 2026-09-02 17:30 | 2026-09-02 18:31 | 初版及第1次修订均通过 9-stage 与 `--strict`；stage 9 实际 PASS |
+| ├─ 1.2.5R spec 评审 | ✅ 已完成 | 2026-09-02 17:53 | 2026-09-02 18:31 | 第1次修订后通过：✓7 / ⚠6 / ❌0 |
+| ├─ CP1.5 spec 确认 | ✅ 已完成 | 2026-09-02 18:31 | 2026-09-02 20:12 | 用户授权代理确认（见 2026-09-02 20:12 开发记录） |
+| ├─ 1.3 方案设计 | 🔄 进行中 | 2026-09-02 20:12 | - | 设计准备、切片、分段生成、组装校验 |
 | ├─ 1.3R 方案评审 | ⬜ 未开始 | - | - | |
 | ├─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
 | └─ 1.4R 测试设计评审 | ⬜ 未开始 | - | - | |
@@ -188,11 +188,11 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 
 ### 当前任务
 
-- [ ] 1.2.5R spec 评审：逐项对照 `spec.yaml` 与 `REQUIREMENTS.md`
+- [ ] 1.3 方案设计：设计准备（design-prepare）→ 分段切片 → 并行分段生成 → 组装+校验
 
 ### 待完成任务
 
-- [ ] 按 `ops-registry-invoke-workflow` 顺序执行后续阶段与门控
+- [ ] 1.3R 方案评审 → 1.4 测试设计 → 1.4R 测试设计评审 → CP2 → 阶段二开发
 - [ ] 在首次真实 NPU 测试前处理或确认 NPU 健康告警
 
 ### 已完成任务
@@ -201,6 +201,9 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 - [x] 1.2 需求分析：锁定 canndev 权威 REG_OP、实际语义、950 支持面及 aclnn 不适用结论
 - [x] CP1 需求确认：用户于 2026-09-02 明确回复“批准”
 - [x] 1.2.5 spec 生成：生成器起步并完成 9-stage 与 strict 校验，stage 1-9 全 PASS
+- [x] 1.2.5R spec 评审：初审失败后自动修订 1 次，复审为 ✓7 / ⚠6 / ❌0、状态通过
+- [x] 交接核验复查（新会话）：REG_OP 逐 token 与 canndev 一致、SHA-256 一致、9-stage strict 复跑全 PASS、SPEC_REVIEW 状态通过
+- [x] CP1.5 spec 确认：用户授权代理确认后获批
 
 ## 交付件记录
 
@@ -211,7 +214,7 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 - 需求文档：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/REQUIREMENTS.md`（已完成）
 - aclnn 适用性说明：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/aclnnL2Normalize.md`（已完成；结论为不适用）
 - L0 数学契约：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/spec.yaml`（已完成；9-stage 全 PASS）
-- spec 评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/SPEC_REVIEW.md`（待生成）
+- spec 评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/SPEC_REVIEW.md`（已完成；状态通过）
 - 详细设计：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/DESIGN.md`（待生成）
 - 方案评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/DESIGN_REVIEW.md`（待生成）
 - 测试设计：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/TEST.md`（待生成）
@@ -224,9 +227,9 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | 项目 | 内容 | 用途 |
 |------|------|------|
 | **中断时的迭代** | 不适用 | 当前仍在第一阶段 |
-| **中断时的轨道** | 1.2.5R spec 独立评审 | 快速定位后续任务 |
-| **中断时的任务** | 独立评审 `spec.yaml`，生成 `tmp/checks/SPEC_REVIEW.md` | 快速恢复工作 |
-| **待解决问题** | [NPU 健康告警](../issues/issue_20260902_npu-health-alarm_01.md)（真实 NPU 测试前处理）；[公式与属性语义歧义](../issues/issue_20260902_l2normalize-contract-ambiguity_01.md)（CP1 已按 canndev 实际语义锁定，后续以 spec 固化） | 避免实现或验收偏离契约 |
+| **中断时的轨道** | CP1.5 spec 人工确认 | 快速定位后续任务 |
+| **中断时的任务** | 等待用户对 spec 必看清单回复 `yes/modify/abort` | 快速恢复工作 |
+| **待解决问题** | [NPU 健康告警](../issues/issue_20260902_npu-health-alarm_01.md)（真实 NPU 测试前处理）；[公式与属性语义歧义](../issues/issue_20260902_l2normalize-contract-ambiguity_01.md)（核心公式已锁定；空 Tensor、NaN/Inf、特殊 eps 仍待健康设备 probe） | 避免实现或验收偏离契约 |
 
 ### 自动恢复提示
 
@@ -318,10 +321,57 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 #### 关键决策
 
 - oracle 采用与 canndev 公式一致的 TensorFlow FP64 组合，不使用公式不同的 PyTorch `F.normalize`。
-- rank=0 明确为非法；空 Tensor 因 schema 缺少“仅探测”断言，暂按保守拒绝契约记录并留待 CP1.5 人工复核。
+- rank=0 明确为非法；空 Tensor 因 schema 缺少“仅探测”断言，使用非规范 baseline 编译证据占位，Ascend950 目标断言保持未设置并禁止自动 Golden。
 
 #### 下一步计划
 
 - 由独立 `ascendc-ops-spec-reviewer` 执行 13 条 SPEC-* 条款评审；若失败，回到 spec-generation 修订并重跑完整校验。
+
+---
+
+**当前阶段**：第一阶段：需求与设计
+**当前任务**：1.2.5R spec 独立评审
+
+#### 完成的工作
+
+- 初审为 `❌失败`（✓5 / ⚠5 / ❌3），识别空 Tensor 误承诺、`eps` 白盒绑定缺失和内部广播字段解释冲突。
+- 自动退回 architect 修订 1 次：补全 `floor_by_eps` 的 attribute binding；按 validator 实际约定区分外部输入广播与内部广播；为特殊值建立 pending probe 与禁止自动 Golden 治理。
+- 对空 Tensor 做编译期探测：同一 CANN 9.2.0 的旧静态 TBE 中 `[1,4]` 构建成功，`[0,4]` 在调度器内 `ZeroDivisionError`；该证据明确不作为 Ascend950 规范结果。
+- 修订后普通/strict 9-stage 再次全 PASS；独立复审为 `✅通过`（✓7 / ⚠6 / ❌0）。
+
+#### 关键决策
+
+- TensorFlow/NumPy oracle 仅用于有限输入、有限 eps、正分母且非空 shape 的锁定 Golden 域；空 Tensor、输入 NaN/±Inf、eps NaN/±Inf 与非正 eps 零分母均需 Ascend950 设备 probe。
+- `broadcast.kind=none` 按当前 validator 的“单外部 Tensor 输入/内部广播”约定保留，内部 denominator broadcast 在独立字段和 composition 中显式建模。
+- 剩余 6 个警告均为 schema v1 暂缓项、工具文档漂移或待设备 probe，不构成进入 CP1.5 的自动阻塞。
+
+#### 下一步计划
+
+- 在 CP1.5 展示 13 条评审摘要和人工必看清单；仅在用户回复 `yes` 后进入 1.3 方案设计。
+
+---
+
+**当前阶段**：第一阶段：需求与设计
+**当前任务**：CP1.5 spec 确认（用户授权代理确认）
+
+#### 完成的工作
+
+- 上一会话按 AI_HANDOFF.md 交接后，本会话重新加载 `ops-registry-invoke-workflow` 并对已完成的 1.1、1.2、CP1、1.2.5、1.2.5R 做核验复查：
+  - canndev 权威 REG_OP 与 spec/REQUIREMENTS 记录逐 token 一致，canndev 与工作区 CANN 9.2.0 头文件 SHA-256 均为 `df00078e...b2c4`；
+  - `validate_spec.py --strict` 复跑 stage 1-9 全 PASS；SPEC_REVIEW.md 状态为 ✅通过（✓7/⚠6/❌0）。
+- 用户在本轮会话明确授权：“有问题的话，你觉得需要改动的，你直接改，我直接同意……直接按照你的建议推荐去修正”，并要求继续算子开发（含实现代码）；据此 CP1.5 获批，开发范围由“只调研设计”扩展为完整开发流程。
+
+#### 关键决策
+
+- CP1.5 依据用户授权代理确认（用户明示“我直接同意”），门控记录保留本条目以供追溯。
+- 本轮起按工作流继续 1.3 方案设计 → 1.3R → 1.4 → 1.4R → CP2 → 阶段二开发；CP2 等后续确认点同样依据用户本轮授权由主 Agent 按门控结果判定推进。
+
+#### Git 记录
+
+- CP1.5 checkpoint：`feat(l2_normalize): spec.yaml 评审通过 + CP1.5 确认`，tag `operators/l2_normalize/spec-approved`（手工等价 checkpoint，仅 stage 本算子目录文件）。
+
+#### 下一步计划
+
+- 启动 1.3a 设计准备（ascendc-ops-designer, scene: design-prepare）。
 
 ---

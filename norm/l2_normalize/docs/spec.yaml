@@ -20,11 +20,28 @@ op:
   category: ReductionComposite
   paradigms: [Reduction, Broadcast, Elementwise, NumericalStable, DynamicShape, FusedComposite]
   lifecycle: stable
+  lifecycle_scope: "既有公共 GE IR/REG_OP 契约；不表示 Ascend950 新实现已达到稳定成熟度"
+  lifecycle_rationale: >-
+    canndev 与工作区 CANN 9.2.0 的内置 nn_batch_norm_ops.h 均已登记
+    REG_OP(L2Normalize)，且两份权威头文件 SHA-256 同为
+    df00078e0d897e31e45a89e9ee020f5fe9b5b5b5d2c56a2dd39fce3c33c4b2c4。
+    因此 stable 只沿用既有公共 IR 契约的生命周期；950 Kernel/Host 是本次新增实现，
+    其成熟度须由后续实现与验收单独判定。
+  lifecycle_evidence:
+    canndev_header: canndev/ops/built-in/op_proto/inc/nn_batch_norm_ops.h
+    installed_header: Ascend/cann-9.2.0/opp/built-in/op_graph/inc/nn_batch_norm_ops.h
+    sha256: df00078e0d897e31e45a89e9ee020f5fe9b5b5b5d2c56a2dd39fce3c33c4b2c4
+    symbol: REG_OP(L2Normalize)
   error_codes:
     - null_input
     - shape_mismatch
     - dtype_not_supported
     - attribute_value_out_of_range
+    - internal_error
+  error_code_scopes:
+    public_operator_contract:
+      [null_input, shape_mismatch, dtype_not_supported, attribute_value_out_of_range]
+    non_normative_baseline_probe_only: [internal_error]
   platform_constraints:
     supported_chips: [Ascend950PR, Ascend950DT]
   paradigm_groups:
@@ -98,6 +115,16 @@ dtype_policy:
 
 broadcast:
   kind: none
+  scope: external_tensor_inputs
+  rationale: >-
+    schema/validator v1 的 kind 用于输入 Tensor 之间的 broadcast；本算子只有一个
+    Tensor 输入 x，因此按工具现行语义使用 none。非空 axis 路径中的 keepdims
+    分母扩展属于算子内部 broadcast，由 internal_broadcast 与 composition 显式描述。
+  internal_broadcast:
+    required_when: "len(axis) > 0"
+    source: denominator_keepdims
+    target_shape: x.shape
+    semantics: "在除法前沿归约轴把 keepdims 分母广播到 x.shape"
 
 math_semantics:
   formula_kind: numpy_expr
@@ -109,6 +136,24 @@ math_semantics:
     denominator = np.sqrt(np.maximum(square_sum, eps))
     y_compute = x_compute / denominator
     y = y_compute.astype(x.dtype)
+
+  applicability:
+    structural_formula_scope: >-
+      上述语句是 canndev 计算路径的结构分解；其中 np 只作为表达语法，不能据此
+      推断 Ascend950 对 NaN/Inf、零分母或空 Tensor 的分类、传播和返回状态。
+    locked_golden_domain:
+      input_values: finite
+      eps_values: finite
+      compute_intermediates: "FP32 square 与 square_sum 均为有限值"
+      denominator_condition: "np.maximum(square_sum, eps) > 0"
+      tensor_shape: "rank 1..8 且所有维长度大于 0"
+    outside_locked_golden_domain:
+      status: pending_device_probe
+      normative_result: unset
+      automatic_golden_generation: forbidden
+      resolution_rule: >-
+        仅在 Ascend950PR/Ascend950DT 实测并经需求复审后，才能增加设备结果断言；
+        TensorFlow/NumPy 在这些输入上的结果不得充当设备 Golden。
 
   reference_oracle:
     framework: tensorflow
@@ -124,6 +169,54 @@ math_semantics:
     output: y_fp64
     available_for_dtype: [float16, float32]
     absent: false
+    applicability: math_semantics.applicability.locked_golden_domain
+    outside_applicability: forbidden_for_golden
+
+  pending_device_probes:
+    governance:
+      status: pending_device_probe
+      target_chips: [Ascend950PR, Ascend950DT]
+      normative_result: unset
+      automatic_golden_generation: forbidden
+      completion_gate: "设备实测结论写回 REQUIREMENTS 并复审 spec"
+      schema_v1_limitation: >-
+        boundary_conditions 的每条 case 必须选择一个结果型 machine_check，当前 registry
+        没有 pending/unknown kind。empty_tensor case 因而只机器记录已观察到的 baseline
+        编译失败；该 check 明确不适用于目标芯片，不能生成 Ascend950 正/负向断言。
+    cases:
+      - id: empty_tensor
+        stimulus: "x.shape=[0,4], axis=[1], eps=1e-4"
+        result_to_probe: "编译/调用是否接受，以及若接受时 y.shape 与返回状态"
+        baseline_compile_evidence:
+          environment: "工作区 CANN 9.2.0，内置静态 L2Normalize，Ascend910B1 编译目标"
+          para_check_check_shape: accepted
+          control_shape_1x4: build_pass
+          empty_shape_0x4: "build_fail: ZeroDivisionError in tbe/dsl/static_schedule/elewise_schedule.py"
+          normative_for_ascend950: false
+          conclusion: >-
+            仅证明旧静态 TBE 调度路径未正确编译该空 shape；不是 Ascend950 设备行为，
+            也不是规范化的 shape_mismatch 拒绝证据。
+      - id: input_nan
+        stimulus: "有限 eps，x 含 NaN"
+        result_to_probe: "NaN 分类及传播范围"
+      - id: input_pos_inf
+        stimulus: "有限 eps，x 含 +Inf"
+        result_to_probe: "+Inf 参与 square/max/sqrt/div 后的分类及传播范围"
+      - id: input_neg_inf
+        stimulus: "有限 eps，x 含 -Inf"
+        result_to_probe: "-Inf 参与 square/max/sqrt/div 后的分类及传播范围"
+      - id: eps_nan
+        stimulus: "有限 x，eps=NaN"
+        result_to_probe: "设备 max 指令的 NaN 选择/传播及最终输出分类"
+      - id: eps_pos_inf
+        stimulus: "有限 x，eps=+Inf"
+        result_to_probe: "设备 max/sqrt/div 的分类及输出"
+      - id: eps_neg_inf
+        stimulus: "有限 x，eps=-Inf"
+        result_to_probe: "设备 max/sqrt/div 的分类及输出"
+      - id: eps_nonpositive_zero_denominator
+        stimulus: "x 的对应归约平方和为 0，eps<=0"
+        result_to_probe: "零分母路径的 NaN/Inf 分类、传播及返回状态"
 
   invariants:
     - name: output_shape_matches_input
@@ -149,9 +242,15 @@ math_semantics:
         inputs: [x_squared]
         outputs: [square_sum_keepdims]
       - id: floor_by_eps
-        op: elementwise_unary
+        op: elementwise_binary
         inputs: [square_sum_keepdims]
         outputs: [floored_square_sum]
+        operation: maximum
+        attribute_bindings:
+          rhs: "${attr.eps}"
+        input_contract: >-
+          lhs 是 dataflow 中的 square_sum_keepdims；rhs 由已声明属性 eps 提供，
+          不把属性伪装成第二个 Tensor 输入。
       - id: sqrt
         op: elementwise_unary
         inputs: [floored_square_sum]
@@ -231,10 +330,19 @@ boundary_conditions:
     tags: [rank_zero_scalar]
     synthesize: {x.shape: "[]", attr.axis: []}
     machine_check: {kind: raises_error, error_type: shape_mismatch}
-  - case: "空 Tensor（含 0 维）尚未承诺；本版按保守拒绝契约，上板 probe 后再复审"
+  - case: "空 Tensor（含 0 维）：Ascend950 结果待设备 probe；仅记录非规范 baseline 编译证据"
     tags: [empty_tensor]
     synthesize: {x.shape: "[0, 4]", attr.axis: [1]}
-    machine_check: {kind: raises_error, error_type: shape_mismatch}
+    contract_status: pending_device_probe
+    normative_for_target: false
+    automatic_golden_generation: forbidden
+    machine_check:
+      kind: raises_error
+      error_type: internal_error
+      applies_to: baseline_static_compile_probe_only
+      target_chips: []
+      observed_exception: "ZeroDivisionError in TBE elewise_schedule"
+      target_assertion: unset
   - case: "rank=9 超过 ND 1D-8D 支持上限"
     synthesize: {x.shape: "[1, 1, 1, 1, 1, 1, 1, 1, 1]", attr.axis: [0]}
     machine_check: {kind: raises_error, error_type: shape_mismatch}
