@@ -116,8 +116,7 @@ __aicore__ inline void LoadDedyL1Group(const LocalTensor<dedyType>& a1, uint32_t
     params.dstNzNStride = tiling_->strideW;
     params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * woExpand_) << tiling_->c0BitsA;
     uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_ +
-                         static_cast<uint64_t>(coutStart) * doHoWo_ +
-                         static_cast<uint64_t>(srcHoStart) * tiling_->wo;
+                         static_cast<uint64_t>(coutStart) * doHoWo_ + static_cast<uint64_t>(srcHoStart) * tiling_->wo;
     uint32_t dstHoStart = srcHoStart * tiling_->strideH - localHoStart;
     uint64_t dstOffset = (static_cast<uint64_t>(dstHoStart) * woExpand_) << tiling_->c0BitsA;
     DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
@@ -190,8 +189,7 @@ __aicore__ inline void LoadBiasScaleL1(uint32_t nStart, uint32_t curN)
     bool needFixToMte2Sync = hasBias_;
     if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         needFixToMte2Sync = needFixToMte2Sync ||
-                            tiling_->quantMode0 ==
-                                static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
+                            tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
     }
     if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         needFixToMte2Sync = needFixToMte2Sync ||
@@ -201,8 +199,8 @@ __aicore__ inline void LoadBiasScaleL1(uint32_t nStart, uint32_t curN)
     }
     if (needFixToMte2Sync) {
         // MTE2搬运前必须等待上一轮Fixpipe读取完成
-        SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_CHANNEL_WISE);
-        WaitFlag<HardEvent::FIX_MTE2>(EVENT_ID_CHANNEL_WISE);
+        SetFlag<HardEvent::FIX_MTE2>(evtFixMte2_);
+        WaitFlag<HardEvent::FIX_MTE2>(evtFixMte2_);
     }
     if (hasBias_) {
         LocalTensor<biasType> biasL1(TPosition::A1, GetBiasL1OffBytes(), GetBiasL1ElemCount());
@@ -238,8 +236,7 @@ __aicore__ inline void LoadBiasToBT(uint32_t computeN)
 }
 
 __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1, uint32_t localHoSize,
-                               uint32_t localPadUp, uint32_t localMStart, uint32_t validM, uint32_t kOff,
-                               uint32_t curK)
+                               uint32_t localPadUp, uint32_t localMStart, uint32_t validM, uint32_t kOff, uint32_t curK)
 {
     LoadData3DParamsV2<dedyType> params;
     params.filterW = tiling_->wk;
@@ -402,8 +399,8 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     }
 }
 
-__aicore__ inline void CopyOutGroup(const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t groupIdx,
-                                    uint32_t mStart, uint32_t curM, uint32_t computeM, uint32_t curN)
+__aicore__ inline void CopyOutGroup(const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t groupIdx, uint32_t mStart,
+                                    uint32_t curM, uint32_t computeM, uint32_t curN)
 {
     FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> params;
     params.params.dnNum = 1;
