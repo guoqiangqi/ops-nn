@@ -25,7 +25,7 @@
 
 ## 功能说明
 
-- 接口功能：实现融合Adam优化器功能，支持多组参数列表（TensorList）一次调用完成参数更新、动量更新等操作。
+- 接口功能：实现Adam优化器功能，支持多组参数列表（TensorList）一次调用完成Adam优化器功能。
 
 - 计算公式：
 
@@ -139,9 +139,9 @@ aclnnStatus aclnnFusedAdam(
         <td>输入/输出</td>
         <td>梯度数据列表，公式中的g<sub>t</sub>，仅在gradScale输入非空的时候会更新梯度。</td>
         <td>-</td>
-        <td>与“paramsRef”参数一致。</td>
+        <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
-        <td>与“paramsRef”参数一致。</td>
+        <td>1-8</td>
         <td>√</td>
       </tr>
       <tr>
@@ -149,9 +149,9 @@ aclnnStatus aclnnFusedAdam(
         <td>输入/输出</td>
         <td>一阶动量列表，公式中的m。</td>
         <td>-</td>
-        <td>与“paramsRef”参数一致。</td>
+        <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
-        <td>与“paramsRef”参数一致。</td>
+        <td>1-8</td>
         <td>√</td>
       </tr>
       <tr>
@@ -159,9 +159,9 @@ aclnnStatus aclnnFusedAdam(
         <td>输入/输出</td>
         <td>二阶动量列表，公式中的v，不能为负数。</td>
         <td>-</td>
-        <td>与“paramsRef”参数一致。</td>
+        <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
-        <td>与“paramsRef”参数一致。</td>
+        <td>1-8</td>
         <td>√</td>
       </tr>
       <tr>
@@ -169,16 +169,16 @@ aclnnStatus aclnnFusedAdam(
         <td>输入/输出</td>
         <td>保存最大二阶矩列表，与更新后的expAvgSqsRef比较后取最大值输出。</td>
         <td>此参数在amsgrad参数为true时必选，在amsgrad参数为false时可选。</td>
-        <td>与“paramsRef”参数一致。</td>
+        <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
-        <td>与“paramsRef”参数一致。</td>
+        <td>1-8</td>
         <td>√</td>
       </tr>
       <tr>
         <td>stateSteps（aclTensorList*）</td>
         <td>输入</td>
         <td>迭代次数列表，公式中的t，需要大于0。</td>
-        <td>tensor数量与paramsRef一致，但每个Tensor元素个数最好为1，如果不为1则取第0个元素的值作为step值。</td>
+        <td>-</td>
         <td>INT64、FLOAT32</td>
         <td>ND</td>
         <td>-</td>
@@ -257,8 +257,8 @@ aclnnStatus aclnnFusedAdam(
       <tr>
         <td>amsgrad（bool）</td>
         <td>输入</td>
-        <td>是否使用算法的AMSGrad变量。</td>
-        <td>-</td>
+        <td>指示是否启用AMSGrad更新逻辑的变量。</td>
+        <td>参考功能说明</td>
         <td>BOOL</td>
         <td>-</td>
         <td>-</td>
@@ -268,7 +268,7 @@ aclnnStatus aclnnFusedAdam(
         <td>maximize（bool）</td>
         <td>输入</td>
         <td>是否最大化参数。</td>
-        <td>-</td>
+        <td>参考功能说明</td>
         <td>BOOL</td>
         <td>-</td>
         <td>-</td>
@@ -382,7 +382,7 @@ aclnnStatus aclnnFusedAdam(
 
 ## 约束说明
 
-- 输入paramsRef、gradsRef、expAvgsRef、expAvgSqsRef这些tensorList中每个tensor的数据类型必须一致，且数据类型仅支持FLOAT16、BFLOAT16、FLOAT32。
+- 输入paramsRef、gradsRef、expAvgsRef、expAvgSqsRef这些tensorList中每个tensor不得为空，数据类型必须一致，且数据类型仅支持FLOAT16、BFLOAT16、FLOAT32。
 
 - 输入tensorList中paramsRef、gradsRef、expAvgsRef、expAvgSqsRef中，tensor个数必须保持一致，且下标相同的tensor的shape必须保持一致。
 

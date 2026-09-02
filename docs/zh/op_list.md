@@ -4420,7 +4420,7 @@
   </tr>
   <tr>
     <td>optim</td>
-    <td><a href="../../optim/fused_adam/README.md">fused_adamw</a></td>
+    <td><a href="../../optim/fused_adam/README.md">fused_adam</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
