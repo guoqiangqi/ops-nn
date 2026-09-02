@@ -76,42 +76,42 @@ $$
   <tr>
     <td>paramsRef（aclTensorList*）</td>
     <td>输入/输出</td>
-    <td>待计算的权重列表，公式中的θ。</td>
+    <td><ul><li>不支持空Tensor。</li><li>待计算的权重列表，公式中的θ。</li></ul></td>
     <td>FLOAT16、BFLOAT16、FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>gradsRef（aclTensorList*）</td>
     <td>输入/输出</td>
-    <td>梯度数据列表，公式中的g<sub>t</sub>，仅在gradScale输入非空的时候会更新梯度。</td>
+    <td><ul><li>不支持空Tensor。</li><li>梯度数据列表，公式中的g<sub>t</sub>，仅在gradScale输入非空的时候会更新梯度。</li></ul></td>
     <td>FLOAT16、BFLOAT16、FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>expAvgsRef（aclTensorList*）</td>
     <td>输入/输出</td>
-    <td>一阶动量列表，公式中的m。</td>
+    <td><ul><li>不支持空Tensor。</li><li>一阶动量列表，公式中的m。</li></ul></td>
     <td>FLOAT16、BFLOAT16、FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>expAvgSqsRef（aclTensorList*）</td>
     <td>输入/输出</td>
-    <td>二阶动量列表，公式中的v，不能为负数。</td>
+    <td><ul><li>不支持空Tensor。</li><li>二阶动量列表，公式中的v，不能为负数。</li></ul></td>
     <td>FLOAT16、BFLOAT16、FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>maxExpAvgSqsRef（aclTensorList*）</td>
     <td>输入/输出</td>
-    <td>保存最大二阶矩列表，与更新后的expAvgSqsRef比较后取最大值输出。此参数在amsgrad参数为true时必选，在amsgrad参数为false时可选。</td>
+    <td><ul><li>不支持空Tensor。</li><li>保存最大二阶矩列表，与更新后的expAvgSqsRef比较后取最大值输出。</li><li>此参数在amsgrad参数为true时必选，在amsgrad参数为false时可选。</li></ul></td>
     <td>FLOAT16、BFLOAT16、FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>stateSteps（aclTensorList*）</td>
     <td>输入</td>
-    <td>迭代次数列表，公式中的t，需要大于0。</td>
+    <td><ul><li>不支持空Tensor。</li><li>迭代次数列表，公式中的t，需要大于0。</li></ul></td>
     <td>INT64、FLOAT32</td>
     <td>ND</td>
   </tr>
