@@ -149,6 +149,10 @@ void Conv3DDXV2KernelSplitTiling::SetParamForKernelSplit(bool isKernelSplitOnlyH
 
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHW11Enable()
 {
+    // 有 bias 场景暂不支持 1*1 kernel 拆分
+    if (hasBiasFlag_) {
+        return false;
+    }
     uint64_t mValueForCheck = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t nValueForCheck = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
     uint64_t kValueForCheck = runInfo_.dedy_cout1_g * BASIC_BLOCK_SIZE_32 / dtypeByteL0b_;
@@ -241,9 +245,8 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
         availableL1size -= biasSize;
     }
 
-    const uint32_t vectorScaleCount = GetVectorScaleCount();
-    if (vectorScaleCount != 0U) {
-        uint64_t scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin_g * vectorScaleCount;
+    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        uint64_t scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin_g;
         availableL1size -= scaleSize;
     }
 
@@ -345,8 +348,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
 
     size_t filterIndex = FILTER_INDEX;
     size_t outputBackpropIndex = OUTPUT_BP_INDEX;
-    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose ||
-        opType_ == optiling::OpTypeV2::kExtendConvTransposeV2) {
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
         outputBackpropIndex = FILTER_INDEX;
         filterIndex = OUTPUT_BP_INDEX;
     }
@@ -452,8 +454,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
 
     constexpr uint32_t bestBaseMN = 256;
 
-    // 开启双输出不支持KernelSplitHW场景
-    if (!hasDualOutput_ && TryKernelSplitHW(bestBaseMN)) {
+    if (TryKernelSplitHW(bestBaseMN)) {
         return true;
     }
 
@@ -523,6 +524,9 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable kernel split tiling");
     if (isGetTilingFromRepo) {
+        if (hasBiasFlag_) {
+            tilingData_.set_initOutputFlag(0);
+        }
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: KernelSplit get tiling from knowledge_tiling success.");
         PrintTilingSummary();
@@ -689,9 +693,8 @@ bool Conv3DDXV2KernelSplitTiling::IsL1ParamsValid(const L1TilingParams& l1Params
         // biasL1 size 需按 64B 对齐：kernel 侧 InitBiasTque 按 64B 分配（L1→BT DataCopy 按 64B 粒度）。
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * runInfo_.dedx_cin_g, BYTE_64);
     }
-    const uint32_t vectorScaleCount = GetVectorScaleCount();
-    if (vectorScaleCount != 0U) {
-        scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin_g * vectorScaleCount;
+    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin_g;
     }
     return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
 }

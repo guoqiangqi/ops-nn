@@ -28,14 +28,13 @@ using AscendC::LocalTensor;
 using AscendC::Nd2NzParams;
 
 namespace Convolution3DBackpropFunc {
-
 template <class Intf>
 __aicore__ inline void LoadToB1Dn2Nz(Intf* self, uint32_t curCinSize, uint32_t curCoutSize,
                                      uint64_t out2B1SrcAddrOffset, const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
     uint32_t curCout1Cout0Size = AlignUp16(curCoutSize);
     if (curCout1Cout0Size != curCoutSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf, self->ctx.bMatrixByteSize_);
     }
 
     // DN (cout, cin, dk, hk, wk) -> NZ (cin1, hk, wk, cout1, cout0, cin0) = (cin1, hkwk, cout_align, cin0)
@@ -62,7 +61,7 @@ __aicore__ inline void LoadToB1Nd2Nz(Intf* self, uint32_t curCinSize, uint32_t c
 {
     uint32_t curCout1Cout0Size = AlignUp16(curCoutSize);
     if (curCout1Cout0Size != curCoutSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf, self->ctx.bMatrixByteSize_);
     }
 
     // ND (cout, dk, hk, wk, cin) -> NZ (cin1, hk, wk, cout1, cout0, cin0) = (cin1, hkwk, cout_align, cin0)
@@ -90,7 +89,7 @@ __aicore__ inline void LoadToB1TransposeForDkHkWkIsOne(Intf* self, uint32_t curC
 {
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
     if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf, self->ctx.bMatrixByteSize_);
     }
 
     // DN(ND) (cout, cin) -> NZ (cout1, cin1, cin0, cout0) = (cout1, cin_align, cout0)
@@ -117,7 +116,7 @@ __aicore__ inline void LoadToB1Dn2NzTranspose(Intf* self, uint32_t curCinSize, u
 {
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
     if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf, self->ctx.bMatrixByteSize_);
     }
 
     // DN (cout, cin, dk, hk, wk) -> NZ (cout1, hk, wk, cin1, cin0, cout0) = (cout1, hkwk, cin_align, cout0)
@@ -145,7 +144,7 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitH(Intf* self, uint32_
 {
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
     if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue(self, useB1Buf);
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf, self->ctx.bMatrixByteSize_);
     }
 
     // DN (cout, cin, dk, hk, wk) -> NZ (cout1, splitHk, splitwk, cin1, cin0, cout0) = (cout1, splithkwk, cin_align,
@@ -184,7 +183,7 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitHW(Intf* self, uint32
     // cout0)
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
     if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue(self, useB1Buf);
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf, self->ctx.bMatrixByteSize_);
     }
 
     out2B1SrcAddrOffset += self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_;
@@ -223,7 +222,7 @@ __aicore__ inline void LoadToB1Nd2NzForDkHkWkIsOne(Intf* self, uint32_t curCinSi
 {
     uint32_t curCout1Cout0Size = AlignUp16(curCoutSize);
     if (curCout1Cout0Size != curCoutSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf, self->ctx.bMatrixByteSize_);
     }
 
     // ND (cout, cin, dk) -> NZ (cin1, cout1, cout0, cin0) = (cin1, cout_align, cin0)
@@ -251,7 +250,7 @@ __aicore__ inline void LoadToB1Nd2NzTranspose(Intf* self, uint32_t curCinSize, u
 {
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
     if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf, self->ctx.bMatrixByteSize_);
     }
 
     // ND (cout, dk, hk, wk, cin) -> NZ (cout1, hk, wk, cin1, cin0, cout0) = (cout1, hkwk, cin_align, cout0)
@@ -286,7 +285,7 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf* self, uint32_t curCinSi
     // cout0) B: splitwk, D: cout, N: cin ND (B, N, D) -> (D1, N, B, D0)
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
     if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf, self->ctx.bMatrixByteSize_);
     }
     uint32_t strideW = self->ctx.tiling_->strideW;
     uint32_t cinOffset = self->ctx.tiling_->cinG;
@@ -405,7 +404,7 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curC
 {
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
     if (curCin1Cin0Size != curCinSize) {
-        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf);
+        InitZeroValue<Intf, typename Intf::SrcBT>(self, useB1Buf, self->ctx.bMatrixByteSize_);
     }
 
     // DHWCN (dk, hk, wk, cin，cout) -> NZ (cout1, hk, wk, cin1, cin0, cout0) = (cout1, hkwk, cin_align, cout0)
@@ -427,9 +426,11 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curC
 }
 
 template <class Intf, class src1_T, bool ksCoutFullLoad>
-__aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkIdx)
+__aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkIdx, uint8_t flag)
 {
-    LocalTensor<typename Intf::SrcBT> useB1Buf = self->ctx.inQueL1B_.template AllocTensor<typename Intf::SrcBT>();
+    LocalTensor<typename Intf::SrcBT> useB1Buf = GetB1TbufByFlag<Intf>(self, flag);
+    event_t b1EventId = GetB1EventIdByFlag<Intf>(self, flag);
+    WaitFlag<HardEvent::MTE1_MTE2>(b1EventId);
 
     uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);
@@ -481,11 +482,11 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
         }
     }
 
-    self->ctx.inQueL1B_.EnQue(useB1Buf);
+    SetFlag<HardEvent::MTE2_MTE1>(b1EventId);
 }
 
 template <class Intf, class src1_T, bool ksCoutFullLoad>
-__aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bool loadFlag)
+__aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bool loadFlag, uint8_t flag)
 {
     if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isB1FullLoadFlag_ && !self->ctx.isLoadB1_))) {
         return;
@@ -503,7 +504,7 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         self->ctx.c04LoadToB1IterIdx_ += 1;
     } else {
         if ASCEND_IS_AIC_SCALAR {
-            LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
+            LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx, flag);
         }
     }
 }
