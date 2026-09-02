@@ -56,7 +56,7 @@ bool Pool3DNcdhwBigKernelTiling::IsCapable()
         NUM256) {
         return false;
     }
-    bool hasStrongOverlap = IsStrongOverlap(inputData_.kernelSize[D_DIM], inputData_.stride[D_DIM]) || 
+    bool hasStrongOverlap = IsStrongOverlap(inputData_.kernelSize[D_DIM], inputData_.stride[D_DIM]) ||
                             IsStrongOverlap(inputData_.kernelSize[H_DIM], inputData_.stride[H_DIM]) ||
                             IsStrongOverlap(inputData_.kernelSize[W_DIM], inputData_.stride[W_DIM]);
     if (!hasStrongOverlap) {
