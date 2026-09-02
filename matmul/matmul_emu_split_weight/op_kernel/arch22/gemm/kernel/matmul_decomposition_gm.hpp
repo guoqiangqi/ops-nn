@@ -29,13 +29,18 @@
 #ifndef CATLASS_GEMM_KERNEL_MATMUL_DECOMPOSITION_GM_HPP
 #define CATLASS_GEMM_KERNEL_MATMUL_DECOMPOSITION_GM_HPP
 
-#include "../../matmul_emu_catlass.hpp"
-#include "../../arch/matmul_emu_arch.hpp"
-#include "../block/matmul_emu_block_swizzle.hpp"
-#include "../tile/matmul_emu_tile_copy.hpp"
-#include "../../matmul_emu_gemm_coord.hpp"
-#include "../../layout/matmul_emu_layout.hpp"
-#include "../../../tla/matmul_emu_layout.hpp"
+#include "catlass/catlass.hpp"
+#include "catlass/coord.hpp"
+#include "catlass/gemm_coord.hpp"
+#include "catlass/matrix_coord.hpp"
+#include "catlass/arch/arch.hpp"
+#include "catlass/arch/resource.hpp"
+#include "catlass/arch/cross_core_sync.hpp"
+#include "catlass/layout/layout.hpp"
+#include "catlass/detail/tag_to_layout.hpp"
+#include "tla/layout.hpp"
+#include "tla/tensor.hpp"
+#include "tla/tuple.hpp"
 
 namespace Catlass::Gemm::Kernel {
 
