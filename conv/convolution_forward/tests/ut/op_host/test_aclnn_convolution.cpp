@@ -17,10 +17,13 @@
 
 #include <array>
 #include <iostream>
+#include <memory>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "../../../op_host/op_api/aclnn_convolution.h"
+#include "../../../op_host/op_api/convolution.h"
+#include "op_api_ut_common/array_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
@@ -44,6 +47,150 @@ public:
 
     void TearDown() { cout << "convolution_test TearDown" << endl; }
 };
+
+namespace {
+uint64_t CalcN2HNoHkWkRequiredL1(int64_t batch, int64_t wi, int64_t wk, int64_t strideW,
+                                 int64_t outputPaddingW, uint64_t inputBytes = 2, uint64_t weightBytes = 2)
+{
+    constexpr uint64_t baseM = 1024;
+    constexpr uint64_t baseN = 16;
+    const uint64_t wo = static_cast<uint64_t>((wi - 1) * strideW + wk + outputPaddingW);
+    uint64_t curHo = 0;
+    if (baseM % wo == 0 || wo % baseM == 0) {
+        curHo = baseM / wo + static_cast<uint64_t>(baseM % wo != 0);
+    } else if (baseM > wo) {
+        curHo = baseM / wo + 2;
+    } else {
+        curHo = 2;
+    }
+    const uint64_t h1024 = std::min(static_cast<uint64_t>(batch), curHo);
+    const uint64_t k0 = 32 / weightBytes;
+    return inputBytes * h1024 * static_cast<uint64_t>(wi) * static_cast<uint64_t>(strideW) * k0 +
+           weightBytes * static_cast<uint64_t>(wk) * k0 * baseN;
+}
+
+bool RunN2HGate(int64_t batch, int64_t wi, int64_t wk, int64_t strideW, int64_t outputPaddingW,
+                aclDataType dataType = ACL_FLOAT16, int groups = 1)
+{
+    const vector<int64_t> inputDims = {batch, 16, 1, 1, wi};
+    const vector<int64_t> weightDims = {16, 16, 1, 1, wk};
+    const vector<int64_t> strideDims = {1, 1, 1, 1, strideW};
+    const vector<int64_t> dilationDims = {1, 1, 1, 1, 1};
+    const vector<int64_t> padDims = {0, 0, 0, 0, 0, 0};
+    const vector<int64_t> outputPaddingDims = {0, 0, 0, 0, outputPaddingW};
+
+    auto input = TensorDesc(inputDims, dataType, ACL_FORMAT_NCDHW).ToAclType();
+    auto weight = TensorDesc(weightDims, dataType, ACL_FORMAT_NCDHW).ToAclType();
+    auto stride = IntArrayDesc(strideDims).ToAclType();
+    auto dilation = IntArrayDesc(dilationDims).ToAclType();
+    auto pad = IntArrayDesc(padDims).ToAclType();
+    auto outputPadding = IntArrayDesc(outputPaddingDims).ToAclType();
+    return l0op::CheckTransposeN2HEnable(input.get(), weight.get(), stride.get(), dilation.get(), pad.get(),
+                                         outputPadding.get(), groups);
+}
+} // namespace
+
+class convolution_n2h_l1_test : public testing::Test {
+public:
+    void SetUp() override
+    {
+        archManager_ = std::make_unique<NpuArchManager>(NpuArch::DAV_3510);
+        ResetPlatformInfo();
+        SetPlatformInfoAvailable(true);
+    }
+
+    void TearDown() override
+    {
+        ResetPlatformInfo();
+        archManager_.reset();
+    }
+
+private:
+    std::unique_ptr<NpuArchManager> archManager_;
+};
+
+TEST_F(convolution_n2h_l1_test, ordinary_case_passes_no_hkwk_l1_probe)
+{
+    SetPlatformL1Size(1024 * 1024);
+    EXPECT_TRUE(RunN2HGate(1500, 32, 3, 1, 0));
+}
+
+TEST_F(convolution_n2h_l1_test, required_equal_l1_passes)
+{
+    const uint64_t requiredL1 = CalcN2HNoHkWkRequiredL1(1500, 32, 3, 1, 0);
+    ASSERT_EQ(requiredL1, 34304U);
+    SetPlatformL1Size(requiredL1);
+    EXPECT_TRUE(RunN2HGate(1500, 32, 3, 1, 0));
+}
+
+TEST_F(convolution_n2h_l1_test, required_one_byte_over_l1_rejects)
+{
+    const uint64_t requiredL1 = CalcN2HNoHkWkRequiredL1(1500, 32, 3, 1, 0);
+    SetPlatformL1Size(requiredL1 - 1);
+    EXPECT_FALSE(RunN2HGate(1500, 32, 3, 1, 0));
+}
+
+TEST_F(convolution_n2h_l1_test, missing_or_zero_l1_rejects)
+{
+    SetPlatformInfoAvailable(false);
+    EXPECT_FALSE(RunN2HGate(1500, 32, 3, 1, 0));
+
+    SetPlatformInfoAvailable(true);
+    SetPlatformL1Size(0);
+    EXPECT_FALSE(RunN2HGate(1500, 32, 3, 1, 0));
+}
+
+TEST_F(convolution_n2h_l1_test, output_padding_changes_wo_across_l1_boundary)
+{
+    const uint64_t outputPaddingZeroRequired = CalcN2HNoHkWkRequiredL1(1500, 32, 2, 2, 0);
+    const uint64_t outputPaddingOneRequired = CalcN2HNoHkWkRequiredL1(1500, 32, 2, 2, 1);
+    ASSERT_EQ(outputPaddingZeroRequired, 33792U);
+    ASSERT_EQ(outputPaddingOneRequired, 35840U);
+    SetPlatformL1Size(outputPaddingZeroRequired);
+    EXPECT_TRUE(RunN2HGate(1500, 32, 2, 2, 0));
+    EXPECT_FALSE(RunN2HGate(1500, 32, 2, 2, 1));
+}
+
+TEST_F(convolution_n2h_l1_test, cur_ho_divisibility_branches_match_tiler)
+{
+    struct ProbeCase {
+        int64_t wi;
+        int64_t wk;
+        int64_t strideW;
+        int64_t outputPaddingW;
+        uint64_t expectedRequiredL1;
+    };
+    const vector<ProbeCase> cases = {
+        {30, 3, 1, 0, 32256},    // Wo=32, Wo divides 1024.
+        {64, 1, 32, 31, 66048},  // Wo=2048, 1024 divides Wo.
+        {32, 3, 1, 0, 34304},    // Wo=34, neither divides the other.
+    };
+    for (const auto& probeCase : cases) {
+        const uint64_t requiredL1 = CalcN2HNoHkWkRequiredL1(
+            1500, probeCase.wi, probeCase.wk, probeCase.strideW, probeCase.outputPaddingW);
+        ASSERT_EQ(requiredL1, probeCase.expectedRequiredL1);
+        SetPlatformL1Size(requiredL1);
+        EXPECT_TRUE(RunN2HGate(1500, probeCase.wi, probeCase.wk, probeCase.strideW,
+                               probeCase.outputPaddingW));
+    }
+}
+
+TEST_F(convolution_n2h_l1_test, non_dav3510_and_existing_predicates_reject)
+{
+    SetPlatformL1Size(1024 * 1024);
+    {
+        NpuArchManager nonDav3510(NpuArch::DAV_2201);
+        EXPECT_FALSE(RunN2HGate(1500, 32, 3, 1, 0));
+    }
+    EXPECT_FALSE(RunN2HGate(1499, 32, 3, 1, 0));
+    EXPECT_FALSE(RunN2HGate(1500, 32, 3, 1, 0, ACL_FLOAT16, 2));
+}
+
+TEST_F(convolution_n2h_l1_test, unsupported_eight_bit_dtype_rejects)
+{
+    SetPlatformL1Size(1024 * 1024);
+    EXPECT_FALSE(RunN2HGate(1500, 32, 3, 1, 0, ACL_INT8));
+}
 
 TEST_F(convolution_test, test_conv2D_input_FP16_weight_FP16_output_FP32)
 {

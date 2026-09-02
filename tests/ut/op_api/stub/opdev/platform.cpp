@@ -14,6 +14,10 @@ namespace op {
 
 thread_local SocVersion g_socVersion = SocVersion::ASCEND910B;
 thread_local NpuArch g_npuArch = NpuArch::DAV_2201;
+thread_local bool g_platformInfoAvailable = false;
+thread_local uint64_t g_platformL1Size = 0;
+thread_local bool g_platformInfosInitialized = false;
+thread_local fe::PlatFormInfos g_platformInfos;
 PlatformInfo* g_platformInfo = new PlatformInfo();
 
 bool PlatformInfo::CheckSupport(SocSpec socSpec, SocSpecAbility ability) const { return true; }
@@ -77,7 +81,19 @@ uint32_t PlatformInfo::GetVectorCoreNum() const { return 0; }
 
 bool PlatformInfo::GetFftsPlusMode() const { return true; }
 
-fe::PlatFormInfos* PlatformInfo::GetPlatformInfos() const { return nullptr; }
+fe::PlatFormInfos* PlatformInfo::GetPlatformInfos() const
+{
+    if (!g_platformInfoAvailable) {
+        return nullptr;
+    }
+    if (!g_platformInfosInitialized) {
+        g_platformInfos.Init();
+        g_platformInfosInitialized = true;
+    }
+    std::map<std::string, std::string> aicoreSpec = {{"l1_size", std::to_string(g_platformL1Size)}};
+    g_platformInfos.SetPlatformRes("AICoreSpec", aicoreSpec);
+    return &g_platformInfos;
+}
 
 const PlatformInfo& GetCurrentPlatformInfo() { return *g_platformInfo; }
 
@@ -136,5 +152,15 @@ void NpuArchManager::SetPlatformNpuArch(NpuArch npuArch)
 }
 
 void SetCubeCoreNum(uint32_t coreNum) { GetCurrentPlatformInfoMock().coreNum_ = coreNum; }
+
+void SetPlatformInfoAvailable(bool available) { g_platformInfoAvailable = available; }
+
+void SetPlatformL1Size(uint64_t l1Size) { g_platformL1Size = l1Size; }
+
+void ResetPlatformInfo()
+{
+    g_platformInfoAvailable = false;
+    g_platformL1Size = 0;
+}
 
 } // namespace op
