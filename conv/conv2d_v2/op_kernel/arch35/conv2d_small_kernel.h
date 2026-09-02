@@ -1196,11 +1196,11 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     // HW-mode Wo-split uses multi-Dn (fpDnNum>1); M-mode uses single-Dn (fpDnNum==1).
     if constexpr (isNHWCout) {
         fp.params.ndNum = fpDnNum;
-        fp.params.srcNdStride = (fpDnNum == 1) ? 0 : AlignB(curM, GM0);
+        fp.params.srcNdStride = (fpDnNum == 1) ? 0 : curM;
         fp.params.dstNdStride = fpDstDnStride * tiling_->cout;
     } else {
         fp.params.dnNum = fpDnNum;
-        fp.params.srcNzMatrixStride = (fpDnNum == 1) ? (curMAlign * CeilDiv(actualCo, GM0)) : AlignB(curM, GM0);
+        fp.params.srcNzMatrixStride = (fpDnNum == 1) ? (curMAlign * CeilDiv(actualCo, GM0)) : curM;
         fp.params.dstDnMatrixStride = fpDstDnStride;
         fp.params.srcNzC0Stride = 1;
     }
@@ -1271,11 +1271,15 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                              const ExtendParams* extendParams)
 {
     // Stage 3 (HW-mode): Ho/Wo-chunk loop -> K-loop -> Fixpipe.
-    bool needRowSplit = (actualWo_ < static_cast<uint32_t>(tiling_->wout));
-    for (uint32_t hoOff = 0; hoOff < actualHo_; hoOff += hoL0_) {
+    for (uint32_t hoOff = 0; hoOff < actualHo_;) {
         uint32_t curHo = hoL0_;
         if (hoOff + curHo > actualHo_) {
             curHo = actualHo_ - hoOff;
+        }
+        // The fullload AL1 keeps the whole per-core W window. A narrower L0 W
+        // chunk is not contiguous across H rows, so process one row at a time.
+        if (woL0_ < actualWo_) {
+            curHo = 1;
         }
         for (uint32_t woOff = 0; woOff < actualWo_; woOff += woL0_) {
             uint32_t curWo = woL0_;
@@ -1284,7 +1288,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
             uint32_t curM = curHo * curWo;
             uint32_t curMAlign = AlignB(curM, GM0);
-            uint32_t posM = hoOff * static_cast<uint32_t>(tiling_->wout) + woOff;
+            uint32_t posM = hoOff * actualWo_ + woOff;
 
             load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
                            ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
@@ -1298,11 +1302,13 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             MmadAccumulateTile(al1, bl1, cl0, curMAlign, mmadN, kL0MaxIter);
 
             uint32_t outOff = (hoIdxStart_ + hoOff) * static_cast<uint32_t>(tiling_->wout) + woIdxStart_ + woOff;
+            bool needRowSplit = curHo > 1 && curWo < static_cast<uint32_t>(tiling_->wout);
             uint32_t fpMSize = needRowSplit ? curWo : curM;
             uint32_t fpDnNum = needRowSplit ? curHo : 1;
             uint32_t fpDstDnStride = needRowSplit ? static_cast<uint32_t>(tiling_->wout) : static_cast<uint32_t>(hwOut);
             CopyOutResult(cl0, y, extendParams, outOff, fpMSize, curMAlign, fpDnNum, fpDstDnStride);
         }
+        hoOff += curHo;
     }
 }
 
