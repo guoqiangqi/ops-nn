@@ -63,3 +63,9 @@ bash /workspace/cannbot-skills/ops/ascendc-env-check/scripts/npu_info.sh
 | **日志条目** | [LOG.md#2026-09-02](../docs/LOG.md#2026-09-02) |
 | **相关提交** | 无（1.1 Subagent 未执行 Git 操作） |
 | **相关设计** | 无 |
+
+## 2026-09-02 22:55 更新（阶段二启动前复核）
+
+- 设备仍为 `Alarm`（Error Code `8C4BA00C`，driver_kernel / General Software / "The software has failed and cannot recover"）。
+- 容器内执行 `npu-smi set -t reset -i 0` 被拒（"This command cannot be executed on a container"），无法在本会话恢复；需宿主机侧重启驱动或管理员介入。
+- 处置决策：不阻塞阶段二开发——编译（host 侧）与 cannsim 仿真不受影响；A1-P 穿刺以 cannsim 仿真精度验证 + golden 比对作为开发期证据，运行环境如实标注（不冒充 NPU）；真实 NPU 实测在设备恢复后补跑（联调/验收阶段）。

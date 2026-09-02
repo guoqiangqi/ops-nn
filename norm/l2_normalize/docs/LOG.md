@@ -169,7 +169,8 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | ├─ 1.4R 测试设计评审 | ✅ 已完成 | 2026-09-02 22:40 | 2026-09-02 23:00 | 7/7 条款通过，2 LOW 已修 |
 | ├─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
 | └─ 1.4R 测试设计评审 | ⬜ 未开始 | - | - | |
-| 第二阶段：开发 | ⬜ 未开始 | - | - | 动态迭代，次数由 PLAN.md 确定 |
+| 第二阶段：开发 | 🔄 进行中 | 2026-09-02 23:10 | - | 迭代一 Wave 1 完成 |
+| ├─ 迭代一 Wave 1（A1-Main + A1-P×4 + B） | ✅ 已完成 | 2026-09-02 23:10 | 2026-09-03 00:20 | 编译/打包/4 穿刺/ST 工程全过 |
 | 第三阶段：验收 | ⬜ 未开始 | - | - | |
 | ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
 | └─ 3.2 性能达标验收 | ⬜ 未开始 | - | - | 按需求决定是否执行 |
@@ -184,7 +185,8 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 
 | 迭代 | 状态 | 开始时间 | 完成时间 | A1-Main + A1-P | A2 | B | 汇合验证 |
 |------|------|----------|----------|----------------|-----|-----|---------|
-| 待 PLAN.md 确定 | ⬜ 未开始 | - | - | ⬜ | ⬜ | ⬜ | ⬜ |
+| 迭代一 | 🔄 进行中 | 2026-09-02 23:10 | - | ✅ 主线编译+打包过；4 穿刺全✅ | ⬜ Wave 2 | ✅ Mock+Golden 自测过 | ⬜ |
+| 迭代二 | ⬜ 未开始 | - | - | ⬜ | ⬜ | ⬜ | ⬜ |
 
 ## 任务清单
 
@@ -467,5 +469,31 @@ fallback:  not used
 #### 下一步计划
 
 - CP2 确认后进入阶段二：迭代一 Wave 1（A1-Main AR_FULLLOAD float16 主线 + 4 项穿刺 + B ST 测试工程）并行启动。
+
+---
+
+**当前阶段**：第二阶段：开发
+**当前任务**：迭代一 Wave 1（A1-Main + A1-P×4 + B）
+
+#### 完成的工作
+
+- NPU 设备复核仍为 Alarm（8C4BA00C，容器内 reset 被拒），已更新 issue；处置决策：不阻塞开发，穿刺以 cannsim 仿真验证（如实标注），NPU 实测留待联调阶段。
+- A1-Main 完成：19 个文件（工程 CMakeLists/REG_OP guard proto/Host tiling 合轴+判定表+ASCENDC_TPL_SEL/kernel 模板入口+AR_FULLLOAD 全实现+5 模板桩）；`build.sh --opkernel` 与 `--pkg` 双编译入口通过；6 个 TilingKey 变体（1/256/513/769/1025/1281）生成于双 dtype binary；Design Contract 红线全核验（先 Maxs 后 Sqrt 位置 ar_full_load.h:168-169）。
+- 4 项穿刺全部成功（cannsim 仿真）：probe_elewise 3 case bitwise 级通过；probe_ar_split_d 4 case（含公式顺序 eps=1e6 数值判别）；probe_ara_strided 5/5（含分载跨批 Add、fp16 上溢）；probe_multi_seg 9 用例×2 轮 bitwise 一致（发现 DAV_3510 累加器 32B 对齐硬约束，登记 issue_20260903_multi-seg-acc-alignment_01.md）。
+- PROBE_SUMMARY.md 生成（4✅/重试 0，迭代二整合必读项汇总）。
+- B 任务完成（首次空返回失败，重试 1 次成功）：tests/st/ C++ GE IR registry invoke 测试工程 7 文件；Mock 编译 0 err/0 warn；CPU Golden 自测 10 组 PASS；独立参考对拍 20/20（18 条 bitwise 一致）；Mock 管线 30/30（迭代一 fp16 子集 20/20）。
+- wave1 checklist 豁免记录：checklist 期望算子目录内 build/ 与 test_aclnn_*.cpp，实际产物在仓级 ops-nn/build/（.o/libophost_nn.so/cann-ops-nn-custom_*.run 齐备）且本算子 aclnn_exclude 设计（测试入口 test_geir_l2_normalize.cpp 为 GE IR 形态，对齐同族 grad）——3 类路径/命名断言不适配 ops-nn 仓布局与无 aclnn 算子，实质产物齐备判定 PASS。
+
+#### 关键决策
+
+- 穿刺运行环境 = cannsim 仿真（NPU Alarm 如实标注，不冒充）；AR_SPLIT_D 的 Pass2 现算 Maxs→Sqrt 结构等价偏离留痕，迭代二整合时知悉。
+
+#### Git 记录
+
+- 迭代一 Wave 1 checkpoint：`feat(l2_normalize): 迭代一 Wave 1 主线+穿刺+ST工程`。
+
+#### 下一步计划
+
+- Wave 2：A2 UT 开发（核心路径 UT：tiling 合轴/TilingKey 判定 + AR_FULLLOAD kernel 逻辑）；无失败穿刺，A1-P-Retry 不启动。
 
 ---
