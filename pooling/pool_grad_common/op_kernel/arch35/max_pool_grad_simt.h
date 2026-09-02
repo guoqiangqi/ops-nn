@@ -108,8 +108,6 @@ private:
     AscendC::GlobalTensor<INDICES_T> argmax_;
     AscendC::GlobalTensor<VALUE_T> y_;
     const TilingData* __restrict__ tilingData_;
-    uint32_t blockIdx_ = 0;
-    uint32_t blockNum_ = 1;
     TBuf<TPosition::VECCALC> paramBuf_;
 };
 
@@ -128,8 +126,19 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::In
 template <typename VALUE_T, typename INDICES_T, int64_t Format_T, int64_t Policy>
 __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::Process()
 {
-    ComputePos();
-    AscendC::SyncAll();
+    // 空张量必须在所有除法（GetUintDivMagicAndShift 的 magic 计算）与地址计算之前返回：
+    // 维度为 0 时除数为 0，会产生除零。
+    // orig_input 为空时 out_grad 也为空，无需回写；
+    // orig_input 非空而池化输出为空（无梯度回传）时，ComputeBack 的窗口范围为空，直接回写全 0。
+    const int64_t totalOutputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->hOutDim * tilingData_->wOutDim;
+    const int64_t totalInputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->hInDim * tilingData_->wInDim;
+    if (totalInputSize == 0) {
+        return;
+    }
+    if (totalOutputSize > 0) {
+        ComputePos();
+        AscendC::SyncAll();
+    }
     ComputeBack();
 }
 
@@ -138,11 +147,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNchw(
     const int64_t count, const __gm__ VAL_T* bottomData, const int64_t height, const int64_t width,
     const int32_t outputHeight, const int32_t outputWidth, const int32_t kernelH, const int32_t kernelW,
     const int32_t strideH, const int32_t strideW, const int32_t padH, const int32_t padW, const int32_t dilationH,
-    const int32_t dilationW, __gm__ volatile IDX_T* topMask, int32_t blockIdx, int32_t blockNum, DIV_T m0, DIV_T shift0,
-    DIV_T m1, DIV_T shift1)
+    const int32_t dilationW, __gm__ volatile IDX_T* topMask, DIV_T m0, DIV_T shift0, DIV_T m1, DIV_T shift1)
 {
     using PROCESS_T = typename std::conditional<std::is_same<DIV_T, uint32_t>::value, int32_t, int64_t>::type;
-    for (DIV_T index = blockIdx * blockDim.x + threadIdx.x; index < count; index = index + blockNum * blockDim.x) {
+    for (DIV_T index = blockIdx.x * blockDim.x + threadIdx.x; index < count; index += gridDim.x * blockDim.x) {
         DIV_T dim0Idx = Simt::UintDiv(index, m0, shift0);
         DIV_T pw = index - dim0Idx * outputWidth;
         DIV_T nxc = Simt::UintDiv(dim0Idx, m1, shift1);
@@ -174,11 +182,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNhwc(
     const int64_t count, const __gm__ VAL_T* bottomData, const int64_t channels, const int64_t height,
     const int64_t width, const int32_t outputHeight, const int32_t outputWidth, const int32_t kernelH,
     const int32_t kernelW, const int32_t strideH, const int32_t strideW, const int32_t padH, const int32_t padW,
-    const int32_t dilationH, const int32_t dilationW, __gm__ volatile IDX_T* topMask, int32_t blockIdx,
-    int32_t blockNum, DIV_T m0, DIV_T shift0, DIV_T m1, DIV_T shift1, DIV_T m2, DIV_T shift2)
+    const int32_t dilationH, const int32_t dilationW, __gm__ volatile IDX_T* topMask, DIV_T m0, DIV_T shift0, DIV_T m1,
+    DIV_T shift1, DIV_T m2, DIV_T shift2)
 {
     using PROCESS_T = typename std::conditional<std::is_same<DIV_T, uint32_t>::value, int32_t, int64_t>::type;
-    for (DIV_T index = blockIdx * blockDim.x + threadIdx.x; index < count; index = index + blockNum * blockDim.x) {
+    for (DIV_T index = blockIdx.x * blockDim.x + threadIdx.x; index < count; index += gridDim.x * blockDim.x) {
         DIV_T dim0Idx = Simt::UintDiv(index, m0, shift0);
         DIV_T c = index - dim0Idx * channels;
         DIV_T dim1Idx = Simt::UintDiv(dim0Idx, m1, shift1);
@@ -343,7 +351,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::Co
                 dim3(THREAD_DIM), totalSize, inputData, tilingData_->hInDim, tilingData_->wInDim, tilingData_->hOutDim,
                 tilingData_->wOutDim, tilingData_->kSizeH, tilingData_->kSizeW, tilingData_->stridesH,
                 tilingData_->stridesW, tilingData_->padH, tilingData_->padW, tilingData_->dilationH,
-                tilingData_->dilationW, indicesData, blockIdx_, blockNum_, m0, shift0, m1, shift1);
+                tilingData_->dilationW, indicesData, m0, shift0, m1, shift1);
         } else {
             uint32_t m2 = 1, shift2 = 1;
             GetUintDivMagicAndShift(m0, shift0, static_cast<uint32_t>(tilingData_->cDim));
@@ -353,8 +361,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::Co
                 dim3(THREAD_DIM), totalSize, inputData, tilingData_->cDim, tilingData_->hInDim, tilingData_->wInDim,
                 tilingData_->hOutDim, tilingData_->wOutDim, tilingData_->kSizeH, tilingData_->kSizeW,
                 tilingData_->stridesH, tilingData_->stridesW, tilingData_->padH, tilingData_->padW,
-                tilingData_->dilationH, tilingData_->dilationW, indicesData, blockIdx_, blockNum_, m0, shift0, m1,
-                shift1, m2, shift2);
+                tilingData_->dilationH, tilingData_->dilationW, indicesData, m0, shift0, m1, shift1, m2, shift2);
         }
     } else {
         uint64_t m0 = 1, shift0 = 1, m1 = 1, shift1 = 1;
@@ -365,7 +372,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::Co
                 dim3(THREAD_DIM), totalSize, inputData, tilingData_->hInDim, tilingData_->wInDim, tilingData_->hOutDim,
                 tilingData_->wOutDim, tilingData_->kSizeH, tilingData_->kSizeW, tilingData_->stridesH,
                 tilingData_->stridesW, tilingData_->padH, tilingData_->padW, tilingData_->dilationH,
-                tilingData_->dilationW, indicesData, blockIdx_, blockNum_, m0, shift0, m1, shift1);
+                tilingData_->dilationW, indicesData, m0, shift0, m1, shift1);
         } else {
             uint64_t m2 = 1, shift2 = 1;
             GetUintDivMagicAndShift(m0, shift0, static_cast<uint64_t>(tilingData_->cDim));
@@ -375,8 +382,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::Co
                 dim3(THREAD_DIM), totalSize, inputData, tilingData_->cDim, tilingData_->hInDim, tilingData_->wInDim,
                 tilingData_->hOutDim, tilingData_->wOutDim, tilingData_->kSizeH, tilingData_->kSizeW,
                 tilingData_->stridesH, tilingData_->stridesW, tilingData_->padH, tilingData_->padW,
-                tilingData_->dilationH, tilingData_->dilationW, indicesData, blockIdx_, blockNum_, m0, shift0, m1,
-                shift1, m2, shift2);
+                tilingData_->dilationH, tilingData_->dilationW, indicesData, m0, shift0, m1, shift1, m2, shift2);
         }
     }
 }
