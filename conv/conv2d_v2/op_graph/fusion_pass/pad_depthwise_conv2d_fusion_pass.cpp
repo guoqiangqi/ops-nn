@@ -165,11 +165,11 @@ bool PadDepthwiseConv2dFusionPass::ExtractPaddingByFormat()
 
 bool PadDepthwiseConv2dFusionPass::CheckPaddingRange() const
 {
-    FUSION_PASS_CHECK(paddingsT < MIN_PADDING_VALUE || paddingsT > MAX_PADDING_VALUE ||
-                          paddingsB < MIN_PADDING_VALUE || paddingsB > MAX_PADDING_VALUE ||
-                          paddingsL < MIN_PADDING_VALUE || paddingsL > MAX_PADDING_VALUE ||
-                          paddingsR < MIN_PADDING_VALUE || paddingsR > MAX_PADDING_VALUE,
-                      OP_LOGI(convDescInfo.nodeNameStr, "Paddings value not in [0,255], can not fusion."), return false);
+    FUSION_PASS_CHECK(
+        paddingsT < MIN_PADDING_VALUE || paddingsT > MAX_PADDING_VALUE || paddingsB < MIN_PADDING_VALUE ||
+            paddingsB > MAX_PADDING_VALUE || paddingsL < MIN_PADDING_VALUE || paddingsL > MAX_PADDING_VALUE ||
+            paddingsR < MIN_PADDING_VALUE || paddingsR > MAX_PADDING_VALUE,
+        OP_LOGI(convDescInfo.nodeNameStr, "Paddings value not in [0,255], can not fusion."), return false);
     return true;
 }
 
@@ -234,9 +234,10 @@ bool PadDepthwiseConv2dFusionPass::MeetRequirements(const GNode& convNode)
     AscendString paddingMode;
     FUSION_PASS_CHECK(convNode.GetAttr(PADDING, paddingMode) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Get DepthwiseConv2D padding attr failed."), return false);
-    FUSION_PASS_CHECK(paddingMode != VALID_PADDING,
-                      OP_LOGI(convDescInfo.nodeNameStr, "PadDepthwiseConv2dFusion can only support VALID padding mode."),
-                      return false);
+    FUSION_PASS_CHECK(
+        paddingMode != VALID_PADDING,
+        OP_LOGI(convDescInfo.nodeNameStr, "PadDepthwiseConv2dFusion can only support VALID padding mode."),
+        return false);
 
     int64_t convCount = 0;
     auto padConsumers = padNode->GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
@@ -251,9 +252,10 @@ bool PadDepthwiseConv2dFusionPass::MeetRequirements(const GNode& convNode)
             convCount++;
         }
     }
-    FUSION_PASS_CHECK(convCount > 1,
-                      OP_LOGI(convDescInfo.nodeNameStr, "Pad node has multiple depthwise_conv2d outputs, can not fusion."),
-                      return false);
+    FUSION_PASS_CHECK(
+        convCount > 1,
+        OP_LOGI(convDescInfo.nodeNameStr, "Pad node has multiple depthwise_conv2d outputs, can not fusion."),
+        return false);
 
     FUSION_PASS_CHECK_NOLOG(!GetPaddingsFromConst(), return false);
     FUSION_PASS_CHECK_NOLOG(!ExtractPaddingByFormat(), return false);
@@ -279,7 +281,8 @@ void PadDepthwiseConv2dFusionPass::PrintGraphStructure() const
             paddingsB, paddingsL, paddingsR);
 }
 
-bool PadDepthwiseConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode, CustomPassContext& passContext)
+bool PadDepthwiseConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode,
+                                                         CustomPassContext& passContext)
 {
     FUSION_PASS_CHECK(graph == nullptr, OP_LOGE(convDescInfo.nodeNameStr, "Graph is nullptr."), return false);
 
@@ -300,30 +303,30 @@ bool PadDepthwiseConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode&
 
     FUSION_PASS_CHECK(graph->RemoveEdge(*padNode, OUTPUT_INDEX, convNode, CONV_FMAP_INPUT_INDEX) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Remove Pad-DepthwiseConv2D edge failed."), return false);
-    FUSION_PASS_CHECK(graph->AddDataEdge(*padXProducer, padXProducerOutIdx, convNode, CONV_FMAP_INPUT_INDEX) !=
-                          GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "Add edge between Pad input producer and DepthwiseConv2D failed."),
-                      return false);
+    FUSION_PASS_CHECK(
+        graph->AddDataEdge(*padXProducer, padXProducerOutIdx, convNode, CONV_FMAP_INPUT_INDEX) != GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "Add edge between Pad input producer and DepthwiseConv2D failed."),
+        return false);
 
     FUSION_PASS_CHECK(convNode.SetAttr(PADS, pads) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Set pads attr failed."), return false);
     AscendString samePadding = SAME_PADDING;
     FUSION_PASS_CHECK(convNode.SetAttr(PADDING, samePadding) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Set padding attr failed."), return false);
-                      
+
 #if GE_COMPILER_VERSION_NUM >= 90100000U
-    FUSION_PASS_CHECK(ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesBeforeFuse, passContext) !=
-                          SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "ReportFuse failed."), return false);
+    FUSION_PASS_CHECK(
+        ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesBeforeFuse, passContext) != SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "ReportFuse failed."), return false);
 #endif
 
     auto remainingConsumers = padNode->GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
     for (const auto& consumerPair : remainingConsumers) {
         FUSION_PASS_CHECK(consumerPair.first == nullptr,
                           OP_LOGE(convDescInfo.nodeNameStr, "Get Pad output consumer failed."), return false);
-        FUSION_PASS_CHECK(graph->RemoveEdge(*padNode, OUTPUT_INDEX, *consumerPair.first, consumerPair.second) !=
-                              GRAPH_SUCCESS,
-                          OP_LOGE(convDescInfo.nodeNameStr, "Remove Pad output edge failed."), return false);
+        FUSION_PASS_CHECK(
+            graph->RemoveEdge(*padNode, OUTPUT_INDEX, *consumerPair.first, consumerPair.second) != GRAPH_SUCCESS,
+            OP_LOGE(convDescInfo.nodeNameStr, "Remove Pad output edge failed."), return false);
     }
 
     FUSION_PASS_CHECK(graph->RemoveNode(*padNode) != GRAPH_SUCCESS,
