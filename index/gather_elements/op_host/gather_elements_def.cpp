@@ -21,8 +21,8 @@ namespace {
 constexpr int64_t INT_MAX_NUM = 2147483647;
 constexpr int64_t HALF = 2;
 constexpr int64_t DOUBLE_UB = 2;
-constexpr int64_t SELF_BOUND = 3000 * 1024;
-constexpr int64_t INDEX_BOUND = 2000;
+constexpr int64_t CONVERT_TO_AICPU_UB = 3000 * 1024;
+constexpr int64_t INDICES_NUM_THRESHOULD = 2048;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t LEAST_REPEAT_TIME = 1;
 constexpr int64_t SMALL_UB_SIZE = 192 * 1024;
@@ -32,12 +32,11 @@ constexpr int64_t TWO_BYTE = 2;
 constexpr int64_t FOUR_BYTE = 4;
 constexpr int64_t EIGHT_BYTE = 8;
 
-// 与 op_api/gather_elements.cpp 中 910b (非 RegBase) 的 AICORE_DTYPE_SUPPORT_LIST 保持一致
-bool IsAicoreSupportedDtype(ge::DataType dtype)
+// 与 canndev tbe/impl/dynamic/gather_elements.py 中 Constant.VGATHER_DTYPES 保持一致
+bool IsVgatherSupportedDtype(ge::DataType dtype)
 {
-    return dtype == ge::DT_FLOAT || dtype == ge::DT_INT32 || dtype == ge::DT_FLOAT16 || dtype == ge::DT_INT8 ||
-           dtype == ge::DT_UINT8 || dtype == ge::DT_UINT32 || dtype == ge::DT_INT16 || dtype == ge::DT_UINT16 ||
-           dtype == ge::DT_INT64 || dtype == ge::DT_UINT64 || dtype == ge::DT_BF16;
+    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16 || dtype == ge::DT_FLOAT ||
+           dtype == ge::DT_INT16 || dtype == ge::DT_INT32;
 }
 
 int64_t GetDtypeSize(ge::DataType dtype)
@@ -89,29 +88,25 @@ bool IsSameDimValueExceptAxis(const ge::Shape& xShape, const ge::Shape& indexSha
     return true;
 }
 
-// 与 op_api/gather_elements.cpp 中 IsLastAxisSupport 保持一致的 UB 占用判断（910b 使用小 UB 192KB）
+// 与 canndev tbe/impl/dynamic/gather_elements.py 中 is_last_axis_support 保持一致的 UB 占用判断（910b 使用小 UB 192KB）
 bool IsLastAxisSupport(const ge::Shape& xShape, const ge::Shape& indexShape, int64_t axis, ge::DataType xDtype,
-                       ge::DataType indexDtype)
+                       ge::DataType indexDtype, int64_t largeNumPerBlock)
 {
     const int64_t dims = static_cast<int64_t>(xShape.GetDimNum());
+    axis = (axis + dims) % dims;
     const int64_t indexDsize = GetDtypeSize(indexDtype);
     const int64_t xDsize = GetDtypeSize(xDtype);
-    if (std::min(xDsize, indexDsize) == 0) {
-        return false;
-    }
-    const int64_t largeNumPerBlock = BLOCK_SIZE / std::min(xDsize, indexDsize);
     const int64_t indexAxis = indexShape.GetDim(axis);
     const int64_t xAxis = xShape.GetDim(axis);
     int64_t repeatPerCore = LEAST_REPEAT_TIME;
     const bool ifSameDimValueExceptAxis = IsSameDimValueExceptAxis(xShape, indexShape, axis);
     const bool isLastAxis = (axis == dims - 1);
     const int64_t availableUbSize = SMALL_UB_SIZE - RESERVED_UB_SIZE;
-    int64_t allDataSize = 0;
 
-    // vgather 分支（910b fp16/bf16）
-    const bool vgather910BSupport = (xDtype == ge::DT_FLOAT16 || xDtype == ge::DT_BF16);
-    if (isLastAxis && vgather910BSupport && ifSameDimValueExceptAxis) {
-        allDataSize = xAxis * xDsize + indexAxis * (xDsize + indexDsize * DOUBLE_UB);
+    // 910b vgather 分支
+    const bool vgatherFlag = IsVgatherSupportedDtype(xDtype);
+    if (isLastAxis && ifSameDimValueExceptAxis && vgatherFlag) {
+        const int64_t allDataSize = xAxis * xDsize + indexAxis * (xDsize + indexDsize * DOUBLE_UB);
         if (allDataSize < availableUbSize) {
             return true;
         }
@@ -119,8 +114,8 @@ bool IsLastAxisSupport(const ge::Shape& xShape, const ge::Shape& indexShape, int
 
     // 将 indices 切片的分支
     const int64_t lastDimSize = xAxis * xDsize + indexAxis * (xDsize + indexDsize);
-    const bool cuttingIntoSlicesFlag = lastDimSize >= availableUbSize && ifSameDimValueExceptAxis &&
-                                       xAxis * xDsize <= availableUbSize / HALF && indexAxis % largeNumPerBlock == 0;
+    const bool cuttingIntoSlicesFlag = indexAxis % largeNumPerBlock == 0 && lastDimSize >= availableUbSize &&
+                                       xAxis * xDsize <= availableUbSize / HALF && ifSameDimValueExceptAxis;
     if (isLastAxis && cuttingIntoSlicesFlag) {
         return true;
     }
@@ -137,17 +132,8 @@ bool IsLastAxisSupport(const ge::Shape& xShape, const ge::Shape& indexShape, int
     } else if (!isLastAxis) {
         return false;
     }
-    // 与 arch22/gather_elements_tiling.cpp ChooseTilingModeForLastAxis 中 lastAxisUbSize 的 UB 占用判断对齐
-    const int64_t blockSizeX = BLOCK_SIZE / xDsize;
-    const int64_t blockSizeIdx = BLOCK_SIZE / indexDsize;
-    const int64_t blockSizeIdx32 = BLOCK_SIZE / FOUR_BYTE;
-    const int64_t xAligned = CeilDiv(xAxis, blockSizeX) * blockSizeX;
-    const int64_t idxAligned = CeilDiv(indexAxis, blockSizeIdx) * blockSizeIdx;
-    const int64_t resAligned = CeilDiv(indexAxis, blockSizeX) * blockSizeX;
-    const int64_t idx32Aligned = CeilDiv(indexAxis, blockSizeIdx32) * blockSizeIdx32;
-    const int64_t lastAxisUbSize = repeatPerCore * (xAligned * xDsize + idxAligned * indexDsize + resAligned * xDsize +
-                                                    idx32Aligned * 2 * FOUR_BYTE + indexAxis * FOUR_BYTE);
-    if (lastAxisUbSize >= availableUbSize) {
+    const int64_t allDataSize = repeatPerCore * xAxis * xDsize + repeatPerCore * indexAxis * (xDsize + indexDsize);
+    if (allDataSize >= availableUbSize) {
         return false;
     }
     return true;
@@ -188,35 +174,40 @@ ge::graphStatus CheckIfAICoreSupported(const ge::Operator& op, ge::AscendString&
 
     const ge::DataType xDtype = op.GetInputDescByName("x").GetDataType();
     const ge::DataType indexDtype = op.GetInputDescByName("index").GetDataType();
-    if (!IsAicoreSupportedDtype(xDtype) || GetDtypeSize(indexDtype) == 0) {
+    const int64_t paramsDsize = GetDtypeSize(xDtype);
+    const int64_t indicesDsize = GetDtypeSize(indexDtype);
+    if (paramsDsize == 0 || indicesDsize == 0) {
         result = ge::AscendString(
             R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "Unsupported dtype on aicore."})");
         return ge::GRAPH_FAILED;
     }
 
-    const int64_t xDsize = GetDtypeSize(xDtype);
-    const int64_t xSize = GetTensorSize(xShape);
-    if (xDsize * xSize > INT_MAX_NUM) {
-        result = ge::AscendString(
-            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "x is too large for aicore."})");
-        return ge::GRAPH_FAILED;
-    }
+    const int64_t paramsTotal = GetTensorSize(xShape);
+    const int64_t indicesTotal = GetTensorSize(indexShape);
     if (xShape.GetDim(axis) > INT_MAX_NUM / HALF) {
         result = ge::AscendString(
-            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "shape range of x axis is too large for aicore."})");
+            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "shape range of x axis is larger than the threshold."})");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t paramsBlocknum = BLOCK_SIZE / paramsDsize;
+    const int64_t indicesBlocknum = BLOCK_SIZE / indicesDsize;
+    const int64_t largeNumPerBlock = std::max(paramsBlocknum, indicesBlocknum);
+    const int64_t paramsTotalCeil = CeilDiv(paramsTotal, paramsBlocknum) * paramsBlocknum * paramsDsize;
+    if (paramsTotalCeil > INT_MAX_NUM) {
+        result = ge::AscendString(
+            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "params num is too large."})");
         return ge::GRAPH_FAILED;
     }
 
-    if (IsLastAxisSupport(xShape, indexShape, axis, xDtype, indexDtype)) {
+    if (IsLastAxisSupport(xShape, indexShape, axis, xDtype, indexDtype, largeNumPerBlock)) {
         result = ge::AscendString(
             R"({"isSupported": "True", "dynamicCompileStatic": "True", "reason": "AICore CheckSupport Passed."})");
         return ge::GRAPH_SUCCESS;
     }
 
-    const int64_t indexSize = GetTensorSize(indexShape);
-    if (xDsize * xSize > SELF_BOUND && indexSize > INDEX_BOUND) {
+    if (paramsTotalCeil >= CONVERT_TO_AICPU_UB && indicesTotal >= INDICES_NUM_THRESHOULD) {
         result = ge::AscendString(
-            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "shape is too large for aicore."})");
+            R"({"isSupported": "False", "dynamicCompileStatic": "True", "reason": "params num is larger than convert_to_aicpu_ub and indices num is larger than 2k."})");
         return ge::GRAPH_FAILED;
     }
 
@@ -287,7 +278,6 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("dim").AttrType(OPTIONAL).Int(0);
-        this->AICore().SetCheckSupport(CheckIfAICoreSupported);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
@@ -305,7 +295,8 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(true)
             .ExtendCfgInfo("opInterface.value", "gather_elements")
-            .ExtendCfgInfo("opFile.value", "gather_elements");
+            .ExtendCfgInfo("opFile.value", "gather_elements")
+            .ExtendCfgInfo("aclnnSupport.value", "aclnn_only");
         aicoreConfig910b.Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_FLOAT,  ge::DT_UINT8,  ge::DT_INT8,   ge::DT_UINT16,
@@ -353,6 +344,7 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND});
         this->AICore().AddConfig("ascend910b", aicoreConfig910b);
         this->AICore().AddConfig("ascend910_93", aicoreConfig910b);
+        this->AICore().SetCheckSupport(CheckIfAICoreSupported);
     }
 };
 
