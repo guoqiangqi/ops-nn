@@ -34,7 +34,6 @@
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
 #include "simt_api/common_functions.h"
-#include "simt_api/device_functions.h"
 
 namespace NsForeachAddList {
 
@@ -95,47 +94,44 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
     }
 }
 
-// ========== INT16 Cast compute kernel: y = x1 + x2 * alpha (via FP32 intermediate) ==========
+// ========== INT16 compute kernel: y = x1 + x2 * alpha (int64 integer mul-add, wraparound) ==========
 template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListInt16CastSimt(
-    IDX_T count, __gm__ int16_t* x1, __gm__ int16_t* x2, float alphaVal, __gm__ int16_t* y)
+    IDX_T count, __gm__ int16_t* x1, __gm__ int16_t* x2, int32_t alphaVal, __gm__ int16_t* y)
 {
     for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
          index += static_cast<IDX_T>(Simt::GetThreadNum())) {
-        float x1_val = static_cast<float>(x1[index]);
-        float x2_val = static_cast<float>(x2[index]);
-        float result = x1_val + x2_val * alphaVal;
-        int32_t r = __float2int_rn(result);
+        int64_t x1_val = static_cast<int64_t>(x1[index]);
+        int64_t x2_val = static_cast<int64_t>(x2[index]);
+        int64_t r = x1_val + x2_val * alphaVal;
         y[index] = static_cast<int16_t>((r & 0x7FFF) - (r & 0x8000));
     }
 }
 
-// ========== INT8 Cast compute kernel: y = x1 + x2 * alpha (via FP32 intermediate) ==========
+// ========== INT8 compute kernel: y = x1 + x2 * alpha (int64 integer mul-add, wraparound) ==========
 template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListInt8CastSimt(
-    IDX_T count, __gm__ int8_t* x1, __gm__ int8_t* x2, float alphaVal, __gm__ int8_t* y)
+    IDX_T count, __gm__ int8_t* x1, __gm__ int8_t* x2, int32_t alphaVal, __gm__ int8_t* y)
 {
     for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
          index += static_cast<IDX_T>(Simt::GetThreadNum())) {
-        float x1_val = static_cast<float>(x1[index]);
-        float x2_val = static_cast<float>(x2[index]);
-        float result = x1_val + x2_val * alphaVal;
-        int32_t r = __float2int_rn(result);
+        int64_t x1_val = static_cast<int64_t>(x1[index]);
+        int64_t x2_val = static_cast<int64_t>(x2[index]);
+        int64_t r = x1_val + x2_val * alphaVal;
         y[index] = static_cast<int8_t>((r & 0x7F) - (r & 0x80));
     }
 }
 
-// ========== UINT8 Cast compute kernel: y = x1 + x2 * alpha (via FP32 intermediate) ==========
+// ========== UINT8 compute kernel: y = x1 + x2 * alpha (int64 integer mul-add, wraparound) ==========
 template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListUint8CastSimt(
-    IDX_T count, __gm__ uint8_t* x1, __gm__ uint8_t* x2, float alphaVal, __gm__ uint8_t* y)
+    IDX_T count, __gm__ uint8_t* x1, __gm__ uint8_t* x2, int32_t alphaVal, __gm__ uint8_t* y)
 {
     for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
          index += static_cast<IDX_T>(Simt::GetThreadNum())) {
-        float x1_val = static_cast<float>(x1[index]);
-        float x2_val = static_cast<float>(x2[index]);
-        float result = x1_val + x2_val * alphaVal;
-        int32_t r = __float2int_rn(result);
+        int64_t x1_val = static_cast<int64_t>(x1[index]);
+        int64_t x2_val = static_cast<int64_t>(x2[index]);
+        int64_t r = x1_val + x2_val * alphaVal;
         y[index] = static_cast<uint8_t>(r & 0xFF);
     }
 }
@@ -312,7 +308,7 @@ __aicore__ inline void ForeachAddListProcessBf16(float alphaVal, GM_ADDR x1, GM_
 }
 
 // INT16 Process: iterates tensors, dispatches INT16 Cast VF kernel with IDX_T selection
-__aicore__ inline void ForeachAddListProcessInt16(float alphaVal, GM_ADDR x1, GM_ADDR x2, GM_ADDR y,
+__aicore__ inline void ForeachAddListProcessInt16(int32_t alphaVal, GM_ADDR x1, GM_ADDR x2, GM_ADDR y,
                                                   const ForeachAddListTilingData* tilingData)
 {
     int32_t coreId = GetBlockIdx();
@@ -352,7 +348,7 @@ __aicore__ inline void ForeachAddListProcessInt16(float alphaVal, GM_ADDR x1, GM
 }
 
 // INT8 Process: iterates tensors, dispatches INT8 Cast VF kernel with IDX_T selection
-__aicore__ inline void ForeachAddListProcessInt8(float alphaVal, GM_ADDR x1, GM_ADDR x2, GM_ADDR y,
+__aicore__ inline void ForeachAddListProcessInt8(int32_t alphaVal, GM_ADDR x1, GM_ADDR x2, GM_ADDR y,
                                                  const ForeachAddListTilingData* tilingData)
 {
     int32_t coreId = GetBlockIdx();
@@ -392,7 +388,7 @@ __aicore__ inline void ForeachAddListProcessInt8(float alphaVal, GM_ADDR x1, GM_
 }
 
 // UINT8 Process: iterates tensors, dispatches UINT8 Cast VF kernel with IDX_T selection
-__aicore__ inline void ForeachAddListProcessUint8(float alphaVal, GM_ADDR x1, GM_ADDR x2, GM_ADDR y,
+__aicore__ inline void ForeachAddListProcessUint8(int32_t alphaVal, GM_ADDR x1, GM_ADDR x2, GM_ADDR y,
                                                   const ForeachAddListTilingData* tilingData)
 {
     int32_t coreId = GetBlockIdx();
