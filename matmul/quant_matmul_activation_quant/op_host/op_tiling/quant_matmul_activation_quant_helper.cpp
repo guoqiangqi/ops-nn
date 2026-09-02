@@ -478,15 +478,20 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeValid(const gert::Shape&
                 return false);
 
     // K 维取最后两维中的对应位置，以跳过 batch 前缀（与 InitMatmulSize 保持一致）
-    auto x2KDimValue = static_cast<uint64_t>(this->inputParams_.transB ?
-                                                 x2Shape.GetDim(x2ShapeLength - LAST_FIRST_DIM_INDEX) :
-                                                 x2Shape.GetDim(x2ShapeLength - LAST_SECOND_DIM_INDEX));
-    auto x1KDimValue = static_cast<uint64_t>(this->inputParams_.transA ?
-                                                 x1Shape.GetDim(x1ShapeLength - LAST_SECOND_DIM_INDEX) :
-                                                 x1Shape.GetDim(x1ShapeLength - LAST_FIRST_DIM_INDEX));
+    constexpr int64_t UNKNOWN_DIM = -1;
+    auto x2KDimValue = this->inputParams_.transB ? x2Shape.GetDim(x2ShapeLength - LAST_FIRST_DIM_INDEX) :
+                                                   x2Shape.GetDim(x2ShapeLength - LAST_SECOND_DIM_INDEX);
+    auto x1KDimValue = this->inputParams_.transA ? x1Shape.GetDim(x1ShapeLength - LAST_SECOND_DIM_INDEX) :
+                                                   x1Shape.GetDim(x1ShapeLength - LAST_FIRST_DIM_INDEX);
+    OP_CHECK_IF(x1KDimValue == UNKNOWN_DIM || x2KDimValue == UNKNOWN_DIM,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(this->inputParams_.opName, "x1K, x2K",
+                                                       FormatString("%ld, %ld", x1KDimValue, x2KDimValue).c_str(),
+                                                       "dynamic shape is not supported, the K dimension of x1 and x2 "
+                                                       "must not be unknown (-1)"),
+                return false);
     OP_CHECK_IF(x1KDimValue != x2KDimValue,
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(this->inputParams_.opName, "x1K, x2K",
-                                                       FormatString("%lu, %lu", x1KDimValue, x2KDimValue).c_str(),
+                                                       FormatString("%ld, %ld", x1KDimValue, x2KDimValue).c_str(),
                                                        "the K dimension of x1 must be equal to the K dimension of x2"),
                 return false);
     return true;

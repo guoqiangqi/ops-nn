@@ -122,17 +122,6 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTens
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // NZ情况下，x2的k和n不能为1
-    int64_t dim1 = x2->GetViewShape().GetDimNum() - 1;
-    int64_t dim2 = x2->GetViewShape().GetDimNum() - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM;
-    if (x2->GetViewShape().GetDim(dim2) == 1 || x2->GetViewShape().GetDim(dim1) == 1) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            API_NAME, "x2 K, x2 N",
-            FormatString("%ld, %ld", x2->GetViewShape().GetDim(dim2), x2->GetViewShape().GetDim(dim1)).c_str(),
-            "when the format of x2 is FRACTAL_NZ, the k dimension and n dimension of x2 can not be 1");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-
     OP_LOGD("QuantMatmulWeightNz check params success.");
     return ACLNN_SUCCESS;
 }
@@ -143,6 +132,17 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
     MatmulShapeInfo shapeInfo = GetMatmulShapeInfo(params);
     CHECK_COND(CheckShapeInfoMatch(params, shapeInfo, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
                "CheckShapeInfoMatch failed.");
+
+    // NZ情况下，x2的k和n不能为1
+    int64_t dim1 = x2->GetViewShape().GetDimNum() - 1;
+    int64_t dim2 = x2->GetViewShape().GetDimNum() - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM;
+    if (x2->GetViewShape().GetDim(dim2) == 1 || x2->GetViewShape().GetDim(dim1) == 1) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            API_NAME, params.transposeX2 ? "x2 N, x2 K" : "x2 K, x2 N",
+            FormatString("%ld, %ld", x2->GetViewShape().GetDim(dim2), x2->GetViewShape().GetDim(dim1)).c_str(),
+            "when the format of x2 is FRACTAL_NZ, the k dimension and n dimension of x2 can not be 1");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     if (!CheckMKN(shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim, API_NAME)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckMKN failed.");

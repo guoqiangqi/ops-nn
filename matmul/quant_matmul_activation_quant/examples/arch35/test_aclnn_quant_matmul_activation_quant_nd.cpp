@@ -77,36 +77,6 @@ void Finalize(int32_t deviceId, aclrtStream stream)
     aclrtResetDevice(deviceId);
     aclFinalize();
 }
-// 将float8_e4m3的uint8_t表示转换为float表示
-float Fp8E4M3ToFloat(uint8_t h)
-{
-    int sign = (h >> 7) & 0x1;
-    int exponent = (h >> 3) & 0xF;
-    int mantissa = h & 0x7U;
-    float value = 0.0f;
-    if (exponent == 0) {
-        if (mantissa == 0) {
-            return sign ? -0.0f : 0.0f;
-        } else {
-            value = static_cast<float>(mantissa) / 8.0f;
-            value = ldexp(value, -6);
-        }
-    } else {
-        value = static_cast<float>(mantissa) / 8.0f + 1.0f;
-        value = ldexp(value, exponent - 7);
-    }
-
-    return sign ? -value : value;
-}
-
-float Fp8E8M0ToFloat(uint8_t h)
-{
-    uint32_t exponent = h & 0x00FFU; // exponent bits
-    // mantissa 左移 23 - 7
-    uint32_t fBits = exponent << 23;
-    // 强转float
-    return *reinterpret_cast<float*>(&fBits);
-}
 
 int AclnnQuantMatmulActivationQuantTest(int32_t deviceId, aclrtStream& stream)
 {
@@ -205,7 +175,7 @@ int AclnnQuantMatmulActivationQuantTest(int32_t deviceId, aclrtStream& stream)
                       size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, Fp8E4M3ToFloat(resultData[i]));
+        LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
     }
     size = GetShapeSize(outScaleShape);
     std::vector<uint8_t> scaleData(size, 0);
@@ -214,7 +184,7 @@ int AclnnQuantMatmulActivationQuantTest(int32_t deviceId, aclrtStream& stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result from device to host failed. ERROR: %d\n", ret);
               return ret);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("scale[%ld] is: %f\n", i, Fp8E8M0ToFloat(scaleData[i]));
+        LOG_PRINT("scale[%ld] is: %d\n", i, scaleData[i]);
     }
     return ACL_SUCCESS;
 }

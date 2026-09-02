@@ -54,10 +54,10 @@ static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {
 
 constexpr uint32_t MX_X1_DIM = 2U;
 constexpr uint32_t MX_X1_DIM_MIN = 2U;
-constexpr uint32_t MX_X1_DIM_MAX = 6L;
+constexpr uint32_t MX_X1_DIM_MAX = 6U;
 constexpr uint32_t MX_X2_DIM = 2U;
 constexpr uint32_t MX_X2_DIM_MIN = 4U;
-constexpr uint32_t MX_X2_DIM_MAX = 8L;
+constexpr uint32_t MX_X2_DIM_MAX = 8U;
 constexpr uint32_t MX_X1_SCALE_DIM = 3U;
 constexpr uint32_t MX_X2_SCALE_DIM = 3U;
 constexpr uint32_t PERTENSOR_SCALE_DIM = 1U;
@@ -77,15 +77,6 @@ static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 static const int64_t PERGROUP_GROUP_SIZE = 32L;
 static const size_t MX_SCALE_MAX_DIM = 3;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
-
-static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
-{
-    if (x1 == nullptr || x2 == nullptr) {
-        return false;
-    }
-    return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
-           (x2->GetDataType() == op::DataType::DT_FLOAT || x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1);
-}
 
 static inline bool IsFloatEqual(float a, float b) { return std::abs(a - b) <= std::numeric_limits<float>::epsilon(); }
 
@@ -325,8 +316,11 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, boo
 static inline aclnnStatus IsMxQuantDim(const QuantMatmulActivationQuantWeightNzParams& params, const char* apiName)
 {
     int64_t x1DimNum = static_cast<int64_t>(params.x1->GetViewShape().GetDimNum());
+    int64_t x2DimNum = static_cast<int64_t>(params.x2->GetViewShape().GetDimNum());
     int64_t x1BatchDimNum = std::max<int64_t>(x1DimNum - static_cast<int64_t>(MX_X1_DIM), 0);
-    int64_t expectedScaleDimNum = static_cast<int64_t>(MX_X1_SCALE_DIM) + x1BatchDimNum;
+    int64_t x2BatchDimNum = std::max<int64_t>(x2DimNum - static_cast<int64_t>(MX_X2_DIM), 0);
+    int64_t maxBatchDimNum = std::max(x1BatchDimNum, x2BatchDimNum);
+    int64_t expectedScaleDimNum = static_cast<int64_t>(MX_X1_SCALE_DIM) + maxBatchDimNum;
 
     auto x1ScaleDimNum = params.x1Scale->GetViewShape().GetDimNum();
     auto x2ScaleDimNum = params.x2Scale->GetViewShape().GetDimNum();
@@ -334,8 +328,8 @@ static inline aclnnStatus IsMxQuantDim(const QuantMatmulActivationQuantWeightNzP
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             apiName, "x2Scale", FormatString("%zuD", x2ScaleDimNum).c_str(),
             FormatString("when the quantization mode is mx, the shape dim of x2Scale must be %ld "
-                         "(batch dim of x1 %ld + fixed dim %zu)",
-                         expectedScaleDimNum, x1BatchDimNum, MX_X2_SCALE_DIM)
+                         "(max batch dim of x1 %ld and x2 %ld + fixed dim %zu)",
+                         expectedScaleDimNum, x1BatchDimNum, x2BatchDimNum, MX_X2_SCALE_DIM)
                 .c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -343,8 +337,8 @@ static inline aclnnStatus IsMxQuantDim(const QuantMatmulActivationQuantWeightNzP
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             apiName, "x1Scale", FormatString("%zuD", x1ScaleDimNum).c_str(),
             FormatString("when the quantization mode is mx, the shape dim of x1Scale must be %ld "
-                         "(batch dim of x1 %ld + fixed dim %zu)",
-                         expectedScaleDimNum, x1BatchDimNum, MX_X1_SCALE_DIM)
+                         "(max batch dim of x1 %ld and x2 %ld + fixed dim %zu)",
+                         expectedScaleDimNum, x1BatchDimNum, x2BatchDimNum, MX_X1_SCALE_DIM)
                 .c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -433,14 +427,7 @@ static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantWeightNzPar
     auto x2ScaleDtype = params.x2Scale->GetDataType();
     auto yDtype = params.y->GetDataType();
     auto yScaleDtype = params.yScale->GetDataType();
-    if (yDtype != static_cast<op::DataType>(params.y_dtype)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            apiName, "y", op::ToString(yDtype).GetString(),
-            FormatString("the dtype of y must be %s, which is the same as x1",
-                         op::ToString(static_cast<op::DataType>(params.y_dtype)).GetString())
-                .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
+
     if (IsMxFp8Input(params.x1, params.x2, params.y, params.yScale)) {
         CHECK_COND(IsMxQuantDim(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
                    "Check IsMxQuantDim failed.");
@@ -472,6 +459,15 @@ static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantWeightNzPar
                 op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
                 op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString(),
                 op::ToString(yDtype).GetString(), op::ToString(yScaleDtype).GetString())
+                .c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    if (yDtype != static_cast<op::DataType>(params.y_dtype)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            apiName, "y", op::ToString(yDtype).GetString(),
+            FormatString("the dtype of y must be %s, which is the same as x1",
+                         op::ToString(static_cast<op::DataType>(params.y_dtype)).GetString())
                 .c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -745,7 +741,7 @@ static inline bool CheckGroupSize(QuantMatmulActivationQuantWeightNzParams& para
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             apiName, "groupSize, groupSizeM, groupSizeN, groupSizeK",
             FormatString("%ld, %lu, %lu, %lu", groupSize, groupSizeM, groupSizeN, groupSizeK).c_str(),
-            "when the quantization mode is mx, groupSize must be 4295032864 and Torch API group_sizes must be [1, "
+            "when the quantization mode is mx, groupSize must be 4295098464 and Torch API group_sizes must be [1, "
             "1, 32]");
         return false;
     }
