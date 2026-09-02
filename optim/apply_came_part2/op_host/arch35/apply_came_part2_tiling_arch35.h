@@ -63,7 +63,6 @@ TILING_DATA_FIELD_DEF(int64_t, cRcLoopCount);
 TILING_DATA_FIELD_DEF(int64_t, cRcNumPerLoop);
 TILING_DATA_FIELD_DEF(int64_t, cRcNumTailLoop);
 
-TILING_DATA_FIELD_DEF(int64_t, tilingKey)
 TILING_DATA_FIELD_DEF(int64_t, workspaceSize)
 
 TILING_DATA_FIELD_DEF_STRUCT(ConfusionTransposeTiling, rcPerLoopTransposeTiling);
