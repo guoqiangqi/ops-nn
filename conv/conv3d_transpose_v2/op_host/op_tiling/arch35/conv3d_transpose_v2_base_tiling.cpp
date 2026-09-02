@@ -21,12 +21,9 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-// P9's planner and serialization are defined once in the shared
-// Conv3DBackpropInputV2 translation unit.  This file only registers the
-// transpose adapter, keeping the operation-specific layer free of a second
-// searcher or ABI writer.
-REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2PolyphaseTiling, 94);
-REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2OneDimWTileTiling, 95);
+// The shared W-tile planner owns P9-first/1-D-fallback selection and ABI
+// serialization; transpose contributes one thin operation adapter only.
+REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2InnerProductWTileTiling, 94);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2SmallKernelTiling, 96);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2KernelSplitFullLoadTiling, 97);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2KernelSplitTiling, 98);

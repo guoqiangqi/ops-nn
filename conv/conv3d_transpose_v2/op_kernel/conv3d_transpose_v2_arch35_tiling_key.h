@@ -19,10 +19,10 @@
 // The host build keeps the repository's conv/ hierarchy, while the Ascend C
 // source-copy build flattens each operator below its own source directory.
 // Resolve the one shared contract in both layouts without duplicating it.
-#if __has_include("../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase_contract.h")
-#include "../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase_contract.h"
+#if __has_include("../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_inner_product_w_tile_contract.h")
+#include "../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_inner_product_w_tile_contract.h"
 #else
-#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase_contract.h"
+#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_inner_product_w_tile_contract.h"
 #endif
 
 #define TPL_NO_TRANSPOSE_NO_REVERSE 0
@@ -42,8 +42,8 @@
 #define TPL_GM_TO_L1_NO_HK 2
 #define TPL_GM_TO_L1_NO_HK_WK 3
 #define TPL_SMALL_KERNEL 4
-#define TPL_1D_W_TILE 5
-#define TPL_POLYPHASE CONV3D_DX_POLYPHASE_LOAD_B2
+#define TPL_1D_W_TILE CONV3D_DX_INNER_PRODUCT_W_TILE_1D_LOAD_B1
+#define TPL_POLYPHASE CONV3D_DX_INNER_PRODUCT_W_TILE_P9_LOAD_B2
 
 // 模板参数
 ASCENDC_TPL_ARGS_DECL(Conv3dTransposeV2Arch35,
