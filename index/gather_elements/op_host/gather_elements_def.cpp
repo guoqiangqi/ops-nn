@@ -344,7 +344,9 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND});
         this->AICore().AddConfig("ascend910b", aicoreConfig910b);
         this->AICore().AddConfig("ascend910_93", aicoreConfig910b);
+#if (__NPU_ARCH__ == 2201) // bf16 is only supported by 950
         this->AICore().SetCheckSupport(CheckIfAICoreSupported);
+#endif    
     }
 };
 
