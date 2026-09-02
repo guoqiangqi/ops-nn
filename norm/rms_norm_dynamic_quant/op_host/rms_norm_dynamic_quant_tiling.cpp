@@ -517,7 +517,7 @@ ge::graphStatus Tiling4RmsNormDynamicQuant(gert::TilingContext* context)
 {
     OP_CHECK_IF(nullptr == context, OP_LOGE("RmsNormDynamicQuant", "Context is null"), return ge::GRAPH_FAILED);
     OP_LOGI(context->GetNodeName(), "Enter Tiling4RmsNormDynamicQuant");
-    auto ptrCompileInfo = static_cast<const RmsNormDynamicQuantCompileInfo*>(context->GetCompileInfo());
+    auto ptrCompileInfo = reinterpret_cast<const RmsNormDynamicQuantCompileInfo*>(context->GetCompileInfo());
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     platform_ascendc::SocVersion curSocVersion = (ptrCompileInfo) == nullptr ? ascendcPlatform.GetSocVersion() :
                                                                                ptrCompileInfo->curSocVersion;
