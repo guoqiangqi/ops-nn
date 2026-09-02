@@ -9,13 +9,16 @@
  */
 
 /*!
- * \file conv3d_backprop_input_v2_1d_w_tile_tiling.h
- * \brief 一维卷积反向输入 W 轴 L1 切分模板。
+ * \file conv3d_backprop_input_v2_inner_product_w_tile_tiling.h
+ * \brief Shared inner-product W-tile tiling for 1-D and P9 paths.
  */
-#ifndef CONV3D_BACKPROP_INPUT_V2_1D_W_TILE_TILING_H
-#define CONV3D_BACKPROP_INPUT_V2_1D_W_TILE_TILING_H
+#ifndef CONV3D_BACKPROP_INPUT_V2_INNER_PRODUCT_W_TILE_TILING_H
+#define CONV3D_BACKPROP_INPUT_V2_INNER_PRODUCT_W_TILE_TILING_H
+
+#include <cstdint>
 
 #include "conv3d_backprop_input_v2_inner_product_tiling.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_inner_product_w_tile_contract.h"
 
 namespace Ops {
 namespace NN {
@@ -37,30 +40,44 @@ struct OneDimWTileDenseFullKPlan {
     uint8_t a1Pbuffer = 1;     // L1 允许时使用双 A1，否则使用单 A1
 };
 
-// Conv3DBackpropInputV2 共享实现；Conv3DTransposeV2 与其他模板一致，通过派生类注册使用。
-class Conv3DDXV2OneDimWTileTiling : public Conv3DDXV2InnerProductTiling {
+// One host class owns both W-tile planners.  The mode is selected in
+// IsCapable() with P9 first and the legacy 1-D contract as fallback.
+class Conv3DDXV2InnerProductWTileTiling : public Conv3DDXV2InnerProductTiling {
 public:
-    explicit Conv3DDXV2OneDimWTileTiling(gert::TilingContext* context) : Conv3DDXV2InnerProductTiling(context)
+    explicit Conv3DDXV2InnerProductWTileTiling(gert::TilingContext* context)
+        : Conv3DDXV2InnerProductTiling(context)
     {
         Reset();
     }
-    ~Conv3DDXV2OneDimWTileTiling() override = default;
+    ~Conv3DDXV2InnerProductWTileTiling() override = default;
 
 protected:
     bool IsCapable() override;
     ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    uint64_t GetTilingKey() const override;
 
 private:
-    bool HasSupportedContract() const;
+    bool IsOneDimCapable();
+    ge::graphStatus DoOneDimLibApiTiling();
+    bool HasSupportedOneDimContract() const;
     bool HasLegacyContract() const;
     bool HasDenseFullKBiasContract() const;
     bool SolveDenseFullKPlan(OneDimWTileDenseFullKPlan& plan) const;
     ge::graphStatus SetLegacyTiling();
     ge::graphStatus SetDenseFullKTiling(const OneDimWTileDenseFullKPlan& plan);
+
+    bool IsPolyphaseCapable();
+    ge::graphStatus DoPolyphaseLibApiTiling();
+    ge::graphStatus GetPolyphaseWorkspaceSize();
+    uint64_t GetPolyphaseTilingKey() const;
+
+    enum class SelectedMode : uint8_t { NONE, ONE_DIM_W_TILE, POLYPHASE_P9 };
+    SelectedMode selectedMode_ = SelectedMode::NONE;
 };
 
 } // namespace Conv
 } // namespace NN
 } // namespace Ops
 
-#endif // CONV3D_BACKPROP_INPUT_V2_1D_W_TILE_TILING_H
+#endif // CONV3D_BACKPROP_INPUT_V2_INNER_PRODUCT_W_TILE_TILING_H
