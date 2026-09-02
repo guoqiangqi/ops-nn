@@ -21,17 +21,28 @@ def _from_numpy(arr):
     return torch.from_numpy(arr)
 
 
-# 加载共享 compare 钩子。Spec.tolerance 只收 2.1 四标准，isclose 是 CLI-only
-# 别名且其 rtol/atol 键会被 _resolve_params 丢弃；--compare close 又会无差别波及
-# float32 输出。故用 TestSpec compare 钩子做 per-output 路由：output[5] 走 isclose
-# 混合容差，其余输出保持原 stat_rel_err/binary_equal。详见 _fused_linear_online_max_sum_compare.py。
-import importlib.util as _ilu
-import os as _os
-_cmp_spec = _ilu.spec_from_file_location(
-    "_floms_compare_kernel",
-    _os.path.join(_os.path.dirname(__file__), "_fused_linear_online_max_sum_compare.py"))
-_compare_mod = _ilu.module_from_spec(_cmp_spec)
-_cmp_spec.loader.exec_module(_compare_mod)
+# 精度规则：
+# 1. golden：FP16/BF16 浮点输入在计算前全部升精度到 FP32（matmul 前完成），
+#    后续 max/sub/exp/sum 全程 FP32；output[5] 仅在产出时降回输入 dtype。
+# 2. third_party（class ThirdPartyImpl）：三方全程不升精度，以输入原生 dtype
+#    计算，输出[5] 为原生 matmul 结果，供 cross_check（NPU误差/三方误差）判定。
+# Spec.tolerance 按 dtype 路由：output[5] 是唯一 fp16/bf16 输出 -> cross_check L1；
+# float32 -> stat_rel_err(0.001)；int/uint -> binary_equal。远端 XPU 不可用时
+# output[5] GOLDEN_FAILURE。
+
+
+def _packbits_target_mask(target, vocab_start_index, vocab_end_index):
+    bt = target.shape[0]
+    pad_num = (bt + 7) // 8 * 8 - bt
+    if pad_num > 0:
+        target_pad = torch.nn.functional.pad(target, (0, pad_num), "constant", 0)
+        mask_pad = (target_pad < vocab_start_index) | (target_pad >= vocab_end_index)
+    else:
+        mask_pad = (target < vocab_start_index) | (target >= vocab_end_index)
+    tm_uint8 = mask_pad.to(torch.uint8).cpu().numpy().reshape([-1, 8])
+    tm_flip = np.flip(tm_uint8, axis=1)
+    return np.packbits(tm_flip, axis=1).reshape(-1).astype(np.uint8)
+
 
 __spec__ = {"fused_linear_online_max_sum": "FusedLinearOnlineMaxSumKernelSpec"}
 
@@ -81,17 +92,54 @@ class FusedLinearOnlineMaxSumKernelSpec:
             results.append(np.array([], dtype=np.float32))
         return results
 
-    # compare 钩子接管全部输出的比对路由（返回非 None 即采信，跳过 standards）：
-    #   output[5] (vocab_parallel_logits, fp16/bf16) -> isclose 混合容差 (rtol+atol)
-    #   float32 输出 -> stat_rel_err(0.001)；int/uint -> binary_equal（逐字复刻框架）
-    # tolerance 仍声明 stat_rel_err/binary_equal（validator 只收 2.1 标准），
-    # 仅在 compare 未接管时作为 fallback 判据。
-    compare = staticmethod(_compare_mod.compare)
+    class ThirdPartyImpl:
+        """GPU 三方参考实现（类形式）。三方不升精度：全程以输入原生 dtype
+        （fp16/bf16）计算，输出[5] 即原生 matmul 结果，误差反映竞品在同
+        dtype 下的自然舍入，供 cross_check 比值判定。"""
+
+        def __init__(self, vocab_start_index=0, vocab_end_index=0,
+                     vocab_parallel_logits_out_flag=False, **kwargs):
+            self.vocab_start_index = vocab_start_index
+            self.vocab_end_index = vocab_end_index
+            self.output_logits = vocab_parallel_logits_out_flag
+
+        def __call__(self, input, weight, target, **kwargs):
+            vpl = torch.matmul(input, weight.t())
+            logits_max_local = torch.max(vpl, dim=-1)[0]
+            logits_sub = vpl - logits_max_local.unsqueeze(dim=-1)
+            target_mask = (target < self.vocab_start_index) | (target >= self.vocab_end_index)
+            masked_target = target.clone() - self.vocab_start_index
+            masked_target[target_mask] = 0
+            target_mask_out = _packbits_target_mask(target, self.vocab_start_index, self.vocab_end_index)
+            target_mask_out_t = torch.from_numpy(target_mask_out)
+            partition_vocab_size = vpl.size()[-1]
+            logits_2d = logits_sub.view(-1, partition_vocab_size)
+            masked_target_1d = masked_target.view(-1)
+            arange_1d = torch.arange(start=0, end=logits_2d.size()[0], device=vpl.device)
+            predicted_logits_1d = logits_2d[arange_1d, masked_target_1d]
+            predicted_logits = predicted_logits_1d.view_as(target)
+            predicted_logits[target_mask] = 0.0
+            logits_exp = torch.exp(logits_sub)
+            sum_exp_logits = torch.sum(logits_exp, dim=-1)
+            results = [
+                logits_max_local,
+                sum_exp_logits,
+                predicted_logits,
+                target_mask_out_t,
+                masked_target,
+            ]
+            if self.output_logits:
+                results.append(vpl)          # 原生 dtype，无需 cast
+            else:
+                results.append(torch.empty(0, dtype=vpl.dtype))
+            return results
+
+    third_party = {"torch": ThirdPartyImpl}
 
     tolerance = {
         "float32": {"standard": "stat_rel_err", "threshold": 0.001},
-        "float16": {"standard": "stat_rel_err", "threshold": 0.01},
-        "bfloat16": {"standard": "stat_rel_err", "threshold": 0.01},
+        "float16": {"standard": "cross_check", "level": "L1"},
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
         "uint8": {"standard": "binary_equal"},
         "int32": {"standard": "binary_equal"},
         "int64": {"standard": "binary_equal"},

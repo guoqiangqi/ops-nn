@@ -52,11 +52,7 @@ constexpr uint64_t DATA_THREE_REPEAT_B32 = 192;
 constexpr uint64_t THRESHOLD_BLOCK_NUM = 8;
 constexpr uint32_t THRESHOLD_DIM_M = 5;
 constexpr uint64_t SYNC_MODE2 = 2;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-constexpr uint64_t SYNC_MODE_CROSS_CORE = 4;
-#else
-constexpr uint64_t SYNC_MODE_CROSS_CORE = 2;
-#endif
+constexpr uint64_t SYNC_MODE_CROSS_CORE = 4; // 3510 专用：模板 CrossCore flag 模式（mode 4）；仅在 3510 的 CVProcess 分支被引用
 constexpr uint64_t FLAG_ID_MAX = 16;
 constexpr uint64_t SYNC_AIC_AIV_FLAG_FIVE = 5;
 constexpr uint64_t SYNC_AIV_AIC_FLAG_SIX = 6;
@@ -214,9 +210,7 @@ protected:
     GlobalTensor<float> gmPredictedLogitsLocal_;
     GlobalTensor<uint8_t> gmTargetMask_;
     GlobalTensor<targetT> gmMaskedTarget_;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-    GlobalTensor<inputT> gmVocabParallelLogitsOut_;
-#endif
+    GlobalTensor<inputT> gmVocabParallelLogitsOut_; // 3510 专用：mmOut 走 workspace 时 output[5] 独立绑定；未绑定时为空句柄
     GlobalTensor<mmT> mmOutTensor_;
     // gm workspace
     GlobalTensor<float> gmOnlineMax_;
@@ -258,9 +252,7 @@ protected:
 
     LocalTensor<int32_t> vecIndexTensor;
     LocalTensor<float> vocabParallelLogitsOutTensor;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-    LocalTensor<inputT> vocabParallelLogitsOutCastTensor;
-#endif
+    LocalTensor<inputT> vocabParallelLogitsOutCastTensor; // 3510 专用：fp32 mmOut Cast 回写 output[5] 的中转；未 GetWithOffset 前不占 UB
     LocalTensor<float> maxTensor;
     LocalTensor<float> brcbMaxTensor;
     LocalTensor<float> brcbSumTensor;
