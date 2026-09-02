@@ -149,6 +149,12 @@ private:
 
 void SetCubeCoreNum(uint32_t coreNum);
 
+void SetPlatformInfoAvailable(bool available);
+
+void SetPlatformL1Size(uint64_t l1Size);
+
+void ResetPlatformInfo();
+
 } // namespace op
 
 #endif // OPS_MATH_DEV_TESTS_UT_OP_API_STUB_OPDEV_PLATFORM_H
