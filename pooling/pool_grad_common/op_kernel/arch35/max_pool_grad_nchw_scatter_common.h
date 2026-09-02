@@ -43,7 +43,7 @@ __aicore__ inline void IndexConvNchw(Reg::RegTensor<T>& argmaxReg, Reg::RegTenso
     AscendC::Reg::Div(hTmpIndexReg, argmaxReg, wOutputConstReg, allMask);
     if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::Reg::Adds(tmpReg, hTmpIndexReg, T(-curHIndex), allMask);
-        AscendC::Reg::Cast<int32_t, int64_t, castTraitI64I32>(hIndexReg, tmpReg, allMask);
+        AscendC::Reg::Cast<int32_t, int64_t, PoolGradCommon::castTraitI64I32>(hIndexReg, tmpReg, allMask);
         AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)hIndexReg, (AscendC::Reg::RegTensor<int64_t>&)hIndexReg);
     } else {
         AscendC::Reg::Adds(hIndexReg, hTmpIndexReg, T(-curHIndex), allMask);
@@ -53,7 +53,7 @@ __aicore__ inline void IndexConvNchw(Reg::RegTensor<T>& argmaxReg, Reg::RegTenso
     AscendC::Reg::Sub(wTmpIndexReg, argmaxReg, wTmpIndexReg, allMask);
     if constexpr (std::is_same<T, int64_t>::value) {
         AscendC::Reg::Adds(tmpReg, wTmpIndexReg, T(-curWIndex), allMask);
-        AscendC::Reg::Cast<int32_t, int64_t, castTraitI64I32>(wIndexReg, tmpReg, allMask);
+        AscendC::Reg::Cast<int32_t, int64_t, PoolGradCommon::castTraitI64I32>(wIndexReg, tmpReg, allMask);
         AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)wIndexReg, (AscendC::Reg::RegTensor<int64_t>&)wIndexReg);
     } else {
         AscendC::Reg::Adds(wIndexReg, wTmpIndexReg, T(-curWIndex), allMask);

@@ -19,7 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
-#include "max_pool3d_grad_struct.h"
+#include "../../pool_grad_common/arch35/pool3d_grad_struct_common.h"
 #include "../pool_3d_common/arch35/pool_3d_grad_kernel_base.h"
 
 namespace MaxPool3DSmallKernelNameSpace {
@@ -266,13 +266,16 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
     wOutputAligned_ = (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
                       MAX_DATA_NUM_IN_ONE_BLOCK;
-    dArgmaxActualStart = PStart(dAxisIndex_ * dOutputInner_, padD_, kernelD_, dilationD_,
+    dArgmaxActualStart = PoolGradCommon::PStart(dAxisIndex_ * dOutputInner_, padD_, kernelD_, dilationD_,
                                 strideD_); // 当处理的大窗口大小
-    dArgmaxActualEnd = PEnd(dAxisIndex_ * dOutputInner_ + dOutputActual_ - 1, padD_, strideD_, dArgmax_);
-    hArgmaxActualStart = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
-    hArgmaxActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hArgmax_);
-    wArgmaxActualStart = PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
-    wArgmaxActualEnd = PEnd(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, padW_, strideW_, wArgmax_);
+    dArgmaxActualEnd = PoolGradCommon::PEnd(dAxisIndex_ * dOutputInner_ + dOutputActual_ - 1,
+                                            padD_, strideD_, dArgmax_);
+    hArgmaxActualStart = PoolGradCommon::PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
+    hArgmaxActualEnd = PoolGradCommon::PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1,
+                                            padH_, strideH_, hArgmax_);
+    wArgmaxActualStart = PoolGradCommon::PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
+    wArgmaxActualEnd = PoolGradCommon::PEnd(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1,
+                                            padW_, strideW_, wArgmax_);
     wArgmaxActual_ = wArgmaxActualEnd - wArgmaxActualStart;
     wArgmaxAligned_ = (wArgmaxActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
                       MAX_DATA_NUM_IN_ONE_BLOCK;

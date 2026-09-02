@@ -24,17 +24,16 @@
 #include "pool_utils/arch35/data_move/adaptive_avg_pool_grad_data_move.h"
 #include "pool_utils/arch35/data_move/adaptive_pool_transpose_data_move.h"
 #include "adaptive_avg_pool3d_grad_ncdhw_big_kernel.h"
+#include "adaptive_avg_pool3d_grad_tiling_fields.h"
 #include <type_traits>
 
 namespace AdaptiveAvgPool3dGradOp {
 using namespace AscendC;
 using namespace ops;
 
-constexpr uint64_t TRANS_ADDR_LEN = 16;
-constexpr uint64_t TRANS_LEN_B32 = 8;
 
 template <typename T, typename INDEX>
-class AdaptiveAvgPool3dGradNCDHWSmallKernel {
+class AdaptiveAvgPool3dGradNCDHWSmallKernel : public AdaptiveAvgPool3dGradNcdhwTilingFields {
 public:
     __aicore__ inline AdaptiveAvgPool3dGradNCDHWSmallKernel() {}
 
@@ -48,7 +47,6 @@ public:
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void CopyIn();
     __aicore__ inline void Compute();
-    __aicore__ inline void TransOut();
     __aicore__ inline void CopyOut();
 
 private:
@@ -74,62 +72,13 @@ private:
     GlobalTensor<T> gradInputGm_;
     GlobalTensor<T> yGm_;
 
-    uint32_t blockIdx_ = 0;
     int64_t curLoopNum_ = 0;
-
-    int64_t dOutput_ = 1;
-    int64_t hOutput_ = 1;
-    int64_t wOutput_ = 1;
-
-    int64_t dGradInput_ = 1;
-    int64_t hGradInput_ = 1;
-    int64_t wGradInput_ = 1;
-
-    int64_t highAxisInner_ = 1;
-    int64_t highAxisTail_ = 1;
-    int64_t highAxisOuter_ = 1;
-    int64_t highAxisActual_ = 1;
-
-    int64_t dOutputInner_ = 1;
-    int64_t dOutputTail_ = 1;
-    int64_t dOutputOuter_ = 1;
-    int64_t dOutputActual_ = 1;
-
-    int64_t hOutputInner_ = 1;
-    int64_t hOutputTail_ = 1;
-    int64_t hOutputOuter_ = 1;
-    int64_t hOutputActual_ = 1;
-
-    int64_t wOutputInner_ = 1;
-    int64_t wOutputTail_ = 1;
-    int64_t wOutputOuter_ = 1;
-    int64_t wOutputActual_ = 1;
-
-    int64_t normalCoreProcessNum_ = 1;
-    int64_t tailCoreProcessNum_ = 1;
-    int64_t curCoreProcessNum_ = 1;
-    int64_t usedCoreNum_ = 1;
 
     int64_t inputQueBufferSize_ = 1;
     int64_t transQueBufferSize_ = 1;
     int64_t transOutQueBufferSize_ = 1;
 
-    int64_t highAxisIndex_ = 0;
-    int64_t hAxisIndex_ = 0;
-    int64_t wAxisIndex_ = 0;
-    int64_t dAxisIndex_ = 0;
-
-    int64_t hGradInputActual_ = 0;
-    int64_t dGradInputActual_ = 0;
-    int64_t wGradInputActual_ = 0;
-
-    int64_t gradInputPlaneSize_ = 0;
     int64_t outputPlaneSize_ = 0;
-
-    int64_t highAxisGradInputOffset_ = 0;
-    int64_t hAxisGradInputOffset_ = 0;
-    int64_t dAxisGradInputOffset_ = 0;
-    int64_t wAxisGradInputOffset_ = 0;
 
     int64_t dStLeftCornerIdx_ = 0;
     int64_t hStLeftCornerIdx_ = 0;
@@ -141,7 +90,6 @@ private:
     int64_t highAxisAligned_ = 1;
     int64_t wGradInputAligned_ = 1;
     int64_t inputColNum_ = 1;
-    int64_t wOutputAligned_ = 1;
     int64_t outputRowNum_ = 1;
     int64_t outputRowNumAligned_ = 1;
 
@@ -158,33 +106,7 @@ template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTilingData(
     const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData)
 {
-    dGradInput_ = tilingData.dInput;
-    hGradInput_ = tilingData.hInput;
-    wGradInput_ = tilingData.wInput;
-
-    dOutput_ = tilingData.dOutput;
-    hOutput_ = tilingData.hOutput;
-    wOutput_ = tilingData.wOutput;
-
-    highAxisInner_ = tilingData.highAxisInner;
-    highAxisTail_ = tilingData.highAxisTail;
-    highAxisOuter_ = tilingData.highAxisOuter;
-
-    dOutputInner_ = tilingData.dOutputInner;
-    dOutputTail_ = tilingData.dOutputTail;
-    dOutputOuter_ = tilingData.dOutputOuter;
-
-    hOutputInner_ = tilingData.hOutputInner;
-    hOutputTail_ = tilingData.hOutputTail;
-    hOutputOuter_ = tilingData.hOutputOuter;
-
-    wOutputInner_ = tilingData.wOutputInner;
-    wOutputTail_ = tilingData.wOutputTail;
-    wOutputOuter_ = tilingData.wOutputOuter;
-
-    normalCoreProcessNum_ = tilingData.normalCoreProcessNum;
-    tailCoreProcessNum_ = tilingData.tailCoreProcessNum;
-    usedCoreNum_ = tilingData.usedCoreNum;
+    AdaptiveAvgPool3dGradNcdhwTilingFields::ParseTilingData(tilingData);
 
     inputQueBufferSize_ = tilingData.inputQueBufferSize;
     transQueBufferSize_ = tilingData.transQueBufferSize;
@@ -239,16 +161,19 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScalarCo
     wAxisIndex_ = tempTail2 % wOutputOuter_;
     wOutputActual_ = (wAxisIndex_ == (wOutputOuter_ - 1)) ? wOutputTail_ : wOutputInner_;
 
-    dStLeftCornerIdx_ = GetStartFromOutputInputSize(dAxisIndex_ * dOutputInner_, dGradInput_, dOutput_);
-    hStLeftCornerIdx_ = GetStartFromOutputInputSize(hAxisIndex_ * hOutputInner_, hGradInput_, hOutput_);
-    wStLeftCornerIdx_ = GetStartFromOutputInputSize(wAxisIndex_ * wOutputInner_, wGradInput_, wOutput_);
+    dStLeftCornerIdx_ = PoolUtils::Compute::GetStartFromOutputInputSize(dAxisIndex_ * dOutputInner_, dGradInput_,
+                                                                       dOutput_);
+    hStLeftCornerIdx_ = PoolUtils::Compute::GetStartFromOutputInputSize(hAxisIndex_ * hOutputInner_, hGradInput_,
+                                                                       hOutput_);
+    wStLeftCornerIdx_ = PoolUtils::Compute::GetStartFromOutputInputSize(wAxisIndex_ * wOutputInner_, wGradInput_,
+                                                                       wOutput_);
 
-    dEndRightCornerIdx_ = GetEndFromOutputInputSize(dAxisIndex_ * dOutputInner_ + dOutputActual_ - 1, dGradInput_,
-                                                    dOutput_);
-    hEndRightCornerIdx_ = GetEndFromOutputInputSize(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, hGradInput_,
-                                                    hOutput_);
-    wEndRightCornerIdx_ = GetEndFromOutputInputSize(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, wGradInput_,
-                                                    wOutput_);
+    dEndRightCornerIdx_ = PoolUtils::Compute::GetEndFromOutputInputSize(
+        dAxisIndex_ * dOutputInner_ + dOutputActual_ - 1, dGradInput_, dOutput_);
+    hEndRightCornerIdx_ = PoolUtils::Compute::GetEndFromOutputInputSize(
+        hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, hGradInput_, hOutput_);
+    wEndRightCornerIdx_ = PoolUtils::Compute::GetEndFromOutputInputSize(
+        wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, wGradInput_, wOutput_);
 
     dGradInputActual_ = dEndRightCornerIdx_ - dStLeftCornerIdx_;
     hGradInputActual_ = hEndRightCornerIdx_ - hStLeftCornerIdx_;
@@ -262,7 +187,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScalarCo
     wOutputAligned_ = CeilAlign(wOutputActual_, static_cast<int64_t>(MAX_DATA_NUM_IN_ONE_BLOCK));
 
     outputRowNum_ = dOutputActual_ * hOutputActual_ * wOutputAligned_;
-    outputRowNumAligned_ = CeilAlign(outputRowNum_, static_cast<int64_t>(TRANS_ADDR_LEN));
+    outputRowNumAligned_ =
+        CeilAlign(outputRowNum_, static_cast<int64_t>(PoolUtils::DataMove::ADAPTIVE_TRANS_ADDR_LEN));
 
     highAxisGradInputOffset_ = highAxisIndex_ * highAxisInner_ * gradInputPlaneSize_;
     dAxisGradInputOffset_ = dStLeftCornerIdx_ * hGradInput_ * wGradInput_;
@@ -313,8 +239,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CalcOutp
     int64_t inputIdxGlobal, int64_t outputSize, int64_t inputSize, int64_t axisTileIndex, int64_t axisInner,
     int64_t axisOutputActual, int64_t& stLocal, int64_t& edLocal, int64_t& coverCount) const
 {
-    const int64_t stGlobal = GetStartFromOutputInputSize(inputIdxGlobal, outputSize, inputSize);
-    const int64_t edGlobal = GetEndFromOutputInputSize(inputIdxGlobal, outputSize, inputSize);
+    const int64_t stGlobal = PoolUtils::Compute::GetStartFromOutputInputSize(inputIdxGlobal, outputSize, inputSize);
+    const int64_t edGlobal = PoolUtils::Compute::GetEndFromOutputInputSize(inputIdxGlobal, outputSize, inputSize);
 
     const int64_t tileStart = axisTileIndex * axisInner;
     const int64_t tileEnd = tileStart + axisOutputActual;
@@ -485,7 +411,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
 
         ComputeFp32Core(srcLocal, dstLocal, dstElemCount);
 
-        PIPE_V_S();
+        PoolUtils::Sync::PIPE_V_S();
 
         transQue_.FreeTensor(srcLocalT);
         transOutQue_.EnQue(dstLocalT);
@@ -501,39 +427,18 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
             const uint32_t curCount = remain > computeVfLen ? computeVfLen : remain;
             Cast(srcLocal[castOffset], srcLocalT[castOffset], RoundMode::CAST_NONE, curCount);
         }
-        PIPE_V_S();
+        PoolUtils::Sync::PIPE_V_S();
 
         ComputeFp32Core(srcLocal, dstLocal, dstElemCount);
 
-        PIPE_V_S();
+        PoolUtils::Sync::PIPE_V_S();
 
         Cast(dstLocal.template ReinterpretCast<T>(), dstLocal, RoundMode::CAST_RINT, dstElemCount);
-        PIPE_V_S();
+        PoolUtils::Sync::PIPE_V_S();
 
         transQue_.FreeTensor(srcLocalT);
         transOutQue_.EnQue(dstLocal.template ReinterpretCast<T>());
     }
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut()
-{
-    const uint32_t rowNum = static_cast<uint32_t>(outputRowNumAligned_);
-    const uint32_t colNum = static_cast<uint32_t>(highAxisAligned_);
-
-    LocalTensor<T> srcLocal = transOutQue_.DeQue<T>();
-    LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
-
-    if constexpr (IsSameType<T, float>::value) {
-        PoolUtils::DataMove::TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum, BLOCK_SIZE);
-    } else {
-        PoolUtils::DataMove::TransposeB16<T>(dstLocal, srcLocal, rowNum, colNum, BLOCK_SIZE);
-    }
-
-    PIPE_V_S();
-
-    transOutQue_.FreeTensor(srcLocal);
-    transQue_.EnQue(dstLocal);
 }
 
 template <typename T, typename INDEX>
@@ -581,7 +486,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ProcessP
     PoolUtils::DataMove::TransInput<T, 1>(inputQue_, transQue_, static_cast<uint32_t>(highAxisAligned_),
                                           static_cast<uint32_t>(inputColNum_), BLOCK_SIZE);
     Compute();
-    TransOut();
+    PoolUtils::DataMove::TransOutAdaptiveGradSmallKernel<T, 1>(transOutQue_, transQue_,
+                                                               static_cast<uint32_t>(outputRowNumAligned_),
+                                                               static_cast<uint32_t>(highAxisAligned_), BLOCK_SIZE);
     CopyOut();
 }
 

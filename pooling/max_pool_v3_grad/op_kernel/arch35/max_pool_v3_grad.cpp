@@ -44,12 +44,12 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
     GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
 
     if constexpr (INDICES_DTYPE == TPL_INT32) {
-        MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_INPUT, int32_t, FORMAT, MaxPoolGrad::MAX_SELECT_NAN_IGNORE> op(
+        MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_INPUT, int32_t, FORMAT, PoolUtils::Simt::MAX_SELECT_NAN_IGNORE> op(
             &pipe, &tilingData);
         op.Init(orig_input, orig_output, grad, out_grad, workspace);
         op.Process();
     } else {
-        MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_INPUT, int64_t, FORMAT, MaxPoolGrad::MAX_SELECT_NAN_IGNORE> op(
+        MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_INPUT, int64_t, FORMAT, PoolUtils::Simt::MAX_SELECT_NAN_IGNORE> op(
             &pipe, &tilingData);
         op.Init(orig_input, orig_output, grad, out_grad, workspace);
         op.Process();

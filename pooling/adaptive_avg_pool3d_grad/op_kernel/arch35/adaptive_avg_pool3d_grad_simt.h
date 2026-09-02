@@ -22,6 +22,7 @@
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
 #include "adaptive_avg_pool3d_grad_struct.h"
+#include "pool_utils/arch35/simt/pool_simt_index.h"
 
 using namespace AscendC;
 
@@ -60,63 +61,15 @@ private:
     TBuf<TPosition::VECCALC> paramBuf_;
 };
 
-template <typename OFFSET_T>
-using SimtDivT = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-
-template <typename DIV_T>
-__simt_callee__ __aicore__ inline static DIV_T FloorDivMul(DIV_T numerator, DIV_T mulFactor, DIV_T divisorMagic,
-                                                           DIV_T divisorShift)
-{
-    DIV_T wideNumerator = numerator * mulFactor;
-    DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, divisorMagic, divisorShift);
-    return quotient;
-}
-
-template <typename DIV_T>
-__simt_callee__ __aicore__ inline static DIV_T CeilDivMul(DIV_T numerator, DIV_T mulFactor, DIV_T ceilAddend,
-                                                          DIV_T divisorMagic, DIV_T divisorShift)
-{
-    DIV_T wideNumerator = numerator * mulFactor + ceilAddend;
-    DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, divisorMagic, divisorShift);
-    return quotient;
-}
-
-template <typename DIV_T>
-__simt_callee__ __aicore__ inline static DIV_T StartIndexIn2Out(DIV_T inIdx, DIV_T osize, DIV_T magicIsize,
-                                                                DIV_T shiftIsize)
-{
-    return FloorDivMul<DIV_T>(inIdx, osize, magicIsize, shiftIsize);
-}
-
-template <typename DIV_T>
-__simt_callee__ __aicore__ inline static DIV_T EndIndexIn2Out(DIV_T inIdx, DIV_T isize, DIV_T osize, DIV_T magicIsize,
-                                                              DIV_T shiftIsize)
-{
-    return CeilDivMul<DIV_T>(inIdx + 1, osize, isize - 1, magicIsize, shiftIsize);
-}
-
-template <typename DIV_T>
-__simt_callee__ __aicore__ inline static DIV_T StartIndexOut2In(DIV_T outIdx, DIV_T isize, DIV_T magicOsize,
-                                                                DIV_T shiftOsize)
-{
-    return FloorDivMul<DIV_T>(outIdx, isize, magicOsize, shiftOsize);
-}
-
-template <typename DIV_T>
-__simt_callee__ __aicore__ inline static DIV_T EndIndexOut2In(DIV_T outIdx, DIV_T osize, DIV_T isize, DIV_T magicOsize,
-                                                              DIV_T shiftOsize)
-{
-    return CeilDivMul<DIV_T>(outIdx + 1, isize, osize - 1, magicOsize, shiftOsize);
-}
-
 template <typename VALUE_T, typename OFFSET_T, uint32_t THREADS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNcdhw(
-    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
-    const SimtDivT<OFFSET_T> cDims, const SimtDivT<OFFSET_T> inD, const SimtDivT<OFFSET_T> inH,
-    const SimtDivT<OFFSET_T> inW, const SimtDivT<OFFSET_T> outD, const SimtDivT<OFFSET_T> outH,
-    const SimtDivT<OFFSET_T> outW, __gm__ VALUE_T* gradX)
+    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const PoolUtils::Simt::DivT<OFFSET_T> nDims,
+    const PoolUtils::Simt::DivT<OFFSET_T> cDims, const PoolUtils::Simt::DivT<OFFSET_T> inD,
+    const PoolUtils::Simt::DivT<OFFSET_T> inH, const PoolUtils::Simt::DivT<OFFSET_T> inW,
+    const PoolUtils::Simt::DivT<OFFSET_T> outD, const PoolUtils::Simt::DivT<OFFSET_T> outH,
+    const PoolUtils::Simt::DivT<OFFSET_T> outW, __gm__ VALUE_T* gradX)
 {
-    using DIV_T = SimtDivT<OFFSET_T>;
+    using DIV_T = PoolUtils::Simt::DivT<OFFSET_T>;
     using INDEX_T = uint64_t;
 
     DIV_T magicInD = static_cast<DIV_T>(simtParams[MAGIC_IN_D_IDX]);
@@ -150,28 +103,28 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNc
         const DIV_T nc = Simt::UintDiv<DIV_T>(t2, magicInD, shiftInD);
         const DIV_T d = t2 - nc * static_cast<DIV_T>(inD);
 
-        DIV_T odStarts = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
-        DIV_T odEnds = EndIndexIn2Out<DIV_T>(d, inD, outD, magicInD, shiftInD);
-        DIV_T ohStarts = StartIndexIn2Out<DIV_T>(h, outH, magicInH, shiftInH);
-        DIV_T ohEnds = EndIndexIn2Out<DIV_T>(h, inH, outH, magicInH, shiftInH);
-        DIV_T owStarts = StartIndexIn2Out<DIV_T>(w, outW, magicInW, shiftInW);
-        DIV_T owEnds = EndIndexIn2Out<DIV_T>(w, inW, outW, magicInW, shiftInW);
+        DIV_T odStarts = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(d, outD, magicInD, shiftInD);
+        DIV_T odEnds = PoolUtils::Simt::EndIndexIn2Out<DIV_T, DIV_T>(d, inD, outD, magicInD, shiftInD);
+        DIV_T ohStarts = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(h, outH, magicInH, shiftInH);
+        DIV_T ohEnds = PoolUtils::Simt::EndIndexIn2Out<DIV_T, DIV_T>(h, inH, outH, magicInH, shiftInH);
+        DIV_T owStarts = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(w, outW, magicInW, shiftInW);
+        DIV_T owEnds = PoolUtils::Simt::EndIndexIn2Out<DIV_T, DIV_T>(w, inW, outW, magicInW, shiftInW);
 
         float gradient = 0.0f;
         const INDEX_T ncBase = static_cast<INDEX_T>(nc) * static_cast<INDEX_T>(outDHW);
         for (DIV_T od = odStarts; od < odEnds; ++od) {
-            DIV_T id0 = StartIndexOut2In<DIV_T>(od, inD, magicOsizeD, shiftOsizeD);
-            DIV_T id1 = EndIndexOut2In<DIV_T>(od, outD, inD, magicOsizeD, shiftOsizeD);
+            DIV_T id0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(od, inD, magicOsizeD, shiftOsizeD);
+            DIV_T id1 = PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(od, outD, inD, magicOsizeD, shiftOsizeD);
             DIV_T kD = id1 - id0;
             for (DIV_T oh = ohStarts; oh < ohEnds; ++oh) {
-                DIV_T ih0 = StartIndexOut2In<DIV_T>(oh, inH, magicOsizeH, shiftOsizeH);
-                DIV_T ih1 = EndIndexOut2In<DIV_T>(oh, outH, inH, magicOsizeH, shiftOsizeH);
+                DIV_T ih0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(oh, inH, magicOsizeH, shiftOsizeH);
+                DIV_T ih1 = PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(oh, outH, inH, magicOsizeH, shiftOsizeH);
                 DIV_T kH = ih1 - ih0;
                 const INDEX_T ohBase = ncBase + static_cast<INDEX_T>(od) * static_cast<INDEX_T>(outHW) +
                                        static_cast<INDEX_T>(oh) * static_cast<INDEX_T>(outW);
                 for (DIV_T ow = owStarts; ow < owEnds; ++ow) {
-                    DIV_T iw0 = StartIndexOut2In<DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
-                    DIV_T iw1 = EndIndexOut2In<DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
+                    DIV_T iw0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
+                    DIV_T iw1 = PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
                     DIV_T kW = iw1 - iw0;
                     DIV_T div = kD * kH * kW;
 
@@ -185,12 +138,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNc
 
 template <typename VALUE_T, typename OFFSET_T, uint32_t THREADS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNdhwc(
-    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
-    const SimtDivT<OFFSET_T> cDims, const SimtDivT<OFFSET_T> inD, const SimtDivT<OFFSET_T> inH,
-    const SimtDivT<OFFSET_T> inW, const SimtDivT<OFFSET_T> outD, const SimtDivT<OFFSET_T> outH,
-    const SimtDivT<OFFSET_T> outW, __gm__ VALUE_T* gradX)
+    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const PoolUtils::Simt::DivT<OFFSET_T> nDims,
+    const PoolUtils::Simt::DivT<OFFSET_T> cDims, const PoolUtils::Simt::DivT<OFFSET_T> inD,
+    const PoolUtils::Simt::DivT<OFFSET_T> inH, const PoolUtils::Simt::DivT<OFFSET_T> inW,
+    const PoolUtils::Simt::DivT<OFFSET_T> outD, const PoolUtils::Simt::DivT<OFFSET_T> outH,
+    const PoolUtils::Simt::DivT<OFFSET_T> outW, __gm__ VALUE_T* gradX)
 {
-    using DIV_T = SimtDivT<OFFSET_T>;
+    using DIV_T = PoolUtils::Simt::DivT<OFFSET_T>;
     using INDEX_T = uint64_t;
 
     DIV_T magicC = static_cast<DIV_T>(simtParams[MAGIC_C_IDX]);
@@ -230,28 +184,28 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNd
         const DIV_T n = Simt::UintDiv<DIV_T>(t3, magicInD, shiftInD);
         const DIV_T d = t3 - n * static_cast<DIV_T>(inD);
 
-        DIV_T odStarts = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
-        DIV_T odEnds = EndIndexIn2Out<DIV_T>(d, inD, outD, magicInD, shiftInD);
-        DIV_T ohStarts = StartIndexIn2Out<DIV_T>(h, outH, magicInH, shiftInH);
-        DIV_T ohEnds = EndIndexIn2Out<DIV_T>(h, inH, outH, magicInH, shiftInH);
-        DIV_T owStarts = StartIndexIn2Out<DIV_T>(w, outW, magicInW, shiftInW);
-        DIV_T owEnds = EndIndexIn2Out<DIV_T>(w, inW, outW, magicInW, shiftInW);
+        DIV_T odStarts = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(d, outD, magicInD, shiftInD);
+        DIV_T odEnds = PoolUtils::Simt::EndIndexIn2Out<DIV_T, DIV_T>(d, inD, outD, magicInD, shiftInD);
+        DIV_T ohStarts = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(h, outH, magicInH, shiftInH);
+        DIV_T ohEnds = PoolUtils::Simt::EndIndexIn2Out<DIV_T, DIV_T>(h, inH, outH, magicInH, shiftInH);
+        DIV_T owStarts = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(w, outW, magicInW, shiftInW);
+        DIV_T owEnds = PoolUtils::Simt::EndIndexIn2Out<DIV_T, DIV_T>(w, inW, outW, magicInW, shiftInW);
 
         float gradient = 0.0f;
         const INDEX_T nBase = static_cast<INDEX_T>(n) * static_cast<INDEX_T>(outDHWc) + static_cast<INDEX_T>(c);
         for (DIV_T od = odStarts; od < odEnds; ++od) {
-            DIV_T id0 = StartIndexOut2In<DIV_T>(od, inD, magicOsizeD, shiftOsizeD);
-            DIV_T id1 = EndIndexOut2In<DIV_T>(od, outD, inD, magicOsizeD, shiftOsizeD);
+            DIV_T id0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(od, inD, magicOsizeD, shiftOsizeD);
+            DIV_T id1 = PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(od, outD, inD, magicOsizeD, shiftOsizeD);
             DIV_T kD = id1 - id0;
             for (DIV_T oh = ohStarts; oh < ohEnds; ++oh) {
-                DIV_T ih0 = StartIndexOut2In<DIV_T>(oh, inH, magicOsizeH, shiftOsizeH);
-                DIV_T ih1 = EndIndexOut2In<DIV_T>(oh, outH, inH, magicOsizeH, shiftOsizeH);
+                DIV_T ih0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(oh, inH, magicOsizeH, shiftOsizeH);
+                DIV_T ih1 = PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(oh, outH, inH, magicOsizeH, shiftOsizeH);
                 DIV_T kH = ih1 - ih0;
                 const INDEX_T ohBase = nBase + static_cast<INDEX_T>(od) * static_cast<INDEX_T>(outHWc) +
                                        static_cast<INDEX_T>(oh) * static_cast<INDEX_T>(outWc);
                 for (DIV_T ow = owStarts; ow < owEnds; ++ow) {
-                    DIV_T iw0 = StartIndexOut2In<DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
-                    DIV_T iw1 = EndIndexOut2In<DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
+                    DIV_T iw0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
+                    DIV_T iw1 = PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
                     DIV_T kW = iw1 - iw0;
                     DIV_T div = kD * kH * kW;
 
@@ -270,12 +224,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNd
 // 另两个退化轴只有一个输出点，其感受野跨度可每线程算一次而非每次内层迭代重算。
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t AXIS, uint32_t THREADS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSingleAxis(
-    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
-    const SimtDivT<OFFSET_T> cDims, const SimtDivT<OFFSET_T> inD, const SimtDivT<OFFSET_T> inH,
-    const SimtDivT<OFFSET_T> inW, const SimtDivT<OFFSET_T> outD, const SimtDivT<OFFSET_T> outH,
-    const SimtDivT<OFFSET_T> outW, __gm__ VALUE_T* gradX)
+    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const PoolUtils::Simt::DivT<OFFSET_T> nDims,
+    const PoolUtils::Simt::DivT<OFFSET_T> cDims, const PoolUtils::Simt::DivT<OFFSET_T> inD,
+    const PoolUtils::Simt::DivT<OFFSET_T> inH, const PoolUtils::Simt::DivT<OFFSET_T> inW,
+    const PoolUtils::Simt::DivT<OFFSET_T> outD, const PoolUtils::Simt::DivT<OFFSET_T> outH,
+    const PoolUtils::Simt::DivT<OFFSET_T> outW, __gm__ VALUE_T* gradX)
 {
-    using DIV_T = SimtDivT<OFFSET_T>;
+    using DIV_T = PoolUtils::Simt::DivT<OFFSET_T>;
     using INDEX_T = uint64_t;
 
     DIV_T magicC = static_cast<DIV_T>(simtParams[MAGIC_C_IDX]);
@@ -342,23 +297,25 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
         DIV_T idx1 = 0;
         DIV_T inAxis = 0;
         if constexpr (AXIS == AXIS_D) {
-            idx0 = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
-            idx1 = EndIndexIn2Out<DIV_T>(d, inD, outD, magicInD, shiftInD);
+            idx0 = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(d, outD, magicInD, shiftInD);
+            idx1 = PoolUtils::Simt::EndIndexIn2Out<DIV_T, DIV_T>(d, inD, outD, magicInD, shiftInD);
             inAxis = inD;
         } else if constexpr (AXIS == AXIS_H) {
-            idx0 = StartIndexIn2Out<DIV_T>(h, outH, magicInH, shiftInH);
-            idx1 = EndIndexIn2Out<DIV_T>(h, inH, outH, magicInH, shiftInH);
+            idx0 = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(h, outH, magicInH, shiftInH);
+            idx1 = PoolUtils::Simt::EndIndexIn2Out<DIV_T, DIV_T>(h, inH, outH, magicInH, shiftInH);
             inAxis = inH;
         } else if constexpr (AXIS == AXIS_W) {
-            idx0 = StartIndexIn2Out<DIV_T>(w, outW, magicInW, shiftInW);
-            idx1 = EndIndexIn2Out<DIV_T>(w, inW, outW, magicInW, shiftInW);
+            idx0 = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(w, outW, magicInW, shiftInW);
+            idx1 = PoolUtils::Simt::EndIndexIn2Out<DIV_T, DIV_T>(w, inW, outW, magicInW, shiftInW);
             inAxis = inW;
         }
 
         float gradient = 0.0f;
         for (DIV_T oi = idx0; oi < idx1; ++oi) {
-            const DIV_T i0 = StartIndexOut2In<DIV_T>(oi, inAxis, magicOsize, shiftOsize);
-            const DIV_T i1 = EndIndexOut2In<DIV_T>(oi, outAxis, inAxis, magicOsize, shiftOsize);
+            const DIV_T i0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(oi, inAxis, magicOsize, shiftOsize);
+            const DIV_T i1 =
+                PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(oi, outAxis, inAxis, magicOsize,
+                                                               shiftOsize);
             const INDEX_T outIdx = base + static_cast<INDEX_T>(oi) * static_cast<INDEX_T>(outStride);
             gradient += static_cast<float>(gradY[outIdx]) / static_cast<float>(degSize * (i1 - i0));
         }
@@ -371,12 +328,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
 // 两个直通轴的窗口大小折进除数 degK；归约轴保留逐项窗口，且除法留在循环内、
 template <typename VALUE_T, typename OFFSET_T, uint32_t AXIS, uint32_t THREADS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSingleReduce(
-    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
-    const SimtDivT<OFFSET_T> cDims, const SimtDivT<OFFSET_T> inD, const SimtDivT<OFFSET_T> inH,
-    const SimtDivT<OFFSET_T> inW, const SimtDivT<OFFSET_T> outD, const SimtDivT<OFFSET_T> outH,
-    const SimtDivT<OFFSET_T> outW, __gm__ VALUE_T* gradX)
+    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const PoolUtils::Simt::DivT<OFFSET_T> nDims,
+    const PoolUtils::Simt::DivT<OFFSET_T> cDims, const PoolUtils::Simt::DivT<OFFSET_T> inD,
+    const PoolUtils::Simt::DivT<OFFSET_T> inH, const PoolUtils::Simt::DivT<OFFSET_T> inW,
+    const PoolUtils::Simt::DivT<OFFSET_T> outD, const PoolUtils::Simt::DivT<OFFSET_T> outH,
+    const PoolUtils::Simt::DivT<OFFSET_T> outW, __gm__ VALUE_T* gradX)
 {
-    using DIV_T = SimtDivT<OFFSET_T>;
+    using DIV_T = PoolUtils::Simt::DivT<OFFSET_T>;
     using INDEX_T = uint64_t;
 
     DIV_T magicInD = static_cast<DIV_T>(simtParams[MAGIC_IN_D_IDX]);
@@ -425,21 +383,27 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
         DIV_T owFix = 0;
         DIV_T degK = 1;
         if constexpr (AXIS != AXIS_D) {
-            odFix = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
-            const DIV_T id0 = StartIndexOut2In<DIV_T>(odFix, inD, magicOsizeD, shiftOsizeD);
-            const DIV_T id1 = EndIndexOut2In<DIV_T>(odFix, outD, inD, magicOsizeD, shiftOsizeD);
+            odFix = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(d, outD, magicInD, shiftInD);
+            const DIV_T id0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(odFix, inD, magicOsizeD, shiftOsizeD);
+            const DIV_T id1 =
+                PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(odFix, outD, inD, magicOsizeD,
+                                                               shiftOsizeD);
             degK *= (id1 - id0);
         }
         if constexpr (AXIS != AXIS_H) {
-            ohFix = StartIndexIn2Out<DIV_T>(h, outH, magicInH, shiftInH);
-            const DIV_T ih0 = StartIndexOut2In<DIV_T>(ohFix, inH, magicOsizeH, shiftOsizeH);
-            const DIV_T ih1 = EndIndexOut2In<DIV_T>(ohFix, outH, inH, magicOsizeH, shiftOsizeH);
+            ohFix = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(h, outH, magicInH, shiftInH);
+            const DIV_T ih0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(ohFix, inH, magicOsizeH, shiftOsizeH);
+            const DIV_T ih1 =
+                PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(ohFix, outH, inH, magicOsizeH,
+                                                               shiftOsizeH);
             degK *= (ih1 - ih0);
         }
         if constexpr (AXIS != AXIS_W) {
-            owFix = StartIndexIn2Out<DIV_T>(w, outW, magicInW, shiftInW);
-            const DIV_T iw0 = StartIndexOut2In<DIV_T>(owFix, inW, magicOsizeW, shiftOsizeW);
-            const DIV_T iw1 = EndIndexOut2In<DIV_T>(owFix, outW, inW, magicOsizeW, shiftOsizeW);
+            owFix = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(w, outW, magicInW, shiftInW);
+            const DIV_T iw0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(owFix, inW, magicOsizeW, shiftOsizeW);
+            const DIV_T iw1 =
+                PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(owFix, outW, inW, magicOsizeW,
+                                                               shiftOsizeW);
             degK *= (iw1 - iw0);
         }
 
@@ -449,13 +413,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
                              static_cast<INDEX_T>(ohFix) * static_cast<INDEX_T>(outW) + static_cast<INDEX_T>(owFix);
 
         const DIV_T iAxis = (AXIS == AXIS_D) ? d : ((AXIS == AXIS_H) ? h : w);
-        const DIV_T oStart = StartIndexIn2Out<DIV_T>(iAxis, outAxis, magicInAxis, shiftInAxis);
-        const DIV_T oEnd = EndIndexIn2Out<DIV_T>(iAxis, inAxis, outAxis, magicInAxis, shiftInAxis);
+        const DIV_T oStart = PoolUtils::Simt::StartIndexIn2Out<DIV_T, DIV_T>(iAxis, outAxis, magicInAxis, shiftInAxis);
+        const DIV_T oEnd =
+            PoolUtils::Simt::EndIndexIn2Out<DIV_T, DIV_T>(iAxis, inAxis, outAxis, magicInAxis, shiftInAxis);
 
         float gradient = 0.0f;
         for (DIV_T oi = oStart; oi < oEnd; ++oi) {
-            const DIV_T i0 = StartIndexOut2In<DIV_T>(oi, inAxis, magicOsize, shiftOsize);
-            const DIV_T i1 = EndIndexOut2In<DIV_T>(oi, outAxis, inAxis, magicOsize, shiftOsize);
+            const DIV_T i0 = PoolUtils::Simt::StartIndexOut2In<DIV_T, DIV_T>(oi, inAxis, magicOsize, shiftOsize);
+            const DIV_T i1 =
+                PoolUtils::Simt::EndIndexOut2In<DIV_T, DIV_T>(oi, outAxis, inAxis, magicOsize,
+                                                               shiftOsize);
             const INDEX_T outIdx = base + static_cast<INDEX_T>(oi) * static_cast<INDEX_T>(outStride);
             gradient += static_cast<float>(gradY[outIdx]) / static_cast<float>(degK * (i1 - i0));
         }
@@ -466,11 +433,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
 // 通用 kernel 对每个输入点要三层循环遍历 D/H/W 上所有相关的输出点。
 // 某些 shape 下部分轴只会命中一个输出点，对应的循环可以省掉，故做特化。
 template <int64_t CHANNEL_LAST, typename VALUE_T, typename OFFSET_T, uint32_t THREADS>
-__aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY,
-                                                             SimtDivT<OFFSET_T> nDims, SimtDivT<OFFSET_T> cDims,
-                                                             SimtDivT<OFFSET_T> inD, SimtDivT<OFFSET_T> inH,
-                                                             SimtDivT<OFFSET_T> inW, SimtDivT<OFFSET_T> outD,
-                                                             SimtDivT<OFFSET_T> outH, SimtDivT<OFFSET_T> outW,
+__aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* simtParams,
+                                                             const __gm__ VALUE_T* gradY,
+                                                             PoolUtils::Simt::DivT<OFFSET_T> nDims,
+                                                             PoolUtils::Simt::DivT<OFFSET_T> cDims,
+                                                             PoolUtils::Simt::DivT<OFFSET_T> inD,
+                                                             PoolUtils::Simt::DivT<OFFSET_T> inH,
+                                                             PoolUtils::Simt::DivT<OFFSET_T> inW,
+                                                             PoolUtils::Simt::DivT<OFFSET_T> outD,
+                                                             PoolUtils::Simt::DivT<OFFSET_T> outH,
+                                                             PoolUtils::Simt::DivT<OFFSET_T> outW,
                                                              __gm__ VALUE_T* gradX)
 {
     if (outH == 1 && outW == 1) {
@@ -516,7 +488,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t THREADS>
 __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST, THREADS>::Process()
 {
-    using DIV_T = SimtDivT<OFFSET_T>;
+    using DIV_T = PoolUtils::Simt::DivT<OFFSET_T>;
 
     LocalTensor<OFFSET_T> simtParam = paramBuf_.Get<OFFSET_T>();
     const int64_t* tilingPtr = reinterpret_cast<const int64_t*>(tilingData_);
