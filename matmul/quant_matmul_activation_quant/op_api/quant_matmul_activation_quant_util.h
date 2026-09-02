@@ -54,10 +54,10 @@ static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {
 
 constexpr uint32_t MX_X1_DIM = 2U;
 constexpr uint32_t MX_X1_DIM_MIN = 2U;
-constexpr uint32_t MX_X1_DIM_MAX = 6L;
+constexpr uint32_t MX_X1_DIM_MAX = 6U;
 constexpr uint32_t MX_X2_DIM = 2U;
 constexpr uint32_t MX_X2_DIM_MIN = 4U;
-constexpr uint32_t MX_X2_DIM_MAX = 8L;
+constexpr uint32_t MX_X2_DIM_MAX = 8U;
 constexpr uint32_t MX_X1_SCALE_DIM = 3U;
 constexpr uint32_t MX_X2_SCALE_DIM = 3U;
 constexpr uint32_t PERTENSOR_SCALE_DIM = 1U;
@@ -77,15 +77,6 @@ static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 static const int64_t PERGROUP_GROUP_SIZE = 32L;
 static const size_t MX_SCALE_MAX_DIM = 3;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
-
-static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
-{
-    if (x1 == nullptr || x2 == nullptr) {
-        return false;
-    }
-    return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
-           (x2->GetDataType() == op::DataType::DT_FLOAT || x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1);
-}
 
 static inline bool IsFloatEqual(float a, float b) { return std::abs(a - b) <= std::numeric_limits<float>::epsilon(); }
 
@@ -433,14 +424,7 @@ static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantWeightNzPar
     auto x2ScaleDtype = params.x2Scale->GetDataType();
     auto yDtype = params.y->GetDataType();
     auto yScaleDtype = params.yScale->GetDataType();
-    if (yDtype != static_cast<op::DataType>(params.y_dtype)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            apiName, "y", op::ToString(yDtype).GetString(),
-            FormatString("the dtype of y must be %s, which is the same as x1",
-                         op::ToString(static_cast<op::DataType>(params.y_dtype)).GetString())
-                .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
+
     if (IsMxFp8Input(params.x1, params.x2, params.y, params.yScale)) {
         CHECK_COND(IsMxQuantDim(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
                    "Check IsMxQuantDim failed.");
@@ -472,6 +456,15 @@ static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantWeightNzPar
                 op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
                 op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString(),
                 op::ToString(yDtype).GetString(), op::ToString(yScaleDtype).GetString())
+                .c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    if (yDtype != static_cast<op::DataType>(params.y_dtype)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            apiName, "y", op::ToString(yDtype).GetString(),
+            FormatString("the dtype of y must be %s, which is the same as x1",
+                         op::ToString(static_cast<op::DataType>(params.y_dtype)).GetString())
                 .c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
