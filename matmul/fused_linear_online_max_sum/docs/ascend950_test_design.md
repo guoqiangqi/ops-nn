@@ -85,7 +85,7 @@
 | predicted_logits_local | float32 | 0.01 | 0.01 |
 | target_mask | uint8 | 0 | 0 (精确匹配) |
 | masked_target | int32/int64 | 0 | 0 (精确匹配) |
-| vocab_parallel_logits_out | fp16/bf16 | 0.01 | 0.01 |
+| vocab_parallel_logits_out | fp16/bf16 | cross_check L1（三方交叉校验，需 GPU third_party） | - |
 
 ## 五、测试方法
 
