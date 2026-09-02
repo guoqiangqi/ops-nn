@@ -15,6 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+
 static constexpr int32_t DEFAULT_AXIS_VALUE = 1000;
 class RepeatInterleave : public OpDef {
 public:
@@ -76,6 +77,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "repeat_interleave_apt");
         this->AICore().AddConfig("ascend950", config910d);
+        this->AICore().AddConfig("ascend350", config910d);
     }
 };
 OP_ADD(RepeatInterleave);
