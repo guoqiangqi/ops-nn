@@ -30,6 +30,11 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTilin
 
 bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
 {
+    OP_LOGD(args_.opName,
+            "[bl1_full_load] check input: batchA=%lu, batchB=%lu, batchBias=%lu, m=%lu, n=%lu, k=%lu, "
+            "l1Size=%lu, aicNum=%lu",
+            batchInfo_->batchA, batchInfo_->batchB, batchInfo_->batchBias, args_.mValue, args_.nValue, args_.kValue,
+            compileInfo_.l1Size, static_cast<uint64_t>(compileInfo_.aicNum));
     if (IsInputNonContiguousTranspose(context_, 0UL) || IsInputNonContiguousTranspose(context_, 1UL)) {
         OP_LOGD(args_.opName, "Non-contiguous transpose does not support BL1 full load.");
         return false;
@@ -44,12 +49,16 @@ bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
         return false;
     }
     if (batchInfo_->batchB > 1UL) { // matrix B should not have batch when BL1FullLoad
+        OP_LOGD(args_.opName, "[bl1_full_load] batchB=%lu > 1, matrix B should not have batch.", batchInfo_->batchB);
         return false;
     }
     if (args_.nValue > BASIC_BLOCK_SIZE_256) {
+        OP_LOGD(args_.opName, "[bl1_full_load] n=%lu > %lu, not suitable for BL1 full load.", args_.nValue,
+                static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
         return false;
     }
     if (batchInfo_->batchBias > 1UL) {
+        OP_LOGD(args_.opName, "[bl1_full_load] batchBias=%lu > 1, not supported.", batchInfo_->batchBias);
         return false;
     }
     // get align m,k,n value
@@ -62,9 +71,17 @@ bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
     if (alignMatASize < (compileInfo_.l1Size) * compileInfo_.aicNum &&
         batchInfo_->batchA * ops::CeilDiv(args_.mValue, BASIC_BLOCK_SIZE_256) <
             4UL * compileInfo_.aicNum) { // each core needs to loop at least 4 batch
+        OP_LOGD(args_.opName,
+                "[bl1_full_load] matA is not large enough: alignMatASize=%lu < l1Size*aicNum=%lu and "
+                "batchA*ceilDiv(m, 256)=%lu < 4*aicNum=%lu.",
+                alignMatASize, compileInfo_.l1Size * compileInfo_.aicNum,
+                batchInfo_->batchA * ops::CeilDiv(args_.mValue, BASIC_BLOCK_SIZE_256),
+                4UL * static_cast<uint64_t>(compileInfo_.aicNum));
         return false;
     }
     if (alignMatBSize * NUM_TWO > compileInfo_.l1Size) {
+        OP_LOGD(args_.opName, "[bl1_full_load] alignMatBSize*2=%lu > l1Size=%lu, matrix B cannot be fully loaded.",
+                alignMatBSize * NUM_TWO, compileInfo_.l1Size);
         return false;
     }
     return true;
@@ -72,6 +89,11 @@ bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
 
 ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
 {
+    OP_LOGI(args_.opName,
+            "Enter BatchMatmul BL1 full load module, x1 shape=%s, x2 shape=%s, transA=%d, transB=%d.",
+            Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
+            Ops::Base::ToString(context_->GetInputShape(1)->GetOriginShape()).c_str(),
+            static_cast<int32_t>(args_.isATrans), static_cast<int32_t>(args_.isBTrans));
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     // 复用基础API B全载
