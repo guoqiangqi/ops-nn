@@ -370,7 +370,7 @@ ge::graphStatus FillAndCommitTiling(gert::TilingContext* context, const ShapeInf
 
 } // namespace
 
-ge::graphStatus TilingFunc(gert::TilingContext* context)
+ge::graphStatus SigmoidFocalLossGradTilingFunc(gert::TilingContext* context)
 {
     if (context == nullptr) {
         return ge::GRAPH_FAILED;
@@ -427,7 +427,7 @@ ge::graphStatus TilingPrepareForSigmoidFocalLossGrad(gert::TilingParseContext* c
 }
 
 IMPL_OP_OPTILING(SigmoidFocalLossGrad)
-    .Tiling(TilingFunc)
+    .Tiling(SigmoidFocalLossGradTilingFunc)
     .TilingParse<SigmoidFocalLossGradCompileInfo>(TilingPrepareForSigmoidFocalLossGrad);
 
 } // namespace optiling

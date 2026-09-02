@@ -24,7 +24,7 @@ struct SigmoidFocalLossGradCompileInfo {
     int64_t platformUbBytes;
 };
 
-ge::graphStatus TilingFunc(gert::TilingContext* context);
+ge::graphStatus SigmoidFocalLossGradTilingFunc(gert::TilingContext* context);
 
 } // namespace optiling
 

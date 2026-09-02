@@ -238,7 +238,7 @@ protected:
         ASSERT_NE(context, nullptr);
         InitPlatformInfo(context, std::max<int64_t>(1, c.availableCoreNum), std::max<int64_t>(256, c.platformUbBytes));
 
-        status_ = optiling::TilingFunc(context);
+        status_ = optiling::SigmoidFocalLossGradTilingFunc(context);
         blockDim_ = context->GetBlockDim();
         tilingKey_ = context->GetTilingKey();
         workspaceBytes_ = context->GetWorkspaceSizes(1)[0];
@@ -431,7 +431,7 @@ TEST_F(SigmoidFocalLossGradTilingTest, RejectsInsufficientUbAndSmallTilingBuffer
 
 TEST(SigmoidFocalLossGradTilingNullTest, RejectsNullContexts)
 {
-    EXPECT_EQ(optiling::TilingFunc(nullptr), ge::GRAPH_FAILED);
+    EXPECT_EQ(optiling::SigmoidFocalLossGradTilingFunc(nullptr), ge::GRAPH_FAILED);
     EXPECT_EQ(optiling::TilingPrepareForSigmoidFocalLossGrad(nullptr), ge::GRAPH_FAILED);
 }
 
