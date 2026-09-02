@@ -1,6 +1,6 @@
 # L2Normalize需求文档
 
-> **文档状态**：需求分析完成，待CP1人工确认。
+> **文档状态**：需求分析完成，CP1已于2026-09-02获用户批准。
 > **需求边界**：仅为Ascend 950PR/Ascend 950DT（DAV_3510、arch35）新增GE IR/registry invoke实现；不新增aclnn接口，不改变A2/A3既有行为。
 
 ## 修订记录

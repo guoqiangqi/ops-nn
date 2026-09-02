@@ -1,0 +1,281 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+# ============================================================
+# l2_normalize — L0 数学约束 spec
+# 覆盖范式: Reduction, Broadcast, Elementwise, NumericalStable, DynamicShape, FusedComposite
+# 由 ops/ops-spec-gen/scripts/generate_spec.py 生成骨架，并按 REQUIREMENTS.md 补全。
+# ============================================================
+schema_version: 1
+
+op:
+  name: l2_normalize
+  version: "1.0"
+  description: "Normalize x over axis using x / sqrt(max(sum(x^2), eps)); an empty axis list performs no reduction"
+  category: ReductionComposite
+  paradigms: [Reduction, Broadcast, Elementwise, NumericalStable, DynamicShape, FusedComposite]
+  lifecycle: stable
+  error_codes:
+    - null_input
+    - shape_mismatch
+    - dtype_not_supported
+    - attribute_value_out_of_range
+  platform_constraints:
+    supported_chips: [Ascend950PR, Ascend950DT]
+  paradigm_groups:
+    - kind: combination
+      paradigms: [Elementwise]
+      switch: axis
+      when: []
+    - kind: combination
+      paradigms: [Reduction, Broadcast]
+      switch: axis
+      when: non_empty
+
+inputs:
+  - name: x
+    role: tensor
+    dtype_set: [float16, float32]
+    rank_range: [1, 8]
+    layout: ND
+    shape:
+      symbolic: ["...x"]
+
+attributes:
+  - name: axis
+    type: list[int64]
+    default: []
+    semantics: >-
+      一个或多个归一化轴；负轴按 rank 转正。空列表不归约，
+      此时 sum 项为逐元素 x^2。公开契约只承诺无重复轴列表。
+    machine_constraint:
+      kind: list_of_int_in_range_relative_to_rank
+      target: x
+      lower_inclusive: "-rank(x)"
+      upper_exclusive: "rank(x)"
+  - name: eps
+    type: float32
+    default: 0.0001
+    semantics: >-
+      平方和的逐元素下限，在 sqrt 内部生效。REG_OP 不限制值域，
+      Host 不得额外施加 eps > 0 或有限值校验。
+
+outputs:
+  - name: y
+    description: "L2 归一化结果；shape、dtype 和 ND format 与 x 相同"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      y.shape = x.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = x.dtype
+    layout: ND
+    aliasing: none
+
+shape_constraints:
+  symbols: {}
+  global_constraints:
+    - "1 <= rank(x) <= 8"
+    - "y.shape == x.shape"
+    - "仅支持已知 rank 的动态维；不承诺动态 rank"
+  notes:
+    - "仅 ND format；NCHW/NHWC 等逻辑维序不作为独立 format 能力。"
+    - "任一维为 0 的空 Tensor 未进入950锁定支持面，须先上板探测再修订契约。"
+    - "重复 axis 的 canndev 实际去重行为不作为公开承诺，本 spec 不为其增加测试契约。"
+    - "NaN/Inf 传播及 eps 为 NaN/+Inf/-Inf 时的设备指令细节待实测，不在本版本扩大结果契约。"
+
+dtype_policy:
+  promotion: same_as_first_input
+  supported_combinations:
+    - {inputs: {x: float16}, outputs: {y: float16}}
+    - {inputs: {x: float32}, outputs: {y: float32}}
+  accumulator_dtype: float32
+
+broadcast:
+  kind: none
+
+math_semantics:
+  formula_kind: numpy_expr
+  formula: |
+    x_compute = x.astype(np.float32) if x.dtype == np.float16 else x
+    axes = tuple(axis)
+    square = x_compute * x_compute
+    square_sum = np.sum(square, axis=axes, keepdims=True) if len(axes) > 0 else square
+    denominator = np.sqrt(np.maximum(square_sum, eps))
+    y_compute = x_compute / denominator
+    y = y_compute.astype(x.dtype)
+
+  reference_oracle:
+    framework: tensorflow
+    composition:
+      - id: x_fp64
+        api: tensorflow.cast
+        args: [x]
+        kwargs: {dtype: float64}
+      - id: y_fp64
+        api: tensorflow.math.l2_normalize
+        args: [x_fp64]
+        kwargs: {axis: "${attr.axis}", epsilon: "${attr.eps}"}
+    output: y_fp64
+    available_for_dtype: [float16, float32]
+    absent: false
+
+  invariants:
+    - name: output_shape_matches_input
+      kind: shape_equals_macro
+      macro: x.shape
+      tolerance_inherit: false
+    - name: no_intermediate_leak
+      kind: no_leak_intermediates
+      tolerance_inherit: false
+
+  composition:
+    primitives:
+      - id: cast_for_compute
+        op: cast
+        inputs: [x]
+        outputs: [x_compute]
+      - id: square
+        op: elementwise_binary
+        inputs: [x_compute, x_compute]
+        outputs: [x_squared]
+      - id: reduce_square_sum
+        op: reduce
+        inputs: [x_squared]
+        outputs: [square_sum_keepdims]
+      - id: floor_by_eps
+        op: elementwise_unary
+        inputs: [square_sum_keepdims]
+        outputs: [floored_square_sum]
+      - id: sqrt
+        op: elementwise_unary
+        inputs: [floored_square_sum]
+        outputs: [denominator_keepdims]
+      - id: broadcast_denominator
+        op: broadcast
+        inputs: [denominator_keepdims, x_compute]
+        outputs: [denominator]
+      - id: divide
+        op: elementwise_binary
+        inputs: [x_compute, denominator]
+        outputs: [y_compute]
+      - id: cast_to_output
+        op: cast
+        inputs: [y_compute]
+        outputs: [y]
+    dataflow:
+      intermediates:
+        [x_compute, x_squared, square_sum_keepdims, floored_square_sum,
+         denominator_keepdims, denominator, y_compute]
+      no_leak: true
+      fusable_groups:
+        - [cast_for_compute, square, reduce_square_sum, floor_by_eps, sqrt,
+           broadcast_denominator, divide, cast_to_output]
+
+
+numerical_stability:
+  required: true
+  techniques:
+    - name: fp16_upcast_to_fp32
+      applies_to: "float16 输入的平方、归约、下限、开方和除法"
+      rationale: "对齐 canndev 的数值路径，避免 FP16 平方或累加过早溢出"
+    - name: square_sum_floor_before_sqrt
+      applies_to: "square_sum 与 eps 逐元素取 max，然后再 sqrt"
+      rationale: "精确实现 eps 位于 sqrt 内部的契约；在 eps>0 时避免零分母"
+  affects_invariants: false
+
+numerical_tolerance:
+  source: "REQUIREMENTS.md §4.8（源自 ops-precision-standard/float_compute.md）"
+  comparison_rule: "abs(actual-golden) <= atol + rtol * abs(golden)"
+  per_dtype:
+    float16:
+      {rtol: 0.001953125, atol: 0.001953125, metric: max_relative,
+       required_matched_ratio: 0.99, max_abs_error_limit: 0.1}
+    float32:
+      {rtol: 0.0009765625, atol: 0.0000152587890625, metric: max_relative,
+       required_matched_ratio: 0.99, max_abs_error_limit: 0.01}
+
+boundary_conditions:
+  - case: "axis={} 时进入逐元素路径；输入输出 shape 完全一致、无需对外广播"
+    tags: [shape_equal_no_broadcast]
+    synthesize: {x.shape: "[2, 3]", attr.axis: [], attr.eps: 0.0001}
+    machine_check: {kind: matches_oracle}
+  - case: "reduce 轴长度为 1"
+    tags: [reduce_axis_size_1]
+    synthesize: {x.shape: "[2, 1, 3]", attr.axis: [1], attr.eps: 0.0001}
+    machine_check: {kind: matches_oracle}
+  - case: "单个负轴按 rank 转正"
+    synthesize: {x.shape: "[2, 3, 4]", attr.axis: [-1], attr.eps: 0.0001}
+    machine_check: {kind: matches_oracle}
+  - case: "多轴归约保持维度，分母内部 broadcast 回 x.shape"
+    synthesize: {x.shape: "[2, 3, 4]", attr.axis: [0, 2], attr.eps: 0.0001}
+    machine_check: {kind: matches_oracle}
+  - case: "eps=0 且归约平方和非零，不施加 eps>0 校验"
+    synthesize: {x.shape: "[2, 3]", attr.axis: [1], attr.eps: 0.0}
+    machine_check: {kind: matches_oracle}
+  - case: "eps<0 且归约平方和非零，不施加值域校验"
+    synthesize: {x.shape: "[2, 3]", attr.axis: [1], attr.eps: -1.0}
+    machine_check: {kind: matches_oracle}
+  - case: "axis 正向越界"
+    synthesize: {x.shape: "[2, 3]", attr.axis: [2]}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "axis 负向越界"
+    synthesize: {x.shape: "[2, 3]", attr.axis: [-3]}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "rank=0 标量输入不在支持集，必须拒绝"
+    tags: [rank_zero_scalar]
+    synthesize: {x.shape: "[]", attr.axis: []}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "空 Tensor（含 0 维）尚未承诺；本版按保守拒绝契约，上板 probe 后再复审"
+    tags: [empty_tensor]
+    synthesize: {x.shape: "[0, 4]", attr.axis: [1]}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "rank=9 超过 ND 1D-8D 支持上限"
+    synthesize: {x.shape: "[1, 1, 1, 1, 1, 1, 1, 1, 1]", attr.axis: [0]}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+
+extreme_inputs:
+  - case: "全零输入且 eps 为正数，输出为全零"
+    synthesize:
+      shapes: {x: "[2, 8]"}
+      attrs: {axis: [1], eps: 0.0001}
+      patterns:
+        - {pattern: all_zero, target: x}
+    machine_check: {kind: equals, value: 0.0}
+  - case: "fp16 上溢边界：先上转 FP32 再平方归约"
+    tags: [fp16_overflow_boundary]
+    synthesize:
+      shapes: {x: "[2, 8]"}
+      attrs: {axis: [1], eps: 0.0001}
+      patterns:
+        - {pattern: "all_same(60000.0)", target: x}
+      dtype: float16
+    machine_check: {kind: matches_oracle}
+  - case: "仅 subnormal 有限值，按精确公式与 FP64 oracle 比对"
+    synthesize:
+      shapes: {x: "[2, 8]"}
+      attrs: {axis: [1], eps: 0.0001}
+      patterns:
+        - {pattern: subnormal_only, target: x}
+    machine_check: {kind: matches_oracle}
+  - case: "有限最大/最小值交替，验证 FP32 中间计算"
+    synthesize:
+      shapes: {x: "[2, 8]"}
+      attrs: {axis: [1], eps: 0.0001}
+      patterns:
+        - {pattern: min_max_alternate, target: x}
+      dtype: float16
+    machine_check: {kind: matches_oracle}
+
+determinism:
+  required: true
+  accumulation_order: stable_in_axis
+  partition_constraint: >-
+    相同 input/attribute/shape/tiling/环境下归约累加次序稳定；
+    不要求不同合法 tiling 之间 bitwise 一致。
+  bitwise_reproducible: true

@@ -6,7 +6,7 @@
 |------|------|
 | **算子名称** | L2Normalize（snake_case：`l2_normalize`） |
 | **开发开始时间** | 2026-09-02 16:46（Asia/Shanghai） |
-| **最后更新时间** | 2026-09-02 17:30（Asia/Shanghai） |
+| **最后更新时间** | 2026-09-02 17:53（Asia/Shanghai） |
 | **算子目录** | `/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize` |
 | **开发分支** | `operators/l2_normalize`（由主 Agent 创建；1.1 Subagent 未执行 Git 操作） |
 | **目标芯片** | Ascend 950；实机 `Ascend950PR_9579`，NpuArch `3510` |
@@ -147,9 +147,9 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | 项目 | 状态 |
 |------|------|
 | **当前阶段** | 第一阶段：需求与设计 |
-| **当前子阶段** | 1.2.5 spec 生成与校验 |
+| **当前子阶段** | 1.2.5R spec 独立评审 |
 | **当前迭代** | 不适用 |
-| **当前任务** | CP1 已获用户批准；生成 `spec.yaml` 并执行 9-stage 校验 |
+| **当前任务** | `spec.yaml` 已通过 9-stage 与 strict 校验；执行独立 13 条款评审 |
 
 ## 开发进度跟踪
 
@@ -160,8 +160,8 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | 第一阶段：需求与设计 | 🔄 进行中 | 2026-09-02 16:46 | - | |
 | ├─ 1.1 开发准备 | ✅ 已完成 | 2026-09-02 16:46 | 2026-09-02 16:46 | 日志、问题目录、环境检查 |
 | ├─ 1.2 需求分析 | ✅ 已完成 | 2026-09-02 16:55 | 2026-09-02 17:13 | requirements 门禁 PASS |
-| ├─ 1.2.5 spec 生成 | 🔄 进行中 | 2026-09-02 17:30 | - | L0 数学契约 + 9-stage 校验 |
-| ├─ 1.2.5R spec 评审 | ⬜ 未开始 | - | - | 13 条 SPEC-* 条款评审 |
+| ├─ 1.2.5 spec 生成 | ✅ 已完成 | 2026-09-02 17:30 | 2026-09-02 17:53 | 9-stage 与 `--strict` 均全 PASS；stage 9 实际 PASS |
+| ├─ 1.2.5R spec 评审 | 🔄 进行中 | 2026-09-02 17:53 | - | 独立 13 条 SPEC-* 条款评审 |
 | ├─ CP1.5 spec 确认 | ⬜ 未开始 | - | - | |
 | ├─ 1.3 方案设计 | ⬜ 未开始 | - | - | 设计准备、切片、分段生成、组装校验 |
 | ├─ 1.3R 方案评审 | ⬜ 未开始 | - | - | |
@@ -188,7 +188,7 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 
 ### 当前任务
 
-- [ ] 1.2.5 spec 生成：生成 L0 数学契约并完成 9-stage 校验
+- [ ] 1.2.5R spec 评审：逐项对照 `spec.yaml` 与 `REQUIREMENTS.md`
 
 ### 待完成任务
 
@@ -200,6 +200,7 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 - [x] 1.1 开发准备：建立日志和问题目录，完整记录需求，完成环境检查
 - [x] 1.2 需求分析：锁定 canndev 权威 REG_OP、实际语义、950 支持面及 aclnn 不适用结论
 - [x] CP1 需求确认：用户于 2026-09-02 明确回复“批准”
+- [x] 1.2.5 spec 生成：生成器起步并完成 9-stage 与 strict 校验，stage 1-9 全 PASS
 
 ## 交付件记录
 
@@ -209,7 +210,7 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 - 问题目录：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/issues/`（已完成）
 - 需求文档：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/REQUIREMENTS.md`（已完成）
 - aclnn 适用性说明：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/aclnnL2Normalize.md`（已完成；结论为不适用）
-- L0 数学契约：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/spec.yaml`（待生成）
+- L0 数学契约：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/spec.yaml`（已完成；9-stage 全 PASS）
 - spec 评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/SPEC_REVIEW.md`（待生成）
 - 详细设计：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/DESIGN.md`（待生成）
 - 方案评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/DESIGN_REVIEW.md`（待生成）
@@ -223,8 +224,8 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | 项目 | 内容 | 用途 |
 |------|------|------|
 | **中断时的迭代** | 不适用 | 当前仍在第一阶段 |
-| **中断时的轨道** | 1.2.5 spec 生成与校验 | 快速定位后续任务 |
-| **中断时的任务** | 基于已批准需求生成 `spec.yaml` 并完成 9-stage 校验 | 快速恢复工作 |
+| **中断时的轨道** | 1.2.5R spec 独立评审 | 快速定位后续任务 |
+| **中断时的任务** | 独立评审 `spec.yaml`，生成 `tmp/checks/SPEC_REVIEW.md` | 快速恢复工作 |
 | **待解决问题** | [NPU 健康告警](../issues/issue_20260902_npu-health-alarm_01.md)（真实 NPU 测试前处理）；[公式与属性语义歧义](../issues/issue_20260902_l2normalize-contract-ambiguity_01.md)（CP1 已按 canndev 实际语义锁定，后续以 spec 固化） | 避免实现或验收偏离契约 |
 
 ### 自动恢复提示
@@ -302,5 +303,25 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 #### 下一步计划
 
 - 生成 `docs/spec.yaml`，完成 9-stage 校验后交由独立 reviewer 执行 13 条款评审，并在 CP1.5 暂停等待人工确认。
+
+---
+
+**当前阶段**：第一阶段：需求与设计
+**当前任务**：1.2.5 spec 生成与 9-stage 校验
+
+#### 完成的工作
+
+- 严格通过 `ops-spec-gen/scripts/generate_spec.py` 生成骨架后补全 `docs/spec.yaml`，未手写起步。
+- 普通校验与 `--strict` 校验均为 stage 1-9 全 PASS；本机 TensorFlow 2.21 可用，stage 9 为真实 oracle 可达性 PASS。
+- 将空 `axis=[]` 建模为 Elementwise 分支，将非空 axis 建模为 Reduction+Broadcast 分支；产品白名单仅含 Ascend950PR/Ascend950DT。
+
+#### 关键决策
+
+- oracle 采用与 canndev 公式一致的 TensorFlow FP64 组合，不使用公式不同的 PyTorch `F.normalize`。
+- rank=0 明确为非法；空 Tensor 因 schema 缺少“仅探测”断言，暂按保守拒绝契约记录并留待 CP1.5 人工复核。
+
+#### 下一步计划
+
+- 由独立 `ascendc-ops-spec-reviewer` 执行 13 条 SPEC-* 条款评审；若失败，回到 spec-generation 修订并重跑完整校验。
 
 ---
