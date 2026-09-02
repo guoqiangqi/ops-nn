@@ -18,6 +18,7 @@
 #include "log/log.h"
 #include "op_host/tiling_key.h"
 #include "error_util.h"
+#include "graph/utils/type_utils.h"
 #include "op_cache_tiling.h"
 #include "runtime_kb_api.h"
 #include "matmul/common/op_host/math_util_nn.h"
@@ -1031,6 +1032,9 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
         if ((aNoBatch == bNoBatch) && !(bNoBatch && !args.isATrans)){
             // do l1 full-load if and only if exactly 1 matrix has no batch
             // except for 1 case: (bBatch==1 && !aTrans), where aBatch will be merged into m
+            OP_LOGD(args.opName,
+                    "[l1_full_load] skip: not exactly one matrix without batch, aBatchDim=%lu, bBatchDim=%lu",
+                    aBatchDim, bBatchDim);
             return L1FullLoad::NONE;}
     const uint64_t aicoreNum = compileInfo.aicNum;
     auto getMatrixArea = [](uint64_t batch, uint64_t outer, uint64_t inner, int32_t dtypeSize) -> uint64_t {
@@ -1043,16 +1047,30 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
                                    args.isBTrans ? args.kValue : args.nValue, ge::GetSizeByDataType(args.bType));
     if (aNoBatch && (aSize * NUM_TWO <= totalL1Size) &&
         (bSize >= totalL1Size * aicoreNum || bBatchDim >= 4UL * aicoreNum)) { // batch 单核上循环4轮
+        OP_LOGD(args.opName,
+                "[l1_full_load] select AL1 full load: aSize*2=%lu <= l1Size=%lu, bSize=%lu, bBatchDim=%lu, aicNum=%lu",
+                aSize * NUM_TWO, totalL1Size, bSize, bBatchDim, aicoreNum);
         return L1FullLoad::AL1;
     }
     if (bNoBatch && (bSize * NUM_TWO <= totalL1Size) &&
         (aSize >= totalL1Size * aicoreNum || aBatchDim >= 4UL * aicoreNum)) { // batch 单核上循环4轮
+        OP_LOGD(args.opName,
+                "[l1_full_load] select BL1 full load: bSize*2=%lu <= l1Size=%lu, aSize=%lu, aBatchDim=%lu, aicNum=%lu",
+                bSize * NUM_TWO, totalL1Size, aSize, aBatchDim, aicoreNum);
         return L1FullLoad::BL1;
     }
+    OP_LOGD(args.opName,
+            "[l1_full_load] select none: aSize=%lu, bSize=%lu, l1Size=%lu, aBatchDim=%lu, bBatchDim=%lu, aicNum=%lu",
+            aSize, bSize, totalL1Size, aBatchDim, bBatchDim, aicoreNum);
     return L1FullLoad::NONE;
 };
 switch (getL1FullLoad(aBatchDimAll_, bBatchDimAll_, compileInfo_, args_)) {
     case L1FullLoad::AL1:
+        OP_LOGI(args_.opName,
+                "BatchMatmulV3 enter AL1 full load tiling, x1 shape=%s, x2 shape=%s, transA=%d, transB=%d.",
+                Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
+                Ops::Base::ToString(context_->GetInputShape(1)->GetOriginShape()).c_str(),
+                static_cast<int32_t>(args_.isATrans), static_cast<int32_t>(args_.isBTrans));
         tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
         tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_FALSE;
         tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::AL1_FULL_LOAD;
@@ -1061,6 +1079,11 @@ switch (getL1FullLoad(aBatchDimAll_, bBatchDimAll_, compileInfo_, args_)) {
         AL1FullLoadTiling(args_, totalL1Size, compileInfo_.l0CSize, bmmTilingData_.matmulTiling.matmulTiling);
         return UpdateUsedCoreNum(batchInfo_.batchC, compileInfo_.aicNum, bmmTilingData_);
     case L1FullLoad::BL1:
+        OP_LOGI(args_.opName,
+                "BatchMatmulV3 enter BL1 full load tiling, x1 shape=%s, x2 shape=%s, transA=%d, transB=%d.",
+                Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
+                Ops::Base::ToString(context_->GetInputShape(1)->GetOriginShape()).c_str(),
+                static_cast<int32_t>(args_.isATrans), static_cast<int32_t>(args_.isBTrans));
         tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
         tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_FALSE;
         tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::BL1_FULL_LOAD;
