@@ -110,8 +110,48 @@ static ge::graphStatus Tiling4ForeachSqrtTiling(gert::TilingContext* context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
+static bool IsAscend950(const gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510;
+}
+
+static ge::graphStatus CheckForeachZeroInplaceFormat(gert::TilingContext* context)
+{
+    auto computeNodeInfo = context->GetComputeNodeInfo();
+    OP_CHECK_IF(computeNodeInfo == nullptr, OP_LOGE(context, "GetComputeNodeInfo failed."),
+                return ge::GRAPH_FAILED);
+    auto inputInstanceInfo = computeNodeInfo->GetInputInstanceInfo(0);
+    OP_CHECK_IF(inputInstanceInfo == nullptr, OP_LOGE(context, "GetInputInstanceInfo failed."),
+                return ge::GRAPH_FAILED);
+
+    uint32_t tensorCount = inputInstanceInfo->GetInstanceNum();
+    for (uint32_t i = 0; i < tensorCount; ++i) {
+        auto inputDesc = context->GetDynamicInputDesc(0, i);
+        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "The input %u desc is null.", i),
+                    return ge::GRAPH_FAILED);
+        auto storageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(inputDesc->GetStorageFormat()));
+        auto originFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(inputDesc->GetOriginFormat()));
+        OP_CHECK_IF(storageFormat != ge::FORMAT_ND || originFormat != ge::FORMAT_ND,
+                    OP_LOGE(context,
+                            "The format of the %u-th tensor in x must be ND, but origin format is %s and storage "
+                            "format is %s.",
+                            i, ge::TypeUtils::FormatToSerialString(originFormat).c_str(),
+                            ge::TypeUtils::FormatToSerialString(storageFormat).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus Tiling4ForeachZeroInplaceTiling(gert::TilingContext* context)
 {
+    // Keep the existing A2/A3 behavior unchanged. Ascend 950 accepts ND only, as declared by the OpDef.
+    OP_CHECK_IF(IsAscend950(context) && CheckForeachZeroInplaceFormat(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "CheckForeachZeroInplaceFormat failed."), return ge::GRAPH_FAILED);
     ForeachCommonTiling tilingObject(context);
     if (tilingObject.Init(ZERO_OP_CODE, ForeachInputType::TYPE_TENSORS, ForeachReturnType::TYPE_INPLACE) !=
         ge::GRAPH_SUCCESS) {
