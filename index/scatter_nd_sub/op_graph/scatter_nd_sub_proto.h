@@ -22,7 +22,7 @@ namespace ge {
 * @par Inputs:
 * @li var: The rewritten tensor. An ND tensor. Support 1D ~ 8D. Must be one of the following types:
 * float32, float16, int32, int8, uint8.
-* @li indices: The index tensor. An ND tensor. Support 1D ~ 8D. Must be one of the following types: int32, int64. The
+* @li indices: The index tensor. An ND tensor. Support 2D ~ 8D. Must be one of the following types: int32, int64. The
 * last dimension of "indices" represents that the first few dimensions of "var" are the batch dimensions.
 * @li updates: The source tensor. An ND tensor. Support 1D ~ 8D. Shape should be equal to the shape of "indices" except
 * for the last dimension concats the shape of "var" except for the batch dimensions. Must have the same type of "var".

@@ -122,3 +122,124 @@ TEST_F(ScatterNdSubInfershape, scatter_nd_sub_infershape_unknown_rank)
     };
     ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
 }
+
+TEST_F(ScatterNdSubInfershape, scatter_nd_sub_infershape_updates_unknown_rank)
+{
+    gert::InfershapeContextPara infershapeContextPara("ScatterNdSub",
+                                                      {
+                                                          {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{2, 1}, {2, 1}}, ge::DT_INT32, ge::FORMAT_ND},
+                                                          {{{-2}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      },
+                                                      {
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      });
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {4, 8},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
+
+TEST_F(ScatterNdSubInfershape, scatter_nd_sub_infershape_1d_indices_failed)
+{
+    gert::InfershapeContextPara infershapeContextPara("ScatterNdSub",
+                                                      {
+                                                          {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{1}, {1}}, ge::DT_INT32, ge::FORMAT_ND},
+                                                          {{{8}, {8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      },
+                                                      {
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterNdSubInfershape, scatter_nd_sub_infershape_updates_rank_mismatch_failed)
+{
+    gert::InfershapeContextPara infershapeContextPara("ScatterNdSub",
+                                                      {
+                                                          {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{2, 1}, {2, 1}}, ge::DT_INT32, ge::FORMAT_ND},
+                                                          {{{2}, {2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      },
+                                                      {
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterNdSubInfershape, scatter_nd_sub_infershape_updates_batch_dim_mismatch_failed)
+{
+    gert::InfershapeContextPara infershapeContextPara("ScatterNdSub",
+                                                      {
+                                                          {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{2, 1}, {2, 1}}, ge::DT_INT32, ge::FORMAT_ND},
+                                                          {{{3, 8}, {3, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      },
+                                                      {
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterNdSubInfershape, scatter_nd_sub_infershape_updates_slice_dim_mismatch_failed)
+{
+    gert::InfershapeContextPara infershapeContextPara("ScatterNdSub",
+                                                      {
+                                                          {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{2, 1}, {2, 1}}, ge::DT_INT32, ge::FORMAT_ND},
+                                                          {{{2, 7}, {2, 7}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      },
+                                                      {
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterNdSubInfershape, scatter_nd_sub_infershape_updates_unknown_dim)
+{
+    gert::InfershapeContextPara infershapeContextPara("ScatterNdSub",
+                                                      {
+                                                          {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{2, 1}, {2, 1}}, ge::DT_INT32, ge::FORMAT_ND},
+                                                          {{{-1, 8}, {-1, 8}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      },
+                                                      {
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      });
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {4, 8},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
+
+TEST_F(ScatterNdSubInfershape, scatter_nd_sub_infershape_multi_dim_indices)
+{
+    gert::InfershapeContextPara infershapeContextPara("ScatterNdSub",
+                                                      {
+                                                          {{{4, 4, 4, 4}, {4, 4, 4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{2, 3, 2}, {2, 3, 2}}, ge::DT_INT32, ge::FORMAT_ND},
+                                                          {{{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      },
+                                                      {
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      });
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {4, 4, 4, 4},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
+
+TEST_F(ScatterNdSubInfershape, scatter_nd_sub_infershape_multi_dim_indices_updates_mismatch_failed)
+{
+    gert::InfershapeContextPara infershapeContextPara("ScatterNdSub",
+                                                      {
+                                                          {{{4, 4, 4, 4}, {4, 4, 4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{2, 3, 2}, {2, 3, 2}}, ge::DT_INT32, ge::FORMAT_ND},
+                                                          {{{2, 3, 4, 3}, {2, 3, 4, 3}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      },
+                                                      {
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
+}
