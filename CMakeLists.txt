@@ -17,6 +17,11 @@ set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK ${RULE_LAUNCH})
 
 project(${PKG_NAME} VERSION 1.0.0)
 
+# Preserve the native compiler for the x86 host constant-folding library.
+# AICPU device kernel subdirectories may switch CMAKE_CXX_COMPILER to the
+# AArch64 cross compiler later during configuration.
+set(OPS_NN_HOST_CXX_COMPILER "${CMAKE_CXX_COMPILER}" CACHE INTERNAL "Native compiler for AICPU host kernels")
+
 set(CMAKE_C_FLAGS_RELEASE "")
 set(CMAKE_CXX_FLAGS_RELEASE "")
 
