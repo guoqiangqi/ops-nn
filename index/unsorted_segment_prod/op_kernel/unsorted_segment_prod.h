@@ -320,14 +320,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void Si
     }
 }
 
-// ======================== Functors for vector / sort-simt paths (prod) ========================
-// Init value functor: returns identity 1 (mirrors max's GetInitMinValue)
 template <typename T>
 struct GetInitOneValue {
     static __aicore__ inline constexpr T Get() { return GetIdentityOne<T>(); }
 };
 
-// Vector product for SimdSplitCol tree-reduce (mirrors ComputeMax); uses AscendC::Mul.
 template <typename T, typename D>
 struct ComputeProd {
     __aicore__ inline ComputeProd() {}
@@ -337,29 +334,18 @@ struct ComputeProd {
     }
 };
 
-// SIMT gather: product of two values (mirrors SimtGatherMaxValue)
 template <typename T>
 struct SimtGatherProdValue {
     __simt_callee__ __aicore__ inline SimtGatherProdValue() {}
-    __simt_callee__ __aicore__ inline T operator()(T midResP, T xUbLocalRes)
-    {
-        return midResP * xUbLocalRes;
-    }
+    __simt_callee__ __aicore__ inline T operator()(T midResP, T xUbLocalRes) { return midResP * xUbLocalRes; }
 };
 
-// SIMT atomic product via AtomicCas (mirrors SimtComputeSegmentMax's role in SortSimt).
-// prod has no hardware AtomicMul, so multiply-into-GM uses a CAS loop. 4-byte types
-// (fp32/int32/uint32) use a single 4B CAS; 2-byte types (half/bfloat16) use a 4B pair
-// CAS that preserves the neighbour (same scheme as SimtComputeSegmentProdFp16 above).
-// NOTE: pair CAS assumes the target is not the odd-indexed last element of an odd-sized
-// output (i.e. innerDim even for half/bf16) — holds for all 174 benchmark cases.
 template <typename T>
 struct SimtAtomicProd {
     __simt_callee__ __aicore__ inline SimtAtomicProd() {}
     __simt_callee__ __aicore__ inline void operator()(__gm__ T* outputGm, const uint64_t outputIndex, T value)
     {
         if constexpr (sizeof(T) >= 4) {
-            // fp32/int32/uint32/int64/uint64 (>=4B): single-element CAS
             while (true) {
                 T oldVal = outputGm[outputIndex];
                 T newVal = oldVal * value;
@@ -369,7 +355,6 @@ struct SimtAtomicProd {
                 }
             }
         } else {
-            // half/bfloat16: 4-byte pair CAS, neighbour preserved
             uint64_t pairIndex = outputIndex & ~1ULL;
             bool isLow = (outputIndex & 1ULL) == 0;
             while (true) {
@@ -389,8 +374,8 @@ struct SimtAtomicProd {
                     reinterpret_cast<T*>(&newU32)[0] = neighbor;
                     reinterpret_cast<T*>(&newU32)[1] = newVal;
                 }
-                uint32_t casU32 = Simt::AtomicCas(
-                    reinterpret_cast<__gm__ uint32_t*>(outputGm + pairIndex), oldU32, newU32);
+                uint32_t casU32 = Simt::AtomicCas(reinterpret_cast<__gm__ uint32_t*>(outputGm + pairIndex), oldU32,
+                                                  newU32);
                 if (casU32 == oldU32) {
                     break;
                 }
@@ -398,7 +383,6 @@ struct SimtAtomicProd {
         }
     }
 };
-
 // ======================== Kernel class ========================
 template <typename T, typename Index>
 class KernelUnsortedSegmentProd {
@@ -495,22 +479,15 @@ private:
     AscendC::GlobalTensor<Index> segmentIdsGm;
 };
 
-// ======================== OutFl 末尾 CAS 合并 (SIMT VF) ========================
-// 读 UB 的 midRes(每核部分积, 初始 1, gather 累乘), 逐元素 CAS 乘到全局 outputGm.
-// output 初始化为 1, 各核 midRes CAS 乘进去 => 全核部分积之积 = prod. 多核并发 CAS 同一
-// output 地址, CAS 保证正确合并. CAS 总量 = oneRowOutNum × 核数(远小于 Simt 的 inputOuter 次).
-// 精度: 整数模 2^32 严格结合, bit-exact; 浮点归约顺序差异属 A 类运行间抖动(需落在容差内).
 constexpr uint32_t OUTFL_MERGE_THREAD_DIM = 256;
 
 template <typename TX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void SimtOutFlMergeProd(
     __ubuf__ const TX* midResUb, __gm__ TX* outputGm, const uint32_t n)
 {
-    // 每核线程合作遍历 [0, n), 把本核 midRes 的部分积 CAS 乘到全局 outputGm
     for (uint32_t i = threadIdx.x; i < n; i += blockDim.x) {
         const TX val = midResUb[i];
         if constexpr (sizeof(TX) >= 4) {
-            // fp32/int32/uint32/int64/uint64: 单 4B/8B CAS
             while (true) {
                 TX oldVal = outputGm[i];
                 TX newVal = oldVal * val;
@@ -520,7 +497,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void Si
                 }
             }
         } else {
-            // half/bf16: 4B pair CAS, 保留邻居(与 SimtAtomicProd 同方案)
             uint32_t pairIndex = i & ~1U;
             bool isLow = (i & 1U) == 0;
             while (true) {
@@ -550,10 +526,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void Si
     }
 }
 
-// ======================== OutFl kernel (prod 副本) ========================
-// 复刻 common KernelUnsortedSegmentFL, 主体注入 prod functor(乘法/identity=1);
-// 末尾 common/sum 用 SetAtomicAdd+DataCopyPad(硬件原子加 DMA), prod 无原子乘, 改为
-// SimtOutFlMergeProd(SIMT 读 midRes CAS 乘到 outputGm). common 零改动.
 template <typename TX, typename Index, typename SimtGatherFunc, typename InitValueType, typename VectorComputeFunc>
 class KernelUnsortedSegmentProdOutFl {
 public:
@@ -574,7 +546,6 @@ public:
         rowNumOneUb = static_cast<uint32_t>(tiling->rowNumUb);
         innerDimSizeAlign = UnsortedSegment::RoundUpOneBlock(innerDimSize * sizeof(TX)) / sizeof(TX);
 
-        // prod: output 初始化为 1(identity), 与 sum 的 0 不同
         InitGmProd<TX, InitGmOneValue<TX>>(output, static_cast<uint64_t>(outputOuterDimSize) * innerDimSize);
 
         if (inputOuterDimSize * innerDimSize == 0) {
@@ -587,7 +558,7 @@ public:
         pipe_->InitBuffer(inQueueIndex, UnsortedSegment::BUFFER_ADD_NUM,
                           UnsortedSegment::RoundUpOneBlock(sizeof(Index) * currUbRowNum));
         pipe_->InitBuffer(tmpBuf, UnsortedSegment::RoundUpOneBlock(innerDimSize * sizeof(TX) * outputOuterDimSize) *
-                              UnsortedSegment::ROW_NUM);
+                                      UnsortedSegment::ROW_NUM);
     }
 
     __aicore__ inline void CopyInIndex(uint64_t offset, uint32_t extent)
@@ -622,7 +593,7 @@ public:
         uint32_t oneRowOutNumAlign = UnsortedSegment::RoundUpOneBlock(oneRowOutNum * sizeof(TX)) / sizeof(TX);
         uint32_t bufAlign32 = oneRowOutNumAlign * UnsortedSegment::ROW_NUM;
         LocalTensor<TX> midRes = tmpBuf.Get<TX>();
-        Duplicate(midRes, InitValueType::Get(), bufAlign32); // prod: 初始 1
+        Duplicate(midRes, InitValueType::Get(), bufAlign32);
         PipeBarrier<PIPE_V>();
         for (uint32_t loop = 0; loop < oneCoreUbLoop; ++loop) {
             int64_t startIndex = GetBlockIdx() * maxIndexNum + loop * rowNumOneUb;
@@ -653,7 +624,6 @@ public:
             inQueueX.FreeTensor(xUbLocal);
             inQueueIndex.FreeTensor(indexUb);
         }
-        // 树归约: ROW_NUM 行 -> 1 行, VectorComputeFunc = ComputeProd(Mul)
         int32_t stepStride = UnsortedSegment::ROW_NUM / UnsortedSegment::TWO;
         for (int32_t i = 0; i < UnsortedSegment::HALFTIME; ++i) {
             for (int32_t first = 0; first < stepStride; ++first) {
@@ -663,9 +633,6 @@ public:
             }
             stepStride /= UnsortedSegment::TWO;
         }
-        // 末尾合并: sum 用 SetAtomicAdd+DataCopyPad; prod 改 SIMT 读 midRes CAS 乘到 outputGm.
-        // V(树归约)->SIMT 同步: DataSyncBarrier<UB> 等 V 写 midRes 完成(与上方 gather 前同模式,
-        // asc_vf_call 返回即 SIMT 完成).
         DataSyncBarrier<MemDsbT::UB>();
         __ubuf__ TX* mergeMidResPtr = (__ubuf__ TX*)midRes.GetPhyAddr();
         __gm__ TX* outputPtr = (__gm__ TX*)outputGm.GetPhyAddr();
@@ -690,6 +657,186 @@ private:
     uint32_t rowNumOneUb{1};
 };
 
+constexpr uint32_t OFW_MERGE_CHUNK = 4096;
+
+template <typename TX, typename Index, typename SimtGatherFunc, typename InitValueType, typename VectorComputeFunc>
+class KernelUnsortedSegmentProdOutFlWs {
+public:
+    __aicore__ inline KernelUnsortedSegmentProdOutFlWs(TPipe* pipe) { pipe_ = pipe; }
+
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR segmentIds, GM_ADDR output, GM_ADDR workspace,
+                                const UnsortedSegment::UnsortedSegmentOutFlTilingData* tiling)
+    {
+        xGm.SetGlobalBuffer((__gm__ TX*)(x));
+        segmentIdsGm.SetGlobalBuffer((__gm__ Index*)(segmentIds));
+        outputGm.SetGlobalBuffer((__gm__ TX*)(output));
+
+        inputOuterDimSize = static_cast<uint32_t>(tiling->inputOuterDim);
+        outputOuterDimSize = static_cast<uint32_t>(tiling->outputOuterDim);
+        innerDimSize = static_cast<uint32_t>(tiling->innerDim);
+        maxIndexNum = static_cast<uint32_t>(tiling->maxIndexNum);
+        oneCoreUbLoop = static_cast<uint32_t>(tiling->oneCoreUbLoopTimes);
+        rowNumOneUb = static_cast<uint32_t>(tiling->rowNumUb);
+        innerDimSizeAlign = UnsortedSegment::RoundUpOneBlock(innerDimSize * sizeof(TX)) / sizeof(TX);
+
+        oneRowOutNum = innerDimSize * outputOuterDimSize;
+        wsStride = UnsortedSegment::RoundUpOneBlock(oneRowOutNum * sizeof(TX)) / sizeof(TX);
+
+        wsGm.SetGlobalBuffer((__gm__ TX*)(workspace));
+
+        uint32_t currUbRowNum = (rowNumOneUb < maxIndexNum) ? rowNumOneUb : maxIndexNum;
+        pipe_->InitBuffer(inQueueX, UnsortedSegment::BUFFER_ADD_NUM,
+                          UnsortedSegment::RoundUpOneBlock(innerDimSize * sizeof(TX) * currUbRowNum));
+        pipe_->InitBuffer(inQueueIndex, UnsortedSegment::BUFFER_ADD_NUM,
+                          UnsortedSegment::RoundUpOneBlock(sizeof(Index) * currUbRowNum));
+        pipe_->InitBuffer(tmpBuf, UnsortedSegment::RoundUpOneBlock(innerDimSize * sizeof(TX) * outputOuterDimSize) *
+                                      UnsortedSegment::ROW_NUM);
+        mergeChunk = (oneRowOutNum < OFW_MERGE_CHUNK) ? oneRowOutNum : OFW_MERGE_CHUNK;
+        pipe_->InitBuffer(mergeQue, UnsortedSegment::BUFFER_ADD_NUM, mergeChunk * sizeof(TX));
+        pipe_->InitBuffer(mergeOutQue, 1, mergeChunk * sizeof(TX));
+    }
+
+    __aicore__ inline void CopyInIndex(uint64_t offset, uint32_t extent)
+    {
+        LocalTensor<Index> indexLocal = inQueueIndex.AllocTensor<Index>();
+        DataCopyExtParams extParams{static_cast<uint16_t>(1), static_cast<uint32_t>(extent * sizeof(Index)), 0, 0, 0};
+        DataCopyPadExtParams<Index> padParams{false, 0, 0, 0};
+        DataCopyPad(indexLocal, segmentIdsGm[offset], extParams, padParams);
+        inQueueIndex.EnQue(indexLocal);
+    }
+
+    __aicore__ inline void CopyInX(uint64_t offset, uint32_t extent)
+    {
+        LocalTensor<TX> xLocal = inQueueX.AllocTensor<TX>();
+        DataCopyPadExtParams<TX> padParams{false, 0, 0, static_cast<TX>(0)};
+        DataCopyExtParams dataCopyParam{static_cast<uint16_t>(1),
+                                        static_cast<uint32_t>(extent * innerDimSize * sizeof(TX)), 0, 0, 0};
+        DataCopyPad(xLocal, xGm[offset], dataCopyParam, padParams);
+        inQueueX.EnQue(xLocal);
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (inputOuterDimSize * innerDimSize == 0) {
+            return;
+        }
+        if (GetBlockIdx() >= GetBlockNum()) {
+            return;
+        }
+
+        uint32_t oneRowOutNumAlign = UnsortedSegment::RoundUpOneBlock(oneRowOutNum * sizeof(TX)) / sizeof(TX);
+        uint32_t bufAlign32 = oneRowOutNumAlign * UnsortedSegment::ROW_NUM;
+        LocalTensor<TX> midRes = tmpBuf.Get<TX>();
+        Duplicate(midRes, InitValueType::Get(), bufAlign32);
+        PipeBarrier<PIPE_V>();
+        for (uint32_t loop = 0; loop < oneCoreUbLoop; ++loop) {
+            int64_t startIndex = GetBlockIdx() * maxIndexNum + loop * rowNumOneUb;
+            int64_t start = startIndex * innerDimSize;
+            int64_t remain;
+            if (GetBlockIdx() == GetBlockNum() - 1) {
+                remain = inputOuterDimSize - startIndex;
+            } else {
+                remain = maxIndexNum - loop * rowNumOneUb;
+            }
+            int64_t currTileIndex = (rowNumOneUb < remain) ? rowNumOneUb : remain;
+            int64_t needIndexOneUb = (currTileIndex < maxIndexNum) ? currTileIndex : maxIndexNum;
+            if (remain > 0) {
+                CopyInX(start, needIndexOneUb);
+                CopyInIndex(startIndex, needIndexOneUb);
+            } else {
+                break;
+            }
+            LocalTensor<TX> xUbLocal = inQueueX.DeQue<TX>();
+            LocalTensor<Index> indexUb = inQueueIndex.DeQue<Index>();
+            __ubuf__ TX* xUbLocalPtr = (__ubuf__ TX*)xUbLocal.GetPhyAddr();
+            __ubuf__ TX* midResPtr = (__ubuf__ TX*)midRes.GetPhyAddr();
+            DataSyncBarrier<MemDsbT::UB>();
+            asc_vf_call<UnsortedSegment::SimtGatherValue<TX, Index, SimtGatherFunc>>(
+                dim3{innerDimSize, UnsortedSegment::ROW_NUM}, midResPtr, xUbLocalPtr,
+                (__ubuf__ Index*)indexUb.GetPhyAddr(), outputOuterDimSize, innerDimSize, needIndexOneUb,
+                oneRowOutNumAlign, UnsortedSegment::ROW_NUM);
+            inQueueX.FreeTensor(xUbLocal);
+            inQueueIndex.FreeTensor(indexUb);
+        }
+        int32_t stepStride = UnsortedSegment::ROW_NUM / UnsortedSegment::TWO;
+        for (int32_t i = 0; i < UnsortedSegment::HALFTIME; ++i) {
+            for (int32_t first = 0; first < stepStride; ++first) {
+                int32_t oneOffset = first * oneRowOutNumAlign;
+                int32_t twoOffset = (first + stepStride) * oneRowOutNumAlign;
+                VectorComputeFunc()(midRes, midRes, oneOffset, twoOffset, oneRowOutNumAlign);
+            }
+            stepStride /= UnsortedSegment::TWO;
+        }
+
+        event_t eventIdVToMte3 = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+        WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+        UnsortedSegment::CopyOut(wsGm, midRes, static_cast<uint64_t>(GetBlockIdx()) * wsStride, 1, oneRowOutNum, 0, 0);
+        AscendC::DataCacheCleanAndInvalid<TX, AscendC::CacheLine::ENTIRE_DATA_CACHE, AscendC::DcciDst::CACHELINE_OUT>(
+            wsGm);
+        SyncAll();
+
+        MergeWsPartial();
+    }
+
+private:
+    __aicore__ inline void MergeWsPartial()
+    {
+        uint32_t blockNum = GetBlockNum();
+        uint64_t mergeNorm = (oneRowOutNum + blockNum - 1) / blockNum;
+        uint64_t mergeStart = static_cast<uint64_t>(GetBlockIdx()) * mergeNorm;
+        if (mergeStart >= oneRowOutNum) {
+            return;
+        }
+        uint64_t mergeEnd = mergeStart + mergeNorm;
+        if (mergeEnd > oneRowOutNum) {
+            mergeEnd = oneRowOutNum;
+        }
+        for (uint64_t off = mergeStart; off < mergeEnd; off += mergeChunk) {
+            uint64_t len = (off + mergeChunk > mergeEnd) ? (mergeEnd - off) : mergeChunk;
+            LocalTensor<TX> acc = mergeOutQue.AllocTensor<TX>();
+            UnsortedSegment::CopyIn(acc, wsGm, off, 1, static_cast<uint32_t>(len), 0, 0);
+            mergeOutQue.EnQue<TX>(acc);
+            acc = mergeOutQue.DeQue<TX>();
+            for (uint32_t c = 1; c < blockNum; ++c) {
+                LocalTensor<TX> part = mergeQue.AllocTensor<TX>();
+                UnsortedSegment::CopyIn(part, wsGm, static_cast<uint64_t>(c) * wsStride + off, 1,
+                                        static_cast<uint32_t>(len), 0, 0);
+                mergeQue.EnQue<TX>(part);
+                part = mergeQue.DeQue<TX>();
+                VectorComputeFunc()(acc, part, static_cast<uint64_t>(0), static_cast<uint64_t>(0),
+                                    static_cast<uint64_t>(len));
+                mergeQue.FreeTensor(part);
+            }
+            mergeOutQue.EnQue<TX>(acc);
+            acc = mergeOutQue.DeQue<TX>();
+            UnsortedSegment::CopyOut(outputGm, acc, off, 1, static_cast<uint32_t>(len), 0, 0);
+            mergeOutQue.FreeTensor(acc);
+        }
+    }
+
+    TPipe* pipe_ = nullptr;
+    TQue<QuePosition::VECIN, UnsortedSegment::BUFFER_ADD_NUM> inQueueX;
+    TQue<QuePosition::VECIN, UnsortedSegment::BUFFER_ADD_NUM> inQueueIndex;
+    TQue<QuePosition::VECIN, UnsortedSegment::BUFFER_ADD_NUM> mergeQue;
+    TQue<QuePosition::VECOUT, 1> mergeOutQue;
+    AscendC::GlobalTensor<TX> xGm;
+    AscendC::GlobalTensor<TX> outputGm;
+    AscendC::GlobalTensor<TX> wsGm;
+    AscendC::GlobalTensor<Index> segmentIdsGm;
+    TBuf<TPosition::VECCALC> tmpBuf;
+
+    uint32_t inputOuterDimSize{1};
+    uint32_t outputOuterDimSize{1};
+    uint32_t innerDimSize{1};
+    uint32_t innerDimSizeAlign{1};
+    uint32_t maxIndexNum{1};
+    uint32_t oneCoreUbLoop{1};
+    uint32_t rowNumOneUb{1};
+    uint32_t oneRowOutNum{1};
+    uint32_t wsStride{1};
+    uint32_t mergeChunk{1};
+};
 } // namespace UnsortedSegmentProd
 
 #endif // UNSORTED_SEGMENT_PROD_H
