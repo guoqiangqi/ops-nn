@@ -92,12 +92,23 @@ public:
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
-        // [96] uint64，conv2 的 int32 -> fp16 逐通道反量化表（VDEQF16）
-                // [1, 96, 144, 56] fp16，NCHW 字节序
-        // 定点定标。每层一个，范围 [0, 58]（A16W16）。和 CANN 自己的 conv2d_v2 同源
-        // （那边是 ATTR_FIXED_SHIFT_VALUE_INDEX），这里融了两层所以有两个。
-        // 它决定 fp16 操作数在 cube 里转成定点后二进制小数点的位置，必须按每层的
-        // 数值范围标定 —— golden 的自检会算出该传什么值（本 shape 是 26 / 22）。
+        // 定点定标 S。每层一个，范围 [0, 58]（A16W16），这里融了两层所以有两个。
+        //
+        // 语义（已从 CANN 源码确证，不是推测）：累加器里存的是
+        //     acc_int32 = 真值 * 2^(58 - S)
+        // 出口由 fixpipe 乘回 2^-(58 - S)。DEQF16 模式下 fixpipe 根本不看 deqScalar，
+        // 只按 shift 现搭一个指数为 127-(58-S) 的 float ——
+        //   dav_m510/kernel_operator_fixpipe_impl.h:77 SetDeqScalarDepOnMode。
+        // **所以 S 越大，累加器的定标越小。** 这个方向极易写反，写反了不报任何错，
+        // 只是累加器溢出、结果的符号退化成掷硬币（本算子踩过一次）。
+        //
+        // 取值必须按每层的**部分和**范围标定，不是最终值：L0C 一路累加，中途能到
+        // sum|a*b|，比 |最终值| 大得多，而 L0C 溢出后是回绕还是饱和无从确证。
+        // golden 的自检会算出该传什么值（本 shape 是 34 / 37）。
+        //
+        // 注：CANN 的 conv2d_v2 tiling 侧读同名属性（ATTR_FIXED_SHIFT_VALUE_INDEX），
+        // 但它的 conv2d_v2_def.cpp 只声明了 8 个属性、并不含 fixed_shift，所以那条
+        // 路径在当前版本上跑不通，不能当作可直接复用的先例。
         this->Attr("fixed_shift1").AttrType(REQUIRED).Int();
         this->Attr("fixed_shift2").AttrType(REQUIRED).Int();
 
