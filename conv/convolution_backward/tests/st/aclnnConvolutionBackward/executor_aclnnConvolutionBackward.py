@@ -115,7 +115,7 @@ class aclnnAscendConvolutionBackwardInputApi(AclnnBaseApi):
 
     def get_cpp_func_signature_type(self):
         # 校验函数
-        return "aclnnStatus aclnnAddmvGetWorkspaceSize(const aclTensor *gradOutput, \
+        return "aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(const aclTensor *gradOutput, \
             const aclTensor *input, const aclTensor *weight, const aclIntArray *biasSizes, \
             const aclIntArray *stride, const aclIntArray *padding, const aclIntArray *dilation, \
             bool transposed, const aclIntArray *outputPadding, int groups, \
