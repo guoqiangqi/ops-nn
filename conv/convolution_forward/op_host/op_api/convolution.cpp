@@ -1231,7 +1231,7 @@ static bool CheckN2HNoHkWkL1Probe(const aclTensor* input, const aclTensor* weigh
     const bool enabled = requiredL1 <= availableL1;
     OP_LOGD("[N2H] no-HkWk L1 probe %s: required=%lu, available=%lu, N=%lld, Wi=%lld, "
             "Wk=%lld, strideW=%lld, outputPaddingW=%lld",
-            enabled ? "passed" : "rejected", result.requiredL1, availableL1, batch, wi,
+            enabled ? "passed" : "rejected", requiredL1, availableL1, batch, wi,
             wk, strideW, outputPaddingW);
     return enabled;
 }
