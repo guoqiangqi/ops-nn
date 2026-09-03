@@ -1,0 +1,37 @@
+{
+  "operator": "l2_normalize",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "scan_baseline": {
+    "total_files": 1,
+    "valid_files": 1,
+    "excluded_files": 0
+  },
+  "entries": [
+    {
+      "file": "op_kernel/l2_normalize.cpp",
+      "keys": [
+        {"value": 256, "line": 45, "active": true, "kernel_class": "L2Normalize::ElewiseNorm<DTYPE_X>"},
+        {"value": 1, "line": 53, "active": true, "kernel_class": "L2Normalize::L2NormalizeEmpty"},
+        {"value": 513, "line": 57, "active": true, "kernel_class": "L2Normalize::ArFullLoad<DTYPE_X>"},
+        {"value": 769, "line": 61, "active": true, "kernel_class": "L2Normalize::ArSplitD<DTYPE_X>"},
+        {"value": 1025, "line": 65, "active": true, "kernel_class": "L2Normalize::AraStrided<DTYPE_X>"},
+        {"value": 1281, "line": 69, "active": true, "kernel_class": "L2Normalize::MultiSeg<DTYPE_X>"}
+      ]
+    }
+  ],
+  "excluded": [],
+  "cross_validation": {
+    "extracted_count": 6,
+    "grep_count": 6,
+    "match": true
+  },
+  "correction": {
+    "corrected_by": "Phase 1 Task A (2026-09-03)",
+    "reason": "scout_k.py 原将 op_kernel/l2_normalize.cpp 判为「Ascend910B 实现（非 arch35）」排除（entries=0）。该判定与源码证据矛盾：(1) op_kernel/CMakeLists.txt:17 add_kernel_sources(COMPUTE_UNITS ascend950)；(2) l2_normalize.cpp:28-36 include 全部 arch35 kernel 头；(3) l2_normalize.cpp:38-39 template <uint32_t partition, uint32_t mode> __global__ __aicore__ void l2_normalize(...) 单入口，无任何 910B arch 守卫。本算子 kernel 分发为 ASCENDC_TPL 模板参数 if constexpr 形态（非 legacy TILING_KEY_IS），scout_k 的 .cpp 启发式未覆盖该形态。",
+    "key_encoding": "TilingKey = partition_idx | (mode_idx << 8)，UINT 参数取 ASCENDC_TPL_UINT_DECL 值列表索引（FastEncodeTilingKeyDirect, template_argument.h:291-325）。partition: 0=ELEMENTWISE/1=REDUCTION; mode: 0=EMPTY/1=ELEWISE/2=AR_FULLLOAD/3=AR_SPLIT_D/4=ARA_STRIDED/5=MULTI_SEG (l2_normalize_tiling_key.h:35-44)。",
+    "key_lines": "kernel 行号为 l2_normalize.cpp 中 if constexpr 分支内 kernel 类实例化行：ELEWISE=45, EMPTY=53, AR_FULLLOAD=57, AR_SPLIT_D=61, ARA_STRIDED=65, MULTI_SEG=69。"
+  }
+}

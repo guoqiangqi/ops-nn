@@ -1,0 +1,11 @@
+{
+  "groups": ["G1", "G2", "G3", "G4", "G5"],
+  "paths": [
+    {"id": "T1K1", "reachability": "reachable", "group": "G1"},
+    {"id": "T2K1", "reachability": "reachable", "group": "G2"},
+    {"id": "T3K1", "reachability": "reachable", "group": "G3"},
+    {"id": "T3K2", "reachability": "reachable", "group": "G3"},
+    {"id": "T4K1", "reachability": "reachable", "group": "G4"},
+    {"id": "T5K1", "reachability": "reachable", "group": "G5"}
+  ]
+}

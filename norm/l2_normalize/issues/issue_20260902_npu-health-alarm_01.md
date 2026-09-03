@@ -69,3 +69,9 @@ bash /workspace/cannbot-skills/ops/ascendc-env-check/scripts/npu_info.sh
 - 设备仍为 `Alarm`（Error Code `8C4BA00C`，driver_kernel / General Software / "The software has failed and cannot recover"）。
 - 容器内执行 `npu-smi set -t reset -i 0` 被拒（"This command cannot be executed on a container"），无法在本会话恢复；需宿主机侧重启驱动或管理员介入。
 - 处置决策：不阻塞阶段二开发——编译（host 侧）与 cannsim 仿真不受影响；A1-P 穿刺以 cannsim 仿真精度验证 + golden 比对作为开发期证据，运行环境如实标注（不冒充 NPU）；真实 NPU 实测在设备恢复后补跑（联调/验收阶段）。
+
+## 2026-09-03 17:45 更新（用户确认 NPU 恢复可用）
+
+- 用户明确指示"NPU 可并行了"；实测验证：`torch.npu.is_available()=True`，NPU 真实张量计算冒烟通过（fp16 1024×1024 矩阵乘加求和成功执行）。
+- `npu-smi` Health 列仍显示 `Alarm`（8C4BA00C），判定为残留显示，实际计算通路正常。
+- 处置：解除 NPU 运行限制，进入真实 NPU 验证阶段（算子包部署 → TTK kernel 跑批 → GEIR e2e → probe 探测战役）。

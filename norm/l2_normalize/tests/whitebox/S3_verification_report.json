@@ -1,0 +1,44 @@
+{
+  "op_name": "l2_normalize",
+  "platform": "DAV_3510 / ASCEND950 (Ascend950PR), core_count=64, ub_size=248KB",
+  "status": "pass",
+  "scope": "cases_path_key_coverage",
+  "check": "cases_path_key_coverage",
+  "checks_total": 1,
+  "checks_pass": 1,
+  "checks_fail": 0,
+  "checks_warn": 0,
+  "metrics": {
+    "case_count": 66,
+    "dtype_param": "x_dtype",
+    "reachable_path_count": 6,
+    "covered_reachable_path_count": 6,
+    "reachable_path_coverage": "100.00%",
+    "param_def_path_count": 6,
+    "covered_param_def_path_count": 6,
+    "param_def_path_coverage": "100.00%",
+    "expected_tilingkey_count": 6,
+    "covered_tilingkey_count": 6,
+    "tilingkey_coverage": "100.00%",
+    "param_def_entry_count": 12,
+    "covered_param_def_entry_count": 12,
+    "param_def_entry_coverage": "100.00%",
+    "missing_reachable_paths": [],
+    "missing_param_def_paths": [],
+    "unknown_paths": [],
+    "missing_tilingkeys": [],
+    "unknown_tilingkeys": [],
+    "missing_param_def_entries": []
+  },
+  "issues": [],
+  "inputs": {
+    "path_list": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/S2P1_path_list.json",
+    "param_def": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/S2P2_param_def.json",
+    "cases": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/S2P2_cases.json"
+  },
+  "limitations": [
+    "Does not inspect S2P2_gen_cases.py implementation details.",
+    "Does not judge sampling quality or case distribution beyond coverage.",
+    "Does not re-review source code semantics."
+  ]
+}

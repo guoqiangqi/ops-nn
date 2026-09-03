@@ -42,9 +42,11 @@ Canonical IO order (l2_normalize_def.cpp / REG_OP(L2Normalize)):
 import numpy as np
 
 # Spec.tolerance 只认官方四标准：stat_rel_err / binary_equal / cross_check / quant。
+# 本算子 golden 为自含 FP64 canndev 公式（非三方对标），用 stat_rel_err 走 CSV 容差列
+# （precision_tolerances=rtol,atol + absolute_precision=max_abs_error 双门槛）。
 _TOL = {
-    "float32": {"standard": "cross_check", "level": "L1"},
-    "float16": {"standard": "cross_check", "level": "L1"},
+    "float32": {"standard": "stat_rel_err", "level": "L1"},
+    "float16": {"standard": "stat_rel_err", "level": "L1"},
 }
 
 

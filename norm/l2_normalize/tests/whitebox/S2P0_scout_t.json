@@ -1,0 +1,68 @@
+{
+  "operator": "l2_normalize",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "scan_baseline": {
+    "total_files": 1,
+    "valid_files": 1,
+    "excluded_files": 0
+  },
+  "entries": [
+    {
+      "file": "op_host/arch35/l2_normalize_tiling.cpp",
+      "priority": "P0",
+      "registrations": [
+        {
+          "macro": "IMPL_OP_OPTILING",
+          "op_name": "L2Normalize",
+          "entry_type": "function",
+          "entry_function": "L2NormalizeTilingFunc",
+          "entry_file": "op_host/arch35/l2_normalize_tiling.cpp",
+          "entry_line": 757,
+          "entry_in_p0": true,
+          "hop": 0
+        }
+      ],
+      "key_setting": null,
+      "platform_branches": [
+        {
+          "pattern": "ASCENDC_TPL_SEL_PARAM",
+          "line": 19
+        },
+        {
+          "pattern": "ASCENDC_TPL",
+          "line": 72
+        },
+        {
+          "pattern": "ASCENDC_TPL_SEL_PARAM",
+          "line": 361
+        },
+        {
+          "pattern": "ASCENDC_TPL_SEL_PARAM",
+          "line": 378
+        },
+        {
+          "pattern": "ASCENDC_TPL_SEL_PARAM",
+          "line": 437
+        },
+        {
+          "pattern": "ASCENDC_TPL_SEL_PARAM",
+          "line": 482
+        },
+        {
+          "pattern": "ASCENDC_TPL_SEL_PARAM",
+          "line": 545
+        },
+        {
+          "pattern": "ASCENDC_TPL_SEL_PARAM",
+          "line": 747
+        }
+      ]
+    }
+  ],
+  "p1_files": [],
+  "p1_file_reasons": {},
+  "excluded": []
+}

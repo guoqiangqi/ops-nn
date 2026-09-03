@@ -1,0 +1,3638 @@
+[
+  {
+    "id": "case00000",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          0,
+          66
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          0,
+          66
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G1",
+      "path": "T1K1",
+      "tiling_key": 1,
+      "x_dtype": "float16",
+      "case_index": 0,
+      "info.totalNum": 0,
+      "info.rSize": 66,
+      "construct_variant": "empty_0r"
+    }
+  },
+  {
+    "id": "case00001",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          0,
+          23
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          0,
+          23
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G1",
+      "path": "T1K1",
+      "tiling_key": 1,
+      "x_dtype": "float32",
+      "case_index": 1,
+      "info.totalNum": 0,
+      "info.rSize": 23,
+      "construct_variant": "empty_0r"
+    }
+  },
+  {
+    "id": "case00002",
+    "source": "path",
+    "attributes": {
+      "axis": [],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          409
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          409
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G2",
+      "path": "T2K1",
+      "tiling_key": 256,
+      "x_dtype": "float16",
+      "case_index": 0,
+      "axisList.empty()": true,
+      "info.totalNum": 409,
+      "construct_variant": "rank1_flat"
+    }
+  },
+  {
+    "id": "case00003",
+    "source": "path",
+    "attributes": {
+      "axis": [],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          365
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          365
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G2",
+      "path": "T2K1",
+      "tiling_key": 256,
+      "x_dtype": "float32",
+      "case_index": 1,
+      "axisList.empty()": true,
+      "info.totalNum": 365,
+      "construct_variant": "rank1_flat"
+    }
+  },
+  {
+    "id": "case00004",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          3,
+          6141
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          3,
+          6141
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K1",
+      "tiling_key": 513,
+      "x_dtype": "float16",
+      "case_index": 0,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 6141,
+      "info.a1Size": 3,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00005",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          12,
+          6699
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          12,
+          6699
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K1",
+      "tiling_key": 513,
+      "x_dtype": "float16",
+      "case_index": 1,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 6699,
+      "info.a1Size": 12,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00006",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          8,
+          17308
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          8,
+          17308
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K1",
+      "tiling_key": 513,
+      "x_dtype": "float16",
+      "case_index": 2,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 17308,
+      "info.a1Size": 8,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00007",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          13,
+          12766
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          13,
+          12766
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K1",
+      "tiling_key": 513,
+      "x_dtype": "float16",
+      "case_index": 3,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 12766,
+      "info.a1Size": 13,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00008",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          5,
+          12746
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          5,
+          12746
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K1",
+      "tiling_key": 513,
+      "x_dtype": "float16",
+      "case_index": 4,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 12746,
+      "info.a1Size": 5,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00009",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          6,
+          23480
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          6,
+          23480
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K2",
+      "tiling_key": 769,
+      "x_dtype": "float16",
+      "case_index": 5,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 23480,
+      "info.a1Size": 6,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00010",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          37844
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          37844
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K2",
+      "tiling_key": 769,
+      "x_dtype": "float16",
+      "case_index": 6,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 37844,
+      "info.a1Size": 1,
+      "construct_variant": "rank1_ar"
+    }
+  },
+  {
+    "id": "case00011",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          14,
+          60556
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          14,
+          60556
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K2",
+      "tiling_key": 769,
+      "x_dtype": "float16",
+      "case_index": 7,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 60556,
+      "info.a1Size": 14,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00012",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          10,
+          48242
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          10,
+          48242
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K2",
+      "tiling_key": 769,
+      "x_dtype": "float16",
+      "case_index": 8,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 48242,
+      "info.a1Size": 10,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00013",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          15,
+          43505
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          15,
+          43505
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K2",
+      "tiling_key": 769,
+      "x_dtype": "float16",
+      "case_index": 9,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 43505,
+      "info.a1Size": 15,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00014",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          3,
+          1913
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          3,
+          1913
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K1",
+      "tiling_key": 513,
+      "x_dtype": "float32",
+      "case_index": 10,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 1913,
+      "info.a1Size": 3,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00015",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          12,
+          4230
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          12,
+          4230
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K1",
+      "tiling_key": 513,
+      "x_dtype": "float32",
+      "case_index": 11,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 4230,
+      "info.a1Size": 12,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00016",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          8,
+          9245
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          8,
+          9245
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K1",
+      "tiling_key": 513,
+      "x_dtype": "float32",
+      "case_index": 12,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 9245,
+      "info.a1Size": 8,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00017",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          13,
+          7979
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          13,
+          7979
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K1",
+      "tiling_key": 513,
+      "x_dtype": "float32",
+      "case_index": 13,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 7979,
+      "info.a1Size": 13,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00018",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          5,
+          6967
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          5,
+          6967
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K1",
+      "tiling_key": 513,
+      "x_dtype": "float32",
+      "case_index": 14,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 6967,
+      "info.a1Size": 5,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00019",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          6,
+          13906
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          6,
+          13906
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K2",
+      "tiling_key": 769,
+      "x_dtype": "float32",
+      "case_index": 15,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 13906,
+      "info.a1Size": 6,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00020",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          15688
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          15688
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K2",
+      "tiling_key": 769,
+      "x_dtype": "float32",
+      "case_index": 16,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 15688,
+      "info.a1Size": 1,
+      "construct_variant": "rank1_ar"
+    }
+  },
+  {
+    "id": "case00021",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          14,
+          62852
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          14,
+          62852
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K2",
+      "tiling_key": 769,
+      "x_dtype": "float32",
+      "case_index": 17,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 62852,
+      "info.a1Size": 14,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00022",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          10,
+          43098
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          10,
+          43098
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K2",
+      "tiling_key": 769,
+      "x_dtype": "float32",
+      "case_index": 18,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 43098,
+      "info.a1Size": 10,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00023",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          15,
+          39279
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          15,
+          39279
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G3",
+      "path": "T3K2",
+      "tiling_key": 769,
+      "x_dtype": "float32",
+      "case_index": 19,
+      "info.segCount": 1,
+      "info.a0Size": 1,
+      "info.rSize": 39279,
+      "info.a1Size": 15,
+      "construct_variant": "rank2_ar"
+    }
+  },
+  {
+    "id": "case00024",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          3,
+          136,
+          192
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          3,
+          136,
+          192
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G4",
+      "path": "T4K1",
+      "tiling_key": 1025,
+      "x_dtype": "float16",
+      "case_index": 0,
+      "info.segCount": 1,
+      "info.a0Size": 192,
+      "info.rSize": 136,
+      "info.a1Size": 3,
+      "construct_variant": "rank3_ara"
+    }
+  },
+  {
+    "id": "case00025",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          4,
+          274,
+          99
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          4,
+          274,
+          99
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G4",
+      "path": "T4K1",
+      "tiling_key": 1025,
+      "x_dtype": "float16",
+      "case_index": 1,
+      "info.segCount": 1,
+      "info.a0Size": 99,
+      "info.rSize": 274,
+      "info.a1Size": 4,
+      "construct_variant": "rank3_ara"
+    }
+  },
+  {
+    "id": "case00026",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2,
+          87,
+          200
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2,
+          87,
+          200
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G4",
+      "path": "T4K1",
+      "tiling_key": 1025,
+      "x_dtype": "float16",
+      "case_index": 2,
+      "info.segCount": 1,
+      "info.a0Size": 200,
+      "info.rSize": 87,
+      "info.a1Size": 2,
+      "construct_variant": "rank3_ara"
+    }
+  },
+  {
+    "id": "case00027",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          7,
+          215,
+          66
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          7,
+          215,
+          66
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G4",
+      "path": "T4K1",
+      "tiling_key": 1025,
+      "x_dtype": "float16",
+      "case_index": 3,
+      "info.segCount": 1,
+      "info.a0Size": 66,
+      "info.rSize": 215,
+      "info.a1Size": 7,
+      "construct_variant": "rank3_ara"
+    }
+  },
+  {
+    "id": "case00028",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          5,
+          1,
+          30
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          5,
+          1,
+          30
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G4",
+      "path": "T4K1",
+      "tiling_key": 1025,
+      "x_dtype": "float16",
+      "case_index": 4,
+      "info.segCount": 1,
+      "info.a0Size": 30,
+      "info.rSize": 1,
+      "info.a1Size": 5,
+      "construct_variant": "rank3_ara"
+    }
+  },
+  {
+    "id": "case00029",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          6,
+          319,
+          233
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          6,
+          319,
+          233
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G4",
+      "path": "T4K1",
+      "tiling_key": 1025,
+      "x_dtype": "float32",
+      "case_index": 5,
+      "info.segCount": 1,
+      "info.a0Size": 233,
+      "info.rSize": 319,
+      "info.a1Size": 6,
+      "construct_variant": "rank3_ara"
+    }
+  },
+  {
+    "id": "case00030",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          1,
+          142,
+          208
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          1,
+          142,
+          208
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G4",
+      "path": "T4K1",
+      "tiling_key": 1025,
+      "x_dtype": "float32",
+      "case_index": 6,
+      "info.segCount": 1,
+      "info.a0Size": 208,
+      "info.rSize": 142,
+      "info.a1Size": 1,
+      "construct_variant": "rank3_ara"
+    }
+  },
+  {
+    "id": "case00031",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          8,
+          78,
+          247
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          8,
+          78,
+          247
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G4",
+      "path": "T4K1",
+      "tiling_key": 1025,
+      "x_dtype": "float32",
+      "case_index": 7,
+      "info.segCount": 1,
+      "info.a0Size": 247,
+      "info.rSize": 78,
+      "info.a1Size": 8,
+      "construct_variant": "rank3_ara"
+    }
+  },
+  {
+    "id": "case00032",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          3,
+          136,
+          67
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          3,
+          136,
+          67
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G4",
+      "path": "T4K1",
+      "tiling_key": 1025,
+      "x_dtype": "float32",
+      "case_index": 8,
+      "info.segCount": 1,
+      "info.a0Size": 67,
+      "info.rSize": 136,
+      "info.a1Size": 3,
+      "construct_variant": "rank3_ara"
+    }
+  },
+  {
+    "id": "case00033",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          4,
+          274,
+          61
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          4,
+          274,
+          61
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G4",
+      "path": "T4K1",
+      "tiling_key": 1025,
+      "x_dtype": "float32",
+      "case_index": 9,
+      "info.segCount": 1,
+      "info.a0Size": 61,
+      "info.rSize": 274,
+      "info.a1Size": 4,
+      "construct_variant": "rank3_ara"
+    }
+  },
+  {
+    "id": "case00034",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          24,
+          2,
+          3,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          24,
+          2,
+          3,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 0,
+      "info.segCount": 3,
+      "info.a1Size": 1,
+      "info.innerA0Size": 8,
+      "info.rSize": 24,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00035",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          7,
+          19,
+          2,
+          3,
+          2,
+          3,
+          4
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          7,
+          19,
+          2,
+          3,
+          2,
+          3,
+          4
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 1,
+      "info.segCount": 3,
+      "info.a1Size": 7,
+      "info.innerA0Size": 4,
+      "info.rSize": 19,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00036",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2,
+          2,
+          3,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2,
+          2,
+          3,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 2,
+      "info.segCount": 2,
+      "info.a1Size": 1,
+      "info.innerA0Size": 3,
+      "info.rSize": 2,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00037",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          3,
+          4,
+          2,
+          3,
+          5
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          3,
+          4,
+          2,
+          3,
+          5
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 3,
+      "info.segCount": 2,
+      "info.a1Size": 3,
+      "info.innerA0Size": 5,
+      "info.rSize": 4,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00038",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          15,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          15,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 4,
+      "info.segCount": 2,
+      "info.a1Size": 1,
+      "info.innerA0Size": 8,
+      "info.rSize": 15,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00039",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          3,
+          20,
+          2,
+          3,
+          2,
+          3,
+          7
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          3,
+          20,
+          2,
+          3,
+          2,
+          3,
+          7
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 5,
+      "info.segCount": 3,
+      "info.a1Size": 3,
+      "info.innerA0Size": 7,
+      "info.rSize": 20,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00040",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          11,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          11,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 6,
+      "info.segCount": 4,
+      "info.a1Size": 1,
+      "info.innerA0Size": 8,
+      "info.rSize": 11,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00041",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          32,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          4
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          32,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          4
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 7,
+      "info.segCount": 4,
+      "info.a1Size": 1,
+      "info.innerA0Size": 4,
+      "info.rSize": 32,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00042",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          29,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          5
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          29,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          5
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 8,
+      "info.segCount": 4,
+      "info.a1Size": 1,
+      "info.innerA0Size": 5,
+      "info.rSize": 29,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00043",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          27,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          6
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          27,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          6
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 9,
+      "info.segCount": 4,
+      "info.a1Size": 1,
+      "info.innerA0Size": 6,
+      "info.rSize": 27,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00044",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          24,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          24,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 10,
+      "info.segCount": 4,
+      "info.a1Size": 1,
+      "info.innerA0Size": 3,
+      "info.rSize": 24,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00045",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2,
+          19,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2,
+          19,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 11,
+      "info.segCount": 4,
+      "info.a1Size": 2,
+      "info.innerA0Size": 1,
+      "info.rSize": 19,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00046",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          3,
+          2,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          3,
+          2,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 12,
+      "info.segCount": 4,
+      "info.a1Size": 3,
+      "info.innerA0Size": 1,
+      "info.rSize": 2,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00047",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          7,
+          4,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          7,
+          4,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 13,
+      "info.segCount": 4,
+      "info.a1Size": 7,
+      "info.innerA0Size": 1,
+      "info.rSize": 4,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00048",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          4,
+          15,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          4,
+          15,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 14,
+      "info.segCount": 4,
+      "info.a1Size": 4,
+      "info.innerA0Size": 1,
+      "info.rSize": 15,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00049",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          6,
+          20,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          6,
+          20,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float16",
+      "case_index": 15,
+      "info.segCount": 4,
+      "info.a1Size": 6,
+      "info.innerA0Size": 1,
+      "info.rSize": 20,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00050",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          11,
+          2,
+          3,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          11,
+          2,
+          3,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 16,
+      "info.segCount": 3,
+      "info.a1Size": 1,
+      "info.innerA0Size": 8,
+      "info.rSize": 11,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00051",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          8,
+          32,
+          2,
+          3,
+          2,
+          3,
+          4
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          8,
+          32,
+          2,
+          3,
+          2,
+          3,
+          4
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 17,
+      "info.segCount": 3,
+      "info.a1Size": 8,
+      "info.innerA0Size": 4,
+      "info.rSize": 32,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00052",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          29,
+          2,
+          3,
+          2
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          29,
+          2,
+          3,
+          2
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 18,
+      "info.segCount": 2,
+      "info.a1Size": 1,
+      "info.innerA0Size": 2,
+      "info.rSize": 29,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00053",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          5,
+          27,
+          2,
+          3,
+          5
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          5,
+          27,
+          2,
+          3,
+          5
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 19,
+      "info.segCount": 2,
+      "info.a1Size": 5,
+      "info.innerA0Size": 5,
+      "info.rSize": 27,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00054",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          24,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          24,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 20,
+      "info.segCount": 2,
+      "info.a1Size": 1,
+      "info.innerA0Size": 8,
+      "info.rSize": 24,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00055",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          5,
+          19,
+          2,
+          3,
+          2,
+          3,
+          6
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          5,
+          19,
+          2,
+          3,
+          2,
+          3,
+          6
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 21,
+      "info.segCount": 3,
+      "info.a1Size": 5,
+      "info.innerA0Size": 6,
+      "info.rSize": 19,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00056",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          2,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          2,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          8
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 22,
+      "info.segCount": 4,
+      "info.a1Size": 1,
+      "info.innerA0Size": 8,
+      "info.rSize": 2,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00057",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          4,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          4,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 23,
+      "info.segCount": 4,
+      "info.a1Size": 1,
+      "info.innerA0Size": 3,
+      "info.rSize": 4,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00058",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          15,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          6
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          15,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          6
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 24,
+      "info.segCount": 4,
+      "info.a1Size": 1,
+      "info.innerA0Size": 6,
+      "info.rSize": 15,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00059",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          20,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          7
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          20,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          7
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 25,
+      "info.segCount": 4,
+      "info.a1Size": 1,
+      "info.innerA0Size": 7,
+      "info.rSize": 20,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00060",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        0,
+        2,
+        4,
+        6
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          11,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          2
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          11,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3,
+          2
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 26,
+      "info.segCount": 4,
+      "info.a1Size": 1,
+      "info.innerA0Size": 2,
+      "info.rSize": 11,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00061",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          2,
+          32,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          2,
+          32,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 27,
+      "info.segCount": 4,
+      "info.a1Size": 2,
+      "info.innerA0Size": 1,
+      "info.rSize": 32,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00062",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          3,
+          29,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          3,
+          29,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 28,
+      "info.segCount": 4,
+      "info.a1Size": 3,
+      "info.innerA0Size": 1,
+      "info.rSize": 29,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00063",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          8,
+          27,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          8,
+          27,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 29,
+      "info.segCount": 4,
+      "info.a1Size": 8,
+      "info.innerA0Size": 1,
+      "info.rSize": 27,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00064",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          5,
+          24,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          5,
+          24,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 30,
+      "info.segCount": 4,
+      "info.a1Size": 5,
+      "info.innerA0Size": 1,
+      "info.rSize": 24,
+      "construct_variant": "alternating"
+    }
+  },
+  {
+    "id": "case00065",
+    "source": "path",
+    "attributes": {
+      "axis": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "eps": 0.0001
+    },
+    "const_inputs": {},
+    "inputs": {
+      "x": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          7,
+          19,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "y": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          7,
+          19,
+          2,
+          3,
+          2,
+          3,
+          2,
+          3
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "source_kind": "path",
+      "_group": "G5",
+      "path": "T5K1",
+      "tiling_key": 1281,
+      "x_dtype": "float32",
+      "case_index": 31,
+      "info.segCount": 4,
+      "info.a1Size": 7,
+      "info.innerA0Size": 1,
+      "info.rSize": 19,
+      "construct_variant": "alternating"
+    }
+  }
+]

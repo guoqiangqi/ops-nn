@@ -1,0 +1,304 @@
+{
+  "operator": "l2_normalize",
+  "tiling_file": "l2_normalize_tiling.cpp",
+  "kernel_file": "l2_normalize.cpp",
+  "paths": [
+    {
+      "id": "T1K1",
+      "tiling_key": 1,
+      "conditions": "{\"var\":\"info.totalNum\",\"op\":\"==\",\"value\":0}",
+      "kernel_class": "L2Normalize::L2NormalizeEmpty",
+      "tiling_line": 794
+    },
+    {
+      "id": "T2K1",
+      "tiling_key": 256,
+      "conditions": "{\"var\":\"axisList.empty()\",\"op\":\"==\",\"value\":true}",
+      "kernel_class": "L2Normalize::ElewiseNorm<DTYPE_X>",
+      "tiling_line": 798
+    },
+    {
+      "id": "T3K1",
+      "tiling_key": 513,
+      "conditions": "{\"var\":\"info.segCount\",\"op\":\"==\",\"value\":1}\n{\"var\":\"info.a0Size\",\"op\":\"==\",\"value\":1}\nboundary:ubFactorN>=1",
+      "kernel_class": "L2Normalize::ArFullLoad<DTYPE_X>",
+      "tiling_line": 806
+    },
+    {
+      "id": "T3K2",
+      "tiling_key": 769,
+      "conditions": "{\"var\":\"info.segCount\",\"op\":\"==\",\"value\":1}\n{\"var\":\"info.a0Size\",\"op\":\"==\",\"value\":1}\nboundary:ubFactorN==0",
+      "kernel_class": "L2Normalize::ArSplitD<DTYPE_X>",
+      "tiling_line": 809
+    },
+    {
+      "id": "T4K1",
+      "tiling_key": 1025,
+      "conditions": "{\"var\":\"info.segCount\",\"op\":\"==\",\"value\":1}\n{\"var\":\"info.a0Size\",\"op\":\">\",\"value\":1}",
+      "kernel_class": "L2Normalize::AraStrided<DTYPE_X>",
+      "tiling_line": 811
+    },
+    {
+      "id": "T5K1",
+      "tiling_key": 1281,
+      "conditions": "{\"var\":\"info.segCount\",\"op\":\">=\",\"value\":2}",
+      "kernel_class": "L2Normalize::MultiSeg<DTYPE_X>",
+      "tiling_line": 815
+    }
+  ],
+  "glossary": [
+    {
+      "tiling_var": "info.totalNum",
+      "semantic_name": "x_total_numel",
+      "category": "input_variable",
+      "type": "uint64",
+      "desc": "x 所有维度尺寸的连乘积（元素总数）；任一 dim 为 0 时等于 0，路由到 EMPTY 空张量回退（l2_normalize_tiling.cpp:794）。",
+      "shape_contribution": {
+        "shape_relation": "info.totalNum = numel(x) = product(x.shape[i]) over all rank dims",
+        "representative": "rank-1..8 任意 shape；含 0 维（如 [0]、[2,0,3]）时值为 0"
+      }
+    },
+    {
+      "tiling_var": "axisList.empty()",
+      "semantic_name": "axis_list_empty",
+      "category": "input_variable",
+      "type": "bool",
+      "desc": "axis 属性经负轴折叠、越界校验、排序去重后的规约轴列表是否为空（l2_normalize_tiling.cpp:798）；empty()==true 即无规约轴（axis 为空/缺省 {}），路由 ELEWISE 逐元素路径。",
+      "shape_contribution": null
+    },
+    {
+      "tiling_var": "info.segCount",
+      "semantic_name": "collapsed_r_segment_count",
+      "category": "input_variable",
+      "type": "uint32",
+      "desc": "维度折叠（去 size-1 A 维、相邻同类型合并）后 R（规约）连续段的数量（CollapseDims, l2_normalize_tiling.cpp:218-237）；==1 且 a0Size==1 走 AR 族，==1 且 a0Size>1 走 ARA，>=2 走 MULTI_SEG。",
+      "shape_contribution": {
+        "shape_relation": "info.segCount = number of maximal contiguous reduced-dim runs in the collapsed x.shape marked by axis"
+      }
+    },
+    {
+      "tiling_var": "info.a0Size",
+      "semantic_name": "a_dims_product_right_of_first_r",
+      "category": "input_variable",
+      "type": "uint64",
+      "desc": "首个 R 段右侧（更内侧）全部 A 维尺寸的连乘积（l2_normalize_tiling.cpp:244）；==1 表示 R 段位于最内层（尾轴形态 AR），>1 表示 R 段内侧仍有 A 维（ARA 形态）。",
+      "shape_contribution": {
+        "shape_relation": "info.a0Size = product of kept (non-reduced) dims to the right of the first reduced segment in x.shape"
+      }
+    },
+    {
+      "tiling_var": "ubFactorN",
+      "semantic_name": "ar_fullload_max_resident_rows",
+      "category": "internal_variable",
+      "type": "int64",
+      "desc": "AR full-load 布局单核可驻留的最大行数，内部派生量：ubFactorN = SolveArFullLoadRows(CeilAlign(info.rSize, AR_ROW_ALIGN_2VL=128), es, ubBudget)（l2_normalize_tiling.cpp:805），其中 es=x dtype 字节数（fp16=2/fp32=4，:764）、ubBudget=ubSize-8KB（:770）；返回 0 表示按 2VL 对齐后单行也无法驻留 UB，边界值反推（rSize 阈值）由 Task D 完成。",
+      "shape_contribution": null
+    },
+    {
+      "tiling_var": "info.rSize",
+      "semantic_name": "first_r_segment_length",
+      "category": "input_variable",
+      "type": "uint64",
+      "desc": "折叠后首个 R（规约）段的长度（l2_normalize_tiling.cpp:227-229）；AR 族按 CeilAlign(rSize,128) 参与full-load/split-D 判定，ARA 族参与 rChunkMax 求解。",
+      "shape_contribution": {
+        "shape_relation": "info.rSize = length of the first contiguous reduced-dim run (product of merged reduced dims) in x.shape"
+      }
+    },
+    {
+      "tiling_var": "es",
+      "semantic_name": "x_dtype_element_size",
+      "category": "input_variable",
+      "type": "int64",
+      "desc": "x dtype 的单元素字节数 = dtypeBits/8（l2_normalize_tiling.cpp:764），fp16=2 / fp32=4（dtype 编码见 C5）；参与全部 UB 预算不等式，决定 full-load/split-D 与 ARA/MULTI_SEG 的 chunk 边界。",
+      "shape_contribution": null
+    },
+    {
+      "tiling_var": "info.a1Size",
+      "semantic_name": "a_dims_product_left_of_first_r",
+      "category": "input_variable",
+      "type": "uint64",
+      "desc": "首个 R 段左侧（更外层）全部 A 维尺寸的连乘积（l2_normalize_tiling.cpp:241-243），即 AR/ARA 布局的行数/组数；==1 且 dimNum>0 且 isReduce[0] 时序列 R 前导（MULTI_SEG 前插 A[1]，:608）。",
+      "shape_contribution": {
+        "shape_relation": "info.a1Size = product of kept (non-reduced) dims to the left of the first reduced segment in x.shape"
+      }
+    },
+    {
+      "tiling_var": "info.innerA0Size",
+      "semantic_name": "a_dims_product_right_of_last_r",
+      "category": "input_variable",
+      "type": "uint64",
+      "desc": "最后一个 R 段右侧（最内层）A 维尺寸连乘积（l2_normalize_tiling.cpp:244-246）；==1 ⟺ 折叠序列以 R 结尾（MULTI_SEG AR 内层块形态），>1 ⟺ 以 A 结尾（ARA 内层 tile 形态，同 key 参数变体）。",
+      "shape_contribution": {
+        "shape_relation": "info.innerA0Size = product of kept (non-reduced) dims to the right of the last reduced segment in x.shape"
+      }
+    }
+  ],
+  "source_constraints": [
+    {
+      "id": "C1",
+      "source_expr": "(xDtype != ge::DataType::DT_FLOAT16 && xDtype != ge::DataType::DT_FLOAT)",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:116",
+      "variables": ["xDtype"],
+      "semantics": "x dtype 仅允许 float16 / float32，其余报错返回 GRAPH_FAILED（公开错误契约）。"
+    },
+    {
+      "id": "C2",
+      "source_expr": "yDesc->GetDataType() != xDtype",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:121",
+      "variables": ["xDtype"],
+      "semantics": "y dtype 必须与 x dtype 一致，否则报错。"
+    },
+    {
+      "id": "C3",
+      "source_expr": "rank < RANK_MIN || rank > RANK_MAX",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:776",
+      "variables": ["rank"],
+      "semantics": "x 的 rank 必须在 [1, 8]（RANK_MIN=1, RANK_MAX=8），越界报错。"
+    },
+    {
+      "id": "C4",
+      "source_expr": "axisVal < 0 || axisVal >= rank",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:145",
+      "variables": ["axisVal", "rank"],
+      "semantics": "axis 负值先折叠（axisVal += rank, :143），折叠后仍不在 [0, rank) 则报错；合法等价轴经排序去重（:157-158）。"
+    },
+    {
+      "id": "C5",
+      "source_expr": "dtypeBits = (xDtype == ge::DataType::DT_FLOAT16) ? 16 : 32;",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:123",
+      "variables": ["dtypeBits", "xDtype"],
+      "semantics": "dtype 编码证据：float16→16bit、float32→32bit；es=dtypeBits/8 ∈ {2,4}，dtype 不进 TilingKey（经 binary.json 双变体 L2Normalize_float16/L2Normalize_float32 选择）。"
+    },
+    {
+      "id": "C6",
+      "source_expr": "const int64_t ubBudget = static_cast<int64_t>(ubSize) - UB_RESERVED;",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:770",
+      "variables": ["ubBudget", "ubSize"],
+      "semantics": "UB 预算 = 运行时 GetCoreMemSize(UB) - 8KB 预留（UB_RESERVED=8*1024, :62）；Ascend950PR ubSize=248KB → ubBudget=240KB，无硬编码。"
+    },
+    {
+      "id": "C7",
+      "source_expr": "if (colsAlign2VL <= 0 || perElemBytes <= 0 || ubBudget <= REDUCE_TMPBUF_MIN)",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:273",
+      "variables": ["colsAlign2VL", "perElemBytes", "ubBudget"],
+      "semantics": "SolveArFullLoadRows 零返回守卫：列宽/元素字节非法或 UB 预算不足 REDUCE_TMPBUF_MIN=4096 时返回 0 → 路由 AR_SPLIT_D。"
+    },
+    {
+      "id": "C8",
+      "source_expr": "int64_t bytes = perElemBytes * u * colsAlign2VL + CeilAlign(u, VL_FP32) * FLOAT_BYTE + ComputeReduceBufSize(u * colsAlign2VL);",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:279",
+      "variables": ["perElemBytes", "u", "colsAlign2VL", "ubBudget"],
+      "semantics": "AR full-load 行驻留 UB 不等式：bytes <= ubBudget（:281）时 u 可驻留；ubFactorN 为满足该不等式的最大 u（单调递减求解）。"
+    },
+    {
+      "id": "C9",
+      "source_expr": "const int64_t perElemBytes = 4 * es + 4;",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:272",
+      "variables": ["perElemBytes", "es"],
+      "semantics": "full-load 每列字节数 = in x2 + out x2 + sq(fp32)，即 4*es+4。"
+    },
+    {
+      "id": "C10",
+      "source_expr": "int64_t rChunkMax = std::min(std::min(rSize, ARA_REPEAT_MAX), rUb);",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:311",
+      "variables": ["rChunkMax", "rSize", "rUb"],
+      "semantics": "ARA rChunkMax 上界 = min(rSize, 255, UB 行预算)；255 为 repeatTimes(uint8) 上界（ARA_REPEAT_MAX, :68）。"
+    },
+    {
+      "id": "C11",
+      "source_expr": "eps = (epsAttr != nullptr) ? *epsAttr : 1e-4f;",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:162",
+      "variables": ["eps"],
+      "semantics": "eps 原样透传（spec 红线：禁止任何值/范围校验），缺省 1e-4f；eps 不影响路径选择，仅写入 TilingData。"
+    },
+    {
+      "id": "C12",
+      "source_expr": "const bool endsWithA = !seq.back().second;",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:615",
+      "variables": ["endsWithA"],
+      "semantics": "MULTI_SEG 同 key 内两种子形态：折叠序列以 A 结尾（endsWithA=1）走 ARA 内层 tile 参数求解（:689-711），以 R 结尾（endsWithA=0）走 AR 内层块参数求解（:665-688）；Task D 设计 MULTI_SEG 用例时应覆盖两种结尾形态。"
+    },
+    {
+      "id": "C13",
+      "source_expr": "int64_t rowsFull = std::min(innerRows, MS_AR_ROWS_LIMIT);",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:669",
+      "variables": ["rowsFull", "innerRows"],
+      "semantics": "MULTI_SEG AR 内层行批上限 65535（MS_AR_ROWS_LIMIT, uint16 循环边界, :69）。"
+    },
+    {
+      "id": "C14",
+      "source_expr": "if (info.dimNum > 0 && info.isReduce[0]) {",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:608",
+      "variables": ["info.dimNum", "info.isReduce"],
+      "semantics": "MULTI_SEG 序列归一化：折叠序列以 R 开头时前插 A[1] 组维度（dimCount 最多 9 槽，COLLAPSE_CAP=9）。"
+    },
+    {
+      "id": "C15",
+      "source_expr": "params.rChunk = std::min(rSize, params.rChunkMax);",
+      "source_location": "op_host/arch35/l2_normalize_tiling.cpp:510",
+      "variables": ["params.rChunk", "params.rChunkMax", "rSize"],
+      "semantics": "ARA 同 key 内参数变体：rChunk == rSize 为 full-load 形态、rChunk < rSize 为行分块形态（源码注释 :510）；Task D 设计 ARA 用例时宜覆盖两种。"
+    },
+    {
+      "id": "C16",
+      "source_expr": "#define L2_NORMALIZE_TPL_PARTITION_ELEMENTWISE 0",
+      "source_location": "op_kernel/arch35/l2_normalize_tiling_key.h:35",
+      "variables": ["TPL_PARTITION_ELEMENTWISE", "TPL_PARTITION_REDUCTION"],
+      "semantics": "partition 维取值：0=ELEMENTWISE 分区（axis==[]），1=REDUCTION 分区（axis 非空，EMPTY 回退也路由于此）。"
+    },
+    {
+      "id": "C17",
+      "source_expr": "#define L2_NORMALIZE_TPL_MODE_MULTI_SEG 5",
+      "source_location": "op_kernel/arch35/l2_normalize_tiling_key.h:44",
+      "variables": ["TPL_MODE_EMPTY", "TPL_MODE_ELEWISE", "TPL_MODE_AR_FULLLOAD", "TPL_MODE_AR_SPLIT_D", "TPL_MODE_ARA_STRIDED", "TPL_MODE_MULTI_SEG"],
+      "semantics": "mode 维取值 0..5 = EMPTY/ELEWISE/AR_FULLLOAD/AR_SPLIT_D/ARA_STRIDED/MULTI_SEG；TilingKey = partition_idx | (mode_idx << 8)（ASCENDC_TPL UINT 取 DECL 列表索引编码，FastEncodeTilingKeyDirect，8bit/维）→ EMPTY=1, ELEWISE=256, AR_FULLLOAD=513, AR_SPLIT_D=769, ARA_STRIDED=1025, MULTI_SEG=1281。"
+    },
+    {
+      "id": "C18",
+      "source_expr": "__global__ __aicore__ void l2_normalize(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)",
+      "source_location": "op_kernel/l2_normalize.cpp:39",
+      "variables": ["partition", "mode"],
+      "semantics": "arch35 kernel 单入口（template <uint32_t partition, uint32_t mode>, :38），if constexpr 按 (partition, mode) 分发 6 个 kernel 类；DTYPE_X 为编译期 dtype 宏（binary.json 双变体）；REGISTER_NONE_TILING（双 TilingData 结构，:42）。注：scout_k 将本文件误判为 910B 实现排除，经 C19/C20 证据修正（见 S2P0_source_scope.md 修正记录）。"
+    },
+    {
+      "id": "C19",
+      "source_expr": "add_kernel_sources(\n    COMPUTE_UNITS ascend950\n    AUTO_SYNC false\n    OPTIONS \"--cce-no-dcache-flush\"\n)",
+      "source_location": "op_kernel/CMakeLists.txt:17",
+      "variables": [],
+      "semantics": "op_kernel/l2_normalize.cpp 按 COMPUTE_UNITS ascend950 编译，为目标 Ascend950 可达的 kernel 入口（修正 scout_k 排除判定的证据 1）。"
+    },
+    {
+      "id": "C20",
+      "source_expr": "#include \"arch35/l2_normalize_regbase_common.h\"",
+      "source_location": "op_kernel/l2_normalize.cpp:30",
+      "variables": [],
+      "semantics": "kernel 入口直接 include 全部 arch35 regbase/empty 实现头（:28-36），无任何 910B arch 守卫（修正 scout_k 排除判定的证据 2/3）。"
+    }
+  ],
+  "completeness_checklist": {
+    "api_variants": {
+      "status": "na",
+      "evidence": ["GE IR / registry invoke 单一调用形态；无 aclnn（ACLNNTYPE=aclnn_exclude），无 inplace/outplace、Tensor/Scalar 变体"]
+    },
+    "format_variants": {
+      "status": "na",
+      "evidence": ["binary.json 仅 ND 格式（x/y format=ND）"]
+    },
+    "mode_variants": {
+      "status": "covered",
+      "evidence": ["ASCENDC_TPL 双维模板 (partition, mode)：6 个有效组合 EMPTY/ELEWISE/AR_FULLLOAD/AR_SPLIT_D/ARA_STRIDED/MULTI_SEG 全部在 paths 声明（T1K1..T5K1）；dtype fp16/fp32 经 binary.json 双变体覆盖"]
+    },
+    "quant_variants": {
+      "status": "na",
+      "evidence": ["仅 float16/float32，无量化 dtype"]
+    },
+    "optional_input_combos": {
+      "status": "covered",
+      "evidence": ["无可选输入 tensor（x/y 均 required）；axis 属性空（含缺省 {}）/非空分别由 T2K1 与 T1K1/T3K1/T3K2/T4K1/T5K1 覆盖；eps 缺省 1e-4/显式设置均原样透传（C11）"]
+    },
+    "tiling_analysis": {
+      "status": "covered",
+      "evidence": ["L2NormalizeTilingFunc（l2_normalize_tiling.cpp:757-817）完整分析：优先级表 5 分支 → 6 个 (partition,mode) 组合；维度折叠/AR 求解器/ARA 求解器/MULTI_SEG 代价模型均已按 A/B/C 分级读取"]
+    }
+  }
+}

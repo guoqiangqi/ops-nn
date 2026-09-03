@@ -1,0 +1,35 @@
+{
+  "status": "passed",
+  "checks": {
+    "ops_test_kit_path": {
+      "status": "passed",
+      "detail": "/workspace/cannbot-debug/L2Normalize/ops-test-kit"
+    },
+    "ttk_kernel_current_env": {
+      "status": "passed",
+      "mode": "current_env",
+      "command": {
+        "cmd": "python3 -m ttk kernel --help",
+        "cwd": "/workspace/cannbot-debug/L2Normalize/ops-test-kit",
+        "returncode": 0,
+        "stdout_tail": "",
+        "stderr_tail": ""
+      }
+    },
+    "cann_env": {
+      "status": "passed",
+      "mode": "current_env",
+      "detail": "python3 -m ttk kernel --help succeeded in current environment"
+    }
+  },
+  "env": {
+    "ASCEND_HOME_PATH": "/home/developer/Ascend/cann-9.1.0",
+    "ASCEND_TOOLKIT_HOME": "/home/developer/Ascend/cann-9.1.0",
+    "ASCEND_OPP_PATH": "/home/developer/Ascend/cann-9.1.0/opp",
+    "ASCEND_AICPU_PATH": "/home/developer/Ascend/cann-9.1.0"
+  },
+  "kernel_gate": {
+    "status": "passed",
+    "reason": "passed"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "operator": "l2_normalize",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "verification": {
+    "status": "pass",
+    "missing_files": []
+  },
+  "tiling": {
+    "entry_function": "L2NormalizeTilingFunc",
+    "file_list": [
+      {
+        "path": "op_host/arch35/l2_normalize_tiling.cpp",
+        "priority": "P0"
+      }
+    ],
+    "excluded": []
+  },
+  "kernel": {
+    "total_key_count": 6,
+    "file_list": [
+      {
+        "path": "op_kernel/l2_normalize.cpp",
+        "priority": "P0"
+      }
+    ],
+    "excluded": []
+  }
+}

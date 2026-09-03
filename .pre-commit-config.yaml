@@ -25,6 +25,8 @@ repos:
       - id: check-yaml
         args: ["--allow-multiple-documents"]
       - id: check-added-large-files
+        # 白盒 high 档全量用例集（738 条机器真值，workflow validator 必需件）超默认 500KB
+        exclude: tests/whitebox/S5_mapped_cases_high\.json$
       - id: check-merge-conflict
       - id: detect-private-key
       - id: check-json

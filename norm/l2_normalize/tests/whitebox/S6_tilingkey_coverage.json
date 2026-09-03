@@ -1,0 +1,76 @@
+{
+  "operator": "l2_normalize",
+  "skill": "ascendc-whitebox-design",
+  "source": "S5_mapped_cases_{low,high}.json（tiling_key 经主线判定表复刻三方复核：skill Step5 meta / S2P2_param_def Step2 静态分析 / S6 复刻判定）",
+  "platform_budget_note": "AR 全载阈值以 ubBudget=240KB（ubSize 248KB - 8KB 预留）推导：float16 rSize<=20096 -> AR_FULLLOAD(513)，>=20097 -> AR_SPLIT_D(769)；float32 <=12032 / >=12033（S2P2_dim_spec.json 真值）",
+  "tiling_keys": [
+    {
+      "tiling_key": 1,
+      "mode": "EMPTY",
+      "low_cases": 4,
+      "high_cases": 36
+    },
+    {
+      "tiling_key": 256,
+      "mode": "ELEWISE",
+      "low_cases": 3,
+      "high_cases": 27
+    },
+    {
+      "tiling_key": 513,
+      "mode": "AR_FULLLOAD",
+      "low_cases": 17,
+      "high_cases": 153
+    },
+    {
+      "tiling_key": 769,
+      "mode": "AR_SPLIT_D",
+      "low_cases": 12,
+      "high_cases": 108
+    },
+    {
+      "tiling_key": 1025,
+      "mode": "ARA_STRIDED",
+      "low_cases": 12,
+      "high_cases": 108
+    },
+    {
+      "tiling_key": 1281,
+      "mode": "MULTI_SEG",
+      "low_cases": 34,
+      "high_cases": 306
+    }
+  ],
+  "totals": {
+    "low": 82,
+    "high": 738,
+    "modes": 6
+  },
+  "kernel_level_sample": {
+    "sampled_cases": 19,
+    "selection": "每 TilingKey x dtype 至少 1 条 + AR 全载 UB 阈值边界 4 条 + 8D 深秩 + 网络源 2 条",
+    "case_ids": [
+      "low_case_00",
+      "low_case_01",
+      "low_case_02",
+      "low_case_03",
+      "low_case_04",
+      "low_case_06",
+      "low_case_09",
+      "low_case_10",
+      "low_case_14",
+      "low_case_16",
+      "low_case_19",
+      "low_case_20",
+      "low_case_28",
+      "low_case_32",
+      "low_case_36",
+      "low_case_46",
+      "low_case_52",
+      "low_case_67",
+      "low_case_77"
+    ],
+    "execution_path": "tests/st/direct_invoke（cannsim 仿真，主线 kernel 零拷贝）",
+    "evidence": "tests/whitebox/results/kernel_sample_results.jsonl"
+  }
+}

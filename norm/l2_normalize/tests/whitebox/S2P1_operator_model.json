@@ -1,0 +1,61 @@
+{
+  "op_name": "l2_normalize",
+  "platform": "DAV_3510 / ASCEND950 (Ascend950PR), core_count=64, ub_size=248KB",
+  "inputs": [
+    {
+      "name": "x",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "values": ["float16", "float32"]
+      },
+      "rank": {
+        "min": 1,
+        "max": 8
+      },
+      "shape": {
+        "constraints": [
+          "rank ∈ [1, 8]（l2_normalize_tiling.cpp:776 RANK_MIN=1/RANK_MAX=8；proto.h 文档 1D-8D）",
+          "支持 0-size 维：任一 dim==0 时 totalNum==0，路由 EMPTY 空张量回退（l2_normalize_tiling.cpp:794）",
+          "支持 known-rank 动态维度（def.cpp:42 DynamicShapeSupportFlag(true)）；动态 rank 不承诺",
+          "ND 布局 row-major 连续（tiling CollapseDims 按连续 stride 折叠，l2_normalize_tiling.cpp:212-216）",
+          "y 与 x dtype 必须一致（l2_normalize_tiling.cpp:121；infershape SetOutputDataType=输入 dtype）"
+        ]
+      },
+      "value_domain": null
+    }
+  ],
+  "attributes": [
+    {
+      "name": "axis",
+      "type": "ListInt",
+      "range": "任意 int64 轴列表；每个元素解析后须在 [-rank, rank)（负轴按 rank 折叠，l2_normalize_tiling.cpp:142-143；越界报错 :145）；等价轴排序去重（:157-158）；缺省为空列表 {}（= 无规约轴，路由 ELEWISE）",
+      "default": null,
+      "source": "l2_normalize_def.cpp:38"
+    },
+    {
+      "name": "eps",
+      "type": "Float",
+      "range": "无值域校验（spec 红线：原样透传，禁止任何值/范围校验，l2_normalize_tiling.cpp:161-162）；任意有限 float，仅写入 TilingData 不影响路径选择",
+      "default": 0.0001,
+      "source": "l2_normalize_def.cpp:39"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "y",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "x"
+      },
+      "shape": {
+        "rule": "same_as_input",
+        "input": "x",
+        "source": "l2_normalize_infershape.cpp:35"
+      }
+    }
+  ],
+  "torch_npu_api_exposure": {
+    "status": "not_found",
+    "param_gaps": []
+  }
+}
