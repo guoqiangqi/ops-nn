@@ -146,11 +146,15 @@ std::vector<size_t> BatchMatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 
 uint64_t BatchMatMulV3BasicStreamKTiling::GetTilingKey() const
 {
+    bool isSplitSinglecoreK = std::string_view(context_->GetNodeType()) == "BatchMatMulV3" &&
+                              (runInfo_.singleCoreK >= FP32_SPLIT_K_THRESHOLD && args_.aDtypeSize == DATA_SIZE_FP32 &&
+                               !args_.isHf32);
+    bool isTensorApi = apiLevel_ == MatMulV3ApiLevel::TENSOR_LEVEL;
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
         .SetApiLevel(apiLevel_)
-        .SetModel(MatMulV3Model::STREAM_K)
+        .SetModel((isSplitSinglecoreK && isTensorApi) ? MatMulV3Model::SK_SPLIT_K : MatMulV3Model::STREAM_K)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out(l0C2Out_)
         .GetTilingKey();
