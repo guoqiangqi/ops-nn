@@ -1,12 +1,13 @@
 # aclnnL2Normalize（不适用）
 
-> **接口适用性结论**：本需求不提供、不新增`aclnnL2NormalizeGetWorkspaceSize`或`aclnnL2Normalize`。本文仅为满足`ops-registry-invoke-workflow`需求阶段交付件审计，并记录aclnn不适用结论；本文不是接口声明，也不表示后续会新增该接口。
+> **接口适用性结论**：本需求不提供、不新增`aclnnL2NormalizeGetWorkspaceSize`或`aclnnL2Normalize`。本文记录aclnn不适用结论并指引GE IR调用示例（见[调用示例](#调用示例)）；本文不是接口声明，也不表示后续会新增该接口。
 
 ## 修订记录
 
 | 版本 | 修订内容 | 修订时间 | 修订人 |
 |---|---|---|---|
 | v1.0 | 初始版本，记录aclnn不适用结论 | 2026-09-02 | Codex（需求分析） |
+| v1.1 | 补充“调用示例”章节：aclnn不适用结论保持，示例指引examples/test_geir_l2_normalize.cpp（GE IR registry invoke形态） | 2026-09-03 | CANNBot（4.3 开发总结） |
 
 ## 产品支持情况
 
@@ -70,9 +71,63 @@ GE IR参数`x`、`y`、`axis`和`eps`的定义以[REQUIREMENTS.md的算子规格
 
 ## 调用示例
 
-不适用：不存在可调用的aclnn接口。
+aclnn调用示例不适用：不存在可调用的`aclnnL2Normalize*`接口（ACLNNTYPE=aclnn_exclude）。
 
-GE IR构图示例应在后续开发阶段放入算子`examples/`，并以`L2Normalize`的REG_OP为入口；该示例不属于aclnn调用示例。
+Ascend950上的实际调用方式为GE IR构图后经registry invoke执行。完整可运行示例见[examples/test_geir_l2_normalize.cpp](../examples/test_geir_l2_normalize.cpp)：4个样例（fp32/fp16单轴归约、空`axis`逐元素不归约、多轴归约），自带FP64 golden自校验；真机（Ascend950PR）验证4/4 PASS，运行日志见[run.log](../examples/run.log)。该示例为GE IR构图示例，不属于aclnn调用示例。
+
+### 最小调用片段（C++）
+
+```cpp
+#include <map>
+#include <vector>
+#include "array_ops.h"
+#include "ge_api.h"
+#include "graph.h"
+#include "../op_graph/l2_normalize_proto.h"  // L2Normalize REG_OP原型
+
+// 1. 初始化GE
+std::map<ge::AscendString, ge::AscendString> globalOptions = {
+    {"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
+ge::GEInitialize(globalOptions);
+ge::Session session({});
+
+// 2. 构图：op::Data(x) -> op::L2Normalize(axis, eps) -> y
+ge::TensorDesc desc(ge::Shape({4, 16}), ge::FORMAT_ND, ge::DT_FLOAT);
+auto dataOp = op::Data("x");
+dataOp.set_attr_index(0);
+dataOp.update_input_desc_x(desc);
+
+auto l2n = op::L2Normalize("l2n");
+l2n.set_input_x(dataOp);
+l2n.set_attr_axis({1});      // 空列表{}表示不归约
+l2n.set_attr_eps(1e-4f);
+l2n.update_output_desc_y(desc);
+
+ge::Graph graph("l2_normalize_demo");
+graph.SetInputs({dataOp}).SetOutputs({l2n});
+
+// 3. 注册并执行：RunGraph触发registry invoke，GE路由到ascend950实现
+uint32_t graphId = 0;
+session.AddGraph(graphId, graph, {});
+std::vector<ge::Tensor> result;
+session.RunGraph(graphId, {inputTensor}, result);  // feed输入数据，输出从result取回
+```
+
+> `inputTensor`为由`ge::TensorDesc`加host数据构造的输入tensor；完整构造与输出校验见示例源文件。
+
+### 编译与运行
+
+```bash
+bash examples/run.sh
+```
+
+`run.sh`一次完成两步：CMake + make编译（链接GE IR库）与真机执行；脚本自带环境检查（CANN环境、vendor算子包通道）。
+
+### 环境要求
+
+1. CANN环境：`source <cann>/set_env.sh`（本工程为`source /workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0/set_env.sh`）。
+2. 自定义算子包环境：`source <cann>/vendors/custom_nn/bin/set_env.bash`——GE经该通道发现L2Normalize的ascend950实现，缺失时`RunGraph`报找不到算子。
+3. 算子包已部署（`build_deploy.sh --pkg`产物）且NPU设备可用（Ascend950PR/DT）。
 
 ## 审计结论
 

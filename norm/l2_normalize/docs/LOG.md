@@ -6,7 +6,7 @@
 |------|------|
 | **算子名称** | L2Normalize（snake_case：`l2_normalize`） |
 | **开发开始时间** | 2026-09-02 16:46（Asia/Shanghai） |
-| **最后更新时间** | 2026-09-02 20:12（Asia/Shanghai） |
+| **最后更新时间** | 2026-09-03 21:06（Asia/Shanghai） |
 | **算子目录** | `/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize` |
 | **开发分支** | `operators/l2_normalize`（由主 Agent 创建；1.1 Subagent 未执行 Git 操作） |
 | **目标芯片** | Ascend 950；实机 `Ascend950PR_9579`，NpuArch `3510` |
@@ -146,10 +146,10 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 
 | 项目 | 状态 |
 |------|------|
-| **当前阶段** | 第一阶段：需求与设计 |
-| **当前子阶段** | 1.3a 设计准备 |
-| **当前迭代** | 不适用 |
-| **当前任务** | CP1.5 已获批，按 ops-registry-invoke-workflow 进入 1.3 方案设计 |
+| **当前阶段** | 已完成（四阶段全部闭环） |
+| **当前子阶段** | 4.3 开发总结（已完成） |
+| **当前迭代** | 不适用（迭代一/二均已完成） |
+| **当前任务** | 无待办；流程完结 |
 
 ## 开发进度跟踪
 
@@ -157,7 +157,7 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 
 | 阶段 | 状态 | 开始时间 | 完成时间 | 备注 |
 |------|------|----------|----------|------|
-| 第一阶段：需求与设计 | 🔄 进行中 | 2026-09-02 16:46 | - | |
+| 第一阶段：需求与设计 | ✅ 已完成 | 2026-09-02 16:46 | 2026-09-02 23:00 | CP1/CP1.5/CP2 全部获批 |
 | ├─ 1.1 开发准备 | ✅ 已完成 | 2026-09-02 16:46 | 2026-09-02 16:46 | 日志、问题目录、环境检查 |
 | ├─ 1.2 需求分析 | ✅ 已完成 | 2026-09-02 16:55 | 2026-09-02 17:13 | requirements 门禁 PASS |
 | ├─ 1.2.5 spec 生成 | ✅ 已完成 | 2026-09-02 17:30 | 2026-09-02 18:31 | 初版及第1次修订均通过 9-stage 与 `--strict`；stage 9 实际 PASS |
@@ -166,20 +166,17 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | ├─ 1.3 方案设计 | ✅ 已完成 | 2026-09-02 20:12 | 2026-09-02 21:33 | 含 impl-inspect 审查修正轮 |
 | ├─ 1.3R 方案评审 | ✅ 已完成 | 2026-09-02 21:40 | 2026-09-02 22:10 | 初审❌(2H/1M/1L)→修复14处→复审✅(17条款全过)→非阻断5条清理 |
 | ├─ 1.4 测试设计 | ✅ 已完成 | 2026-09-02 22:10 | 2026-09-02 22:40 | TEST.md + L0/L1/L2/probe 用例 629 条 |
-| ├─ 1.4R 测试设计评审 | ✅ 已完成 | 2026-09-02 22:40 | 2026-09-02 23:00 | 7/7 条款通过，2 LOW 已修 |
-| ├─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
-| └─ 1.4R 测试设计评审 | ⬜ 未开始 | - | - | |
-| 第二阶段：开发 | 🔄 进行中 | 2026-09-02 23:10 | - | 迭代一 Wave 1 完成 |
-| ├─ 迭代一 Wave 1（A1-Main + A1-P×4 + B） | ✅ 已完成 | 2026-09-02 23:10 | 2026-09-03 00:20 | 编译/打包/4 穿刺/ST 工程全过 |
-| 第三阶段：验收 | ⬜ 未开始 | - | - | |
-| ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
-| └─ 3.2 性能达标验收 | ⬜ 未开始 | - | - | 按需求决定是否执行 |
-| 第四阶段：上库 | 🔄 进行中 | 2026-09-03 16:30 | - | |
+| └─ 1.4R 测试设计评审 | ✅ 已完成 | 2026-09-02 22:40 | 2026-09-02 23:00 | 7/7 条款通过，2 LOW 已修 |
+| 第二阶段：开发 | ✅ 已完成 | 2026-09-02 23:10 | 2026-09-03 17:54 | 迭代一/二 + 黑盒证据校验（cp2）+ W 白盒任务（迭代明细见下表） |
+| 第三阶段：验收 | ✅ 已完成 | 2026-09-03 17:54 | 2026-09-03 19:04 | 3.1 真机精度验收通过；3.2 按需求豁免 |
+| ├─ 3.1 最终精度验收 | ✅ 已完成 | 2026-09-03 17:54 | 2026-09-03 19:04 | 黑盒 620/620 + 白盒 738/738 + UT 72/72（真机全链路） |
+| └─ 3.2 性能达标验收 | ➖ 豁免 | - | - | 用户原始需求未含性能验收指标，未执行 |
+| 第四阶段：上库 | ✅ 已完成 | 2026-09-03 16:30 | 2026-09-03 21:06 | 4.1 与验收阶段并行执行；4.1/4.2/4.3 全部完成 |
 | ├─ 4.1 文档与示例 | ✅ 已完成 | 2026-09-03 16:30 | 2026-09-03 17:20 | README + GE 示例真机 4/4 |
-| ├─ 4.2 代码检视 | ✅ 已完成 | 2026-09-03 19:00 | 2026-09-03 20:45 | 76 条例；5 HIGH 修复闭环 + 回归 601/601 |
-| └─ 4.3 开发总结 | 🔄 进行中 | 2026-09-03 20:45 | - | |
+| ├─ 4.2 代码检视 | ✅ 已完成 | 2026-09-03 19:00 | 2026-09-03 21:00 | 76 条例；5 HIGH 修复闭环 + 回归 601/601 |
+| └─ 4.3 开发总结 | ✅ 已完成 | 2026-09-03 21:00 | 2026-09-03 21:06 | LOG 完成态收尾 + aclnn 文档调用示例 |
 
-> 状态标记：⬜ 未开始 | 🔄 进行中 | ✅ 已完成 | ⏸️ 暂停 | ❌ 失败需重做
+> 状态标记：⬜ 未开始 | 🔄 进行中 | ✅ 已完成 | ⏸️ 暂停 | ❌ 失败需重做 | ➖ 豁免（按需求不执行）
 
 ### 第二阶段迭代进度（双轨道并行）
 
@@ -192,12 +189,11 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 
 ### 当前任务
 
-- [ ] 1.3 方案设计：设计准备（design-prepare）→ 分段切片 → 并行分段生成 → 组装+校验
+- 无（4.3 开发总结已完成，流程闭环）
 
 ### 待完成任务
 
-- [ ] 1.3R 方案评审 → 1.4 测试设计 → 1.4R 测试设计评审 → CP2 → 阶段二开发
-- [ ] 在首次真实 NPU 测试前处理或确认 NPU 健康告警
+- 无
 
 ### 已完成任务
 
@@ -208,21 +204,44 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 - [x] 1.2.5R spec 评审：初审失败后自动修订 1 次，复审为 ✓7 / ⚠6 / ❌0、状态通过
 - [x] 交接核验复查（新会话）：REG_OP 逐 token 与 canndev 一致、SHA-256 一致、9-stage strict 复跑全 PASS、SPEC_REVIEW 状态通过
 - [x] CP1.5 spec 确认：用户授权代理确认后获批
+- [x] 1.3 方案设计 + 1.3R 评审通过（初审 2 HIGH 修复后复审 17 条款全过 + 非阻断 5 条清理）
+- [x] 1.4 测试设计 + 1.4R 评审通过 + CP2 确认（629 条用例，6 TilingKey 分支全路由）
+- [x] 迭代一：主线编译打包 + 4 项穿刺（cannsim）+ ST 工程 + UT 47/47；汇合验证与验收 85/85
+- [x] 迭代二：6 TilingKey 全实现 + 12 变体核 + 全量 ST + UT 72/72；汇合验证与验收 701/701
+- [x] 黑盒证据校验（cp2）：620/620 机器证据补齐，校验器 STATUS PASSED
+- [x] W 白盒任务：738 用例生成与执行全过（结构层全量 + cannsim kernel 抽样 19/19）
+- [x] NPU 恢复确认（用户确认 + 实测验证）+ 算子包部署 + 真机 TTK 冒烟 5/5 PASS
+- [x] 3.1 最终精度验收：真机全链路通过（黑盒 620/620 + 白盒 738/738 + UT 72/72 + 负向/探测）
+- [x] 3.2 性能达标验收豁免决策：用户原始需求未含性能指标，未执行
+- [x] 4.1 文档与示例：README + GE 示例（examples/）真机 4/4 PASS
+- [x] 4.2 代码检视：76 条例 + 设计一致性 S1-S7；5 项 HIGH 缺陷修复闭环，修复后全量真机回归 601/601 零回归
+- [x] 4.3 开发总结：LOG.md 完成态收尾 + aclnn 文档调用示例补充，流程完结
 
 ## 交付件记录
 
-> 使用绝对路径记录各阶段交付件，便于任务中断后快速定位。
+> 使用绝对路径记录各阶段交付件，便于任务中断后快速定位。全部交付件已定稿。
 
-- 开发日志：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/LOG.md`（已完成）
-- 问题目录：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/issues/`（已完成）
-- 需求文档：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/REQUIREMENTS.md`（已完成）
-- aclnn 适用性说明：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/aclnnL2Normalize.md`（已完成；结论为不适用）
+- 开发日志：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/LOG.md`（已完成，完成态收尾）
+- 问题目录：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/issues/`（已完成；6 项 issue 全部跟进闭环）
+- 需求文档：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/REQUIREMENTS.md`（已完成；probe 结论回写并复审）
+- aclnn 适用性说明：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/aclnnL2Normalize.md`（已完成；结论为不适用，含 GE IR 调用示例指引）
 - L0 数学契约：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/spec.yaml`（已完成；9-stage 全 PASS）
 - spec 评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/SPEC_REVIEW.md`（已完成；状态通过）
-- 详细设计：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/DESIGN.md`（待生成）
-- 方案评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/DESIGN_REVIEW.md`（待生成）
-- 测试设计：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/TEST.md`（待生成）
-- 测试设计评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/TEST_REVIEW.md`（待生成）
+- 设计准备：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/DESIGN_PREP.md`（已完成）
+- 详细设计：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/DESIGN.md`（已完成；validate_design/validate_completeness PASS）
+- 方案评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/DESIGN_REVIEW.md`（已完成；状态通过）
+- 测试设计：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/TEST.md`（已完成；L0/L1/L2/probe 629 条）
+- 测试设计评审报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/TEST_REVIEW.md`（已完成；状态通过）
+- 迭代集成报告：`tests/reports/iter1-integration-report.md`、`tests/reports/iter2-integration-report.md`、`docs/INTEGRATION_REPORT.md`（已完成）
+- 迭代验收报告：`tests/reports/iter1-acceptance-report.md`（85/85）、`tests/reports/iter2-acceptance-report.md`（701/701）（已完成）
+- 最终精度验收报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/docs/precision-report.md`（已完成；3.1 通过，含 4.2 修复后回归 601/601）
+- 代码检视报告：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tmp/checks/l2_normalize_review_summary.md`（已完成；76 条例 + 设计一致性 S1-S7 + 修复闭环记录）
+- 算子 README：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/README.md`（已完成；公式/参数/约束/调用说明）
+- 调用示例：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/examples/`（`test_geir_l2_normalize.cpp` + `CMakeLists.txt` + `run.sh` + `run.log`；已完成，GE IR registry invoke，真机 4/4 PASS）
+- UT 测试：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/ut/`（已完成；72/72）
+- ST 测试工程：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/`（已完成；629 条注册用例，Mock/真机双通道）
+- 白盒测试：`/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/`（已完成；738 pytest + TTK CSV）
+- 真机证据文件：`tests/reports/ttk_kernel_binary_full_result.csv`（TTK kernel binary 全量 601）、`tests/reports/ttk_geir_dyn_batch_result.csv`（GEIR 动态图 49）、`tests/st/results/st_real_result.json`（GE e2e 真机结果）（已完成）
 
 ## 场景恢复信息
 
@@ -230,10 +249,10 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 
 | 项目 | 内容 | 用途 |
 |------|------|------|
-| **中断时的迭代** | 不适用 | 当前仍在第一阶段 |
-| **中断时的轨道** | CP1.5 spec 人工确认 | 快速定位后续任务 |
-| **中断时的任务** | 等待用户对 spec 必看清单回复 `yes/modify/abort` | 快速恢复工作 |
-| **待解决问题** | [NPU 健康告警](../issues/issue_20260902_npu-health-alarm_01.md)（真实 NPU 测试前处理）；[公式与属性语义歧义](../issues/issue_20260902_l2normalize-contract-ambiguity_01.md)（核心公式已锁定；空 Tensor、NaN/Inf、特殊 eps 仍待健康设备 probe） | 避免实现或验收偏离契约 |
+| **中断时的迭代** | 不适用 | 流程已完结 |
+| **中断时的轨道** | 不适用 | 无待办轨道 |
+| **中断时的任务** | 无 | 流程闭环 |
+| **待解决问题** | 无阻塞项（issues 目录 6 项全部闭环：NPU 健康告警已恢复、契约歧义 probe 结论回写、4 项开发缺陷修复验证） | 供追溯参考 |
 
 ### 自动恢复提示
 
@@ -601,6 +620,32 @@ fallback:  not used
 
 ---
 
+**当前阶段**：第三阶段：验收
+**当前任务**：3.1 最终精度验收（真机全链路）+ 3.2 豁免决策
+
+#### 完成的工作
+
+- 全量真机黑盒跑批核验通过：TTK kernel binary-only 601 启用条 601 PASS（bin_compile=BINARY_MATCH 全量命中部署 binary；mere/mare 全部 0.0）。
+- TTK geir 动态图 49 抽样 49 PASS（动态图 desc 置 -1，验证算子 InferShape/InferDataType 端到端）。
+- GE IR e2e 30 L0 + 动态维 5 dyn 全 PASS（vendor 通道全链路）；L2 负向 14（11 拒绝 PASS + 3 框架级定性，详见 tests/st/probe/negative_result.md）。
+- probe 探测战役 9/9 调用成功：行为结论（空 Tensor 接受、NaN/±Inf 与特殊 eps 传播）回写 REQUIREMENTS §4.6-4.7 与 spec pending_device_probes，spec 复审 9-stage strict PASS。
+- 白盒 738/738、UT 72/72 复核无回归；precision-report.md 落盘（黑盒 620/620 + 白盒 738/738 + UT 72/72）。
+- 3.2 性能达标验收：用户原始需求未含性能验收指标，豁免不执行。
+
+#### 关键决策
+
+- 3.2 豁免依据：需求基线（REQUIREMENTS）无性能指标承诺，按进度表“按需求决定是否执行”约定处理。
+
+#### Git 记录
+
+- `feat(l2_normalize): 3.1 真机精度验收通过（TTK 601+GE e2e 30+dyn 5+负向 14+探测 9）`（f7b7f6246）。
+
+#### 下一步计划
+
+- 第四阶段：4.1 文档与示例 → 4.2 代码检视 → 4.3 开发总结。
+
+---
+
 **当前阶段**：第四阶段：上库
 **当前任务**：4.1 文档示例 + 4.2 代码检视 + CP5
 
@@ -627,5 +672,28 @@ fallback:  not used
 #### 下一步计划
 
 - 4.3 开发总结（更新 LOG/aclnn 文档调用示例）→ 流程完结。
+
+---
+
+**当前阶段**：第四阶段：上库
+**当前任务**：4.3 开发总结（流程收尾）
+
+#### 完成的工作
+
+- LOG.md 完成态收尾：基本信息/当前状态/四阶段进度/迭代进度/任务清单/交付件清单/场景恢复信息全部定稿，无“进行中”残留。
+- aclnnL2Normalize.md 补充“调用示例”章节：aclnn 不适用结论保持（ACLNNTYPE=aclnn_exclude），调用示例指向 examples/test_geir_l2_normalize.cpp（GE IR registry invoke 形态，真机 4/4 验证），含最小调用片段（op::Data→op::L2Normalize→ge::Session::RunGraph）、run.sh 用法与环境要求（set_env.sh + vendors/custom_nn/bin/set_env.bash）。
+- 交付件清单补全：README、examples、代码检视报告、真机证据文件全部登记定稿。
+
+#### 关键决策
+
+- 无新增决策；3.1/4.1/4.2 各条目结论维持不变。
+
+#### Git 记录
+
+- 4.3 无独立 checkpoint（文档收尾内容，随下次提交一并入库）。
+
+#### 下一步计划
+
+- 无；L2Normalize 算子开发流程全部完结。
 
 ---
