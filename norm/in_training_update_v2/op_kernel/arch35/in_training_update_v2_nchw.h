@@ -108,29 +108,34 @@ private:
 
     __aicore__ inline void ComputeSingleSpatialSpan(__ubuf__ T* x, __ubuf__ T* y, int64_t count)
     {
-        __ubuf__ float* mean = this->MeanAddr();
+        __ubuf__ float* sum = this->BiasAddr();
         __ubuf__ float* scale = this->ScaleAddr();
         __ubuf__ float* bias = this->BiasAddr();
+        const float negativeInvR = -this->tiling_->invR;
+        const float negativeInvRCorrection = -this->tiling_->invRCorrection;
         __VEC_SCOPE__
         {
-            RegTensor<float> meanReg;
+            RegTensor<float> sumReg;
             RegTensor<float> scaleReg;
             RegTensor<float> biasReg;
             RegTensor<float> xReg;
             RegTensor<float> yReg;
             uint32_t validCount = static_cast<uint32_t>(count);
             MaskReg validMask = UpdateMask<float>(validCount);
-            Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
             Reg::LoadAlign<float, LoadDist::DIST_NORM>(scaleReg, scale);
             if constexpr (HAS_AFFINE) {
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(biasReg, bias);
+            } else {
+                Reg::LoadAlign<float, LoadDist::DIST_NORM>(sumReg, sum);
             }
-            LoadXToFp32(x, xReg, validMask, 0);
             if constexpr (HAS_AFFINE) {
+                LoadXToFp32(x, xReg, validMask, 0);
                 Reg::Mul(yReg, xReg, scaleReg, validMask);
                 Reg::Add(yReg, yReg, biasReg, validMask);
             } else {
-                Reg::Sub(yReg, xReg, meanReg, validMask);
+                LoadXToFp32(x, yReg, validMask, 0);
+                Reg::Axpy(yReg, sumReg, negativeInvR, validMask);
+                Reg::Axpy(yReg, sumReg, negativeInvRCorrection, validMask);
                 Reg::Div(yReg, yReg, scaleReg, validMask);
             }
             StoreFp32ToY(y, yReg, validMask, 0);
@@ -140,7 +145,7 @@ private:
     __aicore__ inline void ProcessPlane(int64_t unit, uint32_t coefficientIndex, int64_t rStart, int64_t rCount)
     {
         const int64_t gmBase = unit * this->tiling_->r + rStart;
-        for (int64_t offset = 0; offset < rCount; offset += this->tiling_->tileElems) {
+        for (int64_t offset = 0; offset < rCount;) {
             const int64_t extent = (rCount - offset < this->tiling_->tileElems) ? rCount - offset :
                                                                                   this->tiling_->tileElems;
             LocalTensor<T> xLocal = this->xQue_.template AllocTensor<T>();
@@ -157,38 +162,44 @@ private:
             DataCopyPad(this->yGm_[gmBase + offset], yLocal, copy);
             this->yQue_.FreeTensor(yLocal);
             this->xQue_.FreeTensor(xLocal);
+            offset += extent;
         }
     }
 
     __aicore__ inline void ComputeTile(__ubuf__ T* x, __ubuf__ T* y, uint32_t coefficientIndex, int64_t extent)
     {
-        __ubuf__ float* mean = this->MeanAddr();
+        __ubuf__ float* sum = this->BiasAddr();
         __ubuf__ float* scale = this->ScaleAddr();
         __ubuf__ float* bias = this->BiasAddr();
+        const float negativeInvR = -this->tiling_->invR;
+        const float negativeInvRCorrection = -this->tiling_->invRCorrection;
         const uint16_t fullLoops = static_cast<uint16_t>(extent / VL_FP32);
         const uint16_t totalLoops = static_cast<uint16_t>((extent + VL_FP32 - 1) / VL_FP32);
         const uint32_t tailCount = static_cast<uint32_t>(extent) - fullLoops * VL_FP32;
         __VEC_SCOPE__
         {
-            RegTensor<float> meanReg;
+            RegTensor<float> sumReg;
             RegTensor<float> scaleReg;
             RegTensor<float> biasReg;
             RegTensor<float> xReg;
             RegTensor<float> yReg;
             MaskReg fullMask = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-            Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, mean + coefficientIndex);
             Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scale + coefficientIndex);
             if constexpr (HAS_AFFINE) {
                 Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(biasReg, bias + coefficientIndex);
+            } else {
+                Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(sumReg, sum + coefficientIndex);
             }
             for (uint16_t loop = 0; loop < fullLoops; ++loop) {
                 const uint32_t offset = loop * VL_FP32;
-                LoadXToFp32(x, xReg, fullMask, offset);
                 if constexpr (HAS_AFFINE) {
+                    LoadXToFp32(x, xReg, fullMask, offset);
                     Reg::Mul(yReg, xReg, scaleReg, fullMask);
                     Reg::Add(yReg, yReg, biasReg, fullMask);
                 } else {
-                    Reg::Sub(yReg, xReg, meanReg, fullMask);
+                    LoadXToFp32(x, yReg, fullMask, offset);
+                    Reg::Axpy(yReg, sumReg, negativeInvR, fullMask);
+                    Reg::Axpy(yReg, sumReg, negativeInvRCorrection, fullMask);
                     Reg::Div(yReg, yReg, scaleReg, fullMask);
                 }
                 StoreFp32ToY(y, yReg, fullMask, offset);
@@ -197,12 +208,14 @@ private:
                 uint32_t tail = tailCount;
                 MaskReg tailMask = UpdateMask<float>(tail);
                 const uint32_t offset = loop * VL_FP32;
-                LoadXToFp32(x, xReg, tailMask, offset);
                 if constexpr (HAS_AFFINE) {
+                    LoadXToFp32(x, xReg, tailMask, offset);
                     Reg::Mul(yReg, xReg, scaleReg, tailMask);
                     Reg::Add(yReg, yReg, biasReg, tailMask);
                 } else {
-                    Reg::Sub(yReg, xReg, meanReg, tailMask);
+                    LoadXToFp32(x, yReg, tailMask, offset);
+                    Reg::Axpy(yReg, sumReg, negativeInvR, tailMask);
+                    Reg::Axpy(yReg, sumReg, negativeInvRCorrection, tailMask);
                     Reg::Div(yReg, yReg, scaleReg, tailMask);
                 }
                 StoreFp32ToY(y, yReg, tailMask, offset);
