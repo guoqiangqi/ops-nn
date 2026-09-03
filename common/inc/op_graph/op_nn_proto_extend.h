@@ -725,6 +725,8 @@ REG_OP(ApplyAdamWithAmsgradV2)
     * @par Restrictions:
     * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
     */
+#ifndef OPS_PROTO_DEF_MOVINGSUMWITHSIGMOID
+#define OPS_PROTO_DEF_MOVINGSUMWITHSIGMOID
     REG_OP(MovingSumWithSigmoid)
     .INPUT(alpha, TensorType::BasicType())
     .INPUT(energy, TensorType::BasicType())
@@ -732,6 +734,7 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .OUTPUT(y, TensorType::BasicType())
     .REQUIRED_ATTR(ksize, Int)
     .OP_END_FACTORY_REG(MovingSumWithSigmoid)
+#endif
 
 /**
 *@brief Returns the size of a tensor, that is, an integer of the number of elements of the tensor. \n
@@ -792,7 +795,8 @@ int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、strin
     * @li y_h:Each direction is a 3D Tensor. Must be one of the following types: float16.
     * @li y_c:Each direction is a 3D Tensor. Must be one of the following types: float16.
     */
-
+#ifndef OPS_PROTO_DEF_BASICLSTMINPLACEFILLWINDOWCACHE
+#define OPS_PROTO_DEF_BASICLSTMINPLACEFILLWINDOWCACHE
     REG_OP(BasicLSTMInplaceFillWindowCache)
     .INPUT(x, TensorType({DT_FLOAT16}))
     .INPUT(w, TensorType({DT_INT8}))
@@ -821,6 +825,7 @@ int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、strin
     .ATTR(quant_sqrt_mode_h, Bool, false)
     .ATTR(quant_dtype, Int, DT_INT8)
     .OP_END_FACTORY_REG(BasicLSTMInplaceFillWindowCache)
+#endif
 
     /*
     * @brief BasicGRUInplaceFillWindowCache calculation.
@@ -858,7 +863,8 @@ int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、strin
     following types: float16.
     * @li y_h:Each direction is a 3D Tensor. Must be one of the following types: float16.
     */
-
+#ifndef OPS_PROTO_DEF_BASICGRUINPLACEFILLWINDOWCACHE
+#define OPS_PROTO_DEF_BASICGRUINPLACEFILLWINDOWCACHE
     REG_OP(BasicGRUInplaceFillWindowCache)
     .INPUT(x, TensorType({DT_FLOAT16}))
     .INPUT(w, TensorType({DT_INT8}))
@@ -885,6 +891,7 @@ int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、strin
     .ATTR(quant_sqrt_mode_h, Bool, false)
     .ATTR(quant_dtype, Int, DT_INT8)
     .OP_END_FACTORY_REG(BasicGRUInplaceFillWindowCache)
+#endif
 
     /**
     * @brief Sum X1 and X2 according to the offset recorded in seq_len1 and seq_len2. \n
@@ -902,6 +909,8 @@ int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、strin
     * @par Restrictions:
     * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
     */
+#ifndef OPS_PROTO_DEF_DYNSEQOUTER
+#define OPS_PROTO_DEF_DYNSEQOUTER
     REG_OP(DynSeqOuter)
     .INPUT(x1, TensorType::BasicType())
     .INPUT(x2, TensorType::BasicType())
@@ -909,6 +918,7 @@ int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、strin
     .INPUT(seq_len2, TensorType({DT_INT32}))
     .OUTPUT(y, TensorType::BasicType())
     .OP_END_FACTORY_REG(DynSeqOuter)
+#endif
 
 /**
 * @brief Computes a 2D convolution given 4D "x", "filter" and "bias" tensors.
@@ -1508,6 +1518,8 @@ Reserved.
     * @li new:Must be one of the following types: float16, float32.
     * @li hidden_new:Must be one of the following types: float16, float32.
     */
+#ifndef OPS_PROTO_DEF_DYNAMICGRUV2
+#define OPS_PROTO_DEF_DYNAMICGRUV2
     REG_OP(DynamicGRUV2)
     .INPUT(x, TensorType({DT_FLOAT16}))
     .INPUT(weight_input, TensorType({DT_FLOAT16}))
@@ -1533,6 +1545,7 @@ Reserved.
     .ATTR(reset_after, Bool, true)
     .ATTR(is_training, Bool, true)
     .OP_END_FACTORY_REG(DynamicGRUV2)
+#endif
 
 /**
 * @brief Function axpy with softmax and dropoutdomask . \n
