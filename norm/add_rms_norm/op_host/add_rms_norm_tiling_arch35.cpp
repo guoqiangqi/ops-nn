@@ -89,6 +89,13 @@ auto CeilDiv(T x, T y) -> T
     return y == 0 ? x : (x + y - 1) / y;
 }
 
+uint64_t GetBinAddQuotient(uint64_t reduceLen)
+{
+    // 与 RFullLoad 保持一致：2 次幂长度取一半，其余取最高 2 次幂。
+    uint64_t foldPoint = reduceLen == 0 ? 1 : (1UL << (ULONG_BIT_LEN - 1 - __builtin_clzl(reduceLen)));
+    return foldPoint == reduceLen ? foldPoint / NUM_2 : foldPoint;
+}
+
 void SetByDtype(ge::DataType dataType, uint32_t& dtypeKey, uint32_t& dataPerBlock)
 {
     switch (dataType) {
@@ -313,9 +320,9 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
     uint64_t tailR = numCol - (rBlockNum - 1) * rBlockFactor;
     uint64_t useCoreNum = numRow * rBlockNum;
 
-    // 核内归约的二分折叠点；尾核根据实际长度在 kernel 内计算。
-    uint64_t binAddQuotient = rBlockFactor == 0 ? 1 : (1UL << (ULONG_BIT_LEN - 1 - __builtin_clzl(rBlockFactor)));
-    binAddQuotient = (binAddQuotient == rBlockFactor) ? binAddQuotient / NUM_2 : binAddQuotient;
+    // 主分块和尾分块长度可能不同，分别在 Host 计算核内二分归约折叠点。
+    uint64_t binAddQuotient = GetBinAddQuotient(rBlockFactor);
+    uint64_t tailBinAddQuotient = GetBinAddQuotient(tailR);
 
     // UB 容量检查（kernel 中所有 buffer 都用 rAlign = 按T类型对齐的元素数）
     uint64_t rAlign = CeilDiv(rBlockFactor * curElementByte, ubBlockSize) * ubBlockSize / curElementByte;
@@ -350,13 +357,15 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
     tiling.set_rBlockNum(rBlockNum);
     tiling.set_tailR(tailR);
     tiling.set_binAddQuotient(binAddQuotient);
+    tiling.set_tailBinAddQuotient(tailBinAddQuotient);
     tiling.set_epsilon(epsilon);
     tiling.set_avgFactor(avgFactor);
     OP_LOGI(context,
             "TilingData(SplitAR) numCore: %u, numRow: %lu, numCol: %lu, maxRBlockNum: %lu, "
-            "rBlockFactor: %lu, rBlockNum: %lu, tailR: %lu, useCoreNum: %lu, binAddQuotient: %lu, wsSize: %zu",
+            "rBlockFactor: %lu, rBlockNum: %lu, tailR: %lu, useCoreNum: %lu, binAddQuotient: %lu, "
+            "tailBinAddQuotient: %lu, wsSize: %zu",
             numCore, numRow, numCol, maxRBlockNum, rBlockFactor, rBlockNum, tailR, useCoreNum, binAddQuotient,
-            usrWsSize);
+            tailBinAddQuotient, usrWsSize);
     context->SetBlockDim(useCoreNum);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->SetTilingKey(MODE_SPLIT_AR);
@@ -451,9 +460,8 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     uint32_t curElementByte = dtypeByteIterator->second;
     numColAlign = CeilDiv(numCol * curElementByte, ubBlockSize) * ubBlockSize / curElementByte;
 
-    // 计算 二分累加 分界点
-    uint64_t binAddQuotient = numColAlign == 0 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(numColAlign)));
-    binAddQuotient = (binAddQuotient == numColAlign) ? binAddQuotient / NUM_2 : binAddQuotient;
+    // 计算二分累加折叠点。
+    uint64_t binAddQuotient = GetBinAddQuotient(numColAlign);
     uint64_t binAddBufferOneline = Ops::Base::CeilAlign((binAddQuotient + vlfp32 - 1) / vlfp32, ubfp32);
 
     // 可以全载的行数

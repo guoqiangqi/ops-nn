@@ -28,23 +28,6 @@ __aicore__ inline uint16_t GetCacheId(uint16_t idx)
     return static_cast<uint16_t>(AscendC::ScalarGetCountOfValue<1>(static_cast<uint64_t>(idx ^ (idx + 1))) - 1);
 }
 
-// 返回严格小于 value 的最大 2 次幂，作为二分归约折叠点。
-__aicore__ inline uint64_t FindFoldPoint(uint64_t value)
-{
-    if (value == 0) {
-        return 0;
-    }
-    if (value <= 2) {
-        return 1;
-    }
-    if (value <= 4) {
-        return 2;
-    }
-    const uint64_t reduced = value - 1;
-    const uint64_t power = 63 - AscendC::ScalarCountLeadingZero(reduced);
-    return static_cast<uint64_t>(1) << power;
-}
-
 // 进位式树形折叠：cache[cacheId] = src + Σ_{j<cacheId} cache[j]
 __aicore__ inline void UpdateCache(__ubuf__ float* cachePtr, __ubuf__ float* srcPtr, uint16_t cacheId)
 {
@@ -90,9 +73,9 @@ public:
         curRStart = rBlockIdx * rBlockFactor;
         curRLen = (rBlockIdx == static_cast<int64_t>(rBlockNum) - 1) ? tailR : rBlockFactor;
         binAddQuotient = tiling->binAddQuotient;
-        // 尾分块长度可能不同，需按实际长度重新计算折叠点。
-        if (curRLen != static_cast<int64_t>(rBlockFactor)) {
-            binAddQuotient = FindFoldPoint(static_cast<uint64_t>(curRLen));
+        // 尾分块使用 Host 按 tailR 计算的折叠点。
+        if (rBlockIdx == static_cast<int64_t>(rBlockNum) - 1) {
+            binAddQuotient = tiling->tailBinAddQuotient;
         }
 
         xGm1.SetGlobalBuffer((__gm__ T*)x1 + rowIdx * numCol + curRStart, curRLen);

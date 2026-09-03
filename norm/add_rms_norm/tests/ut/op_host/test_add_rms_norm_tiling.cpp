@@ -41,6 +41,7 @@ struct SplitARTilingDataForTest {
     uint64_t binAddQuotient;
     float epsilon;
     float avgFactor;
+    uint64_t tailBinAddQuotient;
 };
 
 struct Arch35TilingResult {
@@ -1570,6 +1571,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
     EXPECT_EQ(splitARTiling->rBlockFactor, 2064);
     EXPECT_EQ(splitARTiling->tailR, 1809);
     EXPECT_EQ(splitARTiling->binAddQuotient, 2048);
+    EXPECT_EQ(splitARTiling->tailBinAddQuotient, 1024);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_batch_invariant)

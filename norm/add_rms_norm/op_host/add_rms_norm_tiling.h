@@ -78,6 +78,7 @@ TILING_DATA_FIELD_DEF(uint64_t, tailR);
 TILING_DATA_FIELD_DEF(uint64_t, binAddQuotient);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
+TILING_DATA_FIELD_DEF(uint64_t, tailBinAddQuotient);
 END_TILING_DATA_DEF;
 
 // key=4000：小 R 场景按 A 轴分块并在 UB 内转置。
