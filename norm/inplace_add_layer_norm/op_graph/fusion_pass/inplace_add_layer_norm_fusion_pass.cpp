@@ -195,7 +195,6 @@ bool IsShapeSupport(const GNode& node, int64_t l2Size)
         return false;
     }
     const Shape x1Shape = x1Desc.GetShape();
-
     if (IsDynamicShape(x1Shape)) {
         const size_t dimNum = x1Shape.GetDimNum();
         if (dimNum == 0U) {
