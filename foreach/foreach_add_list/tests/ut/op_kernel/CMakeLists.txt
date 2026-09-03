@@ -15,4 +15,5 @@
 # param4：该算子依赖的所有tiling源码文件
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(foreach_add_list "ascend910B1" "-DDTYPE_ALPHA=float" foreach_utils)
+    AddOpTestCase(foreach_add_list "ascend950pr_9599" "" MULTI_KERNEL_TARGET)
 endif()
