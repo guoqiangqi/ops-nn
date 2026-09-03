@@ -49,6 +49,12 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
     log_path = os.path.join(curr_dir, "compare_result.log")
     data_same = True
+    if len(golden_file_lists) != len(output_file_lists):
+        print(
+            f"FAILED! golden files ({len(golden_file_lists)}) != output files ({len(output_file_lists)})"
+        )
+        exit(1)
+
     for gold, out in zip(golden_file_lists, output_file_lists):
         if np_dtype == "bfloat16":
             tmp_out = unpack_bf16(np.fromfile(out, np.uint16))
