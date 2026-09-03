@@ -1,19 +1,13 @@
-# 任务：310P pertoken FP32 bias inf 修复
+# 任务：310P pertoken FP32 bias 改为同一 .o 运行时分发
 
 ## 目标
-ATK case1 NPU 全 inf：FP32 bias 被当 INT32 加进 L0C。改为反量化后 UB Add，并放行 aclnn/tiling/combo。
+删掉与 INT32 撞 integral key 的 `_bias_fp32` 静态条。tiling 带 biasDtype，arch20 pertoken kernel 在同一份 FLOAT-scale 二进制里分发 INT32/FP32。
 
 ## 待办事项
-- [x] Kernel：IS_FP32_BIAS，跳过 L0C BroadCast，Mul 后 Add；invoke 传入 format_x1/y
-- [x] aclnn V4/V5：pertoken bias 允许 INT32|FLOAT
-- [x] tiling：bias INT32|FLOAT；DoTiling 检查 GetShapeAttrsInfo
-- [x] def.cpp + binary.json + CMake/ascendc_config 310P combo
-- [x] 文档 + Host UT
-- [x] 交叉编译 310P（本机无 310P 真机）
+- [x] tiling 结构体 + GetShapeAttrsInfo 写入 biasDtype
+- [x] kernel：IS_FP32_BIAS 跟 BIAS_TYPE；invoke 按 tiling 实例化
+- [x] binary.json：删 NZ_NZ `_bias_fp32`；ND FLOAT-scale 条改为 `ND_NZ_int8_int8_fp32_fp16`（bias json 占位 int32）
+- [x] 保持 def.cpp FLOAT bias combo（IR 合法）
 
 ## 进度
-6/6
-
-## 交付
-- 包：`/home/c00953094/0814nn/ops-nn/build_out/cann-ops-nn-qmm310p_linux-aarch64.run`
-- Kernel `.o`：`QuantBatchMatmulV3_ND_NZ_int8_int8_fp16_bias_fp32` 与 `NZ_NZ_..._bias_fp32`（约 26KB）
+4/4

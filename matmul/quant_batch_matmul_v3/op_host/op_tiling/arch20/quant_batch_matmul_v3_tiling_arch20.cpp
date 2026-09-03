@@ -87,7 +87,10 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::GetShapeAttrsInfo()
     params_.k = aShape[aDims - CONST_ONE];
     params_.n = bShape[bDims - CONST_TWO];
 
-    // Process Bias
+    // Process Bias. INT32/FP32 share one static bin; kernel dispatches on biasDtype.
+    qbmmTilingDataArch20_.withBias = false;
+    qbmmTilingDataArch20_.biasWithBatch = false;
+    qbmmTilingDataArch20_.biasDtype = static_cast<uint32_t>(ge::DT_INT32);
     if (context_->GetOptionalInputDesc(INDEX_BIAS) != nullptr &&
         context_->GetOptionalInputDesc(INDEX_OFFSET) == nullptr) {
         auto biasDtype = context_->GetOptionalInputDesc(INDEX_BIAS)->GetDataType();
@@ -95,6 +98,7 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::GetShapeAttrsInfo()
                         OP_LOGE(params_.opName, "Arch20 Pertoken mode bias dtype only support INT32 or FLOAT."),
                         return ge::GRAPH_FAILED;);
         qbmmTilingDataArch20_.withBias = true;
+        qbmmTilingDataArch20_.biasDtype = static_cast<uint32_t>(biasDtype);
         auto biasShape = context_->GetOptionalInputShape(INDEX_BIAS)->GetOriginShape();
         if (biasShape.GetDimNum() == 1) {
             qbmmTilingDataArch20_.biasWithBatch = false;
