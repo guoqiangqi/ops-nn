@@ -509,7 +509,7 @@ void DynamicQuantTiling::CalculateMaxUbSizePerRow(ge::DataType xDtype)
 
 ge::graphStatus DynamicQuantTiling::GetCompileInfo(gert::TilingContext* context)
 {
-    auto compileInfo = reinterpret_cast<const DynamicQuantCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const DynamicQuantCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     vectorCoreNum = compileInfo->vectorCoreNum;
     ubSize = compileInfo->ubSize;

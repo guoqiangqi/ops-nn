@@ -433,9 +433,9 @@ uint32_t GroupNormGradTiling::GetDataTypeSize(ge::DataType dtypeStr) const
     }
 }
 
-uint32_t GroupNormGradTiling::GetElePerBlock(uint32_t dtypeBytesLocal) const
+uint32_t GroupNormGradTiling::GetElePerBlock(uint32_t dtypeBytes) const
 {
-    switch (dtypeBytesLocal) {
+    switch (dtypeBytes) {
         case FLOAT_DTYPE_BYTES:
             return BLOCK_BYTES / FLOAT_DTYPE_BYTES;
         case FLOAT16_DTYPE_BYTES + FLOAT_DTYPE_BYTES:
