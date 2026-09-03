@@ -130,7 +130,9 @@ public:
     ge::graphStatus PostTiling(gert::TilingContext* context_, uint64_t key);
     Pool3DGradNCDHWSplitInfo& GetSplitData();
     Pool3DGradNCDHWBaseInfo& GetBaseData();
-    void DoBufferCalculate();
+
+protected:
+    virtual bool IsMeetUBSize() = 0;
 
 private:
     void DoUBTiling();
@@ -140,7 +142,6 @@ private:
     bool TrySplitAlignW();
     void SplitUnalignDHW();
     bool IsMeetTargetCoreNum() const;
-    bool IsMeetUBSize();
     void SearchBestTiling();
     void DynamicAdjustmentDWH();
     void SetTilingData(gert::TilingContext* context);

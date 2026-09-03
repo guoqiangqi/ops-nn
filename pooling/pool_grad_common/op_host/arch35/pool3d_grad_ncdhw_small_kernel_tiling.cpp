@@ -76,40 +76,6 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingCont
     }
 }
 
-void Pool3DGradNCDHWSmallKernelCommonTiling::DoBufferCalculate()
-{
-    // The calculation only involves inner.
-    int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner + inputData->dKernel - 1, inputData->dStride);
-    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
-    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
-    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
-    int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
-    int64_t wInputAligned = Ops::Base::CeilAlign(
-        splitData.wOutputInner + ((inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation) * DOUBLE,
-        baseData.maxDataNumInOneBlock);
-
-    int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;
-    int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
-
-    splitData.inputBufferSize = splitData.highAxisInner *
-                                (splitData.dOutputInner +
-                                 ((inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation) * DOUBLE) *
-                                (splitData.hOutputInner +
-                                 ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
-                                wInputAligned * baseData.inputBytes;
-    splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes;
-    splitData.argmaxBufferSize = splitData.highAxisInner * dInputInner * hInputInner * wInputInner *
-                                 (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE;
-
-    int64_t tmpTotalBufferSize = splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize +
-                                 splitData.argmaxBufferSize;
-    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
-    if (baseData.isPad == 1) {
-        splitData.totalBufferSize += splitData.inputBufferSize;
-    }
-}
-
 bool Pool3DGradNCDHWSmallKernelCommonTiling::IsMeetTargetCoreNum() const
 {
     int64_t tmpWOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner);
@@ -119,16 +85,6 @@ bool Pool3DGradNCDHWSmallKernelCommonTiling::IsMeetTargetCoreNum() const
 
     return tmpDOutputOuter * tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOutputOuter >=
            baseData.coreUsedForBestPerformance;
-}
-
-bool Pool3DGradNCDHWSmallKernelCommonTiling::IsMeetUBSize()
-{
-    DoBufferCalculate();
-    if (baseData.inputBytes == FLOAT16_SIZE) {
-        return splitData.totalBufferSize <= baseData.availableUb &&
-               splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
-    }
-    return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitNC()
@@ -332,7 +288,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::SearchBestTiling()
 void Pool3DGradNCDHWSmallKernelCommonTiling::DoUBTiling()
 {
     SearchBestTiling();
-    DoBufferCalculate();
+    IsMeetUBSize();
     splitData.wOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner);
     int64_t tempWOutputTail = inputData->wX % splitData.wOutputInner;
     splitData.wOutputTail = tempWOutputTail == 0 ? splitData.wOutputInner : tempWOutputTail;
