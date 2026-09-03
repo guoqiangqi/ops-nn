@@ -128,10 +128,6 @@ bool IndexTilingSimd::MargeInputAxis()
 
 bool IndexTilingSimd::IsCapable()
 {
-    // 广播场景（indices 两两 shape 不同）不走 SIMD，穿透到 broadcast(25) 模板
-    if (IndicesNeedBroadcast(context_, INDICES_IDX, indexedDimNum_)) {
-        return false;
-    }
     if (!MargeInputAxis()) {
         OP_LOGE(context_->GetNodeName(), "merge input shape error!");
         return false;

@@ -844,7 +844,9 @@ TEST_F(IndexTiling, Index_AC_tiling_dim2_int32_2)
 }
 
 // TTK ttk_round=1 调试复现：index_bc_a01 场景（indices (3,1)x(1,4) 广播，B=(3,4)）
-// 预期命中 broadcast 模板（priority 25，IS_BROADCAST=1），实际观测穿透到 simt(30)，tiling key=4
+// 预期命中 broadcast 模板（priority 7，IS_BROADCAST=1），实际观测穿透到 simt(30)，tiling key=4
+// 注：strided+broadcast 被 bc_cont IsCapable 连续性检查拒绝的断言无法构造——
+// TilingContextFaker 不支持 input stride/view 设置，该场景由 TTK 上板测试覆盖
 TEST_F(IndexTiling, Index_AC_tiling_broadcast_a01_repro)
 {
     string compile_info_string = R"({
@@ -927,7 +929,7 @@ TEST_F(IndexTiling, Index_AC_tiling_broadcast_a01_repro)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     std::cout << "[BC-REPRO] tiling key = " << tiling_context->GetTilingKey() << std::endl;
     std::cout << "[BC-REPRO] tiling data = " << TilingData2Str(param.get()) << std::endl;
-    // 预期命中 broadcast 模板（priority 25）：X_DTYPE=B32(4) + IS_BROADCAST=1 -> 0x200004
+    // 预期命中 broadcast 模板（priority 7）：X_DTYPE=B32(4) + IS_BROADCAST=1 -> 0x200004
     // 若穿透到 simt(30) 模板则 key=4（ttk_round=1 实际观测到的缺陷形态）
     EXPECT_EQ(tiling_context->GetTilingKey(), 2097156UL);
 }

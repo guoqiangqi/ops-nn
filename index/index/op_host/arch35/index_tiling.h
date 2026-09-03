@@ -33,8 +33,8 @@ struct IndexCompileInfo {
 };
 
 // indices 两两 shape 不同（需要广播）时返回 true。
-// nocon(0)/full_load(10)/simd(20) 等高优先级模板在 IsCapable 中调用本函数主动放弃，
-// 使广播场景穿透到 broadcast(25)/simt(30) 模板；同 shape 场景行为完全不变。
+// nocon(0) 在 IsCapable 中调用本函数主动放弃（图模式 strided+broadcast 防御），
+// broadcast(7) 在 IsCapable 中调用本函数主动接管全部连续广播场景；同 shape 场景行为完全不变。
 inline bool IndicesNeedBroadcast(gert::TilingContext* context, size_t indicesIdx, uint32_t indicesNum)
 {
     if (indicesNum <= 1) {
