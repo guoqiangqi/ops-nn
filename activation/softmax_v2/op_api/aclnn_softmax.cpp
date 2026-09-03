@@ -47,10 +47,25 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
 
 static const int64_t AXIS_LIMIT = 8; // 底层算子不支持超过8维
 
+static bool CheckSocVersionIsSupportBf16(void)
+{
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    OP_LOGI("SoftmaxV2Aclnn", "curArch is %u", static_cast<uint32_t>(curArch));
+    switch (curArch) {
+        case NpuArch::DAV_2201:
+        case NpuArch::DAV_3510: {
+            return true;
+        }
+        default: {
+            return false;
+        }
+    }
+}
+
 static inline const std::initializer_list<DataType>& GetDtypeSupportList(void)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    bool support_bf16 = CheckSocVersionIsSupportBf16();
+    if (support_bf16) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_SUPPORT_LIST;
