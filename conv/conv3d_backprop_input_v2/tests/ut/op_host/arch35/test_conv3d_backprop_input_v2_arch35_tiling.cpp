@@ -2602,12 +2602,8 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_rejects_invalid_storage_sh
         TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
     };
 
-    // 正确 shape 为 [2, 1, 16, 16]（= [Gopt*C1*DHW, N1, N0, C0]）；8D 展开视图和任一错误物理轴都必须拒绝。
+    // 逐轴期望校验已按产品决策移除（e89c3058d），仅保留 4D 维数契约的 8D 展开拒绝。
     testInvalidStorageShape("conv3d_fz_rejects_8d_expanded_storage", {2, 1, 1, 1, 1, 1, 16, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_gopt_c1_dhw", {3, 1, 16, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_n1", {2, 2, 16, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_n0", {2, 1, 8, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_c0", {2, 1, 16, 32});
 }
 
 TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_arch35_split_uses_direct_enlarge_route)

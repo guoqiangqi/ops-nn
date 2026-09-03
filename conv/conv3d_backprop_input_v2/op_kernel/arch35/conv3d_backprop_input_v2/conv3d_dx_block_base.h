@@ -150,9 +150,15 @@ protected:
             batchStrideA_ = static_cast<uint64_t>(tiling->dout) * tiling->ho * tiling->wo * tiling->cout;
         }
         if constexpr (isDirectFzLoadB1) {
-            // 新布局 [C1][DHW][N1][N0][C0]：每 Cin 元素对应 (DHW, N1) 平面步长。
-            const uint64_t coutPhysG = AlignUp(static_cast<uint64_t>(tiling->coutG), static_cast<uint64_t>(tiling->c0));
-            cinStrideB_ = static_cast<uint64_t>(tiling->hkWk) * coutPhysG;
+            if constexpr (b2Condition == TPL_NO_TRANSPOSE_NO_REVERSE) {
+                // A16W8：前置已转置（[N1][DHW][C1][C0][N0]），Cin 方向连续粒度为 N0。
+                cinStrideB_ = static_cast<uint64_t>(tiling->c0);
+            } else {
+                // A16W16/A8W8 新布局 [C1][DHW][N1][N0][C0]：每 Cin 元素对应 (DHW, N1) 平面步长。
+                const uint64_t coutPhysG =
+                    AlignUp(static_cast<uint64_t>(tiling->coutG), static_cast<uint64_t>(tiling->c0));
+                cinStrideB_ = static_cast<uint64_t>(tiling->hkWk) * coutPhysG;
+            }
         } else if (this->enableVecTrans_) {
             cinStrideB_ = 1;
         } else {
