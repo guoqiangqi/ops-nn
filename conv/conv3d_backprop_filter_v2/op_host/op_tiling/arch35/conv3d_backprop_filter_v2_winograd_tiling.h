@@ -26,6 +26,9 @@ public:
     // 不去支持超大pad这类场景，kernel当前本身实现无限制，但是pad过大性能可能不比实现了pad跳过的基本块kernel好
     static constexpr uint32_t RECOMMEND_PAD_LIMIT = 8;
 
+    // D轴pad限制，与H/W pad限制保持一致
+    static constexpr uint32_t RECOMMEND_PAD_LIMIT_D = 8;
+
     // Winograd当前实现对pad区域也会做正变换和mmad，无法像基本块kernel那样跳过全pad矩阵
     // 当pad产生的无效tile占比过高时，winograd的计算密度优势会被无效开销抵消甚至劣化
     // 经推算，当有效fmap区域产生的tile数占总tile数比例低于该阈值时，退回基本块kernel更优

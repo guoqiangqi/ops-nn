@@ -52,9 +52,28 @@ bool CheckWinoDtype(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
 
 bool CheckWinoAttrs(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
 {
-    if (runInfo.di != 1 || runInfo.dout != 1 || runInfo.kd != 1 || runInfo.dilation_d != 1 || runInfo.stride_d != 1 ||
-        runInfo.pad_f != 0 || runInfo.pad_b != 0) {
-        OP_LOGD(opName, "Winograd tiling is only supported for 2d");
+    if (runInfo.kd != 1 && runInfo.kd != WINO_KERNEL_SIZE_3) {
+        OP_LOGD(opName, "Winograd tiling only support kd=1 or kd=3");
+        return false;
+    }
+    if (runInfo.stride_d != 1 || runInfo.dilation_d != 1) {
+        OP_LOGD(opName, "Winograd tiling only support stride_d=1 and dilation_d=1");
+        return false;
+    }
+    if (runInfo.pad_f != runInfo.pad_b) {
+        OP_LOGD(opName, "Winograd tiling requires symmetric D padding");
+        return false;
+    }
+    if (runInfo.pad_f > static_cast<int32_t>(Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_PAD_LIMIT_D)) {
+        OP_LOGD(opName, "D pad is too large for winograd");
+        return false;
+    }
+    if (runInfo.kd == WINO_KERNEL_SIZE_3 && runInfo.di < static_cast<int32_t>(WINO_KERNEL_SIZE_3)) {
+        OP_LOGD(opName, "Winograd 3D requires di >= 3");
+        return false;
+    }
+    if (runInfo.kd == WINO_KERNEL_SIZE_3 && runInfo.dout != 1) {
+        OP_LOGD(opName, "Winograd 3D currently only supports dout=1");
         return false;
     }
 
@@ -81,8 +100,9 @@ bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
 {
     uint64_t tileH = Ops::Base::CeilDiv(runInfo.ho, 2);
     uint64_t tileW = Ops::Base::CeilDiv(runInfo.wo, 2);
-    if (tileH * tileW * runInfo.batch > Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_K_MAX_SIZE) {
-        OP_LOGD(opName, "current reduce asix is too large for Winograd impl");
+    uint64_t kAxis = tileH * tileW * runInfo.batch * runInfo.dout;
+    if (kAxis > Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_K_MAX_SIZE) {
+        OP_LOGD(opName, "current reduce axis is too large for Winograd impl");
         return false;
     }
     // c轴太小时winograd性能不一定比原始kernel性能好，所以当前限制c轴能划出至少16个基本块
@@ -279,9 +299,9 @@ ge::graphStatus Conv3DBackpropFilterV2WinogradTiling::GetWorkspaceSize()
     // 全局驻留的空间
     size_t userWorkSpaceSize = static_cast<size_t>(runInfo_.batch) * std::max(c1c0Fmap, c1c0Dy) * k0 * k1;
 
-    // nc1hwc0转换的空间
-    userWorkSpaceSize += static_cast<size_t>(runInfo_.batch) * c1c0Fmap * runInfo_.hi * runInfo_.wi;
-    userWorkSpaceSize += static_cast<size_t>(runInfo_.batch) * c1c0Dy * runInfo_.ho * runInfo_.wo;
+    // nc1hwc0转换的空间，3D场景需乘以di/dout
+    userWorkSpaceSize += static_cast<size_t>(runInfo_.batch) * c1c0Fmap * runInfo_.di * runInfo_.hi * runInfo_.wi;
+    userWorkSpaceSize += static_cast<size_t>(runInfo_.batch) * c1c0Dy * runInfo_.dout * runInfo_.ho * runInfo_.wo;
 
     // 切k的空间
     userWorkSpaceSize += SINGLE_SHAPE_C * SINGLE_SHAPE_C * WINO_KERNEL_SIZE_3 * WINO_KERNEL_SIZE_3 * sizeof(float) *

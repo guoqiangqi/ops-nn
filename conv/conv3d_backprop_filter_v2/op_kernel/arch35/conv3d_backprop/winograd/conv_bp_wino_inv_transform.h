@@ -55,10 +55,18 @@ public:
     static constexpr uint32_t INV_TRANS_BUF_SIZE = WinoInvBufUtil::InvTransBufSize<TilingT>();
     static constexpr uint32_t INV_TRANS_SINGLE_POINT_BUF_SIZE = WinoInvBufUtil::InvTransSinglePointBufSize<TilingT>();
 
-    __aicore__ inline explicit WinoInvTransformer(__gm__ DstT* yGm, __gm__ float* tailGm)
+    __aicore__ inline explicit WinoInvTransformer(__gm__ DstT* yGm, __gm__ float* tailGm, uint32_t kdIdx = 0,
+                                                   uint32_t kdTotal = 1)
+        : kdIdx_(kdIdx), kdTotal_(kdTotal)
     {
         yGm_.SetGlobalBuffer(yGm);
         tailGm_.SetGlobalBuffer(tailGm);
+    }
+
+    __aicore__ inline void SetKdInfo(uint32_t kdIdx, uint32_t kdTotal)
+    {
+        kdIdx_ = kdIdx;
+        kdTotal_ = kdTotal;
     }
 
     __aicore__ inline void Init()
@@ -277,11 +285,13 @@ private:
     __aicore__ inline void CopyOut(const CoutCinRange& localBlock, uint32_t processCoutLength, uint32_t coutIdx,
                                    uint32_t cinSrc, const LocalTensor<DstT>& buf)
     {
-        uint64_t gmOffset = (static_cast<uint64_t>(coutIdx) * cinSrc + localBlock.cinIdx) * KERNEL_3x3;
+        const uint32_t kernelElems = (kdTotal_ > 1) ? KERNEL_3x3x3 : KERNEL_3x3;
+        const uint32_t kdOffset = kdIdx_ * KERNEL_3x3;
+        uint64_t gmOffset = (static_cast<uint64_t>(coutIdx) * cinSrc + localBlock.cinIdx) * kernelElems + kdOffset;
         if constexpr (HasGap) {
             uint32_t alignedCin = Ops::Base::CeilAlign(localBlock.cinLength, C0<float>());
             uint32_t ubRowBytes = alignedCin * KERNEL_3x3 * sizeof(DstT);
-            uint64_t gmRowBytes = static_cast<uint64_t>(cinSrc) * KERNEL_3x3 * sizeof(DstT);
+            uint64_t gmRowBytes = static_cast<uint64_t>(cinSrc) * kernelElems * sizeof(DstT);
 
             DataCopyExtParams params;
             params.blockCount = 1;
@@ -305,13 +315,16 @@ private:
             params.blockCount = processCoutLength;
             params.blockLen = localBlock.cinLength * KERNEL_3x3 * sizeof(DstT);
             params.srcStride = 0;
-            params.dstStride = (static_cast<uint64_t>(cinSrc) - localBlock.cinLength) * KERNEL_3x3 * sizeof(DstT);
+            params.dstStride = (static_cast<uint64_t>(cinSrc) * kernelElems -
+                                static_cast<uint64_t>(localBlock.cinLength) * KERNEL_3x3) *
+                               sizeof(DstT);
             DataCopyPad<DstT, PaddingMode::Compact>(yGm_[gmOffset], buf, params);
         }
     }
 
     static constexpr uint32_t KERNEL_3 = 3;
     static constexpr uint32_t KERNEL_3x3 = 9;
+    static constexpr uint32_t KERNEL_3x3x3 = 27;
 
     __simd_vf__ static inline void Accumulate(__ubuf__ float* buf, __ubuf__ float* accBuf, uint16_t blockCnt,
                                               uint32_t blockLength, uint16_t blockLoopCnt)
@@ -505,6 +518,8 @@ private:
     TEventID mte22v_;
     TEventID v2mte2_[2];
     uint8_t bufIdx_ = 0;
+    uint32_t kdIdx_ = 0;
+    uint32_t kdTotal_ = 1;
     GlobalTensor<DstT> yGm_;
     GlobalTensor<float> tailGm_;
 };

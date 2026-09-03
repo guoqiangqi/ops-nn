@@ -43,6 +43,10 @@ public:
         dyH_ = tilingData->dwTiling.ho;
         dyW_ = tilingData->dwTiling.wo;
         hf32_ = tilingData->dwTiling.hf32Flag;
+        di_ = tilingData->dwTiling.di;
+        dout_ = tilingData->dwTiling.dout;
+        kd_ = tilingData->dwTiling.dk;
+        padF_ = tilingData->dwTiling.padFront;
     }
 
     __aicore__ inline void Process()
@@ -50,20 +54,27 @@ public:
         uint32_t cin1 = Ops::Base::CeilDiv(cin_, C0<SrcT>());
         uint32_t cout1 = Ops::Base::CeilDiv(cout_, C0<SrcT>());
 
+        uint64_t transXSliceSize = static_cast<uint64_t>(batch_) * cin1 * fmapH_ * fmapW_ * C0<SrcT>();
+        uint64_t transDySliceSize = static_cast<uint64_t>(batch_) * cout1 * dyH_ * dyW_ * C0<SrcT>();
+
         __gm__ SrcT* transX = workspace_;
-        __gm__ SrcT* transDy = transX + static_cast<uint64_t>(batch_) * cin1 * fmapH_ * fmapW_ * C0<SrcT>();
-        __gm__ SrcT* nk1c1k0c0 = transDy + static_cast<uint64_t>(batch_) * cout1 * dyH_ * dyW_ * C0<SrcT>();
+        __gm__ SrcT* transDy = transX + transXSliceSize * di_;
+        __gm__ SrcT* nk1c1k0c0 = transDy + transDySliceSize * dout_;
 
         WinoPreTransData<SrcT> transData;
         bool disableL2 = ShouldDisableTransDataL2();
         transData.Init();
-        transData.TransData2NC1HWC0(x_, transX, batch_, cin_, fmapH_, fmapW_, disableL2);
-        transData.TransData2NC1HWC0(dy_, transDy, batch_, cout_, dyH_, dyW_, disableL2);
+        for (uint32_t d = 0; d < di_; d++) {
+            transData.TransData2NC1HWC0(x_, transX + d * transXSliceSize, batch_, cin_, fmapH_, fmapW_, disableL2, di_,
+                                        d);
+        }
+        for (uint32_t d = 0; d < dout_; d++) {
+            transData.TransData2NC1HWC0(dy_, transDy + d * transDySliceSize, batch_, cout_, dyH_, dyW_, disableL2,
+                                        dout_, d);
+        }
         transData.End();
 
         using TilingT = decltype(BuildTilingType());
-        WinoFmapFwdTransformer<SrcT, TilingT> fmapFwd(transX, fmapH_, fmapW_, cin_, padH_, padW_);
-        WinoDyFwdTransformer<SrcT, TilingT> dyFwd(transDy, dyH_, dyW_, cout_, 0, 0);
         WinoMMAD<SrcT, TilingT> winoMmad(hf32_);
 
         uint32_t tileH = WinoDyFwdTransformer<SrcT, TilingT>::SlideWin::SrcLength2Tiles(dyH_);
@@ -76,11 +87,24 @@ public:
                                                                                nk1c1k0c0Shape.c1 * nk1c1k0c0Shape.c0 *
                                                                                nk1c1k0c0Shape.k0 * nk1c1k0c0Shape.k1);
 
+        WinoFmapFwdTransformer<SrcT, TilingT> fmapFwd(transX, fmapH_, fmapW_, cin_, padH_, padW_);
+        WinoDyFwdTransformer<SrcT, TilingT> dyFwd(transDy, dyH_, dyW_, cout_, 0, 0);
+
         ConvBackpropFilterWinograd<SrcT, DstT, TilingT> winograd(fmapFwd, dyFwd, nk1c1k0c0, nk1c1k0c0Shape, y_, tailGm,
-                                                                 winoMmad, tileH, tileW, batch_);
+                                                                 winoMmad, tileH, tileW, batch_, 0, kd_);
 
         winograd.Init();
-        winograd.IterateAll();
+        for (uint32_t kdIdx = 0; kdIdx < kd_; kdIdx++) {
+            int32_t dinIdx = static_cast<int32_t>(kdIdx) - static_cast<int32_t>(padF_);
+            if (dinIdx >= 0 && dinIdx < static_cast<int32_t>(di_)) {
+                fmapFwd.UpdateGm(transX + dinIdx * transXSliceSize);
+            } else {
+                fmapFwd.UpdateGm(transX);
+            }
+            dyFwd.UpdateGm(transDy);
+            winograd.SetKdInfo(kdIdx, kd_);
+            winograd.IterateAll();
+        }
         winograd.End();
     }
 
@@ -95,12 +119,12 @@ private:
 
         constexpr uint32_t L2CacheLimit = L2CacheBytes * 0.85f;
         uint64_t inputBytes = batch_ * sizeof(SrcT) *
-                              (static_cast<uint64_t>(cin_) * fmapH_ * fmapW_ +
-                               static_cast<uint64_t>(cout_) * dyH_ * dyW_);
+                              (static_cast<uint64_t>(cin_) * di_ * fmapH_ * fmapW_ +
+                               static_cast<uint64_t>(cout_) * dout_ * dyH_ * dyW_);
         // 简单实现的判断，没太多考虑，不一定真的有价值
         // 当输出+输入的两倍(原始数据+转置数据) > L2cache的0.85倍(冗余一些，可能有其他的东西占用)就关掉原始数据的L2
         // 有问题在调
-        uint64_t outputBytes = static_cast<uint64_t>(cin_) * cout_ * 3 * 3 * sizeof(DstT);
+        uint64_t outputBytes = static_cast<uint64_t>(cin_) * cout_ * kd_ * 3 * 3 * sizeof(DstT);
         constexpr uint32_t INPUT_DATA_COPIES = 2;
         return (outputBytes + inputBytes * INPUT_DATA_COPIES) > L2CacheLimit;
     }
@@ -163,6 +187,10 @@ private:
     uint32_t fmapW_ = 0;
     uint32_t dyH_ = 0;
     uint32_t dyW_ = 0;
+    uint32_t di_ = 1;
+    uint32_t dout_ = 1;
+    uint32_t kd_ = 1;
+    uint32_t padF_ = 0;
     bool hf32_ = false;
 };
 
