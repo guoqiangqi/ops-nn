@@ -9,17 +9,15 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""Convert grouped transposed-convolution filters from NCDHW to direct FZG.
+"""Convert grouped transposed-convolution filters from NCDHW to direct FZG (no pre-transpose).
 
 The logical input is ``[N, C, D, H, W]`` where ``N`` contains all groups and
-``C`` is the number of output channels per group.  Conversion is deliberately
-split into the two transformations used by the graph contract:
+``C`` is the number of output channels per group.  The graph contract now
+skips the in-group C/N transpose, so packing goes straight from NCDHW into
+the diagonal group layout ``[Gopt, C1, D, H, W, N1, N0, C0]``.
 
-1. ``(NCDHW, groups) -> [G, C, N/G, D, H, W]`` (group-local C/N transpose).
-2. Diagonal group packing through ``[Gopt, N1, D, H, W, C1, C0, N0]``.
-
-For D=1 this is the requested ``g(N1HWC1C0N0)`` layout.  The hardware-facing
-output is ``[Gopt*N1*D*H*W, C1, C0, N0]``; both views have identical bytes.
+For D=1 the hardware-facing output is ``[Gopt*C1*D*H*W, N1, N0, C0]``;
+both views have identical bytes.
 """
 
 import argparse
@@ -51,33 +49,8 @@ def n0_for_dtype(dtype):
     raise ValueError(f"unsupported filter dtype {dtype}; expected float16/int8")
 
 
-def ncdhw_to_cndhw_grouped(filter_ncdhw, groups):
-    """Transpose N/C inside every logical group.
-
-    ``[N, C, D, H, W]`` becomes ``[G, C, N/G, D, H, W]``.  Keeping G explicit
-    avoids accidentally dividing the already per-group C dimension a second
-    time.
-    """
-    if filter_ncdhw.ndim != 5:
-        raise ValueError(f"filter must be 5-D NCDHW, got shape {filter_ncdhw.shape}")
-    if groups <= 0:
-        raise ValueError(f"groups must be positive, got {groups}")
-
-    dim_n, dim_c, dim_d, dim_h, dim_w = filter_ncdhw.shape
-    if dim_n <= 0 or dim_c <= 0 or dim_d <= 0 or dim_h <= 0 or dim_w <= 0:
-        raise ValueError(
-            f"all filter dimensions must be positive, got {filter_ncdhw.shape}"
-        )
-    if dim_n % groups != 0:
-        raise ValueError(f"filter N ({dim_n}) must be divisible by groups ({groups})")
-
-    n_per_group = dim_n // groups
-    grouped = filter_ncdhw.reshape(groups, n_per_group, dim_c, dim_d, dim_h, dim_w)
-    return grouped.transpose(0, 2, 1, 3, 4, 5).copy()
-
-
-def _packing_meta(filter_gcndhw, dtype):
-    groups, c_per_group, n_per_group, dim_d, dim_h, dim_w = filter_gcndhw.shape
+def _packing_meta(filter_gncdhw, dtype):
+    groups, n_per_group, c_per_group, dim_d, dim_h, dim_w = filter_gncdhw.shape
     dim_n0 = n0_for_dtype(dtype)
 
     n_align_factor = lcm(n_per_group, dim_n0) // n_per_group
@@ -103,56 +76,56 @@ def _packing_meta(filter_gcndhw, dtype):
     }
 
 
-def cndhw_grouped_to_fzg(filter_gcndhw):
-    """Pack ``[G,C,N,D,H,W]`` into hardware-facing 4-D FZG."""
-    if filter_gcndhw.ndim != 6:
-        raise ValueError(f"grouped CNDHW filter must be 6-D, got {filter_gcndhw.shape}")
+def cndhw_grouped_to_fzg(filter_gncdhw):
+    """Pack ``[G,N,C,D,H,W]`` into hardware-facing 4-D FZG without pre-transpose."""
+    if filter_gncdhw.ndim != 6:
+        raise ValueError(f"grouped NCDHW filter must be 6-D, got shape {filter_gncdhw.shape}")
 
-    meta = _packing_meta(filter_gcndhw, filter_gcndhw.dtype)
+    meta = _packing_meta(filter_gncdhw, filter_gncdhw.dtype)
     dense_shape = (
         meta["group_opt"],
-        meta["n_opt"],
+        meta["c_opt"],
         meta["d"],
         meta["h"],
         meta["w"],
-        meta["c_opt"],
+        meta["n_opt"],
     )
-    dense = np.zeros(dense_shape, dtype=filter_gcndhw.dtype)
+    dense = np.zeros(dense_shape, dtype=filter_gncdhw.dtype)
 
     # Each enlarged physical group is block diagonal.  Cross-logical-group
     # entries and channel alignment padding remain zero.
     for group_idx in range(meta["groups"]):
         physical_group = group_idx // meta["enlarge"]
         inner_group = group_idx % meta["enlarge"]
-        n_begin = inner_group * meta["n_per_group"]
-        n_end = n_begin + meta["n_per_group"]
         c_begin = inner_group * meta["c_per_group"]
         c_end = c_begin + meta["c_per_group"]
-        dense[physical_group, n_begin:n_end, :, :, :, c_begin:c_end] = filter_gcndhw[
+        n_begin = inner_group * meta["n_per_group"]
+        n_end = n_begin + meta["n_per_group"]
+        dense[physical_group, c_begin:c_end, :, :, :, n_begin:n_end] = filter_gncdhw[
             group_idx
         ].transpose(1, 2, 3, 4, 0)
 
     expanded_fzg = dense.reshape(
         meta["group_opt"],
-        meta["n_opt"] // meta["n0"],
-        meta["n0"],
+        meta["c_opt"] // meta["c0"],
+        meta["c0"],
         meta["d"],
         meta["h"],
         meta["w"],
-        meta["c_opt"] // meta["c0"],
-        meta["c0"],
+        meta["n_opt"] // meta["n0"],
+        meta["n0"],
     ).transpose(0, 1, 3, 4, 5, 6, 7, 2)
 
     meta["expanded_shape"] = list(expanded_fzg.shape)
     meta["hardware_shape"] = [
         meta["group_opt"]
-        * (meta["n_opt"] // meta["n0"])
+        * (meta["c_opt"] // meta["c0"])
         * meta["d"]
         * meta["h"]
         * meta["w"],
-        meta["c_opt"] // meta["c0"],
-        meta["c0"],
+        meta["n_opt"] // meta["n0"],
         meta["n0"],
+        meta["c0"],
     ]
     meta["direct_kernel_supported"] = meta["d"] == 1
     fzg = np.ascontiguousarray(expanded_fzg).reshape(meta["hardware_shape"])
@@ -160,10 +133,11 @@ def cndhw_grouped_to_fzg(filter_gcndhw):
 
 
 def ncdhw_to_fzg(filter_ncdhw, groups):
-    grouped = ncdhw_to_cndhw_grouped(filter_ncdhw, groups)
+    dim_n, dim_c, dim_d, dim_h, dim_w = filter_ncdhw.shape
+    grouped = filter_ncdhw.reshape(groups, dim_n // groups, dim_c, dim_d, dim_h, dim_w)
     fzg, meta = cndhw_grouped_to_fzg(grouped)
     meta["input_shape"] = list(filter_ncdhw.shape)
-    meta["grouped_cndhw_shape"] = list(grouped.shape)
+    meta["grouped_gncdhw_shape"] = list(grouped.shape)
     return fzg, meta
 
 
@@ -177,19 +151,19 @@ def fzg_to_ncdhw(fzg, meta):
 
     expanded_fzg = fzg.reshape(meta["expanded_shape"])
     dense = expanded_fzg.transpose(0, 1, 7, 2, 3, 4, 5, 6).reshape(
-        meta["group_opt"], meta["n_opt"], meta["d"], meta["h"], meta["w"], meta["c_opt"]
+        meta["group_opt"], meta["c_opt"], meta["d"], meta["h"], meta["w"], meta["n_opt"]
     )
     decoded = np.empty(tuple(meta["input_shape"]), dtype=fzg.dtype)
     for group_idx in range(meta["groups"]):
         physical_group = group_idx // meta["enlarge"]
         inner_group = group_idx % meta["enlarge"]
-        n_begin = inner_group * meta["n_per_group"]
-        n_end = n_begin + meta["n_per_group"]
         c_begin = inner_group * meta["c_per_group"]
         c_end = c_begin + meta["c_per_group"]
+        n_begin = inner_group * meta["n_per_group"]
+        n_end = n_begin + meta["n_per_group"]
         group_ncdhw = dense[
-            physical_group, n_begin:n_end, :, :, :, c_begin:c_end
-        ].transpose(0, 4, 1, 2, 3)
+            physical_group, c_begin:c_end, :, :, :, n_begin:n_end
+        ].transpose(4, 0, 1, 2, 3)
         out_begin = group_idx * meta["n_per_group"]
         decoded[out_begin : out_begin + meta["n_per_group"]] = group_ncdhw
     return decoded
