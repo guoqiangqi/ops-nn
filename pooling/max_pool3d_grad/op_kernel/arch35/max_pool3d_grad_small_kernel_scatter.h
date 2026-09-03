@@ -542,5 +542,57 @@ __aicore__ inline void Gen4DIndexOneFast(Reg::RegTensor<T>& indexReg, int64_t ro
     AscendC::Reg::Add(indexReg, highPartReg, dPartReg, preg);
     AscendC::Reg::Add(indexReg, indexReg, hPartReg, preg);
 }
+
+// ==================== NDHWC Scatter 函数 ====================
+
+template <const uint32_t IS_MUL_C = 0>
+__aicore__ inline void IndexConvNdhwcFastDiv(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<uint32_t>& dTmpReg,
+                                             Reg::RegTensor<uint32_t>& hTmpReg, Reg::RegTensor<uint32_t>& wTmpReg,
+                                             Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW,
+                                             Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
+                                             int32_t dhOutputActual, int32_t wOutputActual, int32_t wOutput,
+                                             int32_t hwOutput, int32_t baseOffset, int32_t cOutputAligned,
+                                             Reg::RegTensor<int32_t>& cIncReg)
+{
+    // TODO: 实现
+    // 1. 使用 FastDiv 分解 argmax 为 (d, h, w)
+    // 2. 计算 NDHWC 偏移：((d * hOut + h) * wOut + w) * cAligned + cInc
+    // 3. 如果 IS_MUL_C == 1，cInc 需要模运算保证在 cOutputActual 范围内
+}
+
+template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void DoSingleNCNdhwcFastDiv(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+    Reg::RegTensor<uint32_t>& parallelRegIndex, Reg::RegTensor<uint32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
+    Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW, Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
+    int32_t dhOutputActual, int32_t wOutputActual, int32_t wOutput, int32_t hwOutput, int32_t baseOffset,
+    int32_t cOutputAligned, Reg::RegTensor<int32_t>& cIncReg,
+    Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
+    Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
+{
+    // TODO: 实现
+    // 1. GetConCurrentInput 获取 grad 和 argmax
+    // 2. IndexConvNdhwcFastDiv<0> 转换索引
+    // 3. FilterMask3D 边界检查（如果 IS_CHECK_RANGE == 1）
+    // 4. GradientAcc 累加梯度
+}
+
+template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void DoMulNCNdhwcFastDiv(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+    Reg::RegTensor<uint32_t>& parallelRegIndex, Reg::RegTensor<uint32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
+    Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW, Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
+    int32_t dhOutputActual, int32_t wOutputActual, int32_t wOutput, int32_t hwOutput, int32_t baseOffset,
+    int32_t cOutputAligned, int32_t cOutputActual, Reg::RegTensor<int32_t>& cIncReg,
+    Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
+    Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
+{
+    // TODO: 实现
+    // 1. GetConCurrentInput 获取 grad 和 argmax
+    // 2. IndexConvNdhwcFastDiv<1> 转换索引（多 C 并发，cInc 模运算）
+    // 3. FilterMask3D 边界检查（如果 IS_CHECK_RANGE == 1）
+    // 4. GradientAcc 累加梯度
+}
+
 } // namespace MaxPool3DSmallKernelNameSpace
 #endif // MAX_POOL3D_GRAD_SMALL_KERNEL_SCATTER_H
