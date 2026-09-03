@@ -117,5 +117,4 @@ $$
 
 | 调用方式 | 调用样例 | 说明 |
 |----------|----------|------|
-| 图模式调用 | [test_geir_inplace_apply_add_sign](./examples/arch35/test_geir_inplace_apply_add_sign.cpp) | 通过[算子IR](./op_graph/inplace_apply_add_sign_proto.h)构图方式调用InplaceApplyAddSign算子。 |
-| 图模式调用（动态Shape） | [test_geir_inplace_apply_add_sign_dynamic](./examples/arch35/test_geir_inplace_apply_add_sign_dynamic.cpp) | 使用动态Shape（`-1`未知维度/`-2`未知Rank）构图，验证动态Shape场景下的计算正确性。 |
+| 图模式调用 | [test_geir_inplace_apply_add_sign](./examples/arch35/test_geir_inplace_apply_add_sign.cpp) | 通过[算子IR](./op_graph/inplace_apply_add_sign_proto.h)构图方式调用InplaceApplyAddSign算子，覆盖静态Shape场景。 |
