@@ -136,7 +136,7 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
     // NZ情况下，x2的k和n不能为1
     int64_t dim1 = params.x2->GetViewShape().GetDimNum() - 1;
     int64_t dim2 = params.x2->GetViewShape().GetDimNum() - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM;
-    if (x2->GetViewShape().GetDim(dim2) == 1 || x2->GetViewShape().GetDim(dim1) == 1) {
+    if (params.x2->GetViewShape().GetDim(dim2) == 1 || params.x2->GetViewShape().GetDim(dim1) == 1) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             API_NAME, params.transposeX2 ? "x2 N, x2 K" : "x2 K, x2 N",
             FormatString("%ld, %ld", params.x2->GetViewShape().GetDim(dim2), params.x2->GetViewShape().GetDim(dim1))
