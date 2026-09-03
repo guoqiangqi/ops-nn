@@ -9,7 +9,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""E2E-level golden for torch_npu.npu_fused_matmul."""
+"""E2E-level goldens for the torch_npu and cann_ops_nn fused matmul APIs."""
 
 import os
 import sys
@@ -43,6 +43,8 @@ class TorchNpuFusedMatmulTestSpec:
 
 
 class CannOpsNnFusedMatmulTestSpec:
+    compare = _util.isclose_compare
+
     @staticmethod
     def golden(
         x,
@@ -55,7 +57,7 @@ class CannOpsNnFusedMatmulTestSpec:
         fused_op_type="",
         **kwargs,
     ):
-        """torch.ops.cann_ops_nn.fused_matmul: y = alpha*(x@x2) + beta*x3 (via aclnnFusedMatmulV2)."""
+        """torch.ops.cann_ops_nn.fused_matmul: apply the requested fused op to x @ x2 and optional inputs."""
         out_dtype = torch.float32 if fused_op_type == "16cast32" else x.dtype
         alpha_value = 1.0 if alpha is None else float(alpha)
         beta_value = 1.0 if beta is None else float(beta)
