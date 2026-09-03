@@ -2169,6 +2169,7 @@ VC1@ops-nn:
         - ops/ops-nn/quant/ascend_anti_quant_v2/examples/
         - ops/ops-nn/quant/ascend_anti_quant_v2/tests/
         - ops/ops-nn/image/resize/
+        - ops/ops-nn/image/resize_d/
       non_delivery: null
       open_source: null
 

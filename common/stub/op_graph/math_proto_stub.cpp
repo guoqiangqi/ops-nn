@@ -310,4 +310,51 @@ REG_OP(Identity)
     .OUTPUT(y, TensorType::ALL())
     .OP_END_FACTORY_REG(Identity);
 
+/**
+*@brief Removes dimensions of size 1 from the shape of a tensor. \n
+
+*@par Inputs:
+*One input, including:
+*@li x: A tensor. All data types are supported. \n
+
+*@par Attributes:
+*@li axis: An optional list int. Indicates the dimension to be removed.
+*If not specified, all dimensions of size 1 will be removed. Defaults to []. \n
+
+*@par Outputs:
+*y: A tensor. Has the same type as input x. \n
+
+*@par Third-party framework compatibility
+*@li Compatible with the TensorFlow operator Squeeze.
+*/
+REG_OP(Squeeze)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .ATTR(axis, ListInt, {})
+    .OP_END_FACTORY_REG(Squeeze);
+
+/**
+*@brief Inserts a dimension of 1 into a tensor's shape. Only the tensor shape
+* is changed, without changing the data. \n
+
+*@par Inputs:
+*One input, including:
+*@li x: A tensor. All data types are supported. \n
+
+*@par Attributes:
+*@li axes: An optional list int. Indicates the dimensions of the output tensor
+* to be inserted. Defaults to []. \n
+
+*@par Outputs:
+*y: A tensor. Has the same type as input x. \n
+
+*@par Third-party framework compatibility
+*@li Compatible with the TensorFlow operator Unsqueeze.
+*/
+REG_OP(Unsqueeze)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .ATTR(axes, ListInt, {})
+    .OP_END_FACTORY_REG(Unsqueeze);
+
 } // namespace ge
