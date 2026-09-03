@@ -90,7 +90,7 @@ __aicore__ inline INDICES_T EmbeddingSimdNoContiguous<INDICES_T>::GetIndex(int64
                 int64_t dim1Idx = (gatherIdx + i) - dim0Idx * tilingData_->indicesDim1Size;
                 int64_t indicesIdx = dim0Idx * tilingData_->indicesDim0Stride +
                                      dim1Idx * tilingData_->indicesDim1Stride;
-                tmpLocal.SetValue(i, this->indicesGm_.GetValue(indicesIdx));
+                this->CopyInContiguous(tmpLocal[i], this->indicesGm_, indicesIdx, 1, 1);
             }
         }
         event_t eventIdMTE2toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
