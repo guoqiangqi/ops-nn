@@ -472,9 +472,6 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
   else()
     file(GLOB OPTILING_SRCS ${source_dir}/*_tiling*.cpp ${source_dir}/${tiling_dir}/*_tiling*.cpp)
   endif()
-  # tbe_tiling_api.cpp仅在子包动态库场景编译(dlopen legacy so)，由conv/common/op_host/CMakeLists.txt按需添加，
-  # 避免整包/静态库场景被通用glob误编(与legacy库提供的实现冲突)
-  list(FILTER OPTILING_SRCS EXCLUDE REGEX "tbe_tiling_api[.]cpp$")
   file(GLOB_RECURSE SUB_OPTILING_SRC ${source_dir}/op_tiling/*.cpp)
 
   if (OPTILING_SRCS OR SUB_OPTILING_SRC)

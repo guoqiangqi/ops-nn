@@ -9,9 +9,3 @@
 # ----------------------------------------------------------------------------
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE common ACLNNTYPE aclnn_exclude)
-
-# tbe_tiling_api.cpp仅子包动态库场景编译(dlopen方式调用libophost_comm_legacy.so)；
-# 整包/静态库场景不编译本文件，由legacy库提供optiling::GetTbeTiling实现(ut场景LegacyCommonMgr打桩，同样走本路径)
-if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG AND NOT ENABLE_STATIC)
-    target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tbe_tiling_api.cpp)
-endif()
