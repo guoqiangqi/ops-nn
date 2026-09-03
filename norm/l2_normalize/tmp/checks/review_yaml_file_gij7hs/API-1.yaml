@@ -1,0 +1,5 @@
+type: clause
+clause_id: API-1
+clause_title: 禁止使用 GlobalTensor::SetValue/GetValue
+category: clause
+status: PASS

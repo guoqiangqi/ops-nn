@@ -1,0 +1,14 @@
+[
+ {
+  "case_id": "l2_normalize_L0_007",
+  "dtype": "float16",
+  "route": "AR",
+  "collapsed": "seg=1 a1=565056 r=3 a0=1",
+  "evidence_level": "cannsim",
+  "binary": "l2n_arfullload",
+  "status": "PASS",
+  "detail": "ratio=1.000000, maxAbs=2.442041e-04 (gates: ratio>=0.99, maxAbs<=0.1)",
+  "matched_ratio": 1.0,
+  "max_abs_error": 0.00024420410261771774
+ }
+]

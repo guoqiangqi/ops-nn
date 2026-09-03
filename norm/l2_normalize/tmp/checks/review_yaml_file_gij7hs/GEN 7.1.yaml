@@ -1,0 +1,5 @@
+type: clause
+clause_id: GEN 7.1
+clause_title: 使用有C++提供的类型转换，而不是C风格的类型转换，避免使用const_cast和reinterpret_cast
+category: clause
+status: PASS

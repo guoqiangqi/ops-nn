@@ -1,0 +1,70 @@
+2026-09-03 17:57:55,845 [DEBUG] [1405432 MainProcess MainThread] [loader.py:157]: Loading config: /root/.config/ttk/ttk.conf.yaml
+2026-09-03 17:57:55,846 [INFO] [1405432 MP MT] [bridge.py:392]: Command: ttk op -i /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/arch35/ttk_kernel_l2_normalize_st.csv
+2026-09-03 17:57:55,846 [INFO] [1405432 MP MT] [instance_base.py:119]: TTK Profiling Start!
+2026-09-03 17:57:55,846 [INFO] [1405432 MP MT] [instance_base.py:120]: Mode: ASCEND_ONBOARD
+2026-09-03 17:57:55,850 [INFO] [1405432 MP MT] [instance_base.py:123]: Device Platform: Ascend950PR_9579
+2026-09-03 17:57:55,850 [INFO] [1405432 MP MT] [instance_base.py:130]: Device Count: 1
+2026-09-03 17:57:55,850 [INFO] [1405432 MP MT] [instance_base.py:362]: Preparing testcases ...
+2026-09-03 17:57:55,850 [INFO] [1405432 MP MT] [instance_base.py:364]: Reading testcase file /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/arch35/ttk_kernel_l2_normalize_st.csv ...
+2026-09-03 17:57:55,850 [INFO] [1405432 MP MT] [instance_base.py:429]: Input testcase file is not a valid zip file, switch to normal csv mode...
+2026-09-03 17:57:55,850 [INFO] [1405432 MP MT] [instance_base.py:709]: Reading testcases from /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/arch35/ttk_kernel_l2_normalize_st.csv ...
+2026-09-03 17:57:55,997 [ERROR] [1405432 TestcaseManager TestcasePreParsing] [testcase_manager.py:444]: Failed to process header [input_data_ranges] of row [621] with value [[['nan', 'nan']]]
+Traceback (most recent call last):
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/testcase_manager.py", line 440, in _process_over_result
+    result[current_header_name] = self.testcase_instance.get_header_func(current_header_name)(value)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/field_parser.py", line 387, in shapelike_float_signed_nested
+    raise TypeError(f"{str(v)} is not a valid float value in {value}")
+TypeError: float("nan") is not a valid float value in [['float("nan")', 'float("nan")']]
+2026-09-03 17:57:55,997 [ERROR] [1405432 TestcaseManager TestcasePreParsing] [testcase_manager.py:344]: Failed to process row index [621]. Whole row is: l2_normalize_probe_input_nan_4x64,UNKNOWN,l2_normalize,((4,64,),),('float32',),('ND',),((4,64,),),('float32',),('ND',),((4,64,),),('ND',),,,{'axis': [1], 'eps': 0.0001},[['nan', 'nan']],,,(),(),0,PROBE pending_device_probe: no golden/no assertion, record observed behavior only; pending_device_probes[1]; all-NaN input; probe NaN classification/propagation,,,,(),()
+Traceback (most recent call last):
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/testcase_manager.py", line 342, in _parse_testcase
+    sub_result = self._process(line, idx)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/testcase_manager.py", line 385, in _process
+    changed, queue = self._process_over_result(result, row, row_index)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/testcase_manager.py", line 440, in _process_over_result
+    result[current_header_name] = self.testcase_instance.get_header_func(current_header_name)(value)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/field_parser.py", line 387, in shapelike_float_signed_nested
+    raise TypeError(f"{str(v)} is not a valid float value in {value}")
+TypeError: float("nan") is not a valid float value in [['float("nan")', 'float("nan")']]
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/__main__.py", line 4, in <module>
+    main()
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/cli/__init__.py", line 20, in main
+    _cli_main()
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/cli/__init__.py", line 70, in _cli_main
+    args.handler(args)
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/cli/kernel.py", line 108, in _handle_kernel
+    run_with_switches(sw)
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/cli/bridge.py", line 408, in run_with_switches
+    ins.profile()
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/infra/instance_base.py", line 131, in profile
+    self._parse_testcases()
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/infra/instance_base.py", line 365, in _parse_testcases
+    self._load_cases(case_file)
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/infra/instance_base.py", line 430, in _load_cases
+    self._load_case_from_table(testcase_file)
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/infra/instance_base.py", line 710, in _load_case_from_table
+    testcase_manager = UniversalTestcaseFactory.from_path(testcase_path, sheet)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/testcase_manager.py", line 61, in from_path
+    self._init_from_rows(header, rows)
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/testcase_manager.py", line 84, in _init_from_rows
+    self._parse_testcase()
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/testcase_manager.py", line 342, in _parse_testcase
+    sub_result = self._process(line, idx)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/testcase_manager.py", line 385, in _process
+    changed, queue = self._process_over_result(result, row, row_index)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/testcase_manager.py", line 440, in _process_over_result
+    result[current_header_name] = self.testcase_instance.get_header_func(current_header_name)(value)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/cannbot-debug/L2Normalize/ops-test-kit/ttk/core_modules/testcase_manager/field_parser.py", line 387, in shapelike_float_signed_nested
+    raise TypeError(f"{str(v)} is not a valid float value in {value}")
+TypeError: float("nan") is not a valid float value in [['float("nan")', 'float("nan")']]

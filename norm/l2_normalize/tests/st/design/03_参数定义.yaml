@@ -1,0 +1,86 @@
+# ============================================================================
+# l2_normalize 参数定义（Ascend950PR/DT，arch35/ascend950，GE IR / registry invoke）
+# ============================================================================
+# 契约来源（真值源优先级）：
+#   1. docs/spec.yaml —— L0 数学契约（dtype/shape/属性/容差真值源）
+#   2. docs/REQUIREMENTS.md §4/§6 —— REG_OP 权威基线与属性边界
+#
+# ⚠️ 本算子无 aclnn 接口（REQUIREMENTS §5：三仓与 canndev 均无 aclnnL2Normalize
+#    基线，用户红线明确不新增 aclnn 适配）。aclnn_name 字段仅作为测试工程命名锚点
+#    使用 REG_OP 符号名 "L2Normalize"，不代表存在 aclnn 两段式接口。
+#    唯一调用方式：GE IR 构图（REG_OP(L2Normalize)）→ registry invoke。
+#
+# value_range 设计约束（锁定 Golden 域，spec math_semantics.applicability）：
+#   - x 随机生成值域仅取有限值（finite），不含 inf/nan —— NaN/±Inf 输入属
+#     pending_device_probe（8 探查项），只能设计探测用例，禁止进入随机组合；
+#   - x 值域上界 1000：保证 FP32 中间量 x² 与 sum(x²) 有限（锁定域要求）；
+#   - eps 随机生成值域仅取正值：保证 max(sum, eps) > 0（锁定域分母条件），
+#     eps=0.0 / eps<0 为 spec boundary case，由规格用例显式构造（配非零平方和）；
+#   - axis 随机生成值域仅取 {-1, 0}（对任意 rank 1-8 均合法），避免随机组合
+#     产生越界轴；单正轴/多轴/全轴/越界由规格用例显式构造。
+#     重复轴不进入测试契约（spec shape_constraints.notes 明确）。
+# ============================================================================
+
+aclnn_name: "L2Normalize"   # REG_OP 符号名（命名锚点）；非 aclnn 接口，见文件头说明
+op_name: "l2_normalize"     # 算子目录名（ops-nn/norm/l2_normalize）
+invoke_type: "ge_ir_registry"  # 唯一调用方式：GE IR / registry invoke（不新增 aclnn）
+soc_series: "ascend950"     # Ascend 950PR / Ascend 950DT（DAV_3510 / arch35）
+
+parameters:
+  # ── 输入 Tensor x ──
+  # spec inputs[0]: dtype_set {float16, float32}, rank_range [1,8], layout ND
+  - name: "x"
+    type: "aclTensor"
+    required: true
+    io_type: "input"
+    format: ["ND"]
+    dimensions: [1, 2, 3, 4, 5, 6, 7, 8]
+    dtype_with_ranges:
+      - dtype: "float16"
+        value_range: [[-1, 1], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000],
+                      [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2],
+                      [-1000, -10], [-0.01, 0.01], [-100, 100], [0, 0]]
+      - dtype: "float32"
+        value_range: [[-1, 1], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [10, 1000],
+                      [-0.001, 0], [-0.01, -0.001], [-1, -0.01], [-2, -1], [-10, -2],
+                      [-1000, -10], [-0.01, 0.01], [-100, 100], [0, 0]]
+
+  # ── 输出 Tensor y ──
+  # spec outputs[0]: y.shape = x.shape, y.dtype = x.dtype, layout ND, aliasing none
+  - name: "y"
+    type: "aclTensor"
+    required: true
+    io_type: "output"
+    format: ["ND"]
+    dimensions: [1, 2, 3, 4, 5, 6, 7, 8]
+    dtype_with_ranges:
+      - dtype: "float16"
+      - dtype: "float32"
+
+  # ── 属性 axis（ListInt，REG_OP 默认 {}）──
+  # spec attributes[0]: list[int64], default [], 负轴按 rank 转正，[-rank, rank) 合法；
+  # 空列表 = 不归约（s = x²），不是 reduce-all 也不是默认轴 1。
+  # required=false：GE IR ATTR 带默认值，省略时走精确默认 {}（spec attributes.axis）。
+  # length_ranges 收敛为 [[1,1]]：随机组合仅生成单轴（值域 {-1,0}），避免带放回采样
+  # 产生重复轴（spec notes：重复轴不进入测试契约）；空轴/多轴/全轴由规格用例构造。
+  - name: "axis"
+    type: "aclIntArray"
+    required: false
+    io_type: "input"
+    length_ranges: [[1, 1]]
+    dtype_with_ranges:
+      - dtype: "int64"
+        value_range: [[-1, 0], [-1, -1], [0, 0]]
+
+  # ── 属性 eps（Float，REG_OP 默认 1e-4f）──
+  # spec attributes[1]: float32, default 0.0001, 平方和逐元素下限、位于 sqrt 内部；
+  # Host 不得施加 eps>0 或有限值校验（值域校验红线）。
+  # 随机值域仅正数（锁定 Golden 域分母条件）；eps=0.0/-1.0/NaN/±Inf 为规格用例。
+  - name: "eps"
+    type: "float"
+    required: false
+    io_type: "input"
+    is_enum: false
+    dtype_with_values:
+      - dtype: "float32"
+        value_range: [[0.0001, 0.0001], [1e-06, 1e-03], [0.001, 0.1], [0.5, 2.0]]

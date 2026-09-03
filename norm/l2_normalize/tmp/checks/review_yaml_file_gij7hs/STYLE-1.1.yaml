@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-1.1
+clause_title: C++文件使用小写+下划线命名
+category: style
+status: PASS

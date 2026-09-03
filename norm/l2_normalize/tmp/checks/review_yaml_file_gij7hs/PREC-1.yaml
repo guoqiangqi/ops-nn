@@ -1,0 +1,5 @@
+type: clause
+clause_id: PREC-1
+clause_title: 流水线同步正确性
+category: clause
+status: PASS

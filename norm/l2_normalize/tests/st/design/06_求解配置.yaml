@@ -1,0 +1,103 @@
+# 求解配置
+# 基于约束定义自动生成
+#
+# 依赖关系分析：
+# - C-L2N-001: y.shape <- x.shape
+# - C-L2N-002: y.dtype <- x.dtype
+# - IMPLICIT-SHAPE-x: x.shape <- x.dimensions (隐式)
+# - IMPLICIT-RANGE-x: x.value_range <- x.dtype (隐式)
+# - IMPLICIT-RANGE-axis: axis.value_range <- axis.dtype (隐式)
+# - IMPLICIT-LENGTH-axis: axis.length <- axis.length_ranges (隐式)
+# - IMPLICIT-VALUE-LIST-axis: axis.value <- axis.length, axis.value_range (隐式)
+# - IMPLICIT-RANGE-eps: eps.value_range <- eps.dtype (隐式)
+# - IMPLICIT-VALUE-eps: eps.value <- eps.value_range (隐式)
+
+solver:
+  strategy: topological
+
+  # ========== 锚点因子 ==========
+  # 定义：入度为0的因子，无依赖，可独立随机采样
+  anchors:
+    # 类型锚点
+    - axis.dtype
+    - eps.dtype
+    - x.dtype
+    # 固定值因子（无依赖）
+    - axis.exist
+    - axis.length_ranges
+    - eps.exist
+    - x.dimensions
+    - x.exist
+    - x.format
+    - y.dimensions
+    - y.exist
+    - y.format
+
+  # ========== 推导顺序 ==========
+  derivation_order:
+    # Level 0: 锚点因子（无依赖，可独立采样）
+    level_0:
+      - axis.dtype
+      - axis.exist
+      - axis.length_ranges
+      - eps.dtype
+      - eps.exist
+      - x.dimensions
+      - x.dtype
+      - x.exist
+      - x.format
+      - y.dimensions
+      - y.exist
+      - y.format
+    # Level 1: 从前面层级推导
+    #   - axis.length <- [axis.length_ranges]
+    #   - axis.value_range <- [axis.dtype]
+    #   - eps.value_range <- [eps.dtype]
+    #   - x.shape <- [x.dimensions]
+    #   - x.value_range <- [x.dtype]
+    #   ... (+1 more)
+    level_1:
+      - axis.length
+      - axis.value_range
+      - eps.value_range
+      - x.shape
+      - x.value_range
+      - y.dtype
+    # Level 2: 从前面层级推导
+    #   - axis.value <- [axis.length, axis.value_range]
+    #   - eps.value <- [eps.value_range]
+    #   - y.shape <- [x.shape]
+    level_2:
+      - axis.value
+      - eps.value
+      - y.shape
+
+# ========== 隐式依赖说明 ==========
+#
+# 隐式约束由 generate_implicit_constraints.py 自动生成，
+# 描述参数内部属性的推导关系。
+#
+#   x.shape <- x.dimensions  (IMPLICIT-SHAPE-x: 根据dimensions生成x.shape)
+#   x.value_range <- x.dtype  (IMPLICIT-RANGE-x: 根据dtype选择x.value_range)
+#   axis.value_range <- axis.dtype  (IMPLICIT-RANGE-axis: 根据dtype选择axis.value_range)
+#   axis.length <- axis.length_ranges  (IMPLICIT-LENGTH-axis: 根据length_ranges生成axis.length)
+#   axis.value <- axis.length, axis.value_range  (IMPLICIT-VALUE-LIST-axis: 根据length和value_range生成axis.value)
+#   eps.value_range <- eps.dtype  (IMPLICIT-RANGE-eps: 根据dtype选择eps.value_range)
+#   eps.value <- eps.value_range  (IMPLICIT-VALUE-eps: 根据value_range生成eps.value)
+#
+# ========== 依赖图说明 ==========
+#
+# 类型依赖图：
+#   y.shape <- x.shape  (C-L2N-001)
+#   y.dtype <- x.dtype  (C-L2N-002)
+#   x.shape <- x.dimensions  (IMPLICIT-SHAPE-x)
+#   x.value_range <- x.dtype  (IMPLICIT-RANGE-x)
+#   axis.value_range <- axis.dtype  (IMPLICIT-RANGE-axis)
+#   axis.length <- axis.length_ranges  (IMPLICIT-LENGTH-axis)
+#   axis.value <- axis.length, axis.value_range  (IMPLICIT-VALUE-LIST-axis)
+#   eps.value_range <- eps.dtype  (IMPLICIT-RANGE-eps)
+#   eps.value <- eps.value_range  (IMPLICIT-VALUE-eps)
+#
+# 形状依赖图：
+#   y.shape <- x.shape  (C-L2N-001)
+#   x.shape <- x.dimensions  (IMPLICIT-SHAPE-x)

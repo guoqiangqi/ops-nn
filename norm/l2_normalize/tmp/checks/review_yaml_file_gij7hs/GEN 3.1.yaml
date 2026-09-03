@@ -1,0 +1,7 @@
+clause_id: GEN 3.1
+status: PASS
+summary: '全部 14 个文件无 typedef 或 #define 对基本类型起别名(如 typedef int MyInt 模式不存在)。 tiling_key.h:35-44
+  的 #define L2_NORMALIZE_TPL_PARTITION_*/MODE_* 为常量值宏 (0-5 整型值, 非类型别名), 注释明确框架约束:
+  ASCENDC_TPL_PRE 预处理 .i 需保持纯整数 供框架解析(repo convention, cf. softplus_v2_grad); 且 tiling_key.h:46-56
+  用 constexpr (而非 #define)为 kernel 侧提供同值可读别名(namespace L2NormalizeTpl), 类型别名零滥用。 其余代码均使用原生类型(int64_t/uint64_t/uint32_t/float)+
+  constexpr 命名常量。'

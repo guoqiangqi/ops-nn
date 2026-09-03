@@ -1,0 +1,142 @@
+{
+  "skill": "ascendc-whitebox-design",
+  "workflow": "ops/ascendc-whitebox-design/SKILL.md",
+  "operator": "l2_normalize",
+  "operator_dir": "ops-nn/norm/l2_normalize",
+  "platform": "DAV_3510 / ASCEND950 (Ascend950PR), core_count=64, ub_size=248KB",
+  "generated_by": "tests/whitebox/S6_contract_builder.py",
+  "generated_at": "2026-09-03T17:24:41",
+  "steps": [
+    {
+      "step": 1,
+      "name": "scout & scope（源码勘察）",
+      "status": "done",
+      "artifacts": [
+        "S2P0_scout_t.json",
+        "S2P0_scout_k.json",
+        "S2P0_scout_k.md",
+        "S2P0_scout_t.md",
+        "S2P0_source_scope.md",
+        "S2P0_file_manifest.json"
+      ]
+    },
+    {
+      "step": 2,
+      "name": "路径/配置分析与参数定义（S2P1/S2P2/S2P3）",
+      "status": "done",
+      "artifacts": [
+        "S2P1_low_configs.json",
+        "S2P1_operator_model.json",
+        "S2P1_path_config.json",
+        "S2P1_path_list.json",
+        "S2P1_tiling_glossary.md",
+        "S2P2_analysis_data.json",
+        "S2P2_dim_spec.json",
+        "S2P2_param_def.json",
+        "S2P2_param_def_groups.json",
+        "S2P2_cases.json",
+        "S2P2_gen_cases.py",
+        "S2P2_reachability_data.json",
+        "S2P2_traceability.md",
+        "S2P3_test_design.md"
+      ]
+    },
+    {
+      "step": 3,
+      "name": "自检与校验报告",
+      "status": "passed",
+      "artifacts": [
+        "S3_verification_report.json",
+        "S3_verification_report.md"
+      ]
+    },
+    {
+      "step": 4,
+      "name": "人工评审门禁",
+      "decision": "skipped",
+      "reason": "skipped_by_user_preauthorization",
+      "artifacts": []
+    },
+    {
+      "step": 5,
+      "name": "用例映射（low/high 档 + 值域展开）",
+      "status": "done",
+      "artifacts": [
+        "S5_variable_semantics.md",
+        "S5_data_range_policy.json",
+        "S5_case_mapper.py",
+        "S5_cases_low.json",
+        "S5_cases_high.json",
+        "S5_mapped_cases_path.json",
+        "S5_mapped_cases_network.json",
+        "S5_mapped_cases_low_shape.json"
+      ],
+      "counts": {
+        "low": 82,
+        "high": 738
+      }
+    },
+    {
+      "step": "5.3",
+      "name": "TTK CSV 生成与 kernel 执行尝试（真实记录）",
+      "status": "recorded",
+      "artifacts": [
+        "ttk_l2_normalize_cases_low.csv",
+        "ttk_l2_normalize_cases_high.csv",
+        "ttk_l2_normalize_cases_low_one_result.csv",
+        "ttk_module_report.json",
+        "ttk_precheck_report.json"
+      ],
+      "execution_record": {
+        "csv_generation": {
+          "status": "passed",
+          "rows": {
+            "low": 82,
+            "high": 738
+          }
+        },
+        "precheck": {
+          "status": "passed"
+        },
+        "kernel_execution": {
+          "status": "failed",
+          "detail": "TTK kernel 真实执行尝试已记录（ttk_module_report.json + 单条结果 CSV）：本机无 NPU（用户指令暂不使用 NPU），环境返回 SOC_NOT_SUPPORT；kernel 级执行证据由 S6 cannsim 通路（tests/st/direct_invoke）承担"
+        }
+      }
+    },
+    {
+      "step": 6,
+      "name": "S6 执行（pytest 结构层全量 + kernel 级抽样）",
+      "status": "done",
+      "artifacts": [
+        "S6_test_l2_normalize.py",
+        "S6_cannsim_sampler.py",
+        "conftest.py",
+        "S6_tilingkey_coverage.json",
+        "results/pytest_collect.json",
+        "results/pytest_result.json",
+        "results/st_result.json",
+        "results/kernel_sample_results.jsonl",
+        "S6_pytest_execution.log"
+      ]
+    }
+  ],
+  "step4": {
+    "decision": "skipped",
+    "reason": "skipped_by_user_preauthorization：用户预授权跳过 Step4 人工评审（S3 自检通过、用例无删减），直接进入 S5 映射与 S6 执行"
+  },
+  "coverage_profile": {
+    "profiles": [
+      "low",
+      "high"
+    ],
+    "low_cases": 82,
+    "high_cases": 738,
+    "minimum_low_cases": 82,
+    "reason": "low 档 82 条 = 路径源 + 网络源基线（>= 工作流默认下限 25），全部 normal 值域；high 档 738 条 = low 基线 x 9 值域（normal + zero/extreme/negative/tiny_pos/all_ones/near_zero/with_inf/with_nan 展开）",
+    "data_range_expansion": {
+      "modes": 9,
+      "non_normal_modes": 8
+    }
+  }
+}

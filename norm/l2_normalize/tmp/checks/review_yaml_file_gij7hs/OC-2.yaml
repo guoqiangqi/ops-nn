@@ -1,0 +1,5 @@
+type: clause
+clause_id: OC-2
+clause_title: Kernel 代码禁止使用 TILING_KEY_IS 宏
+category: clause
+status: PASS

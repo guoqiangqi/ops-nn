@@ -1,0 +1,33 @@
+ASCEND_HOME_PATH: /workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0
+----------------------------------------
+[1/2] Build the example (GE IR libraries)
+----------------------------------------
+-- CANN_ROOT: /workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0
+-- libgraph: /workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0/lib64/libgraph.so
+-- libge_runner: /workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0/lib64/libge_runner.so
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/examples/build
+Consolidate compiler generated dependencies of target test_geir_l2_normalize
+[ 50%] Building CXX object CMakeFiles/test_geir_l2_normalize.dir/test_geir_l2_normalize.cpp.o
+In file included from /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/examples/test_geir_l2_normalize.cpp:35:
+/workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0/opp/built-in/op_proto/inc/array_ops.h:26:2: warning: #warning "array_ops.h is scheduled to be deprecated in December 2026, and will be replaced by the ops_proto_math.h, ops_proto_cv.h, ops_proto_nn.h, ops_proto_transformer.h, ops_proto_legacy.h. We apologize for any inconvenience caused and appreciate your timely migration to the new interface." [-Wcpp]
+   26 | #warning "array_ops.h is scheduled to be deprecated in December 2026, and will be replaced by the \
+      |  ^~~~~~~
+[100%] Linking CXX executable test_geir_l2_normalize
+[100%] Built target test_geir_l2_normalize
+
+----------------------------------------
+[2/2] Run the example on the device
+----------------------------------------
+============================================================================
+L2Normalize GE IR sample (registry invoke, no aclnn interface)
+formula: y = x / sqrt(max(sum_axis(x^2, keepdims), eps)); empty axis = no reduction
+============================================================================
+  [PASS] l2_normalize_sample_fp32_4x16_axis_1         n=64   maxAbsErr=1.522e-08
+  [PASS] l2_normalize_sample_fp16_4x16_axis_1         n=64   maxAbsErr=1.074e-04
+  [PASS] l2_normalize_sample_fp32_4x16_axis_empty     n=64   maxAbsErr=0.000e+00
+  [PASS] l2_normalize_sample_fp32_2x3x4_axis_0_2      n=24   maxAbsErr=3.535e-08
+============================================================================
+summary: 4 passed / 0 failed
+============================================================================

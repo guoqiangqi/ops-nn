@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-2.7
+clause_title: 使用 K&R 缩进风格
+category: style
+status: PASS

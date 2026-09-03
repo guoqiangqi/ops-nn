@@ -1,0 +1,5 @@
+type: clause
+clause_id: OC-1
+clause_title: ASCENDC_TPL_ARGS_DECL 禁止包含算子数据类型
+category: clause
+status: PASS

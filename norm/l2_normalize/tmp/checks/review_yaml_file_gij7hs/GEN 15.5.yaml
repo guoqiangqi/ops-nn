@@ -1,0 +1,5 @@
+type: clause
+clause_id: GEN 15.5
+clause_title: 单参数构造函数必须用explicit修饰，多参数构造函数禁止使用explicit修饰
+category: clause
+status: PASS

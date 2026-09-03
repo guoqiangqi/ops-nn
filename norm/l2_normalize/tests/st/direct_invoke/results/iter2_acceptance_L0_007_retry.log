@@ -1,0 +1,15 @@
+================================================================================================
+l2_normalize ST 全路由 kernel 级直调（cannsim；迭代二：非 AR 路由补齐 + fp32 各路由覆盖 + det 双跑）
+binary 目录: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/direct_invoke/build
+fixture 目录: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/build-mock/fixtures
+执行范围: 1 条（scope=l0+det）
+================================================================================================
+[run ] l2_normalize_L0_007                              float16 dims=[3, 2943, 4, 1, 4, 2, 2, 3] axis=[-1]       -> AR
+       -> PASS    l2n_arfullload ratio=1.000000, maxAbs=2.442041e-04 (gates: ratio>=0.99, maxAbs<=0.1)
+
+================================================================================================
+kernel 级直调汇总: 执行 1 条 -> {'PASS': 1}
+路由 × dtype × 状态:
+  AR           float16 PASS     x1
+================================================================================================
+机器可读证据已写出: results/iter2_kernel_L0_007_retry.json（1 条）

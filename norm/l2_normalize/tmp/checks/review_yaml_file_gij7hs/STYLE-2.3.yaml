@@ -1,0 +1,35 @@
+type: clause
+clause_id: STYLE-2.3
+clause_title: '`&`、`*` 跟随变量名'
+category: style
+status: FAIL
+severity: 低
+problem_desc: 全部 14 个检视文件中指针/引用声明一律把 * 与 & 紧贴类型左侧而非跟随变量名，如 regbase_common.h:88 的 RegTensor<float>&
+  dstReg 与 __local_mem__ T* srcAddr；同类还包括各模板 Init 形参 const L2NormalizeElewiseTilingData*
+  tilingData（elewise.h:58 等）、局部指针 __local_mem__ T_X* xAddr（elewise.h:134 等）、def.cpp:34
+  const char* name、infershape.cpp:31/33/56 const gert::Shape* 系列以及 tiling.cpp:101/137/161/345/786
+  的 fe::PlatFormInfos*/const int64_t*/const float*/GetTilingData<T>*/size_t* 等
+code_snippet:
+  file_path: norm/l2_normalize/op_kernel/arch35/l2_normalize_regbase_common.h
+  start_line: 86
+  end_line: 98
+  code: "// Load a VL of T from UB into a fp32 RegTensor, casting fp16 -> fp32 (fp32\
+    \ passes through).\ntemplate <typename T>\n__aicore__ inline void LoadAndCast(RegTensor<float>&\
+    \ dstReg, __local_mem__ T* srcAddr, MaskReg& maskReg,\n                      \
+    \         uint32_t srcOffset)\n{\n    if constexpr (IsSameType<T, float>::value)\
+    \ {\n        DataCopy(dstReg, srcAddr + srcOffset);\n    } else {\n        RegTensor<T>\
+    \ dstRegB16;\n        DataCopy<T, LoadDist::DIST_UNPACK_B16>(dstRegB16, srcAddr\
+    \ + srcOffset);\n        Cast<float, T, castTraitB162B32>(dstReg, dstRegB16, maskReg);\n\
+    \    }\n}\n"
+  line_verified: false
+evidence:
+  positive:
+  - type: style-violation
+    score: +100%
+    desc: 确定性判定：全仓声明统一为 * / & 紧贴类型（T* srcAddr、RegTensor<float>& dstReg），与规范要求的 char
+      *c; const std::string &str; 写法相反，未发现任何跟随变量名的声明
+  negative: []
+  confidence_value: 100%
+fix_suggestion: 统一改为 * / & 跟随变量名并两侧留空格：__local_mem__ T *srcAddr、RegTensor<float> &dstReg、const
+  L2NormalizeElewiseTilingData *tilingData、__local_mem__ T_X *xAddr、const char *name、fe::PlatFormInfos
+  *platformInfoPtr 等（注意 C 风格强转 (__gm__ T_X*)x 不受此规则约束，无需修改）

@@ -1,0 +1,5 @@
+type: clause
+clause_id: TOPK-6
+clause_title: 必须考虑nan/inf/+0/-0等特殊值和边界值处理
+category: clause
+status: PASS

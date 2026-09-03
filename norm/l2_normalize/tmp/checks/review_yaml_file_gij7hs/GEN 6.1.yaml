@@ -1,0 +1,5 @@
+type: clause
+clause_id: GEN 6.1
+clause_title: 表达式的比较遵循左侧倾向于变化、右侧倾向于不变的原则
+category: clause
+status: PASS

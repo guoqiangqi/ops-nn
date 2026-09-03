@@ -1,0 +1,10 @@
+clause_id: GEN 2.3
+status: PASS
+summary: '建议级条款(仅提醒不强制 FAIL)。逐一核对 14 个文件的 40+ 个 include, 疑点均属 仓内惯例/防御性/传递依赖必需, 不构成可执行的清理项:
+  (1) regbase_common.h:25-26 include kernel_tiling.h 与 tiling_data.h, 本文件未直接 使用其符号,
+  但它是 6 个计算模板头的共享汇聚点, 下游模板(elewise.h:48 等, Init 参数 L2NormalizeElewiseTilingData)依赖其传递提供
+  TilingData 定义, 删除将导致下游编译失败, 属"传递依赖显式化"设计而非多余包含; (2) l2_normalize_tiling.h:19-20
+  tilingdata_base.h/op_def_registry.h 与 tiling.cpp:30 op_def_registry.h 无直接符号使用, 属
+  ops 仓 tiling 文件标准模板惯例 (IMPL_OP_OPTILING 宏展开防御, 与仓内其他算子一致); (3) tiling.cpp:33 platform_util.h
+  与 math_util.h 并列 using Ops::Base::*, ToString 定义位于二者之一的 Ops::Base, 无法确证多余。 其余 include
+  全部命中直接使用(kernel_operator.h/kernel_tiling.h 为框架伞头惯例)。'

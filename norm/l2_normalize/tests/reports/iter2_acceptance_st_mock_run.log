@@ -1,0 +1,932 @@
+========================================
+l2_normalize ST 测试（GE IR / registry invoke）
+========================================
+模式: Mock（迭代二全量：L0 30 + L1 576 + L2 14 + probe 9，CPU golden，无 NPU）
+工作目录: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st
+========================================
+
+----------------------------------------
+[1/4] 生成 ST 用例统一清单（L0/L1/L2/probe 四级，真值源 CSV）
+----------------------------------------
+==============================================================================
+ST 用例统一清单生成: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/build-mock/st_cases_manifest.tsv
+  分级: l0=30, l1=576, l2=14, probe=9
+  L1 禁用行（dyn_* GEIR 动态模式）: 5 条 -> l2_normalize_L1_dyn_4d_ax01, l2_normalize_L1_dyn_2d_ax01_fp16, l2_normalize_L1_dyn_2d_ax0, l2_normalize_L1_dyn_3d_ax01, l2_normalize_L1_dyn_4d_ax0123
+  L2 负向: 14 条（expect_error 断言）
+  probe 登记: 9 条（is_enabled=0，无 golden 断言）
+  probe 治理自检: 全部 is_enabled=0 且无错误断言 [PASS]
+==============================================================================
+
+----------------------------------------
+[2/4] 生成对拍 fixture（numpy FP64 独立参考实现；L0 全 dtype + L1 结构代表）
+----------------------------------------
+==============================================================================
+L2Normalize golden fixture 生成（独立参考实现: tests/assets/golden.py, numpy FP64）
+CSV 真值源: ../testcases/l2_normalize_l0_test_cases.csv, ../testcases/l2_normalize_l1_test_cases.csv
+筛选: dtype ∈ {float16,float32}；L1 subset=curated
+输出目录: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/build-mock/fixtures
+==============================================================================
+  [GEN] l2_normalize_L0_001                          shape=(5,)                   axis=[0]      eps=0.000942831 numel=5        max|golden|=0.0164611
+  [GEN] l2_normalize_L0_002                          shape=(9267, 2, 2, 9)        axis=[]       eps=0.0001     numel=333612   max|golden|=1
+  [GEN] l2_normalize_L0_003                          shape=(16, 21)               axis=[0]      eps=0.0792696  numel=336      max|golden|=0.339357
+  [GEN] l2_normalize_L0_004                          shape=(1, 12, 2)             axis=[0]      eps=0.0001     numel=24       max|golden|=0.947571
+  [GEN] l2_normalize_L0_005                          shape=(27, 352, 4, 2, 8)     axis=[-1]     eps=0.815032   numel=608256   max|golden|=0.963703
+  [GEN] l2_normalize_L0_006                          shape=(13, 7, 11, 35, 1, 1, 4) axis=[-1]     eps=0.058717   numel=140140   max|golden|=0.932959
+  [GEN] l2_normalize_L0_007                          shape=(3, 2943, 4, 1, 4, 2, 2, 3) axis=[-1]     eps=0.000414591 numel=1695168  max|golden|=0.814224
+  [GEN] l2_normalize_L0_008                          shape=(1, 1, 1, 1, 1, 6)     axis=[0]      eps=0.0001     numel=6        max|golden|=1
+  [GEN] l2_normalize_L0_009                          shape=(125726,)              axis=[-1]     eps=0.00933253 numel=125726   max|golden|=0.0048574
+  [GEN] l2_normalize_L0_010                          shape=(5507199,)             axis=[-1]     eps=0.0921046  numel=5507199  max|golden|=0.000738371
+  [GEN] l2_normalize_L0_011                          shape=(1, 444)               axis=[0]      eps=0.0001     numel=444      max|golden|=1
+  [GEN] l2_normalize_L0_012                          shape=(7852, 8, 55)          axis=[0]      eps=0.000220605 numel=3454880  max|golden|=0.018789
+  [GEN] l2_normalize_L0_013                          shape=(1, 1, 11)             axis=[-1]     eps=0.0001     numel=11       max|golden|=0.454029
+  [GEN] l2_normalize_L0_014                          shape=(1, 1, 3)              axis=[0]      eps=0.000455247 numel=3        max|golden|=0
+  [GEN] l2_normalize_L0_015                          shape=(1069, 3, 17)          axis=[-1]     eps=0.000968055 numel=54519    max|golden|=0.321472
+  [GEN] l2_normalize_L0_tk_elewise_default_4096      shape=(4096,)                axis=[]       eps=0.0001     numel=4096     max|golden|=1
+  [GEN] l2_normalize_L0_tk_elewise_empty_2x3         shape=(2, 3)                 axis=[]       eps=0.0001     numel=6        max|golden|=1
+  [GEN] l2_normalize_L0_tk_elewise_4096_fp32         shape=(4096,)                axis=[]       eps=0.0001     numel=4096     max|golden|=1
+  [GEN] l2_normalize_L0_tk_ar_full_128x768           shape=(128, 768)             axis=[-1]     eps=0.0001     numel=98304    max|golden|=0.065159
+  [GEN] l2_normalize_L0_tk_ar_full_128x768_fp32      shape=(128, 768)             axis=[-1]     eps=0.0001     numel=98304    max|golden|=0.065373
+  [GEN] l2_normalize_L0_tk_ar_full_2048x256          shape=(2048, 256)            axis=[1]      eps=0.0001     numel=524288   max|golden|=0.120653
+  [GEN] l2_normalize_L0_tk_ar_split_8x65536          shape=(8, 65536)             axis=[1]      eps=0.0001     numel=524288   max|golden|=0.00678078
+  [GEN] l2_normalize_L0_tk_ar_split_8x65536_fp32     shape=(8, 65536)             axis=[1]      eps=0.0001     numel=524288   max|golden|=0.00678553
+  [GEN] l2_normalize_L0_tk_ara_4x64x128              shape=(4, 64, 128)           axis=[1]      eps=0.0001     numel=32768    max|golden|=0.253051
+  [GEN] l2_normalize_L0_tk_ara_4x64x128_fp32         shape=(4, 64, 128)           axis=[1]      eps=0.0001     numel=32768    max|golden|=0.259191
+  [GEN] l2_normalize_L0_tk_mseg_2x3x4_ax02           shape=(2, 3, 4)              axis=[0, 2]   eps=0.0001     numel=24       max|golden|=0.766503
+  [GEN] l2_normalize_L0_tk_mseg_2x3x4_ax02_fp32      shape=(2, 3, 4)              axis=[0, 2]   eps=0.0001     numel=24       max|golden|=0.591755
+  [GEN] l2_normalize_L0_tk_canndev_1x16x32_ax01      shape=(1, 16, 32)            axis=[0, 1]   eps=0.0001     numel=512      max|golden|=0.529716
+  [GEN] l2_normalize_L0_tk_canndev_16x16_ax1         shape=(16, 16)               axis=[1]      eps=0.0001     numel=256      max|golden|=0.517239
+  [GEN] l2_normalize_L0_tk_ar_full_16x16_neg1        shape=(16, 16)               axis=[-1]     eps=0.0001     numel=256      max|golden|=0.457334
+  [GEN] l2_normalize_L1_spec_bc1_axis_empty_2x3_fp16 shape=(2, 3)                 axis=[]       eps=0.0001     numel=6        max|golden|=1
+  [GEN] l2_normalize_L1_spec_bc2_reduce_len1_2x1x3_fp16 shape=(2, 1, 3)              axis=[1]      eps=0.0001     numel=6        max|golden|=1
+  [GEN] l2_normalize_L1_spec_bc3_neg_axis_2x3x4_fp16 shape=(2, 3, 4)              axis=[-1]     eps=0.0001     numel=24       max|golden|=0.9177
+  [GEN] l2_normalize_L1_spec_bc4_multi_ax_2x3x4_fp16 shape=(2, 3, 4)              axis=[0, 2]   eps=0.0001     numel=24       max|golden|=0.584969
+  [GEN] l2_normalize_L1_spec_bc5_eps0_2x3_fp16       shape=(2, 3)                 axis=[1]      eps=0          numel=6        max|golden|=0.719101
+  [GEN] l2_normalize_L1_spec_bc6_epsneg_2x3_fp16     shape=(2, 3)                 axis=[1]      eps=-1         numel=6        max|golden|=0.819328
+  [GEN] l2_normalize_L1_spec_bc1_axis_empty_2x3_fp32 shape=(2, 3)                 axis=[]       eps=0.0001     numel=6        max|golden|=1
+  [GEN] l2_normalize_L1_spec_bc2_reduce_len1_2x1x3_fp32 shape=(2, 1, 3)              axis=[1]      eps=0.0001     numel=6        max|golden|=1
+  [GEN] l2_normalize_L1_spec_bc3_neg_axis_2x3x4_fp32 shape=(2, 3, 4)              axis=[-1]     eps=0.0001     numel=24       max|golden|=0.965856
+  [GEN] l2_normalize_L1_spec_bc4_multi_ax_2x3x4_fp32 shape=(2, 3, 4)              axis=[0, 2]   eps=0.0001     numel=24       max|golden|=0.515501
+  [GEN] l2_normalize_L1_spec_bc5_eps0_2x3_fp32       shape=(2, 3)                 axis=[1]      eps=0          numel=6        max|golden|=0.685857
+  [GEN] l2_normalize_L1_spec_bc6_epsneg_2x3_fp32     shape=(2, 3)                 axis=[1]      eps=-1         numel=6        max|golden|=0.720195
+  [GEN] l2_normalize_L1_spec_xt1_allzero_2x8_fp16    shape=(2, 8)                 axis=[1]      eps=0.0001     numel=16       max|golden|=0
+  [GEN] l2_normalize_L1_spec_xt1_allzero_2x8_fp32    shape=(2, 8)                 axis=[1]      eps=0.0001     numel=16       max|golden|=0
+  [GEN] l2_normalize_L1_spec_xt2_fp16_overflow_60000 shape=(2, 8)                 axis=[1]      eps=0.0001     numel=16       max|golden|=0.353553
+  [GEN] l2_normalize_L1_spec_xt3_subnormal_2x8_fp16  shape=(2, 8)                 axis=[1]      eps=0.0001     numel=16       max|golden|=9.53674e-05
+  [GEN] l2_normalize_L1_spec_xt3_subnormal_2x8_fp32  shape=(2, 8)                 axis=[1]      eps=0.0001     numel=16       max|golden|=9.71932e-38
+  [GEN] l2_normalize_L1_spec_xt4_minmax_alt_2x8_fp16 shape=(2, 8)                 axis=[1]      eps=0.0001     numel=16       max|golden|=0.65589
+  [GEN] l2_normalize_L1_fn_rank1_7_ax0_fp32          shape=(7,)                   axis=[0]      eps=0.0001     numel=7        max|golden|=0.612208
+  [GEN] l2_normalize_L1_fn_rank4_1x24x1x256_ax0123   shape=(1, 24, 1, 256)        axis=[0, 1, 2, 3] eps=0.0001     numel=6144     max|golden|=0.0221683
+  [GEN] l2_normalize_L1_fn_rank8_all2_ax7_fp16       shape=(2, 2, 2, 2, 2, 2, 2, 2) axis=[7]      eps=0.0001     numel=256      max|golden|=0.999954
+  [GEN] l2_normalize_L1_fn_rank8_all2_axneg8         shape=(2, 2, 2, 2, 2, 2, 2, 2) axis=[-8]     eps=0.0001     numel=256      max|golden|=0.999992
+  [GEN] l2_normalize_L1_fn_rank8_multiseg_ax1357     shape=(2, 2, 2, 2, 2, 2, 2, 2) axis=[1, 3, 5, 7] eps=0.0001     numel=256      max|golden|=0.468644
+  [GEN] l2_normalize_L1_fn_ax_neg2_2x3x4             shape=(2, 3, 4)              axis=[-2]     eps=0.0001     numel=24       max|golden|=0.999467
+  [GEN] l2_normalize_L1_fn_ax_contig_01_4x6x8        shape=(4, 6, 8)              axis=[0, 1]   eps=0.0001     numel=192      max|golden|=0.376144
+  [GEN] l2_normalize_L1_fn_ax_all_2x3x4              shape=(2, 3, 4)              axis=[0, 1, 2] eps=0.0001     numel=24       max|golden|=0.325281
+  [GEN] l2_normalize_L1_fn_ax_unordered_20_2x3x4     shape=(2, 3, 4)              axis=[2, 0]   eps=0.0001     numel=24       max|golden|=0.630208
+  [GEN] l2_normalize_L1_fn_ax_neg_multi_2x3x4        shape=(2, 3, 4)              axis=[-1, -3] eps=0.0001     numel=24       max|golden|=0.65414
+  [GEN] l2_normalize_L1_fn_eps_1e6_16x64             shape=(16, 64)               axis=[1]      eps=1e-06      numel=1024     max|golden|=0.244407
+  [GEN] l2_normalize_L1_fn_eps_1_16x64               shape=(16, 64)               axis=[1]      eps=1          numel=1024     max|golden|=0.229675
+  [GEN] l2_normalize_L1_fn_ar_misalign_100x33        shape=(100, 33)              axis=[1]      eps=0.0001     numel=3300     max|golden|=0.366208
+  [GEN] l2_normalize_L1_fn_ar_split_16x32768_fp16    shape=(16, 32768)            axis=[1]      eps=0.0001     numel=524288   max|golden|=0.00957897
+  [GEN] l2_normalize_L1_fn_ara_rowsplit_4x4096x128_fp32 shape=(4, 4096, 128)         axis=[1]      eps=0.0001     numel=2097152  max|golden|=0.0277768
+  [GEN] l2_normalize_L1_fn_ara_col_100x33            shape=(100, 33)              axis=[0]      eps=0.0001     numel=3300     max|golden|=0.188286
+  [GEN] l2_normalize_L1_fn_mseg_5d_ax024             shape=(2, 3, 4, 5, 6)        axis=[0, 2, 4] eps=0.0001     numel=720      max|golden|=0.318029
+  [GEN] l2_normalize_L1_fn_elewise_min_1             shape=(1,)                   axis=[]       eps=0.0001     numel=1        max|golden|=1
+  [GEN] l2_normalize_L1_det_fullload_256x1000        shape=(256, 1000)            axis=[1]      eps=0.0001     numel=256000   max|golden|=0.0568924
+  [GEN] l2_normalize_L1_det_mseg_2x3x4x5             shape=(2, 3, 4, 5)           axis=[1, 3]   eps=0.0001     numel=120      max|golden|=0.525135
+  [GEN] l2_normalize_L1_det_split_thr_4x16384        shape=(4, 16384)             axis=[1]      eps=0.0001     numel=65536    max|golden|=0.013591
+  [GEN] l2_normalize_L1_dyn_4d_ax01                  shape=(32, 2, 4, 16)         (typical) axis=[0, 1]   eps=0.0001     numel=4096
+  [GEN] l2_normalize_L1_dyn_2d_ax01_fp16             shape=(1, 2)                 (typical) axis=[0, 1]   eps=0.0001     numel=2
+  [GEN] l2_normalize_L1_dyn_2d_ax0                   shape=(100, 300)             (typical) axis=[0]      eps=0.0001     numel=30000
+  [GEN] l2_normalize_L1_dyn_3d_ax01                  shape=(1, 16, 32)            (typical) axis=[0, 1]   eps=0.0001     numel=512
+  [GEN] l2_normalize_L1_dyn_4d_ax0123                shape=(1, 24, 1, 256)        (typical) axis=[0, 1, 2, 3] eps=0.0001     numel=6144
+------------------------------------------------------------------------------
+共生成 74 条用例 fixture（dyn typical 5 条）；manifest: manifest.tsv；数据总量 166.9 MB
+==============================================================================
+
+----------------------------------------
+[3/4] 编译测试程序（Mock，无 CANN 依赖）
+----------------------------------------
+-- Building with MOCK - CPU golden + fixture cross-check, no NPU/CANN needed
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/build-mock
+Consolidate compiler generated dependencies of target test_geir_l2_normalize
+[100%] Built target test_geir_l2_normalize
+
+----------------------------------------
+[4/4] 执行测试（golden 自测 / 对拍 / 比较器 / L0+L1 管线 / L2 负向 / probe 登记）
+----------------------------------------
+
+============================================================================
+L2Normalize ST 测试（GE IR / registry invoke）
+模式: Mock（CPU golden 验证，无 NPU）
+用例真值源: tests/st/testcases/（L0 30 / L1 576 / L2 14 / probe 9；经 st_cases_manifest.tsv 装载）
+精度标准: |a-g| <= atol+rtol*|g| 且 ratio>=0.99 且 maxAbs<=limit（spec per_dtype）
+============================================================================
+用例清单装载: 629 条（L1 576 / L2 14 / probe 9；L0 30 条为内置静态表）
+  [L0 表漂移核对] PASS（30/30 一致）
+
+------------------------------------------------------------
+[1] CPU Golden 正确性自测（FP64 canndev 公式，解析用手例）
+------------------------------------------------------------
+  (1) 基础单轴归约 [3,4]x[0]
+  [PASS] y[0]=3/5: actual=0.59999999999999998 expected=0.59999999999999998
+  [PASS] y[1]=4/5: actual=0.80000000000000004 expected=0.80000000000000004
+  (2) 空 axis 不归约（s=x²） [2,-3,0]x[]
+  [PASS] y[0]=2/sqrt(4): actual=1 expected=1
+  [PASS] y[1]=-3/sqrt(9): actual=-1 expected=-1
+  [PASS] y[2]=0/sqrt(eps): actual=0 expected=0
+  (3) eps 位于 sqrt 内部（先 max 后 sqrt） [0.001,0]x[], eps=1e-4
+  [PASS] y[0]=0.001/sqrt(1e-4): actual=0.10000000000000001 expected=0.10000000000000001
+  [PASS] y[1]=0: actual=0 expected=0
+  (4a) 负轴转正 axis=[-1] == axis=[2]（24 元素 bitwise）
+  [PASS] 逐元素一致
+  (4b) 负轴转正 axis=[-3] == axis=[0]（24 元素 bitwise）
+  [PASS] 逐元素一致
+  (5) 多轴归约 keepdims 广播 (2,2,2)x[0,2]
+  [PASS] y[000]=1/sqrt(66): actual=0.12309149097933272 expected=0.12309149097933272
+  [PASS] y[001]=2/sqrt(66): actual=0.24618298195866545 expected=0.24618298195866545
+  [PASS] y[010]=3/sqrt(138): actual=0.2553769592276246 expected=0.2553769592276246
+  [PASS] y[011]=4/sqrt(138): actual=0.34050261230349943 expected=0.34050261230349943
+  [PASS] y[100]=5/sqrt(66): actual=0.61545745489666359 expected=0.61545745489666359
+  [PASS] y[111]=8/sqrt(138): actual=0.68100522460699886 expected=0.68100522460699886
+  (6a) eps 下限生效 [0.01,0.02]x[0], eps=1.0 → den=1
+  [PASS] y[0]=0.01: actual=0.01 expected=0.01
+  [PASS] y[1]=0.02: actual=0.02 expected=0.02
+  (6b) eps=0 非零和（不施加 eps>0 校验） [3,4]x[0], eps=0
+  [PASS] y[0]=3/5: actual=0.59999999999999998 expected=0.59999999999999998
+  [PASS] y[1]=4/5: actual=0.80000000000000004 expected=0.80000000000000004
+  (7) 全零输入 + eps=1e-4 → 输出全零（den=sqrt(eps)）
+  [PASS] y[0]: actual=0 expected=0
+  [PASS] y[2]: actual=0 expected=0
+  (8) fp16 转换锚点（IEEE754 binary16, RNE）
+  [PASS] decode(0x0000) = 0 (期望 0)
+  [PASS] decode(0x3C00) = 1 (期望 1)
+  [PASS] decode(0x4000) = 2 (期望 2)
+  [PASS] decode(0x3800) = 0.5 (期望 0.5)
+  [PASS] decode(0xC000) = -2 (期望 -2)
+  [PASS] decode(0x7BFF) = 65504 (期望 65504)
+  [PASS] decode(0x0400) = 6.103515625e-05 (期望 6.103515625e-05)
+  [PASS] decode(0x0001) = 5.9604644775390625e-08 (期望 5.9604644775390625e-08)
+  [PASS] decode(0x03FF) = 6.0975551605224609e-05 (期望 6.0975551605224609e-05)
+  [PASS] decode(0x7C00) = inf (期望 inf)
+  [PASS] encode/decode(60000) 【fp16 上溢边界 xt2 依赖】: actual=60000 expected=60000
+  [PASS] encode/decode(0.1) 最近可表示值: actual=0.0999755859375 expected=0.0999755859375
+  (9) fp16 全量有限位型往返（31744 个位型 x 正负）
+  [PASS] 往返不一致位型数 = 0（期望 0）
+  (10) 与编译器内建 _Float16 转换交叉验证
+  [PASS] 交叉验证不一致数 = 0 / 984 项（期望 0）
+
+------------------------------------------------------------
+[2] 独立参考实现对拍（numpy FP64 fixture，L0 全 dtype + L1 结构代表子集）
+    fixture 目录: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/build-mock/fixtures
+------------------------------------------------------------
+  [PASS] l2_normalize_L0_001                              fp16  n=5        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_002                              fp32  n=333612   max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_003                              fp16  n=336      max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_004                              fp16  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_005                              fp16  n=608256   max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_006                              fp16  n=140140   max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_007                              fp16  n=1695168  max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_008                              fp32  n=6        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_009                              fp16  n=125726   max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_010                              fp16  n=5507199  max|cpp-py|=2.359e-16 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_011                              fp16  n=444      max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_012                              fp16  n=3454880  max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_013                              fp16  n=11       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_014                              fp16  n=3        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_015                              fp16  n=54519    max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_elewise_default_4096          fp16  n=4096     max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_elewise_empty_2x3             fp16  n=6        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_elewise_4096_fp32             fp32  n=4096     max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_ar_full_128x768               fp16  n=98304    max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_ar_full_128x768_fp32          fp32  n=98304    max|cpp-py|=1.388e-16 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_ar_full_2048x256              fp32  n=524288   max|cpp-py|=1.527e-16 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_ar_split_8x65536              fp16  n=524288   max|cpp-py|=4.337e-18 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_ar_split_8x65536_fp32         fp32  n=524288   max|cpp-py|=2.281e-16 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_ara_4x64x128                  fp16  n=32768    max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_ara_4x64x128_fp32             fp32  n=32768    max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_mseg_2x3x4_ax02               fp16  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_mseg_2x3x4_ax02_fp32          fp32  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_canndev_1x16x32_ax01          fp32  n=512      max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_canndev_16x16_ax1             fp32  n=256      max|cpp-py|=5.551e-17 (阈值 1.000e-12)
+  [PASS] l2_normalize_L0_tk_ar_full_16x16_neg1            fp16  n=256      max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc1_axis_empty_2x3_fp16     fp16  n=6        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc2_reduce_len1_2x1x3_fp16  fp16  n=6        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc3_neg_axis_2x3x4_fp16     fp16  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc4_multi_ax_2x3x4_fp16     fp16  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc5_eps0_2x3_fp16           fp16  n=6        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc6_epsneg_2x3_fp16         fp16  n=6        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc1_axis_empty_2x3_fp32     fp32  n=6        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc2_reduce_len1_2x1x3_fp32  fp32  n=6        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc3_neg_axis_2x3x4_fp32     fp32  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc4_multi_ax_2x3x4_fp32     fp32  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc5_eps0_2x3_fp32           fp32  n=6        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_bc6_epsneg_2x3_fp32         fp32  n=6        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_xt1_allzero_2x8_fp16        fp16  n=16       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_xt1_allzero_2x8_fp32        fp32  n=16       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_xt2_fp16_overflow_60000     fp16  n=16       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_xt3_subnormal_2x8_fp16      fp16  n=16       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_xt3_subnormal_2x8_fp32      fp32  n=16       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_spec_xt4_minmax_alt_2x8_fp16     fp16  n=16       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_rank1_7_ax0_fp32              fp32  n=7        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_rank4_1x24x1x256_ax0123       fp32  n=6144     max|cpp-py|=1.388e-16 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_rank8_all2_ax7_fp16           fp16  n=256      max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_rank8_all2_axneg8             fp32  n=256      max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_rank8_multiseg_ax1357         fp16  n=256      max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_ax_neg2_2x3x4                 fp32  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_ax_contig_01_4x6x8            fp32  n=192      max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_ax_all_2x3x4                  fp32  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_ax_unordered_20_2x3x4         fp16  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_ax_neg_multi_2x3x4            fp16  n=24       max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_eps_1e6_16x64                 fp16  n=1024     max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_eps_1_16x64                   fp16  n=1024     max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_ar_misalign_100x33            fp16  n=3300     max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_ar_split_16x32768_fp16        fp16  n=524288   max|cpp-py|=3.469e-18 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_ara_rowsplit_4x4096x128_fp32  fp32  n=2097152  max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_ara_col_100x33                fp16  n=3300     max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_mseg_5d_ax024                 fp32  n=720      max|cpp-py|=5.551e-17 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_fn_elewise_min_1                 fp32  n=1        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_det_fullload_256x1000            fp16  n=256000   max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_det_mseg_2x3x4x5                 fp16  n=120      max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_det_split_thr_4x16384            fp16  n=65536    max|cpp-py|=3.469e-18 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_dyn_4d_ax01                      fp32  n=4096     max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_dyn_2d_ax01_fp16                 fp16  n=2        max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_dyn_2d_ax0                       fp32  n=30000    max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_dyn_3d_ax01                      fp32  n=512      max|cpp-py|=0.000e+00 (阈值 1.000e-12)
+  [PASS] l2_normalize_L1_dyn_4d_ax0123                    fp32  n=6144     max|cpp-py|=9.714e-17 (阈值 1.000e-12)
+  对拍汇总: 74/74 通过
+
+------------------------------------------------------------
+[3] 比较器健全性（matched_ratio 与 max_abs_error 双门槛）
+------------------------------------------------------------
+  [PASS] (a) identical → pass（ratio=1.0000 maxAbs=0.0e+00）
+  [PASS] (b) fp16 输出量化误差 ≤ 半 ulp → pass（ratio=1.0000 maxAbs=2.436e-04）
+  [PASS] (c) 全量偏移 +0.01 → 拒绝（ratio=0.0000 < 0.99）
+  [PASS] (d) 少数元素大偏移 → 拒绝（ratio=0.9980 ≥ 0.99 但 maxAbs=5.000e-01 > 0.10）
+
+------------------------------------------------------------
+[4] Mock 管线演练（L0 30 条：PRNG 输入 → FP64 golden → 输出量化 → 混合容差）
+------------------------------------------------------------
+  [PASS] l2_normalize_L0_001                          fp16    n=5        ratio=1.000000 maxAbs=3.906e-06 | 7000 AR_FULLLOAD R=5
+  [PASS] l2_normalize_L0_002                          fp32    n=333612   ratio=1.000000 maxAbs=0.000e+00 | 1000 ELEWISE axis-empty (attrs omitted)
+  [PASS] l2_normalize_L0_003                          fp16    n=336      ratio=1.000000 maxAbs=1.213e-04 | 7020 ARA_STRIDED R=16,C=24,rChunk=16,fullload
+  [PASS] l2_normalize_L0_004                          fp16    n=24       ratio=1.000000 maxAbs=2.441e-04 | 7020 ARA_STRIDED R=1,C=24,rChunk=1,fullload
+  [PASS] l2_normalize_L0_005                          fp16    n=608256   ratio=1.000000 maxAbs=2.441e-04 | 7000 AR_FULLLOAD R=8
+  [PASS] l2_normalize_L0_006                          fp16    n=140140   ratio=1.000000 maxAbs=2.441e-04 | 7000 AR_FULLLOAD R=4
+  [PASS] l2_normalize_L0_007                          fp16    n=1695168  ratio=1.000000 maxAbs=2.441e-04 | 7000 AR_FULLLOAD R=3
+  [PASS] l2_normalize_L0_008                          fp32    n=6        ratio=1.000000 maxAbs=0.000e+00 | 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload
+  [PASS] l2_normalize_L0_009                          fp16    n=125726   ratio=1.000000 maxAbs=1.904e-06 | 7010 AR_SPLIT_D R=125726>thr20117
+  [PASS] l2_normalize_L0_010                          fp16    n=5507199  ratio=1.000000 maxAbs=2.381e-07 | 7010 AR_SPLIT_D R=5507199>thr20117
+  [PASS] l2_normalize_L0_011                          fp16    n=444      ratio=1.000000 maxAbs=9.155e-05 | 7020 ARA_STRIDED R=1,C=448,rChunk=1,fullload
+  [PASS] l2_normalize_L0_012                          fp16    n=3454880  ratio=1.000000 maxAbs=7.629e-06 | 7020 ARA_STRIDED R=7852,C=440,rChunk=45,rowsplit
+  [PASS] l2_normalize_L0_013                          fp16    n=11       ratio=1.000000 maxAbs=1.003e-04 | 7000 AR_FULLLOAD R=11
+  [PASS] l2_normalize_L0_014                          fp16    n=3        ratio=1.000000 maxAbs=0.000e+00 | 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (all-zero input)
+  [PASS] l2_normalize_L0_015                          fp16    n=54519    ratio=1.000000 maxAbs=1.217e-04 | 7000 AR_FULLLOAD R=17
+  [PASS] l2_normalize_L0_tk_elewise_default_4096      fp16    n=4096     ratio=1.000000 maxAbs=2.136e-04 | 1000 ELEWISE default-attrs axis={}/eps=1e-4; PLAN probe1 shape
+  [PASS] l2_normalize_L0_tk_elewise_empty_2x3         fp16    n=6        ratio=1.000000 maxAbs=0.000e+00 | 1000 ELEWISE explicit empty axis; spec bc1 shape
+  [PASS] l2_normalize_L0_tk_elewise_4096_fp32         fp32    n=4096     ratio=1.000000 maxAbs=2.608e-08 | 1000 ELEWISE fp32 axis-empty
+  [PASS] l2_normalize_L0_tk_ar_full_128x768           fp16    n=98304    ratio=1.000000 maxAbs=3.050e-05 | 7000 AR_FULLLOAD R=768; PLAN iter1 mainline
+  [PASS] l2_normalize_L0_tk_ar_full_128x768_fp32      fp32    n=98304    ratio=1.000000 maxAbs=3.721e-09 | 7000 AR_FULLLOAD fp32 R=768; mainline fp32
+  [PASS] l2_normalize_L0_tk_ar_full_2048x256          fp32    n=524288   ratio=1.000000 maxAbs=3.725e-09 | 7000 AR_FULLLOAD fp32 R=256; multi-core+tail
+  [PASS] l2_normalize_L0_tk_ar_split_8x65536          fp16    n=524288   ratio=1.000000 maxAbs=1.907e-06 | 7010 AR_SPLIT_D R=65536>thr20117; PLAN probe2 large-D
+  [PASS] l2_normalize_L0_tk_ar_split_8x65536_fp32     fp32    n=524288   ratio=1.000000 maxAbs=2.328e-10 | 7010 AR_SPLIT_D fp32 R=65536>thr12070; large-D fp32
+  [PASS] l2_normalize_L0_tk_ara_4x64x128              fp16    n=32768    ratio=1.000000 maxAbs=7.776e-05 | 7020 ARA_STRIDED R=64,C=128,rChunk=64,fullload; PLAN probe3 shape
+  [PASS] l2_normalize_L0_tk_ara_4x64x128_fp32         fp32    n=32768    ratio=1.000000 maxAbs=1.427e-08 | 7020 ARA_STRIDED fp32 R=64,C=128,rChunk=64,fullload
+  [PASS] l2_normalize_L0_tk_mseg_2x3x4_ax02           fp16    n=24       ratio=1.000000 maxAbs=1.794e-04 | 7030 MULTI_SEG seg=2; PLAN probe4 / spec bc4 shape
+  [PASS] l2_normalize_L0_tk_mseg_2x3x4_ax02_fp32      fp32    n=24       ratio=1.000000 maxAbs=2.888e-08 | 7030 MULTI_SEG fp32 seg=2; multi-seg fp32
+  [PASS] l2_normalize_L0_tk_canndev_1x16x32_ax01      fp32    n=512      ratio=1.000000 maxAbs=1.488e-08 | 7020 ARA_STRIDED fp32 R=16,C=32; canndev ST baseline form
+  [PASS] l2_normalize_L0_tk_canndev_16x16_ax1         fp32    n=256      ratio=1.000000 maxAbs=1.468e-08 | 7000 AR_FULLLOAD fp32 R=16; canndev ST baseline form
+  [PASS] l2_normalize_L0_tk_ar_full_16x16_neg1        fp16    n=256      ratio=1.000000 maxAbs=1.165e-04 | 7000 AR_FULLLOAD fp16 R=16; negative-axis fullload
+  管线汇总: 30 通过 / 0 失败；迭代一验收子集（float16）: 20/20 通过
+
+------------------------------------------------------------
+[5] L1 全量 golden 链路（576 条：输入生成 → FP64 golden → 输出量化 → 混合容差）
+    dyn_* 按 typical shape 计算 golden（GEIR 动态模式另行执行）；det_* 双跑 bitwise 断言
+------------------------------------------------------------
+  [PASS] l2_normalize_L1_001                                  fp16  n=1992     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_002                                  fp32  n=299      ratio=1.000000 maxAbs=3.696e-09 | auto_bc; 7000 AR_FULLLOAD R=299 (typical-UB inference)
+  [PASS] l2_normalize_L1_003                                  fp16  n=3931200  ratio=1.000000 maxAbs=2.436e-04 | auto_bc; 7000 AR_FULLLOAD R=21 (typical-UB inference)
+  [PASS] l2_normalize_L1_004                                  fp32  n=4111740  ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_005                                  fp32  n=13257    ratio=1.000000 maxAbs=1.863e-09 | auto_bc; 7020 ARA_STRIDED R=1473,C=16,rChunk=255,rowsplit (t
+  [PASS] l2_normalize_L1_006                                  fp32  n=104400   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_007                                  fp32  n=302618   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=302618>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_008                                  fp16  n=3939     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_009                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_010                                  fp32  n=11171280 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_011                                  fp16  n=14640    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7020 ARA_STRIDED R=3,C=4880,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_012                                  fp16  n=2368     ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_013                                  fp32  n=37975    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_014                                  fp32  n=8        ratio=1.000000 maxAbs=1.123e-08 | auto_bc; 7000 AR_FULLLOAD R=8 (typical-UB inference)
+  [PASS] l2_normalize_L1_015                                  fp16  n=11       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_016                                  fp16  n=90       ratio=1.000000 maxAbs=2.386e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_017                                  fp16  n=751870   ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_018                                  fp16  n=11       ratio=1.000000 maxAbs=1.142e-04 | auto_bc; 7000 AR_FULLLOAD R=11 (typical-UB inference)
+  [PASS] l2_normalize_L1_019                                  fp32  n=142380   ratio=1.000000 maxAbs=2.950e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_020                                  fp32  n=6218     ratio=1.000000 maxAbs=9.311e-10 | auto_bc; 7000 AR_FULLLOAD R=6218 (typical-UB inference)
+  [PASS] l2_normalize_L1_021                                  fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_022                                  fp32  n=44       ratio=1.000000 maxAbs=3.725e-09 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_023                                  fp32  n=222880   ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_024                                  fp16  n=1144     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_025                                  fp32  n=48       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_026                                  fp16  n=642960   ratio=1.000000 maxAbs=6.103e-05 | auto_bc; 7020 ARA_STRIDED R=141,C=4560,rChunk=4,rowsplit (ty
+  [PASS] l2_normalize_L1_027                                  fp16  n=10129600 ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_028                                  fp32  n=8        ratio=1.000000 maxAbs=2.123e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_029                                  fp32  n=48       ratio=1.000000 maxAbs=2.886e-08 | auto_bc; 7020 ARA_STRIDED R=4,C=16,rChunk=4,fullload (typica
+  [PASS] l2_normalize_L1_030                                  fp16  n=20580    ratio=1.000000 maxAbs=2.438e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_031                                  fp32  n=6637932  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_032                                  fp16  n=13797    ratio=1.000000 maxAbs=2.436e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_033                                  fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_034                                  fp16  n=460      ratio=1.000000 maxAbs=1.211e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_035                                  fp16  n=2240     ratio=1.000000 maxAbs=3.052e-05 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_036                                  fp16  n=15075    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_037                                  fp16  n=2256     ratio=1.000000 maxAbs=2.438e-04 | auto_bc; 7020 ARA_STRIDED R=4,C=568,rChunk=4,fullload (typic
+  [PASS] l2_normalize_L1_038                                  fp16  n=432      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_039                                  fp32  n=2        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_040                                  fp16  n=8        ratio=1.000000 maxAbs=2.289e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_041                                  fp32  n=88900    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_042                                  fp32  n=7200     ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7000 AR_FULLLOAD R=3 (typical-UB inference)
+  [PASS] l2_normalize_L1_043                                  fp16  n=54       ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_044                                  fp16  n=162      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_045                                  fp16  n=7560     ratio=1.000000 maxAbs=1.220e-04 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_046                                  fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=24,rChunk=1,fullload (typica
+  [PASS] l2_normalize_L1_047                                  fp32  n=8        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_048                                  fp32  n=70620    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_049                                  fp32  n=8019     ratio=1.000000 maxAbs=2.979e-08 | auto_bc; 7020 ARA_STRIDED R=3,C=2680,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_050                                  fp16  n=12350    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_051                                  fp16  n=5507199  ratio=1.000000 maxAbs=2.382e-07 | auto_bc; 7010 AR_SPLIT_D R=5507199>thr20117 (typical-UB infe
+  [PASS] l2_normalize_L1_052                                  fp16  n=2975     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_053                                  fp32  n=6        ratio=1.000000 maxAbs=2.421e-08 | auto_bc; 7000 AR_FULLLOAD R=2 (typical-UB inference)
+  [PASS] l2_normalize_L1_054                                  fp32  n=13524840 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_055                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_056                                  fp16  n=63       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_057                                  fp32  n=2582100  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_058                                  fp32  n=11       ratio=1.000000 maxAbs=2.608e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_059                                  fp32  n=659295   ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=4485 (typical-UB inference)
+  [PASS] l2_normalize_L1_060                                  fp32  n=884520   ratio=1.000000 maxAbs=4.656e-10 | auto_bc; 7020 ARA_STRIDED R=44226,C=24,rChunk=255,rowsplit (
+  [PASS] l2_normalize_L1_061                                  fp32  n=100947   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_062                                  fp32  n=10       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_063                                  fp16  n=6        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_064                                  fp32  n=15       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_065                                  fp32  n=211751   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=211751>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_066                                  fp32  n=1722203  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=1722208,rChunk=1,fullload (t
+  [PASS] l2_normalize_L1_067                                  fp32  n=22176    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_068                                  fp16  n=11       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_069                                  fp32  n=4111740  ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_070                                  fp16  n=15075    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_071                                  fp16  n=13797    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_072                                  fp32  n=48       ratio=1.000000 maxAbs=2.956e-08 | auto_bc; 7020 ARA_STRIDED R=4,C=16,rChunk=4,fullload (typica
+  [PASS] l2_normalize_L1_073                                  fp16  n=11       ratio=1.000000 maxAbs=1.449e-04 | auto_bc; 7000 AR_FULLLOAD R=11 (typical-UB inference)
+  [PASS] l2_normalize_L1_074                                  fp32  n=8        ratio=1.000000 maxAbs=1.235e-08 | auto_bc; 7000 AR_FULLLOAD R=8 (typical-UB inference)
+  [PASS] l2_normalize_L1_075                                  fp16  n=2368     ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_076                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_077                                  fp32  n=13257    ratio=1.000000 maxAbs=1.862e-09 | auto_bc; 7020 ARA_STRIDED R=1473,C=16,rChunk=255,rowsplit (t
+  [PASS] l2_normalize_L1_078                                  fp32  n=4111740  ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_079                                  fp16  n=2368     ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_080                                  fp32  n=8        ratio=1.000000 maxAbs=1.690e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_081                                  fp16  n=20580    ratio=1.000000 maxAbs=2.439e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_082                                  fp32  n=211751   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=211751>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_083                                  fp32  n=4111740  ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_084                                  fp16  n=642960   ratio=1.000000 maxAbs=6.103e-05 | auto_bc; 7020 ARA_STRIDED R=141,C=4560,rChunk=4,rowsplit (ty
+  [PASS] l2_normalize_L1_085                                  fp32  n=13524840 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_086                                  fp32  n=48       ratio=1.000000 maxAbs=2.810e-08 | auto_bc; 7020 ARA_STRIDED R=4,C=16,rChunk=4,fullload (typica
+  [PASS] l2_normalize_L1_087                                  fp32  n=11       ratio=1.000000 maxAbs=2.794e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_088                                  fp16  n=15075    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_089                                  fp16  n=1992     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_090                                  fp32  n=1        ratio=1.000000 maxAbs=8.022e-10 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_091                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_092                                  fp16  n=162      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_093                                  fp16  n=15075    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_094                                  fp32  n=6218     ratio=1.000000 maxAbs=9.312e-10 | auto_bc; 7000 AR_FULLLOAD R=6218 (typical-UB inference)
+  [PASS] l2_normalize_L1_095                                  fp32  n=8        ratio=1.000000 maxAbs=2.291e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_096                                  fp16  n=162      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_097                                  fp32  n=8        ratio=1.000000 maxAbs=1.284e-08 | auto_bc; 7000 AR_FULLLOAD R=8 (typical-UB inference)
+  [PASS] l2_normalize_L1_098                                  fp16  n=2368     ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_099                                  fp32  n=8019     ratio=1.000000 maxAbs=2.979e-08 | auto_bc; 7020 ARA_STRIDED R=3,C=2680,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_100                                  fp32  n=37975    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_101                                  fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=24,rChunk=1,fullload (typica
+  [PASS] l2_normalize_L1_102                                  fp16  n=7560     ratio=1.000000 maxAbs=1.220e-04 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_103                                  fp16  n=460      ratio=1.000000 maxAbs=1.213e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_104                                  fp32  n=104400   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_105                                  fp32  n=659295   ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=4485 (typical-UB inference)
+  [PASS] l2_normalize_L1_106                                  fp16  n=90       ratio=1.000000 maxAbs=2.423e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_107                                  fp32  n=8019     ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7020 ARA_STRIDED R=3,C=2680,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_108                                  fp16  n=14640    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7020 ARA_STRIDED R=3,C=4880,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_109                                  fp16  n=432      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_110                                  fp32  n=8        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_111                                  fp32  n=48       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_112                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_113                                  fp32  n=104400   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_114                                  fp16  n=20580    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_115                                  fp16  n=432      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_116                                  fp16  n=14640    ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 7020 ARA_STRIDED R=3,C=4880,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_117                                  fp16  n=20580    ratio=1.000000 maxAbs=2.437e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_118                                  fp32  n=37975    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_119                                  fp32  n=8019     ratio=1.000000 maxAbs=2.979e-08 | auto_bc; 7020 ARA_STRIDED R=3,C=2680,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_120                                  fp16  n=15075    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_121                                  fp32  n=659295   ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=4485 (typical-UB inference)
+  [PASS] l2_normalize_L1_122                                  fp32  n=8        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_123                                  fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_124                                  fp32  n=70620    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_125                                  fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=24,rChunk=1,fullload (typica
+  [PASS] l2_normalize_L1_126                                  fp16  n=10129600 ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_127                                  fp16  n=2240     ratio=1.000000 maxAbs=3.052e-05 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_128                                  fp32  n=11171280 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_129                                  fp32  n=44       ratio=1.000000 maxAbs=3.725e-09 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_130                                  fp16  n=13797    ratio=1.000000 maxAbs=2.439e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_131                                  fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_132                                  fp32  n=884520   ratio=1.000000 maxAbs=4.653e-10 | auto_bc; 7020 ARA_STRIDED R=44226,C=24,rChunk=255,rowsplit (
+  [PASS] l2_normalize_L1_133                                  fp32  n=8019     ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7020 ARA_STRIDED R=3,C=2680,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_134                                  fp16  n=2240     ratio=1.000000 maxAbs=3.052e-05 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_135                                  fp32  n=48       ratio=1.000000 maxAbs=2.857e-08 | auto_bc; 7020 ARA_STRIDED R=4,C=16,rChunk=4,fullload (typica
+  [PASS] l2_normalize_L1_136                                  fp32  n=7200     ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7000 AR_FULLLOAD R=3 (typical-UB inference)
+  [PASS] l2_normalize_L1_137                                  fp16  n=3939     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_138                                  fp16  n=20580    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_139                                  fp32  n=13257    ratio=1.000000 maxAbs=1.863e-09 | auto_bc; 7020 ARA_STRIDED R=1473,C=16,rChunk=255,rowsplit (t
+  [PASS] l2_normalize_L1_140                                  fp32  n=88900    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_141                                  fp16  n=2975     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_142                                  fp16  n=2240     ratio=1.000000 maxAbs=3.052e-05 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_143                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_144                                  fp32  n=8        ratio=1.000000 maxAbs=1.595e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_145                                  fp32  n=88900    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_146                                  fp32  n=8        ratio=1.000000 maxAbs=2.323e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_147                                  fp32  n=15       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_148                                  fp16  n=5507199  ratio=1.000000 maxAbs=2.383e-07 | auto_bc; 7010 AR_SPLIT_D R=5507199>thr20117 (typical-UB infe
+  [PASS] l2_normalize_L1_149                                  fp32  n=659295   ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=4485 (typical-UB inference)
+  [PASS] l2_normalize_L1_150                                  fp32  n=142380   ratio=1.000000 maxAbs=2.968e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_151                                  fp16  n=460      ratio=1.000000 maxAbs=1.217e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_152                                  fp16  n=11       ratio=1.000000 maxAbs=1.061e-04 | auto_bc; 7000 AR_FULLLOAD R=11 (typical-UB inference)
+  [PASS] l2_normalize_L1_153                                  fp16  n=13797    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_154                                  fp16  n=460      ratio=1.000000 maxAbs=1.216e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_155                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_156                                  fp16  n=2975     ratio=1.000000 maxAbs=3.052e-05 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_157                                  fp32  n=8        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_158                                  fp32  n=48       ratio=1.000000 maxAbs=2.930e-08 | auto_bc; 7020 ARA_STRIDED R=4,C=16,rChunk=4,fullload (typica
+  [PASS] l2_normalize_L1_159                                  fp16  n=11       ratio=1.000000 maxAbs=1.013e-04 | auto_bc; 7000 AR_FULLLOAD R=11 (typical-UB inference)
+  [PASS] l2_normalize_L1_160                                  fp32  n=1722203  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=1722208,rChunk=1,fullload (t
+  [PASS] l2_normalize_L1_161                                  fp32  n=15       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_162                                  fp16  n=2368     ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_163                                  fp32  n=302618   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=302618>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_164                                  fp16  n=11       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_165                                  fp32  n=6218     ratio=1.000000 maxAbs=9.309e-10 | auto_bc; 7000 AR_FULLLOAD R=6218 (typical-UB inference)
+  [PASS] l2_normalize_L1_166                                  fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_167                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_168                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_169                                  fp16  n=12350    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_170                                  fp32  n=8019     ratio=1.000000 maxAbs=2.979e-08 | auto_bc; 7020 ARA_STRIDED R=3,C=2680,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_171                                  fp32  n=884520   ratio=1.000000 maxAbs=4.656e-10 | auto_bc; 7020 ARA_STRIDED R=44226,C=24,rChunk=255,rowsplit (
+  [PASS] l2_normalize_L1_172                                  fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_173                                  fp32  n=299      ratio=1.000000 maxAbs=3.719e-09 | auto_bc; 7000 AR_FULLLOAD R=299 (typical-UB inference)
+  [PASS] l2_normalize_L1_174                                  fp16  n=11       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_175                                  fp16  n=2240     ratio=1.000000 maxAbs=3.052e-05 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_176                                  fp16  n=162      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_177                                  fp16  n=11       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_178                                  fp16  n=432      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_179                                  fp16  n=63       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_180                                  fp32  n=1        ratio=1.000000 maxAbs=7.191e-09 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_181                                  fp32  n=659295   ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=4485 (typical-UB inference)
+  [PASS] l2_normalize_L1_182                                  fp16  n=1992     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_183                                  fp16  n=460      ratio=1.000000 maxAbs=1.218e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_184                                  fp32  n=211751   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=211751>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_185                                  fp32  n=222880   ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_186                                  fp32  n=211751   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=211751>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_187                                  fp32  n=8        ratio=1.000000 maxAbs=2.571e-08 | auto_bc; 7000 AR_FULLLOAD R=8 (typical-UB inference)
+  [PASS] l2_normalize_L1_188                                  fp32  n=2        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_189                                  fp32  n=211751   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=211751>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_190                                  fp16  n=642960   ratio=1.000000 maxAbs=6.103e-05 | auto_bc; 7020 ARA_STRIDED R=141,C=4560,rChunk=4,rowsplit (ty
+  [PASS] l2_normalize_L1_191                                  fp32  n=6218     ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=6218 (typical-UB inference)
+  [PASS] l2_normalize_L1_192                                  fp32  n=70620    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_193                                  fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_194                                  fp16  n=1992     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_195                                  fp32  n=7200     ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7000 AR_FULLLOAD R=3 (typical-UB inference)
+  [PASS] l2_normalize_L1_196                                  fp16  n=6        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_197                                  fp16  n=3931200  ratio=1.000000 maxAbs=2.438e-04 | auto_bc; 7000 AR_FULLLOAD R=21 (typical-UB inference)
+  [PASS] l2_normalize_L1_198                                  fp16  n=11       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_199                                  fp32  n=8        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_200                                  fp16  n=8        ratio=1.000000 maxAbs=1.221e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_201                                  fp32  n=6637932  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_202                                  fp16  n=3939     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_203                                  fp32  n=6637932  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_204                                  fp16  n=14640    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7020 ARA_STRIDED R=3,C=4880,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_205                                  fp16  n=14640    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7020 ARA_STRIDED R=3,C=4880,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_206                                  fp16  n=6        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_207                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_208                                  fp16  n=751870   ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_209                                  fp16  n=751870   ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_210                                  fp32  n=100947   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_211                                  fp32  n=44       ratio=1.000000 maxAbs=3.260e-09 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_212                                  fp16  n=460      ratio=1.000000 maxAbs=1.220e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_213                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_214                                  fp32  n=8        ratio=1.000000 maxAbs=2.241e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_215                                  fp16  n=642960   ratio=1.000000 maxAbs=6.103e-05 | auto_bc; 7020 ARA_STRIDED R=141,C=4560,rChunk=4,rowsplit (ty
+  [PASS] l2_normalize_L1_216                                  fp16  n=8        ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_217                                  fp16  n=2975     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_218                                  fp32  n=70620    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_219                                  fp32  n=2582100  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_220                                  fp32  n=22176    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_221                                  fp32  n=11       ratio=1.000000 maxAbs=1.863e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_222                                  fp16  n=90       ratio=1.000000 maxAbs=2.322e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_223                                  fp16  n=13797    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_224                                  fp32  n=48       ratio=1.000000 maxAbs=2.950e-08 | auto_bc; 7020 ARA_STRIDED R=4,C=16,rChunk=4,fullload (typica
+  [PASS] l2_normalize_L1_225                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_226                                  fp16  n=162      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_227                                  fp16  n=3931200  ratio=1.000000 maxAbs=2.438e-04 | auto_bc; 7000 AR_FULLLOAD R=21 (typical-UB inference)
+  [PASS] l2_normalize_L1_228                                  fp16  n=20580    ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_229                                  fp32  n=48       ratio=1.000000 maxAbs=2.967e-08 | auto_bc; 7020 ARA_STRIDED R=4,C=16,rChunk=4,fullload (typica
+  [PASS] l2_normalize_L1_230                                  fp16  n=1992     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_231                                  fp32  n=11171280 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_232                                  fp16  n=3939     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_233                                  fp16  n=20580    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_234                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_235                                  fp32  n=13257    ratio=1.000000 maxAbs=1.862e-09 | auto_bc; 7020 ARA_STRIDED R=1473,C=16,rChunk=255,rowsplit (t
+  [PASS] l2_normalize_L1_236                                  fp16  n=54       ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_237                                  fp32  n=11171280 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_238                                  fp32  n=1722203  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=1722208,rChunk=1,fullload (t
+  [PASS] l2_normalize_L1_239                                  fp32  n=6637932  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_240                                  fp16  n=15075    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_241                                  fp16  n=6        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_242                                  fp32  n=8        ratio=1.000000 maxAbs=2.117e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_243                                  fp16  n=751870   ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_244                                  fp32  n=100947   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_245                                  fp16  n=13797    ratio=1.000000 maxAbs=2.438e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_246                                  fp32  n=100947   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_247                                  fp32  n=6        ratio=1.000000 maxAbs=2.347e-08 | auto_bc; 7000 AR_FULLLOAD R=2 (typical-UB inference)
+  [PASS] l2_normalize_L1_248                                  fp32  n=48       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_249                                  fp32  n=37975    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_250                                  fp32  n=37975    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_251                                  fp16  n=63       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_252                                  fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=24,rChunk=1,fullload (typica
+  [PASS] l2_normalize_L1_253                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_254                                  fp32  n=6        ratio=1.000000 maxAbs=2.798e-08 | auto_bc; 7000 AR_FULLLOAD R=2 (typical-UB inference)
+  [PASS] l2_normalize_L1_255                                  fp32  n=884520   ratio=1.000000 maxAbs=4.649e-10 | auto_bc; 7020 ARA_STRIDED R=44226,C=24,rChunk=255,rowsplit (
+  [PASS] l2_normalize_L1_256                                  fp32  n=302618   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=302618>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_257                                  fp32  n=37975    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_258                                  fp16  n=3939     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_259                                  fp16  n=2975     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_260                                  fp16  n=162      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_261                                  fp32  n=8        ratio=1.000000 maxAbs=2.285e-08 | auto_bc; 7000 AR_FULLLOAD R=8 (typical-UB inference)
+  [PASS] l2_normalize_L1_262                                  fp16  n=13797    ratio=1.000000 maxAbs=2.432e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_263                                  fp32  n=48       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_264                                  fp32  n=48       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_265                                  fp32  n=11       ratio=1.000000 maxAbs=2.235e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_266                                  fp16  n=11       ratio=1.000000 maxAbs=1.135e-04 | auto_bc; 7000 AR_FULLLOAD R=11 (typical-UB inference)
+  [PASS] l2_normalize_L1_267                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_268                                  fp16  n=1144     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_269                                  fp16  n=15075    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_270                                  fp32  n=884520   ratio=1.000000 maxAbs=4.649e-10 | auto_bc; 7020 ARA_STRIDED R=44226,C=24,rChunk=255,rowsplit (
+  [PASS] l2_normalize_L1_271                                  fp16  n=13797    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_272                                  fp32  n=11171280 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_273                                  fp32  n=2582100  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_274                                  fp32  n=37975    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_275                                  fp32  n=302618   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=302618>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_276                                  fp32  n=299      ratio=1.000000 maxAbs=3.687e-09 | auto_bc; 7000 AR_FULLLOAD R=299 (typical-UB inference)
+  [PASS] l2_normalize_L1_277                                  fp16  n=2368     ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_278                                  fp32  n=6637932  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_279                                  fp32  n=44       ratio=1.000000 maxAbs=3.725e-09 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_280                                  fp32  n=6        ratio=1.000000 maxAbs=2.795e-08 | auto_bc; 7000 AR_FULLLOAD R=2 (typical-UB inference)
+  [PASS] l2_normalize_L1_281                                  fp16  n=6        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_282                                  fp32  n=10       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_283                                  fp32  n=8        ratio=1.000000 maxAbs=1.984e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_284                                  fp16  n=2975     ratio=1.000000 maxAbs=6.104e-05 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_285                                  fp16  n=3939     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_286                                  fp32  n=44       ratio=1.000000 maxAbs=2.794e-09 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_287                                  fp32  n=8019     ratio=1.000000 maxAbs=2.979e-08 | auto_bc; 7020 ARA_STRIDED R=3,C=2680,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_288                                  fp16  n=1992     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_289                                  fp16  n=12350    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_290                                  fp16  n=460      ratio=1.000000 maxAbs=1.219e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_291                                  fp32  n=659295   ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=4485 (typical-UB inference)
+  [PASS] l2_normalize_L1_292                                  fp16  n=2256     ratio=1.000000 maxAbs=2.433e-04 | auto_bc; 7020 ARA_STRIDED R=4,C=568,rChunk=4,fullload (typic
+  [PASS] l2_normalize_L1_293                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_294                                  fp16  n=6        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_295                                  fp32  n=6218     ratio=1.000000 maxAbs=9.309e-10 | auto_bc; 7000 AR_FULLLOAD R=6218 (typical-UB inference)
+  [PASS] l2_normalize_L1_296                                  fp32  n=48       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_297                                  fp16  n=432      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_298                                  fp32  n=8        ratio=1.000000 maxAbs=1.881e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_299                                  fp16  n=3939     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_300                                  fp16  n=3939     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_301                                  fp32  n=88900    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_302                                  fp16  n=3939     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_303                                  fp32  n=302618   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=302618>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_304                                  fp32  n=10       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_305                                  fp32  n=211751   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=211751>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_306                                  fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_307                                  fp16  n=3939     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_308                                  fp32  n=1722203  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=1722208,rChunk=1,fullload (t
+  [PASS] l2_normalize_L1_309                                  fp16  n=14640    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7020 ARA_STRIDED R=3,C=4880,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_310                                  fp16  n=1144     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_311                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_312                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_313                                  fp32  n=6637932  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_314                                  fp16  n=2975     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_315                                  fp16  n=90       ratio=1.000000 maxAbs=2.058e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_316                                  fp16  n=13797    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_317                                  fp32  n=104400   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_318                                  fp16  n=14640    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7020 ARA_STRIDED R=3,C=4880,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_319                                  fp32  n=13524840 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_320                                  fp32  n=22176    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_321                                  fp32  n=88900    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_322                                  fp16  n=460      ratio=1.000000 maxAbs=1.216e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_323                                  fp16  n=10129600 ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_324                                  fp32  n=88900    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_325                                  fp32  n=6637932  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_326                                  fp16  n=460      ratio=1.000000 maxAbs=1.210e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_327                                  fp16  n=5507199  ratio=1.000000 maxAbs=2.383e-07 | auto_bc; 7010 AR_SPLIT_D R=5507199>thr20117 (typical-UB infe
+  [PASS] l2_normalize_L1_328                                  fp16  n=751870   ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_329                                  fp32  n=2        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_330                                  fp32  n=659295   ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=4485 (typical-UB inference)
+  [PASS] l2_normalize_L1_331                                  fp32  n=88900    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_332                                  fp32  n=11171280 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_333                                  fp32  n=299      ratio=1.000000 maxAbs=3.675e-09 | auto_bc; 7000 AR_FULLLOAD R=299 (typical-UB inference)
+  [PASS] l2_normalize_L1_334                                  fp32  n=659295   ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=4485 (typical-UB inference)
+  [PASS] l2_normalize_L1_335                                  fp32  n=37975    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_336                                  fp32  n=11171280 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_337                                  fp32  n=8        ratio=1.000000 maxAbs=1.398e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_338                                  fp32  n=211751   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=211751>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_339                                  fp16  n=460      ratio=1.000000 maxAbs=1.220e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_340                                  fp16  n=751870   ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_341                                  fp16  n=7560     ratio=1.000000 maxAbs=1.220e-04 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_342                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_343                                  fp16  n=13797    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_344                                  fp32  n=70620    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_345                                  fp16  n=2256     ratio=1.000000 maxAbs=2.439e-04 | auto_bc; 7020 ARA_STRIDED R=4,C=568,rChunk=4,fullload (typic
+  [PASS] l2_normalize_L1_346                                  fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_347                                  fp32  n=2582100  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_348                                  fp32  n=2        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_349                                  fp32  n=299      ratio=1.000000 maxAbs=3.690e-09 | auto_bc; 7000 AR_FULLLOAD R=299 (typical-UB inference)
+  [PASS] l2_normalize_L1_350                                  fp32  n=2        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_351                                  fp32  n=8        ratio=1.000000 maxAbs=2.318e-08 | auto_bc; 7000 AR_FULLLOAD R=8 (typical-UB inference)
+  [PASS] l2_normalize_L1_352                                  fp16  n=11       ratio=1.000000 maxAbs=1.166e-04 | auto_bc; 7000 AR_FULLLOAD R=11 (typical-UB inference)
+  [PASS] l2_normalize_L1_353                                  fp16  n=460      ratio=1.000000 maxAbs=1.212e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_354                                  fp16  n=11       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_355                                  fp32  n=8        ratio=1.000000 maxAbs=1.961e-08 | auto_bc; 7000 AR_FULLLOAD R=8 (typical-UB inference)
+  [PASS] l2_normalize_L1_356                                  fp32  n=6218     ratio=1.000000 maxAbs=9.310e-10 | auto_bc; 7000 AR_FULLLOAD R=6218 (typical-UB inference)
+  [PASS] l2_normalize_L1_357                                  fp16  n=2240     ratio=1.000000 maxAbs=3.052e-05 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_358                                  fp16  n=2256     ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7020 ARA_STRIDED R=4,C=568,rChunk=4,fullload (typic
+  [PASS] l2_normalize_L1_359                                  fp16  n=10129600 ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_360                                  fp16  n=162      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_361                                  fp16  n=10129600 ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_362                                  fp16  n=460      ratio=1.000000 maxAbs=1.216e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_363                                  fp32  n=211751   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=211751>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_364                                  fp16  n=6        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_365                                  fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_366                                  fp32  n=302618   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=302618>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_367                                  fp16  n=2368     ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_368                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_369                                  fp16  n=15075    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_370                                  fp32  n=104400   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_371                                  fp16  n=1992     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_372                                  fp16  n=54       ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_373                                  fp16  n=751870   ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_374                                  fp16  n=460      ratio=1.000000 maxAbs=1.216e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_375                                  fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_376                                  fp32  n=2582100  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_377                                  fp32  n=5860512  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_378                                  fp32  n=299      ratio=1.000000 maxAbs=3.719e-09 | auto_bc; 7000 AR_FULLLOAD R=299 (typical-UB inference)
+  [PASS] l2_normalize_L1_379                                  fp16  n=11       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_380                                  fp32  n=11171280 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_381                                  fp32  n=6218     ratio=1.000000 maxAbs=9.302e-10 | auto_bc; 7000 AR_FULLLOAD R=6218 (typical-UB inference)
+  [PASS] l2_normalize_L1_382                                  fp32  n=13257    ratio=1.000000 maxAbs=1.862e-09 | auto_bc; 7020 ARA_STRIDED R=1473,C=16,rChunk=255,rowsplit (t
+  [PASS] l2_normalize_L1_383                                  fp32  n=70620    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_384                                  fp32  n=142380   ratio=1.000000 maxAbs=2.971e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_385                                  fp16  n=63       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_386                                  fp16  n=751870   ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_387                                  fp32  n=104400   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_388                                  fp16  n=8        ratio=1.000000 maxAbs=7.629e-05 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_389                                  fp32  n=8        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_390                                  fp32  n=104400   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_391                                  fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=24,rChunk=1,fullload (typica
+  [PASS] l2_normalize_L1_392                                  fp16  n=10129600 ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_393                                  fp16  n=13797    ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_394                                  fp32  n=8        ratio=1.000000 maxAbs=2.888e-08 | auto_bc; 7000 AR_FULLLOAD R=8 (typical-UB inference)
+  [PASS] l2_normalize_L1_395                                  fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=24,rChunk=1,fullload (typica
+  [PASS] l2_normalize_L1_396                                  fp32  n=6        ratio=1.000000 maxAbs=2.228e-08 | auto_bc; 7000 AR_FULLLOAD R=2 (typical-UB inference)
+  [PASS] l2_normalize_L1_397                                  fp32  n=6218     ratio=1.000000 maxAbs=9.308e-10 | auto_bc; 7000 AR_FULLLOAD R=6218 (typical-UB inference)
+  [PASS] l2_normalize_L1_398                                  fp32  n=6637932  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_399                                  fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_400                                  fp32  n=222880   ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_401                                  fp32  n=6        ratio=1.000000 maxAbs=2.421e-08 | auto_bc; 7000 AR_FULLLOAD R=2 (typical-UB inference)
+  [PASS] l2_normalize_L1_402                                  fp32  n=4111740  ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_403                                  fp32  n=222880   ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_404                                  fp16  n=54       ratio=1.000000 maxAbs=2.289e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_405                                  fp32  n=6        ratio=1.000000 maxAbs=1.166e-08 | auto_bc; 7000 AR_FULLLOAD R=2 (typical-UB inference)
+  [PASS] l2_normalize_L1_406                                  fp16  n=13797    ratio=1.000000 maxAbs=2.439e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_407                                  fp16  n=2240     ratio=1.000000 maxAbs=3.052e-05 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_408                                  fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_409                                  fp32  n=8        ratio=1.000000 maxAbs=9.907e-09 | auto_bc; 7000 AR_FULLLOAD R=8 (typical-UB inference)
+  [PASS] l2_normalize_L1_410                                  fp32  n=8019     ratio=1.000000 maxAbs=2.978e-08 | auto_bc; 7020 ARA_STRIDED R=3,C=2680,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_411                                  fp32  n=13257    ratio=1.000000 maxAbs=1.862e-09 | auto_bc; 7020 ARA_STRIDED R=1473,C=16,rChunk=255,rowsplit (t
+  [PASS] l2_normalize_L1_412                                  fp32  n=100947   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_413                                  fp32  n=48       ratio=1.000000 maxAbs=2.955e-08 | auto_bc; 7020 ARA_STRIDED R=4,C=16,rChunk=4,fullload (typica
+  [PASS] l2_normalize_L1_414                                  fp16  n=642960   ratio=1.000000 maxAbs=6.103e-05 | auto_bc; 7020 ARA_STRIDED R=141,C=4560,rChunk=4,rowsplit (ty
+  [PASS] l2_normalize_L1_415                                  fp32  n=659295   ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=4485 (typical-UB inference)
+  [PASS] l2_normalize_L1_416                                  fp16  n=7560     ratio=1.000000 maxAbs=1.220e-04 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_417                                  fp16  n=8        ratio=1.000000 maxAbs=2.136e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_418                                  fp16  n=20580    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_419                                  fp32  n=48       ratio=1.000000 maxAbs=2.888e-08 | auto_bc; 7020 ARA_STRIDED R=4,C=16,rChunk=4,fullload (typica
+  [PASS] l2_normalize_L1_420                                  fp32  n=4111740  ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_421                                  fp32  n=48       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_422                                  fp16  n=2975     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_423                                  fp16  n=54       ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_424                                  fp16  n=15075    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_425                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_426                                  fp16  n=15075    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_427                                  fp16  n=7560     ratio=1.000000 maxAbs=1.220e-04 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_428                                  fp32  n=1722203  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=1722208,rChunk=1,fullload (t
+  [PASS] l2_normalize_L1_429                                  fp16  n=2975     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_430                                  fp16  n=54       ratio=1.000000 maxAbs=2.289e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_431                                  fp32  n=4111740  ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_432                                  fp16  n=11       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_433                                  fp16  n=460      ratio=1.000000 maxAbs=1.219e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_434                                  fp32  n=222880   ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_435                                  fp16  n=460      ratio=1.000000 maxAbs=1.209e-04 | auto_bc; 7020 ARA_STRIDED R=23,C=24,rChunk=23,fullload (typi
+  [PASS] l2_normalize_L1_436                                  fp32  n=13257    ratio=1.000000 maxAbs=1.862e-09 | auto_bc; 7020 ARA_STRIDED R=1473,C=16,rChunk=255,rowsplit (t
+  [PASS] l2_normalize_L1_437                                  fp32  n=8        ratio=1.000000 maxAbs=2.763e-08 | auto_bc; 7000 AR_FULLLOAD R=8 (typical-UB inference)
+  [PASS] l2_normalize_L1_438                                  fp16  n=63       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_439                                  fp16  n=7560     ratio=1.000000 maxAbs=1.220e-04 | auto_bc; 7000 AR_FULLLOAD R=4 (typical-UB inference)
+  [PASS] l2_normalize_L1_440                                  fp32  n=88900    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_441                                  fp16  n=63       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_442                                  fp32  n=1722203  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=1722208,rChunk=1,fullload (t
+  [PASS] l2_normalize_L1_443                                  fp16  n=11       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_444                                  fp16  n=12350    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_445                                  fp32  n=48       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_446                                  fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_447                                  fp32  n=104400   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_448                                  fp16  n=63       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_449                                  fp16  n=1992     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_450                                  fp32  n=22176    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_451                                  fp16  n=642960   ratio=1.000000 maxAbs=6.103e-05 | auto_bc; 7020 ARA_STRIDED R=141,C=4560,rChunk=4,rowsplit (ty
+  [PASS] l2_normalize_L1_452                                  fp32  n=8        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_453                                  fp16  n=63       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_454                                  fp16  n=120360   ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_455                                  fp16  n=54       ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_456                                  fp32  n=88900    ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_457                                  fp16  n=90       ratio=1.000000 maxAbs=2.382e-04 | auto_bc; 7000 AR_FULLLOAD R=6 (typical-UB inference)
+  [PASS] l2_normalize_L1_458                                  fp32  n=2        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_459                                  fp32  n=211751   ratio=1.000000 maxAbs=1.164e-10 | auto_bc; 7010 AR_SPLIT_D R=211751>thr12070 (typical-UB infer
+  [PASS] l2_normalize_L1_460                                  fp16  n=8        ratio=1.000000 maxAbs=1.678e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_461                                  fp32  n=6        ratio=1.000000 maxAbs=2.549e-08 | auto_bc; 7000 AR_FULLLOAD R=2 (typical-UB inference)
+  [PASS] l2_normalize_L1_462                                  fp32  n=7200     ratio=1.000000 maxAbs=2.979e-08 | auto_bc; 7000 AR_FULLLOAD R=3 (typical-UB inference)
+  [PASS] l2_normalize_L1_463                                  fp16  n=2975     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_464                                  fp16  n=432      ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_465                                  fp16  n=751870   ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_466                                  fp32  n=48       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_467                                  fp32  n=13524840 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_468                                  fp32  n=8019     ratio=1.000000 maxAbs=2.979e-08 | auto_bc; 7020 ARA_STRIDED R=3,C=2680,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_469                                  fp32  n=222880   ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_470                                  fp32  n=2        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_471                                  fp16  n=2975     ratio=1.000000 maxAbs=3.052e-05 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_472                                  fp16  n=1992     ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_473                                  fp32  n=2        ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_474                                  fp16  n=2256     ratio=1.000000 maxAbs=2.436e-04 | auto_bc; 7020 ARA_STRIDED R=4,C=568,rChunk=4,fullload (typic
+  [PASS] l2_normalize_L1_475                                  fp16  n=10129600 ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=5 (typical-UB inference)
+  [PASS] l2_normalize_L1_476                                  fp16  n=63       ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_477                                  fp32  n=7200     ratio=1.000000 maxAbs=2.979e-08 | auto_bc; 7000 AR_FULLLOAD R=3 (typical-UB inference)
+  [PASS] l2_normalize_L1_478                                  fp32  n=884520   ratio=1.000000 maxAbs=4.653e-10 | auto_bc; 7020 ARA_STRIDED R=44226,C=24,rChunk=255,rowsplit (
+  [PASS] l2_normalize_L1_479                                  fp32  n=2582100  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_480                                  fp32  n=2582100  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_481                                  fp32  n=8        ratio=1.000000 maxAbs=2.119e-10 | auto_bc; 7020 ARA_STRIDED R=1,C=8,rChunk=1,fullload (typical
+  [PASS] l2_normalize_L1_482                                  fp32  n=1722203  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=1722208,rChunk=1,fullload (t
+  [PASS] l2_normalize_L1_483                                  fp32  n=100947   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_484                                  fp32  n=44       ratio=1.000000 maxAbs=3.725e-09 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_485                                  fp16  n=14640    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7020 ARA_STRIDED R=3,C=4880,rChunk=3,fullload (typi
+  [PASS] l2_normalize_L1_486                                  fp16  n=2256     ratio=1.000000 maxAbs=2.440e-04 | auto_bc; 7020 ARA_STRIDED R=4,C=568,rChunk=4,fullload (typic
+  [PASS] l2_normalize_L1_487                                  fp32  n=1722203  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 7020 ARA_STRIDED R=1,C=1722208,rChunk=1,fullload (t
+  [PASS] l2_normalize_L1_488                                  fp16  n=54       ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_489                                  fp16  n=2368     ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_490                                  fp32  n=6637932  ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_491                                  fp16  n=8        ratio=1.000000 maxAbs=2.136e-04 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_492                                  fp32  n=48       ratio=1.000000 maxAbs=2.744e-08 | auto_bc; 7020 ARA_STRIDED R=4,C=16,rChunk=4,fullload (typica
+  [PASS] l2_normalize_L1_493                                  fp16  n=642960   ratio=1.000000 maxAbs=6.103e-05 | auto_bc; 7020 ARA_STRIDED R=141,C=4560,rChunk=4,rowsplit (ty
+  [PASS] l2_normalize_L1_494                                  fp32  n=142380   ratio=1.000000 maxAbs=2.971e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_495                                  fp32  n=4111740  ratio=1.000000 maxAbs=2.980e-08 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_496                                  fp32  n=104400   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_497                                  fp16  n=13797    ratio=1.000000 maxAbs=2.441e-04 | auto_bc; 7000 AR_FULLLOAD R=9 (typical-UB inference)
+  [PASS] l2_normalize_L1_498                                  fp32  n=100947   ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_499                                  fp32  n=11171280 ratio=1.000000 maxAbs=0.000e+00 | auto_bc; 1000 ELEWISE axis-empty (typical-UB inference)
+  [PASS] l2_normalize_L1_500                                  fp32  n=659295   ratio=1.000000 maxAbs=9.313e-10 | auto_bc; 7000 AR_FULLLOAD R=4485 (typical-UB inference)
+  [PASS] l2_normalize_L1_spec_bc1_axis_empty_2x3_fp16         fp16  n=6        ratio=1.000000 maxAbs=0.000e+00 | spec:boundary_conditions[1]; 1000 ELEWISE axis-empty; shape_
+  [PASS] l2_normalize_L1_spec_bc2_reduce_len1_2x1x3_fp16      fp16  n=6        ratio=1.000000 maxAbs=0.000e+00 | spec:boundary_conditions[2]; 7020 ARA_STRIDED R=1,C=8,rChunk
+  [PASS] l2_normalize_L1_spec_bc3_neg_axis_2x3x4_fp16         fp16  n=24       ratio=1.000000 maxAbs=2.290e-04 | spec:boundary_conditions[3]; 7000 AR_FULLLOAD R=4; negative
+  [PASS] l2_normalize_L1_spec_bc4_multi_ax_2x3x4_fp16         fp16  n=24       ratio=1.000000 maxAbs=1.422e-04 | spec:boundary_conditions[4]; 7030 MULTI_SEG seg=2; keepdims
+  [PASS] l2_normalize_L1_spec_bc5_eps0_2x3_fp16               fp16  n=6        ratio=1.000000 maxAbs=2.183e-04 | spec:boundary_conditions[5]; 7000 AR_FULLLOAD R=3; no eps>0
+  [PASS] l2_normalize_L1_spec_bc6_epsneg_2x3_fp16             fp16  n=6        ratio=1.000000 maxAbs=1.534e-04 | spec:boundary_conditions[6]; 7000 AR_FULLLOAD R=3; no eps va
+  [PASS] l2_normalize_L1_spec_bc1_axis_empty_2x3_fp32         fp32  n=6        ratio=1.000000 maxAbs=0.000e+00 | spec:boundary_conditions[1]; 1000 ELEWISE axis-empty; shape_
+  [PASS] l2_normalize_L1_spec_bc2_reduce_len1_2x1x3_fp32      fp32  n=6        ratio=1.000000 maxAbs=0.000e+00 | spec:boundary_conditions[2]; 7020 ARA_STRIDED R=1,C=8,rChunk
+  [PASS] l2_normalize_L1_spec_bc3_neg_axis_2x3x4_fp32         fp32  n=24       ratio=1.000000 maxAbs=2.978e-08 | spec:boundary_conditions[3]; 7000 AR_FULLLOAD R=4; negative
+  [PASS] l2_normalize_L1_spec_bc4_multi_ax_2x3x4_fp32         fp32  n=24       ratio=1.000000 maxAbs=2.951e-08 | spec:boundary_conditions[4]; 7030 MULTI_SEG seg=2; keepdims
+  [PASS] l2_normalize_L1_spec_bc5_eps0_2x3_fp32               fp32  n=6        ratio=1.000000 maxAbs=2.445e-08 | spec:boundary_conditions[5]; 7000 AR_FULLLOAD R=3; no eps>0
+  [PASS] l2_normalize_L1_spec_bc6_epsneg_2x3_fp32             fp32  n=6        ratio=1.000000 maxAbs=1.857e-08 | spec:boundary_conditions[6]; 7000 AR_FULLLOAD R=3; no eps va
+  [PASS] l2_normalize_L1_spec_xt1_allzero_2x8_fp16            fp16  n=16       ratio=1.000000 maxAbs=0.000e+00 [assert_output_equals_zero=true] | spec:extreme_inputs[1]; 7000 AR_FULLLOAD R=8; all_zero patte
+  [PASS] l2_normalize_L1_spec_xt1_allzero_2x8_fp32            fp32  n=16       ratio=1.000000 maxAbs=0.000e+00 [assert_output_equals_zero=true] | spec:extreme_inputs[1]; 7000 AR_FULLLOAD R=8; all_zero patte
+  [PASS] l2_normalize_L1_spec_xt2_fp16_overflow_60000         fp16  n=16       ratio=1.000000 maxAbs=3.777e-05 | spec:extreme_inputs[2]; 7000 AR_FULLLOAD R=8; fp16_overflow_
+  [PASS] l2_normalize_L1_spec_xt3_subnormal_2x8_fp16          fp16  n=16       ratio=1.000000 maxAbs=0.000e+00 | spec:extreme_inputs[3]; 7000 AR_FULLLOAD R=8; subnormal_only
+  [PASS] l2_normalize_L1_spec_xt3_subnormal_2x8_fp32          fp32  n=16       ratio=1.000000 maxAbs=0.000e+00 | spec:extreme_inputs[3]; 7000 AR_FULLLOAD R=8; subnormal_only
+  [PASS] l2_normalize_L1_spec_xt4_minmax_alt_2x8_fp16         fp16  n=16       ratio=1.000000 maxAbs=1.238e-04 | spec:extreme_inputs[4]; 7000 AR_FULLLOAD R=8; min_max_altern
+  [PASS] l2_normalize_L1_fn_rank1_7_ax0_fp16                  fp16  n=7        ratio=1.000000 maxAbs=1.731e-04 | 7000 AR_FULLLOAD R=7; rank1 tiny
+  [PASS] l2_normalize_L1_fn_rank1_7_ax0_fp32                  fp32  n=7        ratio=1.000000 maxAbs=1.481e-08 | 7000 AR_FULLLOAD R=7; rank1 tiny
+  [PASS] l2_normalize_L1_fn_rank1_1m_ax0                      fp16  n=1000000  ratio=1.000000 maxAbs=4.760e-07 | 7010 AR_SPLIT_D R=1000000>thr20117; rank1 1M full-reduction
+  [PASS] l2_normalize_L1_fn_rank2_100x33_neg1                 fp16  n=3300     ratio=1.000000 maxAbs=1.219e-04 | 7000 AR_FULLLOAD R=33; rank2 tail-misalign R=33
+  [PASS] l2_normalize_L1_fn_rank3_32x2x4x16_ax1               fp32  n=4096     ratio=1.000000 maxAbs=2.979e-08 | 7020 ARA_STRIDED R=2,C=64,rChunk=2,fullload; rank3 canndev f
+  [PASS] l2_normalize_L1_fn_rank4_1x24x1x256_ax0123           fp32  n=6144     ratio=1.000000 maxAbs=9.313e-10 | 7000 AR_FULLLOAD R=6144; rank4 all-axis full-reduction degen
+  [PASS] l2_normalize_L1_fn_rank5_2x3x4x5x6_ax02              fp16  n=720      ratio=1.000000 maxAbs=2.366e-04 | 7030 MULTI_SEG seg=2; rank5 multi-seg PadDimOne>=5d
+  [PASS] l2_normalize_L1_fn_rank6_2x1x3x1x4x1_ax13            fp32  n=24       ratio=1.000000 maxAbs=0.000e+00 | 7030 MULTI_SEG seg=2; rank6 with size-1 A dims
+  [PASS] l2_normalize_L1_fn_rank7_all2_ax6                    fp16  n=128      ratio=1.000000 maxAbs=2.412e-04 | 7000 AR_FULLLOAD R=2; rank7 last-axis
+  [PASS] l2_normalize_L1_fn_rank8_all2_ax7_fp16               fp16  n=256      ratio=1.000000 maxAbs=2.441e-04 | 7000 AR_FULLLOAD R=2; rank8 last-axis
+  [PASS] l2_normalize_L1_fn_rank8_all2_ax7_fp32               fp32  n=256      ratio=1.000000 maxAbs=2.968e-08 | 7000 AR_FULLLOAD R=2; rank8 last-axis
+  [PASS] l2_normalize_L1_fn_rank8_all2_axneg8                 fp32  n=256      ratio=1.000000 maxAbs=2.961e-08 | 7020 ARA_STRIDED R=2,C=128,rChunk=2,fullload; rank8 negative
+  [PASS] l2_normalize_L1_fn_rank8_multiseg_ax1357             fp16  n=256      ratio=1.000000 maxAbs=1.269e-04 | 7030 MULTI_SEG seg=4; rank8 4-segment ARARARAR
+  [PASS] l2_normalize_L1_fn_ax_first_2x3x4                    fp16  n=24       ratio=1.000000 maxAbs=2.386e-04 | 7020 ARA_STRIDED R=2,C=16,rChunk=2,fullload; first axis
+  [PASS] l2_normalize_L1_fn_ax_last_pos_2x3x4                 fp16  n=24       ratio=1.000000 maxAbs=2.428e-04 | 7000 AR_FULLLOAD R=4; last positive index boundary rank-1
+  [PASS] l2_normalize_L1_fn_ax_neg_boundary_2x3x4             fp16  n=24       ratio=1.000000 maxAbs=2.365e-04 | 7020 ARA_STRIDED R=2,C=16,rChunk=2,fullload; negative bounda
+  [PASS] l2_normalize_L1_fn_ax_neg2_2x3x4                     fp32  n=24       ratio=1.000000 maxAbs=2.917e-08 | 7020 ARA_STRIDED R=3,C=8,rChunk=3,fullload; middle negative
+  [PASS] l2_normalize_L1_fn_ax_contig_01_4x6x8                fp32  n=192      ratio=1.000000 maxAbs=1.485e-08 | 7020 ARA_STRIDED R=24,C=8,rChunk=24,fullload; contiguous mul
+  [PASS] l2_normalize_L1_fn_ax_all_2x3_fp16                   fp16  n=6        ratio=1.000000 maxAbs=6.192e-05 | 7000 AR_FULLLOAD R=6; all-axis 2D
+  [PASS] l2_normalize_L1_fn_ax_all_2x3_fp32                   fp32  n=6        ratio=1.000000 maxAbs=2.773e-08 | 7000 AR_FULLLOAD R=6; all-axis 2D
+  [PASS] l2_normalize_L1_fn_ax_all_2x3x4                      fp32  n=24       ratio=1.000000 maxAbs=8.474e-09 | 7000 AR_FULLLOAD R=24; all-axis 3D
+  [PASS] l2_normalize_L1_fn_ax_unordered_20_2x3x4             fp16  n=24       ratio=1.000000 maxAbs=2.326e-04 | 7030 MULTI_SEG seg=2; unordered axis set semantics
+  [PASS] l2_normalize_L1_fn_ax_neg_multi_2x3x4                fp16  n=24       ratio=1.000000 maxAbs=1.803e-04 | 7030 MULTI_SEG seg=2; multi negative axes
+  [PASS] l2_normalize_L1_fn_eps_1e6_16x64                     fp16  n=1024     ratio=1.000000 maxAbs=6.099e-05 | 7000 AR_FULLLOAD R=64; eps tiny
+  [PASS] l2_normalize_L1_fn_eps_1e3_16x64                     fp32  n=1024     ratio=1.000000 maxAbs=7.449e-09 | 7000 AR_FULLLOAD R=64; eps 1e-3
+  [PASS] l2_normalize_L1_fn_eps_1_16x64                       fp16  n=1024     ratio=1.000000 maxAbs=6.069e-05 | 7000 AR_FULLLOAD R=64; eps large dominates
+  [PASS] l2_normalize_L1_fn_eps_100_16x64                     fp32  n=1024     ratio=1.000000 maxAbs=2.980e-09 | 7000 AR_FULLLOAD R=64; eps=100 sqrt=10
+  [PASS] l2_normalize_L1_fn_eps_default_64x128                fp32  n=8192     ratio=1.000000 maxAbs=7.446e-09 | 7000 AR_FULLLOAD R=128; eps omitted -> default 1e-4
+  [PASS] l2_normalize_L1_fn_ar_full_r256_512x256              fp16  n=131072   ratio=1.000000 maxAbs=3.052e-05 | 7000 AR_FULLLOAD R=256; R=256 aligned
+  [PASS] l2_normalize_L1_fn_ar_full_r4096_32x4096             fp32  n=131072   ratio=1.000000 maxAbs=9.313e-10 | 7000 AR_FULLLOAD R=4096; R=4096
+  [PASS] l2_normalize_L1_fn_ar_full_r8192_16x8192             fp16  n=131072   ratio=1.000000 maxAbs=7.629e-06 | 7000 AR_FULLLOAD R=8192; R=8192 near threshold safe-fullload
+  [PASS] l2_normalize_L1_fn_ar_misalign_100x33                fp16  n=3300     ratio=1.000000 maxAbs=1.219e-04 | 7000 AR_FULLLOAD R=33; R=33 non-2VL-aligned tail
+  [PASS] l2_normalize_L1_fn_ar_misalign_48x100                fp32  n=4800     ratio=1.000000 maxAbs=7.444e-09 | 7000 AR_FULLLOAD R=100; R=100 misalign (grad-sibling form)
+  [PASS] l2_normalize_L1_fn_ar_single_row_1x1024              fp16  n=1024     ratio=1.000000 maxAbs=1.525e-05 | 7000 AR_FULLLOAD R=1024; single row
+  [PASS] l2_normalize_L1_fn_ar_thr_r16384_fp16                fp16  n=65536    ratio=1.000000 maxAbs=3.812e-06 | 7000 AR_FULLLOAD R=16384; R=16384 threshold-adjacent: fp16 t
+  [PASS] l2_normalize_L1_fn_ar_thr_r16384_fp32                fp32  n=65536    ratio=1.000000 maxAbs=4.656e-10 | 7010 AR_SPLIT_D R=16384>thr12070; R=16384 threshold-adjacent
+  [PASS] l2_normalize_L1_fn_ar_split_16x32768_fp16            fp16  n=524288   ratio=1.000000 maxAbs=3.813e-06 | 7010 AR_SPLIT_D R=32768>thr20117; R=32768 two-pass scan
+  [PASS] l2_normalize_L1_fn_ar_split_16x32768_fp32            fp32  n=524288   ratio=1.000000 maxAbs=4.656e-10 | 7010 AR_SPLIT_D R=32768>thr12070; R=32768 two-pass scan
+  [PASS] l2_normalize_L1_fn_ar_split_4x65536_neg1             fp32  n=262144   ratio=1.000000 maxAbs=2.328e-10 | 7010 AR_SPLIT_D R=65536>thr12070; negative-axis long-R
+  [PASS] l2_normalize_L1_fn_ara_rowsplit_4x4096x128_fp16      fp16  n=2097152  ratio=1.000000 maxAbs=7.629e-06 | 7020 ARA_STRIDED R=4096,C=128,rChunk=157,rowsplit; ARA rowsp
+  [PASS] l2_normalize_L1_fn_ara_rowsplit_4x4096x128_fp32      fp32  n=2097152  ratio=1.000000 maxAbs=9.313e-10 | 7020 ARA_STRIDED R=4096,C=128,rChunk=94,rowsplit; ARA rowspl
+  [PASS] l2_normalize_L1_fn_ara_col_65536x8                   fp32  n=524288   ratio=1.000000 maxAbs=2.328e-10 | 7020 ARA_STRIDED R=65536,C=8,rChunk=255,rowsplit; 2D column-
+  [PASS] l2_normalize_L1_fn_ara_col_100x33                    fp16  n=3300     ratio=1.000000 maxAbs=6.101e-05 | 7020 ARA_STRIDED R=100,C=40,rChunk=100,fullload; 2D column-r
+  [PASS] l2_normalize_L1_fn_ara_negmid_8x32x64                fp16  n=16384    ratio=1.000000 maxAbs=1.220e-04 | 7020 ARA_STRIDED R=32,C=64,rChunk=32,fullload; 3D negative m
+  [PASS] l2_normalize_L1_fn_mseg_2x3x4x5_ax13                 fp16  n=120      ratio=1.000000 maxAbs=1.192e-04 | 7030 MULTI_SEG seg=2; non-contiguous 2-seg 4D
+  [PASS] l2_normalize_L1_fn_mseg_5d_ax024                     fp32  n=720      ratio=1.000000 maxAbs=1.413e-08 | 7030 MULTI_SEG seg=3; 3-seg 5D
+  [PASS] l2_normalize_L1_fn_elewise_min_1                     fp32  n=1        ratio=1.000000 maxAbs=0.000e+00 | 1000 ELEWISE axis-empty; 1-element
+  [PASS] l2_normalize_L1_fn_elewise_3d_2x3x4                  fp16  n=24       ratio=1.000000 maxAbs=0.000e+00 | 1000 ELEWISE axis-empty; 3D flatten
+  [PASS] l2_normalize_L1_fn_elewise_8d                        fp32  n=256      ratio=1.000000 maxAbs=2.421e-08 | 1000 ELEWISE axis-empty; 8D flatten
+  [PASS] l2_normalize_L1_fn_elewise_1m                        fp16  n=1000000  ratio=1.000000 maxAbs=2.441e-04 | 1000 ELEWISE axis-empty; 1M multi-tile
+  [PASS] l2_normalize_L1_det_fullload_256x1000                fp16  n=256000   ratio=1.000000 maxAbs=1.526e-05 [determinism_repeat_bitwise=true] | 7000 AR_FULLLOAD R=1000; determinism:repeat_run_bitwise>=2 s
+  [PASS] l2_normalize_L1_det_mseg_2x3x4x5                     fp16  n=120      ratio=1.000000 maxAbs=2.173e-04 [determinism_repeat_bitwise=true] | 7030 MULTI_SEG seg=2; determinism:repeat_run_bitwise>=2 same
+  [PASS] l2_normalize_L1_det_split_thr_4x16384                fp16  n=65536    ratio=1.000000 maxAbs=3.811e-06 [determinism_repeat_bitwise=true] | 7000 AR_FULLLOAD R=16384; determinism:repeat_run_bitwise>=2
+  [PASS] l2_normalize_L1_dyn_4d_ax01                          fp32  n=4096     ratio=1.000000 maxAbs=7.432e-09 [geir_dynamic_typical_shape] | geir_dynamic_shape only (kernel-mode disabled); typical=(32,
+  [PASS] l2_normalize_L1_dyn_2d_ax01_fp16                     fp16  n=2        ratio=1.000000 maxAbs=1.417e-04 [geir_dynamic_typical_shape] | geir_dynamic_shape only (kernel-mode disabled); typical=(1,
+  [PASS] l2_normalize_L1_dyn_2d_ax0                           fp32  n=30000    ratio=1.000000 maxAbs=7.449e-09 [geir_dynamic_typical_shape] | geir_dynamic_shape only (kernel-mode disabled); typical=(100
+  [PASS] l2_normalize_L1_dyn_3d_ax01                          fp32  n=512      ratio=1.000000 maxAbs=1.443e-08 [geir_dynamic_typical_shape] | geir_dynamic_shape only (kernel-mode disabled); typical=(1,
+  [PASS] l2_normalize_L1_dyn_4d_ax0123                        fp32  n=6144     ratio=1.000000 maxAbs=9.311e-10 [geir_dynamic_typical_shape] | geir_dynamic_shape only (kernel-mode disabled); typical=(1,
+  L1 管线汇总: 576 通过 / 0 失败；确定性 det_*: 3/3 bitwise 一致；dyn_* typical: 5 条；xt1 全零断言: 2/2 通过
+
+------------------------------------------------------------
+[6] L2 负向断言（14 条：axis 越界 / rank 0 与 9 / dtype 拒绝）
+    断言语义 = 调用级失败 + 错误码（spec error_codes 公开契约）
+------------------------------------------------------------
+  [正向对照] 606/606 条 L0+L1 用例被契约校验接受（期望全部接受，防误拒）
+  [PASS] l2_normalize_L2_neg_bc7_axis_oob_pos_2x3_fp16        float16   期望=attribute_value_out_of_range 实测=attribute_value_out_of_range
+  [PASS] l2_normalize_L2_neg_bc8_axis_oob_neg_2x3_fp16        float16   期望=attribute_value_out_of_range 实测=attribute_value_out_of_range
+  [PASS] l2_normalize_L2_neg_bc9_rank0_scalar_fp16            float16   期望=shape_mismatch 实测=shape_mismatch
+  [PASS] l2_normalize_L2_neg_bc11_rank9_fp16                  float16   期望=shape_mismatch 实测=shape_mismatch
+  [PASS] l2_normalize_L2_neg_bc7_axis_oob_pos_2x3_fp32        float32   期望=attribute_value_out_of_range 实测=attribute_value_out_of_range
+  [PASS] l2_normalize_L2_neg_bc8_axis_oob_neg_2x3_fp32        float32   期望=attribute_value_out_of_range 实测=attribute_value_out_of_range
+  [PASS] l2_normalize_L2_neg_bc9_rank0_scalar_fp32            float32   期望=shape_mismatch 实测=shape_mismatch
+  [PASS] l2_normalize_L2_neg_bc11_rank9_fp32                  float32   期望=shape_mismatch 实测=shape_mismatch
+  [PASS] l2_normalize_L2_neg_axis_oob_multi_2x3x4             float16   期望=attribute_value_out_of_range 实测=attribute_value_out_of_range
+  [PASS] l2_normalize_L2_neg_axis_eq_rank_2x3x4               float16   期望=attribute_value_out_of_range 实测=attribute_value_out_of_range
+  [PASS] l2_normalize_L2_neg_axis_neg_rankm1_2x3x4            float32   期望=attribute_value_out_of_range 实测=attribute_value_out_of_range
+  [PASS] l2_normalize_L2_neg_dtype_bf16_16x16                 bfloat16  期望=dtype_not_supported 实测=dtype_not_supported
+  [PASS] l2_normalize_L2_neg_dtype_fp64_16x16                 float64   期望=dtype_not_supported 实测=dtype_not_supported
+  [PASS] l2_normalize_L2_neg_dtype_int32_16x16                int32     期望=dtype_not_supported 实测=dtype_not_supported
+  L2 负向汇总: 14/14 条按预期错误码拒绝
+
+------------------------------------------------------------
+[7] probe 治理登记（9 条 pending_device_probe，不生成 golden 断言）
+    治理红线: normative_result=unset / automatic_golden_generation=forbidden（spec）
+------------------------------------------------------------
+  [REG] l2_normalize_probe_empty_tensor_0x4          float16  is_enabled=0 expect_error=-        | PROBE pending_device_probe: no golden/no asserti
+  [REG] l2_normalize_probe_input_nan_4x64            float32  is_enabled=0 expect_error=-        | PROBE pending_device_probe: no golden/no asserti
+  [REG] l2_normalize_probe_input_nan_mixed_4x64      float32  is_enabled=0 expect_error=-        | PROBE pending_device_probe: no golden/no asserti
+  [REG] l2_normalize_probe_input_pos_inf_4x64        float32  is_enabled=0 expect_error=-        | PROBE pending_device_probe: no golden/no asserti
+  [REG] l2_normalize_probe_input_neg_inf_4x64        float32  is_enabled=0 expect_error=-        | PROBE pending_device_probe: no golden/no asserti
+  [REG] l2_normalize_probe_eps_nan_4x64              float32  is_enabled=0 expect_error=-        | PROBE pending_device_probe: no golden/no asserti
+  [REG] l2_normalize_probe_eps_pos_inf_4x64          float32  is_enabled=0 expect_error=-        | PROBE pending_device_probe: no golden/no asserti
+  [REG] l2_normalize_probe_eps_neg_inf_4x64          float32  is_enabled=0 expect_error=-        | PROBE pending_device_probe: no golden/no asserti
+  [REG] l2_normalize_probe_zero_denominator_4x64     float32  is_enabled=0 expect_error=-        | PROBE pending_device_probe: no golden/no asserti
+  probe 治理汇总: 9/9 条仅登记（无 golden 断言，探测战役另行手动启用）
+机器可读证据已写出: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/build-mock/iter2_mock_results.json（703 条）
+
+============================================================================
+测试报告（Mock，迭代二全量）
+  golden 自测/对拍/比较器/管线: ALL PASS
+  迭代一验收子集（float16 L0）: 20/20
+  L0 Mock 管线: 30 条（含迭代二 fp32 双 binary 10 条）
+  L1 全量 golden 链路: 576 通过 / 0 失败（共 576，含 dyn_* typical 5、det_* 复跑）
+  L2 负向断言: 14 通过 / 0 失败（共 14）
+  probe 治理登记: 9 条（is_enabled=0，无 golden 断言）
+  机器可读证据: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/build-mock/iter2_mock_results.json（703 条）
+============================================================================

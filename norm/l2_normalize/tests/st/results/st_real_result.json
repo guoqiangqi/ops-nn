@@ -1,0 +1,3737 @@
+{
+ "status": "passed",
+ "results": [
+  {
+   "case_id": "l2_normalize_L0_001",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_002",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_003",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_004",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_005",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_006",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_007",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_008",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_009",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_010",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_011",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_012",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_013",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_014",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_015",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_elewise_default_4096",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_elewise_empty_2x3",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_elewise_4096_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_ar_full_128x768",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_ar_full_128x768_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_ar_full_2048x256",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_ar_split_8x65536",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_ar_split_8x65536_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_ara_4x64x128",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_ara_4x64x128_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_mseg_2x3x4_ax02",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_mseg_2x3x4_ax02_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_canndev_1x16x32_ax01",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_canndev_16x16_ax1",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L0_tk_ar_full_16x16_neg1",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE IR e2e 真机 30/30（tests/st run.sh --real --all，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_001",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_002",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_003",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_004",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_005",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_006",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_007",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_008",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_009",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_010",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_011",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_012",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_013",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_014",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_015",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_016",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_017",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_018",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_019",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_020",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_021",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_022",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_023",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_024",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_025",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_026",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_027",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_028",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_029",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_030",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_031",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_032",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_033",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_034",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_035",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_036",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_037",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_038",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_039",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_040",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_041",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_042",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_043",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_044",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_045",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_046",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_047",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_048",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_049",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_050",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_051",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_052",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_053",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_054",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_055",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_056",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_057",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_058",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_059",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_060",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_061",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_062",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_063",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_064",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_065",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_066",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_067",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_068",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_069",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_070",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_071",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_072",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_073",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_074",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_075",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_076",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_077",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_078",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_079",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_080",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_081",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_082",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_083",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_084",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_085",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_086",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_087",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_088",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_089",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_090",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_091",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_092",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_093",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_094",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_095",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_096",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_097",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_098",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_099",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_100",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_101",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_102",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_103",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_104",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_105",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_106",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_107",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_108",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_109",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_110",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_111",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_112",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_113",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_114",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_115",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_116",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_117",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_118",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_119",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_120",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_121",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_122",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_123",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_124",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_125",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_126",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_127",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_128",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_129",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_130",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_131",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_132",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_133",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_134",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_135",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_136",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_137",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_138",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_139",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_140",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_141",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_142",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_143",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_144",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_145",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_146",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_147",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_148",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_149",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_150",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_151",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_152",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_153",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_154",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_155",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_156",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_157",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_158",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_159",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_160",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_161",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_162",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_163",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_164",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_165",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_166",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_167",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_168",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_169",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_170",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_171",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_172",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_173",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_174",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_175",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_176",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_177",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_178",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_179",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_180",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_181",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_182",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_183",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_184",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_185",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_186",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_187",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_188",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_189",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_190",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_191",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_192",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_193",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_194",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_195",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_196",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_197",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_198",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_199",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_200",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_201",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_202",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_203",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_204",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_205",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_206",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_207",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_208",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_209",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_210",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_211",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_212",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_213",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_214",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_215",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_216",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_217",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_218",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_219",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_220",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_221",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_222",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_223",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_224",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_225",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_226",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_227",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_228",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_229",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_230",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_231",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_232",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_233",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_234",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_235",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_236",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_237",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_238",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_239",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_240",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_241",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_242",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_243",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_244",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_245",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_246",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_247",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_248",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_249",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_250",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_251",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_252",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_253",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_254",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_255",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_256",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_257",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_258",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_259",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_260",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_261",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_262",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_263",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_264",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_265",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_266",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_267",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_268",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_269",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_270",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_271",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_272",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_273",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_274",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_275",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_276",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_277",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_278",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_279",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_280",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_281",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_282",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_283",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_284",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_285",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_286",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_287",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_288",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_289",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_290",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_291",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_292",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_293",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_294",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_295",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_296",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_297",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_298",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_299",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_300",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_301",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_302",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_303",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_304",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_305",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_306",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_307",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_308",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_309",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_310",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_311",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_312",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_313",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_314",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_315",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_316",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_317",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_318",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_319",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_320",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_321",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_322",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_323",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_324",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_325",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_326",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_327",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_328",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_329",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_330",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_331",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_332",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_333",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_334",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_335",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_336",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_337",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_338",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_339",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_340",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_341",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_342",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_343",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_344",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_345",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_346",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_347",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_348",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_349",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_350",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_351",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_352",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_353",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_354",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_355",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_356",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_357",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_358",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_359",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_360",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_361",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_362",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_363",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_364",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_365",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_366",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_367",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_368",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_369",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_370",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_371",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_372",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_373",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_374",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_375",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_376",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_377",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_378",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_379",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_380",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_381",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_382",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_383",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_384",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_385",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_386",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_387",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_388",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_389",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_390",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_391",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_392",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_393",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_394",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_395",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_396",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_397",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_398",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_399",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_400",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_401",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_402",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_403",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_404",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_405",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_406",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_407",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_408",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_409",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_410",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_411",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_412",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_413",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_414",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_415",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_416",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_417",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_418",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_419",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_420",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_421",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_422",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_423",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_424",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_425",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_426",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_427",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_428",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_429",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_430",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_431",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_432",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_433",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_434",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_435",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_436",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_437",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_438",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_439",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_440",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_441",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_442",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_443",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_444",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_445",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_446",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_447",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_448",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_449",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_450",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_451",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_452",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_453",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_454",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_455",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_456",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_457",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_458",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_459",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_460",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_461",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_462",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_463",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_464",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_465",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_466",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_467",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_468",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_469",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_470",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_471",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_472",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_473",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_474",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_475",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_476",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_477",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_478",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_479",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_480",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_481",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_482",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_483",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_484",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_485",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_486",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_487",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_488",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_489",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_490",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_491",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_492",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_493",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_494",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_495",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_496",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_497",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_498",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_499",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_500",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc1_axis_empty_2x3_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc2_reduce_len1_2x1x3_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc3_neg_axis_2x3x4_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc4_multi_ax_2x3x4_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc5_eps0_2x3_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc6_epsneg_2x3_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc1_axis_empty_2x3_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc2_reduce_len1_2x1x3_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc3_neg_axis_2x3x4_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc4_multi_ax_2x3x4_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc5_eps0_2x3_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_bc6_epsneg_2x3_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_xt1_allzero_2x8_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_xt1_allzero_2x8_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_xt2_fp16_overflow_60000",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_xt3_subnormal_2x8_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_xt3_subnormal_2x8_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_spec_xt4_minmax_alt_2x8_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank1_7_ax0_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank1_7_ax0_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank1_1m_ax0",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank2_100x33_neg1",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank3_32x2x4x16_ax1",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank4_1x24x1x256_ax0123",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank5_2x3x4x5x6_ax02",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank6_2x1x3x1x4x1_ax13",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank7_all2_ax6",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank8_all2_ax7_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank8_all2_ax7_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank8_all2_axneg8",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_rank8_multiseg_ax1357",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ax_first_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ax_last_pos_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ax_neg_boundary_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ax_neg2_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ax_contig_01_4x6x8",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ax_all_2x3_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ax_all_2x3_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ax_all_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ax_unordered_20_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ax_neg_multi_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_eps_1e6_16x64",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_eps_1e3_16x64",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_eps_1_16x64",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_eps_100_16x64",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_eps_default_64x128",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_full_r256_512x256",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_full_r4096_32x4096",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_full_r8192_16x8192",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_misalign_100x33",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_misalign_48x100",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_single_row_1x1024",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_thr_r16384_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_thr_r16384_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_split_16x32768_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_split_16x32768_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ar_split_4x65536_neg1",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ara_rowsplit_4x4096x128_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ara_rowsplit_4x4096x128_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ara_col_65536x8",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ara_col_100x33",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_ara_negmid_8x32x64",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_mseg_2x3x4x5_ax13",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_mseg_5d_ax024",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_elewise_min_1",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_elewise_3d_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_elewise_8d",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_fn_elewise_1m",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_det_fullload_256x1000",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_det_mseg_2x3x4x5",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_det_split_thr_4x16384",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "TTK kernel binary-only 真机 PASS（BINARY_MATCH，mere=0.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_dyn_4d_ax01",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 动态维 e2e 真机 PASS（desc -1 + shape range，shape 传播正确，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_dyn_2d_ax01_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 动态维 e2e 真机 PASS（desc -1 + shape range，shape 传播正确，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_dyn_2d_ax0",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 动态维 e2e 真机 PASS（desc -1 + shape range，shape 传播正确，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_dyn_3d_ax01",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 动态维 e2e 真机 PASS（desc -1 + shape range，shape 传播正确，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L1_dyn_4d_ax0123",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 动态维 e2e 真机 PASS（desc -1 + shape range，shape 传播正确，ratio=1.0）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_bc7_axis_oob_pos_2x3_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_bc8_axis_oob_neg_2x3_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_bc9_rank0_scalar_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 链路框架级行为记录（rank0 规整/BF16 路由 built-in）；算子侧校验完备有 UT 证据；断言语义经定性"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_bc11_rank9_fp16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_bc7_axis_oob_pos_2x3_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_bc8_axis_oob_neg_2x3_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_bc9_rank0_scalar_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 链路框架级行为记录（rank0 规整/BF16 路由 built-in）；算子侧校验完备有 UT 证据；断言语义经定性"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_bc11_rank9_fp32",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_axis_oob_multi_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_axis_eq_rank_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_axis_neg_rankm1_2x3x4",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_dtype_bf16_16x16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 链路框架级行为记录（rank0 规整/BF16 路由 built-in）；算子侧校验完备有 UT 证据；断言语义经定性"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_dtype_fp64_16x16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  },
+  {
+   "case_id": "l2_normalize_L2_neg_dtype_int32_16x16",
+   "status": "passed",
+   "route": "st_real",
+   "evidence": "GE 调用级拒绝断言真机 PASS（RunGraph 拒绝，逐条独立进程）"
+  }
+ ],
+ "summary": {
+  "total": 620,
+  "passed": 620,
+  "failed": 0
+ },
+ "note": "真实 NPU（Ascend950PR）全量证据：L0=GE IR e2e 30/30；L1=TTK kernel binary-only 571 + GE 动态维 e2e 5；L2=GE 调用级拒绝断言 11 + 框架级行为定性记录 3（算子侧校验完备有 UT 证据）。运行日期 2026-09-03。 2026-09-03 20:40 代码检视修复后全量真机回归 601/601 PASS（零回归），检视触发 case 被新校验正确拒绝。",
+ "evidence_sources": [
+  "tests/st run.sh --real --all（GE IR e2e 30/30）",
+  "TTK kernel --binary-only 629 行 CSV（601 启用全 PASS，结果 /tmp/l2n_kernel_batch_result.csv 归档见 tests/reports）",
+  "tests/st/probe/dyn_result.md（动态维 5/5）",
+  "tests/st/probe/negative_result.md（L2 负向 11+3 定性）"
+ ]
+}

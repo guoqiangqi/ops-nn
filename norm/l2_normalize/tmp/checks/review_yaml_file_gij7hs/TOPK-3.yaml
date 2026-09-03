@@ -1,0 +1,5 @@
+type: clause
+clause_id: TOPK-3
+clause_title: 生命周期内使用局部变量指针，避免野指针
+category: clause
+status: PASS

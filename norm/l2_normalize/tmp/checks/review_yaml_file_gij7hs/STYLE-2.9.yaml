@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-2.9
+clause_title: 合理安排空行，保持代码紧凑
+category: style
+status: PASS

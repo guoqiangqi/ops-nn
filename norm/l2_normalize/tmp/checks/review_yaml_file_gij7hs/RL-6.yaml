@@ -1,0 +1,34 @@
+clause_id: RL-6
+clause_title: 指针操作，使用前必须要判空
+status: PASS
+side: 混合（Kernel + Tiling）
+files_checked:
+- op_kernel/l2_normalize.cpp
+- op_kernel/arch35/l2_normalize_tiling_key.h
+- op_kernel/arch35/l2_normalize_tiling_data.h
+- op_kernel/arch35/l2_normalize_regbase_common.h
+- op_kernel/arch35/l2_normalize_regbase_elewise.h
+- op_kernel/arch35/l2_normalize_empty.h
+- op_kernel/arch35/l2_normalize_regbase_ar_full_load.h
+- op_kernel/arch35/l2_normalize_regbase_ar_split_d.h
+- op_kernel/arch35/l2_normalize_regbase_ara_strided.h
+- op_kernel/arch35/l2_normalize_regbase_multi_seg.h
+- op_host/l2_normalize_def.cpp
+- op_host/l2_normalize_infershape.cpp
+- op_host/arch35/l2_normalize_tiling.h
+- op_host/arch35/l2_normalize_tiling.cpp
+checked_summary: H0=无空指针解引用/野指针 / H1=存在未判空指针使用，逐文件假设检验后 H0 成立，判定 PASS。 Host 侧：(1)
+  全部框架指针取出即用 OP_CHECK_NULL_WITH_CONTEXT 判空—— l2_normalize_tiling.cpp:102 platformInfoPtr、:114/:119
+  xDesc/yDesc、:134 attrs、 :346/:372/:421/:466/:528/:720 六个 Fill* 的 GetTilingData 产物、:759
+  context、:773 xShapePtr、:787 currentWorkspace、:822 compileInfoPtr、:824 platformInfoPtr；
+  l2_normalize_infershape.cpp:32/:34 x_shape/y_shape、:52/:54 xShapeRange/yShapeRange、
+  :58 xMin/xMax 判空（为空提前返回 SUCCESS）。(2) yShapeRange->GetMin()/GetMax() 在 SetDim 写入前判空（infershape.cpp:62）。(3)
+  属性指针显式判空：axisAttr != nullptr && GetSize() > 0（tiling.cpp:136）之后才 reinterpret_cast
+  取 axisData 并循环索引； epsAttr 判空取默认（:161-162）。(4) currentWorkspace[0] 写入前判空（:787-788）。
+  Kernel 侧（按条例 Kernel 侧说明：GlobalTensor/LocalTensor 经 API 获取一般不需判空）： (5) GM_ADDR x/y/tiling
+  为框架保证入参，GET_TILING_DATA_WITH_STRUCT 产物的地址 &tilingData 非空（l2_normalize.cpp:44/:49）；各模板
+  tiling_ 成员默认 nullptr 且 Init 首行即赋值。(6) AllocTensor/Get/GetPhyAddr 返回的 LocalTensor/UB
+  指针为框架 API 契约非空。(7) 条例 Kernel 侧说明要求的"GM 地址偏移需校验"已结构性满足：全部 GM 偏移 （coreIdx_*blockFormer_、rowIdx*rSize_、base=(a1Idx*rSize_+rBase)*a0Size_+colStart、
+  offset+rowBase*innerCols_+colBase）经 RL-2 分析的核裁剪 + Min 尾部钳制 + TilingData 派生量保证落在张量界内。(8)
+  无野指针/重复释放：ara_strided xKeep 跨 Pass 复用时 Pass A 在 numBatches==1 下跳过 Free（:205-208）、Pass
+  B 统一 Free（:264），恰释放一次； 全模板 AllocTensor→EnQue、DeQue→FreeTensor 配对。自信值 < 70%。

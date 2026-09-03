@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-2.1
+clause_title: 行宽不超过 120 个字符
+category: style
+status: PASS

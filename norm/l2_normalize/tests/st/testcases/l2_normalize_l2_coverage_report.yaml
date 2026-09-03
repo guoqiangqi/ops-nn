@@ -1,0 +1,59 @@
+level: L2
+total_case_count: 14
+error_assertion_semantics: call-level failure expected; error codes per spec error_codes
+  public contract; null_input covered by op_host UT (not CSV-expressible)
+spec_boundary_negative_mapping:
+  bc7_axis_positive_oob_attribute_value_out_of_range:
+  - l2_normalize_L2_neg_bc7_axis_oob_pos_2x3_fp16
+  - l2_normalize_L2_neg_bc7_axis_oob_pos_2x3_fp32
+  bc8_axis_negative_oob_attribute_value_out_of_range:
+  - l2_normalize_L2_neg_bc8_axis_oob_neg_2x3_fp16
+  - l2_normalize_L2_neg_bc8_axis_oob_neg_2x3_fp32
+  bc9_rank0_shape_mismatch:
+  - l2_normalize_L2_neg_bc9_rank0_scalar_fp16
+  - l2_normalize_L2_neg_bc9_rank0_scalar_fp32
+  bc11_rank9_shape_mismatch:
+  - l2_normalize_L2_neg_bc11_rank9_fp16
+  - l2_normalize_L2_neg_bc11_rank9_fp32
+dtype_not_supported_cases:
+- l2_normalize_L2_neg_dtype_bf16_16x16
+- l2_normalize_L2_neg_dtype_fp64_16x16
+- l2_normalize_L2_neg_dtype_int32_16x16
+cases:
+- name: l2_normalize_L2_neg_bc7_axis_oob_pos_2x3_fp16
+  remark: expect_error:attribute_value_out_of_range; L2 negative; spec boundary_conditions[7]
+    axis=2 >= rank=2
+- name: l2_normalize_L2_neg_bc8_axis_oob_neg_2x3_fp16
+  remark: expect_error:attribute_value_out_of_range; L2 negative; spec boundary_conditions[8]
+    axis=-3 < -rank=2
+- name: l2_normalize_L2_neg_bc9_rank0_scalar_fp16
+  remark: expect_error:shape_mismatch; L2 negative; spec boundary_conditions[9] 0D
+    not in support set
+- name: l2_normalize_L2_neg_bc11_rank9_fp16
+  remark: expect_error:shape_mismatch; L2 negative; spec boundary_conditions[11] rank>8
+- name: l2_normalize_L2_neg_bc7_axis_oob_pos_2x3_fp32
+  remark: expect_error:attribute_value_out_of_range; L2 negative; spec boundary_conditions[7]
+    axis=2 >= rank=2
+- name: l2_normalize_L2_neg_bc8_axis_oob_neg_2x3_fp32
+  remark: expect_error:attribute_value_out_of_range; L2 negative; spec boundary_conditions[8]
+    axis=-3 < -rank=2
+- name: l2_normalize_L2_neg_bc9_rank0_scalar_fp32
+  remark: expect_error:shape_mismatch; L2 negative; spec boundary_conditions[9] 0D
+    not in support set
+- name: l2_normalize_L2_neg_bc11_rank9_fp32
+  remark: expect_error:shape_mismatch; L2 negative; spec boundary_conditions[11] rank>8
+- name: l2_normalize_L2_neg_axis_oob_multi_2x3x4
+  remark: expect_error:attribute_value_out_of_range; L2 negative; multi-axis with
+    one OOB element
+- name: l2_normalize_L2_neg_axis_eq_rank_2x3x4
+  remark: expect_error:attribute_value_out_of_range; L2 negative; axis==rank first
+    invalid positive
+- name: l2_normalize_L2_neg_axis_neg_rankm1_2x3x4
+  remark: expect_error:attribute_value_out_of_range; L2 negative; axis==-(rank+1)
+    first invalid negative
+- name: l2_normalize_L2_neg_dtype_bf16_16x16
+  remark: expect_error:dtype_not_supported; L2 negative; bfloat16 not in REG_OP
+- name: l2_normalize_L2_neg_dtype_fp64_16x16
+  remark: expect_error:dtype_not_supported; L2 negative; float64 not in REG_OP
+- name: l2_normalize_L2_neg_dtype_int32_16x16
+  remark: expect_error:dtype_not_supported; L2 negative; int32 not in REG_OP

@@ -1,0 +1,62 @@
+clause_id: TOPK-1
+title: '必须校验函数返回值 [适用: Host]'
+side: Host
+status: PASS
+files_reviewed:
+- op_host/l2_normalize_def.cpp
+- op_host/l2_normalize_infershape.cpp
+- op_host/arch35/l2_normalize_tiling.h
+- op_host/arch35/l2_normalize_tiling.cpp
+hypothesis:
+  H0: Host 侧所有指针/状态类函数返回值均已校验，或未校验点经调用链与消费者分析证明风险不可触发
+  H1: 存在未校验的函数返回值，导致空指针解引用或错误状态延续
+evidence_positive: []
+evidence_negative:
+- '防御存在: l2_normalize_infershape.cpp:32 OP_CHECK_NULL_WITH_CONTEXT(context, x_shape)
+  — GetInputShape 返回指针判空'
+- '防御存在: l2_normalize_infershape.cpp:34 OP_CHECK_NULL_WITH_CONTEXT(context, y_shape)
+  — GetOutputShape 返回指针判空'
+- '防御存在: l2_normalize_infershape.cpp:52 OP_CHECK_NULL_WITH_CONTEXT(context, xShapeRange)
+  — GetInputShapeRange 判空'
+- '防御存在: l2_normalize_infershape.cpp:54 OP_CHECK_NULL_WITH_CONTEXT(context, yShapeRange)
+  — GetOutputShapeRange 判空'
+- '防御存在: l2_normalize_infershape.cpp:58 if (xMin == nullptr || xMax == nullptr) —
+  GetMin/GetMax 返回指针判空后才使用'
+- '防御存在: l2_normalize_infershape.cpp:62 yShapeRange->GetMin()/GetMax() 内联判空后才进入 L64-68
+  拷贝循环'
+- '防御存在: l2_normalize_tiling.cpp:102 OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr)
+  — TilingContext::GetPlatformInfo 判空'
+- '防御存在: l2_normalize_tiling.cpp:105 OP_CHECK_IF(coreNum == 0, ...) — GetCoreNumAiv
+  返回值零值校验（运行时 tiling 路径）'
+- '防御存在: l2_normalize_tiling.cpp:107 OP_CHECK_IF(ubSize == 0, ...) — GetCoreMemSize
+  写出的 ubSize 零值校验'
+- '防御存在: l2_normalize_tiling.cpp:114/120 GetInputDesc/GetOutputDesc 返回指针均 OP_CHECK_NULL_WITH_CONTEXT
+  判空'
+- '防御存在: l2_normalize_tiling.cpp:134 GetAttrs() 返回指针判空；:136 GetAttrPointer 判空且 GetSize()>0
+  前置；:162 GetFloat 返回指针判空后解引用'
+- '防御存在: l2_normalize_tiling.cpp:346/372/421/466/529/721 六处 GetTilingData<T>() 返回指针均
+  OP_CHECK_NULL_WITH_CONTEXT 判空'
+- '防御存在: l2_normalize_tiling.cpp:762/768/783 CheckDtype/GetPlatformInfo/ResolveAttrs
+  的 graphStatus 返回值均经 OP_CHECK_IF 校验失败即 return ge::GRAPH_FAILED'
+- '防御存在: l2_normalize_tiling.cpp:773 GetInputShape 判空；:787 GetWorkspaceSizes(1) 返回指针判空后写
+  currentWorkspace[0]'
+- '防御存在: l2_normalize_tiling.cpp:822/824 TilingParse 中 GetCompiledInfo/GetPlatformInfo
+  返回指针均判空'
+residual_observations:
+- location: op_host/arch35/l2_normalize_tiling.cpp:826-827
+  description: TilingParseForL2Normalize 中 GetCoreNumAiv()/GetCoreMemSize() 结果直接写入
+    compileInfoPtr->coreNum/ubSize，未像运行时路径 (tiling.cpp:105/107) 那样做零值校验
+  excluded_reason: L2NormalizeCompileInfo 经 grep 证实全仓无消费者（仅 TilingParse 写入 tiling.cpp:821-827、注册
+    :833 与 UT 结构体定义引用），运行时 tiling 走 context->GetPlatformInfo() 独立查询且自带零值校验；未校验值无读取方，风险不可触发（方法论步骤4：上下文可证明不可能触发风险则排除）
+- location: op_host/arch35/l2_normalize_tiling.cpp:137
+  description: axisAttr->GetData() 返回指针 reinterpret_cast 后未判空
+  excluded_reason: tiling.cpp:136 已有 axisAttr != nullptr && axisAttr->GetSize() >
+    0 前置防御（负向证据-20%）；ContinuousVector 在 size>0 时 GetData() 返回内部缓冲非空属容器不变量，为 canndev
+    内置算子标准取 ListInt 属性模式
+- location: op_host/l2_normalize_infershape.cpp:43
+  description: SetOutputDataType 返回的 graphStatus 未检查
+  excluded_reason: OUTPUT_Y_IDX=0 为 constexpr 且 def.cpp:37 恰好注册 1 个输出（this->Output("y")），索引恒有效不可失败；canndev
+    内置算子 InferDataType 均为此标准范式；模式不匹配条款示例（指针返回值未判空解引用）
+findings: []
+conclusion: 条款范围内的全部指针返回值（GetAttrs/GetAttrPointer/GetFloat/GetInputDesc/GetOutputDesc/GetTilingData/GetWorkspaceSizes/GetPlatformInfo/GetCompiledInfo/GetInputShape/GetOutputShape/GetInputShapeRange/GetOutputShapeRange/GetMin/GetMax）均判空后使用；辅助函数（CheckDtype/GetPlatformInfo/ResolveAttrs）返回值均经
+  OP_CHECK_IF 校验。三个残余未校验点经调用链与消费者分析证明风险不可触发，自信值约 12%（远低于 70% 判违规门槛），判定 PASS。

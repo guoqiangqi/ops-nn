@@ -1,0 +1,5 @@
+type: clause
+clause_id: PERF-7
+clause_title: 尾块处理正确性
+category: clause
+status: PASS

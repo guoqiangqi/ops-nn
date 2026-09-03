@@ -1,0 +1,33 @@
+[run ] elewise_f16_multicore_tail   tmpl=elewise      dtype=fp16 shape=[5000] axis=[] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=2.136e-04 (gates ratio>=0.99 maxAbs<=0.1)
+[run ] elewise_f32_multicore_tail   tmpl=elewise      dtype=fp32 shape=[5000] axis=[] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=1.192e-07 (gates ratio>=0.99 maxAbs<=0.01)
+[run ] arfull_f16_pad2vl_multibatch tmpl=ar_fullload  dtype=fp16 shape=[512, 100] axis=[1] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=2.433e-04 (gates ratio>=0.99 maxAbs<=0.1)
+[run ] arfull_f32_pad2vl_multibatch tmpl=ar_fullload  dtype=fp32 shape=[512, 100] axis=[1] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=7.361e-08 (gates ratio>=0.99 maxAbs<=0.01)
+[run ] arsplit_f16_twochunk         tmpl=ar_split_d   dtype=fp16 shape=[4, 20000] axis=[1] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=1.505e-05 (gates ratio>=0.99 maxAbs<=0.1)
+[run ] arsplit_f32_twochunk         tmpl=ar_split_d   dtype=fp32 shape=[4, 20000] axis=[1] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=3.020e-09 (gates ratio>=0.99 maxAbs<=0.01)
+[run ] ara_f16_fullload             tmpl=ara_strided  dtype=fp16 shape=[4, 64, 128] axis=[1] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=2.428e-04 (gates ratio>=0.99 maxAbs<=0.1)
+[run ] ara_f16_rowsplit             tmpl=ara_strided  dtype=fp16 shape=[2, 300, 64] axis=[1] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=1.757e-04 (gates ratio>=0.99 maxAbs<=0.1)
+[run ] ara_f32_fullload             tmpl=ara_strided  dtype=fp32 shape=[4, 64, 128] axis=[1] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=1.224e-07 (gates ratio>=0.99 maxAbs<=0.01)
+[run ] mseg_f16_bc4_arar            tmpl=multi_seg    dtype=fp16 shape=[2, 3, 4] axis=[0, 2] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=1.827e-04 (gates ratio>=0.99 maxAbs<=0.1)
+[run ] mseg_f16_rar_ara             tmpl=multi_seg    dtype=fp16 shape=[2, 3, 4, 5] axis=[0, 2] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=2.374e-04 (gates ratio>=0.99 maxAbs<=0.1)
+[run ] mseg_f32_bc4_arar            tmpl=multi_seg    dtype=fp32 shape=[2, 3, 4] axis=[0, 2] eps=0.0001
+       -> PASS: ratio=1.000000 maxAbs=4.954e-08 (gates ratio>=0.99 maxAbs<=0.01)
+[run ] mseg_f16_eps0                tmpl=multi_seg    dtype=fp16 shape=[2, 3, 4, 5] axis=[1, 3] eps=0
+       -> PASS: ratio=1.000000 maxAbs=1.888e-04 (gates ratio>=0.99 maxAbs<=0.1)
+
+============================================================================
+l2_normalize iteration-2 integration smoke (cannsim): 13 cases
+  PASS=13  FAIL=0  RUN_FAIL=0
+  max_abs_error : 2.136e-04, 1.192e-07, 2.433e-04, 7.361e-08, 1.505e-05, 3.020e-09, 2.428e-04, 1.757e-04, 1.224e-07, 1.827e-04, 2.374e-04, 4.954e-08, 1.888e-04
+  matched_ratio : 1.000000, 1.000000, 1.000000, 1.000000, 1.000000, 1.000000, 1.000000, 1.000000, 1.000000, 1.000000, 1.000000, 1.000000, 1.000000
+============================================================================

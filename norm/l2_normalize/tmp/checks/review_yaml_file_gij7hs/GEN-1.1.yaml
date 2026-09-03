@@ -1,0 +1,5 @@
+type: clause
+clause_id: GEN-1.1
+clause_title: 对所有外部数据进行合法性检查
+category: clause
+status: PASS

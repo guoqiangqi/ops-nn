@@ -1,0 +1,363 @@
+{
+  "platform": "DAV_3510 / ASCEND950 (Ascend950PR), core_count=64, ub_size=248KB",
+  "platform_cores": 64,
+  "tiling_keys": [
+    1,
+    256,
+    513,
+    769,
+    1025,
+    1281
+  ],
+  "dtype_tensors": [
+    {
+      "tensor": "x",
+      "param": "x_dtype"
+    }
+  ],
+  "dtypes": [
+    "float16",
+    "float32"
+  ],
+  "groups": [
+    {
+      "id": "G1",
+      "mode": "EMPTY — info.totalNum==0（任一 dim 为 0 的空张量），无数据访问回退，key=1",
+      "constraint_note": "info.totalNum 恒为 0（l2_normalize_tiling.cpp:794 优先级最高，任一维为 0 即触发）；info.rSize ∈ [1,128] 仅作伴随非零维用于构造 [0, r] 形空张量（axis=[1]）；eps 原样透传不影响路由；无数据访问、无语义承诺。",
+      "group_dims": {
+        "info.rSize": {
+          "lo": 1,
+          "hi": 128,
+          "count": 10
+        }
+      },
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T1K1",
+            "key": 1,
+            "dims": {
+              "info.totalNum": {
+                "value": 0
+              }
+            }
+          }
+        ],
+        "float32": [
+          {
+            "path": "T1K1",
+            "key": 1,
+            "dims": {
+              "info.totalNum": {
+                "value": 0
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "G2",
+      "mode": "ELEWISE — axisList.empty()==true（axis 属性空/缺省 {}），无规约逐元素 y=x/sqrt(max(x*x,eps))，key=256",
+      "constraint_note": "axisList.empty() 恒为 true（axis 为空列表或缺省 {}，l2_normalize_tiling.cpp:798）；info.totalNum ∈ [1,500]（totalNum==0 已被 G1 优先接管，故 ≥1）；dtype 不进 key（binary.json 双变体）。",
+      "group_dims": {
+        "info.totalNum": {
+          "lo": 1,
+          "hi": 500,
+          "count": 10
+        }
+      },
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T2K1",
+            "key": 256,
+            "dims": {
+              "axisList.empty()": {
+                "value": true
+              }
+            }
+          }
+        ],
+        "float32": [
+          {
+            "path": "T2K1",
+            "key": 256,
+            "dims": {
+              "axisList.empty()": {
+                "value": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "G3",
+      "mode": "AR — info.segCount==1 && info.a0Size==1（单尾轴 R 段）：rSize 在 UB 驻留阈值内 → AR_FULLLOAD(key=513)，超阈值 → AR_SPLIT_D(key=769)",
+      "constraint_note": "info.segCount 恒 1、info.a0Size 恒 1（单 R 段位于最内层，l2_normalize_tiling.cpp:802）；路由由 info.rSize 与 dtype 决定：float16 时 info.rSize ≤ 20096 → key 513（全行驻留 UB），≥ 20097 → key 769（列分块）；float32 时 ≤ 12032 → 513，≥ 12033 → 769（UB 预算 240KB = 248KB-8KB 预留推导，等价推导见 S2P2_traceability.md）；info.a1Size ∈ [1,16] 为行数（tensor 空间维度）。",
+      "group_dims": {
+        "info.a1Size": {
+          "lo": 1,
+          "hi": 16,
+          "count": 10
+        }
+      },
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T3K1",
+            "key": 513,
+            "dims": {
+              "info.segCount": {
+                "value": 1
+              },
+              "info.a0Size": {
+                "value": 1
+              },
+              "info.rSize": {
+                "lo": 1,
+                "hi": 20096,
+                "count": 5
+              }
+            }
+          },
+          {
+            "path": "T3K2",
+            "key": 769,
+            "dims": {
+              "info.segCount": {
+                "value": 1
+              },
+              "info.a0Size": {
+                "value": 1
+              },
+              "info.rSize": {
+                "lo": 20097,
+                "hi": 65536,
+                "count": 5
+              }
+            }
+          }
+        ],
+        "float32": [
+          {
+            "path": "T3K1",
+            "key": 513,
+            "dims": {
+              "info.segCount": {
+                "value": 1
+              },
+              "info.a0Size": {
+                "value": 1
+              },
+              "info.rSize": {
+                "lo": 1,
+                "hi": 12032,
+                "count": 5
+              }
+            }
+          },
+          {
+            "path": "T3K2",
+            "key": 769,
+            "dims": {
+              "info.segCount": {
+                "value": 1
+              },
+              "info.a0Size": {
+                "value": 1
+              },
+              "info.rSize": {
+                "lo": 12033,
+                "hi": 65536,
+                "count": 5
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "G4",
+      "mode": "ARA_STRIDED — info.segCount==1 && info.a0Size>1（单 R 段非尾轴，A0 列分块 + rChunk 行批），key=1025",
+      "constraint_note": "info.segCount 恒 1、info.a0Size ∈ [2,256] >1（R 段内侧仍有 A 维，l2_normalize_tiling.cpp:811）；info.rSize ∈ [1,320] 跨越 255（repeatTimes uint8 上界）：≤255 为 rChunk==rSize 的 full-load 形态、>255 为 rChunk<rSize 的行分块形态（同 key 1025 参数变体，l2_normalize_tiling.cpp:510/:311）；info.a1Size ∈ [1,8] 为行数。",
+      "group_dims": {
+        "info.rSize": {
+          "lo": 1,
+          "hi": 320,
+          "count": 10
+        },
+        "info.a1Size": {
+          "lo": 1,
+          "hi": 8,
+          "count": 10
+        }
+      },
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T4K1",
+            "key": 1025,
+            "dims": {
+              "info.segCount": {
+                "value": 1
+              },
+              "info.a0Size": {
+                "lo": 2,
+                "hi": 256,
+                "count": 5
+              }
+            }
+          }
+        ],
+        "float32": [
+          {
+            "path": "T4K1",
+            "key": 1025,
+            "dims": {
+              "info.segCount": {
+                "value": 1
+              },
+              "info.a0Size": {
+                "lo": 2,
+                "hi": 256,
+                "count": 5
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "G5",
+      "mode": "MULTI_SEG — info.segCount>=2（≥2 个 R 段，嵌套展开），key=1281",
+      "constraint_note": "info.segCount ∈ {2,3,4}（相邻同类型维已合并故 R 段交替出现，rank ≤ 8 内最多 4 段）；rank ≤ 8 约束（RANK_MAX=8，l2_normalize_tiling.cpp:776）：最深结构 rank = (a1Size>1) + segCount + (segCount-1) + (innerA0Size>1)，segCount=4 时 a1Size 与 innerA0Size 不可同时 >1（否则 rank=9 超限），以独立 entry 固定 a1Size==1 或 innerA0Size==1 保障；info.a1Size==1 时序列 R 前导（tiling 前插 A[1] 组维，l2_normalize_tiling.cpp:608-609），>1 为 A 前导；info.innerA0Size==1 ⟺ 序列以 R 结尾（AR 内层块形态），≥2 ⟺ 以 A 结尾（ARA 内层 tile 形态，l2_normalize_tiling.cpp:615）；segCount ∈ {2,3} 时两维自由组合覆盖全部四种前后缀；info.rSize ∈ [1,32] 为首 R 段长度，中间段尺寸由用例构造派生。",
+      "group_dims": {
+        "info.rSize": {
+          "lo": 1,
+          "hi": 32,
+          "count": 10
+        }
+      },
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "dims": {
+              "info.segCount": {
+                "values": [
+                  2,
+                  3
+                ]
+              },
+              "info.a1Size": {
+                "lo": 1,
+                "hi": 8,
+                "count": 5
+              },
+              "info.innerA0Size": {
+                "lo": 1,
+                "hi": 8,
+                "count": 5
+              }
+            }
+          },
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "dims": {
+              "info.segCount": {
+                "value": 4
+              },
+              "info.a1Size": {
+                "value": 1
+              },
+              "info.innerA0Size": {
+                "lo": 2,
+                "hi": 8,
+                "count": 5
+              }
+            }
+          },
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "dims": {
+              "info.segCount": {
+                "value": 4
+              },
+              "info.a1Size": {
+                "lo": 2,
+                "hi": 8,
+                "count": 5
+              },
+              "info.innerA0Size": {
+                "value": 1
+              }
+            }
+          }
+        ],
+        "float32": [
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "dims": {
+              "info.segCount": {
+                "values": [
+                  2,
+                  3
+                ]
+              },
+              "info.a1Size": {
+                "lo": 1,
+                "hi": 8,
+                "count": 5
+              },
+              "info.innerA0Size": {
+                "lo": 1,
+                "hi": 8,
+                "count": 5
+              }
+            }
+          },
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "dims": {
+              "info.segCount": {
+                "value": 4
+              },
+              "info.a1Size": {
+                "value": 1
+              },
+              "info.innerA0Size": {
+                "lo": 2,
+                "hi": 8,
+                "count": 5
+              }
+            }
+          },
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "dims": {
+              "info.segCount": {
+                "value": 4
+              },
+              "info.a1Size": {
+                "lo": 2,
+                "hi": 8,
+                "count": 5
+              },
+              "info.innerA0Size": {
+                "value": 1
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-1.5
+clause_title: 宏、枚举值采用全大写下划线连接
+category: style
+status: PASS

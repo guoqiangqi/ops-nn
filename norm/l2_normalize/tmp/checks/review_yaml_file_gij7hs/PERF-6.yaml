@@ -1,0 +1,5 @@
+type: clause
+clause_id: PERF-6
+clause_title: 避免 GM 重复读取
+category: clause
+status: PASS

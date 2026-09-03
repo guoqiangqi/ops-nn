@@ -1,0 +1,181 @@
+{
+  "status": "failed",
+  "op_name": "l2_normalize",
+  "duration_s": 8.766,
+  "counts": {
+    "low_cases": 82,
+    "high_cases": 738,
+    "low_csv_rows": 82,
+    "high_csv_rows": 738
+  },
+  "steps": {
+    "input_check": {
+      "status": "passed",
+      "required_for_csv": [
+        "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox",
+        "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/S5_cases_low.json",
+        "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/S5_cases_high.json",
+        "/workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_generate_kernel_csv.py",
+        "/workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_validate_csv.py",
+        "/workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_precheck_env.py"
+      ],
+      "optional_for_kernel": [
+        "/workspace/cannbot-debug/L2Normalize/ops-test-kit"
+      ],
+      "missing_required_for_csv": [],
+      "missing_optional_for_kernel": []
+    },
+    "generate_csv": {
+      "cmd": "python3 /workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_generate_kernel_csv.py --op-name l2_normalize --low-cases /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/S5_cases_low.json --high-cases /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/S5_cases_high.json --low-csv /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_low.csv --high-csv /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_high.csv",
+      "cwd": "/workspace/cannbot-debug/L2Normalize",
+      "returncode": 0,
+      "duration_s": 0.061,
+      "stdout_tail": "",
+      "stderr_tail": "PASS: wrote 82 low rows to /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_low.csv\nPASS: wrote 738 high rows to /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_high.csv\n",
+      "low_csv_rows": 82,
+      "high_csv_rows": 738,
+      "status": "passed"
+    },
+    "validate_low_csv": {
+      "cmd": "python3 /workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_validate_csv.py /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_low.csv",
+      "cwd": "/workspace/cannbot-debug/L2Normalize",
+      "returncode": 0,
+      "duration_s": 0.024,
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "passed"
+    },
+    "validate_high_csv": {
+      "cmd": "python3 /workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_validate_csv.py /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_high.csv",
+      "cwd": "/workspace/cannbot-debug/L2Normalize",
+      "returncode": 0,
+      "duration_s": 0.03,
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "passed"
+    },
+    "precheck": {
+      "cmd": "python3 /workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_precheck_env.py --whitebox-dir /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox --ops-test-kit-path /workspace/cannbot-debug/L2Normalize/ops-test-kit --setenv-path /workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0/set_env.sh",
+      "cwd": "/workspace/cannbot-debug/L2Normalize",
+      "returncode": 0,
+      "duration_s": 0.499,
+      "stdout_tail": "",
+      "stderr_tail": "PASS: TTK environment precheck passed, see /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_precheck_report.json\n",
+      "precheck_status": "passed",
+      "kernel_gate": {
+        "status": "passed",
+        "reason": "passed"
+      },
+      "status": "passed"
+    },
+    "run_low_one": {
+      "cmd": "python3 -m ttk kernel -i /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_low.csv -o /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_low_one_result.csv -t case00001 --pc 1 --seed 42 --golden-mode Disable",
+      "cwd": "/workspace/cannbot-debug/L2Normalize/ops-test-kit",
+      "returncode": 0,
+      "duration_s": 8.143,
+      "stdout_tail": "d] [loader.py:157]: Loading config: /root/.config/ttk/ttk.conf.yaml \n2026-09-03 16:54:44,254 [INFO] [897021 MP MT] [object.py:142]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... \n2026-09-03 16:54:45,042 [INFO] [897312 KBS MT] [knowledge_base.py:34]: KnowledgeBaseInterface init success. \n2026-09-03 16:54:45,255 [INFO] [897021 MP MT] [object.py:142]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... \n2026-09-03 16:54:46,255 [INFO] [897021 MP MT] [object.py:149]: Knowledge base Server Pid: 897312 \n2026-09-03 16:54:46,255 [INFO] [897021 MP MT] [instance_base.py:445]: Initialize output csv file... \n2026-09-03 16:54:46,274 [INFO] [897021 MP MT] [instance_base.py:168]: Process per device: 1 \n2026-09-03 16:54:46,274 [INFO] [897021 MP MT] [instance_base.py:170]: Preparing Task Executors... \n2026-09-03 16:54:46,374 [DEBUG] [898052 D0P0 MainThread] [loader.py:157]: Loading config: /root/.config/ttk/ttk.conf.yaml \n2026-09-03 16:54:46,637 [INFO] [897021 MP MT] [instance_base.py:305]: \n+-------------------------------------------------------------------------------------------------------+\n| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 4s Rev: 43498c4                       |\n+-------------------------------------------------------------------------------------------------------+\n| 6   Ascend950PR_9579 V100 ???C IMPORTANT  | 898052 D0P0             UNKNOWN              IDLE     0s  |\n| AIC   0  % 100  Mhz / 1650 Mhz            |                                                           |\n| VEC   0  % ???? Mhz                       |                                                           |\n| HBM   4  % 3200 Mhz Bandwidth: 0  %       |                                                           |\n+-------------------------------------------------------------------------------------------------------+ \n2026-09-03 16:54:46,650 [INFO] [898052 D0P0 MainThread] [cext_loader.py:107]: On-demand build: compiling libttk_error_manager_cleaner.so from /workspace/cannbot-debug/L2Normalize/ops-test-kit/csrc/error_manager_cleaner \n-- The CXX compiler identification is GNU 13.3.0\n-- Detecting CXX compiler ABI info\n-- Detecting CXX compiler ABI info - done\n-- Check for working CXX compiler: /usr/bin/c++ - skipped\n-- Detecting CXX compile features\n-- Detecting CXX compile features - done\n-- Configuring done\n-- Generating done\n-- Build files have been written to: /workspace/cannbot-debug/L2Normalize/ops-test-kit/csrc/error_manager_cleaner/build\n[ 50%] Building CXX object CMakeFiles/ttk_error_manager_cleaner.dir/error_manager_cleaner.cpp.o\n[100%] Linking CXX shared library libttk_error_manager_cleaner.so\n[100%] Built target ttk_error_manager_cleaner\n2026-09-03 16:54:46,889 [WARNING] [897021 MP MT] [object.py:158]: Compilation process of mode Dyn skipped for testcase case00001 because of SOC_NOT_SUPPORT \n2026-09-03 16:54:46,914 [INFO] [898052 case00001 OnParseParameters] [profiling.py:559]: \n########################\nPerformance result:                Comparison result:                 Memory check:\nDYN_PERF: SOC_NOT_SUPPORT          DYN_GOLD: SOC_NOT_SUPPORT          DYN_MEM: UNKNOWN                 \nCST_PERF: SOC_NOT_SUPPORT          CST_GOLD: SOC_NOT_SUPPORT          CST_MEM: UNKNOWN                 \nBIN_PERF: SOC_NOT_SUPPORT          BIN_GOLD: SOC_NOT_SUPPORT          BIN_MEM: UNKNOWN                 \nSTATUS: SOC_NOT_SUPPORT            PRECISION_STATUS: SOC_NOT_SUPPORT\n########################\n \n2026-09-03 16:54:46,920 [INFO] [897021 MP MT] [instance_base.py:147]: ttk Profiling complete \n2026-09-03 16:54:46,941 [INFO] [897021 MP MT] [heartbeat_manager.py:158]: tenant df203dbcf121 deleted on 127.0.0.1:9099 \n2026-09-03 16:54:48,979 [INFO] [897021 MP MT] [instance_base.py:329]: \n==================== TTK Test Summary ===================\n  Total    : 1\n  PASS     : 0\n  FAIL     : 0\n  SKIP/NA  : 1\n  PassRate : 0.00%  (0/1)\n========================================================= \n",
+      "stderr_tail": "",
+      "testcase_name": "case00001",
+      "inspection": {
+        "status": "failed",
+        "execution_pass": false,
+        "result_csv": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_low_one_result.csv",
+        "expected_testcase": "case00001",
+        "selected_testcase": "case00001",
+        "checks": {
+          "command_returncode": 0,
+          "command_returncode_zero": true,
+          "result_csv_exists": true,
+          "row_count": 1,
+          "row_found": true,
+          "required_fields_present": true,
+          "dyn_precision": "SOC_NOT_SUPPORT",
+          "memory_oob_status": "PASS"
+        },
+        "observed_fields": {
+          "dyn_precision": "SOC_NOT_SUPPORT",
+          "perf_status": "SOC_NOT_SUPPORT",
+          "memory_oob_status": "PASS"
+        },
+        "pass_conditions": [
+          "TTK kernel command returncode is 0",
+          "result CSV exists",
+          "target testcase row exists",
+          "required fields exist: testcase_name, dyn_precision, memory_oob_status",
+          "dyn_precision is SUPPRESSED under --golden-mode Disable",
+          "memory_oob_status is PASS or empty"
+        ],
+        "failures": [
+          "dyn_precision must be SUPPRESSED under --golden-mode Disable"
+        ]
+      },
+      "status": "failed",
+      "reason": "kernel_execution_failed"
+    }
+  },
+  "outputs": {
+    "low_csv": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_low.csv",
+    "high_csv": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_high.csv",
+    "precheck_report": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_precheck_report.json",
+    "low_result_csv": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_low_one_result.csv",
+    "high_result_csv": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_high_one_result.csv",
+    "module_report": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_module_report.json"
+  },
+  "kernel_gate": {
+    "status": "passed",
+    "reason": "passed"
+  },
+  "acceptance": {
+    "accepted": false,
+    "status": "failed",
+    "reason": "dyn_precision must be SUPPRESSED under --golden-mode Disable",
+    "summary": "TTK module acceptance failed: result CSV inline analysis rejected at least one case.",
+    "criteria": {
+      "source": "result_csv_inline_analysis",
+      "required_result_fields": [
+        "testcase_name",
+        "dyn_precision",
+        "memory_oob_status"
+      ],
+      "accepted_dyn_precision": [
+        "SUPPRESSED"
+      ],
+      "accepted_memory_oob_status": [
+        "",
+        "PASS"
+      ],
+      "perf_status_required": false
+    },
+    "results": {
+      "low": {
+        "accepted": false,
+        "testcase_name": "case00001",
+        "dyn_precision": "SOC_NOT_SUPPORT",
+        "memory_oob_status": "PASS",
+        "result_csv": "/workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/whitebox/ttk_l2_normalize_cases_low_one_result.csv"
+      },
+      "high": {
+        "accepted": false,
+        "testcase_name": "",
+        "dyn_precision": "",
+        "memory_oob_status": "",
+        "result_csv": ""
+      }
+    },
+    "failures": [
+      "run_low_one: dyn_precision must be SUPPRESSED under --golden-mode Disable"
+    ],
+    "next_action": "inspect failed step and its inspection.failures in ttk_module_report.json"
+  },
+  "issues": [
+    {
+      "step": "run_low_one",
+      "reason": "low_kernel_execution_failed"
+    },
+    {
+      "step": "module",
+      "reason": "low kernel execution failed"
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,5 @@
+type: clause
+clause_id: API-10
+clause_title: DataCopy 与 DataCopyPad 的 blockLen 单位差异
+category: clause
+status: PASS

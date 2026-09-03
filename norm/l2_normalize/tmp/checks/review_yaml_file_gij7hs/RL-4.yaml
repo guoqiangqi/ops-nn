@@ -1,0 +1,76 @@
+type: clause
+clause_id: RL-4
+clause_title: 确保无符号整数运算不回绕
+category: clause
+status: FAIL
+confidence: HIGH
+problem_desc: MULTI_SEG 模板中 alignedAcc_（Host 递推的累加器物理槽位数，无任何上界校验）的窄化转换回绕：(1) multi_seg.h:165/166
+  `pipe_.InitBuffer(accBuf_/denBuf_, (alignedAcc_ + V_LENGTH) * sizeof(float))` —
+  InitBuffer 的 len 形参为 uint32_t（SDK kernel_tpipe.h:463 实证），uint64 乘积在 alignedAcc_
+  ≥ 2^30-64 时回绕，accBuf/denBuf 被分配成极小 buffer，随后 multi_seg.h:189 `Duplicate(accLocal,
+  0.0f, static_cast<int32_t>(alignedAcc_))` 仍按未截断的 alignedAcc_ 巨量清零，UB 越界写（把本应显性失败的
+  InitBuffer 超预算变成静默内存踩踏）；(2) multi_seg.h:412 `vlChunks = static_cast<uint16_t>((alignedAcc_
+  + V_LENGTH - 1) / V_LENGTH)` 在 alignedAcc_ > 4194240 时回绕，ComputeDenominator 漏算分母。根因：op_host/arch35/l2_normalize_tiling.cpp
+  FillMultiSegTiling 的 UB 求解循环（672-706 行）只能收缩 rowsB/cols/tileA0/rChunk，acc 项 2*(alignedAcc+VL)*4（MsCostArBlock/MsCostAraTile:571/589）不可约减，求解触底后无预算复检，且
+  segCount≥2 无条件路由 MULTI_SEG（815-816 行）— alignedAcc > 约 3 万（合法输入 [2,4,4096,4,64] axis=[1,3]，仅
+  33MB）时 kernel InitBuffer 即超 UB 失败，alignedAcc ≥ 2^30 时 uint32 回绕转为越界写。其余 InitBuffer
+  长度（tileBytes/sqBuf/tmpBuf 等）均由 Host 预算不等式有界，安全。同类窄化点：ara_strided.h:280/296 与 multi_seg.h:257/540
+  `static_cast<uint32_t>((a0Size_/innerCols_ - cols) * sizeof(T_X))` — 跨 A0 字节 stride
+  ≥ 2^32（a0Size ≥ 2^30，ARA 的 A0-tile 设计明确意图支持大 a0Size）时回绕致 GM 错址/静默错数；3510 的 DataCopyExtParams.srcStride/dstStride
+  本为 int64_t（SDK kernel_struct_data_copy.h:197-206），先窄化 uint32 再传入 int64 字段既不必要又有损。
+code_snippet:
+  file_path: ops-nn/norm/l2_normalize/op_kernel/arch35/l2_normalize_regbase_multi_seg.h
+  start_line: 160
+  end_line: 169
+  code: '// partialBuf: RA column partial vector (alignedCols width; 1-element floor
+    when endsWithR)
+
+    uint64_t partialCols = endsWithA_ ? sqColsMax_ : 1;
+
+    pipe_.InitBuffer(partialBuf_, (partialCols + V_LENGTH) * sizeof(float));
+
+    // accBuf / denBuf: segment accumulator + denominator (innermost-A0 column vector,
+
+    // alignedAcc physical slots - the 32B-padded layout)
+
+    pipe_.InitBuffer(accBuf_, (alignedAcc_ + V_LENGTH) * sizeof(float));
+
+    pipe_.InitBuffer(denBuf_, (alignedAcc_ + V_LENGTH) * sizeof(float));
+
+    // tmpBuf: ReduceSum explicit sharedTmpBuffer (reduce.h overload; UB LocalTensor)
+
+    uint64_t tmpBufBytes = ComputeReduceBufSize(rowBatchCap_ * sqColsMax_);
+
+    pipe_.InitBuffer(tmpBuf_, tmpBufBytes);
+
+    '
+  line_verified: true
+evidence:
+  positive:
+  - type: 规范违反
+    score: +40%
+    desc: 无界 uint64 乘积未经范围检查窄化传入 uint32/uint16 形参，属条例"回绕后再使用，值已经错了"模式：multi_seg.h:165/166
+      InitBuffer(uint32_t len)（SDK kernel_tpipe.h:463）在 alignedAcc_ ≥ 2^30-64 回绕；multi_seg.h:412
+      uint16 vlChunks 在 alignedAcc_ > 4194240 回绕；ara_strided.h:280/296、multi_seg.h:257/540
+      uint32 stride 预窄化在字节 stride ≥ 2^32 回绕（3510 字段实为 int64_t，SDK kernel_struct_data_copy.h:197-206）
+  - type: 上下文防御缺失
+    score: +30%
+    desc: alignedAcc_ 唯一来源为 Host FillMultiSegTiling 递推 phys[2]（tiling.cpp:644-655），全仓
+      Grep 无上界校验；Step3 UB 求解循环（tiling.cpp:672-706）无法收缩 acc 项且求解后无预算复检；kernel 侧 multi_seg.h:88-91
+      的 0→1 clamp 仅覆盖 ubFactorN/chunkCols/rChunkMax/tileA0Len，不覆盖 alignedAcc_
+  - type: 数据流风险
+    score: +15%
+    desc: alignedAcc_/a0Size_/innerCols_ 由外部 shape（spec 仅约束 rank∈[1,8]，无 dim 上限）经
+      TilingData 透传，值域不可控
+  - type: 领域关联
+    score: +10%
+    desc: 条例 Kernel 侧说明点名"Kernel 中大量使用 uint32_t 进行 tileLength、blockLength 计算，需防止回绕"，本组站点即
+      uint32 buffer 长度与 DataCopy stride 计算
+  negative: []
+  confidence_value: 95%
+fix_suggestion: 1) Host：FillMultiSegTiling Step3 求解循环结束后复检 MsCostArBlock/MsCostAraTile(最终
+  rowsB/cols, alignedAcc, es) ≤ ubBudget（acc 项 2*(alignedAcc+64)*4 不可约减，超限即累加器放不下），超限按公共错误契约返回
+  GRAPH_FAILED；2) Kernel：accBuf/denBuf 长度改由 Host 传入已校验的 uint32 字段（TilingData 承载），multi_seg.h:412
+  vlChunks 与 :189 Duplicate count 用有界等价重写并加 ASCENDC_ASSERT 界检查；3) ara_strided.h:280/296、multi_seg.h:257/540：去掉
+  static_cast<uint32_t>，直接以 int64_t 传 stride（3510 DataCopyExtParams 字段本为 int64_t），并在
+  Host 侧约束 a0Size*es 不超 API 上界 2^40-1。

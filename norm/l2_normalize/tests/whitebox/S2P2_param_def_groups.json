@@ -1,0 +1,183 @@
+{
+  "platform": "DAV_3510 / ASCEND950 (Ascend950PR), core_count=64, ub_size=248KB",
+  "platform_cores": 64,
+  "tiling_keys": [1, 256, 513, 769, 1025, 1281],
+  "dtype_tensors": [
+    {"tensor": "x", "param": "x_dtype"}
+  ],
+  "groups": [
+    {
+      "id": "G1",
+      "mode": "EMPTY — info.totalNum==0（任一 dim 为 0 的空张量），无数据访问回退，key=1",
+      "group_dims": {
+        "info.rSize": [23, 31, 33, 53, 66, 95, 96, 103, 115, 120]
+      },
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T1K1",
+            "key": 1,
+            "info.totalNum": [0]
+          }
+        ],
+        "float32": [
+          {
+            "path": "T1K1",
+            "key": 1,
+            "info.totalNum": [0]
+          }
+        ]
+      },
+      "constraint_note": "info.totalNum 恒为 0（l2_normalize_tiling.cpp:794 优先级最高，任一维为 0 即触发）；info.rSize ∈ [1,128] 仅作伴随非零维用于构造 [0, r] 形空张量（axis=[1]）；eps 原样透传不影响路由；无数据访问、无语义承诺。"
+    },
+    {
+      "id": "G2",
+      "mode": "ELEWISE — axisList.empty()==true（axis 属性空/缺省 {}），无规约逐元素 y=x/sqrt(max(x*x,eps))，key=256",
+      "group_dims": {
+        "info.totalNum": [5, 6, 62, 118, 162, 260, 365, 406, 409, 446]
+      },
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T2K1",
+            "key": 256,
+            "axisList.empty()": [true]
+          }
+        ],
+        "float32": [
+          {
+            "path": "T2K1",
+            "key": 256,
+            "axisList.empty()": [true]
+          }
+        ]
+      },
+      "constraint_note": "axisList.empty() 恒为 true（axis 为空列表或缺省 {}，l2_normalize_tiling.cpp:798）；info.totalNum ∈ [1,500]（totalNum==0 已被 G1 优先接管，故 ≥1）；dtype 不进 key（binary.json 双变体）。"
+    },
+    {
+      "id": "G3",
+      "mode": "AR — info.segCount==1 && info.a0Size==1（单尾轴 R 段）：rSize 在 UB 驻留阈值内 → AR_FULLLOAD(key=513)，超阈值 → AR_SPLIT_D(key=769)",
+      "group_dims": {
+        "info.a1Size": [1, 3, 5, 6, 8, 10, 12, 13, 14, 15]
+      },
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T3K1",
+            "key": 513,
+            "info.segCount": [1],
+            "info.a0Size": [1],
+            "info.rSize": [6141, 6699, 12746, 12766, 17308]
+          },
+          {
+            "path": "T3K2",
+            "key": 769,
+            "info.segCount": [1],
+            "info.a0Size": [1],
+            "info.rSize": [23480, 37844, 43505, 48242, 60556]
+          }
+        ],
+        "float32": [
+          {
+            "path": "T3K1",
+            "key": 513,
+            "info.segCount": [1],
+            "info.a0Size": [1],
+            "info.rSize": [1913, 4230, 6967, 7979, 9245]
+          },
+          {
+            "path": "T3K2",
+            "key": 769,
+            "info.segCount": [1],
+            "info.a0Size": [1],
+            "info.rSize": [13906, 15688, 39279, 43098, 62852]
+          }
+        ]
+      },
+      "constraint_note": "info.segCount 恒 1、info.a0Size 恒 1（单 R 段位于最内层，l2_normalize_tiling.cpp:802）；路由由 info.rSize 与 dtype 决定：float16 时 info.rSize ≤ 20096 → key 513（全行驻留 UB），≥ 20097 → key 769（列分块）；float32 时 ≤ 12032 → 513，≥ 12033 → 769（UB 预算 240KB = 248KB-8KB 预留推导，等价推导见 S2P2_traceability.md）；info.a1Size ∈ [1,16] 为行数（tensor 空间维度）。"
+    },
+    {
+      "id": "G4",
+      "mode": "ARA_STRIDED — info.segCount==1 && info.a0Size>1（单 R 段非尾轴，A0 列分块 + rChunk 行批），key=1025",
+      "group_dims": {
+        "info.rSize": [1, 78, 82, 87, 122, 136, 142, 215, 274, 319],
+        "info.a1Size": [1, 2, 3, 4, 5, 6, 7, 8]
+      },
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T4K1",
+            "key": 1025,
+            "info.segCount": [1],
+            "info.a0Size": [30, 66, 99, 192, 200]
+          }
+        ],
+        "float32": [
+          {
+            "path": "T4K1",
+            "key": 1025,
+            "info.segCount": [1],
+            "info.a0Size": [61, 67, 208, 233, 247]
+          }
+        ]
+      },
+      "constraint_note": "info.segCount 恒 1、info.a0Size ∈ [2,256] >1（R 段内侧仍有 A 维，l2_normalize_tiling.cpp:811）；info.rSize ∈ [1,320] 跨越 255（repeatTimes uint8 上界）：≤255 为 rChunk==rSize 的 full-load 形态、>255 为 rChunk<rSize 的行分块形态（同 key 1025 参数变体，l2_normalize_tiling.cpp:510/:311）；info.a1Size ∈ [1,8] 为行数。"
+    },
+    {
+      "id": "G5",
+      "mode": "MULTI_SEG — info.segCount>=2（≥2 个 R 段，嵌套展开），key=1281",
+      "group_dims": {
+        "info.rSize": [2, 4, 11, 15, 19, 20, 24, 27, 29, 32]
+      },
+      "per_dtype": {
+        "float16": [
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "info.segCount": [2, 3],
+            "info.a1Size": [1, 2, 3, 4, 7],
+            "info.innerA0Size": [3, 4, 5, 7, 8]
+          },
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "info.segCount": [4],
+            "info.a1Size": [1],
+            "info.innerA0Size": [3, 4, 5, 6, 8]
+          },
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "info.segCount": [4],
+            "info.a1Size": [2, 3, 4, 6, 7],
+            "info.innerA0Size": [1]
+          }
+        ],
+        "float32": [
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "info.segCount": [2, 3],
+            "info.a1Size": [1, 3, 5, 7, 8],
+            "info.innerA0Size": [2, 4, 5, 6, 8]
+          },
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "info.segCount": [4],
+            "info.a1Size": [1],
+            "info.innerA0Size": [2, 3, 6, 7, 8]
+          },
+          {
+            "path": "T5K1",
+            "key": 1281,
+            "info.segCount": [4],
+            "info.a1Size": [2, 3, 5, 7, 8],
+            "info.innerA0Size": [1]
+          }
+        ]
+      },
+      "constraint_note": "info.segCount ∈ {2,3,4}（相邻同类型维已合并故 R 段交替出现，rank ≤ 8 内最多 4 段）；rank ≤ 8 约束（RANK_MAX=8，l2_normalize_tiling.cpp:776）：最深结构 rank = (a1Size>1) + segCount + (segCount-1) + (innerA0Size>1)，segCount=4 时 a1Size 与 innerA0Size 不可同时 >1（否则 rank=9 超限），以独立 entry 固定 a1Size==1 或 innerA0Size==1 保障；info.a1Size==1 时序列 R 前导（tiling 前插 A[1] 组维，l2_normalize_tiling.cpp:608-609），>1 为 A 前导；info.innerA0Size==1 ⟺ 序列以 R 结尾（AR 内层块形态），≥2 ⟺ 以 A 结尾（ARA 内层 tile 形态，l2_normalize_tiling.cpp:615）；segCount ∈ {2,3} 时两维自由组合覆盖全部四种前后缀；info.rSize ∈ [1,32] 为首 R 段长度，中间段尺寸由用例构造派生。"
+    }
+  ]
+}

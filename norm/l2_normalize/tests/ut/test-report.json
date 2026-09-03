@@ -1,0 +1,443 @@
+{
+ "status": "passed",
+ "results": [
+  {
+   "case_id": "L2NormalizeInferShape.infershape_dtype_passthrough",
+   "status": "passed",
+   "suite": "L2NormalizeInferShape",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeInferShape.infershape_dynamic_dim_minus1_propagation",
+   "status": "passed",
+   "suite": "L2NormalizeInferShape",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeInferShape.infershape_functions_registered",
+   "status": "passed",
+   "suite": "L2NormalizeInferShape",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeInferShape.infershape_range_dynamic_dims_propagation",
+   "status": "passed",
+   "suite": "L2NormalizeInferShape",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeInferShape.infershape_range_propagation",
+   "status": "passed",
+   "suite": "L2NormalizeInferShape",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeInferShape.infershape_rank1_to_rank8_propagation",
+   "status": "passed",
+   "suite": "L2NormalizeInferShape",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.accept_axis_boundaries",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.ara_aligned_cols_dtype_divergence",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.ara_params_fullload_form",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.ara_params_size1_rdim",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.ara_rchunkmax_two_step_formula_dtype_pair",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.ara_tile_cols_ub_cap_dtype_pair",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.arfullload_colsalign_pads_to_2vl",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.arfullload_params_fp16_r1024",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.arfullload_params_fp16_r4096",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.arfullload_params_fp32_r1024",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.arfullload_params_fp32_r4096",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.arfullload_params_fp32_r768",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.arfullload_reduce_axis_size1_tail",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.arfullload_threshold_boundary_fit",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.arfullload_threshold_boundary_overflow",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.arfullload_threshold_narrow_band_12032",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.collapse_adjacent_leading_rdims_merged",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.collapse_adjacent_rdims_merged",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.collapse_all_axes_reduce",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.collapse_duplicate_axis_dedup",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.collapse_leading_size1_adim",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.collapse_negative_axis_equivalent",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.collapse_rank8_tail_axis",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.collapse_size1_adim_eliminated_rdim_kept",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.collapse_two_r_segments",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.elewise_params_fp16_ubformer",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.elewise_params_multicore",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.elewise_params_small",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.eps_large_accepted_and_passed_through",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.eps_nan_accepted_bit_exact",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.eps_negative_accepted_and_passed_through",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.eps_passthrough_on_elewise_path",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.eps_zero_accepted_and_passed_through",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.l2_normalize_tiling_registered",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_accstrides_padded_layout_nested",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_ar_inner_budget_shrink_dtype_pair",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_ar_inner_params",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_ar_inner_row_decrement",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_ar_inner_rows_aligndown_to_8",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_ara_inner_tile_shrink_dtype_pair",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_ara_rchunk_decrement_dtype_pair",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_bc4_alignment_trigger_ar_inner",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_eps_zero_passthrough",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_family_fields_isolated_across_branches",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_group_split_multicore",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_rank8_dimcount9_cap",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.mseg_rleading_a1_prepend",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.reject_axis_out_of_range",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.reject_invalid_dtype",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.reject_output_dtype_mismatch",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.reject_rank_nine",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.reject_rank_zero",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.splitd_params",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.splitd_params_dtype_pair",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tiling_parse_fills_compile_info_from_platform",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingdata_multiseg_fields_appended_after_legacy",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingkey_dtype_not_in_key",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingkey_priority1_beats_empty_axis",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingkey_priority1_empty_tensor",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingkey_priority1_middle_zero_dim",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingkey_priority2_elewise_when_axis_empty",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingkey_priority3_ar_fullload",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingkey_priority4_ar_split_d",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingkey_priority5_ara_fullload_form",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingkey_priority6_ara_rowsplit_form",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  },
+  {
+   "case_id": "L2NormalizeTiling.tilingkey_priority7_multi_seg",
+   "status": "passed",
+   "suite": "L2NormalizeTiling",
+   "runner": "nn_op_host_ut --gtest_filter=*L2Normalize*"
+  }
+ ],
+ "summary": {
+  "total": 72,
+  "passed": 72,
+  "failed": 0
+ },
+ "note": "x86 host gtest（CANN 9.2.0）；72/72 通过，详见 tests/reports/ut_iter2_op_host_summary.md"
+}

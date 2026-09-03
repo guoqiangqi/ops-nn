@@ -1,0 +1,12 @@
+2026-09-02 21:11:21 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Broadcast
+2026-09-02 21:11:21 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Elementwise
+2026-09-02 21:11:21 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Reduction
+2026-09-02 21:11:21 INFO __main__: running manifest+gate validation: 0 section rule(s), 0 gate func(s)
+2026-09-02 21:33:17 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Elementwise
+2026-09-02 21:33:17 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Broadcast
+2026-09-02 21:33:17 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Reduction
+2026-09-02 21:33:17 INFO __main__: running manifest+gate validation: 0 section rule(s), 0 gate func(s)
+2026-09-02 22:10:17 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Broadcast
+2026-09-02 22:10:17 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Elementwise
+2026-09-02 22:10:17 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Reduction
+2026-09-02 22:10:17 INFO __main__: running manifest+gate validation: 0 section rule(s), 0 gate func(s)

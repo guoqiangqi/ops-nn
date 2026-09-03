@@ -1,0 +1,45 @@
+{
+ "status": "passed",
+ "evidence_paths": [
+  "tests/st/case_manifest.json",
+  "tests/st/results/st_dev_result.json",
+  "tests/st/results/st_real_result.json",
+  "tests/whitebox/WORKFLOW_PROVENANCE.json",
+  "tests/whitebox/S2P2_param_def.json",
+  "tests/whitebox/S5_mapped_cases_low.json",
+  "tests/whitebox/S5_mapped_cases_high.json",
+  "tests/whitebox/S6_tilingkey_coverage.json",
+  "tests/whitebox/results/pytest_collect.json",
+  "tests/whitebox/results/pytest_result.json",
+  "tests/whitebox/results/st_result.json",
+  "tests/ut/test-report.json",
+  "tests/reports/ttk_kernel_binary_full_result.csv",
+  "tests/reports/ttk_geir_dyn_batch_result.csv",
+  "tests/reports/iter2-acceptance-report.md",
+  "tests/reports/iter2-integration-report.md",
+  "tests/st/probe/probe_result.md",
+  "tests/st/probe/negative_result.md",
+  "tests/st/probe/dyn_result.md",
+  "docs/precision-report.md"
+ ],
+ "summary": {
+  "blackbox": {
+   "required": 620,
+   "passed": 620,
+   "failed": 0,
+   "missing": 0
+  },
+  "whitebox": {
+   "enabled": 738,
+   "passed": 738,
+   "failed": 0,
+   "missing": 0,
+   "st_passed": 738,
+   "st_failed": 0,
+   "st_missing": 0,
+   "collected": 738,
+   "pytest_passed": 738
+  }
+ },
+ "note": "真实 NPU 全量验收（2026-09-03）：TTK kernel binary 601 + GE e2e 30 + GE 动态维 5 + L2 负向 14 + probe 探测 9；白盒 pytest 738（结构层全量 + cannsim 抽样）。"
+}

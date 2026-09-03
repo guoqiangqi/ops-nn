@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-2.4
+clause_title: if 语句必须使用大括号
+category: style
+status: PASS

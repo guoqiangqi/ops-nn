@@ -1,0 +1,5 @@
+type: clause
+clause_id: GEN 15.3
+clause_title: 函数传参传递，不涉及所有权的场景，使用T * 或const T & 作为参数，而不是智能指针
+category: clause
+status: PASS

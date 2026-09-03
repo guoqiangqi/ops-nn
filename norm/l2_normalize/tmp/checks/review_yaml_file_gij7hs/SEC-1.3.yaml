@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-1.3
+clause_title: 禁止使用编译器"未定义行为"
+category: clause
+status: PASS

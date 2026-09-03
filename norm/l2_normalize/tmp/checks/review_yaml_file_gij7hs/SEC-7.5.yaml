@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-7.5
+clause_title: 外部接口或数据结构变更必须考虑兼容性
+category: clause
+status: PASS

@@ -1,0 +1,17 @@
+clause_id: GEN 1.3
+status: PASS
+summary: '无不可达函数、重复计算链或无效校验。调用关系图中全部"无外部调用者=是"的函数 (l2_normalize / L2NormalizeTilingFunc
+  / TilingParseForL2Normalize / InferShape*3 / OpDef ctor) 均命中白名单: Kernel 入口(__global__
+  __aicore__, l2_normalize.cpp:39) 与宏注册(IMPL_OP_OPTILING tiling.cpp:831-833, IMPL_OP_INFERSHAPE
+  infershape.cpp:75-78, OP_ADD def.cpp:47)。概要标注的"重复调用链"均为运行期循环(ElewiseNorm::SubProcess
+  全量+尾 tile; ArSplitD::CopyInChunk 两遍扫描; AraStrided::CopyIn Pass A/B)或互斥分支 对称复用(FillCommonReductionFields/SplitRowsByCore
+  各 4 个 Fill* 分支各调一次), 非兄弟分支重复完整计算链。1.3.4 无宽松校验证据: eps 无值域校验是 spec 红线 (verbatim 透传,
+  tiling.cpp:162 注释), 非无效校验。'
+notes:
+- 'LOW 附注1: TilingData 6 字段(ElewiseT.totalNum/blockTail; Reduction.segCount/tailCoreTiles/accTotal/alignedCols)为
+  Host 写、Kernel 不读(grep 验证 kernel 侧 tiling_-> 读取共 29 个字段, 不含上述 6 个)。属跨侧 ABI 共享 plain
+  struct 的确定性字节初始化设计(*tiling = T{} 后逐字段赋值, tiling.cpp:347/373/422/467/530/722 注释 deterministic
+  bytes), 按 1.3.2 ABI 兼容字段豁免; 建议补充 retained-with-reason 注释。'
+- 'LOW 附注2: DEPTH_TWO 与 DB_NUM 同值(2)同义(double buffer)重复定义(regbase_common.h:54-55)。仅
+  full_load.h:212-213(TQue 模板参数)使用 DEPTH_TWO, 同文件 :85-86(InitBuffer)却用 DB_NUM, 其余
+  4 个模板共 10 处全用 DB_NUM。建议删除 DEPTH_TWO 统一为 DB_NUM(一义两常量+同文件混用)。'

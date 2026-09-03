@@ -1,0 +1,69 @@
+clause_id: GEN 4.2
+status: FAIL
+confidence: 80
+problem_desc: '魔鬼数字违反(禁止未经命名的业务字面量; 例外仅 0/-1/1/数组索引 0/true/false/nullptr)。 主证据(op_kernel/arch35/l2_normalize_regbase_common.h:118-119):
+  ComputeReduceBufSize 中 4096UL(x2, ReduceSum sharedTmpBuffer 尺寸下限)与 8(x2, repeat
+  对齐粒度, 连带 +7 对齐惯用式)未经命名。三个对照强化违规: (a)同文件其他架构常量均已具名 (CHUNK_RESULT_BYTES=32:57, TMP_SUM_BYTES=32:58,
+  VREG_SLACK_BYTES=256:62), 唯独 4096/8 为字面量, 风格不一致; (b)host 侧逐字镜像公式的同值 4096 已具名 REDUCE_TMPBUF_MIN(tiling.cpp:67
+  定义/:263 使用), kernel 侧未跟进, 两侧命名不对称; (c)该公式刚经历一次修改(issue_20260903_reduce-tmpbuf-formula_01:
+  host 采纳 DESIGN 公式), kernel:118-119 与 host:262-263 共 4 处字面量的同步维护风险已被 issue 实证。 注意
+  8 不可复用已有 FP32_BLOCK(=8): 语义不同(dtype 32B 块元素数 vs reduce tmpBuf repeat 对齐粒度), 复用会造成常量职责混用,
+  正确做法是独立具名。 次证据(op_host/arch35/l2_normalize_tiling.cpp:454): 同一表达式内 REDUCE_TMPBUF_MIN
+  已具名而 32(chunkResultBuf 字节数)/4(tmpSum 行累加器有效字节)仍为字面量; kernel 侧 同语义已具名 CHUNK_RESULT_BYTES=32(regbase_common.h:57)。另:
+  4*es+4 的常数 4 (in x2 + out x2 buffer 实例数)在 :272/:296/:320/:454 反复出现未具名, 尾项 +4 在 FLOAT_BYTE=4
+  已存在情况下仍用字面量。'
+fix_suggestion: (1) regbase_common.h 增加 constexpr uint32_t REDUCE_TMPBUF_MIN = 4096
+  与 constexpr uint32_t REDUCE_REPEAT_ALIGN = 8(或等价命名), :118-119 改用具名常量; host 侧 tiling.cpp:262
+  的 8 同步具名化, 保持镜像公式两侧命名一致。 (2) tiling.cpp:454 的 32/4 提取具名常量(如 CHUNK_RESULT_BYTES=32/ROW_ACC_BYTES=4,
+  与 kernel 侧 CHUNK_RESULT_BYTES 命名对齐); 4*es+4 中 +4 改用 FLOAT_BYTE, AR 族 buffer 实例数另立
+  constexpr BUFFER_NUM_AR = 4。
+code_snippet:
+  file_path: op_kernel/arch35/l2_normalize_regbase_common.h
+  start_line: 113
+  end_line: 120
+  code: '113 | // ReduceSum sharedTmpBuffer size (DESIGN.md §3.9, ar-fullload.md §2.2):
+
+    114 | // repeats = ceil(rLengthAlign / 64); bytes = ceil(repeats / 8) * 8 * 4;
+    floor 4096.
+
+    115 | __aicore__ inline uint64_t ComputeReduceBufSize(uint64_t rLengthAlign)
+
+    116 | {
+
+    117 |     uint64_t repeats = (rLengthAlign + V_LENGTH - 1) / V_LENGTH;
+
+    118 |     uint64_t tmpBufSize = ((repeats + 7) / 8) * 8 * sizeof(float); // 7/8/8
+    未具名
+
+    119 |     return (tmpBufSize < 4096UL) ? 4096UL : tmpBufSize;           // 4096UL
+    x2 未具名
+
+    120 | }
+
+    '
+  line_verified: false
+evidence:
+  positive:
+  - type: 规范违反
+    score: 40
+    desc: 4096UL/8/32/4 均为业务字面量且不在例外清单(0/-1/1), 直接命中条款描述与真实案例模式(ops-math PR#377 对齐粒度
+      32、PR#387 buffer 数量 4/10 同模式被人工采纳整改)
+  - type: 上下文防御缺失
+    score: 30
+    desc: 魔鬼数字的唯一防御是具名常量; kernel 侧无 4096/8 具名定义(同文件 32/256 已具名于 regbase_common.h:57-58/62),
+      host 侧 4096 已具名(tiling.cpp:67 REDUCE_TMPBUF_MIN=4096)而 kernel 侧未跟进
+  - type: 调用链风险
+    score: 15
+    desc: ComputeReduceBufSize 被 4 个模板(ArFullLoad/ArSplitD/AraStrided/MultiSeg)的 tmpBuf
+      预算调用, kernel/host 公式镜像, issue_20260903_reduce-tmpbuf-formula_01 记录该公式刚发生一次双侧同步修改,
+      字面量散布 4 处(kernel:118-119, host:262-263)的漏改风险已实证
+  - type: 领域关联
+    score: 10
+    desc: 命中条款案例 buffer 尺寸/对齐粒度字面量 领域特征
+  negative:
+  - type: 防御存在
+    score: 15
+    desc: '公式注释完整解释语义(regbase_common.h:113-114 与 tiling.cpp:251-252: repeats = ceil(rLengthAlign
+      / 64); bytes = ceil(repeats / 8) * 8 * 4; floor 4096); 但按条款真实案例 PR#387 标准, 行内注释不构成魔鬼数字豁免(该案例
+      4/10 有详细注释仍被采纳整改)'
+  confidence_value: 110%

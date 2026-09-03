@@ -1,0 +1,5 @@
+type: clause
+clause_id: RL-8
+clause_title: 资源泄露（内存、句柄、锁等）
+category: clause
+status: PASS

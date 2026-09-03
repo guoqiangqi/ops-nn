@@ -1,0 +1,5 @@
+type: clause
+clause_id: API-8
+clause_title: repeatTimes 限制（≤255）
+category: clause
+status: PASS

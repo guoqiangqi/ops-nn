@@ -1,0 +1,5 @@
+type: clause
+clause_id: PERF-5
+clause_title: 单次搬运量优化
+category: clause
+status: PASS

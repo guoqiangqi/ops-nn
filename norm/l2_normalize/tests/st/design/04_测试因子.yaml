@@ -1,0 +1,135 @@
+x:
+  type: aclTensor
+  factors:
+    x.exist:
+    - true
+    x.format:
+    - ND
+    x.dimensions:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    x.dtype:
+    - float16
+    - float32
+    x.value_range_float16:
+    - - -1
+      - 1
+    - - 0.001
+      - 0.01
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - 2
+      - 10
+    - - 10
+      - 1000
+    - - -0.001
+      - 0
+    - - -0.01
+      - -0.001
+    - - -1
+      - -0.01
+    - - -2
+      - -1
+    - - -10
+      - -2
+    - - -1000
+      - -10
+    - - -0.01
+      - 0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+    x.value_range_float32:
+    - - -1
+      - 1
+    - - 0.001
+      - 0.01
+    - - 0.01
+      - 1
+    - - 1
+      - 2
+    - - 2
+      - 10
+    - - 10
+      - 1000
+    - - -0.001
+      - 0
+    - - -0.01
+      - -0.001
+    - - -1
+      - -0.01
+    - - -2
+      - -1
+    - - -10
+      - -2
+    - - -1000
+      - -10
+    - - -0.01
+      - 0.01
+    - - -100
+      - 100
+    - - 0
+      - 0
+y:
+  type: aclTensor
+  factors:
+    y.exist:
+    - true
+    y.format:
+    - ND
+    y.dimensions:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    y.dtype:
+    - float16
+    - float32
+axis:
+  type: aclIntArray
+  factors:
+    axis.exist:
+    - true
+    - false
+    axis.length_ranges:
+    - - 1
+      - 1
+    axis.dtype:
+    - int64
+    axis.value_range_int64:
+    - - -1
+      - 0
+    - - -1
+      - -1
+    - - 0
+      - 0
+eps:
+  type: float
+  factors:
+    eps.exist:
+    - true
+    - false
+    eps.dtype:
+    - float32
+    eps.value_range_float32:
+    - - 0.0001
+      - 0.0001
+    - - 1e-06
+      - 1e-03
+    - - 0.001
+      - 0.1
+    - - 0.5
+      - 2.0

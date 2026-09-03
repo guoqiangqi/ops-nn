@@ -1,0 +1,41 @@
+[
+ {
+  "case_id": "l2_normalize_L1_det_fullload_256x1000",
+  "dtype": "float16",
+  "route": "AR",
+  "collapsed": "seg=1 a1=256 r=1000 a0=1",
+  "evidence_level": "cannsim",
+  "binary": "l2n_arfullload",
+  "status": "PASS",
+  "detail": "ratio=1.000000, maxAbs=1.526103e-05 (gates: ratio>=0.99, maxAbs<=0.1)",
+  "matched_ratio": 1.0,
+  "max_abs_error": 1.526102602306817e-05,
+  "extra": "determinism_repeat_bitwise=true"
+ },
+ {
+  "case_id": "l2_normalize_L1_det_mseg_2x3x4x5",
+  "dtype": "float16",
+  "route": "MULTI_SEG",
+  "collapsed": "seg=2 a1=2 r=3 a0=4",
+  "evidence_level": "cannsim",
+  "binary": "l2n_st_routes",
+  "status": "PASS",
+  "detail": "ratio=1.000000, maxAbs=2.326303e-04 (gates: ratio>=0.99, maxAbs<=0.1)",
+  "matched_ratio": 1.0,
+  "max_abs_error": 0.00023263033340636952,
+  "extra": "determinism_repeat_bitwise=true"
+ },
+ {
+  "case_id": "l2_normalize_L1_det_split_thr_4x16384",
+  "dtype": "float16",
+  "route": "AR",
+  "collapsed": "seg=1 a1=4 r=16384 a0=1",
+  "evidence_level": "cannsim",
+  "binary": "l2n_arfullload",
+  "status": "PASS",
+  "detail": "ratio=1.000000, maxAbs=3.812546e-06 (gates: ratio>=0.99, maxAbs<=0.1)",
+  "matched_ratio": 1.0,
+  "max_abs_error": 3.812545840808923e-06,
+  "extra": "determinism_repeat_bitwise=true"
+ }
+]

@@ -1,0 +1,30 @@
+clause_id: TOPK-4
+title: '属性从context获取，禁止CompileInfo传递 [适用: Host]'
+side: Host
+status: PASS
+files_reviewed:
+- op_host/l2_normalize_def.cpp
+- op_host/l2_normalize_infershape.cpp
+- op_host/arch35/l2_normalize_tiling.h
+- op_host/arch35/l2_normalize_tiling.cpp
+hypothesis:
+  H0: 算子属性（axis/eps）全部从 context->GetAttrs() 获取，CompileInfo 仅承载编译期平台配置（coreNum/ubSize）
+  H1: 存在通过 CompileInfo 传递算子属性值的代码路径
+evidence_positive: []
+evidence_negative:
+- '正确用法: l2_normalize_tiling.cpp:133-134 ResolveAttrs 中 auto attrs = context->GetAttrs()
+  并判空 — 属性获取入口与条款正确示例逐字一致'
+- '正确用法: l2_normalize_tiling.cpp:135 attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_AXIS_IDX)
+  — axis 属性从 context attrs 获取'
+- '正确用法: l2_normalize_tiling.cpp:161 attrs->GetFloat(ATTR_EPS_IDX) — eps 属性从 context
+  attrs 获取（GetFloat 返回指针判空，nullptr 时用 IR 默认值 1e-4f）'
+- '结构确认: l2_normalize_tiling.h:24-27 struct L2NormalizeCompileInfo 仅含 coreNum/ubSize
+  两个平台配置字段，无任何算子属性字段（axis/eps 不在其中）'
+- '调用链确认: l2_normalize_tiling.cpp:819-829 TilingParseForL2Normalize 写入 CompileInfo
+  的内容为 GetCoreNumAiv()/GetCoreMemSize(UB) 平台查询结果，属条款认可的编译期配置信息合法用途（''CompileInfo 主要用于传递编译期确定的配置信息，而非运行时属性''）'
+- 'grep 证实: op_host 目录 CompileInfo 相关代码仅 tiling.cpp:821-827/833 与 tiling.h:24-27，无属性经
+  CompileInfo 传递路径；L2NormalizeTilingFunc 的平台信息亦走 context->GetPlatformInfo()（tiling.cpp:101）而非
+  CompileInfo'
+findings: []
+conclusion: 属性（axis/eps）唯一获取点为 ResolveAttrs 的 context->GetAttrs()（tiling.cpp:133-162），与条款正确示例一致；L2NormalizeCompileInfo
+  仅承载 coreNum/ubSize 平台编译期配置，为条款明示的 CompileInfo 合法用途。正向证据为 0，自信值约 5%，判定 PASS。

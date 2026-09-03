@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-6.1
+clause_title: 禁止逐位操作非trivially copyable对象
+category: clause
+status: PASS
