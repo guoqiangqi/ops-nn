@@ -203,8 +203,43 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 进 cube 用原值，出 cube（fixpipe）和灌 bias（BT）用补值。三处方向不一样，
     // 写反了只是数值不对、不报任何错。见 geometry.h 里 FIX_SHIFT_LEN_A16W16 那段。
 
-    int cLo = (int)chunksPerCore * (int)GetBlockIdx();
-    int cHi = Min((int)chunkTotal, (int)chunksPerCore * ((int)GetBlockIdx() + 1));
+    // 分带范围。走哪条由 FC2D_KERNEL_OWNS_CHUNKS 决定（定义在
+    // fused_conv2d_shape.h，默认 1 = 穿刺期的临时路径，交付前置 0）。
+    //
+    // 背景：HB 是 kernel 侧的编译期常量，NCHUNK = HO2/HB 完全由它决定。让 host
+    // 再算一遍同一个数，就有了两份可以各自漂移的真相 —— 上一次 kernel 改成
+    // HB=6、tiling 还留着 HB=18，tiling 发下 chunkTotal=8 / chunksPerCore=1，
+    // 每个核只跑了 1 个 chunk，输出正好只写了 1/3，上板才发现。
+    int cLo;
+    int cHi;
+#if FC2D_KERNEL_OWNS_CHUNKS
+    // 临时路径：kernel 自己推。host 只需要把 blockDim 发对，而
+    // blockDim = min(aicNum, NCHUNK) 在 HB=18(NCHUNK=8) 和 HB=6(NCHUNK=24) 下
+    // 都是 8，所以拿按旧 HB 编出来的 tiling 也能覆盖全部 chunk。
+    {
+        const int nBlocks = (int)GetBlockNum();
+        const int perCore = (NCHUNK + nBlocks - 1) / nBlocks;
+        cLo = perCore * (int)GetBlockIdx();
+        cHi = Min(NCHUNK, perCore * ((int)GetBlockIdx() + 1));
+    }
+    (void)chunksPerCore;
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    // 仿真下把 host / device 不一致喊出来。真机上不做：kernel 已经自洽，为一条
+    // 打印去踩 GM 不值得。
+    if ((int)chunkTotal != NCHUNK) {
+        printf("[fused-conv2d] 提示: tiling 的 chunkTotal=%d 与 kernel 的 NCHUNK=%d 不一致，"
+               "当前按 kernel 自己的分带跑（FC2D_KERNEL_OWNS_CHUNKS=1）\n",
+               (int)chunkTotal, NCHUNK);
+    }
+#else
+    (void)chunkTotal;
+#endif
+#else
+    // 正常路径（交付形态）：听 tiling 的。此时 host 的 HB 必须和
+    // fused_conv2d_shape.h 一致，否则又会出现「只写一部分输出」。
+    cLo = (int)chunksPerCore * (int)GetBlockIdx();
+    cHi = Min((int)chunkTotal, (int)chunksPerCore * ((int)GetBlockIdx() + 1));
+#endif
 
     // L0A 双缓冲槽，每次 l0Free1.wait() 推进一格。见上一版那段长注释:用运行计数
     // 而不是 tile 下标，是为了让「wait 用的 flag」和「wait 拿到的 buffer」按构造

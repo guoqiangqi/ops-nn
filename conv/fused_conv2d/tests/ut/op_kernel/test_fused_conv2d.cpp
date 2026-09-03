@@ -158,6 +158,20 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_fixedpoint_plumbing)
     ASSERT_EQ(td->chunkTotal, static_cast<uint32_t>(K::NCHUNK));
     ASSERT_GE(td->chunksPerCore * BLOCK_DIM, static_cast<uint32_t>(K::NCHUNK));
 
+#if FC2D_KERNEL_OWNS_CHUNKS
+    // 上面那两条覆盖性断言先校验 FillTiling 填的是对的；到这里再**故意**把
+    // chunkTotal / chunksPerCore 改成按旧 HB=18 算出来的
+    // 8 / 1 —— 也就是上板那次真实拿到的、和 kernel 对不上的值。下面的
+    // unwritten == 0 因此直接证明「kernel 不依赖 tiling 的这两个字段」。
+    //
+    // 交付时把 FC2D_KERNEL_OWNS_CHUNKS 置 0，这一段自动消失，UT 回到用
+    // FillTiling 填的正确值。
+    td->chunkTotal = 8U;
+    td->chunksPerCore = 1U;
+    std::cout << "[UT] 故意喂旧 tiling: chunkTotal=8 chunksPerCore=1（kernel 的 NCHUNK="
+              << K::NCHUNK << "）—— 下面的 unwritten 必须是 0" << std::endl;
+#endif
+
     AscendC::SetKernelMode(KernelMode::AIC_MODE);
     ICPU_RUN_KF(fused_conv2d, BLOCK_DIM, xBuf, w1Buf, b1Buf, w2Buf, b2Buf, yBuf, wsBuf, tilingBuf);
 

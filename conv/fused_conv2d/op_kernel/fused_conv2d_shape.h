@@ -66,6 +66,23 @@ constexpr int FZ2_N = (COUT2 + 15) / 16; // 6
 constexpr int HB = FC2D_HB;
 constexpr int NCHUNK = HO2 / HB; // 24
 
+// ---- 穿刺期的临时开关：分带范围谁说了算 -----------------------------------
+//
+// 1 = kernel 自己从 NCHUNK 和 GetBlockNum() 推 cLo/cHi，忽略 tiling 发下来的
+//     chunkTotal / chunksPerCore。
+// 0 = 正常路径，用 tiling 的值。
+//
+// **默认 1 只是为了穿刺期不用重出包。** 改 kernel 的 HB 时不必同步重编 host 的
+// tiling.so —— 旧 tiling 发的 blockDim = min(aicNum, NCHUNK) 在 HB=18 和 HB=6
+// 下都是 8，kernel 照样能覆盖全部 chunk。
+//
+// **交付前置 0。** 那时 tiling 从 tiling.cpp 正常算，geometry 不再写死分带。
+// 置 0 之后 host 和 device 的 HB 必须一致 —— 这个头就是为此存在的，两边都从
+// 这里取，不许再各写一份。
+#ifndef FC2D_KERNEL_OWNS_CHUNKS
+#define FC2D_KERNEL_OWNS_CHUNKS 1
+#endif
+
 // ---- 定点定标的合法区间（A16W16）------------------------------------------
 constexpr int FIX_SHIFT_LEN_A16W16 = 58;
 
