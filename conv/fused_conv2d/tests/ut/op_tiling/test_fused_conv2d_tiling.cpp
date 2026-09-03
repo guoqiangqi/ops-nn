@@ -50,6 +50,9 @@
 #include <string>
 #include <vector>
 
+// 和 kernel / host tiling 同一份形状常量，见该文件顶部的事故记录。
+#include "../../../op_kernel/fused_conv2d_shape.h"
+
 #include "log/log.h"
 #include "array_ops.h"
 #include "ut_op_util.h"
@@ -66,7 +69,10 @@ namespace {
 // Mirrors op_host/op_tiling/fused_conv2d_tiling.cpp, which in turn mirrors
 // op_kernel/arch35/fused_conv2d_geometry.h. Spelled out rather than included so
 // that a silent edit to the tiling constants shows up here as a failure.
-constexpr int64_t C0 = 16; // fp16：一个 C0 是 32 字节 = 16 个元素
+// 形状常量从和 kernel/tiling 同一份共用头取。上一次这里自己写了一份，结果
+// 断言的是错误的期望（chunkTotal == 8，而 kernel 按 24 分带），UT 全绿却
+// 放过了「输出只写 1/3」这个 bug。
+using FusedConv2dShape::C0;
 constexpr int64_t CI = 32;
 constexpr int64_t HI = 288;
 constexpr int64_t WI = 112;
@@ -264,15 +270,20 @@ TEST_F(FusedConv2dTiling, accepts_the_supported_shape)
 
     std::cout << "[fused-conv2d-5102-tiling] x[1," << CI << "," << HI << "," << WI << "]fp16 NCHW  filter1["
               << FZ1_K << "," << FZ1_N << ",16," << C0 << "] filter2[" << FZ2_K << "," << FZ2_N << ",16," << C0
-              << "]int8 FRACTAL_Z -> y[1," << COUT2 << "," << HO << "," << WO << "]fp16 NCHW"
+              << "]fp16 FRACTAL_Z -> y[1," << COUT2 << "," << HO << "," << WO << "]fp16 NCHW"
               << "  blockDim=" << r.blockDim << " chunkTotal=" << r.data.chunkTotal
               << " chunksPerCore=" << r.data.chunksPerCore << " tiling_blockDim=" << r.data.blockDim
               << " raw_tiling_bytes=" << r.rawSize << " cin=" << r.data.cin << " hin=" << r.data.hin
               << " win=" << r.data.win << " ho2=" << r.data.ho2 << " wo2=" << r.data.wo2 << std::endl;
 
     EXPECT_EQ(r.rawSize, sizeof(TilingBlob));
-    EXPECT_EQ(r.data.chunkTotal, 8U);
-    EXPECT_EQ(r.data.chunksPerCore, 1U);
+    // **不写字面量。**写死的期望正是上次漏掉这个 bug 的原因 —— 它会跟着
+    // 错误的实现一起被改对，而不是把错误挡下来。这里从共用头推。
+    EXPECT_EQ(r.data.chunkTotal, static_cast<uint32_t>(FusedConv2dShape::NCHUNK));
+    EXPECT_EQ(r.data.chunksPerCore,
+              (static_cast<uint32_t>(FusedConv2dShape::NCHUNK) + AIC_NUM_5102 - 1) / AIC_NUM_5102);
+    // 覆盖性：每核 chunk 数 × 核数必须盖住总数，否则输出会有洞。
+    EXPECT_GE(r.data.chunksPerCore * r.data.blockDim, r.data.chunkTotal);
     EXPECT_EQ(r.data.blockDim, AIC_NUM_5102);
     EXPECT_EQ(r.blockDim, AIC_NUM_5102);
     EXPECT_GE(r.data.chunksPerCore * r.data.blockDim, r.data.chunkTotal);
