@@ -29,6 +29,7 @@ constexpr int64_t Tiling_MODE_FOR_LAST_AXIS = 7;
 constexpr int64_t Tiling_MODE_FOR_LAST_AXIS_GATHER = 8;
 constexpr int64_t Tiling_MODE_FOR_LAST_AXIS_DIFF_SHAPE = 9;
 constexpr int64_t Tiling_MODE_FOR_LAST_AXIS_CUT_GATHER = 10;
+constexpr int64_t Tiling_MODE_SCALAR = 11;
 
 constexpr int32_t BLOCK_SIZE = 32;
 
