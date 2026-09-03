@@ -99,16 +99,23 @@ kernel 用 lo-hi 收口：int8 `(r & 0x7F) - (r & 0x80)`、uint8 `r & 0xFF`、in
 ### 测试
 
 ```bash
-# UT（tilingKey 映射 int16/int8/uint8 用例见 tests/ut/op_host/arch35/）
+# UT（tilingKey 映射用例见 tests/ut/op_host/arch35/，SIMT kernel 用例见 tests/ut/op_kernel/arch35/）
 bash build.sh -u --ophost --ops=foreach_add_list --soc=ascend950
+bash build.sh -u --opkernel --ops=foreach_add_list --soc=ascend950
 
 # 950 黄区机：build + install + ophost UT 一键执行
 source <cann>/set_env.sh
 bash scripts/run_950_test.sh
+
+# ttk ST（声明式用例 + golden 插件，int8/int16/uint8 回绕与精度回归）
+bash scripts/ci/ops_st_test.sh --soc_version=ascend950 --ops=foreach_add_list --test_type=kernel
 ```
 
-### golden 边界用例
+### ttk 边界用例
 
-`tests/st/aclnnForeachAddListV2/gen_golden.py` 生成 int8/int16/uint8 共 25 个边界 case 的基准数据
-（numpy int64 整数乘加后回绕），覆盖数值上/下溢、alpha=0/负数/2^24+1/INT32_MAX、对齐 31/32/33、空 tensor、
-多 tensor list。回归用例 `i8_alpha2p24`（alpha=16777217 期望 1）用于防止 alpha 转 float 的精度丢失。
+`tests/st/arch35/ttk_kernel_foreach_add_list_st.csv` 声明 int8/int16/uint8 共 27 个用例：
+数值等价类（dtype 全范围/小值/中值/零值）× alpha 等价类（小值/中值/零/INT32 全范围）组合，
+shape 覆盖 31/32/33（非 32B 对齐）、多 tensor list、10000 大 tensor。
+回归用例 `alpha2p24`（alpha=16777217，期望回绕为 1）与 `alphamax`（alpha=INT32_MAX）
+用于防止 alpha 转 float 的精度丢失。golden 见 `tests/assets/golden.py`
+（alpha 折减到目标位宽后委托 torch `_foreach_add`，与 int64 整数乘加 + 截断逐位一致）。
