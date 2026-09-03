@@ -101,10 +101,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
 {
     for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
          index += static_cast<IDX_T>(Simt::GetThreadNum())) {
-        int64_t x1_val = static_cast<int64_t>(x1[index]);
-        int64_t x2_val = static_cast<int64_t>(x2[index]);
-        int64_t r = x1_val + x2_val * alphaVal;
-        y[index] = static_cast<int16_t>((r & 0x7FFF) - (r & 0x8000));
+        int32_t x1_val = static_cast<int32_t>(x1[index]);
+        int32_t x2_val = static_cast<int32_t>(x2[index]);
+        int32_t result = x1_val + x2_val * alphaVal;
+        y[index] = static_cast<int16_t>(result);
     }
 }
 
@@ -115,10 +115,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
 {
     for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
          index += static_cast<IDX_T>(Simt::GetThreadNum())) {
-        int64_t x1_val = static_cast<int64_t>(x1[index]);
-        int64_t x2_val = static_cast<int64_t>(x2[index]);
-        int64_t r = x1_val + x2_val * alphaVal;
-        y[index] = static_cast<int8_t>((r & 0x7F) - (r & 0x80));
+        int32_t x1_val = static_cast<int32_t>(x1[index]);
+        int32_t x2_val = static_cast<int32_t>(x2[index]);
+        int32_t result = x1_val + x2_val * alphaVal;
+        y[index] = static_cast<int8_t>(result);
     }
 }
 
@@ -129,10 +129,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
 {
     for (IDX_T index = static_cast<IDX_T>(Simt::GetThreadIdx()); index < count;
          index += static_cast<IDX_T>(Simt::GetThreadNum())) {
-        int64_t x1_val = static_cast<int64_t>(x1[index]);
-        int64_t x2_val = static_cast<int64_t>(x2[index]);
-        int64_t r = x1_val + x2_val * alphaVal;
-        y[index] = static_cast<uint8_t>(r & 0xFF);
+        int32_t x1_val = static_cast<int32_t>(x1[index]);
+        int32_t x2_val = static_cast<int32_t>(x2[index]);
+        int32_t result = x1_val + x2_val * alphaVal;
+        y[index] = static_cast<uint8_t>(result);
     }
 }
 
