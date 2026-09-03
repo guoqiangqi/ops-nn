@@ -38,23 +38,22 @@ def index_golden(x, mask, out, indices, **kwargs):
     if "bfloat16" in str(x.dtype):
         bf16_mark = True
         x = x.astype(np.float32)
-    
+
     x_torch = torch.from_numpy(x)
-    indices_list = [arr.astype(np.int64) for arr in indices]
-    indices_torch = torch.from_numpy(np.array(indices_list))
-    
-    cmd = "x_torch["
+    # keep per-tensor indexing: np.array stacking requires equal shapes and
+    # breaks broadcast scenarios (indices with different but broadcastable shapes)
+    indices_torch = [torch.from_numpy(arr.astype(np.int64)) for arr in indices]
+
+    indexers = []
     idx = 0
     for i in range(mask.size):
         if mask[i]:
-            cmd += "indices_torch[{}]".format(idx)
+            indexers.append(indices_torch[idx])
             idx += 1
         else:
-            cmd += ":"
-        cmd += ","
-    cmd += "]"
-    res = eval(cmd)
-    
+            indexers.append(slice(None))
+    res = x_torch[tuple(indexers)]
+
     if bf16_mark:
         res.to(torch.bfloat16)
     res = res.numpy()
