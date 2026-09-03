@@ -41,15 +41,9 @@ using namespace NormCommon::NormCommonRegbase;
 constexpr int DOUBLE_BUFFER = 2;
 constexpr int TRIPLE_BUFFER = 3;
 
-__aicore__ inline constexpr uint32_t GetVRegSize()
-{
-    return Ops::Base::GetVRegSize();
-}
+__aicore__ inline constexpr uint32_t GetVRegSize() { return Ops::Base::GetVRegSize(); }
 
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return Ops::Base::GetUbBlockSize();
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return Ops::Base::GetUbBlockSize(); }
 
 constexpr static AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::Reg::RegLayout::ZERO,

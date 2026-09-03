@@ -14,7 +14,6 @@ using namespace ge;
 
 namespace optiling {
 
-
 bool SoftmaxGradTilingARRecompute::IsCapable()
 {
     // a0_为1的场景走AR模板
