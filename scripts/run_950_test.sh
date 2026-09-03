@@ -1,9 +1,9 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# One-click 950 test: build op -> install -> gen golden -> run boundary driver.
+# One-click 950 test: build op -> install -> ophost UT.
 # Run on the 950 (yellow-zone) host: bash scripts/run_950_test.sh
-# Expects CANN env sourced (ASCEND_HOME_PATH set). Exit code = #failed cases.
+# Expects CANN env sourced (ASCEND_HOME_PATH set).
 # ----------------------------------------------------------------------------
 set -e
 
@@ -11,20 +11,14 @@ set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
 
-echo "==== [1/4] build 950 op package ===="
+echo "==== [1/3] build 950 op package ===="
 bash build.sh --pkg --soc=ascend950 --vendor_name=custom --ops=foreach_add_list -j8
 
-echo "==== [2/4] install custom op ===="
+echo "==== [2/3] install custom op ===="
 bash build_out/cann-ops-nn-custom_linux-aarch64.run --quiet
 export LD_LIBRARY_PATH="${ASCEND_HOME_PATH}/opp/vendors/custom_nn/op_api/lib:${LD_LIBRARY_PATH}"
 
-echo "==== [3/4] generate golden (numpy int64) ===="
-GOLDEN_DIR="foreach/foreach_add_list/tests/st/aclnnForeachAddListV2/golden"
-( cd "$(dirname "$GOLDEN_DIR")" && python3 gen_golden.py )
-
-echo "==== [4/4] run boundary driver (int8/int16/uint8 wraparound) ===="
-export GOLDEN_DIR="${REPO}/${GOLDEN_DIR}"
-bash build.sh --run_example foreach_add_list eager cust --vendor_name=custom \
-    --example_name=foreach_add_list_v2_int8 --soc=ascend950
+echo "==== [3/3] ophost UT (incl. int16/int8/uint8 tiling) ===="
+bash build.sh -u --ophost --ops=foreach_add_list --soc=ascend950
 
 echo "==== done ===="

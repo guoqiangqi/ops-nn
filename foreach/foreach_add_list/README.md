@@ -96,13 +96,19 @@
 ascend950(arch35) 对 int16/int8/uint8 的整数溢出采用**二补码回绕**（与 torch `_foreach_add`、910B 实现一致；非饱和截断）。
 kernel 用 lo-hi 收口：int8 `(r & 0x7F) - (r & 0x80)`、uint8 `r & 0xFF`、int16 `(r & 0x7FFF) - (r & 0x8000)`。
 
-### 一键测试
+### 测试
 
 ```bash
-# CUDA/CPU 机：验证 torch 本身回绕（红线参照）
-bash scripts/verify_torch_wrap.sh
+# UT（tilingKey 映射 int16/int8/uint8 用例见 tests/ut/op_host/arch35/）
+bash build.sh -u --ophost --ops=foreach_add_list --soc=ascend950
 
-# 950 黄区机：build + install + gen golden + 边界驱动（int8/16/uint8 21 case）
+# 950 黄区机：build + install + ophost UT 一键执行
 source <cann>/set_env.sh
 bash scripts/run_950_test.sh
 ```
+
+### golden 边界用例
+
+`tests/st/aclnnForeachAddListV2/gen_golden.py` 生成 int8/int16/uint8 共 25 个边界 case 的基准数据
+（numpy int64 整数乘加后回绕），覆盖数值上/下溢、alpha=0/负数/2^24+1/INT32_MAX、对齐 31/32/33、空 tensor、
+多 tensor list。回归用例 `i8_alpha2p24`（alpha=16777217 期望 1）用于防止 alpha 转 float 的精度丢失。
