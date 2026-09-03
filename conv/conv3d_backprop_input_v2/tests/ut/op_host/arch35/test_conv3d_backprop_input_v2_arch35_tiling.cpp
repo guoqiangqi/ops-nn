@@ -2575,7 +2575,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_accepts_5d_origin_and_4d_s
     param.groups = 2;
     param.tiling_result = true;
 
-    // 逻辑 origin 保持 5D NCDHW，物理 FZG 必须是 [Gopt*N1*D*H*W, C1, C0, N0]。
+    // 逻辑 origin 保持 5D NCDHW，物理 FZG 必须是 [Gopt*C1*D*H*W, N1, N0, C0]。
     TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
 }
 
@@ -2602,12 +2602,12 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_rejects_invalid_storage_sh
         TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
     };
 
-    // 正确 shape 为 [2, 1, 16, 16]；8D 展开视图和任一错误物理轴都必须拒绝。
+    // 正确 shape 为 [2, 1, 16, 16]（= [Gopt*C1*DHW, N1, N0, C0]）；8D 展开视图和任一错误物理轴都必须拒绝。
     testInvalidStorageShape("conv3d_fz_rejects_8d_expanded_storage", {2, 1, 1, 1, 1, 1, 16, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_gopt_n1_dhw", {3, 1, 16, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_c1", {2, 2, 16, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_c0", {2, 1, 8, 16});
-    testInvalidStorageShape("conv3d_fz_rejects_invalid_n0", {2, 1, 16, 32});
+    testInvalidStorageShape("conv3d_fz_rejects_invalid_gopt_c1_dhw", {3, 1, 16, 16});
+    testInvalidStorageShape("conv3d_fz_rejects_invalid_n1", {2, 2, 16, 16});
+    testInvalidStorageShape("conv3d_fz_rejects_invalid_n0", {2, 1, 8, 16});
+    testInvalidStorageShape("conv3d_fz_rejects_invalid_c0", {2, 1, 16, 32});
 }
 
 TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_arch35_split_uses_direct_enlarge_route)
@@ -2631,7 +2631,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_arch35_split_uses_direct_e
 
     // 不安装 contextHook，确保本用例使用 Arch35 split 平台属性，而不是测试辅助逻辑注入的 fuse 属性。
     TestOneParamCase(param, {}, false, false, [](gert::TilingContext* context) {
-        constexpr uint64_t directFzEnlargeReverseOnlyKey = 0x0B010002ULL;
+        constexpr uint64_t directFzEnlargeTransposeReverseKey = 0x0B010001ULL;
         constexpr size_t enlargeOffset = 6 * sizeof(uint32_t) + sizeof(uint64_t) + 9;
         constexpr size_t u32FieldsOffset = 6 * sizeof(uint32_t) + sizeof(uint64_t) + 16;
         constexpr size_t cinGOffset = u32FieldsOffset + 3 * sizeof(uint32_t);
@@ -2644,7 +2644,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_arch35_split_uses_direct_e
         ASSERT_NE(tilingKey, nullptr);
         ASSERT_NE(rawTilingData, nullptr);
         ASSERT_GE(rawTilingData->GetDataSize(), oriGroupOffset + sizeof(uint32_t));
-        EXPECT_EQ(*tilingKey, directFzEnlargeReverseOnlyKey);
+        EXPECT_EQ(*tilingKey, directFzEnlargeTransposeReverseKey);
 
         const auto* data = reinterpret_cast<const uint8_t*>(rawTilingData->GetData());
         uint8_t enlarge = 0;
@@ -2743,13 +2743,13 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w16)
         tiling.dtypeByteL0a_ = 2;
         tiling.dtypeByteL0b_ = 2;
         for (const auto& route :
-             {std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x0B000002ULL},
-              std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x0B010002ULL}}) {
+             {std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x0B000001ULL},
+              std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x0B010001ULL}}) {
             tiling.groupConvMode_ = route.first;
             tiling.loadB1Condition_ = tiling.GetLoadB1Condition();
             tiling.loadB2Condition_ = tiling.GetLoadB2Condition(l1Params, l0Params);
             EXPECT_EQ(tiling.loadB1Condition_, directFzGmToL1);
-            EXPECT_EQ(tiling.loadB2Condition_, Ops::NN::Conv::B2_REVERSE_ONLY);
+            EXPECT_EQ(tiling.loadB2Condition_, Ops::NN::Conv::B2_TRANSPOSE_AND_REVERSE);
             EXPECT_EQ(tiling.groupConvMode_, route.first);
             EXPECT_EQ(tiling.GetTilingKey(), route.second);
         }

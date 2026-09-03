@@ -17,6 +17,7 @@
 #define CONV3D_BP_INPUT_SUB_FUNC_LOAD_L1_TO_L0_H
 
 #include "conv_bp_input_sub_func_utils.h"
+#include "../conv3d_bp_config_base.h"
 
 namespace Convolution3DBackpropFunc {
 
@@ -266,6 +267,45 @@ static __aicore__ inline void LoadToB2ReverseOnly(Intf* self, const LocalTensor<
     }
 }
 
+// Direct FZG（新布局 B1 = [C1][DHW][N1][N0][C0]，固定 g）：
+// 每次 LoadData 搬一个 fractal 块，源 = (c1, hw', n1) 的 [n0][c0] 连续块；
+// hw' 逆序实现 HkWk flip，n1 正序；ifTranspose=1 完成块内转置，L0B 契约序 [Cin0行, Cout0最内]。
+template <class Intf>
+static __aicore__ inline void LoadToB2ForDirectFzg(Intf* self, const LocalTensor<typename Intf::SrcBT>& l1B1Matrix,
+                                                   const uint32_t kPos, LocalTensor<typename Intf::SrcBT>& l0b)
+{
+    const auto* tiling = self->ctx.tiling_;
+    const uint64_t c0 = tiling->c0;
+    const uint64_t coutPhysG = AlignUp(static_cast<uint64_t>(tiling->coutG), c0);
+    const uint64_t hwLen = static_cast<uint64_t>(tiling->hkWk);
+    const uint32_t kBlockC0Num = kPos * tiling->baseK >> tiling->c0BitsB; // K 全局 c0 块起点
+    const uint32_t curKBlocks = self->ctx.baseUseK_ >> tiling->c0BitsB;
+    const uint32_t nSegCount = DivCeil16(self->ctx.baseUseN_); // N 方向 c0 段数 = c1 块数
+    const uint32_t blockSize = tiling->c0 << 4;                // 单 fractal 块元素数 = c0*16
+
+    self->ctx.load2dv2_.mStartPosition = 0;
+    self->ctx.load2dv2_.kStartPosition = 0;
+    self->ctx.load2dv2_.kStep = 1;
+    self->ctx.load2dv2_.mStep = 1;
+    self->ctx.load2dv2_.srcStride = 0;
+    self->ctx.load2dv2_.dstStride = 1;
+    self->ctx.load2dv2_.ifTranspose = 1;
+
+    uint32_t dstB2Offset = 0;
+    for (uint32_t kIdx = 0; kIdx < curKBlocks; ++kIdx) {
+        const uint32_t kGlobal = kBlockC0Num + kIdx; // K 序 = n1 主序、hw 次序
+        const uint32_t hwIdx = kGlobal % hwLen;
+        const uint32_t n1Idx = kGlobal / hwLen;
+        const uint32_t hwFlipped = hwLen - 1U - hwIdx; // HkWk flip
+        const uint64_t kBase = hwFlipped * coutPhysG * 16 + n1Idx * c0 * 16;
+        for (uint32_t nSeg = 0; nSeg < nSegCount; ++nSeg) {
+            const uint64_t srcOffset = nSeg * hwLen * coutPhysG * 16 + kBase;
+            LoadData(l0b[dstB2Offset], l1B1Matrix[srcOffset], self->ctx.load2dv2_);
+            dstB2Offset += blockSize;
+        }
+    }
+}
+
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename Intf::SrcBT>& l1B1Matrix, uint32_t kPos,
                                        LocalTensor<typename Intf::SrcBT>& l0b)
@@ -273,7 +313,9 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
     uint32_t blockSize = self->ctx.tiling_->c0 << 4;
     uint32_t srcB1Offset = 0;
     uint32_t dstB2Offset = 0;
-    if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
+    if constexpr (Convolution3DBackprop::IsDirectFzLoadB1(Intf::conv3dConfig.loadB1Condition)) {
+        LoadToB2ForDirectFzg(self, l1B1Matrix, kPos, l0b);
+    } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
         uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB; // 转置逆序
         uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
         for (uint32_t i = 0; i < curKRepeat; i++) {
