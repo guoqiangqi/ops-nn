@@ -16,7 +16,7 @@
 ## 功能说明
 
 - 算子功能：作为实例归一化训练融合流程的更新阶段，与INTrainingReduceV2配合使用。算子根据`sum`和`square_sum`计算当前批次每个实例、每个通道的统计量，对`x`归一化，可选执行仿射变换和滑动统计量更新。
-- 以下计算公式及可选输入成对参与计算的规则适用于<term>Ascend 950PR/Ascend 950DT</term>；其他存量产品以其公开契约和随产品交付的实现资料为准。
+- 以下公式描述算子的公开数学语义；可选输入的触发规则和各产品动态Shape能力见“产品差异说明”和“约束说明”。
 - 设$R=H\times W$，当前均值、偏置方差和无偏方差分别为：
 
   $$
@@ -73,12 +73,12 @@
 </tr></thead>
 <tbody>
 <tr><td>x</td><td>输入</td><td>待归一化的4维张量。</td><td>FLOAT16、FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>sum</td><td>输入</td><td>INTrainingReduceV2输出的4维空间维求和结果，H、W均为1。Ascend 950PR/Ascend 950DT上逻辑格式与x相同；NCHW下shape为[N,C,1,1]，NHWC下shape为[N,1,1,C]。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>square_sum</td><td>输入</td><td>INTrainingReduceV2输出的4维空间维平方和，H、W均为1。Ascend 950PR/Ascend 950DT上逻辑格式和shape与sum一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>gamma</td><td>可选输入</td><td>4维仿射缩放参数，H、W均为1。Ascend 950PR/Ascend 950DT上与beta均提供时，逻辑格式与x相同；NCHW下shape为[G,C,1,1]，NHWC下shape为[G,1,1,C]，G为1或N。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>beta</td><td>可选输入</td><td>4维仿射偏移参数，H、W均为1。Ascend 950PR/Ascend 950DT上与gamma均提供时遵守相同的格式和shape规则，其G值可独立取1或N。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>mean</td><td>可选输入</td><td>4维待更新滑动均值，H、W均为1。Ascend 950PR/Ascend 950DT上与variance均提供时，逻辑格式和shape与sum一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
-<tr><td>variance</td><td>可选输入</td><td>4维待更新滑动方差，H、W均为1。Ascend 950PR/Ascend 950DT上与mean均提供时，逻辑格式和shape与sum一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>sum</td><td>输入</td><td>INTrainingReduceV2输出的4维空间维求和结果，H、W均为1。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>square_sum</td><td>输入</td><td>INTrainingReduceV2输出的4维空间维平方和，H、W均为1。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>gamma</td><td>可选输入</td><td>4维仿射缩放参数，H、W均为1。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>beta</td><td>可选输入</td><td>4维仿射偏移参数，H、W均为1。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>mean</td><td>可选输入</td><td>4维待更新滑动均值，H、W均为1。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
+<tr><td>variance</td><td>可选输入</td><td>4维待更新滑动方差，H、W均为1。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
 <tr><td>momentum</td><td>可选属性</td><td>统计量更新权重，默认值为0.1。</td><td>FLOAT</td><td>-</td></tr>
 <tr><td>epsilon</td><td>可选属性</td><td>加到偏置方差上的数值稳定项，默认值为0.00001。</td><td>FLOAT</td><td>-</td></tr>
 <tr><td>y</td><td>输出</td><td>归一化结果，shape、数据类型和数据格式与x一致。</td><td>FLOAT16、FLOAT</td><td>NCHW、NHWC</td></tr>
@@ -86,9 +86,16 @@
 <tr><td>batch_variance</td><td>输出</td><td>更新后的方差，shape与sum一致。</td><td>FLOAT</td><td>NCHW、NHWC</td></tr>
 </tbody></table>
 
+### 产品差异说明
+
+| 产品 | 静态Shape能力 | 动态Shape能力 | Shape、秩及组合限制 |
+| --- | --- | --- | --- |
+| <term>Ascend 950PR/Ascend 950DT</term> | 4维NCHW、NHWC，输入与输出保持相同的公开逻辑格式。 | 支持秩固定为4的动态维度，不支持动态秩；公开逻辑格式与静态Shape一致。 | 精确N/C关系、可选输入半对、广播、空Tensor和R=1规则见“仅Ascend 950PR/Ascend 950DT的补充约束”。 |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term><br><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term><br><term>Atlas 200I/500 A2 推理产品</term><br><term>Atlas 推理系列产品</term><br><term>Atlas 训练系列产品</term> | 公开契约为4维NCHW、NHWC。 | 公共REG_OP及其紧邻注释未单独承诺动态Shape能力；本文不将实测的契约外格式或动态秩能力升格为公开能力。 | 公开契约规定统计类张量的H、W均为1，四个可选输入分别可选；本文不把Ascend 950的补充语义扩写为存量产品承诺。 |
+
 ## 约束说明
 
-### 所有产品的公开约束
+### 所有支持产品的公开约束
 
 - 所有输入均为4维张量，仅支持NCHW和NHWC公开逻辑格式。`x`和`y`的数据类型为FLOAT16或FLOAT，其余输入和输出为FLOAT。
 - `sum`、`square_sum`、`gamma`、`beta`、`mean`、`variance`以及两个统计输出的H、W均为1；四个可选输入在公开原型中分别为可选。
