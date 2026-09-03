@@ -153,15 +153,9 @@ bool IsSupportConv1DTransposeTo3D();
 bool IsSupportConv2DTransposeTo3D(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
                                   const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
                                   const aclIntArray* outputPadding, const int64_t groups, aclTensor* output);
-#ifdef CFG_BUILD_DEBUG
-#define N2H_TEST_VISIBILITY __attribute__((visibility("default")))
-#else
-#define N2H_TEST_VISIBILITY
-#endif
-N2H_TEST_VISIBILITY bool CheckTransposeN2HEnable(
+bool CheckTransposeN2HEnable(
     const aclTensor* input, const aclTensor* weight, aclIntArray* stride5, aclIntArray* dilation5, aclIntArray* pad5,
     aclIntArray* outputPadding5, int groups);
-#undef N2H_TEST_VISIBILITY
 bool CheckPreTransposeEnable(const aclTensor* weight, int groups);
 aclnnStatus N2HChangeInput(const aclTensor*& input, aclOpExecutor* executor);
 void GetConv3DTransposeAdapterParam(const aclTensor* input, const aclIntArray* stride, const aclIntArray* padding,
