@@ -18,6 +18,7 @@
 
 #include <dlfcn.h>
 
+#include <cstring>
 #include <cstdlib>
 #include <set>
 #include <string>
@@ -40,7 +41,13 @@ using GetOptionValueFn = graphStatus (*)(const void*, const AscendString&, Ascen
 // GE 库以 RTLD_GLOBAL 加载，故查全局符号表；
 GetOptionValueFn ResolveGetOptionValue()
 {
-    static GetOptionValueFn fn = reinterpret_cast<GetOptionValueFn>(dlsym(RTLD_DEFAULT, kGetOptionValueSymbol));
+    static GetOptionValueFn fn = []() -> GetOptionValueFn {
+        GetOptionValueFn resolved = nullptr;
+        void* symbol = dlsym(RTLD_DEFAULT, kGetOptionValueSymbol);
+        static_assert(sizeof(resolved) == sizeof(symbol), "function pointer and object pointer size mismatch");
+        (void)memcpy(&resolved, &symbol, sizeof(resolved));
+        return resolved;
+    }();
     return fn;
 }
 
@@ -188,7 +195,6 @@ bool IsShapeSupport(const GNode& node, int64_t l2Size)
         return false;
     }
     const Shape x1Shape = x1Desc.GetShape();
-
     if (IsDynamicShape(x1Shape)) {
         const size_t dimNum = x1Shape.GetDimNum();
         if (dimNum == 0U) {
