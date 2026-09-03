@@ -528,16 +528,26 @@ static bool CheckIntTypeCondition(op::DataType xDataType, int64_t sortDimValue)
  * @param k TopK K的值
  * @param sortDimValue 排序轴的大小
  * @return 是否先排序
+ * @note sorted=false表示输出不要求有序。int类型满足CheckIntTypeCondition时，
+ *       SortAndTopK性能优于TopK且该结论与输出是否有序无关，因此sorted=false也返回true；
+ *       float类型分支及k/n占比阈值的性能假设依赖输出有序，仅sorted=true时生效。
  */
 static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::DataType xDataType)
 {
-    if (!Ops::NN::AclnnUtil::IsRegbase() || !sorted) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
 
+    // int类型在排序轴较小时SortAndTopK性能更优，该性能结论与输出是否有序无关，
+    // sorted=false时也允许走该路径（输出有序结果同样满足"不保证有序"的语义）
     if (CheckIntTypeCondition(xDataType, sortDimValue)) {
-        OP_LOGD("int type sat branch, sortDimValue=%d.", sortDimValue);
+        OP_LOGD("int type sat branch, sorted=%d, sortDimValue=%d.", static_cast<int32_t>(sorted), sortDimValue);
         return true;
+    }
+
+    // 以下float类型分支及k/n占比阈值仅sorted=true时生效
+    if (!sorted) {
+        return false;
     }
 
     if (CheckFloatTypeCondition(xDataType, sortDimValue, k)) {
