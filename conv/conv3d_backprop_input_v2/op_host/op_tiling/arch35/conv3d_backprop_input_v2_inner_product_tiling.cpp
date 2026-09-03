@@ -1356,28 +1356,53 @@ bool Conv3DDXV2InnerProductTiling::ValidateDirectFzB1Copy(const L1TilingParams& 
                 }
                 const uint64_t curCout = std::min(kbL1Size / kernelHW, groupCout - curCoutIdx);
                 const uint64_t alignedCurCout = Ops::Base::CeilAlign(curCout, c0);
-                // 新布局 [Gopt*C1*DHW, N1, N0, C0]：拷贝段序列为 (c1块, hw)，每段 [n1范围][n0][c0] 连续。
-                // c0(N0=blockSize_) 仅用于 Cout 块对齐；Cin 块内 C0 恒为 16。
-                constexpr uint64_t kFzgC0 = 16;
-                const uint64_t n0Block = BYTE_BLOCK / dtypeByteL0b_; // N1 块内粒度，fp16:16 / int8:32
-                const uint64_t coutPhysG = Ops::Base::CeilAlign(groupCout, n0Block);
-                const uint64_t curCinBlocks = Ops::Base::CeilDiv(curCin, kFzgC0);
                 uint64_t blockCount = 1;
                 uint64_t blockLen = 0;
                 uint64_t srcStride = 0;
-                if (curCin == cinG && alignedCurCout == coutPhysG) {
-                    // Cin 与 Cout 均全载：整组 dim0 连续，单块拷贝。
-                    if (!safeMul(curCinBlocks, kernelHW, temp) || !safeMul(temp, coutPhysG, temp) ||
-                        !safeMul(temp, kFzgC0, temp) || !safeMul(temp, dtypeByteL0b_, blockLen)) {
-                        return false;
+                // A16W8 前置已转置（旧布局 [N1][DHW][C1][C0][N0]）：Cout 块外层、Cin 对齐段连续。
+                const bool isA16W8 = dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+                                     dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_INT8);
+                if (isA16W8) {
+                    const uint64_t physicalCinG = Ops::Base::CeilAlign(cinG, static_cast<uint64_t>(BLOCK_CUBE));
+                    const uint64_t alignedCurCin = Ops::Base::CeilAlign(curCin, static_cast<uint64_t>(BLOCK_CUBE));
+                    if (curCin == cinG) {
+                        if (!safeMul(physicalCinG, alignedCurCout, temp) || !safeMul(temp, kernelHW, temp) ||
+                            !safeMul(temp, dtypeByteL0b_, blockLen)) {
+                            return false;
+                        }
+                    } else {
+                        if (!safeMul(alignedCurCout, kernelHW, temp)) {
+                            return false;
+                        }
+                        blockCount = Ops::Base::CeilDiv(temp, c0);
+                        if (!safeMul(alignedCurCin, c0, temp) || !safeMul(temp, dtypeByteL0b_, blockLen) ||
+                            physicalCinG < alignedCurCin ||
+                            !safeMul(physicalCinG - alignedCurCin, c0, temp) ||
+                            !safeMul(temp, dtypeByteL0b_, srcStride)) {
+                            return false;
+                        }
                     }
                 } else {
-                    blockCount = curCinBlocks * kernelHW;
-                    if (!safeMul(alignedCurCout, kFzgC0, temp) || !safeMul(temp, dtypeByteL0b_, blockLen) ||
-                        coutPhysG < alignedCurCout ||
-                        !safeMul(coutPhysG - alignedCurCout, kFzgC0, temp) ||
-                        !safeMul(temp, dtypeByteL0b_, srcStride)) {
-                        return false;
+                    // 新布局 [Gopt*C1*DHW, N1, N0, C0]：拷贝段序列为 (c1块, hw)，每段 [n1范围][n0][c0] 连续。
+                    // c0(N0=blockSize_) 仅用于 Cout 块对齐；Cin 块内 C0 恒为 16。
+                    constexpr uint64_t kFzgC0 = 16;
+                    const uint64_t n0Block = BYTE_BLOCK / dtypeByteL0b_; // N1 块内粒度，fp16:16 / int8:32
+                    const uint64_t coutPhysG = Ops::Base::CeilAlign(groupCout, n0Block);
+                    const uint64_t curCinBlocks = Ops::Base::CeilDiv(curCin, kFzgC0);
+                    if (curCin == cinG && alignedCurCout == coutPhysG) {
+                        // Cin 与 Cout 均全载：整组 dim0 连续，单块拷贝。
+                        if (!safeMul(curCinBlocks, kernelHW, temp) || !safeMul(temp, coutPhysG, temp) ||
+                            !safeMul(temp, kFzgC0, temp) || !safeMul(temp, dtypeByteL0b_, blockLen)) {
+                            return false;
+                        }
+                    } else {
+                        blockCount = curCinBlocks * kernelHW;
+                        if (!safeMul(alignedCurCout, kFzgC0, temp) || !safeMul(temp, dtypeByteL0b_, blockLen) ||
+                            coutPhysG < alignedCurCout ||
+                            !safeMul(coutPhysG - alignedCurCout, kFzgC0, temp) ||
+                            !safeMul(temp, dtypeByteL0b_, srcStride)) {
+                            return false;
+                        }
                     }
                 }
 

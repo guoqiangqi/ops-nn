@@ -313,7 +313,9 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
     uint32_t blockSize = self->ctx.tiling_->c0 << 4;
     uint32_t srcB1Offset = 0;
     uint32_t dstB2Offset = 0;
-    if constexpr (Convolution3DBackprop::IsDirectFzLoadB1(Intf::conv3dConfig.loadB1Condition)) {
+    if constexpr (Convolution3DBackprop::IsDirectFzLoadB1(Intf::conv3dConfig.loadB1Condition) &&
+                  Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_AND_REVERSE) {
+        // A16W16/A8W8 新布局走专用编排；A16W8（前置已转置，NO_TRANSPOSE）落入下方通用分支。
         LoadToB2ForDirectFzg(self, l1B1Matrix, kPos, l0b);
     } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
         uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB; // 转置逆序

@@ -365,7 +365,8 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
 }
 
 template <typename T>
-void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& origin_format)
+void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& origin_format,
+                   const bool isCnhwSemantics)
 {
     // caller already checked buffer size
     if (origin_format == ge::FORMAT_NDHWC) {
@@ -387,9 +388,15 @@ void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& 
         ncdhw_shape.h = origin_shape[1];     // 1: H
         ncdhw_shape.w = origin_shape[2];     // 2: W
     } else if (origin_format == ge::FORMAT_NCHW) {
-        // ExtendConvTranspose Direct FZ 的 filter origin shape 为 [N, C, H, W]。
-        ncdhw_shape.batch = origin_shape[0]; // 0: N
-        ncdhw_shape.c = origin_shape[1];     // 1: C
+        if (isCnhwSemantics) {
+            // A16W8 Direct FZ：前置 TransData 已完成组内 C/N 转置，origin shape 为 [C, N, H, W]。
+            ncdhw_shape.batch = origin_shape[1]; // 1: N
+            ncdhw_shape.c = origin_shape[0];     // 0: C
+        } else {
+            // ExtendConvTranspose Direct FZ 的 filter origin shape 为 [N, C, H, W]。
+            ncdhw_shape.batch = origin_shape[0]; // 0: N
+            ncdhw_shape.c = origin_shape[1];     // 1: C
+        }
         ncdhw_shape.d = 1;
         ncdhw_shape.h = origin_shape[2]; // 2: H
         ncdhw_shape.w = origin_shape[3]; // 3: W
@@ -712,12 +719,15 @@ static bool CalShapeInfoFromDesc(const gert::TilingContext* context, size_t filt
                                  isExtendDirectFz)) {
         return false;
     }
+    // A16W8 的前置 TransData 已完成组内 C/N 转置，origin shape 语义为 [C, N, H, W]。
+    const bool isA16W8 = isExtendDirectFz && filter_desc->GetDataType() == ge::DT_INT8 &&
+                         out_backprop_desc->GetDataType() == ge::DT_FLOAT16;
 
     Shape out_backprop_shape_ncdhw;
     Shape filter_shape_ncdhw;
     Shape y_shape_ncdhw;
     GetNCDHWShape(out_backprop_ori_shape, out_backprop_shape_ncdhw, out_backprop_ori_format);
-    GetNCDHWShape(filter_ori_shape, filter_shape_ncdhw, filter_ori_format);
+    GetNCDHWShape(filter_ori_shape, filter_shape_ncdhw, filter_ori_format, isA16W8);
     GetNCDHWShape(y_ori_shape, y_shape_ncdhw, y_ori_format);
 
     OP_CHECK_IF(!UpdateShapeParams(context, runInfoV2, out_backprop_shape_ncdhw, filter_shape_ncdhw, y_shape_ncdhw,
