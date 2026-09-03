@@ -14,6 +14,7 @@
  * \file inplace_apply_add_sign_graph_infer.cpp
  * \brief inplace_apply_add_sign graph infer source file
  */
+#include "log/log.h"
 #include "register/op_impl_registry.h"
 
 using namespace ge;
@@ -29,6 +30,8 @@ static ge::graphStatus InferDataTypeForInplaceApplyAddSign(gert::InferDataTypeCo
     const ge::DataType varDataType = context->GetInputDataType(0);
     const ge::DataType mDataType = context->GetInputDataType(1);
     if (varDataType != mDataType) {
+        OP_LOGE(context, "InplaceApplyAddSign: var dtype %d is different from m dtype %d.",
+                static_cast<int32_t>(varDataType), static_cast<int32_t>(mDataType));
         return ge::GRAPH_FAILED;
     }
     context->SetOutputDataType(0, varDataType);
