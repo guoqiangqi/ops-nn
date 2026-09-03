@@ -17,13 +17,11 @@
   [功能]   8 case CPU golden 逐元素比对(每 case 独立进程, MERE<2^-7 且违规=0)
   [分支]  19 项新分支日志实证(SC2 路由双态 / Core balance / MidM / ColFirst)
 
-用法(运行前先手动 source CANN 与 vendor 环境变量, 见 README 第 3.2 节):
-  source <CANN_ROOT>/set_env.sh
-  source <CANN_ROOT>/opp/vendors/custom_nn_nn/bin/set_env.bash
+用法(默认环境变量已配置好, 直接执行):
   python3 run_st_test.py                                # 默认 /usr/local/Ascend/cann + custom_nn_nn
   python3 run_st_test.py --cann-root /usr/local/Ascend/cann-9.0.1 --vendor-name custom_nn
 
-脚本不设置任何环境变量, 只校验当前 shell 环境已生效(缺失即报错退出)。
+脚本不设置、不校验环境变量, 子进程直接继承当前 shell 环境运行算子。
 依赖: 同目录下 golden.cpp / probe_branch.cpp / functional-acceptance-cases.csv,
       目标机 g++、CANN 头文件与库、已安装 custom_nn run 包(opp/vendors/<name>)。
 退出码: 0=全部通过  1=存在失败  2=前置检查失败。
@@ -164,19 +162,6 @@ def main():
     if not Path(opapi).is_file():
         print(f"[CHECK-FAIL] vendor 包未安装: {args.vendor_dir}")
         return 2
-    # 环境变量由用户在运行前手动 source (CANN set_env + vendor set_env, 见 README 第 3 节),
-    # 脚本只校验是否已生效, 不做任何环境设置
-    ld_path = os.environ.get("LD_LIBRARY_PATH", "")
-    if args.vendor_dir not in ld_path:
-        print("[CHECK-FAIL] 当前 shell 未 source vendor 环境变量"
-              f" (LD_LIBRARY_PATH 缺少 {args.vendor_dir}; 先执行 README 3.2 节的 source 命令)")
-        return 2
-    asc_opp = os.environ.get("ASCEND_OPP_PATH", "")
-    if not asc_opp:
-        print("[CHECK-FAIL] 当前 shell 未 source CANN 环境变量"
-              " (ASCEND_OPP_PATH 为空; 先执行 README 3.2 节的 source 命令)")
-        return 2
-    chk.ok("环境变量已由当前 shell 提供 (CANN + vendor, 脚本不重复设置)")
 
     # ---------- [2/5] 构建 + 指纹/链接 ----------
     print("---------- [2/5] 构建 harness 与新分支指纹 ----------")
