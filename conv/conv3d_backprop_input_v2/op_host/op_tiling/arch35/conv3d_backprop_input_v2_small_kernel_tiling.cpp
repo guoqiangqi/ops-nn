@@ -34,11 +34,6 @@ constexpr uint64_t NDDMA_LOOP_SIZE_LIMIT = 1UL << 20;
 constexpr uint64_t NDDMA_SRC_STRIDE_LIMIT = 1UL << 40;
 constexpr uint64_t LOAD2D_STEP_LIMIT = 255;
 constexpr uint64_t GATHER_OFFSET_LIMIT = 1UL << 16;
-// 每个 M/N 基本块除 K 循环外，至少还包含 A1 准备以及 channel-wise/Fixpipe 两段固定链路。
-// 按两个 K-stage 等价开销计入评分，避免用大量小 M 块换取单次 full-K 的错误选择。
-constexpr uint64_t SMALL_KERNEL_BLOCK_OVERHEAD_K_STAGE = 2;
-// group-origin 每个基本块还会重新搬运 B1，固定开销高于 group=1 的 B1 跨 M/batch 复用路径。
-constexpr uint64_t SMALL_KERNEL_GROUP_BLOCK_OVERHEAD_K_STAGE = 3;
 } // namespace
 
 namespace Ops {
@@ -224,6 +219,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         uint64_t l0cUse = 0;
         uint64_t baseK = 0;
         uint64_t kIter = UINT64_MAX;
+        uint64_t criticalCost = UINT64_MAX;
         bool valid = false;
     };
 
@@ -271,15 +267,18 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         }
         uint64_t activeCoreNum = std::min(coreNum, totalCnt);
 
-        // 搬运估算：A1 每轮计算搬一次；B1 仅在每核首次计算或 basicIdx += usedCoreNum 后 nIdx 改变时重载
-        // 相邻轮次相差 activeCoreNum：若其为 nDim 的倍数，每核始终复用同一块 B1；否则每轮 nIdx都变化
-        uint64_t bReloadCnt = activeCoreNum % nDim == 0 ? activeCoreNum : totalCnt;
-        uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
-        uint64_t weightCoeff = kernelHW == ONE_U64 ? ONE_U64 : (kernelHW > 9 ? 6 : 4);
+        // 搬运估算（纯字节，无经验系数）：A1 每块搬一次；B1 每核首次装载一次，
+        // 之后仅当相邻轮（basicIdx += activeCoreNum）nIdx 变化时重装——activeCoreNum 整除
+        // nDim 时每核 nIdx 恒定，零重装。
+        uint64_t activeRounds = activeCoreNum == 0 ? 0 : Ops::Base::CeilDiv(totalCnt, activeCoreNum);
+        uint64_t bReloadCnt = activeCoreNum;
+        if (activeCoreNum % nDim != 0 && activeRounds > 1) {
+            bReloadCnt = saturatingMul(activeRounds, activeCoreNum);
+        }
         uint64_t aLoadCost = saturatingMul(CalcSmallKernelA1Size(singleCoreM), totalCnt);
         uint64_t bTileSize = saturatingMul(saturatingMul(kTotal, singleCoreN), dtypeByteL0b_);
-        uint64_t bLoadCost = saturatingMul(saturatingMul(bTileSize, weightCoeff), bReloadCnt);
-        uint64_t l1LoadCost = saturatingAdd(aLoadCost, bLoadCost);
+        uint64_t bLoadCost = saturatingMul(bTileSize, bReloadCnt);
+        uint64_t loadBytes = saturatingAdd(aLoadCost, bLoadCost);
         uint64_t l0cUse = Ops::Base::CeilAlign(singleCoreM, m0) * singleCoreN * dtypeByteL0c_;
 
         // 使用与最终 tiling 完全相同的容量计算记录候选 baseK/kIter，便于核对 M/N 选择后的真实 K 分块。
@@ -288,19 +287,25 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         candidateL0Params.baseN = static_cast<uint32_t>(singleCoreN);
         InitSmallKernelL0ABTiling(candidateL0Params, kTotal);
         uint64_t kIter = Ops::Base::CeilDiv(kTotal, static_cast<uint64_t>(candidateL0Params.baseK));
+        // 临界路径 = 最忙核的块数 × (K 段数 + 1)。每块除 K 循环外有一条 A1 准备到首段
+        // Mmad 的串行链路，至少占据一个 K 段的时隙，计 1 段；不引入随 dtype 漂移的
+        // 等价开销系数。
+        uint64_t blockStages = kIter > UINT64_MAX - 1 ? UINT64_MAX : kIter + 1;
+        uint64_t criticalCost = blockStages > UINT64_MAX / activeRounds ? UINT64_MAX : blockStages * activeRounds;
 
+        // 比较链：满核优先 -> 临界路径 -> 搬运字节 -> L0C 利用 -> 宽 N。
         bool isBetter = !best.valid || activeCoreNum > best.activeCoreNum ||
-                        (activeCoreNum == best.activeCoreNum && l1LoadCost < best.l1LoadCost) ||
-                        (activeCoreNum == best.activeCoreNum && l1LoadCost == best.l1LoadCost &&
-                         totalCnt < best.totalCnt) ||
-                        (activeCoreNum == best.activeCoreNum && l1LoadCost == best.l1LoadCost &&
-                         totalCnt == best.totalCnt && l0cUse > best.l0cUse) ||
-                        (activeCoreNum == best.activeCoreNum && l1LoadCost == best.l1LoadCost &&
-                         totalCnt == best.totalCnt && l0cUse == best.l0cUse && singleCoreN > best.singleCoreN);
+                        (activeCoreNum == best.activeCoreNum && criticalCost < best.criticalCost) ||
+                        (activeCoreNum == best.activeCoreNum && criticalCost == best.criticalCost &&
+                         loadBytes < best.l1LoadCost) ||
+                        (activeCoreNum == best.activeCoreNum && criticalCost == best.criticalCost &&
+                         loadBytes == best.l1LoadCost && l0cUse > best.l0cUse) ||
+                        (activeCoreNum == best.activeCoreNum && criticalCost == best.criticalCost &&
+                         loadBytes == best.l1LoadCost && l0cUse == best.l0cUse && singleCoreN > best.singleCoreN);
         if (isBetter) {
-            best = {singleCoreM, singleCoreN, nDim,   activeCoreNum,
-                    l1LoadCost,  totalCnt,    l0cUse, candidateL0Params.baseK,
-                    kIter,       true};
+            best = {singleCoreM, singleCoreN,  nDim,   activeCoreNum,
+                    loadBytes,   totalCnt,     l0cUse, candidateL0Params.baseK,
+                    kIter,       criticalCost, true};
         }
     };
 
@@ -391,11 +396,12 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreM(uint64_t hwI, uint6
     if (maxCandidateM < m0) {
         return 0;
     }
-    uint64_t minCandidateM = maxCandidateM >= BASIC_BLOCK_SIZE_64 ? BASIC_BLOCK_SIZE_64 : m0;
+    // M 搜索下限取 128：64 行的基本块在 cube 上只有 4 个 M 分形，装载/发起开销无法被
+    // 计算掩盖（实测 T33 类 case 劣化 30%+）；128 是结构下限而非调参。
+    uint64_t minCandidateM = maxCandidateM >= BASIC_BLOCK_SIZE_128 ? BASIC_BLOCK_SIZE_128 : m0;
     uint64_t bestSingleCoreM = 0;
     SmallKernelCoreScore bestScore;
     uint64_t bestCriticalCost = UINT64_MAX;
-    uint64_t bestTotalCost = UINT64_MAX;
 
     for (uint64_t singleCoreM = maxCandidateM;; singleCoreM -= m0) {
         SmallKernelCoreScore score = CalcSmallKernelCoreScore(hwI, batchDepth, coreNum, singleCoreM);
@@ -406,35 +412,22 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreM(uint64_t hwI, uint6
         uint64_t kIter = candidateL0Params.baseK == 0 ?
                              UINT64_MAX :
                              Ops::Base::CeilDiv(kTotal, static_cast<uint64_t>(candidateL0Params.baseK));
-        uint64_t blockOverhead = runInfo_.groups > 1 ? SMALL_KERNEL_GROUP_BLOCK_OVERHEAD_K_STAGE :
-                                                       SMALL_KERNEL_BLOCK_OVERHEAD_K_STAGE;
-        uint64_t stageWithBlockOverhead = kIter == UINT64_MAX || kIter > UINT64_MAX - blockOverhead ?
-                                              UINT64_MAX :
-                                              kIter + blockOverhead;
-        uint64_t criticalCost = !score.valid || stageWithBlockOverhead > UINT64_MAX / score.maxRounds ?
+        // 与 N 候选评分同一模型：块数 × (K 段数 + 1)。M 变大减少块数但挤压 baseK，
+        // 两个方向的代价在此统一度量；完全同分时保留更大 M（A1 字节数不能反映
+        // Cube 对不同 M 形状的执行效率）。
+        uint64_t blockStages = kIter == UINT64_MAX || kIter > UINT64_MAX - 1 ? UINT64_MAX : kIter + 1;
+        uint64_t criticalCost = !score.valid || blockStages > UINT64_MAX / score.maxRounds ?
                                     UINT64_MAX :
-                                    stageWithBlockOverhead * score.maxRounds;
-        uint64_t totalCost = !score.valid || stageWithBlockOverhead > UINT64_MAX / score.totalCnt ?
-                                 UINT64_MAX :
-                                 stageWithBlockOverhead * score.totalCnt;
-        // M 变大虽然减少基本块轮数，但会挤压 baseK。以最忙核的 K-stage 加一次块级固定开销作为临界路径，
-        // 同分时再比较全核总启动量，避免只追求大 M 而把 K 切成过多小段。
-        // 完全同分时保留更大 M：A1 窗口字节数不能反映 Cube 对不同 M 形状的执行效率。
+                                    blockStages * score.maxRounds;
         bool isBetter = score.valid &&
                         (!bestScore.valid || score.activeCoreNum > bestScore.activeCoreNum ||
                          (score.activeCoreNum == bestScore.activeCoreNum && criticalCost < bestCriticalCost) ||
                          (score.activeCoreNum == bestScore.activeCoreNum && criticalCost == bestCriticalCost &&
-                          totalCost < bestTotalCost) ||
-                         (score.activeCoreNum == bestScore.activeCoreNum && criticalCost == bestCriticalCost &&
-                          totalCost == bestTotalCost && score.maxRounds < bestScore.maxRounds) ||
-                         (score.activeCoreNum == bestScore.activeCoreNum && criticalCost == bestCriticalCost &&
-                          totalCost == bestTotalCost && score.maxRounds == bestScore.maxRounds &&
                           singleCoreM > bestSingleCoreM));
         if (isBetter) {
             bestScore = score;
             bestSingleCoreM = singleCoreM;
             bestCriticalCost = criticalCost;
-            bestTotalCost = totalCost;
         }
         if (singleCoreM <= minCandidateM) {
             break;
