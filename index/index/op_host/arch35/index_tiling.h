@@ -32,6 +32,31 @@ struct IndexCompileInfo {
     uint64_t ubSize;
 };
 
+// indices 两两 shape 不同（需要广播）时返回 true。
+// nocon(0)/full_load(10)/simd(20) 等高优先级模板在 IsCapable 中调用本函数主动放弃，
+// 使广播场景穿透到 broadcast(25)/simt(30) 模板；同 shape 场景行为完全不变。
+inline bool IndicesNeedBroadcast(gert::TilingContext* context, size_t indicesIdx, uint32_t indicesNum)
+{
+    if (indicesNum <= 1) {
+        return false;
+    }
+    auto firstShape = context->GetDynamicInputShape(indicesIdx, 0);
+    if (firstShape == nullptr) {
+        return false;
+    }
+    const auto& first = firstShape->GetStorageShape();
+    for (uint32_t j = 1; j < indicesNum; ++j) {
+        auto curShape = context->GetDynamicInputShape(indicesIdx, j);
+        if (curShape == nullptr) {
+            return false;
+        }
+        if (curShape->GetStorageShape() != first) {
+            return true;
+        }
+    }
+    return false;
+}
+
 class IndexTilingCommon : public Ops::NN::Optiling::TilingBaseClass {
 public:
     explicit IndexTilingCommon(gert::TilingContext* context) : TilingBaseClass(context) {}

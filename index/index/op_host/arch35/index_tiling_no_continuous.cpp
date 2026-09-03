@@ -60,6 +60,10 @@ inline bool IndexNonContinuousTiling::ParamTypeIsInvalid(ge::DataType& x)
 
 bool IndexNonContinuousTiling::IsCapable()
 {
+    // 广播场景（indices 两两 shape 不同）不走非连续策略，穿透到 broadcast(25) 模板
+    if (IndicesNeedBroadcast(context_, paramIndicesIdx_, static_cast<uint32_t>(tensorNum_))) {
+        return false;
+    }
     if (indexShape_.GetDimNum() > MAX_SUPPORT_DIM_NUM || xShape_.GetDimNum() > MAX_SUPPORT_DIM_NUM) {
         return false;
     } else {
@@ -489,7 +493,7 @@ uint64_t IndexNonContinuousTiling::GetTilingKey() const
         isPerf = inputDimNum_ == tensorNum_ && inputDimNum_ != 1;
         xDtype = GenXDtype();
     }
-    return GET_TPL_TILING_KEY(xDtype, 0, isPerf, 0, 1, isAccumulate, isOverlength);
+    return GET_TPL_TILING_KEY(xDtype, 0, isPerf, 0, 1, isAccumulate, isOverlength, 0);
 }
 
 ge::graphStatus IndexNonContinuousTiling::PostTiling()

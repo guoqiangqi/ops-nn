@@ -93,6 +93,20 @@ struct IndexSimdTilingData {
     int32_t isZeroOneZero = 0;
 };
 
+// indices 广播场景独立 tiling 数据结构（broadcast 模板专用，IS_BROADCAST=1）
+struct IndexBroadcastTilingData {
+    uint64_t inputLength = 0;
+    uint64_t outputLength = 0;
+    uint64_t indexSize = 0; // numel(广播公共形状 B)
+    uint32_t inputDimNum = 0;
+    uint32_t indexedDimNum = 0;
+    uint32_t indexedSizesNum = 0;
+    uint32_t broadcastDimNum = 0;             // B 的维度数（右对齐合并后的 rank）
+    uint64_t inputShape[8] = {0};             // x 的 shape（dtype 提升后）
+    uint64_t broadcastShape[8] = {0};         // 广播公共形状 B
+    uint64_t indexBcStride[8][8] = {{0}};     // [index_j][dim_d] 广播步长（元素单位，广播维=0，其余为原始行主序 stride）
+};
+
 } // namespace Index
 
 #endif
