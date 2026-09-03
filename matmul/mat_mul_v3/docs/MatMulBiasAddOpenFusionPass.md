@@ -4,11 +4,7 @@
 
 将MatMul/MatMulV2/BatchMatMul/BatchMatMulV2算子和biasadd/add算子融合为MatMul/MatMulV2/BatchMatMulV2算子。
 
-![](../../../docs/zh/figures/MatMulBiasAddFusionPass_1.png)
-
-融合为
-
-![](../../../docs/zh/figures/MatMulBiasAddFusionPass_2.png)
+![](../../../docs/zh/figures/MatMulBiasAddOpenFusionPass_1.png)
 
 ## 使用约束
 
