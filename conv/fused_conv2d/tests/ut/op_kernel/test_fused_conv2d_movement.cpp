@@ -1,0 +1,710 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file test_fused_conv2d_movement.cpp
+ * \brief 搬运通路探针 —— 只验「数据有没有落到该落的地方」，不碰定点数值。
+ *
+ * ## 为什么要有这个 UT
+ *
+ * 主 UT（test_fused_conv2d.cpp）一个数值都没验证：f162s32（half x half -> int32）
+ * 在这个 CANN 的 CPU 模型里不存在，带 half 操作数的 mmad 全被跳过，L0B 里的权重
+ * 从来没被消费过。于是 GM->L1、im2col、L0NZ2NZ 这一整条链在仿真里一次都没跑过。
+ *
+ * 但**这条链本身是可以仿真的** —— libcpudebug 里这些原语都在：
+ *     copy_gm_to_cbuf_multi_dn2nz   stub_fun.h:790
+ *     img2colv2_cbuf_to_ca          stub_fun.h:1533
+ *     load_cbuf_to_ca / _cb         stub_fun.h:1667
+ * 缺的只有 mad 的 int32 目的 + half 源那一个重载。当初因为 mmad 不能仿真就把整个
+ * UT 降级成「只查有没有写」，把能验的搬运也一起放弃了 —— 这是判断失误，这个文件
+ * 就是来补上的。
+ *
+ * ## 读出的手法
+ *
+ * 不能用「单位阵 mmad 把 L0A 读回来」：5102 上 mad(float*, half*, half*, ...)
+ * 设备端被 ccec 拒绝，**而 CPU 仿真里不报错** —— MmadCal 总发 11 操作数形式，
+ * stub 没有 float 目的的对应版本，重载解析落到 bias-地址形式，操作数左移一格，
+ * n 变成 0，mmad 静默什么都不算（详见 tensorutils.h MMAD 的 static_assert）。
+ *
+ * 改用：仿真里 L1/L0A/GM 都是普通主机内存，LocalTensor::GetPhyAddr() 在
+ * ASCENDC_CPU_DEBUG 下返回真实指针（kernel_tensor.h:157）。直接 memcpy 出来，
+ * 不经 mmad 也不经 fixpipe。这是仿真专用探针，设备端不编译。
+ *
+ * ## 要回答的问题
+ *
+ * 头号嫌疑是 **K 维的枚举顺序**。权重 FRACTAL_Z 排的是 (c1, kh, kw, c0)（和厂商
+ * conv3d_backprop_input_v2/tests/assets/golden.py:238 一致），而 load3d 硬件怎么把
+ * k 拆成这四项，源码里看不出来。
+ *
+ * 关键：**C1 == 1 时两种拆法完全重合**。int8 版正是 C1 == 1（C0 = 32, CI = 32），
+ * 改成 fp16 之后 C0 = 16、C1 = 2（conv2 是 4），两者才分家。所以这是一条改了 C0
+ * 之后语义发生变化、却从未被执行过的路径。
+ *
+ * 下面把 4 种假设都算出来比一遍：K 序 (c1,kh,kw,c0) / (kh,kw,c1,c0) 各自配上
+ * L0A fractal 内部的两种排法。哪一种对上是二选一的判定，不含糊。
+ */
+
+#define K_MAX_SHAPE_DIM 0
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "tikicpulib.h"
+#include "kernel_operator.h"
+
+#include "arch35/fused_conv2d_geometry.h"
+#include "arch35/fused_conv2d_tensorutils.h"
+
+using namespace AscendC;
+namespace K = FusedConv2d;
+
+namespace {
+
+constexpr int MPROBE = 256;                    // 探多少个输出位置（16 对齐）
+constexpr int MALIGN = (MPROBE + 15) / 16 * 16;
+constexpr int TILES1 = K::K1 / K::TILE_K1;     // conv1 的 K 拆成几个 C0 fractal
+constexpr int L0A_FRAC_ELEMS = MALIGN * K::C0; // 一个 K-fractal 在 L0A 里占多少元素
+constexpr size_t L1_DUMP_ELEMS = (size_t)K::FM_L1_ELEMS;
+constexpr size_t L0A_DUMP_ELEMS = (size_t)TILES1 * L0A_FRAC_ELEMS;
+constexpr size_t OUT_ELEMS = L1_DUMP_ELEMS + L0A_DUMP_ELEMS;
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// 探针 kernel：GM(NCHW) --Dn2Nz--> L1 --img2col--> L0A，两处都原样倒出来。
+// ---------------------------------------------------------------------------
+extern "C" __global__ __aicore__ void fc2d_probe_im2col(GM_ADDR x, GM_ADDR out)
+{
+    // 必须有：CheckFixpipeParams 会去解全局 TPipe（GetBaseAddr），没有它直接
+    // SIGSEGV，而且是在 fork 出来的子进程里挂掉 —— 主进程只看到输出没被写过。
+    // 真 kernel 在 fused_conv2d_impl.h:100 也有这一句。
+    TPipe pipe;
+    GlobalTensor<K::XT> xg;
+    xg.SetGlobalBuffer((__gm__ K::XT*)x);
+    GlobalTensor<K::FmT> og;
+    og.SetGlobalBuffer((__gm__ K::FmT*)out);
+
+    LocalTensor<K::FmT> fm = TensorAt<TPosition::A1, K::FmT>(K::FM_L1_ADDR, K::FM_L1_ELEMS);
+    LocalTensor<K::FmT> l0a = TensorAt<TPosition::A2, K::FmT>(K::L0A_S0_ADDR, K::L0A_SLOT_ELEMS);
+
+    // 和真 kernel 的 A 相位同一条调用、同样的参数推导。
+    GM2L1_DN2NZ(fm, xg, K::CI, K::XROWS * K::WI, K::PLANE_IN);
+    PipeBarrier<PIPE_ALL>();
+
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)og.GetPhyAddr(0), (const void*)fm.GetPhyAddr(), L1_DUMP_ELEMS * sizeof(K::FmT));
+#endif
+
+    for (int g = 0; g < TILES1; ++g) {
+        // padT = 1：L1 顶上有一行 pad，和真 kernel 的 chunk 0 同构。
+        L12L0A_IMG2COL(l0a, fm, K::XROWS, K::WI, K::CI, K::KH, K::KW, K::PAD, K::PAD, 1, 0, K::STRIDE1, K::STRIDE1,
+                          1, 1, g * K::TILE_K1, 0, K::TILE_K1, MPROBE);
+        PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+        std::memcpy((void*)og.GetPhyAddr(L1_DUMP_ELEMS + (size_t)g * L0A_FRAC_ELEMS),
+                    (const void*)l0a.GetPhyAddr(), (size_t)L0A_FRAC_ELEMS * sizeof(K::FmT));
+#endif
+    }
+}
+
+// ---------------------------------------------------------------------------
+namespace {
+
+// fp16 位型 <-> float。只用得到能精确表示的小整数，所以不必求全。
+inline uint16_t F32ToF16(float f)
+{
+    uint32_t b;
+    std::memcpy(&b, &f, 4);
+    const uint32_t sign = (b >> 16) & 0x8000u;
+    int exp = (int)((b >> 23) & 0xFFu) - 127 + 15;
+    uint32_t man = b & 0x7FFFFFu;
+    if (exp <= 0) {
+        return (uint16_t)sign;
+    }
+    if (exp >= 31) {
+        return (uint16_t)(sign | 0x7C00u);
+    }
+    return (uint16_t)(sign | ((uint32_t)exp << 10) | (man >> 13));
+}
+
+// 每个位置放一个**唯一可辨认**的整数：ci*4096 + r*16 + (c % 16) 太大，fp16 装不下
+// （2048 以上整数不再连续）。改成把整数塞进 fp16 能精确表示的 [-1024, 1024]，
+// 并且只要求「不同的 (ci, r, c) 在本次探测覆盖的范围内不重号」。
+// 覆盖范围：ci in [0,32)、r in [0,XROWS)=[0,15)、c in [0,WI)=[0,112)。
+// 用 ci + 32*(r % 2) + 64*(c % 8) -> [0, 576)，在 fp16 里逐一精确。
+// 重号是允许的：只要 4 种假设各自算出的期望不同就够判定，而它们的差别正是在
+// (ci, r, c) 上，重号只会降低区分度不会造成误判 —— 下面还会报「有多少位置无法
+// 区分」，为 0 就说明这次判定是干净的。
+inline float Encode(int ci, int r, int c)
+{
+    return (float)(ci + 32 * (r % 2) + 64 * (c % 8)) - 288.0f;
+}
+
+struct Hyp {
+    const char* name;
+    bool c1Outer;  // K 序：true = (c1,kh,kw,c0)，false = (kh,kw,c1,c0)
+    bool mkInner;  // L0A fractal 内部：true = [m0][k0]，false = [k0][m0]
+};
+
+} // namespace
+
+class FusedConv2dMovement : public testing::Test {
+protected:
+    void SetUp() override { SetKernelMode(KernelMode::AIC_MODE); }
+};
+
+TEST_F(FusedConv2dMovement, dn2nz_and_im2col_layout)
+{
+    const int C1 = K::CI / K::C0;
+    ASSERT_EQ(C1, 2) << "这个 UT 的意义就在 C1 > 1；C1 == 1 时两种 K 序重合，验不出东西";
+
+    // ---- 输入 ----
+    const size_t xElems = (size_t)K::CI * K::HI * K::WI;
+    std::vector<uint16_t> xh(xElems);
+    for (int ci = 0; ci < K::CI; ++ci) {
+        for (int r = 0; r < K::HI; ++r) {
+            for (int c = 0; c < K::WI; ++c) {
+                xh[((size_t)ci * K::HI + r) * K::WI + c] = F32ToF16(Encode(ci, r, c));
+            }
+        }
+    }
+
+    uint8_t* xBuf = (uint8_t*)AscendC::GmAlloc(xElems * sizeof(uint16_t));
+    uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc(OUT_ELEMS * sizeof(uint16_t));
+    ASSERT_NE(xBuf, nullptr);
+    ASSERT_NE(oBuf, nullptr);
+    std::memcpy(xBuf, xh.data(), xElems * sizeof(uint16_t));
+    std::memset(oBuf, 0x7F, OUT_ELEMS * sizeof(uint16_t)); // 哨兵：没写过就看得出来
+
+    ICPU_RUN_KF(fc2d_probe_im2col, 1, xBuf, oBuf);
+
+    const uint16_t* out = (const uint16_t*)oBuf;
+    const uint16_t* l1 = out;
+    const uint16_t* l0a = out + L1_DUMP_ELEMS;
+
+    // ---- 1) Dn2Nz：L1 应当是 NC1HWC0 ----
+    // fm[c1][pos][c0] = x[(c1*C0+c0)][pos]，pos = r*WI + c，r 从 bRow = 0 起。
+    long l1Bad = 0;
+    long l1First = -1;
+    for (int c1 = 0; c1 < C1; ++c1) {
+        for (int pos = 0; pos < K::XROWS * K::WI; ++pos) {
+            for (int c0 = 0; c0 < K::C0; ++c0) {
+                const int ci = c1 * K::C0 + c0;
+                const uint16_t want = xh[(size_t)ci * K::HI * K::WI + pos];
+                const size_t idx = ((size_t)c1 * K::XROWS * K::WI + pos) * K::C0 + c0;
+                if (l1[idx] != want) {
+                    if (l1First < 0) l1First = (long)idx;
+                    ++l1Bad;
+                }
+            }
+        }
+    }
+    std::cout << "[搬运] Dn2Nz -> L1(NC1HWC0): 不符 " << l1Bad << " / " << (size_t)C1 * K::XROWS * K::WI * K::C0
+              << (l1First >= 0 ? ("   首个 @ " + std::to_string(l1First)) : std::string()) << std::endl;
+
+    // ---- 2) im2col：4 种假设各比一遍 ----
+    const Hyp hyps[4] = {
+        {"K=(c1,kh,kw,c0)  L0A=[m0][k0]", true, true},
+        {"K=(c1,kh,kw,c0)  L0A=[k0][m0]", true, false},
+        {"K=(kh,kw,c1,c0)  L0A=[m0][k0]", false, true},
+        {"K=(kh,kw,c1,c0)  L0A=[k0][m0]", false, false},
+    };
+    long hit[4] = {0, 0, 0, 0};
+    long total = 0;
+    long ambiguous = 0;
+
+    for (int g = 0; g < TILES1; ++g) {
+        for (int m = 0; m < MPROBE; ++m) {
+            const int oh = m / K::WO1;
+            const int ow = m % K::WO1;
+            for (int c0i = 0; c0i < K::C0; ++c0i) {
+                const int k = g * K::TILE_K1 + c0i;
+                ++total;
+                uint16_t seen[4];
+                for (int hy = 0; hy < 4; ++hy) {
+                    int c1, kh, kw, c0;
+                    if (hyps[hy].c1Outer) {
+                        c1 = k / (K::KH * K::KW * K::C0);
+                        const int rem = k % (K::KH * K::KW * K::C0);
+                        kh = rem / (K::KW * K::C0);
+                        kw = (rem / K::C0) % K::KW;
+                        c0 = k % K::C0;
+                    } else {
+                        kh = k / (K::KW * C1 * K::C0);
+                        kw = (k / (C1 * K::C0)) % K::KW;
+                        c1 = (k / K::C0) % C1;
+                        c0 = k % K::C0;
+                    }
+                    const int ci = c1 * K::C0 + c0;
+                    const int ih = oh * K::STRIDE1 + kh - 1; // padT = 1
+                    const int iw = ow * K::STRIDE1 + kw - K::PAD;
+                    uint16_t want = 0;
+                    if (ih >= 0 && ih < K::XROWS && iw >= 0 && iw < K::WI) {
+                        want = xh[(size_t)ci * K::HI * K::WI + (size_t)ih * K::WI + iw];
+                    }
+                    seen[hy] = want;
+
+                    const size_t base = (size_t)g * L0A_FRAC_ELEMS;
+                    const size_t off = hyps[hy].mkInner
+                                           ? ((size_t)(m / 16) * 256 + (size_t)(m % 16) * 16 + c0i)
+                                           : ((size_t)(m / 16) * 256 + (size_t)c0i * 16 + (m % 16));
+                    if (l0a[base + off] == want) {
+                        ++hit[hy];
+                    }
+                }
+                if (seen[0] == seen[1] && seen[1] == seen[2] && seen[2] == seen[3]) {
+                    ++ambiguous;
+                }
+            }
+        }
+    }
+
+    std::cout << "[搬运] im2col -> L0A: 共比对 " << total << " 个元素，其中 4 种假设无法区分的 " << ambiguous
+              << std::endl;
+    for (int hy = 0; hy < 4; ++hy) {
+        std::printf("         %-34s 命中 %8ld  (%.4f%%)\n", hyps[hy].name, hit[hy], hit[hy] * 100.0 / total);
+    }
+
+    AscendC::GmFree(xBuf);
+    AscendC::GmFree(oBuf);
+
+    // 这个用例的产出是上面那张表，不设硬判据 —— 它是用来**定位**的，不是用来
+    // 守护的。等确定了正确的那一种，再把它变成断言。
+    ASSERT_EQ(l1Bad, 0) << "Dn2Nz 就已经不对了，后面的 im2col 结论没有意义";
+}
+
+// ===========================================================================
+// 探针 2：权重通路 GM --GM2L1--> L1 --L0NZ2NZ--> L0B
+//
+// L1 是 GM 的平铺拷贝（GM2L1 的 nBurst = 1），L0NZ2NZ 的 srcStride == dstStride
+// == mStep，源又是连续的 [k1][n1][16][16]，所以 L0B 应当和 GM 逐字节相同。
+// 任何一步错位都会在这里暴露。
+//
+// 特别盯 w2：它是 55,296 个 half = 110,592 字节 = 3,456 个 32B block，超过
+// GM2L1 里 MAX_BLOCKS = 2047 的阈值，走**分段**路径。w1 只有 1,152 个 block，
+// 不分段。这条分段是全 fp16 之后才够得着的（int8 时 w2 只有 1,728 个 block），
+// 而且是「顺手堵掉的隐患」，从来没有被执行过。
+// ===========================================================================
+extern "C" __global__ __aicore__ void fc2d_probe_weights(GM_ADDR w1, GM_ADDR w2, GM_ADDR out)
+{
+    // 必须有：CheckFixpipeParams 会去解全局 TPipe（GetBaseAddr），没有它直接
+    // SIGSEGV，而且是在 fork 出来的子进程里挂掉 —— 主进程只看到输出没被写过。
+    // 真 kernel 在 fused_conv2d_impl.h:100 也有这一句。
+    TPipe pipe;
+    GlobalTensor<K::WtT> w1g;
+    w1g.SetGlobalBuffer((__gm__ K::WtT*)w1);
+    GlobalTensor<K::WtT> w2g;
+    w2g.SetGlobalBuffer((__gm__ K::WtT*)w2);
+    GlobalTensor<K::WtT> og;
+    og.SetGlobalBuffer((__gm__ K::WtT*)out);
+
+    LocalTensor<K::WtT> w1l1 = TensorAt<TPosition::A1, K::WtT>(K::W1_L1_ADDR, K::W1_L1_ELEMS);
+    LocalTensor<K::WtT> w2l1 = TensorAt<TPosition::A1, K::WtT>(K::W2_L1_ADDR, K::W2_L1_ELEMS);
+    LocalTensor<K::WtT> l0b = TensorAt<TPosition::B2, K::WtT>(K::L0B_ADDR, K::L0B_FULL_ELEMS);
+
+    // 和真 kernel 完全相同的两条调用（w2 那条会走分段）。
+    GM2L1(w1l1, w1g, 1, K::W1_L1_ELEMS * (int)sizeof(K::WtT) / 32, 0, 0);
+    GM2L1(w2l1, w2g, 1, K::W2_L1_ELEMS * (int)sizeof(K::WtT) / 32, 0, 0);
+    PipeBarrier<PIPE_ALL>();
+
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    size_t off = 0;
+    std::memcpy((void*)og.GetPhyAddr(off), (const void*)w1l1.GetPhyAddr(), K::W1_L1_ELEMS * sizeof(K::WtT));
+    off += K::W1_L1_ELEMS;
+    std::memcpy((void*)og.GetPhyAddr(off), (const void*)w2l1.GetPhyAddr(), K::W2_L1_ELEMS * sizeof(K::WtT));
+    off += K::W2_L1_ELEMS;
+#endif
+
+    // conv1：整套权重一次进 L0B
+    L0NZ2NZ(l0b, w1l1, K::COUT1, K::K1, K::COUT1, K::K1);
+    PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)og.GetPhyAddr(off), (const void*)l0b.GetPhyAddr(), K::W1_L1_ELEMS * sizeof(K::WtT));
+    off += K::W1_L1_ELEMS;
+#endif
+
+    // conv2：按 K 折半，两次进 L0B
+    for (int hc = 0; hc < K::L0B2_CHUNKS; ++hc) {
+        L0NZ2NZ(l0b, w2l1[hc * K::L0B2_CHUNK_K * K::COUT2], K::COUT2, K::L0B2_CHUNK_K, K::COUT2, K::L0B2_CHUNK_K);
+        PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+        const size_t half2 = (size_t)K::L0B2_CHUNK_K * K::COUT2;
+        std::memcpy((void*)og.GetPhyAddr(off), (const void*)l0b.GetPhyAddr(), half2 * sizeof(K::WtT));
+        off += half2;
+#endif
+    }
+}
+
+TEST_F(FusedConv2dMovement, weight_path_gm_to_l0b)
+{
+    const size_t w1Elems = (size_t)K::W1_L1_ELEMS;
+    const size_t w2Elems = (size_t)K::W2_L1_ELEMS;
+    // 布局：w1@L1, w2@L1, w1@L0B, w2上半@L0B, w2下半@L0B
+    const size_t outElems = w1Elems + w2Elems + w1Elems + w2Elems;
+
+    std::vector<uint16_t> w1h(w1Elems), w2h(w2Elems);
+    // 每个元素放一个唯一可辨的值。fp16 在 [-1024,1024] 内整数逐一精确，所以按
+    // 下标取模 2048 再减 1024 —— 相邻元素必不相同，错位一格就能看出来。
+    for (size_t i = 0; i < w1Elems; ++i) w1h[i] = F32ToF16((float)((long)(i % 2048) - 1024));
+    for (size_t i = 0; i < w2Elems; ++i) w2h[i] = F32ToF16((float)((long)((i * 7 + 3) % 2048) - 1024));
+
+    uint8_t* w1Buf = (uint8_t*)AscendC::GmAlloc(w1Elems * sizeof(uint16_t));
+    uint8_t* w2Buf = (uint8_t*)AscendC::GmAlloc(w2Elems * sizeof(uint16_t));
+    uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc(outElems * sizeof(uint16_t));
+    ASSERT_NE(w1Buf, nullptr);
+    ASSERT_NE(w2Buf, nullptr);
+    ASSERT_NE(oBuf, nullptr);
+    std::memcpy(w1Buf, w1h.data(), w1Elems * sizeof(uint16_t));
+    std::memcpy(w2Buf, w2h.data(), w2Elems * sizeof(uint16_t));
+    std::memset(oBuf, 0x7F, outElems * sizeof(uint16_t));
+
+    ICPU_RUN_KF(fc2d_probe_weights, 1, w1Buf, w2Buf, oBuf);
+
+    const uint16_t* out = (const uint16_t*)oBuf;
+    auto check = [&](const char* what, const uint16_t* got, const uint16_t* want, size_t n) {
+        long bad = 0;
+        long first = -1;
+        for (size_t i = 0; i < n; ++i) {
+            if (got[i] != want[i]) {
+                if (first < 0) first = (long)i;
+                ++bad;
+            }
+        }
+        std::printf("[搬运] %-26s 不符 %8ld / %8zu", what, bad, n);
+        if (first >= 0) {
+            std::printf("   首个 @ %ld: got 0x%04x want 0x%04x", first, got[first], want[first]);
+        }
+        std::printf("\n");
+        return bad;
+    };
+
+    size_t off = 0;
+    long bad = 0;
+    bad += check("w1 GM->L1 (不分段)", out + off, w1h.data(), w1Elems);
+    off += w1Elems;
+    bad += check("w2 GM->L1 (走分段)", out + off, w2h.data(), w2Elems);
+    off += w2Elems;
+    bad += check("w1 L1->L0B", out + off, w1h.data(), w1Elems);
+    off += w1Elems;
+    bad += check("w2 上半 L1->L0B", out + off, w2h.data(), (size_t)K::L0B2_CHUNK_K * K::COUT2);
+    off += (size_t)K::L0B2_CHUNK_K * K::COUT2;
+    bad += check("w2 下半 L1->L0B", out + off, w2h.data() + (size_t)K::L0B2_CHUNK_K * K::COUT2,
+                 (size_t)K::L0B2_CHUNK_K * K::COUT2);
+
+    std::printf("[搬运] w2 = %zu 个 32B block（阈值 2047，%s）\n", w2Elems * sizeof(uint16_t) / 32,
+                (w2Elems * sizeof(uint16_t) / 32) > 2047 ? "走分段" : "不分段");
+
+    AscendC::GmFree(w1Buf);
+    AscendC::GmFree(w2Buf);
+    AscendC::GmFree(oBuf);
+    EXPECT_EQ(bad, 0) << "权重从 GM 到 L0B 的路上被搬错了";
+}
+
+// ===========================================================================
+// 探针 3：融合点 L0C --fixpipe--> mid(L1) --im2col--> L0A
+//
+// 这是 A 侧和 B 侧都验干净之后剩下的两段。仿真里 L0C 也是主机内存，所以可以直接
+// 把已知的 int32 填进去（不需要 mad），再跑**真实的** L0C2L1_DEQF16 和 conv2 的
+// im2col。
+//
+// 两件事一起验：
+//   * fixpipe 的寻址（NZ 的 dstStride = M1）、relu（负数出 -0）、以及反缩放
+//     out = acc * 2^-fixShiftVal 到底是不是这么算的；
+//   * conv2 的 im2col 在 channelSize = COUT1 = 64（C1 = 4 条 strip）下有没有把
+//     strip 间距取对 —— conv1 那次 C1 只有 2，这里翻倍。
+//
+// L0C 填的值都取成 2^16 的整数倍，反缩放之后落在 [-512, 512) 的整数上，fp16 逐一
+// 精确，所以可以逐位比对，不受舍入干扰。
+// ===========================================================================
+namespace {
+constexpr int FX_M = 64;                       // 探测用的 M 子块（16 对齐）
+constexpr int FX_SHIFT = 16;                   // = 58 - 42，厂商默认工作点
+constexpr int MID_C1 = K::COUT1 / K::C0;       // 4 条 strip
+constexpr int FX_L0C_ELEMS = (K::COUT1 / 16) * FX_M * 16;
+constexpr int FX_MID_ELEMS = MID_C1 * K::M1 * K::C0;
+constexpr int FX_L0A_ELEMS = ((FX_M + 15) / 16 * 16) * K::C0 * 3; // TILE_K2 = 3 个 fractal
+constexpr size_t FX_OUT_ELEMS = (size_t)FX_MID_ELEMS + FX_L0A_ELEMS;
+} // namespace
+
+extern "C" __global__ __aicore__ void fc2d_probe_fixpipe(GM_ADDR accIn, GM_ADDR out)
+{
+    // 必须有：CheckFixpipeParams 会去解全局 TPipe（GetBaseAddr），没有它直接
+    // SIGSEGV，而且是在 fork 出来的子进程里挂掉 —— 主进程只看到输出没被写过。
+    // 真 kernel 在 fused_conv2d_impl.h:100 也有这一句。
+    TPipe pipe;
+    GlobalTensor<int32_t> ag;
+    ag.SetGlobalBuffer((__gm__ int32_t*)accIn);
+    GlobalTensor<K::MidT> og;
+    og.SetGlobalBuffer((__gm__ K::MidT*)out);
+
+    LocalTensor<K::MidT> mid = TensorAt<TPosition::A1, K::MidT>(K::MID_L1_ADDR, K::MID_L1_ELEMS);
+    LocalTensor<K::AccT> l0c = TensorAt<TPosition::CO1, K::AccT>(K::L0C_ADDR, FX_L0C_ELEMS);
+    LocalTensor<K::FmT> l0a = TensorAt<TPosition::A2, K::FmT>(K::L0A_S0_ADDR, K::L0A_SLOT_ELEMS);
+
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    // mid 先清零：只写 FX_M 行，其余保持 0，im2col 读到的应当是 0 而不是垃圾。
+    std::memset((void*)mid.GetPhyAddr(), 0, (size_t)K::MID_L1_ELEMS * sizeof(K::MidT));
+    // 直接把已知的累加值搬进 L0C —— 绕开无法仿真的 mad。
+    std::memcpy((void*)l0c.GetPhyAddr(), (const void*)ag.GetPhyAddr(0), (size_t)FX_L0C_ELEMS * sizeof(K::AccT));
+#endif
+    PipeBarrier<PIPE_ALL>();
+
+    // 和真 kernel 的融合点同一条调用（ct = 0，所以基址偏移是 0）。
+    L0C2L1_DEQF16(mid, l0c, FX_M, K::COUT1, K::M1, FX_M, (uint8_t)FX_SHIFT, true);
+    PipeBarrier<PIPE_ALL>();
+
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)og.GetPhyAddr(0), (const void*)mid.GetPhyAddr(), (size_t)FX_MID_ELEMS * sizeof(K::MidT));
+#endif
+
+    // conv2 的 im2col：channelSize = COUT1 = 64，C1 = 4 条 strip。
+    L12L0A_IMG2COL(l0a, mid, K::MID_ROWS, K::WO1, K::COUT1, K::KH, K::KW, K::PAD, K::PAD, 1, 0, K::STRIDE2, K::STRIDE2,
+                   1, 1, 0, 0, K::TILE_K2, FX_M);
+    PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)og.GetPhyAddr(FX_MID_ELEMS), (const void*)l0a.GetPhyAddr(),
+                (size_t)FX_L0A_ELEMS * sizeof(K::FmT));
+#endif
+}
+
+TEST_F(FusedConv2dMovement, fixpipe_to_mid_then_conv2_im2col)
+{
+    // ---- L0C 内容：NZ [n1][m][16]，值都是 2^16 的整数倍 ----
+    std::vector<int32_t> acc(FX_L0C_ELEMS);
+    auto accVal = [](int n1, int m, int c0) -> int {
+        // 落在 [-512, 512)：fp16 里逐一精确，且 (n1,m,c0) 基本不重号
+        return ((n1 * 16 + c0) + (m % 32) * 16) % 1024 - 512;
+    };
+    for (int n1 = 0; n1 < K::COUT1 / 16; ++n1) {
+        for (int m = 0; m < FX_M; ++m) {
+            for (int c0 = 0; c0 < 16; ++c0) {
+                acc[(size_t)(n1 * FX_M + m) * 16 + c0] = accVal(n1, m, c0) << FX_SHIFT;
+            }
+        }
+    }
+
+    uint8_t* aBuf = (uint8_t*)AscendC::GmAlloc((size_t)FX_L0C_ELEMS * sizeof(int32_t));
+    uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc(FX_OUT_ELEMS * sizeof(uint16_t));
+    ASSERT_NE(aBuf, nullptr);
+    ASSERT_NE(oBuf, nullptr);
+    std::memcpy(aBuf, acc.data(), (size_t)FX_L0C_ELEMS * sizeof(int32_t));
+    std::memset(oBuf, 0x7F, FX_OUT_ELEMS * sizeof(uint16_t));
+
+    ICPU_RUN_KF(fc2d_probe_fixpipe, 1, aBuf, oBuf);
+
+    const uint16_t* out = (const uint16_t*)oBuf;
+    const uint16_t* midOut = out;
+    const uint16_t* l0aOut = out + FX_MID_ELEMS;
+
+    // ---- 1) fixpipe：mid[n1][pos][c0]，pos 步长 M1；relu 负数出 -0 ----
+    // 期望 out = fp16(acc * 2^-16)，也就是上面那个整数本身。
+    std::vector<uint16_t> midWant((size_t)FX_MID_ELEMS, 0);
+    long fxBad = 0, fxFirst = -1;
+    for (int n1 = 0; n1 < MID_C1; ++n1) {
+        for (int pos = 0; pos < FX_M; ++pos) {
+            for (int c0 = 0; c0 < K::C0; ++c0) {
+                const int v = accVal(n1, pos, c0);
+                const uint16_t want = (v > 0) ? F32ToF16((float)v) : (uint16_t)((v < 0) ? 0x8000u : 0x0000u);
+                const size_t idx = ((size_t)n1 * K::M1 + pos) * K::C0 + c0;
+                midWant[idx] = want;
+                if (midOut[idx] != want) {
+                    if (fxFirst < 0) fxFirst = (long)idx;
+                    ++fxBad;
+                }
+            }
+        }
+    }
+    std::printf("[搬运] L0C --fixpipe(DEQF16,shift=%d,relu)--> mid(L1): 不符 %ld / %d", FX_SHIFT, fxBad,
+                MID_C1 * FX_M * K::C0);
+    if (fxFirst >= 0) {
+        std::printf("   首个 @ %ld: got 0x%04x want 0x%04x", fxFirst, midOut[fxFirst], midWant[fxFirst]);
+    }
+    std::printf("\n");
+
+    // ---- 2) conv2 的 im2col：K 序沿用已验证的 (c1,kh,kw,c0) ----
+    // mid 的行内布局：pos = r*WO1 + c，只有 pos < FX_M 被写过，其余为 0。
+    auto midAt = [&](int ci, int r, int c) -> uint16_t {
+        if (r < 0 || r >= K::MID_ROWS || c < 0 || c >= K::WO1) return 0;
+        const int pos = r * K::WO1 + c;
+        if (pos >= FX_M) return 0; // 只写了前 FX_M 个位置，其余是 memset 的 0
+        const int n1 = ci / K::C0, c0 = ci % K::C0;
+        return midWant[((size_t)n1 * K::M1 + pos) * K::C0 + c0];
+    };
+    const int MALIGN2 = (FX_M + 15) / 16 * 16;
+    long imBad = 0, imFirst = -1, imTotal = 0;
+    for (int frac = 0; frac < 3; ++frac) { // TILE_K2 = 3*C0
+        for (int m = 0; m < FX_M; ++m) {
+            const int oh = m / K::WO2;
+            const int ow = m % K::WO2;
+            for (int c0i = 0; c0i < K::C0; ++c0i) {
+                const int k = frac * K::C0 + c0i;
+                const int c1 = k / (K::KH * K::KW * K::C0);
+                const int rem = k % (K::KH * K::KW * K::C0);
+                const int kh = rem / (K::KW * K::C0);
+                const int kw = (rem / K::C0) % K::KW;
+                const int c0 = k % K::C0;
+                const int ci = c1 * K::C0 + c0;
+                const int ih = oh * K::STRIDE2 + kh - 1; // padT = 1
+                const int iw = ow * K::STRIDE2 + kw - K::PAD;
+                const uint16_t want = midAt(ci, ih, iw);
+                const size_t off = (size_t)frac * MALIGN2 * K::C0 + (size_t)(m / 16) * 256 + (size_t)(m % 16) * 16 + c0i;
+                ++imTotal;
+                if (l0aOut[off] != want) {
+                    if (imFirst < 0) imFirst = (long)off;
+                    ++imBad;
+                }
+            }
+        }
+    }
+    std::printf("[搬运] mid --im2col(C1=%d)--> L0A: 不符 %ld / %ld", MID_C1, imBad, imTotal);
+    if (imFirst >= 0) {
+        std::printf("   首个 @ %ld: got 0x%04x", imFirst, l0aOut[imFirst]);
+    }
+    std::printf("\n");
+
+    AscendC::GmFree(aBuf);
+    AscendC::GmFree(oBuf);
+    EXPECT_EQ(fxBad, 0) << "fixpipe 写 mid 就错了";
+    EXPECT_EQ(imBad, 0) << "conv2 的 im2col 读 mid 错了";
+}
+
+// ===========================================================================
+// 探针 4：最终存回 L0C --fixpipe(COLUMN_MAJOR/NZ2DN)--> GM(NCHW)
+//
+// 这是整条链上最后一段没验的搬运。上板的表征里最刺眼的一条是：恒等权重下
+// c >= 64 的输出通道权重全零、bias 也是 0，acc 只能是 0，设备却给出几千的数值。
+// 如果这一段的通道寻址错了，数据就会串到别的通道上 —— 正好是那个样子。
+//
+// 和 conv2 收尾同一条调用：dstStride 传 HO2*WO2（通道平面），期望
+// dst[c * HO2*WO2 + m] = fp16(acc[c][m] * 2^-shift)，relu 负数出 -0。
+// ===========================================================================
+namespace {
+constexpr int GS_M = 64;                 // 探测用的 M 子块
+constexpr int GS_N = K::COUT2;           // 96
+constexpr int GS_L0C_ELEMS = ((GS_N + 15) / 16) * GS_M * 16;
+constexpr size_t GS_OUT_ELEMS = (size_t)GS_N * K::HO2 * K::WO2;
+} // namespace
+
+extern "C" __global__ __aicore__ void fc2d_probe_gmstore(GM_ADDR accIn, GM_ADDR out)
+{
+    TPipe pipe;
+    GlobalTensor<int32_t> ag;
+    ag.SetGlobalBuffer((__gm__ int32_t*)accIn);
+    GlobalTensor<K::OutT> og;
+    og.SetGlobalBuffer((__gm__ K::OutT*)out);
+
+    LocalTensor<K::AccT> l0c = TensorAt<TPosition::CO1, K::AccT>(K::L0C_ADDR, GS_L0C_ELEMS);
+
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)l0c.GetPhyAddr(), (const void*)ag.GetPhyAddr(0), (size_t)GS_L0C_ELEMS * sizeof(K::AccT));
+#endif
+    PipeBarrier<PIPE_ALL>();
+
+    // 和 conv2 收尾同一条调用（chunk = 0, q = 0，所以基址偏移是 0）。
+    L0C2GM_NZ2DN_DEQF16(og, l0c, GS_M, GS_N, K::HO2 * K::WO2, GS_M, (uint8_t)FX_SHIFT, true);
+    PipeBarrier<PIPE_ALL>();
+}
+
+TEST_F(FusedConv2dMovement, l0c_to_gm_column_major)
+{
+    std::vector<int32_t> acc(GS_L0C_ELEMS);
+    auto accVal = [](int n1, int m, int c0) -> int {
+        return ((n1 * 16 + c0) * 7 + m * 3) % 1024 - 512;
+    };
+    for (int n1 = 0; n1 < (GS_N + 15) / 16; ++n1) {
+        for (int m = 0; m < GS_M; ++m) {
+            for (int c0 = 0; c0 < 16; ++c0) {
+                acc[(size_t)(n1 * GS_M + m) * 16 + c0] = accVal(n1, m, c0) << FX_SHIFT;
+            }
+        }
+    }
+
+    uint8_t* aBuf = (uint8_t*)AscendC::GmAlloc((size_t)GS_L0C_ELEMS * sizeof(int32_t));
+    uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc(GS_OUT_ELEMS * sizeof(uint16_t));
+    ASSERT_NE(aBuf, nullptr);
+    ASSERT_NE(oBuf, nullptr);
+    std::memcpy(aBuf, acc.data(), (size_t)GS_L0C_ELEMS * sizeof(int32_t));
+    std::memset(oBuf, 0x7F, GS_OUT_ELEMS * sizeof(uint16_t));
+
+    ICPU_RUN_KF(fc2d_probe_gmstore, 1, aBuf, oBuf);
+
+    const uint16_t* out = (const uint16_t*)oBuf;
+    long bad = 0, first = -1, sentinel = 0;
+    for (int c = 0; c < GS_N; ++c) {
+        for (int m = 0; m < GS_M; ++m) {
+            const int v = accVal(c / 16, m, c % 16);
+            const uint16_t want = (v > 0) ? F32ToF16((float)v) : (uint16_t)((v < 0) ? 0x8000u : 0x0000u);
+            const size_t idx = (size_t)c * K::HO2 * K::WO2 + m;
+            if (out[idx] == 0x7F7Fu) ++sentinel;
+            if (out[idx] != want) {
+                if (first < 0) first = (long)idx;
+                ++bad;
+            }
+        }
+    }
+    std::printf("[搬运] L0C --fixpipe(COLUMN_MAJOR,shift=%d,relu)--> GM(NCHW): 不符 %ld / %d   哨兵残留 %ld\n",
+                FX_SHIFT, bad, GS_N * GS_M, sentinel);
+    if (first >= 0) {
+        std::printf("         首个 @ %ld (c%ld m%ld): got 0x%04x\n", first, first / (K::HO2 * K::WO2),
+                    first % (K::HO2 * K::WO2), out[first]);
+    }
+
+    AscendC::GmFree(aBuf);
+    AscendC::GmFree(oBuf);
+    EXPECT_EQ(bad, 0) << "L0C 存回 GM 的通道寻址错了";
+}
+
+// ===========================================================================
+// 探针 5：mmad 的参数装配
+//
+// 这几个字段只在设备上生效 —— CPU 仿真里 f162s32 的 mmad 被整条跳过，漏设一个
+// 不报任何错。cmatrixSource 就这么漏过一次：默认 false（"C 取自 L0C"），而
+// MMAD_BIAS 需要 true（"C 取自 bias table"）。配上 cmatrixInitVal = false，实际
+// 下发的是「取自 L0C 且不清零」，bias 从来没进 L0C，每个 M 子块都在上一个子块的
+// 残留上累加。上板表现为输出与输入完全不相关，而且这个 UT **执行不到**它。
+//
+// 所以这里不执行 mmad，只断言参数装配的结果 —— 这是唯一能在本地守住它的办法。
+// ===========================================================================
+TEST_F(FusedConv2dMovement, mmad_params_assembly)
+{
+    // MmadParams 的默认值一旦被 CANN 改掉，下面的推理就不成立了，先钉住。
+    {
+        MmadParams d;
+        EXPECT_EQ(d.cmatrixSource, false) << "MmadParams 默认 cmatrixSource 变了，重新审视 MakeMmadParams";
+        EXPECT_EQ(d.cmatrixInitVal, true) << "MmadParams 默认 cmatrixInitVal 变了";
+        EXPECT_EQ(d.isBias, false);
+    }
+
+    // 带 bias 的首条：C 取自 bias table，不清零
+    {
+        MmadParams p = MakeMmadParams(784, 16, 64, /*cmatrixInitVal*/false, /*cmatrixSource*/true, 42, 0);
+        EXPECT_EQ(p.cmatrixSource, true) << "MMAD_BIAS 必须让 C 来自 bias table，否则 bias 进不了 L0C";
+        EXPECT_EQ(p.cmatrixInitVal, false) << "带 bias 时不能清零 C";
+        EXPECT_EQ(p.m, 784);
+        EXPECT_EQ(p.k, 16);
+        EXPECT_EQ(p.n, 64);
+        EXPECT_EQ(p.fixShiftVal, 42);
+    }
+    // 后续累加：C 取自 L0C，不清零
+    {
+        MmadParams p = MakeMmadParams(784, 16, 64, /*cmatrixInitVal*/false, /*cmatrixSource*/false, 42, 0);
+        EXPECT_EQ(p.cmatrixSource, false);
+        EXPECT_EQ(p.cmatrixInitVal, false);
+    }
+    // m 向上取到 16 的整数倍
+    {
+        MmadParams p = MakeMmadParams(17, 16, 64, false, true, 0, 0);
+        EXPECT_EQ(p.m, 32);
+    }
+}

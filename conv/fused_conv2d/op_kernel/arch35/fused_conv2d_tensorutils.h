@@ -822,6 +822,35 @@ __aicore__ inline void L0C2GM_NZ2ND_VDEQF16(GlobalTensor<T> dst, LocalTensor<T2>
 }
 
 
+
+// ---------------------------------------------------------------------------
+// mmad 的参数装配。单独拎出来，是为了让 UT 能直接断言这几个字段。
+//
+// 这些字段**只在设备上生效**：CPU 仿真里 f162s32 的 mmad 被整条跳过，漏设一个
+// 不报任何错。cmatrixSource 就这么漏过一次 —— 它默认 false（C 取自 L0C），
+// 而 MMAD_BIAS 需要 true（C 取自 bias table）。加上 cmatrixInitVal = false，
+// 实际下发的组合变成「取自 L0C 且不清零」，于是 bias 从来没进过 L0C，每个 M
+// 子块都在上一个子块的残留上累加。上板表现为输出与输入不相关。
+//
+// 三种合法组合（对照 conv_iterate_impl.h:356/359/434）：
+//   带 bias 的首条    cmatrixInitVal = false, cmatrixSource = true
+//   不带 bias 的首条  cmatrixInitVal = true,  cmatrixSource = false
+//   后续累加          cmatrixInitVal = false, cmatrixSource = false
+// ---------------------------------------------------------------------------
+__aicore__ inline MmadParams MakeMmadParams(uint16_t m, uint16_t k, uint16_t n, bool cmatrixInitVal,
+                                            bool cmatrixSource, uint8_t fixShiftVal, uint8_t unitFlag)
+{
+    MmadParams p;
+    p.m = (uint16_t)((m + 15) / 16 * 16);
+    p.n = n;
+    p.k = k;
+    p.cmatrixInitVal = cmatrixInitVal;
+    p.cmatrixSource = cmatrixSource;
+    p.unitFlag = unitFlag;
+    p.fixShiftVal = fixShiftVal;
+    return p;
+}
+
 template <typename T1, typename T2, typename T3>
 __aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1, uint16_t m, uint16_t k, uint16_t n, bool cmatrixInitVal, uint8_t fixShiftVal = 0, uint8_t unitFlag = 0){
     // static_assert(std::is_same<T2, T3>::value, "MMAD requires src0/src1 to have the same datatype");
@@ -893,13 +922,8 @@ __aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTens
     }
     return;
 #endif
-    MmadParams param;
-    param.m = (m+15)/16*16;
-    param.n = n;
-    param.k = k;
-    param.cmatrixInitVal = cmatrixInitVal;
-    param.unitFlag = unitFlag;
-    param.fixShiftVal = fixShiftVal; // f162s32 / f16s8 才用；整型路径传 0
+    // 不带 bias：C 取自 L0C（cmatrixSource = false），是否清零由调用方决定。
+    MmadParams param = MakeMmadParams(m, k, n, cmatrixInitVal, /*cmatrixSource*/false, fixShiftVal, unitFlag);
     Mmad(dst, src0, src1, param);
 } 
 
@@ -975,13 +999,8 @@ __aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, Loca
     }
     return;
 #endif
-    MmadParams param;
-    param.m = (m+15)/16*16;
-    param.n = n;
-    param.k = k;
-    param.cmatrixInitVal = false;
-    param.unitFlag = unitFlag;
-    param.fixShiftVal = fixShiftVal;
+    // 带 bias：C 取自 bias table，且不清零。两个字段必须成对，只设一个是无声的错误。
+    MmadParams param = MakeMmadParams(m, k, n, /*cmatrixInitVal*/false, /*cmatrixSource*/true, fixShiftVal, unitFlag);
     Mmad(dst, src0, src1, bias, param);
 }
 
