@@ -2,7 +2,7 @@
 
 ## 融合模式
 
-将MatMul/MatMulV2/BatchMatMul/BatchMatMulV2算子和biasadd/add算子融合为MatMul/MatMulV2/BatchMatMulV2算子。
+将MatMul/MatMulV2/BatchMatMul/BatchMatMulV2算子和BiasAdd/Add算子融合为MatMul/MatMulV2/BatchMatMulV2算子。
 
 ![](../../../docs/zh/figures/MatMulBiasAddOpenFusionPass_1.png)
 
@@ -13,7 +13,7 @@
 - bias的数值大小与MatMul或MatMulV2/BatchMatMul/BatchMatMulV2输出的倒数第一维的数值大小保持一致，不支持broadcast。
 - MatMul/MatMulV2的输出维度为2。
 - 如果输入为BatchMatMul，融合后转为BatchMatMulV2。
-- 如果融合前的BiasAdd/Add是fp16计算，那么融合之后bias会在matmul内部使用fp32相加，会导致结果精度变化（精度提升），关闭MatMulBiasAddOpenFusionPass后则不会出现以上精度变化。
+- 如果融合前的BiasAdd/Add是FLOAT16计算，那么融合之后bias会在matmul内部使用FLOAT32相加，会导致结果精度变化（精度提升），关闭MatMulBiasAddOpenFusionPass后则不会出现以上精度变化。
 
 ## 支持的型号
 
