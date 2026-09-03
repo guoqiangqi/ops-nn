@@ -1,3 +1,5 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
@@ -8,8 +10,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """MatMul WeightNZ 自定义算子包 ST 测试（单文件直接执行版）。
 
 覆盖 28 项校验:
@@ -17,10 +17,13 @@
   [功能]   8 case CPU golden 逐元素比对(每 case 独立进程, MERE<2^-7 且违规=0)
   [分支]  19 项新分支日志实证(SC2 路由双态 / Core balance / MidM / ColFirst)
 
-用法:
+用法(运行前先手动 source CANN 与 vendor 环境变量, 见 README 第 3.2 节):
+  source <CANN_ROOT>/set_env.sh
+  source <CANN_ROOT>/opp/vendors/custom_nn_nn/bin/set_env.bash
   python3 run_st_test.py                                # 默认 /usr/local/Ascend/cann + custom_nn_nn
   python3 run_st_test.py --cann-root /usr/local/Ascend/cann-9.0.1 --vendor-name custom_nn
 
+脚本不设置任何环境变量, 只校验当前 shell 环境已生效(缺失即报错退出)。
 依赖: 同目录下 golden.cpp / probe_branch.cpp / functional-acceptance-cases.csv,
       目标机 g++、CANN 头文件与库、已安装 custom_nn run 包(opp/vendors/<name>)。
 退出码: 0=全部通过  1=存在失败  2=前置检查失败。
@@ -76,7 +79,7 @@ def lib_contains(lib_path, needle):
         return 0
 
 
-def build_harness(chk, env_script, args, build_dir, out_dir):
+def build_harness(chk, args, build_dir, out_dir):
     need = []
     for src, exe in [("golden.cpp", "golden"), ("probe_branch.cpp", "probe_branch")]:
         s, b = SCRIPT_DIR / src, build_dir / exe
@@ -92,22 +95,21 @@ def build_harness(chk, env_script, args, build_dir, out_dir):
                f"-L{args.vendor_dir}/op_api/lib -lcust_opapi "
                f"-L{args.cann_root}/aarch64-linux/lib64 -lopapi_math -lnnopbase -lascendcl "
                f"-o {build_dir}/{src.stem}")
-        r = sh(f"bash -c 'source {env_script} && {cmd}'", timeout=600)
+        r = sh(cmd, timeout=600)
         if r.returncode != 0:
             (out_dir / "build.log").write_text(r.stdout + r.stderr)
             return False
     return True
 
 
-def run_golden_case(env_script, golden_bin, row, out_dir, idx):
+def run_golden_case(golden_bin, row, out_dir, idx):
     tmp_csv = out_dir / f"case_{idx}.csv"
     with tmp_csv.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(row.keys()))
         w.writeheader()
         w.writerow(row)
     case_json = out_dir / f"{row['case_id']}.json"
-    r = sh(f"bash -c 'source {env_script} && {golden_bin} --cases {tmp_csv} --out {case_json}'",
-           timeout=900)
+    r = sh(f"{golden_bin} --cases {tmp_csv} --out {case_json}", timeout=900)
     entry = {"case_id": row["case_id"], "rc": r.returncode}
     if case_json.is_file():
         try:
@@ -121,11 +123,12 @@ def run_golden_case(env_script, golden_bin, row, out_dir, idx):
     return entry
 
 
-def run_probe(env_script, probe_bin, m_val, mode, out_dir, tag):
+def run_probe(probe_bin, m_val, mode, out_dir, tag):
     log = out_dir / f"{tag}.log"
-    cmd = (f"bash -c 'source {env_script} && ASCEND_GLOBAL_LOG_LEVEL=1 "
-           f"ASCEND_SLOG_PRINT_TO_STDOUT=1 {probe_bin} {m_val} 5120 8704 {mode}'")
-    r = sh(cmd, timeout=600)
+    env = dict(os.environ)
+    env.update({"ASCEND_GLOBAL_LOG_LEVEL": "1", "ASCEND_SLOG_PRINT_TO_STDOUT": "1"})
+    r = subprocess.run(f"{probe_bin} {m_val} 5120 8704 {mode}", shell=True,
+                       capture_output=True, text=True, timeout=600, env=env)
     log.write_text(r.stdout + r.stderr)
     return lambda needle: log.read_text().count(needle)
 
@@ -155,27 +158,30 @@ def main():
 
     # ---------- [1/5] 前置检查 ----------
     print("---------- [1/5] 前置检查 ----------")
-    setenv = next((p for p in (f"{args.cann_root}/bin/setenv.bash", f"{args.cann_root}/set_env.sh")
-                   if Path(p).is_file()), None)
-    if setenv is None:
-        print("[CHECK-FAIL] CANN setenv 不存在 (setenv.bash / set_env.sh)")
-        return 2
     if not cases_csv.is_file():
         print(f"[CHECK-FAIL] 用例缺失: {cases_csv}")
         return 2
     if not Path(opapi).is_file():
         print(f"[CHECK-FAIL] vendor 包未安装: {args.vendor_dir}")
         return 2
-    env_script = out_dir / "env.sh"
-    env_script.write_text(
-        f"source {setenv}\n"
-        f"source {args.vendor_dir}/bin/set_env.bash\n"
-        f"export LD_LIBRARY_PATH={args.vendor_dir}/op_api/lib:$LD_LIBRARY_PATH\n")
+    # 环境变量由用户在运行前手动 source (CANN set_env + vendor set_env, 见 README 第 3 节),
+    # 脚本只校验是否已生效, 不做任何环境设置
+    ld_path = os.environ.get("LD_LIBRARY_PATH", "")
+    if args.vendor_dir not in ld_path:
+        print("[CHECK-FAIL] 当前 shell 未 source vendor 环境变量"
+              f" (LD_LIBRARY_PATH 缺少 {args.vendor_dir}; 先执行 README 3.2 节的 source 命令)")
+        return 2
+    asc_opp = os.environ.get("ASCEND_OPP_PATH", "")
+    if not asc_opp:
+        print("[CHECK-FAIL] 当前 shell 未 source CANN 环境变量"
+              " (ASCEND_OPP_PATH 为空; 先执行 README 3.2 节的 source 命令)")
+        return 2
+    chk.ok("环境变量已由当前 shell 提供 (CANN + vendor, 脚本不重复设置)")
 
     # ---------- [2/5] 构建 + 指纹/链接 ----------
     print("---------- [2/5] 构建 harness 与新分支指纹 ----------")
     golden_bin, probe_bin = build_dir / "golden", build_dir / "probe_branch"
-    if not build_harness(chk, env_script, args, build_dir, out_dir):
+    if not build_harness(chk, args, build_dir, out_dir):
         print(f"[CHECK-FAIL] harness 编译失败 (见 {out_dir}/build.log)")
         return 2
     libs = {"opapi": opapi, "opmaster": opmaster, "builtin": builtin}
@@ -186,7 +192,7 @@ def main():
             chk.ok(f'{word}: "{needle}" ({desc})')
         else:
             chk.bad(f'指纹异常: "{needle}" 命中={n} 期望{"有" if expect else "无"} ({desc})')
-    ldd = sh(f"bash -c 'source {env_script} && ldd {golden_bin}'").stdout
+    ldd = sh(f"ldd {golden_bin}").stdout
     chk.check(f"libcust_opapi.so => {args.vendor_dir}" in ldd.replace("\n", " "),
               "golden 链接 vendor libcust_opapi.so", "golden 未链接 vendor 库")
     print()
@@ -195,7 +201,7 @@ def main():
     print("---------- [3/5] 功能验收 (CPU golden, 每 case 独立进程) ----------")
     with cases_csv.open(newline="") as f:
         rows = list(csv.DictReader(f))
-    results = [run_golden_case(env_script, golden_bin, row, out_dir, i)
+    results = [run_golden_case(golden_bin, row, out_dir, i)
                for i, row in enumerate(rows)]
     all_pass = all(r.get("pass") for r in results) and len(results) == len(rows)
     for r in results:
@@ -212,7 +218,7 @@ def main():
     lg_by_tag = {}
     for m in MAIN_MS:
         tag = f"m{m}"
-        lg_by_tag[tag] = run_probe(env_script, probe_bin, m, "nz", out_dir, tag)
+        lg_by_tag[tag] = run_probe(probe_bin, m, "nz", out_dir, tag)
         lg = lg_by_tag[tag]
         if m < 128:
             chk.check(lg("route=V3-forced") >= 1, f"m{m}: 走新分支 route=V3-forced (vendor V3)",
@@ -231,11 +237,11 @@ def main():
               "m96: 均衡不触发 (nTileBlock=34>=核数, 符合守卫)",
               "m96: 均衡意外触发")
     print("  -- 深层分支探针 (ND shape) --")
-    lg96 = run_probe(env_script, probe_bin, 96, "nd", out_dir, "nd96")
+    lg96 = run_probe(probe_bin, 96, "nd", out_dir, "nd96")
     chk.check(lg96("route=V3-forced") >= 1, "ND M=96: V3-forced", "ND M=96 路由异常")
     chk.check(lg96("MidM-LargeK channel") >= 1, "MidM-LargeK SplitK 通道分支触发",
               "MidM 通道未触发")
-    lg2048 = run_probe(env_script, probe_bin, 2048, "nd", out_dir, "nd2048")
+    lg2048 = run_probe(probe_bin, 2048, "nd", out_dir, "nd2048")
     chk.check(lg2048("Hit matmul_v3 scenario") >= 1, "ND M=2048: 原生判据命中 V3",
               "ND M=2048 未命中 V3")
     chk.check(lg2048("ColFirst for M-multi-block") >= 1, "列优先调度分支触发 (mTileBlock>1)",

@@ -76,6 +76,15 @@ ls $CANN_ROOT/opp/vendors/custom_nn_nn/{op_api/lib/libcust_opapi.so,op_proto/lib
 
 ### 4.1 一键执行（推荐）
 
+先手动 source 环境变量（同 3.2 节，脚本不重复设置，只校验已生效）：
+
+```bash
+source <CANN_ROOT>/set_env.sh
+source <CANN_ROOT>/opp/vendors/custom_nn_nn/bin/set_env.bash
+```
+
+然后执行：
+
 ```bash
 cd <源码仓>/matmul/mat_mul_v3/tests/st_perf
 
