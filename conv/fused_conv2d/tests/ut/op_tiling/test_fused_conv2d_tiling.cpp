@@ -98,7 +98,17 @@ constexpr int64_t FIX_SHIFT_LEN = 58;
 constexpr int64_t SHIFT1_OK = 26;
 constexpr int64_t SHIFT2_OK = 22;
 
-// The 5102 on-chip sizes. Only CORE_NUM / cube_core_cnt actually reach the
+// The 5102 on-chip sizes.
+//
+// L1_SIZE 现在**真的会被读**：tiling 用 GetCoreMemSize(CoreMemType::L1, ...) 和
+// FusedConv2dShape::L1_USED_BYTES 比，装不下就拒。所以这里必须和真机一致 ——
+// platform_config/MC62CM12AA.ini 的 l1_size=1048576。
+//
+// 这里一度写的是 524288，那是按「上板 MTE 异常 => 可用 L1 只有 512 KB」这个
+// 后来被推翻的结论填的。加上校验之后它立刻把正常用例拒了 —— 校验第一件事就是
+// 抓出了这个陈旧值。
+//
+// Only CORE_NUM / cube_core_cnt actually reach the
 // tiling (it asks for GetCoreNumAic() and nothing else), but the rest are
 // carried so the platform object is a faithful 5102 and a future tiling that
 // consults L1_SIZE does not silently read a 910-shaped platform.
@@ -106,7 +116,7 @@ const char* kCompileInfo = R"({"hardware_info":
     {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false,
     "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
     "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 253952,
-    "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096,
+    "L2_SIZE": 134217728, "L1_SIZE": 1048576, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096,
     "L0C_SIZE": 262144, "CORE_NUM": 8, "cube_core_cnt": 8, "vector_core_cnt": 8,
     "core_type_list": "CubeCore,VectorCore"}})";
 

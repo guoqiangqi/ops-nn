@@ -19,6 +19,9 @@
 // 的结果是 host 说 8 个 chunk、kernel 按 24 个分带，输出只写了 1/3，上板才发现。
 // 先例：conv3d_transpose_v2 的 tiling.cpp 也是这样 include op_kernel 下的头。
 #include "../../op_kernel/fused_conv2d_shape.h"
+// OP_LOGE 在这里（log.h:1077）。tiling 失败时把原因打出来，
+// 否则调用方只看到 GRAPH_FAILED。
+#include "op_common/log/log.h"
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
@@ -78,6 +81,26 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
 
     uint32_t aicNum = platform.GetCoreNumAic();
     if (aicNum == 0) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // L1 装不装得下，在这里问平台，不要假定。
+    //
+    // 这个算子把 fm / mid / w1 / w2 / bias 全常驻 L1，地址表是编译期排死的
+    // （geometry.h），总量就是 FusedConv2dShape::L1_USED_BYTES。以前这里不校验，
+    // 结果是：按 1 MB 排的几何在只给 512 KB 的环境下，第一条越界的 GM->L1 直接报
+    // MTE 指令异常（error code 179），8 个核整齐挂掉，什么有用信息都没有。
+    // 现在在 tiling 阶段就拒掉，并把两个数都打出来。
+    uint64_t l1Size = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size);
+    if (l1Size != 0 && static_cast<uint64_t>(FusedConv2dShape::L1_USED_BYTES) > l1Size) {
+        OP_LOGE(context->GetNodeName(),
+            "fused_conv2d: L1 fits not. HB=%d needs %d bytes "
+            "(fm %d + mid %d + w1 %d + w2 %d + bias %d), platform L1 is only %lu bytes. "
+            "Lower FC2D_HB (must divide HO2=%d) or check the platform config.",
+            FusedConv2dShape::HB, FusedConv2dShape::L1_USED_BYTES, FusedConv2dShape::FM_L1_BYTES,
+            FusedConv2dShape::MID_L1_BYTES, FusedConv2dShape::W1_L1_BYTES, FusedConv2dShape::W2_L1_BYTES,
+            2 * FusedConv2dShape::B_L1_PAD, static_cast<unsigned long>(l1Size), FusedConv2dShape::HO2);
         return ge::GRAPH_FAILED;
     }
 

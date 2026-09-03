@@ -61,7 +61,15 @@ constexpr int FZ2_N = (COUT2 + 15) / 16; // 6
 // 512 KB 那一档取 6（L1 442,368 B）。改这个数之前先看 geometry.h 里
 // FC2D_L1_KB 那段注释 —— 1 MB 那一档上板会挂。
 #ifndef FC2D_HB
-#define FC2D_HB 6
+// 每个 chunk 出多少行 conv2 输出。HB 必须整除 HO2 = 144，且 NCHUNK 最好整除 8 核。
+//
+// 18 -> NCHUNK = 8，每核 1 个 chunk，chunk 边界的 PipeBarrier<PIPE_ALL> 整个消失。
+// 这是 1 MB L1 才装得下的档位（L1 用 958,464 B）。512 KB 只能到 HB=6。
+//
+// 注意 UT 编的是 512/6：CPU 仿真把 L1 截在 512 KB（kernel_utils_mode_cpu.h:283），
+// 1 MB 的几何在仿真里连 mid 那个 LocalTensor 都建不出来。两档走的是同一条管道，
+// 只有 band 高度和分块表不同（分块表由 MakeTiles 从 MID_ROWS 自动推）。
+#define FC2D_HB 18
 #endif
 constexpr int HB = FC2D_HB;
 constexpr int NCHUNK = HO2 / HB; // 24
@@ -84,6 +92,27 @@ constexpr int NCHUNK = HO2 / HB; // 24
 #endif
 
 // ---- 定点定标的合法区间（A16W16）------------------------------------------
+
+// ---- L1 占用 ---------------------------------------------------------------
+// 放在共用头里，是因为 host 和 kernel 都要它：kernel 拿它排地址，host 的 tiling
+// 拿它和平台报的 L1 实际大小对，对不上就在 tiling 阶段拒掉，而不是上板报 MTE。
+// HB 那次就是同一个量在两边各写一份、然后分家 —— 不再重复那个错误。
+namespace l1detail {
+constexpr int MID_ROWS = STRIDE2 * (HB - 1) + KH;
+constexpr int XROWS = STRIDE1 * (MID_ROWS - 1) + KH;
+constexpr int M1 = MID_ROWS * WO1;
+constexpr int K1 = C1 * KH * KW * C0;
+constexpr int K2 = MID_C1 * KH * KW * C0;
+} // namespace l1detail
+
+// 两个 bias 段各补齐到 512，保住后面段的 512 对齐。
+constexpr int B_L1_PAD = 512;
+constexpr int FM_L1_BYTES = l1detail::XROWS * WI * CI * ELEM_BYTES;
+constexpr int MID_L1_BYTES = l1detail::M1 * COUT1 * ELEM_BYTES;
+constexpr int W1_L1_BYTES = COUT1 * l1detail::K1 * ELEM_BYTES;
+constexpr int W2_L1_BYTES = COUT2 * l1detail::K2 * ELEM_BYTES;
+constexpr int L1_USED_BYTES = FM_L1_BYTES + MID_L1_BYTES + W1_L1_BYTES + W2_L1_BYTES + 2 * B_L1_PAD;
+
 constexpr int FIX_SHIFT_LEN_A16W16 = 58;
 
 // ---- 自洽性（host 侧也编得到，所以放这里）---------------------------------
