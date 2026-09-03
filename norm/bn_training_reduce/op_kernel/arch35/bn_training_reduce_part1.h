@@ -8,14 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*
- * Internal continuation of bn_training_reduce.h.
- * This file is intentionally not standalone and must only be included from
- * bn_training_reduce.h.
- */
-return 1;
-}
-
+/* Internal continuation of bn_training_reduce.h. Not a standalone header. */
 __aicore__ inline void GetCoreALoopRange(int64_t blockIdx, int64_t& start, int64_t& end) const
 {
     if (blockIdx < static_cast<int64_t>(aBigCoreCnt_)) {

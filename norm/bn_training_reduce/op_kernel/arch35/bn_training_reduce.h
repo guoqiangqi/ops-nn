@@ -398,4 +398,7 @@ private:
                 return i;
             }
         }
+        return 1;
+    }
+
 #include "bn_training_reduce_part1.h"
