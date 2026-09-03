@@ -947,14 +947,6 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor* input, const ac
         OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                              "Conv3DBackpropFilterV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
     } else {
-        if (outputPadding != nullptr && outputPadding->Size() > 0) {
-            for (size_t i = 0; i < outputPadding->Size(); i++) {
-                OP_CHECK((*outputPadding)[i] == 0,
-                         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                                 "Conv3DBackpropFilter (non-V2) does not support non-zero output_padding."),
-                         return ACLNN_ERR_PARAM_INVALID);
-            }
-        }
         ret = ADD_TO_LAUNCHER_LIST_AICORE(
             Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
             OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32), OP_MODE(execMode));
