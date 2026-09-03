@@ -14,6 +14,8 @@
  */
 
 #pragma once
+#ifndef QBMMV4_TILING_DATA_APT_BLAZE
+#define QBMMV4_TILING_DATA_APT_BLAZE
 #include "kernel_tiling/kernel_tiling.h" // TCubeTiling结构体通过C++语法定义
 
 #ifndef __CCE_AICORE__
@@ -209,3 +211,5 @@ struct alignas(8) QuantBatchMatmulV4WeightQuantMxSwatTilingData {
 };
 #pragma pack(pop)
 } // namespace qbmmv4_tiling
+
+#endif // QBMMV4_TILING_DATA_APT_BLAZE
