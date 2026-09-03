@@ -81,39 +81,9 @@
 
 namespace FusedConv2d {
 
-// NCHW -> NHWC，用底层的 16x16 vnchwconv 手写。
-//
-// 为什么不用高阶的 Transpose(TRANSPOSE_NCHW2NHWC):它在这颗芯片上产出的是没写过
-// 的内存 —— 实测 qnhwc[0] 拿到的是别的位置的 x 值，qnhwc[1] 直接超出输入取值范围。
-// 换成 TBuf::GetWithOffset 取张量之后依旧。底层这条每个参数都能自己算清楚，而且
-// 不需要 sharedTmpBuffer。
-//
-// 源 qsrc 是 [CI][segPos]（通道在外），目的 qnhwc 是 [segPos][CI]。一次 vnchwconv
-// 转一个 16x16 块:
-//   srcList[i] = &src[(16g + i) * segPos + p0]   通道 16g+i 的 16 个连续位置
-//   dstList[j] = &dst[(p0 + j) * CI + 16g]       位置 p0+j 的 16 个连续通道
-// repeat 沿位置方向走:源前进 16 个 half（1 个 32 B 块），目的前进 16*CI 个 half。
-// CI = 32 所以只有两个通道组，每组一条指令。
-__aicore__ inline void TransNchw2Nhwc(LocalTensor<XT> dst, LocalTensor<XT> src, int rows)
-{
-    constexpr int FRAC = 16;
-    const int segPos = rows * WI;
-    LocalTensor<XT> srcList[FRAC];
-    LocalTensor<XT> dstList[FRAC];
-    TransDataTo5HDParams p;
-    p.dstHighHalf = false;
-    p.srcHighHalf = false;
-    p.repeatTimes = (uint8_t)(segPos / FRAC);
-    p.dstRepStride = (uint16_t)(FRAC * CI * (int)sizeof(XT) / 32); // 32 个块
-    p.srcRepStride = (uint16_t)(FRAC * (int)sizeof(XT) / 32);      // 1 个块
-    for (int g = 0; g < CI / FRAC; ++g) {
-        for (int i = 0; i < FRAC; ++i) {
-            srcList[i] = src[(g * FRAC + i) * segPos];
-            dstList[i] = dst[i * CI + g * FRAC];
-        }
-        TransDataTo5HD<XT>(dstList, srcList, p);
-    }
-}
+// NCHW -> NC1HWC0 不再由向量单元做。上一版这里是一段手写的 16x16 vnchwconv
+// （TransDataTo5HD），因为高阶 Transpose 在这颗芯片上返回未写内存。现在整段
+// 删掉了：MTE2 的 Dn2Nz 在 GM->L1 的路上就把排布做好了，见 GM2L1_DN2NZ。
 
 // 见 geometry.h 里 FC2D_MBARRIER 那段。
 __aicore__ inline void MmadBarrier()
@@ -123,19 +93,20 @@ __aicore__ inline void MmadBarrier()
 #endif
 }
 
-__aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR s1_, GM_ADDR w2_,
-                                         GM_ADDR b2_, GM_ADDR s2_, GM_ADDR y_, uint32_t chunksPerCore,
-                                         uint32_t chunkTotal)
+__aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR w2_, GM_ADDR b2_,
+                                         GM_ADDR y_, uint32_t chunksPerCore, uint32_t chunkTotal,
+                                         uint8_t fixedShift1, uint8_t fixedShift2)
 {
     TPipe pipe;
+    (void)pipe; // 不再需要 UB，留着只是因为框架要求 kernel 里有一个
 
     // ---- L1 / L0 侧的事件（和上一版同构）----
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> l1Free0;
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> l1Ready0;
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0B> l1Ready0b;
-    // fm 的 L1 缓冲现在是 MTE3 写的（UB -> L1），不再是 MTE2，所以这一对换了边。
-    SEvent<PIPE_MTE1, PIPE_MTE3, true, EVID_L1FREE1> l1Free1;
-    SEvent<PIPE_MTE3, PIPE_MTE1, false, EVID_L1READY1> l1Ready1;
+    // fm 的 L1 缓冲又变回 MTE2 写的（GM -> L1 的 Dn2Nz），所以这一对换回来。
+    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> l1Free1;
+    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1> l1Ready1;
     SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE0> l0Free0;
     SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> l0Ready0;
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> l0Free1;
@@ -147,30 +118,30 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
     SEvent<PIPE_MTE1, PIPE_FIX, true, EVID_MIDFREE> midFree;
     SEvent<PIPE_FIX, PIPE_MTE1, false, EVID_MIDREADY> midReady;
 
-    // ---- 向量侧的事件 ----
-    // A 相位（量化）:MTE2 灌进 UB -> V 转置/量化 -> MTE3 搬进 L1 -> 下一段可以复用 UB
-    SEvent<PIPE_MTE3, PIPE_MTE2, true, 0> ubFree;
-    SEvent<PIPE_MTE2, PIPE_V, false, 0> ubReady;
-    SEvent<PIPE_V, PIPE_MTE3, false, 0> ubQuantDone;
+    // 向量侧的事件没有了 —— 这一版一条向量指令都不发。
 
     GlobalTensor<XT> x;
     x.SetGlobalBuffer((__gm__ XT*)x_);
-    GlobalTensor<QScaleT> qs;
-    qs.SetGlobalBuffer((__gm__ QScaleT*)qs_);
     GlobalTensor<WtT> w1;
     w1.SetGlobalBuffer((__gm__ WtT*)w1_);
     GlobalTensor<Bias1T> b1;
     b1.SetGlobalBuffer((__gm__ Bias1T*)b1_);
-    GlobalTensor<ScaleT> s1;
-    s1.SetGlobalBuffer((__gm__ ScaleT*)s1_);
     GlobalTensor<WtT> w2;
     w2.SetGlobalBuffer((__gm__ WtT*)w2_);
     GlobalTensor<Bias2T> b2;
     b2.SetGlobalBuffer((__gm__ Bias2T*)b2_);
-    GlobalTensor<ScaleT> s2;
-    s2.SetGlobalBuffer((__gm__ ScaleT*)s2_);
     GlobalTensor<OutT> y;
     y.SetGlobalBuffer((__gm__ OutT*)y_);
+
+    // 定点定标的三个方向。进 cube 用原值，出 cube（fixpipe）和灌 bias（BT）用补值。
+    //   conv2d_small_kernel.h:354   mp.fixShiftVal = fixedShiftValue
+    //   conv2d_small_kernel.h:937   cp.fixShiftVal = 58 - fixedShiftValue   (L1->BT)
+    //   conv2d_small_kernel.h:1111  fp.fixShiftVal = 58 - fixedShiftValue   (fixpipe)
+    // 写反了不报错，只是数值差一个 2 的幂 —— 这是这一版最容易静默出错的地方。
+    const uint8_t fixShiftIn1 = fixedShift1;
+    const uint8_t fixShiftIn2 = fixedShift2;
+    const uint8_t fixShiftOut1 = (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)fixedShift1);
+    const uint8_t fixShiftOut2 = (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)fixedShift2);
 
     // 全部按编译期字节地址直接构造，零次 TPipe::InitBuffer。地址表和「不重叠 /
     // 不越界 / 对齐」的 static_assert 都在 geometry.h 里。
@@ -178,8 +149,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
     LocalTensor<MidT> mid = TensorAt<TPosition::A1, MidT>(MID_L1_ADDR, MID_L1_ELEMS);
     LocalTensor<WtT> w1l1 = TensorAt<TPosition::A1, WtT>(W1_L1_ADDR, W1_L1_ELEMS);
     LocalTensor<WtT> w2l1 = TensorAt<TPosition::A1, WtT>(W2_L1_ADDR, W2_L1_ELEMS);
-    LocalTensor<ScaleT> s1l1 = TensorAt<TPosition::A1, ScaleT>(S1_L1_ADDR, S1_L1_ELEMS);
-    LocalTensor<ScaleT> s2l1 = TensorAt<TPosition::A1, ScaleT>(S2_L1_ADDR, S2_L1_ELEMS);
     LocalTensor<Bias1T> b1l1 = TensorAt<TPosition::A1, Bias1T>(B1_L1_ADDR, B1_L1_ELEMS);
     LocalTensor<Bias2T> b2l1 = TensorAt<TPosition::A1, Bias2T>(B2_L1_ADDR, B2_L1_ELEMS);
 
@@ -190,36 +159,27 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
     DBuff<Bias1T, TPosition::C2> bt;
     bt.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
 
-    // UB 和 L1/L0 不一样:**必须**经 TPipe 注册，不能像上面那样按裸字节地址构造。
-    // CPU 仿真里 UB 张量走的是一条带校验的 CreateTensor 路径（长度不是 32 的倍数
-    // 会直接 SIGABRT，实测过），裸地址构出来的张量没有真实落点，一读就 SIGSEGV。
-    // 所以这里申一整块 UB，再按 geometry.h 里那张编译期偏移表切 —— 地址规划还是
-    // 编译期的，只是落点由 TPipe 给。
-    // UB 走 TPipe 注册（裸地址构出来的 UB 张量在仿真里没有落点），而且每个子缓冲
-    // 用 TBuf::GetWithOffset 取 —— 不是自己 ub[off].ReinterpretCast<T>() 切。
-    // 手工切出来的张量当目的地能用，当多操作数指令（Add / Transpose / UB->UB
-    // DataCopy）的第二操作数就静默失效，实测过。
-    TBuf<TPosition::VECCALC> ubBuf;
-    pipe.InitBuffer(ubBuf, UB_END_ADDR);
-    LocalTensor<XT> qsrc = ubBuf.GetWithOffset<XT>(UB_QSRC_BYTES / (int)sizeof(XT), UB_QSRC_ADDR);
-    LocalTensor<XT> qnhwc = ubBuf.GetWithOffset<XT>(UB_QNHWC_BYTES / (int)sizeof(XT), UB_QNHWC_ADDR);
-    LocalTensor<FmT> qi8 = ubBuf.GetWithOffset<FmT>(UB_QI8_BYTES, UB_QI8_ADDR);
+    // 不再申请 UB。上一版这里有一大段解释「UB 必须经 TPipe 注册、子缓冲要用
+    // GetWithOffset」的注释 —— 那些结论仍然成立，只是这一版用不上了。
 
-    // ---- 前缀：权重、bias1、两张量化表、bias2、量化 scale ----
+    // ---- 前缀：两套权重 + 两个 fp16 bias ----
+    // 定点场景不需要量化表：fixpipe 的 deqScalar 恒为 FLOAT_ONE_FIXED_POINT，
+    // 缩放全由 fixShiftVal 完成。上一版的 s1 / s2 两张 uint64 表已删。
     l1Free0.wait();
     // FRACTAL_Z 直接连续拷贝 —— 它展平之后就是 L0B 要的 NZ 块，没有格式转换。
     GM2L1(w1l1, w1, 1, W1_L1_ELEMS * (int)sizeof(WtT) / 32, 0, 0);
     // 256 B，正好 8 个 32 B 块，不需要字节粒度的 DataCopyPad。
-    GM2L1(b1l1, b1, 1, COUT1 * (int)sizeof(Bias1T) / 32, 0, 0);
-    GM2L1(b2l1, b2, 1, COUT2 * (int)sizeof(Bias2T) / 32, 0, 0);
-    GM2L1(s1l1, s1, 1, S1_L1_ELEMS * (int)sizeof(ScaleT) / 32, 0, 0);
-    GM2L1(s2l1, s2, 1, S2_L1_ELEMS * (int)sizeof(ScaleT) / 32, 0, 0);
+    // fp16 bias：64*2 = 128 B = 4 块，96*2 = 192 B = 6 块，都整除 32。
+    GM2L1(b1l1, b1, 1, COUT1 * (int)sizeof(BiasT) / 32, 0, 0);
+    GM2L1(b2l1, b2, 1, COUT2 * (int)sizeof(BiasT) / 32, 0, 0);
     l1Ready0.set();
     l1Ready0.wait();
 
     l0Free0.wait();
-    L1_TO_BT(bt.get(0), b1l1, COUT1);
-    L1_TO_BT(bt.get(1), b2l1, COUT2);
+    // bias 必须和乘积摆在同一个二进制小数点上 —— 传补值，和 fixpipe 一致。
+    // 这一条写反了不报错，只是 bias 加错量级（conv_instr_impl.h:115 的形式）。
+    L1_TO_BT(bt.get(0), b1l1, COUT1, fixShiftOut1);
+    L1_TO_BT(bt.get(1), b2l1, COUT2, fixShiftOut2);
     l0Ready0.set();
     l0Ready0.wait();
 
@@ -228,11 +188,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
     // 没有 MTE2 -> FIX 的硬件事件。一次全排空是最便宜也最不含糊的办法。
     PipeBarrier<PIPE_ALL>();
 
-    // 量化 scale 是个标量，直接从 GM 上标量读 —— 不搬进 UB。原来那条
-    // DataCopyPad 要在一个只有 4 字节的 GM 缓冲上做字节粒度取数，是个多余的
-    // 越界风险。kernel 把它窄化成 half 之后再乘（Muls<half>），golden 做同样的
-    // 窄化，所以主机和设备乘的是同一个数，逐位可对。
-    const half qScaleH = (half)qs.GetValue(0);
+    // 进 cube 用原值，出 cube（fixpipe）和灌 bias（BT）用补值。三处方向不一样，
+    // 写反了只是数值不对、不报任何错。见 geometry.h 里 FIX_SHIFT_LEN_A16W16 那段。
 
     int cLo = (int)chunksPerCore * (int)GetBlockIdx();
     int cHi = Min((int)chunkTotal, (int)chunksPerCore * ((int)GetBlockIdx() + 1));
@@ -260,44 +217,18 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
         int xRows = xEnd - bRow;                // 38 / 39 / 38
         int padB1 = a + MID_ROWS + PAD - xEnd;  // 0 / 0 / 1
 
-        // ---- A 相位:把 x 的一段从 GM 灌进 UB、转置、量化，再搬进 L1 ----
+        // ---- A 相位：一条 Dn2Nz 把整个 band 从 GM(NCHW) 排进 L1(NC1HWC0) ----
         //
-        // fmNeed(ct) = Min(xRows, CONV1_FM_ROWS[ct] - padT1)。表是按中间 band 打的;
-        // chunk 0 有一行虚拟上 pad 少要一行，最后一个 band 的第 39 行是 padBottom
-        // 被 xRows 截掉。三种情况下都严格递增，也都不超过 FM_SEG_ROWS_MAX 行。
-        int fmDone = 0;
+        // 上一版这里是「分 5 段灌 UB、转置、量化、再搬进 L1」，为的是让串行前缀
+        // 短一点。现在整段没有了：MTE2 一条指令排完，向量单元完全不参与。
+        //
+        // nValue = xRows*WI 是通道内连续的位置数；dValue = CI 是通道数，它的源跨度
+        // 是一整个通道平面 PLANE_IN。dstNzC0Stride 由包装内部取 = positions，正好
+        // 让两条 C1 strip 相距 xRows*WI*C0 —— 和下面 img2col 传 l1H = xRows 自洽。
         l1Free1.wait();
-
-        // 首段。剩下四段在下面的 ct 循环里边算边灌 —— conv1 一开工，它们就在
-        // 后台走。串行前缀因此只有 6 或 7 行 x（21~25 KB），不是整窗的 136 KB。
-        {
-            const int fmNext = Min(xRows, CONV1_FM_ROWS[0] - padT1);
-            const int segPos = (fmNext - fmDone) * WI;
-
-            ubFree.wait();
-            // x 是 NCHW:通道 c 的这一段行是连续的 segPos 个 half，通道之间隔着
-            // (PLANE_IN - segPos) 个。一条指令搬完 CI 个通道。
-            GM2UB(qsrc, x[(bRow + fmDone) * WI], CI, segPos * (int)sizeof(XT) / 32,
-                  (PLANE_IN - segPos) * (int)sizeof(XT) / 32, 0);
-            ubReady.set();
-
-            ubReady.wait();
-            // NCHW -> NHWC。Cin = 32 = 一个 C0，所以 NHWC 就是 img2col 要的 NC1HWC0。
-            TransNchw2Nhwc(qnhwc, qsrc, fmNext - fmDone);
-            PipeBarrier<PIPE_V>();
-            Muls(qnhwc, qnhwc, qScaleH, segPos * CI);
-            PipeBarrier<PIPE_V>();
-            // CAST_RINT = round-half-to-even + 饱和到 [-128, 127]。
-            Cast(qi8, qnhwc, RoundMode::CAST_RINT, segPos * CI);
-            ubQuantDone.set();
-
-            ubQuantDone.wait();
-            UB2L1(fm[fmDone * WI * C0], qi8, 1, segPos * C0 / 32, 0, 0);
-            ubFree.set();
-            l1Ready1.set();
-
-            fmDone = fmNext;
-        }
+        GM2L1_DN2NZ(fm, x[bRow * WI], CI, xRows * WI, PLANE_IN);
+        l1Ready1.set();
+        l1Ready1.wait();
 
         // w2 排在 fm 首段之后:conv1 一旦开工，这 55,296 B 就在后台走。
         GM2L1(w2l1, w2, 1, W2_L1_ELEMS * (int)sizeof(WtT) / 32, 0, 0);
@@ -318,37 +249,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
             const int mCt = rowsCt * WO1;
             const int m0_1 = CONV1_TILE_ROW0[ct] * WO1;
 
-            // 等本子块要的 fm 行到位，然后立刻把下一段发出去。
-            // 账:set 5 次（首段 1 + 循环里 4），wait 5 次。rep1 > 0（探针）时 fm 早
-            // 就全在 L1 了，一次都不能再做，否则 wait 10 次 / set 5 次直接死锁。
-            if (rep1 == 0) {
-                l1Ready1.wait();
-                if (ct + 1 < CONV1_M_TILES) {
-                    const int fmNext = Min(xRows, CONV1_FM_ROWS[ct + 1] - padT1);
-                    const int segRows = fmNext - fmDone;
-                    const int segPos = segRows * WI;
-
-                    ubFree.wait();
-                    GM2UB(qsrc, x[(bRow + fmDone) * WI], CI, segPos * (int)sizeof(XT) / 32,
-                          (PLANE_IN - segPos) * (int)sizeof(XT) / 32, 0);
-                    ubReady.set();
-
-                    ubReady.wait();
-                    TransNchw2Nhwc(qnhwc, qsrc, segRows);
-                    PipeBarrier<PIPE_V>();
-                    Muls(qnhwc, qnhwc, qScaleH, segPos * CI);
-                    PipeBarrier<PIPE_V>();
-                    Cast(qi8, qnhwc, RoundMode::CAST_RINT, segPos * CI);
-                    ubQuantDone.set();
-
-                    ubQuantDone.wait();
-                    UB2L1(fm[fmDone * WI * C0], qi8, 1, segPos * C0 / 32, 0, 0);
-                    ubFree.set();
-                    l1Ready1.set();
-
-                    fmDone = fmNext;
-                }
-            }
+            // fm 整块已经在 L1 里了（A 相位一条 Dn2Nz 搞定），这里不再有
+            // 「边算边灌」的分段逻辑。
             for (int g = 0; g < TILES1; ++g) {
                 int k0 = g * TILE_K1;
                 // `ct > 0 || g > 0`，不是 `g > 0`。写成后者的话每进一个 ct 就欠
@@ -370,9 +272,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
                 if (g == 0) {
                     // 每个子块都要自己的 bias 初始化:它们是各自独立的一次累加。
                     fixFree.wait();
-                    MMAD_BIAS(l0c, l0a.get(sl), l0b[k0 * COUT1], bt.get(0), mCt, TILE_K1, COUT1);
+                    MMAD_BIAS(l0c, l0a.get(sl), l0b[k0 * COUT1], bt.get(0), mCt, TILE_K1, COUT1, fixShiftIn1);
                 } else {
-                    MMAD(l0c, l0a.get(sl), l0b[k0 * COUT1], mCt, TILE_K1, COUT1, false);
+                    MMAD(l0c, l0a.get(sl), l0b[k0 * COUT1], mCt, TILE_K1, COUT1, false, fixShiftIn1);
                 }
                 MmadBarrier();
             }
@@ -382,7 +284,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
             // 和「先 relu 后量化」逐位相同（scale1 > 0、offset 为 0）。
             fixReady.set();
             fixReady.wait();
-            L0C2L1_VREQ8(mid[CONV1_TILE_ROW0[ct] * WO1 * C0], l0c, s1l1, mCt, COUT1, M1, mCt, true);
+            // 定点场景配的是标量 DEQF16，不是逐通道的 VDEQF16（conv_instr_impl.h:328
+            // 的 isFixedPoint 分支）。逐通道的缩放折进 fp16 权重即可，不花代价。
+            // 出来的 [COUT1/16][m][16] 正好是 conv2 的 img2col 要的 NC1HWC0。
+            L0C2L1_DEQF16(mid[CONV1_TILE_ROW0[ct] * WO1 * C0], l0c, mCt, COUT1, M1, mCt, fixShiftOut1, true);
             fixFree.set();
         }
         } // rep1
@@ -391,11 +296,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
         midReady.wait();
 
         l1Ready0b.wait();
-        l0bFree.set();
-        l0bFree.wait();
-        L0NZ2NZ(l0b, w2l1, COUT2, K2, COUT2, K2);
-        l0bReady.set();
-        l0bReady.wait();
 
         // ---- conv2 + 收尾 ----
         for (int rep2 = 0; rep2 < REP2; ++rep2) { // FC2D_PROBE==2 时跑两遍
@@ -403,8 +303,19 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
             const int rowsQ = CONV2_TILE_ROWS[q];
             const int mQ = rowsQ * WO2;
             const int mOff = CONV2_TILE_ROW0[q] * WO2;
-        for (int t = 0; t < TILES2; ++t) {
-            int k0 = t * TILE_K2;
+        // fp16 的 w2 整套 110,592 B 装不进 64 KB 的 L0B（int8 时 55,296 B 装得下），
+        // 所以按 K 切两半，每半 96*288*2 = 55,296 B。代价是每个 M 子块要重灌两次
+        // L0B —— 每 chunk 多 6 次 x 55,296 B 的 MTE1。要省掉它得让 hc 循环在 q 外面，
+        // 那样每个 q 都要留一块 L0C，3 块 = 387 KB > 256 KB，放不下。
+        for (int hc = 0; hc < L0B2_CHUNKS; ++hc) {
+        l0bFree.set();
+        l0bFree.wait();
+        L0NZ2NZ(l0b, w2l1[hc * L0B2_CHUNK_K * COUT2], COUT2, L0B2_CHUNK_K, COUT2, L0B2_CHUNK_K);
+        l0bReady.set();
+        l0bReady.wait();
+        for (int t = 0; t < TILES2_PER_CHUNK; ++t) {
+            const int kLocal = t * TILE_K2;              // L0B 里的偏移（本半之内）
+            const int k0 = hc * L0B2_CHUNK_K + kLocal;   // 全局 K 偏移，给 img2col
             l0Free1.set();
             l0Free1.wait();
             int sl = l0Slot++;
@@ -415,14 +326,16 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
                            k0, mOff, TILE_K2, mQ);
             l0Ready1.set();
             l0Ready1.wait();
-            if (t == 0) {
-                // bias2 经 BT 的槽 1 进 L0C 当累加初值 —— 和 conv1 同构。
+            if (hc == 0 && t == 0) {
+                // bias2 经 BT 的槽 1 进 L0C 当累加初值 —— 和 conv1 同构。整个 K
+                // 只能初始化一次，所以条件是 hc == 0 && t == 0，不是 t == 0。
                 fixFree.wait();
-                MMAD_BIAS(l0c, l0a.get(sl), l0b[k0 * COUT2], bt.get(1), mQ, TILE_K2, COUT2);
+                MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * COUT2], bt.get(1), mQ, TILE_K2, COUT2, fixShiftIn2);
             } else {
-                MMAD(l0c, l0a.get(sl), l0b[k0 * COUT2], mQ, TILE_K2, COUT2, false);
+                MMAD(l0c, l0a.get(sl), l0b[kLocal * COUT2], mQ, TILE_K2, COUT2, false, fixShiftIn2);
             }
             MmadBarrier();
+        }
         }
             // ---- 收尾:一条 fixpipe 直接到 GM，NCHW，不碰 UB ----
             //
@@ -431,8 +344,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR qs_, GM_ADDR w1_, G
             // 之后随路做 relu。于是 conv2 的收尾没有任何向量指令。
             fixReady.set();
             fixReady.wait();
-            L0C2GM_NZ2DN_VDEQF16(y[(HB * chunk + CONV2_TILE_ROW0[q]) * WO2], l0c, s2l1, mQ, COUT2, HO2 * WO2, mQ,
-                                 true);
+            L0C2GM_NZ2DN_DEQF16(y[(HB * chunk + CONV2_TILE_ROW0[q]) * WO2], l0c, mQ, COUT2, HO2 * WO2, mQ,
+                                fixShiftOut2, true);
             fixFree.set();
         }
         } // rep2

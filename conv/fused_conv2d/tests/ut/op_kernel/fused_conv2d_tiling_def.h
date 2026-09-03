@@ -53,6 +53,8 @@ struct FusedConv2dTilingData {
     uint32_t chunkTotal = 0;    // number of output row-chunks
     uint32_t chunksPerCore = 0; // ceil(chunkTotal / blockDim)
     uint32_t blockDim = 0;
+    uint32_t fixedShift1 = 0; // 定点定标：mmad 用原值，fixpipe/BT 用 58-它
+    uint32_t fixedShift2 = 0;
 };
 
 #pragma pack()
