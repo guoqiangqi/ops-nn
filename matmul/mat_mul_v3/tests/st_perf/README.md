@@ -59,17 +59,7 @@ bash build_out/cann-ops-nn-custom_nn-linux.aarch64.run \
      --install-path=/mnt/workspace/gitCode/cann/9.0.1/cann-9.0.1 --quiet
 ```
 
-### 3.2 关键步骤：移到旧式安装位
-
-安装器默认装到 `<CANN_ROOT>/vendors/`，但 beta 分支的 `LegacyCommonMgr` 按相对路径
-（上溯 10 级 + `/opp`）查找内置 `libophost_comm_legacy.so`，**必须位于旧式 `opp/vendors/` 位**，
-否则 V3 路径报 561103（ACLNN_ERR_INNER_NULLPTR）：
-
-```bash
-mv $CANN_ROOT/vendors/custom_nn_nn $CANN_ROOT/opp/vendors/custom_nn_nn
-```
-
-### 3.3 运行环境变量（每次测试前 source）
+### 3.2 运行环境变量（每次测试前 source）
 
 ```bash
 source /mnt/workspace/gitCode/cann/9.0.1/cann-9.0.1/set_env.sh          # CANN 主环境
@@ -148,6 +138,5 @@ python3 run_st_test.py --cann-root /mnt/workspace/gitCode/cann/9.0.1/cann-9.0.1
 | 现象 | 原因与处置 |
 |---|---|
 | kernel 编译报 "Another process is using this dir" | 源码树残留旧 `kernel_meta_*.lock`；构建前清 `scripts/kernel/binary_script/kernel_meta_*` |
-| V3 路径报 561103 (ACLNN_ERR_INNER_NULLPTR) | vendor 包装在了新式 `<CANN>/vendors/`；移到 `opp/vendors/`（见 3.2） |
 | op_proto 加载报 `undefined symbol: EsReshape` | 9.0.0 轨道的包缺 ES 运行时；从 `build/es_packages_math/lib64/libes_math.so` 拷到 vendor `op_proto/es/lib/linux/aarch64/`（9.0.1-beta 分支不用 ES DSL，无此问题） |
-| golden 测出的是内置算子 | `ldd build_py/golden` 检查 `libcust_opapi.so` 是否指向 vendor 目录；先 source 3.3 的环境变量 |
+| golden 测出的是内置算子 | `ldd build_py/golden` 检查 `libcust_opapi.so` 是否指向 vendor 目录；先 source 3.2 的环境变量 |
