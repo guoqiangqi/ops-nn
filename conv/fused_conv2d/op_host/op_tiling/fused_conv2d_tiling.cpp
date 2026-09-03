@@ -14,6 +14,11 @@
  */
 
 #include "../fused_conv2d_tiling.h"
+
+// **和 kernel 共用同一份形状常量。**这里绝不再写一份同名的 —— 上一次各写一份
+// 的结果是 host 说 8 个 chunk、kernel 按 24 个分带，输出只写了 1/3，上板才发现。
+// 先例：conv3d_transpose_v2 的 tiling.cpp 也是这样 include op_kernel 下的头。
+#include "../../op_kernel/fused_conv2d_shape.h"
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
@@ -38,23 +43,20 @@ namespace {
 //
 // FRACTAL_Z 的四个维度是 [Cin1*KH*KW, Cout1, 16, C0]，C0 = 32（int8）。摊平之后
 // 和 kernel 在 L1 里要的 NZ 块逐字节相同，所以 GM->L1 是一条连续拷贝。
-constexpr int64_t C0 = 16; // fp16 -> 32B/2 = 16（上一版 int8 是 32）
-constexpr int64_t FIX_SHIFT_LEN_A16W16 = 58;
-constexpr int64_t CI = 32;
-constexpr int64_t HI = 288;
-constexpr int64_t WI = 112;
-constexpr int64_t COUT1 = 64;
-constexpr int64_t COUT2 = 96;
-constexpr int64_t HO2 = 144;
-constexpr int64_t WO2 = 56;
-constexpr int64_t KH = 3;
-constexpr int64_t KW = 3;
-constexpr int64_t FZ1_K = (CI / C0) * KH * KW;    // 18
-constexpr int64_t FZ1_N = COUT1 / 16;             // 4
-constexpr int64_t FZ2_K = (COUT1 / C0) * KH * KW; // 36
-constexpr int64_t FZ2_N = COUT2 / 16;             // 6
-constexpr int64_t HB = 18;
-constexpr int64_t NCHUNK = HO2 / HB; // 8
+using FusedConv2dShape::C0;
+using FusedConv2dShape::CI;
+using FusedConv2dShape::HI;
+using FusedConv2dShape::WI;
+using FusedConv2dShape::COUT1;
+using FusedConv2dShape::COUT2;
+using FusedConv2dShape::HO2;
+using FusedConv2dShape::WO2;
+using FusedConv2dShape::FZ1_K;
+using FusedConv2dShape::FZ1_N;
+using FusedConv2dShape::FZ2_K;
+using FusedConv2dShape::FZ2_N;
+using FusedConv2dShape::NCHUNK;
+using FusedConv2dShape::FIX_SHIFT_LEN_A16W16;
 } // namespace
 
 namespace optiling {

@@ -124,6 +124,10 @@
 
 #include <cstdint>
 
+// host 和 device 共用的形状常量。**凡是两边都要知道的数只能写在那里**，
+// 这里不许再写一份 —— 见该文件顶部那段事故记录。
+#include "../fused_conv2d_shape.h"
+
 namespace FusedConv2d {
 
 namespace geom_detail {
@@ -193,39 +197,36 @@ using Bias2T = BiasT;
 // FLOAT_ONE_FIXED_POINT(:1160)，缩放完全由 shift 完成。所以上一版的
 // scale_x / scale1 / scale2 三个输入这一版全部删除。
 // ---------------------------------------------------------------------------
-constexpr int FIX_SHIFT_LEN_A16W16 = 58;
+// FIX_SHIFT_LEN_A16W16 在 fused_conv2d_shape.h 里（host 的 tiling 也要用它做
+// 范围校验），下面用 using 引进来，这里不再定义第二份。
 
 // ---------------------------------------------------------------------------
-// C0 = 32 bytes / sizeof(elem)。进 cube 的是 fp16，所以 C0 = 16、C1 = Cin/16 = 2
-// —— 两条 NC1HWC0 strip，不再是上一版 int8 的单条。
-//
-// 这直接影响 img2col：多 strip 时 l1H 兼作 strip 间距，所以 L1 里 fm 的排布必须
-// 是 [C1][l1H][WI][C0]，而 Dn2Nz 的 dstNzC0Stride 正好就是 l1H*WI —— 两边自洽，
-// 传给 img2col 的 h 用本 band 实际的 xRows 即可。
-// ---------------------------------------------------------------------------
-constexpr int C0 = 32 / (int)sizeof(FmT); // 16
+// 形状常量全部来自 fused_conv2d_shape.h（host 侧的 tiling 用的是同一份）。
+// 这里只把它们引进当前命名空间，不重新定义。
+using FusedConv2dShape::CI;
+using FusedConv2dShape::HI;
+using FusedConv2dShape::WI;
+using FusedConv2dShape::C0;
+using FusedConv2dShape::C1;
+using FusedConv2dShape::MID_C1;
+using FusedConv2dShape::COUT1;
+using FusedConv2dShape::STRIDE1;
+using FusedConv2dShape::HO1;
+using FusedConv2dShape::WO1;
+using FusedConv2dShape::COUT2;
+using FusedConv2dShape::STRIDE2;
+using FusedConv2dShape::HO2;
+using FusedConv2dShape::WO2;
+using FusedConv2dShape::KH;
+using FusedConv2dShape::KW;
+using FusedConv2dShape::PAD;
+using FusedConv2dShape::FIX_SHIFT_LEN_A16W16;
 
-// conv1: x[1, 32, 288, 112], 3x3, stride 1, pad 1  ->  mid[1, 64, 288, 112]
-constexpr int CI = 32;
-constexpr int HI = 288;
-constexpr int WI = 112;
-constexpr int C1 = CI / C0; // 2
-constexpr int COUT1 = 64;
-constexpr int STRIDE1 = 1;
-constexpr int HO1 = 288;
-constexpr int WO1 = 112;
-
-// conv2: mid[1, 64, 288, 112], 3x3, stride 2, pad 1  ->  y[1, 96, 144, 56]
-constexpr int COUT2 = 96;
-constexpr int STRIDE2 = 2;
-constexpr int HO2 = 144;
-constexpr int WO2 = 56;
-
-constexpr int KH = 3;
-constexpr int KW = 3;
-constexpr int PAD = 1;
-
-constexpr int MID_C1 = COUT1 / C0; // 4
+// 共用头不能引用 half（它要被 host 编译器编），所以 C0 在那边是写死的
+// 32/ELEM_BYTES。这条断言把它和本文件真正的 dtype 钉在一起：换 dtype 忘了改
+// 共用头，这里就编不过。
+static_assert(C0 == 32 / (int)sizeof(FmT), "共用头里的 C0 和 FmT 的实际宽度对不上");
+static_assert(FusedConv2dShape::ELEM_BYTES == (int)sizeof(FmT), "共用头里的 ELEM_BYTES 和 FmT 对不上");
 
 constexpr int K1 = C1 * KH * KW * C0;     // 288
 constexpr int K2 = MID_C1 * KH * KW * C0; // 576
@@ -237,8 +238,10 @@ constexpr int K2 = MID_C1 * KH * KW * C0; // 576
 // band of HB rows spans MID_ROWS = 2*HB + 1 conv1 rows; conv1 is stride 1, so
 // producing those needs one extra x row above and below: XROWS = MID_ROWS + 2.
 //
-// HB = 18 because NCHUNK must be 8: the 5102 has 8 cores and chunksPerCore = 1
-// is what lets the chunk-boundary PipeBarrier<PIPE_ALL> disappear entirely.
+// HB 现在是 6（NCHUNK = 24，每核 3 个 chunk），定义在 fused_conv2d_shape.h。
+// 上一版是 18 / 每核 1 个，那时 chunk 边界的 PipeBarrier<PIPE_ALL> 能整个消失；
+// 全 fp16 之后 L1 装不下那么大的 band（1 MB 那一档上板报 MTE 异常，见 FC2D_L1_KB
+// 那段），所以退回 6，边界屏障回来了 —— 每核 3 个 chunk，付 2 次。
 //
 // The seam arithmetic is clean at stride 2. The window start is
 // aRaw = 2*HB*chunk - 1, and aRaw + MID_ROWS = 2*HB*(chunk+1) <= HO1 with
@@ -280,11 +283,9 @@ constexpr int K2 = MID_C1 * KH * KW * C0; // 576
 #ifndef FC2D_L1_KB
 #define FC2D_L1_KB 512
 #endif
-#ifndef FC2D_HB
-#define FC2D_HB 6
-#endif
-constexpr int HB = FC2D_HB;
-constexpr int NCHUNK = HO2 / HB;                     // 24
+// HB 和 NCHUNK 也在共用头里（tiling 要按同一个数发 chunkTotal / chunksPerCore）。
+using FusedConv2dShape::HB;
+using FusedConv2dShape::NCHUNK;
 constexpr int MID_ROWS = STRIDE2 * (HB - 1) + KH;    // 13
 constexpr int XROWS = STRIDE1 * (MID_ROWS - 1) + KH; // 15
 
