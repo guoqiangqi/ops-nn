@@ -174,7 +174,7 @@ aclnnStatus aclnnGRU(
       <td>numLayers（int64_t）</td>
       <td>输入</td>
       <td>表示GRU的堆叠层数，对应公式中的 $L$。</td>
-      <td>取值范围为大于等于1的整数。</td>
+      <td>取值范围为大于等于1的整数。不定长模式下numLayers小于1返回161001；定长模式下无专项校验，numLayers小于1时行为未定义。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -194,7 +194,7 @@ aclnnStatus aclnnGRU(
       <td>train（bool）</td>
       <td>输入</td>
       <td>表示是否为训练模式。</td>
-      <td>train为True时，需要传入rOut、zOut、nOut、hnOut、hOut进行门控输出；train为False时，对应参数传入空指针。</td>
+      <td>train为True时，需要传入rOut、zOut、nOut、hnOut、hOut进行门控输出；train为False时这些参数不参与计算，建议传入空指针（传入非空列表不会被校验，也不会被写入）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -214,7 +214,7 @@ aclnnStatus aclnnGRU(
       <td>batchFirst（bool）</td>
       <td>输入</td>
       <td>表示输入和输出的batch维度是否在第一维。</td>
-      <td>batchFirst为True时，input和output的shape为(B, T, I)和(B, T, D*H)；为False时，shape为(T, B, I)和(T, B, D*H)。</td>
+      <td>batchFirst为True时，input和output的shape为(B, T, I)和(B, T, D*H)；为False时，shape为(T, B, I)和(T, B, D*H)。batchFirst仅在定长模式（batchSizes为空指针）下生效；不定长模式下该参数被忽略，input/output均为2维，shape为(sum(batch_size), input_size)与(sum(batch_size), D*H)。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -233,8 +233,8 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>hy（aclTensor*）</td>
       <td>输出</td>
-      <td>表示最后一层所有方向的最终隐状态，对应公式中最后时刻的 $h_t$。</td>
-      <td>shape为[numLayers * D, batch_size, hidden_size]。</td>
+      <td>表示各层各方向的最终隐状态（共L*D组，沿第0维排布），对应各层最后时刻的 $h_t$。</td>
+      <td>shape为[numLayers * D, batch_size, hidden_size]。不定长模式下batch_size以hy实际shape为准（须大于0）。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -317,6 +317,9 @@ aclnnStatus aclnnGRU(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
+- 特殊行为说明：
+  - 当input为空Tensor时，第一段接口直接返回成功且workspaceSize为0，不执行计算，output/hy及训练模式门控输出不会被写入；不定长模式下此时还会跳过shape、dtype与列表长度校验（定长模式仍完成全量校验）。output参数本身不支持传入空Tensor。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -335,12 +338,12 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的input、params、output或hy是空指针，或训练模式下rOut、zOut、nOut、hnOut、hOut是空指针。</td>
+      <td>传入的input、params（含列表内元素）、output或hy是空指针，或训练模式下rOut、zOut、nOut、hnOut、hOut（含列表内元素）是空指针；不定长模式下numLayers小于1时同样返回161001。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
-      <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不在支持范围内（仅支持FLOAT32、FLOAT16）。</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
+      <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不在支持范围内（仅支持FLOAT32、FLOAT16）；batchSizes数据类型不是INT64。</td>
     </tr>
     <tr>
       <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不一致。</td>
@@ -352,7 +355,7 @@ aclnnStatus aclnnGRU(
       <td>训练模式下rOut、zOut、nOut、hnOut、hOut列表长度不正确（应为 dScale * numLayers）。</td>
     </tr>
     <tr>
-      <td>input维度不是2维或3维。</td>
+      <td>input维度与模式不匹配：batchSizes为空指针（定长模式）时input必须为3维，batchSizes非空指针（不定长模式）时input必须为2维。</td>
     </tr>
     <tr>
       <td>params中权重维度不是2维，或偏置维度不是1维。</td>
@@ -362,6 +365,12 @@ aclnnStatus aclnnGRU(
     </tr>
     <tr>
       <td>params中权重或偏置的shape不符合预期：$W_{ih}$ 首层应为 $[3H, I]$、非首层 $[3H, D*H]$，$W_{hh}$ 应为 $[3H, H]$，偏置应为 $[3H]$。</td>
+    </tr>
+    <tr>
+      <td>训练模式下rOut、zOut、nOut、hnOut、hOut中任一元素的shape与预期不符（定长模式为(T, B, H)，不定长模式为(sum(batch_size), H)），或output、hy的shape与预期不符。</td>
+    </tr>
+    <tr>
+      <td>不定长模式下batchSizes为非空指针但元素数为0、batch数（hy第1维）不大于0、input第0维sum(batch_size)超过time_step*batch_size，或bidirection为True时output最后一维不是偶数。</td>
     </tr>
   </tbody></table>
 
