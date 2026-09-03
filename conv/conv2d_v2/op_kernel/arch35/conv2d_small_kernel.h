@@ -34,6 +34,19 @@ static constexpr event_t EVT_MTE2_DONE = static_cast<event_t>(2);
 static constexpr event_t EVT_BATCH_BUF0 = static_cast<event_t>(3);
 static constexpr event_t EVT_BATCH_BUF1 = static_cast<event_t>(4);
 
+// Temporary ESL diagnostics for NHWC grouped convolution. The dump descriptor
+// and block index identify the stage and core without changing the output.
+static constexpr uint32_t SK_DIAG_FMAP_GM = 8101;
+static constexpr uint32_t SK_DIAG_AL1 = 8102;
+static constexpr uint32_t SK_DIAG_WEIGHT_GM = 8103;
+static constexpr uint32_t SK_DIAG_BL1 = 8104;
+static constexpr uint32_t SK_DIAG_BIAS_L1 = 8105;
+static constexpr uint32_t SK_DIAG_SCALE0_L1 = 8106;
+static constexpr uint32_t SK_DIAG_BIAS_BT = 8107;
+static constexpr uint32_t SK_DIAG_AL0_BASE = 8200;
+static constexpr uint32_t SK_DIAG_BL0_BASE = 8300;
+static constexpr uint32_t SK_DIAG_L0C_BASE = 8400;
+
 template <typename ChannelWiseT>
 __aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT>& tensorL1,
                                                  const GlobalTensor<ChannelWiseT>& tensorGm, uint64_t loadNum)
@@ -88,8 +101,10 @@ protected:
     __aicore__ inline void ComputeHiPadRange(uint32_t hiStart, uint32_t hiEnd);
     __aicore__ inline void MmadAccumulateTile(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
                                               LocalTensor<L0cT>& cl0, uint32_t curMAlign, uint32_t mmadN,
-                                              uint32_t kL0MaxIter);
+                                              uint32_t kL0MaxIter, bool dumpDebug);
     __aicore__ inline void InitMmadParams(MmadParams& mp, uint32_t m, uint32_t n);
+    __aicore__ inline bool NeedNhwcGroupDump(uint32_t groupIter) const;
+    __aicore__ inline void DumpGroupL1Data(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t groupIter);
     __aicore__ inline void CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y, const ExtendParams* extendParams,
                                          uint32_t outOff, uint32_t fpMSize, uint32_t curMAlign, uint32_t fpDnNum,
                                          uint32_t fpDstDnStride);
@@ -100,7 +115,7 @@ protected:
                                          const ExtendParams* extendParams);
     __aicore__ inline void ProcessMModeBatch(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t curMmadN,
                                              uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
-                                             const ExtendParams* extendParams);
+                                             const ExtendParams* extendParams, bool dumpDebug);
     __aicore__ inline void ProcessMMode(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t mmadN,
                                         uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                         const ExtendParams* extendParams, GM_ADDR x, GM_ADDR filter, GM_ADDR bias);
@@ -398,7 +413,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                                   LocalTensor<WeightT>& bl1,
                                                                                   LocalTensor<L0cT>& cl0,
                                                                                   uint32_t curMAlign, uint32_t mmadN,
-                                                                                  uint32_t kL0MaxIter)
+                                                                                  uint32_t kL0MaxIter, bool dumpDebug)
 {
     MmadParams mp;
     InitMmadParams(mp, curMAlign, mmadN);
@@ -428,10 +443,24 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         SetFlag<HardEvent::MTE1_M>(ev);
         WaitFlag<HardEvent::MTE1_M>(ev);
 
+        bool dumpThisK = dumpDebug && (kl0Iter < 16 || kl0Iter + 1 == kL0MaxIter);
+        if (dumpThisK) {
+            uint32_t al0DumpElems = curMAlign * AlignB(curKAL0, GK0Fmap);
+            uint32_t bl0DumpElems = mp.n * curK;
+            AscendC::PRINTF("[SK_DIAG] core=%u stage=L0AB kIter=%u kOff=%u curKAL0=%u curK=%u m=%u n=%u\n",
+                            GetBlockIdx(), kl0Iter, kOff, curKAL0, curK, curMAlign, mp.n);
+            DumpTensor(al0, SK_DIAG_AL0_BASE + kl0Iter, al0DumpElems);
+            DumpTensor(bl0, SK_DIAG_BL0_BASE + kl0Iter, bl0DumpElems);
+        }
+
         mp.k = curKAL0;
         mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
 
         Mmad(cl0, al0, bl0, mp);
+
+        if (dumpThisK) {
+            DumpTensor(cl0, SK_DIAG_L0C_BASE + kl0Iter, curMAlign * mp.n);
+        }
 
         mp.cmatrixInitVal = false;
         mp.cmatrixSource = false;
@@ -440,6 +469,49 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
     WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
     WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline bool Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::NeedNhwcGroupDump(uint32_t groupIter) const
+{
+    if constexpr (!isNHWCin || !isNHWCout || IsHwMode) {
+        return false;
+    }
+    return tiling_->groups > 1 && nIdx_ == 0 && mIdx_ == 0 && innerBatchIter_ == 0 && curBatchIdx_ == batchStart_ &&
+           groupIter == 0;
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::DumpGroupL1Data(LocalTensor<FmapT>& al1,
+                                                                               LocalTensor<WeightT>& bl1,
+                                                                               uint32_t groupIter)
+{
+    if (!NeedNhwcGroupDump(groupIter)) {
+        return;
+    }
+
+    uint32_t al1DumpElems = al1ElemPerBuf_ < 65536 ? al1ElemPerBuf_ : 65536;
+    uint32_t bl1DumpElems = bl1ElemCount_ < 65536 ? bl1ElemCount_ : 65536;
+    AscendC::PRINTF("[SK_DIAG] core=%u groupIdx=%u groupIter=%u nIdx=%u mIdx=%u batch=%u m=%u co=%u "
+                    "cinStep=%u coutStep=%u al1=%u bl1=%u kTotal=%u kL0=%u\n",
+                    GetBlockIdx(), groupIdx_, groupIter, nIdx_, mIdx_, curBatchIdx_, actualM_, actualCo_, groupCinStep_,
+                    groupCoutStep_, al1ElemPerBuf_, bl1ElemCount_, kTotalFmap_, tiling_->kL0);
+    DumpTensor(al1, SK_DIAG_AL1, al1DumpElems);
+    DumpTensor(bl1, SK_DIAG_BL1, bl1DumpElems);
+    if (tiling_->hasBias) {
+        LocalTensor<BiasT> biasL1(TPosition::A1, biasL1OffBytes_, tiling_->singleCoreCo);
+        LocalTensor<L0cT> biasBT(TPosition::C2, 0, AlignB(tiling_->singleCoreCo, GN0));
+        DumpTensor(biasL1, SK_DIAG_BIAS_L1, actualCo_);
+        DumpTensor(biasBT, SK_DIAG_BIAS_BT, AlignB(actualCo_, GN0));
+    }
+    if (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+        LocalTensor<uint64_t> scale0L1(TPosition::A1, scale0L1OffBytes_, tiling_->singleCoreCo);
+        DumpTensor(scale0L1, SK_DIAG_SCALE0_L1, actualCo_);
+    }
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -725,6 +797,11 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
                                static_cast<uint64_t>(hiLoadStart_) * orgWin_ * tiling_->cin + groupChanOff);
 
+        if (NeedNhwcGroupDump(groupIter)) {
+            uint32_t gmDumpElems = groupCinStep_ < 512 ? groupCinStep_ : 512;
+            DumpTensor(fmapGm, SK_DIAG_FMAP_GM, gmDumpElems);
+        }
+
         Nd2NzParams p;
         p.ndNum = 1;
         p.nValue = curHiLoadL1_ * orgWin_;
@@ -843,6 +920,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     GlobalTensor<WeightT> filterGm;
     filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter) + weightOffset);
     LocalTensor<WeightT> bl1(TPosition::B1, bl1OffBytes_, bl1ElemCount_);
+    if (NeedNhwcGroupDump(groupIter)) {
+        uint32_t gmDumpElems = bl1ElemCount_ < 4096 ? bl1ElemCount_ : 4096;
+        DumpTensor(filterGm, SK_DIAG_WEIGHT_GM, gmDumpElems);
+    }
 
     if constexpr (WeightFmt == ConvFormat::NCHW) {
         uint32_t khkw = tiling_->kh * tiling_->kw;
@@ -1300,7 +1381,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 #endif
 
             LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-            MmadAccumulateTile(al1, bl1, cl0, curMAlign, mmadN, kL0MaxIter);
+            MmadAccumulateTile(al1, bl1, cl0, curMAlign, mmadN, kL0MaxIter, false);
 
             uint32_t outOff = (hoIdxStart_ + hoOff) * static_cast<uint32_t>(tiling_->wout) + woIdxStart_ + woOff;
             uint32_t fpMSize = needRowSplit ? curWo : curM;
@@ -1318,7 +1399,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                                  LocalTensor<WeightT>& bl1,
                                                                                  uint32_t curMmadN, uint32_t kL0MaxIter,
                                                                                  uint64_t hwOut, GM_ADDR y,
-                                                                                 const ExtendParams* extendParams)
+                                                                                 const ExtendParams* extendParams,
+                                                                                 bool dumpDebug)
 {
     for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
         uint32_t curM = hoL0_;
@@ -1337,7 +1419,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 #endif
 
         LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-        MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadN, kL0MaxIter);
+        MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadN, kL0MaxIter, dumpDebug && mOff == 0);
 
         CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut));
     }
@@ -1379,9 +1461,11 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 LoadBiasToBT();
             }
             SetupLoad3DBase();
+            bool dumpDebug = NeedNhwcGroupDump(groupIter);
+            DumpGroupL1Data(al1, bl1, groupIter);
 
             uint32_t curMmadN = AlignB(curActualCo, GN0);
-            ProcessMModeBatch(al1, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams);
+            ProcessMModeBatch(al1, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, dumpDebug);
         } else if (!enableBatchDoubleBuffer_) {
             LoadWeightL1ForGroup(filter, groupIter);
             LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
@@ -1402,7 +1486,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
 
-                ProcessMModeBatch(al1, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams);
+                bool dumpDebug = NeedNhwcGroupDump(groupIter);
+                DumpGroupL1Data(al1, bl1, groupIter);
+                ProcessMModeBatch(al1, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, dumpDebug);
                 if (innerBatchIter_ + 1 < singleCoreBatch_) {
                     SetFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
                     WaitFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
@@ -1447,7 +1533,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 curBatchIdx_ = batchStart_ + innerBatchIter_;
 
                 LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
-                ProcessMModeBatch(al1Cur, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams);
+                bool dumpDebug = NeedNhwcGroupDump(groupIter);
+                DumpGroupL1Data(al1Cur, bl1, groupIter);
+                ProcessMModeBatch(al1Cur, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, dumpDebug);
                 if (innerBatchIter_ + 2 < singleCoreBatch_) {
                     SetFlag<HardEvent::MTE1_MTE2>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                 }
