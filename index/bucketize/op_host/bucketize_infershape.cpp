@@ -25,7 +25,5 @@ static ge::graphStatus InferDataTypeForBucketize(gert::InferDataTypeContext* con
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Bucketize)
-    .InferShape(Ops::Base::InferShape4Elewise)
-    .InferDataType(InferDataTypeForBucketize);
+IMPL_OP_INFERSHAPE(Bucketize).InferShape(Ops::Base::InferShape4Elewise).InferDataType(InferDataTypeForBucketize);
 } // namespace ops
