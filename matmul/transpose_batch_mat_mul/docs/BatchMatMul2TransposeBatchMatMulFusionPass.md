@@ -44,7 +44,7 @@ Ascend 950PR/Ascend 950DT场景下，融合模式如下。
 - 输入x1、x2与输出out（输入与输出要对应）支持的数据类型：BFLOAT16、FLOAT16、FLOAT32、HFLOAT32。
 - 模式三中out的输出为\[B1,M,B/B1\*N\]，B%B1=0。
 - 对应的BatchMatMul的属性为adj\_x1=false，adj\_x2=false。
-- 仅支持静态shape。
+- 仅支持静态图模式。
 - 不支持bias输入。
   <!-- npu="A3,910b" id6 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
@@ -64,7 +64,7 @@ Ascend 950PR/Ascend 950DT场景下，融合模式如下。
 - x1的输入为\[B2,B1,1,K\]，x2的输入为\[1,B1,K,N\]或者\[1,B1,N,K\]，对应的BatchMatMul的属性为adj\_x1=false，adj\_x2=false/true。
 - 输入x1、x2与输出out（输入与输出要对应）支持的数据类型：FLOAT32。
 - 该融合规则不支持开启HFLOAT32。
-- 仅支持静态shape。
+- 仅支持静态图模式。
 - 不支持bias输入。
   <!-- npu="A3,910b" id12 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
