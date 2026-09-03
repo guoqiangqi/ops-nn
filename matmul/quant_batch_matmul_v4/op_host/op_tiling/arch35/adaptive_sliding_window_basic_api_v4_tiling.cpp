@@ -141,8 +141,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::IsCapable()
     auto x2OriginShape = x2Shape->GetOriginShape();
     auto x1ScaleOriginShape = x1ScaleShape->GetOriginShape();
     auto x2ScaleOriginShape = x2ScaleShape->GetOriginShape();
-    CheckPerTileShape(x1OriginShape, x2OriginShape, x1ScaleOriginShape, x2ScaleOriginShape);
-    return true;
+    return CheckPerTileShape(x1OriginShape, x2OriginShape, x1ScaleOriginShape, x2ScaleOriginShape);
 }
 
 bool AdaptiveSlidingWindowBasicTilingV4::CheckDtype() const
