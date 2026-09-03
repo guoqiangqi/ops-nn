@@ -58,6 +58,37 @@
 
 using namespace AscendC;
 
+// ---------------------------------------------------------------------------
+// FC_CPUSIM_NO_FIXEDPOINT —— 这一版最重要的一条限制，先说在前面。
+//
+// 算子改成定点（f162s32：fp16 x fp16 -> int32，靠 fixShiftVal 定标）之后，
+// **CPU 仿真验不了任何数值**。不是我们没写，是 CANN 9.2.0 里根本没有：
+//
+//   * tools/cpudebug/lib64 下没有 MC62/5102 的目录（只有 310B*/310P*/910*/
+//     950PR/Kirin）；
+//   * 把这些 libcpudebug.so 全翻一遍：int32 目的的 mad 只有 signed char* /
+//     unsigned char* 源（即只有 int8），half 源的 mad 只有 half* / float* 目的。
+//     mad(int*, half*, half*, ...) 一份都没有。
+//
+// 符号仍然能链上（libcpudebug_stubreg.so 里有同名追踪桩），但那些桩在注册表槽
+// 为空时**静默跳过**。所以「跑起来了、有数字」不等于「算过了」。
+//
+// 下面 MMAD / MMAD_BIAS 在 CPU 仿真下遇到 half 操作数时**显式跳过并计数**，UT
+// 会把这个计数打成横幅。这是刻意的：与其自己写一份未经硬件验证的 cube 模型让
+// UT「通过」，不如让它如实说自己没验数值。
+//
+// UT 在这一版里仍然能验：Dn2Nz 排出来的 NC1HWC0 对不对（GM->L1 有模型）、
+// L1/L0 地址表有没有踩踏、同步有没有死、输出有没有漏写。数值必须上板。
+// ---------------------------------------------------------------------------
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+inline int& Fc2dSkippedMmads()
+{
+    static int k = 0;
+    return k;
+}
+#endif
+
+
 #define PIPE_FIX (pipe_t)10
 
 
@@ -476,7 +507,7 @@ __aicore__ inline void L0NZ2NZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst,
 
 
 template <typename TDst, typename TSrc>
-__aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1, int n){
+__aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1, int n, uint8_t fixShiftVal = 0){
     // Load a contiguous L1 bias row into the C2 bias-table buffer. MTE1 widens
     // fp16/bf16 L1 values to an fp32 C2 destination when the tensor types differ.
     // This is the CANN LoadBias2C2 formula: same-width fp32/int32 entries occupy
@@ -534,8 +565,14 @@ __aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1
                       (__cbuf__ AscendC::PrimT<TSrc>*)srcL1.GetPhyAddr(),
                       /*convControl*/(uint16_t)0, /*blockCount*/(uint16_t)1, lenBurst,
                       /*srcStride*/(uint16_t)0, /*dstStride*/(uint16_t)0);
+    // 注意：这条 backfill 丢掉了 fixShiftVal（7 操作数的 3510 形式没这个操作数），
+    // 定点场景下它因此**不等价** —— 又一处 CPU 仿真验不了数值的地方。
 #else
-    DataCopy(dstC2, srcL1, {(uint16_t)1, lenBurst, (uint16_t)0, (uint16_t)0});
+    DataCopyParams btParams{(uint16_t)1, lenBurst, (uint16_t)0, (uint16_t)0};
+    // 定点场景 bias 必须和乘积摆在同一个二进制小数点上，这条搬运也要带 shift
+    // （conv_instr_impl.h:115）。漏了不报错，只是 bias 加错量级。
+    btParams.fixShiftVal = fixShiftVal;
+    DataCopy(dstC2, srcL1, btParams);
 #endif
 }
 
@@ -758,7 +795,7 @@ __aicore__ inline void L0C2GM_NZ2ND_VDEQF16(GlobalTensor<T> dst, LocalTensor<T2>
 
 
 template <typename T1, typename T2, typename T3>
-__aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1, uint16_t m, uint16_t k, uint16_t n, bool cmatrixInitVal, uint8_t unitFlag = 0){
+__aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1, uint16_t m, uint16_t k, uint16_t n, bool cmatrixInitVal, uint8_t fixShiftVal = 0, uint8_t unitFlag = 0){
     // static_assert(std::is_same<T2, T3>::value, "MMAD requires src0/src1 to have the same datatype");
     // MC62 (__NPU_ARCH__ == 5102) has NO floating-point accumulator in the cube.
     // dav-510r2 only exposes mad() with an int32 L0C destination -- f16xf16->s32,
@@ -815,6 +852,12 @@ __aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTens
     // fixVal = 0).  Remove this block once CANN backs the 5102 builtins; the UT
     // will then link against the vendor model unchanged.
     // ========================================================================
+    // 见文件头 FC_CPUSIM_NO_FIXEDPOINT：f162s32 没有 CPU 模型，也没有任何一个
+    // 已实现的重载可以等价替换（int32 目的只配 int8 源）。跳过并计数，不假装算。
+    if constexpr (std::is_same<T2, half>::value || std::is_same<T3, half>::value) {
+        ++Fc2dSkippedMmads();
+        return;
+    }
     ::mad((__cc__ AscendC::PrimT<T1>*)dst.GetPhyAddr(),
           (__ca__ AscendC::PrimT<T2>*)src0.GetPhyAddr(),
           (__cb__ AscendC::PrimT<T3>*)src1.GetPhyAddr(),
@@ -828,13 +871,14 @@ __aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTens
     param.k = k;
     param.cmatrixInitVal = cmatrixInitVal;
     param.unitFlag = unitFlag;
+    param.fixShiftVal = fixShiftVal; // f162s32 / f16s8 才用；整型路径传 0
     Mmad(dst, src0, src1, param);
 } 
 
 template <typename T1, typename T2, typename T3, typename TB>
 __aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1,
                                  LocalTensor<TB> bias, uint16_t m, uint16_t k, uint16_t n,
-                                 uint8_t unitFlag = 0){
+                                 uint8_t fixShiftVal = 0, uint8_t unitFlag = 0){
     // C = bias + A@B on the is_init K-tile. cmatrixInitVal=false initializes C from
     // the bias table; the 4-arg Mmad auto-derives cmatrixSource=true from the bias's
     // C2 (bias-table) position. Later accumulate tiles must use plain MMAD. On 5102
@@ -889,6 +933,12 @@ __aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, Loca
     // real operand; that is what we do here.  This matters concretely: this
     // kernel uses BOTH BT slots (slot 0 = bias1, slot 1 = bias2), so a shim that
     // could not name the slot would silently apply bias1 to conv2.
+    // 见文件头 FC_CPUSIM_NO_FIXEDPOINT：f162s32 没有 CPU 模型，也没有任何一个
+    // 已实现的重载可以等价替换（int32 目的只配 int8 源）。跳过并计数，不假装算。
+    if constexpr (std::is_same<T2, half>::value || std::is_same<T3, half>::value) {
+        ++Fc2dSkippedMmads();
+        return;
+    }
     ::mad((__cc__ AscendC::PrimT<T1>*)dst.GetPhyAddr(),
           (__ca__ AscendC::PrimT<T2>*)src0.GetPhyAddr(),
           (__cb__ AscendC::PrimT<T3>*)src1.GetPhyAddr(),
@@ -903,6 +953,121 @@ __aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, Loca
     param.k = k;
     param.cmatrixInitVal = false;
     param.unitFlag = unitFlag;
+    param.fixShiftVal = fixShiftVal;
     Mmad(dst, src0, src1, bias, param);
 }
 
+// ===========================================================================
+// 定点通路（f162s32）的包装。以下全部只在 __NPU_ARCH__ == 5102 上存在。
+// ===========================================================================
+
+// float 1.0 的 IEEE754 位型。定点场景的 fixpipe 不另给 scale，缩放完全由
+// fixShiftVal 完成，deqScalar 恒为它 —— 抄的是 conv2d_v2 的
+// conv2d_small_kernel.h:27 / :1160。
+constexpr uint64_t FIXED_POINT_ONE = 1065353216ULL;
+
+// FixpipeConfig 在 5102 上多一个 enableFixVal 字段（kernel_struct_fixpipe.h:54），
+// 三参构造 (format, isToUB, enableFixVal)。定点输出必须用带 enableFixVal 的这两个，
+// 否则 fixShiftVal 不会被送进硬件，出来的数会差一个 2 的幂。
+constexpr FixpipeConfig CFG_NZ_FIXED = {CO2Layout::NZ, false, true};
+constexpr FixpipeConfig CFG_COLUMN_MAJOR_FIXED = {CO2Layout::COLUMN_MAJOR, false, true};
+
+
+// GM 的 NCHW -> L1 的 NC1HWC0，MTE2 随路重排，不碰向量单元。
+//
+// 这是「fp16 进 + 不经过 vector」唯一走得通的路。nd2nz 不行：它只能读行连续的
+// ND 矩阵，而 NCHW 里「一个位置的各个通道」是跨 H*W 的。dn2nz 读的正是转置方向：
+//   dValue    = 通道数，d 轴的源跨度是 srcDValue（= 一个通道平面 H*W）
+//   nValue    = 通道内连续的位置数
+//   输出      = [dValue/C0][nValue][C0]  ——  正是 NC1HWC0
+//
+// 参数语义照的是 conv3d_backprop_input_v2 的 CalcLoadToA1Dn2NzParams
+// （conv_bp_sub_func_load_gm_to_l1a.h:272）：那里 dValue = curCoutSize、
+// srcDValue = doHoWo_、dstNzC0Stride = curHoSize*woExpand，一一对应。
+//
+// dstNzC0Stride 必须等于 positions —— 它是 C1 strip 之间的目的跨度，而 img2col
+// 在多 strip 时用 l1H 当 strip 间距，两边只有取同一个值才自洽（见 geometry.h 里
+// C0 那段）。所以调用方传给 img2col 的 h 必须就是这里的 positions / WI。
+template <typename T>
+__aicore__ inline void GM2L1_DN2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int channels, int positions,
+                                   int srcPlane)
+{
+    Dn2NzParams p;
+    p.dnNum = 1;
+    p.nValue = (uint16_t)positions;
+    p.dValue = (uint32_t)channels;
+    p.srcDnMatrixStride = 0;
+    p.srcDValue = (uint64_t)srcPlane;
+    p.dstNzC0Stride = (uint16_t)positions;
+    p.dstNzNStride = 1;
+    p.dstNzMatrixStride = 0;
+    // 不要写成 DataCopy<T, false>(...)：显式给第二个模板实参会撞上另一个
+    // DataCopy<typename, uint8_t Dims> 的 MultiCopy 重载，编译期报
+    // "MultiCopy Dims must be between 1 and 5"。enableSmallC0 默认就是 false，
+    // 让重载按 Dn2NzParams 的类型自己选。
+    DataCopy(dst, src, p);
+}
+
+
+// L0C(int32) -> L1(fp16)，标量反量化 + 可选 relu，NZ 排布。
+//
+// 出来的 [n/16][m][16] 正好就是下一层要的 NC1HWC0（n = 通道数），所以 conv1 的
+// 结果不需要任何搬运就能直接喂给 conv2 的 img2col。
+//
+// 定点场景配的是标量 DEQF16，不是逐通道的 VDEQF16 —— conv_instr_impl.h:328 的
+// isFixedPoint 分支就是这么选的。这不构成限制：权重本来是 fp16，逐通道的缩放
+// 直接折进权重，不花额外代价。
+template <typename T, typename T2>
+__aicore__ inline void L0C2L1_DEQF16(LocalTensor<T> dst, LocalTensor<T2> src, int m, int n, int dst_M, int nz_M,
+                                     uint8_t fixShiftVal, bool reluEn = false, uint8_t unitFlag = 0)
+{
+    static_assert(std::is_same<T, half>::value, "L0C2L1_DEQF16: DEQF16 的目的必须是 half");
+    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
+        "L0C2L1_DEQF16: L0C 源必须是 int32 累加器（5102 的 cube 没有别的）");
+    FixpipeParamsArch3510<CO2Layout::NZ> p;
+    p.nSize = (uint16_t)n;
+    p.mSize = (uint16_t)m;
+    p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
+    p.dstStride = (uint32_t)((dst_M + 15) / 16 * 16 * (32 / (int)sizeof(T)));
+    p.quantPre = QuantMode_t::DEQF16;
+    p.deqScalar = FIXED_POINT_ONE;
+    p.fixShiftVal = fixShiftVal;
+    p.preReluMode = ReluMode::NO_RELU;
+    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
+    p.reluEn = reluEn;
+    p.unitFlag = unitFlag;
+    p.isChannelSplit = false;
+    Fixpipe<T, T2, CFG_NZ_FIXED>(dst, src, p);
+}
+
+
+// L0C(int32) -> GM(fp16)，标量反量化 + 可选 relu，COLUMN_MAJOR(Nz2Dn) 直接写出
+// NCHW。dst[n][m] = [通道, 位置]，输出侧一条向量指令都不用。
+//
+// srcNzC0Stride 必须是 1（loop0，M 方向），不是 align16(M) —— 那是 loop1/N 方向的
+// srcStride。写错的表现是每个通道只写出 4 个元素左右。这条是从 CANN 自己的
+// conv3d_backprop_input_v2 的 LoadL0c2GmForNz2Dn 里抠出来的。
+template <typename T, typename T2>
+__aicore__ inline void L0C2GM_NZ2DN_DEQF16(GlobalTensor<T> dst, LocalTensor<T2> src, int m, int n, int N, int nz_M,
+                                           uint8_t fixShiftVal, bool reluEn = false, uint8_t unitFlag = 0)
+{
+    static_assert(std::is_same<T, half>::value, "L0C2GM_NZ2DN_DEQF16: DEQF16 的目的必须是 half");
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> p;
+    p.nSize = (uint16_t)n;
+    p.mSize = (uint16_t)m;
+    p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
+    p.dstStride = (uint32_t)N;
+    p.quantPre = QuantMode_t::DEQF16;
+    p.deqScalar = FIXED_POINT_ONE;
+    p.fixShiftVal = fixShiftVal;
+    p.preReluMode = ReluMode::NO_RELU;
+    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
+    p.reluEn = reluEn;
+    p.unitFlag = unitFlag;
+    p.isChannelSplit = false;
+    p.params.dnNum = 1;
+    p.params.srcNzMatrixStride = 0;
+    p.params.dstDnMatrixStride = 0;
+    p.params.srcNzC0Stride = 1;
+    Fixpipe<T, T2, CFG_COLUMN_MAJOR_FIXED>(dst, src, p);
+}

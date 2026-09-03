@@ -131,33 +131,85 @@ __aicore__ constexpr int Ceil16(int x)
 {
     return (x + 15) / 16 * 16;
 }
+
+// M 方向的分块表。手写表在 HB 一变就全废（上一版就是按 HB=18 手写的 5 张表），
+// 所以这里改成从 MID_ROWS / HB 直接推：
+//   maxRows  一块最多几行 —— 由 L0A 一槽和 L0C 共同定，见下面两个常量
+//   gran     行数粒度 —— conv1 是 1，conv2 必须是 2（Wo2=56，两行才凑够 16 对齐）
+// 均分，余数摊给靠前的块。HB=6 得 conv1 {7,6} / conv2 {6}；HB=18 得
+// conv1 {8,8,7,7,7} / conv2 {6,6,6}（正好是上一版手写的那张）。
+constexpr int MAX_M_TILES = 16;
+struct TileTable {
+    int n;
+    int rows[MAX_M_TILES];
+    int row0[MAX_M_TILES];
+};
+__aicore__ constexpr TileTable MakeTiles(int total, int maxRows, int gran)
+{
+    const int units = total / gran;
+    const int maxUnits = maxRows / gran;
+    const int n = (units + maxUnits - 1) / maxUnits;
+    const int base = units / n;
+    const int extra = units % n;
+    TileTable t{};
+    t.n = n;
+    int acc = 0;
+    for (int i = 0; i < n; ++i) {
+        t.rows[i] = (base + (i < extra ? 1 : 0)) * gran;
+        t.row0[i] = acc;
+        acc += t.rows[i];
+    }
+    return t;
+}
+
 } // namespace geom_detail
 
 // ---------------------------------------------------------------------------
 // dtypes of the pipeline.
 // ---------------------------------------------------------------------------
-using XT = half;         // GM input, NCHW fp16 -- quantised on the way in
-using QScaleT = float;   // the quantisation multiplier, one scalar
-using FmT = int8_t;      // quantised feature map in L1/L0A
-using WtT = int8_t;      // weights in L1/L0B (FRACTAL_Z, copied verbatim)
-using AccT = int32_t;    // L0C accumulator -- 5102 has no fp accumulator
-using MidT = int8_t;     // the fused intermediate in L1
-using ScaleT = uint64_t; // packed per-channel requant / dequant table entry
-using Bias1T = int32_t;  // conv1 bias -- into L0C through the BT (C2) table
-using Bias2T = int32_t;  // conv2 bias -- likewise; both convs are pure cube
-using OutT = half;       // GM output, NCHW fp16
+
+using XT = half;       // GM 输入，NCHW fp16
+using FmT = half;      // L1 里的 fmap，NC1HWC0 fp16（MTE2 的 Dn2Nz 直接排好）
+using WtT = half;      // 权重，FRACTAL_Z fp16，GM->L1 原样拷
+using AccT = int32_t;  // L0C —— 定点累加器
+using MidT = half;     // 融合的中间结果，留在 L1，NC1HWC0 fp16
+using BiasT = half;    // 两个 bias 都是 fp16，经 BT(C2) 进 L0C
+using OutT = half;     // GM 输出，NCHW fp16
+using Bias1T = BiasT;  // 保留旧名，减少调用点改动
+using Bias2T = BiasT;
 
 // ---------------------------------------------------------------------------
-// C0 = 32 bytes / sizeof(elem). The feature map reaching the cube is int8, so
-// C0 = 32 and C1 = Cin/32 = 1: a single NC1HWC0 strip.
+// 定点通路的配置量。fixedShiftValue 决定 fp16 操作数转成定点后二进制小数点的
+// 位置 —— 一个以 2 为底的 per-tensor 缩放，按每层数值范围标定，由算子属性传入。
+// 范围 [0, 58]（A16W16；权重 int8 时是 [0,29]），见 ops-nn
+// conv/common/op_kernel/arch35/conv_util.h:153。
+//
+// 三个消费者，方向不一样，写反了只是数值不对、不报任何错：
+//   mmad       fixShiftVal = fsv         （原值，进 cube）   conv2d_small_kernel.h:354
+//   L1 -> BT   fixShiftVal = 58 - fsv    （补值，bias 摆到同一个小数点上）    :937
+//   fixpipe    fixShiftVal = 58 - fsv    （补值，出 cube 还原）              :1111
+//
+// fixpipe 的 deqScalar 不另给 scale：定点场景 conv2d_v2 用常量
+// FLOAT_ONE_FIXED_POINT(:1160)，缩放完全由 shift 完成。所以上一版的
+// scale_x / scale1 / scale2 三个输入这一版全部删除。
 // ---------------------------------------------------------------------------
-constexpr int C0 = 32;
+constexpr int FIX_SHIFT_LEN_A16W16 = 58;
+
+// ---------------------------------------------------------------------------
+// C0 = 32 bytes / sizeof(elem)。进 cube 的是 fp16，所以 C0 = 16、C1 = Cin/16 = 2
+// —— 两条 NC1HWC0 strip，不再是上一版 int8 的单条。
+//
+// 这直接影响 img2col：多 strip 时 l1H 兼作 strip 间距，所以 L1 里 fm 的排布必须
+// 是 [C1][l1H][WI][C0]，而 Dn2Nz 的 dstNzC0Stride 正好就是 l1H*WI —— 两边自洽，
+// 传给 img2col 的 h 用本 band 实际的 xRows 即可。
+// ---------------------------------------------------------------------------
+constexpr int C0 = 32 / (int)sizeof(FmT); // 16
 
 // conv1: x[1, 32, 288, 112], 3x3, stride 1, pad 1  ->  mid[1, 64, 288, 112]
 constexpr int CI = 32;
 constexpr int HI = 288;
 constexpr int WI = 112;
-constexpr int C1 = CI / C0; // 1
+constexpr int C1 = CI / C0; // 2
 constexpr int COUT1 = 64;
 constexpr int STRIDE1 = 1;
 constexpr int HO1 = 288;
@@ -173,7 +225,7 @@ constexpr int KH = 3;
 constexpr int KW = 3;
 constexpr int PAD = 1;
 
-constexpr int MID_C1 = COUT1 / C0; // 2
+constexpr int MID_C1 = COUT1 / C0; // 4
 
 constexpr int K1 = C1 * KH * KW * C0;     // 288
 constexpr int K2 = MID_C1 * KH * KW * C0; // 576
@@ -195,7 +247,27 @@ constexpr int K2 = MID_C1 * KH * KW * C0; // 576
 // img2col mStartPt is identically 0. conv1 is the one that clips at the
 // bottom, so it carries a runtime padB1 and a runtime row count xRows.
 // ---------------------------------------------------------------------------
-constexpr int HB = 18;
+// 全 fp16 让 fm 和 mid 都翻倍，HB=18 要 958 KB，超了 CPU 仿真的 512 KB。扫过一遍
+// (HB 必须整除 HO2=144，且 NCHUNK 最好整除 8 核)：
+//   HB=18 -> 958,464 B  X    HB=9  -> 571,392 B  X
+//   HB=6  -> 442,368 B  OK   每核 3 个 chunk，conv1 halo 冗余 +8.3%
+//   HB=4  -> 356,352 B  OK   每核 4.5 个（不均），冗余 +12.5%
+// HB=6 是唯一同时满足「整除、核均分、放得下」的点。
+//
+// 切 1 MB 真机版本：把 FC2D_L1_KB 改成 1024、FC2D_HB 改成 18，下面的
+// static_assert 会自己重算并校验，不用动别的。
+// 默认按**真机的 1 MB**排。512 KB 那档留着，但不再是默认 —— 因为 CPU 仿真本来
+// 就模拟不了这条定点通路（见下面 CPUSIM 那段），留在 512 KB 换不到数值验证，
+// 白白多付 halo 冗余和 13% 的指令数。
+//   1024/18: L1 958,464 (91.4%)  conv1 {8,8,7,7,7}  126 mmad/核  32,256 拍
+//    512/6 : L1 442,368 (84.4%)  conv1 {7,6}        144 mmad/核  33,264 拍
+#ifndef FC2D_L1_KB
+#define FC2D_L1_KB 1024
+#endif
+#ifndef FC2D_HB
+#define FC2D_HB 18
+#endif
+constexpr int HB = FC2D_HB;
 constexpr int NCHUNK = HO2 / HB;                     // 8
 constexpr int MID_ROWS = STRIDE2 * (HB - 1) + KH;    // 37
 constexpr int XROWS = STRIDE1 * (MID_ROWS - 1) + KH; // 39
@@ -215,20 +287,23 @@ constexpr int M1 = MID_ROWS * WO1; // 4144
 // 首块只有 5 行:conv1 一旦开工,剩下的 fm 就能在后台边算边灌,串行前缀从整窗
 // 136 KB 缩到 7 行 25 KB。子块数固定 5,所以 mmad 数(45)与怎么分无关。
 // ---------------------------------------------------------------------------
-constexpr int MID_TILE_ROWS_MAX = 8;
-constexpr int CONV1_M_TILES = 5;
-constexpr int M1T_MAX = MID_TILE_ROWS_MAX * WO1; // 896
-
-constexpr int CONV1_TILE_ROWS[CONV1_M_TILES] = {5, 8, 8, 8, 8};
-constexpr int CONV1_TILE_ROW0[CONV1_M_TILES] = {0, 5, 13, 21, 29};
-// 跑完第 ct 块所需的 x 窗口行数，按「中间 band」（padT1 = 0）算。
-// 实际用的是 Min(xRows, CONV1_FM_ROWS[ct] - padT1)。三种 chunk 下每段的行数分别是
-//   chunk 0  6 / 8 / 8 / 8 / 8
-//   中间     7 / 8 / 8 / 8 / 8
-//   最后一个 7 / 8 / 8 / 8 / 7
-// 最大 8 行 —— UB 的 A 相位就是按这个 8 定的。
-constexpr int CONV1_FM_ROWS[CONV1_M_TILES] = {7, 15, 23, 31, 39};
-constexpr int FM_SEG_ROWS_MAX = 8;
+// L0A 一槽 32,768 B，fp16 下 align16(M)*TILE_K1*2 <= 32,768。TILE_K1 = 16（一个
+// C0 fractal）时 M <= 1024 = 9 行。MID_ROWS = 13 分成 {7, 6}：两块都在限内，
+// load3d 条数 = 2 * 18 = 36，等于 M1*K1*2/32768 = 25.6 向上取整后的实际下界档位
+// （分成 {9,4} 或用 TILE_K1=32 配 4 行块都是 36 条，换不出更少）。取 {7,6} 是因为
+// 块数少 -> fixpipe 和收尾少一轮。
+//
+// 上一版那套 CONV1_FM_ROWS / FM_SEG_ROWS_MAX 分段灌 x 的机制没了：Dn2Nz 一条指令
+// 把整个 band 排进 L1，不需要边算边灌。
+// 一块最多几行，两个上限取小：
+//   L0A 一槽   align16(rows*WO1) * TILE_K1 * 2 <= 32,768  -> rows <= 9
+//   共享 L0C   align16(rows*WO1) * COUT1  * 4 <= 262,144  -> rows <= 9
+constexpr int MID_TILE_ROWS_MAX = 9;
+constexpr geom_detail::TileTable CONV1_TILES = geom_detail::MakeTiles(MID_ROWS, MID_TILE_ROWS_MAX, 1);
+constexpr int CONV1_M_TILES = CONV1_TILES.n;              // HB=18 -> 5
+constexpr int M1T_MAX = MID_TILE_ROWS_MAX * WO1;          // 1008，L0A/L0C 按上限分配
+constexpr const int* CONV1_TILE_ROWS = CONV1_TILES.rows;  // HB=18 -> {8,8,7,7,7}
+constexpr const int* CONV1_TILE_ROW0 = CONV1_TILES.row0;  //          {0,8,16,23,30}
 
 // ---------------------------------------------------------------------------
 // conv2 的 M 子块 —— 3 块 x 6 行。不是可选项:整条 band 的 L0C 要
@@ -237,11 +312,16 @@ constexpr int FM_SEG_ROWS_MAX = 8;
 // 是偶数 -> 最多 12 行。取 6 行是为了配 TILE_K2 = 96：align16(336)*96 = 32,256，
 // 把 L0A 槽填到 98%，mmad 数落到 3*6 = 18，正好是 M2*K2/32768 = 17.7 的下界。
 // ---------------------------------------------------------------------------
+// HB = 6 之后整条 band 的 M2 只有 336，L0A 一槽装得下（336*48*2 = 32,256），
+// L0C 也装得下（336*96*4 = 129,024 <= 262,144），所以 conv2 退化成一块。
 constexpr int M2 = HB * WO2; // 1008
-constexpr int CONV2_M_TILES = 3;
-constexpr int CONV2_TILE_ROWS[CONV2_M_TILES] = {6, 6, 6};
-constexpr int CONV2_TILE_ROW0[CONV2_M_TILES] = {0, 6, 12};
+// L0A 一槽 align16(rows*WO2) * TILE_K2 * 2 <= 32,768 -> rows <= 6；行数必须成对
+// （Wo2 = 56，两行 = 112 = 7*16 才让 mStartPt 16 对齐）。
 constexpr int CONV2_TILE_ROWS_MAX = 6;
+constexpr geom_detail::TileTable CONV2_TILES = geom_detail::MakeTiles(HB, CONV2_TILE_ROWS_MAX, 2);
+constexpr int CONV2_M_TILES = CONV2_TILES.n;              // HB=18 -> 3，rows {6,6,6}
+constexpr const int* CONV2_TILE_ROWS = CONV2_TILES.rows;
+constexpr const int* CONV2_TILE_ROW0 = CONV2_TILES.row0;
 constexpr int M2T_MAX = CONV2_TILE_ROWS_MAX * WO2; // 336
 
 
@@ -261,13 +341,20 @@ constexpr int M2T_MAX = CONV2_TILE_ROWS_MAX * WO2; // 336
 // TILE_K2 = 96 的理由见 CONV2_TILE_ROWS 那段。
 // ---------------------------------------------------------------------------
 constexpr int CIN_BLOCKS = 1;
-constexpr int STRIPS_PER_BLOCK = C1 / CIN_BLOCKS; // 1
+constexpr int STRIPS_PER_BLOCK = C1 / CIN_BLOCKS; // 2
 constexpr int KBLK = K1 / CIN_BLOCKS;             // 288
-constexpr int TILE_K1 = 32;
-constexpr int TILE_K2 = 96;
-constexpr int TILES_PER_BLOCK = KBLK / TILE_K1; // 9
-constexpr int TILES1 = K1 / TILE_K1;            // 9
-constexpr int TILES2 = K2 / TILE_K2;            // 6
+constexpr int TILE_K1 = C0;                       // 16，一个 C0 fractal 一条 load3d
+constexpr int TILE_K2 = 3 * C0;                   // 48
+constexpr int TILES_PER_BLOCK = KBLK / TILE_K1;   // 18
+constexpr int TILES1 = K1 / TILE_K1;              // 18
+constexpr int TILES2 = K2 / TILE_K2;              // 12
+
+// fp16 的 w2 整套是 96*576*2 = 110,592 B，装不进 64 KB 的 L0B（上一版 int8 时
+// 55,296 B 是装得下的）。所以 conv2 的 L0B 按 K 切两半，每半 96*288*2 = 55,296 B，
+// 中间重灌一次。w1 是 64*288*2 = 36,864 B，仍然一次装完。
+constexpr int L0B2_CHUNKS = 2;
+constexpr int L0B2_CHUNK_K = K2 / L0B2_CHUNKS;          // 288
+constexpr int TILES2_PER_CHUNK = L0B2_CHUNK_K / TILE_K2; // 6
 
 constexpr int PLANE_IN = HI * WI; // 32,256 —— NCHW 里一个通道平面
 constexpr int A_LAST = HO1 - MID_ROWS; // 251
@@ -277,7 +364,7 @@ constexpr int A_LAST = HO1 - MID_ROWS; // 251
 // 1 MB (kernel_utils_mode_cpu.h:283 caps 3510||5102 at 1024*512); sizing to
 // 512 KB keeps the UT and the board on the same geometry.
 // ---------------------------------------------------------------------------
-constexpr int L1_BYTES = 512 * 1024;
+constexpr int L1_BYTES = FC2D_L1_KB * 1024;
 constexpr int L0A_BYTES = 64 * 1024;
 constexpr int L0B_BYTES = 64 * 1024;
 constexpr int L0C_BYTES = 256 * 1024;
@@ -286,24 +373,24 @@ constexpr int UB_BYTES = 253952;
 
 constexpr int L0A_SLOT_BYTES = L0A_BYTES / 2; // 32,768, double buffered
 
-constexpr int L0A1_BYTES = geom_detail::Ceil16(M1T_MAX) * TILE_K1 * (int)sizeof(FmT); // 896*32 = 28,672
-constexpr int L0A2_BYTES = geom_detail::Ceil16(M2T_MAX) * TILE_K2 * (int)sizeof(FmT); // 336*96 = 32,256
+constexpr int L0A1_BYTES = geom_detail::Ceil16(M1T_MAX) * TILE_K1 * (int)sizeof(FmT); // 784*16*2 = 25,088
+constexpr int L0A2_BYTES = geom_detail::Ceil16(M2T_MAX) * TILE_K2 * (int)sizeof(FmT); // 336*48*2 = 32,256
 
 // 整套权重常驻 L0B：一个 band 里 conv1 阶段装 w1、conv2 阶段装 w2，各一次。
 // 两套加起来 73,728 B 装不下 64 KB，所以是换，不是并存。
-constexpr int L0B1_BYTES = geom_detail::Ceil16(COUT1) * K1 * (int)sizeof(WtT); // 64*288 = 18,432
-constexpr int L0B2_BYTES = geom_detail::Ceil16(COUT2) * K2 * (int)sizeof(WtT); // 96*576 = 55,296
+constexpr int L0B1_BYTES = geom_detail::Ceil16(COUT1) * K1 * (int)sizeof(WtT); // 64*288*2 = 36,864
+constexpr int L0B2_BYTES = geom_detail::Ceil16(COUT2) * L0B2_CHUNK_K * (int)sizeof(WtT); // 96*288*2 = 55,296
 constexpr int L0B_FULL_BYTES = L0B1_BYTES > L0B2_BYTES ? L0B1_BYTES : L0B2_BYTES;
 
-constexpr int L0A_SLOT_ELEMS = L0A_SLOT_BYTES / (int)sizeof(FmT); // 32,768
-constexpr int L0B_FULL_ELEMS = L0B_FULL_BYTES / (int)sizeof(WtT); // 55,296
+constexpr int L0A_SLOT_ELEMS = L0A_SLOT_BYTES / (int)sizeof(FmT); // 16,384
+constexpr int L0B_FULL_ELEMS = L0B_FULL_BYTES / (int)sizeof(WtT); // 27,648
 
 // 一块共享 L0C：conv1 的 M 子块用它的前缀，conv2 用它的前缀，两者在时间上互不
 // 重叠，由 fixFree / fixReady 守。
-constexpr int L0C1_ELEMS = geom_detail::Ceil16(M1T_MAX) * COUT1; // 896*64 = 57,344
+constexpr int L0C1_ELEMS = geom_detail::Ceil16(M1T_MAX) * COUT1; // 784*64 = 50,176
 constexpr int L0C2_ELEMS = geom_detail::Ceil16(M2T_MAX) * COUT2; // 336*96 = 32,256
 constexpr int L0C_SHARED_ELEMS = L0C1_ELEMS > L0C2_ELEMS ? L0C1_ELEMS : L0C2_ELEMS;
-constexpr int L0C_USED_BYTES = L0C_SHARED_ELEMS * (int)sizeof(AccT); // 229,376
+constexpr int L0C_USED_BYTES = L0C_SHARED_ELEMS * (int)sizeof(AccT); // 200,704
 
 // BT（C2）偏置表，两个槽:槽 0 是 bias1、槽 1 是 bias2。两个卷积各在自己第一条
 // mmad 之前从对应的槽把 bias 灌进 L0C。
@@ -317,65 +404,43 @@ constexpr int BT_SLOT_ELEMS = 512;
 //   s1     0.5 KB      s2     0.75 KB      b1  0.25 KB
 //   total 469.0 KB of 512 KB
 // ---------------------------------------------------------------------------
-constexpr int FM_L1_ELEMS = XROWS * WI * CI; // 139,776 B
-constexpr int MID_L1_ELEMS = M1 * COUT1;     // 265,216 B
-constexpr int W1_L1_ELEMS = COUT1 * K1;      //  18,432 B
-constexpr int W2_L1_ELEMS = COUT2 * K2;      //  55,296 B
-constexpr int S1_L1_ELEMS = COUT1;           //     512 B (uint64 per channel)
-constexpr int S2_L1_ELEMS = COUT2;           //     768 B
-constexpr int B1_L1_ELEMS = COUT1;           //     256 B (int32)
-constexpr int B2_L1_ELEMS = COUT2;           //     384 B (int32)
+constexpr int FM_L1_ELEMS = XROWS * WI * CI; // 279,552 B
+constexpr int MID_L1_ELEMS = M1 * COUT1;     // 530,432 B
+constexpr int W1_L1_ELEMS = COUT1 * K1;      //  36,864 B
+constexpr int W2_L1_ELEMS = COUT2 * K2;      // 110,592 B
+constexpr int B1_L1_ELEMS = COUT1;           //     128 B (fp16)
+constexpr int B2_L1_ELEMS = COUT2;           //     192 B (fp16)
+// 两个 bias 段各补齐到 512，保住后面段的 512 对齐（上一版就是漏了这一步被
+// static_assert 抓出来的）。
+constexpr int B_L1_PAD = 512;
 
 constexpr int FM_L1_ADDR = 0;
 constexpr int MID_L1_ADDR = FM_L1_ADDR + FM_L1_ELEMS * (int)sizeof(FmT);
 constexpr int W1_L1_ADDR = MID_L1_ADDR + MID_L1_ELEMS * (int)sizeof(MidT);
 constexpr int W2_L1_ADDR = W1_L1_ADDR + W1_L1_ELEMS * (int)sizeof(WtT);
-constexpr int S1_L1_ADDR = W2_L1_ADDR + W2_L1_ELEMS * (int)sizeof(WtT);
-constexpr int S2_L1_ADDR = S1_L1_ADDR + S1_L1_ELEMS * (int)sizeof(ScaleT);
-constexpr int B1_L1_ADDR = S2_L1_ADDR + S2_L1_ELEMS * (int)sizeof(ScaleT);
-constexpr int B2_L1_ADDR = B1_L1_ADDR + B1_L1_ELEMS * (int)sizeof(Bias1T);
-constexpr int L1_END_ADDR = B2_L1_ADDR + B2_L1_ELEMS * (int)sizeof(Bias2T); // 480,640
+constexpr int B1_L1_ADDR = W2_L1_ADDR + W2_L1_ELEMS * (int)sizeof(WtT);
+constexpr int B2_L1_ADDR = B1_L1_ADDR + B_L1_PAD;
+constexpr int L1_END_ADDR = B2_L1_ADDR + B_L1_PAD; // 958,464
 
 constexpr int L0A_S0_ADDR = 0;
 constexpr int L0A_S1_ADDR = L0A_S0_ADDR + L0A_SLOT_BYTES;
 constexpr int L0B_ADDR = 0;
 constexpr int L0C_ADDR = 0;
 constexpr int BT_S0_ADDR = 0;
-constexpr int BT_S1_ADDR = BT_S0_ADDR + BT_SLOT_ELEMS * (int)sizeof(Bias1T);
+constexpr int BT_S1_ADDR = BT_S0_ADDR + 2048; // 字节偏移，保持和上一版一致的槽间距
 
 // ---------------------------------------------------------------------------
-// UB 地址表。输出侧完全不碰 UB 了（conv2 的 bias 走 BT、relu 走 fixpipe、NCHW
-// 由 fixpipe 的 COLUMN_MAJOR 直接写出），所以这里只剩输入量化这一条链:
+// UB：不用。
 //
-//   QSRC  fp16 [CI, 段像素数]   57,344   GM 直接灌进来的 NCHW 一段
-//   QNHWC fp16 [段像素数, CI]   57,344   转置结果
-//   QI8   int8 [段像素数, CI]   28,672   量化结果，直接搬进 L1
-//
-// 转置是手写的 16x16 vnchwconv（见 impl 里的 TransNchw2Nhwc），不需要
-// sharedTmpBuffer；前两块各垫 512 B 见下面的说明。
+// 上一版的输入量化链（GM->UB 转置->Muls->Cast->L1）整条删掉了。fp16 直接进
+// cube，NCHW->NC1HWC0 的重排由 MTE2 的 Dn2Nz 在 GM->L1 的路上做掉
+// (dav_m510/kernel_operator_data_copy_impl.h:338 copy_gm_to_cbuf_multi_dn2nz)：
+//   dValue  = CI            d 轴 = 通道，srcDValue = HI*WI 是通道平面跨度
+//   nValue  = xRows*WI      通道内连续的位置数
+//   dstNzC0Stride = xRows*WI  C1 strip 之间的目的跨度（元素）
+// 出来正好是 [C1][xRows*WI][C0] = NC1HWC0，和 img2col 要的一致。
+// 参数语义照的是 conv3d_backprop_input_v2 的 CalcLoadToA1Dn2NzParams。
 // ---------------------------------------------------------------------------
-constexpr int QSEG_POS = FM_SEG_ROWS_MAX * WI; // 896，一段最多几个像素位置
-// 转置的两个缓冲各垫 1536 B。TransDataTo5HD 的入参检查要的不是「实际写了多少
-// 数据」，而是**地址表里每一项**都要有完整的 repeat 跨度:
-//     repeatTimes * RepStride * 32 + 32  字节，从那一项自己的基址算起
-// 目的侧 = 56*32*32 + 32 = 57,376，而 dstList[15] 的基址已经偏了
-// (15*CI + 16)*2 = 992 B，所以缓冲至少要 992 + 57,376 = 58,368 B。
-// 源侧 srcList[31] 偏 31*896*2 = 55,552 B，要 55,552 + 56*1*32 + 32 = 57,376 B。
-// 少一个字节都会报 "Failed to check dstNLocal size in TransDataTo5HD"。
-constexpr int TRANS_PAD_BYTES = 1536;
-constexpr int UB_QSRC_ADDR = 0;
-constexpr int UB_QSRC_BYTES = CI * QSEG_POS * (int)sizeof(XT) + TRANS_PAD_BYTES; // 58,880
-constexpr int UB_QNHWC_ADDR = UB_QSRC_ADDR + UB_QSRC_BYTES;
-constexpr int UB_QNHWC_BYTES = QSEG_POS * CI * (int)sizeof(XT) + TRANS_PAD_BYTES; // 58,880
-constexpr int UB_QI8_ADDR = UB_QNHWC_ADDR + UB_QNHWC_BYTES;
-constexpr int UB_QI8_BYTES = QSEG_POS * CI * (int)sizeof(FmT); // 28,672
-constexpr int UB_END_ADDR = UB_QI8_ADDR + UB_QI8_BYTES;        // 146,432
-// 地址表里最靠后的那一项也要够 —— 见上面 TRANS_PAD_BYTES 的推导。
-static_assert(UB_QNHWC_BYTES >= (16 - 1) * CI * (int)sizeof(XT) + 16 * (int)sizeof(XT) +
-                                   (QSEG_POS / 16) * (16 * CI * (int)sizeof(XT)) + 32,
-              "QNHWC 垫得不够 —— TransDataTo5HD 会拒绝 dstList 里靠后的那几项");
-static_assert(UB_QSRC_BYTES >= (CI - 1) * QSEG_POS * (int)sizeof(XT) + (QSEG_POS / 16) * 32 + 32,
-              "QSRC 垫得不够 —— TransDataTo5HD 会拒绝 srcList 里靠后的那几项");
 
 // ---------------------------------------------------------------------------
 // 写死事件 ID（FC2D_FIXED_EVID = 1）。默认 0：真机上写死之后 CUBE 读 L0A 报多
@@ -395,8 +460,7 @@ constexpr int EVID_MAX_PER_KIND = 4;
 
 constexpr int L1_USED_BYTES = FM_L1_ELEMS * (int)sizeof(FmT) + MID_L1_ELEMS * (int)sizeof(MidT) +
                               W1_L1_ELEMS * (int)sizeof(WtT) + W2_L1_ELEMS * (int)sizeof(WtT) +
-                              S1_L1_ELEMS * (int)sizeof(ScaleT) + S2_L1_ELEMS * (int)sizeof(ScaleT) +
-                              B1_L1_ELEMS * (int)sizeof(Bias1T) + B2_L1_ELEMS * (int)sizeof(Bias2T); // 480,640
+                              2 * B_L1_PAD; // 958,464
 
 // ---------------------------------------------------------------------------
 // mac 拆半探针。0 = 正常；1 = conv1 跑两遍；2 = conv2 跑两遍。
@@ -408,7 +472,7 @@ constexpr int REP1 = (FC2D_PROBE == 1) ? 2 : 1;
 constexpr int REP2 = (FC2D_PROBE == 2) ? 2 : 1;
 
 constexpr int MMAD_M0 = 16;
-constexpr int MMAD_K0 = 32;
+constexpr int MMAD_K0 = C0; // fp16 -> 16。[DtypeMKN] 里 Default=16,16,16，int8 才是 16,32,16
 constexpr int MMAD_N0 = 16;
 
 // conv1 的 fixpipe 写 mid 时的 dstStride，单位是元素。必须等于 conv2 img2col
@@ -431,7 +495,7 @@ constexpr int Y_GM_ELEMS = COUT2 * HO2 * WO2;       //   774,144 half
 // ---------------------------------------------------------------------------
 static_assert(C0 == 32 / (int)sizeof(FmT), "C0 must be 32 bytes' worth of feature-map elements");
 static_assert(CI % C0 == 0, "Cin must be a whole number of C0s");
-static_assert(C1 == 1, "the quantised feature map must be a single NC1HWC0 strip -- LoadFmRows assumes it");
+static_assert(C1 == 2, "fp16 下 Cin=32 是两条 NC1HWC0 strip；img2col 靠 l1H 当 strip 间距");
 static_assert(COUT1 % C0 == 0, "the fused intermediate's Cin must be a whole number of C0s");
 
 // ---- shape self-consistency ----
@@ -443,61 +507,25 @@ static_assert(WO2 == (WO1 + 2 * PAD - KW) / STRIDE2 + 1, "Wo2 disagrees with Wo1
 // ---- K tiling ----
 static_assert(C1 % CIN_BLOCKS == 0 && K1 % CIN_BLOCKS == 0, "CIN_BLOCKS must divide C1 and K1");
 static_assert(KBLK == STRIPS_PER_BLOCK * KH * KW * C0, "a cin block's K range must be its strips' K range");
-static_assert(TILE_K1 % MMAD_K0 == 0 && TILE_K2 % MMAD_K0 == 0, "TILE_K must be a multiple of the int8 cube K0 = 32");
+static_assert(TILE_K1 % MMAD_K0 == 0 && TILE_K2 % MMAD_K0 == 0, "TILE_K 必须是 cube K0 的整数倍");
 static_assert(KBLK % TILE_K1 == 0 && K2 % TILE_K2 == 0, "TILE_K must tile K exactly");
 
 // ---- M tiling ----
 // Wo1 = 112 = 7*16, so rows * WO1 is 16-aligned for ANY row count.
 static_assert(WO1 % MMAD_M0 == 0, "Wo1 must be 16-aligned or conv1's M sub-blocks need even row counts");
 static_assert(M1 % MMAD_M0 == 0 && M1T_MAX % MMAD_M0 == 0, "conv1's M must be 16-aligned");
-static_assert(CONV1_M_TILES == 5, "下面三张排布表是按 5 个子块手写的");
-static_assert(CONV1_TILE_ROWS[0] + CONV1_TILE_ROWS[1] + CONV1_TILE_ROWS[2] + CONV1_TILE_ROWS[3] +
-                      CONV1_TILE_ROWS[4] == MID_ROWS,
-              "conv1 的 M 子块必须正好盖住 MID_ROWS 行");
-static_assert(CONV1_TILE_ROWS[0] <= MID_TILE_ROWS_MAX && CONV1_TILE_ROWS[1] <= MID_TILE_ROWS_MAX &&
-                  CONV1_TILE_ROWS[2] <= MID_TILE_ROWS_MAX && CONV1_TILE_ROWS[3] <= MID_TILE_ROWS_MAX &&
-                  CONV1_TILE_ROWS[4] <= MID_TILE_ROWS_MAX,
-              "子块行数超过 M1T_MAX 所依据的上限，L0A / L0C 会装不下");
-static_assert(CONV1_TILE_ROW0[0] == 0 && CONV1_TILE_ROW0[1] == CONV1_TILE_ROW0[0] + CONV1_TILE_ROWS[0] &&
-                  CONV1_TILE_ROW0[2] == CONV1_TILE_ROW0[1] + CONV1_TILE_ROWS[1] &&
-                  CONV1_TILE_ROW0[3] == CONV1_TILE_ROW0[2] + CONV1_TILE_ROWS[2] &&
-                  CONV1_TILE_ROW0[4] == CONV1_TILE_ROW0[3] + CONV1_TILE_ROWS[3],
-              "CONV1_TILE_ROW0 必须是 CONV1_TILE_ROWS 的前缀和");
-static_assert(CONV1_FM_ROWS[0] == STRIDE1 * (CONV1_TILE_ROW0[0] + CONV1_TILE_ROWS[0] - 1) + KH &&
-                  CONV1_FM_ROWS[1] == STRIDE1 * (CONV1_TILE_ROW0[1] + CONV1_TILE_ROWS[1] - 1) + KH &&
-                  CONV1_FM_ROWS[2] == STRIDE1 * (CONV1_TILE_ROW0[2] + CONV1_TILE_ROWS[2] - 1) + KH &&
-                  CONV1_FM_ROWS[3] == STRIDE1 * (CONV1_TILE_ROW0[3] + CONV1_TILE_ROWS[3] - 1) + KH &&
-                  CONV1_FM_ROWS[4] == STRIDE1 * (CONV1_TILE_ROW0[4] + CONV1_TILE_ROWS[4] - 1) + KH,
-              "CONV1_FM_ROWS 必须等于该子块最后一行 mid 所需要的 x 行数");
-static_assert(CONV1_FM_ROWS[CONV1_M_TILES - 1] == XROWS, "最后一个子块必须用满整个 fm 窗口");
-static_assert(CONV1_FM_ROWS[0] < CONV1_FM_ROWS[1] && CONV1_FM_ROWS[1] < CONV1_FM_ROWS[2] &&
-                  CONV1_FM_ROWS[2] < CONV1_FM_ROWS[3] && CONV1_FM_ROWS[3] < CONV1_FM_ROWS[4],
-              "分段灌是严格递增的");
-static_assert(CONV1_FM_ROWS[0] - 1 >= 1 && CONV1_FM_ROWS[CONV1_M_TILES - 2] < XROWS - 1,
-              "首段非空（连 chunk 0 的 padT1 一起算），且最后一段之前必须还有行没灌");
-// 每一段的行数(含 chunk 0 少一行、最后一个 chunk 被 xRows 截断两种情形)都不能
-// 超过 FM_SEG_ROWS_MAX —— UB 的 A 相位就是按它定的。
-static_assert(CONV1_FM_ROWS[0] <= FM_SEG_ROWS_MAX && CONV1_FM_ROWS[1] - CONV1_FM_ROWS[0] <= FM_SEG_ROWS_MAX &&
-                  CONV1_FM_ROWS[2] - CONV1_FM_ROWS[1] <= FM_SEG_ROWS_MAX &&
-                  CONV1_FM_ROWS[3] - CONV1_FM_ROWS[2] <= FM_SEG_ROWS_MAX &&
-                  CONV1_FM_ROWS[4] - CONV1_FM_ROWS[3] <= FM_SEG_ROWS_MAX,
-              "有一段超过 FM_SEG_ROWS_MAX 行，UB 的 QSRC/QNHWC 会装不下");
-// Transpose 的整除性：H*W*sizeof(T) 必须是 32 的倍数，实现里拿它当整数用。
-static_assert(WI * (int)sizeof(XT) % 32 == 0,
-              "转置按行整除:Wi*sizeof(fp16) 必须是 32 的倍数，否则任意行数的段都会被截");
+// 分块表是算出来的，所以断言写成对任意块数都成立的形式 —— 换 HB 不用改这里。
+static_assert(CONV1_M_TILES >= 1 && CONV1_M_TILES <= geom_detail::MAX_M_TILES, "conv1 块数越界");
+static_assert(CONV1_TILES.row0[CONV1_M_TILES - 1] + CONV1_TILES.rows[CONV1_M_TILES - 1] == MID_ROWS,
+              "conv1 的子块必须正好铺满 MID_ROWS");
+static_assert(CONV1_TILES.rows[0] <= MID_TILE_ROWS_MAX, "conv1 首块超了 L0A/L0C 的行数上限");
 
-static_assert(M2 % MMAD_M0 == 0, "M2 must be 16-aligned");
-static_assert(CONV2_M_TILES == 3, "下面两张排布表是按 3 个子块手写的");
-static_assert(CONV2_TILE_ROWS[0] + CONV2_TILE_ROWS[1] + CONV2_TILE_ROWS[2] == HB,
-              "conv2 的 M 子块必须正好盖住 HB 行");
-static_assert(CONV2_TILE_ROWS[0] % 2 == 0 && CONV2_TILE_ROWS[1] % 2 == 0 && CONV2_TILE_ROWS[2] % 2 == 0,
-              "conv2 子块行数必须是偶数，否则 rows*56 不是 16 的倍数");
-static_assert(CONV2_TILE_ROW0[0] == 0 && CONV2_TILE_ROW0[1] == CONV2_TILE_ROWS[0] &&
-                  CONV2_TILE_ROW0[2] == CONV2_TILE_ROWS[0] + CONV2_TILE_ROWS[1],
-              "CONV2_TILE_ROW0 必须是 CONV2_TILE_ROWS 的前缀和");
-static_assert(CONV2_TILE_ROWS[0] <= CONV2_TILE_ROWS_MAX && CONV2_TILE_ROWS[1] <= CONV2_TILE_ROWS_MAX &&
-                  CONV2_TILE_ROWS[2] <= CONV2_TILE_ROWS_MAX,
-              "conv2 子块行数超过 M2T_MAX 所依据的上限");
+static_assert(M2 % MMAD_M0 == 0, "M2 必须 16 对齐");
+static_assert(CONV2_M_TILES >= 1 && CONV2_M_TILES <= geom_detail::MAX_M_TILES, "conv2 块数越界");
+static_assert(CONV2_TILES.row0[CONV2_M_TILES - 1] + CONV2_TILES.rows[CONV2_M_TILES - 1] == HB,
+              "conv2 的子块必须正好铺满 HB");
+static_assert(CONV2_TILES.rows[0] <= CONV2_TILE_ROWS_MAX, "conv2 首块超了 L0A 的行数上限");
+static_assert(CONV2_TILES.rows[0] % 2 == 0, "conv2 的行数必须成对，否则 mStartPt 不是 16 的倍数");
 
 static_assert(HB % 2 == 0, "HB must be even so that HB*Wo2 is 16-aligned");
 static_assert(HO2 % HB == 0, "HB must divide Ho2 so no chunk is ragged");
@@ -518,7 +546,6 @@ static_assert(L0C_USED_BYTES <= L0C_BYTES, "共享的 L0C 缓冲装不下最大�
 static_assert(L0C1_ELEMS <= L0C_SHARED_ELEMS && L0C2_ELEMS <= L0C_SHARED_ELEMS,
               "两个卷积的子块都必须能放进共享 L0C 的前缀");
 static_assert(L1_USED_BYTES <= L1_BYTES, "L1 residents exceed the bank");
-static_assert(UB_END_ADDR <= UB_BYTES, "UB 装不下 —— 先看 A 相位的段行数和转置 tmp");
 static_assert(COUT1 <= BT_SLOT_ELEMS, "bias1 放不进一个 BT 槽");
 static_assert(BT_S1_ADDR + BT_SLOT_ELEMS * (int)sizeof(Bias1T) <= BT_BYTES, "BT 两个槽越界");
 static_assert(COUT2 <= BT_SLOT_ELEMS, "bias2 放不进一个 BT 槽");
@@ -526,21 +553,21 @@ static_assert(COUT2 <= BT_SLOT_ELEMS, "bias2 放不进一个 BT 槽");
 // ---- 手工管地址之后的兜底：不重叠、不越界、对齐 ----
 static_assert(L1_END_ADDR == L1_USED_BYTES, "L1 地址表首尾相接，不能有洞也不能重叠");
 static_assert(FM_L1_ADDR < MID_L1_ADDR && MID_L1_ADDR < W1_L1_ADDR && W1_L1_ADDR < W2_L1_ADDR &&
-                  W2_L1_ADDR < S1_L1_ADDR && S1_L1_ADDR < S2_L1_ADDR && S2_L1_ADDR < B1_L1_ADDR &&
-                  B1_L1_ADDR < B2_L1_ADDR,
+                  W2_L1_ADDR < B1_L1_ADDR && B1_L1_ADDR < B2_L1_ADDR,
               "L1 地址必须严格递增");
 static_assert(B1_L1_ADDR % 32 == 0 && B2_L1_ADDR % 32 == 0, "bias 地址必须 32 对齐");
-static_assert(FM_L1_ADDR % 512 == 0 && MID_L1_ADDR % 512 == 0 && W1_L1_ADDR % 512 == 0 && W2_L1_ADDR % 512 == 0 &&
-                  S1_L1_ADDR % 512 == 0 && S2_L1_ADDR % 512 == 0,
-              "L1 上的 int8 段和量化表都必须 512 对齐 —— fixpipe 的 L1->FB 取数要求");
-static_assert(S1_L1_ELEMS * (int)sizeof(ScaleT) % 32 == 0 && S2_L1_ELEMS * (int)sizeof(ScaleT) % 32 == 0,
-              "a requant table must be a whole number of 32 B DataCopy blocks");
+static_assert(FM_L1_ADDR % 512 == 0 && MID_L1_ADDR % 512 == 0 && W1_L1_ADDR % 512 == 0 &&
+                  W2_L1_ADDR % 512 == 0 && B1_L1_ADDR % 512 == 0 && B2_L1_ADDR % 512 == 0,
+              "L1 的每一段都必须 512 对齐 —— fixpipe 的 L1->FB 取数要求");
+static_assert(B1_L1_ELEMS * (int)sizeof(BiasT) <= B_L1_PAD && B2_L1_ELEMS * (int)sizeof(BiasT) <= B_L1_PAD,
+              "bias 段的补齐量不够装下 bias 本身");
+static_assert(L1_END_ADDR == L1_USED_BYTES, "L1 地址表首尾相接，不能有洞也不能重叠");
+static_assert(L1_USED_BYTES <= L1_BYTES,
+              "L1 装不下。切 1MB 真机版本改 FC2D_L1_KB=1024 和 FC2D_HB=18；"
+              "留在 512KB 就把 FC2D_HB 调小（必须整除 HO2=144）");
 static_assert(L0A_S1_ADDR + L0A_SLOT_BYTES <= L0A_BYTES, "L0A 两个槽越界");
 static_assert(L0B_ADDR + L0B_FULL_BYTES <= L0B_BYTES, "L0B 越界");
 static_assert(L0C_ADDR + L0C_USED_BYTES <= L0C_BYTES, "L0C 越界");
-static_assert(UB_QSRC_ADDR % 512 == 0 && UB_QNHWC_ADDR % 512 == 0 && UB_QI8_ADDR % 512 == 0 &&
-                  UB_END_ADDR % 512 == 0,
-              "UB 的每个段都 512 对齐");
 
 static_assert(EVID_L1FREE0 != EVID_L1FREE1, "MTE1_MTE2 事件重号");
 static_assert(EVID_L1READY0 != EVID_L1READY0B && EVID_L1READY0 != EVID_L1READY1 && EVID_L1READY0B != EVID_L1READY1,

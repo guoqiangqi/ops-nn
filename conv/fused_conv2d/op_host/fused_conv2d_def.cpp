@@ -64,34 +64,24 @@ public:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         // [1] fp32。q = round_half_even(x * scale_x)，对称量化，无 zero-point。
-        this->Input("scale_x")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
-        // [9, 4, 16, 32] int8 —— [64, 32, 3, 3] 的 FRACTAL_Z
+                // [9, 4, 16, 32] int8 —— [64, 32, 3, 3] 的 FRACTAL_Z
         this->Input("filter1")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8})
+            .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         // [64] int32。经 BT（C2）表进 L0C 当累加初值 —— 也就是加在累加器的量纲上，
         // 落在重量化和 conv1 的 relu 之前，顺序正好是 conv + bias -> relu。
         this->Input("bias1")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT32})
+            .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         // [64] uint64，conv1 的 int32 -> int8 逐通道重量化表（VREQ8）
-        this->Input("scale1")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_UINT64})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
-        // [18, 6, 16, 32] int8 —— [96, 64, 3, 3] 的 FRACTAL_Z
+                // [18, 6, 16, 32] int8 —— [96, 64, 3, 3] 的 FRACTAL_Z
         this->Input("filter2")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8})
+            .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         // [96] int32。和 bias1 走同一条路:经 BT（C2）表进 L0C 当累加初值。于是
@@ -99,16 +89,18 @@ public:
         // 随路做掉。
         this->Input("bias2")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT32})
+            .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         // [96] uint64，conv2 的 int32 -> fp16 逐通道反量化表（VDEQF16）
-        this->Input("scale2")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_UINT64})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
-        // [1, 96, 144, 56] fp16，NCHW 字节序
+                // [1, 96, 144, 56] fp16，NCHW 字节序
+        // 定点定标。每层一个，范围 [0, 58]（A16W16）。和 CANN 自己的 conv2d_v2 同源
+        // （那边是 ATTR_FIXED_SHIFT_VALUE_INDEX），这里融了两层所以有两个。
+        // 它决定 fp16 操作数在 cube 里转成定点后二进制小数点的位置，必须按每层的
+        // 数值范围标定 —— golden 的自检会算出该传什么值（本 shape 是 26 / 22）。
+        this->Attr("fixed_shift1").AttrType(REQUIRED).Int();
+        this->Attr("fixed_shift2").AttrType(REQUIRED).Int();
+
         this->Output("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})

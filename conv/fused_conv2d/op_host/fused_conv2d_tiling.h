@@ -35,6 +35,12 @@ TILING_DATA_FIELD_DEF(uint32_t, wo2);
 TILING_DATA_FIELD_DEF(uint32_t, chunkTotal);     // number of output row-chunks
 TILING_DATA_FIELD_DEF(uint32_t, chunksPerCore);  // ceil(chunkTotal / blockDim)
 TILING_DATA_FIELD_DEF(uint32_t, blockDim);
+// 定点定标，每层一个，来自算子属性 fixed_shift1 / fixed_shift2，范围 [0, 58]。
+// 它决定 fp16 操作数在 cube 里转成定点后二进制小数点的位置 —— 一个以 2 为底的
+// per-tensor 缩放，按每层数值范围标定。kernel 用原值发 mmad，用 58-它 发 fixpipe
+// 和 L1->BT（三个方向不一样，写反了不报错只是数值差一个 2 的幂）。
+TILING_DATA_FIELD_DEF(uint32_t, fixedShift1);
+TILING_DATA_FIELD_DEF(uint32_t, fixedShift2);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(FusedConv2d, FusedConv2dTilingData)

@@ -37,18 +37,17 @@
 
 using namespace AscendC;
 
-// Cube-only: there is no vector work in this operator at all.
-// AIC_ONLY -> AICORE。5102 是 fuse 核（MC62CM12AA.ini 的 cube_vector_combine=fuse，
-// kernel_macros.h 把它归到 ASCEND_IS_AICORE constexpr(true)），cube 和向量在同一个
-// 核里。声明成 AIC_ONLY 时框架按「只有 cube、没有 UB」给资源，TPipe::InitBuffer
-// 拿不到真实的 UB —— 表现为所有 GM->UB 搬运静默落空（读回来全 0）、第一条向量
-// 指令 SIGSEGV。这个算子要在同一段程序里做量化（向量）和两个卷积（cube），
-// 所以必须是统一核类型。
-KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AICORE);
+// 纯 cube：这一版一条向量指令都没有（量化删了，NCHW->NC1HWC0 由 MTE2 的 Dn2Nz
+// 做，两次 relu 由 fixpipe 随路做）。所以核类型改回 AIC_ONLY。
+//
+// 上一版被迫用 AICORE 是因为要做片上量化：AIC_ONLY 下框架按「只有 cube、没有 UB」
+// 给资源，TPipe::InitBuffer 拿不到真实 UB，所有 GM->UB 搬运静默落空、第一条向量
+// 指令 SIGSEGV。现在没有 UB 需求，那条约束不存在了。
+// 注意 UT 侧要跟着从 SetKernelMode(AIV_MODE) 改回 AIC_MODE。
+KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
-extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR scale_x, GM_ADDR filter1, GM_ADDR bias1,
-                                                   GM_ADDR scale1, GM_ADDR filter2, GM_ADDR bias2, GM_ADDR scale2,
-                                                   GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2,
+                                                   GM_ADDR bias2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -57,6 +56,8 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR scale_x, G
 
     GET_TILING_DATA(tilingData, tiling);
 
-    FusedConv2d::FusedConv2dKernel(x, scale_x, filter1, bias1, scale1, filter2, bias2, scale2, y,
-                                   tilingData.chunksPerCore, tilingData.chunkTotal);
+    // 两个定点定标由 tiling 从算子属性搬过来 —— kernel 侧零开销。
+    FusedConv2d::FusedConv2dKernel(x, filter1, bias1, filter2, bias2, y, tilingData.chunksPerCore,
+                                   tilingData.chunkTotal, (uint8_t)tilingData.fixedShift1,
+                                   (uint8_t)tilingData.fixedShift2);
 }

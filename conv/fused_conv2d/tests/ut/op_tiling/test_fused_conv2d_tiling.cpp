@@ -66,7 +66,7 @@ namespace {
 // Mirrors op_host/op_tiling/fused_conv2d_tiling.cpp, which in turn mirrors
 // op_kernel/arch35/fused_conv2d_geometry.h. Spelled out rather than included so
 // that a silent edit to the tiling constants shows up here as a failure.
-constexpr int64_t C0 = 32; // int8: a C0 is 32 BYTES
+constexpr int64_t C0 = 16; // fp16：一个 C0 是 32 字节 = 16 个元素
 constexpr int64_t CI = 32;
 constexpr int64_t HI = 288;
 constexpr int64_t WI = 112;
@@ -75,9 +75,9 @@ constexpr int64_t COUT2 = 96;
 constexpr int64_t HO = 144; // conv2's output height
 constexpr int64_t WO = 56;
 // FRACTAL_Z: [Cin1*KH*KW, Cout1, 16, C0]
-constexpr int64_t FZ1_K = (CI / C0) * 3 * 3;    // 9
+constexpr int64_t FZ1_K = (CI / C0) * 3 * 3;    // 18
 constexpr int64_t FZ1_N = COUT1 / 16;           // 4
-constexpr int64_t FZ2_K = (COUT1 / C0) * 3 * 3; // 18
+constexpr int64_t FZ2_K = (COUT1 / C0) * 3 * 3; // 36
 constexpr int64_t FZ2_N = COUT2 / 16;           // 6
 // x / y 都是 4 维 NCHW
 const std::vector<int64_t> X_DIMS = {1, CI, HI, WI};
@@ -87,6 +87,10 @@ const std::vector<int64_t> F2_DIMS = {FZ2_K, FZ2_N, 16, C0};
 
 constexpr uint32_t MEM_SIZE_4K = 4096;
 constexpr uint32_t AIC_NUM_5102 = 8;
+// 定点定标的合法区间 [0, 58]（A16W16）。默认拿 golden 为本 shape 算出来的值。
+constexpr int64_t FIX_SHIFT_LEN = 58;
+constexpr int64_t SHIFT1_OK = 26;
+constexpr int64_t SHIFT2_OK = 22;
 
 // The 5102 on-chip sizes. Only CORE_NUM / cube_core_cnt actually reach the
 // tiling (it asks for GetCoreNumAic() and nothing else), but the rest are
@@ -136,9 +140,11 @@ struct TilingBlob {
     uint32_t chunkTotal;
     uint32_t chunksPerCore;
     uint32_t blockDim;
+    uint32_t fixedShift1; // 定点定标，来自算子属性
+    uint32_t fixedShift2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 10 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 12 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -154,23 +160,21 @@ struct TilingResult {
 // part it describes.
 TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector<int64_t>& f1Dims,
                        const std::vector<int64_t>& f2Dims, const std::vector<int64_t>& yDims,
-                       int64_t bias1Len = COUT1, int64_t scale1Len = COUT1, int64_t bias2Len = COUT2,
-                       int64_t scale2Len = COUT2, int64_t qScaleLen = 1, const char* npuArch = "5102")
+                       int64_t bias1Len = COUT1, int64_t bias2Len = COUT2, int64_t shift1 = SHIFT1_OK,
+                       int64_t shift2 = SHIFT2_OK, const char* npuArch = "5102")
 {
     TilingResult out;
 
     gert::StorageShape x = MakeShape(xShapeDims);
-    gert::StorageShape qs = MakeShape({qScaleLen});
     gert::StorageShape f1 = MakeShape(f1Dims);
     gert::StorageShape b1 = MakeShape({bias1Len});
-    gert::StorageShape s1 = MakeShape({scale1Len});
     gert::StorageShape f2 = MakeShape(f2Dims);
     gert::StorageShape b2 = MakeShape({bias2Len});
-    gert::StorageShape s2 = MakeShape({scale2Len});
     gert::StorageShape y = MakeShape(yDims);
 
-    // ABI order, pinned: x, filter1, bias1, scale1, filter2, bias2, scale2 -> y.
-    std::vector<void*> inputShapes = {&x, &qs, &f1, &b1, &s1, &f2, &b2, &s2};
+    // ABI 顺序钉死：x, filter1, bias1, filter2, bias2 -> y，外加两个属性。
+    // 定点版删掉了三张量化表（scale_x / scale1 / scale2）。
+    std::vector<void*> inputShapes = {&x, &f1, &b1, &f2, &b2};
     std::vector<void*> outputShapes = {&y};
 
     const std::string opType = "FusedConv2d";
@@ -204,20 +208,19 @@ TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
-                      .NodeIoNum(8, 1)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
+                      .NodeIoNum(5, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes(inputShapes)
                       .OutputShapes(outputShapes)
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(5, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(7, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"fixed_shift1", Ops::NN::AnyValue::CreateFrom<int64_t>(shift1)},
+                                  {"fixed_shift2", Ops::NN::AnyValue::CreateFrom<int64_t>(shift2)}})
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(tilingDataPtr.get())
                       .Workspace(wsSize)
@@ -300,7 +303,8 @@ TEST_F(FusedConv2dTiling, rejects_wrong_x_dims)
 // FRACTAL_Z 的四个维度都要对。两个 filter 的 K 维不同（9 vs 18），互换必须被拒。
 TEST_F(FusedConv2dTiling, rejects_wrong_fractal_z)
 {
-    TilingResult r = RunTiling(X_DIMS, {FZ1_K, FZ1_N, 16, 16}, F2_DIMS, Y_DIMS);
+    // C0 传错（fp16 的 C0 是 16；32 是上一版 int8 的值）必须被拒。
+    TilingResult r = RunTiling(X_DIMS, {FZ1_K, FZ1_N, 16, 32}, F2_DIMS, Y_DIMS);
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
     TilingResult r2 = RunTiling(X_DIMS, F2_DIMS, F1_DIMS, Y_DIMS);
     EXPECT_EQ(r2.status, ge::GRAPH_FAILED);
@@ -320,25 +324,29 @@ TEST_F(FusedConv2dTiling, rejects_wrong_output_shape)
 
 TEST_F(FusedConv2dTiling, rejects_non_5102_platform)
 {
-    TilingResult r3510 = RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT1, COUT2, COUT2, 1, "3510");
+    TilingResult r3510 = RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT2, SHIFT1_OK, SHIFT2_OK, "3510");
     EXPECT_EQ(r3510.status, ge::GRAPH_FAILED);
-    TilingResult r2201 = RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT1, COUT2, COUT2, 1, "2201");
+    TilingResult r2201 = RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT2, SHIFT1_OK, SHIFT2_OK, "2201");
     EXPECT_EQ(r2201.status, ge::GRAPH_FAILED);
 }
 
 // 表短了是唯一不会自行暴露的 shape 错误 —— kernel 无论如何都搬固定的字节数。
-// bias1/scale1 是 64 长、bias2/scale2 是 96 长，喂错长度都必须被拒。
-TEST_F(FusedConv2dTiling, rejects_short_bias_or_scale_table)
+TEST_F(FusedConv2dTiling, rejects_short_bias_table)
 {
-    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1 / 2, COUT1, COUT2, COUT2).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT1 / 2, COUT2, COUT2).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT1, COUT1, COUT2).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT1, COUT2, COUT1).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1 / 2, COUT2).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT1).status, ge::GRAPH_FAILED);
 }
 
-// 量化 scale 是一个标量。喂成 [Cin] 长（per-channel 的形状）要被拒 —— 现在是
-// per-tensor 量化，接口上就该只认长度 1。
-TEST_F(FusedConv2dTiling, rejects_wrong_quant_scale_length)
+// 定点定标越界必须**拒绝**，不能夹紧。夹紧的话结果会差一个 2 的幂而不报任何错，
+// 那种错在板上极难定位 —— 这正是 CANN 自己的 CheckFixedShiftValueLegal 的做法。
+TEST_F(FusedConv2dTiling, rejects_out_of_range_fixed_shift)
 {
-    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT1, COUT2, COUT2, CI).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT2, -1, SHIFT2_OK).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT2, FIX_SHIFT_LEN + 1, SHIFT2_OK).status,
+              ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT2, SHIFT1_OK, -1).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT2, SHIFT1_OK, FIX_SHIFT_LEN + 1).status,
+              ge::GRAPH_FAILED);
+    // 边界值必须**接受** —— 0 和 58 都是合法的。
+    EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT2, 0, FIX_SHIFT_LEN).status, ge::GRAPH_SUCCESS);
 }
