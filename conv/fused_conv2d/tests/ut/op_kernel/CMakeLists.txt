@@ -29,5 +29,21 @@
 # test_fused_conv2d.cpp can include "arch35/fused_conv2d_geometry.h" and
 # static_assert the golden against the kernel's own geometry.
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(fused_conv2d "MC62CM12AA" "-DFUSED_CONV2D_UT=1")
+    # UT 必须编 512 KB 那一档，出包用的是 1 MB 那一档。
+    #
+    # 为什么：CPU 仿真把 L1 截在 512 KB（kernel_utils_mode_cpu.h:283 对 3510||5102
+    # 都是 1024*512），而这颗芯片真机是 1 MB（1952.ini.orig 的 l1_size=1048576）。
+    # 默认几何按 1 MB 排（FC2D_L1_KB=1024, FC2D_HB=18，L1 用 958,464 B），在仿真里
+    # 连 mid 那个 LocalTensor 都建不出来 —— CreateTensor 直接 abort：
+    #     tensor size input is 265216, which should be in range (0, 262144]
+    # 表现是每个核都挂掉、输出一个字节都没写，看起来像 kernel 彻底坏了。
+    #
+    # 512/6 那一档（L1 442,368 B）能装下。两档走的是同一条管道 —— 同一个 Dn2Nz、
+    # 同一张 L1 地址表、同一条同步链、同一个 fixpipe 寻址 —— 只是 band 高度和分块
+    # 表不同（分块表是从 MID_ROWS 自动推的，见 geometry.h 的 MakeTiles）。所以
+    # UT 验的管道结论对两档都成立。
+    #
+    # 反过来说：这个 UT **不覆盖 1 MB 那一档的几何本身**。那一档的 L1 地址表由
+    # geometry.h 的 static_assert 在编译期保证不重叠不越界，剩下的只能上板验。
+    AddOpTestCase(fused_conv2d "MC62CM12AA" "-DFUSED_CONV2D_UT=1 -DFC2D_L1_KB=512 -DFC2D_HB=6")
 endif()

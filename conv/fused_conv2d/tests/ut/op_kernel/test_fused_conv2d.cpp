@@ -9,9 +9,9 @@
  * 仿真**算不了 cube**：
  *
  *   * CANN 9.2.0 的 tools/cpudebug/lib64 下没有 MC62/5102 的目录（只有
- *     310B*/310P*/910*/950PR/Kirin）；
+ *     310B / 310P / 910 / 950PR / Kirin）；
  *   * 把这些 libcpudebug.so 全翻一遍：int32 目的的 mad 只配 signed char* /
- *     unsigned char* 源（只有 int8），half 源的 mad 只有 half*/float* 目的。
+ *     unsigned char* 源（只有 int8），half 源的 mad 只有 half / float 目的。
  *     mad(int*, half*, half*, ...) 一份都没有。
  *
  * 符号能链上（stubreg 里有同名追踪桩），但注册表槽为空时**静默跳过**。所以
