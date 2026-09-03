@@ -89,10 +89,6 @@ ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
 
 bool IndexFullLoadTiling::IsCapable()
 {
-    // 广播场景（indices 两两 shape 不同）不走全加载，穿透到 broadcast(25) 模板
-    if (IndicesNeedBroadcast(context_, INDICES_IDX, static_cast<uint32_t>(indicesTensorNum_))) {
-        return false;
-    }
     if (inputShape_.GetDimNum() > DIM_THRESHOLD) {
         return false;
     }
