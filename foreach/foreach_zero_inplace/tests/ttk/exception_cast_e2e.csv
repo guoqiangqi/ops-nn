@@ -1,0 +1,2 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,tensor_formats,output_tensor_indexes,inplace_input_indexes,attributes,input_data_ranges,precision_tolerances,absolute_precision,is_enabled,remark
+fz_exception_cast_f32_to_f16,torch._foreach_mul,"(((2, 3), (4, 5)),)","(('float32', 'float32'),)","(('ND', 'ND'),)",(),(),"{'scalar': 0.0}","(((-8, 8), (-8, 8)),)","((0, 0),)",0,True,Observable carrier for Cast float32 TensorList to float16 before ForeachZeroInplace

@@ -1,0 +1,158 @@
+{
+  "schema_version": 2,
+  "operator": "ForeachZeroInplace",
+  "op_name": "foreach_zero_inplace",
+  "platform": "Ascend950",
+  "framework": "TTK",
+  "requirements": {
+    "dtype_unsupported": ["dtype.x.supported"],
+    "dtype_combination_mismatch": ["dtype.x.homogeneous"],
+    "dtype_geir_cast": ["dtype.cast.float32-to-float16"],
+    "format_unsupported": ["format.x.nchw", "format.x.nhwc"],
+    "rank_9_tensor": ["rank.x.max8"]
+  },
+  "not_applicable": {
+    "attribute_out_of_range": {
+      "reason": "ForeachZeroInplace has no attributes.",
+      "source": {"path": "op_graph/foreach_zero_inplace_proto.h", "line": 26}
+    },
+    "shape_dimension_violation": {
+      "reason": "The operator has one independent TensorList input and no cross-input shape relation; rank is covered separately.",
+      "source": {"path": "op_graph/foreach_zero_inplace_proto.h", "line": 26}
+    }
+  },
+  "cases": [
+    {
+      "id": "dtype_f16_control",
+      "testcase_name": "fz_exception_dtype_f16_control",
+      "category": "dtype_unsupported",
+      "requirement_id": "dtype.x.supported",
+      "role": "control",
+      "ttk_mode": "geir",
+      "contract": "x supports float16, float32, int16, int32 and bfloat16.",
+      "contract_source": {"path": "op_host/foreach_zero_inplace_def.cpp", "line": 23},
+      "expected": "accept"
+    },
+    {
+      "id": "dtype_int8_probe",
+      "testcase_name": "fz_exception_dtype_int8_probe",
+      "category": "dtype_unsupported",
+      "requirement_id": "dtype.x.supported",
+      "role": "probe",
+      "ttk_mode": "geir",
+      "contract": "x supports float16, float32, int16, int32 and bfloat16.",
+      "contract_source": {"path": "op_host/foreach_zero_inplace_def.cpp", "line": 23},
+      "expected": "reject",
+      "control_case_id": "dtype_f16_control",
+      "mutation_columns": ["input_dtypes"],
+      "expected_error": ["int8"]
+    },
+    {
+      "id": "mixed_f16_control",
+      "testcase_name": "fz_exception_mixed_f16_control",
+      "category": "dtype_combination_mismatch",
+      "requirement_id": "dtype.x.homogeneous",
+      "role": "control",
+      "ttk_mode": "geir",
+      "contract": "All tensors in x must have the same dtype.",
+      "contract_source": {"path": "../foreach_utils/op_host/foreach_tiling_class.h", "line": 566},
+      "expected": "accept"
+    },
+    {
+      "id": "mixed_f16_f32_probe",
+      "testcase_name": "fz_exception_mixed_f16_f32_probe",
+      "category": "dtype_combination_mismatch",
+      "requirement_id": "dtype.x.homogeneous",
+      "role": "probe",
+      "ttk_mode": "geir",
+      "contract": "All tensors in x must have the same dtype.",
+      "contract_source": {"path": "../foreach_utils/op_host/foreach_tiling_class.h", "line": 566},
+      "expected": "reject",
+      "control_case_id": "mixed_f16_control",
+      "mutation_columns": ["input_dtypes"],
+      "expected_error": ["dtypes of all tensors"]
+    },
+    {
+      "id": "cast_f32_to_f16",
+      "testcase_name": "fz_exception_cast_f32_to_f16",
+      "category": "dtype_geir_cast",
+      "requirement_id": "dtype.cast.float32-to-float16",
+      "role": "probe",
+      "ttk_mode": "e2e",
+      "contract": "A graph Cast to a supported float16 TensorList must reach ForeachZeroInplace.",
+      "contract_source": {"path": "op_host/foreach_zero_inplace_def.cpp", "line": 23},
+      "expected": "accept",
+      "api_name": "torch._foreach_mul",
+      "carrier": "The eager carrier multiplies by zero for observable output; the custom graph replaces it with the Cast -> ForeachZeroInplace chain.",
+      "source_dtype": "float32",
+      "cast_dtype": "float16",
+      "required_dtype": "float16",
+      "cast_graph_source": {"path": "golden.py", "line": 54, "end_line": 58}
+    },
+    {
+      "id": "format_nd_control",
+      "testcase_name": "fz_exception_format_nd_control",
+      "category": "format_unsupported",
+      "requirement_id": "format.x.nchw",
+      "role": "control",
+      "ttk_mode": "geir",
+      "contract": "Ascend 950 x accepts ND format only.",
+      "contract_source": {"path": "op_host/foreach_zero_inplace_def.cpp", "line": 25},
+      "expected": "accept"
+    },
+    {
+      "id": "format_nchw_probe",
+      "testcase_name": "fz_exception_format_nchw_probe",
+      "category": "format_unsupported",
+      "requirement_id": "format.x.nchw",
+      "role": "probe",
+      "ttk_mode": "geir",
+      "contract": "Ascend 950 x accepts ND format only.",
+      "contract_source": {"path": "op_host/foreach_zero_inplace_def.cpp", "line": 25},
+      "expected": "reject",
+      "control_case_id": "format_nd_control",
+      "mutation_columns": ["input_formats"],
+      "expected_error": ["must be ND"]
+    },
+    {
+      "id": "format_nhwc_probe",
+      "testcase_name": "fz_exception_format_nhwc_probe",
+      "category": "format_unsupported",
+      "requirement_id": "format.x.nhwc",
+      "role": "probe",
+      "ttk_mode": "geir",
+      "contract": "Ascend 950 x accepts ND format only.",
+      "contract_source": {"path": "op_host/foreach_zero_inplace_def.cpp", "line": 25},
+      "expected": "reject",
+      "control_case_id": "format_nd_control",
+      "mutation_columns": ["input_formats"],
+      "expected_error": ["must be ND"]
+    },
+    {
+      "id": "rank8_control",
+      "testcase_name": "fz_exception_rank8_control",
+      "category": "rank_9_tensor",
+      "requirement_id": "rank.x.max8",
+      "role": "control",
+      "ttk_mode": "geir",
+      "contract": "Each tensor in x supports at most 8 dimensions.",
+      "contract_source": {"path": "../foreach_utils/op_host/foreach_tiling_class.h", "line": 430},
+      "expected": "accept"
+    },
+    {
+      "id": "rank9_probe",
+      "testcase_name": "fz_exception_rank9_probe",
+      "category": "rank_9_tensor",
+      "requirement_id": "rank.x.max8",
+      "role": "probe",
+      "ttk_mode": "geir",
+      "contract": "Each tensor in x supports at most 8 dimensions.",
+      "contract_source": {"path": "../foreach_utils/op_host/foreach_tiling_class.h", "line": 430},
+      "expected": "reject",
+      "control_case_id": "rank8_control",
+      "mutation_columns": ["input_shapes"],
+      "expected_error": ["less than or equal to 8"],
+      "tensor_index": 0
+    }
+  ]
+}
