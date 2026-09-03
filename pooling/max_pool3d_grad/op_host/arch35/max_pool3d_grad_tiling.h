@@ -73,10 +73,40 @@ public:
 
 private:
     Pool3DGradNCDHWSmallKernelCommonTiling* base;
+    int64_t isCheckRange_ = 0;
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
+};
+
+class MaxPool3DGradNDHWCSmallKernelTiling : public MaxPool3DGradTilingBase {
+public:
+    explicit MaxPool3DGradNDHWCSmallKernelTiling(gert::TilingContext* context)
+        : MaxPool3DGradTilingBase(context)
+    {}
+
+    ~MaxPool3DGradNDHWCSmallKernelTiling() override {}
+
+private:
+    Pool3DGradNDHWCTilingData* ndhwcTilingData_ = context_->GetTilingData<Pool3DGradNDHWCTilingData>();
+    int64_t isCheckRange_ = 0;
+    
+    uint64_t GetTilingKey() const override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
+    
+    void DoBufferCalculate();
+    void SearchBestTiling();
+    bool TrySplitN();
+    bool TrySplitAlignD();
+    bool TrySplitAlignH();
+    bool TrySplitAlignW();
+    bool TrySplitAlignC();
+    void SplitUnalignDHWC();
+    bool IsMeetUBSize();
+    bool IsMeetTargetCoreNum();
 };
 
 const int64_t NCDHW_DIMS = 5;

@@ -91,22 +91,43 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::DoBufferCalculate()
     int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;
     int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
 
-    splitData.inputBufferSize = splitData.highAxisInner *
-                                (splitData.dOutputInner +
-                                 ((inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation) * DOUBLE) *
-                                (splitData.hOutputInner +
-                                 ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
-                                wInputAligned * baseData.inputBytes;
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * dInputInner * hInputInner * wInputInner *
                                  (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE;
 
-    int64_t tmpTotalBufferSize = splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize +
-                                 splitData.argmaxBufferSize;
-    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
-    if (baseData.isPad == 1) {
-        splitData.totalBufferSize += splitData.inputBufferSize;
+    if (splitData.isBigKernel) {
+        // === 大 kernel buffer 计算 ===
+        // inputBuf 只需容纳单个输出位置的 kernel 窗口
+        int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
+        int64_t kernelBytes = kernelVolume * wInputAligned * baseData.inputBytes;
+        int64_t mergeBufAlign = 32;
+        int64_t maxInputBytes = baseData.availableUb - splitData.argmaxBufferSize - mergeBufAlign;
+        splitData.inputBufferSize = std::min(kernelBytes, maxInputBytes);
+        
+        // 分时复用公式
+        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + mergeBufAlign;
+        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + 
+                               splitData.outputBufferSize * DOUBLE_BUFFER;
+        int64_t sharedSize = std::max(forwardSize, backwardSize);
+        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
+    } else {
+        // === 小 kernel buffer 计算（改为分时复用公式） ===
+        splitData.inputBufferSize = splitData.highAxisInner *
+                                    (splitData.dOutputInner +
+                                     ((inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation) * DOUBLE) *
+                                    (splitData.hOutputInner +
+                                     ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
+                                    wInputAligned * baseData.inputBytes;
+        
+        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
+        if (baseData.isPad) {
+            forwardSize += splitData.inputBufferSize;
+        }
+        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + 
+                               splitData.outputBufferSize * DOUBLE_BUFFER;
+        int64_t sharedSize = std::max(forwardSize, backwardSize);
+        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
     }
 }
 
@@ -468,6 +489,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContext* 
     tilingData->dProBatchSize = baseData.dProBatchSize;
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
+    tilingData->isBigKernel = splitData.isBigKernel;
 }
 
 ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::TilingContext* context)

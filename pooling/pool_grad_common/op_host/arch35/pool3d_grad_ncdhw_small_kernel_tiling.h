@@ -84,6 +84,7 @@ struct Pool3DGradNCDHWBaseInfo {
 struct Pool3DGradNCDHWSplitInfo {
     // DoUBTiling
     int64_t isCheckRange{0};
+    int64_t isBigKernel{0};
 
     int64_t highAxisInner{0};
     int64_t highAxisTail{0};

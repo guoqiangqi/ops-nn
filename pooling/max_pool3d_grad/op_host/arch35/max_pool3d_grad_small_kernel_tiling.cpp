@@ -18,7 +18,7 @@
 #include "max_pool3d_grad_tiling.h"
 
 namespace optiling {
-static constexpr int64_t KSIZE_THRESHOLD = 4096;
+static constexpr int64_t KSIZE_THRESHOLD_BIG = 128;
 
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
 {
@@ -38,33 +38,36 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
         return false;
     }
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
-    bool ksizeCheck = true;
-    if (base->GetBaseData().dProBatchSize == 1 && base->GetBaseData().hProBatchSize == 1 &&
-        base->GetBaseData().wProBatchSize == 1) {
-        ksizeCheck = kv < KSIZE_THRESHOLD;
-    }
+    
+    // 判断大小 kernel
+    base->GetSplitData().isBigKernel = (kv >= KSIZE_THRESHOLD_BIG) ? 1 : 0;
+    
     // ub is not enough
     base->GetSplitData().highAxisInner = 1;
     base->GetSplitData().dOutputInner = 1;
     base->GetSplitData().hOutputInner = 1;
     base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
     base->DoBufferCalculate();
-    OP_LOGI("IsCapable", "kv=%ld, ksizeCheck:%ld,  totalBufferSize:%ld,  availableUb:%ld", kv, ksizeCheck,
-            base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
-    return ksizeCheck && base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
+    OP_LOGI("IsCapable", "kv=%ld, isBigKernel:%ld, totalBufferSize:%ld, availableUb:%ld", kv,
+            base->GetSplitData().isBigKernel, base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
+    return base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 
 uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
 {
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
-    uint32_t isChannelLast = 0;
+    uint32_t idxDtype = TPL_INT32;
     uint32_t isSimt = 0;
+    uint32_t isChannelLast = 0;
     uint32_t useINT64Index = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange, useINT64Index);
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange_, useINT64Index);
 }
 
-ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling() { return base->DoOpTiling(context_); }
+ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling() 
+{ 
+    auto ret = base->DoOpTiling(context_);
+    isCheckRange_ = base->GetSplitData().isCheckRange;
+    return ret;
+}
 
 ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::PostTiling() { return base->PostTiling(context_, GetTilingKey()); }
 
