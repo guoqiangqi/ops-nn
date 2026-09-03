@@ -125,23 +125,26 @@ private:
                                        int64_t rowStrideElems)
     {
         __ubuf__ float* sum = this->BiasAddr();
+        __ubuf__ float* mean = this->MeanAddr();
         __ubuf__ float* scale = this->ScaleAddr();
-        __ubuf__ float* bias = this->BiasAddr();
+        __ubuf__ float* beta = this->BiasAddr();
         const float negativeInvR = -this->tiling_->invR;
         const float negativeInvRCorrection = -this->tiling_->invRCorrection;
         const uint16_t rowLoops = static_cast<uint16_t>(rows);
         __VEC_SCOPE__
         {
             RegTensor<float> sumReg;
+            RegTensor<float> meanReg;
             RegTensor<float> scaleReg;
-            RegTensor<float> biasReg;
+            RegTensor<float> betaReg;
             RegTensor<float> xReg;
             RegTensor<float> yReg;
             uint32_t validCount = static_cast<uint32_t>(currentC);
             MaskReg validMask = UpdateMask<float>(validCount);
             Reg::LoadAlign<float, LoadDist::DIST_NORM>(scaleReg, scale);
             if constexpr (HAS_AFFINE) {
-                Reg::LoadAlign<float, LoadDist::DIST_NORM>(biasReg, bias);
+                Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
+                Reg::LoadAlign<float, LoadDist::DIST_NORM>(betaReg, beta);
             } else {
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(sumReg, sum);
             }
@@ -149,8 +152,9 @@ private:
                 const uint32_t offset = static_cast<uint32_t>(row * rowStrideElems);
                 if constexpr (HAS_AFFINE) {
                     LoadXToFp32(x, xReg, validMask, offset);
-                    Reg::Mul(yReg, xReg, scaleReg, validMask);
-                    Reg::Add(yReg, yReg, biasReg, validMask);
+                    Reg::Sub(yReg, xReg, meanReg, validMask);
+                    Reg::Mul(yReg, yReg, scaleReg, validMask);
+                    Reg::Add(yReg, yReg, betaReg, validMask);
                 } else {
                     LoadXToFp32(x, yReg, validMask, offset);
                     Reg::Axpy(yReg, sumReg, negativeInvR, validMask);
