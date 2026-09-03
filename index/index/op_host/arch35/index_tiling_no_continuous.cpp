@@ -267,7 +267,7 @@ void IndexNonContinuousTiling::CoalesceIndex()
     if (!canMerge) {
         isCoalesced_ = false;
         OP_LOGW(context_->GetNodeName(),
-                "CoalesceIndex failed: All index tensors' stride are inconsistent, skip merge.");
+                "CoalesceIndex failed: All index tensors' strides are inconsistent, skip merge.");
         return;
     }
     mergeIndexAxis(tempIndexShape, tempIndexStride);

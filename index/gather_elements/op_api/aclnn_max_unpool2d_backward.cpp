@@ -131,13 +131,13 @@ static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTens
 {
     // 1. 检查参数是否为空指针
     CHECK_COND(CheckNotNull(gradOutput, self, indices, outputSize, out), ACLNN_ERR_PARAM_NULLPTR,
-               "CheckNotNull failed!");
+               "CheckNotNull failed for gradOutput, self, indices, outputSize or out!");
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_COND(CheckDtypeValid(gradOutput, self, indices, out), ACLNN_ERR_PARAM_INVALID, "CheckDtypeValid failed!");
+    CHECK_COND(CheckDtypeValid(gradOutput, self, indices, out), ACLNN_ERR_PARAM_INVALID, "CheckDtypeValid failed for gradOutput, self, indices or out!");
 
     // 3. 检查输出输出shape
-    CHECK_COND(CheckShape(gradOutput, self, indices, outputSize, out), ACLNN_ERR_PARAM_INVALID, "CheckShape failed!");
+    CHECK_COND(CheckShape(gradOutput, self, indices, outputSize, out), ACLNN_ERR_PARAM_INVALID, "CheckShape failed for gradOutput, self, indices, outputSize or out!");
     return ACLNN_SUCCESS;
 }
 

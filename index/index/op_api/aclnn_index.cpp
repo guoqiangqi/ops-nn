@@ -139,18 +139,18 @@ static bool CheckFormat(const aclTensor* self, const aclTensorList* indices, con
 {
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(self->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self don't support private format.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self doesn't support private format.");
         return false;
     }
 
     if (op::IsPrivateFormat(out->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out don't support private format.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out doesn't support private format.");
         return false;
     }
 
     for (size_t i = 0; i < indices->Size(); i++) {
         if (op::IsPrivateFormat((*indices)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices don't support private format.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices doesn't support private format.");
             return false;
         }
     }
@@ -169,7 +169,7 @@ static void CheckShape(const aclTensor* self, const aclTensorList* indices)
     }
     bool indicesSizeInvalid = (selfDimNum > 0 && indicesSize > selfDimNum);
     if (indicesSizeInvalid) {
-        OP_LOGW("indices size must not greater than self dim nums, bug got indices size %zu and self dim nums %zu",
+        OP_LOGW("indices size must not be greater than self dim nums, but got indices size %zu and self dim nums %zu",
                 indicesSize, selfDimNum);
     }
 }
