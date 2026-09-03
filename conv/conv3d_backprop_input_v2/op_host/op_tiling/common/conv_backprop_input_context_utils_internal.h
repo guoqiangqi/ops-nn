@@ -183,7 +183,8 @@ bool CheckAttrRange(gert::TilingContext* context, const int64_t* strides, const 
                     const int64_t* groups);
 bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams);
 template <typename T>
-void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& origin_format);
+void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& origin_format,
+                   const bool isCnhwSemantics = false);
 bool CheckTransposeOutputdingRange(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
                                    const OtherParams& otherParams);
 bool UpdateDtypeParams(const gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2,
