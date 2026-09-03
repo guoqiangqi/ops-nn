@@ -156,7 +156,19 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     l0a.InitAt(L0A_S0_ADDR, L0A_SLOT_ELEMS);
     LocalTensor<WtT> l0b = TensorAt<TPosition::B2, WtT>(L0B_ADDR, L0B_FULL_ELEMS);
     LocalTensor<AccT> l0c = TensorAt<TPosition::CO1, AccT>(L0C_ADDR, L0C_SHARED_ELEMS);
-    DBuff<Bias1T, TPosition::C2> bt;
+    // BT 的**目的类型必须是 int32_t**，源是 fp16 的 bias —— 不能两边都写 half。
+    //
+    // kernel_operator_data_copy_intf_impl.h:465 里，5102 只有
+    //     dst = int32_t  且  src ∈ {half, bfloat16, float}
+    // 这一条走 isEnableConv = 2；而 dav_m510/kernel_operator_data_copy_impl.h:201
+    // 的 CopyCbufToBt **只在 convControl == 2 时转发 fixVal**，其余情况一律传 0。
+    // 写成 DBuff<half> 会落到「同类型」分支，isEnableConv = 0，定点定标被**静默
+    // 丢掉** —— bias 摆错二进制小数点，不报任何错。
+    //
+    // 顺带也修好了长度：L1_TO_BT 的 oneDataLen 按 sizeof(TDst)==sizeof(TSrc) 判
+    // 「一个 C2 槽还是两个」。half->half 会误取 2，lenBurst 算成 8 块(256 B)，是
+    // 64 个 half(128 B)的两倍；int32<-half 取 1，得到正确的 4 块。
+    DBuff<int32_t, TPosition::C2> bt;
     bt.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
 
     // 不再申请 UB。上一版这里有一大段解释「UB 必须经 TPipe 注册、子缓冲要用

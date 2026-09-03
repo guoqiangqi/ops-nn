@@ -380,6 +380,34 @@ __aicore__ inline void GM2L1_ND2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int 
 
 template<typename T>
 __aicore__ inline void GM2L1(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst, int burstLen, int srcStride, int dstStride){
+    // burstLen 的单位是 32 字节；真正下发给指令的是 burstLength = burstLen * 32
+    // **字节**（dav_m510/kernel_operator_data_copy_impl.h:129 CopyGmToCbufAlignV2）。
+    // 全 fp16 之后 w2 是 55,296 个 half = 110,592 字节，需要 17 位；上一版 int8 的
+    // 55,296 字节正好卡在 16 位以内，所以这个坑到现在才够得着。
+    //
+    // 这里对**单段**的连续搬运自动切片：srcStride = dstStride = 0 时
+    // actSrcStride = actDstStride = burstLength（同上，131/136 行），所以相邻两段
+    // 首尾相接，切开和不切开是逐字节等价的。
+    //
+    // 注意这不是上板那次 MTE 异常的原因（那次挂在前缀第一条、burst 只有 36,864
+    // 字节的搬运上，是 L1 越过 512 KB）。这一条是顺手堵掉的另一个隐患。
+    constexpr int MAX_BLOCKS = 2047; // 2047 * 32 = 65,504 < 65,536
+    if (nBurst == 1 && burstLen > MAX_BLOCKS) {
+        int done = 0;
+        while (done < burstLen) {
+            const int chunk = (burstLen - done) > MAX_BLOCKS ? MAX_BLOCKS : (burstLen - done);
+            DataCopyParams seg;
+            seg.blockCount = 1;
+            seg.blockLen = (uint16_t)chunk;
+            seg.srcStride = 0;
+            seg.dstStride = 0;
+            // 32 字节 / sizeof(T) 个元素一块
+            const int elemsPerBlock = 32 / (int)sizeof(T);
+            DataCopy(dst[done * elemsPerBlock], src[done * elemsPerBlock], seg);
+            done += chunk;
+        }
+        return;
+    }
     DataCopyParams param;
     param.blockCount = nBurst;
     param.blockLen = burstLen;
