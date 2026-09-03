@@ -81,16 +81,22 @@ __aicore__ inline void StoreFp32ToY(__ubuf__ T* dst, RegTensor<float>& src, Mask
 
 __aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squareSum, __ubuf__ float* mean,
                                         __ubuf__ float* unbiasedVar, __ubuf__ float* stdValue,
-                                        __ubuf__ float* sumForNormalize, int64_t count, float invR, float bessel,
-                                        float epsilon)
+                                        __ubuf__ float* sumForNormalize, int64_t count, float invR,
+                                        float invRCorrection, float bessel, float epsilon)
 {
     __VEC_SCOPE__
     {
         RegTensor<float> sumReg;
         RegTensor<float> squareReg;
         RegTensor<float> meanReg;
+        RegTensor<float> meanErrorReg;
         RegTensor<float> varReg;
+        RegTensor<float> varErrorReg;
+        RegTensor<float> meanSquareReg;
+        RegTensor<float> meanSquareErrorReg;
+        RegTensor<float> simpleVarReg;
         RegTensor<float> tempReg;
+        RegTensor<float> finiteCheckReg;
         RegTensor<float> zeroReg;
         RegTensor<float> stdReg;
         RegTensor<float> specialReg;
@@ -99,14 +105,53 @@ __aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squ
         MaskReg positiveMask;
         MaskReg zeroMask;
         MaskReg besselZeroMask;
+        MaskReg scaledSquareFiniteMask;
+        MaskReg meanSquareFiniteMask;
         uint32_t validCount = static_cast<uint32_t>(count);
         MaskReg validMask = UpdateMask<float>(validCount);
         Reg::LoadAlign<float, LoadDist::DIST_NORM>(sumReg, sum);
         Reg::LoadAlign<float, LoadDist::DIST_NORM>(squareReg, squareSum);
+
+        // Evaluate square_sum / R - (sum / R)^2 as a two-float expansion.
+        // The direct FP32 subtraction can lose every useful low bit when the
+        // variance is small relative to the mean. On DAV_3510 these Axpy and
+        // MulDstAdd sequences map to multiply-add instructions; target-binary
+        // and hardware regressions verify the required residual recovery.
         Reg::Muls(meanReg, sumReg, invR, validMask);
+        Reg::Muls(meanErrorReg, meanReg, -1.0f, validMask);
+        Reg::Axpy(meanErrorReg, sumReg, invR, validMask);
+        Reg::Axpy(meanErrorReg, sumReg, invRCorrection, validMask);
+
         Reg::Muls(varReg, squareReg, invR, validMask);
-        Reg::Mul(tempReg, meanReg, meanReg, validMask);
-        Reg::Sub(varReg, varReg, tempReg, validMask);
+        Reg::Muls(varErrorReg, varReg, -1.0f, validMask);
+        Reg::Axpy(varErrorReg, squareReg, invR, validMask);
+        Reg::Axpy(varErrorReg, squareReg, invRCorrection, validMask);
+
+        Reg::Mul(meanSquareReg, meanReg, meanReg, validMask);
+        Reg::Sub(simpleVarReg, varReg, meanSquareReg, validMask);
+
+        Reg::Muls(tempReg, meanSquareReg, -1.0f, validMask);
+        Reg::Muls(meanSquareErrorReg, meanReg, 1.0f, validMask);
+        Reg::MulDstAdd(meanSquareErrorReg, meanReg, tempReg, validMask);
+        Reg::Muls(tempReg, meanReg, 2.0f, validMask);
+        Reg::MulDstAdd(tempReg, meanErrorReg, meanSquareErrorReg, validMask);
+        Reg::Muls(meanSquareErrorReg, meanErrorReg, 1.0f, validMask);
+        Reg::MulDstAdd(meanSquareErrorReg, meanErrorReg, tempReg, validMask);
+
+        Reg::Sub(varReg, varReg, meanSquareReg, validMask);
+        Reg::Sub(varErrorReg, varErrorReg, meanSquareErrorReg, validMask);
+        Reg::Add(varReg, varReg, varErrorReg, validMask);
+
+        // Residual recovery intentionally forms Inf-Inf for non-finite inputs.
+        // Fall back to the public direct expression in those lanes so the
+        // existing IEEE special-value categories remain unchanged.
+        Reg::Sub(finiteCheckReg, squareReg, squareReg, validMask);
+        Reg::Compares<float, CMPMODE::EQ>(scaledSquareFiniteMask, finiteCheckReg, 0.0f, validMask);
+        Reg::Select(varReg, varReg, simpleVarReg, scaledSquareFiniteMask);
+        Reg::Sub(finiteCheckReg, meanSquareReg, meanSquareReg, validMask);
+        Reg::Compares<float, CMPMODE::EQ>(meanSquareFiniteMask, finiteCheckReg, 0.0f, validMask);
+        Reg::Select(varReg, varReg, simpleVarReg, meanSquareFiniteMask);
+
         Reg::Duplicate(zeroReg, 0.0f, validMask);
         Reg::Compares<float, CMPMODE::LT>(negativeMask, varReg, 0.0f, validMask);
         Reg::Select(varReg, zeroReg, varReg, negativeMask);
@@ -252,7 +297,8 @@ protected:
         // Bias staging holds the original sum for fused no-affine centering. It is
         // overwritten by ComputeAffine when the complete affine pair is present.
         ComputeBaseStats((__ubuf__ float*)sumLocal.GetPhyAddr(), (__ubuf__ float*)squareLocal.GetPhyAddr(), MeanAddr(),
-                         VarAddr(), ScaleAddr(), BiasAddr(), count, tiling_->invR, tiling_->bessel, tiling_->epsilon);
+                         VarAddr(), ScaleAddr(), BiasAddr(), count, tiling_->invR, tiling_->invRCorrection,
+                         tiling_->bessel, tiling_->epsilon);
         statAQue_.FreeTensor(sumLocal);
         statBQue_.FreeTensor(squareLocal);
 
@@ -353,11 +399,11 @@ protected:
 
     __aicore__ inline void ProcessOwnedStats()
     {
-        constexpr int64_t FP32_ELEMENTS_PER_GM_BLOCK = DMA_BLOCK_BYTES / static_cast<int64_t>(sizeof(float));
+        constexpr int64_t fp32ElementsPerGmBlock = DMA_BLOCK_BYTES / static_cast<int64_t>(sizeof(float));
         const int64_t statElements = tiling_->n * tiling_->c;
         int64_t statStart = 0;
         int64_t statCount = 0;
-        GetOwnedAlignedRange(statElements, FP32_ELEMENTS_PER_GM_BLOCK, statStart, statCount);
+        GetOwnedAlignedRange(statElements, fp32ElementsPerGmBlock, statStart, statCount);
         const int64_t statEnd = statStart + statCount;
         for (int64_t position = statStart; position < statEnd;) {
             const int64_t n = position / tiling_->c;

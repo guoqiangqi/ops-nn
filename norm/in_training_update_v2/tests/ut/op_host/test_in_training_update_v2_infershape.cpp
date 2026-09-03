@@ -14,7 +14,6 @@
 #include "infershape_test_util.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
-#include "ut_op_common.h"
 #include "../../../op_graph/in_training_update_v2_proto.h"
 
 namespace {

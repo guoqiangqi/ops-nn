@@ -9,9 +9,10 @@
  */
 
 #include <gtest/gtest.h>
+#include <securec.h>
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
+#include <limits>
 #include <vector>
 
 #include "tiling_case_executor.h"
@@ -30,6 +31,7 @@ constexpr uint64_t ARTIFICIAL_LARGE_UB_SIZE_BYTES = 1ULL << 30;
 constexpr int64_t FP32_CHANNELS_WITH_STRIDE_ABOVE_UINT32 = (1LL << 30) + CHANNEL_TILE;
 constexpr int64_t FP32_CHANNELS_WITH_STRIDE_ABOVE_DMA40 = (1LL << 38) + CHANNEL_TILE;
 constexpr int64_t NHWC_C65_FP16_ROW_STRIDE_ELEMS = 48;
+constexpr int64_t TOTAL_ELEMENTS_OVERFLOW_DIM = 3037000500LL;
 
 struct CaseConfig {
     std::vector<int64_t> xDims{2, 3, 4, 5};
@@ -148,9 +150,13 @@ bool RunCase(const CaseConfig& config, TilingInfo& info)
 
 INTrainingUpdateV2TilingData Data(const TilingInfo& info)
 {
-    EXPECT_EQ(info.tilingDataSize, sizeof(INTrainingUpdateV2TilingData));
     INTrainingUpdateV2TilingData data{};
-    std::memcpy(&data, info.tilingData.get(), sizeof(data));
+    if (info.tilingData == nullptr || info.tilingDataSize != sizeof(data)) {
+        ADD_FAILURE() << "invalid tiling data buffer";
+        return data;
+    }
+    const errno_t result = memcpy_s(&data, sizeof(data), info.tilingData.get(), sizeof(data));
+    EXPECT_EQ(result, EOK);
     return data;
 }
 
@@ -298,6 +304,29 @@ TEST(INTrainingUpdateV2Tiling, EmptyNhwcNUsesDedicatedNoAccessTemplate)
     CaseConfig config;
     config.xOrigin = ge::FORMAT_NHWC;
     config.xDims = {0, 3, 4, 5};
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 0);
+    EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(Data(info).totalElements, 0);
+}
+
+TEST(INTrainingUpdateV2Tiling, EmptyNchwNAndCUseDedicatedNoAccessTemplate)
+{
+    CaseConfig config;
+    config.xDims = {0, 0, 4, 5};
+    TilingInfo info;
+    ASSERT_TRUE(RunCase(config, info));
+    EXPECT_EQ(info.tilingKey, 0);
+    EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(Data(info).totalElements, 0);
+}
+
+TEST(INTrainingUpdateV2Tiling, EmptyNhwcNAndCUseDedicatedNoAccessTemplate)
+{
+    CaseConfig config;
+    config.xOrigin = ge::FORMAT_NHWC;
+    config.xDims = {0, 4, 5, 0};
     TilingInfo info;
     ASSERT_TRUE(RunCase(config, info));
     EXPECT_EQ(info.tilingKey, 0);
@@ -479,6 +508,30 @@ TEST(INTrainingUpdateV2Tiling, RejectsNhwcGmStrideOutsideDmaField)
     CaseConfig config;
     config.xOrigin = ge::FORMAT_NHWC;
     config.xDims = {1, 1, 1, FP32_CHANNELS_WITH_STRIDE_ABOVE_DMA40};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsNcProductOutsideInt64)
+{
+    CaseConfig config;
+    config.xDims = {std::numeric_limits<int64_t>::max(), 2, 1, 1};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsSpatialProductOutsideInt64)
+{
+    CaseConfig config;
+    config.xDims = {1, 1, std::numeric_limits<int64_t>::max(), 2};
+    TilingInfo info;
+    EXPECT_FALSE(RunCase(config, info));
+}
+
+TEST(INTrainingUpdateV2Tiling, RejectsTotalElementProductOutsideInt64)
+{
+    CaseConfig config;
+    config.xDims = {TOTAL_ELEMENTS_OVERFLOW_DIM, 1, TOTAL_ELEMENTS_OVERFLOW_DIM, 1};
     TilingInfo info;
     EXPECT_FALSE(RunCase(config, info));
 }

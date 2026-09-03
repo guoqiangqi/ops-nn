@@ -30,8 +30,8 @@ public:
                                 const INTrainingUpdateV2TilingData* tilingData, TPipe* pipe)
     {
         Base::InitCommon(x, sum, squareSum, gamma, beta, mean, variance, y, batchMean, batchVariance, tilingData, pipe);
-        constexpr int64_t ELEMENTS_PER_GM_BLOCK = DMA_BLOCK_BYTES / static_cast<int64_t>(sizeof(T));
-        this->GetOwnedYRange(ELEMENTS_PER_GM_BLOCK, yStart_, yCount_);
+        constexpr int64_t elementsPerGmBlock = DMA_BLOCK_BYTES / static_cast<int64_t>(sizeof(T));
+        this->GetOwnedYRange(elementsPerGmBlock, yStart_, yCount_);
     }
 
     __aicore__ inline void Process()
