@@ -299,7 +299,7 @@ stages:
     name: PreSmoke
     jobs:
       A2_smoke:
-        name: A2_pre_smoke
+        name: PreSmoke_A2
         steps:
           -
             name: Checkout
