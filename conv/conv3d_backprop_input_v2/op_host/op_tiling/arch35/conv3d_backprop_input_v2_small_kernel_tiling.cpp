@@ -404,8 +404,12 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
            l1UsedSize <= platformInfo_.l1_size;
 }
 
-bool Conv3DDXV2SmallKernelTiling::HasKernelSplitAlternative() const
+bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const
 {
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num != 1) {
+        return false;
+    }
+
     bool isA16W8 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                    static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_INT8);
     if (isA16W8) {
@@ -420,9 +424,9 @@ bool Conv3DDXV2SmallKernelTiling::HasKernelSplitAlternative() const
         return false;
     }
 
-    // CheckShapeValue: mValue<256 且 dedy_cout1_g==1 时无收益(isA16W8GroupNoEnlarge 在 groups==1 下恒 false)
+    // CheckShapeValue: mValue<256 且 groups==1 时无收益(isA16W8GroupNoEnlarge 在 groups==1 下恒 false)
     uint64_t mValue = static_cast<uint64_t>(runInfo_.dedx_w) * runInfo_.dedx_h;
-    if (mValue < BASIC_BLOCK_SIZE_256 && runInfo_.dedy_cout1_g == 1) {
+    if (mValue < BASIC_BLOCK_SIZE_256 && runInfo_.groups == 1) {
         return false;
     }
 
@@ -437,7 +441,7 @@ bool Conv3DDXV2SmallKernelTiling::HasKernelSplitAlternative() const
         if (runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 && runInfo_.kernel_w == 2) {
             return false;
         }
-        if (runInfo_.dedx_w % 2 != 0 && runInfo_.dedx_w > 512) {
+        if (runInfo_.dedx_w % 2 != 0 && runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
             return false;
         }
         return true;
@@ -466,7 +470,7 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
         return false;
     }
     // 单核场景优化: kernel_split 硬准入可接手时退出, 避免抢占 kernel_split 适用算子
-    if (coreNum_ == 1 && HasKernelSplitAlternative()) {
+    if (Has1CoreKernelSplitAlternative()) {
         return false;
     }
     return HasSmallKernelBufferBudget();
