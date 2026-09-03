@@ -249,79 +249,17 @@ __simt_callee__ inline void PowElementRange(__gm__ T* x1, __gm__ T* x2, __gm__ T
         } else {
             float bF = ConvertToFloat<T>(bVal);
             float eF = ConvertToFloat<T>(eVal);
-            float result;
-
-            if (SimtIsNaN(bF) || SimtIsNaN(eF)) {
-                uint32_t nanBits = FLOAT32_QNAN;
-                __builtin_memcpy(&result, &nanBits, sizeof(result));
-            } else if (eF == 0.0f) {
-                result = 1.0f;
-            } else if (bF == 1.0f) {
-                result = 1.0f;
-            } else if (SimtIsPosInf(bF)) {
-                result = (eF > 0.0f) ? FloatToInf(true) : 0.0f;
-            } else if (SimtIsNegInf(bF)) {
-                if (SimtIsPosInf(eF)) {
-                    result = FloatToInf(true);
-                } else if (SimtIsNegInf(eF)) {
-                    result = 0.0f;
-                } else if (eF > 0.0f && IsIntegerExp(eF)) {
-                    result = IsOddInteger(eF) ? FloatToInf(false) : FloatToInf(true);
-                } else if (eF < 0.0f && IsIntegerExp(eF)) {
-                    result = IsOddInteger(-eF) ? -0.0f : 0.0f;
-                } else if (eF > 0.0f) {
-                    result = FloatToInf(true);
-                } else {
-                    result = 0.0f;
-                }
-            } else if (SimtIsPosInf(eF)) {
-                float absB = fabsf(bF);
-                if (absB > 1.0f) {
-                    result = FloatToInf(true);
-                } else if (absB < 1.0f) {
-                    result = 0.0f;
-                } else if (bF == -1.0f) {
-                    result = 1.0f;
-                } else {
-                    result = 0.0f;
-                }
-            } else if (SimtIsNegInf(eF)) {
-                float absB = fabsf(bF);
-                if (absB > 1.0f) {
-                    result = 0.0f;
-                } else if (absB < 1.0f) {
-                    result = FloatToInf(true);
-                } else if (bF == -1.0f) {
-                    result = 1.0f;
-                } else {
-                    result = FloatToInf(true);
-                }
-            } else if (bF < 0.0f && IsIntegerExp(eF)) {
-                if (fabsf(eF) >= INT32_MAX_PLUS_ONE) {
-                    float absBase = fabsf(bF);
-                    float tmp = powf(absBase, eF);
-                    if (IsOddInteger(eF)) {
-                        tmp = -tmp;
-                    }
-                    result = tmp;
-                } else {
-                    result = NegBaseIntExp(bF, eF);
-                }
-            } else if (bF < 0.0f) {
-                uint32_t nanBits = FLOAT32_QNAN;
-                __builtin_memcpy(&result, &nanBits, sizeof(result));
-            } else {
-                result = powf(bF, eF);
-            }
-
+            float result = powf(bF, eF);
             y[idx] = ConvertFromFloat<T>(result);
         }
     }
 }
 
 template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachPowListSimtKernel(
-    int64_t localStart, int64_t localEnd, int32_t tensorId, GM_ADDR x1List, GM_ADDR x2List, GM_ADDR yList)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ForeachPowListSimtKernel(int64_t localStart,
+                                                                                     int64_t localEnd, int32_t tensorId,
+                                                                                     GM_ADDR x1List, GM_ADDR x2List,
+                                                                                     GM_ADDR yList)
 {
     uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetThreadIdx());
     uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum());
@@ -352,9 +290,9 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR y, GM_ADDR worksp
         int64_t overlapStart = (tensorStart > coreStart) ? tensorStart : coreStart;
         int64_t overlapEnd = (tensorEnd < coreEnd) ? tensorEnd : coreEnd;
         if (overlapStart < overlapEnd) {
-            AscendC::Simt::VF_CALL<ForeachPowListSimtKernel<T>>(
-                AscendC::Simt::Dim3(THREAD_NUM), overlapStart - tensorStart, overlapEnd - tensorStart, tensorId, x1,
-                x2, y);
+            AscendC::Simt::VF_CALL<ForeachPowListSimtKernel<T>>(AscendC::Simt::Dim3(THREAD_NUM),
+                                                                overlapStart - tensorStart, overlapEnd - tensorStart,
+                                                                tensorId, x1, x2, y);
         }
         tensorStart = tensorEnd;
     }
