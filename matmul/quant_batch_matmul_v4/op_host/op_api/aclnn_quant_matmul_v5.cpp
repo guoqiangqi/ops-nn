@@ -481,7 +481,7 @@ static bool CheckMxA8W4Dtype(const aclTensor* bias, const aclTensor* yScale, con
     return true;
 }
 
-static bool CheckA8W8PerblockDtype(const aclTensor* bias)
+static bool CheckA8W8PerblockBiasDtype(const aclTensor* bias)
 {
     if (bias != nullptr && bias->GetDataType() != op::DataType::DT_FLOAT) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
@@ -863,7 +863,7 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput& inputTensors, con
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F, bool isA8W8Perblock)
+static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F)
 {
     if (isA8W4I) {
         return CheckParamsA8W4Int(qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_,
@@ -872,10 +872,6 @@ static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8
     if (isA8W4F) {
         return CheckParamsA8W4Float(qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_,
                                     qmmV3Checker.out_);
-    }
-    if (isA8W8Perblock) {
-        auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(qmmV3Checker.quantTensors_);
-        CHECK_RET(CheckA8W8PerblockDtype(bias), ACLNN_ERR_PARAM_INVALID);
     }
     aclnnStatus ret = qmmV3Checker.CheckParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -1094,6 +1090,10 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     bool& transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
     bool isA8W4 = false;
     CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
+    const bool isA8W8Perblock = IsA8W8Perblock(x1, x2, x1Scale, x2Scale);
+    if (isA8W8Perblock) {
+        CHECK_RET(CheckA8W8PerblockBiasDtype(bias), ACLNN_ERR_PARAM_INVALID);
+    }
     bool isA8W4F = isA8W4Float(x1, x2);
     bool isPseudoQuant = isA8W4F || isA8W4Int(x1, x2);
     if (isA8W4F) {
@@ -1159,7 +1159,6 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     const TupleQuant quantTuple = std::tie(reformatedX1Scale, reformatedX2Scale, reformatedYScale, x1Offset, x2Offset,
                                            yOffset, reformatedBias, groupSizeReal, interfaceType);
     bool isA8W4I = isA8W4IntAfterPre(x1, x2); // 前处理是将x2的数据类型转成了INT4
-    bool isA8W8Perblock = IsA8W8Perblock(x1, x2, x1Scale, x2Scale);
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
 
     auto castedScale = ProcessScaleTensor(reformatedX2Scale);
@@ -1172,7 +1171,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     qmmV3Checker.Init();
     bool isA4W4PergroupNonSymmetric = qmmV3Checker.IsA4W4PergroupNonSymmetric(groupSizeK) &&
                                       CheckFormat(inputTensors, quantTensors, out);
-    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F, isA8W8Perblock);
+    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     const aclTensor* matmulRet = nullptr;

@@ -97,7 +97,8 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckPertileDtype()
     inputParams_.scaleDtype = scaleDesc->GetDataType();
     inputParams_.perTokenScaleDtype = pertokenScaleDesc->GetDataType();
     auto biasDesc = context_->GetOptionalInputDesc(GetBiasIdx());
-    inputParams_.biasDtype = biasDesc != nullptr ? biasDesc->GetDataType() : ge::DT_INT32;
+    inputParams_.hasBias = biasDesc != nullptr;
+    inputParams_.biasDtype = inputParams_.hasBias ? biasDesc->GetDataType() : ge::DT_INT32;
     auto x2TableDesc = context_->GetOptionalInputDesc(GetX2TableIdx());
     inputParams_.x2TableDtype = x2TableDesc != nullptr ? x2TableDesc->GetDataType() : inputParams_.x2TableDtype;
     auto outputDesc = context_->GetOutputDesc(0);
@@ -105,7 +106,8 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckPertileDtype()
 
     bool isA8W8GBDtype = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
                          inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.scaleDtype == ge::DT_FLOAT &&
-                         inputParams_.cDtype == ge::DT_BF16;
+                         inputParams_.cDtype == ge::DT_BF16 &&
+                         ((inputParams_.hasBias && inputParams_.biasDtype == ge::DT_FLOAT) || !inputParams_.hasBias);
     if (!isA8W8GBDtype) {
         return false;
     }
@@ -144,21 +146,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::IsCapable()
     return CheckPerTileShape(x1OriginShape, x2OriginShape, x1ScaleOriginShape, x2ScaleOriginShape);
 }
 
-bool AdaptiveSlidingWindowBasicTilingV4::CheckDtype() const
-{
-    auto biasDesc = context_->GetOptionalInputDesc(GetBiasIdx());
-    // bias is optional. If bias exists, it must be FLOAT32.
-    if (biasDesc != nullptr) {
-        auto biasDtype = biasDesc->GetDataType();
-        OP_TILING_CHECK(biasDtype != ge::DT_FLOAT,
-                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                            inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
-                            "When the quant mode is G-B, the dtype of bias must be DT_FLOAT32"),
-                        return false);
-    }
-
-    return true;
-}
+bool AdaptiveSlidingWindowBasicTilingV4::CheckDtype() const { return true; }
 
 ge::graphStatus AdaptiveSlidingWindowBasicTilingV4::CheckContext()
 {
