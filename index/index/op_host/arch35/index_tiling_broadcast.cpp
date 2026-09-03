@@ -26,6 +26,7 @@
 
 using namespace Index;
 namespace optiling {
+constexpr size_t BC_X_IDX = 0;
 constexpr size_t BC_INDEXED_SIZES_IDX = 1;
 constexpr size_t BC_INDICES_IDX = 3;
 constexpr uint32_t BC_DCACHE_SIZE = 128 * 1024;
@@ -38,6 +39,61 @@ constexpr uint32_t BC_LIMIT_THREAD = 64;
 constexpr uint32_t BC_MAX_THREAD = 512;
 constexpr uint32_t BC_LIMIT_THREAD = 256;
 #endif
+
+// 行主序连续性判定：dim=1 维跳过，与 nocon 模板 IsContinuous 判定逻辑一致
+static bool IsRowMajorContinuous(const gert::Shape& shape, const gert::Stride& stride)
+{
+    int64_t validStride = 1;
+    for (int64_t i = static_cast<int64_t>(shape.GetDimNum()) - 1; i >= 0; i--) {
+        if (shape[i] == 1) {
+            continue;
+        }
+        if (validStride != stride[i]) {
+            return false;
+        }
+        validStride *= shape[i];
+    }
+    return true;
+}
+
+// x 连续性检查：非 view 即连续；view 场景取真实 stride/shape 与行主序比对
+static bool IsXContinuous(gert::TilingContext* context)
+{
+    if (!context->InputIsView(BC_X_IDX)) {
+        return true;
+    }
+    auto* xStride = context->GetInputStride(BC_X_IDX);
+    if (xStride == nullptr || xStride->GetDimNum() == 0) {
+        return true;
+    }
+    auto xShape = context->GetInputShape(BC_X_IDX);
+    if (xShape == nullptr) {
+        return false;
+    }
+    return IsRowMajorContinuous(xShape->GetShape(), *xStride);
+}
+
+// indices 连续性检查：任一 index 为非连续 view -> false
+static bool IsIndicesContinuous(gert::TilingContext* context, uint32_t indicesNum)
+{
+    if (!context->InputIsView(BC_INDICES_IDX)) {
+        return true;
+    }
+    for (uint32_t j = 0; j < indicesNum; ++j) {
+        auto* indexStride = context->GetDynamicInputStride(BC_INDICES_IDX, j);
+        if (indexStride == nullptr || indexStride->GetDimNum() == 0) {
+            continue;
+        }
+        auto indexShape = context->GetDynamicInputShape(BC_INDICES_IDX, j);
+        if (indexShape == nullptr) {
+            return false;
+        }
+        if (!IsRowMajorContinuous(indexShape->GetShape(), *indexStride)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 bool IndexBroadcastTiling::IsCapable()
 {
@@ -52,7 +108,15 @@ bool IndexBroadcastTiling::IsCapable()
     if (context_->GetDynamicInputTensor(BC_INDICES_IDX, 0) != nullptr && indicesNum == 0) {
         indicesNum = BC_MAX_DIM;
     }
-    return IndicesNeedBroadcast(context_, BC_INDICES_IDX, indicesNum);
+    if (!IndicesNeedBroadcast(context_, BC_INDICES_IDX, indicesNum)) {
+        return false;
+    }
+    // 连续性检查：x 或任一 index 为非连续 view -> 放弃（strided+broadcast 由 aclnn Contiguous
+    // 物化后转为连续布局再进本模板；图模式直调防御，维持"kernel 只见连续布局"假设）
+    if (!IsXContinuous(context_) || !IsIndicesContinuous(context_, indicesNum)) {
+        return false;
+    }
+    return true;
 }
 
 uint32_t IndexBroadcastTiling::ParamsDtypeImprove(uint32_t lastDimSize, uint32_t dataTypeBytes)
@@ -265,5 +329,6 @@ ge::graphStatus IndexBroadcastTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(Index, IndexBroadcastTiling, 25);
+// priority 取 7 而非 5：预留 5 给未来 bc_nocon（strided view broadcast 模板，见设计文档附录 A）
+REGISTER_OPS_TILING_TEMPLATE(Index, IndexBroadcastTiling, 7);
 } // namespace optiling
