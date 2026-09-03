@@ -15,10 +15,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-import sys
 import os
-import numpy as np
+import sys
 from datetime import datetime
+
+import numpy as np
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
@@ -26,9 +27,9 @@ OP_NAME = "softmax_grad"
 OUTPUT_NAMES = ["dx"]  # 输出张量名列表
 
 TOLERANCE = {
-    "float32":  {"np_dtype": np.float32,  "rtol": 1e-4, "atol": 1e-4},
-    "float16":  {"np_dtype": np.float16,  "rtol": 1e-2, "atol": 1e-3},
-    "bfloat16": {"np_dtype": "bfloat16",  "rtol": 2e-2, "atol": 2e-3},
+    "float32": {"np_dtype": np.float32, "rtol": 1e-4, "atol": 1e-4},
+    "float16": {"np_dtype": np.float16, "rtol": 1e-2, "atol": 1e-3},
+    "bfloat16": {"np_dtype": "bfloat16", "rtol": 2e-2, "atol": 2e-3},
 }
 
 
@@ -78,7 +79,7 @@ def compare_one_pair(golden_path, output_path, label, np_dtype, rtol, atol):
         return True, lines
 
     lines.append(f"[FAIL] {label} ({nelem} elements, {diff_count} mismatches)")
-    lines.append(f"  First 10 mismatches:")
+    lines.append("  First 10 mismatches:")
     diff_indices = np.where(diff_mask)[0]
     for idx in diff_indices[:10]:
         lines.append(
@@ -102,8 +103,7 @@ def write_log(dtype, tol_cfg, results, all_lines):
         f.write(f"Tolerance: rtol={tol_cfg['rtol']}, atol={tol_cfg['atol']}\n")
         f.write("=" * 64 + "\n\n")
         for lines in all_lines:
-            for line in lines:
-                f.write(line + "\n")
+            f.writelines(line + "\n" for line in lines)
             f.write("\n")
         f.write(f"Result: {passed} PASSED, {failed} FAILED\n")
 
@@ -116,7 +116,9 @@ def write_log(dtype, tol_cfg, results, all_lines):
 
 def process(dtype):
     if dtype not in TOLERANCE:
-        raise ValueError(f"Unsupported dtype: {dtype}, must be one of {list(TOLERANCE.keys())}")
+        raise ValueError(
+            f"Unsupported dtype: {dtype}, must be one of {list(TOLERANCE.keys())}"
+        )
     tol_cfg = TOLERANCE[dtype]
     pairs = get_file_pairs(dtype)
     if not pairs:
@@ -125,8 +127,12 @@ def process(dtype):
     results, all_lines = [], []
     for golden_path, output_path, label in pairs:
         ok, lines = compare_one_pair(
-            golden_path, output_path, label,
-            tol_cfg["np_dtype"], tol_cfg["rtol"], tol_cfg["atol"]
+            golden_path,
+            output_path,
+            label,
+            tol_cfg["np_dtype"],
+            tol_cfg["rtol"],
+            tol_cfg["atol"],
         )
         results.append((ok, label))
         all_lines.append(lines)
@@ -138,6 +144,6 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: compare_data.py <dtype>")
         print(f"  Supported dtypes: {list(TOLERANCE.keys())}")
-        exit(1)
+        sys.exit(1)
     ret = process(sys.argv[1])
-    exit(0 if ret else 1)
+    sys.exit(0 if ret else 1)

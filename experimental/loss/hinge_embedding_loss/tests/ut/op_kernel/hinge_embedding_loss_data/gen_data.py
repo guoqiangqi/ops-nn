@@ -8,9 +8,10 @@
 
 """Golden-data generator for HingeEmbeddingLoss."""
 
-import numpy as np
 import argparse
 from pathlib import Path
+
+import numpy as np
 
 
 def golden(input_data, target, margin, reduction):

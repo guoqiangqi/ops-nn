@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -36,7 +35,7 @@ _OUT_NP_DTYPE = {
 @register("function_quantize")
 class FunctionQuantizeApi(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(FunctionQuantizeApi, self).__init__(task_result)
+        super().__init__(task_result)
         OpsDataset.seed_everything()
         self.change_flag = None
 

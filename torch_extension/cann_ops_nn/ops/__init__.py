@@ -8,9 +8,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-import os
 import importlib
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ def _discover_ops_from_dir():
             sub_path = os.path.join(entry_path, sub)
             sub_init = os.path.join(sub_path, "__init__.py")
             if os.path.isdir(sub_path) and os.path.isfile(sub_init) and sub not in ops:
-                ops[sub] = "%s.%s.%s" % (package_name, entry, sub)
+                ops[sub] = f"{package_name}.{entry}.{sub}"
 
     return ops
 
@@ -73,9 +73,9 @@ def _load_op(name, target):
             globals()[name] = _mod
         try:
             _gmod = importlib.import_module(
-                "%s.graph_convert_%s" % (target.rsplit(".", 1)[0], name)
+                "{}.graph_convert_{}".format(target.rsplit(".", 1)[0], name)
             )
-            _func = "convert_%s" % name
+            _func = f"convert_{name}"
             if hasattr(_gmod, _func):
                 globals()[_func] = getattr(_gmod, _func)
         except ImportError:

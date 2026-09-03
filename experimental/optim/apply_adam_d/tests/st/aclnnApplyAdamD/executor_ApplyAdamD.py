@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -25,6 +24,7 @@ Both executors:
     strictly-positive range so v_new = beta2*v + (1-beta2)*grad^2 >= 0 and sqrt(v_new) is real.
   * return exactly three outputs (var, m, v) in op-output order so ATK compares each separately.
 """
+
 import os
 import subprocess
 import sys
@@ -32,7 +32,6 @@ import tempfile
 
 import numpy as np
 import torch
-
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.kernel_base_api import KernelBaseApi
@@ -40,7 +39,11 @@ from atk.tasks.api_execute.kernel_base_api import KernelBaseApi
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _RUNNER = os.path.join(_HERE, "aclop_runner.py")
 
-_TORCH_TO_RUNNER = {torch.float32: "fp32", torch.float16: "fp16", torch.bfloat16: "bf16"}
+_TORCH_TO_RUNNER = {
+    torch.float32: "fp32",
+    torch.float16: "fp16",
+    torch.bfloat16: "bf16",
+}
 
 
 def _nesterov(input_data):
@@ -78,7 +81,11 @@ class ApplyAdamDGolden(BaseApi):
         var_out, m_out, v_out = _golden_fp32(input_data.kwargs, nesterov)
         dt = input_data.kwargs["var"].dtype
         # round the fp32 reference back to the op dtype: the ideal low-precision result
-        return var_out.to(dt).contiguous(), m_out.to(dt).contiguous(), v_out.to(dt).contiguous()
+        return (
+            var_out.to(dt).contiguous(),
+            m_out.to(dt).contiguous(),
+            v_out.to(dt).contiguous(),
+        )
 
 
 def _to_raw(t):
@@ -101,16 +108,32 @@ def _from_raw(raw, dtype, shape):
 class ApplyAdamDKernel(KernelBaseApi):
     def __call__(self, input_data, with_output=False):
         import json
+
         k = input_data.kwargs
         dt = k["var"].dtype
         runner_dt = _TORCH_TO_RUNNER[dt]
         nesterov = _nesterov(input_data)
         var_shape = list(k["var"].shape)
 
-        names = ["var", "m", "v", "beta1_power", "beta2_power", "lr", "beta1", "beta2", "epsilon", "grad"]
+        names = [
+            "var",
+            "m",
+            "v",
+            "beta1_power",
+            "beta2_power",
+            "lr",
+            "beta1",
+            "beta2",
+            "epsilon",
+            "grad",
+        ]
         with tempfile.TemporaryDirectory(prefix="aad_atk_") as d:
             shapes = {nm: list(k[nm].shape) for nm in names}
-            meta = {"dtype": runner_dt, "nesterov": 1 if nesterov else 0, "shapes": shapes}
+            meta = {
+                "dtype": runner_dt,
+                "nesterov": 1 if nesterov else 0,
+                "shapes": shapes,
+            }
             with open(os.path.join(d, "meta.json"), "w") as fh:
                 json.dump(meta, fh)
             for nm in names:
@@ -118,11 +141,17 @@ class ApplyAdamDKernel(KernelBaseApi):
                     fh.write(_to_raw(k[nm]))
             # subprocess: isolated ACL context (clean aclInit/aclFinalize) for the deployed op
             env = dict(os.environ)
-            res = subprocess.run([sys.executable, _RUNNER, "--io", d],
-                                 capture_output=True, text=True, env=env)
+            res = subprocess.run(
+                [sys.executable, _RUNNER, "--io", d],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
             if res.returncode != 0:
-                raise RuntimeError("aclop_runner failed (rc=%d)\nSTDOUT:%s\nSTDERR:%s"
-                                   % (res.returncode, res.stdout, res.stderr))
+                raise RuntimeError(
+                    "aclop_runner failed (rc=%d)\nSTDOUT:%s\nSTDERR:%s"
+                    % (res.returncode, res.stdout, res.stderr)
+                )
             outs = []
             for nm in ("var", "m", "v"):
                 with open(os.path.join(d, nm + "_out.bin"), "rb") as fh:

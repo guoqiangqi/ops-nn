@@ -29,10 +29,10 @@
 
 namespace optiling {
 
-using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
-using Ops::Base::FloorDiv;
+using Ops::Base::CeilDiv;
 using Ops::Base::FloorAlign;
+using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
@@ -42,12 +42,13 @@ constexpr size_t WORKSPACE_NUM = 1;
 //   Input queues (T):  var, mg, ms, mom, grad = 5
 //   Output queues (T): var_out, mg_out, ms_out, mom_out = 4
 //   FP32 queues:       varF32, mgF32, msF32, momF32, gradF32, tmp1, tmp2 = 7
-constexpr int64_t T_QUEUE_COUNT = 9;   // 5 input + 4 output
+constexpr int64_t T_QUEUE_COUNT = 9; // 5 input + 4 output
 constexpr int64_t FP32_QUEUE_COUNT = 7;
 
 static const gert::Shape g_vec_1_shape = {1};
 
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape) {
+static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
+{
     if (in_shape.GetDimNum() == 0) {
         return g_vec_1_shape;
     }
@@ -74,15 +75,14 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto varShape = EnsureNotScalar(inputVar->GetStorageShape());
 
     // Verify all ND inputs have same shape
-    for (int idx : {1, 2, 3, 8}) {  // mg=1, ms=2, mom=3, grad=8
+    for (int idx : {1, 2, 3, 8}) { // mg=1, ms=2, mom=3, grad=8
         auto inputShape = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
         auto shape = EnsureNotScalar(inputShape->GetStorageShape());
-        OP_CHECK_IF(
-            varShape.GetShapeSize() != shape.GetShapeSize(),
-            OP_LOGE(context, "ApplyCenteredRMSProp: shape mismatch: var=%ld, input[%d]=%ld",
-                    varShape.GetShapeSize(), idx, shape.GetShapeSize()),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(varShape.GetShapeSize() != shape.GetShapeSize(),
+                    OP_LOGE(context, "ApplyCenteredRMSProp: shape mismatch: var=%ld, input[%d]=%ld",
+                            varShape.GetShapeSize(), idx, shape.GetShapeSize()),
+                    return ge::GRAPH_FAILED);
     }
 
     *totalIdx = varShape.GetShapeSize();
@@ -99,10 +99,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto desc = context->GetInputDesc(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         ge::DataType dt = desc->GetDataType();
-        OP_CHECK_IF(supportedDtype.count(dt) == 0,
-                    OP_LOGE(context, "ApplyCenteredRMSProp: unsupported dtype %d at input[%d], only FP16/FP32/BF16 allowed",
-                            static_cast<int>(dt), idx),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            supportedDtype.count(dt) == 0,
+            OP_LOGE(context, "ApplyCenteredRMSProp: unsupported dtype %d at input[%d], only FP16/FP32/BF16 allowed",
+                    static_cast<int>(dt), idx),
+            return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
@@ -117,8 +118,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 // SOLUTION: Always return 0.0f with ok=false. The kernel will read scalar
 // values from GM via GlobalTensor::GetValue() when scalarsValid == 0.
 // This is the safe fallback path that works in both Mock and Real modes.
-static float ReadScalarInput(gert::TilingContext* context, size_t flatIndex,
-                             ge::DataType dataType, bool& ok)
+static float ReadScalarInput(gert::TilingContext* context, size_t flatIndex, ge::DataType dataType, bool& ok)
 {
     ok = false;
     // Do NOT attempt to read device memory from host side.
@@ -139,21 +139,18 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
     // 1. Get platform info
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. Get shape and dtype
     int64_t totalIdx;
     ge::DataType dataType;
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, &totalIdx, &dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalIdx, &dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     // 3. Workspace
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     // 4. Set tiling data
     ApplyCenteredRMSPropTilingData* tiling = context->GetTilingData<ApplyCenteredRMSPropTilingData>();
@@ -169,10 +166,10 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
     // falls back to reading from GM via GlobalTensor::GetValue().
     {
         bool lrOk = false, rhoOk = false, momOk = false, epsOk = false;
-        tiling->lr       = ReadScalarInput(context, 4U, dataType, lrOk);
-        tiling->rho      = ReadScalarInput(context, 5U, dataType, rhoOk);
+        tiling->lr = ReadScalarInput(context, 4U, dataType, lrOk);
+        tiling->rho = ReadScalarInput(context, 5U, dataType, rhoOk);
         tiling->momentum = ReadScalarInput(context, 6U, dataType, momOk);
-        tiling->epsilon  = ReadScalarInput(context, 7U, dataType, epsOk);
+        tiling->epsilon = ReadScalarInput(context, 7U, dataType, epsOk);
         tiling->scalarsValid = (lrOk && rhoOk && momOk && epsOk) ? 1 : 0;
     }
 

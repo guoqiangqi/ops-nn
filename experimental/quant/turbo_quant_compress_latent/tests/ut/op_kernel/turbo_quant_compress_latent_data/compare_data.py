@@ -10,7 +10,6 @@
 import sys
 
 import numpy as np
-
 from golden import HEAD_DIM, SCALE_BYTES, slot_size
 
 

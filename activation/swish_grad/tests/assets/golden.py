@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"swish_grad": "swish_grad_golden"}}
 
 
 def swish_grad_golden(grad, x, y, *, scale, **kwargs):
-    '''
+    """
     Golden function for swish_grad.
     All the parameters (names and order) follow @swish_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,31 +27,29 @@ def swish_grad_golden(grad, x, y, *, scale, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     dtype = x.dtype
-    
+
     if x.size == 0:
         return np.zeros(grad.shape, dtype=grad.dtype)
-    
-    if dtype.name in ('float16', 'bfloat16'):
+
+    if dtype.name in ("float16", "bfloat16"):
         input_gradients = grad.astype("float32")
         fwd_input = x.astype("float32")
-        fwd_output = y.astype("float32")
+        y.astype("float32")
     else:
         input_gradients = grad
         fwd_input = x
-        fwd_output = y
-    
+
     beta_scalar = np.array([scale], dtype=np.float32)
-    beta_output = fwd_output
     beta_input = np.multiply(fwd_input, beta_scalar)
-    
+
     sigmoid_res = 1 / (1 + np.exp(-beta_input))
-    
+
     grad_x = sigmoid_res * (1 + beta_input * (1 - sigmoid_res))
     res = np.multiply(input_gradients, grad_x)
-    
-    if dtype.name in ('float16', 'bfloat16'):
+
+    if dtype.name in ("float16", "bfloat16"):
         return res.astype(dtype)
-    
+
     return res

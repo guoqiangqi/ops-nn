@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -23,8 +22,9 @@
 # usage: gen_data.py '<shape>' <float16|float32> <limit>
 #   shape is x's shape, last dim must be even (2N).
 
-import sys
 import os
+import sys
+
 import numpy as np
 
 
@@ -81,13 +81,13 @@ def gen(shape_str, dtype_str, limit_str):
     up_c = np.clip(up, -limit, limit)  # up bidirectional clamp
     golden = (s * up_c).astype(np_dtype)
 
-    x.astype(np_dtype).tofile("{0}_input_t_swiglu_clamp.bin".format(dtype_str))
-    golden.astype(np_dtype).tofile("{0}_golden_t_swiglu_clamp.bin".format(dtype_str))
+    x.astype(np_dtype).tofile(f"{dtype_str}_input_t_swiglu_clamp.bin")
+    golden.astype(np_dtype).tofile(f"{dtype_str}_golden_t_swiglu_clamp.bin")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("usage: gen_data.py '<shape>' <float16|float32> <limit>")
-        exit(1)
+        sys.exit(1)
     os.system("rm -rf *.bin")
     gen(sys.argv[1], sys.argv[2], sys.argv[3])

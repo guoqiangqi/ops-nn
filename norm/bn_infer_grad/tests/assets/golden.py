@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 __golden__ = {"kernel": {"bn_infer_grad": "bn_infer_grad_golden"}}
 
 

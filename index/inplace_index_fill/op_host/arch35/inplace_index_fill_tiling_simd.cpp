@@ -42,7 +42,7 @@ void InplaceIndexFillTilingSimd::BlockTiling()
     perBlockData_ = inputData.preDimProduct * inputData.indicesNum / coreNum;
     tailBlockData_ = inputData.preDimProduct * inputData.indicesNum - perBlockData_ * coreNum;
 
-    //如果无法整除，将tailBlockData数据平分到前面tailBlockData个核，每个核多处理的
+    // 如果无法整除，将tailBlockData数据平分到前面tailBlockData个核，每个核多处理的
     tailBlockNum_ = tailBlockData_;
     if (perBlockData_ > 0) {
         usedCoreNum_ = coreNum;

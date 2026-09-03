@@ -11,12 +11,12 @@
 
 try:
     import torch
-    from torchair.ge import attr
-    from torchair.ge._ge_graph import Tensor, TensorSpec
-    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
+    from torchair._ge_concrete_graph.compat_ir import IrDef, ge_op
     from torchair._ge_concrete_graph.fx2ge_converter import (
         register_fx_node_ge_converter,
     )
+    from torchair.ge import attr
+    from torchair.ge._ge_graph import Tensor, TensorSpec
 
     _TORCHAIR_AVAILABLE = True
 except ImportError:

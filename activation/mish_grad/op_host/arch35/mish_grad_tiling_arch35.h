@@ -23,7 +23,7 @@ struct MishGradCompileInfo {
 
 class MishGradTiling {
 public:
-    explicit MishGradTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit MishGradTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

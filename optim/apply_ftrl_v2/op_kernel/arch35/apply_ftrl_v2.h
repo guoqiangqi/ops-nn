@@ -49,11 +49,15 @@ namespace NsApplyFtrlV2 {
 
 using namespace AscendC;
 
-template<typename T>
-struct SchModeTrait { static constexpr uint32_t value = 1; };
+template <typename T>
+struct SchModeTrait {
+    static constexpr uint32_t value = 1;
+};
 
-template<>
-struct SchModeTrait<float> { static constexpr uint32_t value = 0; };
+template <>
+struct SchModeTrait<float> {
+    static constexpr uint32_t value = 0;
+};
 
 static constexpr AscendC::PowerConfig kDoubleFloatPowerConfig = {AscendC::PowerAlgo::DOUBLE_FLOAT_TECH};
 
@@ -61,11 +65,9 @@ template <typename T, uint32_t SCH_MODE>
 class ApplyFtrlV2 {
 public:
     __aicore__ inline ApplyFtrlV2() {}
-    __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
-                                 GM_ADDR lr, GM_ADDR l1, GM_ADDR l2,
-                                 GM_ADDR l2Shrinkage, GM_ADDR lrPower,
-                                 GM_ADDR var_out,
-                                 const ApplyFtrlV2TilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1,
+                                GM_ADDR l2, GM_ADDR l2Shrinkage, GM_ADDR lrPower, GM_ADDR var_out,
+                                const ApplyFtrlV2TilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -73,7 +75,6 @@ private:
     __aicore__ inline void CopyIn(int64_t progress, int64_t K);
     __aicore__ inline void Compute(int64_t K);
     __aicore__ inline void CopyOut(int64_t progress, int64_t K);
-
 
     TPipe pipe;
 
@@ -85,15 +86,15 @@ private:
     GlobalTensor<T> varOutGM;
 
     // FP32 计算 buffer：输入队列 (MTE2 → Vector 同步)
-    TQue<TPosition::VECIN, 1> inVarBuf;      // fp32Buf0
-    TQue<TPosition::VECIN, 1> inAccumBuf;    // fp32Buf1
-    TQue<TPosition::VECIN, 1> inLinearBuf;   // fp32Buf2
-    TQue<TPosition::VECIN, 1> inGradBuf;     // fp32Buf3
+    TQue<TPosition::VECIN, 1> inVarBuf;    // fp32Buf0
+    TQue<TPosition::VECIN, 1> inAccumBuf;  // fp32Buf1
+    TQue<TPosition::VECIN, 1> inLinearBuf; // fp32Buf2
+    TQue<TPosition::VECIN, 1> inGradBuf;   // fp32Buf3
     // FP32 纯计算 buffer
-    TBuf<TPosition::VECCALC> fp32Buf4;    // accum_new_safe → y
-    TBuf<TPosition::VECCALC> fp32Buf5;    // accum_safe → pow_new
-    TBuf<TPosition::VECCALC> fp32Buf6;    // pow_old
-    TBuf<TPosition::VECCALC> fp32Buf7;    // sigma
+    TBuf<TPosition::VECCALC> fp32Buf4; // accum_new_safe → y
+    TBuf<TPosition::VECCALC> fp32Buf5; // accum_safe → pow_new
+    TBuf<TPosition::VECCALC> fp32Buf6; // pow_old
+    TBuf<TPosition::VECCALC> fp32Buf7; // sigma
 
     // FP16/BF16 路径専用 buffer
     TQue<TPosition::VECIN, 1> inVarHalf;
@@ -108,8 +109,8 @@ private:
     TBuf<TPosition::VECCALC> tmpPowerBuf;
     TBuf<TPosition::VECCALC> cmpMaskBuf;
     // 标量读取 buffer (32B 对齐)
-    TBuf<TPosition::VECCALC> scalarBuf_;    // T 类型读入区
-    TBuf<TPosition::VECCALC> scalarFBuf_;   // float 类型结果区
+    TBuf<TPosition::VECCALC> scalarBuf_;  // T 类型读入区
+    TBuf<TPosition::VECCALC> scalarFBuf_; // float 类型结果区
 
     // Tiling 参数
     uint32_t totalElements_;
@@ -130,12 +131,10 @@ private:
 // Init
 // ============================================================================
 template <typename T, uint32_t SCH_MODE>
-__aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Init(
-    GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
-    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2,
-    GM_ADDR l2Shrinkage, GM_ADDR lrPower,
-    GM_ADDR var_out,
-    const ApplyFtrlV2TilingData* tilingData)
+__aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Init(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
+                                                      GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR l2Shrinkage,
+                                                      GM_ADDR lrPower, GM_ADDR var_out,
+                                                      const ApplyFtrlV2TilingData* tilingData)
 {
     totalElements_ = tilingData->totalElements;
     tileLength_ = tilingData->tileLength;
@@ -225,9 +224,8 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Init(
     if (blockOffset >= static_cast<int64_t>(totalElements_)) {
         blockLength_ = 0;
     } else {
-        blockLength_ = isLastBlock
-            ? static_cast<int64_t>(totalElements_) - blockOffset
-            : static_cast<int64_t>(blockFormer_);
+        blockLength_ = isLastBlock ? static_cast<int64_t>(totalElements_) - blockOffset :
+                                     static_cast<int64_t>(blockFormer_);
     }
     ubLength_ = tileLength_;
 
@@ -241,7 +239,8 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Init(
     // 8 个 FP32 buffer (TQue 需要 num 参数)
     // CompareScalar/Select 要求 count * sizeof(float) 256B 对齐 → 最少 64 float 元素
     uint32_t alignedLength = (ubLength_ + 63) / 64 * 64;
-    if (alignedLength < 64) alignedLength = 64;
+    if (alignedLength < 64)
+        alignedLength = 64;
     uint32_t fp32Size = alignedLength * sizeof(float);
     pipe.InitBuffer(inVarBuf, 1, fp32Size);
     pipe.InitBuffer(inAccumBuf, 1, fp32Size);
@@ -269,7 +268,8 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Init(
 
     // Compare mask (uint8_t, bit-packed: alignedLength/8 bytes, 按 32B 对齐)
     uint32_t cmpSize = ((alignedLength + 255) / 256) * 32;
-    if (cmpSize < 32) cmpSize = 32;
+    if (cmpSize < 32)
+        cmpSize = 32;
     pipe.InitBuffer(cmpMaskBuf, cmpSize);
 }
 
@@ -279,15 +279,15 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Init(
 template <typename T, uint32_t SCH_MODE>
 __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Process()
 {
-    if (totalElements_ == 0) return;
+    if (totalElements_ == 0)
+        return;
     // lr<=0 防御：跳过更新（in-place 输出保持输入不变，避免 Inf/NaN 传播）
-    if (lr_ <= 0.0f) return;
+    if (lr_ <= 0.0f)
+        return;
 
     int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
     for (int64_t i = 0; i < loopCount; i++) {
-        int64_t currentK = (i == loopCount - 1)
-            ? (blockLength_ - ubLength_ * i)
-            : ubLength_;
+        int64_t currentK = (i == loopCount - 1) ? (blockLength_ - ubLength_ * i) : ubLength_;
         ProcessTile(i, currentK);
         AscendC::PipeBarrier<PIPE_ALL>();
     }
@@ -334,7 +334,7 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::CopyIn(int64_t progress, int64_
         AscendC::DataCopyPad(aH, accumGM[progress * ubLength_], copyParams, padParams);
         AscendC::DataCopyPad(lH, linearGM[progress * ubLength_], copyParams, padParams);
         AscendC::DataCopyPad(gH, gradGM[progress * ubLength_], copyParams, padParams);
-        AscendC::PipeBarrier<PIPE_ALL>();  // 确保 MTE2 写入 half buffer 完成
+        AscendC::PipeBarrier<PIPE_ALL>(); // 确保 MTE2 写入 half buffer 完成
 
         // Cast → FP32
         auto vF = inVarBuf.AllocTensor<float>();
@@ -345,7 +345,7 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::CopyIn(int64_t progress, int64_
         AscendC::Cast(aF, aH, AscendC::RoundMode::CAST_NONE, K);
         AscendC::Cast(lF, lH, AscendC::RoundMode::CAST_NONE, K);
         AscendC::Cast(gF, gH, AscendC::RoundMode::CAST_NONE, K);
-        AscendC::PipeBarrier<PIPE_ALL>();  // 确保 Vector Cast 写入 FP32 buffer 完成
+        AscendC::PipeBarrier<PIPE_ALL>(); // 确保 Vector Cast 写入 FP32 buffer 完成
         inVarBuf.EnQue(vF);
         inAccumBuf.EnQue(aF);
         inLinearBuf.EnQue(lF);
@@ -366,16 +366,16 @@ template <typename T, uint32_t SCH_MODE>
 __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Compute(int64_t K)
 {
     // DeQue FP32 输入（TQue 自带同步）
-    auto var_fp32    = inVarBuf.template DeQue<float>();     // fp32Buf0: w
-    auto accum_fp32  = inAccumBuf.template DeQue<float>();   // fp32Buf1: n
-    auto linear_fp32 = inLinearBuf.template DeQue<float>();   // fp32Buf2: z
-    auto grad_fp32   = inGradBuf.template DeQue<float>();     // fp32Buf3: g
+    auto var_fp32 = inVarBuf.template DeQue<float>();       // fp32Buf0: w
+    auto accum_fp32 = inAccumBuf.template DeQue<float>();   // fp32Buf1: n
+    auto linear_fp32 = inLinearBuf.template DeQue<float>(); // fp32Buf2: z
+    auto grad_fp32 = inGradBuf.template DeQue<float>();     // fp32Buf3: g
 
     // 分配中间计算 buffer（TBuf，无隐式同步，需手动 PipeBarrier）
-    auto buf4 = fp32Buf4.AllocTensor<float>();   // accum_new_safe → y
-    auto buf5 = fp32Buf5.AllocTensor<float>();   // accum_safe → pow_new
-    auto buf6 = fp32Buf6.AllocTensor<float>();   // pow_old
-    auto buf7 = fp32Buf7.AllocTensor<float>();   // sigma
+    auto buf4 = fp32Buf4.AllocTensor<float>();    // accum_new_safe → y
+    auto buf5 = fp32Buf5.AllocTensor<float>();    // accum_safe → pow_new
+    auto buf6 = fp32Buf6.AllocTensor<float>();    // pow_old
+    auto buf7 = fp32Buf7.AllocTensor<float>();    // sigma
     auto tmpP = tmpPowerBuf.AllocTensor<float>(); // Power/通用 tmp
 
     uint32_t uK = (uint32_t)K;
@@ -389,9 +389,9 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Compute(int64_t K)
     // ========================================================================
     // 步骤 B: accum_new = accum + g²  (覆写 accum_fp32 = fp32Buf1)
     // ========================================================================
-    AscendC::Mul(tmpP, grad_fp32, grad_fp32, uK);   // tmp = g²
+    AscendC::Mul(tmpP, grad_fp32, grad_fp32, uK); // tmp = g²
     AscendC::PipeBarrier<PIPE_ALL>();
-    AscendC::Add(accum_fp32, accum_fp32, tmpP, uK);  // accum_fp32 = accum_new
+    AscendC::Add(accum_fp32, accum_fp32, tmpP, uK); // accum_fp32 = accum_new
     AscendC::PipeBarrier<PIPE_ALL>();
 
     // ========================================================================
@@ -400,7 +400,7 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Compute(int64_t K)
     float twoL2s = 2.0f * l2Shrinkage_;
     AscendC::Muls(tmpP, var_fp32, twoL2s, uK);
     AscendC::PipeBarrier<PIPE_ALL>();
-    AscendC::Add(grad_fp32, grad_fp32, tmpP, uK);    // grad_fp32 = grad_hat
+    AscendC::Add(grad_fp32, grad_fp32, tmpP, uK); // grad_fp32 = grad_hat
     AscendC::PipeBarrier<PIPE_ALL>();
 
     // ========================================================================
@@ -495,7 +495,7 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Compute(int64_t K)
     AscendC::PipeBarrier<PIPE_ALL>();
 
     // E3: sigma_lr = (pow_new - pow_old) → buf7 (不除以 lr，避免除法精度差异)
-    AscendC::Sub(buf7, buf5, buf6, uK);      // buf7 = pow_new - pow_old
+    AscendC::Sub(buf7, buf5, buf6, uK); // buf7 = pow_new - pow_old
     AscendC::PipeBarrier<PIPE_ALL>();
 
     // ========================================================================
@@ -503,13 +503,13 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Compute(int64_t K)
     //   重构公式消除 lr 除法：所有中间计算用 Mul/Add/Sub（NPU==CPU），
     //   只在最后输出 linear_new = linear_new_lr / lr 做一次除法。
     // ========================================================================
-    AscendC::Add(buf6, linear_fp32, grad_fp32, uK);  // buf6 = linear + grad_hat
+    AscendC::Add(buf6, linear_fp32, grad_fp32, uK); // buf6 = linear + grad_hat
     AscendC::PipeBarrier<PIPE_ALL>();
-    AscendC::Muls(buf6, buf6, lr_, uK);               // buf6 = lr * (linear + grad_hat)
+    AscendC::Muls(buf6, buf6, lr_, uK); // buf6 = lr * (linear + grad_hat)
     AscendC::PipeBarrier<PIPE_ALL>();
-    AscendC::Mul(tmpP, buf7, var_fp32, uK);            // tmp = (pow_new - pow_old) * var
+    AscendC::Mul(tmpP, buf7, var_fp32, uK); // tmp = (pow_new - pow_old) * var
     AscendC::PipeBarrier<PIPE_ALL>();
-    AscendC::Sub(linear_fp32, buf6, tmpP, uK);         // linear_fp32 = linear_new_lr
+    AscendC::Sub(linear_fp32, buf6, tmpP, uK); // linear_fp32 = linear_new_lr
     AscendC::PipeBarrier<PIPE_ALL>();
 
     // linear_new = linear_new_lr / lr (唯一一次 lr 除法，在最终结果上)
@@ -519,12 +519,12 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Compute(int64_t K)
     // ========================================================================
     // 步骤 G: x = l1 * sign(linear_new) - linear_new → fp32Buf3
     // ========================================================================
-    auto x_buf = grad_fp32; // 复用 fp32Buf3
-    AscendC::Sign(buf7, linear_fp32, uK);            // sign(z) → buf7
+    auto x_buf = grad_fp32;               // 复用 fp32Buf3
+    AscendC::Sign(buf7, linear_fp32, uK); // sign(z) → buf7
     AscendC::PipeBarrier<PIPE_ALL>();
-    AscendC::Muls(x_buf, buf7, l1_, uK);             // x_buf = l1·sign(z)
+    AscendC::Muls(x_buf, buf7, l1_, uK); // x_buf = l1·sign(z)
     AscendC::PipeBarrier<PIPE_ALL>();
-    AscendC::Sub(x_buf, x_buf, linear_fp32, uK);     // x = l1·sign(z) - z
+    AscendC::Sub(x_buf, x_buf, linear_fp32, uK); // x = l1·sign(z) - z
     AscendC::PipeBarrier<PIPE_ALL>();
 
     // ========================================================================
@@ -534,7 +534,7 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Compute(int64_t K)
     // ========================================================================
     auto y_buf = buf4; // 复用 fp32Buf4
     float twoL2Lr = 2.0f * l2_ * lr_;
-    AscendC::Adds(y_buf, buf5, twoL2Lr, uK);          // y = pow_new + 2·l2·lr
+    AscendC::Adds(y_buf, buf5, twoL2Lr, uK); // y = pow_new + 2·l2·lr
     AscendC::PipeBarrier<PIPE_ALL>();
     // 防 y=0 除零：当 pow_new=0 且 l2=0 时 y_lr=0，加极小 epsilon
     AscendC::Adds(y_buf, y_buf, 1e-30f, uK);
@@ -549,11 +549,11 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::Compute(int64_t K)
     bool useArithmetic = (uK % kAlignElems != 0);
 
     // x_buf = x * lr
-    AscendC::Muls(x_buf, x_buf, lr_, uK);             // x_buf = (l1·sign(z) - z) * lr
+    AscendC::Muls(x_buf, x_buf, lr_, uK); // x_buf = (l1·sign(z) - z) * lr
     AscendC::PipeBarrier<PIPE_ALL>();
 
-    auto abs_z = buf6; // 复用 fp32Buf6
-    AscendC::Abs(abs_z, linear_fp32, uK);             // |z| → buf6
+    auto abs_z = buf6;                    // 复用 fp32Buf6
+    AscendC::Abs(abs_z, linear_fp32, uK); // |z| → buf6
     AscendC::PipeBarrier<PIPE_ALL>();
 
     auto var_out = var_fp32; // 覆写 fp32Buf0
@@ -621,7 +621,7 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::CopyOut(int64_t progress, int64
 {
     AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(K * sizeof(T)), 0, 0, 0};
 
-    auto varOut   = inVarBuf.template DeQue<float>();
+    auto varOut = inVarBuf.template DeQue<float>();
     auto accumOut = inAccumBuf.template DeQue<float>();
     auto linearOut = inLinearBuf.template DeQue<float>();
 
@@ -631,7 +631,7 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::CopyOut(int64_t progress, int64
         AscendC::DataCopyPad(linearGM[progress * ubLength_], linearOut, copyParams);
     } else {
         // FP16/BF16 路径：Cast FP32 → T → 写回 GM (in-place 地址)
-        AscendC::PipeBarrier<PIPE_ALL>();  // 确保 DeQue FP32 数据可见
+        AscendC::PipeBarrier<PIPE_ALL>(); // 确保 DeQue FP32 数据可见
         auto vH = outVarHalf.AllocTensor<T>();
         auto aH = outAccumHalf.AllocTensor<T>();
         auto lH = outLinearHalf.AllocTensor<T>();
@@ -639,7 +639,7 @@ __aicore__ inline void ApplyFtrlV2<T, SCH_MODE>::CopyOut(int64_t progress, int64
         AscendC::Cast(vH, varOut, AscendC::RoundMode::CAST_ROUND, K);
         AscendC::Cast(aH, accumOut, AscendC::RoundMode::CAST_ROUND, K);
         AscendC::Cast(lH, linearOut, AscendC::RoundMode::CAST_ROUND, K);
-        AscendC::PipeBarrier<PIPE_ALL>();  // 确保 Cast 写入 half buffer 完成
+        AscendC::PipeBarrier<PIPE_ALL>(); // 确保 Cast 写入 half buffer 完成
 
         AscendC::DataCopyPad(varOutGM[progress * ubLength_], vH, copyParams);
         AscendC::DataCopyPad(accumGM[progress * ubLength_], aH, copyParams);

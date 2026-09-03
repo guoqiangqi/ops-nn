@@ -40,7 +40,7 @@ constexpr uint32_t COMPARE_ALIGNED = 128;
 
 class IndexFillTilingArch35 {
 public:
-    explicit IndexFillTilingArch35(gert::TilingContext* context_) : context(context_){};
+    explicit IndexFillTilingArch35(gert::TilingContext* context_) : context(context_) {};
     void Init();
 
 private:

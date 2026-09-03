@@ -51,7 +51,7 @@ private:
     uint32_t splitByD_, coresPerB_, formerNum_, formerLength_;
     uint32_t tailNum_, tailLength_, maxRowsPerTile_;
 
-    //当前核心处理的相关参数
+    // 当前核心处理的相关参数
     uint32_t coreId_, b_index_, d_start_, totalD_, totalcutD_;
     uint32_t currentL_, currentD_, len_, num, cores_;
     // B较大时分块参数

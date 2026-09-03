@@ -97,8 +97,8 @@ def _get_nz_storage_shape(packed_shape, is_transposed):
 
 def _write_nz_to_storage(weight, nz_data):
     """将 NZ 4D 数据直接写入 weight 底层 storage"""
-    import torch
     import numpy as np
+    import torch
 
     storage = weight.untyped_storage()
     offset = weight.storage_offset() * weight.element_size()

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -8,11 +7,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-import sys
-import os
-from pathlib import Path
-import subprocess
 import logging as log
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 
 def shell_exec(cmd, shell=False):
@@ -28,7 +27,7 @@ def search_file(aclnn_cpp):
     op_type = None
     index = 0
     with open(aclnn_cpp, "r") as f:
-        for line in f.readlines():
+        for line in f:
             index = index + 1
             if "_op_resource.h" in line:
                 op_type = (
@@ -70,7 +69,6 @@ def modify_gen_aclnn(build_path):
                 ],
                 shell=False,
             )
-    return
 
 
 if __name__ == "__main__":

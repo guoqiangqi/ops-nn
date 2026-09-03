@@ -35,18 +35,18 @@ sys.path.insert(
     ),
 )
 from matmul_golden_util import (
-    nz_to_nd,
-    dtype_to_str,
     cast_output_dtype,
+    dtype_to_str,
     np_bfloat16,
+    nz_to_nd,
 )
 from matmul_quant_util import (
-    gen_axes_for_transpose,
-    get_effective_group_size,
-    u64_to_deq_scale,
-    sanitize_e8m0_scale,
-    generate_u64_scale,
     ceil_div,
+    gen_axes_for_transpose,
+    generate_u64_scale,
+    get_effective_group_size,
+    sanitize_e8m0_scale,
+    u64_to_deq_scale,
     unpack_groupsize,
 )
 

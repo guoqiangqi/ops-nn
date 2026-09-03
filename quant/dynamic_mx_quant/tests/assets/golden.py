@@ -12,6 +12,7 @@
 
 import copy
 import re
+import sys
 
 import numpy as np
 from ml_dtypes import bfloat16
@@ -258,7 +259,7 @@ def _interleave(tensor, axis, n_group=2):
     reshaped = tensor.reshape(new_shape)
 
     transpose_order = (
-        list(range(0, axis + 1))
+        list(range(axis + 1))
         + list(range(axis + 2, len(new_shape)))
         + [
             axis + 1,
@@ -356,7 +357,7 @@ def _e6m2_rec(x):
             M7 = 18  # binary: 001-0010
         else:
             print("Unexpected Input")
-            exit()
+            sys.exit()
 
         if M2 == 0:
             E8 = -E6
@@ -380,7 +381,7 @@ def _bf16_to_e6m2(x):
     ):
         return bfloat16(np.nan)
     else:
-        x = 2 ** (-48) if (x < 2 ** (-48)) else x  # underflow handling
+        x = max(x, 2 ** (-48))  # underflow handling
         E = np.floor(np.log2(x))  # Exponent
         E6M2 = np.round(x * 2 ** (-E + 2)) * 2 ** (
             -2 + E

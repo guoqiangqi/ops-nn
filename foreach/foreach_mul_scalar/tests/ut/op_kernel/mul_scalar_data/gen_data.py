@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,10 +9,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import sys
 import os
-import numpy as np
 import re
+import sys
+
+import numpy as np
 import tensorflow as tf
 
 
@@ -31,7 +31,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype
+        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
@@ -46,7 +46,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
-        exit(1)
+        sys.exit(1)
     # 清理bin文件
     os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[3])

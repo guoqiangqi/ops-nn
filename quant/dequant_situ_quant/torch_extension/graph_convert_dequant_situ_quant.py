@@ -13,12 +13,12 @@ try:
     from typing import Optional
 
     import torch
-    from torchair.ge import attr
-    from torchair.ge._ge_graph import Tensor, TensorSpec
-    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
+    from torchair._ge_concrete_graph.compat_ir import IrDef, ge_op
     from torchair._ge_concrete_graph.fx2ge_converter import (
         register_fx_node_ge_converter,
     )
+    from torchair.ge import attr
+    from torchair.ge._ge_graph import Tensor, TensorSpec
 
     _TORCHAIR_AVAILABLE = True
 except ImportError:
@@ -28,12 +28,12 @@ if _TORCHAIR_AVAILABLE:
 
     def DequantSituQuant(
         x: Tensor,
-        weight_scale: Optional[Tensor] = None,
-        activation_scale: Optional[Tensor] = None,
-        bias: Optional[Tensor] = None,
-        quant_scale: Optional[Tensor] = None,
-        quant_offset: Optional[Tensor] = None,
-        group_index: Optional[Tensor] = None,
+        weight_scale: Tensor | None = None,
+        activation_scale: Tensor | None = None,
+        bias: Tensor | None = None,
+        quant_scale: Tensor | None = None,
+        quant_offset: Tensor | None = None,
+        group_index: Tensor | None = None,
         *,
         beta: float = 4.0,
         linear_beta: float = 25.0,
@@ -112,12 +112,12 @@ if _TORCHAIR_AVAILABLE:
     def convert_dequant_situ_quant(
         x: Tensor,
         *,
-        weight_scale: Optional[Tensor] = None,
-        activation_scale: Optional[Tensor] = None,
-        bias: Optional[Tensor] = None,
-        quant_scale: Optional[Tensor] = None,
-        quant_offset: Optional[Tensor] = None,
-        group_index: Optional[Tensor] = None,
+        weight_scale: Tensor | None = None,
+        activation_scale: Tensor | None = None,
+        bias: Tensor | None = None,
+        quant_scale: Tensor | None = None,
+        quant_offset: Tensor | None = None,
+        group_index: Tensor | None = None,
         beta: float = 4.0,
         linear_beta: float = 25.0,
         activate_left: bool = True,

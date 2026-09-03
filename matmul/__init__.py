@@ -8,13 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from .quant_matmul_activation_quant import quant_matmul_activation_quant
 from .flat_quant import flat_quant
+from .quant_matmul_activation_quant import quant_matmul_activation_quant
 from .transpose_quant_batch_mat_mul import transpose_quant_batch_mat_mul
 
-
 __all__ = [
-    "quant_matmul_activation_quant",
     "flat_quant",
+    "quant_matmul_activation_quant",
     "transpose_quant_batch_mat_mul",
 ]

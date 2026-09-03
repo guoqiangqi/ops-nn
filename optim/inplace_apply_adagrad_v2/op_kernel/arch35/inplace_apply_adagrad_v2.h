@@ -55,18 +55,16 @@ namespace NsInplaceApplyAdagradV2 {
 using namespace AscendC;
 
 // 硬件常量
-constexpr uint32_t MTE2_MIN_BLOCK_SIZE = 32;   // MTE2 minimum block size on dav-3510
-constexpr uint32_t SCALAR_UB_SIZE = 64;        // 标量读取 UB buffer 大小
+constexpr uint32_t MTE2_MIN_BLOCK_SIZE = 32; // MTE2 minimum block size on dav-3510
+constexpr uint32_t SCALAR_UB_SIZE = 64;      // 标量读取 UB buffer 大小
 
 template <typename T, bool UPDATE_SLOTS>
 class InplaceApplyAdagradV2Kernel {
 public:
     __aicore__ inline InplaceApplyAdagradV2Kernel() {}
 
-    __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum,
-                                GM_ADDR lr, GM_ADDR grad,
-                                GM_ADDR var_out, GM_ADDR accum_out,
-                                const InplaceApplyAdagradV2TilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR grad, GM_ADDR var_out,
+                                GM_ADDR accum_out, const InplaceApplyAdagradV2TilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -75,9 +73,8 @@ private:
     __aicore__ inline void ComputeFP32(int64_t tileSize);
     __aicore__ inline void CopyOut(int64_t offset, int64_t tileSize);
     __aicore__ inline void ReadLrScalar(GM_ADDR lr);
-    __aicore__ inline void SetupGlobalTensors(GM_ADDR var, GM_ADDR accum, GM_ADDR grad,
-                                              GM_ADDR var_out, GM_ADDR accum_out,
-                                              int64_t blockLength);
+    __aicore__ inline void SetupGlobalTensors(GM_ADDR var, GM_ADDR accum, GM_ADDR grad, GM_ADDR var_out,
+                                              GM_ADDR accum_out, int64_t blockLength);
 
 private:
     TPipe pipe;
@@ -121,9 +118,7 @@ private:
 // =============================================================================
 template <typename T, bool UPDATE_SLOTS>
 __aicore__ inline void InplaceApplyAdagradV2Kernel<T, UPDATE_SLOTS>::Init(
-    GM_ADDR var, GM_ADDR accum,
-    GM_ADDR lr, GM_ADDR grad,
-    GM_ADDR var_out, GM_ADDR accum_out,
+    GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR grad, GM_ADDR var_out, GM_ADDR accum_out,
     const InplaceApplyAdagradV2TilingData* tilingData)
 {
     // 缓存 TilingData（lr 不存入 TilingData，CACHE-SAFE；epsilon 存入 TilingData）
@@ -183,9 +178,10 @@ __aicore__ inline void InplaceApplyAdagradV2Kernel<T, UPDATE_SLOTS>::ReadLrScala
 // SetupGlobalTensors — 设置 GM 地址 + DUAL-WRITE 输入地址
 // =============================================================================
 template <typename T, bool UPDATE_SLOTS>
-__aicore__ inline void InplaceApplyAdagradV2Kernel<T, UPDATE_SLOTS>::SetupGlobalTensors(
-    GM_ADDR var, GM_ADDR accum, GM_ADDR grad,
-    GM_ADDR var_out, GM_ADDR accum_out, int64_t blockLength)
+__aicore__ inline void InplaceApplyAdagradV2Kernel<T, UPDATE_SLOTS>::SetupGlobalTensors(GM_ADDR var, GM_ADDR accum,
+                                                                                        GM_ADDR grad, GM_ADDR var_out,
+                                                                                        GM_ADDR accum_out,
+                                                                                        int64_t blockLength)
 {
     int64_t blockIdx = AscendC::GetBlockIdx();
     int64_t offset = blockFormer_ * blockIdx;

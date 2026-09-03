@@ -15,10 +15,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-import sys
-import os
-import numpy as np
 import glob
+import os
+import sys
+
+import numpy as np
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
@@ -54,12 +55,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         if len(diff_idx) == 0:
             print("PASSED!")
         else:
-            msg = "FAILED! total mismatches: {}\n".format(len(diff_idx))
+            msg = f"FAILED! total mismatches: {len(diff_idx)}\n"
             for idx in diff_idx[:10]:
-                msg += "index: {}, output: {}, golden: {}, diff: {}\n".format(
-                    idx, tmp_out[idx], tmp_gold[idx],
-                    abs(float(tmp_out[idx]) - float(tmp_gold[idx]))
-                )
+                msg += f"index: {idx}, output: {tmp_out[idx]}, golden: {tmp_gold[idx]}, diff: {abs(float(tmp_out[idx]) - float(tmp_gold[idx]))}\n"
             print(msg)
             with open(log_path, "w") as f:
                 f.write(msg)
@@ -82,4 +80,4 @@ def process(d_type):
 
 if __name__ == "__main__":
     ret = process(sys.argv[1])
-    exit(0 if ret else 1)
+    sys.exit(0 if ret else 1)

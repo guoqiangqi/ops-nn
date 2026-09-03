@@ -11,10 +11,9 @@
 # ----------------------------------------------------------------------------
 """Torch CPU input and golden plugin for DeepNormGrad."""
 
+import ml_dtypes
 import numpy as np
 import torch
-import ml_dtypes  # noqa: F401 - registers bfloat16 with NumPy
-
 
 __spec__ = {
     "deep_norm_grad": "DeepNormGradKernelSpec",

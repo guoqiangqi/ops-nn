@@ -11,13 +11,14 @@
 # ----------------------------------------------------------------------------
 
 import functools
+
 import numpy as np
 
 __golden__ = {"kernel": {"l1_loss_grad": "l1_loss_grad_golden"}}
 
 
-def l1_loss_grad_golden(grads, predict, label, *, reduction='mean', **kwargs):
-    '''
+def l1_loss_grad_golden(grads, predict, label, *, reduction="mean", **kwargs):
+    """
     Golden function for l1_loss_grad.
     All the parameters (names and order) follow @l1_loss_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,7 +29,7 @@ def l1_loss_grad_golden(grads, predict, label, *, reduction='mean', **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     input_dtype = grads.dtype
     if input_dtype.name == "bfloat16":
         grads = grads.astype("float32")

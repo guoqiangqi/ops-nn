@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -18,9 +17,9 @@ transform.
 
 import logging
 
+import ascend_ops_nn
 import torch
 import torch_npu
-import ascend_ops_nn
 
 torch_npu.__name__
 ascend_ops_nn.__name__

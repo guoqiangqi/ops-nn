@@ -165,7 +165,7 @@ public:
         this->CopyInIndices(indicesBlockStart, indicesBlockNums);
         this->CopyInPosIdx(indicesBlockStart, indicesBlockNums);
 
-        if (indicesBlockNums == 1) { //必须注重分支覆盖率
+        if (indicesBlockNums == 1) { // 必须注重分支覆盖率
             this->InitOutLocal(0, dataBlockSize, dataBlockStart);
             this->ProcessGivenIndex<IT>(0, 1, dataBlockSize, dataBlockStart, this->valuesGm, this->castEnable);
             this->ThrowOutResult(0, dataBlockSize, dataBlockStart);
@@ -330,7 +330,7 @@ public:
         }
         int32_t indexValue = this->indexLocal.GetValue(indexStartId);
         if (indexValue == this->indexBlockLastValue) {
-            return; //索引段首值索引与上个索引段尾值索引相同，使用它的累加和，不用去out搬入
+            return; // 索引段首值索引与上个索引段尾值索引相同，使用它的累加和，不用去out搬入
         }
         if (this->castEnable && indexValue != this->headIndexValue && indexValue != this->tailIndexValue) {
             uint64_t src = indexValue * this->sliceSize + blockStart;
@@ -583,7 +583,7 @@ public:
         uint32_t validIndicesNums = this->CopyInCacheIndices();
         this->headIndexValue = -1;
         this->tailIndexValue = -1;
-        if (validIndicesNums == 1) { //必须注重分支覆盖率
+        if (validIndicesNums == 1) { // 必须注重分支覆盖率
             if (GetBlockIdx() == 0) {
                 this->InitOutLocal(0, blockSize, blockStart);
                 this->template ProcessGivenIndex<CT>(0, 1, blockSize, blockStart, this->cacheSpaceGm);

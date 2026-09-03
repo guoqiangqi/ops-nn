@@ -30,7 +30,7 @@ def unsorted_segment_min_golden(x, segment_ids, num_segments, **kwargs):
     import tensorflow.compat.v1 as tf
 
     tf.disable_v2_behavior()
-    func = getattr(tf, "unsorted_segment_min")
+    func = tf.unsorted_segment_min
     out = func(x, segment_ids, int(num_segments))
     with tf.Session() as sess:
         res = sess.run(out)

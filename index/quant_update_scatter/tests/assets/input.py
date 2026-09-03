@@ -51,7 +51,7 @@ def quant_update_scatter_input(
         batch_indices_map = {}
         while True:
             batch = np.random.uniform(0, var.shape[0], (1,)).astype(dtype).item()
-            if batch in batch_indices_map.keys():
+            if batch in batch_indices_map:
                 available_range = set(range(1, var.shape[axis] - updates.shape[axis]))
                 for indices_start in batch_indices_map[batch]:
                     available_range -= set(

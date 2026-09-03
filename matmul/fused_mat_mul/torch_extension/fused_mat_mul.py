@@ -8,13 +8,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from typing import Optional
 
 import torch
 import torch_npu
-from torch.library import impl
-
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+from torch.library import impl
 
 
 def _infer_output_shape(x: torch.Tensor, x2: torch.Tensor):
@@ -87,10 +85,10 @@ def fused_matmul(
     x: torch.Tensor,
     x2: torch.Tensor,
     *,
-    bias: Optional[torch.Tensor] = None,
-    x3: Optional[torch.Tensor] = None,
-    alpha: Optional[float] = None,
-    beta: Optional[float] = None,
+    bias: torch.Tensor | None = None,
+    x3: torch.Tensor | None = None,
+    alpha: float | None = None,
+    beta: float | None = None,
     fused_op_type: str = "",
 ) -> torch.Tensor:
     _check_fused_matmul_inputs(x, x2, x3, fused_op_type)

@@ -67,7 +67,7 @@ TEST_F(SwishTiling, swish_test_0)
     gert::StorageShape x_shape = {{16, 1, 4, 4, 8}, {16, 1, 4, 4, 8}};
     gert::StorageShape y_shape = {{16, 1, 4, 4, 8}, {16, 1, 4, 4, 8}};
     string compile_info_string = R"({
-        "_pattern":"ElemWise", 
+        "_pattern":"ElemWise",
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                         "Intrinsic_fix_pipe_l0c2out": false,
                         "Intrinsic_data_move_l12ub": true,
@@ -151,7 +151,7 @@ TEST_F(SwishTiling, swish_test_3)
     gert::StorageShape x_shape = {{0, 9, 1}, {0, 9, 1}};
     gert::StorageShape y_shape = {{4, 9, 1}, {4, 9, 1}};
     string compile_info_string = R"({
-        "_pattern":"ElemWise", 
+        "_pattern":"ElemWise",
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                         "Intrinsic_fix_pipe_l0c2out": false,
                         "Intrinsic_data_move_l12ub": true,

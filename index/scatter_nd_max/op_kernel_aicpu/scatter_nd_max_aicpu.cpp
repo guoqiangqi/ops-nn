@@ -27,15 +27,15 @@ const char* const kScatterNdMax = "ScatterNdMax";
 const int64_t kParallelDataNum = 32 * 1024;
 const int32_t kSplitSize = 64 * 1024;
 
-#define DO_SCATTER_ND_MAX_COMPUTE_CASE(DTYPE, TYPE, ITYPE, CTX) \
-    case (DTYPE):                                                \
-    do {                                                         \
-        if ((ITYPE) == DT_INT32) {                               \
-            return DoScatterNdMaxCompute<TYPE, int32_t>(CTX);    \
-        } else {                                                 \
-            return DoScatterNdMaxCompute<TYPE, int64_t>(CTX);    \
-        }                                                        \
-    } while (0)
+#define DO_SCATTER_ND_MAX_COMPUTE_CASE(DTYPE, TYPE, ITYPE, CTX)   \
+    case (DTYPE):                                                 \
+        do {                                                      \
+            if ((ITYPE) == DT_INT32) {                            \
+                return DoScatterNdMaxCompute<TYPE, int32_t>(CTX); \
+            } else {                                              \
+                return DoScatterNdMaxCompute<TYPE, int64_t>(CTX); \
+            }                                                     \
+        } while (0)
 } // namespace
 
 namespace aicpu {
@@ -90,8 +90,8 @@ uint32_t ScatterNdMaxCpuKernel::InitScatterNdMaxOutput(const CpuKernelContext& c
         size_t final_chunk_bytes = static_cast<size_t>(total_value_num % max_thread_num) * sizeof(T) + chunk_bytes;
         auto copy_output_shard = [&](size_t begin_idx, size_t end_idx) {
             for (size_t shard_id = begin_idx; shard_id < end_idx; ++shard_id) {
-                size_t copy_bytes =
-                    (shard_id == static_cast<size_t>(max_thread_num - 1)) ? final_chunk_bytes : chunk_bytes;
+                size_t copy_bytes = (shard_id == static_cast<size_t>(max_thread_num - 1)) ? final_chunk_bytes :
+                                                                                            chunk_bytes;
                 int64_t data_base = static_cast<int64_t>(shard_id) * (total_value_num / max_thread_num);
                 if (data_base >= total_value_num) {
                     work_ret = KERNEL_STATUS_PARAM_INVALID;
@@ -201,7 +201,8 @@ uint32_t ScatterNdMaxCpuKernel::DoScatterNdMaxCompute(CpuKernelContext& ctx)
             }
         }
     }
-    KERNEL_CHECK_FALSE((InitScatterNdMaxOutput<T>(ctx) == KERNEL_STATUS_OK), KERNEL_STATUS_PARAM_INVALID, "InitOutput failed.");
+    KERNEL_CHECK_FALSE((InitScatterNdMaxOutput<T>(ctx) == KERNEL_STATUS_OK), KERNEL_STATUS_PARAM_INVALID,
+                       "InitOutput failed.");
     return KERNEL_STATUS_OK;
 }
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,7 +9,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import torch
-
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
@@ -20,7 +18,7 @@ from atk.tasks.api_execute.base_api import BaseApi
 class FunctionScatterApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         torch.use_deterministic_algorithms(True)
-        if "self" in input_data.kwargs.keys():
+        if "self" in input_data.kwargs:
             input_data.kwargs["input"] = input_data.kwargs["self"]
             del input_data.kwargs["self"]
         if input_data.kwargs["reduce"] == 0:
@@ -29,13 +27,11 @@ class FunctionScatterApi(BaseApi):
             input_data.kwargs["reduce"] = "add"
         if not with_output:
             output = eval(self.api_name)(*input_data.args, **input_data.kwargs)
-            if "reduce" not in input_data.kwargs.keys():
+            if "reduce" not in input_data.kwargs:
                 input_data.kwargs["reduce"] = 0
             return output
         if self.output is None:
-            output = eval(self.api_name)(
-                *input_data.args, **input_data.kwargs
-            )
+            output = eval(self.api_name)(*input_data.args, **input_data.kwargs)
         else:
             eval(self.api_name)(*input_data.args, **input_data.kwargs)
             if isinstance(self.output, int):
@@ -43,9 +39,7 @@ class FunctionScatterApi(BaseApi):
             elif isinstance(self.output, str):
                 output = input_data.kwargs[self.output]
             else:
-                raise ValueError(
-                    f"self.output {self.output} value is " f"error"
-                )
-        if "reduce" not in input_data.kwargs.keys():
+                raise ValueError(f"self.output {self.output} value is error")
+        if "reduce" not in input_data.kwargs:
             input_data.kwargs["reduce"] = 0
         return output

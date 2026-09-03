@@ -9,9 +9,10 @@
 #!/usr/bin/python3
 
 import sys
+
+import ml_dtypes
 import numpy as np
 import torch
-import ml_dtypes
 
 
 def gen_golden_data_simple(shape, dtype, input_range, dim):

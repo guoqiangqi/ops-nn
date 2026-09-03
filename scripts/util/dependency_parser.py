@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,14 +9,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import os
-import re
-import sys
 import argparse
 import logging
+import os
+import re
 import subprocess
+import sys
 from pathlib import Path
-
 
 KEYS = [
     "OP_CATEGORY",
@@ -66,7 +64,7 @@ def check_pytorch_extension_op(cmake_file: Path) -> bool:
         content = cmake_file.read_text(encoding="utf-8")
         content_no_comment = comment_pattern.sub("", content)
         return add_sources_pattern.search(content_no_comment) is not None
-    except (IOError, UnicodeDecodeError) as e:
+    except (OSError, UnicodeDecodeError) as e:
         logging.warning("Failed to read CMakeLists.txt: %s, error: %s", cmake_file, e)
         return False
 
@@ -80,7 +78,6 @@ class OpDependenciesParser:
         self.parse_dependency(build_path)
         self.parse_pytorch_extension_ops(build_path)
         self.framework_only_ops = self.parse_common_framework_ops(build_path)
-        pass
 
     def find_all_dependency(self, op, result_dependencies, all_dependencies, src_op):
         if op not in self.all_ops:

@@ -61,6 +61,7 @@ Reference (mirrors docs/aclnnSwigluMxQuant.md and kernel ComputeVfSwigluV1-V4):
 """
 
 import math
+
 import numpy as np
 
 try:
@@ -78,8 +79,8 @@ except ImportError:
     _fp8_e8m0 = None
 
 try:
-    from ml_dtypes import float4_e2m1_fn as _fp4_e2m1
     from ml_dtypes import float4_e1m2_fn as _fp4_e1m2
+    from ml_dtypes import float4_e2m1_fn as _fp4_e2m1
 except ImportError:
     _fp4_e2m1 = None
     _fp4_e1m2 = None
@@ -157,7 +158,7 @@ def _swiglu(
 
 def _mx_quantize(data_fp32, axis_pos, dst_type, block_size, round_mode, scale_alg):
     """Dynamic MX quantization, returns (quantized_y, mxscale)."""
-    dst_name, dst_dtype, emax = _DST_TYPE_MAP[dst_type]
+    _dst_name, dst_dtype, emax = _DST_TYPE_MAP[dst_type]
 
     shape = list(data_fp32.shape)
     pre_q = _prod(shape[:axis_pos]) if axis_pos > 0 else 1
@@ -239,9 +240,7 @@ def __golden_swiglu_mx_quant(*input_arrays, **kwargs):
     dim_pos = activate_dim % ndim
     axis_pos = axis % ndim
 
-    if "bfloat16" in str(x.dtype):
-        x_fp32 = x.astype(np.float32)
-    elif "float16" in str(x.dtype):
+    if "bfloat16" in str(x.dtype) or "float16" in str(x.dtype):
         x_fp32 = x.astype(np.float32)
     else:
         x_fp32 = x.astype(np.float32)
@@ -277,7 +276,7 @@ def __golden_swiglu_mx_quant(*input_arrays, **kwargs):
         start = 0
         for gv in group_index:
             gv = int(gv)
-            y_part, scale_part, dst_dt = _mx_quantize(
+            y_part, scale_part, _dst_dt = _mx_quantize(
                 swiglu_fp32[start : start + gv],
                 axis_pos,
                 dst_type,

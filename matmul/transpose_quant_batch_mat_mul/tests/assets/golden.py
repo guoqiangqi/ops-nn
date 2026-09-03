@@ -10,7 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import numpy as np
-from ml_dtypes import bfloat16, float8_e5m2, float8_e4m3fn
+from ml_dtypes import bfloat16, float8_e4m3fn, float8_e5m2
 
 __golden__ = {
     "kernel": {"transpose_quant_batch_mat_mul": "transpose_quant_batch_mat_mul_golden"},
@@ -213,7 +213,7 @@ def _cast_output_dtype(arr, dtype_name):
 
 
 def _nz_to_nd(data, dtype_str, ori_shape=None):
-    m0, n0 = _FRACTAL_DIMS.get(dtype_str, (16, 16))
+    _m0, _n0 = _FRACTAL_DIMS.get(dtype_str, (16, 16))
     shape = data.shape
     batch_dims = len(shape) - 4
     perm = list(range(batch_dims)) + [

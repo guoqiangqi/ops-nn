@@ -26,7 +26,6 @@ sys.path.insert(
 )
 import matmul_golden_util as _util
 
-
 _DTYPE_ATTR_MAP = {1: np.float16, 27: bfloat16}
 
 

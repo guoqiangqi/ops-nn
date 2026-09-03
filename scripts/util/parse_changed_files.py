@@ -1,5 +1,4 @@
 ##!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,12 +9,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import logging
 import os
 import re
 import sys
-import logging
-from dependency_parser import OpDependenciesParser
 
+from dependency_parser import OpDependenciesParser
 
 OP_CATEGORY_LIST = []
 logging.basicConfig(level=logging.INFO, stream=sys.stdout)
@@ -124,10 +123,8 @@ class OpHostUt(UtMatcher):
         )
         if m:
             op = m.group(2)
-            if op.startswith("test_"):
-                op = op[len("test_") :]
-            if op.endswith("_onnx_plugin"):
-                op = op[: -len("_onnx_plugin")]
+            op = op.removeprefix("test_")
+            op = op.removesuffix("_onnx_plugin")
             self.ops.add(op)
             return True
         if self.soc_version == "default":
@@ -222,7 +219,7 @@ def check_common_framework_ut(changed_file):
             changed_file,
             os.path.relpath(ut_file, base_path).replace(os.sep, "/"),
         )
-        exit(1)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
@@ -235,11 +232,11 @@ if __name__ == "__main__":
         logging.error(
             "[ERROR] change file is not exist, can not get file change info in this pull request."
         )
-        exit(1)
+        sys.exit(1)
     with open(changed_files_info_file) as or_f:
         changed_files = or_f.readlines()
     for changed_file in changed_files:
-        if not os.path.exists(r"{}".format(changed_file.strip())):
+        if not os.path.exists(rf"{changed_file.strip()}"):
             continue
         changed_file = (
             str(os.path.relpath(changed_file, os.getenv("BASE_PATH")))
@@ -252,7 +249,7 @@ if __name__ == "__main__":
         changed_file = os.path.join(os.getenv("BASE_PATH"), changed_file)
         for ut_matchers in UT_MATCHERS.values():
             soc_hit = False
-            for _, ut_matcher in ut_matchers.items():
+            for ut_matcher in ut_matchers.values():
                 if ut_matcher.match(
                     changed_file, is_experimental=is_experimental, soc_hit=soc_hit
                 ):
@@ -271,8 +268,7 @@ if __name__ == "__main__":
                 )  # 根据反向依赖，获取编译依赖
                 compile_ops = ";".join(list(set(op_dependencies)))
                 print(
-                    "%s:%s:%s:%s "
-                    % (
+                    "{}:{}:{}:{} ".format(
                         key,
                         ";".join(reverse_op_dependencies),
                         compile_ops,

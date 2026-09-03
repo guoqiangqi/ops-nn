@@ -41,13 +41,12 @@ using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
 constexpr int32_t QUE_DEPTH = 1;
 
-template<typename T>
+template <typename T>
 class SoftmaxGrad {
 public:
     __aicore__ inline SoftmaxGrad() {}
 
-    __aicore__ inline void Init(GM_ADDR y, GM_ADDR dy, GM_ADDR dx,
-                                const SoftmaxGradTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR y, GM_ADDR dy, GM_ADDR dx, const SoftmaxGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -55,8 +54,8 @@ private:
 
 private:
     TPipe pipe;
-    TQue<QuePosition::VECIN,  QUE_DEPTH> inQueueY;
-    TQue<QuePosition::VECIN,  QUE_DEPTH> inQueueDy;
+    TQue<QuePosition::VECIN, QUE_DEPTH> inQueueY;
+    TQue<QuePosition::VECIN, QUE_DEPTH> inQueueDy;
     TQue<QuePosition::VECOUT, QUE_DEPTH> outQueueDx;
 
     // 全精度路径 (T=float): 存放 Mul(y,dy) 和 ReduceSum 结果
@@ -81,13 +80,11 @@ private:
     uint64_t coreRows;
 };
 
-template<typename T>
-__aicore__ inline void SoftmaxGrad<T>::Init(
-    GM_ADDR y, GM_ADDR dy, GM_ADDR dx,
-    const SoftmaxGradTilingData* tilingData)
+template <typename T>
+__aicore__ inline void SoftmaxGrad<T>::Init(GM_ADDR y, GM_ADDR dy, GM_ADDR dx, const SoftmaxGradTilingData* tilingData)
 {
-    this->N       = tilingData->N;
-    this->C       = tilingData->C;
+    this->N = tilingData->N;
+    this->C = tilingData->C;
     this->CPadded = tilingData->CPadded;
 
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
@@ -102,37 +99,37 @@ __aicore__ inline void SoftmaxGrad<T>::Init(
     }
 
     // GM 按 N * C 分配（行步长 = C，原始列数）
-    yGm.SetGlobalBuffer((__gm__ T*)y,  this->N * this->C);
+    yGm.SetGlobalBuffer((__gm__ T*)y, this->N * this->C);
     dyGm.SetGlobalBuffer((__gm__ T*)dy, this->N * this->C);
     dxGm.SetGlobalBuffer((__gm__ T*)dx, this->N * this->C);
 
     // TQue 容量 CPadded 元素
-    pipe.InitBuffer(inQueueY,   BUFFER_NUM, static_cast<uint32_t>(this->CPadded * sizeof(T)));
-    pipe.InitBuffer(inQueueDy,  BUFFER_NUM, static_cast<uint32_t>(this->CPadded * sizeof(T)));
+    pipe.InitBuffer(inQueueY, BUFFER_NUM, static_cast<uint32_t>(this->CPadded * sizeof(T)));
+    pipe.InitBuffer(inQueueDy, BUFFER_NUM, static_cast<uint32_t>(this->CPadded * sizeof(T)));
     pipe.InitBuffer(outQueueDx, BUFFER_NUM, static_cast<uint32_t>(this->CPadded * sizeof(T)));
 
     // reduceBuf 大小计算（ReduceSum 要求 dst/sharedTmpBuffer 255B 对齐）
     const uint64_t elemPerRepeat = 256u / sizeof(T);
-    const uint64_t elemPerBlock  = 32u  / sizeof(T);
-    const uint64_t firstRepeats  = (this->CPadded + elemPerRepeat - 1u) / elemPerRepeat;
-    const uint64_t alignedElems  = ((firstRepeats + elemPerBlock - 1u) / elemPerBlock) * elemPerBlock;
+    const uint64_t elemPerBlock = 32u / sizeof(T);
+    const uint64_t firstRepeats = (this->CPadded + elemPerRepeat - 1u) / elemPerRepeat;
+    const uint64_t alignedElems = ((firstRepeats + elemPerBlock - 1u) / elemPerBlock) * elemPerBlock;
 
     if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
         // 半精度路径：使用 float 中间缓冲区
         // tmpBuf/reduceBuf 不用；cast 系列用于 float 计算
-        pipe.InitBuffer(castYFloat,      static_cast<uint32_t>(this->CPadded * sizeof(float)));
-        pipe.InitBuffer(castDyFloat,     static_cast<uint32_t>(this->CPadded * sizeof(float)));
-        pipe.InitBuffer(castTmpFloat,    static_cast<uint32_t>(this->CPadded * sizeof(float)));
+        pipe.InitBuffer(castYFloat, static_cast<uint32_t>(this->CPadded * sizeof(float)));
+        pipe.InitBuffer(castDyFloat, static_cast<uint32_t>(this->CPadded * sizeof(float)));
+        pipe.InitBuffer(castTmpFloat, static_cast<uint32_t>(this->CPadded * sizeof(float)));
         pipe.InitBuffer(castReduceFloat, static_cast<uint32_t>(alignedElems * sizeof(float)));
-        pipe.InitBuffer(castDxFloat,     static_cast<uint32_t>(this->CPadded * sizeof(float)));
+        pipe.InitBuffer(castDxFloat, static_cast<uint32_t>(this->CPadded * sizeof(float)));
     } else {
         // 全精度路径：直接使用 T 类型缓冲区
-        pipe.InitBuffer(tmpBuf,    static_cast<uint32_t>(this->CPadded * sizeof(T)));
+        pipe.InitBuffer(tmpBuf, static_cast<uint32_t>(this->CPadded * sizeof(T)));
         pipe.InitBuffer(reduceBuf, static_cast<uint32_t>(alignedElems * sizeof(T)));
     }
 }
 
-template<typename T>
+template <typename T>
 __aicore__ inline void SoftmaxGrad<T>::Process()
 {
     for (uint64_t i = 0; i < this->coreRows; i++) {
@@ -140,7 +137,7 @@ __aicore__ inline void SoftmaxGrad<T>::Process()
     }
 }
 
-template<typename T>
+template <typename T>
 __aicore__ inline void SoftmaxGrad<T>::ProcessRow(uint64_t rowIdx)
 {
     // 行偏移用 C（GM 按原始 [N,C] 分配，行步长为 C）
@@ -149,40 +146,39 @@ __aicore__ inline void SoftmaxGrad<T>::ProcessRow(uint64_t rowIdx)
     // Step 1: 用 DataCopyPad 统一加载 y[i], dy[i]
     //   blockLen 单位为字节 = C * sizeof(T)，只搬运有效数据
     //   rightPadding = CPadded - C，右侧填 0 到 32B 对齐边界
-    LocalTensor<T> yLocal  = inQueueY.AllocTensor<T>();
+    LocalTensor<T> yLocal = inQueueY.AllocTensor<T>();
     LocalTensor<T> dyLocal = inQueueDy.AllocTensor<T>();
 
     uint32_t dataBytes = static_cast<uint32_t>(this->C * sizeof(T));
-    uint32_t padElems  = static_cast<uint32_t>(this->CPadded - this->C);
+    uint32_t padElems = static_cast<uint32_t>(this->CPadded - this->C);
     {
         DataCopyExtParams copyParams{1, dataBytes, 0, 0, 0};
         DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(padElems), static_cast<T>(0)};
-        DataCopyPad(yLocal,  yGm[offset], copyParams, padParams);
+        DataCopyPad(yLocal, yGm[offset], copyParams, padParams);
         DataCopyPad(dyLocal, dyGm[offset], copyParams, padParams);
     }
     inQueueY.EnQue(yLocal);
     inQueueDy.EnQue(dyLocal);
-    yLocal  = inQueueY.DeQue<T>();
+    yLocal = inQueueY.DeQue<T>();
     dyLocal = inQueueDy.DeQue<T>();
 
     if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
         // ---- 半精度路径：Cast 到 float → 计算 → Cast 回 T ----
 
-        LocalTensor<float> yFloat     = castYFloat.Get<float>();
-        LocalTensor<float> dyFloat    = castDyFloat.Get<float>();
-        LocalTensor<float> tmpFloat   = castTmpFloat.Get<float>();
+        LocalTensor<float> yFloat = castYFloat.Get<float>();
+        LocalTensor<float> dyFloat = castDyFloat.Get<float>();
+        LocalTensor<float> tmpFloat = castTmpFloat.Get<float>();
         LocalTensor<float> reduceFloat = castReduceFloat.Get<float>();
-        LocalTensor<float> dxFloat    = castDxFloat.Get<float>();
+        LocalTensor<float> dxFloat = castDxFloat.Get<float>();
 
-        Cast(yFloat,  yLocal,  RoundMode::CAST_NONE, static_cast<uint32_t>(this->CPadded));
+        Cast(yFloat, yLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(this->CPadded));
         Cast(dyFloat, dyLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(this->CPadded));
 
         // tmpFloat = y * dy（pad 区已填 0，乘积为 0 不影响 dot）
         Mul(tmpFloat, yFloat, dyFloat, static_cast<uint32_t>(this->CPadded));
 
         // dot = ReduceSum(tmpFloat)
-        ReduceSum<float>(reduceFloat, tmpFloat, reduceFloat,
-                         static_cast<int32_t>(this->CPadded));
+        ReduceSum<float>(reduceFloat, tmpFloat, reduceFloat, static_cast<int32_t>(this->CPadded));
 
         // V_S fence
         int32_t vsEvt = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -212,15 +208,14 @@ __aicore__ inline void SoftmaxGrad<T>::ProcessRow(uint64_t rowIdx)
     } else {
         // ---- 全精度路径 (T = float)：直接计算 ----
 
-        LocalTensor<T> tmpLocal    = tmpBuf.Get<T>();
+        LocalTensor<T> tmpLocal = tmpBuf.Get<T>();
         LocalTensor<T> reduceLocal = reduceBuf.Get<T>();
 
         // tmp = y * dy
         Mul(tmpLocal, yLocal, dyLocal, static_cast<uint32_t>(this->CPadded));
 
         // dot = ReduceSum(tmp)
-        ReduceSum<T>(reduceLocal, tmpLocal, reduceLocal,
-                     static_cast<int32_t>(this->CPadded));
+        ReduceSum<T>(reduceLocal, tmpLocal, reduceLocal, static_cast<int32_t>(this->CPadded));
 
         // V_S fence
         int32_t vsEvt = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -243,7 +238,6 @@ __aicore__ inline void SoftmaxGrad<T>::ProcessRow(uint64_t rowIdx)
             DataCopyPad(dxGm[offset], dxLocal, writeParams);
         }
         outQueueDx.FreeTensor(dxLocal);
-
     }
 
     inQueueY.FreeTensor(yLocal);

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
@@ -11,8 +10,9 @@
 # ----------------------------------------------------------------------------
 
 import sys
+
 import numpy as np
-import torch
+
 
 def gen_golden_data_simple(n, l, dtype):
     # np.random.seed(1)

@@ -33,22 +33,23 @@ namespace optiling {
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr uint32_t BUFFER_NUM = 2;
 
-#define UB_NUM_FLOAT  15U
-#define UB_NUM_OTHER  25U
+#define UB_NUM_FLOAT 15U
+#define UB_NUM_OTHER 25U
 
 static const gert::Shape g_vec_1_shape = {1};
 
-struct HingeLossGradCompileInfo {
-};
+struct HingeLossGradCompileInfo {};
 
-inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
-  if (in_shape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return in_shape;
+inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
+{
+    if (in_shape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return in_shape;
 }
 
-static int64_t GetTypeSize(ge::DataType dtype) {
+static int64_t GetTypeSize(ge::DataType dtype)
+{
     if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) {
         return 2;
     }
@@ -116,31 +117,23 @@ static ge::graphStatus HingeLossGradTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalIdx;
     ge::DataType dataType;
 
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     HingeLossGradTilingData* tiling = context->GetTilingData<HingeLossGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
 
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(HingeLossGradTilingData), 0, sizeof(HingeLossGradTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tiling, sizeof(HingeLossGradTilingData), 0, sizeof(HingeLossGradTilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     // Total element count
     int64_t totalLength = totalIdx;
@@ -152,7 +145,8 @@ static ge::graphStatus HingeLossGradTilingFunc(gert::TilingContext* context)
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
     uint64_t ubDataNumber = (dataType == ge::DT_FLOAT) ? UB_NUM_FLOAT : UB_NUM_OTHER;
     uint64_t tileBlockNum = (static_cast<uint64_t>(ubSize) / static_cast<uint64_t>(ubBlockSize)) / ubDataNumber;
-    int64_t tileDataNum = static_cast<int64_t>((tileBlockNum * static_cast<uint64_t>(ubBlockSize)) / static_cast<uint64_t>(typeSize));
+    int64_t tileDataNum = static_cast<int64_t>((tileBlockNum * static_cast<uint64_t>(ubBlockSize)) /
+                                               static_cast<uint64_t>(typeSize));
     if (tileDataNum == 0) {
         tileDataNum = 1;
     }
@@ -200,5 +194,7 @@ static ge::graphStatus TilingParseForHingeLossGrad([[maybe_unused]] gert::Tiling
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(HingeLossGrad).Tiling(HingeLossGradTilingFunc).TilingParse<HingeLossGradCompileInfo>(TilingParseForHingeLossGrad);
+IMPL_OP_OPTILING(HingeLossGrad)
+    .Tiling(HingeLossGradTilingFunc)
+    .TilingParse<HingeLossGradCompileInfo>(TilingParseForHingeLossGrad);
 } // namespace optiling

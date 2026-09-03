@@ -27,9 +27,10 @@ namespace optiling {
 namespace matmul_v3_advanced {
 class MatMulV3BasicStreamKTiling : public MatMulV3BaseTiling {
 public:
-    MatMulV3BasicStreamKTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3BaseTiling(context, cfg){};
+    MatMulV3BasicStreamKTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
+        : MatMulV3BaseTiling(context, cfg) {};
 
-    ~MatMulV3BasicStreamKTiling() override{};
+    ~MatMulV3BasicStreamKTiling() override {};
 
 protected:
     bool IsCapable() override;

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
@@ -13,6 +12,7 @@ import sys
 
 import numpy as np
 from bfloat16 import bfloat16
+
 
 def compare_data(dx_dtype):
     if dx_dtype == "bfloat16":
@@ -28,6 +28,7 @@ def compare_data(dx_dtype):
     check_dx = np.allclose(dx, golden_dx, 0.005, 0.005)
     if not check_dx:
         raise RuntimeError("dx compare failed")
+
 
 if __name__ == "__main__":
     compare_data(*sys.argv[1:])

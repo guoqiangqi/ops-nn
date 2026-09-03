@@ -94,8 +94,7 @@ def write_log(dtype, tol_cfg, results, all_lines):
         f.write(f"Tolerance: rtol={tol_cfg['rtol']}, atol={tol_cfg['atol']}\n")
         f.write("=" * 64 + "\n\n")
         for lines in all_lines:
-            for line in lines:
-                f.write(line + "\n")
+            f.writelines(line + "\n" for line in lines)
             f.write("\n")
         f.write(f"Result: {passed} PASSED, {failed} FAILED\n")
 
@@ -136,6 +135,6 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: compare_data.py <dtype>")
         print(f"  Supported dtypes: {list(TOLERANCE.keys())}")
-        exit(1)
+        sys.exit(1)
     ret = process(sys.argv[1])
-    exit(0 if ret else 1)
+    sys.exit(0 if ret else 1)

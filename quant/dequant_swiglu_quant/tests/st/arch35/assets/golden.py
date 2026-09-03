@@ -81,10 +81,10 @@ try:
     )
 except ImportError:  # pragma: no cover - fall back to ml_dtypes directly
     from ml_dtypes import bfloat16 as _bf16_dtype
+    from ml_dtypes import float4_e1m2 as _f4e1m2_dtype
+    from ml_dtypes import float4_e2m1fn as _f4e2m1_dtype
     from ml_dtypes import float8_e4m3fn as _f8e4m3_dtype
     from ml_dtypes import float8_e5m2 as _f8e5m2_dtype
-    from ml_dtypes import float4_e2m1fn as _f4e2m1_dtype
-    from ml_dtypes import float4_e1m2 as _f4e1m2_dtype
 
     def numpy_bfloat16():
         return _bf16_dtype

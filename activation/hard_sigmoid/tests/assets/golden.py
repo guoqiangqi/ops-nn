@@ -10,7 +10,6 @@
 import numpy as np
 import torch
 
-
 __spec__ = {
     "hard_sigmoid": "HardSigmoidKernelSpec",
     "aclnnHardsigmoid": "HardSigmoidAclnnSpec",

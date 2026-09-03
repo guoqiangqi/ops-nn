@@ -13,12 +13,12 @@ try:
     from typing import Optional
 
     import torch
-    from torchair.ge import attr
-    from torchair.ge._ge_graph import Tensor, TensorSpec
-    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
+    from torchair._ge_concrete_graph.compat_ir import IrDef, ge_op
     from torchair._ge_concrete_graph.fx2ge_converter import (
         register_fx_node_ge_converter,
     )
+    from torchair.ge import attr
+    from torchair.ge._ge_graph import Tensor, TensorSpec
 
     _TORCHAIR_AVAILABLE = True
 except ImportError:
@@ -29,8 +29,8 @@ if _TORCHAIR_AVAILABLE:
     @register_fx_node_ge_converter(torch.ops.cann_ops_nn.swiglu_group.default)
     def convert_swiglu_group(
         x: Tensor,
-        weight: Optional[Tensor] = None,
-        group_index: Optional[Tensor] = None,
+        weight: Tensor | None = None,
+        group_index: Tensor | None = None,
         *,
         clamp_limit: float = -1.0,
         meta_outputs: TensorSpec = None,

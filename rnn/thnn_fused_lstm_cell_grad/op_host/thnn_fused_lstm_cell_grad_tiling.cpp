@@ -51,7 +51,7 @@ const int64_t MIN_BASE_SHAPE = 2048;
 
 class ThnnFusedLstmCellGradTiling {
 public:
-    explicit ThnnFusedLstmCellGradTiling(gert::TilingContext* context) : context_(context){};
+    explicit ThnnFusedLstmCellGradTiling(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus Init();
     void SetTilingData();
     bool CheckParamsDtype();

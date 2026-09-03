@@ -34,21 +34,16 @@
 
 class ApplyCenteredRMSProp : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ApplyCenteredRMSProp SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ApplyCenteredRMSProp SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ApplyCenteredRMSProp TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ApplyCenteredRMSProp TearDown" << std::endl; }
 };
 
 static std::vector<int64_t> ShapeToVec(const gert::Shape* s)
 {
     std::vector<int64_t> v;
-    if (s == nullptr) return v;
+    if (s == nullptr)
+        return v;
     for (size_t i = 0; i < s->GetDimNum(); ++i) {
         v.push_back(s->GetDim(i));
     }
@@ -58,10 +53,8 @@ static std::vector<int64_t> ShapeToVec(const gert::Shape* s)
 // Drive InferShape via the Faker holder, then read the single output shape back
 // through the holder's context (writes inside InferShape don't propagate to
 // caller-side StorageShape arguments — they must be read from the context).
-static ge::graphStatus RunAndGetOutputShapes(
-    gert::StorageShape& tensorShape,
-    gert::StorageShape& scalarShape,
-    std::vector<std::vector<int64_t>>& outputDims)
+static ge::graphStatus RunAndGetOutputShapes(gert::StorageShape& tensorShape, gert::StorageShape& scalarShape,
+                                             std::vector<std::vector<int64_t>>& outputDims)
 {
     auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyCenteredRMSProp");
     if (opImpl == nullptr) {
@@ -76,10 +69,8 @@ static ge::graphStatus RunAndGetOutputShapes(
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(9, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&tensorShape, &tensorShape, &tensorShape, &tensorShape,
-                           &scalarShape, &scalarShape, &scalarShape, &scalarShape,
-                           &tensorShape})
+                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &tensorShape, &scalarShape, &scalarShape,
+                                    &scalarShape, &scalarShape, &tensorShape})
                       .OutputShapes({&o0})
                       .Build();
 

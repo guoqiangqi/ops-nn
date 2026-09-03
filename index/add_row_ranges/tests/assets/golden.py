@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -64,10 +63,8 @@ class AddRowRangesComposeSpec:
                 end = max(end + k, 0)
 
             # 3. clip to [0, K]
-            if start > k:
-                start = k
-            if end > k:
-                end = k
+            start = min(start, k)
+            end = min(end, k)
 
             # 4. post-clip empty range check
             if start >= end:
@@ -109,10 +106,8 @@ class AddRowRangesComposeSpec:
                     end = max(end + k, 0)
 
                 # clip to [0, K]
-                if start > k:
-                    start = k
-                if end > k:
-                    end = k
+                start = min(start, k)
+                end = min(end, k)
 
                 # post-clip empty range check
                 if start >= end:

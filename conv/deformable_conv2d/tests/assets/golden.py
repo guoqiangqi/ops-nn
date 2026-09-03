@@ -225,10 +225,10 @@ def deformable_conv2d_golden(
     weight,
     offset,
     bias_optional=None,
-    kernel_size: list = None,
-    stride: list = [1, 1, 1, 1],
-    padding: list = [0, 0, 0, 0],
-    dilation: list = [1, 1, 1, 1],
+    kernel_size: list | None = None,
+    stride: list | None = None,
+    padding: list | None = None,
+    dilation: list | None = None,
     groups: int = 1,
     deformable_groups: int = 1,
     modulated: bool = True,
@@ -263,6 +263,12 @@ def deformable_conv2d_golden(
     Note: Parameters are passed by position order from TTK, matching C header signature.
           Default values are for documentation purpose only.
     """
+    if dilation is None:
+        dilation = [1, 1, 1, 1]
+    if padding is None:
+        padding = [0, 0, 0, 0]
+    if stride is None:
+        stride = [1, 1, 1, 1]
     bias = bias_optional
     kernelSize = kernel_size if kernel_size is not None else kwargs.get("kernelSize")
     deformableGroups = (

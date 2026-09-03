@@ -54,6 +54,6 @@ REG_OP(FusedAddRmsNorm)
     .ATTR(scale, Float, 1.0f)
     .OP_END_FACTORY_REG(FusedAddRmsNorm)
 
-}  // namespace ge
+} // namespace ge
 
-#endif  // OPS_NORM_FUSED_ADD_RMS_NORM_PROTO_H_
+#endif // OPS_NORM_FUSED_ADD_RMS_NORM_PROTO_H_

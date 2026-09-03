@@ -21,7 +21,7 @@ def max_pool_v3_golden(
     ksize,
     strides,
     padding_mode="CALCULATED",
-    pads=[0, 0, 0, 0],
+    pads=None,
     data_format="NCHW",
     global_pooling=False,
     ceil_mode=False,
@@ -41,6 +41,8 @@ def max_pool_v3_golden(
     """
     import tensorflow as tf
 
+    if pads is None:
+        pads = [0, 0, 0, 0]
     tf.compat.v1.disable_eager_execution()
 
     inputx = x

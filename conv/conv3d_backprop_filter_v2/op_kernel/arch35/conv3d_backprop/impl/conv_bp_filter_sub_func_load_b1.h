@@ -289,7 +289,7 @@ static __aicore__ inline bool CalB1HiCopyParamsSplitKernelHW(Intf* self, uint64_
     }
 
     if (b1SrcHiGm < 0) {
-        //起始地址计算
+        // 起始地址计算
         hiParams.padUp = -b1SrcHiGm;
         hiParams.hiUpValidOffset = Ceil(hiParams.padUp, self->ctx.tiling_->strideH) * self->ctx.tiling_->strideH -
                                    hiParams.padUp;

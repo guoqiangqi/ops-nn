@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 __golden__ = {"kernel": {"avg_pool": "avg_pool_golden"}}
 
 
@@ -79,7 +78,7 @@ def avg_pool_golden(x, ksize, strides, padding, data_format="NHWC", **kwargs):
         if data_format == "NCHW":
             out = np.transpose(out, (0, 3, 1, 2))
         return out.astype(input_dtype, copy=False)
-    x, conv_filter, assist_matrix, bias = input_arrays
+    x, _conv_filter, _assist_matrix, _bias = input_arrays
     # 5HD input only
     if len(x.shape) != 5:
         raise RuntimeError(

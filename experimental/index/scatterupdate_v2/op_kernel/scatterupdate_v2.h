@@ -127,7 +127,7 @@ __aicore__ inline void ScatterupdateV2<TYPE_X, TYPE_Y, TYPE_Z>::Compute(uint32_t
                                                                         uint8_t& isinside, int64_t& inbegin,
                                                                         int64_t& outbegin, int64_t& num)
 {
-    //不在区间内的两种情况
+    // 不在区间内的两种情况
     isinside = 1;
     if (x1 >= this->high || x2 < this->low)
         isinside = 0;

@@ -18,7 +18,7 @@
           "name": "input",
           "index": 1,
           "dtype": "float16",
-          "format": "ND", 
+          "format": "ND",
           "paramType": "required",
           "shape": [
             -2

@@ -12,27 +12,29 @@
 
 import numpy as np
 
-__input__ = {
-    "kernel": {
-        "quant_conv3d": "quant_conv3d_input"
-    }
-}
+__input__ = {"kernel": {"quant_conv3d": "quant_conv3d_input"}}
 
 NCDHW_FORMAT = "NCDHW"
 
 
-def quant_conv3d_input(x, filter, scale, bias=None, offset=None,
-                        *,
-                        dtype: int,
-                        strides: list,
-                        pads: list = [0, 0, 0, 0, 0, 0],
-                        dilations: list = [1, 1, 1, 1, 1],
-                        groups: int = 1,
-                        data_format: str = NCDHW_FORMAT,
-                        offset_x: int = 0,
-                        round_mode: str = "rint",
-                        pad_mode: str = "SPECIFIC",
-                        **kwargs):
+def quant_conv3d_input(
+    x,
+    filter,
+    scale,
+    bias=None,
+    offset=None,
+    *,
+    dtype: int,
+    strides: list,
+    pads: list | None = None,
+    dilations: list | None = None,
+    groups: int = 1,
+    data_format: str = NCDHW_FORMAT,
+    offset_x: int = 0,
+    round_mode: str = "rint",
+    pad_mode: str = "SPECIFIC",
+    **kwargs,
+):
     """
     Input function for quant_conv3d.
     All the parameters (names and order) follow @quant_conv3d_def.cpp without outputs.
@@ -52,8 +54,10 @@ def quant_conv3d_input(x, filter, scale, bias=None, offset=None,
         List of processed inputs for dynamic case
     """
 
-
-
+    if dilations is None:
+        dilations = [1, 1, 1, 1, 1]
+    if pads is None:
+        pads = [0, 0, 0, 0, 0, 0]
     x_input = x
     filter_input = filter
     scale_input = scale
@@ -61,8 +65,14 @@ def quant_conv3d_input(x, filter, scale, bias=None, offset=None,
     offset_input = offset
 
     if scale_input is not None:
-        scale_np = scale_input if isinstance(scale_input, np.ndarray) else np.array(scale_input)
-        scale_input = np.bitwise_and(scale_np.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
+        scale_np = (
+            scale_input
+            if isinstance(scale_input, np.ndarray)
+            else np.array(scale_input)
+        )
+        scale_input = np.bitwise_and(
+            scale_np.astype(np.float32).view(np.uint32), 0xFFFFE000
+        ).view(np.float32)
         scale_input = scale_input.view(np.uint32).astype(scale_np.dtype)
 
     return [x_input, filter_input, scale_input, bias_input, offset_input]

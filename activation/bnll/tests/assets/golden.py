@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -12,15 +11,11 @@
 
 import numpy as np
 
-__golden__ = {
-    "kernel": {
-        "bnll": "bnll_golden"
-    }
-}
+__golden__ = {"kernel": {"bnll": "bnll_golden"}}
 
 
 def bnll_golden(x, **kwargs):
-    '''
+    """
     Golden function for BNLL kernel.
     BNLL(x) = ln(1 + exp(x))
 
@@ -35,14 +30,12 @@ def bnll_golden(x, **kwargs):
 
     Returns:
         Output tensor with same dtype as input (numpy.ndarray)
-    '''
+    """
     input_dtype = x.dtype
     x_f64 = x.astype(np.float64)
 
     result = np.where(
-        x_f64 > 0,
-        x_f64 + np.log1p(np.exp(-x_f64)),
-        np.log1p(np.exp(x_f64))
+        x_f64 > 0, x_f64 + np.log1p(np.exp(-x_f64)), np.log1p(np.exp(x_f64))
     )
 
     return result.astype(input_dtype, copy=False)

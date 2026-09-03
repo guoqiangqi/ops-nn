@@ -6,9 +6,10 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-import numpy as np
-import ml_dtypes
 import sys
+
+import ml_dtypes
+import numpy as np
 
 
 def softmax(x, dtype):
@@ -50,7 +51,7 @@ def masked_softmax_with_rel_pos_bias_data(BS, W, N, S1, S2, dtype, tilingkey):
     y = np.multiply(x, scaleValue)
     y = np.add(y, atten_mask)
     y = np.add(y, bias)
-    y, x_mas, x_sum = softmax(y, dtype)
+    y, _x_mas, _x_sum = softmax(y, dtype)
     y.astype(dtype).tofile("golden_y.bin")
 
 

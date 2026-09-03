@@ -55,8 +55,8 @@ OUT of the repo tree to keep the source checkout clean.
 
 import hashlib
 import os
-import sys
 import random
+import sys
 
 # ---- TilingKey boundary knobs (see module docstring) -------------------------------------------
 FULL_LOAD_MC_CAP = 4096  # M*C <= this  -> full_load  (safe for any ubSize >= 192KiB)
@@ -130,10 +130,10 @@ def add_seeds_and_ndhwc_mirror(rows):
     arch35 放宽出来的面。按 key x dtype 分层、每层按规模均匀取 1/4 做 NDHWC 镜像，让 A2 的
     本来面也进泛化。format 只是标签，数据排布一致，故不必整套翻倍。
     """
-    import csv as _csv
     import ast as _ast
-    import io as _io
     import collections as _collections
+    import csv as _csv
+    import io as _io
     import re as _re
 
     reader = _csv.DictReader(_io.StringIO("\n".join(rows)))
@@ -195,16 +195,10 @@ def build_row(name, dt, n, d, h, w, c, remark):
     x_shape = t([n, d, h, w, c])
     var_shape = t([n, 1, 1, 1, c])
     g_shape = t([c])
-    in_shapes = "(%s, %s, %s, %s, %s)" % (
-        x_shape,
-        x_shape,
-        var_shape,
-        var_shape,
-        g_shape,
-    )
-    out_shapes = "(%s, %s, %s)" % (x_shape, g_shape, g_shape)
-    in_dtypes = "(" + ", ".join(["'%s'" % dt] * 5) + ")"
-    out_dtypes = "(" + ", ".join(["'%s'" % dt] * 3) + ")"
+    in_shapes = f"({x_shape}, {x_shape}, {var_shape}, {var_shape}, {g_shape})"
+    out_shapes = f"({x_shape}, {g_shape}, {g_shape})"
+    in_dtypes = "(" + ", ".join([f"'{dt}'"] * 5) + ")"
+    out_dtypes = "(" + ", ".join([f"'{dt}'"] * 3) + ")"
     in_fmt = "(" + ", ".join(["'ND'"] * 5) + ")"
     out_fmt = "(" + ", ".join(["'ND'"] * 3) + ")"
     # per-input ranges: dy(-1,1) x(-1,1) variance(0.1,2 >=0) mean(-1,1) gamma(-1,1)
@@ -425,7 +419,7 @@ def main():
                 eidx += 1
                 name = "%s_k500_%s_N0_D%d_H%d_W%d_C%d" % (cid, DT[dt][4], d, h, w, c)
                 rows.append(
-                    build_row(name, dt, 0, d, h, w, c, "key500_empty_%s_N0" % DT[dt][4])
+                    build_row(name, dt, 0, d, h, w, c, f"key500_empty_{DT[dt][4]}_N0")
                 )
                 dist[500] += 1
     # 逐轴:D=0 / H=0 / W=0 / C=0,以及 N&W 双零
@@ -451,9 +445,7 @@ def main():
                 c,
             )
             rows.append(
-                build_row(
-                    name, dt, n, d, h, w, c, "key500_empty_%s_%s" % (DT[dt][4], tag)
-                )
+                build_row(name, dt, n, d, h, w, c, f"key500_empty_{DT[dt][4]}_{tag}")
             )
             dist[500] += 1
 

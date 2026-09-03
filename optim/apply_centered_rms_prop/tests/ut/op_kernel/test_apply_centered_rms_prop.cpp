@@ -60,7 +60,7 @@ static inline uint16_t Float2Half(float f)
     uint32_t x;
     std::memcpy(&x, &f, sizeof(x));
     uint32_t sign = (x >> 31) & 0x1;
-    int32_t  exp  = ((x >> 23) & 0xff) - 127 + 15;
+    int32_t exp = ((x >> 23) & 0xff) - 127 + 15;
     uint32_t mant = x & 0x7fffff;
     uint16_t h;
     if (exp <= 0) {
@@ -133,68 +133,61 @@ protected:
 // Launch helper: allocate 9 inputs + 1 output (var alias), fill tiling, run kernel.
 // outVar/outMg/outMs/outMom hold the in-place-updated state for the caller.
 template <typename T>
-static void LaunchOnce(
-    size_t totalNum,
-    float lrVal, float rhoVal, float momentumVal, float epsilonVal,
-    float varVal, float mgVal, float msVal, float momVal, float gradVal,
-    std::vector<uint8_t>& outVar,
-    std::vector<uint8_t>& outMg,
-    std::vector<uint8_t>& outMs,
-    std::vector<uint8_t>& outMom)
+static void LaunchOnce(size_t totalNum, float lrVal, float rhoVal, float momentumVal, float epsilonVal, float varVal,
+                       float mgVal, float msVal, float momVal, float gradVal, std::vector<uint8_t>& outVar,
+                       std::vector<uint8_t>& outMg, std::vector<uint8_t>& outMs, std::vector<uint8_t>& outMom)
 {
     constexpr size_t kElemSize = sizeof(T);
-    const size_t mainBytes   = (totalNum > 0 ? totalNum : 1) * kElemSize;
+    const size_t mainBytes = (totalNum > 0 ? totalNum : 1) * kElemSize;
     const size_t scalarBytes = 1 * kElemSize;
 
-    uint8_t* var      = (uint8_t*)AscendC::GmAlloc(mainBytes);
-    uint8_t* mg       = (uint8_t*)AscendC::GmAlloc(mainBytes);
-    uint8_t* ms       = (uint8_t*)AscendC::GmAlloc(mainBytes);
-    uint8_t* mom      = (uint8_t*)AscendC::GmAlloc(mainBytes);
-    uint8_t* lr       = (uint8_t*)AscendC::GmAlloc(scalarBytes);
-    uint8_t* rho      = (uint8_t*)AscendC::GmAlloc(scalarBytes);
+    uint8_t* var = (uint8_t*)AscendC::GmAlloc(mainBytes);
+    uint8_t* mg = (uint8_t*)AscendC::GmAlloc(mainBytes);
+    uint8_t* ms = (uint8_t*)AscendC::GmAlloc(mainBytes);
+    uint8_t* mom = (uint8_t*)AscendC::GmAlloc(mainBytes);
+    uint8_t* lr = (uint8_t*)AscendC::GmAlloc(scalarBytes);
+    uint8_t* rho = (uint8_t*)AscendC::GmAlloc(scalarBytes);
     uint8_t* momentum = (uint8_t*)AscendC::GmAlloc(scalarBytes);
-    uint8_t* epsilon  = (uint8_t*)AscendC::GmAlloc(scalarBytes);
-    uint8_t* grad     = (uint8_t*)AscendC::GmAlloc(mainBytes);
+    uint8_t* epsilon = (uint8_t*)AscendC::GmAlloc(scalarBytes);
+    uint8_t* grad = (uint8_t*)AscendC::GmAlloc(mainBytes);
     // 1 output var aliases input var (in-place); mg/ms/mom written back in-place.
     uint8_t* varOut = var;
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
-    uint8_t* tiling    = (uint8_t*)AscendC::GmAlloc(sizeof(ApplyCenteredRMSPropTilingData));
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(ApplyCenteredRMSPropTilingData));
 
     size_t fillN = totalNum > 0 ? totalNum : 1;
-    FillArray<T>(var,  fillN, varVal);
-    FillArray<T>(mg,   fillN, mgVal);
-    FillArray<T>(ms,   fillN, msVal);
-    FillArray<T>(mom,  fillN, momVal);
+    FillArray<T>(var, fillN, varVal);
+    FillArray<T>(mg, fillN, mgVal);
+    FillArray<T>(ms, fillN, msVal);
+    FillArray<T>(mom, fillN, momVal);
     FillArray<T>(grad, fillN, gradVal);
-    FillScalar<T>(lr,       lrVal);
-    FillScalar<T>(rho,      rhoVal);
+    FillScalar<T>(lr, lrVal);
+    FillScalar<T>(rho, rhoVal);
     FillScalar<T>(momentum, momentumVal);
-    FillScalar<T>(epsilon,  epsilonVal);
+    FillScalar<T>(epsilon, epsilonVal);
 
     auto* td = reinterpret_cast<ApplyCenteredRMSPropTilingData*>(tiling);
-    td->totalNum    = static_cast<int64_t>(totalNum);
+    td->totalNum = static_cast<int64_t>(totalNum);
     td->blockFactor = static_cast<int64_t>(totalNum > 0 ? totalNum : 1);
-    td->ubFactor    = static_cast<int64_t>(totalNum >= 256 ? 256 : (totalNum > 0 ? totalNum : 1));
-    td->lr = 0; td->rho = 0; td->momentum = 0; td->epsilon = 0;
-    td->scalarsValid = 0;  // force GM scalar fallback path
+    td->ubFactor = static_cast<int64_t>(totalNum >= 256 ? 256 : (totalNum > 0 ? totalNum : 1));
+    td->lr = 0;
+    td->rho = 0;
+    td->momentum = 0;
+    td->epsilon = 0;
+    td->scalarsValid = 0; // force GM scalar fallback path
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = 1;
-    auto Kernel = [](GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR d,
-                     GM_ADDR e, GM_ADDR f, GM_ADDR g, GM_ADDR h,
-                     GM_ADDR i, GM_ADDR j,
-                     GM_ADDR ws, GM_ADDR t) {
-        ::apply_centered_rms_prop<T>(a, b, c, d, e, f, g, h, i, j, ws, t);
-    };
-    ICPU_RUN_KF(Kernel, blockDim,
-                var, mg, ms, mom, lr, rho, momentum, epsilon, grad,
-                varOut, workspace, tiling);
+    auto Kernel = [](GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR d, GM_ADDR e, GM_ADDR f, GM_ADDR g, GM_ADDR h, GM_ADDR i,
+                     GM_ADDR j, GM_ADDR ws,
+                     GM_ADDR t) { ::apply_centered_rms_prop<T>(a, b, c, d, e, f, g, h, i, j, ws, t); };
+    ICPU_RUN_KF(Kernel, blockDim, var, mg, ms, mom, lr, rho, momentum, epsilon, grad, varOut, workspace, tiling);
 
     outVar.assign(var, var + mainBytes);
-    outMg.assign(mg,   mg + mainBytes);
-    outMs.assign(ms,   ms + mainBytes);
+    outMg.assign(mg, mg + mainBytes);
+    outMs.assign(ms, ms + mainBytes);
     outMom.assign(mom, mom + mainBytes);
 
     AscendC::GmFree(var);
@@ -215,8 +208,7 @@ TEST_F(apply_centered_rms_prop_kernel_test, test_fp32_small)
 {
     constexpr size_t totalNum = 256;
     std::vector<uint8_t> v, mg, ms, mom;
-    LaunchOnce<float>(totalNum, 0.01f, 0.9f, 0.1f, 1e-7f,
-                      1.0f, 0.05f, 0.5f, 0.0f, 0.2f, v, mg, ms, mom);
+    LaunchOnce<float>(totalNum, 0.01f, 0.9f, 0.1f, 1e-7f, 1.0f, 0.05f, 0.5f, 0.0f, 0.2f, v, mg, ms, mom);
     EXPECT_EQ(v.size(), totalNum * sizeof(float));
 }
 
@@ -225,8 +217,7 @@ TEST_F(apply_centered_rms_prop_kernel_test, test_fp32_large)
 {
     constexpr size_t totalNum = 2048;
     std::vector<uint8_t> v, mg, ms, mom;
-    LaunchOnce<float>(totalNum, 0.001f, 0.9f, 0.5f, 1e-7f,
-                      2.0f, 0.1f, 1.0f, 0.1f, 0.5f, v, mg, ms, mom);
+    LaunchOnce<float>(totalNum, 0.001f, 0.9f, 0.5f, 1e-7f, 2.0f, 0.1f, 1.0f, 0.1f, 0.5f, v, mg, ms, mom);
     EXPECT_EQ(v.size(), totalNum * sizeof(float));
 }
 
@@ -235,8 +226,7 @@ TEST_F(apply_centered_rms_prop_kernel_test, test_fp16_cast_path)
 {
     constexpr size_t totalNum = 256;
     std::vector<uint8_t> v, mg, ms, mom;
-    LaunchOnce<half>(totalNum, 0.01f, 0.9f, 0.1f, 1e-3f,
-                     1.0f, 0.05f, 0.5f, 0.0f, 0.2f, v, mg, ms, mom);
+    LaunchOnce<half>(totalNum, 0.01f, 0.9f, 0.1f, 1e-3f, 1.0f, 0.05f, 0.5f, 0.0f, 0.2f, v, mg, ms, mom);
     EXPECT_EQ(v.size(), totalNum * sizeof(half));
 }
 
@@ -245,8 +235,7 @@ TEST_F(apply_centered_rms_prop_kernel_test, test_bf16_cast_path)
 {
     constexpr size_t totalNum = 256;
     std::vector<uint8_t> v, mg, ms, mom;
-    LaunchOnce<bfloat16_t>(totalNum, 0.01f, 0.9f, 0.1f, 1e-3f,
-                           1.0f, 0.05f, 0.5f, 0.0f, 0.2f, v, mg, ms, mom);
+    LaunchOnce<bfloat16_t>(totalNum, 0.01f, 0.9f, 0.1f, 1e-3f, 1.0f, 0.05f, 0.5f, 0.0f, 0.2f, v, mg, ms, mom);
     EXPECT_EQ(v.size(), totalNum * sizeof(bfloat16_t));
 }
 
@@ -256,15 +245,14 @@ TEST_F(apply_centered_rms_prop_kernel_test, test_9in_1out_inplace)
 {
     constexpr size_t totalNum = 256;
     std::vector<uint8_t> v, mg, ms, mom;
-    LaunchOnce<float>(totalNum, 0.1f, 0.5f, 0.5f, 1e-3f,
-                      1.0f, 0.1f, 0.5f, 0.1f, 0.7f, v, mg, ms, mom);
+    LaunchOnce<float>(totalNum, 0.1f, 0.5f, 0.5f, 1e-3f, 1.0f, 0.1f, 0.5f, 0.1f, 0.7f, v, mg, ms, mom);
     // All 4 state buffers must come back the right size. Numerical value of the
     // in-place write-back is not asserted: ICPU DataCopyPad write-back is not
     // guaranteed to mutate the shared GM in CPU debug mode (precision is owned
     // by ttk / ST tests on real hardware).
-    EXPECT_EQ(v.size(),   totalNum * sizeof(float));
-    EXPECT_EQ(mg.size(),  totalNum * sizeof(float));
-    EXPECT_EQ(ms.size(),  totalNum * sizeof(float));
+    EXPECT_EQ(v.size(), totalNum * sizeof(float));
+    EXPECT_EQ(mg.size(), totalNum * sizeof(float));
+    EXPECT_EQ(ms.size(), totalNum * sizeof(float));
     EXPECT_EQ(mom.size(), totalNum * sizeof(float));
 }
 
@@ -274,8 +262,7 @@ TEST_F(apply_centered_rms_prop_kernel_test, test_scalar_gm_reads)
 {
     constexpr size_t totalNum = 64;
     std::vector<uint8_t> v, mg, ms, mom;
-    LaunchOnce<float>(totalNum, 0.123f, 0.456f, 0.789f, 0.001f,
-                      1.0f, 0.2f, 2.0f, 3.0f, 0.5f, v, mg, ms, mom);
+    LaunchOnce<float>(totalNum, 0.123f, 0.456f, 0.789f, 0.001f, 1.0f, 0.2f, 2.0f, 3.0f, 0.5f, v, mg, ms, mom);
     // No-crash with distinct scalar GM addresses; output sized correctly.
     EXPECT_EQ(v.size(), totalNum * sizeof(float));
 }
@@ -284,8 +271,7 @@ TEST_F(apply_centered_rms_prop_kernel_test, test_scalar_gm_reads)
 TEST_F(apply_centered_rms_prop_kernel_test, test_empty_no_op)
 {
     std::vector<uint8_t> v, mg, ms, mom;
-    LaunchOnce<float>(0, 0.01f, 0.9f, 0.1f, 1e-7f,
-                      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, v, mg, ms, mom);
+    LaunchOnce<float>(0, 0.01f, 0.9f, 0.1f, 1e-7f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, v, mg, ms, mom);
     // Backing of 1 element allocated; run completes without crash.
     EXPECT_EQ(v.size(), 1 * sizeof(float));
 }

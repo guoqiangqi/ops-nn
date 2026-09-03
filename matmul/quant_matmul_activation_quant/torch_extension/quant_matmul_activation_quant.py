@@ -8,10 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from typing import Optional, Tuple, List
+
 import torch
-from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+from torch.library import impl
 
 
 class QuantMatmulActivationQuantOpBuilder(OpBuilder):
@@ -43,20 +43,20 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
             x2: torch.Tensor,
             x2_scale: torch.Tensor,
             *,
-            x1_scale: Optional[torch.Tensor] = None,
-            bias: Optional[torch.Tensor] = None,
-            output_dtype: Optional[int] = None,
-            x1_dtype: Optional[int] = None,
-            x2_dtype: Optional[int] = None,
-            x1scale_dtype: Optional[int] = None,
-            x2scale_dtype: Optional[int] = None,
-            group_sizes: Optional[List[int]] = None,
+            x1_scale: torch.Tensor | None = None,
+            bias: torch.Tensor | None = None,
+            output_dtype: int | None = None,
+            x1_dtype: int | None = None,
+            x2_dtype: int | None = None,
+            x1scale_dtype: int | None = None,
+            x2scale_dtype: int | None = None,
+            group_sizes: list[int] | None = None,
             activation_type: str = "gelu_tanh",
             quant_mode: str = "mx",
             round_mode: str = "rint",
-            scale_alg: Optional[int] = 0,
+            scale_alg: int | None = 0,
             dst_type_max: float = 0.0,
-        ) -> Tuple[torch.Tensor, torch.Tensor]:
+        ) -> tuple[torch.Tensor, torch.Tensor]:
             x1_dim_num = x1.dim()
             x2_dim_num = x2.dim()
 
@@ -144,20 +144,20 @@ def quant_matmul_activation_quant(
     x2: torch.Tensor,
     x2_scale: torch.Tensor,
     *,
-    x1_scale: Optional[torch.Tensor] = None,
-    bias: Optional[torch.Tensor] = None,
-    output_dtype: Optional[int] = None,
-    x1_dtype: Optional[int] = None,
-    x2_dtype: Optional[int] = None,
-    x1scale_dtype: Optional[int] = None,
-    x2scale_dtype: Optional[int] = None,
-    group_sizes: Optional[List[int]] = None,
+    x1_scale: torch.Tensor | None = None,
+    bias: torch.Tensor | None = None,
+    output_dtype: int | None = None,
+    x1_dtype: int | None = None,
+    x2_dtype: int | None = None,
+    x1scale_dtype: int | None = None,
+    x2scale_dtype: int | None = None,
+    group_sizes: list[int] | None = None,
     activation_type: str = "gelu_tanh",
     quant_mode: str = "mx",
     round_mode: str = "rint",
-    scale_alg: Optional[int] = 0,
+    scale_alg: int | None = 0,
     dst_type_max: float = 0.0,
-) -> Tuple[torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor]:
     """
     NPU 上的 QuantMatmulActivationQuant — 融合量化矩阵乘法、激活函数与输出量化
     """

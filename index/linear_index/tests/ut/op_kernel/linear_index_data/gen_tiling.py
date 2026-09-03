@@ -1,24 +1,22 @@
 #!/usr/bin/env python3
-# coding: utf-8
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
 import numpy as np
-import torch
-import sys
+
 
 def gen_tiling():
-    variables_dict = {\
+    variables_dict = {
         "usedCoreNum": 48,
         "indicesCount": 63806,
         "indicesAlign": 1336,
         "eachCount": 1330,
-        "lastCount":1296,
+        "lastCount": 1296,
         "maxSize": 23040,
         "eachNum": 1330,
         "eachLoop": 1,
@@ -26,7 +24,7 @@ def gen_tiling():
         "lastNum": 1296,
         "lastLoop": 1,
         "lastTail": 1296,
-        "target": 65535
+        "target": 65535,
     }
 
     variables_array = [variables_dict[key] for key in variables_dict]
@@ -42,5 +40,5 @@ def main():
     base_params.tofile(tiling_file)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

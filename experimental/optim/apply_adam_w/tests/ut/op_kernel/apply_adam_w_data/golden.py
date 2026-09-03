@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,8 +9,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import sys
 import os
+import sys
+
 import numpy as np
 
 
@@ -166,7 +166,7 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: python3 gen_data.py <shape> [dtype]")
         print("Example: python3 gen_data.py 2,2 float32")
-        exit(1)
+        sys.exit(1)
 
     shape_input = sys.argv[1]
     dtype_input = sys.argv[2] if len(sys.argv) > 2 else "float32"

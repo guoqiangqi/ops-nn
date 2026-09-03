@@ -12,34 +12,39 @@
 
 import numpy as np
 
-__input__ = {
-    "kernel": {
-        "extend_conv2d": "extend_conv2d_input"
-    }
-}
+__input__ = {"kernel": {"extend_conv2d": "extend_conv2d_input"}}
 
 NCHW_FORMAT = "NCHW"
 
 
-def extend_conv2d_input(x, filter, bias=None, offset_w=None,
-                        scale0=None, relu_weight0=None, clip_value0=None,
-                        scale1=None, relu_weight1=None, clip_value1=None,
-                        *,
-                        strides, 
-                        pads :list=[0, 0, 0, 0], 
-                        dilations: list=[1, 1, 1, 1], 
-                        groups: int=1, 
-                        data_format: str=NCHW_FORMAT,  # attributes
-                        offset_x: int = 0, 
-                        round_mode: str = "rint", 
-                        pad_mode: str = "SPECIFIC",   
-                        enable_hf32: bool = False,  
-                        enable_relu0: bool = False, 
-                        enable_relu1: bool = False,  
-                        dual_output: bool = False, 
-                        dtype0: int = -1, 
-                        dtype1: int = -1, 
-                        **kwargs):
+def extend_conv2d_input(
+    x,
+    filter,
+    bias=None,
+    offset_w=None,
+    scale0=None,
+    relu_weight0=None,
+    clip_value0=None,
+    scale1=None,
+    relu_weight1=None,
+    clip_value1=None,
+    *,
+    strides,
+    pads: list | None = None,
+    dilations: list | None = None,
+    groups: int = 1,
+    data_format: str = NCHW_FORMAT,  # attributes
+    offset_x: int = 0,
+    round_mode: str = "rint",
+    pad_mode: str = "SPECIFIC",
+    enable_hf32: bool = False,
+    enable_relu0: bool = False,
+    enable_relu1: bool = False,
+    dual_output: bool = False,
+    dtype0: int = -1,
+    dtype1: int = -1,
+    **kwargs,
+):
     """
     Input function for extend_conv2d.
     All the parameters (names and order) follow @extend_conv2d_def.cpp without outputs.
@@ -63,6 +68,10 @@ def extend_conv2d_input(x, filter, bias=None, offset_w=None,
     Returns:
         List of processed inputs
     """
+    if dilations is None:
+        dilations = [1, 1, 1, 1]
+    if pads is None:
+        pads = [0, 0, 0, 0]
     x_input = x
     filter_input = filter
     bias_input = bias
@@ -76,9 +85,20 @@ def extend_conv2d_input(x, filter, bias=None, offset_w=None,
 
     if scale0 is not None:
         scale0_np = scale0 if isinstance(scale0, np.ndarray) else np.array(scale0)
-        scale0_input = np.bitwise_and(scale0_np.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
+        scale0_input = np.bitwise_and(
+            scale0_np.astype(np.float32).view(np.uint32), 0xFFFFE000
+        ).view(np.float32)
         scale0_input = scale0_input.view(np.uint32).astype(np.uint64)
 
-    return [x_input, filter_input, bias_input, offset_w_input, scale0_input,
-            relu_weight0_input, clip_value0_input, scale1_input,
-            relu_weight1_input, clip_value1_input]
+    return [
+        x_input,
+        filter_input,
+        bias_input,
+        offset_w_input,
+        scale0_input,
+        relu_weight0_input,
+        clip_value0_input,
+        scale1_input,
+        relu_weight1_input,
+        clip_value1_input,
+    ]

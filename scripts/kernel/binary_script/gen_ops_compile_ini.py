@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -30,6 +29,7 @@ def parse_list(raw):
         rest = " ".join(parts[2:])
         entries.append((op_name, unit_name, rest))
     return entries
+
 
 config_dict = {}
 
@@ -75,8 +75,7 @@ def main():
         with open(ini_path, "w", encoding="utf-8") as f:
             for op_name, config in op_configs.items():
                 f.write(f"[{op_name}]\n")
-                for key, value in config.items():
-                    f.write(f"{key}={value}\n")
+                f.writelines(f"{key}={value}\n" for key, value in config.items())
                 f.write("\n")
 
 

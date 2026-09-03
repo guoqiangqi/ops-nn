@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -9,24 +8,22 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-import os
-import random
 
-import numpy as np
 import torch
-
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 
+
 @register("function_selu")
 class FunctionApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        input_x = input_data.kwargs['x']
+        input_x = input_data.kwargs["x"]
 
-        if input_x.dtype == 'int8':
+        if input_x.dtype == "int8":
             # int8 路径：int8 -> float16 -> compute -> ceil negative -> int8
             import numpy as np
+
             SCALE_ALPHA = 1.75809934085
             SCALE = 1.05070098736
             x_np = input_x.cpu().numpy().astype(np.float16)
@@ -40,10 +37,9 @@ class FunctionApi(BaseApi):
             res = (neg_muls + pos_muls).astype(np.float16)
             res = np.clip(res, np.float16(-128), np.float16(127))
             output_tensor = torch.from_numpy(res.astype(np.int8))
-        elif input_x.dtype == 'int32':
+        elif input_x.dtype == "int32":
             input_x = input_x.float()
             output_tensor = torch.selu(input_x).to(torch.int32)
         else:
             output_tensor = torch.selu(input_x)
         return output_tensor
-

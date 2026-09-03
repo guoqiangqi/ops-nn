@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from .mx_to_block_mx_quant import mx_to_block_mx_quant
 from .graph_convert_mx_to_block_mx_quant import convert_mx_to_block_mx_quant
+from .mx_to_block_mx_quant import mx_to_block_mx_quant
 
-__all__ = ["mx_to_block_mx_quant", "convert_mx_to_block_mx_quant"]
+__all__ = ["convert_mx_to_block_mx_quant", "mx_to_block_mx_quant"]

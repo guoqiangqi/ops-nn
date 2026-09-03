@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -28,7 +27,7 @@ class AclnnMaxPoolV3Api(BaseApi):
         strides = input_data.kwargs["strides"]  # [N, C, H, W]
         pads = input_data.kwargs["pads"]  # [padT, padB, padL, padR]
         ceil_mode = input_data.kwargs["ceilMode"]
-        ceil_mode = False if ceil_mode == 0 else True
+        ceil_mode = ceil_mode != 0
 
         # 从 NCHW 四元组提取空间维度参数，适配 PyTorch max_pool2d
         kernel_size = (

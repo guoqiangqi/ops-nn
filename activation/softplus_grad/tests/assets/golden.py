@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -9,24 +8,17 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 
-import numpy as np
-
-
-__golden__ = {
-    "kernel": {
-        "softplus_grad": "softplus_grad_golden"
-    }
-}
+__golden__ = {"kernel": {"softplus_grad": "softplus_grad_golden"}}
 
 
 def softplus_grad_golden(gradients, features, **kwargs):
-    '''
+    """
     Golden function for softplus_grad.
     All the parameters (names and order) follow @softplus_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
 
     Formula: backprops = gradients * sigmoid(features)
-    
+
     Args:
         gradients: Input gradient tensor (numpy.ndarray)
         features: Input features tensor (numpy.ndarray)
@@ -35,14 +27,19 @@ def softplus_grad_golden(gradients, features, **kwargs):
 
     Returns:
         Output tensor (backprops)
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_eager_execution()
     from tensorflow.python.ops import gen_nn_ops
 
-    input_data_x1 = tf.compat.v1.placeholder(shape=gradients.shape, dtype=gradients.dtype.name)
-    input_data_x2 = tf.compat.v1.placeholder(shape=features.shape, dtype=features.dtype.name)
-    out = gen_nn_ops.softplus_grad(input_data_x1, input_data_x2, name='softplus_grad')
+    input_data_x1 = tf.compat.v1.placeholder(
+        shape=gradients.shape, dtype=gradients.dtype.name
+    )
+    input_data_x2 = tf.compat.v1.placeholder(
+        shape=features.shape, dtype=features.dtype.name
+    )
+    out = gen_nn_ops.softplus_grad(input_data_x1, input_data_x2, name="softplus_grad")
 
     feed_dict = {input_data_x1: gradients, input_data_x2: features}
     init_op = tf.compat.v1.global_variables_initializer()

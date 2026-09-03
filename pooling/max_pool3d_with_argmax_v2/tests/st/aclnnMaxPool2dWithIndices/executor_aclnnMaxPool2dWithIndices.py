@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -16,19 +15,25 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
+
 @register("ascend_method_torch_nn_MaxPool2dWithIndices")
 class MethodTorchNnMaxPool2DWithIndicesApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        gradIn = None
-        if self.device == 'cpu':
+        if self.device == "cpu":
             self_tensor = input_data.kwargs["self"]
             kernelSize = input_data.kwargs["kernelSize"]
             stride = input_data.kwargs["stride"]
             padding = input_data.kwargs["padding"]
             dilation = input_data.kwargs["dilation"]
             ceilMode = input_data.kwargs["ceilMode"]
-            m = torch.nn.MaxPool2d(kernel_size=kernelSize, stride=stride, padding=padding,
-                                   dilation=dilation, return_indices=True, ceil_mode=ceilMode)
+            m = torch.nn.MaxPool2d(
+                kernel_size=kernelSize,
+                stride=stride,
+                padding=padding,
+                dilation=dilation,
+                return_indices=True,
+                ceil_mode=ceilMode,
+            )
 
             ori_type = self_tensor.dtype
             out, indices = m(self_tensor.to(torch.float32))

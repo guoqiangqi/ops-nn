@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -15,10 +14,11 @@
 #
 # argv: <x_dtype> <scales_dtype> <zp_dtype> <y_dtype> <mode:pt|pc> <has_zp:0|1> <saturate:0|1> <shape_csv> <axis>
 
-import sys
 import os
-import numpy as np
+import sys
+
 import ml_dtypes
+import numpy as np
 
 DT = {
     "float32": np.float32,

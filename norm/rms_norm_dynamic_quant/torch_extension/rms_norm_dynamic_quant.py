@@ -8,12 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from typing import Optional, Tuple
 
 import torch
-from torch.library import impl
-
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+from torch.library import impl
 
 
 class RmsNormDynamicQuantOpBuilder(OpBuilder):
@@ -46,11 +44,11 @@ class RmsNormDynamicQuantOpBuilder(OpBuilder):
         def rms_norm_dynamic_quant_meta(
             x: torch.Tensor,
             gamma: torch.Tensor,
-            smooth_scales: Optional[torch.Tensor] = None,
-            beta: Optional[torch.Tensor] = None,
+            smooth_scales: torch.Tensor | None = None,
+            beta: torch.Tensor | None = None,
             epsilon: float = 1e-6,
             dst_type: int = 2,
-        ) -> Tuple[torch.Tensor, torch.Tensor]:
+        ) -> tuple[torch.Tensor, torch.Tensor]:
             torch._check(
                 x.dim() >= 2 and x.dim() <= 8,
                 lambda: f"x must be 2-8 dimensional, but got {x.dim()}-d",
@@ -86,11 +84,11 @@ rms_norm_dynamic_quant_builder._ensure_initialized()
 def rms_norm_dynamic_quant(
     x: torch.Tensor,
     gamma: torch.Tensor,
-    smooth_scales: Optional[torch.Tensor] = None,
-    beta: Optional[torch.Tensor] = None,
+    smooth_scales: torch.Tensor | None = None,
+    beta: torch.Tensor | None = None,
     epsilon: float = 1e-6,
     dst_type: int = 2,
-) -> Tuple[torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor]:
     """
     NPU 上的 RmsNormDynamicQuant — 融合 RMS Normalization 与 INT8 动态量化
     """

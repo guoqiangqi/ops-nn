@@ -8,12 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from typing import Tuple
 
 import torch
-from torch.library import impl
-
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+from torch.library import impl
 
 # Situ激活gate/up拆分因子：x最后一维为2H，激活输出最后一维为H
 SPLIT_FACTOR = 2
@@ -65,7 +63,7 @@ class SituMxQuantOpBuilder(OpBuilder):
             activate_left: bool = False,
             dst_type: int = DST_TYPE_FLOAT8_E4M3FN,
             round_mode: str = "rint",
-        ) -> Tuple[torch.Tensor, torch.Tensor]:
+        ) -> tuple[torch.Tensor, torch.Tensor]:
             torch._check(
                 x.dim() >= 1,
                 lambda: f"x must be at least 1-dimensional, but got {x.dim()}-d",
@@ -134,7 +132,7 @@ def situ_mx_quant(
     activate_left: bool = False,
     dst_type: int = DST_TYPE_FLOAT8_E4M3FN,
     round_mode: str = "rint",
-) -> Tuple[torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor]:
     """
     NPU 上的 SituMxQuant —— 融合 Situ 激活与 MX（Microscaling）量化
 

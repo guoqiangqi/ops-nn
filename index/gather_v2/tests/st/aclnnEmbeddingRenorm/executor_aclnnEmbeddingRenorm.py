@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,23 +9,22 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 import torch
-
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
+
 
 @register("ascend_function_embedding_renorm")
 class AscendFunctionEmbeddingRenorm(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(AscendFunctionEmbeddingRenorm, self).__init__(task_result)
+        super().__init__(task_result)
         OpsDataset.seed_everything()
         self.change_flag = None
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-
         input_self = input_data.kwargs["selfRef"]
         indices = input_data.kwargs["indices"]
         maxNorm = input_data.kwargs["maxNorm"]
@@ -39,7 +37,9 @@ class AscendFunctionEmbeddingRenorm(BaseApi):
         else:
             device = "cpu"
 
-        output = torch.embedding_renorm_(input_self.to(device), indices.to(device), maxNorm, normType)
+        output = torch.embedding_renorm_(
+            input_self.to(device), indices.to(device), maxNorm, normType
+        )
 
         return output
 
@@ -54,7 +54,7 @@ class AclnnEmbeddingRenorm(AclnnBaseApi):
         input_args.pop()
         output_packages[:] = [input_args[0]]
         return input_args, output_packages
-    
+
     def after_call(self, output_packages):
         output = []
         for output_param in output_packages:

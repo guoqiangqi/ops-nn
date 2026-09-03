@@ -27,37 +27,27 @@ using namespace ge;
 
 class SoftmaxGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SoftmaxGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SoftmaxGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SoftmaxGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SoftmaxGradTiling TearDown" << std::endl; }
 };
 
 TEST_F(SoftmaxGradTiling, softmax_grad_float32_success)
 {
     struct SoftmaxGradCompileInfo {
     } compileInfo;
-    gert::TilingContextPara tilingContextPara(
-        "SoftmaxGrad",
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // y
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // dy
-        },
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // dx
-        },
-        {
-            /* attrs */
-        },
-        &compileInfo,
-        64,
-        262144,
-        4096);
+    gert::TilingContextPara tilingContextPara("SoftmaxGrad",
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // y
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // dy
+                                              },
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // dx
+                                              },
+                                              {
+                                                  /* attrs */
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
     uint64_t expectTilingKey = 0;
     string expectTilingData = "256 32 32 4 0 64 ";
     std::vector<size_t> expectWorkspaces = {0};
@@ -68,19 +58,18 @@ TEST_F(SoftmaxGradTiling, softmax_grad_float16_success)
 {
     struct SoftmaxGradCompileInfo {
     } compileInfo;
-    gert::TilingContextPara tilingContextPara(
-        "SoftmaxGrad",
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // y
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // dy
-        },
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // dx
-        },
-        {
-            /* attrs */
-        },
-        &compileInfo);
+    gert::TilingContextPara tilingContextPara("SoftmaxGrad",
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // y
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // dy
+                                              },
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // dx
+                                              },
+                                              {
+                                                  /* attrs */
+                                              },
+                                              &compileInfo);
     uint64_t expectTilingKey = 0;
     string expectTilingData = "256 32 32 4 0 64 ";
     std::vector<size_t> expectWorkspaces = {0};
@@ -91,19 +80,18 @@ TEST_F(SoftmaxGradTiling, softmax_grad_bfloat16_success)
 {
     struct SoftmaxGradCompileInfo {
     } compileInfo;
-    gert::TilingContextPara tilingContextPara(
-        "SoftmaxGrad",
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // y
-            {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // dy
-        },
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // dx
-        },
-        {
-            /* attrs */
-        },
-        &compileInfo);
+    gert::TilingContextPara tilingContextPara("SoftmaxGrad",
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // y
+                                                  {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // dy
+                                              },
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // dx
+                                              },
+                                              {
+                                                  /* attrs */
+                                              },
+                                              &compileInfo);
     uint64_t expectTilingKey = 0;
     string expectTilingData = "256 32 32 4 0 64 ";
     std::vector<size_t> expectWorkspaces = {0};

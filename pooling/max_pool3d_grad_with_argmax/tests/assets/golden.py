@@ -10,8 +10,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 from copy import deepcopy
+
+import numpy as np
 
 __golden__ = {
     "kernel": {"max_pool3d_grad_with_argmax": "max_pool3d_grad_with_argmax_golden"}
@@ -26,7 +27,7 @@ def max_pool3d_grad_with_argmax_golden(
     ksize,
     strides,
     pads,
-    dilation=[1, 1, 1],
+    dilation=None,
     ceil_mode=False,
     data_format="NCDHW",
     **kwargs,
@@ -45,6 +46,8 @@ def max_pool3d_grad_with_argmax_golden(
     """
     import torch
 
+    if dilation is None:
+        dilation = [1, 1, 1]
     input_x = deepcopy(x)
     inpu_x_dtype = input_x.dtype
 

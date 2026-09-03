@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -8,6 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 import sys
+
 import numpy as np
 
 SCALE = 1.0  # scale=1.0 → upper threshold = 6.0
@@ -58,5 +58,5 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Usage: python gen_data.py <shape> <dtype>")
         print("Example: python gen_data.py '(64)' float32")
-        exit(1)
+        sys.exit(1)
     gen_golden_data_simple(sys.argv[1], sys.argv[2])

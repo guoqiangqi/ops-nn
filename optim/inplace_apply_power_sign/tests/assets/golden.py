@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 __golden__ = {"kernel": {"inplace_apply_power_sign": "inplace_apply_power_sign_golden"}}
 
 

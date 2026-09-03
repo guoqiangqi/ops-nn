@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -11,7 +10,6 @@
 # ----------------------------------------------------------------------------
 
 import torch
-
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
@@ -21,7 +19,7 @@ from atk.tasks.api_execute.base_api import BaseApi
 @register("function_einsum")
 class FunctionEinsumApi(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(FunctionEinsumApi, self).__init__(task_result)
+        super().__init__(task_result)
         self.change_flag = None
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
@@ -36,24 +34,24 @@ class FunctionEinsumApi(BaseApi):
             )
 
         if not with_output:
-            output = eval(self.api_name)(input_data.kwargs["equation"], input_data.kwargs["tensors"])
+            output = eval(self.api_name)(
+                input_data.kwargs["equation"], input_data.kwargs["tensors"]
+            )
             return output
         if self.output is None:
             output = eval(self.api_name)(
                 input_data.kwargs["equation"], input_data.kwargs["tensors"]
             )
         else:
-            eval(self.api_name)(input_data.kwargs["equation"], input_data.kwargs["tensors"])
+            eval(self.api_name)(
+                input_data.kwargs["equation"], input_data.kwargs["tensors"]
+            )
             if isinstance(self.output, int):
                 output = input_data.args[self.output]
             elif isinstance(self.output, str):
                 output = input_data.kwargs[self.output]
             else:
-                raise ValueError(
-                    f"self.output {self.output} value is " f"error"
-                )
+                raise ValueError(f"self.output {self.output} value is error")
         if self.change_flag:
-            output = self.change_data_dtype(
-                output, torch.float32, torch.float16
-            )
+            output = self.change_data_dtype(output, torch.float32, torch.float16)
         return output

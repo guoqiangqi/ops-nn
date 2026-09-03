@@ -31,11 +31,10 @@
 // `DTYPE_VAR` 注入（见 tests/ut/op_kernel/CMakeLists.txt 的 `AddOpTestCase`）。
 // SCH_MODE 固化为 0 (FP32 直算)，因 UT 用例仅测 float。
 // 输出仅 var（in-place），accum/linear 直接写回输入地址。
-extern "C" __global__ __aicore__ void apply_ftrl_v2(
-    GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
-    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR l2_shrinkage, GM_ADDR lr_power,
-    GM_ADDR var_out,
-    GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void apply_ftrl_v2(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
+                                                    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR l2_shrinkage,
+                                                    GM_ADDR lr_power, GM_ADDR var_out, GM_ADDR workspace,
+                                                    GM_ADDR tiling)
 {
     GET_TILING_DATA_WITH_STRUCT(ApplyFtrlV2TilingData, tilingData, tiling);
     NsApplyFtrlV2::ApplyFtrlV2<DTYPE_VAR, 0> op;
@@ -43,11 +42,10 @@ extern "C" __global__ __aicore__ void apply_ftrl_v2(
     op.Process();
 }
 #else
-extern "C" __global__ __aicore__ void apply_ftrl_v2(
-    GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
-    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR l2_shrinkage, GM_ADDR lr_power,
-    GM_ADDR var_out,
-    GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void apply_ftrl_v2(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
+                                                    GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR l2_shrinkage,
+                                                    GM_ADDR lr_power, GM_ADDR var_out, GM_ADDR workspace,
+                                                    GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ApplyFtrlV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyFtrlV2TilingData, tilingData, tiling);

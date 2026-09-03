@@ -80,7 +80,7 @@ enum class QuantKey {
 
 class AscendQuantV2 {
 public:
-    explicit AscendQuantV2(gert::TilingContext* context) : context_(context){};
+    explicit AscendQuantV2(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoAscendQuantV2Tiling();
     ge::graphStatus DoAscendQuantV2NZTiling();
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -9,18 +8,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 
-import numpy as np
-
-
-__golden__ = {
-    "kernel": {
-        "elu_grad": "elu_grad_golden"
-    }
-}
+__golden__ = {"kernel": {"elu_grad": "elu_grad_golden"}}
 
 
 def elu_grad_golden(grad, output, **kwargs):
-    '''
+    """
     Golden function for elu_grad.
     All the parameters (names and order) follow @elu_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -31,14 +23,17 @@ def elu_grad_golden(grad, output, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_eager_execution()
     from tensorflow.python.ops import gen_nn_ops
 
     input_data_x1 = tf.compat.v1.placeholder(shape=grad.shape, dtype=grad.dtype.name)
-    input_data_x2 = tf.compat.v1.placeholder(shape=output.shape, dtype=output.dtype.name)
-    out = gen_nn_ops.elu_grad(input_data_x1, input_data_x2, name='elu_grad')
+    input_data_x2 = tf.compat.v1.placeholder(
+        shape=output.shape, dtype=output.dtype.name
+    )
+    out = gen_nn_ops.elu_grad(input_data_x1, input_data_x2, name="elu_grad")
 
     feed_dict = {input_data_x1: grad, input_data_x2: output}
     init_op = tf.compat.v1.global_variables_initializer()

@@ -25,15 +25,9 @@
 
 class SoftplusGradInfershapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SoftplusGradInfershapeTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SoftplusGradInfershapeTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SoftplusGradInfershapeTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SoftplusGradInfershapeTest TearDown" << std::endl; }
 };
 
 TEST_F(SoftplusGradInfershapeTest, infershape_fp32_test)

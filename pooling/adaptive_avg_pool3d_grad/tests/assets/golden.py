@@ -10,9 +10,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 from copy import deepcopy
 
+import numpy as np
 
 __golden__ = {"kernel": {"adaptive_avg_pool3d_grad": "adaptive_avg_pool3d_grad_golden"}}
 

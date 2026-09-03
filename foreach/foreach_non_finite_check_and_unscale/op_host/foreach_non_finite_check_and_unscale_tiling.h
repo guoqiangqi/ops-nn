@@ -60,7 +60,7 @@ REGISTER_TILING_DATA_CLASS(ForeachNonFiniteCheckAndUnscale_100, ForeachNonFinite
 
 class ForeachNonFiniteCheckAndUnscaleBaseClass : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit ForeachNonFiniteCheckAndUnscaleBaseClass(gert::TilingContext* context) : TilingBaseClass(context){};
+    explicit ForeachNonFiniteCheckAndUnscaleBaseClass(gert::TilingContext* context) : TilingBaseClass(context) {};
     ~ForeachNonFiniteCheckAndUnscaleBaseClass() override = default;
     void Reset(gert::TilingContext* context) override { TilingBaseClass::Reset(context); }
 

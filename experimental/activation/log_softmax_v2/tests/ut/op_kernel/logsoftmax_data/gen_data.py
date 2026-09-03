@@ -1,6 +1,7 @@
 import sys
+
 import numpy as np
-import os
+
 
 def log_softmax(x, axis):
     """
@@ -16,6 +17,7 @@ def log_softmax(x, axis):
     # log_softmax
     return (x - x_max) - np.log(sum_exp_x)
 
+
 def main():
     # 参数解析: python3 gen_data.py '(32, 64)' 'float32'
     if len(sys.argv) < 3:
@@ -28,11 +30,11 @@ def main():
     # 将字符串 shape 转换为 tuple，例如 '(32, 64)' -> (32, 64)
     # 注意：在生产环境中建议使用更安全的解析方式，但在测试脚本中 eval 很常见
     shape = eval(shape_str)
-    
+
     # 映射 dtype 字符串到 numpy dtype
-    if dtype_str == 'float32':
+    if dtype_str == "float32":
         np_dtype = np.float32
-    elif dtype_str == 'float16':
+    elif dtype_str == "float16":
         np_dtype = np.float16
     else:
         raise ValueError(f"Unsupported dtype: {dtype_str}")
@@ -56,6 +58,7 @@ def main():
 
     print(f"[gen_data] Generated input: {input_filename}")
     print(f"[gen_data] Generated golden: {golden_filename}")
+
 
 if __name__ == "__main__":
     main()

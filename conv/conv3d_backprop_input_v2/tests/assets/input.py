@@ -12,11 +12,7 @@
 
 import numpy as np
 
-__input__ = {
-    "kernel": {
-        "conv3d_backprop_input_v2": "conv3d_backprop_input_v2_input"
-    }
-}
+__input__ = {"kernel": {"conv3d_backprop_input_v2": "conv3d_backprop_input_v2_input"}}
 
 
 def fp32_to_hf32(data):
@@ -25,6 +21,7 @@ def fp32_to_hf32(data):
     HF32: 1 sign bit, 8 exponent bits, 10 mantissa bits (vs 23 for FP32)
     """
     import torch
+
     is_torch = isinstance(data, torch.Tensor)
     if is_torch:
         data_np = data.cpu().numpy()
@@ -51,6 +48,7 @@ def fp32_to_hf32(data):
 def numpy_to_torch_tensor(arr):
     """Convert numpy array to torch tensor"""
     import torch
+
     return torch.from_numpy(arr)
 
 
@@ -59,15 +57,19 @@ def torch_to_numpy_tensor(tensor):
     return tensor.cpu().numpy()
 
 
-def conv3d_backprop_input_v2_input(input_size, filter, out_backprop,
-                                    *,
-                                    strides: list = None,
-                                    pads: list = None,
-                                    dilations: list = None,
-                                    groups: int = 1,
-                                    data_format: str = "NDHWC",
-                                    enable_hf32: bool = False,
-                                    **kwargs):
+def conv3d_backprop_input_v2_input(
+    input_size,
+    filter,
+    out_backprop,
+    *,
+    strides: list | None = None,
+    pads: list | None = None,
+    dilations: list | None = None,
+    groups: int = 1,
+    data_format: str = "NDHWC",
+    enable_hf32: bool = False,
+    **kwargs,
+):
     """
     Input function for conv3d_backprop_input_v2.
     All the parameters (names and order) follow @conv3d_backprop_input_v2_def.cpp without outputs.
@@ -92,11 +94,15 @@ def conv3d_backprop_input_v2_input(input_size, filter, out_backprop,
 
     input_dtypes = kwargs.get("input_dtypes", ["int32", "float16", "float16"])
     filter_dtype_str = input_dtypes[1] if len(input_dtypes) > 1 else "float16"
-    out_backprop_dtype_str = input_dtypes[2] if len(input_dtypes) > 2 else "float16"
+    input_dtypes[2] if len(input_dtypes) > 2 else "float16"
 
     # Apply HF32 conversion for float32 inputs when enable_hf32 is True
     if filter_dtype_str == "float32" and enable_hf32:
-        filter_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(filter)))
-        out_backprop_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(out_backprop)))
+        filter_input = torch_to_numpy_tensor(
+            fp32_to_hf32(numpy_to_torch_tensor(filter))
+        )
+        out_backprop_input = torch_to_numpy_tensor(
+            fp32_to_hf32(numpy_to_torch_tensor(out_backprop))
+        )
 
     return [input_size_input, filter_input, out_backprop_input]

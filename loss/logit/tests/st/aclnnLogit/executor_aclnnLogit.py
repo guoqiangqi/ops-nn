@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -11,13 +10,12 @@
 # ----------------------------------------------------------------------------
 
 import torch
-import torch.nn as nn
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
-import logging
+
 
 def gpu_logit(x, eps):
     a = x.clone()
@@ -27,17 +25,16 @@ def gpu_logit(x, eps):
     a[x < lo] = lo
     return torch.log(a / (1 - a))
 
+
 @register("function_active_logit")
 class MethodTFgather(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(MethodTFgather, self).__init__(task_result)
+        super().__init__(task_result)
         OpsDataset.seed_everything()
         self.change_flag = None
 
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         x = input_data.kwargs["input"]
-
 
         eps = input_data.kwargs["eps"]
 

@@ -10,9 +10,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy
 import copy
 
+import numpy
 
 BFP16_NEEDS_FP32_FOR_NPY = None
 
@@ -226,7 +226,7 @@ def dynamic_block_mx_quant_golden(
         x, row_block_size, col_block_size, dst_type_str, scale_alg
     ):
         # 获取数组的形状
-        batch, rows, cols = x.shape
+        _batch, rows, cols = x.shape
 
         # 计算需要填充的行数和列数
         pad_rows = (row_block_size - rows % row_block_size) % row_block_size
@@ -471,7 +471,7 @@ def dynamic_block_mx_quant_golden(
 
         # 构建转置顺序：交换组维度和组内维度
         transpose_order = (
-            list(range(0, axis + 1))  # 目标轴之前的维度
+            list(range(axis + 1))  # 目标轴之前的维度
             + list(range(axis + 2, len(new_shape)))
             + [
                 axis + 1,
@@ -498,7 +498,7 @@ def dynamic_block_mx_quant_golden(
 
     batch, rows, cols = x.shape
 
-    batch_padded, rows_padded, cols_padded = scale_array.shape
+    _batch_padded, rows_padded, cols_padded = scale_array.shape
 
     scale1_expanded = numpy.zeros((batch, rows, cols_padded))
     scale2_expanded = numpy.zeros((batch, rows_padded, cols))

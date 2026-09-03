@@ -23,7 +23,7 @@ struct GeluCompileInfo {
 
 class GeluTiling {
 public:
-    explicit GeluTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit GeluTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

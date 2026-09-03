@@ -1,4 +1,3 @@
-# coding=utf-8
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -9,9 +8,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+import cann_ops_nn
 import pytest
 import torch
-import cann_ops_nn
 
 DTYPE_TOLERANCE = {
     torch.float16: (1e-3, 1e-3),

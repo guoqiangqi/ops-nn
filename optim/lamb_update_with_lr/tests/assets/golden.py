@@ -12,7 +12,6 @@
 import numpy as np
 import torch
 
-
 __golden__ = {"kernel": {"lamb_update_with_lr": "lamb_update_with_lr_golden"}}
 
 

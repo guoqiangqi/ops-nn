@@ -90,9 +90,8 @@ inline void GetTilingDataBig(GluGradTilingData& tilingData, GluGradTilingParam& 
     }
 }
 
-inline uint64_t GetTilingData(
-    ge::DataType dtype, GluGradTilingData& tilingData, GluGradTilingParam& tilingParam, int64_t commonBufSize,
-    int64_t singleBufSize)
+inline uint64_t GetTilingData(ge::DataType dtype, GluGradTilingData& tilingData, GluGradTilingParam& tilingParam,
+                              int64_t commonBufSize, int64_t singleBufSize)
 {
     if (dtype == ge::DT_FLOAT) {
         tilingParam.blockSize = FP32_BLOCK_SIZE;
@@ -132,13 +131,12 @@ inline ge::graphStatus CheckInputParams(gert::TilingContext* context)
     auto dtype = inputDesc->GetDataType();
     int32_t typeSize = ge::GetSizeByDataType(dtype);
 
-    OP_CHECK_IF(
-        dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16 && dtype != ge::DT_FLOAT,
-        OP_LOGE(context, "input dtype only support fp16, fp32, bf16 currently, please check."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16 && dtype != ge::DT_FLOAT,
+                OP_LOGE(context, "input dtype only support fp16, fp32, bf16 currently, please check."),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        (typeSize <= 0), OP_LOGE(context, "typeSize is invalid %d, please check.", typeSize), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((typeSize <= 0), OP_LOGE(context, "typeSize is invalid %d, please check.", typeSize),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -159,21 +157,17 @@ inline size_t GetAttrSplitDim(const gert::TilingContext* context)
 
     int64_t splitDimI = splitDim < 0 ? splitDim + static_cast<int64_t>(inputShapeSize) : splitDim;
 
-    OP_CHECK_IF(
-        (splitDimI < 0 || splitDimI >= static_cast<int64_t>(inputShapeSize)),
-        OP_LOGE(
-            context, "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", inputShapeSize,
-            inputShapeSize - 1, splitDim),
-        return SPLIT_ERROR_STATUS);
+    OP_CHECK_IF((splitDimI < 0 || splitDimI >= static_cast<int64_t>(inputShapeSize)),
+                OP_LOGE(context, "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].",
+                        inputShapeSize, inputShapeSize - 1, splitDim),
+                return SPLIT_ERROR_STATUS);
 
     size_t splitDimU = static_cast<size_t>(splitDimI);
 
-    OP_CHECK_IF(
-        (inputShape.GetDim(splitDimU) % SPLIT_FACTOR != 0),
-        OP_LOGE(
-            context, "The dim of: %zu can not be split with factor: %u on value %ld.", splitDimU, SPLIT_FACTOR,
-            inputShape.GetDim(splitDimU)),
-        return SPLIT_ERROR_STATUS);
+    OP_CHECK_IF((inputShape.GetDim(splitDimU) % SPLIT_FACTOR != 0),
+                OP_LOGE(context, "The dim of: %zu can not be split with factor: %u on value %ld.", splitDimU,
+                        SPLIT_FACTOR, inputShape.GetDim(splitDimU)),
+                return SPLIT_ERROR_STATUS);
 
     return splitDimU;
 }
@@ -206,27 +200,24 @@ inline ge::graphStatus GetTilingParam(const gert::TilingContext* context, GluGra
     tilingParam.coreNum = compileInfo->totalCoreNum;
     tilingParam.ubSize = compileInfo->ubSizePlatForm;
 
-    OP_LOGI(
-        context, "tilingParam is x:%ld, coreNum: %ld, ubSize: %lu splitDim: %zu", tilingParam.x, tilingParam.coreNum,
-        tilingParam.ubSize, splitDim);
+    OP_LOGI(context, "tilingParam is x:%ld, coreNum: %ld, ubSize: %lu splitDim: %zu", tilingParam.x,
+            tilingParam.coreNum, tilingParam.ubSize, splitDim);
 
     return ge::GRAPH_SUCCESS;
 }
 
-inline ge::graphStatus RunCommonTiling(
-    gert::TilingContext* context, int64_t commonBufSize, int64_t singleBufSize, size_t workspaceSize)
+inline ge::graphStatus RunCommonTiling(gert::TilingContext* context, int64_t commonBufSize, int64_t singleBufSize,
+                                       size_t workspaceSize)
 {
     OP_LOGD(context, "RunCommonTiling enter.");
     context->SetScheduleMode(BATCH_MODE);
 
-    OP_CHECK_IF(
-        CheckInputParams(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "InputParams not valid."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckInputParams(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "InputParams not valid."),
+                return ge::GRAPH_FAILED);
 
     GluGradTilingParam tilingParam;
-    OP_CHECK_IF(
-        GetTilingParam(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Get Tiling Param Failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetTilingParam(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Get Tiling Param Failed."),
+                return ge::GRAPH_FAILED);
 
     auto dtypeDesc = context->GetInputDesc(SELF_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, dtypeDesc);
@@ -237,9 +228,8 @@ inline ge::graphStatus RunCommonTiling(
 
     tilingData.set_ny(tilingParam.ny);
 
-    OP_CHECK_IF(
-        SetTilingDataForGluGrad(context, tilingData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GluGradSetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetTilingDataForGluGrad(context, tilingData) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GluGradSetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(tilingData.get_realCoreNum());
     uint32_t dTypeX = static_cast<uint32_t>(dtype);
@@ -249,14 +239,13 @@ inline ge::graphStatus RunCommonTiling(
 
     workspaces[0] = workspaceSize;
 
-    OP_LOGD(
-        context,
-        "tilingData is splitSize:%ld, group:%ld, realCoreNum:%ld, numPerCore:%ld, loopNum:%ld, \
+    OP_LOGD(context, "tilingData is splitSize:%ld, group:%ld, realCoreNum:%ld, numPerCore:%ld, loopNum:%ld, \
            tailLoopNum:%ld,nLastTailGroup:%ld, lastTailGroup:%ld, shapeMode:%lu, blockSize:%ld, \
            ny: %ld",
-        tilingData.get_splitSize(), tilingData.get_group(), tilingData.get_realCoreNum(), tilingData.get_numPerCore(),
-        tilingData.get_loopNum(), tilingData.get_tailLoopNum(), tilingData.get_nLastTailGroup(),
-        tilingData.get_lastTailGroup(), shapeMode, tilingData.get_blockSize(), tilingData.get_ny());
+            tilingData.get_splitSize(), tilingData.get_group(), tilingData.get_realCoreNum(),
+            tilingData.get_numPerCore(), tilingData.get_loopNum(), tilingData.get_tailLoopNum(),
+            tilingData.get_nLastTailGroup(), tilingData.get_lastTailGroup(), shapeMode, tilingData.get_blockSize(),
+            tilingData.get_ny());
 
     OP_LOGD(context, "RunCommonTiling exit.");
     return ge::GRAPH_SUCCESS;

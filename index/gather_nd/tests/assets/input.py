@@ -16,7 +16,7 @@ __input__ = {"kernel": {"gather_nd": "gather_nd_input"}}
 
 
 def gather_nd_input(x, indices, **kwargs):
-    '''
+    """
     Input function for gather_nd.
     All the parameters (names and order) follow @gather_nd_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,20 +27,26 @@ def gather_nd_input(x, indices, **kwargs):
 
     Returns:
         Input tensors list
-    '''
+    """
     if str(x.dtype) != "bool":
         params = np.arange(0, x.size, 1, dtype=x.dtype).reshape(x.shape)
     else:
-        params = np.random.choice(a=[False, True], size=x.shape, p=[0.5, 0.5]).reshape(x.shape)
+        params = np.random.choice(a=[False, True], size=x.shape, p=[0.5, 0.5]).reshape(
+            x.shape
+        )
 
     ranks = indices.shape[-1]
     res_indices = []
-    for rank in range(0, ranks):
-        indices_rank = np.random.uniform(0, params.shape[rank], (1,)).astype(indices.dtype)
+    for rank in range(ranks):
+        indices_rank = np.random.uniform(0, params.shape[rank], (1,)).astype(
+            indices.dtype
+        )
         res_indices.append(indices_rank.item())
 
     for index in indices.shape[0:-1]:
         res_indices = res_indices * index
-    res_indices = np.reshape(res_indices, indices.shape).astype(indices.dtype, copy=False)
+    res_indices = np.reshape(res_indices, indices.shape).astype(
+        indices.dtype, copy=False
+    )
 
     return [params, res_indices]

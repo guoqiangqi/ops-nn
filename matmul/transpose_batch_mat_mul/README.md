@@ -128,7 +128,7 @@
 - <term>Ascend 950PR/Ascend 950DT</term>：
     - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
     - bias为预留参数，当前暂不支持。
-    
+
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |

@@ -36,7 +36,6 @@ import matmul_golden_util as _util
 import matmul_quant_util as _quant
 import qbmmv3_kernel_golden as _kernel
 
-
 # ============================================================================
 # shared helpers
 # ============================================================================

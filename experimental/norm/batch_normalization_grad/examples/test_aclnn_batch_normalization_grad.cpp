@@ -49,9 +49,8 @@ void PrintOutResult(const std::vector<int64_t>& gradInputShape, void** gradInput
 {
     auto size = std::min(GetShapeSize(gradInputShape), static_cast<int64_t>(10));
     std::vector<float> giData(size, 0);
-    auto ret = aclrtMemcpy(
-        giData.data(), giData.size() * sizeof(giData[0]), *gradInputDeviceAddr, size * sizeof(giData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    auto ret = aclrtMemcpy(giData.data(), giData.size() * sizeof(giData[0]), *gradInputDeviceAddr,
+                           size * sizeof(giData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy grad_input from device to host failed. ERROR: %d\n", ret); return);
     LOG_PRINT("Notice: Only printing the first 10 elements.\n");
     LOG_PRINT("grad_input:\n");
@@ -61,9 +60,8 @@ void PrintOutResult(const std::vector<int64_t>& gradInputShape, void** gradInput
 
     auto gwSize = std::min(GetShapeSize(gradWeightShape), static_cast<int64_t>(10));
     std::vector<float> gwData(gwSize, 0);
-    ret = aclrtMemcpy(
-        gwData.data(), gwData.size() * sizeof(gwData[0]), *gradWeightDeviceAddr, gwSize * sizeof(gwData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(gwData.data(), gwData.size() * sizeof(gwData[0]), *gradWeightDeviceAddr,
+                      gwSize * sizeof(gwData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy grad_weight from device to host failed. ERROR: %d\n", ret); return);
     LOG_PRINT("grad_weight:\n");
     for (int64_t i = 0; i < gwSize; i++) {
@@ -72,9 +70,8 @@ void PrintOutResult(const std::vector<int64_t>& gradInputShape, void** gradInput
 
     auto gbSize = std::min(GetShapeSize(gradBiasShape), static_cast<int64_t>(10));
     std::vector<float> gbData(gbSize, 0);
-    ret = aclrtMemcpy(
-        gbData.data(), gbData.size() * sizeof(gbData[0]), *gradBiasDeviceAddr, gbSize * sizeof(gbData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(gbData.data(), gbData.size() * sizeof(gbData[0]), *gradBiasDeviceAddr, gbSize * sizeof(gbData[0]),
+                      ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy grad_bias from device to host failed. ERROR: %d\n", ret); return);
     LOG_PRINT("grad_bias:\n");
     for (int64_t i = 0; i < gbSize; i++) {
@@ -94,9 +91,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -109,9 +105,8 @@ int CreateAclTensor(
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -199,10 +194,10 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
-    ret = aclnnBatchNormalizationGradGetWorkspaceSize(
-        gradOutput, input, weight, bias, saveMean, saveInvstd, epsilon,
-        gradInput, gradWeight, gradBias, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchNormalizationGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnBatchNormalizationGradGetWorkspaceSize(gradOutput, input, weight, bias, saveMean, saveInvstd, epsilon,
+                                                      gradInput, gradWeight, gradBias, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchNormalizationGradGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     // 4. 申请workspace内存
     void* workspaceAddr = nullptr;

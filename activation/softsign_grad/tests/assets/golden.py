@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -13,17 +12,13 @@ import numpy as np
 import tensorflow as tf
 
 __golden__ = {
-    "kernel": {
-        "softsign_grad": "softsign_grad_golden"
-    },
-    "aclnn": {
-        "aclnnSoftsignBackward": "aclnn_softsign_backward_golden"
-    }
+    "kernel": {"softsign_grad": "softsign_grad_golden"},
+    "aclnn": {"aclnnSoftsignBackward": "aclnn_softsign_backward_golden"},
 }
 
 
 def softsign_grad_golden(gradients, features, **kwargs):
-    '''
+    """
     Golden function for softsign_grad.
     Delegates to tf.raw_ops.SoftsignGrad.
 
@@ -33,7 +28,7 @@ def softsign_grad_golden(gradients, features, **kwargs):
 
     Returns:
         Output tensor (numpy.ndarray)
-    '''
+    """
     x_dtype = gradients.dtype
     with tf.device("/cpu:0"):
         result = tf.raw_ops.SoftsignGrad(
@@ -47,7 +42,7 @@ def softsign_grad_golden(gradients, features, **kwargs):
 
 
 def aclnn_softsign_backward_golden(gradients, features, out, **kwargs):
-    '''
+    """
     Aclnn golden for aclnnSoftsignBackward.
     Delegates to tf.raw_ops.SoftsignGrad.
 
@@ -58,7 +53,7 @@ def aclnn_softsign_backward_golden(gradients, features, out, **kwargs):
 
     Returns:
         Output tensor (torch.Tensor)
-    '''
+    """
     import torch
 
     origin_dtype = gradients.dtype

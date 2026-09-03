@@ -22,10 +22,10 @@ OP_TYPE_REGISTER(Shrink);
 
 static const std::initializer_list<DataType> AICORE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
 
-//根据芯片类型、dtype判断算子是否支持走aicore
+// 根据芯片类型、dtype判断算子是否支持走aicore
 static inline bool IsAiCoreSupport(DataType inputDtype)
 {
-    //只需要判断dtype
+    // 只需要判断dtype
     return CheckType(inputDtype, AICORE_DTYPE_SUPPORT_LIST);
 }
 

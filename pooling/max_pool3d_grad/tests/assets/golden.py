@@ -74,7 +74,7 @@ def max_pool3d_grad_golden(
         grads_t = grads_t.permute(0, 4, 1, 2, 3).contiguous()
     elif data_format == "NCDHW":
         n, c, d, h, w = x_shape
-        yn, yc, yd, yh, yw = y_shape
+        _yn, _yc, yd, yh, yw = y_shape
     else:
         raise ValueError(f"Unsupported data_format: {data_format}")
 

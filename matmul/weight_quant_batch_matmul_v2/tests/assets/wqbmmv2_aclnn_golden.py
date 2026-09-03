@@ -17,8 +17,9 @@ V2/Nz 和 V3 拆分为两个 class，因为 V3 API 比 V2 多一个 innerPrecise
 
 import os
 import sys
-import numpy as np
 from importlib import import_module
+
+import numpy as np
 
 _assets = os.path.dirname(os.path.abspath(__file__))
 _common = os.path.join(_assets, "../../../common/tests/st/arch35")

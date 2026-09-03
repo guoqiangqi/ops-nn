@@ -25,7 +25,7 @@ struct FusedSgdCompileInfo {};
 
 class FusedSgdTiling {
 public:
-    explicit FusedSgdTiling(gert::TilingContext* context) : context_(context){};
+    explicit FusedSgdTiling(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus GetAttrInfo();
     ge::graphStatus GetInputTensorInfo();

@@ -88,8 +88,8 @@ static ge::graphStatus InferShapeSoftplusGrad(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-}  // namespace
+} // namespace
 
 IMPL_OP_INFERSHAPE(SoftplusGrad).InferShape(InferShapeSoftplusGrad);
 
-}  // namespace ops
+} // namespace ops

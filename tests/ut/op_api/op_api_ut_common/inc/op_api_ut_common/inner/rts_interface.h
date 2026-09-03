@@ -10,7 +10,7 @@
 #ifndef _OP_API_UT_COMMON_RTS_INTERFACE_H_
 #define _OP_API_UT_COMMON_RTS_INTERFACE_H_
 
-//#include "runtime/stream.h"
+// #include "runtime/stream.h"
 
 void* MallocDeviceMemory(unsigned long size);
 void FreeDeviceMemory(void* device_mem_ptr);

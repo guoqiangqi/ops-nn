@@ -39,12 +39,12 @@ aclnnStatus aclnnMatmulFp32(void *workspace, uint64_t workspaceSize, aclOpExecut
 ## 运行样例算子
 
 ### 1. 编译运行
-  
+
 运行此样例前，请参考[编译运行](../README.md#编译运行)完成前期准备。
 
 ### 2. aclnn调用样例运行
 
-  - 进入到样例目录   
+  - 进入到样例目录
 
     以命令行方式下载样例代码，master分支为例。
 

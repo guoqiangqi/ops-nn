@@ -13,7 +13,6 @@
 import numpy as np
 import torch
 
-
 __golden__ = {
     "kernel": {"lamb_apply_optimizer_assign": "lamb_apply_optimizer_assign_golden"}
 }

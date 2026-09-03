@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 DATA_TYPE_INT_TO_STR = {
     0: "float32",
     1: "float16",
@@ -88,11 +87,7 @@ def quant_max_golden(x, scale, *, round_mode="rint", dst_type=35, **kwargs):
     Returns:
         Output tensor
     """
-    if x.dtype == np.float16:
-        x_fp32 = x.astype(np.float32)
-        mul_scale = x_fp32 * scale
-        amax = np.max(np.abs(x_fp32)).astype(x.dtype, copy=False)
-    elif x.dtype == np.dtype("bfloat16"):
+    if x.dtype == np.float16 or x.dtype == np.dtype("bfloat16"):
         x_fp32 = x.astype(np.float32)
         mul_scale = x_fp32 * scale
         amax = np.max(np.abs(x_fp32)).astype(x.dtype, copy=False)

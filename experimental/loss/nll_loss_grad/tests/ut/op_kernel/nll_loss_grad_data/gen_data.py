@@ -7,8 +7,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 
-import sys
 import os
+import sys
+
 import numpy as np
 
 
@@ -96,7 +97,7 @@ def gen_data_and_golden(
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         print("Usage: gen_data.py <shape_str> <d_type> [reduction] [ignore_index]")
-        exit(1)
+        sys.exit(1)
     os.system("rm -rf *.bin")
     shape_str = sys.argv[1]
     d_type = sys.argv[2]

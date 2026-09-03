@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 # This file is a part of the CANN Open Software.
@@ -10,18 +9,18 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import sys
-import numpy as np
 import glob
 import os
-import math
+
+import numpy as np
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
+
 def compare_data(golden_file_lists, output_file_lists):
     np_dtype = np.float32
-    precision = 1/100
-    
+    precision = 1 / 100
+
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
@@ -37,14 +36,17 @@ def compare_data(golden_file_lists, output_file_lists):
             data_same = False
     return data_same
 
+
 def get_file_lists():
     golden_file_lists = sorted(glob.glob(curr_dir + "/*golden_scale*.bin"))
     output_file_lists = sorted(glob.glob(curr_dir + "/*output_scale*.bin"))
     return golden_file_lists, output_file_lists
 
+
 def process():
     golden_file_lists, output_file_lists = get_file_lists()
-    result = compare_data(golden_file_lists, output_file_lists)
+    compare_data(golden_file_lists, output_file_lists)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     process()

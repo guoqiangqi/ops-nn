@@ -8,8 +8,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 import math
+
+import numpy as np
 
 __golden__ = {"kernel": {"max_pool3d_grad": "max_pool3d_grad_golden"}}
 
@@ -24,11 +25,12 @@ class MaxPool3DGradGoldenGpuClient:
     def _load_dependencies(self):
         if not self._deps_loaded:
             global socket, pickle, struct, torch, np
-            import socket
             import pickle
+            import socket
             import struct
-            import torch
+
             import numpy as np
+            import torch
 
             self._deps_loaded = True
 
@@ -263,7 +265,7 @@ def max_pool_3d_backward(grad_output, indices, input_shape, padding):
     if len(input_shape) == 4:
         input_shape = (1,) + input_shape
 
-    N, C, D_in, H_in, W_in = input_shape
+    _N, _C, _D_in, _H_in, _W_in = input_shape
     grad_input = np.zeros(input_shape, dtype=grad_output.dtype)
     N_out, C_out, D_out, H_out, W_out = grad_output.shape
 
@@ -282,9 +284,11 @@ def max_pool_3d_backward(grad_output, indices, input_shape, padding):
 
 
 def max_pool_3d_grad(
-    x, grad_output, kernel_size, strides, padding=0, dilation=[1, 1, 1], ceil_mode=False
+    x, grad_output, kernel_size, strides, padding=0, dilation=None, ceil_mode=False
 ):
-    output, indices = max_pool_3d_forward(
+    if dilation is None:
+        dilation = [1, 1, 1]
+    _output, indices = max_pool_3d_forward(
         x, kernel_size, grad_output, strides, padding, dilation, ceil_mode
     )
     grad_input = max_pool_3d_backward(grad_output, indices, x.shape, padding)

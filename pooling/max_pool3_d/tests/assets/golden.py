@@ -44,7 +44,7 @@ def max_pool3_d_golden(
     strides,
     padding,
     pads=None,
-    dilation=[1, 1, 1, 1, 1],
+    dilation=None,
     ceil_mode=0,
     data_format="NDHWC",
     **kwargs,
@@ -63,6 +63,8 @@ def max_pool3_d_golden(
     """
     import torch
 
+    if dilation is None:
+        dilation = [1, 1, 1, 1, 1]
     inputx = x
     input_dtype = inputx.dtype
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -17,10 +16,11 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 
+
 @register("ascend_method_torch_index_add")
 class FunctionIndexAddApi(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(FunctionIndexAddApi, self).__init__(task_result)
+        super().__init__(task_result)
         OpsDataset.seed_everything()
         self.change_flag = None
 

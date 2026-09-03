@@ -7,11 +7,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 
-import sys
-import numpy as np
 import glob
 import os
+import sys
+
 import ml_dtypes
+import numpy as np
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 

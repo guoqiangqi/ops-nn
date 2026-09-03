@@ -20,7 +20,6 @@ N(0, 1/headDim), which is what the codebook was fitted to). The remaining names 
 import sys
 
 import numpy as np
-
 from golden import HEAD_DIM, N_CENT, golden_compress, golden_nibbles, make_centroids
 
 SPECIAL = {"nan": np.nan, "posinf": np.inf, "neginf": -np.inf}
@@ -61,7 +60,7 @@ def build_input(num_tokens, dist, rng, centroids=None):
         base[:, 1::64] = np.float32(-np.inf)
         base[:, 2::64] = np.float32(np.nan)
         return base
-    raise ValueError("unknown distribution: %s" % dist)
+    raise ValueError(f"unknown distribution: {dist}")
 
 
 def main():

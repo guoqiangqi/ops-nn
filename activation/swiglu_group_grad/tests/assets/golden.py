@@ -80,9 +80,7 @@ def _compute_clamped_swiglu_grad(
     """Core numpy computation. Returns (grad_x, grad_weight or None)."""
     if x.shape[-1] % 2 != 0:
         raise Exception(
-            "ClampedSwigluGrad x last dim must be even, but got shape: {}".format(
-                x.shape
-            )
+            f"ClampedSwigluGrad x last dim must be even, but got shape: {x.shape}"
         )
 
     H = x.shape[-1] // 2
@@ -90,13 +88,13 @@ def _compute_clamped_swiglu_grad(
     if grad_output.shape[-1] != H:
         raise Exception(
             "ClampedSwigluGrad grad_output last dim must be half of x last dim. "
-            "grad_output shape={}, x shape={}".format(grad_output.shape, x.shape)
+            f"grad_output shape={grad_output.shape}, x shape={x.shape}"
         )
 
     if grad_output.shape[:-1] != x.shape[:-1]:
         raise Exception(
             "ClampedSwigluGrad grad_output outer shape must be same as x outer shape. "
-            "grad_output shape={}, x shape={}".format(grad_output.shape, x.shape)
+            f"grad_output shape={grad_output.shape}, x shape={x.shape}"
         )
 
     x_f = x.astype(numpy.float32)
@@ -125,7 +123,7 @@ def _compute_clamped_swiglu_grad(
         if weight.shape[:-1] != outer_shape or weight.shape[-1] != 1:
             raise Exception(
                 "ClampedSwigluGrad weight shape must be outer_shape + (1,). "
-                "weight shape={}, outer_shape={}".format(weight.shape, outer_shape)
+                f"weight shape={weight.shape}, outer_shape={outer_shape}"
             )
         w = weight.astype(numpy.float32)
     else:
@@ -143,9 +141,7 @@ def _compute_clamped_swiglu_grad(
             if y_origin.shape != grad_output.shape:
                 raise Exception(
                     "ClampedSwigluGrad y_origin shape must be same as grad_output shape. "
-                    "y_origin shape={}, grad_output shape={}".format(
-                        y_origin.shape, grad_output.shape
-                    )
+                    f"y_origin shape={y_origin.shape}, grad_output shape={grad_output.shape}"
                 )
             y_origin_f = y_origin.astype(numpy.float32)
         else:

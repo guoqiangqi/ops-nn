@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -12,8 +11,8 @@
 import torch
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+from atk.tasks.api_execute.base_api import BaseApi
 
 
 @register("function_aclnnForeachRoundOffNumber")

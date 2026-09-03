@@ -60,5 +60,7 @@ static ge::graphStatus InferDataTypeCrossEntropyGrad(gert::InferDataTypeContext*
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(CrossEntropyGrad).InferShape(InferShapeCrossEntropyGrad).InferDataType(InferDataTypeCrossEntropyGrad);
+IMPL_OP_INFERSHAPE(CrossEntropyGrad)
+    .InferShape(InferShapeCrossEntropyGrad)
+    .InferDataType(InferDataTypeCrossEntropyGrad);
 } // namespace ops

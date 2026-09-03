@@ -13,7 +13,6 @@
 import numpy as np
 import torch
 
-
 __spec__ = {
     "apply_adagrad": "ApplyAdagradKernelSpec",
 }

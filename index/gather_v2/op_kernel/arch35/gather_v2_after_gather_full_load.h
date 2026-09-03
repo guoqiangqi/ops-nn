@@ -194,7 +194,7 @@ __aicore__ inline void Gatherv2FullLoad<T, INDICES_T, U>::LoopColProcess()
             copySize = (endP - startP + 1) * gDimInerSize;
         }
 
-        //从GM 搬运数据到UB
+        // 从GM 搬运数据到UB
         LocalTensor<T> gaBuffer = inQueue_.AllocTensor<T>();
         CopyIn(gaBuffer, xGm_, startOffset, 1, copySize * tilingData_->dtypeSize);
 
@@ -219,7 +219,7 @@ __aicore__ inline void Gatherv2FullLoad<T, INDICES_T, U>::LoopColProcess()
                 innerSize_, gatherDimSize_, (__ubuf__ T*)(gaBuffer.GetPhyAddr()),
                 (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()), (__gm__ volatile T*)(yGm_.GetPhyAddr()));
         }
-        //计算每次循环yIndexBase
+        // 计算每次循环yIndexBase
         if (loopNum_ > 1) {
             yIndexBase += currentCoreElements_;
             pOffset = yIndexBase / gInerSize;

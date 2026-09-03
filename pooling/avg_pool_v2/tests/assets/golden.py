@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 __golden__ = {"kernel": {"avg_pool_v2": "avg_pool_v2_golden"}}
 
 
@@ -33,7 +32,7 @@ def _getPadList(
     pads=None,
     ceil_mode=False,
 ):
-    N, C, H, W = x_shape
+    N, _C, H, W = x_shape
     Co, _, hk, wk = w_shape
     strideh, stridew = strides
     _, _, dilationh, dilationw = dilations
@@ -70,7 +69,7 @@ def _getPadList(
         else:
             N, Co, Ho, Wo = dy_shape
     else:
-        raise RuntimeError("not support this mode:{} yet".format(padding))
+        raise RuntimeError(f"not support this mode:{padding} yet")
 
     return pad, [N, Co, Ho, Wo]
 
@@ -117,10 +116,8 @@ def avg_pool_v2_golden(
     x = x.transpose(0, 1, 4, 2, 3).reshape(IN, IC * C0, IH, IW).astype(np.float32)
 
     # resize window
-    if ksize_h > IH:
-        ksize_h = IH
-    if ksize_w > IW:
-        ksize_w = IW
+    ksize_h = min(ksize_h, IH)
+    ksize_w = min(ksize_w, IW)
     if global_pooling or (ksize_h >= IH and ksize_w >= IW):
         ksize_h = IH
         ksize_w = IW

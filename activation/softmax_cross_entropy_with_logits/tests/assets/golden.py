@@ -10,13 +10,16 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
-__golden__ = {"kernel": {"softmax_cross_entropy_with_logits": "softmax_cross_entropy_with_logits_golden"}}
+__golden__ = {
+    "kernel": {
+        "softmax_cross_entropy_with_logits": "softmax_cross_entropy_with_logits_golden"
+    }
+}
 
 
 def softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
-    '''
+    """
     Golden function for softmax_cross_entropy_with_logits.
     All the parameters (names and order) follow @softmax_cross_entropy_with_logits_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,9 +30,10 @@ def softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
 
     Returns:
         Output tensor
-    '''
-    from tensorflow.python.ops import gen_nn_ops
+    """
     import tensorflow as tf
+    from tensorflow.python.ops import gen_nn_ops
+
     tf.compat.v1.disable_eager_execution()
 
     input_dtype = features.dtype
@@ -48,4 +52,7 @@ def softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
         sess.run(tf.compat.v1.global_variables_initializer())
         result1, result2 = sess.run(output_data, feed_dict=feed_dict)
 
-    return [result1.astype(input_dtype, copy=False), result2.astype(input_dtype, copy=False)]
+    return [
+        result1.astype(input_dtype, copy=False),
+        result2.astype(input_dtype, copy=False),
+    ]

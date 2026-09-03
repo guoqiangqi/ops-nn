@@ -118,7 +118,7 @@ __aicore__ inline uint64_t MatmulStreamKBlock::UpdateLoopIndex(uint64_t roundIdx
         return roundIdx;
     } else {
         // DP+SK把最后尾块的部分提前到倒数第二轮
-        if (roundIdx == params_.round - NUM_TWO) { //交换倒数第一轮和倒数第二轮顺序
+        if (roundIdx == params_.round - NUM_TWO) { // 交换倒数第一轮和倒数第二轮顺序
             return params_.round - 1;
         } else if (roundIdx == params_.round - 1) {
             return params_.round - NUM_TWO;

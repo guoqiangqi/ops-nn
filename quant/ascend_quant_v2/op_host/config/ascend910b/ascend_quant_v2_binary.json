@@ -52,7 +52,7 @@
           "name": "sqrt_mode",
           "dtype": "bool",
           "value": null
-        },        
+        },
         {
           "name": "round_mode",
           "dtype": "string",
@@ -121,7 +121,7 @@
           "name": "sqrt_mode",
           "dtype": "bool",
           "value": null
-        },        
+        },
         {
           "name": "round_mode",
           "dtype": "string",
@@ -190,7 +190,7 @@
           "name": "sqrt_mode",
           "dtype": "bool",
           "value": null
-        },        
+        },
         {
           "name": "round_mode",
           "dtype": "string",
@@ -259,7 +259,7 @@
           "name": "sqrt_mode",
           "dtype": "bool",
           "value": null
-        },        
+        },
         {
           "name": "round_mode",
           "dtype": "string",
@@ -328,7 +328,7 @@
           "name": "sqrt_mode",
           "dtype": "bool",
           "value": null
-        },        
+        },
         {
           "name": "round_mode",
           "dtype": "string",
@@ -397,7 +397,7 @@
           "name": "sqrt_mode",
           "dtype": "bool",
           "value": null
-        },        
+        },
         {
           "name": "round_mode",
           "dtype": "string",

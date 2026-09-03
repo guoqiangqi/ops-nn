@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,18 +9,18 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 import torch
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-import numpy as np
 
 
 @register("ascend_function_group_norm_silu_quant")
 class MethodTorchGroupNormSiluQuantApi(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(MethodTorchGroupNormSiluQuantApi, self).__init__(task_result)
+        super().__init__(task_result)
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         x = input_data.kwargs["x"]

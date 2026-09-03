@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 __input__ = {"kernel": {"bn_infer": "bn_infer_input"}}
 
 
@@ -40,8 +39,7 @@ def bn_infer_input(x, scale, offset, mean, variance, **kwargs):
             x.reshape(-1)[0] = np.nan
         if mean.size > 0:
             mean.reshape(-1)[0] = np.nan
-    if "dfx_inf" in testcase_name and _supports_special_values(x):
-        if x.size > 0:
-            x.reshape(-1)[0] = np.inf
+    if "dfx_inf" in testcase_name and _supports_special_values(x) and x.size > 0:
+        x.reshape(-1)[0] = np.inf
 
     return [x, scale, offset, mean, variance]

@@ -25,18 +25,11 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 
-class HingeLossGradInfershape : public testing::Test
-{
+class HingeLossGradInfershape : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "HingeLossGradInfershape SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "HingeLossGradInfershape SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "HingeLossGradInfershape TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "HingeLossGradInfershape TearDown" << std::endl; }
 };
 
 TEST_F(HingeLossGradInfershape, hinge_loss_grad_infershape_test1)
@@ -49,13 +42,12 @@ TEST_F(HingeLossGradInfershape, hinge_loss_grad_infershape_test1)
     gert::StorageShape gradOutputShape = {{1, -1, -1, 64}, {1, -1, -1, 64}};
     gert::StorageShape outputShape;
 
-    auto holder =
-        gert::InferShapeContextFaker()
-            .NodeIoNum(3, 1)
-            .IrInstanceNum({1, 1})
-            .InputShapes({&predictShape, &targetShape, &gradOutputShape})
-            .OutputShapes({&outputShape})
-            .Build();
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&predictShape, &targetShape, &gradOutputShape})
+                      .OutputShapes({&outputShape})
+                      .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
@@ -72,13 +64,12 @@ TEST_F(HingeLossGradInfershape, hinge_loss_grad_infershape_target_shape_mismatch
     gert::StorageShape gradOutputShape = {{1, 16, 64}, {1, 16, 64}};
     gert::StorageShape outputShape;
 
-    auto holder =
-        gert::InferShapeContextFaker()
-            .NodeIoNum(3, 1)
-            .IrInstanceNum({1, 1})
-            .InputShapes({&predictShape, &targetShape, &gradOutputShape})
-            .OutputShapes({&outputShape})
-            .Build();
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&predictShape, &targetShape, &gradOutputShape})
+                      .OutputShapes({&outputShape})
+                      .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
@@ -93,13 +84,12 @@ TEST_F(HingeLossGradInfershape, hinge_loss_grad_infershape_grad_output_shape_mis
     gert::StorageShape gradOutputShape = {{1, 16, 32}, {1, 16, 32}};
     gert::StorageShape outputShape;
 
-    auto holder =
-        gert::InferShapeContextFaker()
-            .NodeIoNum(3, 1)
-            .IrInstanceNum({1, 1})
-            .InputShapes({&predictShape, &targetShape, &gradOutputShape})
-            .OutputShapes({&outputShape})
-            .Build();
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&predictShape, &targetShape, &gradOutputShape})
+                      .OutputShapes({&outputShape})
+                      .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }

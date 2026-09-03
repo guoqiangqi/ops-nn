@@ -77,7 +77,7 @@ static bool IsArch3510(gert::TilingContext* tilingContext)
 
 class GroupNormSwishGradTiling {
 public:
-    explicit GroupNormSwishGradTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit GroupNormSwishGradTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus Init();
     ge::graphStatus SetKernelTiling();
     void TilingDataPrint() const;

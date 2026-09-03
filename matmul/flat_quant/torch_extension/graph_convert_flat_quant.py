@@ -13,13 +13,13 @@ try:
     from typing import Optional
 
     import torch
-    from torchair.ge import attr
-    from torchair.ge._ge_graph import DataType, Tensor, TensorSpec
-    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
+    from torchair._ge_concrete_graph import ge_apis as ge
+    from torchair._ge_concrete_graph.compat_ir import IrDef, ge_op
     from torchair._ge_concrete_graph.fx2ge_converter import (
         register_fx_node_ge_converter,
     )
-    from torchair._ge_concrete_graph import ge_apis as ge
+    from torchair.ge import attr
+    from torchair.ge._ge_graph import DataType, Tensor, TensorSpec
 
     _TORCHAIR_AVAILABLE = True
 except ImportError:
@@ -35,7 +35,7 @@ if _TORCHAIR_AVAILABLE:
         clip_ratio: float = 1.0,
         dst_dtype: int = 16,
         dst_type_max: float = 0.0,
-        group_list: Optional[Tensor] = None,
+        group_list: Tensor | None = None,
         group_list_type: int = 0,
         meta_outputs: TensorSpec = None,
     ):

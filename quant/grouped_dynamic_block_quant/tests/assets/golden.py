@@ -12,7 +12,6 @@
 
 import numpy
 
-
 DATA_TYPE_INT_TO_STR = {
     0: "float32",
     1: "float16",
@@ -181,7 +180,7 @@ def _grouped_block_reshape_to_blocks(
     padded_group_row_blocks = []
     for group in groups:
         # Get the shape of the group
-        batch, rows, cols = group.shape
+        _batch, rows, cols = group.shape
 
         # Calculate the number of rows and columns that need to be filled
         pad_rows = (row_block_size - rows % row_block_size) % row_block_size
@@ -247,7 +246,7 @@ def reshape_scale_array_to_paded_group(
                                  其中只有指定的 groups_scale_addr 位置填充了对应数据，其余为 0。
     """
 
-    batch, rows, cols = scale_array.shape
+    batch, _rows, cols = scale_array.shape
     group_num = len(padded_group_row_blocks)
     stacked_scale_array_list = []
 

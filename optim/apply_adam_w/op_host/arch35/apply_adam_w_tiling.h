@@ -31,7 +31,7 @@ struct ApplyAdamWCompileInfo {
 
 class ApplyAdamWTiling {
 public:
-    explicit ApplyAdamWTiling(gert::TilingContext* context) : tilingContext_(context){};
+    explicit ApplyAdamWTiling(gert::TilingContext* context) : tilingContext_(context) {};
 
     ge::graphStatus RunTiling();
     ApplyAdamWTilingData* tiling_ = nullptr;

@@ -14,7 +14,6 @@
 
 import numpy as np
 
-
 __golden__ = {
     "kernel": {
         "fused_mul_apply_keras_momentum": "fused_mul_apply_keras_momentum_golden"

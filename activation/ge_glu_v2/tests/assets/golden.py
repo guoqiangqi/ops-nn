@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -67,9 +66,8 @@ def ge_glu_v2_golden(x, *, dim=-1, approximate=1, activate_left=False, **kwargs)
         Output tensor
     """
     dtype = x.dtype
-    if dtype != np.float64:
-        if dtype != np.float16 or approximate != 1:
-            x = x.astype(np.float32)
+    if dtype != np.float64 and (dtype != np.float16 or approximate != 1):
+        x = x.astype(np.float32)
 
     y, y_gelu = process(x, dim, activate_left, approximate)
     return y.numpy().astype(dtype), y_gelu.numpy().astype(dtype)

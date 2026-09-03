@@ -8,12 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from typing import Optional, Tuple
 
 import torch
-from torch.library import impl
-
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+from torch.library import impl
 
 
 class FlatQuantOpBuilder(OpBuilder):
@@ -52,9 +50,9 @@ class FlatQuantOpBuilder(OpBuilder):
             clip_ratio: float = 1.0,
             dst_dtype: int = 16,
             dst_type_max: float = 0.0,
-            group_list: Optional[torch.Tensor] = None,
+            group_list: torch.Tensor | None = None,
             group_list_type: int = 0,
-        ) -> Tuple[torch.Tensor, torch.Tensor]:
+        ) -> tuple[torch.Tensor, torch.Tensor]:
             # 维度检查
             torch._check(
                 x.dim() == 3,
@@ -151,9 +149,9 @@ def flat_quant(
     clip_ratio: float = 1.0,
     dst_dtype: int = 16,
     dst_type_max: float = 0.0,
-    group_list: Optional[torch.Tensor] = None,
+    group_list: torch.Tensor | None = None,
     group_list_type: int = 0,
-) -> Tuple[torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor]:
     """
     NPU 上的 FlatQuant — 矩阵克罗内克乘积量化
     """

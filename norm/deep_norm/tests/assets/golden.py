@@ -13,10 +13,9 @@
 
 import hashlib
 
+import ml_dtypes
 import numpy as np
 import torch
-import ml_dtypes  # noqa: F401 - registers bfloat16 with NumPy
-
 
 __spec__ = {
     "deep_norm": "DeepNormKernelSpec",
@@ -249,7 +248,7 @@ def _fill_constant(value, target):
 
 
 def _stable_seed(testcase_name, input_index):
-    key = f"{testcase_name}:{input_index}".encode("utf-8")
+    key = f"{testcase_name}:{input_index}".encode()
     return int.from_bytes(hashlib.sha256(key).digest()[:8], "little")
 
 

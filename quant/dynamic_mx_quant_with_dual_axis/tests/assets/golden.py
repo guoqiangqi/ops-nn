@@ -268,7 +268,7 @@ def _interleave(tensor, axis, n_group=2):
     reshaped = tensor.reshape(new_shape)
 
     transpose_order = (
-        list(range(0, axis + 1))
+        list(range(axis + 1))
         + list(range(axis + 2, len(new_shape)))
         + [
             axis + 1,

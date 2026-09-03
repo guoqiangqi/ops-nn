@@ -19,7 +19,7 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(PReluGradUpdate);
 
-//无Aicpu分支
+// 无Aicpu分支
 const std::tuple<aclTensor*, aclTensor*> PReluGradUpdate(const aclTensor* gradOutput, const aclTensor* self,
                                                          const aclTensor* weight, aclOpExecutor* executor)
 {

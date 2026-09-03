@@ -14,8 +14,8 @@
 # 参考: torch_extension/README.md「新增算子」+ PR !5910 (commit d8af5e890)。
 
 import torch
-from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+from torch.library import impl
 
 
 class SwigluClampOpBuilder(OpBuilder):

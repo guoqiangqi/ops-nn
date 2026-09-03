@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -13,11 +12,12 @@
 """
 util.py
 """
-import os
-import json
-import stat
+
 import hashlib
+import json
 import logging
+import os
+import stat
 
 
 class CompileParam:
@@ -136,7 +136,7 @@ def generate_single_tensor_supportinfo(index, desc, is_inputs, is_support_info):
     if is_inputs and is_support_info is False and op.get("dtype") == "bool":
         logging.debug("Change inputs dtype from bool to int8 when generate static key")
         op["dtype"] = "int8"
-    logging.debug("generate single tensor: {}".format(str(op)))
+    logging.debug(f"generate single tensor: {op!s}")
     return op
 
 
@@ -154,11 +154,10 @@ def generate_op_attrs_static_key(op_info):
         value = attr_val.get("value")
         if dtype is not None:
             attr["dtype"] = dtype
-        if dtype in ("bool", "string"):
-            if value is not None:
-                attr["value"] = value
+        if dtype in ("bool", "string") and value is not None:
+            attr["value"] = value
         attrs_list.append(attr)
-    logging.debug("Generate op static key attr is {}".format(str(attrs_list)))
+    logging.debug(f"Generate op static key attr is {attrs_list!s}")
     return attrs_list
 
 
@@ -169,7 +168,9 @@ def generate_op_inputs_or_outputs_supportinfo(op_info, is_inputs, is_support_inf
 
     def _get_tensor_info(tensor, is_inputs, is_support_info, inputs_or_output):
         index = ""
-        info = generate_single_tensor_supportinfo(index, tensor, is_inputs, is_support_info)
+        info = generate_single_tensor_supportinfo(
+            index, tensor, is_inputs, is_support_info
+        )
         inputs_or_output.append(info)
 
     if op_info is None:
@@ -204,20 +205,27 @@ def generate_op_static_key(op_info):
     static_key_json = {}
     attrs = generate_op_attrs_static_key(op_info)
     gen_notnone_param(static_key_json, "attrs", attrs)
-    inputs = generate_op_inputs_or_outputs_supportinfo(op_info.get("inputs"), True, False)
+    inputs = generate_op_inputs_or_outputs_supportinfo(
+        op_info.get("inputs"), True, False
+    )
     gen_notnone_param(static_key_json, "inputs", inputs)
-    outputs = generate_op_inputs_or_outputs_supportinfo(op_info.get("outputs"), False, True)
+    outputs = generate_op_inputs_or_outputs_supportinfo(
+        op_info.get("outputs"), False, True
+    )
     gen_notnone_param(static_key_json, "outputs", outputs)
-    static_key_json_str = json.dumps(static_key_json, separators=(',', ':'))
+    static_key_json_str = json.dumps(static_key_json, separators=(",", ":"))
     static_key = hashlib.sha256(str(static_key_json_str).encode("utf-8")).hexdigest()
-    debug_mes = "Generate op(Binfilename={}) static key is {}. static_key json is {}".format(
-        op_info.get("bin_filename"), str(static_key), str(static_key_json_str))
+    debug_mes = (
+        "Generate op(Binfilename={}) static key is {}. static_key json is {}".format(
+            op_info.get("bin_filename"), str(static_key), str(static_key_json_str)
+        )
+    )
     logging.debug(debug_mes)
     return static_key
 
 
 def sha256_files(binary_file, json_obj):
-    om_file_path = binary_file.split('json')[0] + 'om'
+    om_file_path = binary_file.split("json")[0] + "om"
     with open(om_file_path, "rb") as f:
         sha256obj = hashlib.sha256()
         sha256obj.update(f.read())

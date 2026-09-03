@@ -1,5 +1,4 @@
 #!/usr/bin/python3
-# coding=utf-8
 # ----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,8 +9,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-import numpy as np
 import os
+
+import numpy as np
 
 
 def gen_golden_data():

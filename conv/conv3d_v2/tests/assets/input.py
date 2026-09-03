@@ -68,8 +68,8 @@ def conv3dv2_input(
     offset_w=None,
     *,
     strides,
-    pads: list = [0, 0, 0, 0, 0, 0],
-    dilations: list = [1, 1, 1, 1, 1, 1],
+    pads: list | None = None,
+    dilations: list | None = None,
     groups: int = 1,
     data_format: str = NCDHW_FORMAT,
     offset_x: int = 0,
@@ -99,6 +99,10 @@ def conv3dv2_input(
         List of processed inputs
     """
 
+    if dilations is None:
+        dilations = [1, 1, 1, 1, 1, 1]
+    if pads is None:
+        pads = [0, 0, 0, 0, 0, 0]
     x_input = x
     filter_input = filter
     bias_input = bias

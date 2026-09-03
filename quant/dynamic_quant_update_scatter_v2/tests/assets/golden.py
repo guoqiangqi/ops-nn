@@ -12,7 +12,7 @@
 
 import numpy as np
 import torch
-from ml_dtypes import int4 as _int4  # noqa: F401 - registers int4 dtype for TTK
+from ml_dtypes import int4 as _int4
 
 __spec__ = {
     "dynamic_quant_update_scatter_v2": "DynamicQuantUpdateScatterV2KernelSpec",

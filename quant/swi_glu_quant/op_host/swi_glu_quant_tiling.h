@@ -61,7 +61,7 @@ struct SwiGluQuantCompileInfo {
     uint32_t block_num = 1;       // 32B对齐使用
     uint32_t cacheLineLen = 1;    // 512B对齐使用
     bool isPerTensor = true;      // 静态量化时判断是否为per-tensor
-};                                // SwiGluQuantCompileInfo
+}; // SwiGluQuantCompileInfo
 
 struct SwiGluQuantTilingParam {
     uint32_t optBaseRowLenHeadCore = 1;

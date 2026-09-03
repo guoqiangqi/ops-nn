@@ -8,11 +8,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from typing import Optional, List
+
 import torch
 import torch_npu
-from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+from torch.library import impl
 
 # The torch-level interface only serves the MX path: MXFP8 (float8_e4m3fn with
 # e8m0 scale) and MXFP4 (float4_e2m1 with e8m0 scale).  FP8-INT8 / Hifp8 inputs
@@ -36,8 +36,8 @@ def _check_mx_input(x, name, acl_dtype=None):
     if acl_dtype is not None and acl_dtype in _MX_ACL_DTYPES:
         return
     raise NotImplementedError(
-        "%s torch interface only supports MX fp4/fp8 (float4_e2m1 or "
-        "float8_e4m3fn) input, got dtype %s (acl dtype %s)" % (name, x.dtype, acl_dtype)
+        f"{name} torch interface only supports MX fp4/fp8 (float4_e2m1 or "
+        f"float8_e4m3fn) input, got dtype {x.dtype} (acl dtype {acl_dtype})"
     )
 
 
@@ -45,8 +45,7 @@ def _output_dtype(dtype: int) -> torch.dtype:
     out_dtype = _DTYPE_TO_TORCH.get(dtype)
     if out_dtype is None:
         raise NotImplementedError(
-            "unsupported output dtype %s; only float16 (1) and bfloat16 (27) are supported"
-            % dtype
+            f"unsupported output dtype {dtype}; only float16 (1) and bfloat16 (27) are supported"
         )
     return out_dtype
 
@@ -76,18 +75,18 @@ class TransposeQuantBatchMatMulOpBuilder(OpBuilder):
             x2: torch.Tensor,
             *,
             dtype: int,
-            bias: Optional[torch.Tensor] = None,
-            x1_scale: Optional[torch.Tensor] = None,
-            x2_scale: Optional[torch.Tensor] = None,
-            group_sizes: Optional[List[int]] = None,
-            perm_x1: Optional[List[int]] = None,
-            perm_x2: Optional[List[int]] = None,
-            perm_y: Optional[List[int]] = None,
-            batch_split_factor: Optional[int] = None,
-            x1_dtype: Optional[int] = None,
-            x2_dtype: Optional[int] = None,
-            x1_scale_dtype: Optional[int] = None,
-            x2_scale_dtype: Optional[int] = None,
+            bias: torch.Tensor | None = None,
+            x1_scale: torch.Tensor | None = None,
+            x2_scale: torch.Tensor | None = None,
+            group_sizes: list[int] | None = None,
+            perm_x1: list[int] | None = None,
+            perm_x2: list[int] | None = None,
+            perm_y: list[int] | None = None,
+            batch_split_factor: int | None = None,
+            x1_dtype: int | None = None,
+            x2_dtype: int | None = None,
+            x1_scale_dtype: int | None = None,
+            x2_scale_dtype: int | None = None,
         ) -> torch.Tensor:
             # Reject FP8-INT8 / Hifp8 inputs at meta time as well.
             _check_mx_input(x1, "x1", x1_dtype)
@@ -138,18 +137,18 @@ def transpose_quant_batch_mat_mul(
     x2: torch.Tensor,
     *,
     dtype: int,
-    bias: Optional[torch.Tensor] = None,
-    x1_scale: Optional[torch.Tensor] = None,
-    x2_scale: Optional[torch.Tensor] = None,
-    group_sizes: Optional[List[int]] = None,
-    perm_x1: Optional[List[int]] = None,
-    perm_x2: Optional[List[int]] = None,
-    perm_y: Optional[List[int]] = None,
-    batch_split_factor: Optional[int] = None,
-    x1_dtype: Optional[int] = None,
-    x2_dtype: Optional[int] = None,
-    x1_scale_dtype: Optional[int] = None,
-    x2_scale_dtype: Optional[int] = None,
+    bias: torch.Tensor | None = None,
+    x1_scale: torch.Tensor | None = None,
+    x2_scale: torch.Tensor | None = None,
+    group_sizes: list[int] | None = None,
+    perm_x1: list[int] | None = None,
+    perm_x2: list[int] | None = None,
+    perm_y: list[int] | None = None,
+    batch_split_factor: int | None = None,
+    x1_dtype: int | None = None,
+    x2_dtype: int | None = None,
+    x1_scale_dtype: int | None = None,
+    x2_scale_dtype: int | None = None,
 ) -> torch.Tensor:
     # Torch entry rejects FP8-INT8 / Hifp8 input up-front; only MX fp4/fp8
     # (with e8m0 scale) is exposed.  The csrc validates x1/x2 against the

@@ -10,13 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"smooth_l1_loss_v2": "smooth_l1_loss_v2_golden"}}
 
 
-def smooth_l1_loss_v2_golden(predict, label, *, sigma=1.0, reduction='mean', **kwargs):
-    '''
+def smooth_l1_loss_v2_golden(predict, label, *, sigma=1.0, reduction="mean", **kwargs):
+    """
     Golden function for smooth_l1_loss_v2.
     All the parameters (names and order) follow @smooth_l1_loss_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +26,7 @@ def smooth_l1_loss_v2_golden(predict, label, *, sigma=1.0, reduction='mean', **k
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     ori_dtype = predict.dtype
@@ -37,7 +36,9 @@ def smooth_l1_loss_v2_golden(predict, label, *, sigma=1.0, reduction='mean', **k
         label = label.astype(input_dtype)
     predict_t = torch.from_numpy(predict)
     label_t = torch.from_numpy(label)
-    res = torch.nn.functional.smooth_l1_loss(predict_t, label_t, reduction=reduction, beta=sigma).numpy()
+    res = torch.nn.functional.smooth_l1_loss(
+        predict_t, label_t, reduction=reduction, beta=sigma
+    ).numpy()
     if "float16" in ori_dtype.name:
         res = res.astype(ori_dtype, copy=False)
     return res

@@ -73,12 +73,11 @@ private:
  * This class is specialized base on MatmulMultiBlockWithLayout<>, specifically for splitM/spltN scenarios
  */
 template <class L1Shape, class L0Shape, class AType, class BType, class CType, class BiasType, class TileCopy>
-class BlockMmad<
-    MatmulMultiBlockWithLayout<>, L1Shape, L0Shape, AType, BType, CType, BiasType, TileCopy,
-    AscendC::Std::enable_if_t<(
-        AscendC::Std::is_same_v<TileCopy, Tile::TileCopy<Arch::DAV3510, Tile::CopyOutSplitMWithParams>> ||
-        AscendC::Std::is_same_v<
-            TileCopy, Tile::TileCopy<Arch::DAV3510, Tile::CopyOutSplitNWithParams>>)&&!IsMatmulLayoutTypeV<AType>>>
+class BlockMmad<MatmulMultiBlockWithLayout<>, L1Shape, L0Shape, AType, BType, CType, BiasType, TileCopy,
+                AscendC::Std::enable_if_t<
+                    (AscendC::Std::is_same_v<TileCopy, Tile::TileCopy<Arch::DAV3510, Tile::CopyOutSplitMWithParams>> ||
+                     AscendC::Std::is_same_v<TileCopy, Tile::TileCopy<Arch::DAV3510, Tile::CopyOutSplitNWithParams>>) &&
+                    !IsMatmulLayoutTypeV<AType>>>
     : public BlockMmadWithLayout<
           BlockMmad<MatmulMultiBlockWithLayout<>, L1Shape, L0Shape, AType, BType, CType, BiasType, TileCopy>,
           MatmulMultiBlockWithLayout<>, L1Shape, L0Shape, AType, BType, CType, BiasType, TileCopy> {

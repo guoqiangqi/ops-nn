@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["dequant_situ_quant", "convert_dequant_situ_quant"]
+__all__ = ["convert_dequant_situ_quant", "dequant_situ_quant"]
 
 from .dequant_situ_quant import dequant_situ_quant
 from .graph_convert_dequant_situ_quant import convert_dequant_situ_quant

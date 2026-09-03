@@ -66,7 +66,7 @@ __aicore__ inline void AscendQuantV2NZFP32<T>::Init(GM_ADDR x, GM_ADDR y, const 
     K = tilingData->K;
     N = tilingData->N; // tiling测获取输入的专家数以及长和宽
     blockIdx = GetBlockIdx();
-    needCoreNum = tilingData->needCoreNum; //一个核一次最多处理16*64个数    K/16/8为所需核数
+    needCoreNum = tilingData->needCoreNum; // 一个核一次最多处理16*64个数    K/16/8为所需核数
     pipe.InitBuffer(ubTBuf, MAX_UB_SIZE);
     tmpTensor = ubTBuf.Get<uint8_t>();
 }
@@ -83,7 +83,7 @@ __aicore__ inline void AscendQuantV2NZFP32<T>::Process()
     if (tail > 0) {
         kloop++;
     }
-    int64_t nloop = E * N / 64; //最外层循环，
+    int64_t nloop = E * N / 64; // 最外层循环，
     int64_t dataCount = 16 * 8 * 8;
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
     for (int64_t i = 0; i < nloop; i++) {

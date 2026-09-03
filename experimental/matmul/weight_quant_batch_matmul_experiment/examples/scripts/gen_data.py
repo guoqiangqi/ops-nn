@@ -1,5 +1,4 @@
 #!/usr/bin/python3
-# coding=utf-8
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,8 +9,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 import os
+
+import numpy as np
 
 
 def gen_golden_data():
@@ -22,7 +22,9 @@ def gen_golden_data():
     np.random.seed(1)
 
     input_a_fp16 = np.random.uniform(low=-3, high=3, size=(M, K)).astype(np.float16)
-    input_antiquant_scale_fp16 = np.random.uniform(low=-3, high=3, size=(K // GROUP_SIZE, N)).astype(np.float16)
+    input_antiquant_scale_fp16 = np.random.uniform(
+        low=-3, high=3, size=(K // GROUP_SIZE, N)
+    ).astype(np.float16)
     golden = np.zeros((M, N)).astype(np.float32)
 
     input_weight_int4 = np.random.uniform(low=-7, high=7, size=(K, N)).astype(np.int8)
@@ -38,8 +40,12 @@ def gen_golden_data():
     const = np.float32(1)
     # unfold A
     for groupId in range(K // GROUP_SIZE):
-        w_g = input_weight_int4.astype(np.int32)[groupId * GROUP_SIZE : (groupId + 1) * GROUP_SIZE, :].astype(np.int32)
-        a_g = input_a_fp16[:, groupId * GROUP_SIZE : (groupId + 1) * GROUP_SIZE].astype(np.float32)
+        w_g = input_weight_int4.astype(np.int32)[
+            groupId * GROUP_SIZE : (groupId + 1) * GROUP_SIZE, :
+        ].astype(np.int32)
+        a_g = input_a_fp16[:, groupId * GROUP_SIZE : (groupId + 1) * GROUP_SIZE].astype(
+            np.float32
+        )
         a_max = np.max(np.abs(a_g), axis=1)
 
         a_tmp1 = a_g / a_max * f1
@@ -51,8 +57,15 @@ def gen_golden_data():
         a_tmp3 = (a_tmp2 - a2) * f2
         a3 = np.round(a_tmp3)
         c3 = np.matmul(a3.astype(np.int32), w_g).astype(np.float32)
-        c_tmp = c1 * (const / f1) + c2 * (const / (f1 * f2)) + c3 * (const / (f1 * f2 * f2))
-        golden = golden + c_tmp * input_antiquant_scale_fp16[groupId : groupId + 1, :].astype(np.float32) * a_max
+        c_tmp = (
+            c1 * (const / f1) + c2 * (const / (f1 * f2)) + c3 * (const / (f1 * f2 * f2))
+        )
+        golden = (
+            golden
+            + c_tmp
+            * input_antiquant_scale_fp16[groupId : groupId + 1, :].astype(np.float32)
+            * a_max
+        )
 
     if not os.path.exists("input"):
         os.mkdir("input")

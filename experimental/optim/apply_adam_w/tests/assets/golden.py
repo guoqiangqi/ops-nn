@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 __golden__ = {"kernel": {"apply_adam_w": "apply_adam_w_golden"}}
 
 

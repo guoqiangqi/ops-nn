@@ -11,8 +11,8 @@
 # -----------------------------------------------------------------------------------------------------------
 
 import torch
-from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+from torch.library import impl
 
 
 class AvgPool3DGradOpBuilder(OpBuilder):
@@ -24,11 +24,15 @@ class AvgPool3DGradOpBuilder(OpBuilder):
 
     def schema(self) -> str:
         return [
-            "avg_pool3d_backward(Tensor grad_output, Tensor self, int[3] kernel_size, int[3] stride, int[3] padding, "
-            "bool ceil_mode, bool count_include_pad, int? divisor_override) -> Tensor",
-            "avg_pool3d_backward.grad_input(Tensor grad_output, Tensor self, int[3] kernel_size, int[3] stride, "
-            "int[3] padding, bool ceil_mode, bool count_include_pad, int? divisor_override, "
-            "*, Tensor(a!) grad_input) -> Tensor(a!)",
+            (
+                "avg_pool3d_backward(Tensor grad_output, Tensor self, int[3] kernel_size, int[3] stride, int[3] padding, "
+                "bool ceil_mode, bool count_include_pad, int? divisor_override) -> Tensor"
+            ),
+            (
+                "avg_pool3d_backward.grad_input(Tensor grad_output, Tensor self, int[3] kernel_size, int[3] stride, "
+                "int[3] padding, bool ceil_mode, bool count_include_pad, int? divisor_override, "
+                "*, Tensor(a!) grad_input) -> Tensor(a!)"
+            ),
         ]
 
     def register_meta(self):
@@ -41,7 +45,7 @@ class AvgPool3DGradOpBuilder(OpBuilder):
             padding: list,
             ceil_mode: bool,
             count_include_pad: bool,
-            divisor_override: int = None,
+            divisor_override: int | None = None,
         ):
             torch._check(
                 grad_output.ndim >= 4,
@@ -62,7 +66,7 @@ class AvgPool3DGradOpBuilder(OpBuilder):
             padding: list,
             ceil_mode: bool,
             count_include_pad: bool,
-            divisor_override: int = None,
+            divisor_override: int | None = None,
             grad_input: torch.Tensor = None,
         ):
             return grad_input
@@ -80,7 +84,7 @@ def avg_pool3d_backward(
     padding: list,
     ceil_mode: bool,
     count_include_pad: bool,
-    divisor_override: int = None,
+    divisor_override: int | None = None,
 ):
     raise NotImplementedError(
         "avg_pool3d_backward eager direct call was removed; use torch graph mode (torch.compile)."

@@ -10,7 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-from typing import List, Optional, Union
+
 import numpy as np
 import torch
 
@@ -99,11 +99,13 @@ def _compute_conv_backward(
     conv_dim,
     transposed=False,
     outputPadding=0,
-    outputMask=[True, True, False],
+    outputMask=None,
     biasSizes=None,
     cubeMathType=0,
     short_soc_version=None,
 ):
+    if outputMask is None:
+        outputMask = [True, True, False]
     stride = ensure_list(stride, conv_dim)
     orig_padding = (
         list(padding)
@@ -261,7 +263,7 @@ def _asymmetric_2d_fallback(
         int(padding[2]),
         int(padding[3]),
     )
-    N, C, H, W = input.shape
+    _N, _C, H, W = input.shape
     gradInput = gradWeight = gradBias = None
 
     if outputMask[0]:
@@ -343,14 +345,14 @@ def aclnn_convolution_backward_golden(
     gradOutput,
     input,
     weight,
-    biasSizes: Optional[List[int]] = None,
-    stride: Union[int, List[int]] = 1,
-    padding: Union[int, List[int]] = 0,
-    dilation: Union[int, List[int]] = 1,
+    biasSizes: list[int] | None = None,
+    stride: int | list[int] = 1,
+    padding: int | list[int] = 0,
+    dilation: int | list[int] = 1,
     transposed: bool = False,
-    outputPadding: Union[int, List[int]] = 0,
+    outputPadding: int | list[int] = 0,
     groups: int = 1,
-    outputMask: List[bool] = [True, True, False],
+    outputMask: list[bool] | None = None,
     cubeMathType: int = 0,
     gradInput=None,
     gradWeight=None,
@@ -367,6 +369,8 @@ def aclnn_convolution_backward_golden(
 
     Supports 1D, 2D, 3D convolution backward.
     """
+    if outputMask is None:
+        outputMask = [True, True, False]
     input_shape = (
         input.shape
         if isinstance(input, torch.Tensor) or hasattr(input, "shape")
@@ -409,8 +413,8 @@ def aclnn_convolution_backward_golden(
         if tensor_dtypes and idx < len(tensor_dtypes):
             dtype_str = str(tensor_dtypes[idx]) if tensor_dtypes[idx] else None
             if dtype_str in ("hifloat8", "float8_e4m3fn", "float8_e5m2"):
-                from ttk.utilities import numpy_hifloat8
                 import ml_dtypes
+                from ttk.utilities import numpy_hifloat8
 
                 np_dtype_map = {
                     "hifloat8": numpy_hifloat8(),
@@ -533,14 +537,14 @@ def aten_convolution_backward_golden(
     grad_output,
     input,
     weight,
-    bias_sizes: Optional[List[int]] = None,
-    stride: Union[int, List[int]] = 1,
-    padding: Union[int, List[int]] = 0,
-    dilation: Union[int, List[int]] = 1,
+    bias_sizes: list[int] | None = None,
+    stride: int | list[int] = 1,
+    padding: int | list[int] = 0,
+    dilation: int | list[int] = 1,
     transposed: bool = False,
-    output_padding: Union[int, List[int]] = 0,
+    output_padding: int | list[int] = 0,
     groups: int = 1,
-    output_mask: List[bool] = [True, True, False],
+    output_mask: list[bool] | None = None,
     **kwargs,
 ):
     """
@@ -549,6 +553,8 @@ def aten_convolution_backward_golden(
     E2E: NPU torch.ops.aten.convolution_backward does not accept cubeMathType,
     so force cubeMathType=0 to avoid HF32 simulation mismatch.
     """
+    if output_mask is None:
+        output_mask = [True, True, False]
     cubeMathType = 0
     if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
         cubeMathType = 1

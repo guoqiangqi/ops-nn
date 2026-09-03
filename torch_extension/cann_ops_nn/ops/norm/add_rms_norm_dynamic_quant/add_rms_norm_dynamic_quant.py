@@ -8,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-from typing import Optional, Tuple
 
 import torch
 from torch.library import impl
@@ -53,14 +52,14 @@ class AddRmsNormDynamicQuantOpBuilder(OpBuilder):
             x1: torch.Tensor,
             x2: torch.Tensor,
             gamma: torch.Tensor,
-            beta: Optional[torch.Tensor] = None,
-            x3: Optional[torch.Tensor] = None,
+            beta: torch.Tensor | None = None,
+            x3: torch.Tensor | None = None,
             epsilon: float = 1e-6,
             scale_alg: int = 0,
             round_mode: str = "rint",
             dst_type: int = 40,
             output_rstd: bool = False,
-        ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
             torch._check(
                 x1.dim() >= 1 and x1.dim() <= 7,
                 lambda: f"x1 must be 1-7 dimensional, but got {x1.dim()}-d",
@@ -147,14 +146,14 @@ def add_rms_norm_dynamic_quant(
     x1: torch.Tensor,
     x2: torch.Tensor,
     gamma: torch.Tensor,
-    beta: Optional[torch.Tensor] = None,
-    x3: Optional[torch.Tensor] = None,
+    beta: torch.Tensor | None = None,
+    x3: torch.Tensor | None = None,
     epsilon: float = 1e-6,
     scale_alg: int = 0,
     round_mode: str = "rint",
     dst_type: int = 40,
     output_rstd: bool = False,
-) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """
     NPU AddRmsNormDynamicMxQuant — Add + RmsNorm + MX 动态量化融合算子
 

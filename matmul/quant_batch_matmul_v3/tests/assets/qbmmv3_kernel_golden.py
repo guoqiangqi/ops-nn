@@ -17,6 +17,7 @@ quant_batch_matmul_v3 kernel golden 实现。
 
 import os
 import sys
+
 import numpy as np
 
 # Import common utilities
@@ -27,22 +28,21 @@ sys.path.insert(
     ),
 )
 from matmul_golden_util import (
-    dtype_to_str,
     cast_output_dtype,
+    dtype_to_str,
     nz_to_nd,
 )
 from matmul_quant_util import (
-    unpack_groupsize,
+    ceil_div,
+    gen_axes_for_transpose,
+    needs_scale_generate,
+    np_mx_scale,
+    sanitize_e8m0_scale,
+    scale_generate,
     u64_to_deq_scale,
     u64_to_offset,
-    needs_scale_generate,
-    scale_generate,
-    sanitize_e8m0_scale,
-    gen_axes_for_transpose,
-    ceil_div,
-    np_mx_scale,
+    unpack_groupsize,
 )
-
 
 # PerBlock 模式支持的输入 dtype（FP8/HIF8，不含 FP4）
 PERBLOCK_INPUT_DTYPE = ("float8_e4m3fn", "float8_e5m2", "hifloat8")

@@ -29,7 +29,7 @@
 #endif
 
 extern "C" __global__ __aicore__ void hinge_loss_grad(GM_ADDR predict, GM_ADDR target, GM_ADDR gradOutput,
-                                                       GM_ADDR gradInput, GM_ADDR workspace, GM_ADDR tiling)
+                                                      GM_ADDR gradInput, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(HingeLossGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(HingeLossGradTilingData, tilingData, tiling);

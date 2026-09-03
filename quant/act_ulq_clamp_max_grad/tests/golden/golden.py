@@ -19,7 +19,6 @@ TTK 靠 AST 静态解析顶层 __golden__ 字典（键与 CSV 的 op_name 一致
 """
 
 # Standard Packages
-from typing import Tuple
 
 # Third-Party Packages
 import numpy as np
@@ -31,7 +30,7 @@ __golden__ = {"kernel": {"act_ulq_clamp_max_grad": "ttk_act_ulq_clamp_max_grad_g
 
 def act_ulq_clamp_max_grad_golden(
     y_grad: np.ndarray, clamp_max_mask: np.ndarray, x_clamped_loss: np.ndarray
-) -> Tuple[np.ndarray]:
+) -> tuple[np.ndarray]:
     """
     ActULQClampMaxGrad Golden 实现（torch 小算子拼接）
 

@@ -11,4 +11,4 @@
 from .flat_quant import flat_quant
 from .graph_convert_flat_quant import convert_flat_quant
 
-__all__ = ["flat_quant", "convert_flat_quant"]
+__all__ = ["convert_flat_quant", "flat_quant"]

@@ -50,6 +50,6 @@ struct SoftplusGradDag {
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
-}  // namespace SoftplusGradOp
+} // namespace SoftplusGradOp
 
-#endif  // SOFTPLUS_GRAD_DAG_H
+#endif // SOFTPLUS_GRAD_DAG_H

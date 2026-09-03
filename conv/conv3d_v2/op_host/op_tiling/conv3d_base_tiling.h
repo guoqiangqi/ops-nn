@@ -139,7 +139,7 @@ namespace Conv3dOpsTiling {
 
 class Conv3dBaseTiling : public TilingBaseClass {
 public:
-    explicit Conv3dBaseTiling(gert::TilingContext* context) : TilingBaseClass(context){};
+    explicit Conv3dBaseTiling(gert::TilingContext* context) : TilingBaseClass(context) {};
     ~Conv3dBaseTiling() override = default;
 
 protected:

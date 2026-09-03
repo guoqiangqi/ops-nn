@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -12,13 +11,12 @@
 
 import torch
 import torch_npu
-
 from atk.common.log import Logger
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import TensorPtr
 
 logging = Logger().get_logger()
@@ -27,7 +25,7 @@ logging = Logger().get_logger()
 @register("execute_quant_matmul_v4")
 class AclnnQuantMatmulV4(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(AclnnQuantMatmulV4, self).__init__(task_result)
+        super().__init__(task_result)
         self.x1 = None
         self.x2 = None
         self.scale = None

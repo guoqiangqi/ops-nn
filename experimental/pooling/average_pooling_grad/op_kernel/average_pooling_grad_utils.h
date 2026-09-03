@@ -54,15 +54,9 @@ __aicore__ inline int32_t FloorDiv(int32_t a, int32_t b)
     return -((-a + b - 1) / b);
 }
 
-__aicore__ inline int32_t ScalarMax(int32_t a, int32_t b)
-{
-    return a > b ? a : b;
-}
+__aicore__ inline int32_t ScalarMax(int32_t a, int32_t b) { return a > b ? a : b; }
 
-__aicore__ inline int32_t ScalarMin(int32_t a, int32_t b)
-{
-    return a < b ? a : b;
-}
+__aicore__ inline int32_t ScalarMin(int32_t a, int32_t b) { return a < b ? a : b; }
 
 __aicore__ inline uint32_t CeilDivU32(uint32_t a, uint32_t b)
 {
@@ -74,8 +68,7 @@ __aicore__ inline uint32_t CeilDivU32(uint32_t a, uint32_t b)
 
 __aicore__ inline int32_t PStart(int32_t pos, uint32_t pad, uint32_t kernel, uint32_t stride)
 {
-    return FloorDiv(pos + static_cast<int32_t>(pad) - static_cast<int32_t>(kernel),
-        static_cast<int32_t>(stride)) + 1;
+    return FloorDiv(pos + static_cast<int32_t>(pad) - static_cast<int32_t>(kernel), static_cast<int32_t>(stride)) + 1;
 }
 
 __aicore__ inline int32_t PEnd(int32_t pos, uint32_t pad, uint32_t stride)
@@ -83,15 +76,9 @@ __aicore__ inline int32_t PEnd(int32_t pos, uint32_t pad, uint32_t stride)
     return FloorDiv(pos + static_cast<int32_t>(pad), static_cast<int32_t>(stride)) + 1;
 }
 
-__aicore__ inline int32_t ClampStart(int32_t start)
-{
-    return ScalarMax(start, 0);
-}
+__aicore__ inline int32_t ClampStart(int32_t start) { return ScalarMax(start, 0); }
 
-__aicore__ inline int32_t ClampEnd(int32_t end, int32_t limit)
-{
-    return ScalarMin(end, limit);
-}
+__aicore__ inline int32_t ClampEnd(int32_t end, int32_t limit) { return ScalarMin(end, limit); }
 
 __aicore__ inline uint32_t AlignUpElements(uint32_t elements)
 {

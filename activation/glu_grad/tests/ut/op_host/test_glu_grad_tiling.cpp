@@ -75,7 +75,8 @@ ge::graphStatus RunTiling(const TilingCase& tilingCase, int64_t* actualTilingKey
 
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
 
@@ -96,7 +97,7 @@ ge::graphStatus RunTiling(const TilingCase& tilingCase, int64_t* actualTilingKey
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({const_cast<gert::StorageShape*>(&tilingCase.gradOutShape),
-                          const_cast<gert::StorageShape*>(&tilingCase.selfShape)})
+                                    const_cast<gert::StorageShape*>(&tilingCase.selfShape)})
                       .OutputShapes({const_cast<gert::StorageShape*>(&tilingCase.outShape)})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -124,25 +125,19 @@ ge::graphStatus RunTiling(const TilingCase& tilingCase, int64_t* actualTilingKey
 
 class GluGradTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GluGradTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GluGradTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GluGradTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GluGradTilingTest TearDown" << std::endl; }
 };
 
 TEST_F(GluGradTilingTest, tiling_small_shape)
 {
     TilingCase tilingCase{{{1, 80, 1280}, {1, 80, 1280}},
-        {{1, 80, 2560}, {1, 80, 2560}},
-        {{1, 80, 2560}, {1, 80, 2560}},
-        ge::DT_FLOAT16,
-        -1,
-        TILING_KEY_SMALL_SHAPE_FP16};
+                          {{1, 80, 2560}, {1, 80, 2560}},
+                          {{1, 80, 2560}, {1, 80, 2560}},
+                          ge::DT_FLOAT16,
+                          -1,
+                          TILING_KEY_SMALL_SHAPE_FP16};
     int64_t actualTilingKey = 0;
     EXPECT_EQ(RunTiling(tilingCase, &actualTilingKey), ge::GRAPH_SUCCESS);
     EXPECT_EQ(actualTilingKey, tilingCase.expectedTilingKey);
@@ -150,11 +145,8 @@ TEST_F(GluGradTilingTest, tiling_small_shape)
 
 TEST_F(GluGradTilingTest, tiling_big_shape)
 {
-    TilingCase tilingCase{{{1, 4, 10240}, {1, 4, 10240}},
-        {{1, 8, 10240}, {1, 8, 10240}},
-        {{1, 8, 10240}, {1, 8, 10240}},
-        ge::DT_BF16,
-        1,
+    TilingCase tilingCase{
+        {{1, 4, 10240}, {1, 4, 10240}}, {{1, 8, 10240}, {1, 8, 10240}}, {{1, 8, 10240}, {1, 8, 10240}}, ge::DT_BF16, 1,
         TILING_KEY_BIG_SHAPE_BF16};
     int64_t actualTilingKey = 0;
     EXPECT_EQ(RunTiling(tilingCase, &actualTilingKey), ge::GRAPH_SUCCESS);
@@ -163,22 +155,12 @@ TEST_F(GluGradTilingTest, tiling_big_shape)
 
 TEST_F(GluGradTilingTest, tiling_invalid_split_dim)
 {
-    TilingCase tilingCase{{{2, 2}, {2, 2}},
-        {{2, 5}, {2, 5}},
-        {{2, 5}, {2, 5}},
-        ge::DT_FLOAT,
-        -1,
-        0};
+    TilingCase tilingCase{{{2, 2}, {2, 2}}, {{2, 5}, {2, 5}}, {{2, 5}, {2, 5}}, ge::DT_FLOAT, -1, 0};
     EXPECT_EQ(RunTiling(tilingCase), ge::GRAPH_FAILED);
 }
 
 TEST_F(GluGradTilingTest, tiling_unsupported_dtype)
 {
-    TilingCase tilingCase{{{2, 2}, {2, 2}},
-        {{2, 4}, {2, 4}},
-        {{2, 4}, {2, 4}},
-        ge::DT_INT32,
-        -1,
-        0};
+    TilingCase tilingCase{{{2, 2}, {2, 2}}, {{2, 4}, {2, 4}}, {{2, 4}, {2, 4}}, ge::DT_INT32, -1, 0};
     EXPECT_EQ(RunTiling(tilingCase), ge::GRAPH_FAILED);
 }

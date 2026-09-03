@@ -15,7 +15,6 @@
 import csv
 from pathlib import Path
 
-
 COLUMNS = [
     "testcase_name",
     "network_name",

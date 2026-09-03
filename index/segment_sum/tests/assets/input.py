@@ -38,8 +38,7 @@ def segment_sum_input(x, segment_ids, **kwargs):
         if out_shape and len(out_shape) > 0:
             upper_limit = out_shape[0]
 
-    if upper_limit < 1:
-        upper_limit = 1
+    upper_limit = max(upper_limit, 1)
 
     new_ids = np.random.uniform(lower_limit, upper_limit, segment_ids.shape).astype(
         ids_dtype

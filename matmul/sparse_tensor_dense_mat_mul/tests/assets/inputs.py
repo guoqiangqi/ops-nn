@@ -10,15 +10,23 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 __input__ = {
-        "kernel": {
-            "sparse_tensor_dense_mat_mul": "sparse_tensor_dense_mat_mul_inputs"
-        }
+    "kernel": {"sparse_tensor_dense_mat_mul": "sparse_tensor_dense_mat_mul_inputs"}
 }
 
-import numpy as np
 import random
 
-def sparse_tensor_dense_mat_mul_inputs(x1_indices, x1_values, x1_shape, x2, adjoint_a: bool = False, adjoint_b: bool = False, **kwargs):
+import numpy as np
+
+
+def sparse_tensor_dense_mat_mul_inputs(
+    x1_indices,
+    x1_values,
+    x1_shape,
+    x2,
+    adjoint_a: bool = False,
+    adjoint_b: bool = False,
+    **kwargs,
+):
     ori_x1_indices = x1_indices
     x1_shape_list = x1_shape
     x1_shape = np.array(x1_shape_list, dtype=np.int64)
@@ -28,18 +36,17 @@ def sparse_tensor_dense_mat_mul_inputs(x1_indices, x1_values, x1_shape, x2, adjo
     [x1row, x1col] = x1_shape_list
     [x2row, x2col] = x2.shape
 
-    [m, n] = [x1row, x1col] if not adjoint_a else [x1col, x1row]
-    p = x2col if not adjoint_b else x2row
+    [_m, n] = [x1row, x1col] if not adjoint_a else [x1col, x1row]
     if adjoint_b:
         assert n == x2col
     else:
         assert n == x2row
 
     # generate x1_indices
-    x1_indices = generate_np_x1_indices(
-        x1row, x1col, nnz, ori_x1_indices.dtype)
+    x1_indices = generate_np_x1_indices(x1row, x1col, nnz, ori_x1_indices.dtype)
 
     return x1_indices, x1_values, x1_shape, x2
+
 
 def generate_np_x1_indices(num_rows: int, num_cols: int, nnz: int, idx_dtype: np.dtype):
     if num_rows == 0 or num_cols == 0:

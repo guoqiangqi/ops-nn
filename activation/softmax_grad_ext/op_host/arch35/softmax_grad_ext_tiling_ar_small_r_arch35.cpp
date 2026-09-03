@@ -26,7 +26,7 @@ bool SoftmaxGradExtTilingARSmallR::IsCapable()
     OP_TILING_CHECK((a0_ != DIM_NUM_ONE) || (r_ > DATA_BLOCK_COUNT) || (r_ > CONST_EIGHT && yDtype_ == ge::DT_FLOAT),
                     OP_LOGI(context_->GetNodeName(), "AR small r template is not capable. "), return false);
     return true;
-} //检查什么条件下使用AR samll r模板
+} // 检查什么条件下使用AR samll r模板
 
 ge::graphStatus SoftmaxGradExtTilingARSmallR::DoOpTiling()
 {

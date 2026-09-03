@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,14 +9,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import sys
 import os
+import sys
+
 import numpy as np
-import re
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
+    shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list)
 
@@ -29,7 +28,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     }
     np_type = d_type_dict[d_type]
     shape = parse_str_to_shape_list(shape_str)
-    size = np.prod(shape)
+    np.prod(shape)
 
     if d_type == "float16":
         # 先生成 float16 数据，用 float32 计算 atan，再转回 float16
@@ -53,7 +52,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3.")
-        exit(1)
+        sys.exit(1)
     # 清理bin文件
     os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])

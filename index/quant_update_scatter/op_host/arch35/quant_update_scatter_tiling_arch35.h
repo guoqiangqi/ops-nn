@@ -62,7 +62,7 @@ REGISTER_TILING_DATA_CLASS(QuantUpdateScatter, QuantUpdateScatterTilingData)
 
 class QuantUpdateScatterRegbaseTiling {
 public:
-    explicit QuantUpdateScatterRegbaseTiling(gert::TilingContext* context) : context_(context){};
+    explicit QuantUpdateScatterRegbaseTiling(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoTiling();
 
 private:

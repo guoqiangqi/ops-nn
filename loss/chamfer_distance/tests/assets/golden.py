@@ -26,7 +26,7 @@ import numpy as np
 import torch
 
 try:  # bfloat16 的 numpy 载体来自 ml_dtypes(TTK 同款), 缺失时只影响 bf16 用例
-    import ml_dtypes  # noqa: F401
+    import ml_dtypes
 except ImportError:
     ml_dtypes = None
 

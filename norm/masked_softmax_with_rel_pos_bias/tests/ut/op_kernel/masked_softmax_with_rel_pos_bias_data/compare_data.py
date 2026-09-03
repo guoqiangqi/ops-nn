@@ -8,8 +8,9 @@
 
 
 import sys
-import numpy as np
+
 import ml_dtypes
+import numpy as np
 
 BFLOAT16_DTYPE = ml_dtypes.bfloat16
 
@@ -37,6 +38,6 @@ def compare_data(dtype):
 
 if __name__ == "__main__":
     if compare_data(sys.argv[1]):
-        exit(0)
+        sys.exit(0)
     else:
-        exit(2)
+        sys.exit(2)

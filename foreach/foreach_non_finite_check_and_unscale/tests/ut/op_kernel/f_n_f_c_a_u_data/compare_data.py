@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -11,8 +10,9 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import numpy as np
+
 import ml_dtypes
+import numpy as np
 
 
 def compare_data(tensor_count, tiling_key="1"):
@@ -43,9 +43,9 @@ def compare_data(tensor_count, tiling_key="1"):
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3.")
-        exit(1)
+        sys.exit(1)
 
     if compare_data(sys.argv[1], sys.argv[2]):
-        exit(0)
+        sys.exit(0)
     else:
-        exit(2)
+        sys.exit(2)

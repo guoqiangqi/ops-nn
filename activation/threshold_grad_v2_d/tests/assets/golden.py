@@ -12,7 +12,6 @@
 import torch
 from ttk.utilities.dtypes import numpy_to_torch_tensor, torch_to_numpy_tensor
 
-
 __golden__ = {
     "aclnn": {
         "aclnnThresholdBackward": "aclnn_threshold_backward_golden",

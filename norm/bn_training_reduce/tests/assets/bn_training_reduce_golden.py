@@ -32,7 +32,7 @@
 #   - 空 Tensor 语义（aclnn）：输出置 0（本 golden 不特判，由空输入自然得到 0 输出）
 # 输出顺序：sum, square_sum（与 aclnnBatchNormReduce(x, sum, squareSum) 一致）
 # ----------------------------------------------------------------------------
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 import torch
@@ -43,7 +43,7 @@ __golden__ = {
 }
 
 
-def _as_np(x) -> Optional[np.ndarray]:
+def _as_np(x) -> np.ndarray | None:
     """把 torch.Tensor / np.ndarray 统一转成 numpy 数组（保持原 dtype；bf16 以 fp32 承载）。"""
     if x is None:
         return None
@@ -55,7 +55,7 @@ def _as_np(x) -> Optional[np.ndarray]:
     return np.asarray(x)
 
 
-def _to_fp32(x) -> Optional[np.ndarray]:
+def _to_fp32(x) -> np.ndarray | None:
     """提升到 FP32（fp16/bfloat16 输入；BF16 按 uint16 位级读值承载）。"""
     x = _as_np(x)
     if x is None:

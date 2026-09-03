@@ -144,7 +144,7 @@ __aicore__ inline void ScatterNdCommonSimdSort<T, U, CAST_T, OFFSET_T, castType,
                 this->ComputeOutSplitIndices(colIdx, rowDataLen, colDataLen);
             }
 
-            //本次行数处理完成,释放资源
+            // 本次行数处理完成,释放资源
             LocalTensor<int32_t> uniqueIdCountLocal = this->uniqueIdCountQue_.template DeQue<int32_t>();
             LocalTensor<uint32_t> updatesOriginIdexLocal = this->updatesOriginIdexQue_.template DeQue<uint32_t>();
             LocalTensor<OFFSET_T> updateSumIdxLocal = this->updateSumIdxQue_.template DeQue<OFFSET_T>();

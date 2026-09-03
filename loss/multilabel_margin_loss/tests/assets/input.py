@@ -10,8 +10,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 import hashlib
+
+import numpy as np
 
 __input__ = {"kernel": {"multilabel_margin_loss": "multilabel_margin_loss_input"}}
 

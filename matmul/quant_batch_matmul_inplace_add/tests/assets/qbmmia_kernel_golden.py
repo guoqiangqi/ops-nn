@@ -30,9 +30,9 @@ sys.path.insert(
 )
 import matmul_golden_util as _util
 from matmul_quant_util import (
-    unpack_groupsize,
-    scale_generate,
     ceil_div,
+    scale_generate,
+    unpack_groupsize,
 )
 
 
@@ -41,7 +41,7 @@ def _scale_e8m0_to_f32(scale):
 
 
 def _compute_mx(x1, x2, x1_scale, x2_scale, transpose_x1, transpose_x2, group_size):
-    gs_m, gs_n, gs_k = unpack_groupsize(group_size)
+    _gs_m, _gs_n, gs_k = unpack_groupsize(group_size)
 
     x1 = x1.astype(np.float32)
     x2 = x2.astype(np.float32)

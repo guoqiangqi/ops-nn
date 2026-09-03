@@ -46,10 +46,11 @@ static ge::graphStatus InferShape4InplaceApplyAdagradV2(gert::InferShapeContext*
         const auto* inputTensor = context->GetInputTensor(i);
         if (inputTensor != nullptr) {
             auto format = inputTensor->GetStorageFormat();
-            OP_CHECK_IF(format != ge::FORMAT_ND,
-                        OP_LOGE(context, "InplaceApplyAdagradV2: unsupported format on input %u: %d, only ND is supported",
-                                i, static_cast<int>(format)),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                format != ge::FORMAT_ND,
+                OP_LOGE(context, "InplaceApplyAdagradV2: unsupported format on input %u: %d, only ND is supported", i,
+                        static_cast<int>(format)),
+                return ge::GRAPH_FAILED);
         }
     }
 

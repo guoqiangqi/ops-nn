@@ -24,7 +24,7 @@ using namespace Ops::Base;
 
 class SwishGradTiling {
 public:
-    explicit SwishGradTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit SwishGradTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
     SwishGradTilingData* tiling = nullptr;
 

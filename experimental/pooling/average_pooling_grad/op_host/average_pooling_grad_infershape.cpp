@@ -39,7 +39,7 @@ static ge::graphStatus InferShapeAveragePoolingGrad(gert::InferShapeContext* con
     const int64_t* shapeValue = shapeTensor->GetData<int64_t>();
     OP_CHECK_NULL_WITH_CONTEXT(context, shapeValue);
     OP_CHECK_IF(shapeTensor->GetOriginShape().GetShapeSize() != NCHW_DIMS,
-        OP_LOGE(context->GetNodeName(), "orig_input_shape must have 4 elements"), return GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "orig_input_shape must have 4 elements"), return GRAPH_FAILED);
 
     gert::Shape* gradInputShape = context->GetOutputShape(OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradInputShape);
@@ -58,5 +58,7 @@ static ge::graphStatus InferDataTypeAveragePoolingGrad(gert::InferDataTypeContex
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(AveragePoolingGrad).InferShape(InferShapeAveragePoolingGrad).InferDataType(InferDataTypeAveragePoolingGrad);
+IMPL_OP_INFERSHAPE(AveragePoolingGrad)
+    .InferShape(InferShapeAveragePoolingGrad)
+    .InferDataType(InferDataTypeAveragePoolingGrad);
 } // namespace ops

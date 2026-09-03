@@ -47,7 +47,8 @@ inline void InitTilingData(uint8_t* tiling, DynamicRNNTilingData* const_data)
     memcpy(const_data, tiling, sizeof(DynamicRNNTilingData));
 }
 #else
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, DynamicRNNTilingData* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, DynamicRNNTilingData* const_data)
+{
     for (auto i = 0; i < sizeof(DynamicRNNTilingData) / 4; i++) {
         *(int32_t*)((int32_t*)const_data + i) = *((__gm__ int32_t*)tiling + i);
     }

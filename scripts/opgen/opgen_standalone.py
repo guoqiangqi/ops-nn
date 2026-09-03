@@ -7,11 +7,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 import argparse
+import logging
 import os
+import re
 import shutil
 import sys
-import re
-import logging
 
 
 class OpGenerator:
@@ -110,7 +110,7 @@ class OpGenerator:
         try:
             with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read()
-        except (IOError, OSError) as e:
+        except OSError as e:
             logging.warning(f"读取文件 '{file_path}' 失败: {e}")
             return
 
@@ -124,7 +124,7 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
-        except (IOError, OSError) as e:
+        except OSError as e:
             logging.warning(f"写入文件 '{file_path}' 失败: {e}")
 
     def _replace_content(self):
@@ -206,7 +206,7 @@ class OpGenerator:
                     f"    COMPUTE_UNITS {self.soc}\n"
                     f")\n"
                 )
-        except (IOError, OSError):
+        except OSError:
             pass
 
     def _modify_def_file(self, file_path):
@@ -216,7 +216,7 @@ class OpGenerator:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
-        except (IOError, OSError):
+        except OSError:
             return
 
         addconfig_pattern = (
@@ -242,7 +242,7 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(new_content)
-        except (IOError, OSError):
+        except OSError:
             pass
 
     def _modify_cmake_arch35(self, file_path, arch_dir):
@@ -252,7 +252,7 @@ class OpGenerator:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
-        except (IOError, OSError):
+        except OSError:
             return
 
         old_line = (
@@ -274,7 +274,7 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
-        except (IOError, OSError):
+        except OSError:
             pass
 
     def _modify_test_includes(self, file_path, arch_dir):
@@ -284,7 +284,7 @@ class OpGenerator:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
-        except (IOError, OSError):
+        except OSError:
             return
 
         content = content.replace(
@@ -299,7 +299,7 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
-        except (IOError, OSError):
+        except OSError:
             pass
 
     def _modify_tiling_includes(self, file_path, arch_dir):
@@ -307,7 +307,7 @@ class OpGenerator:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
-        except (IOError, OSError):
+        except OSError:
             return
 
         content = content.replace(
@@ -322,7 +322,7 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
-        except (IOError, OSError):
+        except OSError:
             pass
 
     def _modify_test_cmake(self, file_path):
@@ -335,7 +335,7 @@ class OpGenerator:
         try:
             with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
-        except (IOError, OSError):
+        except OSError:
             return
 
         content = re.sub(
@@ -347,7 +347,7 @@ class OpGenerator:
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
-        except (IOError, OSError):
+        except OSError:
             pass
 
 

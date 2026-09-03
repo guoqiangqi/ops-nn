@@ -104,7 +104,7 @@ int64_t countOnes(uint64_t num)
 
 class CrossEntropyLossRegbaseTiling {
 public:
-    explicit CrossEntropyLossRegbaseTiling(gert::TilingContext* context) : context_(context){};
+    explicit CrossEntropyLossRegbaseTiling(gert::TilingContext* context) : context_(context) {};
 
     ge::graphStatus Init();
     ge::graphStatus DoTiling();

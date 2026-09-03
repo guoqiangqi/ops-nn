@@ -54,7 +54,7 @@ constexpr uint64_t LARGE_HEADDIM_TILING_KEY = 2000;
 namespace optiling {
 class ScaledMaskedSoftmaxGradV2Tiling {
 public:
-    explicit ScaledMaskedSoftmaxGradV2Tiling(gert::TilingContext* tilingContext) : context(tilingContext){};
+    explicit ScaledMaskedSoftmaxGradV2Tiling(gert::TilingContext* tilingContext) : context(tilingContext) {};
     ge::graphStatus DoTiling();
     void PrintInfo();
 

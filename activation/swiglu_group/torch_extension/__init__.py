@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["swiglu_group", "convert_swiglu_group"]
+__all__ = ["convert_swiglu_group", "swiglu_group"]
 
-from .swiglu_group import swiglu_group
 from .graph_convert_swiglu_group import convert_swiglu_group
+from .swiglu_group import swiglu_group

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -11,32 +10,31 @@
 # ----------------------------------------------------------------------------
 
 import torch
-import torch.nn as nn
+from atk.common.log import Logger
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
-
-from atk.common.log import Logger
+from torch import nn
 
 logging = Logger().get_logger()
+
 
 @register("ascend_functional_multilabel_margin_loss")
 class FunctionalMultiLabelMarginLossApi(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(FunctionalMultiLabelMarginLossApi, self).__init__(task_result)
+        super().__init__(task_result)
         OpsDataset.seed_everything()
         self.change_flag = None
 
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        torch_reduction = [ 'none', 'mean', 'sum']
-        reduction = torch_reduction[input_data.kwargs['reduction']]
+        torch_reduction = ["none", "mean", "sum"]
+        reduction = torch_reduction[input_data.kwargs["reduction"]]
         loss = nn.MultiLabelMarginLoss(reduction=reduction)
-        input=input_data.kwargs["self"]
-        
-        target=input_data.kwargs["target"]
+        input = input_data.kwargs["self"]
+
+        target = input_data.kwargs["target"]
         ori_input_dtype = input.dtype
         not_fp32 = ori_input_dtype != torch.float32
         if self.device == "cpu" and not_fp32:
@@ -46,12 +44,12 @@ class FunctionalMultiLabelMarginLossApi(BaseApi):
             output = output.to(ori_input_dtype)
         return output
 
-
     def get_cpp_func_signature_type(self):
         return "aclnnStatus aclnnMultilabelMarginLossGetWorkspaceSize(const aclTensor* self, const aclTensor* target, int64_t reduction, aclTensor* out, aclTensor* isTarget, uint64_t* workspaceSize, aclOpExecutor** executor)"
 
 
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+
 
 @register("aclnn_ascend_functional_multilabel_margin_loss")
 class AclnnFunctionalMultiLabelMarginLossApi(AclnnBaseApi):
@@ -67,7 +65,9 @@ class AclnnFunctionalMultiLabelMarginLossApi(AclnnBaseApi):
             if name == "self":
                 self_dtype = kwarg.dtype
             if name == "self":
-                value_to_insert = self.backend.convert_input_data(kwarg.to(self_dtype), name=name)[0]
+                value_to_insert = self.backend.convert_input_data(
+                    kwarg.to(self_dtype), name=name
+                )[0]
             data = self.backend.convert_input_data(kwarg, name=name)
             input_args.extend(data)
 
@@ -78,6 +78,7 @@ class AclnnFunctionalMultiLabelMarginLossApi(AclnnBaseApi):
         input_args.extend(output_packages)
         input_args.insert(4, value_to_insert)
         return input_args, output_packages
+
     def after_call(self, output_packages):
         output = []
         for output_pack in output_packages:

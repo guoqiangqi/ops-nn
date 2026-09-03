@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -87,7 +86,7 @@ def dilation2_d_golden(
         rate_w = rates[2]
 
     N, H, W, C = x.shape
-    fH, fW, fC = filter.shape
+    fH, fW, _fC = filter.shape
 
     # Effective filter size (with rates)
     filter_h_eff = fH + (fH - 1) * (rate_h - 1)

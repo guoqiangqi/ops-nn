@@ -79,8 +79,8 @@ REGISTER_TILING_DATA_CLASS(LayerNormQuant_2310000000, LayerNormQuantRegTilingDat
 
 class LayerNormQuantTiling {
 public:
-    explicit LayerNormQuantTiling(gert::TilingContext* context) : context(context){};
-    ~LayerNormQuantTiling(){};
+    explicit LayerNormQuantTiling(gert::TilingContext* context) : context(context) {};
+    ~LayerNormQuantTiling() {};
 
     ge::graphStatus startTiling();
     void GetTilingBasicInfo();
@@ -104,8 +104,8 @@ protected:
 
 class LayerNormQuantRegTiling {
 public:
-    explicit LayerNormQuantRegTiling(gert::TilingContext* context) : context(context){};
-    ~LayerNormQuantRegTiling(){};
+    explicit LayerNormQuantRegTiling(gert::TilingContext* context) : context(context) {};
+    ~LayerNormQuantRegTiling() {};
 
     ge::graphStatus DoTiling();
     void GetTilingBasicInfo();

@@ -8,12 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-import os
-import shutil
 import glob
 import logging
-from setuptools import setup, find_packages
-from setuptools import Command
+import os
+import shutil
+
+from setuptools import Command, find_packages, setup
 from setuptools.command.build_py import build_py as _build_py
 from setuptools.command.sdist import sdist as _sdist
 
@@ -46,7 +46,7 @@ _experimental_env = os.environ.get("TORCH_EXTENSION_EXPERIMENTAL", "").strip()
 _enable_experimental = _experimental_env.upper() == "TRUE"
 
 if _selected_ops:
-    PACKAGE_NAME = "%s_%s" % (BASE_PACKAGE_NAME, _vendor_env or "custom")
+    PACKAGE_NAME = "{}_{}".format(BASE_PACKAGE_NAME, _vendor_env or "custom")
 else:
     PACKAGE_NAME = BASE_PACKAGE_NAME
 
@@ -114,8 +114,8 @@ def _collect_cpp(csrc_dir):
         for existing_rel, existing_src in _op_cpp_files:
             if existing_rel == dst_rel:
                 raise ValueError(
-                    "Duplicate csrc file '%s' from '%s' conflicts with "
-                    "already collected '%s'" % (dst_rel, src_abs, existing_src)
+                    f"Duplicate csrc file '{dst_rel}' from '{src_abs}' conflicts with "
+                    f"already collected '{existing_src}'"
                 )
         _op_cpp_files.append((dst_rel, src_abs))
 
@@ -123,16 +123,16 @@ def _collect_cpp(csrc_dir):
 def _collect_op(cat, name, torch_extension):
     # Collect one operator's torch_extension dir, staging its files under (cat, name).
     _selected_op_categories.append((cat, name))
-    for f in ("__init__.py", "%s.py" % name):
+    for f in ("__init__.py", f"{name}.py"):
         f_src = os.path.join(torch_extension, f)
         if os.path.isfile(f_src):
             _op_py_files.append((os.path.join("ops", cat, name, f), f_src))
 
-    graph_src = os.path.join(torch_extension, "graph_convert_%s.py" % name)
+    graph_src = os.path.join(torch_extension, f"graph_convert_{name}.py")
     if os.path.isfile(graph_src):
         _op_py_files.append(
             (
-                os.path.join("ops", cat, name, "graph_convert_%s.py" % name),
+                os.path.join("ops", cat, name, f"graph_convert_{name}.py"),
                 graph_src,
             )
         )
@@ -189,7 +189,7 @@ if os.path.isdir(_staged_ops_dir):
             op_path = os.path.join(cat_path, name)
             if not os.path.isdir(op_path):
                 continue
-            op_py = os.path.join(op_path, "%s.py" % name)
+            op_py = os.path.join(op_path, f"{name}.py")
             if not os.path.isfile(op_py):
                 continue
             if _selected_ops is not None and name not in _selected_ops:
@@ -197,15 +197,15 @@ if os.path.isdir(_staged_ops_dir):
             if (cat, name) in _selected_op_categories:
                 continue
             _selected_op_categories.append((cat, name))
-            for f in ("__init__.py", "%s.py" % name):
+            for f in ("__init__.py", f"{name}.py"):
                 f_src = os.path.join(op_path, f)
                 if os.path.isfile(f_src):
                     _op_py_files.append((os.path.join("ops", cat, name, f), f_src))
-            graph_src = os.path.join(op_path, "graph_convert_%s.py" % name)
+            graph_src = os.path.join(op_path, f"graph_convert_{name}.py")
             if os.path.isfile(graph_src):
                 _op_py_files.append(
                     (
-                        os.path.join("ops", cat, name, "graph_convert_%s.py" % name),
+                        os.path.join("ops", cat, name, f"graph_convert_{name}.py"),
                         graph_src,
                     )
                 )
@@ -218,7 +218,7 @@ _entry_points = []
 if _selected_ops is not None:
     for _cat, _op_name in _sorted_selected_op_categories:
         _entry_points.append(
-            "%s = %s.ops.%s.%s:%s" % (_op_name, PACKAGE_NAME, _cat, _op_name, _op_name)
+            f"{_op_name} = {PACKAGE_NAME}.ops.{_cat}.{_op_name}:{_op_name}"
         )
 
 
@@ -256,7 +256,7 @@ class BuildPyWithOps(_build_py):
                     continue
                 if subdir == "csrc":
                     for name in os.listdir(base_dir):
-                        op_name = name[:-4] if name.endswith(".cpp") else name
+                        op_name = name.removesuffix(".cpp")
                         if op_name not in _selected_ops and name != "__pycache__":
                             target = os.path.join(base_dir, name)
                             if os.path.isfile(target):
@@ -285,7 +285,7 @@ class BuildPyWithOps(_build_py):
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 with open(dst, "w") as f:
                     for name in names:
-                        f.write("from .%s import %s\n" % (name, name))
+                        f.write(f"from .{name} import {name}\n")
         else:
             for category, init_src in _op_category_inits.items():
                 dst = os.path.join(build_pkg, "ops", category, "__init__.py")
@@ -300,7 +300,7 @@ class BuildPyWithOps(_build_py):
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 with open(dst, "w") as f:
                     for name in names:
-                        f.write("from .%s import *\n" % name)
+                        f.write(f"from .{name} import *\n")
         for rel_path, src_abs in _op_py_files:
             dst = os.path.join(build_pkg, rel_path)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -309,11 +309,11 @@ class BuildPyWithOps(_build_py):
                     _content = _f.read()
                 _content = _content.replace(
                     "from cann_ops_nn.op_builder",
-                    "from %s.op_builder" % PACKAGE_NAME,
+                    f"from {PACKAGE_NAME}.op_builder",
                 )
                 _content = _content.replace(
                     "import cann_ops_nn.op_builder",
-                    "import %s.op_builder" % PACKAGE_NAME,
+                    f"import {PACKAGE_NAME}.op_builder",
                 )
                 with open(dst, "w") as _f:
                     _f.write(_content)

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -12,7 +11,6 @@
 
 import numpy as np
 import torch
-
 
 __spec__ = {"batch_norm_grad_ext2": "BatchNormGradExt2Spec"}
 __golden__ = {"kernel": {"batch_norm_grad_ext2": "batch_norm_grad_ext2_golden"}}

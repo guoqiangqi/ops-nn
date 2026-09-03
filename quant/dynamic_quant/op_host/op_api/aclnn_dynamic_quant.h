@@ -20,9 +20,9 @@ extern "C" {
  * @brief aclnnDynamicQuantGetWorkspaceSize的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  */
-__attribute__((visibility("default"))) aclnnStatus aclnnDynamicQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* smoothScalesOptional, const aclTensor* yOut, const aclTensor* scaleOut,
-    uint64_t* workspaceSize, aclOpExecutor** executor);
+__attribute__((visibility("default"))) aclnnStatus
+aclnnDynamicQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* smoothScalesOptional, const aclTensor* yOut,
+                                  const aclTensor* scaleOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnDynamicQuant的第二段接口，用于执行计算。

@@ -13,12 +13,12 @@ try:
     from typing import Optional
 
     import torch
-    from torchair.ge import attr
-    from torchair.ge._ge_graph import Tensor, TensorSpec
-    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
+    from torchair._ge_concrete_graph.compat_ir import IrDef, ge_op
     from torchair._ge_concrete_graph.fx2ge_converter import (
         register_fx_node_ge_converter,
     )
+    from torchair.ge import attr
+    from torchair.ge._ge_graph import Tensor, TensorSpec
 
     _TORCHAIR_AVAILABLE = True
 except ImportError:
@@ -30,8 +30,8 @@ if _TORCHAIR_AVAILABLE:
     def convert_rms_norm_dynamic_quant(
         x: Tensor,
         gamma: Tensor,
-        smooth_scales: Optional[Tensor] = None,
-        beta: Optional[Tensor] = None,
+        smooth_scales: Tensor | None = None,
+        beta: Tensor | None = None,
         epsilon: float = 1e-6,
         dst_type: int = 2,
         meta_outputs: TensorSpec = None,

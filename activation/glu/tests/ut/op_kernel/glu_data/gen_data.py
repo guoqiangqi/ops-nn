@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
@@ -10,8 +9,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import sys
+
 import numpy as np
 import torch
+
 
 def gen_golden_data_simple(n, c, l, dim, dtype):
     dtype_dict = {
@@ -32,4 +33,6 @@ def gen_golden_data_simple(n, c, l, dim, dtype):
 
 
 if __name__ == "__main__":
-    gen_golden_data_simple(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+    gen_golden_data_simple(
+        sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+    )

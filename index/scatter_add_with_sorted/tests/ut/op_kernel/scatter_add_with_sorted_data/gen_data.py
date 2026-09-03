@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
-# coding: utf-8
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
 import sys
+
 import numpy as np
-import torch
 import tensorflow as tf
+import torch
+
 
 def gen_golden_data_simple(dtype):
-    var = torch.randn(65,4096).numpy()
-    src = torch.randn(63,4096).numpy()
-    indices = torch.randint(0,65,(63,))
+    var = torch.randn(65, 4096).numpy()
+    src = torch.randn(63, 4096).numpy()
+    indices = torch.randint(0, 65, (63,))
     ind, pos = torch.sort(indices)
     ind = ind.to(torch.int32).numpy()
     pos = pos.to(torch.int32).numpy()
@@ -41,11 +42,11 @@ def gen_golden_data_simple(dtype):
         var = var.astype(np.int32)
         src = src.astype(np.int32)
 
-
     var.tofile("./var.bin")
     src.tofile("./src.bin")
     ind.tofile("./ind.bin")
     pos.tofile("./pos.bin")
+
 
 if __name__ == "__main__":
     gen_golden_data_simple(sys.argv[1])

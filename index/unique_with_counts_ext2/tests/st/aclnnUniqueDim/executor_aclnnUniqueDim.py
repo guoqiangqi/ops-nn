@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,7 +9,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import torch
-
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
@@ -23,10 +21,10 @@ class FunctionUniqueApi(BaseApi):
         sorted = input_data.kwargs["sorted"]
         returnInverse = input_data.kwargs["returnInverse"]
         dim = input_data.kwargs["dim"]
-       
-        valueOut, inverseOut, countsOut = torch.unique(_self, sorted=sorted, return_inverse=True, return_counts=True, dim=dim)
+
+        valueOut, inverseOut, countsOut = torch.unique(
+            _self, sorted=sorted, return_inverse=True, return_counts=True, dim=dim
+        )
         if not returnInverse:
             inverseOut.zero_()
         return valueOut.contiguous(), inverseOut.contiguous(), countsOut.contiguous()
-       
-       

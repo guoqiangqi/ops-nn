@@ -9,8 +9,8 @@
 # -----------------------------------------------------------------------------------------------------------
 
 __all__ = [
-    "cross_entropy_sum_exp_and_index_logit",
     "convert_cross_entropy_sum_exp_and_index_logit",
+    "cross_entropy_sum_exp_and_index_logit",
 ]
 
 from .cross_entropy_sum_exp_and_index_logit import cross_entropy_sum_exp_and_index_logit

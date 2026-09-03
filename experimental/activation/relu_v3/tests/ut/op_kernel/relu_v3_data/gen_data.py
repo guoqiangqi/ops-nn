@@ -25,13 +25,13 @@ def gen_data_and_golden(x_type, x_shape, x_range):
     y = torch.relu(x)
     mask = x > 0
 
-    x.view(torch.uint8).numpy().tofile('x.bin')
-    y.view(torch.uint8).numpy().tofile('golden.y.bin')
-    np.packbits(mask.numpy(), -1, "little").tofile('golden.mask.bin')
+    x.view(torch.uint8).numpy().tofile("x.bin")
+    y.view(torch.uint8).numpy().tofile("golden.y.bin")
+    np.packbits(mask.numpy(), -1, "little").tofile("golden.mask.bin")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     if len(sys.argv) != 4:
-        print('Usage: python gen_data.py x_type x_shape x_range')
-        exit(1)
+        print("Usage: python gen_data.py x_type x_shape x_range")
+        sys.exit(1)
     gen_data_and_golden(*sys.argv[1:])

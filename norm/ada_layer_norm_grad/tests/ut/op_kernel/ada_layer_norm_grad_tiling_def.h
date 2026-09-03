@@ -112,7 +112,8 @@ struct AdaLayerNormGradTilingDataMergeBSWorkspace {
 #pragma pack()
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, AdaLayerNormGradTilingDataCommon* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, AdaLayerNormGradTilingDataCommon* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(AdaLayerNormGradTilingDataCommon) / 4; i++)
@@ -126,7 +127,8 @@ inline void InitTilingData(uint8_t* tiling, AdaLayerNormGradTilingDataCommon* co
 #endif
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, AdaLayerNormGradTilingDataMergeBSCommon* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, AdaLayerNormGradTilingDataMergeBSCommon* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(AdaLayerNormGradTilingDataMergeBSCommon) / 4; i++)
@@ -140,7 +142,8 @@ inline void InitTilingData(uint8_t* tiling, AdaLayerNormGradTilingDataMergeBSCom
 #endif
 
 #ifdef __NPU_TILING__
-inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, AdaLayerNormGradTilingDataWorkspace* const_data) {
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, AdaLayerNormGradTilingDataWorkspace* const_data)
+{
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(AdaLayerNormGradTilingDataWorkspace) / 4; i++)
@@ -154,13 +157,13 @@ inline void InitTilingData(uint8_t* tiling, AdaLayerNormGradTilingDataWorkspace*
 #endif
 
 #ifdef __NPU_TILING__
-inline
-    [aicore] void InitTilingData(const __gm__ uint8_t* tiling, AdaLayerNormGradTilingDataMergeBSWorkspace* const_data) {
-        const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
-        uint32_t* dst = (uint32_t*)const_data;
-        for (auto i = 0; i < sizeof(AdaLayerNormGradTilingDataMergeBSWorkspace) / 4; i++)
-            *(dst + i) = *(src + i);
-    }
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, AdaLayerNormGradTilingDataMergeBSWorkspace* const_data)
+{
+    const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
+    uint32_t* dst = (uint32_t*)const_data;
+    for (auto i = 0; i < sizeof(AdaLayerNormGradTilingDataMergeBSWorkspace) / 4; i++)
+        *(dst + i) = *(src + i);
+}
 #else
 inline void InitTilingData(uint8_t* tiling, AdaLayerNormGradTilingDataMergeBSWorkspace* const_data)
 {

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -11,7 +10,6 @@
 # ----------------------------------------------------------------------------
 
 import torch
-
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
@@ -27,9 +25,7 @@ class FunctionScatterAddApi(BaseApi):
             output = eval(self.api_name)(*input_data.args, **input_data.kwargs)
             return output
         if self.output is None:
-            output = eval(self.api_name)(
-                *input_data.args, **input_data.kwargs
-            )
+            output = eval(self.api_name)(*input_data.args, **input_data.kwargs)
         else:
             eval(self.api_name)(*input_data.args, **input_data.kwargs)
             if isinstance(self.output, int):
@@ -37,7 +33,5 @@ class FunctionScatterAddApi(BaseApi):
             elif isinstance(self.output, str):
                 output = input_data.kwargs[self.output]
             else:
-                raise ValueError(
-                    f"self.output {self.output} value is " f"error"
-                )
+                raise ValueError(f"self.output {self.output} value is error")
         return output

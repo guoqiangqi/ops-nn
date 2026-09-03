@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -20,7 +19,7 @@ from atk.tasks.dataset.base_dataset import OpsDataset
 @register("ascend_function_scaled_masked_softmax")
 class MethodTorchScaledMaskedSoftmaxApi(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(MethodTorchScaledMaskedSoftmaxApi, self).__init__(task_result)
+        super().__init__(task_result)
         OpsDataset.seed_everything()
         self.change_flag = None
 
@@ -28,11 +27,10 @@ class MethodTorchScaledMaskedSoftmaxApi(BaseApi):
         x = input_data.kwargs["x"]
         mask = input_data.kwargs["mask"]
         scale = input_data.kwargs["scale"]
-        fixed_triu_mask = False
-        
+
         scaledX = x * scale
-        maskedX = scaledX.masked_fill(mask, value = -10000)
-        func = torch.nn.Softmax(dim = -1)
+        maskedX = scaledX.masked_fill(mask, value=-10000)
+        func = torch.nn.Softmax(dim=-1)
         softmaxOut = func(maskedX)
 
         return softmaxOut

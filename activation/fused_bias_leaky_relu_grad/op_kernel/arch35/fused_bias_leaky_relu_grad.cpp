@@ -21,14 +21,11 @@
 using TilingData4 = FusedBiasLeakyReluGradTilingData<4>;
 using TilingData8 = FusedBiasLeakyReluGradTilingData<8>;
 
-template<int RANK>
-__global__ __aicore__ void fused_bias_leaky_relu_grad(
-    GM_ADDR y_grad,
-    GM_ADDR features,
-    GM_ADDR x_grad,
-    GM_ADDR workspace, GM_ADDR tiling)
+template <int RANK>
+__global__ __aicore__ void fused_bias_leaky_relu_grad(GM_ADDR y_grad, GM_ADDR features, GM_ADDR x_grad,
+                                                      GM_ADDR workspace, GM_ADDR tiling)
 {
-    GM_ADDR ins[2]  = {y_grad, features};
+    GM_ADDR ins[2] = {y_grad, features};
     GM_ADDR outs[1] = {x_grad};
 
     REGISTER_NONE_TILING;

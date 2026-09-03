@@ -25,12 +25,11 @@ ACLNN 层 golden 流程:
 参数名严格对齐 C API aclnnQuantMatmulV5GetWorkspaceSize 声明。
 """
 
+import importlib.util
 import os
 import sys
-import importlib.util
 
 import numpy as np
-
 
 # ============================================================================
 # Import V4 utilities + kernel golden
@@ -45,22 +44,22 @@ sys.path.insert(
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from matmul_golden_util import (
-    nz_to_nd,
     dtype_to_str,
-    torch_to_numpy,
+    nz_to_nd,
     torch_dtype_to_str,
+    torch_to_numpy,
     write_back,
 )
 from matmul_quant_util import (
+    generate_u64_scale,
+    sanitize_e8m0_scale,
     u64_to_deq_scale,
     u64_to_offset,
-    sanitize_e8m0_scale,
-    generate_u64_scale,
 )
 from qbmmv4_kernel_golden import (
-    qbmmv4_kernel_compute,
-    FP8_INPUT_DTYPE,
     FP4_INPUT_DTYPE,
+    FP8_INPUT_DTYPE,
+    qbmmv4_kernel_compute,
 )
 
 # CANN dtype枚举值映射
@@ -204,7 +203,7 @@ def _is_v4_branch(x1_np, x2_np, x1_scale_np, x2_scale_np, x2_offset_np):
         return True
 
     # isA4W4PergroupNonSymmetric: INT4 x INT4 + FP32 2D scale + FP16 2D x2Offset
-    if (
+    return bool(
         x1_dt == "int4"
         and x2_dt == "int4"
         and x1_scale_np is not None
@@ -216,10 +215,7 @@ def _is_v4_branch(x1_np, x2_np, x1_scale_np, x2_scale_np, x2_offset_np):
         and x2_scale_np.ndim >= 2
         and dtype_to_str(x2_offset_np.dtype) == "float16"
         and x2_offset_np.ndim >= 2
-    ):
-        return True
-
-    return False
+    )
 
 
 # ============================================================================

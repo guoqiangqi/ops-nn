@@ -191,7 +191,7 @@ __aicore__ inline void SyncBnTrainingUpdateV2<T>::ReduceU(uint32_t progress)
     LocalTensor<T> tileLocal = inQueueX1.DeQue<T>();
     LocalTensor<T> subLocal = MathBuf.Get<T>();
     LocalTensor<float> ReduceLocal = ReduceBuf.Get<float>();
-    const uint32_t shape[] = {1, this->Hdim * this->Wdim}; //只支持二维数组
+    const uint32_t shape[] = {1, this->Hdim * this->Wdim}; // 只支持二维数组
     uint32_t remainder = this->processDataNum;
     uint32_t off = 0;
     AscendC::TEventID eventID = GetTPipePtr()->AllocEventID<AscendC::HardEvent::V_S>();
@@ -274,11 +274,11 @@ __aicore__ inline void SyncBnTrainingUpdateV2<T>::ReduceV(uint32_t progress)
         uint64_t rsvdCnt = 0; // GatherMask参数，输出数量
         AscendC::GatherMask(tmpLocal, tileLocal[off * ALIGN32_NEED], this->gatherPattern, true, mask, params, rsvdCnt);
         PipeBarrier<PIPE_V>();
-        Duplicate(subLocal, workGm.GetValue(channelIdx * SLOT), vecSize); //全局均值
+        Duplicate(subLocal, workGm.GetValue(channelIdx * SLOT), vecSize); // 全局均值
         PipeBarrier<PIPE_V>();
-        Sub(tmpLocal, tmpLocal, subLocal, vecSize); //减去均值
+        Sub(tmpLocal, tmpLocal, subLocal, vecSize); // 减去均值
         PipeBarrier<PIPE_V>();
-        Power(tmpLocal, tmpLocal, 2.0f, vecSize); //平方
+        Power(tmpLocal, tmpLocal, 2.0f, vecSize); // 平方
         PipeBarrier<PIPE_V>();
         ReduceSum<float, Pattern::Reduce::AR, isReuse>(ReduceLocal, tmpLocal, shape, true);
 

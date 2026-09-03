@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -13,7 +12,6 @@
 import numpy as np
 import torch
 import torch.nn.functional as F
-
 
 __spec__ = {"batch_norm3d": "BatchNorm3DSpec"}
 __golden__ = {"kernel": {"batch_norm3d": "batch_norm3d_golden"}}

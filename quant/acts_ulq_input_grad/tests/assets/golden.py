@@ -12,7 +12,6 @@
 
 import torch
 
-
 __golden__ = {
     "kernel": {
         "acts_ulq_input_grad": "acts_ulq_input_grad_golden",

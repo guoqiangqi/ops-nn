@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -18,9 +17,10 @@
 #
 # usage: compare_data.py <float16|float32>
 
-import sys
-import os
 import glob
+import os
+import sys
+
 import numpy as np
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
@@ -46,20 +46,14 @@ def compare(dtype):
         gold = np.fromfile(gold_f, np_dtype)
         out = np.fromfile(out_f, np_dtype)
         if out.shape != gold.shape:
-            print(
-                "FAILED! shape mismatch: output {} golden {}".format(
-                    out.shape, gold.shape
-                )
-            )
+            print(f"FAILED! shape mismatch: output {out.shape} golden {gold.shape}")
             data_same = False
             continue
         if not np.allclose(out, gold, rtol=rtol, atol=atol, equal_nan=False):
             diff = np.abs(out.astype(np.float32) - gold.astype(np.float32))
             idx = int(np.argmax(diff))
             print(
-                "FAILED! idx {} output {} golden {} (max diff {})".format(
-                    idx, out[idx], gold[idx], diff[idx]
-                )
+                f"FAILED! idx {idx} output {out[idx]} golden {gold[idx]} (max diff {diff[idx]})"
             )
             data_same = False
         else:
@@ -70,4 +64,4 @@ def compare(dtype):
 if __name__ == "__main__":
     ret = compare(sys.argv[1])
     print("compare result:", ret)
-    exit(0 if ret else 1)
+    sys.exit(0 if ret else 1)

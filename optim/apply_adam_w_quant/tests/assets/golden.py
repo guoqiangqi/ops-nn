@@ -14,9 +14,9 @@ NumPy is used only for TTK array conversion and input sanitization. The golden
 math itself is expressed with Torch tensor operations.
 """
 
+import ml_dtypes
 import numpy as np
 import torch
-import ml_dtypes  # noqa: F401 - registers bfloat16 with NumPy
 
 BLOCK = 256
 

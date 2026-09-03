@@ -15,8 +15,10 @@ import numpy as np
 __golden__ = {"kernel": {"nll_loss": "nll_loss_golden"}}
 
 
-def nll_loss_golden(x, target, weight, *, ignore_index=-100, reduction="mean", **kwargs):
-    '''
+def nll_loss_golden(
+    x, target, weight, *, ignore_index=-100, reduction="mean", **kwargs
+):
+    """
     Golden function for nll_loss.
     All the parameters (names and order) follow @nll_loss_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,9 +29,9 @@ def nll_loss_golden(x, target, weight, *, ignore_index=-100, reduction="mean", *
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
-    
+
     if len(x.shape) == 1:
         if target[0] == ignore_index:
             output = 0
@@ -46,24 +48,26 @@ def nll_loss_golden(x, target, weight, *, ignore_index=-100, reduction="mean", *
             x = x.astype(np.float32)
             target = target.astype(np.int64)
             weight = weight.astype(np.float32)
-        
+
         weight_tensor = torch.from_numpy(weight)
         x_tensor = torch.from_numpy(x)
         target_tensor = torch.from_numpy(target.astype("int64"))
-        
+
         if reduction == "none":
-            reduction_int = int(0)
+            reduction_int = 0
         elif reduction == "sum":
-            reduction_int = int(2)
+            reduction_int = 2
         elif reduction == "mean":
-            reduction_int = int(1)
-        
+            reduction_int = 1
+
         output, total_weight_out = torch.ops.aten.nll_loss_forward(
             x_tensor, target_tensor, weight_tensor, reduction_int, ignore_index
         )
-        
+
         if reduction_int == 0:
             return output.numpy().astype(input_type)
         else:
             total_weight_out = total_weight_out.numpy()
-            return output.numpy().astype(input_type), total_weight_out.astype(input_type)
+            return output.numpy().astype(input_type), total_weight_out.astype(
+                input_type
+            )

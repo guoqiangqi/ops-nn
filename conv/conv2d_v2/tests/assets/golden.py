@@ -223,8 +223,8 @@ def conv2d_v2_golden(
     offset_w=None,
     *,
     strides: list,
-    pads: list = [0, 0, 0, 0],
-    dilations: list = [1, 1, 1, 1],
+    pads: list | None = None,
+    dilations: list | None = None,
     groups: int = 1,
     data_format: str = NCHW_FORMAT,
     offset_x: int = 0,
@@ -243,6 +243,10 @@ def conv2d_v2_golden(
     import torch
     import torch.nn.functional as F
 
+    if dilations is None:
+        dilations = [1, 1, 1, 1]
+    if pads is None:
+        pads = [0, 0, 0, 0]
     input_formats = kwargs.get("input_formats", [NCHW_FORMAT, NCHW_FORMAT])
     input_format = input_formats[0]
     short_soc_version = kwargs.get("short_soc_version", None)

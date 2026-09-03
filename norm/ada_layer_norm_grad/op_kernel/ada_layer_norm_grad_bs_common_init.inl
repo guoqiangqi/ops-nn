@@ -50,7 +50,7 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Ini
         scaleInTensorGM_.SetGlobalBuffer((__gm__ T*)scale + sBatchIdx * tilingData->col, curBlockScaleLength);
         gammaInTensorGM_.SetGlobalBuffer((__gm__ U*)gamma, tilingData->col);
         betaInTensorGM_.SetGlobalBuffer((__gm__ U*)beta, tilingData->col);
-        
+
         pdXOutTensorGM_.SetGlobalBuffer((__gm__ T*)pdX + formerBlockLength * GetBlockIdx(), curBlockLength);
 
         workspaceGM.SetGlobalBuffer(
@@ -70,7 +70,7 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Ini
             CrossCoreSetFlag<0x0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL);
         }
         PipeBarrier<PIPE_ALL>();
-        
+
         pipe.InitBuffer(queue1_, 1, tilingData->wholeBufferBytes);
         pipe.InitBuffer(queue0_, 1, tilingData->wholeBufferBytes);
         pipe.InitBuffer(queue2_, 1, tilingData->lastRBufferBytes);

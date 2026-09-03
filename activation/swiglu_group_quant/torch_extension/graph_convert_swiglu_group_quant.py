@@ -14,18 +14,18 @@ try:
 
     import torch
     from torchair._ge_concrete_graph import ge_apis as ge
+    from torchair._ge_concrete_graph.compat_ir import IrDef, ge_op
+    from torchair._ge_concrete_graph.fx2ge_converter import (
+        register_fx_node_ge_converter,
+    )
     from torchair.ge import attr
     from torchair.ge._ge_graph import (
         DataType,
         Tensor,
         TensorSpec,
         _ge_dtype_to_ge_proto_dtype,
-        torch_dtype_value_to_ge_type,
         torch_dtype_value_to_ge_proto_type,
-    )
-    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
-    from torchair._ge_concrete_graph.fx2ge_converter import (
-        register_fx_node_ge_converter,
+        torch_dtype_value_to_ge_type,
     )
 
     _TORCHAIR_AVAILABLE = True
@@ -99,9 +99,9 @@ if _TORCHAIR_AVAILABLE:
     @register_fx_node_ge_converter(torch.ops.cann_ops_nn.swiglu_group_quant.default)
     def convert_swiglu_group_quant(
         x: Tensor,
-        weight: Optional[Tensor] = None,
-        group_index: Optional[Tensor] = None,
-        scale: Optional[Tensor] = None,
+        weight: Tensor | None = None,
+        group_index: Tensor | None = None,
+        scale: Tensor | None = None,
         *,
         dst_type: int = FLOAT8_E5M2,
         quant_mode: int = BLOCK_FP8_QUANT_MODE,

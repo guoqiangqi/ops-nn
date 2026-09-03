@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -9,15 +8,15 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-import sys
 import os
-import numpy as np
 import re
-from ml_dtypes import bfloat16
-import torch
 import stat
+import sys
 import traceback
 
+import numpy as np
+import torch
+from ml_dtypes import bfloat16
 
 OPEN_FILE_MODES_640 = stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP
 WRITE_FILE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
@@ -99,12 +98,12 @@ def gen_data_and_golden(shape_str, attr_str, tiling_key="301"):
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
-        exit(1)
+        sys.exit(1)
     # 清理bin文件
     os.system("rm -rf *.bin")
     try:
         gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
     except Exception:
         traceback.print_exc()
-        exit(2)
-    exit(0)
+        sys.exit(2)
+    sys.exit(0)

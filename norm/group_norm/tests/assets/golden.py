@@ -73,7 +73,7 @@ class TorchGroupNormTestSpec:
     @staticmethod
     def golden(input, num_groups, weight=None, bias=None, eps=1e-5, **kwargs):
         del kwargs
-        import torch.nn.functional as functional
+        from torch.nn import functional
 
         return [
             functional.group_norm(

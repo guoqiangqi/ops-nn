@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -9,13 +8,15 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-import sys
-import os
 import glob
+import os
+import sys
+
 import numpy as np
 
 try:
     import ml_dtypes
+
     BFLOAT16 = ml_dtypes.bfloat16
 except ImportError:
     BFLOAT16 = None
@@ -47,8 +48,10 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             print("COMPARE DATA PASSED!")
         else:
             print("COMPARE DATA FAILED!")
-            print(f"  first fail idx: {diff_idx[0]}, output: {tmp_out[diff_idx[0]]}, "
-                  f"golden: {tmp_gold[diff_idx[0]]}")
+            print(
+                f"  first fail idx: {diff_idx[0]}, output: {tmp_out[diff_idx[0]]}, "
+                f"golden: {tmp_gold[diff_idx[0]]}"
+            )
             data_same = False
     return data_same
 
@@ -69,5 +72,5 @@ def process(d_type):
         sys.exit(1)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     process(sys.argv[1])

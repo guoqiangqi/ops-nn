@@ -27,15 +27,15 @@ const char* const kScatterNdMin = "ScatterNdMin";
 const int64_t kParallelDataNum = 32 * 1024;
 const int32_t kSplitSize = 64 * 1024;
 
-#define DO_SCATTER_ND_MIN_COMPUTE_CASE(DTYPE, TYPE, ITYPE, CTX) \
-    case (DTYPE):                                                \
-    do {                                                         \
-        if ((ITYPE) == DT_INT32) {                               \
-            return DoScatterNdMinCompute<TYPE, int32_t>(CTX);    \
-        } else {                                                 \
-            return DoScatterNdMinCompute<TYPE, int64_t>(CTX);    \
-        }                                                        \
-    } while (0)
+#define DO_SCATTER_ND_MIN_COMPUTE_CASE(DTYPE, TYPE, ITYPE, CTX)   \
+    case (DTYPE):                                                 \
+        do {                                                      \
+            if ((ITYPE) == DT_INT32) {                            \
+                return DoScatterNdMinCompute<TYPE, int32_t>(CTX); \
+            } else {                                              \
+                return DoScatterNdMinCompute<TYPE, int64_t>(CTX); \
+            }                                                     \
+        } while (0)
 } // namespace
 
 namespace aicpu {
@@ -88,8 +88,7 @@ uint32_t ScatterNdMinCpuKernel::InitScatterNdMinOutput(const CpuKernelContext& c
         size_t tail_block_size = static_cast<size_t>(output_num % thread_num) * sizeof(T) + block_size;
         auto copy_by_shard = [&](size_t start, size_t end) {
             for (size_t shard_idx = start; shard_idx < end; ++shard_idx) {
-                size_t copy_size =
-                    (shard_idx == static_cast<size_t>(thread_num - 1)) ? tail_block_size : block_size;
+                size_t copy_size = (shard_idx == static_cast<size_t>(thread_num - 1)) ? tail_block_size : block_size;
                 int64_t data_offset = static_cast<int64_t>(shard_idx) * (output_num / thread_num);
                 if (data_offset >= output_num) {
                     copy_status = KERNEL_STATUS_PARAM_INVALID;
@@ -199,7 +198,8 @@ uint32_t ScatterNdMinCpuKernel::DoScatterNdMinCompute(CpuKernelContext& ctx)
             }
         }
     }
-    KERNEL_CHECK_FALSE((InitScatterNdMinOutput<T>(ctx) == KERNEL_STATUS_OK), KERNEL_STATUS_PARAM_INVALID, "InitOutput failed.");
+    KERNEL_CHECK_FALSE((InitScatterNdMinOutput<T>(ctx) == KERNEL_STATUS_OK), KERNEL_STATUS_PARAM_INVALID,
+                       "InitOutput failed.");
     return KERNEL_STATUS_OK;
 }
 

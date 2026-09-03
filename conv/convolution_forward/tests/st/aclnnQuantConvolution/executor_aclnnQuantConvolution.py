@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -9,19 +8,18 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+import numpy as np
+import torch
+from atk.common.log import Logger
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-import torch
-import numpy as np
-
-from atk.common.log import Logger
 
 logging = Logger().get_logger()
 
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
+
 
 @register("aclnn_quant_convolution")
 class QuantAclnnApi(AclnnBaseApi):
@@ -38,49 +36,206 @@ class QuantAclnnApi(AclnnBaseApi):
             return AclFormat.ACL_FORMAT_ND
         return AclFormat.ACL_FORMAT_NCDHW
 
+
 input_promote_type_dict = {
-    'float32': {'float32': 'float32', 'float16': 'float32', 'double': 'double', 'bfloat16': 'float32', 'int8': 'float32', 'uint8': 'float32',
-             'int16': 'float32', 'int32': 'float32', 'int64': 'float32', 'bool': 'float32', 'complex32': 'complex64',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'float16': {'float32': 'float32', 'float16': 'float16', 'double': 'double', 'bfloat16': 'float32', 'int8': 'float16', 'uint8': 'float16',
-             'int16': 'float16', 'int32': 'float16', 'int64': 'float16', 'bool': 'float16', 'complex32': 'complex32',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'double': {'float32': 'double', 'float16': 'double', 'double': 'double', 'bfloat16': 'double', 'int8': 'double', 'uint8': 'double',
-             'int16': 'double', 'int32': 'double', 'int64': 'double', 'bool': 'double', 'complex32': 'complex64',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'bfloat16': {'float32': 'float32', 'float16': 'float32', 'double': 'double', 'bfloat16': 'bfloat16', 'int8': 'bfloat16', 'uint8': 'bfloat16',
-             'int16': 'bfloat16', 'int32': 'bfloat16', 'int64': 'bfloat16', 'bool': 'bfloat16', 'complex32': 'complex32',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'int8': {'float32': 'float32', 'float16': 'float16', 'double': 'double', 'bfloat16': 'bfloat16', 'int8': 'int8', 'uint8': 'int16',
-             'int16': 'int16', 'int32': 'int32', 'int64': 'int64', 'bool': 'int8', 'complex32': 'complex32',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'uint8': {'float32': 'float32', 'float16': 'float16', 'double': 'double', 'bfloat16': 'bfloat16', 'int8': 'int16', 'uint8': 'uint8',
-             'int16': 'int16', 'int32': 'int32', 'int64': 'int64', 'bool': 'uint8', 'complex32': 'complex32',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'int16': {'float32': 'float32', 'float16': 'float16', 'double': 'double', 'bfloat16': 'bfloat16', 'int8': 'int16', 'uint8': 'int16',
-             'int16': 'int16', 'int32': 'int32', 'int64': 'int64', 'bool': 'int16', 'complex32': 'complex32',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'uint16': {'uint16': 'uint16'},
-    'int32': {'float32': 'float32', 'float16': 'float16', 'double': 'double', 'bfloat16': 'bfloat16', 'int8': 'int32', 'uint8': 'int32',
-             'int16': 'int32', 'int32': 'int32', 'int64': 'int64', 'bool': 'int32', 'complex32': 'complex32',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'uint32': {'uint32': 'uint32'},
-    'int64': {'float32': 'float32', 'float16': 'float16', 'double': 'double', 'bfloat16': 'bfloat16', 'int8': 'int64', 'uint8': 'int64',
-             'int16': 'int64', 'int32': 'int64', 'int64': 'int64', 'bool': 'int64', 'complex32': 'complex32',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'uint64': {'uint64': 'uint64'},
-    'bool': {'float32': 'float32', 'float16': 'float16', 'double': 'double', 'bfloat16': 'bfloat16', 'int8': 'int8', 'uint8': 'uint8',
-             'int16': 'int16', 'int32': 'int32', 'int64': 'int64', 'bool': 'bool', 'complex32': 'complex32',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'complex32': {'float32': 'complex64', 'float16': 'complex32', 'double': 'complex64', 'bfloat16': 'complex32', 'int8': 'complex32', 'uint8': 'complex32',
-             'int16': 'complex32', 'int32': 'complex32', 'int64': 'complex32', 'bool': 'complex32', 'complex32': 'complex32',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'complex64': {'float32': 'complex64', 'float16': 'complex64', 'double': 'complex64', 'bfloat16': 'complex64', 'int8': 'complex64', 'uint8': 'complex64',
-             'int16': 'complex64', 'int32': 'complex64', 'int64': 'complex64', 'bool': 'complex64', 'complex32': 'complex64',
-             'complex64': 'complex64', 'complex128': 'complex128'},
-    'complex128': {'float32': 'complex128', 'float16': 'complex128', 'double': 'complex128', 'bfloat16': 'complex128', 'int8': 'complex128', 'uint8': 'complex128',
-             'int16': 'complex128', 'int32': 'complex128', 'int64': 'complex128', 'bool': 'complex128', 'complex32': 'complex128',
-             'complex64': 'complex128', 'complex128': 'complex128'},
+    "float32": {
+        "float32": "float32",
+        "float16": "float32",
+        "double": "double",
+        "bfloat16": "float32",
+        "int8": "float32",
+        "uint8": "float32",
+        "int16": "float32",
+        "int32": "float32",
+        "int64": "float32",
+        "bool": "float32",
+        "complex32": "complex64",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "float16": {
+        "float32": "float32",
+        "float16": "float16",
+        "double": "double",
+        "bfloat16": "float32",
+        "int8": "float16",
+        "uint8": "float16",
+        "int16": "float16",
+        "int32": "float16",
+        "int64": "float16",
+        "bool": "float16",
+        "complex32": "complex32",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "double": {
+        "float32": "double",
+        "float16": "double",
+        "double": "double",
+        "bfloat16": "double",
+        "int8": "double",
+        "uint8": "double",
+        "int16": "double",
+        "int32": "double",
+        "int64": "double",
+        "bool": "double",
+        "complex32": "complex64",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "bfloat16": {
+        "float32": "float32",
+        "float16": "float32",
+        "double": "double",
+        "bfloat16": "bfloat16",
+        "int8": "bfloat16",
+        "uint8": "bfloat16",
+        "int16": "bfloat16",
+        "int32": "bfloat16",
+        "int64": "bfloat16",
+        "bool": "bfloat16",
+        "complex32": "complex32",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "int8": {
+        "float32": "float32",
+        "float16": "float16",
+        "double": "double",
+        "bfloat16": "bfloat16",
+        "int8": "int8",
+        "uint8": "int16",
+        "int16": "int16",
+        "int32": "int32",
+        "int64": "int64",
+        "bool": "int8",
+        "complex32": "complex32",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "uint8": {
+        "float32": "float32",
+        "float16": "float16",
+        "double": "double",
+        "bfloat16": "bfloat16",
+        "int8": "int16",
+        "uint8": "uint8",
+        "int16": "int16",
+        "int32": "int32",
+        "int64": "int64",
+        "bool": "uint8",
+        "complex32": "complex32",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "int16": {
+        "float32": "float32",
+        "float16": "float16",
+        "double": "double",
+        "bfloat16": "bfloat16",
+        "int8": "int16",
+        "uint8": "int16",
+        "int16": "int16",
+        "int32": "int32",
+        "int64": "int64",
+        "bool": "int16",
+        "complex32": "complex32",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "uint16": {"uint16": "uint16"},
+    "int32": {
+        "float32": "float32",
+        "float16": "float16",
+        "double": "double",
+        "bfloat16": "bfloat16",
+        "int8": "int32",
+        "uint8": "int32",
+        "int16": "int32",
+        "int32": "int32",
+        "int64": "int64",
+        "bool": "int32",
+        "complex32": "complex32",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "uint32": {"uint32": "uint32"},
+    "int64": {
+        "float32": "float32",
+        "float16": "float16",
+        "double": "double",
+        "bfloat16": "bfloat16",
+        "int8": "int64",
+        "uint8": "int64",
+        "int16": "int64",
+        "int32": "int64",
+        "int64": "int64",
+        "bool": "int64",
+        "complex32": "complex32",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "uint64": {"uint64": "uint64"},
+    "bool": {
+        "float32": "float32",
+        "float16": "float16",
+        "double": "double",
+        "bfloat16": "bfloat16",
+        "int8": "int8",
+        "uint8": "uint8",
+        "int16": "int16",
+        "int32": "int32",
+        "int64": "int64",
+        "bool": "bool",
+        "complex32": "complex32",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "complex32": {
+        "float32": "complex64",
+        "float16": "complex32",
+        "double": "complex64",
+        "bfloat16": "complex32",
+        "int8": "complex32",
+        "uint8": "complex32",
+        "int16": "complex32",
+        "int32": "complex32",
+        "int64": "complex32",
+        "bool": "complex32",
+        "complex32": "complex32",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "complex64": {
+        "float32": "complex64",
+        "float16": "complex64",
+        "double": "complex64",
+        "bfloat16": "complex64",
+        "int8": "complex64",
+        "uint8": "complex64",
+        "int16": "complex64",
+        "int32": "complex64",
+        "int64": "complex64",
+        "bool": "complex64",
+        "complex32": "complex64",
+        "complex64": "complex64",
+        "complex128": "complex128",
+    },
+    "complex128": {
+        "float32": "complex128",
+        "float16": "complex128",
+        "double": "complex128",
+        "bfloat16": "complex128",
+        "int8": "complex128",
+        "uint8": "complex128",
+        "int16": "complex128",
+        "int32": "complex128",
+        "int64": "complex128",
+        "bool": "complex128",
+        "complex32": "complex128",
+        "complex64": "complex128",
+        "complex128": "complex128",
+    },
 }
 
 dtype_dict = {
@@ -88,7 +243,7 @@ dtype_dict = {
     torch.float16: "float16",
     torch.float32: "float32",
     torch.float64: "float64",
-    torch.int8: "int8"
+    torch.int8: "int8",
 }
 
 torch_dtype_dict = {
@@ -96,15 +251,16 @@ torch_dtype_dict = {
     "float16": torch.float16,
     "float32": torch.float32,
     "float64": torch.float64,
-    "int8": torch.int8
+    "int8": torch.int8,
 }
 
 cube_math_type_dict = {
-    "KEEP_DTYPE" : 0,
-    "ALLOW_FP32_DOWN_PRECISION" : 1,
-    "USE_FP16" : 2,
-    "USE_HF32" : 3
+    "KEEP_DTYPE": 0,
+    "ALLOW_FP32_DOWN_PRECISION": 1,
+    "USE_FP16": 2,
+    "USE_HF32": 3,
 }
+
 
 def _calculate_group(cin, cout, groups, c0):
     BLOCK_SIZE = 32
@@ -140,6 +296,7 @@ def align(a, b):
 
 def ceil_div(a, b):
     return (a + b - 1) // b
+
 
 def to_ndc1hwc0(data: np.ndarray, ori_format: str):
     ori_shape = data.shape
@@ -219,8 +376,7 @@ class AclnnConvolutionApi(BaseApi):
         stride = tuple(input_data.kwargs["stride"])
         padding = tuple(input_data.kwargs["padding"])
         dilation = tuple(input_data.kwargs["dilation"])
-        offsetx = input_data.kwargs["offsetx"]
-        cube_math_type = 0
+        input_data.kwargs["offsetx"]
         action_type = self.device
 
         transposed = False
@@ -235,30 +391,39 @@ class AclnnConvolutionApi(BaseApi):
             return input1_hf32
 
         def option_tensor_none_zero_process(tmp_tensor, exit_tensor):
-            if (tmp_tensor.size() == torch.Size([])) or (len(tmp_tensor) == 0):  # []ʱa.size()==torch.Size([]); [0,]ʱlen(a)=0;
+            if (tmp_tensor.size() == torch.Size([])) or (
+                len(tmp_tensor) == 0
+            ):  # []ʱa.size()==torch.Size([]); [0,]ʱlen(a)=0;
                 return None
             return exit_tensor
 
         def cast_aclnn_output_dtype(promote_dtype, cube_math_type, output_data):
             if cube_math_type == cube_math_type_dict["USE_FP16"]:
                 output_data = output_data.to(torch.float16)
-            elif (cube_math_type == cube_math_type_dict["ALLOW_FP32_DOWN_PRECISION"]) and ("float32" in str(promote_dtype)):
-                output_data = output_data.to(torch.float32)
-            elif (cube_math_type == cube_math_type_dict["USE_HF32"]) and ("float32" in str(promote_dtype)):
+            elif (
+                (cube_math_type == cube_math_type_dict["ALLOW_FP32_DOWN_PRECISION"])
+                and ("float32" in str(promote_dtype))
+                or (cube_math_type == cube_math_type_dict["USE_HF32"])
+                and ("float32" in str(promote_dtype))
+            ):
                 output_data = output_data.to(torch.float32)
             else:
                 output_data = output_data.to(promote_dtype)
-                if ("bfloat16" in str(promote_dtype)):
+                if "bfloat16" in str(promote_dtype):
                     output_data = output_data.to(torch.float32)
             if output_data.dtype == torch.bfloat16:
                 output_data = output_data.to(torch.float16)
             return output_data
 
         def get_promote_dtype(dtype_input_list):
-            promote_type = input_promote_type_dict[dtype_dict[dtype_input_list[0]]][dtype_dict[dtype_input_list[1]]]
+            promote_type = input_promote_type_dict[dtype_dict[dtype_input_list[0]]][
+                dtype_dict[dtype_input_list[1]]
+            ]
             return torch_dtype_dict[promote_type]
 
-        def cpu_golden_pre_precsion_per_cube_math_type(promote_dtype, cube_math_type, inputs, weight, bias):
+        def cpu_golden_pre_precsion_per_cube_math_type(
+            promote_dtype, cube_math_type, inputs, weight, bias
+        ):
             inputs = inputs.to(torch.float32)
             weight = weight.to(torch.float32)
             if bias is not None:
@@ -293,7 +458,9 @@ class AclnnConvolutionApi(BaseApi):
                 print("keep unchanged")
             return inputs, weight, bias
 
-        def cpu_golden_cal_dtype_per_percision_method(precision_method, inputs, weight, bias=None):
+        def cpu_golden_cal_dtype_per_percision_method(
+            precision_method, inputs, weight, bias=None
+        ):
             if precision_method == 2:
                 input_data = torch.tensor(inputs)
                 weight_data = torch.tensor(weight)
@@ -301,17 +468,25 @@ class AclnnConvolutionApi(BaseApi):
             else:
                 input_data = torch.tensor(inputs, dtype=torch.float64)
                 weight_data = torch.tensor(weight, dtype=torch.float64)
-                bias_data = torch.tensor(bias, dtype=torch.float64) if bias is not None else None
+                bias_data = (
+                    torch.tensor(bias, dtype=torch.float64)
+                    if bias is not None
+                    else None
+                )
             return input_data, weight_data, bias_data
 
         if self.output is None:
-            promote_dtype = get_promote_dtype([input.dtype, weight.dtype])
+            get_promote_dtype([input.dtype, weight.dtype])
             if bias is not None:
-                bias = bias.unsqueeze(0).unsqueeze(2).unsqueeze(3).unsqueeze(4) if transposed else bias
+                bias = (
+                    bias.unsqueeze(0).unsqueeze(2).unsqueeze(3).unsqueeze(4)
+                    if transposed
+                    else bias
+                )
 
-            if action_type == 'cpu':
-                intput_6hd = to_ndc1hwc0(input.to(torch.float).numpy(), "NCDHW")
-                weight_fz3d = to_fractal_z_3d(weight.to(torch.float).numpy(), "NCDHW")
+            if action_type == "cpu":
+                to_ndc1hwc0(input.to(torch.float).numpy(), "NCDHW")
+                to_fractal_z_3d(weight.to(torch.float).numpy(), "NCDHW")
 
                 output = torch.nn.functional.conv3d(
                     input.to(torch.float),
@@ -322,10 +497,24 @@ class AclnnConvolutionApi(BaseApi):
                     groups=groups,
                 )
                 bias_dtype = bias.dtype
-                scale = scale.unsqueeze(0).unsqueeze(2).unsqueeze(3).unsqueeze(4).to(torch.float32)
-                bias = bias.unsqueeze(0).unsqueeze(2).unsqueeze(3).unsqueeze(4).to(torch.float32)
+                scale = (
+                    scale.unsqueeze(0)
+                    .unsqueeze(2)
+                    .unsqueeze(3)
+                    .unsqueeze(4)
+                    .to(torch.float32)
+                )
+                bias = (
+                    bias.unsqueeze(0)
+                    .unsqueeze(2)
+                    .unsqueeze(3)
+                    .unsqueeze(4)
+                    .to(torch.float32)
+                )
                 output = scale * output + bias
-                output = output.to(torch.float16 if bias_dtype == torch.float32 else bias_dtype)
+                output = output.to(
+                    torch.float16 if bias_dtype == torch.float32 else bias_dtype
+                )
 
                 return output
         else:
@@ -334,7 +523,5 @@ class AclnnConvolutionApi(BaseApi):
             elif isinstance(self.output, str):
                 output = input_data.kwargs[self.output]
             else:
-                raise ValueError(
-                    f"self.output {self.output} value is " f"error"
-                )
+                raise ValueError(f"self.output {self.output} value is error")
         return output

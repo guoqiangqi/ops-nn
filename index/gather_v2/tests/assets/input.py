@@ -32,7 +32,7 @@ def gather_v2_input(
     """
     axis = int(axis) if axis is not None else 0
     idx_zero_rep_rate = kwargs.get("idx_zero_rep_rate", 0)
-    if not x.dtype == "bool":
+    if x.dtype != "bool":
         ipt_0 = np.arange(0, x.size, 1, dtype=x.dtype).reshape(x.shape)
     else:
         ipt_0 = np.random.choice(a=[False, True], size=x.shape, p=[0.5, 0.5]).reshape(

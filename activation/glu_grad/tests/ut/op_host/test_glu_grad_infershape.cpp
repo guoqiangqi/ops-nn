@@ -21,15 +21,9 @@ using namespace ge;
 
 class GluGradInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GluGradInferShapeTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GluGradInferShapeTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GluGradInferShapeTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GluGradInferShapeTest TearDown" << std::endl; }
 };
 
 TEST_F(GluGradInferShapeTest, infershape_legal_negative_dim)

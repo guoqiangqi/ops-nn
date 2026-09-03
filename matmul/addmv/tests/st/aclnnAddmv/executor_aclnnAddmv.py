@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,18 +9,20 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import ctypes
+
 import torch
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-import ctypes
+from atk.tasks.api_execute.base_api import BaseApi
+
 
 @register("execute_addmv")
 class addmvApi(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(addmvApi, self).__init__(task_result)
+        super().__init__(task_result)
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         # 标杆计算
@@ -34,10 +35,11 @@ class addmvApi(BaseApi):
         output = torch.addmv(mat_input, mat, vec, beta=beta, alpha=alpha, out=out)
         return output
 
+
 @register("execute_aclnn_addmv")
 class aclnnAddmvApi(AclnnBaseApi):
     def __init__(self, task_result: TaskResult, backend):
-        super(aclnnAddmvApi, self).__init__(task_result, backend)
+        super().__init__(task_result, backend)
 
     def init_by_input_data(self, input_data: InputDataset):
         input_args, output_packages = super().init_by_input_data(input_data)

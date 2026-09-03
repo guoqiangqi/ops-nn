@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 __golden__ = {"kernel": {"avg_pool_grad": "avg_pool_grad_golden"}}
 
 

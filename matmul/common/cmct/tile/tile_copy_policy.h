@@ -28,7 +28,7 @@ struct CopySparseWithLayout {};     ///< Copy policy for sparse data with layout
 struct CopyNoGmIn {};               ///< Copy policy excluding global memory input
 struct CopyBasedBaseK {};           ///< Copy policy based on base K dimension
 struct CopyInAndCopyOutSplitMWithParams {
-};                                 ///< Copy policy for splitting input and output along the M dimension with parameters
+}; ///< Copy policy for splitting input and output along the M dimension with parameters
 struct CopyOutSplitMWithLayout {}; ///< Copy policy for splitting output along the M dimension with layout
 struct CopyInAndCopyOutSplitMWithLayout {
 }; ///< Copy policy for splitting input and output along the M dimension with layout

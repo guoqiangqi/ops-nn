@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"leaky_relu_grad": "leaky_relu_grad_golden"}}
 
 
 def leaky_relu_grad_golden(dy, y, *, negative_slope=0.0, **kwargs):
-    '''
+    """
     Golden function for leaky_relu_grad.
     All the parameters (names and order) follow @leaky_relu_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,7 +27,7 @@ def leaky_relu_grad_golden(dy, y, *, negative_slope=0.0, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     if "bfloat16" in dy.dtype.name:
@@ -37,7 +37,9 @@ def leaky_relu_grad_golden(dy, y, *, negative_slope=0.0, **kwargs):
         dy_torch = torch.from_numpy(dy)
         y_torch = torch.from_numpy(y)
 
-    result = torch.ops.aten.leaky_relu_backward(dy_torch, y_torch, negative_slope, False)
+    result = torch.ops.aten.leaky_relu_backward(
+        dy_torch, y_torch, negative_slope, False
+    )
     if "bfloat16" in dy.dtype.name:
         return result.view(torch.int16).numpy().view(dy.dtype)
     return result.numpy()

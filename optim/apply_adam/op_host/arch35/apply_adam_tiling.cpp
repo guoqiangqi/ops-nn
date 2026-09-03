@@ -49,7 +49,7 @@ constexpr int64_t KEY_FP32 = 103;
 
 class ApplyAdamTiling {
 public:
-    explicit ApplyAdamTiling(gert::TilingContext* context) : tilingContext_(context){};
+    explicit ApplyAdamTiling(gert::TilingContext* context) : tilingContext_(context) {};
 
     ge::graphStatus RunTiling();
     ApplyAdamTilingData* tiling_ = nullptr;

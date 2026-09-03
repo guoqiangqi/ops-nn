@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -30,10 +29,10 @@ import time
 import torch
 import torch_npu
 
-
 # ============================================================
 # Approach 1: Direct ACLNN API via ctypes
 # ============================================================
+
 
 class SleepOp:
     """Python wrapper for the Sleep operator using direct ACLNN API."""
@@ -47,11 +46,24 @@ class SleepOp:
         if self._initialized:
             return
 
-        custom_opp = os.environ.get("ASCEND_OPP_PATH", "/usr/local/Ascend/opp") + "/vendors/custom_nn"
-        ascend_lib = os.environ.get("ASCEND_TOOLKIT_HOME", "/usr/local/Ascend/ascend-toolkit/latest") + "/lib64"
+        custom_opp = (
+            os.environ.get("ASCEND_OPP_PATH", "/usr/local/Ascend/opp")
+            + "/vendors/custom_nn"
+        )
+        ascend_lib = (
+            os.environ.get(
+                "ASCEND_TOOLKIT_HOME", "/usr/local/Ascend/ascend-toolkit/latest"
+            )
+            + "/lib64"
+        )
 
         # Load core libraries
-        for lib in ["libascendcl.so", "libplatform.so", "libregister.so", "libruntime.so"]:
+        for lib in [
+            "libascendcl.so",
+            "libplatform.so",
+            "libregister.so",
+            "libruntime.so",
+        ]:
             try:
                 ctypes.CDLL(os.path.join(ascend_lib, lib))
             except OSError:
@@ -63,11 +75,14 @@ class SleepOp:
         self._libaclnn.aclnnSleepGetWorkspaceSize.argtypes = [
             ctypes.c_int64,
             ctypes.POINTER(ctypes.c_uint64),
-            ctypes.POINTER(ctypes.c_void_p)
+            ctypes.POINTER(ctypes.c_void_p),
         ]
         self._libaclnn.aclnnSleepGetWorkspaceSize.restype = ctypes.c_int
         self._libaclnn.aclnnSleep.argtypes = [
-            ctypes.c_void_p, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_void_p
+            ctypes.c_void_p,
+            ctypes.c_uint64,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
         ]
         self._libaclnn.aclnnSleep.restype = ctypes.c_int
 
@@ -83,23 +98,23 @@ class SleepOp:
         executor = ctypes.c_void_p(0)
 
         ret = self._libaclnn.aclnnSleepGetWorkspaceSize(
-            ctypes.c_int64(cycles),
-            ctypes.byref(workspace_size),
-            ctypes.byref(executor)
+            ctypes.c_int64(cycles), ctypes.byref(workspace_size), ctypes.byref(executor)
         )
         if ret != 0:
             raise RuntimeError(f"aclnnSleepGetWorkspaceSize failed: {ret}")
 
-        assert workspace_size.value == 0, f"Expected workspaceSize=0, got {workspace_size.value}"
+        assert workspace_size.value == 0, (
+            f"Expected workspaceSize=0, got {workspace_size.value}"
+        )
 
         # Get current NPU stream
         stream = c10_npu_get_stream()
 
         ret = self._libaclnn.aclnnSleep(
-            ctypes.c_void_p(0),       # workspace
+            ctypes.c_void_p(0),  # workspace
             workspace_size,
             executor,
-            stream
+            stream,
         )
         if ret != 0:
             raise RuntimeError(f"aclnnSleep failed: {ret}")
@@ -116,6 +131,7 @@ def c10_npu_get_stream():
 # ============================================================
 # Torch-like interface: torch.npu.sleep(cycles)
 # ============================================================
+
 
 def _monkey_patch_torch_sleep():
     """Monkey-patch torch to provide torch.npu.sleep() for compatibility."""
@@ -136,6 +152,7 @@ def _monkey_patch_torch_sleep():
 # Test functions
 # ============================================================
 
+
 def test_direct_aclnn():
     """Test the Sleep operator via direct ACLNN API."""
     print("=" * 60)
@@ -152,7 +169,9 @@ def test_direct_aclnn():
         torch.npu.synchronize()
         elapsed = time.time() - start
         expected = cycles / FREQ_HZ
-        print(f"  sleep({cycles:>12d}) -> OK  elapsed: {elapsed:.4f}s  expected: {expected:.4f}s")
+        print(
+            f"  sleep({cycles:>12d}) -> OK  elapsed: {elapsed:.4f}s  expected: {expected:.4f}s"
+        )
 
     print("Direct ACLNN API test passed.\n")
 
@@ -165,7 +184,7 @@ def test_torch_interface():
 
     _monkey_patch_torch_sleep()
 
-    assert hasattr(torch.npu, 'sleep'), "torch.npu.sleep not registered"
+    assert hasattr(torch.npu, "sleep"), "torch.npu.sleep not registered"
     print("torch.npu.sleep interface registered.")
 
     FREQ_HZ = 1.65e9
@@ -176,7 +195,9 @@ def test_torch_interface():
         torch.npu.synchronize()
         elapsed = time.time() - start
         expected = cycles / FREQ_HZ
-        print(f"  torch.npu.sleep({cycles:>12d}) -> OK  elapsed: {elapsed:.4f}s  expected: {expected:.4f}s")
+        print(
+            f"  torch.npu.sleep({cycles:>12d}) -> OK  elapsed: {elapsed:.4f}s  expected: {expected:.4f}s"
+        )
 
     print("Torch interface test passed.\n")
 
@@ -221,7 +242,7 @@ def test_multiple_calls():
         # In real tests, you'd interleave with other operations
         a = torch.randn(100, 100, device="npu")
         b = torch.randn(100, 100, device="npu")
-        c = a + b
+        a + b
         print(f"  Iteration {i + 1}: sleep + compute -> OK")
 
     torch.npu.synchronize()
@@ -246,6 +267,7 @@ def main():
     except Exception as e:
         print(f"Test failed: {e}")
         import traceback
+
         traceback.print_exc()
         return 1
 

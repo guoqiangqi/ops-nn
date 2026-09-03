@@ -13,7 +13,6 @@
 
 import numpy as np
 
-
 __golden__ = {
     "kernel": {
         "fused_mul_apply_momentum_extern": "fused_mul_apply_momentum_extern_golden"

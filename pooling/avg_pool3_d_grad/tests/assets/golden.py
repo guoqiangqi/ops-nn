@@ -94,9 +94,7 @@ def _avg_pool_backward_np(
     pool_nd = int(pool_nd)
     batch_nd = grad.ndim - pool_nd
     if batch_nd < 0 or len(self_shape) != grad.ndim:
-        raise ValueError(
-            "grad/self shape mismatch: %s vs %s" % (grad.shape, self_shape)
-        )
+        raise ValueError(f"grad/self shape mismatch: {grad.shape} vs {self_shape}")
     kernel = _pool_spatial_norm(kernel_size, pool_nd)
     stride = _pool_spatial_norm(stride, pool_nd)
     pad = _pool_spatial_norm(padding, pool_nd)
@@ -513,7 +511,7 @@ def avg_pool3_d_grad_golden_arch35(
     is_sym = p[0] == p[1] and p[2] == p[3] and p[4] == p[5]
     if not is_sym:
         raise RuntimeError(
-            "arch35 torch golden only supports symmetric pads; got pads=%s" % p
+            f"arch35 torch golden only supports symmetric pads; got pads={p}"
         )
     # Normalize grads to torch NCDHW 5D layout.
     if data_format == "NCDHW":
@@ -584,11 +582,11 @@ def avg_pool3_d_grad_golden_arch35(
 # __spec__ is scanned by TestSpecManager; __golden__ above by CustomPluginManager,
 # the two loaders are independent, so both can live in this file.
 # ---------------------------------------------------------------------------
-# import torch  # noqa: E402
-# import torch.nn as nn  # noqa: E402
+# import torch
+# import torch.nn as nn
 
 # try:
-#     import cann_ops_nn  # noqa: F401  # ensure torch.ops.cann_ops_nn.avg_pool3d_backward is registered
+#     import cann_ops_nn  # ensure torch.ops.cann_ops_nn.avg_pool3d_backward is registered
 # except ImportError:
 #     pass
 

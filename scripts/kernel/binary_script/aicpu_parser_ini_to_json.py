@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -15,7 +14,6 @@ import logging as log
 import os
 import stat
 import sys
-
 
 VALID_PARAM_TYPES = {"dynamic", "optional", "required"}
 VALID_SUB_TYPES = {"1", "2", "3", "4"}
@@ -71,7 +69,9 @@ def save_op_entry(op_name, op_info, line):
     section_key, field_key = key_text.split(".", 1)
     section = op_info.setdefault(section_key, {})
     if field_key in section:
-        raise RuntimeError("Op:" + op_name + " " + section_key + " " + field_key + " is repeated!")
+        raise RuntimeError(
+            "Op:" + op_name + " " + section_key + " " + field_key + " is repeated!"
+        )
     section[field_key] = value_text
 
 
@@ -97,8 +97,11 @@ def check_param_type(op_key, op_info_key, op_io_info):
     if "paramType" not in op_io_info:
         return True
     if op_io_info["paramType"] not in VALID_PARAM_TYPES:
-        log.error("op: %s %s paramType not valid, valid key:[dynamic, optional, required]",
-                  op_key, op_info_key)
+        log.error(
+            "op: %s %s paramType not valid, valid key:[dynamic, optional, required]",
+            op_key,
+            op_info_key,
+        )
         return False
     return True
 
@@ -127,23 +130,35 @@ def check_aicpu_extend_cfg(op_key, op):
 
     subtype = op_info.get("subTypeOfInferShape")
     if subtype is not None and subtype not in VALID_SUB_TYPES:
-        log.error("op: %s opInfo.subTypeOfInferShape not valid, valid key:[1, 2, 3, 4]", op_key)
+        log.error(
+            "op: %s opInfo.subTypeOfInferShape not valid, valid key:[1, 2, 3, 4]",
+            op_key,
+        )
         valid = False
 
     ops_flag = op_info.get("opsFlag")
     if ops_flag is not None and ops_flag not in VALID_OPS_FLAGS:
-        log.error("op: %s opInfo.opsFlag not valid, valid key:[OPS_FLAG_OPEN, OPS_FLAG_CLOSE]", op_key)
+        log.error(
+            "op: %s opInfo.opsFlag not valid, valid key:[OPS_FLAG_OPEN, OPS_FLAG_CLOSE]",
+            op_key,
+        )
         valid = False
 
     workspace_size = op_info.get("workspaceSize")
     if workspace_size is not None:
         if not workspace_size.isdigit():
-            log.error("op: %s opInfo.workspaceSize not valid, should be integer in [100, 500]", op_key)
+            log.error(
+                "op: %s opInfo.workspaceSize not valid, should be integer in [100, 500]",
+                op_key,
+            )
             valid = False
         else:
             value = int(workspace_size)
             if value < 100 or value > 500:
-                log.error("op: %s opInfo.workspaceSize out of range, expected [100, 500]", op_key)
+                log.error(
+                    "op: %s opInfo.workspaceSize out of range, expected [100, 500]",
+                    op_key,
+                )
                 valid = False
 
     kernel_so = op_info.get("kernelSo")
@@ -203,8 +218,13 @@ def write_json_file(tbe_ops_info, json_file_path):
     """
     json_file_real_path = os.path.realpath(json_file_path)
     with open(json_file_real_path, "w") as file_handle:
-        os.chmod(json_file_real_path, stat.S_IWGRP + stat.S_IWUSR + stat.S_IRGRP + stat.S_IRUSR)
-        json.dump(tbe_ops_info, file_handle, sort_keys=True, indent=4, separators=(',', ':'))
+        os.chmod(
+            json_file_real_path,
+            stat.S_IWGRP + stat.S_IWUSR + stat.S_IRGRP + stat.S_IRUSR,
+        )
+        json.dump(
+            tbe_ops_info, file_handle, sort_keys=True, indent=4, separators=(",", ":")
+        )
     log.info("Compile op info cfg successfully.")
 
 
@@ -244,8 +264,8 @@ def parse_cli_args(args):
 def main():
     log.basicConfig(
         stream=sys.stdout,
-        format=f'{os.path.basename(__file__)}: %(levelname)s: %(message)s',
-        level=log.INFO
+        format=f"{os.path.basename(__file__)}: %(levelname)s: %(message)s",
+        level=log.INFO,
     )
     ini_file_path_list, output_file_path = parse_cli_args(sys.argv)
     if parse_ini_to_json(ini_file_path_list, output_file_path):
@@ -253,5 +273,5 @@ def main():
     return 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

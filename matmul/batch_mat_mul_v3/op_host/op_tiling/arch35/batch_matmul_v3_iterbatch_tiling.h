@@ -23,9 +23,9 @@ using namespace matmul_v3_advanced;
 class BatchMatMulV3IterBatchTiling : public MatMulV3BaseTiling {
 public:
     BatchMatMulV3IterBatchTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : MatMulV3BaseTiling(context, cfg){};
+        : MatMulV3BaseTiling(context, cfg) {};
 
-    ~BatchMatMulV3IterBatchTiling() override{};
+    ~BatchMatMulV3IterBatchTiling() override {};
 
 protected:
     bool IsCapable() override;

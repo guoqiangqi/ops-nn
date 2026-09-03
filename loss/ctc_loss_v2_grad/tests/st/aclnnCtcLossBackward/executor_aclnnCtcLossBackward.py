@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -- coding: utf-8 --
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -14,7 +13,7 @@ import torch
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-import numpy as np
+
 
 @register("function_aclnn_ctc_loss_backward")
 class CtcLossBackward(BaseApi):
@@ -28,7 +27,15 @@ class CtcLossBackward(BaseApi):
         logAlpha = input_data.kwargs["logAlpha"]
         blank = input_data.kwargs["blank"]
         zeroInfinity = input_data.kwargs["zeroInfinity"]
-        output = torch.ops.aten._ctc_loss_backward(gradOut, logProbs,
-                    targets.type(torch.int64), inputLengths, targetLengths, negLogLikelihood, logAlpha, blank, zeroInfinity)
+        output = torch.ops.aten._ctc_loss_backward(
+            gradOut,
+            logProbs,
+            targets.type(torch.int64),
+            inputLengths,
+            targetLengths,
+            negLogLikelihood,
+            logAlpha,
+            blank,
+            zeroInfinity,
+        )
         return output
-

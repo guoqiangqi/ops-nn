@@ -22,7 +22,7 @@
 |18  |[G.FMT.14-CPP指针类型"*"和引用类型"&"只跟随类型或变量名--指针类型](# G.FMT.14-CPP指针类型"*"和引用类型"&"只跟随类型或变量名--指针类型)|[G.FMT.14-CPP The pointer type "*" and reference type "&" can only be placed close to a variable name or a type--pointer type](# G.FMT.14-CPP指针类型"*"和引用类型"&"只跟随类型或变量名--指针类型)|c_coding_standard_v5.0:true;pointer_follow_type_or_var:2|C++|版本级,门禁级|
 |19  |[G.FMT.16-CPP用空格突出关键字和重要信息--关键信息](# G.FMT.16-CPP用空格突出关键字和重要信息--关键信息)|[G.FMT.16-CPP Use spaces to highlight keywords and important information--Key Information](# G.FMT.16-CPP用空格突出关键字和重要信息--关键信息)|-|C++|版本级,门禁级|
 |20  |[G.FMT.17-CPP合理安排空行](# G.FMT.17-CPP合理安排空行)|[G.FMT.17-CPP Use blank lines when necessary](# G.FMT.17-CPP合理安排空行)|-|C++|版本级,门禁级|
-|21  |[G.NAM.02-CPP C++文件名和类名保持一致](# G.NAM.02-CPP C++文件名和类名保持一致)|[G.NAM.02-CPP Keep C++ file names and class names consistent](# G.NAM.02-CPP C++文件名和类名保持一致)|-|C++|版本级,门禁级|
+|21  |[G.NAME.02-CPP C++文件名和类名保持一致](# G.NAME.02-CPP C++文件名和类名保持一致)|[G.NAME.02-CPP Keep C++ file names and class names consistent](# G.NAME.02-CPP C++文件名和类名保持一致)|-|C++|版本级,门禁级|
 |22  |[G.FMT.03-CPP使用统一的大括号换行风格](# G.FMT.03-CPP使用统一的大括号换行风格)|[G.FMT.03-CPP Use the consistent brace style for new lines](# G.FMT.03-CPP使用统一的大括号换行风格)|c_coding_standard_v5.0:true;StyleOfBrace:K&R|C++|版本级,门禁级|
 
 # G.CMT.01-CPP注释符与注释内容间留有1个空格
@@ -1098,7 +1098,7 @@ const char* const VERSION = "V100"; // 符合：跟随类型（可选"*"两边�
 
 ```CPP
 // 不符合：行尾有空格
-void Foo(int x);    
+void Foo(int x);
 ```
 
 场景2：小括号内两侧有空格
@@ -1225,7 +1225,7 @@ if (...) {
 
 删除多余空行。
 
-# G.NAM.02-CPP C++文件名和类名保持一致
+# G.NAME.02-CPP C++文件名和类名保持一致
 
 ## 【描述】
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,11 +9,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import sys
-import os
 import copy
-import numpy as np
+import os
 import re
+import sys
+
+import numpy as np
 
 
 def parse_str_to_shape_list(shape_str):
@@ -142,6 +142,6 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3.")
-        exit(1)
+        sys.exit(1)
     os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])

@@ -25,7 +25,7 @@ namespace optiling {
 using namespace Ops::Base;
 class ApplyMomentumRegbaseTiling {
 public:
-    explicit ApplyMomentumRegbaseTiling(gert::TilingContext* context) : tilingContext_(context){};
+    explicit ApplyMomentumRegbaseTiling(gert::TilingContext* context) : tilingContext_(context) {};
 
     ge::graphStatus RunTiling();
     ApplyMomentumRegbaseTilingData* tiling_ = nullptr;

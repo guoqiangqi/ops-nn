@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -30,12 +29,10 @@
 # ----------------------------------------------------------------------------
 
 import torch
-
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-
+from atk.tasks.api_execute.base_api import BaseApi
 
 _APPLY_FTRL_SIGNATURE = (
     "aclnnApplyFtrlGetWorkspaceSize("
@@ -68,7 +65,9 @@ def _ftrl_golden_fp64(var, accum, linear, grad, lr, l1, l2, lr_power):
     linear_t = linear + grad - ((accum_new_pow - accum_pow) / lr) * var
     quadratic = accum_new_pow / lr + 2.0 * l2
     x_res = torch.sign(linear_t) * l1 - linear_t
-    var_out = torch.where(torch.abs(linear_t) > l1, x_res / quadratic, torch.zeros_like(linear_t))
+    var_out = torch.where(
+        torch.abs(linear_t) > l1, x_res / quadratic, torch.zeros_like(linear_t)
+    )
     accum_out = accum_new
     linear_out = linear_t
     return var_out, accum_out, linear_out
@@ -81,8 +80,14 @@ class ApplyFtrlGolden(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         k = input_data.kwargs
         var_out, accum_out, linear_out = _ftrl_golden_fp64(
-            k["varRef"], k["accumRef"], k["linearRef"], k["grad"],
-            k["lr"], k["l1"], k["l2"], k["lrPower"],
+            k["varRef"],
+            k["accumRef"],
+            k["linearRef"],
+            k["grad"],
+            k["lr"],
+            k["l1"],
+            k["l2"],
+            k["lrPower"],
         )
         # Keep high-precision (fp64) truth; ATK picks the per-dtype threshold from the NPU output dtype
         # and casts both sides to a common precision for the relative-error comparison.

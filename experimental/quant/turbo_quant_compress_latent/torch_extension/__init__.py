@@ -8,9 +8,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from .turbo_quant_compress_latent import turbo_quant_compress_latent
 from .graph_convert_turbo_quant_compress_latent import (
     convert_turbo_quant_compress_latent,
 )
+from .turbo_quant_compress_latent import turbo_quant_compress_latent
 
-__all__ = ["turbo_quant_compress_latent", "convert_turbo_quant_compress_latent"]
+__all__ = ["convert_turbo_quant_compress_latent", "turbo_quant_compress_latent"]

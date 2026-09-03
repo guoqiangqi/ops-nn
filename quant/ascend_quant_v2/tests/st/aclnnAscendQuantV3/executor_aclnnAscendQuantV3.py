@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,16 +9,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #
 
-import torch
 import numpy as np
-import os
-import torch_npu
-import sys
-
+import torch
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+
 
 @register("aclnn_ascend_quant_v3")
 class AclnnAscendQuant(BaseApi):
@@ -72,22 +67,26 @@ class AclnnAscendQuant(BaseApi):
             output_data = torch.from_numpy(round_data.astype("int8"))
         if dst_type == "torch.quint4x2":
             from ml_dtypes import int4
+
             round_data = np.clip(round_data, -8, 7).astype("int8")
             output_data = round_data.astype("int8")
             output_data = torch.from_numpy(output_data)
-        if  dst_type == 29:
+        if dst_type == 29:
             from ml_dtypes import int4
+
             round_data = np.clip(round_data, -8, 7).astype("int8")
             output_data = round_data.astype("int8")
             # params['need_int4']=True
             output_data = torch.from_numpy(output_data)
         if dst_type == 3:
             from ml_dtypes import int4
+
             round_data = np.clip(round_data, -8, 7).astype(int4)
             output_data = pack_int4_to_int32(round_data)
             output_data = torch.from_numpy(output_data)
 
         return output_data
+
 
 def pack_int4_to_int32(int4arr):
     int4arr = int4arr.astype(np.int8)
@@ -125,5 +124,10 @@ def unpack_int4(s32arr):
     sa2 = sa1.tobytes()
     sa3 = np.frombuffer(sa2, dtype=np.uint8)
     shift = np.array([0, 4], dtype=np.uint8)
-    sa4 = np.bitwise_and(sa3.reshape([-1, 1]) >> shift, 0b00001111).astype(int4).astype(np.int8).reshape(dst_shape)
+    sa4 = (
+        np.bitwise_and(sa3.reshape([-1, 1]) >> shift, 0b00001111)
+        .astype(int4)
+        .astype(np.int8)
+        .reshape(dst_shape)
+    )
     return sa4

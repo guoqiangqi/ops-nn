@@ -34,26 +34,26 @@ struct FusedAddRMSNormRegbaseTilingData {
 
 #pragma pack()
 
-#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
-    __ubuf__ tilingStruct* tilingDataPointer =                              \
-        reinterpret_cast<__ubuf__ tilingStruct*>((__ubuf__ uint8_t*)(tilingPointer));
+#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer)              \
+    __ubuf__ tilingStruct* tilingDataPointer = reinterpret_cast<__ubuf__ tilingStruct*>( \
+        (__ubuf__ uint8_t*)(tilingPointer));
 
 #define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
-#define GET_TILING_DATA(tilingData, tilingPointer)                                   \
+#define GET_TILING_DATA(tilingData, tilingPointer)                                        \
     FusedAddRMSNormRegbaseTilingData tilingData;                                          \
     INIT_TILING_DATA(FusedAddRMSNormRegbaseTilingData, tilingDataPointer, tilingPointer); \
-    (tilingData).numRow = tilingDataPointer->numRow;                                 \
-    (tilingData).numCol = tilingDataPointer->numCol;                                 \
-    (tilingData).numColAlign = tilingDataPointer->numColAlign;                       \
-    (tilingData).blockFactor = tilingDataPointer->blockFactor;                       \
-    (tilingData).rowFactor = tilingDataPointer->rowFactor;                           \
-    (tilingData).ubFactor = tilingDataPointer->ubFactor;                             \
-    (tilingData).ubLoop = tilingDataPointer->ubLoop;                                 \
-    (tilingData).colBuferLength = tilingDataPointer->colBuferLength;                 \
-    (tilingData).multiNNum = tilingDataPointer->multiNNum;                           \
-    (tilingData).epsilon = tilingDataPointer->epsilon;                               \
+    (tilingData).numRow = tilingDataPointer->numRow;                                      \
+    (tilingData).numCol = tilingDataPointer->numCol;                                      \
+    (tilingData).numColAlign = tilingDataPointer->numColAlign;                            \
+    (tilingData).blockFactor = tilingDataPointer->blockFactor;                            \
+    (tilingData).rowFactor = tilingDataPointer->rowFactor;                                \
+    (tilingData).ubFactor = tilingDataPointer->ubFactor;                                  \
+    (tilingData).ubLoop = tilingDataPointer->ubLoop;                                      \
+    (tilingData).colBuferLength = tilingDataPointer->colBuferLength;                      \
+    (tilingData).multiNNum = tilingDataPointer->multiNNum;                                \
+    (tilingData).epsilon = tilingDataPointer->epsilon;                                    \
     (tilingData).avgFactor = tilingDataPointer->avgFactor;
 
 #ifdef __NPU_TILING__

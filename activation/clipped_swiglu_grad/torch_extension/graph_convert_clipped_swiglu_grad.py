@@ -10,14 +10,14 @@ try:
     from typing import Optional
 
     import torch
+    from torchair._ge_concrete_graph.compat_ir import IrDef, ge_op
+    from torchair._ge_concrete_graph.fx2ge_converter import (
+        register_fx_node_ge_converter,
+    )
     from torchair.ge import attr
     from torchair.ge._ge_graph import (
         Tensor,
         TensorSpec,
-    )
-    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
-    from torchair._ge_concrete_graph.fx2ge_converter import (
-        register_fx_node_ge_converter,
     )
 
     _TORCHAIR_AVAILABLE = True
@@ -31,7 +31,7 @@ if _TORCHAIR_AVAILABLE:
         grad_y: Tensor,
         x: Tensor,
         *,
-        group_index: Optional[Tensor] = None,
+        group_index: Tensor | None = None,
         dim: int = -1,
         alpha: float = 1.702,
         limit: float = 7.0,

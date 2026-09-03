@@ -8,9 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import socket
 import pickle
+import socket
 import struct
+
 import numpy as np
 import torch
 
@@ -200,7 +201,7 @@ def start_server(host="0.0.0.0", port=10253):
         s.bind((host, port))
         s.listen()
         while True:
-            conn, addr = s.accept()
+            conn, _addr = s.accept()
             conn.settimeout(300)
             try:
                 request = recv_msg(conn)

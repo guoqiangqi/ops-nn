@@ -9,14 +9,14 @@
 # -----------------------------------------------------------------------------------------------------------
 
 __all__ = [
-    "swiglu_group_grad",
-    "swiglu_group_backward",
-    "convert_swiglu_group_grad",
     "convert_swiglu_group_backward",
+    "convert_swiglu_group_grad",
+    "swiglu_group_backward",
+    "swiglu_group_grad",
 ]
 
-from .swiglu_group_grad import swiglu_group_backward
 from .graph_convert_swiglu_group_grad import convert_swiglu_group_backward
+from .swiglu_group_grad import swiglu_group_backward
 
 # The repository operator directory is named swiglu_group_grad, while the
 # public Torch dispatcher API keeps the reviewed swiglu_group_backward name.

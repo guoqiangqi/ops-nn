@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -28,7 +27,6 @@ chain); both outputs are always float32.
 
 import numpy as np
 import torch
-
 
 # Kernel and GEIR resolve the same snake-case operator key and share one Spec.
 __spec__ = {"bn_training_update_grad": "BNTrainingUpdateGradKernelSpec"}
@@ -128,7 +126,7 @@ def _compute(grads, x, batch_mean, batch_variance, epsilon, grads_format="ND"):
         # NHWC: C=last dim, reduce over all leading axes (A2 dynamic axis=[0,1,2]).
         c = grads_tensor.shape[-1]
         broadcast_shape = (1,) * (grads_tensor.ndim - 1) + (c,)
-        reduce_dims = tuple(range(0, grads_tensor.ndim - 1))
+        reduce_dims = tuple(range(grads_tensor.ndim - 1))
     else:
         c = grads_tensor.shape[1]
         broadcast_shape = (1, c) + (1,) * (grads_tensor.ndim - 2)
@@ -230,7 +228,7 @@ class _BNTrainingUpdateGradCompose:
         if is_nhwc:
             c = grads.shape[-1]
             broadcast_shape = (1,) * (grads.ndim - 1) + (c,)
-            reduce_dims = tuple(range(0, grads.ndim - 1))
+            reduce_dims = tuple(range(grads.ndim - 1))
         else:
             c = grads.shape[1]
             broadcast_shape = (1, c) + (1,) * (grads.ndim - 2)

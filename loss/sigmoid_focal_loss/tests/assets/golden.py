@@ -16,7 +16,6 @@ TF and ONNX TestSpec paths are not supported by TTK.
 
 import torch
 
-
 __spec__ = {"sigmoid_focal_loss": "SigmoidFocalLossTestSpec"}
 
 _L0 = {

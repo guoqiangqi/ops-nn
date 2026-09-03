@@ -13,10 +13,8 @@ try:
     from typing import Optional
 
     import torch
-    from torchair.ge import attr
-    from torchair.ge._ge_graph import DataType, Tensor, TensorSpec
     from torchair._ge_concrete_graph import ge_apis as ge
-    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
+    from torchair._ge_concrete_graph.compat_ir import IrDef, ge_op
     from torchair._ge_concrete_graph.fx2ge_converter import (
         register_fx_node_ge_converter,
     )
@@ -24,6 +22,8 @@ try:
         specific_op_input_layout,
         specific_op_output_layout,
     )
+    from torchair.ge import attr
+    from torchair.ge._ge_graph import DataType, Tensor, TensorSpec
 
     _TORCHAIR_AVAILABLE = True
 except ImportError:
@@ -131,7 +131,7 @@ if _TORCHAIR_AVAILABLE:
         padding: list,
         ceil_mode: bool,
         count_include_pad: bool,
-        divisor_override: Optional[int] = None,
+        divisor_override: int | None = None,
         meta_outputs: TensorSpec = None,
     ):
         if not _is_arch35():

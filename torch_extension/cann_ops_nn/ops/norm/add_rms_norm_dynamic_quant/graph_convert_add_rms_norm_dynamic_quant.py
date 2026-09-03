@@ -16,16 +16,16 @@ try:
 
     import torch
     from torchair._ge_concrete_graph import ge_apis as ge
+    from torchair._ge_concrete_graph.compat_ir import IrDef, ge_op
+    from torchair._ge_concrete_graph.fx2ge_converter import (
+        register_fx_node_ge_converter,
+    )
     from torchair.ge import attr
     from torchair.ge._ge_graph import (
         DataType,
         Tensor,
         TensorSpec,
         _ge_dtype_to_ge_proto_dtype,
-    )
-    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
-    from torchair._ge_concrete_graph.fx2ge_converter import (
-        register_fx_node_ge_converter,
     )
 
     _TORCHAIR_AVAILABLE = True
@@ -76,8 +76,8 @@ if _TORCHAIR_AVAILABLE:
         x1: Tensor,
         x2: Tensor,
         gamma: Tensor,
-        beta: Optional[Tensor] = None,
-        x3: Optional[Tensor] = None,
+        beta: Tensor | None = None,
+        x3: Tensor | None = None,
         epsilon: float = 1e-6,
         scale_alg: int = 0,
         round_mode: str = "rint",

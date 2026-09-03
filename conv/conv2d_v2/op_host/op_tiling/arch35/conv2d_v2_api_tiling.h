@@ -71,9 +71,9 @@ struct Conv2DBasicBlockInfo : public Conv2DBasicBlockTilingParams,
 
 class Conv2dTiling : public ConvTilingBase {
 public:
-    Conv2dTiling(){};
-    explicit Conv2dTiling(const PlatformInfo& platform) : ConvTilingBase(platform){};
-    ~Conv2dTiling() override{};
+    Conv2dTiling() {};
+    explicit Conv2dTiling(const PlatformInfo& platform) : ConvTilingBase(platform) {};
+    ~Conv2dTiling() override {};
     int64_t GetTiling(optiling::Conv2DTilingData& tiling);
     bool GetTiling(Conv2DBasicBlockInfo& conv2DBasicBlockInfo, optiling::Conv2DTilingData& tiling);
     int64_t Compute() override;

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -8,7 +7,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 import numpy as np
-
 from ttk.utilities.dtypes import (
     numpy_bfloat16,
     numpy_float4_e1m2,
@@ -19,7 +17,6 @@ from ttk.utilities.dtypes import (
     numpy_to_torch_tensor,
     torch_to_numpy_tensor,
 )
-
 
 __golden__ = {
     "aclnn": {

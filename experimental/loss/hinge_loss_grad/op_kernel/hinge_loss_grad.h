@@ -38,18 +38,15 @@ using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
 constexpr uint64_t BLOCK_SIZE = 32;
 
-__aicore__ inline uint64_t AlignUp(uint64_t value, uint64_t align)
-{
-    return (value + align - 1) / align * align;
-}
+__aicore__ inline uint64_t AlignUp(uint64_t value, uint64_t align) { return (value + align - 1) / align * align; }
 
-template<typename T>
+template <typename T>
 class HingeLossGrad {
 public:
     __aicore__ inline HingeLossGrad() {}
 
     __aicore__ inline void Init(GM_ADDR predict, GM_ADDR target, GM_ADDR gradOutput, GM_ADDR gradInput,
-                                 const HingeLossGradTilingData* tilingData);
+                                const HingeLossGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -83,10 +80,9 @@ private:
     uint64_t processDataNum;
 };
 
-template<typename T>
-__aicore__ inline void HingeLossGrad<T>::Init(
-    GM_ADDR predict, GM_ADDR target, GM_ADDR gradOutput, GM_ADDR gradInput,
-    const HingeLossGradTilingData* tilingData)
+template <typename T>
+__aicore__ inline void HingeLossGrad<T>::Init(GM_ADDR predict, GM_ADDR target, GM_ADDR gradOutput, GM_ADDR gradInput,
+                                              const HingeLossGradTilingData* tilingData)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreIdx = AscendC::GetBlockIdx();
@@ -102,7 +98,8 @@ __aicore__ inline void HingeLossGrad<T>::Init(
             this->coreDataNum = tilingData->smallCoreDataNum;
             this->tileNum = tilingData->finalSmallTileNum;
             this->tailDataNum = tilingData->smallTailDataNum;
-            globalOffset -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (coreIdx - tilingData->tailBlockNum);
+            globalOffset -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) *
+                            (coreIdx - tilingData->tailBlockNum);
         }
     } else {
         this->coreDataNum = tilingData->smallCoreDataNum;
@@ -134,7 +131,7 @@ __aicore__ inline void HingeLossGrad<T>::Init(
     }
 }
 
-template<typename T>
+template <typename T>
 __aicore__ inline void HingeLossGrad<T>::Process()
 {
     this->processDataNum = this->tileDataNum;
@@ -148,7 +145,7 @@ __aicore__ inline void HingeLossGrad<T>::Process()
     }
 }
 
-template<typename T>
+template <typename T>
 __aicore__ inline void HingeLossGrad<T>::CopyIn(uint64_t progress)
 {
     LocalTensor<T> predictLocal = predictQueue.AllocTensor<T>();
@@ -156,7 +153,7 @@ __aicore__ inline void HingeLossGrad<T>::CopyIn(uint64_t progress)
     LocalTensor<T> gradOutputLocal = gradOutputQueue.AllocTensor<T>();
 
     DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(this->processDataNum * sizeof(T)),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
     DataCopyPadExtParams<T> padParams = {true, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0)};
     DataCopyPad(predictLocal, predictGm[progress * this->tileDataNum], copyParams, padParams);
     DataCopyPad(targetLocal, targetGm[progress * this->tileDataNum], copyParams, padParams);
@@ -167,7 +164,7 @@ __aicore__ inline void HingeLossGrad<T>::CopyIn(uint64_t progress)
     gradOutputQueue.EnQue(gradOutputLocal);
 }
 
-template<typename T>
+template <typename T>
 __aicore__ inline void HingeLossGrad<T>::Compute()
 {
     constexpr float eps = 1e-7f;
@@ -232,12 +229,12 @@ __aicore__ inline void HingeLossGrad<T>::Compute()
     gradOutputQueue.FreeTensor(gradOutputLocal);
 }
 
-template<typename T>
+template <typename T>
 __aicore__ inline void HingeLossGrad<T>::CopyOut(uint64_t progress)
 {
     LocalTensor<T> gradInputLocal = gradInputQueue.DeQue<T>();
     DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(this->processDataNum * sizeof(T)),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
     DataCopyPad(gradInputGm[progress * this->tileDataNum], gradInputLocal, copyParams);
     gradInputQueue.FreeTensor(gradInputLocal);
 }

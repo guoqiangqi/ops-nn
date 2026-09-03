@@ -16,10 +16,11 @@ Extracted from matmul_golden_util for use by quant operators (qbmmv3, qbmmv4, wq
 """
 
 import warnings
-import numpy as np
-import torch
+
 import en_dtypes
 import matmul_golden_util
+import numpy as np
+import torch
 
 # ============================================================================
 # dtype constants
@@ -69,9 +70,7 @@ def needs_scale_generate(x1_dtype, x2_scale, bias_dtype, scale_dtype):
         return False
     if x2_scale.shape[0] != 1:
         return False
-    if bias_dtype in ("bfloat16", "float32"):
-        return False
-    return True
+    return bias_dtype not in ("bfloat16", "float32")
 
 
 def sanitize_e8m0_scale(tensor, testcase_name="unknown"):

@@ -15,8 +15,8 @@
 __spec__ = {"max_pool_v3_grad": "MaxPoolV3GradKernelSpec"}
 
 import ast
-import tensorflow as tf
 
+import tensorflow as tf
 
 _MISSING = object()
 
@@ -44,7 +44,7 @@ def _attr(params, name, default=_MISSING):
             return _parse(values[name])
     if default is not _MISSING:
         return default
-    raise RuntimeError("Required attribute [{}] is missing.".format(name))
+    raise RuntimeError(f"Required attribute [{name}] is missing.")
 
 
 def _tensor(value):

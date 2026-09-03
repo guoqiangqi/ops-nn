@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
@@ -10,26 +9,29 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import logging
-import torch
 import ctypes
+
+import torch
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
-from atk.configs.results_config import TaskResult
-from atk.tasks.api_execute.base_api import BaseApi
-import numpy as np
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-import torch.nn as nn
+from atk.tasks.api_execute.base_api import BaseApi
+
 
 @register("function_aclnnAdaLayerNorm")
 class FunctionaclnnAdaLayerNorm(BaseApi):
-    
     # 精度对比标杆
-    def AdaLayerNormGolden(self, x, weightOptional, biasOptional, scale, shift, epsilon):
+    def AdaLayerNormGolden(
+        self, x, weightOptional, biasOptional, scale, shift, epsilon
+    ):
         if x.dtype in [torch.float16, torch.bfloat16]:
             x = x.to(torch.float32)
-            weightOptional = None if weightOptional is None else weightOptional.to(torch.float32)
-            biasOptional = None if biasOptional is None else biasOptional.to(torch.float32)
+            weightOptional = (
+                None if weightOptional is None else weightOptional.to(torch.float32)
+            )
+            biasOptional = (
+                None if biasOptional is None else biasOptional.to(torch.float32)
+            )
             scale = scale.to(torch.float32)
             shift = shift.to(torch.float32)
         factor = torch.tensor((1.0 / x.shape[-1]), dtype=torch.float32)
@@ -45,14 +47,14 @@ class FunctionaclnnAdaLayerNorm(BaseApi):
             y = y + biasOptional
 
         if len(scale.shape) != len(x.shape):
-          scale = scale.unsqueeze(-2)
+            scale = scale.unsqueeze(-2)
         if len(shift.shape) != len(x.shape):
-          shift = shift.unsqueeze(-2)
+            shift = shift.unsqueeze(-2)
         out = y * (1 + scale) + shift
         return out
 
     def init_by_input_data(self, input_data: InputDataset):
-        if self.device == 'pyaclnn':
+        if self.device == "pyaclnn":
             input_data.kwargs["epsilon"] = ctypes.c_double(input_data.kwargs["epsilon"])
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
@@ -68,22 +70,21 @@ class FunctionaclnnAdaLayerNorm(BaseApi):
             biasOptional = None
 
         if self.output is None:
-            out = self.AdaLayerNormGolden(x, weightOptional, biasOptional, scale, shift, epsilon)
+            out = self.AdaLayerNormGolden(
+                x, weightOptional, biasOptional, scale, shift, epsilon
+            )
         else:
             if isinstance(self.output, int):
-                output = input_data.args[self.output]
+                input_data.args[self.output]
             elif isinstance(self.output, str):
-                output = input_data.kwargs[self.output]
+                input_data.kwargs[self.output]
             else:
-                raise ValueError(
-                    f"self.output {self.output} value is " f"error"
-                )
+                raise ValueError(f"self.output {self.output} value is error")
         return out
 
 
 @register("function_aclnnAdaLayerNorm_pgacl")
 class FunctionaclnnAdaLayerNorm_pgacl(AclnnBaseApi):
-
     def init_by_input_data(self, input_data: InputDataset):
         x = input_data.kwargs["x"]
         for index, output_data in enumerate(self.task_result.output_info_list):
@@ -91,10 +92,11 @@ class FunctionaclnnAdaLayerNorm_pgacl(AclnnBaseApi):
                 output_data.dtype = "torch.bfloat16"
             elif x.dtype == torch.float16:
                 output_data.dtype = "torch.float16"
-        
+
         input_args, output_packages = super().init_by_input_data(input_data)
-        
+
         from atk.tasks.backends.lib_interface.acl_wrapper import TensorPtr
+
         weightOptional = input_data.kwargs["weightOptional"]
         if weightOptional.shape == torch.Size([]):
             input_args[3] = TensorPtr()

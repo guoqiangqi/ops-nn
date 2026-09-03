@@ -45,7 +45,6 @@ __spec__ = {"batch_norm_ext2": "BatchNormExt2KernelSpec"}
 import numpy as np
 import torch
 
-
 _TOL = {
     "float16": {"standard": "cross_check", "level": "L1"},
     "float32": {"standard": "cross_check", "level": "L1"},

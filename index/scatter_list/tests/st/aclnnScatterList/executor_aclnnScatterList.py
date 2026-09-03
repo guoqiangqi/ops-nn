@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,20 +9,19 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import torch
-from typing import List
 
+import torch
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+from atk.tasks.api_execute.base_api import BaseApi
 
 
 @register("function_scatter_for_aclnn_scatter_list")
 class FunctionScatterListApi(BaseApi):
     def __call__(
         self, input_data: InputDataset, with_output: bool = False
-    ) -> List[torch.Tensor]:
+    ) -> list[torch.Tensor]:
         var = input_data.kwargs["var"]
         indice = input_data.kwargs["indice"]
         updates = input_data.kwargs["updates"]

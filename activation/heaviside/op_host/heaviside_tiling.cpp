@@ -28,7 +28,7 @@ const static int32_t LENGTH_1024 = 1024;
 
 class HeavisideTiling {
 public:
-    explicit HeavisideTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit HeavisideTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunBigKernelTiling();
 
 private:

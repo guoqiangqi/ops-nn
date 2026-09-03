@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -35,7 +34,6 @@ casting ``y`` back to the input dtype.
 
 import numpy as np
 import torch
-
 
 # Kernel and GEIR resolve the same snake-case operator key and share one Spec.
 __spec__ = {"bn_training_reduce_grad": "BNTrainingReduceGradKernelSpec"}

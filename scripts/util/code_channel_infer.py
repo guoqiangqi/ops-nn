@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,13 +9,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import os
-import stat
-import ctypes
 import collections
-import shutil
-import subprocess
-import copy
 
 """CODE_* is used to cube/vector api is called in operator code
 CODE_MIX means both cube and vector api is called
@@ -34,13 +27,20 @@ def _is_v220(op_product: str):
     Returns:
         res: True means V220
     """
-    if op_product == "ascend910_93" or op_product == "ascend910b":
-        return True
-    return False
+    return bool(op_product == "ascend910_93" or op_product == "ascend910b")
 
 
-InfoCodeChanelParams = collections.namedtuple('InfoCodeChanelParams',\
-['src_file', 'tiling_header', 'kernel_name', 'outdir', 'op_product', 'compile_options'])
+InfoCodeChanelParams = collections.namedtuple(
+    "InfoCodeChanelParams",
+    [
+        "src_file",
+        "tiling_header",
+        "kernel_name",
+        "outdir",
+        "op_product",
+        "compile_options",
+    ],
+)
 
 
 def infer_code_channel(params: InfoCodeChanelParams):

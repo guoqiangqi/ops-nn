@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -18,7 +17,6 @@ import json
 import os
 import stat
 import sys
-
 
 ATTR_TYPE_LIST = [
     "int",
@@ -155,12 +153,11 @@ def check_file_size(input_file):
     try:
         file_size = os.path.getsize(input_file)
     except OSError as os_error:
-        print('[ERROR] Failed to open "%s". %s' % (input_file, str(os_error)))
+        print(f'[ERROR] Failed to open "{input_file}". {os_error!s}')
         raise OSError from os_error
     if file_size > 10 * 1024 * 1024:
         print(
-            "[WARN] The size of %s exceeds 10MB, it may take more time to run, please wait."
-            % input_file
+            f"[WARN] The size of {input_file} exceeds 10MB, it may take more time to run, please wait."
         )
 
 
@@ -239,13 +236,13 @@ def check_attr_dict(attr_dict, is_valid, attr):
     param_type = attr_dict.get("paramType")
     if attr_type is None or value is None:
         is_valid = False
-        print("If attr.list is exist, {0}.type and {0}.value is required".format(attr))
+        print(f"If attr.list is exist, {attr}.type and {attr}.value is required")
     if param_type and param_type not in ATTR_PARAMTYPE_LIST:
         is_valid = False
-        print("{0}.paramType only support {1}.".format(attr, ATTR_PARAMTYPE_LIST))
+        print(f"{attr}.paramType only support {ATTR_PARAMTYPE_LIST}.")
     if attr_type and attr_type not in ATTR_TYPE_LIST:
         is_valid = False
-        print("{0}.type only support {1}.".format(attr, ATTR_TYPE_LIST))
+        print(f"{attr}.type only support {ATTR_TYPE_LIST}.")
     return is_valid
 
 
@@ -272,8 +269,7 @@ def check_attr(op_dict, is_valid):
                 else:
                     is_valid = False
                     print(
-                        "%s is required in .ini file, when attr.list is %s!"
-                        % (attr, attr_list_str)
+                        f"{attr} is required in .ini file, when attr.list is {attr_list_str}!"
                     )
     return is_valid
 
@@ -290,7 +286,7 @@ def check_bool_flag(op_dict, is_valid):
             op_bool_key = op_dict.get(key)
             if op_bool_key.get("flag").strip() not in BOOL_LIST:
                 is_valid = False
-                print("{0}.flag only support {1}.".format(key, BOOL_LIST))
+                print(f"{key}.flag only support {BOOL_LIST}.")
     return is_valid
 
 
@@ -311,7 +307,7 @@ def check_type_format(op_info, is_valid, op_info_key):
         for dtype in op_info_dtype:
             if dtype.strip() not in DTYPE_LIST:
                 is_valid = False
-                print("{0}.dtype not support {1}.".format(op_info_key, dtype))
+                print(f"{op_info_key}.dtype not support {dtype}.")
     op_info_format_str = op_info.get("format")
     if op_info_format_str:
         op_info_format = op_info_format_str.split(",")
@@ -319,14 +315,12 @@ def check_type_format(op_info, is_valid, op_info_key):
         for op_format in op_info_format:
             if op_format.strip() not in FORMAT_LIST:
                 is_valid = False
-                print("{0}.format not support {1}.".format(op_info_key, op_format))
+                print(f"{op_info_key}.format not support {op_format}.")
     if op_info_dtype_num > 0 and op_info_format_num > 0:
         if op_info_dtype_num != op_info_format_num:
             is_valid = False
             print(
-                "The number of {0}.dtype not match the number of {0}.format.".format(
-                    op_info_key
-                )
+                f"The number of {op_info_key}.dtype not match the number of {op_info_key}.format."
             )
     return is_valid
 

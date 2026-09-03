@@ -31,9 +31,8 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), "../../../common/tests/st/arch35")
 )
 
-import matmul_golden_util as _util
 import bmmv3_kernel_golden as _kernel
-
+import matmul_golden_util as _util
 
 # ============================================================================
 # shared helpers

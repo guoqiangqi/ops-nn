@@ -14,8 +14,9 @@ Exit code 0 on pass, 1 on mismatch.
 """
 
 import sys
-import numpy as np
+
 import ml_dtypes
+import numpy as np
 
 DTYPE_MAP = {
     "float16": np.float16,
@@ -40,7 +41,7 @@ def main():
     golden = np.fromfile("golden.bin", dtype=np_dtype).astype(np.float32)
 
     if out.shape != golden.shape:
-        print("[compare] shape mismatch: out=%s golden=%s" % (out.shape, golden.shape))
+        print(f"[compare] shape mismatch: out={out.shape} golden={golden.shape}")
         sys.exit(1)
 
     diff = np.abs(out - golden)

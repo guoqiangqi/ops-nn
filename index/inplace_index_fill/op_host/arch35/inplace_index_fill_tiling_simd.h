@@ -27,7 +27,7 @@ namespace optiling {
 class InplaceIndexFillTilingSimd : public InplaceIndexFillTilingBase {
 public:
     explicit InplaceIndexFillTilingSimd(gert::TilingContext* context) : InplaceIndexFillTilingBase(context) {}
-    ~InplaceIndexFillTilingSimd(){};
+    ~InplaceIndexFillTilingSimd() {};
 
 protected:
     InplaceIndexFill::InplaceIndexFillSimdTilingData*

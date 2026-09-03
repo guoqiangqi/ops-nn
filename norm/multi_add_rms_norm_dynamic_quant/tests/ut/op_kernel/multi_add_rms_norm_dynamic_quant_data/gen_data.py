@@ -1,5 +1,4 @@
 #!/usr/bin/python
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,11 +9,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import sys
 import os
-import numpy as np
 import re
+import sys
+
 import ml_dtypes
+import numpy as np
 
 
 def parse_str_to_shape_list(shape_str):
@@ -35,7 +35,7 @@ def gen_data_and_golden(nd_shape_str, length, d_type="float16"):
     np_type = d_type_dict[d_type]
     nd_shape_list = parse_str_to_shape_list(nd_shape_str)
 
-    for i in range(0, int(length)):
+    for i in range(int(length)):
         x1 = np.array(nd_shape_list).astype(np_type)
         x1.tofile(f"{d_type}_x1_{i}.bin")
     x2 = np.array(nd_shape_list).astype(np_type)

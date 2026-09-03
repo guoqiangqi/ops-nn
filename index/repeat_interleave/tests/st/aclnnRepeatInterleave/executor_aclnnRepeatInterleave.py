@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -11,30 +10,32 @@
 # ----------------------------------------------------------------------------
 
 import torch
-
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
-
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 
 
 @register("ascend_function_repeat_interleave")
-class AsceneFunitionRepeatInterleaveIntWithDimApi(BaseApi):  
-    
+class AsceneFunitionRepeatInterleaveIntWithDimApi(BaseApi):
     def __init__(self, task_result: TaskResult):
         super().__init__(task_result)
         OpsDataset.change_flag = None
-    
+
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        output = torch.repeat_interleave(input_data.kwargs["input"], input_data.kwargs["repeats"])
+        output = torch.repeat_interleave(
+            input_data.kwargs["input"], input_data.kwargs["repeats"]
+        )
         return output
-    
+
     def init_by_input_data(self, input_data: InputDataset):
-        output = torch.repeat_interleave(input_data.kwargs["input"].cpu(), input_data.kwargs["repeats"].cpu())
+        output = torch.repeat_interleave(
+            input_data.kwargs["input"].cpu(), input_data.kwargs["repeats"].cpu()
+        )
         print("outputSize:")
         print(output.shape[0])
         input_data.kwargs["outputSize"] = output.shape[0]
+
     def get_cpp_func_signature_type(self):
         return "aclnnStatus aclnnRepeatInterleaveGetWorkspaceSize(const aclTensor *self, const aclTensor* repeats, int64_t outputSize, aclTensor *out, uint64_t* workspaceSize, aclOpExecutor** executor)"

@@ -193,13 +193,11 @@ def process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups):
     """
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
 
-    if input_data_format == "NDC1HWC0":
-        if input_ori_shapes is not None:
-            x = to_NCDHW_from_NDC1HWC0(x, input_ori_shapes[0])
+    if input_data_format == "NDC1HWC0" and input_ori_shapes is not None:
+        x = to_NCDHW_from_NDC1HWC0(x, input_ori_shapes[0])
 
-    if input_filter_format == "FRACTAL_Z_3D":
-        if input_ori_shapes is not None:
-            filter = to_NCDHW_from_FRACTAL_Z_3D(filter, input_ori_shapes[1], groups)
+    if input_filter_format == "FRACTAL_Z_3D" and input_ori_shapes is not None:
+        filter = to_NCDHW_from_FRACTAL_Z_3D(filter, input_ori_shapes[1], groups)
 
     return x, filter
 
@@ -586,8 +584,8 @@ def conv3d_v2_golden(
     offset_w=None,
     *,
     strides,
-    pads: list = [0, 0, 0, 0, 0, 0],
-    dilations: list = [1, 1, 1, 1, 1],
+    pads: list | None = None,
+    dilations: list | None = None,
     groups: int = 1,
     data_format: str = NCDHW_FORMAT,
     offset_x: int = 0,
@@ -605,6 +603,10 @@ def conv3d_v2_golden(
     """
     import torch
 
+    if dilations is None:
+        dilations = [1, 1, 1, 1, 1]
+    if pads is None:
+        pads = [0, 0, 0, 0, 0, 0]
     short_soc_version = kwargs.get("short_soc_version", "")
     is_950 = is_ascend950(short_soc_version)
 

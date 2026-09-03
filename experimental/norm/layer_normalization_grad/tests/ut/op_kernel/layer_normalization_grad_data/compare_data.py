@@ -15,10 +15,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-import sys
 import os
-import numpy as np
+import sys
 from datetime import datetime
+
+import numpy as np
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
@@ -114,8 +115,7 @@ def write_log(dtype, tol_cfg, results, all_lines):
         f.write("=" * 64 + "\n\n")
 
         for lines in all_lines:
-            for line in lines:
-                f.write(line + "\n")
+            f.writelines(line + "\n" for line in lines)
             f.write("\n")
 
         f.write(f"Result: {passed} PASSED, {failed} FAILED\n")
@@ -163,6 +163,6 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: compare_data.py <dtype>")
         print(f"  Supported dtypes: {list(TOLERANCE.keys())}")
-        exit(1)
+        sys.exit(1)
     ret = process(sys.argv[1])
-    exit(0 if ret else 1)
+    sys.exit(0 if ret else 1)

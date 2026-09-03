@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 __golden__ = {"kernel": {"adaptive_avg_pool3d": "adaptive_avg_pool3d_golden"}}
 
 
@@ -26,7 +25,7 @@ def adaptive_avg_pool3d_golden(x, output_size, data_format="NDHWC", **kwargs):
         input_dtypes, output_dtypes.
     """
     import torch
-    import torch.nn as nn
+    from torch import nn
 
     xDtype = x.dtype
     data_format = data_format if data_format != "" else "NDHWC"

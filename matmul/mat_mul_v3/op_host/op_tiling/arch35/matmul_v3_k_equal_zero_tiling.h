@@ -20,7 +20,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 class MatMulV3KEqZeroTiling : public MatMulV3BaseTiling {
 public:
-    MatMulV3KEqZeroTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3BaseTiling(context, cfg){};
+    MatMulV3KEqZeroTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3BaseTiling(context, cfg) {};
 
     ~MatMulV3KEqZeroTiling() override = default;
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -166,9 +165,7 @@ def _print_row(op, testcase, test_type, status):
     else:
         tc_display = testcase[:35] + "..." + testcase[-32:]
 
-    row = "| {:<18} | {:<68} | {:^6} | {:^6} |".format(
-        op, tc_display, test_type, status_display
-    )
+    row = f"| {op:<18} | {tc_display:<68} | {test_type:^6} | {status_display:^6} |"
     table_logger.info(row)
 
 

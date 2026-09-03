@@ -16,7 +16,7 @@ __input__ = {"kernel": {"swish_grad": "swish_grad_input"}}
 
 
 def swish_grad_input(grad, x, y, *, scale, **kwargs):
-    '''
+    """
     Input function for swish_grad.
     All the parameters (names and order) follow swish_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,6 +27,6 @@ def swish_grad_input(grad, x, y, *, scale, **kwargs):
 
     Returns:
         List of input tensors (length must match Input count in _def.cpp)
-    '''
+    """
     y_new = grad / (1 + np.exp(-1 * scale * grad))
     return [grad, x, y_new]

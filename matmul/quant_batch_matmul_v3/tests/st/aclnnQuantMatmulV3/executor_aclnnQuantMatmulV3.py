@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -14,14 +13,15 @@ import torch
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import TensorPtr
+
 
 @register("execute_quant_matmul_v3")
 class quantMatmulApi(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(quantMatmulApi, self).__init__(task_result)
+        super().__init__(task_result)
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         # 标杆计算
@@ -43,13 +43,13 @@ class quantMatmulApi(BaseApi):
 
         return output
 
+
 @register("execute_aclnn_quant_matmul_v3")
 class aclnnQuantMatmulV3Api(AclnnBaseApi):
     def __init__(self, task_result: TaskResult, backend):
-        super(aclnnQuantMatmulV3Api, self).__init__(task_result, backend)
+        super().__init__(task_result, backend)
 
     def init_by_input_data(self, input_data: InputDataset):
-
         input_data.kwargs["offset"] = TensorPtr()
         input_data.kwargs["bias"] = TensorPtr()
         input_args, output_packages = super().init_by_input_data(input_data)

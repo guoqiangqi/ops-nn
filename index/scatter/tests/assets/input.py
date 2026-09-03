@@ -16,7 +16,7 @@ __input__ = {"kernel": {"scatter": "scatter_input"}}
 
 
 def scatter_input(var, indices, updates, *, axis=0, **kwargs):
-    '''
+    """
     Input function for scatter.
     All the parameters (names and order) follow scatter_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -26,28 +26,38 @@ def scatter_input(var, indices, updates, *, axis=0, **kwargs):
 
     Returns:
         Input tensors
-    '''
+    """
     shape, dtype = indices.shape, indices.dtype
-    
+
     if len(indices.shape) == 1:
-        indices = np.random.uniform(0, var.shape[axis] - updates.shape[axis], shape).astype(dtype)
+        indices = np.random.uniform(
+            0, var.shape[axis] - updates.shape[axis], shape
+        ).astype(dtype)
     else:
         new_indices = []
         batch_indices_map = {}
         while True:
             batch = np.random.uniform(0, var.shape[0], (1,)).astype(dtype).item()
-            if batch in batch_indices_map.keys():
+            if batch in batch_indices_map:
                 available_range = set(range(1, var.shape[axis] - updates.shape[axis]))
                 for indices_start in batch_indices_map[batch]:
                     available_range -= set(
-                        range(indices_start - updates.shape[axis], indices_start + updates.shape[axis]))
+                        range(
+                            indices_start - updates.shape[axis],
+                            indices_start + updates.shape[axis],
+                        )
+                    )
                 if len(available_range) > 0:
-                    indices_random = np.random.choice(np.array(list(available_range), dtype=object))
+                    indices_random = np.random.choice(
+                        np.array(list(available_range), dtype=object)
+                    )
                     batch_indices_map[batch].append(indices_random)
                 else:
                     continue
             else:
-                indices_random = np.random.uniform(0, var.shape[axis] - updates.shape[axis], (1,)).astype(dtype)
+                indices_random = np.random.uniform(
+                    0, var.shape[axis] - updates.shape[axis], (1,)
+                ).astype(dtype)
                 batch_indices_map[batch] = [indices_random.item()]
             new_indices.append(batch)
             if not isinstance(indices_random, int):
@@ -57,5 +67,5 @@ def scatter_input(var, indices, updates, *, axis=0, **kwargs):
                 break
         indices = np.reshape(new_indices, (shape[0], 2))
     indices = indices.astype(dtype, copy=False)
-    
+
     return [var, indices, updates]

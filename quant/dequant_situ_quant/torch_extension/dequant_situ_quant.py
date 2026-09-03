@@ -8,12 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from typing import Optional, Tuple
 
 import torch
-from torch.library import impl
-
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+from torch.library import impl
 
 
 class DequantSituQuantOpBuilder(OpBuilder):
@@ -53,17 +51,17 @@ class DequantSituQuantOpBuilder(OpBuilder):
         def dequant_situ_quant_meta(
             x: torch.Tensor,
             *,
-            weight_scale: Optional[torch.Tensor] = None,
-            activation_scale: Optional[torch.Tensor] = None,
-            bias: Optional[torch.Tensor] = None,
-            quant_scale: Optional[torch.Tensor] = None,
-            quant_offset: Optional[torch.Tensor] = None,
-            group_index: Optional[torch.Tensor] = None,
+            weight_scale: torch.Tensor | None = None,
+            activation_scale: torch.Tensor | None = None,
+            bias: torch.Tensor | None = None,
+            quant_scale: torch.Tensor | None = None,
+            quant_offset: torch.Tensor | None = None,
+            group_index: torch.Tensor | None = None,
             beta: float = 4.0,
             linear_beta: float = 25.0,
             activate_left: bool = True,
             quant_type: str = "dynamic",
-        ) -> Tuple[torch.Tensor, torch.Tensor]:
+        ) -> tuple[torch.Tensor, torch.Tensor]:
             is_int8 = x.dtype == torch.int8
             is_int32 = x.dtype == torch.int32
             is_bf16 = x.dtype == torch.bfloat16
@@ -114,17 +112,17 @@ builder._ensure_initialized()
 def _dequant_situ_quant(
     x: torch.Tensor,
     *,
-    weight_scale: Optional[torch.Tensor] = None,
-    activation_scale: Optional[torch.Tensor] = None,
-    bias: Optional[torch.Tensor] = None,
-    quant_scale: Optional[torch.Tensor] = None,
-    quant_offset: Optional[torch.Tensor] = None,
-    group_index: Optional[torch.Tensor] = None,
+    weight_scale: torch.Tensor | None = None,
+    activation_scale: torch.Tensor | None = None,
+    bias: torch.Tensor | None = None,
+    quant_scale: torch.Tensor | None = None,
+    quant_offset: torch.Tensor | None = None,
+    group_index: torch.Tensor | None = None,
     beta: float = 4.0,
     linear_beta: float = 25.0,
     activate_left: bool = True,
     quant_type: str = "dynamic",
-) -> Tuple[torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor]:
     """PrivateUse1 分发的 NPU 实现：透传到 JIT 编译产物。"""
     op_module = builder.load()
     return op_module.dequant_situ_quant(
@@ -145,17 +143,17 @@ def _dequant_situ_quant(
 def dequant_situ_quant(
     x: torch.Tensor,
     *,
-    weight_scale: Optional[torch.Tensor] = None,
-    activation_scale: Optional[torch.Tensor] = None,
-    bias: Optional[torch.Tensor] = None,
-    quant_scale: Optional[torch.Tensor] = None,
-    quant_offset: Optional[torch.Tensor] = None,
-    group_index: Optional[torch.Tensor] = None,
+    weight_scale: torch.Tensor | None = None,
+    activation_scale: torch.Tensor | None = None,
+    bias: torch.Tensor | None = None,
+    quant_scale: torch.Tensor | None = None,
+    quant_offset: torch.Tensor | None = None,
+    group_index: torch.Tensor | None = None,
     beta: float = 4.0,
     linear_beta: float = 25.0,
     activate_left: bool = True,
     quant_type: str = "dynamic",
-) -> Tuple[torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor]:
     """
     融合反量化 (Dequant)、Situ 激活与量化 (Quant) 算子（底层调用 aclnnDequantSituQuant）。
 

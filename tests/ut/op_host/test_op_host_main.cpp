@@ -31,7 +31,7 @@ int PinLoadedSo(struct dl_phdr_info* info, size_t, void*)
     }
     return 0;
 }
-} // namespaces
+} // namespace
 
 class OpTilingUtEnvironment : public testing::Environment {
 public:

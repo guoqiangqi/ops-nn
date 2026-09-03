@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -13,12 +12,12 @@
 """
 get_opfile_from_opsinfo.py
 """
-import sys
-import os
+
 import json
+import os
+import sys
 
-
-if __name__ == '__main__':
+if __name__ == "__main__":
     ops_info_file = sys.argv[1]
     op_type = sys.argv[2]
 

@@ -18,7 +18,6 @@ from pathlib import Path
 
 import numpy as np
 
-
 __golden__ = {
     "kernel": {
         "inplace_apply_adadelta": "inplace_apply_adadelta_golden",

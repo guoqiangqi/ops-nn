@@ -11,9 +11,8 @@
 # -----------------------------------------------------------------------------------------------------------
 
 import torch
-from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
-
+from torch.library import impl
 
 TORCH_DTYPE_ENUM_VALUE_TO_SCALAR_TYPE_MAP = {
     0: torch.uint8,

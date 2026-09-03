@@ -30,7 +30,7 @@ struct EluGradCompileInfo {
 
 class EluGradTiling {
 public:
-    explicit EluGradTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit EluGradTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -25,8 +24,9 @@ avg_pool1_d Kernel UT 数据生成脚本。
 Golden 实现与 op_kernel ProcessOneElement 逻辑严格对齐（float32 累加 + 除以 divisor）。
 """
 
-import sys
 import os
+import sys
+
 import numpy as np
 
 
@@ -98,14 +98,11 @@ def avg_pool1_d_golden_numpy(
         start = strides * w
         end = start + ksize
         if count_include_pad:
-            if end > L_padded:
-                end = L_padded
+            end = min(end, L_padded)
         else:
-            if start < pad_left:
-                start = pad_left
+            start = max(start, pad_left)
             valid_end = L + pad_left
-            if end > valid_end:
-                end = valid_end
+            end = min(end, valid_end)
         divisor = end - start
         if divisor <= 0:
             divisor = 1
@@ -152,7 +149,7 @@ if __name__ == "__main__":
         print(
             "Param num must be 8: shape dtype ksize strides pads ceil_mode count_include_pad"
         )
-        exit(1)
+        sys.exit(1)
     os.system("rm -rf *.bin")
     gen_data_and_golden(
         sys.argv[1],

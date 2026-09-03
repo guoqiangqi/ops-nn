@@ -1290,7 +1290,7 @@ public:
           offsetx(offsetxParam),
           roundMode(roundModeParam),
           output(outputParam),
-          executor(executorParam){};
+          executor(executorParam) {};
 
 protected:
     const aclTensor* input = nullptr;

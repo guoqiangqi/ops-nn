@@ -16,13 +16,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 
-import sys
 import os
+import sys
+
 import numpy as np
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
+    shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list)
 
@@ -65,20 +66,14 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         golden = hinge_loss_grad_golden(
             tmp_predict.astype(np.float32),
             tmp_target.astype(np.float32),
-            tmp_grad_output.astype(np.float32)
+            tmp_grad_output.astype(np.float32),
         )
-        pack_as_bf16(tmp_predict).tofile(
-            "bfloat16_predict_t_hinge_loss_grad.bin"
-        )
-        pack_as_bf16(tmp_target).tofile(
-            "bfloat16_target_t_hinge_loss_grad.bin"
-        )
+        pack_as_bf16(tmp_predict).tofile("bfloat16_predict_t_hinge_loss_grad.bin")
+        pack_as_bf16(tmp_target).tofile("bfloat16_target_t_hinge_loss_grad.bin")
         pack_as_bf16(tmp_grad_output).tofile(
             "bfloat16_grad_output_t_hinge_loss_grad.bin"
         )
-        pack_as_bf16(golden).tofile(
-            "bfloat16_golden_grad_input_t_hinge_loss_grad.bin"
-        )
+        pack_as_bf16(golden).tofile("bfloat16_golden_grad_input_t_hinge_loss_grad.bin")
     else:
         tmp_predict = tmp_predict.astype(np_type)
         tmp_target = tmp_target.astype(np_type)
@@ -86,19 +81,21 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         golden = hinge_loss_grad_golden(
             tmp_predict.astype(np.float32),
             tmp_target.astype(np.float32),
-            tmp_grad_output.astype(np.float32)
+            tmp_grad_output.astype(np.float32),
         )
 
         tmp_predict.tofile(f"{d_type}_predict_t_hinge_loss_grad.bin")
         tmp_target.tofile(f"{d_type}_target_t_hinge_loss_grad.bin")
         tmp_grad_output.tofile(f"{d_type}_grad_output_t_hinge_loss_grad.bin")
-        golden.astype(np_type).tofile(f"{d_type}_golden_grad_input_t_hinge_loss_grad.bin")
+        golden.astype(np_type).tofile(
+            f"{d_type}_golden_grad_input_t_hinge_loss_grad.bin"
+        )
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         print("Usage: gen_data.py <shape_str> <d_type>")
-        exit(1)
+        sys.exit(1)
     # 清理旧 bin 文件
     os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])

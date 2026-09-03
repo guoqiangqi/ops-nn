@@ -10,7 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-from typing import List, Tuple, Union
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -213,11 +213,13 @@ def _compute_conv_forward(
     )
 
     need_upcast = False
-    if "hifloat8" in input_dtype_str or "hifloat8" in weight_dtype_str:
-        need_upcast = True
-    elif "float8" in input_dtype_str or "float8" in weight_dtype_str:
-        need_upcast = True
-    elif "bfloat16" in input_dtype_str:
+    if (
+        "hifloat8" in input_dtype_str
+        or "hifloat8" in weight_dtype_str
+        or "float8" in input_dtype_str
+        or "float8" in weight_dtype_str
+        or "bfloat16" in input_dtype_str
+    ):
         need_upcast = True
 
     if need_upcast:
@@ -306,13 +308,7 @@ def _compute_conv_forward(
             if bias is not None:
                 bias = bias.to(torch.float16).to(torch.float32)
 
-    if input_dtype_str in ("bfloat16", "float16"):
-        if transposed or cubeMathType in [1, 3]:
-            input = input.to(torch.float64)
-            weight = weight.to(torch.float64)
-            if bias is not None:
-                bias = bias.to(torch.float64)
-    elif input_dtype_str == "float32":
+    if input_dtype_str in ("bfloat16", "float16") or input_dtype_str == "float32":
         if transposed or cubeMathType in [1, 3]:
             input = input.to(torch.float64)
             weight = weight.to(torch.float64)
@@ -424,11 +420,11 @@ def aclnn_convolution_golden(
     input,
     weight,
     bias=None,
-    stride: Union[int, List[int]] = 1,
-    padding: Union[int, List[int]] = 0,
-    dilation: Union[int, List[int]] = 1,
+    stride: int | list[int] = 1,
+    padding: int | list[int] = 0,
+    dilation: int | list[int] = 1,
     transposed: bool = False,
-    outputPadding: Union[int, List[int]] = 0,
+    outputPadding: int | list[int] = 0,
     groups: int = 1,
     output=None,
     cubeMathType: int = 0,
@@ -577,8 +573,8 @@ def aclnn_conv_tbc_golden(
     if tensor_dtypes:
         out_dtype = tensor_dtypes[-1]
         if out_dtype in ("hifloat8", "float8_e4m3fn", "float8_e5m2"):
-            from ttk.utilities import numpy_hifloat8
             import ml_dtypes
+            from ttk.utilities import numpy_hifloat8
 
             np_dtype_map = {
                 "hifloat8": numpy_hifloat8(),
@@ -598,11 +594,11 @@ def aclnn_conv_tbc_golden(
 def aclnn_conv_depthwise2d_golden(
     self,
     weight,
-    kernelSize: Union[int, List[int]] = None,
+    kernelSize: int | list[int] | None = None,
     bias=None,
-    stride: Union[int, List[int]] = 1,
-    padding: Union[int, List[int]] = 0,
-    dilation: Union[int, List[int]] = 1,
+    stride: int | list[int] = 1,
+    padding: int | list[int] = 0,
+    dilation: int | list[int] = 1,
     out=None,
     cubeMathType: int = 0,
     **kwargs,
@@ -892,8 +888,8 @@ def aclnn_quant_conv_golden(
         return out_np
 
     if dtype_name in np_float8_dtypes:
-        from ttk.utilities import numpy_hifloat8
         import ml_dtypes
+        from ttk.utilities import numpy_hifloat8
 
         np_dtype_map = {
             "hifloat8": numpy_hifloat8(),
@@ -986,9 +982,9 @@ def torch_conv2d_golden(
     input,
     weight,
     bias=None,
-    stride: Union[int, Tuple[int, int]] = 1,
-    padding: Union[int, Tuple[int, int], str] = 0,
-    dilation: Union[int, Tuple[int, int]] = 1,
+    stride: int | tuple[int, int] = 1,
+    padding: int | tuple[int, int] | str = 0,
+    dilation: int | tuple[int, int] = 1,
     groups: int = 1,
     **kwargs,
 ):
@@ -1033,9 +1029,9 @@ def torch_conv3d_golden(
     input,
     weight,
     bias=None,
-    stride: Union[int, Tuple[int, int, int]] = 1,
-    padding: Union[int, Tuple[int, int, int], str] = 0,
-    dilation: Union[int, Tuple[int, int, int]] = 1,
+    stride: int | tuple[int, int, int] = 1,
+    padding: int | tuple[int, int, int] | str = 0,
+    dilation: int | tuple[int, int, int] = 1,
     groups: int = 1,
     **kwargs,
 ):
@@ -1080,11 +1076,11 @@ def aten_convolution_golden(
     input,
     weight,
     bias=None,
-    stride: Union[int, List[int]] = 1,
-    padding: Union[int, List[int]] = 0,
-    dilation: Union[int, List[int]] = 1,
+    stride: int | list[int] = 1,
+    padding: int | list[int] = 0,
+    dilation: int | list[int] = 1,
     transposed: bool = False,
-    output_padding: Union[int, List[int]] = 0,
+    output_padding: int | list[int] = 0,
     groups: int = 1,
     cubeMathType: int = 1,
     benchmark: bool = False,

@@ -27,34 +27,27 @@ using namespace ge;
 
 class CrossEntropyGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "CrossEntropyGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "CrossEntropyGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "CrossEntropyGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "CrossEntropyGradTiling TearDown" << std::endl; }
 };
 
 TEST_F(CrossEntropyGradTiling, cross_entropy_grad_float32_int32_success)
 {
     struct CrossEntropyGradCompileInfo {
     } compileInfo;
-    gert::TilingContextPara tilingContextPara(
-        "CrossEntropyGrad",
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND},   // logits
-            {{{256}, {256}}, ge::DT_INT32, ge::FORMAT_ND},           // target
-        },
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND},   // grad_input
-        },
-        {
-            /* attrs */
-        },
-        &compileInfo);
+    gert::TilingContextPara tilingContextPara("CrossEntropyGrad",
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // logits
+                                                  {{{256}, {256}}, ge::DT_INT32, ge::FORMAT_ND},         // target
+                                              },
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT, ge::FORMAT_ND}, // grad_input
+                                              },
+                                              {
+                                                  /* attrs */
+                                              },
+                                              &compileInfo);
     uint64_t expectTilingKey = 0;
     string expectTilingData = "1099511627808 21474836484 1099511627776 4294967297 21474836484 137438953472 1 ";
     std::vector<size_t> expectWorkspaces = {0};
@@ -65,19 +58,18 @@ TEST_F(CrossEntropyGradTiling, cross_entropy_grad_float16_int32_success)
 {
     struct CrossEntropyGradCompileInfo {
     } compileInfo;
-    gert::TilingContextPara tilingContextPara(
-        "CrossEntropyGrad",
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND},  // logits
-            {{{256}, {256}}, ge::DT_INT32, ge::FORMAT_ND},             // target
-        },
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND},  // grad_input
-        },
-        {
-            /* attrs */
-        },
-        &compileInfo);
+    gert::TilingContextPara tilingContextPara("CrossEntropyGrad",
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // logits
+                                                  {{{256}, {256}}, ge::DT_INT32, ge::FORMAT_ND},           // target
+                                              },
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // grad_input
+                                              },
+                                              {
+                                                  /* attrs */
+                                              },
+                                              &compileInfo);
     uint64_t expectTilingKey = 0;
     string expectTilingData = "1099511627808 21474836484 1099511627776 4294967297 21474836484 137438953472 4294967297 ";
     std::vector<size_t> expectWorkspaces = {0};
@@ -88,19 +80,18 @@ TEST_F(CrossEntropyGradTiling, cross_entropy_grad_bf16_int32_success)
 {
     struct CrossEntropyGradCompileInfo {
     } compileInfo;
-    gert::TilingContextPara tilingContextPara(
-        "CrossEntropyGrad",
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND},     // logits
-            {{{256}, {256}}, ge::DT_INT32, ge::FORMAT_ND},             // target
-        },
-        {
-            {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND},     // grad_input
-        },
-        {
-            /* attrs */
-        },
-        &compileInfo);
+    gert::TilingContextPara tilingContextPara("CrossEntropyGrad",
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // logits
+                                                  {{{256}, {256}}, ge::DT_INT32, ge::FORMAT_ND},        // target
+                                              },
+                                              {
+                                                  {{{256, 32}, {256, 32}}, ge::DT_BF16, ge::FORMAT_ND}, // grad_input
+                                              },
+                                              {
+                                                  /* attrs */
+                                              },
+                                              &compileInfo);
     uint64_t expectTilingKey = 0;
     string expectTilingData = "1099511627808 21474836484 1099511627776 4294967297 21474836484 137438953472 4294967297 ";
     std::vector<size_t> expectWorkspaces = {0};
@@ -113,19 +104,18 @@ TEST_F(CrossEntropyGradTiling, cross_entropy_grad_float32_colsplit_success)
     struct CrossEntropyGradCompileInfo {
     } compileInfo;
     // rowLen=65536 远超 UB 容量，强制进入 colSplit 模式
-    gert::TilingContextPara tilingContextPara(
-        "CrossEntropyGrad",
-        {
-            {{{1, 65536}, {1, 65536}}, ge::DT_FLOAT, ge::FORMAT_ND},   // logits
-            {{{1}, {1}}, ge::DT_INT32, ge::FORMAT_ND},                  // target
-        },
-        {
-            {{{1, 65536}, {1, 65536}}, ge::DT_FLOAT, ge::FORMAT_ND},   // grad_input
-        },
-        {
-            /* attrs */
-        },
-        &compileInfo);
+    gert::TilingContextPara tilingContextPara("CrossEntropyGrad",
+                                              {
+                                                  {{{1, 65536}, {1, 65536}}, ge::DT_FLOAT, ge::FORMAT_ND}, // logits
+                                                  {{{1}, {1}}, ge::DT_INT32, ge::FORMAT_ND},               // target
+                                              },
+                                              {
+                                                  {{{1, 65536}, {1, 65536}}, ge::DT_FLOAT, ge::FORMAT_ND}, // grad_input
+                                              },
+                                              {
+                                                  /* attrs */
+                                              },
+                                              &compileInfo);
     uint64_t expectTilingKey = 0;
     // colSplitMode=1
     string expectTilingData = "4295032832 8589934593 4294967296 8589934593 0 55490977464321 6 ";

@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 __golden__ = {"kernel": {"adaptive_avg_pool2d": "adaptive_avg_pool2d_golden"}}
 
 
@@ -26,7 +25,7 @@ def adaptive_avg_pool2d_golden(x, output_size, **kwargs):
         input_dtypes, output_dtypes.
     """
     import torch
-    import torch.nn as nn
+    from torch import nn
 
     xDtype = x.dtype
     if len(output_size) == 2:

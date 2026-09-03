@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -13,10 +12,11 @@
 """
 gen_opcinfo_from_opinfo.py
 """
-import sys
-import os
-import json
+
 import csv
+import json
+import os
+import sys
 
 
 # 'pylint: disable=invalid-name
@@ -57,9 +57,9 @@ def get_res_from_file(json_file):
     with open(json_file, "r") as file_op:
         ops_info_json = json.load(file_op)
 
-    output_res = dict()
+    output_res = {}
 
-    for op_type in ops_info_json.keys():
+    for op_type in ops_info_json:
         op_type_info = ops_info_json.get(op_type)
         is_supported_dynamic = op_type_info.get("dynamicShapeSupport")
         if is_supported_dynamic is None:
@@ -84,10 +84,10 @@ def get_res_from_file(json_file):
     return output_res
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     args = sys.argv
 
-    in_file_path_list = list()
+    in_file_path_list = []
     out_csv_file = None
 
     for arg in args:
@@ -96,17 +96,23 @@ if __name__ == '__main__':
         elif arg.endswith("csv"):
             out_csv_file = arg
 
-    res = dict()
-    wr_header = ['op_type', 'file_name', 'file_func']
-    wr_data = list()
+    res = {}
+    wr_header = ["op_type", "file_name", "file_func"]
+    wr_data = []
     for ops_json_file in in_file_path_list:
         _res = get_res_from_file(ops_json_file)
         for _op_type, _op_value in _res.items():
-            if _op_type not in res.keys():
+            if _op_type not in res:
                 res[_op_type] = _op_value
                 file_name = _op_value[0]
                 func_name = _op_value[1]
-                wr_data.append({wr_header[0]: _op_type, wr_header[1]: file_name, wr_header[2]: func_name})
+                wr_data.append(
+                    {
+                        wr_header[0]: _op_type,
+                        wr_header[1]: file_name,
+                        wr_header[2]: func_name,
+                    }
+                )
                 continue
             global_op_value = res.get(_op_type)
             if global_op_value != _op_value:

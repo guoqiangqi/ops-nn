@@ -24,12 +24,12 @@ struct ApplyFtrlV2TilingData {
     uint32_t ubTailOfFormerBlock; // 首 block 尾部元素数
     uint32_t ubLoopOfTailBlock;   // 尾 block UB 循环次数
     uint32_t ubTailOfTailBlock;   // 尾 block 尾部元素数
-    float    lrPowerValue;        // lr_power 标量值，判断 Sqrt 优化路径
-    uint8_t  dtypeSize;           // 单元素字节数 (2=FP16/BF16, 4=FP32)
-    float    lr;                  // 学习率 eta
-    float    l1;                  // L1 正则化强度
-    float    l2;                  // L2 正则化强度
-    float    l2Shrinkage;         // L2 shrinkage 强度
+    float lrPowerValue;           // lr_power 标量值，判断 Sqrt 优化路径
+    uint8_t dtypeSize;            // 单元素字节数 (2=FP16/BF16, 4=FP32)
+    float lr;                     // 学习率 eta
+    float l1;                     // L1 正则化强度
+    float l2;                     // L2 正则化强度
+    float l2Shrinkage;            // L2 shrinkage 强度
 };
 
 #endif // APPLY_FTRL_V2_TILING_DATA_H

@@ -25,7 +25,7 @@ namespace optiling {
 namespace quantize {
 class Quantize {
 public:
-    explicit Quantize(gert::TilingContext* context) : context_(context){};
+    explicit Quantize(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoQuantizeTiling();
 
 protected:

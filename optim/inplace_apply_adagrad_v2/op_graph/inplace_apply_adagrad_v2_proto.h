@@ -31,42 +31,42 @@
 namespace ge {
 
 /**
-* @brief Updates "var" according to the adagradv2 scheme.
-*   accum += grad * grad
-*   var -= lr * grad * (1 / sqrt(accum) + epsilon)
-*
-* @par Inputs:
-* @li var: A mutable tensor. Must be one of the data types defined in
-* TensorType::NumberType(). Should be from a Variable().
-* @li accum: A mutable tensor. Has the same type as "var". Should be from a
-* Variable().
-* @li lr: A tensor for the learning rate. Has the same type as "var". Should be
-* from a Variable().
-* @li grad: A tensor for the gradient. Has the same type as "var". Should be
-* from a Variable().
-*
-* @par Attributes:
-* @li epsilon: A scalar. Has the same type as "var".
-* @li update_slots: An optional bool. Defaults to "True".
-* If "True", "accum" will be updated
-* @li use_locking: An optional bool. Defaults to "False".
-* If "True", updating of the "var" tensor is protected by a lock;
-* otherwise the behavior is undefined, but may exhibit less contention.
-*
-* @par Outputs:
-* @li var: A mutable tensor. Has the same type as input "var".
-* @li accum: A mutable tensor. Has the same type as input "accum".
-*
-* @attention Constraints:
-* The input tensors must have the same shape.
-*
-* @par Third-party framework compatibility
-* Compatible with the TensorFlow operator ApplyAdagrad.
-*
-* @par Restrictions:
-* Warning: THIS FUNCTION IS DEPRECATED. Please use ApplyAdagradV2 instead.
-*
-*/
+ * @brief Updates "var" according to the adagradv2 scheme.
+ *   accum += grad * grad
+ *   var -= lr * grad * (1 / sqrt(accum) + epsilon)
+ *
+ * @par Inputs:
+ * @li var: A mutable tensor. Must be one of the data types defined in
+ * TensorType::NumberType(). Should be from a Variable().
+ * @li accum: A mutable tensor. Has the same type as "var". Should be from a
+ * Variable().
+ * @li lr: A tensor for the learning rate. Has the same type as "var". Should be
+ * from a Variable().
+ * @li grad: A tensor for the gradient. Has the same type as "var". Should be
+ * from a Variable().
+ *
+ * @par Attributes:
+ * @li epsilon: A scalar. Has the same type as "var".
+ * @li update_slots: An optional bool. Defaults to "True".
+ * If "True", "accum" will be updated
+ * @li use_locking: An optional bool. Defaults to "False".
+ * If "True", updating of the "var" tensor is protected by a lock;
+ * otherwise the behavior is undefined, but may exhibit less contention.
+ *
+ * @par Outputs:
+ * @li var: A mutable tensor. Has the same type as input "var".
+ * @li accum: A mutable tensor. Has the same type as input "accum".
+ *
+ * @attention Constraints:
+ * The input tensors must have the same shape.
+ *
+ * @par Third-party framework compatibility
+ * Compatible with the TensorFlow operator ApplyAdagrad.
+ *
+ * @par Restrictions:
+ * Warning: THIS FUNCTION IS DEPRECATED. Please use ApplyAdagradV2 instead.
+ *
+ */
 REG_OP(InplaceApplyAdagradV2)
     .INPUT(var, TensorType::NumberType())
     .INPUT(accum, TensorType::NumberType())

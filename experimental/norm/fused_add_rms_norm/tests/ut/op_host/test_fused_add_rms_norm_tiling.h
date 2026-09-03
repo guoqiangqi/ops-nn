@@ -24,5 +24,5 @@ struct FusedAddRmsNormCompileInfo {
     uint64_t totalUbSize = 0;
     platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
 };
-}  // namespace optiling
-#endif  // OPS_BUILT_IN_OP_TEST_TILING_RUNTIME_FUSED_ADD_RMS_NORM_H_
+} // namespace optiling
+#endif // OPS_BUILT_IN_OP_TEST_TILING_RUNTIME_FUSED_ADD_RMS_NORM_H_

@@ -25,7 +25,7 @@
   $$
 
 - **参数说明：**
-  
+
   <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
   <col style="width: 101px">
   <col style="width: 115px">
@@ -99,7 +99,7 @@
       <td>√</td>
     </tr>
   </tbody>
-  </table>  
+  </table>
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
 
 ## 约束说明

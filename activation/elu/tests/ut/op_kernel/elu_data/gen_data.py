@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
@@ -10,9 +9,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import sys
+
 import numpy as np
 import torch
 import torch.nn.functional as F
+
 
 def gen_golden_data_simple(shape_str, alpha, scale, dtype):
     dtype_dict = {
@@ -20,16 +21,16 @@ def gen_golden_data_simple(shape_str, alpha, scale, dtype):
         "float16": np.float16,
     }
     np_dtype = dtype_dict[dtype]
-    
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
-    
+
     data_x = np.random.uniform(-2, 2, shape).astype(np_dtype)
-    
+
     tensor_x = torch.tensor(data_x.astype(np.float32), dtype=torch.float32)
     golden = F.elu(tensor_x, alpha=alpha) * scale
     tmp_golden = np.array(golden).astype(np_dtype)
-    
+
     data_x.tofile("./input_x.bin")
     tmp_golden.tofile("./golden.bin")
 
@@ -38,5 +39,7 @@ if __name__ == "__main__":
     if len(sys.argv) != 5:
         print("Usage: python gen_data.py <shape> <alpha> <scale> <dtype>")
         print("Example: python gen_data.py '(128, 64)' 1.0 1.0 float32")
-        exit(1)
-    gen_golden_data_simple(sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4])
+        sys.exit(1)
+    gen_golden_data_simple(
+        sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4]
+    )

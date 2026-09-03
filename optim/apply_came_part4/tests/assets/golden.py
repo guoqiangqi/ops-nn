@@ -26,9 +26,9 @@ fp16/bf16 path: inputs cast to fp32, computed in fp32, rounded (RNE, torch cast)
 back to the low precision dtype; the param update consumes the ROUNDED r_out/c_out.
 """
 
+import ml_dtypes
 import numpy as np
 import torch
-import ml_dtypes  # noqa: F401 - registers bfloat16 with NumPy
 
 __spec__ = {
     "apply_came_part4": "ApplyCamePart4KernelSpec",

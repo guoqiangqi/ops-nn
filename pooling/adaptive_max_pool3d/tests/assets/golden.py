@@ -13,7 +13,6 @@
 import numpy as np
 import torch
 
-
 __golden__ = {
     "aclnn": {
         "aclnnAdaptiveMaxPool3d": "aclnn_adaptive_max_pool3d_golden",
@@ -32,7 +31,7 @@ def adaptive_max_pool3d_golden(x, output_size, indices_dtype=3, **kwargs):
         input_dtypes, output_dtypes.
     """
     import torch
-    import torch.nn as nn
+    from torch import nn
 
     xDtype = x.dtype
 

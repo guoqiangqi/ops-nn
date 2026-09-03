@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -9,11 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import sys
-import os
+
 import numpy as np
 
 try:
     import ml_dtypes
+
     BFLOAT16 = ml_dtypes.bfloat16
 except ImportError:
     BFLOAT16 = None
@@ -28,7 +28,7 @@ def gen_golden_data_simple(shape_str, dtype):
         dtype_dict["bfloat16_t"] = BFLOAT16
     np_dtype = dtype_dict[dtype]
 
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
 
     data_gradients = np.random.uniform(-2, 2, shape).astype(np_dtype)
@@ -53,5 +53,5 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Usage: python gen_data.py <shape> <dtype>")
         print("Example: python gen_data.py '(128, 64)' float32")
-        exit(1)
+        sys.exit(1)
     gen_golden_data_simple(sys.argv[1], sys.argv[2])

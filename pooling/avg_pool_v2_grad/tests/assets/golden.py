@@ -12,7 +12,6 @@
 
 import numpy as np
 
-
 __golden__ = {"kernel": {"avg_pool_v2_grad": "avg_pool_v2_grad_golden"}}
 
 
@@ -79,10 +78,8 @@ def avg_pool_v2_grad_golden(
         if divisor_override == 0:
             divisor_override = IH * IW
 
-    if ksize_h > IH:
-        ksize_h = IH
-    if ksize_w > IW:
-        ksize_w = IW
+    ksize_h = min(ksize_h, IH)
+    ksize_w = min(ksize_w, IW)
 
     input_dtype = input_grad.dtype
     if data_format == "NCHW":

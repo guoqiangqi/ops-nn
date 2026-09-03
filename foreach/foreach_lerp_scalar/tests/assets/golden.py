@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -10,7 +9,6 @@
 
 
 import numpy as np
-
 
 __golden__ = {
     "kernel": {"foreach_lerp_scalar": "foreach_lerp_scalar_golden"},
@@ -93,13 +91,12 @@ def aclnn_foreach_lerp_scalar_golden(x1, x2, weight, out, **kwargs):
         input_pts1.append(inp)
 
     weight_val = weight.item() if hasattr(weight, "item") else weight
-    if "float16" in dtype_str:
-        if hasattr(weight_val, "to"):
-            weight_val = (
-                weight_val.to(torch.float32).item()
-                if hasattr(weight_val, "item")
-                else weight_val
-            )
+    if "float16" in dtype_str and hasattr(weight_val, "to"):
+        weight_val = (
+            weight_val.to(torch.float32).item()
+            if hasattr(weight_val, "item")
+            else weight_val
+        )
 
     result_pts = torch._foreach_lerp(input_pts, input_pts1, weight_val)
     return tuple(result_pt.to(dtype) for result_pt in result_pts)

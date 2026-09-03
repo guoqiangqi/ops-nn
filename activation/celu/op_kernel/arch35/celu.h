@@ -89,7 +89,7 @@ __aicore__ inline void Celu<T>::Init(GM_ADDR x, GM_ADDR y, const CeluTilingData*
     // float 计算缓冲：xf / negResult / outF / zerosBuf 各 alignedCountF_ 个 float + mask。
     // Compare 要求 count 按 256B 对齐（float 下 64 元素/单元）；xf 兼作比较源需零填充尾区，
     // 故按 alignedCountF_ 分配并零填充，避免 fp16 小 shape 对齐读越界。
-    uint32_t elemPer256B = 256 / sizeof(float);  // = 64
+    uint32_t elemPer256B = 256 / sizeof(float); // = 64
     alignedCountF_ = ((static_cast<uint32_t>(ubLength_) * sizeof(float) + 255) / 256) * elemPer256B;
     int64_t maskAlignedSize = ((alignedCountF_ + 7) / 8 + 31) / 32 * 32;
     int64_t maskAreaInFloat = (maskAlignedSize + sizeof(float) - 1) / sizeof(float);
@@ -166,8 +166,8 @@ __aicore__ inline void Celu<T>::Compute(int64_t currentNum)
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Compare(maskBuf, xf, zerosBuf, AscendC::CMPMODE::GE, alignedCount);
     AscendC::PipeBarrier<PIPE_V>();
-    AscendC::Select(outF, maskBuf, outF, negResult,
-        AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(currentNum));
+    AscendC::Select(outF, maskBuf, outF, negResult, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                    static_cast<uint32_t>(currentNum));
     AscendC::PipeBarrier<PIPE_V>();
 
     // 5) 写回：fp16 Cast 降回 half（CAST_ROUND）；fp32 Adds 0 拷贝。

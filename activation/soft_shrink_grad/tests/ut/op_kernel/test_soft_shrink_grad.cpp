@@ -24,7 +24,7 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void soft_shrink_grad(GM_ADDR input_grad, GM_ADDR input_x, GM_ADDR output_y,
-                                                      GM_ADDR workspace, GM_ADDR tiling);
+                                                       GM_ADDR workspace, GM_ADDR tiling);
 
 class SoftShrinkGradKernelTest : public testing::Test {
 protected:

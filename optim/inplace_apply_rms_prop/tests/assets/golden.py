@@ -14,7 +14,6 @@ import ml_dtypes
 import numpy as np
 import torch
 
-
 __spec__ = {"inplace_apply_rms_prop": "InplaceApplyRMSPropKernelSpec"}
 __golden__ = {"kernel": {"inplace_apply_rms_prop": "inplace_apply_rms_prop_golden"}}
 

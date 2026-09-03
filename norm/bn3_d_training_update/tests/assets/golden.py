@@ -67,7 +67,7 @@ def _resolve_ch_axis(x_shape, C, kwargs):
         return _FORMAT_CH_AXIS[fmt[0]]
     raise ValueError(
         "no input format for channel axis (need input_formats in kwargs): "
-        "x.shape=%s C=%s" % (tuple(x_shape), C)
+        f"x.shape={tuple(x_shape)} C={C}"
     )
 
 
@@ -167,7 +167,7 @@ class _Bn3dThirdPartyCompose:
         if ch is None:
             raise ValueError(
                 "compose: no input format for channel axis (need input_formats): "
-                "x.shape=%s C=%s" % (tuple(x.shape), C)
+                f"x.shape={tuple(x.shape)} C={C}"
             )
         view = [1] * x.dim()
         view[ch] = C

@@ -10,8 +10,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 from copy import deepcopy
+
+import numpy as np
 
 __golden__ = {
     "kernel": {"max_pool3d_with_argmax_v2": "max_pool3d_with_argmax_v2_golden"}
@@ -24,7 +25,7 @@ def max_pool3d_with_argmax_v2_golden(
     ksize,
     strides,
     pads,
-    dilation=[1, 1, 1],
+    dilation=None,
     ceil_mode=False,
     data_format="NCDHW",
     dtype=3,
@@ -43,8 +44,10 @@ def max_pool3d_with_argmax_v2_golden(
         Output tensor (y, argmax)
     """
     import torch
-    import torch.nn as nn
+    from torch import nn
 
+    if dilation is None:
+        dilation = [1, 1, 1]
     input_x = deepcopy(x)
     input_x_format = kwargs["input_formats"][0]
     input_x_dtype = input_x.dtype

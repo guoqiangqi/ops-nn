@@ -1,4 +1,3 @@
-# coding=utf-8
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -9,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from .situ_glu import situ_glu
 from .graph_convert_situ_glu import convert_situ_glu
+from .situ_glu import situ_glu
 
-__all__ = ["situ_glu", "convert_situ_glu"]
+__all__ = ["convert_situ_glu", "situ_glu"]

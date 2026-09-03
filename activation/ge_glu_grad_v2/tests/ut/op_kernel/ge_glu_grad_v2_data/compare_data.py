@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,9 +9,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import sys
-import numpy as np
-import ml_dtypes
 import traceback
+
+import ml_dtypes
+import numpy as np
 
 
 def compare_data(tiling_key="301"):
@@ -43,11 +43,11 @@ def compare_data(tiling_key="301"):
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         print("Param num must be 2.")
-        exit(1)
+        sys.exit(1)
     try:
         if not compare_data(sys.argv[1]):
-            exit(2)
+            sys.exit(2)
     except Exception:
         traceback.print_exc()
-        exit(3)
-    exit(0)
+        sys.exit(3)
+    sys.exit(0)

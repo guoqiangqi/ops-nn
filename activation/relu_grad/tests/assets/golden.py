@@ -10,13 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
 
 __golden__ = {"kernel": {"relu_grad": "relu_grad_golden"}}
 
 
 def relu_grad_golden(gradients, mask, **kwargs):
-    '''
+    """
     Golden function for relu_grad.
     All the parameters (names and order) follow @relu_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,18 +26,19 @@ def relu_grad_golden(gradients, mask, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import tensorflow as tf
+
     tf.compat.v1.disable_eager_execution()
     from tensorflow.python.ops import gen_nn_ops
-    
+
     input0 = tf.compat.v1.placeholder(shape=gradients.shape, dtype=gradients.dtype.name)
     input1 = tf.compat.v1.placeholder(shape=mask.shape, dtype=mask.dtype.name)
-    
+
     out = gen_nn_ops.relu_grad(input0, input1, name="relugrad")
     feed_dict = {input0: gradients, input1: mask}
     init_op = tf.compat.v1.global_variables_initializer()
-    
+
     with tf.compat.v1.Session() as sess:
         sess.run(init_op)
         res = sess.run(out, feed_dict=feed_dict)

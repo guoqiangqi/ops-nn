@@ -40,7 +40,7 @@ def repeat_interleave_golden(x, repeats, *, axis=1000, **kwargs):
         repeats_val = output_shape[axis_val]
 
     dtypes = {"uint64": "int64", "uint16": "int16", "uint32": "int32"}
-    if x.dtype.name in dtypes.keys():
+    if x.dtype.name in dtypes:
         input_x = x.view(dtypes[x.dtype.name])
     else:
         input_x = x

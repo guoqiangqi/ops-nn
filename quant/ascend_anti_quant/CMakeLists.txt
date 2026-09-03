@@ -16,5 +16,3 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
                     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}
                     TILING_DIR ${SUPPORT_TILING_DIR}
                     DISABLE_IN_OPP TRUE)
-
-

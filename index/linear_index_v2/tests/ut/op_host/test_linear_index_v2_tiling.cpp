@@ -571,10 +571,9 @@ TEST_F(LinearIndexV2Tiling, test_linear_index_null_context)
 
 TEST_F(LinearIndexV2Tiling, test_linear_index_tiling_data_instance)
 {
-    auto &factory = optiling::CTilingDataClassFactory::GetInstance();
+    auto& factory = optiling::CTilingDataClassFactory::GetInstance();
     auto tilingParam = factory.CreateTilingDataInstance("LinearIndexV2TilingParamOp");
     EXPECT_NE(tilingParam, nullptr);
     auto tilingData = factory.CreateTilingDataInstance("LinearIndexV2");
     EXPECT_NE(tilingData, nullptr);
 }
-

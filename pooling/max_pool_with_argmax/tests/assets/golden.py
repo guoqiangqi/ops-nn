@@ -11,8 +11,9 @@
 # ----------------------------------------------------------------------------
 
 import os
-import numpy as np
 from copy import deepcopy
+
+import numpy as np
 
 __golden__ = {"kernel": {"max_pool_with_argmax": "max_pool_with_argmax_golden"}}
 
@@ -88,14 +89,13 @@ def max_pool_with_argmax_golden(
         strides = nchw_to_nhwc_ksize_stride(strides)
         data_format = "NHWC"
 
-    if not force_nhwc:
-        if input_format != data_format:
-            if input_format == "NHWC" and data_format == "NCHW":
-                input_x = input_x.transpose(0, 3, 1, 2)
-            elif input_format == "NCHW" and data_format == "NHWC":
-                input_x = input_x.transpose(0, 2, 3, 1)
-            else:
-                raise RuntimeError("Unsupported format conversion")
+    if not force_nhwc and input_format != data_format:
+        if input_format == "NHWC" and data_format == "NCHW":
+            input_x = input_x.transpose(0, 3, 1, 2)
+        elif input_format == "NCHW" and data_format == "NHWC":
+            input_x = input_x.transpose(0, 2, 3, 1)
+        else:
+            raise RuntimeError("Unsupported format conversion")
 
     x_tf = tf.convert_to_tensor(input_x)
 
@@ -122,7 +122,7 @@ def max_pool_with_argmax_golden(
     # NCHW index 语义修正
     # ============================================================
     if force_nhwc:
-        N, H, W, C = input_x.shape
+        _N, H, W, C = input_x.shape
         arg_flat = arg_np.reshape(-1)
         for i in range(arg_flat.size):
             arg_flat[i] = nhwc_index_to_nchw(int(arg_flat[i]), H, W, C)

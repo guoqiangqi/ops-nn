@@ -26,15 +26,9 @@ using namespace ge;
 
 class test_fused_add_rms_norm_tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "FusedAddRmsNormTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "FusedAddRmsNormTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "FusedAddRmsNormTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "FusedAddRmsNormTiling TearDown" << std::endl; }
 };
 
 // TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_001) {
@@ -316,13 +310,12 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_001)
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape input_shape_x2 = {{24, 1, 2560}, {24, 1, 2560}};
-    gert::StorageShape gamma_shape = {
-        {
-            2560,
-        },
-        {
-            2560,
-        }};
+    gert::StorageShape gamma_shape = {{
+                                          2560,
+                                      },
+                                      {
+                                          2560,
+                                      }};
     gert::StorageShape out_shape_y = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape rstd_shape = {{24, 1, 1}, {24, 1, 1}};
     gert::StorageShape out_shape_x = {{24, 1, 2560}, {24, 1, 2560}};
@@ -353,21 +346,21 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_001)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -414,13 +407,12 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_002)
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{24, 1, 25600}, {24, 1, 25600}};
     gert::StorageShape input_shape_x2 = {{24, 1, 25600}, {24, 1, 25600}};
-    gert::StorageShape gamma_shape = {
-        {
-            25600,
-        },
-        {
-            25600,
-        }};
+    gert::StorageShape gamma_shape = {{
+                                          25600,
+                                      },
+                                      {
+                                          25600,
+                                      }};
     gert::StorageShape out_shape_y = {{24, 1, 25600}, {24, 1, 25600}};
     gert::StorageShape rstd_shape = {{24, 1, 1}, {24, 1, 1}};
     gert::StorageShape out_shape_x = {{24, 1, 25600}, {24, 1, 25600}};
@@ -451,21 +443,21 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_002)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -509,13 +501,12 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_003)
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{24, 1, 256}, {24, 1, 256}};
     gert::StorageShape input_shape_x2 = {{24, 1, 256}, {24, 1, 256}};
-    gert::StorageShape gamma_shape = {
-        {
-            256,
-        },
-        {
-            256,
-        }};
+    gert::StorageShape gamma_shape = {{
+                                          256,
+                                      },
+                                      {
+                                          256,
+                                      }};
     gert::StorageShape out_shape_y = {{24, 1, 256}, {24, 1, 256}};
     gert::StorageShape rstd_shape = {{24, 1, 1}, {24, 1, 1}};
     gert::StorageShape out_shape_x = {{24, 1, 256}, {24, 1, 256}};
@@ -546,21 +537,21 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_003)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -607,13 +598,12 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_004)
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{4, 1, 8192}, {4, 1, 8192}};
     gert::StorageShape input_shape_x2 = {{4, 1, 8192}, {4, 1, 8192}};
-    gert::StorageShape gamma_shape = {
-        {
-            8192,
-        },
-        {
-            8192,
-        }};
+    gert::StorageShape gamma_shape = {{
+                                          8192,
+                                      },
+                                      {
+                                          8192,
+                                      }};
     gert::StorageShape out_shape_y = {{4, 1, 8192}, {4, 1, 8192}};
     gert::StorageShape rstd_shape = {{4, 1, 1}, {4, 1, 1}};
     gert::StorageShape out_shape_x = {{4, 1, 8192}, {4, 1, 8192}};
@@ -644,21 +634,21 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_004)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -705,13 +695,12 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_005)
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{4096, 1, 2304}, {4096, 1, 2304}};
     gert::StorageShape input_shape_x2 = {{4096, 1, 2304}, {4096, 1, 2304}};
-    gert::StorageShape gamma_shape = {
-        {
-            2304,
-        },
-        {
-            2304,
-        }};
+    gert::StorageShape gamma_shape = {{
+                                          2304,
+                                      },
+                                      {
+                                          2304,
+                                      }};
     gert::StorageShape out_shape_y = {{4096, 1, 2304}, {4096, 1, 2304}};
     gert::StorageShape rstd_shape = {{4096, 1, 1}, {4096, 1, 1}};
     gert::StorageShape out_shape_x = {{4096, 1, 2304}, {4096, 1, 2304}};
@@ -742,21 +731,21 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_005)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -803,13 +792,12 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_006)
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{409, 1, 1281}, {409, 1, 1281}};
     gert::StorageShape input_shape_x2 = {{409, 1, 1281}, {409, 1, 1281}};
-    gert::StorageShape gamma_shape = {
-        {
-            1281,
-        },
-        {
-            1281,
-        }};
+    gert::StorageShape gamma_shape = {{
+                                          1281,
+                                      },
+                                      {
+                                          1281,
+                                      }};
     gert::StorageShape out_shape_y = {{409, 1, 1281}, {409, 1, 1281}};
     gert::StorageShape rstd_shape = {{409, 1, 1}, {409, 1, 1}};
     gert::StorageShape out_shape_x = {{409, 1, 1281}, {409, 1, 1281}};
@@ -840,21 +828,21 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_006)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 

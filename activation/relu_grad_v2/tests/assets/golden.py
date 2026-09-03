@@ -16,7 +16,7 @@ __golden__ = {"kernel": {"relu_grad_v2": "relu_grad_v2_golden"}}
 
 
 def _vsel_bit(condition, input1, input2):
-    '''
+    """
     Golden function for relu_grad_v2.
     All the parameters (names and order) follow @relu_grad_v2_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -27,20 +27,22 @@ def _vsel_bit(condition, input1, input2):
 
     Returns:
         Output tensor
-    '''
+    """
     input1_list = input1.reshape(-1)
     input2_list = input2.reshape(-1)
     condition = condition.reshape(-1)
     condition_length = len(condition)
     output = np.zeros((condition_length * 8,), input1_list.dtype)
-    
+
     for i in range(condition_length):
         mask = condition[i]
         for j in range(8):
             flag = mask % 2
             mask //= 2
             real_index = i * 8 + j
-            output[real_index] = input1_list[real_index] if flag == 1 else input2_list[real_index]
+            output[real_index] = (
+                input1_list[real_index] if flag == 1 else input2_list[real_index]
+            )
     return output
 
 

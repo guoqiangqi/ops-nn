@@ -24,7 +24,6 @@
 #     aclnn_name=ThnnFusedLstmCell 调用两段式 aclnn API，aclnn_api_type=aclnn_function）
 # -------------------------------------------------------------------------
 import torch
-
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 

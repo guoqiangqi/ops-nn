@@ -43,7 +43,7 @@ $$
       <td>反向传播的梯度输入。</td>
       <td>fp16、fp32、bf16</td>
       <td>ND</td>
-    </tr>  
+    </tr>
     <tr>
       <td>predict</td>
       <td>输入</td>
@@ -57,7 +57,7 @@ $$
       <td>目标标签输入。</td>
       <td>fp16、fp32、bf16</td>
       <td>ND</td>
-    </tr>  
+    </tr>
     <tr>
       <td>reduction</td>
       <td>属性</td>

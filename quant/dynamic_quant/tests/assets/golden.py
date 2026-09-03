@@ -59,7 +59,7 @@ def _dynamic_quant_common(
     # compute
     if group_index is not None:
         x = x.reshape(-1, x.shape[-1])
-        S, H = x.shape
+        _S, H = x.shape
         E = group_index.shape[0]
         input_mul = np.empty(shape=(0, H), dtype="float32")
         for row_scale in range(E):

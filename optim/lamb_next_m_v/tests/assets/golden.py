@@ -13,7 +13,6 @@
 import numpy as np
 import torch
 
-
 __golden__ = {"kernel": {"lamb_next_mv": "lamb_next_mv_golden"}}
 
 

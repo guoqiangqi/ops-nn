@@ -26,7 +26,6 @@ third-party reference, with the L0 cross-check standard.
 
 import torch
 
-
 __spec__ = {
     "sigmoid_focal_loss_grad": "SigmoidFocalLossGradKernelSpec",
 }

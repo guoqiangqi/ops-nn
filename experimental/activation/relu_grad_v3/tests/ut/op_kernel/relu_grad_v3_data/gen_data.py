@@ -16,8 +16,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 
-import sys
 import os
+import sys
+
 import numpy as np
 
 
@@ -89,7 +90,7 @@ def gen_data_and_golden(shape_str, d_type="float32", y_shape_str=None):
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         print("Usage: gen_data.py <shape_str> <d_type> [y_shape_str]")
-        exit(1)
+        sys.exit(1)
     # 清理旧 bin 文件
     os.system("rm -rf *.bin")
     y_shape_str = sys.argv[3] if len(sys.argv) > 3 else None

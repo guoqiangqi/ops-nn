@@ -79,7 +79,7 @@ def max_pool_grad_with_argmax_input(
         N, C, H, W = input_data.shape
         input_nhwc = input_data.transpose(0, 2, 3, 1)
     else:
-        N, H, W, C = input_data.shape
+        _N, H, W, C = input_data.shape
         input_nhwc = input_data
 
     input_ph = tf.placeholder(dtype, shape=input_nhwc.shape)

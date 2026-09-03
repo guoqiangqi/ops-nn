@@ -63,7 +63,7 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::LastBrcFP3
                 paramsOne);
             }
         }
-    
+
 }
 
 template <typename T, typename U, bool isDeterministic>
@@ -135,10 +135,10 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::BinElemNLa
     BinaryRepeatParams paramsOne;
     paramsOne.dstRepStride = 0;
     paramsOne.src0RepStride = 0;
-    paramsOne.src1RepStride = 0; 
+    paramsOne.src1RepStride = 0;
     paramsOne.dstBlkStride = 1;
     paramsOne.src0BlkStride = 1;
-    paramsOne.src1BlkStride = 1; 
+    paramsOne.src1BlkStride = 1;
 
     int64_t formerColLoops = tilingData->colAlignV / COMMON_B32_REPEAT_SIZE;
     int64_t remainderCol = tilingData->colAlignV % COMMON_B32_REPEAT_SIZE;
@@ -230,7 +230,7 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::NlastBatch
         int64_t batchOffset = curBatch - computeStartBatch;
         int64_t dstOffset = batchOffset * tilingData->colAlignV;
         int64_t srcOffset = i * tilingData->colAlignV;
-        
+
         Add(dst[dstOffset], src[srcOffset], dst[dstOffset], tilingData->colAlignV);
         PipeBarrier<PIPE_V>();
     }
@@ -340,7 +340,7 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::NlastReduc
 
 template <typename T, typename U, bool isDeterministic>
 __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::LastReduceSumLargeStride(
-    const LocalTensor<float>& tmp, const LocalTensor<float>& src, 
+    const LocalTensor<float>& tmp, const LocalTensor<float>& src,
     const int64_t curRowsNum, const AdaLayerNormGradTilingDataCommon* tilingData)
 {
     BinaryRepeatParams intriParamsOne;
@@ -355,18 +355,18 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::LastReduce
     int64_t remainderCol = tilingData->colAlignV % COMMON_B32_REPEAT_SIZE;
 
     for (int64_t i = 0; i < curRowsNum; i++) {
-        int64_t tmpRowOffset = i * COMMON_CONSTANT_EIGHT * 8; 
+        int64_t tmpRowOffset = i * COMMON_CONSTANT_EIGHT * 8;
         int64_t srcRowOffset = i * tilingData->colAlignV;
 
         for (int64_t j = 1; j < formerColLoops; j++) {
             int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
-            Add(tmp[tmpRowOffset], tmp[tmpRowOffset], src[srcRowOffset + colOffset], 
+            Add(tmp[tmpRowOffset], tmp[tmpRowOffset], src[srcRowOffset + colOffset],
                 COMMON_B32_REPEAT_SIZE, 1, intriParamsOne);
         }
-        
+
         if (likely(remainderCol != 0)) {
             int64_t colOffset = formerColLoops * COMMON_B32_REPEAT_SIZE;
-            Add(tmp[tmpRowOffset], tmp[tmpRowOffset], src[srcRowOffset + colOffset], 
+            Add(tmp[tmpRowOffset], tmp[tmpRowOffset], src[srcRowOffset + colOffset],
                 remainderCol, 1, intriParamsOne);
         }
     }

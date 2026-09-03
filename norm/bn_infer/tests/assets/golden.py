@@ -10,9 +10,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import numpy as np
 import torch
 import torch.nn.functional as F
-import numpy as np
 
 try:
     import ml_dtypes

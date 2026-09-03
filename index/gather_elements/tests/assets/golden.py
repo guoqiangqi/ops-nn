@@ -93,7 +93,7 @@ def gather_elements_golden(x, index, *, dim=0, **kwargs):
     assert np.max(index_data) < x_data.shape[dim], "please check your index data !"
 
     dtypes = {"uint64": "int64", "uint16": "int16", "uint32": "int32"}
-    if x_data.dtype.name in dtypes.keys():
+    if x_data.dtype.name in dtypes:
         input_x = _numpy_to_torch_tensor(x_data.view(dtypes[x_data.dtype.name]))
     else:
         input_x = _numpy_to_torch_tensor(x_data)

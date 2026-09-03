@@ -33,9 +33,9 @@ public:
           descInfo_(descInfo),
           shapeInfo_(shapeInfo),
           numBlocksRes_(numBlocksRes),
-          convOpsConstParams_(convOpsConstParams){};
+          convOpsConstParams_(convOpsConstParams) {};
 
-    ~Conv3dV2BaseTilingKey(){};
+    ~Conv3dV2BaseTilingKey() {};
 
     void GetTemplateTilingKey(ConvTilingKeyPara& tilingKeyPara);
 

@@ -11,13 +11,23 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import torch
-import torch_npu
 import ascend_ops
+import torch
 
 
-def cpu_conv3d(input_tensor, weight_tensor, bias, fmap_shape, weight_shape, bias_flag, stride,
-               padding, dilation, groups, dtype):
+def cpu_conv3d(
+    input_tensor,
+    weight_tensor,
+    bias,
+    fmap_shape,
+    weight_shape,
+    bias_flag,
+    stride,
+    padding,
+    dilation,
+    groups,
+    dtype,
+):
     cpu_dtype = dtype
     if dtype == torch.float16:
         cpu_dtype = torch.float32
@@ -25,10 +35,17 @@ def cpu_conv3d(input_tensor, weight_tensor, bias, fmap_shape, weight_shape, bias
         weight_tensor = weight_tensor.to(dtype=cpu_dtype)
         bias = bias.to(dtype=cpu_dtype)
     with torch.no_grad():
-        model0 = torch.nn.Conv3d(fmap_shape[1], weight_shape[0],
-                                 (weight_shape[2], weight_shape[3], weight_shape[4]),
-                                 bias=bias_flag, stride=stride, padding=padding, dilation=dilation,
-                                 groups=groups, dtype=cpu_dtype)
+        model0 = torch.nn.Conv3d(
+            fmap_shape[1],
+            weight_shape[0],
+            (weight_shape[2], weight_shape[3], weight_shape[4]),
+            bias=bias_flag,
+            stride=stride,
+            padding=padding,
+            dilation=dilation,
+            groups=groups,
+            dtype=cpu_dtype,
+        )
         model0.weight.data = weight_tensor
         if bias_flag:
             model0.bias.data = bias
@@ -52,15 +69,32 @@ def test_conv3d_custom():
         print(f"Weight shape: {weight_tensor.shape}")
         print(f"Bias shape: {bias_tensor.shape}")
 
-        cpu_result = cpu_conv3d(input_tensor, weight_tensor, bias_tensor, input_tensor.shape, weight_tensor.shape, True,
-                                stride, padding, dilation, 1, data_type)
+        cpu_result = cpu_conv3d(
+            input_tensor,
+            weight_tensor,
+            bias_tensor,
+            input_tensor.shape,
+            weight_tensor.shape,
+            True,
+            stride,
+            padding,
+            dilation,
+            1,
+            data_type,
+        )
         if input_tensor.dtype == torch.bfloat16 and bias_tensor:
-            bias_tensor = bias_tensor.to(torch.float32)  # bflost16场景的bias仅支持float32类型
-        npu_result = ascend_ops.ops.conv3d_custom(input_tensor, weight_tensor, stride, padding, dilation, bias_tensor)
+            bias_tensor = bias_tensor.to(
+                torch.float32
+            )  # bflost16场景的bias仅支持float32类型
+        npu_result = ascend_ops.ops.conv3d_custom(
+            input_tensor, weight_tensor, stride, padding, dilation, bias_tensor
+        )
         print(f"CPU Result shape: {cpu_result.shape}")
         print(f"NPU Result shape: {npu_result.shape}")
-        print(f"compare CPU Result vs NPU Result: "
-              f"{torch.allclose(cpu_result, npu_result, rtol=1e-02, atol=1e-02, equal_nan=True)}\n")
+        print(
+            f"compare CPU Result vs NPU Result: "
+            f"{torch.allclose(cpu_result, npu_result, rtol=1e-02, atol=1e-02, equal_nan=True)}\n"
+        )
 
 
 def test_conv3d_custom_by_hf32():
@@ -77,17 +111,37 @@ def test_conv3d_custom_by_hf32():
         print(f"Weight shape: {weight_tensor.shape}")
         print(f"Bias shape: {bias_tensor.shape}")
 
-        cpu_result = cpu_conv3d(input_tensor, weight_tensor, bias_tensor, input_tensor.shape, weight_tensor.shape, True,
-                                stride, padding, dilation, 1, data_type)
+        cpu_result = cpu_conv3d(
+            input_tensor,
+            weight_tensor,
+            bias_tensor,
+            input_tensor.shape,
+            weight_tensor.shape,
+            True,
+            stride,
+            padding,
+            dilation,
+            1,
+            data_type,
+        )
         enable_hf32 = True
-        npu_result = ascend_ops.ops.conv3d_custom(input_tensor, weight_tensor, stride, padding, dilation, bias_tensor,
-                                                  enable_hf32)
+        npu_result = ascend_ops.ops.conv3d_custom(
+            input_tensor,
+            weight_tensor,
+            stride,
+            padding,
+            dilation,
+            bias_tensor,
+            enable_hf32,
+        )
         print(f"CPU Result shape: {cpu_result.shape}")
         print(f"NPU Result shape: {npu_result.shape}")
-        print(f"compare CPU Result vs NPU Result: "
-              f"{torch.allclose(cpu_result, npu_result, rtol=1e-02, atol=1e-02, equal_nan=True)}\n")
+        print(
+            f"compare CPU Result vs NPU Result: "
+            f"{torch.allclose(cpu_result, npu_result, rtol=1e-02, atol=1e-02, equal_nan=True)}\n"
+        )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     test_conv3d_custom()
     test_conv3d_custom_by_hf32()

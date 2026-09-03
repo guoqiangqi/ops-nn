@@ -9,9 +9,8 @@
 # -----------------------------------------------------------------------------------------------------------
 
 import torch
-from torch.library import impl
-
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
+from torch.library import impl
 
 BLOCK_FP8_QUANT_MODE = 0
 MX_QUANT_MODE = 1
@@ -200,7 +199,7 @@ def _swiglu_group_quant_backward_autograd(ctx, grad_y, grad_y_scale, grad_y_orig
 
 
 def _swiglu_group_quant_setup_context(ctx, inputs, keyword_only_inputs, output):
-    x, weight, group_index, scale = inputs
+    x, weight, group_index, _scale = inputs
     _, _, y_origin = output
     ctx.save_for_backward(x, weight, group_index, y_origin)
     ctx.clamp_limit = keyword_only_inputs["clamp_limit"]

@@ -11,9 +11,9 @@
 # ----------------------------------------------------------------------------
 
 import ast
-import numpy as np
 from copy import deepcopy
 
+import numpy as np
 
 __golden__ = {"kernel": {"adaptive_avg_pool2d_grad": "adaptive_avg_pool2d_grad_golden"}}
 

@@ -1,6 +1,8 @@
-import sys
-import numpy as np
 import os
+import sys
+
+import numpy as np
+
 
 def main():
     # 参数解析: python3 compare_data.py 'float32'
@@ -10,12 +12,12 @@ def main():
 
     dtype_str = sys.argv[1]
 
-    if dtype_str == 'float32':
+    if dtype_str == "float32":
         np_dtype = np.float32
         # float32 精度要求通常在 1e-4 或 1e-3 左右
         rtol = 1e-4
         atol = 1e-4
-    elif dtype_str == 'float16':
+    elif dtype_str == "float16":
         np_dtype = np.float16
         # float16 精度要求较低，通常在 1e-3 左右
         rtol = 1e-3
@@ -46,7 +48,9 @@ def main():
 
     # 检查数据大小是否一致
     if actual_data.size != golden_data.size:
-        print(f"[compare_data] Error: Size mismatch. Actual: {actual_data.size}, Golden: {golden_data.size}")
+        print(
+            f"[compare_data] Error: Size mismatch. Actual: {actual_data.size}, Golden: {golden_data.size}"
+        )
         sys.exit(1)
 
     # 进行比较 (使用 np.allclose)
@@ -60,13 +64,14 @@ def main():
         diff = np.abs(actual_data - golden_data)
         max_diff = np.max(diff)
         max_diff_idx = np.argmax(diff)
-        
+
         print("[compare_data] Compare Failed!")
         print(f"  Max Diff: {max_diff}")
         print(f"  At Index: {max_diff_idx}")
         print(f"  Actual: {actual_data[max_diff_idx]}")
         print(f"  Golden: {golden_data[max_diff_idx]}")
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

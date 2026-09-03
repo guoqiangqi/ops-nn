@@ -12,7 +12,6 @@
 
 import numpy
 
-
 __input__ = {"kernel": {"avg_pool_grad": "avg_pool_grad_input"}}
 
 

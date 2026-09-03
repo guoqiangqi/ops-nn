@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-from .rms_norm_dynamic_quant import rms_norm_dynamic_quant
 from .graph_convert_rms_norm_dynamic_quant import convert_rms_norm_dynamic_quant
+from .rms_norm_dynamic_quant import rms_norm_dynamic_quant
 
-__all__ = ["rms_norm_dynamic_quant", "convert_rms_norm_dynamic_quant"]
+__all__ = ["convert_rms_norm_dynamic_quant", "rms_norm_dynamic_quant"]

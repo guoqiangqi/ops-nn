@@ -12,10 +12,10 @@ import fcntl
 import os
 import shutil
 from abc import ABC, abstractmethod
-from typing import List, Union
+
 import torch
-from torch.utils.cpp_extension import load
 from torch.library import Library
+from torch.utils.cpp_extension import load
 
 ASCEND_HOME_PATH = "ASCEND_HOME_PATH"
 _as_library = None
@@ -81,7 +81,7 @@ class OpBuilder(ABC):
     def resolve_source(self, cpp_filename):
         return f"csrc/{cpp_filename}"
 
-    def register_schema(self, op_schema: Union[str, List[str]]):
+    def register_schema(self, op_schema: str | list[str]):
         if isinstance(op_schema, str):
             op_schema = [op_schema]
         for schema in op_schema:

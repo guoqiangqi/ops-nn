@@ -10,7 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-from typing import List, Tuple, Union
+
 import numpy as np
 import torch
 
@@ -40,11 +40,11 @@ def aclnn_convolution_input(
     input,
     weight,
     bias=None,
-    stride: Union[int, List[int]] = 1,
-    padding: Union[int, List[int]] = 0,
-    dilation: Union[int, List[int]] = 1,
+    stride: int | list[int] = 1,
+    padding: int | list[int] = 0,
+    dilation: int | list[int] = 1,
     transposed: bool = False,
-    outputPadding: Union[int, List[int]] = 0,
+    outputPadding: int | list[int] = 0,
     groups: int = 1,
     output=None,
     cubeMathType: int = 0,
@@ -77,11 +77,11 @@ def aclnn_conv_tbc_input(
 def aclnn_conv_depthwise2d_input(
     self,
     weight,
-    kernelSize: Union[int, List[int]] = None,
+    kernelSize: int | list[int] | None = None,
     bias=None,
-    stride: Union[int, List[int]] = 1,
-    padding: Union[int, List[int]] = 0,
-    dilation: Union[int, List[int]] = 1,
+    stride: int | list[int] = 1,
+    padding: int | list[int] = 0,
+    dilation: int | list[int] = 1,
     out=None,
     cubeMathType: int = 0,
     **kwargs,
@@ -248,9 +248,9 @@ def torch_conv2d_input(
     input,
     weight,
     bias=None,
-    stride: Union[int, Tuple[int, int]] = 1,
-    padding: Union[int, Tuple[int, int], str] = 0,
-    dilation: Union[int, Tuple[int, int]] = 1,
+    stride: int | tuple[int, int] = 1,
+    padding: int | tuple[int, int] | str = 0,
+    dilation: int | tuple[int, int] = 1,
     groups: int = 1,
     **kwargs,
 ):
@@ -264,9 +264,9 @@ def torch_conv3d_input(
     input,
     weight,
     bias=None,
-    stride: Union[int, Tuple[int, int, int]] = 1,
-    padding: Union[int, Tuple[int, int, int], str] = 0,
-    dilation: Union[int, Tuple[int, int, int]] = 1,
+    stride: int | tuple[int, int, int] = 1,
+    padding: int | tuple[int, int, int] | str = 0,
+    dilation: int | tuple[int, int, int] = 1,
     groups: int = 1,
     **kwargs,
 ):
@@ -280,11 +280,11 @@ def aten_convolution_input(
     input,
     weight,
     bias=None,
-    stride: Union[int, List[int]] = 1,
-    padding: Union[int, List[int]] = 0,
-    dilation: Union[int, List[int]] = 1,
+    stride: int | list[int] = 1,
+    padding: int | list[int] = 0,
+    dilation: int | list[int] = 1,
     transposed: bool = False,
-    output_padding: Union[int, List[int]] = 0,
+    output_padding: int | list[int] = 0,
     groups: int = 1,
     benchmark: bool = False,
     deterministic: bool = False,

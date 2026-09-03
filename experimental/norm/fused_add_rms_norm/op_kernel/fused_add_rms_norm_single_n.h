@@ -24,14 +24,11 @@ using namespace RmsNorm;
 template <typename T>
 class KernelFusedAddRmsNormSingleN {
     static constexpr int32_t MAXBUFFER = 195584;
+
 public:
-    __aicore__ inline KernelFusedAddRmsNormSingleN(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
-        const FusedAddRMSNormTilingData* tiling)
+    __aicore__ inline KernelFusedAddRmsNormSingleN(TPipe* pipe) { Ppipe = pipe; }
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
+                                const FusedAddRMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
 
@@ -116,9 +113,9 @@ private:
         return eventMTE3V;
     }
 
-    __aicore__ inline float ComputeFp16Rstd(
-        LocalTensor<T> xLocal, LocalTensor<float> xFp32Local, LocalTensor<float> sqxLocal,
-        LocalTensor<float> tmpLocal, event_t eventVMTE3)
+    __aicore__ inline float ComputeFp16Rstd(LocalTensor<T> xLocal, LocalTensor<float> xFp32Local,
+                                            LocalTensor<float> sqxLocal, LocalTensor<float> tmpLocal,
+                                            event_t eventVMTE3)
     {
         Cast(xFp32Local, xLocal, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
@@ -131,9 +128,9 @@ private:
         return ReadLocalFloat(sqxLocal);
     }
 
-    __aicore__ inline void NormalizeAndCopyFp16Y(
-        LocalTensor<T> yLocal, LocalTensor<T> gammaLocal, LocalTensor<float> xFp32Local, float rstdValue,
-        event_t eventMTE3V, event_t eventMTE2V2)
+    __aicore__ inline void NormalizeAndCopyFp16Y(LocalTensor<T> yLocal, LocalTensor<T> gammaLocal,
+                                                 LocalTensor<float> xFp32Local, float rstdValue, event_t eventMTE3V,
+                                                 event_t eventMTE2V2)
     {
         Muls(xFp32Local, xFp32Local, rstdValue, numCol);
         PipeBarrier<PIPE_V>();
@@ -183,8 +180,8 @@ private:
         return eventMTE3V;
     }
 
-    __aicore__ inline float ComputeFp32Rstd(
-        LocalTensor<T> xLocal, LocalTensor<float> sqxLocal, LocalTensor<float> tmpLocal, event_t eventVMTE3)
+    __aicore__ inline float ComputeFp32Rstd(LocalTensor<T> xLocal, LocalTensor<float> sqxLocal,
+                                            LocalTensor<float> tmpLocal, event_t eventVMTE3)
     {
         BuildRstd(sqxLocal, xLocal, tmpLocal, avgFactor, epsilon, numCol);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
@@ -195,9 +192,8 @@ private:
         return ReadLocalFloat(sqxLocal);
     }
 
-    __aicore__ inline void NormalizeAndCopyFp32Y(
-        LocalTensor<T> yLocal, LocalTensor<T> gammaLocal, float rstdValue, event_t eventMTE3V, event_t eventMTE2V2,
-        event_t eventVMTE3)
+    __aicore__ inline void NormalizeAndCopyFp32Y(LocalTensor<T> yLocal, LocalTensor<T> gammaLocal, float rstdValue,
+                                                 event_t eventMTE3V, event_t eventMTE2V2, event_t eventVMTE3)
     {
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
         Muls(yLocal, yLocal, rstdValue, numCol);
@@ -224,13 +220,12 @@ private:
         event_t eventMTE3VBF16 = CopyBf16ResidualOut(x1Local);
         event_t eventRstdMTE3VBF16;
         float rstdValue = ComputeBf16Rstd(x1Local, xFp32Local, sqxLocal, tmpLocal, eventRstdMTE3VBF16);
-        NormalizeAndCopyBf16Y(
-            x1Local, x2Local, xFp32Local, sqxLocal, rstdValue, eventMTE3VBF16, eventMTE2V2BF16,
-            eventRstdMTE3VBF16);
+        NormalizeAndCopyBf16Y(x1Local, x2Local, xFp32Local, sqxLocal, rstdValue, eventMTE3VBF16, eventMTE2V2BF16,
+                              eventRstdMTE3VBF16);
     }
 
-    __aicore__ inline void AddBf16Input(
-        LocalTensor<T> x1Local, LocalTensor<T> x2Local, LocalTensor<float> xFp32Local, LocalTensor<float> x2Fp32Local)
+    __aicore__ inline void AddBf16Input(LocalTensor<T> x1Local, LocalTensor<T> x2Local, LocalTensor<float> xFp32Local,
+                                        LocalTensor<float> x2Fp32Local)
     {
         DataCopyCustom<T>(x1Local, x1Gm, numCol);
         event_t eventMTE2V1_BF16_0 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
@@ -273,9 +268,9 @@ private:
         return eventMTE3V_BF16_0;
     }
 
-    __aicore__ inline float ComputeBf16Rstd(
-        LocalTensor<T> xLocal, LocalTensor<float> xFp32Local, LocalTensor<float> sqxLocal,
-        LocalTensor<float> tmpLocal, event_t& eventRstdMTE3V)
+    __aicore__ inline float ComputeBf16Rstd(LocalTensor<T> xLocal, LocalTensor<float> xFp32Local,
+                                            LocalTensor<float> sqxLocal, LocalTensor<float> tmpLocal,
+                                            event_t& eventRstdMTE3V)
     {
         Cast(xFp32Local, xLocal, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
@@ -291,9 +286,10 @@ private:
         return ReadLocalFloat(sqxLocal);
     }
 
-    __aicore__ inline void NormalizeAndCopyBf16Y(
-        LocalTensor<T> yLocal, LocalTensor<T> gammaLocal, LocalTensor<float> xFp32Local, LocalTensor<float> gammaFp32,
-        float rstdValue, event_t eventMTE3VBF16, event_t eventMTE2V2BF16, event_t eventRstdMTE3VBF16)
+    __aicore__ inline void NormalizeAndCopyBf16Y(LocalTensor<T> yLocal, LocalTensor<T> gammaLocal,
+                                                 LocalTensor<float> xFp32Local, LocalTensor<float> gammaFp32,
+                                                 float rstdValue, event_t eventMTE3VBF16, event_t eventMTE2V2BF16,
+                                                 event_t eventRstdMTE3VBF16)
     {
         Muls(xFp32Local, xFp32Local, rstdValue, numCol);
         PipeBarrier<PIPE_V>();
@@ -339,4 +335,4 @@ private:
     int32_t blockIdx_;
     uint32_t rowWork = 1;
 };
-#endif  // _FUSED_ADD_RMS_NORM_SINGLE_N_H_
+#endif // _FUSED_ADD_RMS_NORM_SINGLE_N_H_

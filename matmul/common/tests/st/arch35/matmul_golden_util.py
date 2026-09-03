@@ -15,9 +15,9 @@ Common utilities for matmul golden implementations.
 
 import ast
 
-import numpy as np
 import en_dtypes
 import ml_dtypes
+import numpy as np
 
 # ============================================================================
 # dtype definitions

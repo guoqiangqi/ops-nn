@@ -52,11 +52,11 @@ public:
     void AddTiling(int32_t priority)
     {
         OPS_ERR_IF(cases_.find(priority) != cases_.end(),
-                   OPS_REPORT_VECTOR_INNER_ERR(opType_, "There are duplicate registrations."), return );
+                   OPS_REPORT_VECTOR_INNER_ERR(opType_, "There are duplicate registrations."), return);
         cases_[priority] = MM_TILING_CLASS<T>;
         OPS_ERR_IF(cases_[priority] == nullptr,
                    OPS_REPORT_VECTOR_INNER_ERR(opType_, "Register op tiling func failed, please check the class name."),
-                   return );
+                   return);
     }
 
     const std::map<int32_t, MMTilingClassCase>& GetTilingCases() { return cases_; }

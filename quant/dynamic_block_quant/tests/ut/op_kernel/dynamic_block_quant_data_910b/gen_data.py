@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 # This file is a part of the CANN Open Software.
@@ -10,17 +9,18 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import sys
 import os
+import sys
+
 import numpy as np
-import re
-import torch
 import tensorflow as tf
+import torch
 
 bfp16 = tf.bfloat16.as_numpy_dtype
 
+
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
+    shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list), shape_list
 
@@ -62,16 +62,16 @@ def gen_data_and_golden(x_shape_str, d_type="float16"):
     }
     np_type = d_type_dict[d_type]
     torch_type = torch_type_dict[d_type]
-    
+
     x_shape, _ = parse_str_to_shape_list(x_shape_str)
 
     tem_x = np.random.random(np.prod(x_shape)).reshape(x_shape).astype(np_type)
-    
+
     x_tensor = torch.tensor(tem_x, dtype=torch_type)
-    
+
     y, scale = do_golden(x_tensor)
-    
-    tmp_y_golden = np.array(y.cpu()).astype(np.int8)
+
+    np.array(y.cpu()).astype(np.int8)
     tmp_scale_golden = np.array(scale.cpu()).astype(np.float32)
 
     tem_x.astype(np_type).tofile(f"{d_type}_input_x_dynamic_block_quant.bin")
@@ -82,7 +82,7 @@ def gen_data_and_golden(x_shape_str, d_type="float16"):
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3, actually is ", len(sys.argv))
-        exit(1)
+        sys.exit(1)
     # 清理bin文件
     os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])

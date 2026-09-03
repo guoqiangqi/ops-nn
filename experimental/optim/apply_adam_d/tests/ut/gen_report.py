@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # Licensed under CANN Open Software License Agreement Version 2.0.
 """
@@ -11,6 +10,7 @@
 
 用法: gen_report.py <gtest_json_in> <report_json_out>
 """
+
 import json
 import sys
 
@@ -25,12 +25,14 @@ def main():
         with open(gtest_path, "r", encoding="utf-8") as f:
             data = json.load(f)
     except Exception as e:  # gtest 没有产生 JSON（崩溃/未编译/未运行）
-        sys.stderr.write("[gen_report] cannot read gtest json '%s': %s\n" % (gtest_path, e))
+        sys.stderr.write(f"[gen_report] cannot read gtest json '{gtest_path}': {e}\n")
         # 写一个明确 failed 的报告，避免下游误读为通过
-        report = {"status": "failed",
-                  "summary": {"total": 0, "passed": 0, "failed": 0},
-                  "results": [],
-                  "error": "gtest json missing or invalid: %s" % e}
+        report = {
+            "status": "failed",
+            "summary": {"total": 0, "passed": 0, "failed": 0},
+            "results": [],
+            "error": f"gtest json missing or invalid: {e}",
+        }
         with open(report_path, "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2, ensure_ascii=False)
         return 1
@@ -43,7 +45,7 @@ def main():
         for case in suite.get("testsuite", []):
             name = case.get("name", "")
             classname = case.get("classname", suite_name)
-            case_id = "%s.%s" % (classname, name)
+            case_id = f"{classname}.{name}"
             case_failures = case.get("failures", [])
             case_result = case.get("result", "COMPLETED")
             ok = (not case_failures) and (case_result == "COMPLETED")
@@ -68,8 +70,10 @@ def main():
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
 
-    sys.stderr.write("[gen_report] total=%d passed=%d failed=%d status=%s\n"
-                     % (total, passed, failed, status))
+    sys.stderr.write(
+        "[gen_report] total=%d passed=%d failed=%d status=%s\n"
+        % (total, passed, failed, status)
+    )
     return 0 if status == "passed" else 1
 
 

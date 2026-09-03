@@ -16,10 +16,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 
-import sys
 import os
-import numpy as np
+import sys
 
+import numpy as np
 
 # 256B 对齐参数（与 tiling.cpp 一致）
 BLOCK_SIZE = 256
@@ -96,7 +96,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         print("Usage: gen_data.py <shape_str> <d_type>")
-        exit(1)
+        sys.exit(1)
     # 清理旧 bin 文件
     os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])

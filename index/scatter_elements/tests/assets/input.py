@@ -42,7 +42,7 @@ def scatter_elements_input(
             batch_num *= num
         shape_order = list(range(len(shape) - 1))
         shape_order.insert(axis, len(shape) - 1)
-        x = np.random.choice(range(0, value_max), size=shape[axis], replace=False)
+        x = np.random.choice(range(value_max), size=shape[axis], replace=False)
         x = np.expand_dims(x, axis=0)
 
         indices = np.repeat(x, batch_num, axis=0)

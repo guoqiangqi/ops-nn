@@ -190,9 +190,7 @@ def build_row(name, n, d, c1, h, w, dtype):
 
     ptol, atol = tolerances(dtype)
     ranges = pick_ranges(name)
-    remark = "key{}_{}_{}_g{}_R{}_D{}".format(
-        key, REGIME_TAG[key], DT_TAG[dtype], group_num, reduce_r, d
-    )
+    remark = f"key{key}_{REGIME_TAG[key]}_{DT_TAG[dtype]}_g{group_num}_R{reduce_r}_D{d}"
 
     return [
         name,
@@ -376,7 +374,7 @@ def gen():
 
     def add(tag, n, d, c1, h, w, dtype):
         nonlocal idx
-        name = "in_training_update_grad_gen{:04d}_{}_{}".format(idx, tag, DT_TAG[dtype])
+        name = f"in_training_update_grad_gen{idx:04d}_{tag}_{DT_TAG[dtype]}"
         row, key = build_row(name, n, d, c1, h, w, dtype)
         rows.append((key, dtype, row))
         seen_shapes.add((n, d, c1, h, w, dtype))
@@ -431,21 +429,19 @@ def main():
     by_dt = Counter(dt for _k, dt, _r in rows)
     by_key_dt = Counter((k, dt) for k, dt, _r in rows)
 
-    print("CSV written: {}".format(out_path))
-    print("total cases: {}".format(len(rows)))
+    print(f"CSV written: {out_path}")
+    print(f"total cases: {len(rows)}")
     print("\nby TilingKey:")
     for k in (KEY_REDUCE_EMPTY, KEY_FULL_LOAD, KEY_STREAM):
-        print("  {:6d} {:<13s}: {}".format(k, REGIME_TAG[k], by_key.get(k, 0)))
+        print(f"  {k:6d} {REGIME_TAG[k]:<13s}: {by_key.get(k, 0)}")
     print("\nby dtype:")
     for dt in ("float32", "float16"):
-        print("  {:<8s}: {}".format(dt, by_dt.get(dt, 0)))
+        print(f"  {dt:<8s}: {by_dt.get(dt, 0)}")
     print("\nby (TilingKey, dtype):")
     for k in (KEY_REDUCE_EMPTY, KEY_FULL_LOAD, KEY_STREAM):
         for dt in ("float32", "float16"):
             print(
-                "  {:6d} {:<13s} {:<8s}: {}".format(
-                    k, REGIME_TAG[k], dt, by_key_dt.get((k, dt), 0)
-                )
+                f"  {k:6d} {REGIME_TAG[k]:<13s} {dt:<8s}: {by_key_dt.get((k, dt), 0)}"
             )
     # sanity: every key must be non-empty
     assert all(

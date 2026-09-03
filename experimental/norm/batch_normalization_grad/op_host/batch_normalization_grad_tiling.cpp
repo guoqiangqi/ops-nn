@@ -46,8 +46,8 @@ const uint32_t BUFFER_NUM = 2;
 static uint64_t CalcReduceUb(uint64_t elemCount, uint64_t elemBytes)
 {
     const uint64_t elemPerRepeat = 256u / elemBytes;
-    const uint64_t elemPerBlock  = 32u / elemBytes;
-    const uint64_t firstRepeats  = (elemCount + elemPerRepeat - 1u) / elemPerRepeat;
+    const uint64_t elemPerBlock = 32u / elemBytes;
+    const uint64_t firstRepeats = (elemCount + elemPerRepeat - 1u) / elemPerRepeat;
     const uint64_t alignedRepeats = ((firstRepeats + elemPerBlock - 1u) / elemPerBlock) * elemPerBlock;
     return alignedRepeats * elemPerBlock * elemBytes;
 }
@@ -57,10 +57,10 @@ static uint64_t CalcReduceUb(uint64_t elemCount, uint64_t elemBytes)
 static uint64_t CalcWholeSpatialUb(uint64_t paddedSpatial, uint64_t batchesPerTile, uint32_t typeLength)
 {
     uint64_t tileElems = paddedSpatial * batchesPerTile;
-    const uint64_t tqueUb = 3ULL * BUFFER_NUM * tileElems * typeLength;       // 3 TQue × 2-depth
-    const uint64_t tbufUb = 6ULL * tileElems * sizeof(float);                  // 6 TBuf，全 float
+    const uint64_t tqueUb = 3ULL * BUFFER_NUM * tileElems * typeLength; // 3 TQue × 2-depth
+    const uint64_t tbufUb = 6ULL * tileElems * sizeof(float);           // 6 TBuf，全 float
     const uint64_t reduceUb = CalcReduceUb(tileElems, sizeof(float));
-    const uint64_t scalarUb = 8ULL * sizeof(float);                            // scalarBuf = 32B
+    const uint64_t scalarUb = 8ULL * sizeof(float); // scalarBuf = 32B
     return tqueUb + tbufUb + reduceUb + scalarUb;
 }
 
@@ -68,19 +68,18 @@ static uint64_t CalcWholeSpatialUb(uint64_t paddedSpatial, uint64_t batchesPerTi
 // 当 numSpatial 超过 UB 容量时，查询单个 spatial tile 所需 UB
 static uint64_t CalcSpatialTileUb(uint64_t tileSpatial, uint32_t typeLength, uint64_t batchesPerTile)
 {
-    const uint64_t tqueUb = 3ULL * BUFFER_NUM * tileSpatial * typeLength;     // TQue 按 tile 大小分配
-    const uint64_t tbufUb = 6ULL * tileSpatial * sizeof(float);                // TBuf 按 tile 大小分配
+    const uint64_t tqueUb = 3ULL * BUFFER_NUM * tileSpatial * typeLength; // TQue 按 tile 大小分配
+    const uint64_t tbufUb = 6ULL * tileSpatial * sizeof(float);           // TBuf 按 tile 大小分配
     const uint64_t reduceUb = CalcReduceUb(tileSpatial, sizeof(float));
-    const uint64_t scalarUb = 8ULL * sizeof(float);                            // scalarBuf 固定 32B
-    const uint64_t batchScalarUb = 2ULL * batchesPerTile * sizeof(float);      // batchGBuf + batchGXhatBuf
-    const uint64_t safetyUb = 2048ULL;                                         // 安全余量
+    const uint64_t scalarUb = 8ULL * sizeof(float);                       // scalarBuf 固定 32B
+    const uint64_t batchScalarUb = 2ULL * batchesPerTile * sizeof(float); // batchGBuf + batchGXhatBuf
+    const uint64_t safetyUb = 2048ULL;                                    // 安全余量
     return tqueUb + tbufUb + reduceUb + scalarUb + batchScalarUb + safetyUb;
 }
 
 // ---- 二分搜索最大空间 tile 大小 ----
-static uint64_t SearchSpatialTileSize(uint64_t numSpatial, uint32_t typeLength,
-                                      uint64_t batchesPerTile, uint64_t ubLength,
-                                      uint64_t elementsPerBlock)
+static uint64_t SearchSpatialTileSize(uint64_t numSpatial, uint32_t typeLength, uint64_t batchesPerTile,
+                                      uint64_t ubLength, uint64_t elementsPerBlock)
 {
     const uint64_t alignElems = elementsPerBlock;
     uint64_t lo = alignElems;
@@ -90,24 +89,27 @@ static uint64_t SearchSpatialTileSize(uint64_t numSpatial, uint32_t typeLength,
     while (lo <= hi) {
         uint64_t mid = lo + (hi - lo) / 2u;
         mid = (mid / alignElems) * alignElems;
-        if (mid == 0) mid = alignElems;
-        if (mid > numSpatial) mid = (numSpatial / alignElems) * alignElems;
-        if (mid == 0) break;
+        if (mid == 0)
+            mid = alignElems;
+        if (mid > numSpatial)
+            mid = (numSpatial / alignElems) * alignElems;
+        if (mid == 0)
+            break;
 
         uint64_t alignedMid = ((mid + alignElems - 1u) / alignElems) * alignElems;
         if (CalcSpatialTileUb(alignedMid, typeLength, batchesPerTile) <= ubLength) {
             best = mid;
             lo = mid + alignElems;
         } else {
-            if (mid <= alignElems) break;
+            if (mid <= alignElems)
+                break;
             hi = mid - alignElems;
         }
     }
     return best;
 }
 
-struct BatchNormalizationGradCompileInfo {
-};
+struct BatchNormalizationGradCompileInfo {};
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -129,10 +131,8 @@ static ge::graphStatus BatchNormalizationGradTilingFunc(gert::TilingContext* con
     // 1. 获取平台运行时信息
     uint64_t ubSize;
     int64_t hardwareCoreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, hardwareCoreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, hardwareCoreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. 获取数据类型
     auto dt = context->GetInputDesc(0)->GetDataType();
@@ -143,15 +143,17 @@ static ge::graphStatus BatchNormalizationGradTilingFunc(gert::TilingContext* con
     // 3. 解析 shape [N, C, H, W, ...]
     auto inputShape = context->GetInputShape(0)->GetStorageShape();
     uint32_t numDims = inputShape.GetDimNum();
-    if (numDims < 2) return ge::GRAPH_FAILED;
+    if (numDims < 2)
+        return ge::GRAPH_FAILED;
 
-    uint32_t numBatches  = static_cast<uint32_t>(inputShape.GetDim(0));
+    uint32_t numBatches = static_cast<uint32_t>(inputShape.GetDim(0));
     uint32_t numChannels = static_cast<uint32_t>(inputShape.GetDim(1));
-    uint32_t numSpatial  = 1;
+    uint32_t numSpatial = 1;
     for (uint32_t i = 2; i < numDims; ++i) {
         numSpatial *= static_cast<uint32_t>(inputShape.GetDim(i));
     }
-    if (numBatches == 0 || numChannels == 0 || numSpatial == 0) return ge::GRAPH_FAILED;
+    if (numBatches == 0 || numChannels == 0 || numSpatial == 0)
+        return ge::GRAPH_FAILED;
 
     uint32_t m = numBatches * numSpatial;
     float mFloat = static_cast<float>(m);
@@ -161,10 +163,11 @@ static ge::graphStatus BatchNormalizationGradTilingFunc(gert::TilingContext* con
     bool useMultiCore = false;
     if (numChannels > 1) {
         coreNum = std::min(static_cast<uint32_t>(hardwareCoreNum), numChannels);
-        if (coreNum > 1) useMultiCore = true;
+        if (coreNum > 1)
+            useMultiCore = true;
     }
     uint32_t channelsPerCore = numChannels / coreNum;
-    uint32_t tailChannels     = numChannels % coreNum;
+    uint32_t tailChannels = numChannels % coreNum;
     uint32_t maxChannelsPerCore = channelsPerCore + (tailChannels > 0 ? 1 : 0);
     uint32_t alignedCPC = ((maxChannelsPerCore + 7) / 8) * 8;
 
@@ -179,13 +182,14 @@ static ge::graphStatus BatchNormalizationGradTilingFunc(gert::TilingContext* con
     uint64_t accumUb = useMultiCore ? (alignedCPC * 2 * sizeof(float)) : 0;
 
     // 7. 第一步：整空间模式可行性检查
-    uint64_t hotTbufUb   = 6ULL * paddedSpatial * sizeof(float);
-    uint64_t hotTqueUb   = 3ULL * BUFFER_NUM * paddedSpatial * typeLength;
-    uint64_t fixedUb     = hotTbufUb + hotTqueUb + 8ULL * sizeof(float) + accumUb + 2048ULL;
+    uint64_t hotTbufUb = 6ULL * paddedSpatial * sizeof(float);
+    uint64_t hotTqueUb = 3ULL * BUFFER_NUM * paddedSpatial * typeLength;
+    uint64_t fixedUb = hotTbufUb + hotTqueUb + 8ULL * sizeof(float) + accumUb + 2048ULL;
     uint64_t remainForBatchUb = (ubSize > fixedUb) ? (ubSize - fixedUb) : 0;
-    uint64_t perBatchUb  = hotTbufUb + hotTqueUb;
+    uint64_t perBatchUb = hotTbufUb + hotTqueUb;
     uint64_t maxBatchesByUB = (perBatchUb > 0) ? (remainForBatchUb / perBatchUb + 1) : 1;
-    if (maxBatchesByUB == 0) maxBatchesByUB = 1;
+    if (maxBatchesByUB == 0)
+        maxBatchesByUB = 1;
 
     uint32_t batchesPerTile;
     if (batchStrideAligned) {
@@ -199,19 +203,22 @@ static ge::graphStatus BatchNormalizationGradTilingFunc(gert::TilingContext* con
     }
     uint32_t batchGroups = (numBatches + batchesPerTile - 1) / batchesPerTile;
     uint32_t tailBatches = numBatches % batchesPerTile;
-    if (tailBatches == 0) tailBatches = batchesPerTile;
+    if (tailBatches == 0)
+        tailBatches = batchesPerTile;
 
     // 8. 第二步：空间分块判定
     uint32_t spatialSplitMode = 0;
-    uint32_t spatialTileSize  = numSpatial;
-    uint32_t spatialTileNum   = 1;
-    uint32_t spatialTailSize  = numSpatial;
+    uint32_t spatialTileSize = numSpatial;
+    uint32_t spatialTileNum = 1;
+    uint32_t spatialTailSize = numSpatial;
 
     uint32_t alignedSpatial = ((numSpatial + elementsPerBlock - 1) / elementsPerBlock) * elementsPerBlock;
-    if (alignedSpatial == 0) alignedSpatial = elementsPerBlock;
+    if (alignedSpatial == 0)
+        alignedSpatial = elementsPerBlock;
 
     uint64_t wholeUb = CalcWholeSpatialUb(paddedSpatial, batchesPerTile, typeLength);
-    if (accumUb > 0) wholeUb += accumUb + 1024ULL;
+    if (accumUb > 0)
+        wholeUb += accumUb + 1024ULL;
 
     if (wholeUb > ubSize) {
         spatialSplitMode = 1;
@@ -226,9 +233,10 @@ static ge::graphStatus BatchNormalizationGradTilingFunc(gert::TilingContext* con
         }
         spatialTileSize = static_cast<uint32_t>(maxTile);
         spatialTileSize = (spatialTileSize / elementsPerBlock) * elementsPerBlock;
-        if (spatialTileSize == 0) spatialTileSize = elementsPerBlock;
+        if (spatialTileSize == 0)
+            spatialTileSize = elementsPerBlock;
 
-        spatialTileNum  = numSpatial / spatialTileSize;
+        spatialTileNum = numSpatial / spatialTileSize;
         spatialTailSize = numSpatial % spatialTileSize;
         if (spatialTailSize > 0) {
             spatialTileNum += 1;
@@ -238,8 +246,8 @@ static ge::graphStatus BatchNormalizationGradTilingFunc(gert::TilingContext* con
     }
 
     // 9. 获取 epsilon
-    const gert::RuntimeAttrs *attrs = context->GetAttrs();
-    const float *epsilonPoint = attrs->GetAttrPointer<float>(0);
+    const gert::RuntimeAttrs* attrs = context->GetAttrs();
+    const float* epsilonPoint = attrs->GetAttrPointer<float>(0);
     const float epsilon = (epsilonPoint != nullptr) ? *epsilonPoint : 1e-5f;
 
     // 10. 填充 tiling 数据
@@ -248,8 +256,7 @@ static ge::graphStatus BatchNormalizationGradTilingFunc(gert::TilingContext* con
 
     OP_CHECK_IF(
         memset_s(tiling, sizeof(BatchNormalizationGradTilingData), 0, sizeof(BatchNormalizationGradTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     tiling->numChannels = numChannels;
     tiling->numBatches = numBatches;
@@ -284,7 +291,7 @@ static ge::graphStatus BatchNormalizationGradTilingFunc(gert::TilingContext* con
     context->SetTilingKey(GET_TPL_TILING_KEY(BN_GRAD_TPL_SCH_MODE_0));
 
     // 12. workspace：多核模式下各核通道不重叠，无需 workspace
-    size_t *currentWorkspace = context->GetWorkspaceSizes(1);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = 0;
 
     return ge::GRAPH_SUCCESS;
@@ -295,5 +302,7 @@ static ge::graphStatus TilingParseForBatchNormalizationGrad([[maybe_unused]] ger
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(BatchNormalizationGrad).Tiling(BatchNormalizationGradTilingFunc).TilingParse<BatchNormalizationGradCompileInfo>(TilingParseForBatchNormalizationGrad);
+IMPL_OP_OPTILING(BatchNormalizationGrad)
+    .Tiling(BatchNormalizationGradTilingFunc)
+    .TilingParse<BatchNormalizationGradCompileInfo>(TilingParseForBatchNormalizationGrad);
 } // namespace optiling

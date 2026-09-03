@@ -34,8 +34,8 @@ static constexpr int64_t IDX_TARGET = 1;
 static constexpr int64_t IDX_GRAD_OUTPUT = 2;
 static constexpr int64_t IDX_GRAD_INPUT = 0;
 
-static ge::graphStatus CheckSameShape(
-    gert::InferShapeContext* context, const gert::Shape* lhs, const gert::Shape* rhs, const char* lhsName, const char* rhsName)
+static ge::graphStatus CheckSameShape(gert::InferShapeContext* context, const gert::Shape* lhs, const gert::Shape* rhs,
+                                      const char* lhsName, const char* rhsName)
 {
     OP_CHECK_IF(
         lhs->GetDimNum() != rhs->GetDimNum(),
@@ -43,11 +43,10 @@ static ge::graphStatus CheckSameShape(
         return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < lhs->GetDimNum(); ++i) {
-        OP_CHECK_IF(
-            lhs->GetDim(i) != rhs->GetDim(i),
-            OP_LOGE(context, "%s and %s shape mismatch at dim %zu: %ld vs %ld", lhsName, rhsName, i,
-                lhs->GetDim(i), rhs->GetDim(i)),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(lhs->GetDim(i) != rhs->GetDim(i),
+                    OP_LOGE(context, "%s and %s shape mismatch at dim %zu: %ld vs %ld", lhsName, rhsName, i,
+                            lhs->GetDim(i), rhs->GetDim(i)),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -63,14 +62,10 @@ static ge::graphStatus InferShapeHingeLossGrad(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, targetShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradOutputShape);
 
-    OP_CHECK_IF(
-        CheckSameShape(context, predictShape, targetShape, "predict", "target") != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "predict and target shape check failed"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        CheckSameShape(context, predictShape, gradOutputShape, "predict", "grad_output") != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "predict and grad_output shape check failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckSameShape(context, predictShape, targetShape, "predict", "target") != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "predict and target shape check failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckSameShape(context, predictShape, gradOutputShape, "predict", "grad_output") != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "predict and grad_output shape check failed"), return ge::GRAPH_FAILED);
 
     gert::Shape* gradInputShape = context->GetOutputShape(IDX_GRAD_INPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradInputShape);

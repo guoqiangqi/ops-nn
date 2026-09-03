@@ -73,7 +73,7 @@ int Init(int32_t deviceId, aclrtStream* stream)
 
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-    aclDataType dataType, aclTensor** tensor)
+                    aclDataType dataType, aclTensor** tensor)
 {
     const auto size = static_cast<size_t>(GetShapeSize(shape)) * sizeof(T);
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -86,8 +86,8 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, ACL_FORMAT_ND,
-        shape.data(), shape.size(), *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
+                              shape.size(), *deviceAddr);
     CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_FAILURE);
     return ACL_SUCCESS;
 }
@@ -119,15 +119,23 @@ std::vector<float> GenerateGolden(const PoolGradCase& testCase)
         for (int64_t c = 0; c < cDim; ++c) {
             for (int64_t ih = 0; ih < hIn; ++ih) {
                 for (int64_t iw = 0; iw < wIn; ++iw) {
-                    const int32_t ohStart = std::max(FloorDiv(static_cast<int32_t>(ih + testCase.padTop - testCase.kernelH),
-                                                         static_cast<int32_t>(testCase.strideH)) + 1, 0);
-                    const int32_t owStart = std::max(FloorDiv(static_cast<int32_t>(iw + testCase.padLeft - testCase.kernelW),
-                                                         static_cast<int32_t>(testCase.strideW)) + 1, 0);
-                    const int32_t ohEnd = std::min(FloorDiv(static_cast<int32_t>(ih + testCase.padTop),
-                                                       static_cast<int32_t>(testCase.strideH)) + 1,
+                    const int32_t ohStart = std::max(
+                        FloorDiv(static_cast<int32_t>(ih + testCase.padTop - testCase.kernelH),
+                                 static_cast<int32_t>(testCase.strideH)) +
+                            1,
+                        0);
+                    const int32_t owStart = std::max(
+                        FloorDiv(static_cast<int32_t>(iw + testCase.padLeft - testCase.kernelW),
+                                 static_cast<int32_t>(testCase.strideW)) +
+                            1,
+                        0);
+                    const int32_t ohEnd = std::min(
+                        FloorDiv(static_cast<int32_t>(ih + testCase.padTop), static_cast<int32_t>(testCase.strideH)) +
+                            1,
                         static_cast<int32_t>(hOut));
-                    const int32_t owEnd = std::min(FloorDiv(static_cast<int32_t>(iw + testCase.padLeft),
-                                                       static_cast<int32_t>(testCase.strideW)) + 1,
+                    const int32_t owEnd = std::min(
+                        FloorDiv(static_cast<int32_t>(iw + testCase.padLeft), static_cast<int32_t>(testCase.strideW)) +
+                            1,
                         static_cast<int32_t>(wOut));
 
                     float acc = 0.0f;
@@ -140,8 +148,10 @@ std::vector<float> GenerateGolden(const PoolGradCase& testCase)
                                 } else {
                                     const int64_t hStart = oh * testCase.strideH - testCase.padTop;
                                     const int64_t wStart = ow * testCase.strideW - testCase.padLeft;
-                                    const int64_t validH = std::min(hStart + testCase.kernelH, hIn) - std::max(hStart, 0L);
-                                    const int64_t validW = std::min(wStart + testCase.kernelW, wIn) - std::max(wStart, 0L);
+                                    const int64_t validH = std::min(hStart + testCase.kernelH, hIn) -
+                                                           std::max(hStart, 0L);
+                                    const int64_t validW = std::min(wStart + testCase.kernelW, wIn) -
+                                                           std::max(wStart, 0L);
                                     divisor = validH * validW;
                                 }
                             }
@@ -149,7 +159,8 @@ std::vector<float> GenerateGolden(const PoolGradCase& testCase)
                                 continue;
                             }
                             const int64_t gradOffset = Offset4D(testCase.gradOutputShape, n, c, oh, ow);
-                            acc += testCase.gradOutputData[static_cast<size_t>(gradOffset)] / static_cast<float>(divisor);
+                            acc += testCase.gradOutputData[static_cast<size_t>(gradOffset)] /
+                                   static_cast<float>(divisor);
                         }
                     }
                     expected[static_cast<size_t>(Offset4D(testCase.origInputShape, n, c, ih, iw))] = acc;
@@ -172,8 +183,8 @@ void PrintVector(const char* name, const char* label, const std::vector<float>& 
 int CheckResult(const char* name, void* outDeviceAddr, const std::vector<float>& expected)
 {
     std::vector<float> actual(expected.size(), 0.0f);
-    auto ret = aclrtMemcpy(actual.data(), actual.size() * sizeof(float), outDeviceAddr,
-        expected.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+    auto ret = aclrtMemcpy(actual.data(), actual.size() * sizeof(float), outDeviceAddr, expected.size() * sizeof(float),
+                           ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result failed. ERROR: %d\n", ret); return ret);
 
     PrintVector(name, "actual", actual);
@@ -203,8 +214,8 @@ int RunCase(const PoolGradCase& testCase, aclrtStream stream)
 
     void* gradOutputDeviceAddr = nullptr;
     aclTensor* gradOutput = nullptr;
-    auto ret = CreateAclTensor(testCase.gradOutputData, testCase.gradOutputShape, &gradOutputDeviceAddr,
-        ACL_FLOAT, &gradOutput);
+    auto ret = CreateAclTensor(testCase.gradOutputData, testCase.gradOutputShape, &gradOutputDeviceAddr, ACL_FLOAT,
+                               &gradOutput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     void* gradInputDeviceAddr = nullptr;
@@ -212,18 +223,19 @@ int RunCase(const PoolGradCase& testCase, aclrtStream stream)
     ret = CreateAclTensor(gradInputHostData, testCase.origInputShape, &gradInputDeviceAddr, ACL_FLOAT, &gradInput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    aclIntArray* origInputShapeArray = aclCreateIntArray(testCase.origInputShape.data(), testCase.origInputShape.size());
+    aclIntArray* origInputShapeArray = aclCreateIntArray(testCase.origInputShape.data(),
+                                                         testCase.origInputShape.size());
     CHECK_RET(origInputShapeArray != nullptr, LOG_PRINT("aclCreateIntArray failed.\n"); return ACL_ERROR_FAILURE);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnAveragePoolingGradGetWorkspaceSize(origInputShapeArray, gradOutput,
-        testCase.kernelH, testCase.kernelW, testCase.strideH, testCase.strideW,
-        testCase.padTop, testCase.padBottom, testCase.padLeft, testCase.padRight,
-        testCase.ceilMode, testCase.countIncludePad, testCase.divisorOverride,
-        gradInput, &workspaceSize, &executor);
+    ret = aclnnAveragePoolingGradGetWorkspaceSize(
+        origInputShapeArray, gradOutput, testCase.kernelH, testCase.kernelW, testCase.strideH, testCase.strideW,
+        testCase.padTop, testCase.padBottom, testCase.padLeft, testCase.padRight, testCase.ceilMode,
+        testCase.countIncludePad, testCase.divisorOverride, gradInput, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
-        LOG_PRINT("%s aclnnAveragePoolingGradGetWorkspaceSize failed. ERROR: %d\n", testCase.name, ret); return ret);
+              LOG_PRINT("%s aclnnAveragePoolingGradGetWorkspaceSize failed. ERROR: %d\n", testCase.name, ret);
+              return ret);
 
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
@@ -232,7 +244,8 @@ int RunCase(const PoolGradCase& testCase, aclrtStream stream)
     }
 
     ret = aclnnAveragePoolingGrad(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("%s aclnnAveragePoolingGrad failed. ERROR: %d\n", testCase.name, ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("%s aclnnAveragePoolingGrad failed. ERROR: %d\n", testCase.name, ret);
+              return ret);
 
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
@@ -258,23 +271,87 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     const std::vector<PoolGradCase> testCases = {
-        {"overlap_stride1", {1, 1, 3, 3}, {1, 1, 2, 2}, {1.0f, 2.0f, 3.0f, 4.0f},
-            2, 2, 1, 1, 0, 0, 0, 0, false, true, 0},
-        {"no_overlap_stride2", {1, 1, 4, 4}, {1, 1, 2, 2}, {1.0f, 2.0f, 3.0f, 4.0f},
-            2, 2, 2, 2, 0, 0, 0, 0, false, true, 0},
-        {"padded_exclude_pad", {1, 1, 3, 3}, {1, 1, 3, 3},
-            {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f},
-            2, 2, 1, 1, 1, 0, 1, 0, false, false, 0},
-        {"divisor_override", {1, 1, 3, 3}, {1, 1, 2, 2}, {1.0f, 2.0f, 3.0f, 4.0f},
-            2, 2, 1, 1, 0, 0, 0, 0, false, true, 2},
-        {"ceil_mode_overlap", {1, 1, 4, 4}, {1, 1, 3, 3},
-            {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f},
-            3, 3, 2, 2, 1, 1, 1, 1, true, true, 0},
+        {"overlap_stride1",
+         {1, 1, 3, 3},
+         {1, 1, 2, 2},
+         {1.0f, 2.0f, 3.0f, 4.0f},
+         2,
+         2,
+         1,
+         1,
+         0,
+         0,
+         0,
+         0,
+         false,
+         true,
+         0},
+        {"no_overlap_stride2",
+         {1, 1, 4, 4},
+         {1, 1, 2, 2},
+         {1.0f, 2.0f, 3.0f, 4.0f},
+         2,
+         2,
+         2,
+         2,
+         0,
+         0,
+         0,
+         0,
+         false,
+         true,
+         0},
+        {"padded_exclude_pad",
+         {1, 1, 3, 3},
+         {1, 1, 3, 3},
+         {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f},
+         2,
+         2,
+         1,
+         1,
+         1,
+         0,
+         1,
+         0,
+         false,
+         false,
+         0},
+        {"divisor_override",
+         {1, 1, 3, 3},
+         {1, 1, 2, 2},
+         {1.0f, 2.0f, 3.0f, 4.0f},
+         2,
+         2,
+         1,
+         1,
+         0,
+         0,
+         0,
+         0,
+         false,
+         true,
+         2},
+        {"ceil_mode_overlap",
+         {1, 1, 4, 4},
+         {1, 1, 3, 3},
+         {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f},
+         3,
+         3,
+         2,
+         2,
+         1,
+         1,
+         1,
+         1,
+         true,
+         true,
+         0},
     };
 
     for (const auto& testCase : testCases) {
         ret = RunCase(testCase, stream);
-        CHECK_RET(ret == ACL_SUCCESS, aclrtDestroyStream(stream); aclrtResetDevice(deviceId); aclFinalize(); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, aclrtDestroyStream(stream); aclrtResetDevice(deviceId); aclFinalize();
+                  return ret);
     }
 
     aclrtDestroyStream(stream);

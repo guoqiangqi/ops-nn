@@ -119,7 +119,7 @@ public:
     {
         this->minBurstNum = MIN_BURST_SIZE / DTYPE_SIZE_TAB.at(tilingIns_->descInfo.fMapType.dtype);
     };
-    ~ConvTilingAlgorithmHWmode() override{};
+    ~ConvTilingAlgorithmHWmode() override {};
     int64_t Process() override;
     void SetL1TilingRes() override;
     void SetL0TilingRes() override;

@@ -26,7 +26,7 @@ constexpr std::initializer_list<ge::Format> ARCH310P_FORMAT = {ge::FORMAT_ND, ge
 
 template <typename ConfigT>
 static void AddInput(ConfigT& config, const char* name, std::initializer_list<ge::DataType> dataTypes,
-    std::initializer_list<ge::Format> formats)
+                     std::initializer_list<ge::Format> formats)
 {
     config.Input(name)
         .ParamType(REQUIRED)
@@ -38,7 +38,7 @@ static void AddInput(ConfigT& config, const char* name, std::initializer_list<ge
 
 template <typename ConfigT>
 static void AddOutput(ConfigT& config, const char* name, std::initializer_list<ge::DataType> dataTypes,
-    std::initializer_list<ge::Format> formats)
+                      std::initializer_list<ge::Format> formats)
 {
     config.Output(name)
         .ParamType(REQUIRED)
@@ -50,7 +50,7 @@ static void AddOutput(ConfigT& config, const char* name, std::initializer_list<g
 
 template <typename ConfigT>
 static void AddCommonInputs(ConfigT& config, std::initializer_list<ge::DataType> dataTypes,
-    std::initializer_list<ge::Format> formats)
+                            std::initializer_list<ge::Format> formats)
 {
     AddInput(config, "x1", dataTypes, formats);
     AddInput(config, "x2", dataTypes, formats);
@@ -59,7 +59,7 @@ static void AddCommonInputs(ConfigT& config, std::initializer_list<ge::DataType>
 
 template <typename ConfigT>
 static void AddCommonOutputs(ConfigT& config, std::initializer_list<ge::DataType> dataTypes,
-    std::initializer_list<ge::DataType> rstdTypes, std::initializer_list<ge::Format> formats)
+                             std::initializer_list<ge::DataType> rstdTypes, std::initializer_list<ge::Format> formats)
 {
     AddOutput(config, "y", dataTypes, formats);
     AddOutput(config, "rstd", rstdTypes, formats);
@@ -91,10 +91,8 @@ static void AddArch91095Config(OpDef& op)
     OpAICoreConfig config;
     AddCommonInputs(config, BASE_DTYPE, BASE_FORMAT);
     AddCommonOutputs(config, BASE_DTYPE, BASE_RSTD_DTYPE, BASE_FORMAT);
-    config.DynamicCompileStaticFlag(true)
-        .DynamicRankSupportFlag(true)
-        .DynamicShapeSupportFlag(true)
-        .ExtendCfgInfo("opFile.value", "fused_add_rms_norm");
+    config.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true).ExtendCfgInfo(
+        "opFile.value", "fused_add_rms_norm");
     op.AICore().AddConfig("ascend910_95", config);
 }
 
@@ -108,4 +106,4 @@ public:
     }
 };
 OP_ADD(FusedAddRmsNorm);
-}  // namespace ops
+} // namespace ops

@@ -17,8 +17,9 @@ This module contains V2 kernel compute functions and TestSpec class.
 
 import os
 import sys
-import numpy as np
 from importlib import import_module
+
+import numpy as np
 
 _common = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "../../../common/tests/st/arch35"

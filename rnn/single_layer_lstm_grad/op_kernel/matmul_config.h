@@ -27,7 +27,7 @@ constexpr MatmulConfig MM_HUGE_CFG = GetNormalConfig(true // intrinsicsLimit
 );
 
 #ifdef __CCE_KT_TEST__
-void EmptyTestFunc(){};
+void EmptyTestFunc() {};
 #endif // __CCE_KT_TEST__
 
 #endif // MATMUL_CONFIG_H

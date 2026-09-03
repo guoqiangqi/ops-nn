@@ -10,7 +10,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-from typing import List, Optional, Union
 
 __input__ = {
     "aclnn": {
@@ -27,14 +26,14 @@ def aclnn_convolution_backward_input(
     gradOutput,
     input,
     weight,
-    biasSizes: Optional[List[int]] = None,
-    stride: Union[int, List[int]] = 1,
-    padding: Union[int, List[int]] = 0,
-    dilation: Union[int, List[int]] = 1,
+    biasSizes: list[int] | None = None,
+    stride: int | list[int] = 1,
+    padding: int | list[int] = 0,
+    dilation: int | list[int] = 1,
     transposed: bool = False,
-    outputPadding: Union[int, List[int]] = 0,
+    outputPadding: int | list[int] = 0,
     groups: int = 1,
-    outputMask: List[bool] = [True, True, False],
+    outputMask: list[bool] | None = None,
     cubeMathType: int = 0,
     gradInput=None,
     gradWeight=None,
@@ -70,6 +69,8 @@ def aclnn_convolution_backward_input(
     Returns:
         List of inputs
     """
+    if outputMask is None:
+        outputMask = [True, True, False]
     return [gradOutput, input, weight]
 
 
@@ -113,18 +114,20 @@ def aten_convolution_backward_input(
     grad_output,
     input,
     weight,
-    bias_sizes: Optional[List[int]] = None,
-    stride: Union[int, List[int]] = 1,
-    padding: Union[int, List[int]] = 0,
-    dilation: Union[int, List[int]] = 1,
+    bias_sizes: list[int] | None = None,
+    stride: int | list[int] = 1,
+    padding: int | list[int] = 0,
+    dilation: int | list[int] = 1,
     transposed: bool = False,
-    output_padding: Union[int, List[int]] = 0,
+    output_padding: int | list[int] = 0,
     groups: int = 1,
-    output_mask: List[bool] = [True, True, False],
+    output_mask: list[bool] | None = None,
     **kwargs,
 ):
     """
     Input function for torch.ops.aten.convolution_backward.
     Supports 1D, 2D, 3D convolution backward.
     """
+    if output_mask is None:
+        output_mask = [True, True, False]
     return [grad_output, input, weight]

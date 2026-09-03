@@ -18,7 +18,7 @@
 - 计算公式：
 
 $$
-out = 
+out =
 \begin{cases}
 gradOutput * (log(target) - self + 1), ~~~~~~~~~~~~~~~~~~~~~~~~~logTarget=False \\
 gradOutput * exp(target) * (target - self +1), ~~~~~~~~~~logTarget=True

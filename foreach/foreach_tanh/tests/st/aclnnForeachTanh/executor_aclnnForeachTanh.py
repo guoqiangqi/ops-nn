@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
@@ -11,23 +10,20 @@
 
 import torch
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-from atk.tasks.dataset.base_dataset import OpsDataset
-import numpy as np
+from atk.tasks.api_execute.base_api import BaseApi
 
 
 @register("function_aclnnForeachTanh")
 class aclnnForeachTanhExecutor(BaseApi):
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         x_input = input_data.kwargs["input"]
-        
+
         output = torch._foreach_tanh(x_input)
-        
+
         return output
+
 
 @register("aclnnfunction_aclnnForeachTanh")
 class aclnnfunctionExecutor(AclnnBaseApi):

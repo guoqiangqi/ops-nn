@@ -88,8 +88,8 @@ def _resolve_ch_axis(shape, c, kwargs):
         # 检查器用通用 2D/低维输入探测 golden 时, 本算子语义要求 5D 才会到这里;
         # 抛清晰错误以区分「探测输入非法」与「format 不支持」。
         raise ValueError(
-            "BN3DTrainingReduceGrad grads 必须 5D(探测输入 %r 非法); "
-            "golden 只处理合法 5D 用例" % (tuple(shape),)
+            f"BN3DTrainingReduceGrad grads 必须 5D(探测输入 {tuple(shape)!r} 非法); "
+            "golden 只处理合法 5D 用例"
         )
     fmts = kwargs.get("input_formats")
     fmt = None
@@ -99,8 +99,8 @@ def _resolve_ch_axis(shape, c, kwargs):
     if fmt in _FORMAT_CH_AXIS:
         return _FORMAT_CH_AXIS[fmt]
     raise ValueError(
-        "unsupported tensor format for 5D grads: %r (must be NCDHW/NDHWC, "
-        "shape %s, C=%s)" % (fmt, tuple(shape), c)
+        f"unsupported tensor format for 5D grads: {fmt!r} (must be NCDHW/NDHWC, "
+        f"shape {tuple(shape)}, C={c})"
     )
 
 
@@ -184,7 +184,7 @@ class _Bn3dReduceGradCompose:
         else:
             raise ValueError(
                 "compose: no input format for channel axis (need input_formats): "
-                "input_formats=%r" % (self.input_formats,)
+                f"input_formats={self.input_formats!r}"
             )
         return _compute(
             grads,

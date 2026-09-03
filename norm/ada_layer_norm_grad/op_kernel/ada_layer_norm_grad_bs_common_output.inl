@@ -164,7 +164,7 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cop
 
 template <typename T, typename U, bool isDeterministic>
 __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::CastToFloatLargeStride(
-    const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum, 
+    const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
     const AdaLayerNormGradTilingDataMergeBSCommon* tilingData, RoundMode castMode)
 {
     UnaryRepeatParams intriParamsOne;
@@ -271,7 +271,7 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cas
 
 template <typename T, typename U, bool isDeterministic>
 __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::CastTo16LargeStride(
-    const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum, 
+    const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
     const AdaLayerNormGradTilingDataMergeBSCommon* tilingData, RoundMode castMode)
 {
     UnaryRepeatParams intriParamsOneRow;

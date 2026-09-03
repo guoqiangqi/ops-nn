@@ -14,8 +14,9 @@ Usage: python3 gen_data.py <dtype>   where <dtype> in {float16, float32, bfloat1
 """
 
 import sys
-import numpy as np
+
 import ml_dtypes
+import numpy as np
 
 DTYPE_MAP = {
     "float16": np.float16,

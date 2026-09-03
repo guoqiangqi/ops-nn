@@ -46,10 +46,10 @@ Prerequisites:
   - NPU device available (torch.npu.is_available() == True)
 """
 
+import cann_ops_nn  # noqa: F401
 import pytest
 import torch
 import torch_npu  # noqa: F401
-import cann_ops_nn  # noqa: F401
 
 
 def _is_ascend950():
@@ -265,7 +265,7 @@ def _call_op(x1, x2, g, b, x3, dst_type, output_rstd, scale_alg=0):
 
 
 def _param_id(params):
-    dst, x3, beta, dt, shape, rstd, alg, desc = params
+    dst, x3, beta, dt, _shape, rstd, alg, desc = params
     return f"{desc}_dt{dst}_{dt}_x3{int(x3)}_b{int(beta)}_rstd{int(rstd)}_alg{alg}"
 
 

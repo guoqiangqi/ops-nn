@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -11,16 +10,11 @@
 
 import numpy as np
 
-
-__golden__ = {
-    "kernel": {
-        "index": "index_golden"
-    }
-}
+__golden__ = {"kernel": {"index": "index_golden"}}
 
 
 def index_golden(x, mask, out, indices, **kwargs):
-    '''
+    """
     Golden function for index.
     All the parameters (names and order) follow @index_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -31,30 +25,30 @@ def index_golden(x, mask, out, indices, **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     import torch
 
     bf16_mark = False
     if "bfloat16" in str(x.dtype):
         bf16_mark = True
         x = x.astype(np.float32)
-    
-    x_torch = torch.from_numpy(x)
+
+    torch.from_numpy(x)
     indices_list = [arr.astype(np.int64) for arr in indices]
-    indices_torch = torch.from_numpy(np.array(indices_list))
-    
+    torch.from_numpy(np.array(indices_list))
+
     cmd = "x_torch["
     idx = 0
     for i in range(mask.size):
         if mask[i]:
-            cmd += "indices_torch[{}]".format(idx)
+            cmd += f"indices_torch[{idx}]"
             idx += 1
         else:
             cmd += ":"
         cmd += ","
     cmd += "]"
     res = eval(cmd)
-    
+
     if bf16_mark:
         res.to(torch.bfloat16)
     res = res.numpy()

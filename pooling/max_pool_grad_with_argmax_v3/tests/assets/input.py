@@ -10,9 +10,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
-from functools import reduce
 import operator
+from functools import reduce
+
+import numpy as np
 
 __input__ = {
     "kernel": {"max_pool_grad_with_argmax_v3": "max_pool_grad_with_argmax_v3_input"}
@@ -28,7 +29,7 @@ def max_pool_grad_with_argmax_v3_input(
     strides,
     pads,
     dtype=3,
-    dilation=[1, 1],
+    dilation=None,
     ceil_mode=False,
     data_format="NCHW",
     **kwargs,
@@ -48,6 +49,8 @@ def max_pool_grad_with_argmax_v3_input(
     import torch
     import torch.nn.functional as F
 
+    if dilation is None:
+        dilation = [1, 1]
     input_dytpe_source = kwargs["input_dtypes"][0]
     if kwargs["input_dtypes"][0] == "bool":
         input_type = np.bool_

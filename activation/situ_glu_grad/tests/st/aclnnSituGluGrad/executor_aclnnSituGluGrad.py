@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -10,12 +9,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import ctypes
+
 import torch
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
 
@@ -65,7 +65,7 @@ def _situ_glu_grad_autograd(
 @register("function_situ_glu_grad")
 class FunctionSituGluGrad(BaseApi):
     def __init__(self, task_result: TaskResult):
-        super(FunctionSituGluGrad, self).__init__(task_result)
+        super().__init__(task_result)
         self.run_modes = []
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
@@ -85,7 +85,7 @@ class FunctionSituGluGrad(BaseApi):
 @register("aclnn_situ_glu_grad")
 class AclnnSituGluGradApi(AclnnBaseApi):
     def __init__(self, task_result, backend):
-        super(AclnnSituGluGradApi, self).__init__(task_result, backend)
+        super().__init__(task_result, backend)
         self.run_modes = []
 
     def init_by_input_data(self, input_data: InputDataset):
