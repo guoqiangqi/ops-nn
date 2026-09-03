@@ -536,7 +536,7 @@ function(gen_aicpu_const_symbol)
 
   add_custom_command(
     OUTPUT ${CONST_SO_OUTPUT}
-    COMMAND ${CMAKE_CXX_COMPILER} -shared ${ALL_OBJECTS}
+    COMMAND ${OPS_NN_HOST_CXX_COMPILER} -shared ${ALL_OBJECTS}
       -Wl,--whole-archive
           ${ASCEND_DIR}/lib64/libaicpu_context_host.a
           ${ASCEND_DIR}/lib64/libaicpu_nodedef_host.a
