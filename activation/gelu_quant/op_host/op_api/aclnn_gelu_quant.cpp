@@ -157,6 +157,9 @@ static bool CheckShape(const aclTensor* self, const aclTensor* inputScaleOptiona
             OP_CHECK((scaleShape.GetDim(0) != offsetShape.GetDim(0)),
                      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                              "The shape of inputOffsetOptional does not matches the shape of inputScaleOptional."),
+            OP_CHECK((scaleShape.GetDim(0) == offsetShape.GetDim(0)),
+                     OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                             "The shape of inputOffsetOptional does not match the shape of inputScaleOptional."),
                      return false);
         }
     }
