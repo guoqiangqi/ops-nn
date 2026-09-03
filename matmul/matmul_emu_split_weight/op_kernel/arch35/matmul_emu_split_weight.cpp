@@ -14,8 +14,6 @@
 #include "matmul_emu_split_weight_tiling_key.h"
 #include "../matmul_emu_split_weight_tiling_data.h"
 #include "blaze/gemm/kernel/kernel_matmul_emu_split_weight.h"
-// #include "blaze/gemm/kernel/kernel_universal.h"
-// #include "blaze/gemm/block/block_mmad.h"
 
 using namespace AscendC;
 
