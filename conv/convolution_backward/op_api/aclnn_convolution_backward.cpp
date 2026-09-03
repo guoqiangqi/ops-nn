@@ -2582,7 +2582,7 @@ static bool Is1x1DwTransToMm(const ConvolutionBackwardInputTensor& inputTensor, 
         (*params.dilation)[CONV3D_ATTR_W_IDX] != 1) {
         return false;
     }
-    // 是否是超大shape,超过l2cache(128MB)进行拦截
+    // 是否是超大shape,超过l2cache(112MB)进行拦截
     if (IsGreaterL2CacheForDw1x1(inputTensor)) {
         return false;
     }
@@ -2630,7 +2630,7 @@ static bool Is1x1DwBatchNTransToMm(const ConvolutionBackwardInputTensor& inputTe
         (*params.dilation)[CONV3D_ATTR_W_IDX] != 1) {
         return false;
     }
-    // 是否是超大shape,超过l2cache(128MB)进行拦截
+    // 是否是超大shape,超过l2cache(112MB)进行拦截
     if (IsGreaterL2CacheForDw1x1(inputTensor)) {
         return false;
     }
