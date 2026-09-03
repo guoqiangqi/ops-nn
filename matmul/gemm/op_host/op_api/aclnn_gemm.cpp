@@ -65,7 +65,7 @@ static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const acl
 {
     if (A->GetStorageFormat() != Format::FORMAT_ND || B->GetStorageFormat() != Format::FORMAT_ND ||
         C->GetStorageFormat() != Format::FORMAT_ND || out->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only supports ND");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND");
         return false;
     }
     return true;
@@ -127,7 +127,7 @@ static inline bool CheckBroadcast(const aclTensor* A, const aclTensor* B, const 
 static inline bool CheckOutShape(const aclTensor* A, const aclTensor* B, int64_t transA, int64_t transB,
                                  const aclTensor* out)
 {
-    OP_CHECK_WRONG_DIMENSION(out, 2, return false);
+    OP_CHECK_WRONG_DIMENSION(out, 2, return false); // 2 is the expected dimension of out
     auto mDim = static_cast<bool>(transA) ? A->GetViewShape().GetDim(1) : A->GetViewShape().GetDim(0);
     auto nDim = static_cast<bool>(transB) ? B->GetViewShape().GetDim(0) : B->GetViewShape().GetDim(1);
 
