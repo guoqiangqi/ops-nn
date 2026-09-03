@@ -22,6 +22,15 @@ if(UT_TEST_ALL OR OP_API_UT)
       add_subdirectory(${SUBDIR})
     endif()
   endforeach()
+
+  # White-box op-api tests call internal helpers through the UT-only shared library.
+  # Override the production hidden visibility only for this test build.
+  if(TARGET ${OPHOST_NAME}_opapi_obj)
+    add_library(${OPHOST_NAME}_opapi_ut_visibility INTERFACE)
+    target_compile_options(${OPHOST_NAME}_opapi_ut_visibility INTERFACE -fvisibility=default)
+    target_link_libraries(${OPHOST_NAME}_opapi_obj PRIVATE ${OPHOST_NAME}_opapi_ut_visibility)
+  endif()
+
   gen_aclnn_with_opdef()
 
   ## add opapi so
