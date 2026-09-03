@@ -36,6 +36,10 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (this->tiling_->r == 1) {
+            ProcessSingleSpatialElement();
+            return;
+        }
         this->ProcessOwnedStats();
         int64_t position = yStart_;
         const int64_t end = yStart_ + yCount_;
@@ -57,6 +61,82 @@ public:
     }
 
 private:
+    __aicore__ inline void ProcessSingleSpatialElement()
+    {
+        int64_t position = yStart_;
+        const int64_t end = yStart_ + yCount_;
+        while (position < end) {
+            const int64_t n = position / this->tiling_->c;
+            const int64_t cStart = position % this->tiling_->c;
+            int64_t count = end - position;
+            if (count > STAT_CHUNK) {
+                count = STAT_CHUNK;
+            }
+            if constexpr (HAS_AFFINE) {
+                if ((this->tiling_->gammaBatchStride == 0 || this->tiling_->betaBatchStride == 0) &&
+                    count > this->tiling_->c - cStart) {
+                    count = this->tiling_->c - cStart;
+                }
+            }
+
+            const int64_t gammaOffset = n * this->tiling_->gammaBatchStride + cStart;
+            const int64_t betaOffset = n * this->tiling_->betaBatchStride + cStart;
+            this->PrepareStats(position, gammaOffset, betaOffset, count);
+            ProcessSingleSpatialSpan(position, count);
+            this->WriteStats(position, count);
+            position += count;
+        }
+    }
+
+    __aicore__ inline void ProcessSingleSpatialSpan(int64_t gmOffset, int64_t count)
+    {
+        LocalTensor<T> xLocal = this->xQue_.template AllocTensor<T>();
+        DataCopyExtParams copy{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+        DataCopyPad(xLocal, this->xGm_[gmOffset], copy, pad);
+        this->xQue_.EnQue(xLocal);
+        xLocal = this->xQue_.template DeQue<T>();
+
+        LocalTensor<T> yLocal = this->yQue_.template AllocTensor<T>();
+        ComputeSingleSpatialSpan((__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ T*)yLocal.GetPhyAddr(), count);
+        this->yQue_.EnQue(yLocal);
+        yLocal = this->yQue_.template DeQue<T>();
+        DataCopyPad(this->yGm_[gmOffset], yLocal, copy);
+        this->yQue_.FreeTensor(yLocal);
+        this->xQue_.FreeTensor(xLocal);
+    }
+
+    __aicore__ inline void ComputeSingleSpatialSpan(__ubuf__ T* x, __ubuf__ T* y, int64_t count)
+    {
+        __ubuf__ float* mean = this->MeanAddr();
+        __ubuf__ float* scale = this->ScaleAddr();
+        __ubuf__ float* bias = this->BiasAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<float> meanReg;
+            RegTensor<float> scaleReg;
+            RegTensor<float> biasReg;
+            RegTensor<float> xReg;
+            RegTensor<float> yReg;
+            uint32_t validCount = static_cast<uint32_t>(count);
+            MaskReg validMask = UpdateMask<float>(validCount);
+            Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
+            Reg::LoadAlign<float, LoadDist::DIST_NORM>(scaleReg, scale);
+            if constexpr (HAS_AFFINE) {
+                Reg::LoadAlign<float, LoadDist::DIST_NORM>(biasReg, bias);
+            }
+            LoadXToFp32(x, xReg, validMask, 0);
+            if constexpr (HAS_AFFINE) {
+                Reg::Mul(yReg, xReg, scaleReg, validMask);
+                Reg::Add(yReg, yReg, biasReg, validMask);
+            } else {
+                Reg::Sub(yReg, xReg, meanReg, validMask);
+                Reg::Div(yReg, yReg, scaleReg, validMask);
+            }
+            StoreFp32ToY(y, yReg, validMask, 0);
+        }
+    }
+
     __aicore__ inline void ProcessPlane(int64_t unit, uint32_t coefficientIndex, int64_t rStart, int64_t rCount)
     {
         const int64_t gmBase = unit * this->tiling_->r + rStart;
