@@ -44,13 +44,13 @@ inline bool IndicesNeedBroadcast(gert::TilingContext* context, size_t indicesIdx
     if (firstShape == nullptr) {
         return false;
     }
-    const auto& first = firstShape->GetStorageShape();
+    const auto& first = firstShape->GetShape();
     for (uint32_t j = 1; j < indicesNum; ++j) {
         auto curShape = context->GetDynamicInputShape(indicesIdx, j);
         if (curShape == nullptr) {
             return false;
         }
-        if (curShape->GetStorageShape() != first) {
+        if (curShape->GetShape() != first) {
             return true;
         }
     }

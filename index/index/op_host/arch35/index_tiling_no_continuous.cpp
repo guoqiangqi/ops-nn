@@ -51,7 +51,7 @@ static constexpr int64_t INDEXPUT_INDEX_IDX = 4;
 static constexpr int32_t NUM_FOUR = 4;
 static constexpr int32_t NUM_EIGHT = 8;
 
-inline bool IndexNonContinuousTiling::ParamTypeIsInvalid(ge::DataType& x)
+bool IndexNonContinuousTiling::ParamTypeIsInvalid(ge::DataType& x)
 {
     std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_BOOL,     ge::DT_INT8,
                                              ge::DT_UINT8, ge::DT_INT32,   ge::DT_INT64, ge::DT_COMPLEX64};
@@ -84,7 +84,7 @@ bool IndexNonContinuousTiling::IsCapable()
     return false;
 }
 
-inline bool IndexNonContinuousTiling::IsContinuous(const gert::Shape& xShape, const gert::Stride& xStride)
+bool IndexNonContinuousTiling::IsContinuous(const gert::Shape& xShape, const gert::Stride& xStride)
 {
     int64_t validStride = 1;
     for (int64_t i = static_cast<int64_t>(xShape.GetDimNum()) - 1; i >= 0; i--) {
