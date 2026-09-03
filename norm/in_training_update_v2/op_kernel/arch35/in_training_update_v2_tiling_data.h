@@ -45,6 +45,7 @@ struct INTrainingUpdateV2TilingData {
     float momentum;
     float oneMinusMomentum;
     float epsilon;
+    float invRCorrection;
 };
 
 #endif // IN_TRAINING_UPDATE_V2_TILING_DATA_H

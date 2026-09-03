@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include "tiling_case_executor.h"
@@ -145,10 +146,12 @@ bool RunCase(const CaseConfig& config, TilingInfo& info)
     return ExecuteTiling(para, info);
 }
 
-const INTrainingUpdateV2TilingData& Data(const TilingInfo& info)
+INTrainingUpdateV2TilingData Data(const TilingInfo& info)
 {
     EXPECT_EQ(info.tilingDataSize, sizeof(INTrainingUpdateV2TilingData));
-    return *reinterpret_cast<const INTrainingUpdateV2TilingData*>(info.tilingData.get());
+    INTrainingUpdateV2TilingData data{};
+    std::memcpy(&data, info.tilingData.get(), sizeof(data));
+    return data;
 }
 
 TEST(INTrainingUpdateV2Tiling, NchwFullPairsUseIndependentAffineBroadcastStrides)
@@ -174,6 +177,9 @@ TEST(INTrainingUpdateV2Tiling, NchwFullPairsUseIndependentAffineBroadcastStrides
     EXPECT_EQ(data.hasRunning, 1);
     EXPECT_EQ(data.gammaBatchStride, 0);
     EXPECT_EQ(data.betaBatchStride, 3);
+    const double invRExact = 1.0 / 20.0;
+    EXPECT_FLOAT_EQ(data.invR, static_cast<float>(invRExact));
+    EXPECT_FLOAT_EQ(data.invRCorrection, static_cast<float>(invRExact - static_cast<double>(data.invR)));
     EXPECT_FLOAT_EQ(data.momentum, 0.25F);
     EXPECT_FLOAT_EQ(data.epsilon, 1.0e-4F);
 }

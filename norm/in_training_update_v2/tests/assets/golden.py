@@ -32,6 +32,12 @@ _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
 }
 
+_MIXED_TOLERANCE = {
+    "float16": {"rtol": 2**-9, "atol": 2**-9, "max_abs": 1e-1},
+    "float32": {"rtol": 2**-10, "atol": 2**-16, "max_abs": 1e-2},
+}
+_REQUIRED_MATCHED_RATIO = 0.99
+
 
 def _attr(kwargs, name, default):
     value = kwargs.get(name)
@@ -321,6 +327,83 @@ def _customize_inputs(
     )
 
 
+def _check_mixed_tolerance(actual, golden, output_index):
+    """Enforce the single-Golden precision gate before three-party comparison."""
+    actual_array = np.asarray(actual)
+    golden_array = np.asarray(golden)
+    if actual_array.shape != golden_array.shape:
+        raise AssertionError(
+            f"output {output_index} shape mismatch: "
+            f"actual={actual_array.shape}, golden={golden_array.shape}"
+        )
+    if actual_array.size == 0:
+        return
+
+    dtype_name = _dtype_name(actual_array.dtype)
+    limits = _MIXED_TOLERANCE.get(dtype_name)
+    if limits is None:
+        raise AssertionError(
+            f"output {output_index} has unsupported precision dtype {actual_array.dtype}"
+        )
+
+    actual_flat = actual_array.reshape(-1)
+    golden_flat = golden_array.reshape(-1)
+    golden_nan = np.isnan(golden_flat)
+    golden_posinf = np.isposinf(golden_flat)
+    golden_neginf = np.isneginf(golden_flat)
+    golden_finite = np.isfinite(golden_flat)
+    special_matches = (
+        (golden_nan & np.isnan(actual_flat))
+        | (golden_posinf & np.isposinf(actual_flat))
+        | (golden_neginf & np.isneginf(actual_flat))
+    )
+    finite_pairs = golden_finite & np.isfinite(actual_flat)
+    category_matches = special_matches | finite_pairs
+    if not np.all(category_matches):
+        mismatch_count = int(np.count_nonzero(~category_matches))
+        raise AssertionError(
+            f"output {output_index} has {mismatch_count} NaN/Inf category mismatches"
+        )
+
+    matched = special_matches.copy()
+    max_abs_error = 0.0
+    if np.any(finite_pairs):
+        actual_f64 = actual_flat[finite_pairs].astype(np.float64)
+        golden_f64 = golden_flat[finite_pairs].astype(np.float64)
+        abs_error = np.abs(actual_f64 - golden_f64)
+        finite_matched = abs_error <= (
+            limits["atol"] + limits["rtol"] * np.abs(golden_f64)
+        )
+        matched[finite_pairs] = finite_matched
+        max_abs_error = float(np.max(abs_error))
+
+    matched_ratio = float(np.count_nonzero(matched)) / float(matched.size)
+    ulp_at_one = float(np.spacing(np.array(1.0, dtype=actual_array.dtype)))
+    max_abs_limit = max(limits["max_abs"], 32.0 * ulp_at_one)
+    if matched_ratio < _REQUIRED_MATCHED_RATIO or max_abs_error > max_abs_limit:
+        raise AssertionError(
+            f"output {output_index} violates mixed tolerance: "
+            f"matched_ratio={matched_ratio:.8f} "
+            f"(required>={_REQUIRED_MATCHED_RATIO}), "
+            f"max_abs_error={max_abs_error:.8e} (limit<={max_abs_limit:.8e})"
+        )
+
+
+def _precision_pre_compare(
+    y,
+    batch_mean,
+    batch_variance,
+    golden_y,
+    golden_batch_mean,
+    golden_batch_variance,
+):
+    """Validate NPU outputs against the strict Golden without replacing cross-check."""
+    outputs = (y, batch_mean, batch_variance)
+    goldens = (golden_y, golden_batch_mean, golden_batch_variance)
+    for output_index, (actual, golden) in enumerate(zip(outputs, goldens)):
+        _check_mixed_tolerance(actual, golden, output_index)
+
+
 class _INTrainingUpdateV2Compose:
     """Independent Torch composition matching the arch35 fp32 arithmetic."""
 
@@ -448,6 +531,7 @@ class _INTrainingUpdateV2Compose:
 class INTrainingUpdateV2TestSpec:
     golden = _kernel_golden
     customize_inputs = _customize_inputs
+    pre_compare = _precision_pre_compare
     third_party = {"torch": _INTrainingUpdateV2Compose}
     tolerance = _TOL
 

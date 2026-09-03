@@ -51,6 +51,7 @@ TILING_DATA_FIELD_DEF(float, bessel);
 TILING_DATA_FIELD_DEF(float, momentum);
 TILING_DATA_FIELD_DEF(float, oneMinusMomentum);
 TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(float, invRCorrection);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(INTrainingUpdateV2, INTrainingUpdateV2TilingDataDef)
@@ -70,6 +71,8 @@ constexpr size_t OUTPUT_BATCH_MEAN = 1;
 constexpr size_t OUTPUT_BATCH_VARIANCE = 2;
 constexpr size_t ATTR_MOMENTUM = 0;
 constexpr size_t ATTR_EPSILON = 1;
+constexpr float DEFAULT_MOMENTUM = 0.1F;
+constexpr float DEFAULT_EPSILON = 1.0E-5F;
 
 constexpr uint64_t TILING_KEY_EMPTY = 1000;
 constexpr uint64_t TILING_KEY_NCHW = 2000;
@@ -114,7 +117,7 @@ ge::graphStatus INTrainingUpdateV2Tiling::GetPlatformInfo()
 {
     auto* platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        const auto* compileInfo = reinterpret_cast<const INTrainingUpdateV2CompileInfo*>(context_->GetCompileInfo());
+        const auto* compileInfo = context_->GetCompileInfo<INTrainingUpdateV2CompileInfo>();
         if (compileInfo == nullptr) {
             OP_LOGE(context_->GetNodeName(), "compile info is null");
             return ge::GRAPH_FAILED;
@@ -372,9 +375,9 @@ ge::graphStatus INTrainingUpdateV2Tiling::ParseAndValidate()
     }
     const float* momentum = attrs->GetFloat(ATTR_MOMENTUM);
     const float* epsilon = attrs->GetFloat(ATTR_EPSILON);
-    data_.momentum = (momentum == nullptr) ? 0.1f : *momentum;
+    data_.momentum = (momentum == nullptr) ? DEFAULT_MOMENTUM : *momentum;
     data_.oneMinusMomentum = 1.0f - data_.momentum;
-    data_.epsilon = (epsilon == nullptr) ? 1.0e-5f : *epsilon;
+    data_.epsilon = (epsilon == nullptr) ? DEFAULT_EPSILON : *epsilon;
 
     if (ValidateRequiredInputs() != ge::GRAPH_SUCCESS || ValidateOptionalInputs() != ge::GRAPH_SUCCESS ||
         ValidateOutputs() != ge::GRAPH_SUCCESS) {
@@ -409,7 +412,9 @@ ge::graphStatus INTrainingUpdateV2Tiling::ParseAndValidate()
                                               "shape products must be representable by int64");
         return ge::GRAPH_FAILED;
     }
-    data_.invR = 1.0f / static_cast<float>(data_.r);
+    const double invRExact = 1.0 / static_cast<double>(data_.r);
+    data_.invR = static_cast<float>(invRExact);
+    data_.invRCorrection = static_cast<float>(invRExact - static_cast<double>(data_.invR));
     data_.bessel = (data_.r == 1) ? 0.0f : static_cast<float>(data_.r) / static_cast<float>(data_.r - 1);
     tilingKey_ = (xFormat_ == ge::FORMAT_NCHW) ? TILING_KEY_NCHW : TILING_KEY_NHWC;
     return ge::GRAPH_SUCCESS;
@@ -498,7 +503,11 @@ ge::graphStatus INTrainingUpdateV2Tiling::FillTilingData()
         OP_LOGE(context_->GetNodeName(), "failed to set block dim to %" PRId64, usedCores);
         return ge::GRAPH_FAILED;
     }
-    ASCENDC_TPL_SEL_PARAM(context_, tilingKey_);
+    const uint64_t encodedTilingKey = GET_TPL_TILING_KEY(tilingKey_);
+    if (encodedTilingKey == INVALID_TILING_KEY || context_->SetTilingKey(encodedTilingKey) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "failed to encode or set tiling key %" PRIu64, tilingKey_);
+        return ge::GRAPH_FAILED;
+    }
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
         OP_LOGE(context_->GetNodeName(), "workspace size buffer is null");
