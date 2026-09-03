@@ -62,6 +62,7 @@ private:
     int64_t coreNum_ = 0;
     int64_t ubSize_ = 0;
     int64_t xDtypeSize_ = 0;
+    ge::DataType xDtype_ = ge::DT_UNDEFINED;
     int64_t unitCount_ = 0;
     int64_t cTile_ = 0;
     ge::Format xFormat_ = ge::FORMAT_RESERVED;
