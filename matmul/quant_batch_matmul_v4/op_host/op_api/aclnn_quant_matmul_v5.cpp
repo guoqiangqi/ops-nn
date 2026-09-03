@@ -485,7 +485,7 @@ static bool CheckA8W8PerblockBiasDtype(const aclTensor* bias)
 {
     if (bias != nullptr && bias->GetDataType() != op::DataType::DT_FLOAT) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
-                                              "When the quant mode is G-B, the dtype of bias must be FLOAT32");
+                                              "When the quant mode is G-B, the dtype of bias must be DT_FLOAT32");
         return false;
     }
     return true;
