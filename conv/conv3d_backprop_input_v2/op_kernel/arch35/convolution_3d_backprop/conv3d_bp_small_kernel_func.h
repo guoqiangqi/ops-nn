@@ -123,9 +123,11 @@ __aicore__ inline void LoadDedyL1Group(const LocalTensor<dedyType>& a1, uint32_t
 }
 
 __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t nStart, uint32_t curN,
-                                    uint32_t computeN)
+                                    uint32_t computeN, bool withZeroInit = true)
 {
-    InitL1ZeroFilter(b1);
+    if (withZeroInit) {
+        InitL1ZeroFilter(b1);
+    }
     uint64_t srcOffset = static_cast<uint64_t>(nStart);
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
         DataCopyPadExtParams<filterType> padParams;
@@ -199,8 +201,8 @@ __aicore__ inline void LoadBiasScaleL1(uint32_t nStart, uint32_t curN)
     }
     if (needFixToMte2Sync) {
         // MTE2搬运前必须等待上一轮Fixpipe读取完成
-        SetFlag<HardEvent::FIX_MTE2>(evtFixMte2_);
-        WaitFlag<HardEvent::FIX_MTE2>(evtFixMte2_);
+        SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_CHANNEL_WISE);
+        WaitFlag<HardEvent::FIX_MTE2>(EVENT_ID_CHANNEL_WISE);
     }
     if (hasBias_) {
         LocalTensor<biasType> biasL1(TPosition::A1, GetBiasL1OffBytes(), GetBiasL1ElemCount());
