@@ -258,38 +258,41 @@ constexpr int K2 = MID_C1 * KH * KW * C0; // 576
 // img2col mStartPt is identically 0. conv1 is the one that clips at the
 // bottom, so it carries a runtime padB1 and a runtime row count xRows.
 // ---------------------------------------------------------------------------
-// 全 fp16 让 fm 和 mid 都翻倍，HB=18 要 958 KB，超了 CPU 仿真的 512 KB。扫过一遍
-// (HB 必须整除 HO2=144，且 NCHUNK 最好整除 8 核)：
-//   HB=18 -> 958,464 B  X    HB=9  -> 571,392 B  X
-//   HB=6  -> 442,368 B  OK   每核 3 个 chunk，conv1 halo 冗余 +8.3%
-//   HB=4  -> 356,352 B  OK   每核 4.5 个（不均），冗余 +12.5%
-// HB=6 是唯一同时满足「整除、核均分、放得下」的点。
+// L1 = 1 MB。**这一版按 1 MB 排，HB = 18。**
 //
-// 切 1 MB 真机版本：把 FC2D_L1_KB 改成 1024、FC2D_HB 改成 18，下面的
-// static_assert 会自己重算并校验，不用动别的。
-// 默认 512 KB。**这是上板实测定的，不是照 ini 抄的。**
+// 之前默认是 512 KB，理由是「1 MB 那一档上板报 MTE 异常」。那个归因是错的，
+// 记在这里免得再走一遍：
 //
-// platform_config/MC62CM12AA.ini 写的是 l1_size=1048576（1 MB），我据此把几何排
-// 到了 1 MB。上板结果推翻了它：8 个核全部在同一条 GM->L1 上报 MTE 指令异常
-// （error code 179，"parameter violates the instruction constraints"），故障 PC
-// 经 addr2line 落在 dav_m510/kernel_operator_data_copy_impl.h:154，也就是 fp16 的
-// copy_gm_to_cbuf_align_v2；而按行号表分组，出事的是前缀里第一条这样的搬运
-// （burst 只有 36,864 字节，远没到任何长度上限）。
+//   当时 8 个核全部在同一条 GM->L1 上报 MTE 指令异常（error code 179），故障 PC
+//   经 addr2line 落在 dav_m510/kernel_operator_data_copy_impl.h:154（fp16 的
+//   copy_gm_to_cbuf_align_v2），按行号表分组出事的是前缀里第一条这样的搬运。
+//   1 MB 几何下 w1/w2/b1/b2 的 L1 地址是 809,984 / 846,848 / 957,440 / 957,952，
+//   全部越过 512 KB，而 fm 和 mid 都在 512 KB 以内 —— 停在第一条越界的搬运上。
+//   相关性是真的，我据此断定「可用 L1 只有 512 KB」，并把 CPU 仿真的 512 KB 上限
+//   （kernel_utils_mode_cpu.h:283）当成佐证。
 //
-// 1 MB 几何下，w1/w2/b1/b2 四段的 L1 地址分别是 809,984 / 846,848 / 957,440 /
-// 957,952 —— **全部越过 512 KB**，而 fm 和 mid 都在 512 KB 以内。停在第一条越界
-// 的搬运上，和"可用 L1 其实只有 512 KB"完全吻合。
+//   后来确认硬件 L1 确实是 1 MB（platform_config 的 l1_size=1048576 是对的），
+//   那个断定不成立。**当年那次 MTE 的真正原因至今没有定论。** 已知它不可能是
+//   cmatrixSource 那个 bug（那条只影响 mmad，不影响 MTE）。剩下的可能：HB=18 那条
+//   路上另有问题，或者运行时给这个 kernel 的 L1 配额不是整片。
 //
-// 另一条独立证据：CPU 仿真把 3510 和 5102 都截在 512 KB
-// （kernel_utils_mode_cpu.h:283 的 1024*512）。我原先把它当成仿真的局限、把 ini
-// 的 1 MB 当成事实 —— 反了。ini 的 l1_size 才是那个对不上的。
+//   这一版加了一道防线：host 的 tiling 会向平台查 L1 实际大小
+//   （PlatformAscendC::GetCoreMemSize(CoreMemType::L1, ...)）并和
+//   FusedConv2dShape::L1_USED_BYTES 比，装不下就在 tiling 阶段拒掉。所以如果平台
+//   报的是 512 KB，这次会得到一条明确的错误信息，而不是又一次 MTE 异常。
 //
-//   512/6 : L1 442,368 (84.4%)  conv1 {7,6}        144 mmad/核  33,264 拍  <- 默认
-//  1024/18: L1 958,464 (91.4%)  conv1 {8,8,7,7,7}  126 mmad/核  32,256 拍  <- 上板挂
+// 两档的对比（HB 必须整除 HO2=144，NCHUNK 最好整除 8 核）：
+//   1024/18: L1 958,464 (91.4%)  conv1 {8,8,7,7,7}  126 mmad/核  32,256 拍  <- 默认
+//    512/6 : L1 442,368 (84.4%)  conv1 {7,6}        144 mmad/核  33,264 拍  <- UT 用
 //
-// 哪天确认了 512 KB 以上真的可用，把这两个数改回 1024 / 18 即可，别的不用动。
+// UT 仍然编 512/6：CPU 仿真把 L1 截在 512 KB，1 MB 的几何在仿真里连 mid 那个
+// LocalTensor 都建不出来（CreateTensor 直接 abort）。两档走的是同一条管道 ——
+// 同一个 Dn2Nz、同一张 L1 地址表、同一条同步链、同一个 fixpipe 寻址 —— 只是 band
+// 高度和分块表不同，而分块表是从 MID_ROWS 自动推的（MakeTiles）。所以搬运探针
+// 在 512/6 上验出的结论对 1024/18 同样成立；**但 1 MB 那一档的 L1 地址表本身
+// 只由下面的 static_assert 保证，其余只能上板验。**
 #ifndef FC2D_L1_KB
-#define FC2D_L1_KB 512
+#define FC2D_L1_KB 1024
 #endif
 // HB 和 NCHUNK 也在共用头里（tiling 要按同一个数发 chunkTotal / chunksPerCore）。
 using FusedConv2dShape::HB;
@@ -485,7 +488,12 @@ constexpr int EVID_MAX_PER_KIND = 4;
 
 constexpr int L1_USED_BYTES = FM_L1_ELEMS * (int)sizeof(FmT) + MID_L1_ELEMS * (int)sizeof(MidT) +
                               W1_L1_ELEMS * (int)sizeof(WtT) + W2_L1_ELEMS * (int)sizeof(WtT) +
-                              2 * B_L1_PAD; // 442,368
+                              2 * B_L1_PAD;
+// host 的 tiling 拿共用头那份去和平台报的 L1 大小对；两份必须永远相等，否则
+// tiling 放行的几何和 kernel 实际排的地址就是两回事。
+static_assert(L1_USED_BYTES == FusedConv2dShape::L1_USED_BYTES,
+    "geometry vs shared-header L1 footprint disagree: "
+    "the host-side check would no longer guard the kernel address table");
 
 // ---------------------------------------------------------------------------
 // mac 拆半探针。0 = 正常；1 = conv1 跑两遍；2 = conv2 跑两遍。
