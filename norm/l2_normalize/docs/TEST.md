@@ -59,6 +59,14 @@
 
 分级依据 `ascendc-st-design` 用例级别标准（L0 ≤ 200、L1 500~700、L2 ≤ 20）。空 tensor 用例未按脚本默认自动派生（`--skip-empty`）：本算子空 Tensor 属 `pending_device_probe`，自动 golden 被 spec 禁止，改由探测集显式构造。
 
+blackbox_case_targets:
+
+- L0: 30
+- L1: 576
+- L2: 14
+
+> 注：探测用例（probe，9 条）位于 `probe_cases/`，不进黑盒分级口径（is_enabled=0、无 golden 断言），不计入上述 target。
+
 ## 4. 测试因子与约束设计
 
 设计中间产物位于 `tests/st/design/`（ascendc-st-design 流水线）：
@@ -157,7 +165,7 @@
 
 ### 5.4 探测用例（9 条，pending_device_probe）
 
-文件 `testcases/l2_normalize_probe_test_cases.csv`（`is_enabled=0`，无 golden、无正/负向断言）。**治理红线**（spec `pending_device_probes.governance`）：`normative_result: unset`、`automatic_golden_generation: forbidden`；仅在 Ascend950PR/DT 实测并经需求复审（`completion_gate`：结论写回 REQUIREMENTS 并复审 spec）后才能增加设备结果断言。
+文件 `probe_cases/l2_normalize_probe_test_cases.csv`（`is_enabled=0`，无 golden、无正/负向断言）。**治理红线**（spec `pending_device_probes.governance`）：`normative_result: unset`、`automatic_golden_generation: forbidden`；仅在 Ascend950PR/DT 实测并经需求复审（`completion_gate`：结论写回 REQUIREMENTS 并复审 spec）后才能增加设备结果断言。
 
 | 探查项 | 用例 | stimulus | 探测目标 |
 | --- | --- | --- | --- |
@@ -244,7 +252,7 @@ dtype 组合覆盖：float16→float16 与 float32→float32 在每一分支均�
 | TTK kernel 模式（静态） | `tests/st/arch35/ttk_kernel_l2_normalize_st.csv`（629 行，启用 601） | L0+L1 启用行 | 仓内 arch35 执行 CSV（grad 同款 26 列格式），L2/探测/dyn 行默认禁用；runner 配置 `matched_ratio=0.99` |
 | GEIR 动态模式 | `testcases/l2_normalize_l1_test_cases.csv` 中 dyn_* 5 条 | 动态维用例 | typical_shape/shape_range 见 remark；验证一进一出推导与动态 tiling |
 | 错误断言模式 | `testcases/l2_normalize_l2_test_cases.csv` | L2 14 条 | 断言调用失败 + 错误码（`attribute_value_out_of_range`/`shape_mismatch`/`dtype_not_supported`） |
-| 探测战役 | `testcases/l2_normalize_probe_test_cases.csv` | probe 9 条 | 手动启用；仅记录行为，无断言（§7 协议） |
+| 探测战役 | `probe_cases/l2_normalize_probe_test_cases.csv` | probe 9 条 | 手动启用；仅记录行为，无断言（§7 协议） |
 
 黑盒用例主交付件为 `testcases/` 下 L0/L1/L2/probe 四组 CSV（ascendc-st-design 默认目标，格式为技能 TTK CSV + `is_enabled`/`remark` 扩展列）；`arch35/ttk_kernel_l2_normalize_st.csv` 为其向仓内执行格式的汇总投影（DESIGN §6 交付件）。
 
@@ -284,7 +292,8 @@ tests/st/
 │   ├── l2_normalize_l1_test_cases.csv      # 576 条（功能）
 │   ├── l2_normalize_l1_coverage_report.yaml
 │   ├── l2_normalize_l2_test_cases.csv      # 14 条（异常）
-│   ├── l2_normalize_l2_coverage_report.yaml
+│   └── l2_normalize_l2_coverage_report.yaml
+├── probe_cases/                           # 探测用例（不进黑盒分级口径；is_enabled=0）
 │   ├── l2_normalize_probe_test_cases.csv   # 9 条（探测，is_enabled=0）
 │   └── l2_normalize_probe_coverage_report.yaml
 └── arch35/

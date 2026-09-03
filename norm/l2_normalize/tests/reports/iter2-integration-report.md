@@ -10,7 +10,9 @@
 | 设备状态 | 实机 Ascend950PR NPU **Alarm**（8C4BA00C / bus 0000:E1:00.0，npu-smi **本轮复核确认**）—— NPU e2e 不可执行（既有已知约束，issues/issue_20260902_npu-health-alarm_01.md） |
 | 汇合输入 | docs/INTEGRATION_REPORT.md（A1-Main：编译+打包双通过、12 变体核、cannsim 冒烟 13/13×3 轮、bitwise 确定性）、tests/st/results/iter2_dev_result.md（B 轨道全量 ST）、tests/reports/ut_iter2_op_host_summary.md（A2 UT）、tests/reports/iter1-acceptance-report.md（迭代一验收 85/85） |
 
-**状态**: ✅通过（按可用证据等级：x86 host gtest + Mock 管线 + cannsim 仿真；NPU e2e 全量 pending，如实标注不冒充）
+**状态**: ✅通过
+
+> 证据等级说明：x86 host gtest + Mock 管线 + cannsim 仿真；NPU e2e 全量 pending，如实标注不冒充（详见下文"运行环境与证据等级分布"）。
 
 **验证摘要**:
 

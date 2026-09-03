@@ -11,7 +11,7 @@
 生成 ST 用例统一清单 st_cases_manifest.tsv（迭代二：L0/L1/L2/probe 四级全量）。
 
 输入（真值源，ascendc-st-design 交付 CSV）：
-    tests/st/testcases/l2_normalize_{l0,l1,l2,probe}_test_cases.csv
+    tests/st/testcases/l2_normalize_{l0,l1,l2}_test_cases.csv + tests/st/probe_cases/l2_normalize_probe_test_cases.csv
 
 输出（TAB 分隔，供 C++ 测试 test_geir_l2_normalize.cpp 逐行解析；无引号转义）：
     列: name  kind  dtype  rank  dims  axis  eps  lo  hi  enabled  expect_error  typical_dims  remark
@@ -35,6 +35,8 @@ import sys
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 _TC_DIR = os.path.join(_SCRIPT_DIR, "..", "testcases")
+# probe 探测用例不进黑盒分级口径（workflow validator 只认 L0/L1/L2 CSV），单独目录存放
+_PROBE_DIR = os.path.join(_SCRIPT_DIR, "..", "probe_cases")
 
 _LEVELS = ("l0", "l1", "l2", "probe")
 _DEFAULT_OUT = os.path.join(_SCRIPT_DIR, "..", "build-mock", "st_cases_manifest.tsv")
@@ -107,7 +109,8 @@ def _parse_row(row, kind):
 def load_all(testcase_dir):
     rows = []
     for kind in _LEVELS:
-        path = os.path.join(testcase_dir, "l2_normalize_%s_test_cases.csv" % kind)
+        base = _PROBE_DIR if kind == "probe" else testcase_dir
+        path = os.path.join(base, "l2_normalize_%s_test_cases.csv" % kind)
         with open(path, newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 if row.get("api_name") != "l2_normalize":

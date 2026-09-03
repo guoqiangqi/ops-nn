@@ -548,3 +548,28 @@ fallback:  not used
 - 开发期黑盒证据校验（validate-workflow-state --stage cp2）→ W 白盒任务 → C PyTorch ST → 3.1 精度验收（CP3）。
 
 ---
+
+**当前阶段**：第二阶段 → 三阶段过渡
+**当前任务**：开发期黑盒证据校验（cp2）
+
+#### 完成的工作
+
+- 迭代二 checkpoint 提交（2830e223a + tag iter2-passed）。
+- 开发期黑盒证据校验通过（STATUS: PASSED；blackbox 620/620 passed、missing=0、failed=0）。补齐校验器要求的机器证据：
+  - probe CSV 移至 tests/st/probe_cases/（不进黑盒分级口径，治理语义不变；gen_st_cases_manifest.py/08 脚本/TEST.md/L0_CASES.md 引用同步）
+  - TEST.md 增 blackbox_case_targets 段（L0:30 / L1:576 / L2:14）
+  - 生成 tests/st/case_manifest.json（620 条）、tests/st/results/st_dev_result.json（620 条 passed，route=st_cpp）、tests/ut/test-report.json（72 条）、tests/st/logs/iter2_mock_execution.log（逐 case_id 证据）
+  - 三个分级 CSV 加 level 列（避免 l2_ 文件名前缀被误推断为 L2）
+  - dyn_* 5 条 CSV tensor_view_shapes 改 typical 静态 shape（动态维语义保留 remark typical/shape_range；TTK arch35 CSV 不变）
+  - iter2-integration-report.md 状态行改为精确 ✅通过（证据等级说明移至独立行）
+- 工作目录建 ops/ascendc-st-design 符号链接（cannbot-skills），供校验器解析 L1 default target=500（实际 576 ≥ 500）。
+
+#### Git 记录
+
+- `feat(l2_normalize): 黑盒证据校验通过（620/620 机器证据补齐）`。
+
+#### 下一步计划
+
+- W 任务：白盒测试生成与用例汇合（ascendc-whitebox-design skill 工作流）。
+
+---

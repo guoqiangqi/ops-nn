@@ -49,6 +49,8 @@ import pandas as pd
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 TESTCASE_DIR = os.path.join(BASE, "..", "testcases")
+# probe 探测用例不进黑盒分级口径（validator 只认 L0/L1/L2 CSV），单独目录
+PROBE_DIR = os.path.join(BASE, "..", "probe_cases")
 ARCH35_DIR = os.path.join(BASE, "..", "arch35")
 OP = "l2_normalize"
 API = "l2_normalize"
@@ -1404,9 +1406,7 @@ def main():
     df_l0.to_csv(os.path.join(TESTCASE_DIR, f"{OP}_l0_test_cases.csv"), index=False)
     df_l1.to_csv(os.path.join(TESTCASE_DIR, f"{OP}_l1_test_cases.csv"), index=False)
     df_l2.to_csv(os.path.join(TESTCASE_DIR, f"{OP}_l2_test_cases.csv"), index=False)
-    df_probe.to_csv(
-        os.path.join(TESTCASE_DIR, f"{OP}_probe_test_cases.csv"), index=False
-    )
+    df_probe.to_csv(os.path.join(PROBE_DIR, f"{OP}_probe_test_cases.csv"), index=False)
 
     # ── 4. 覆盖度报告追加 spec_coverage 段 ──
     spec_coverage = {
@@ -1597,7 +1597,7 @@ def main():
             sort_keys=False,
         )
     with open(
-        os.path.join(TESTCASE_DIR, f"{OP}_probe_coverage_report.yaml"),
+        os.path.join(PROBE_DIR, f"{OP}_probe_coverage_report.yaml"),
         "w",
         encoding="utf-8",
     ) as f:

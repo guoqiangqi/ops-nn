@@ -138,7 +138,7 @@ Mock 断言语义 = 公开契约校验镜像（dtype → rank → axis 次序对
 
 ## 7. probe 治理登记（9 条，不生成 golden 断言）
 
-`testcases/l2_normalize_probe_test_cases.csv` 全部 `is_enabled=0`；C++ 测试 [7] 逐条治理断言（enabled=0 且无错误断言）。
+`probe_cases/l2_normalize_probe_test_cases.csv` 全部 `is_enabled=0`；C++ 测试 [7] 逐条治理断言（enabled=0 且无错误断言）。
 
 | 探查项 | 用例 | stimulus | 状态 |
 | --- | --- | --- | --- |
