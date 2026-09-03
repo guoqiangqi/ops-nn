@@ -1179,30 +1179,9 @@ static bool CheckN2HTransposeNativeAttrAvailable(const aclTensor* input, const a
     return CheckN2HTransposeAttrCriteria(wi, cin);
 }
 
-struct N2HNoHkWkProbeParams {
-    int inputDtypeBytes;
-    int weightDtypeBytes;
-    int64_t batch;
-    int64_t wi;
-    int64_t wk;
-    int64_t strideW;
-    int64_t outputPaddingW;
-};
-
-struct N2HNoHkWkProbeResult {
-    uint64_t wo;
-    uint64_t h1024;
-    uint64_t requiredL1;
-};
-
-static bool GetN2HNoHkWkProbeParams(const aclTensor* input, const aclTensor* weight, const aclIntArray* stride5,
-                                    const aclIntArray* outputPadding5, N2HNoHkWkProbeParams& params)
+static bool CheckN2HNoHkWkL1Probe(const aclTensor* input, const aclTensor* weight, const aclIntArray* stride5,
+                                    const aclIntArray* outputPadding5)
 {
-    const auto inputDtype = input->GetDataType();
-    const auto weightDtype = weight->GetDataType();
-    const int inputDtypeBytes = ge::GetSizeByDataType(inputDtype);
-    const int weightDtypeBytes = ge::GetSizeByDataType(weightDtype);
-
     if (stride5 == nullptr || outputPadding5 == nullptr || stride5->Size() != conv3dDimNum ||
         outputPadding5->Size() != conv3dDimNum) {
         OP_LOGD("[N2H] no-HkWk L1 probe rejected invalid stride/outputPadding arrays.");
@@ -1222,13 +1201,8 @@ static bool GetN2HNoHkWkProbeParams(const aclTensor* input, const aclTensor* wei
                 batch, wi, wk, strideW, outputPaddingW);
         return false;
     }
-    params = {inputDtypeBytes, weightDtypeBytes, batch, wi, wk, strideW, outputPaddingW};
-    return true;
-}
 
-static N2HNoHkWkProbeResult CalculateN2HNoHkWkProbe(const N2HNoHkWkProbeParams& params)
-{
-    const uint64_t wo = (params.wi - 1) * params.strideW + params.wk + params.outputPaddingW;
+    const uint64_t wo = (wi - 1) * strideW + wk + outputPaddingW;
     uint64_t curHo = 0;
     if (N2H_NO_HKWK_BASE_M % wo == 0 || wo % N2H_NO_HKWK_BASE_M == 0) {
         curHo = N2H_NO_HKWK_BASE_M / wo + static_cast<uint64_t>(N2H_NO_HKWK_BASE_M % wo != 0);
@@ -1237,19 +1211,11 @@ static N2HNoHkWkProbeResult CalculateN2HNoHkWkProbe(const N2HNoHkWkProbeParams& 
     } else {
         curHo = 2;
     }
-    const uint64_t h1024 = std::min(static_cast<uint64_t>(params.batch), curHo);
-    const uint64_t k0 = N2H_CUBE_BLOCK_BYTES / static_cast<uint64_t>(params.weightDtypeBytes);
+    const uint64_t h1024 = std::min(static_cast<uint64_t>(batch), curHo);
+    const uint64_t aProbe = h1024 * static_cast<uint64_t>(wi) * static_cast<uint64_t>(strideW) * N2H_CUBE_BLOCK_BYTES;
+    const uint64_t bProbe = static_cast<uint64_t>(wk) * N2H_CUBE_BLOCK_BYTES * N2H_NO_HKWK_BASE_N;
+    uint64_t requiredL1 = aProbe + bProbe;
 
-    const uint64_t aProbe = static_cast<uint64_t>(params.inputDtypeBytes) * h1024 *
-                            static_cast<uint64_t>(params.wi) * static_cast<uint64_t>(params.strideW) * k0;
-    const uint64_t bProbe = static_cast<uint64_t>(params.weightDtypeBytes) * static_cast<uint64_t>(params.wk) * k0 *
-                            N2H_NO_HKWK_BASE_N;
-    return {wo, h1024, aProbe + bProbe};
-}
-
-static bool CheckN2HNoHkWkPlatformL1(const N2HNoHkWkProbeParams& params,
-                                     const N2HNoHkWkProbeResult& result)
-{
     auto platformInfo = GetCurrentPlatformInfo().GetPlatformInfos();
     uint64_t availableL1 = 0;
     if (platformInfo == nullptr) {
@@ -1262,24 +1228,12 @@ static bool CheckN2HNoHkWkPlatformL1(const N2HNoHkWkProbeParams& params,
         return false;
     }
 
-    const bool enabled = result.requiredL1 <= availableL1;
-    OP_LOGD("[N2H] no-HkWk L1 probe %s: required=%lu, available=%lu, N=%lld, H1024=%lu, Wi=%lld, Wo=%lu, "
-            "Wk=%lld, strideW=%lld, outputPaddingW=%lld, inputBytes=%d, weightBytes=%d.",
-            enabled ? "passed" : "rejected", result.requiredL1, availableL1, params.batch, result.h1024, params.wi,
-            result.wo, params.wk, params.strideW, params.outputPaddingW, params.inputDtypeBytes,
-            params.weightDtypeBytes);
+    const bool enabled = requiredL1 <= availableL1;
+    OP_LOGD("[N2H] no-HkWk L1 probe %s: required=%lu, available=%lu, N=%lld, Wi=%lld, "
+            "Wk=%lld, strideW=%lld, outputPaddingW=%lld",
+            enabled ? "passed" : "rejected", result.requiredL1, availableL1, batch, wi,
+            wk, strideW, outputPaddingW);
     return enabled;
-}
-
-static bool CheckN2HNoHkWkL1Probe(const aclTensor* input, const aclTensor* weight, const aclIntArray* stride5,
-                                  const aclIntArray* outputPadding5)
-{
-    N2HNoHkWkProbeParams params{};
-    if (!GetN2HNoHkWkProbeParams(input, weight, stride5, outputPadding5, params)) {
-        return false;
-    }
-    const auto result = CalculateN2HNoHkWkProbe(params);
-    return CheckN2HNoHkWkPlatformL1(params, result);
 }
 
 bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, aclIntArray* stride5,
