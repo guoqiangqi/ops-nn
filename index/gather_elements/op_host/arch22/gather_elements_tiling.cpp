@@ -46,6 +46,8 @@ const int64_t TILING_MODE_FOR_LAST_AXIS = 7;
 const int64_t TILING_MODE_FOR_LAST_AXIS_GATHER = 8;
 const int64_t TILING_MODE_FOR_LAST_AXIS_DIFF_SHAPE = 9;
 const int64_t TILING_MODE_FOR_LAST_AXIS_CUT_GATHER = 10;
+// tiling mode for pure scalar fallback, supporting x/index shape not fully identical
+const int64_t TILING_MODE_SCALAR = 11;
 
 const size_t DIM_0 = 0;
 const size_t DIM_1 = 1;
@@ -136,6 +138,7 @@ private:
     int64_t CalcuRepeatUnaligned(int32_t indicesAxis, int32_t largeNumPerBlock) const;
     bool ChooseTilingModeForLastAxis(bool ifSameDimValueExceptAxis);
     bool ChooseTilingMode(bool ifSameDimValueExceptAxis);
+    ge::graphStatus ComputeScalarTiling();
 
     gert::TilingContext* tilingContext_ = nullptr;
     const GatherElementsCompileInfo* compileInfo_ = nullptr;
@@ -532,6 +535,17 @@ bool GatherElementsTiling::ChooseTilingMode(bool ifSameDimValueExceptAxis)
         tilingData_.set_tilingMode(tilingData_.get_tilingMode() + TILING_MODE_DIF);
     }
     return true;
+}
+
+// scalar fallback: pure per-element copy from gm x to gm y, works for x/index shape not fully identical
+ge::graphStatus GatherElementsTiling::ComputeScalarTiling()
+{
+    tilingData_.set_tilingMode(TILING_MODE_SCALAR);
+    int64_t indicesNum = tilingData_.get_indices_num();
+    int64_t needCoreNum = std::min(indicesNum, coreNumAll_);
+    needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
+    tilingData_.set_need_core_num(needCoreNum);
+    return ge::GRAPH_SUCCESS;
 }
 
 bool GatherElementsTiling::V2MemCheck() const
@@ -1112,9 +1126,10 @@ ge::graphStatus GatherElementsTiling::Init()
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_TILING_CHECK(!ChooseTilingMode(IfParamsIndicesSameShapeExceptAxis()),
-                    OP_LOGW(tilingContext_->GetNodeName(), "choose tiling mode failed, aicpu recommended."),
-                    return ge::GRAPH_FAILED);
+    if (!ChooseTilingMode(IfParamsIndicesSameShapeExceptAxis())) {
+        OP_LOGW(tilingContext_->GetNodeName(), "choose tiling mode failed, route to scalar branch.");
+        return ComputeScalarTiling();
+    }
     OP_LOGD(tilingContext_->GetNodeName(), "GatherElementsTiling inited");
     return ge::GRAPH_SUCCESS;
 }
@@ -1139,6 +1154,49 @@ ge::graphStatus GatherElementsTiling::SetKernelTiling()
 
 void GatherElementsTiling::TilingDataPrint()
 {
+    // scalar 分支只打印自身相关的 tiling 数据：core 数量、shape、axis 等
+    if (tilingData_.get_tilingMode() == TILING_MODE_SCALAR) {
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] tilingMode=%ld.", tilingData_.get_tilingMode());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] axis=%ld.", tilingData_.get_axis());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] dims=%ld.", tilingData_.get_dims());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] need_core_num=%ld.",
+                tilingData_.get_need_core_num());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] indices_num=%ld.",
+                tilingData_.get_indices_num());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] params_shape_0=%ld.",
+                tilingData_.get_params_shape_0());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] params_shape_1=%ld.",
+                tilingData_.get_params_shape_1());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] params_shape_2=%ld.",
+                tilingData_.get_params_shape_2());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] params_shape_3=%ld.",
+                tilingData_.get_params_shape_3());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] params_shape_4=%ld.",
+                tilingData_.get_params_shape_4());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] params_shape_5=%ld.",
+                tilingData_.get_params_shape_5());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] params_shape_6=%ld.",
+                tilingData_.get_params_shape_6());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] params_shape_7=%ld.",
+                tilingData_.get_params_shape_7());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] indices_shape_0=%ld.",
+                tilingData_.get_indices_shape_0());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] indices_shape_1=%ld.",
+                tilingData_.get_indices_shape_1());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] indices_shape_2=%ld.",
+                tilingData_.get_indices_shape_2());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] indices_shape_3=%ld.",
+                tilingData_.get_indices_shape_3());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] indices_shape_4=%ld.",
+                tilingData_.get_indices_shape_4());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] indices_shape_5=%ld.",
+                tilingData_.get_indices_shape_5());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] indices_shape_6=%ld.",
+                tilingData_.get_indices_shape_6());
+        OP_LOGD(tilingContext_->GetNodeName(), "[tilingData-scalar] indices_shape_7=%ld.",
+                tilingData_.get_indices_shape_7());
+        return;
+    }
     if (tilingData_.get_useV2() != 1) {
         OP_LOGD(tilingContext_->GetNodeName(), "[tilingData] tilingMode=%ld.", tilingData_.get_tilingMode());
         OP_LOGD(tilingContext_->GetNodeName(), "[tilingData] axis=%ld.", tilingData_.get_axis());

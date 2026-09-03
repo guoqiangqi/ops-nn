@@ -13,6 +13,7 @@
  * \brief
  */
 #include "gather_elements.h"
+#include "gather_elements_scalar.h"
 #include "gather_elements_v2_scalar.h"
 #include "gather_elements_v2_transpose.h"
 #include "gather_elements_v2_last_dim.h"
@@ -52,6 +53,11 @@ extern "C" __global__ __aicore__ void gather_elements(GM_ADDR x, GM_ADDR index, 
     AscendC::TPipe tpipe;
     if (tilingData.useV2 == 1) {
         RouteToV2Kernel<DTYPE_X, DTYPE_INDEX>(x, index, y, workspace, tilingData.v2Mode, tilingData.v2Data, tpipe);
+        return;
+    }
+    if (tilingData.tilingMode == Tiling_MODE_SCALAR) {
+        AscendC::GatherElementsScalarKernel<DTYPE_X, DTYPE_INDEX> op(x, index, y, tilingData, tpipe);
+        op.Process();
         return;
     }
     AscendC::GatherElementsKernel<DTYPE_X, DTYPE_INDEX> op(x, index, y, workspace, tilingData, tpipe);
