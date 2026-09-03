@@ -306,6 +306,7 @@ stages:
             identifier: process_checkout
             uses: checkout
             with:
+              ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
           -
             name: download
             uses: obs-download
