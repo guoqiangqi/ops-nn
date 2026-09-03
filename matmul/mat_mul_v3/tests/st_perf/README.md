@@ -77,11 +77,18 @@ ls $CANN_ROOT/opp/vendors/custom_nn_nn/{op_api/lib/libcust_opapi.so,op_proto/lib
 ### 4.1 一键执行（推荐）
 
 ```bash
-cd /mnt/workspace/gitCode/cann/xf/ops-nn/matmul/mat_mul_v3/tests/st_perf
+cd <源码仓>/matmul/mat_mul_v3/tests/st_perf
 
-python3 run_st_test.py --cann-root /mnt/workspace/gitCode/cann/9.0.1/cann-9.0.1
-# 等效 bash 版:
-# bash run_functional_test_v2.sh /mnt/workspace/gitCode/cann/9.0.1/cann-9.0.1
+# 默认环境（CANN 装在 /usr/local/Ascend/cann，vendor 名 custom_nn_nn）直接执行，无需参数：
+python3 run_st_test.py
+
+# CANN 安装在非默认路径时，通过 --cann-root 指定当前安装环境：
+python3 run_st_test.py --cann-root /usr/local/Ascend/cann-9.0.1
+# vendor 包名不是 custom_nn_nn 时，通过 --vendor-name 指定：
+python3 run_st_test.py --cann-root /usr/local/Ascend/cann-9.0.1 --vendor-name custom_nn
+
+# 等效 bash 版（参数含义相同）:
+# bash run_functional_test_v2.sh /usr/local/Ascend/cann-9.0.1 [custom_nn]
 ```
 
 脚本自动完成（首次运行自动编译 harness，产物在 `build_py/`）：
