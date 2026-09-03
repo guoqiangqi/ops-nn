@@ -105,11 +105,11 @@ int64_t UnsortedSegmentSumDetermTiling::GetSortTmpSize(int64_t rowsNum)
 
 ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
 {
-    OP_LOGI(context_->GetNodeName(), "Deterministic Mode tiling is begin");
+    OP_LOGI(context_->GetNodeName(), "Deterministic Mode tiling begins");
     ubSize_ -= DCACHE_SIZE;
     int64_t rowsNumInUB = FindMaxRowsInUb();
     if (rowsNumInUB <= 0) {
-        OP_LOGW(context_->GetNodeName(), "InnerDim is too large, current module does not support !!!");
+        OP_LOGW(context_->GetNodeName(), "InnerDim is too large to fit in UB, current module does not support, ubSize is %ld.", ubSize_);
         return ge::GRAPH_PARAM_INVALID;
     }
 

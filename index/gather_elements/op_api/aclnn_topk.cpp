@@ -131,13 +131,13 @@ static bool CheckParamValid(const aclTensor* self, int64_t k, int64_t dim)
     auto inputShape = self->GetViewShape();
     int64_t tmpDim = static_cast<int64_t>(inputShape.GetDimNum());
     if (tmpDim == static_cast<int64_t>(0) && dim != static_cast<int64_t>(0) && dim != static_cast<int64_t>(-1)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dimension out of range (expected to be in range of [-1, 0], but got %ld)",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dimension out of range (expected to be in the range of [-1, 0], but got %ld)",
                 dim);
         return false;
     } else if (tmpDim > 0 && (dim < -tmpDim || dim >= tmpDim)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Dimension out of range (expected to be in range of [-%ld, %ld],"
-                "but got %ld)",
+                "Dimension out of range (expected to be in the range of [-%ld, %ld],"
+                " but got %ld)",
                 tmpDim, tmpDim - 1, dim);
         return false;
     }
@@ -148,7 +148,7 @@ static bool CheckParamValid(const aclTensor* self, int64_t k, int64_t dim)
     if (k < 0 || k > tmpK) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "Selected index k out of range (max num of self.size(%ld) is %ld,"
-                "but k is %ld)",
+                " but k is %ld)",
                 tmpDim, tmpK, k);
         return false;
     }
@@ -788,16 +788,16 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
         std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
         if (IsSort(sortDimValue, k, selfTranspose) && !IsDataTypeDouble(xDType) &&
             !IsBitonicSort(k, sorted, sortPolicy)) {
-            OP_LOGD("sort, positiveDim not equal lastDim.");
+            OP_LOGD("sort, positiveDim %ld is not equal to lastDim %ld.", positiveDim, lastDim);
             topkOut = l0op::Sort(selfTranspose, -1, largest, true, indicesDType, uniqueExecutor.get());
             isHasCasted = true;
         } else if (IsSortAndTopK(sorted, k, sortDimValue, xDType) && !IsDataTypeDouble(xDType) &&
                    !IsBitonicSort(k, sorted, sortPolicy)) {
-            OP_LOGD("sort and topk, positiveDim not equal lastDim.");
+            OP_LOGD("sort and topk, positiveDim %ld is not equal to lastDim %ld.", positiveDim, lastDim);
             topkOut = SortAndTopK(selfTranspose, k, lastDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
             isHasCasted = true;
         } else if (IsRadixTopKSupported(selfTranspose, k)) {
-            OP_LOGD("radix topk supported, positiveDim not equal lastDim.");
+            OP_LOGD("radix topk supported, positiveDim %ld is not equal to lastDim %ld.", positiveDim, lastDim);
             auto topkOutFirst = l0op::Topk(selfTranspose, k, lastDim, largest, sorted, indicesDType,
                                            uniqueExecutor.get());
             valuesTopkOut = std::get<0>(topkOutFirst);
@@ -809,7 +809,7 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
             indicesCastInt32 = l0op::GatherElementsV2(indicesCast, indicesSort, lastDim, uniqueExecutor.get());
             topkOut = std::tie(valuesTopkOut, indicesCastInt32);
         } else {
-            OP_LOGD("topk, positiveDim not equal lastDim.");
+            OP_LOGD("topk, positiveDim %ld is not equal to lastDim %ld.", positiveDim, lastDim);
             topkOut = TopkWithPolicyCheck(selfTranspose, k, lastDim, largest, sorted, indicesDType, sortPolicy,
                                           uniqueExecutor.get());
         }

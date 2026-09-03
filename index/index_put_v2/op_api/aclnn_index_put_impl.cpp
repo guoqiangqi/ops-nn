@@ -181,7 +181,7 @@ static bool IsAiCPUSupportCheckIndicesArch3510(const aclTensor* selfRef, const F
     }
     // self为double/int16类型时走aicpu分支
     if (selfRef->GetDataType() == op::DataType::DT_DOUBLE || selfRef->GetDataType() == op::DataType::DT_INT16) {
-        OP_LOGD("IndexPutV2 not support int16 or float64");
+        OP_LOGD("IndexPutV2 does not support int16 or float64");
         return true;
     }
     // tiling失败走aicpu逻辑
@@ -189,7 +189,7 @@ static bool IsAiCPUSupportCheckIndicesArch3510(const aclTensor* selfRef, const F
         if (indices[i]->GetViewShape().GetDimNum() != 0 &&
             indices[i]->GetViewShape().GetShapeSize() != 0) { // Find first unscalar/unEmpty tensor
             if (indices[i]->GetViewShape().GetShapeSize() > MAX_SUPPORTTYPE_INDICES_NUM) {
-                OP_LOGD("IndexPutV2 not support indices num greater than 60000000.");
+                OP_LOGD("IndexPutV2 does not support indices num greater than 60000000, but got %ld.", static_cast<int64_t>(indices[i]->GetViewShape().GetShapeSize()));
                 return true;
             }
             break;
@@ -241,24 +241,24 @@ static bool IndexPutV2IndicesNumsLimit(const FVector<const aclTensor*, 8>& indic
     OP_LOGD("indices size is %ld, indices nums is %ld", dims, indicesNums);
     // aclnn中原本的拦截量
     if (indicesNums > MAX_SUPPORTTYPE_INDICES_NUM) {
-        OP_LOGD("IndexPutV2 not support indices num greater than 60000000.");
+        OP_LOGD("IndexPutV2 does not support indices num greater than 60000000.");
         return false;
     }
     // 高维需要进一步细化拦截量
     if (dims == 5 && indicesNums > MAX_SUPPORTTYPE_INDICES_NUM_DIM5) { // 5 is dims, 54247424 is indices limits
-        OP_LOGD("IndexPutV2 not support indices num greater than 54247424 when indices size is 5.");
+        OP_LOGD("IndexPutV2 does not support indices num greater than 54247424 when indices size is 5, but got %ld.", indicesNums);
         return false;
     }
     if (dims == 6 && indicesNums > MAX_SUPPORTTYPE_INDICES_NUM_DIM6) { // 6 is dims, 48611328 is indices limits
-        OP_LOGD("IndexPutV2 not support indices num greater than 48611328 when indices size is 6.");
+        OP_LOGD("IndexPutV2 does not support indices num greater than 48611328 when indices size is 6, but got %ld.", indicesNums);
         return false;
     }
     if (dims == 7 && indicesNums > MAX_SUPPORTTYPE_INDICES_NUM_DIM7) { // 7 is dims, 44384256 is indices limits
-        OP_LOGD("IndexPutV2 not support indices num greater than 44384256 when indices size is 7.");
+        OP_LOGD("IndexPutV2 does not support indices num greater than 44384256 when indices size is 7, but got %ld.", indicesNums);
         return false;
     }
     if (dims == 8 && indicesNums > MAX_SUPPORTTYPE_INDICES_NUM_DIM8) { // 8 is dims, 40861696 is indices limits
-        OP_LOGD("IndexPutV2 not support indices num greater than 40861696 when indices size is 8.");
+        OP_LOGD("IndexPutV2 does not support indices num greater than 40861696 when indices size is 8, but got %ld.", indicesNums);
         return false;
     }
     return true;
@@ -299,7 +299,7 @@ static bool IsAiCPUSupport(const aclTensor* selfRef, const FVector<const aclTens
     }
 
     if (selfRef->GetDataType() == op::DataType::DT_DOUBLE || selfRef->GetDataType() == op::DataType::DT_INT16) {
-        OP_LOGD("IndexPutV2 not support int16 or float64");
+        OP_LOGD("IndexPutV2 does not support int16 or float64");
         return true;
     }
 
@@ -341,7 +341,7 @@ static bool IsAiCPUSupport(const aclTensor* selfRef, const FVector<const aclTens
         (start != 0 && tailSize < TAIL_SIZE && tailSizeTranspose > MULTI_DTYPE_SUPPORT_TAIL)) {
         if ((selfRef->GetDataType() != op::DataType::DT_FLOAT16 && selfRef->GetDataType() != op::DataType::DT_FLOAT) &&
             isSupportAtomic == false) {
-            OP_LOGD("IndexPutV2 Indices_number > 100 and input_dtype is not float, aicore does not support.");
+            OP_LOGD("IndexPutV2 Indices_number > 100 and input_dtype is not float, aicore does not support, actual dtype: %d.", static_cast<int32_t>(selfRef->GetDataType()));
             return true;
         }
         if ((selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_FLOAT) &&
@@ -351,12 +351,12 @@ static bool IsAiCPUSupport(const aclTensor* selfRef, const FVector<const aclTens
             return true;
         }
         if (is910BSocVersion && !CheckType(selfRef->GetDataType(), DTYPE_910B_SUPPORT_ATOMIC)) {
-            OP_LOGD("IndexPutV2 Indices_number > 100 and input_dtype is uint8 or int64, aicore does not support.");
+            OP_LOGD("IndexPutV2 Indices_number > 100 and input_dtype is uint8 or int64, aicore does not support, actual dtype: %d.", static_cast<int32_t>(selfRef->GetDataType()));
             return true;
         }
         if (is310BSocVersion && !CheckType(selfRef->GetDataType(), DTYPE_310B_SUPPORT_ATOMIC)) {
             OP_LOGD(
-                "IndexPutV2 Indices_number > 100 and input_dtype is uint8, int8 or int64, aicore does not support.");
+                "IndexPutV2 Indices_number > 100 and input_dtype is uint8, int8 or int64, aicore does not support, actual dtype: %d.", static_cast<int32_t>(selfRef->GetDataType()));
             return true;
         }
     }
@@ -370,7 +370,7 @@ static inline bool CheckShape(const aclTensor* selfRef, const aclTensorList* ind
     // indices的size必须小于self DimSize
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
     if (indicesSize > static_cast<int64_t>(selfRef->GetViewShape().GetDimNum())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indicesSize must <= self DimSize.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indicesSize %ld must not be greater than self DimSize %ld.", indicesSize, static_cast<int64_t>(selfRef->GetViewShape().GetDimNum()));
         return false;
     }
     return true;

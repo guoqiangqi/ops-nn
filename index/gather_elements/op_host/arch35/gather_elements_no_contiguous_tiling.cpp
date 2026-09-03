@@ -55,14 +55,14 @@ ge::graphStatus GatherElementsNoContiguousTiling::GetPlatformInfo()
                     return ge::GRAPH_FAILED);
         coreNum_ = static_cast<int64_t>(compileInfoPtr->core_num);
         ubSize_ = static_cast<int64_t>(compileInfoPtr->ub_size);
-        OP_LOGD(opName_, "Get aivNum from compileInfo is: %ld", coreNum_);
+        OP_LOGD(opName_, "aivNum from compileInfo is: %ld", coreNum_);
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
         coreNum_ = static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv());
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         ubSize_ = static_cast<int64_t>(ubSizePlatForm);
-        OP_LOGD(opName_, "Get aivNum from ascendcPlatform is: %ld", coreNum_);
+        OP_LOGD(opName_, "aivNum from ascendcPlatform is: %ld", coreNum_);
     }
     OP_CHECK_IF((coreNum_ <= 0 || ubSize_ <= 0),
                 OP_LOGE_FOR_INVALID_VALUE(opName_, "coreNum, ubSize",
@@ -169,7 +169,7 @@ ge::graphStatus GatherElementsNoContiguousTiling::GetInAndOutInfo()
 
     OP_CHECK_IF(dimSize_ > MAX_DIM_LEN_EIGHT,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName_, "index", std::to_string(dimSize_).c_str(),
-                                                         "dimSize should not larger than 8"),
+                                                         "dimSize should not be larger than 8"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
@@ -245,7 +245,7 @@ inline ge::graphStatus GatherElementsNoContiguousTiling::GetAttrInfo()
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                         opName_, "x, index",
                         (std::to_string(xShape_.GetDim(i)) + ", " + std::to_string(indexShape_.GetDim(i))).c_str(),
-                        "x should larger than or equal to index of each dim value, except axis"),
+                        "x should be larger than or equal to index of each dim value, except axis"),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
