@@ -256,25 +256,41 @@ constexpr int K2 = MID_C1 * KH * KW * C0; // 576
 //
 // 切 1 MB 真机版本：把 FC2D_L1_KB 改成 1024、FC2D_HB 改成 18，下面的
 // static_assert 会自己重算并校验，不用动别的。
-// 默认按**真机的 1 MB**排。512 KB 那档留着，但不再是默认 —— 因为 CPU 仿真本来
-// 就模拟不了这条定点通路（见下面 CPUSIM 那段），留在 512 KB 换不到数值验证，
-// 白白多付 halo 冗余和 13% 的指令数。
-//   1024/18: L1 958,464 (91.4%)  conv1 {8,8,7,7,7}  126 mmad/核  32,256 拍
-//    512/6 : L1 442,368 (84.4%)  conv1 {7,6}        144 mmad/核  33,264 拍
+// 默认 512 KB。**这是上板实测定的，不是照 ini 抄的。**
+//
+// platform_config/MC62CM12AA.ini 写的是 l1_size=1048576（1 MB），我据此把几何排
+// 到了 1 MB。上板结果推翻了它：8 个核全部在同一条 GM->L1 上报 MTE 指令异常
+// （error code 179，"parameter violates the instruction constraints"），故障 PC
+// 经 addr2line 落在 dav_m510/kernel_operator_data_copy_impl.h:154，也就是 fp16 的
+// copy_gm_to_cbuf_align_v2；而按行号表分组，出事的是前缀里第一条这样的搬运
+// （burst 只有 36,864 字节，远没到任何长度上限）。
+//
+// 1 MB 几何下，w1/w2/b1/b2 四段的 L1 地址分别是 809,984 / 846,848 / 957,440 /
+// 957,952 —— **全部越过 512 KB**，而 fm 和 mid 都在 512 KB 以内。停在第一条越界
+// 的搬运上，和"可用 L1 其实只有 512 KB"完全吻合。
+//
+// 另一条独立证据：CPU 仿真把 3510 和 5102 都截在 512 KB
+// （kernel_utils_mode_cpu.h:283 的 1024*512）。我原先把它当成仿真的局限、把 ini
+// 的 1 MB 当成事实 —— 反了。ini 的 l1_size 才是那个对不上的。
+//
+//   512/6 : L1 442,368 (84.4%)  conv1 {7,6}        144 mmad/核  33,264 拍  <- 默认
+//  1024/18: L1 958,464 (91.4%)  conv1 {8,8,7,7,7}  126 mmad/核  32,256 拍  <- 上板挂
+//
+// 哪天确认了 512 KB 以上真的可用，把这两个数改回 1024 / 18 即可，别的不用动。
 #ifndef FC2D_L1_KB
-#define FC2D_L1_KB 1024
+#define FC2D_L1_KB 512
 #endif
 #ifndef FC2D_HB
-#define FC2D_HB 18
+#define FC2D_HB 6
 #endif
 constexpr int HB = FC2D_HB;
-constexpr int NCHUNK = HO2 / HB;                     // 8
-constexpr int MID_ROWS = STRIDE2 * (HB - 1) + KH;    // 37
-constexpr int XROWS = STRIDE1 * (MID_ROWS - 1) + KH; // 39
+constexpr int NCHUNK = HO2 / HB;                     // 24
+constexpr int MID_ROWS = STRIDE2 * (HB - 1) + KH;    // 13
+constexpr int XROWS = STRIDE1 * (MID_ROWS - 1) + KH; // 15
 
 // 整块 mid 的 M —— 用于 L1 尺寸和 fixpipe 的 dstStride。Wo1 = 112 = 7*16，所以
 // 它天然 16 对齐，MID_ROWS 是奇数也无所谓。
-constexpr int M1 = MID_ROWS * WO1; // 4144
+constexpr int M1 = MID_ROWS * WO1; // 1456
 
 // ---------------------------------------------------------------------------
 // conv1 的 M 子块 —— {5, 8, 8, 8, 8}。
@@ -300,10 +316,10 @@ constexpr int M1 = MID_ROWS * WO1; // 4144
 //   共享 L0C   align16(rows*WO1) * COUT1  * 4 <= 262,144  -> rows <= 9
 constexpr int MID_TILE_ROWS_MAX = 9;
 constexpr geom_detail::TileTable CONV1_TILES = geom_detail::MakeTiles(MID_ROWS, MID_TILE_ROWS_MAX, 1);
-constexpr int CONV1_M_TILES = CONV1_TILES.n;              // HB=18 -> 5
+constexpr int CONV1_M_TILES = CONV1_TILES.n;              // HB=6 -> 2
 constexpr int M1T_MAX = MID_TILE_ROWS_MAX * WO1;          // 1008，L0A/L0C 按上限分配
-constexpr const int* CONV1_TILE_ROWS = CONV1_TILES.rows;  // HB=18 -> {8,8,7,7,7}
-constexpr const int* CONV1_TILE_ROW0 = CONV1_TILES.row0;  //          {0,8,16,23,30}
+constexpr const int* CONV1_TILE_ROWS = CONV1_TILES.rows;  // HB=6 -> {7, 6}
+constexpr const int* CONV1_TILE_ROW0 = CONV1_TILES.row0;  //         {0, 7}
 
 // ---------------------------------------------------------------------------
 // conv2 的 M 子块 —— 3 块 x 6 行。不是可选项:整条 band 的 L0C 要
@@ -314,12 +330,12 @@ constexpr const int* CONV1_TILE_ROW0 = CONV1_TILES.row0;  //          {0,8,16,23
 // ---------------------------------------------------------------------------
 // HB = 6 之后整条 band 的 M2 只有 336，L0A 一槽装得下（336*48*2 = 32,256），
 // L0C 也装得下（336*96*4 = 129,024 <= 262,144），所以 conv2 退化成一块。
-constexpr int M2 = HB * WO2; // 1008
+constexpr int M2 = HB * WO2; // 336
 // L0A 一槽 align16(rows*WO2) * TILE_K2 * 2 <= 32,768 -> rows <= 6；行数必须成对
 // （Wo2 = 56，两行 = 112 = 7*16 才让 mStartPt 16 对齐）。
 constexpr int CONV2_TILE_ROWS_MAX = 6;
 constexpr geom_detail::TileTable CONV2_TILES = geom_detail::MakeTiles(HB, CONV2_TILE_ROWS_MAX, 2);
-constexpr int CONV2_M_TILES = CONV2_TILES.n;              // HB=18 -> 3，rows {6,6,6}
+constexpr int CONV2_M_TILES = CONV2_TILES.n;              // HB=6 -> 1，rows {6}
 constexpr const int* CONV2_TILE_ROWS = CONV2_TILES.rows;
 constexpr const int* CONV2_TILE_ROW0 = CONV2_TILES.row0;
 constexpr int M2T_MAX = CONV2_TILE_ROWS_MAX * WO2; // 336
@@ -404,8 +420,8 @@ constexpr int BT_SLOT_ELEMS = 512;
 //   s1     0.5 KB      s2     0.75 KB      b1  0.25 KB
 //   total 469.0 KB of 512 KB
 // ---------------------------------------------------------------------------
-constexpr int FM_L1_ELEMS = XROWS * WI * CI; // 279,552 B
-constexpr int MID_L1_ELEMS = M1 * COUT1;     // 530,432 B
+constexpr int FM_L1_ELEMS = XROWS * WI * CI; // 107,520 B
+constexpr int MID_L1_ELEMS = M1 * COUT1;     // 186,368 B
 constexpr int W1_L1_ELEMS = COUT1 * K1;      //  36,864 B
 constexpr int W2_L1_ELEMS = COUT2 * K2;      // 110,592 B
 constexpr int B1_L1_ELEMS = COUT1;           //     128 B (fp16)
@@ -420,7 +436,7 @@ constexpr int W1_L1_ADDR = MID_L1_ADDR + MID_L1_ELEMS * (int)sizeof(MidT);
 constexpr int W2_L1_ADDR = W1_L1_ADDR + W1_L1_ELEMS * (int)sizeof(WtT);
 constexpr int B1_L1_ADDR = W2_L1_ADDR + W2_L1_ELEMS * (int)sizeof(WtT);
 constexpr int B2_L1_ADDR = B1_L1_ADDR + B_L1_PAD;
-constexpr int L1_END_ADDR = B2_L1_ADDR + B_L1_PAD; // 958,464
+constexpr int L1_END_ADDR = B2_L1_ADDR + B_L1_PAD; // 442,368
 
 constexpr int L0A_S0_ADDR = 0;
 constexpr int L0A_S1_ADDR = L0A_S0_ADDR + L0A_SLOT_BYTES;
@@ -460,7 +476,7 @@ constexpr int EVID_MAX_PER_KIND = 4;
 
 constexpr int L1_USED_BYTES = FM_L1_ELEMS * (int)sizeof(FmT) + MID_L1_ELEMS * (int)sizeof(MidT) +
                               W1_L1_ELEMS * (int)sizeof(WtT) + W2_L1_ELEMS * (int)sizeof(WtT) +
-                              2 * B_L1_PAD; // 958,464
+                              2 * B_L1_PAD; // 442,368
 
 // ---------------------------------------------------------------------------
 // mac 拆半探针。0 = 正常；1 = conv1 跑两遍；2 = conv2 跑两遍。
