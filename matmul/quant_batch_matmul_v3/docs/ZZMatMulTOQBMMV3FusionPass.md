@@ -2,13 +2,16 @@
 
 ## 融合模式
 
-该融合将符合图融合pattern的MatMul/MatMulV2/MatMulV3、BatchMatMul/BatchMatMulV2/BatchMatMulV3算子转换为QuantBatchMatMulV3算子，并插入scale为1.0的常量作为QuantBatchMatMulV3的scale输入。转换后bias输入原样透传，transpose_x1/transpose_x2（BatchMatMul系列的adj_x1/adj_x2）属性原样保留，输出y的数据类型保持不变。
+该融合将MatMul/MatMulV2/MatMulV3、BatchMatMul/BatchMatMulV2/BatchMatMulV3算子转换为QuantBatchMatMulV3算子，并插入scale为1.0的常量作为scale输入，bias输入、转置属性及输出y的数据类型保持不变。
 
 ![](../../../docs/zh/figures/ZZMatMulTOQBMMV3FusionPass_1.png)
 
 ## 使用约束
 
-- 输入x1支持的数据类型：HIFLOAT8；或x1、x2为INT8且输出y为INT32，该组合仅适用于Ascend 950PR/Ascend 950DT。
+- MatMul类型包括BatchMatMul/BatchMatMulV2/MatMul/MatMulV2。
+- 输入的数据类型支持HIFLOAT8。
+- <term>Ascend 950PR/Ascend 950DT</term>：
+    - 支持输入为INT8且输出为INT32的组合。
 
 ## 支持的型号
 
