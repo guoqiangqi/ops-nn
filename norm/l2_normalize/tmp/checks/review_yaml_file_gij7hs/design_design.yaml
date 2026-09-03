@@ -1,0 +1,251 @@
+type: design
+strategies:
+- id: S1
+  name: 架构匹配
+  verdict: ✅
+  design_desc: RegBase（SIMD-Regbase）四层模型：Host/tiling层→kernel outer shell（TPipe/TQue/TBuf）→UB层CopyIn→Compute→CopyOut→VF层（__VEC_SCOPE__内RegTensor/MaskReg寄存器计算）；目标DAV_3510/arch35/ascend950；AIV-only纯Vector、无Cube/L1、无workspace；单kernel入口经模板参数编译期分发（DESIGN.md
+    §2/§3.1/§3.5）
+  impl_desc: op_kernel/l2_normalize.cpp:38-74单入口if constexpr二级分发；:41 KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY)；:42
+    REGISTER_NONE_TILING；arch35全部模板__VEC_SCOPE__+RegTensor/MaskReg+TPipe/TQue/TBuf；核数/UB运行时GetCoreNumAiv/GetCoreMemSize（tiling.cpp:99-109），代码无248KB/核数容量字面量；WS_SYS_SIZE=0；无Cube/L1路径
+- id: S2
+  name: 分支覆盖
+  verdict: ✅
+  design_desc: §3.4判定优先级表7条（1 EMPTY/2 ELEWISE/3 AR_FULLLOAD/4 AR_SPLIT_D/5 ARA全载/6
+    ARA分载/7 MULTI_SEG）+§3.5各模板运行期分支（核裁剪、isLastBlock、尾chunk、首批/后续批、单批/多批、endsWithA、dtype
+    fp16/fp32）
+  impl_desc: tiling.cpp:793-816七级判定齐全；ARA全载/分载合一经rChunk=min(rSize,rChunkMax)（:510）显式留痕；kernel侧核裁剪（elewise.h:68/full_load.h:62/split_d.h:77/ara_strided.h:82/multi_seg.h:74）、isLastBlock（elewise.h:74-76）、尾chunk（split_d.h:126/177）、b==0/b>0与numBatches==1/>1（ara_strided.h:179-209）、endsWithA（multi_seg.h:117-146/229/428）、dtype分支（common.h:91/104）；无设计缺失分支，无越权新增语义分支（0→1防御clamp仅防御性）
+- id: S3
+  name: API清单
+  verdict: ✅
+  design_desc: §3.6/§3.7 API映射表：DataCopyPad（blockLen有效字节+rightPadding补零）、Reg::DataCopy（DIST_BRC_B32/DIST_UNPACK_B16/DIST_PACK_B32）、Cast（b16→b32
+    widening ZEROING/b32→b16 CAST_RINT）、Mul/Maxs/Sqrt/Div/Add、ReduceSum<AR/RA>显式sharedTmpBuffer重载（srcShape用对齐宽）、Level
+    2 ReduceSum（count有效长度）、GetValue/SetValue+V_S/S_V事件同步、Duplicate、UpdateMask/CreateMask、TPipe/TQue/TBuf/InitBuffer(que,2)、GetBlockIdx、Host侧PlatformAscendC/ASCENDC_TPL_SEL_PARAM/IMPL_OP_OPTILING、REGISTER_NONE_TILING+GET_TILING_DATA_WITH_STRUCT；黑名单：TILING_KEY_IS/BEGIN_TILING_DATA_DEF全文禁用
+  impl_desc: 全部设计API按约定用途与参数形态使用（逐项对照api_prestudy.md与代码API索引一致）：AR/RA归约srcShape[1]用对齐宽（full_load.h:146-147/ara_strided.h:178）、Level
+    2 count=cnt有效长度（split_d.h:154）、V_S/S_V配对（split_d.h:157-166）、tmpBuf均为UB LocalTensor显式预留；grep确认op_kernel/op_host无TILING_KEY_IS/BEGIN_TILING_DATA_DEF实际使用（仅禁止性注释）；日落API清单0命中
+- id: S4
+  name: 数据流追踪
+  verdict: ✅
+  design_desc: §3.8：GM x→DataCopyPad(MTE2)→UB inQueueX（原生dtype，DB=2）→Reg load+Cast
+    b16→b32→FP32链Mul→ReduceSum→Maxs→Sqrt→Div→Cast收缩/直存→UB outQueueY→DataCopyPad(MTE3)→GM
+    y；FP16中间值全程寄存器不物化FP32 UB buffer；sq归约源fp32物化；无workspace、无跨核同步、零物化广播
+  impl_desc: 五模板数据流逐段与设计一致：elewise仅原生dtype双队列、FP32中间不落UB（regbase_elewise.h:84-85/137-157）；归约模板sqBuf
+    fp32物化作ReduceSum src（full_load.h:87等）；LoadAndCast/StoreY寄存器内升降精度（common.h:86-111）；广播走DIST_BRC_B32/分母向量寄存器复用（full_load.h:158、ara_strided.h:249-262）；EnQue/DeQue队列同步+split_d
+    V_S/S_V；workspace=0（tiling.cpp:788）、无SyncAll/Atomic
+- id: S5
+  name: 参数语义
+  verdict: ✅
+  design_desc: §3.3/§3.4：eps verbatim无任何值域校验（默认精确1e-4f）；axis负轴按rank转正、[-r,r)越界拒绝、sort+unique等价去重；rank∈[1,8]拒绝；dtype限fp16/fp32且y同dtype；usedCoreNum=SetBlockDim核裁剪界；ubFormer按256B向下对齐（bufferNum=4）；colsAlign2VL=ceil(rSize/128)*128；rChunkMax两步式max(1,min(rSize,255,R_ub))；EMPTY仅填eps与usedCoreNum=1；partition/mode语义值与DECL配对
+  impl_desc: tiling.cpp逐项落实：eps无校验（:162）、axis（:141-158）、rank（:776-779）、dtype（:116-122）、ubFormer（:341-343）、colsAlign2VL（:425/470/533）、SolveAraChunkMax（:294-313）、FillEmptyTiling（:369-382）；tiling_key.h:35-44值列表与SEL配对；Reduction
+    struct含MULTI_SEG扩展字段（dimCount/endsWithA/accTotal/alignedAcc/accStrides，tiling_data.h:86-91）为probe增强补充，见映射表⚠️项
+- id: S6
+  name: 伪代码映射
+  verdict: ✅
+  design_desc: §3.5入口伪代码（REGISTER_NONE_TILING+按流GET_TILING_DATA_WITH_STRUCT+6模板分发）与(1)-(6)各模板步骤：ELEWISE
+    Mul→Maxs→Sqrt→Div+MaskReg尾块；ArFullLoad批量行归约+DIST_BRC_B32逐行广播；ArSplitD两遍扫描+rowAcc标量+Level2归约；AraStrided
+    RA列归约+Add跨批合并+分母向量寄存器复用；MultiSeg嵌套展开+段间partial累加+统一Maxs→Sqrt后重扫除法；EMPTY直接return不触GM/UB
+  impl_desc: 入口逐行对应（l2_normalize.cpp:38-74）；五模板步骤完整实现。两处已记录的结构性等价偏差：①AR_SPLIT_D分母Maxs→Sqrt在Pass2每chunk广播后完成而非Pass1末尾写回tmpSumBuf槽位（split_d.h:33-38头注记录，公式顺序与逐行数值等价）；②EMPTY以no-op类实现而非裸return（l2_normalize_empty.h:30-41，与§2.2交付件清单empty.h一致，均不触GM/UB）
+- id: S7
+  name: 约束合规
+  verdict: ✅
+  design_desc: §8 Design Contract：先Maxs后Sqrt（eps位于sqrt内部，禁照抄grad顺序）；FP16强制寄存器升FP32；eps无值域校验；负轴转正越界拒绝；rank∉[1,8]拒绝；输出shape/dtype与输入一致；UB/核数运行时获取禁硬编码；队列DB=2；分母广播零物化；无workspace；repeatTimes≤255；AR行stride
+    2VL（fp32 128元素）对齐；TilingKey仅ASCENDC_TPL机制禁废弃宏；AR行批≤65535
+  impl_desc: Maxs→Sqrt顺序五模板全部正确（elewise.h:152-153、full_load.h:159-160、split_d.h:195-196、ara_strided.h:222-223、multi_seg.h:418-419）；LoadAndCast先升精度再Mul；eps
+    verbatim（tiling.cpp:162）；校验齐全（:145-152/:776-779/:116-122）；infershape一进一出（infershape.cpp:35/43）；InitBuffer(que,2,...)全模板；DIST_BRC_B32/寄存器常驻零物化广播；WS_SYS_SIZE=0；ARA_REPEAT_MAX=MS_RA_REPEAT_LIMIT=255（tiling.cpp:68、multi_seg.h:60）、MS_AR_ROWS_LIMIT=65535；AR_ROW_ALIGN_2VL=128为架构对齐常量非容量字面量；无废弃宏使用
+- id: D8
+  name: 文档格式
+  verdict: ❌
+  design_desc: ''
+  impl_desc: ''
+design_mapping:
+- element: 单kernel入口+编译期模板参数分发
+  source: DESIGN.md §3.5
+  design_desc: REGISTER_NONE_TILING+每分区GET_TILING_DATA_WITH_STRUCT，if constexpr partition/mode分发6模板，dtype经DTYPE_X按binary变体实例化
+  impl_location: op_kernel/l2_normalize.cpp:38-74
+  status: ✅
+- element: TilingKey DECL/SEL 6组合
+  source: DESIGN.md §3.2
+  design_desc: 单ASCENDC_TPL_ARGS_DECL（partition首字段+mode），6条ASCENDC_TPL_ARGS_SEL，dtype不进DECL
+  impl_location: op_kernel/arch35/l2_normalize_tiling_key.h:58-85
+  status: ✅
+- element: TilingData双struct
+  source: DESIGN.md §3.3
+  design_desc: L2NormalizeElewiseTilingData 11字段+L2NormalizeReductionTilingData公共/AR/ARA字段，Host原始字节写入与kernel
+    memcpy配对
+  impl_location: op_kernel/arch35/l2_normalize_tiling_data.h:35-92
+  status: ✅
+- element: MULTI_SEG family TilingData扩展字段
+  source: DESIGN.md §3.3
+  design_desc: §3.3字段表未定义dimCount/endsWithA/accTotal/alignedAcc/accStrides（§3.4称MULTI_SEG段内其余参数由kernel依shape/strides现场推导）
+  impl_location: op_kernel/arch35/l2_normalize_tiling_data.h:86-91
+  status: ⚠️
+- element: Host校验链（dtype/rank/axis/eps）
+  source: DESIGN.md §3.4 Step1
+  design_desc: null_input/shape_mismatch/dtype_not_supported/attribute_value_out_of_range公开错误契约；eps原样下发无值域校验
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:111-164
+  status: ✅
+- element: 平台信息动态获取
+  source: DESIGN.md §3.4 Step2
+  design_desc: PlatformAscendC的GetCoreNumAiv/GetCoreMemSize(UB)，返回0视为失败，禁硬编码
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:99-109
+  status: ✅
+- element: 判定优先级表1-7
+  source: DESIGN.md §3.4 Step3
+  design_desc: totalNum==0→EMPTY；axis空→ELEWISE；单段R尾轴按全载阈值分FULLLOAD/SPLIT_D；单段R非尾轴→ARA（rChunk留痕全载/分载）；segCount>=2→MULTI_SEG
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:793-816
+  status: ✅
+- element: 合轴DimensionCollapse
+  source: DESIGN.md §3.4
+  design_desc: A/R标记→消除size=1冗余A维（R维保留）→合并相邻同类型轴→A/R交替序列写shape/strides/segCount
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:170-249
+  status: ✅
+- element: ELEWISE tiling公式
+  source: DESIGN.md §3.4 Step4
+  design_desc: coreNum=min(ceil(totalNum*bits/32Kbit),coreNum)；blockFormer 512对齐；ubFormer=(ubSize-extraSize)*8/(4*bits)按256B向下对齐；ubLoop/ubTail商余配对
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:326-367
+  status: ✅
+- element: AR全载阈值不等式
+  source: DESIGN.md §3.10
+  design_desc: (2es+2es+4)*U*B+AlignUp(U,VL)*4+max(ComputeReduceBufSize(U*B),4096)<=ubSize-UB_RESERVED，取满足U>=1的最大值
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:270-287
+  status: ✅
+- element: AR_SPLIT_D chunkCols推导
+  source: DESIGN.md §3.10
+  design_desc: (4es+4)*C+4096+32+4<=预算，8对齐clamp[8,rSize]；numChunks/lastChunkSize
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:446-458
+  status: ✅
+- element: ARA rChunkMax两步式公式
+  source: DESIGN.md §3.4 Step4
+  design_desc: 先UB推导R_ub（tmpBuf以4KB下限代入），再精确ReduceBuf复验递减，最后max(1,min(rSize,255,R_ub))；rChunk=min(rSize,rChunkMax)
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:294-313
+  status: ✅
+- element: tileA0Len三约束取最小
+  source: DESIGN.md §3.4 Step4
+  design_desc: tileA0Len三约束取最小（UB容量/A0维度/多核负载均衡）
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:318-324
+  status: ⚠️
+- element: SetBlockDim+ASCENDC_TPL_SEL_PARAM+TilingData写入
+  source: DESIGN.md §3.4 Step5
+  design_desc: 传语义值编码；按流构造struct写入；SetBlockDim(usedCoreNum)
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:360-362
+  status: ✅
+- element: workspace=0
+  source: DESIGN.md §3.4 Step6
+  design_desc: 全部归约单核UB+寄存器内完成，无跨核两阶段合并
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:786-788
+  status: ✅
+- element: ElewiseNorm计算链
+  source: DESIGN.md §3.5(1)
+  design_desc: CopyIn→__VEC_SCOPE__内LoadAndCast→Mul→Maxs(eps)→Sqrt→Div→StoreY→CopyOut；尾块UpdateMask滑动掩码；首/尾block区分
+  impl_location: op_kernel/arch35/l2_normalize_regbase_elewise.h:106-176
+  status: ✅
+- element: ArFullLoad计算链
+  source: DESIGN.md §3.5(2)
+  design_desc: 批量CopyIn（blockCount=ubFactorN）→Duplicate预清零→sq物化（行stride colsAlign2VL）→ReduceSum<AR,true>显式tmpBuf→逐行DIST_BRC_B32广播+Maxs→Sqrt→Div→CopyOut；x行驻留复用
+  impl_location: op_kernel/arch35/l2_normalize_regbase_ar_full_load.h:109-205
+  status: ✅
+- element: ArSplitD两遍扫描
+  source: DESIGN.md §3.5(3)
+  design_desc: Pass1逐行×列chunk：LoadAndCast→Mul→sq chunk→Level2 ReduceSum→V_S→GetValue→rowAcc+=；Pass2重读x→广播分母→Div→写回
+  impl_location: op_kernel/arch35/l2_normalize_regbase_ar_split_d.h:115-241
+  status: ✅
+- element: AraStrided计算链
+  source: DESIGN.md §3.5(4)
+  design_desc: tile按rChunk行批（srcStride跨A0/dstStride=0）→sq物化→ReduceSum<RA>列归约→Add跨批合并→Maxs→Sqrt→分母向量寄存器逐行复用Div→CopyOut
+  impl_location: op_kernel/arch35/l2_normalize_regbase_ara_strided.h:124-300
+  status: ✅
+- element: RA归约dst==src别名用法
+  source: DESIGN.md §3.5(4)
+  design_desc: 设计仅规定分载批间以Add逐元素合并到分母平方累加向量，未规定批结果落点buffer
+  impl_location: op_kernel/arch35/l2_normalize_regbase_ara_strided.h:189-190
+  status: ⚠️
+- element: MultiSeg嵌套展开+段间累加
+  source: DESIGN.md §3.5(5)
+  design_desc: A轴嵌套循环，每段R按右侧有无A走AR/ARA局部策略，段间partial累加到最内A0列向量累加器，全段完成后统一Maxs→Sqrt→广播→同构重扫Div
+  impl_location: op_kernel/arch35/l2_normalize_regbase_multi_seg.h:185-544
+  status: ✅
+- element: PadDimOne统一8/9维口径
+  source: DESIGN.md §3.5(5)
+  design_desc: ≥5维经PadDimOne统一到8维（ARARARAR）或9维（ARARARARA）；A结尾奇数段序列pad到9维；R开头序列前置A[1]
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:606-613
+  status: ⚠️
+- element: EMPTY兜底分支
+  source: DESIGN.md §3.5(6)
+  design_desc: kernel直接return不访问任何GM/UB数据，仅保证不越界，不对外承诺语义
+  impl_location: op_kernel/arch35/l2_normalize_empty.h:30-41
+  status: ✅
+- element: InferShape一进一出传播
+  source: DESIGN.md §2.1(2)
+  design_desc: y.shape=x.shape、y.dtype=x.dtype、ND、shape range传播，对齐OneInOneOutDynamicInfer
+  impl_location: op_host/l2_normalize_infershape.cpp:28-78
+  status: ✅
+- element: OpDef注册与ascend950配置
+  source: DESIGN.md §2.1(2)
+  design_desc: AICore().AddConfig(ascend950)；已知rank动态shape支持、动态rank不承诺
+  impl_location: op_host/l2_normalize_def.cpp:32-47
+  status: ✅
+- element: binary.json双binary变体
+  source: DESIGN.md §3.2
+  design_desc: L2Normalize_float16/L2Normalize_float32双变体，框架按输入dtype选择，dtype不进TilingKey
+  impl_location: op_host/config/ascend950/l2_normalize_binary.json
+  status: ✅
+- element: REG_OP逐token一致+防重入guard
+  source: DESIGN.md §2.1(1)
+  design_desc: 与canndev权威基线逐token一致；可选guard写法OPS_PROTO_DEF_L2NORMALIZE
+  impl_location: op_graph/l2_normalize_proto.h:44-56
+  status: ✅
+- element: FP16寄存器升降精度不物化FP32中间buffer
+  source: DESIGN.md §3.5/§3.9
+  design_desc: LoadAndCast（DIST_UNPACK_B16+widening ZEROING）/StoreY（CAST_RINT+DIST_PACK_B32），FP32中间值全程寄存器
+  impl_location: op_kernel/arch35/l2_normalize_regbase_common.h:86-111
+  status: ✅
+- element: 分母广播零物化
+  source: DESIGN.md §3.5/§4.2
+  design_desc: AR每行DIST_BRC_B32标量广播；ARA/多段分母向量常驻寄存器逐行复用（等价src1RepStride=0），不申请广播buffer
+  impl_location: op_kernel/arch35/l2_normalize_regbase_ar_full_load.h:158
+  status: ✅
+- element: ReduceSum tmpBuf公式host/kernel对齐
+  source: DESIGN.md §3.9
+  design_desc: repeats=ceil(len/64)；bytes=ceil(repeats/8)*8*4；下限4096，两侧同公式
+  impl_location: op_host/arch35/l2_normalize_tiling.cpp:259-264
+  status: ✅
+- element: AR_FULLLOAD inQueueX行stride
+  source: DESIGN.md §3.9
+  design_desc: inQueueX行stride=colsAlign2VL（2*es+2*es+4预算口径），行尾补零
+  impl_location: op_kernel/arch35/l2_normalize_regbase_ar_full_load.h:72-84
+  status: ⚠️
+- element: op_api不创建/ACLNNTYPE=aclnn_exclude
+  source: DESIGN.md §2.1(4)/§2.2
+  design_desc: 不生成aclnn接口，op_api目录不创建，仅docs审计文档
+  impl_location: CMakeLists.txt
+  status: ✅
+deviations: []
+doc_violations:
+- doc_name: DESIGN.md
+  violation_location: DESIGN.md:146
+  desc: D1中英文之间加空格：「获取 AIV 核数」「与 UB 容量」。该空格风格全文普遍存在（中英文间空格原始匹配约476处，含代码记号相邻场景），此处为代表性定位
+  fix_suggestion: 删除中文与英文之间的空格，如「获取AIV核数」「与UB容量」，并全文统一执行D1规则
+- doc_name: DESIGN.md
+  violation_location: DESIGN.md:167
+  desc: D1中英文之间加空格：「本算子无 ACLNN 接口参数定义」
+  fix_suggestion: 改为「本算子无ACLNN接口参数定义」
+- doc_name: DESIGN.md
+  violation_location: DESIGN.md:518
+  desc: D1中英文/数字之间加空格：「Group Reduce v1 不采用的依据」
+  fix_suggestion: 改为「Group Reduce v1不采用的依据」
+- doc_name: DESIGN.md
+  violation_location: DESIGN.md:594
+  desc: D1中英文之间加空格：「行内 padding 区经 padParams 补零」
+  fix_suggestion: 改为「行内padding区经padParams补零」
+- doc_name: REQUIREMENTS.md
+  violation_location: REQUIREMENTS.md:219
+  desc: D1中英文/数字与中文之间加空格：「950 纯浮点路径」「x 全/混合 NaN → 输出全 NaN」
+  fix_suggestion: 删除数字/英文与中文之间的空格，如「950纯浮点路径」「x全/混合NaN」
+- doc_name: REQUIREMENTS.md
+  violation_location: REQUIREMENTS.md:225
+  desc: D1英文与中文之间加空格：「真机 GE IR 调用」
+  fix_suggestion: 改为「真机GE IR调用」
+- doc_name: REQUIREMENTS.md
+  violation_location: REQUIREMENTS.md:122-126
+  desc: D2列表项标点混用：前3项（算子名称/算子目录名/仓规划）末尾无句号，第4项（功能）以句号结尾
+  fix_suggestion: 统一列表末尾标点：要么4项均不加句号，要么4项均加句号
+group_name: design

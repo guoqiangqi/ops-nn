@@ -1,0 +1,5 @@
+type: clause
+clause_id: PERF-1
+clause_title: 循环内禁止逐元素操作
+category: clause
+status: PASS

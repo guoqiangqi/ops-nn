@@ -3727,7 +3727,7 @@
   "passed": 620,
   "failed": 0
  },
- "note": "真实 NPU（Ascend950PR）全量证据：L0=GE IR e2e 30/30；L1=TTK kernel binary-only 571 + GE 动态维 e2e 5；L2=GE 调用级拒绝断言 11 + 框架级行为定性记录 3（算子侧校验完备有 UT 证据）。运行日期 2026-09-03。",
+ "note": "真实 NPU（Ascend950PR）全量证据：L0=GE IR e2e 30/30；L1=TTK kernel binary-only 571 + GE 动态维 e2e 5；L2=GE 调用级拒绝断言 11 + 框架级行为定性记录 3（算子侧校验完备有 UT 证据）。运行日期 2026-09-03。 2026-09-03 20:40 代码检视修复后全量真机回归 601/601 PASS（零回归），检视触发 case 被新校验正确拒绝。",
  "evidence_sources": [
   "tests/st run.sh --real --all（GE IR e2e 30/30）",
   "TTK kernel --binary-only 629 行 CSV（601 启用全 PASS，结果 /tmp/l2n_kernel_batch_result.csv 归档见 tests/reports）",

@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-3.1
+clause_title: 外部输入数据需要做合法性校验
+category: clause
+status: PASS

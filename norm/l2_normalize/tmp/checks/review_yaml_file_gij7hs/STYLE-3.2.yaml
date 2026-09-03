@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-3.2
+clause_title: 注释使用 `//`，与代码间有空格
+category: style
+status: PASS

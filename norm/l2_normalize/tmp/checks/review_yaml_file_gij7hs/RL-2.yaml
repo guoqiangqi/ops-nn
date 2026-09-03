@@ -1,0 +1,40 @@
+clause_id: RL-2
+clause_title: 外部数据作为数组索引时必须确保在数组大小范围内
+status: PASS
+side: 混合（Kernel + Tiling）
+files_checked:
+- op_kernel/l2_normalize.cpp
+- op_kernel/arch35/l2_normalize_tiling_key.h
+- op_kernel/arch35/l2_normalize_tiling_data.h
+- op_kernel/arch35/l2_normalize_regbase_common.h
+- op_kernel/arch35/l2_normalize_regbase_elewise.h
+- op_kernel/arch35/l2_normalize_empty.h
+- op_kernel/arch35/l2_normalize_regbase_ar_full_load.h
+- op_kernel/arch35/l2_normalize_regbase_ar_split_d.h
+- op_kernel/arch35/l2_normalize_regbase_ara_strided.h
+- op_kernel/arch35/l2_normalize_regbase_multi_seg.h
+- op_host/l2_normalize_def.cpp
+- op_host/l2_normalize_infershape.cpp
+- op_host/arch35/l2_normalize_tiling.h
+- op_host/arch35/l2_normalize_tiling.cpp
+checked_summary: H0=所有数组索引在界内 / H1=存在越界索引，逐文件假设检验后 H0 成立，判定 PASS。 Kernel 侧：(1) GetBlockIdx()
+  核索引在全部 5 个计算模板均有核裁剪防御，完全符合条例 Kernel 侧校验示例模式 —— regbase_elewise.h:68（coreIdx_ >=
+  usedCoreNum_ || coreIdx_ >= blockNum_ 双重判断）、regbase_ar_full_load.h:62、regbase_ar_split_d.h:77、
+  regbase_ara_strided.h:82、regbase_multi_seg.h:74（越界核提前 return 不触 GM/UB）。 (2) 动态计算偏移均有显式钳制：ara_strided.h:114
+  tileEnd=Min(tileBegin+tilesPerCore_, tilesTotal_)、:127 tileCols=Min(tileA0Len_,
+  a0Size_-colStart) 尾 tile 有效列、:152 rCount=Min(rChunk_, rSize_-rBase) 尾批行；multi_seg.h:96
+  groupEnd_ 同款 Min 钳制、 :232/:241/:430/:437 行列批 MinT 尾界；split_d.h:126/:177 尾 chunk
+  取 lastChunkSize_ 有效长度。(3) t/a1Idx/a0TileIdx 分解（ara_strided.h:116-117）由 t < tileEnd
+  <= tilesTotal_ 循环界保证 a1Idx < a1Size、a0TileIdx < a0Outer_。(4) multi_seg Traverse
+  编译期递归双保护（multi_seg.h:201 kDim+2 >= dimCount_ 终止、:209 kDim+1 < MS_MAX_DIMS），shape_[kDim]
+  实际访问 kDim <= 6 < 9 在界。(5) 其余索引模式均落入条例 Kernel 侧排除规则：TilingData 来源索引（shape_/strides_/accStrides_、dimCount_-2
+  等， Host 侧 FillMultiSegTiling 保证 dimCount <= 9）、循环边界内索引（rowIdx < calcRowNum、 chunkIdx
+  < numChunks_、i < repeatCount）、GM/UB 偏移来自 Tiling（coreIdx_*blockFormer_ 等）。(6) UB
+  lane 级满寄存器尾载由 VREG_SLACK_BYTES=256 / +V_LENGTH slack 预算覆盖 （regbase_common.h:59-62
+  注释明示设计意图，各模板 InitBuffer 与 host UB_RESERVED 对齐）。 Host 侧：(7) axis 外部属性索引先负轴折叠 + [0,
+  rank) 越界拒绝（l2_normalize_tiling.cpp:142-152）， 之后 CollapseDims:175 才用 axisList 值索引
+  isReduce[rank] 数组 —— 上游校验与风险变量同一 赋值链。(8) rank ∈ [1,8] 校验（tiling.cpp:776-779）保证 merged.size()
+  <= 8 < COLLAPSE_CAP=9， info.shape[9]/isReduce[9]/tiling->shape[9] 系列定长数组无越界路径；dimCount
+  = seq.size() <= 9 保证 phys[]/accStrides[]/norm.shape[] 访问在 [9] 容量内。(9) infershape.cpp:63-68
+  以 xMax->GetDimNum() 为界同时索引 xMin/xMax，min/max 同源同秩（框架 ShapeRange 契约）， 且 y 侧先 SetDimNum(dimNum)
+  再 SetDim。自信值 < 70%（正向证据未发现可存活违规点）。

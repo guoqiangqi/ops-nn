@@ -1,0 +1,54 @@
+type: clause
+clause_id: SEC-1.1
+clause_title: 保证静态类型安全
+category: clause
+status: FAIL
+confidence: HIGH
+problem_desc: DataCopyExtParams 的 srcStride/dstStride 在 DAV_3510（Ascend950）上为 int64_t
+  字段（SDK kernel_struct_data_copy.h:197-213，__NPU_ARCH__==3510 分支），且 950 官方文档规定 GM->UB
+  srcStride 支持 [-blockLen, 2^40-1]。但 4 处代码将 int64_t 乘积显式 static_cast<uint32_t> 后再隐式提升回
+  int64 字段：(1) ara_strided.h:280 CopyIn srcStride = (a0Size_ - tileCols) * sizeof(T_X)；(2)
+  ara_strided.h:296 CopyOut dstStride 同式；(3) multi_seg.h:257 CopyInTile srcStride
+  = (innerCols_ - cols) * sizeof(T_X)；(4) multi_seg.h:540 CopyOutTile dstStride 同式。当单维跨度
+  (a0Size - tileCols) * es 或 (innerCols - cols) * es >= 2^32 字节（即 A0 方向/最内维跨度 >= 4GB，fp32
+  需 >2^30 元素）时 uint32 回绕，MTE 块间间隔错误导致 GM 越界读写。Host tiling（CollapseDims/FillAraStridedTiling/FillMultiSegTiling）对
+  a0Size/innerCols 无上限校验，kernel 侧无 clamp，值域不受控；950 HBM 容量（64GB+）允许构造该量级张量（如 [1, 2^30+8]
+  fp32 走 ARA 路径），数学上可触发。触发场景在 L2Normalize 业务域（feature/hidden 维归一化）极罕见，但缩窄写法本身在 3510
+  上毫无必要且有害。
+code_snippet:
+  file_path: ops-nn/norm/l2_normalize/op_kernel/arch35/l2_normalize_regbase_ara_strided.h
+  start_line: 273
+  end_line: 285
+  code: "__aicore__ inline void CopyIn(int64_t a1Idx, int64_t colStart, int64_t rBase,\
+    \ int64_t rCount, int64_t tileCols)\n{\n    LocalTensor<T_X> local = inQueueX_.AllocTensor<T_X>();\n\
+    \    const int64_t base = (a1Idx * rSize_ + rBase) * a0Size_ + colStart;\n   \
+    \ DataCopyExtParams copyParams{\n        static_cast<uint16_t>(rCount),      \
+    \                       // blockCount: R rows\n        static_cast<uint32_t>(tileCols\
+    \ * sizeof(T_X)),             // blockLen: valid bytes\n        static_cast<uint32_t>((a0Size_\
+    \ - tileCols) * sizeof(T_X)), // srcStride: span the remaining A0 cols\n     \
+    \   0,                                                         // dstStride: rows\
+    \ land block-aligned\n        0};\n    DataCopyPad(local, xGm_[base], copyParams,\
+    \ {true, 0, 0, 0});\n    inQueueX_.EnQue<T_X>(local);\n}\n"
+  line_verified: true
+evidence:
+  positive:
+  - type: 规范违反
+    score: 40%
+    desc: int64_t 乘积 static_cast<uint32_t> 缩窄后传入 3510 平台 int64_t 的 srcStride/dstStride
+      字段（SDK /workspace/cannbot-debug/L2Normalize/Ascend/cann-9.2.0/x86_64-linux/asc/include/basic_api/kernel_struct_data_copy.h:211-213
+      已核实 3510 分支为 int64_t），值 >= 2^32 时回绕，属 SEC 1.1 明列的『缩窄转换』未妥善处理
+  - type: 上下文防御缺失
+    score: 30%
+    desc: Grep 确认 op_host/arch35/l2_normalize_tiling.cpp 全文与 op_kernel/arch35/ 各头文件均无
+      a0Size/innerCols 上限校验或 clamp，缩窄值域完全不受控
+  - type: 数据流风险
+    score: 15%
+    desc: a0Size/innerCols 来自外部 shape 折叠（CollapseDims），950 HBM 64GB+ 允许单维跨度达 2^33~2^36
+      字节超 uint32_t 表示范围；触发需 >=4GB 跨度的极端 shape，实际部署罕见
+  negative: []
+  confidence_value: 85%
+fix_suggestion: 删除 4 处多余的 uint32_t 缩窄，直接以 int64_t 表达式赋值（3510 字段即 int64_t）：ara_strided.h:280/296
+  与 multi_seg.h:257/540 的 static_cast<uint32_t>((a0Size_ - tileCols) * sizeof(T_X))
+  / static_cast<uint32_t>((innerCols_ - cols) * sizeof(T_X)) 改为 (a0Size_ - tileCols)
+  * static_cast<int64_t>(sizeof(T_X)) 等原生 int64 形式。可选加固：Host tiling 对 a0Size/innerCols
+  派生跨度做 2^40 字节上限校验（对齐 950 srcStride 文档上界）。

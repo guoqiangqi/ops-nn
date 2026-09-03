@@ -42,6 +42,13 @@
 - REG_OP 逐 token 一致（SHA-256 `df00078e...b2c4` 双源核对）。
 - 公式语义一致（eps 位于 sqrt 内、空 axis 不归约、FP16→FP32 中间计算）——canndev ST 基线形态用例（16x16_ax1、1x16x32_ax01）真机 PASS。
 
+## 4.2 代码检视修复后回归（2026-09-03 20:40）
+
+代码检视发现 5 个 HIGH 逻辑缺陷（MULTI_SEG 累加器无 UB 可行性校验、GM stride uint32 窄化等），全部修复后：
+- UT 72/72 无回归；
+- 真机 TTK kernel binary-only 全量 601/601 全 PASS（mere=0.0，与修复前一致，零回归）；
+- 检视缺陷触发 case `x=[2,2,40000,2] axis=[1,3]` 被新增校验正确拒绝（OP_LOGE 明确报"accumulator budget 超限"→ OPTILING_FAILURE），原静默超限缺陷闭环。
+
 ## 结论
 
 L2Normalize 在 Ascend950PR 真机上的全量精度验收通过：黑盒 620/620、白盒 738/738、UT 72/72、真机证据（kernel binary/GE e2e/动态维/负向/探测）全链路无失败、无回归。具备进入性能验收/上库阶段的条件。

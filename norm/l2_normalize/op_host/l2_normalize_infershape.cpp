@@ -27,27 +27,27 @@ static constexpr size_t OUTPUT_Y_IDX = 0;
 
 static ge::graphStatus InferShape4L2Normalize(gert::InferShapeContext* context)
 {
-    OP_LOGD(context, "Begin to do InferShape4L2Normalize.");
+    OP_LOGD(context, "Begin InferShape4L2Normalize.");
     const gert::Shape* x_shape = context->GetInputShape(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
     gert::Shape* y_shape = context->GetOutputShape(OUTPUT_Y_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
     *y_shape = *x_shape;
-    OP_LOGD(context, "End to do InferShape4L2Normalize.");
+    OP_LOGD(context, "End InferShape4L2Normalize.");
     return ge::GRAPH_SUCCESS;
 }
 
 static graphStatus InferDataType4L2Normalize(gert::InferDataTypeContext* context)
 {
-    OP_LOGD(context, "Begin to do InferDataType4L2Normalize");
+    OP_LOGD(context, "Begin InferDataType4L2Normalize");
     context->SetOutputDataType(OUTPUT_Y_IDX, context->GetInputDataType(INPUT_X_IDX));
-    OP_LOGD(context, "End to do InferDataType4L2Normalize");
+    OP_LOGD(context, "End InferDataType4L2Normalize");
     return GRAPH_SUCCESS;
 }
 
 static graphStatus InferShapeRange4L2Normalize(gert::InferShapeRangeContext* context)
 {
-    OP_LOGD(context, "Begin to do InferShapeRange4L2Normalize");
+    OP_LOGD(context, "Begin InferShapeRange4L2Normalize");
     auto xShapeRange = context->GetInputShapeRange(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapeRange);
     auto yShapeRange = context->GetOutputShapeRange(OUTPUT_Y_IDX);
@@ -56,7 +56,7 @@ static graphStatus InferShapeRange4L2Normalize(gert::InferShapeRangeContext* con
     const gert::Shape* xMin = xShapeRange->GetMin();
     const gert::Shape* xMax = xShapeRange->GetMax();
     if (xMin == nullptr || xMax == nullptr) {
-        OP_LOGD(context, "End to do InferShapeRange4L2Normalize, x shape range is not set.");
+        OP_LOGD(context, "End InferShapeRange4L2Normalize, x shape range is not set.");
         return ge::GRAPH_SUCCESS;
     }
     if (yShapeRange->GetMin() != nullptr && yShapeRange->GetMax() != nullptr) {
@@ -68,7 +68,7 @@ static graphStatus InferShapeRange4L2Normalize(gert::InferShapeRangeContext* con
             yShapeRange->GetMax()->SetDim(i, xMax->GetDim(i));
         }
     }
-    OP_LOGD(context, "End to do InferShapeRange4L2Normalize");
+    OP_LOGD(context, "End InferShapeRange4L2Normalize");
     return ge::GRAPH_SUCCESS;
 }
 

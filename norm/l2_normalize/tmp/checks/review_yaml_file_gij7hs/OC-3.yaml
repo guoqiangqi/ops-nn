@@ -1,0 +1,5 @@
+type: clause
+clause_id: OC-3
+clause_title: REG_OP 注册的算子必须实现 InferDataType
+category: clause
+status: PASS

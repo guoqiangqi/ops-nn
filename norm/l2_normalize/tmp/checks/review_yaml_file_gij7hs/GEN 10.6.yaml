@@ -1,0 +1,5 @@
+type: clause
+clause_id: GEN 10.6
+clause_title: 对于指针和引用类型的形参，如果是不需要修改的，要求使用const
+category: clause
+status: PASS

@@ -1,0 +1,99 @@
+clause_id: GEN 4.3
+status: SUSPICIOUS
+confidence: 60
+problem_desc: '常量单一职责违反(建议级): host 侧 FP32_BLOCK=8(op_host/arch35/l2_normalize_tiling.cpp:60,
+  注释 "fp32 elements per 32B block")承担双重职责。职责A(正名使用, dtype 32B 块元素数): :321(SolveAraTileCols
+  FloorAlign 粒度)/:506(numBlockCols 选择)/:561/:579(MsCost* xNumBlock)/:731-732(alignedCols
+  dtype 块对齐)。职责B(越界使用, MULTI_SEG 累加器 8-slot 对齐粒度): :647(累加器最内 extent 物理宽度 CeilAlign(shape[j],
+  FP32_BLOCK))/ :670(rowsFloor = min(rowsFull, FP32_BLOCK))/:680(rowsB AlignDown,
+  行内注释自证 "AlignDown to 8")/:693(rFloor)/:694(tileA0 8 对齐)/:699(tileA0 递减对齐)。 关键对照:
+  kernel 侧对这两职责已明确拆分为两个独立常量——FP32_BLOCK (regbase_common.h:51)与 MS_ACC_ALIGN_SLOTS=8(regbase_multi_seg.h:62,
+  注释 "fp32 slots per 32B (accumulator pad granularity)"), 证明设计者已认可两职责应分常量; host 侧未对齐拆分,
+  同一常量双职责。当前两职责值巧合相等(8==8)无行为差异, 但若任一侧粒度独立演进(如累加器 padding 改 16 slots)将引发跨侧静态不一致, 且阅读者无法从
+  FP32_BLOCK 名称得知 FillMultiSegTiling 内它表达的是累加器 padding 粒度而非 dtype 数据布局粒度。'
+fix_suggestion: host 侧 tiling.cpp 增加 constexpr int64_t MS_ACC_ALIGN_SLOTS = 8(与 kernel
+  侧 regbase_multi_seg.h:62 同名同值, 注释 accumulator pad granularity), 将 :647/:670/ :680/:693/:694/:699
+  六处累加器对齐场景改用之; FP32_BLOCK 仅保留 dtype 32B 块语义 (:321/:506/:561/:579/:731-732 不变)。
+code_snippet:
+  file_path: op_host/arch35/l2_normalize_tiling.cpp
+  start_line: 665
+  end_line: 711
+  code: '665 |     if (!endsWithA) {
+
+    666 |         // AR inner block: solve the max chunkCols at the row floor first
+    (avoids
+
+    667 |         // over-shrinking the columns when solving with the full row batch),
+    then
+
+    668 |         // maximize the row batch; ubFactorN converges to an 8-multiple
+    (issue item 2).
+
+    669 |         int64_t rowsFull = std::min(innerRows, MS_AR_ROWS_LIMIT);
+
+    670 |         int64_t rowsFloor = std::min(rowsFull, static_cast<int64_t>(FP32_BLOCK));
+
+    671 |         int64_t cols = innerCols;
+
+    672 |         while (cols > 1 && MsCostArBlock(rowsFloor, cols, accBytes, es)
+    > ubBudget) {
+
+    673 |             cols /= 2;
+
+    674 |         }
+
+    675 |         int64_t rowsB = rowsFull;
+
+    676 |         while (rowsB > 1 && MsCostArBlock(rowsB, cols, accBytes, es) > ubBudget)
+    {
+
+    677 |             rowsB--;
+
+    678 |         }
+
+    679 |         if (rowsB > FP32_BLOCK) {
+
+    680 |             rowsB = (rowsB / FP32_BLOCK) * FP32_BLOCK; // AlignDown to 8
+    (never breaks the budget)
+
+    681 |             if (rowsB < FP32_BLOCK) {
+
+    682 |                 rowsB = FP32_BLOCK;
+
+    683 |             }
+
+    684 |         }
+
+    ...
+
+    693 |         int64_t rFloor = std::min(rChunk, static_cast<int64_t>(FP32_BLOCK));
+
+    694 |         int64_t tileA0 = (innerCols < FP32_BLOCK) ? innerCols : (innerCols
+    / FP32_BLOCK) * FP32_BLOCK;
+
+    ...
+
+    699 |             tileA0 = (tileA0 / 2 / FP32_BLOCK) * FP32_BLOCK;
+
+    '
+  line_verified: false
+evidence:
+  positive:
+  - type: 规范违反
+    score: 40
+    desc: FP32_BLOCK 一常量两职责(dtype 32B 块元素数 + 累加器 8-slot 对齐粒度), 命中条款 '每个常量保证单一职责' 字面违反
+  - type: 上下文防御缺失
+    score: 30
+    desc: host 侧不存在累加器对齐粒度的独立常量; kernel 侧对照已证明职责可分且已被设计者拆分(regbase_multi_seg.h:62
+      MS_ACC_ALIGN_SLOTS=8 专门注释 accumulator pad granularity), host 侧未跟进
+  - type: 领域关联
+    score: 10
+    desc: 累加器 32B padded 布局是本算子 MULTI_SEG 的核心设计约束(issue_20260903_multi-seg-acc-alignment_01
+      五对策之一), 常量职责混用直接作用于该敏感路径
+  negative:
+  - type: 防御存在
+    score: 20
+    desc: 当前两职责值相等(8==8), 行为无差异、无运行期风险; :680 行内注释 'AlignDown to 8' 与 :668 注释 '8-multiple'
+      部分缓解了语义不自解释问题; FP32_BLOCK 在 dtype 上下文的 5 处使用(:321/:506/:561/:579/:731-732)均为正名职责,
+      混用仅限 FillMultiSegTiling 内部 6 处
+  confidence_value: 100%

@@ -174,10 +174,10 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | 第三阶段：验收 | ⬜ 未开始 | - | - | |
 | ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
 | └─ 3.2 性能达标验收 | ⬜ 未开始 | - | - | 按需求决定是否执行 |
-| 第四阶段：上库 | ⬜ 未开始 | - | - | |
-| ├─ 4.1 文档与示例 | ⬜ 未开始 | - | - | |
-| ├─ 4.2 代码检视 | ⬜ 未开始 | - | - | |
-| └─ 4.3 开发总结 | ⬜ 未开始 | - | - | |
+| 第四阶段：上库 | 🔄 进行中 | 2026-09-03 16:30 | - | |
+| ├─ 4.1 文档与示例 | ✅ 已完成 | 2026-09-03 16:30 | 2026-09-03 17:20 | README + GE 示例真机 4/4 |
+| ├─ 4.2 代码检视 | ✅ 已完成 | 2026-09-03 19:00 | 2026-09-03 20:45 | 76 条例；5 HIGH 修复闭环 + 回归 601/601 |
+| └─ 4.3 开发总结 | 🔄 进行中 | 2026-09-03 20:45 | - | |
 
 > 状态标记：⬜ 未开始 | 🔄 进行中 | ✅ 已完成 | ⏸️ 暂停 | ❌ 失败需重做
 
@@ -598,5 +598,34 @@ fallback:  not used
 #### 下一步计划
 
 - 全量 629 条真机跑批结果核验 → GEIR e2e（ST --real + dyn 动态 shape）→ probe 探测战役 → C 任务（PyTorch ST）→ 3.1 精度验收（CP3）。
+
+---
+
+**当前阶段**：第四阶段：上库
+**当前任务**：4.1 文档示例 + 4.2 代码检视 + CP5
+
+#### 完成的工作
+
+- C 任务（PyTorch ST）豁免决策：本算子 aclnn_exclude（GE IR only），torch_adapter 的 ACLNN 两段式封装不适用；PyTorch 批量验证的等价覆盖由 TTK 真机跑批（601）+ GE e2e（35）+ 白盒 pytest（738）承担（cp3 校验器契约不含 torch/ 目录）。
+- 4.1 完成：README（公式/参数/约束/调用说明，probe 结论入约束段）+ examples/test_geir_l2_normalize.cpp（4 样例）+ CMakeLists/run.sh/run.log——真机 4/4 PASS（含空 axis 逐元素语义 ±1 验证）。
+- 4.2 代码检视完成（ascendc-code-review file-review 工作流：概要+API 预研+设计探测 → 检视计划 18 组 3 波 + design-check → 逐条检视 76 条例 + style 19 + design S1-S7）：
+  - 检视结论：FAIL 5 / SUSPICIOUS 3 / PASS 68；设计一致性 S1-S7 全 ✅（D8 文档格式 ❌ 文档类）
+  - 核心缺陷：①MULTI_SEG alignedAcc 无 UB 可行性校验（合法输入 [2,2,40000,2] axis=[1,3] 静默超限）；②GM stride 4 处 uint32 窄化（>4GB 回绕）
+  - 全部修复：FillMultiSegTiling Step2.5 前置校验 + Step3 后置复检 + kernel 防御 guard；4 处 stride 改原生 int64；魔鬼数字具名化（REDUCE_TMPBUF_MIN 等 7 常量）；FP32_BLOCK 双职责拆分（MS_ACC_ALIGN_SLOTS）；LOG 语法修正
+  - 修复复验：编译部署通过 + UT 72/72 + 真机抽样 18/18 + **触发 case 被正确拒绝（OP_LOGE accumulator budget 超限 → OPTILING_FAILURE）** + **修复后全量真机回归 601/601 PASS（mere=0.0 零回归）**
+- CP5 按用户授权放行（无 HIGH 未决：5 FAIL 全闭环）。
+
+#### 关键决策
+
+- 4.2 修复策略：同根因合并修复（TIL-2/RL-4/RL-3 一组；RL-9/SEC-1.1 一组），Host 校验为主 + kernel 防御为辅；负向语义（拒绝）与 L2 公共错误契约对齐。
+- 修复后按检视处理规则重跑阶段三精度（全量 601 真机），零回归确认。
+
+#### Git 记录
+
+- `fix(l2_normalize): 代码检视 5 项 HIGH 缺陷修复（MULTI_SEG UB 校验+stride int64+常量具名化）`（4.1+4.2 产物一并提交）
+
+#### 下一步计划
+
+- 4.3 开发总结（更新 LOG/aclnn 文档调用示例）→ 流程完结。
 
 ---

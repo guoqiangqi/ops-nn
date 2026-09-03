@@ -65,6 +65,12 @@ constexpr int64_t UB_RESERVED = 8 * 1024; // TQue/TBuf alignment + scheduling ma
 constexpr int64_t AR_ROW_ALIGN_2VL = 128;
 constexpr int64_t VL_FP32 = 64;             // fp32 lanes per vector register
 constexpr int64_t REDUCE_TMPBUF_MIN = 4096; // ReduceSum sharedTmpBuffer lower bound
+constexpr int64_t CHUNK_RESULT_BYTES = 32;  // Level-2 ReduceSum chunk result buffer (mirror of kernel)
+constexpr int64_t ROW_ACC_BYTES = 4;        // fp32 row accumulator, valid bytes
+constexpr int64_t BUFFER_NUM_AR = 4;        // AR family buffer instances: in x2 + out x2 (DB=2)
+constexpr int64_t AR_SPLIT_D_PER_ELEM = 4;  // AR family per-element footprint coeff: in x2 + out x2 + sq(fp32)
+constexpr int64_t MS_ACC_ALIGN_SLOTS = 8;   // MULTI_SEG accumulator 8-slot alignment (mirror of kernel
+                                            // MS_ACC_ALIGN_SLOTS; distinct from FP32_BLOCK)
 constexpr int64_t ARA_REPEAT_MAX = 255;     // repeatTimes (uint8) upper bound
 constexpr int64_t MS_AR_ROWS_LIMIT = 65535; // MULTI_SEG AR row-batch bound (uint16 loop)
 constexpr uint32_t WS_SYS_SIZE = 0U;        // no workspace: all reductions stay on-core
@@ -269,7 +275,7 @@ static int64_t ComputeReduceBufSize(int64_t rLengthAlign)
 // Solves downward from a coarse upper bound (all terms are monotone in U).
 static int64_t SolveArFullLoadRows(int64_t colsAlign2VL, int64_t es, int64_t ubBudget)
 {
-    const int64_t perElemBytes = 4 * es + 4; // in x2 + out x2 + sq (fp32)
+    const int64_t perElemBytes = AR_SPLIT_D_PER_ELEM * es + FLOAT_BYTE; // in x2 + out x2 + sq (fp32)
     if (colsAlign2VL <= 0 || perElemBytes <= 0 || ubBudget <= REDUCE_TMPBUF_MIN) {
         return 0;
     }
@@ -293,7 +299,7 @@ static int64_t SolveArFullLoadRows(int64_t colsAlign2VL, int64_t es, int64_t ubB
 // 3) clamp by the repeat upper bound: rChunkMax = max(1, min(rSize, 255, R_ub)).
 static int64_t SolveAraChunkMax(int64_t rSize, int64_t alignedCols, int64_t es, int64_t ubBudget)
 {
-    const int64_t perElemBytes = 4 * es + 4;
+    const int64_t perElemBytes = AR_SPLIT_D_PER_ELEM * es + FLOAT_BYTE;
     if (alignedCols <= 0) {
         return 0;
     }
@@ -450,8 +456,9 @@ static ge::graphStatus FillArSplitDTiling(gert::TilingContext* context, const Co
     const int64_t rows = static_cast<int64_t>(info.a1Size);
 
     // chunkCols from the UB inequality (DESIGN.md §3.10):
-    // (4*es + 4)*C + 4096(tmpBuf) + 32(chunkResult) + 4(tmpSum) <= ubSize - UB_RESERVED.
-    int64_t chunkCols = FloorDiv(ubBudget - REDUCE_TMPBUF_MIN - 32 - 4, 4 * es + 4);
+    // (4*es+4)*C + 4096(tmpBuf) + 32(chunkResult) + 4(tmpSum) <= ubSize - UB_RESERVED.
+    int64_t chunkCols = FloorDiv(ubBudget - REDUCE_TMPBUF_MIN - CHUNK_RESULT_BYTES - ROW_ACC_BYTES,
+                                 AR_SPLIT_D_PER_ELEM * es + FLOAT_BYTE);
     chunkCols = std::max(FloorAlign(chunkCols, FP32_BLOCK), FP32_BLOCK);
     chunkCols = std::min(chunkCols, rSize);
     const int64_t numChunks = CeilDiv(rSize, chunkCols);
@@ -643,8 +650,7 @@ static ge::graphStatus FillMultiSegTiling(gert::TilingContext* context, const Co
     uint64_t accStrides[COLLAPSE_CAP] = {0};
     for (int32_t j = lastA; j >= 2; j -= 2) {
         if (j == lastA) {
-            phys[j] = static_cast<uint64_t>(
-                CeilAlign(static_cast<int64_t>(norm.shape[j]), static_cast<int64_t>(FP32_BLOCK)));
+            phys[j] = static_cast<uint64_t>(CeilAlign(static_cast<int64_t>(norm.shape[j]), MS_ACC_ALIGN_SLOTS));
             accStrides[j] = 1; // extent dim is not looped; stride is a placeholder
         } else {
             accStrides[j] = phys[j + 2];
@@ -653,6 +659,24 @@ static ge::graphStatus FillMultiSegTiling(gert::TilingContext* context, const Co
         accTotal *= norm.shape[j];
     }
     const uint64_t alignedAcc = phys[2]; // accumulator physical slots (accBuf/denBuf width)
+
+    // ---- Step 2.5: accumulator feasibility (code-review TIL-2/RL-4) ----
+    // accBuf+denBuf = 2*(alignedAcc+VL)*4 is an irreducible fixed cost of the
+    // MULTI_SEG layout: the Step 3 solve loop can only shrink row/column batches,
+    // never this term. Reject up front (public error contract) instead of
+    // silently exceeding the on-chip budget.
+    {
+        const int64_t accBytesChk = static_cast<int64_t>(alignedAcc);
+        const int64_t minBytes = endsWithA ? MsCostAraTile(1, FP32_BLOCK, accBytesChk, es) :
+                                             MsCostArBlock(1, 1, accBytesChk, es);
+        if (minBytes > ubBudget) {
+            OP_LOGE(context->GetNodeName(),
+                    "The inner retained-A product (%lu slots) exceeds the on-chip accumulator budget: "
+                    "minimum layout %ld bytes > UB budget %ld bytes.",
+                    static_cast<unsigned long>(alignedAcc), static_cast<long>(minBytes), static_cast<long>(ubBudget));
+            return ge::GRAPH_FAILED;
+        }
+    }
 
     // ---- Step 3: innermost-segment batch parameters (UB-budget solve, 8-aligned) ----
     const int64_t innerRows = static_cast<int64_t>(norm.shape[dimCount - 2]);
@@ -667,7 +691,7 @@ static ge::graphStatus FillMultiSegTiling(gert::TilingContext* context, const Co
         // over-shrinking the columns when solving with the full row batch), then
         // maximize the row batch; ubFactorN converges to an 8-multiple (issue item 2).
         int64_t rowsFull = std::min(innerRows, MS_AR_ROWS_LIMIT);
-        int64_t rowsFloor = std::min(rowsFull, static_cast<int64_t>(FP32_BLOCK));
+        int64_t rowsFloor = std::min(rowsFull, MS_ACC_ALIGN_SLOTS);
         int64_t cols = innerCols;
         while (cols > 1 && MsCostArBlock(rowsFloor, cols, accBytes, es) > ubBudget) {
             cols /= 2;
@@ -676,29 +700,35 @@ static ge::graphStatus FillMultiSegTiling(gert::TilingContext* context, const Co
         while (rowsB > 1 && MsCostArBlock(rowsB, cols, accBytes, es) > ubBudget) {
             rowsB--;
         }
-        if (rowsB > FP32_BLOCK) {
-            rowsB = (rowsB / FP32_BLOCK) * FP32_BLOCK; // AlignDown to 8 (never breaks the budget)
-            if (rowsB < FP32_BLOCK) {
-                rowsB = FP32_BLOCK;
+        if (rowsB > MS_ACC_ALIGN_SLOTS) {
+            rowsB = (rowsB / MS_ACC_ALIGN_SLOTS) * MS_ACC_ALIGN_SLOTS; // AlignDown to 8 (never breaks the budget)
+            if (rowsB < MS_ACC_ALIGN_SLOTS) {
+                rowsB = MS_ACC_ALIGN_SLOTS;
             }
         }
         chunkCols = cols;
         ubFactorN = rowsB;
         rChunkMax = 1;
         tileA0Len = 1;
+        // Post-solve budget re-check (defense against future parameter drift)
+        if (MsCostArBlock(rowsB, cols, accBytes, es) > ubBudget) {
+            OP_LOGE(context->GetNodeName(), "MULTI_SEG AR-block solve exceeds UB budget unexpectedly.");
+            return ge::GRAPH_FAILED;
+        }
     } else {
         // ARA inner tile: shrink tileA0Len (8-multiple, issue item 3), then rChunk
         // (repeatTimes <= 255 bound).
         int64_t rChunk = std::min(innerRows, ARA_REPEAT_MAX);
-        int64_t rFloor = std::min(rChunk, static_cast<int64_t>(FP32_BLOCK));
-        int64_t tileA0 = (innerCols < FP32_BLOCK) ? innerCols : (innerCols / FP32_BLOCK) * FP32_BLOCK;
+        int64_t rFloor = std::min(rChunk, MS_ACC_ALIGN_SLOTS);
+        int64_t tileA0 = (innerCols < MS_ACC_ALIGN_SLOTS) ? innerCols :
+                                                            (innerCols / MS_ACC_ALIGN_SLOTS) * MS_ACC_ALIGN_SLOTS;
         if (tileA0 == 0) {
             tileA0 = innerCols;
         }
-        while (tileA0 > FP32_BLOCK && MsCostAraTile(rFloor, tileA0, accBytes, es) > ubBudget) {
-            tileA0 = (tileA0 / 2 / FP32_BLOCK) * FP32_BLOCK;
+        while (tileA0 > MS_ACC_ALIGN_SLOTS && MsCostAraTile(rFloor, tileA0, accBytes, es) > ubBudget) {
+            tileA0 = (tileA0 / 2 / MS_ACC_ALIGN_SLOTS) * MS_ACC_ALIGN_SLOTS;
             if (tileA0 == 0) {
-                tileA0 = FP32_BLOCK;
+                tileA0 = MS_ACC_ALIGN_SLOTS;
             }
         }
         while (rChunk > 1 && MsCostAraTile(rChunk, tileA0, accBytes, es) > ubBudget) {
@@ -708,6 +738,11 @@ static ge::graphStatus FillMultiSegTiling(gert::TilingContext* context, const Co
         tileA0Len = tileA0;
         ubFactorN = 1;
         chunkCols = 1;
+        // Post-solve budget re-check (defense against future parameter drift)
+        if (MsCostAraTile(rChunk, tileA0, accBytes, es) > ubBudget) {
+            OP_LOGE(context->GetNodeName(), "MULTI_SEG ARA-tile solve exceeds UB budget unexpectedly.");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     // ---- Step 4: multi-core group split (outermost retained dim0) ----

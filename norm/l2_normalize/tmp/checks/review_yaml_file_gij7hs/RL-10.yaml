@@ -1,0 +1,5 @@
+type: clause
+clause_id: RL-10
+clause_title: 在支持superKernel场景，禁止直接对GM地址进行读写，需要改用GetValue或SetValue
+category: clause
+status: PASS

@@ -1,0 +1,106 @@
+clause_id: TOPK-7
+title: '融合规则/InferShape/Tiling外部输入校验 [适用: Host]'
+status: PASS
+hypothesis:
+  H0: InferShape/Tiling 层外部输入（shape/dtype/属性/指针）校验完备，安全
+  H1: 存在未校验的外部输入，可能导致后续计算错误或程序崩溃
+review_scope:
+- op_host/l2_normalize_infershape.cpp
+- op_host/l2_normalize_def.cpp
+- op_host/arch35/l2_normalize_tiling.cpp
+verification:
+- item: 指针判空（InferShape 层）
+  detail: InferShape4L2Normalize 对 x_shape/y_shape 判空（infershape.cpp:32/34 OP_CHECK_NULL_WITH_CONTEXT）；InferShapeRange4L2Normalize
+    对 xShapeRange/yShapeRange/xMin/xMax/yShapeRange->GetMin()/GetMax() 判空（infershape.cpp:52/54/58/62）；InferDataType
+    仅做 dtype 透传无裸指针
+  references:
+  - op_host/l2_normalize_infershape.cpp:32 OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+  - op_host/l2_normalize_infershape.cpp:34 OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
+  - op_host/l2_normalize_infershape.cpp:58 if (xMin == nullptr || xMax == nullptr)
+    {
+  - op_host/l2_normalize_infershape.cpp:62 if (yShapeRange->GetMin() != nullptr &&
+    yShapeRange->GetMax() != nullptr) {
+- item: 指针判空（Tiling 层）
+  detail: L2NormalizeTilingFunc 对 context 判空（tiling.cpp:759）；CheckDtype 对 xDesc/yDesc
+    判空（114/120）；GetPlatformInfo 对 platformInfoPtr 判空（102）；GetInputShape 指针判空（773）；GetAttrs
+    判空（134）；GetWorkspaceSizes 判空（787）；全部 6 个 Fill* 对 GetTilingData<T>() 判空（346/372/421/466/529/721）；TilingParse
+    对 compileInfoPtr/platformInfoPtr 判空（822/824）
+  references:
+  - op_host/arch35/l2_normalize_tiling.cpp:759 OP_CHECK_NULL_WITH_CONTEXT(context,
+    context);
+  - op_host/arch35/l2_normalize_tiling.cpp:114 OP_CHECK_NULL_WITH_CONTEXT(context,
+    xDesc);
+  - op_host/arch35/l2_normalize_tiling.cpp:120 OP_CHECK_NULL_WITH_CONTEXT(context,
+    yDesc);
+  - op_host/arch35/l2_normalize_tiling.cpp:773 OP_CHECK_NULL_WITH_CONTEXT(context,
+    xShapePtr);
+  - op_host/arch35/l2_normalize_tiling.cpp:787 OP_CHECK_NULL_WITH_CONTEXT(context,
+    currentWorkspace);
+  - op_host/arch35/l2_normalize_tiling.cpp:822 OP_CHECK_NULL_WITH_CONTEXT(context,
+    compileInfoPtr);
+- item: Dtype 是否支持
+  detail: CheckDtype 白名单校验 xDtype ∈ {DT_FLOAT16, DT_FLOAT}（tiling.cpp:116-118，OP_LOGE_FOR_INVALID_DTYPE
+    公共错误契约），并校验 yDtype == xDtype（121-122）；与 def.cpp:29/36-37 注册的 dataType 白名单一致
+  references:
+  - op_host/arch35/l2_normalize_tiling.cpp:116 OP_CHECK_IF((xDtype != ge::DataType::DT_FLOAT16
+    && xDtype != ge::DataType::DT_FLOAT),
+  - op_host/arch35/l2_normalize_tiling.cpp:121 OP_CHECK_IF(yDesc->GetDataType() !=
+    xDtype,
+  - op_host/l2_normalize_def.cpp:29 static const std::vector<ge::DataType> dataType
+    = {ge::DT_FLOAT16, ge::DT_FLOAT};
+- item: Shape 维度合法性（rank 限制）
+  detail: rank ∈ [1,8] 校验（tiling.cpp:776-779，RANK_MIN/RANK_MAX = spec shape_constraints），越界以
+    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON 拒绝；dimNum ≤ 8 保证 CollapseDims 折叠序列 ≤
+    8、MULTI_SEG prepend A[1] 后 ≤ 9 = COLLAPSE_CAP 容量内
+  references:
+  - op_host/arch35/l2_normalize_tiling.cpp:776 OP_CHECK_IF(rank < RANK_MIN || rank
+    > RANK_MAX,
+  - op_host/arch35/l2_normalize_tiling.cpp:53-54 constexpr int64_t RANK_MIN = 1; constexpr
+    int64_t RANK_MAX = 8;
+- item: Shape 维度合法性（零维/负值）
+  detail: 任一 dim 为 0 时 totalNum==0 走 EMPTY 分支（tiling.cpp:794-797，无数据访问）；负 dim 不会出现——tiling
+    使用 GetStorageShape() 返回 concrete shape（774），-1 通配仅存在于 shape range 由框架 concrete
+    化，属框架契约保证
+  references:
+  - op_host/arch35/l2_normalize_tiling.cpp:774 const gert::Shape& xShape = xShapePtr->GetStorageShape();
+  - op_host/arch35/l2_normalize_tiling.cpp:794 if (static_cast<int64_t>(info.totalNum)
+    == 0) { return FillEmptyTiling(context, eps); }
+- item: 属性值范围（axis 越界拒绝）
+  detail: ResolveAttrs 对每个 axis 元素做负轴折叠（axisVal += rank，tiling.cpp:142-144）后校验 ∈ [0,
+    rank)，越界以 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON 拒绝（145-152，attribute_value_out_of_range
+    公共错误契约）；axisAttr 判空且 GetSize()>0 才解引用（136）；sort+unique 等价去重（157-158）
+  references:
+  - op_host/arch35/l2_normalize_tiling.cpp:142 if (axisVal < 0) { axisVal += rank;
+    }
+  - op_host/arch35/l2_normalize_tiling.cpp:145 if (axisVal < 0 || axisVal >= rank)
+    {
+  - op_host/arch35/l2_normalize_tiling.cpp:151 return ge::GRAPH_FAILED;
+  - op_host/arch35/l2_normalize_tiling.cpp:136 if (axisAttr != nullptr && axisAttr->GetSize()
+    > 0) {
+- item: 属性值范围（eps verbatim 契约）
+  detail: eps 不做值域校验是 spec attributes.eps.semantics 的 verbatim 透传契约（红线），非缺陷：文件头注释（tiling.cpp:21-22）、ResolveAttrs
+    注释（129）与代码（162 'default only; no range check by contract'）三处明确声明；epsAttr 判空后回退默认
+    1e-4f，与 ir 默认值一致
+  references:
+  - 'op_host/arch35/l2_normalize_tiling.cpp:162 eps = (epsAttr != nullptr) ? *epsAttr
+    : 1e-4f; // default only; no range check by contract'
+  - 'op_host/arch35/l2_normalize_tiling.cpp:21-22 eps is passed through verbatim:
+    NO value/range validation is allowed (spec attributes.eps.semantics red line).'
+- item: 平台信息有效性
+  detail: coreNum == 0 / ubSize == 0 均拒绝（tiling.cpp:105/107），后续除法/预算计算的下游风险变量与校验变量一致（coreNum
+    用于 SplitRowsByCore 除数、ubSize 用于 UB 预算）
+  references:
+  - op_host/arch35/l2_normalize_tiling.cpp:105 OP_CHECK_IF(coreNum == 0, OP_LOGE(context,
+    "coreNum is 0"), return ge::GRAPH_FAILED);
+  - op_host/arch35/l2_normalize_tiling.cpp:107 OP_CHECK_IF(ubSize == 0, OP_LOGE(context,
+    "ubSize is 0"), return ge::GRAPH_FAILED);
+- item: 边缘情况排查
+  detail: InferShapeRange 循环以 xMax->GetDimNum() 为界读 xMin->GetDim(i)（infershape.cpp:63-68），min/max
+    rank 一致性由 gert ShapeRange 框架契约保证（同一 tensor 的 min/max），上下文可证明不会越界；axisNum 仅用于循环上界与
+    reserve，无固定容量数组索引风险；shape size 乘法溢出属溢出保护条款范畴（且 rank≤8 + 实际内存约束下不可达），不在本条款四类校验点内
+conclusion: 'InferShape/Tiling 层外部输入校验完备覆盖条款四类校验点：指针判空（infershape 5 处 + tiling 17
+  处 OP_CHECK_NULL_WITH_CONTEXT 全覆盖）、 Dtype 白名单 fp16/fp32 且 y==x（tiling.cpp:116-122）、Shape
+  rank ∈ [1,8] 且零维走 EMPTY（776-779/794）、 属性范围 axis 越界拒绝含负轴折叠（142-152）、eps verbatim
+  为 spec 契约非缺陷（162）。 正向证据为 0，多条防御负向证据叠加远超 -50%，自信值 < 70%，判定 PASS，置信度 HIGH。
+
+  '

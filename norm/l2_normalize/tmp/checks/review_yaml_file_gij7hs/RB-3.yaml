@@ -1,0 +1,5 @@
+type: clause
+clause_id: RB-3
+clause_title: 寄存器级计算边界
+category: clause
+status: PASS

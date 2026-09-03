@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-4.1
+clause_title: 资源申请后必须判断是否成功
+category: clause
+status: PASS

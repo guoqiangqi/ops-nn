@@ -114,9 +114,13 @@ __aicore__ inline void StoreY(__local_mem__ T* dstAddr, uint32_t dstOffset, RegT
 // repeats = ceil(rLengthAlign / 64); bytes = ceil(repeats / 8) * 8 * 4; floor 4096.
 __aicore__ inline uint64_t ComputeReduceBufSize(uint64_t rLengthAlign)
 {
+    constexpr uint64_t
+        REDUCE_TMPBUF_MIN = 4096UL; // ReduceSum sharedTmpBuffer lower bound (mirror of host REDUCE_TMPBUF_MIN)
+    constexpr uint64_t REDUCE_REPEAT_ALIGN = 8UL; // repeat alignment granularity of the reduce tmpBuf formula
     uint64_t repeats = (rLengthAlign + V_LENGTH - 1) / V_LENGTH;
-    uint64_t tmpBufSize = ((repeats + 7) / 8) * 8 * sizeof(float);
-    return (tmpBufSize < 4096UL) ? 4096UL : tmpBufSize;
+    uint64_t tmpBufSize = ((repeats + REDUCE_REPEAT_ALIGN - 1) / REDUCE_REPEAT_ALIGN) * REDUCE_REPEAT_ALIGN *
+                          sizeof(float);
+    return (tmpBufSize < REDUCE_TMPBUF_MIN) ? REDUCE_TMPBUF_MIN : tmpBufSize;
 }
 
 } // namespace L2Normalize

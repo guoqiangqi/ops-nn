@@ -1,0 +1,31 @@
+type: clause
+clause_id: STYLE-1.4
+clause_title: 变量命名采用小驼峰风格
+category: style
+status: FAIL
+severity: 中
+problem_desc: op_host/l2_normalize_infershape.cpp 的 InferShape4L2Normalize 使用 snake_case
+  局部变量 x_shape/y_shape（第31/33/35行），违反小驼峰规则，且与同文件内其余 camelCase 命名（xShapeRange/yShapeRange/xMin/xMax）不一致；其余
+  13 个文件的局部变量/成员变量（含后下划线成员如 tiling_/eps_）均符合小驼峰
+code_snippet:
+  file_path: norm/l2_normalize/op_host/l2_normalize_infershape.cpp
+  start_line: 28
+  end_line: 38
+  code: "static ge::graphStatus InferShape4L2Normalize(gert::InferShapeContext* context)\n\
+    {\n    OP_LOGD(context, \"Begin to do InferShape4L2Normalize.\");\n    const gert::Shape*\
+    \ x_shape = context->GetInputShape(INPUT_X_IDX);\n    OP_CHECK_NULL_WITH_CONTEXT(context,\
+    \ x_shape);\n    gert::Shape* y_shape = context->GetOutputShape(OUTPUT_Y_IDX);\n\
+    \    OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);\n    *y_shape = *x_shape;\n\
+    \    OP_LOGD(context, \"End to do InferShape4L2Normalize.\");\n    return ge::GRAPH_SUCCESS;\n\
+    }\n"
+  line_verified: false
+evidence:
+  positive:
+  - type: style-violation
+    score: +100%
+    desc: 确定性判定：infershape.cpp:31/33/35 的 x_shape/y_shape 为 snake_case，直接违反小驼峰规则；同文件
+      51-57 行已用 camelCase（xShapeRange/yShapeRange/xMin/xMax），风格自相矛盾
+  negative: []
+  confidence_value: 100%
+fix_suggestion: 将 x_shape 重命名为 xShape、y_shape 重命名为 yShape（含第35行 *y_shape = *x_shape
+  的使用处），与同文件 xShapeRange/yShapeRange 的 camelCase 风格保持一致

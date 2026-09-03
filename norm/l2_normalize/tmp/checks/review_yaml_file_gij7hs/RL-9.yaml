@@ -1,0 +1,49 @@
+type: clause
+clause_id: RL-9
+clause_title: gm内存偏移或大小必须用int64表示
+category: clause
+status: FAIL
+confidence: HIGH
+problem_desc: GM 侧搬运 stride（相邻数据块在 GM 中的地址间隔，属 GM 内存偏移）被显式窄化为 uint32_t 后传入 DataCopyExtParams，共
+  4 处：ara_strided.h:280（CopyIn srcStride = (a0Size_ - tileCols) * sizeof(T_X)）、ara_strided.h:296（CopyOut
+  dstStride 同式）、multi_seg.h:257（CopyInTile srcStride = (innerCols_ - cols) * sizeof(T_X)）、multi_seg.h:540（CopyOutTile
+  dstStride 同式）。arch35（__NPU_ARCH__==3510）上该结构体的 srcStride/dstStride 字段与构造形参均为 int64_t，官方文档规定
+  950 GM 侧 stride 取值上限为 2^40-1 字节；乘法本身以 int64 计算正确，但 static_cast<uint32_t> 把 GM 偏移重新压回
+  32 位表示，当行间距超过 4GB（a0Size/innerCols 超过 2^31 个 fp32 元素，张量约 8GB 以上）时发生回绕截断，DMA 以错误间隔读写
+  GM 造成静默数据损坏，正是本条款防范的大模型大张量场景（条款示例 54GB）。
+code_snippet:
+  file_path: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/op_kernel/arch35/l2_normalize_regbase_ara_strided.h
+  start_line: 273
+  end_line: 285
+  code: "__aicore__ inline void CopyIn(int64_t a1Idx, int64_t colStart, int64_t rBase,\
+    \ int64_t rCount, int64_t tileCols)\n{\n    LocalTensor<T_X> local = inQueueX_.AllocTensor<T_X>();\n\
+    \    const int64_t base = (a1Idx * rSize_ + rBase) * a0Size_ + colStart;\n   \
+    \ DataCopyExtParams copyParams{\n        static_cast<uint16_t>(rCount),      \
+    \                       // blockCount: R rows\n        static_cast<uint32_t>(tileCols\
+    \ * sizeof(T_X)),             // blockLen: valid bytes\n        static_cast<uint32_t>((a0Size_\
+    \ - tileCols) * sizeof(T_X)), // srcStride: span the remaining A0 cols\n     \
+    \   0,                                                         // dstStride: rows\
+    \ land block-aligned\n        0};\n    DataCopyPad(local, xGm_[base], copyParams,\
+    \ {true, 0, 0, 0});\n    inQueueX_.EnQue<T_X>(local);\n}\n"
+  line_verified: true
+evidence:
+  positive:
+  - type: 规范违反
+    score: +40%
+    desc: GM 偏移（stride）经 static_cast<uint32_t> 以 32 位表示（ara_strided.h:280/296、multi_seg.h:257/540）；SDK
+      头文件 kernel_struct_data_copy.h:197-213 与官方文档（GMToUB/UBToGM DataCopyPad 950 约束说明）确认
+      3510 上 srcStride/dstStride 为 int64_t、GM 侧取值范围达 2^40-1 字节，窄化不必要且有损
+  - type: 上下文防御缺失
+    score: +30%
+    desc: kernel 侧与 TilingData 均无 GM stride 或 a0Size/innerCols 的上界校验（Host 仅校验 rank∈[1,8]、axis
+      越界、dtype 白名单，见代码概要校验策略表），行间距超 4GB 无任何拦截
+  - type: 数据流风险
+    score: +15%
+    desc: a0Size_/innerCols_ 由外部输入 shape 经 Tiling 透传（int64_t/uint64_t），值不可控且无元素数上界，超大张量下行间距可超
+      uint32 表示范围
+  negative: []
+  confidence_value: 85%
+fix_suggestion: 移除 4 处 static_cast<uint32_t> 窄化，把 int64 乘积表达式直接传入 DataCopyExtParams（3510
+  构造函数形参即 int64_t，直接传合法且无损）：ara_strided.h:280/296 直接传 (a0Size_ - tileCols) * sizeof(T_X)，multi_seg.h:257/540
+  直接传 (innerCols_ - cols) * sizeof(T_X)；blockLen 的 uint32 窄化不受影响（其值受 UB 容量与 API 上限
+  2097151 约束）

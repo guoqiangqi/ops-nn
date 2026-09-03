@@ -1,0 +1,9 @@
+clause_id: GEN 2.2
+status: PASS
+summary: 'include 依赖图全部单向无环。kernel 侧: l2_normalize.cpp -> tiling_key.h(仅框架头 template_argument.h)
+  / tiling_data.h(仅 <cstdint>) / regbase_common.h -> {kernel_operator.h, kernel_tiling.h,
+  tiling_data.h}; 5 个计算模板头 + empty.h -> regbase_common.h(或 tiling_data.h), 无任何 arch35
+  头文件互相包含之外的回边。 host 侧: def.cpp -> register/op_def_registry.h; infershape.cpp -> op_common/log
+  + op_impl_registry; tiling.cpp -> l2_normalize_tiling.h + op_kernel/arch35/ {tiling_data.h,
+  tiling_key.h}(跨侧引用, 二者不回依赖 host 任何文件, 仅依赖 <cstdint> 与框架头)。全图无 a.h->b.h->c.h->a.h
+  环。'

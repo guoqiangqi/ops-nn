@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-2.1
+clause_title: 指向资源句柄或描述符的变量，在资源释放后立即赋予新值
+category: clause
+status: PASS

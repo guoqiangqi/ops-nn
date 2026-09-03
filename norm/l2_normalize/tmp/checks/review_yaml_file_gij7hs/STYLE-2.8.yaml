@@ -1,0 +1,35 @@
+type: clause
+clause_id: STYLE-2.8
+clause_title: 多个变量定义不允许写在一行
+category: style
+status: FAIL
+severity: 低
+problem_desc: 5 个 kernel 计算模板中共 17 处在单行内声明多个 RegTensor 变量：elewise.h:139（5 个）、full_load.h:130/155、split_d.h:141/189、ara_strided.h:164/193/217/251、multi_seg.h:293/318/361/386/411/466/509；host
+  侧与 tiling_data.h 无同类问题
+code_snippet:
+  file_path: norm/l2_normalize/op_kernel/arch35/l2_normalize_regbase_elewise.h
+  start_line: 129
+  end_line: 148
+  code: "// VF chain: Mul -> Maxs -> Sqrt -> Div (RED LINE order: Maxs(sq, eps) BEFORE\
+    \ Sqrt).\n__aicore__ inline void Compute(int64_t tileElem)\n{\n    LocalTensor<T_X>\
+    \ xLocal = inQueueX_.DeQue<T_X>();\n    LocalTensor<T_X> yLocal = outQueueY_.AllocTensor<T_X>();\n\
+    \n    __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();\n    __local_mem__\
+    \ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();\n\n    __VEC_SCOPE__\n    {\n\
+    \        RegTensor<float> xReg, sqReg, flooredReg, denReg, yReg;\n        // UpdateMask\
+    \ sliding mask: POST_UPDATE semantics, sreg auto-decrements by VL\n        //\
+    \ per call (sibling-grad precedent).\n        uint32_t sreg = static_cast<uint32_t>(tileElem);\n\
+    \        const uint32_t oneRepeat = V_LENGTH;\n        // ccec vector-loop induction\
+    \ variables must be uint16_t (repeatCount cap\n        // 65535 >= ubFormer /\
+    \ 64).\n        const uint16_t repeatCount = static_cast<uint16_t>((tileElem +\
+    \ oneRepeat - 1) / oneRepeat);\n        MaskReg maskReg;\n"
+  line_verified: false
+evidence:
+  positive:
+  - type: style-violation
+    score: +100%
+    desc: 确定性判定：grep 全量核对 17 行多变量声明（如 elewise.h:139 的 RegTensor<float> xReg, sqReg,
+      flooredReg, denReg, yReg; 一行 5 个变量），直接违反每行一个变量初始化语句的规则
+  negative: []
+  confidence_value: 100%
+fix_suggestion: 每行只声明一个变量，逐行拆分（RegTensor<float> xReg; RegTensor<float> sqReg; ...），17
+  处同批修改

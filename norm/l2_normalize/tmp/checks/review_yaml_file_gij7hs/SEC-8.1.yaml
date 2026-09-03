@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-8.1
+clause_title: LOG API 禁止传入空指针作为字符串参数
+category: clause
+status: PASS

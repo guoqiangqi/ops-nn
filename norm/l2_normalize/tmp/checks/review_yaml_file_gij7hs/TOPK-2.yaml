@@ -1,0 +1,33 @@
+clause_id: TOPK-2
+title: '使用GetInputDesc获取Dtype，context获取Shape [适用: Host]'
+side: Host
+status: PASS
+files_reviewed:
+- op_host/l2_normalize_def.cpp
+- op_host/l2_normalize_infershape.cpp
+- op_host/arch35/l2_normalize_tiling.h
+- op_host/arch35/l2_normalize_tiling.cpp
+hypothesis:
+  H0: Host 侧 Dtype 均经 GetInputDesc（或 InferDataTypeContext 的 GetInputDataType）获取，Shape
+    均经 context 获取
+  H1: 存在使用 GetInputTensor 获取 Shape/Dtype 的代码（GetInputTensor 在某些场景可能返回无效数据）
+evidence_positive: []
+evidence_negative:
+- 'grep 证实: rg ''GetInputTensor'' op_host/ 全目录 0 命中，条款禁止的模式完全不存在'
+- '正确用法: l2_normalize_tiling.cpp:113-115 context->GetInputDesc(INPUT_X_IDX) 判空后 xDesc->GetDataType()
+  — 输入 Dtype 经 GetInputDesc 获取，与条款正确示例逐字一致'
+- '正确用法: l2_normalize_tiling.cpp:119-121 context->GetOutputDesc(OUTPUT_Y_IDX) 判空后
+  yDesc->GetDataType() — 输出 Dtype 同样经 desc 获取'
+- '正确用法: l2_normalize_tiling.cpp:772-774 context->GetInputShape(INPUT_X_IDX) 判空后 xShapePtr->GetStorageShape()
+  — Shape 经 context 获取'
+- '正确用法: l2_normalize_infershape.cpp:31 context->GetInputShape(INPUT_X_IDX) 判空后 *y_shape
+  = *x_shape — Shape 经 context 获取'
+- '正确用法: l2_normalize_infershape.cpp:51 context->GetInputShapeRange(INPUT_X_IDX) —
+  shape range 经 context 获取'
+- '正确用法: l2_normalize_infershape.cpp:43 context->GetInputDataType(INPUT_X_IDX) — InferDataTypeContext
+  的标准 dtype API，该 context 类型不存在 GetInputDesc 接口，GetInputDataType 即对应正确接口（非 GetInputTensor）'
+- '范围确认: l2_normalize_def.cpp 无 context 形状/类型读取（dataType/dataFormat 为编译期静态注册表 vector，L29-30）'
+findings: []
+conclusion: op_host 全目录无任何 GetInputTensor 使用；Dtype 全部经 GetInputDesc/GetOutputDesc（Tiling
+  路径）与 GetInputDataType（InferDataType 路径）获取，Shape 全部经 context 的 GetInputShape/GetInputShapeRange
+  获取。正向证据为 0，自信值约 5%，判定 PASS。

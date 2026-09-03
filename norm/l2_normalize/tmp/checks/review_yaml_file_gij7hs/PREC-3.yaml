@@ -1,0 +1,5 @@
+type: clause
+clause_id: PREC-3
+clause_title: FP16 中间精度保护
+category: clause
+status: PASS

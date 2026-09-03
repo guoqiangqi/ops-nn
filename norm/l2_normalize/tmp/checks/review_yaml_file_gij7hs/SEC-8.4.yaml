@@ -1,0 +1,60 @@
+type: clause
+clause_id: SEC-8.4
+clause_title: LOG 消息的英语行文应语法正确、表意清晰
+category: clause
+status: SUSPICIOUS
+confidence: HIGH
+problem_desc: 'LOG 消息存在英语语法缺陷（建议级条款，按条例要求仅标记 SUSPICIOUS）：
+
+  1. "End to do X" 为非法动词补足结构，共 4 处：l2_normalize_infershape.cpp:36 "End to do InferShape4L2Normalize."、:44
+  "End to do InferDataType4L2Normalize"、:59 "End to do InferShapeRange4L2Normalize,
+  x shape range is not set."、:71 "End to do InferShapeRange4L2Normalize"。英语中 "end"
+  接 to-不定式不能表达"完成 X"之义（对比合法的 "Begin to do X"，begin + to-infinitive 成立，二者不对称），与条款提醒示例「Not
+  support BN2S2.」同类的基础语法缺陷。
+
+  2. l2_normalize_tiling.cpp:763 "Inputs dtype invalid." 缺系动词，电报体（应为 "Input dtype
+  is invalid."）。
+
+  3. l2_normalize_tiling.cpp:769 "GetPlatformInfo error" 为无动词片段（应为 "GetPlatformInfo
+  failed."）。
+
+  '
+code_snippet:
+  file_path: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/op_host/l2_normalize_infershape.cpp
+  start_line: 28
+  end_line: 46
+  code: "static ge::graphStatus InferShape4L2Normalize(gert::InferShapeContext* context)\n\
+    {\n    OP_LOGD(context, \"Begin to do InferShape4L2Normalize.\");\n    const gert::Shape*\
+    \ x_shape = context->GetInputShape(INPUT_X_IDX);\n    OP_CHECK_NULL_WITH_CONTEXT(context,\
+    \ x_shape);\n    gert::Shape* y_shape = context->GetOutputShape(OUTPUT_Y_IDX);\n\
+    \    OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);\n    *y_shape = *x_shape;\n\
+    \    OP_LOGD(context, \"End to do InferShape4L2Normalize.\");\n    return ge::GRAPH_SUCCESS;\n\
+    }\n\nstatic graphStatus InferDataType4L2Normalize(gert::InferDataTypeContext*\
+    \ context)\n{\n    OP_LOGD(context, \"Begin to do InferDataType4L2Normalize\"\
+    );\n    context->SetOutputDataType(OUTPUT_Y_IDX, context->GetInputDataType(INPUT_X_IDX));\n\
+    \    OP_LOGD(context, \"End to do InferDataType4L2Normalize\");\n    return GRAPH_SUCCESS;\n\
+    }\n"
+  line_verified: true
+evidence:
+  positive:
+  - type: 规范违反
+    score: +40%
+    desc: '"End to do X" 动词补足结构不合法（infershape.cpp:36/44/59/71 共 4 处），命中检视要点"语法正确"；同文件
+      :42/:44/:50/:71 处合法的 "Begin to do X" 反衬出 end/begin 接 to-不定式的不对称性'
+  - type: 规范违反
+    score: +40%
+    desc: 电报体缺谓语：tiling.cpp:763 "Inputs dtype invalid."（缺系动词）、tiling.cpp:769 "GetPlatformInfo
+      error"（无动词片段），与条款提醒示例「Not support BN2S2. → BN2S2 is not supported」同类的缺谓语模式
+  - type: 领域关联
+    score: +10%
+    desc: Tiling/Host 侧 LOG 消息文本，直接命中条款领域触发特征
+  negative: []
+  confidence_value: 90%
+fix_suggestion: '1. "End to do X." → "End X."（如 "End InferShape4L2Normalize."）；如需风格对称可将
+  "Begin to do X" 一并简化为 "Begin X"。
+
+  2. "Inputs dtype invalid." → "Input dtype is invalid."
+
+  3. "GetPlatformInfo error" → "GetPlatformInfo failed."
+
+  '

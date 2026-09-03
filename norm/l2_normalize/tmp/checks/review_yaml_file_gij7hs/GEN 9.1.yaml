@@ -1,0 +1,5 @@
+type: clause
+clause_id: GEN 9.1
+clause_title: 禁止用memcpy_s、memset_s初始化非POD对象
+category: clause
+status: PASS

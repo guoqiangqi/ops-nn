@@ -275,10 +275,11 @@ private:
         LocalTensor<T_X> local = inQueueX_.AllocTensor<T_X>();
         const int64_t base = (a1Idx * rSize_ + rBase) * a0Size_ + colStart;
         DataCopyExtParams copyParams{
-            static_cast<uint16_t>(rCount),                             // blockCount: R rows
-            static_cast<uint32_t>(tileCols * sizeof(T_X)),             // blockLen: valid bytes
-            static_cast<uint32_t>((a0Size_ - tileCols) * sizeof(T_X)), // srcStride: span the remaining A0 cols
-            0,                                                         // dstStride: rows land block-aligned
+            static_cast<uint16_t>(rCount),                 // blockCount: R rows
+            static_cast<uint32_t>(tileCols * sizeof(T_X)), // blockLen: valid bytes
+            static_cast<int64_t>(a0Size_ - tileCols) *
+                static_cast<int64_t>(sizeof(T_X)), // srcStride: span the remaining A0 cols (int64, arch35 field)
+            0,                                     // dstStride: rows land block-aligned
             0};
         DataCopyPad(local, xGm_[base], copyParams, {true, 0, 0, 0});
         inQueueX_.EnQue<T_X>(local);
@@ -290,11 +291,13 @@ private:
     {
         LocalTensor<T_X> yLocal = outQueueY_.DeQue<T_X>();
         const int64_t base = (a1Idx * rSize_ + rBase) * a0Size_ + colStart;
-        DataCopyExtParams copyParams{static_cast<uint16_t>(rCount),
-                                     static_cast<uint32_t>(tileCols * sizeof(T_X)), // blockLen: valid bytes
-                                     0,                                             // srcStride: UB block-aligned rows
-                                     static_cast<uint32_t>((a0Size_ - tileCols) * sizeof(T_X)), // dstStride: GM row gap
-                                     0};
+        DataCopyExtParams copyParams{
+            static_cast<uint16_t>(rCount),
+            static_cast<uint32_t>(tileCols * sizeof(T_X)), // blockLen: valid bytes
+            0,                                             // srcStride: UB block-aligned rows
+            static_cast<int64_t>(a0Size_ - tileCols) *
+                static_cast<int64_t>(sizeof(T_X)), // dstStride: GM row gap (int64, arch35 field)
+            0};
         DataCopyPad(yGm_[base], yLocal, copyParams);
         outQueueY_.FreeTensor(yLocal);
     }

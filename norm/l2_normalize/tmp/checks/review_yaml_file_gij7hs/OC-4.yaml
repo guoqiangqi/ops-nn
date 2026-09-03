@@ -1,0 +1,5 @@
+type: clause
+clause_id: OC-4
+clause_title: Kernel 文件禁止 _apt 后缀
+category: clause
+status: PASS

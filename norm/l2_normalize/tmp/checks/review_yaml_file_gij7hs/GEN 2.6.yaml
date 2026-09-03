@@ -1,0 +1,10 @@
+clause_id: GEN 2.6
+status: PASS
+summary: '全部命中豁免条件, 无 FAIL/SUSPICIOUS 条件命中。 (1) kernel 侧 7 个头文件的 using namespace AscendC
+  / using namespace AscendC::Reg (regbase_common.h:29-30, elewise.h:51, empty.h:28,
+  full_load.h:50, split_d.h:57, ara_strided.h:60, multi_seg.h:57)均位于 namespace L2Normalize{}
+  块内部 (namespace-scoped, 不泄漏到 includer 的 file-scope), 且 AscendC/AscendC::Reg 属 Kernel
+  侧框架惯例豁免; common.h:31-37 的 7 条为 using 声明(非 using namespace)。 (2) host 侧 using namespace
+  ge(infershape.cpp:22, tiling.cpp:39)均在 .cpp 源文件 (条款仅约束头文件)且位于全部 #include 之后, 不存在"using
+  先于后续 include"污染; tiling.cpp:43-47 using Ops::Base::CeilAlign 等为 using 声明且位于 namespace
+  optiling 内部, Host 侧项目内部命名空间豁免。 (3) 无共享头文件路径(common/include/)、无 file-scope 大型命名空间(std/ge/gert)导入。'

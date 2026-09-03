@@ -1,0 +1,5 @@
+type: clause
+clause_id: API-6
+clause_title: AllocTensor/FreeTensor 必须配对使用
+category: clause
+status: PASS

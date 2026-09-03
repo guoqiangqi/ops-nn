@@ -1,0 +1,44 @@
+type: clause
+clause_id: STYLE-3.3
+clause_title: 禁止使用 TODO/TBD/FIXME 及开发阶段注释
+category: style
+status: FAIL
+severity: 中
+problem_desc: l2_normalize_tiling.cpp 的 FillMultiSegTiling 残留开发阶段步骤标记：第606/637/657/713
+  行的 '---- Step 1..Step 4 ----' 符合条例明令禁止的 '// Step 1' 过程性注释格式；另有迭代阶段引用残留：tiling.cpp:316-317（v1
+  conservative stand-in / integrated in iteration 2）、tiling.cpp:490-491（the iteration-2
+  kernels read these）、tiling.cpp:815（iteration-2 kernel）、multi_seg.h:42-43（dtype generalization
+  (iteration 2)）。无 TODO/TBD/FIXME
+code_snippet:
+  file_path: norm/l2_normalize/op_host/arch35/l2_normalize_tiling.cpp
+  start_line: 606
+  end_line: 637
+  code: "// ---- Step 1: sequence normalization (A[1] prepend on R-leading sequences)\
+    \ ----\nstd::vector<std::pair<int64_t, bool>> seq; // (size, isReduce) after the\
+    \ prepend\nif (info.dimNum > 0 && info.isReduce[0]) {\n    seq.emplace_back(1,\
+    \ false); // prepended A[1] group dim\n}\nfor (int32_t i = 0; i < info.dimNum;\
+    \ i++) {\n    seq.emplace_back(static_cast<int64_t>(info.shape[i]), info.isReduce[i]);\n\
+    }\nconst int32_t dimCount = static_cast<int32_t>(seq.size()); // rank <= 8 ->\
+    \ <= 9 slots\nconst bool endsWithA = !seq.back().second;\n\n// Normalized collapsed\
+    \ info for the common fields (shape/strides recomputed over\n// the prepended\
+    \ sequence; segCount/a1Size/rSize/a0Size semantics unchanged).\nCollapsedInfo\
+    \ norm = info;\nnorm.dimNum = dimCount;\nfor (int32_t i = 0; i < COLLAPSE_CAP;\
+    \ i++) {\n    if (i < dimCount) {\n        norm.shape[i] = static_cast<uint64_t>(seq[static_cast<size_t>(i)].first);\n\
+    \        norm.isReduce[i] = seq[static_cast<size_t>(i)].second;\n    } else {\n\
+    \        norm.shape[i] = 0;\n        norm.strides[i] = 0;\n        norm.isReduce[i]\
+    \ = false;\n    }\n}\nuint64_t stride = 1;\nfor (int32_t i = dimCount - 1; i >=\
+    \ 0; i--) {\n    norm.strides[i] = stride;\n    stride *= norm.shape[i];\n}\n\n\
+    // ---- Step 2: segment accumulator layout (32B-padded physical slots) ----\n"
+  line_verified: false
+evidence:
+  positive:
+  - type: style-violation
+    score: +100%
+    desc: 确定性判定：tiling.cpp:606/637/657/713 存在 '---- Step N ----' 步骤划分标记，与条例错误示例 '//
+      Step 1' 同构；tiling.cpp:316-317/490-491/815 与 multi_seg.h:42-43 残留 v1/iteration-2
+      开发迭代阶段引用
+  negative: []
+  confidence_value: 100%
+fix_suggestion: '移除 Step N / v1 / iteration-2 开发阶段标记：将 ''---- Step N: xxx ----'' 改为描述性小节注释（如
+  ''// Sequence normalization: prepend A[1] on R-leading sequences''，技术内容保留）或将四个阶段提取为命名辅助函数自解释；删除
+  v1/iteration-2 过程性引用，开发背景信息保留在设计文档中'

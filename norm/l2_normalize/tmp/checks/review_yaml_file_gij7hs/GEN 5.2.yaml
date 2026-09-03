@@ -1,0 +1,12 @@
+clause_id: GEN 5.2
+status: PASS
+summary: '唯一 file-scope 全局变量: op_host/l2_normalize_def.cpp:29-30 的 static const std::vector<ge::DataType>
+  dataType / static const std::vector<ge::Format> dataFormat(namespace ops 内)。三重豁免评估:
+  (1)const 只读, 无可变共享状态; (2)static 内链接, 仅同翻译单元的 OpDef 构造函数消费, 无跨 TU 静态初始化顺序依赖; (3)ops
+  仓 OpDef 注册的标准惯例写法。不构成"滥用"。 kernel 侧各 __aicore__ 模板类成员变量(ElewiseNorm/ArFullLoad/ArSplitD/AraStrided/
+  MultiSeg 的全部成员)按条款 Kernel 侧说明豁免(本质是全局存储的允许形式)。 其余 namespace 作用域符号均为 constexpr 编译期常量(tiling.cpp:49-83,
+  regbase_common.h:50-62, multi_seg.h:59-62, infershape.cpp:25-26)而非变量; tiling.cpp
+  的 static 函数为内部 链接函数非变量。无单例模式使用。'
+notes:
+- '无风险备注: def.cpp:29-30 若追求极致可将 static const std::vector 改为函数内 static 或 constexpr
+  std::array, 但属仓内惯例且无危害, 不作整改要求。'

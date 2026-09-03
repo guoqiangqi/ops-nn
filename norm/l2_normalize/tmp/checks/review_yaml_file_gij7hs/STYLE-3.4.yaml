@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-3.4
+clause_title: 不要写空有格式的函数头注释
+category: style
+status: PASS

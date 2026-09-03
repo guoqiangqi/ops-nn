@@ -1,0 +1,43 @@
+clause_id: TOPK-5
+title: '属性获取类型需与ir原型一致 [适用: Host]'
+status: PASS
+hypothesis:
+  H0: Host 侧属性获取类型与 ir 原型定义一致，安全
+  H1: GetAttrPointer<T>/GetFloat 的类型参数与 ir 原型属性类型不一致，存在类型风险
+review_scope:
+- op_host/l2_normalize_def.cpp
+- op_host/arch35/l2_normalize_tiling.cpp
+verification:
+- item: axis 属性获取类型
+  ir_type: ListInt
+  actual_type: gert::ContinuousVector + const int64_t*
+  consistent: true
+  references:
+  - op_host/arch35/l2_normalize_tiling.cpp:135 attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_AXIS_IDX)
+  - op_host/arch35/l2_normalize_tiling.cpp:137 reinterpret_cast<const int64_t*>(axisAttr->GetData())
+  - op_host/l2_normalize_def.cpp:38 this->Attr("axis").AttrType(OPTIONAL).ListInt({})
+  corroboration: ops-nn 仓 max_pool_v3、max_pool_with_argmax_v3、softmax_grad_ext、transpose_batch_mat_mul
+    等 8+ 算子获取 ListInt 属性均用同一 ContinuousVector+int64_t 模式，gert 框架 ListInt 底层容器即 ContinuousVector、元素为
+    int64_t
+- item: eps 属性获取类型
+  ir_type: Float
+  actual_type: GetFloat -> const float*
+  consistent: true
+  references:
+  - op_host/arch35/l2_normalize_tiling.cpp:161 const float* epsAttr = attrs->GetFloat(ATTR_EPS_IDX)
+  - op_host/l2_normalize_def.cpp:39 this->Attr("eps").AttrType(OPTIONAL).Float(1e-4f)
+  corroboration: apply_rms_prop、ifmr 等算子获取 Float 属性同用 GetFloat 模式，返回 const float*
+    与 ir Float 类型一致
+- item: 属性索引映射
+  detail: ATTR_AXIS_IDX=0/ATTR_EPS_IDX=1（tiling.cpp:51-52）与 def.cpp:38-39 Attr 注册顺序
+    axis(先)/eps(后) 一一对应，无索引错位
+- item: 默认值一致性
+  detail: epsAttr==nullptr 时回退 1e-4f（tiling.cpp:162）与 ir 原型 Float(1e-4f)（def.cpp:39）默认值一致；axis
+    为空/默认 {} 时 axisList 保持空（tiling.cpp:136 分支跳过），走 ELEMENTWISE 语义
+- item: 判空防御
+  detail: axisAttr != nullptr（tiling.cpp:136）与 epsAttr != nullptr（tiling.cpp:162）均先判空后解引用，无未判空解引用
+conclusion: 'axis(ListInt) 以 GetAttrPointer<gert::ContinuousVector> + reinterpret_cast<const
+  int64_t*> 获取， eps(Float) 以 GetFloat -> const float* 获取，容器类型与元素类型均与 def.cpp 的 ir
+  原型定义一致； 属性索引映射与默认值亦与注册端对齐，且两处属性指针均有判空防御。正向证据为 0， 自信值 = 0% < 70%，判定 PASS，置信度 HIGH。
+
+  '

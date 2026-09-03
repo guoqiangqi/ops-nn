@@ -1,0 +1,44 @@
+type: clause
+clause_id: RL-3
+clause_title: 确保有符号整数运算不溢出
+category: clause
+status: SUSPICIOUS
+confidence: LOW
+problem_desc: 唯一存疑站点：l2_normalize_regbase_multi_seg.h:189 `Duplicate(accLocal, 0.0f,
+  static_cast<int32_t>(alignedAcc_))` — alignedAcc_（uint64，Host 递推的累加器物理槽位数，全仓无上界校验）窄化为
+  int32 作内存填充长度：alignedAcc_ > INT32_MAX（约 2^31 槽位 = 8GiB 累加器）时转换为实现定义的负值传入 Duplicate。触发边界为
+  B/C 级推测（Grep 无 alignedAcc 代码上界证据，仅依赖"张量需可分配"的物理约束），且被同根因更早触发的失效（accBuf InitBuffer
+  超 UB，alignedAcc_ > 约 3 万即发生，已按 RL-4 提交 FAIL）遮蔽，需人工确认。条款重点排查项均安全：(1) int64 乘加链 elewise.h:79
+  coreIdx_*blockFormer_、ar_full_load.h:77 / ar_split_d.h:82 coreIdx_*blockFactor_*rSize_/cols_、ara_strided.h:276
+  (a1Idx*rSize_+rBase)*a0Size_+colStart 均有代码推导界 < totalNum（SplitRowsByCore 的 CeilDiv
+  性质 tiling.cpp:406-408 保证 (usedCoreNum-1)*blockFactor < rows，路由条件 a0Size==1 tiling.cpp:802，张量可分配性），工具验证
+  totalNum*4 ≤ 2^34 对 int64 余量 > 2^29x；(2) uint16 循环变量均预算有界不截断（repeatCount ≤ 约 2048、rCnt
+  ≤ 255、rowsB ≤ 469 由 UB 预算项 rowsB*colsAlign2VL*4 ≤ ubBudget 有界）；(3) 各 Duplicate 的
+  int32 计数（batch*colsAlign2VL 等）均由 Host 预算不等式有界 ≤ 约 6 万。
+code_snippet:
+  file_path: ops-nn/norm/l2_normalize/op_kernel/arch35/l2_normalize_regbase_multi_seg.h
+  start_line: 183
+  end_line: 193
+  code: "// One group: Pass 1 segment accumulation -> denominator (RED LINE order)\
+    \ ->\n// Pass 2 same-structure re-scan division and write-back.\n__aicore__ inline\
+    \ void ProcessGroup(uint64_t groupIdx)\n{\n    uint64_t base = groupIdx * strides_[0];\n\
+    \    LocalTensor<float> accLocal = accBuf_.Get<float>();\n    Duplicate(accLocal,\
+    \ 0.0f, static_cast<int32_t>(alignedAcc_)); // zero incl. the padding slots\n\
+    \    Traverse<1, false>(base, 0);\n    ComputeDenominator();\n    Traverse<1,\
+    \ true>(base, 0);\n}\n"
+  line_verified: true
+evidence:
+  positive:
+  - type: 规范违反
+    score: +40%
+    desc: 类型转换截断（工具手动模式判定项"源值域上限 > 目标类型上限 → 溢出"）：alignedAcc_ 为 uint64 无界（合理保守上限 2^32），窄化目标
+      int32 上限 2^31-1，alignedAcc_ > 2^31-1 时 Duplicate 的 count（内存填充长度场景）为负值
+  - type: 数据流风险
+    score: +15%
+    desc: alignedAcc_ 由外部 shape 经 Host 递推（tiling.cpp:644-655 phys[2]）写入 TilingData
+      透传，spec 仅约束 rank∈[1,8]，无 dim/积上界，运算路径不可控
+  negative: []
+  confidence_value: 55%
+fix_suggestion: 与 RL-4 同根因修复：Host FillMultiSegTiling 求解循环结束后复检 MsCostArBlock/MsCostAraTile(最终参数)
+  ≤ ubBudget（含不可约 acc 项 2*(alignedAcc+64)*4），超限返回 GRAPH_FAILED；kernel 侧 multi_seg.h:189
+  改用与 alignedAcc_ 一致的 int64 安全计数（或先做 ASCENDC_ASSERT(alignedAcc_ <= INT32_MAX) 界检查再窄化）。

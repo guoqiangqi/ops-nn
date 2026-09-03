@@ -161,7 +161,13 @@ public:
         uint64_t partialCols = endsWithA_ ? sqColsMax_ : 1;
         pipe_.InitBuffer(partialBuf_, (partialCols + V_LENGTH) * sizeof(float));
         // accBuf / denBuf: segment accumulator + denominator (innermost-A0 column vector,
-        // alignedAcc physical slots - the 32B-padded layout)
+        // alignedAcc physical slots - the 32B-padded layout).
+        // Host FillMultiSegTiling Step 2.5 guarantees alignedAcc fits the UB budget
+        // (< budget/8 ≈ 3e4), so the uint32 InitBuffer length and the int32 Duplicate
+        // count below can never wrap; the guard documents the contract.
+        if ((alignedAcc_ + V_LENGTH) * sizeof(float) > 0xFFFFFFFFUL || alignedAcc_ > 0x7FFFFFFFULL) {
+            return; // unreachable under the host-side feasibility check; defensive only
+        }
         pipe_.InitBuffer(accBuf_, (alignedAcc_ + V_LENGTH) * sizeof(float));
         pipe_.InitBuffer(denBuf_, (alignedAcc_ + V_LENGTH) * sizeof(float));
         // tmpBuf: ReduceSum explicit sharedTmpBuffer (reduce.h overload; UB LocalTensor)
@@ -252,10 +258,11 @@ private:
     {
         LocalTensor<T_X> xLocal = inQueueX_.AllocTensor<T_X>();
         DataCopyExtParams copyParams{
-            static_cast<uint16_t>(rows),                              // blockCount
-            static_cast<uint32_t>(cols * sizeof(T_X)),                // blockLen (valid bytes)
-            static_cast<uint32_t>((innerCols_ - cols) * sizeof(T_X)), // srcStride (GM intra-block gap)
-            0,                                                        // dstStride (UB rows land 32B-block-aligned)
+            static_cast<uint16_t>(rows),               // blockCount
+            static_cast<uint32_t>(cols * sizeof(T_X)), // blockLen (valid bytes)
+            static_cast<int64_t>(innerCols_ - cols) *
+                static_cast<int64_t>(sizeof(T_X)), // srcStride (GM intra-block gap, int64 arch35 field)
+            0,                                     // dstStride (UB rows land 32B-block-aligned)
             0};
         // rightPadding=true: row tails zero-filled to the 32B block, avoiding VEC_ERROR.
         DataCopyPad(xLocal, xGm_[gmOffset], copyParams, {true, 0, 0, 0});
@@ -534,10 +541,11 @@ private:
     {
         LocalTensor<T_X> yLocal = outQueueY_.DeQue<T_X>();
         DataCopyExtParams copyParams{
-            static_cast<uint16_t>(rows),                              // blockCount
-            static_cast<uint32_t>(cols * sizeof(T_X)),                // blockLen (valid bytes)
-            0,                                                        // srcStride (UB rows 32B-block-aligned)
-            static_cast<uint32_t>((innerCols_ - cols) * sizeof(T_X)), // dstStride (GM intra-block gap)
+            static_cast<uint16_t>(rows),               // blockCount
+            static_cast<uint32_t>(cols * sizeof(T_X)), // blockLen (valid bytes)
+            0,                                         // srcStride (UB rows 32B-block-aligned)
+            static_cast<int64_t>(innerCols_ - cols) *
+                static_cast<int64_t>(sizeof(T_X)), // dstStride (GM intra-block gap, int64 arch35 field)
             0};
         DataCopyPad(yGm_[gmOffset], yLocal, copyParams);
         outQueueY_.FreeTensor(yLocal);

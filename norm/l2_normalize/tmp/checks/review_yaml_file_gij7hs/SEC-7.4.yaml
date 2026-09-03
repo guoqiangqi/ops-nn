@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-7.4
+clause_title: 对外结构体接口新增字段时必须在结构体最后添加
+category: clause
+status: PASS

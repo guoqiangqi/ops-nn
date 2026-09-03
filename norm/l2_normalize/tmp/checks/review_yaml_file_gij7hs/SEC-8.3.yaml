@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-8.3
+clause_title: LOG API 禁止传入已释放内存的指针
+category: clause
+status: PASS
