@@ -16,7 +16,7 @@
 
 namespace AscendC {
 
-// ==================== small kernel 通用常量 ====================
+// ==================== small kernel 常量 ====================
 constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
 constexpr uint32_t SMALL_KERNEL_L0_AB_BUF_SIZE = 64 * 1024;
 constexpr uint32_t SMALL_KERNEL_L0C_BUF_SIZE = 256 * 1024;
@@ -34,6 +34,35 @@ constexpr uint8_t LOAD3D_PAD_DOWN_VALUE = 255;
 constexpr uint32_t SMALL_KERNEL_BIAS_L1_ALIGN_BYTES = 64;
 constexpr uint32_t SMALL_KERNEL_GROUP_HALF_UB_SIZE = (TOTAL_UB_SIZE - VECTOR_REG_WIDTH) / 2;
 constexpr uint8_t SMALL_KERNEL_RESIDENT_B0_MASK = 0x1;
+constexpr uint8_t SMALL_KERNEL_B1_RESIDENT_MASK = 0x2;
+
+// ==================== 同步事件号表（静态，按 HardEvent 流水对独立编址） ====================
+// 事件号只在同一 HardEvent 对内唯一；不同对之间同号互不相干。
+//
+//   pipe 流水与事件拓扑（group=1 主路径）：
+//
+//   MTE2 ──A1 ready(0/1)──> MTE1 ──L0 ready(6/7)──> M ──M_FIX(bank)──> FIX ──FIX_M(bank)──> (回 M)
+//     ^                       ^ |  \─ResB0(5)────────┘ |                  |
+//     └──────A1 free(0/1)──────┘ └─B1 serial(2)────────┼──channel-wise───┘
+//                                (nIdx 切换前 B1 读净)    (MTE2_FIX/FIX_MTE2: 3)
+//
+//   A1 pack 双缓冲：MTE2 装载 ping(0)，M 消费的同时装载 pong(1)，交替进行；
+//   serial(2) 仅在 B1 将被 MTE2 覆盖（nIdx 切换）前等待最后一个 K 块 Mmad 读净 B1。
+//   L0A/L0B bank 乒乓：free(6/7) 由 M 释放、MTE1 消费；ready(6/7) 由 MTE1 置位、M 消费。
+//   L0C 双 bank：M_FIX/FIX_M 按 bank 独立握手，Mmad 与 Fixpipe 跨子块流水；
+//   非双 bank 时两对退化为单号（BANK0），与 bank0 共用。
+constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(0); // MTE2_MTE1 / MTE1_MTE2
+constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(1); // MTE2_MTE1 / MTE1_MTE2
+constexpr uint8_t EVENT_ID_A1_SERIAL = 2;                     // MTE1_MTE2：B1 覆盖前的读净守卫
+constexpr uint8_t EVENT_ID_CHANNEL_WISE = 3;                  // MTE2_FIX / FIX_MTE2
+constexpr uint8_t EVENT_ID_M_FIX = 5;                         // M_FIX：非双 bank（= bank0）
+constexpr uint8_t EVENT_ID_M_FIX_BANK1 = 4;                   // M_FIX：双 bank 的 bank1
+constexpr uint8_t EVENT_ID_FIX_M = 4;                         // FIX_M：非双 bank（= bank0）
+constexpr uint8_t EVENT_ID_FIX_M_BANK1 = 5;                   // FIX_M：双 bank 的 bank1
+constexpr uint8_t EVENT_ID_FIX_M_BIAS = 6;                    // FIX_M：bias/BT 就绪（与 bank 归还隔离）
+constexpr uint8_t EVENT_ID_RESIDENT_B0 = 5;                   // M_MTE1 / MTE1_M：resident B0 所有权
+constexpr uint8_t EVENT_ID_M_MTE1_0 = 6;                      // M_MTE1 / MTE1_M：L0A/B bank0
+constexpr uint8_t EVENT_ID_M_MTE1_1 = 7;                      // M_MTE1 / MTE1_M：L0A/B bank1
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
@@ -79,7 +108,6 @@ public:
             pipe_.InitBuffer(l0cPingBuf_, l0cBankBytes_);
             pipe_.InitBuffer(l0cPongBuf_, l0cBankBytes_);
         }
-        InitSyncEvents();
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
             if ASCEND_IS_AIV_SCALAR {
                 if (GetSubBlockIdx() == 0) {
@@ -128,6 +156,15 @@ private:
     TBuf<TPosition::VECOUT> nzVecBuf_;
     TBuf<TPosition::VECCALC> idxVecBuf_;
 
+    // ---------- L1 / L0 布局派生量 ----------
+    // L1 布局（顺序固定，B1 起始 = a1Pbuffer_ 份 A1 pack 之后）：
+    //
+    //   +-----------+-----------+--------+--------+--------+---------+--------+
+    //   | A1 ping   | A1 pong   | B1 ... | bias   | scale0 | (scale1)| AIV UB |
+    //   | (pack)    | (可选)    | 窗口×n | 64B对齐|        |         | group用 |
+    //   +-----------+-----------+--------+--------+--------+---------+--------+
+    //   B1 驻留时窗口区扩展为 nCnt 份（窗口 w = 基址 + w*b1ElemCount_）；
+    //   非驻留时仅当前 nIdx 一份，切换 nIdx 由 MTE2 覆盖重装。
     bool hasBias_ = false;
     bool hasSecondOutput_ = false;
     uint64_t hiWi_ = 0;
@@ -154,9 +191,17 @@ private:
     uint32_t l0Pbuffer_ = 1;
     uint32_t a0Pbuffer_ = 1;
     uint32_t b0Pbuffer_ = 1;
-    uint32_t fullB0ElemCount_ = 0;
-    uint32_t residentB0NIdx_ = UINT32_MAX;
+    // ---------- 模式开关（Host tiling 决策，Kernel 仅校验/派生） ----------
+    // resident B0：全量 B0 [kTotal, baseN] 常驻 L0B 单 bank，nIdx 不变即零重装。
     bool residentB0_ = false;
+    uint32_t residentB0NIdx_ = UINT32_MAX;
+    uint32_t fullB0ElemCount_ = 0;
+    // B1 驻留（smallKernelFlags bit1，由 Host 容量判定下发）：B1 采用窗口化布局，
+    // 第 w 个 N 窗口位于 B1 基址 + w*b1ElemCount_，窗口内部与 per-nIdx 重装模式逐字节一致，
+    // LoadBL0/bias/scale 寻址无需感知。按需装载 + b1LoadedMask_ 位图去重，装后驻留不覆盖。
+    bool b1FullLoad_ = false;
+    uint32_t b1LoadedMask_ = 0;
+    uint32_t b1FullElemCount_ = 0;
 
     // ---------- L0C 双 bank ----------
     // 单个子块 L0C tile 两份能放进 L0C 时启用；Mmad 与 Fixpipe 按 bank 乒乓，消除子块间 FIX 等待。
@@ -165,28 +210,6 @@ private:
     bool l0cBankFirstUse_[2];
     TBuf<TPosition::CO1> l0cPingBuf_;
     TBuf<TPosition::CO1> l0cPongBuf_;
-
-    // ---------- 同步事件号（全部由 InitSyncEvents 经 AllocEventID 动态分配） ----------
-    // 事件号按 HardEvent 流水对独立编址； AllocEventID 登记占用并推进游标，
-    // FetchEventID 仅窥探不登记，连续调用会拿到同号造成事件冲突（禁止用于并发握手）。
-    // A1 pack 流转：ready = MTE2 装载完成供 MTE1 读取；free = MTE1 消费完成允许 MTE2 覆盖。
-    event_t evtA1Ready_[2]; // HardEvent::MTE2_MTE1
-    event_t evtA1Free_[2];  // HardEvent::MTE1_MTE2
-    event_t evtA1Serial_;   // HardEvent::MTE1_MTE2，切换 N 块覆盖 B1 前的串行守卫
-    // L0A/L0B bank 乒乓：free = M 释放 bank；ready = MTE1 装载完成。
-    event_t evtL0Free_[2];  // HardEvent::M_MTE1
-    event_t evtL0Ready_[2]; // HardEvent::MTE1_M
-    // resident B0 所有权：free = M 归还 full B0；ready = full B0 装载完成。
-    event_t evtResB0Free_;  // HardEvent::M_MTE1
-    event_t evtResB0Ready_; // HardEvent::MTE1_M
-    // L0C 与 Fixpipe 握手：mFix = 本子块 Mmad 完成；fixM = FIX 消费完成归还 bank。
-    // 非双 bank 时固定使用 [0]，与双 bank 的 bank0 语义一致。
-    event_t evtMFix_[2];  // HardEvent::M_FIX
-    event_t evtFixM_[2];  // HardEvent::FIX_M
-    event_t evtFixMBias_; // HardEvent::FIX_M，bias/BT 装载完成（与 bank 归还事件隔离）
-    // channel-wise（bias/scale）L1 数据：ready = MTE2 写入完成；done = 上一轮 Fixpipe 读取完成。
-    event_t evtMte2Fix_; // HardEvent::MTE2_FIX
-    event_t evtFixMte2_; // HardEvent::FIX_MTE2
 
     __aicore__ inline void ComputeScalarTiling()
     {
@@ -241,6 +264,17 @@ private:
         fullB0ElemCount_ = residentB0_ ? static_cast<uint32_t>(fullB0Elems) : 0;
         al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / a0Pbuffer_;
         bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / b0Pbuffer_;
+        // B1 驻留由 Host tiling 决策（smallKernelFlags bit1，含 A1 单/双缓冲退化与 L1 容量判定）；
+        // Kernel 只派生窗口总数。al1Pbuffer 已由 Host 按驻留布局下发。
+        b1FullLoad_ = (tiling_->smallKernelFlags & SMALL_KERNEL_B1_RESIDENT_MASK) != 0 && tiling_->oriGroup == 1 &&
+                      tiling_->cin > tiling_->singleCoreCin;
+        b1LoadedMask_ = 0;
+        b1FullElemCount_ = 0;
+        if (b1FullLoad_) {
+            uint64_t nCntTotal = DivCeil(static_cast<uint64_t>(tiling_->cin),
+                                         static_cast<uint64_t>(tiling_->singleCoreCin));
+            b1FullElemCount_ = static_cast<uint32_t>(nCntTotal * b1ElemCount_);
+        }
         // 单个子块 L0C tile（对齐后的 computeM × baseN × L0cT）两份能放进 L0C 时启用双 bank。
         uint32_t l0cTileBytes = Convolution3DBackpropFunc::AlignUp16(tiling_->baseM) * tiling_->baseN * sizeof(L0cT);
         l0cDb_ = (l0cTileBytes != 0) && (static_cast<uint64_t>(l0cTileBytes) * 2 <= SMALL_KERNEL_L0C_BUF_SIZE);
@@ -249,38 +283,28 @@ private:
         l0cBankFirstUse_[1] = true;
     }
 
-    // ==================== 同步事件分配与访问 ====================
-    // 全部事件号在此一次性分配；后续只通过访问器取号，禁止出现任何静态事件号。
-    __aicore__ inline void InitSyncEvents()
+    // ==================== 事件号访问 ====================
+    __aicore__ inline event_t GetA1EventId(uint32_t a1Buf) const
     {
-        evtA1Ready_[0] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::MTE2_MTE1>());
-        evtA1Ready_[1] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::MTE2_MTE1>());
-        evtA1Free_[0] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::MTE1_MTE2>());
-        evtA1Free_[1] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::MTE1_MTE2>());
-        evtA1Serial_ = static_cast<event_t>(pipe_.AllocEventID<HardEvent::MTE1_MTE2>());
-        evtL0Free_[0] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::M_MTE1>());
-        evtL0Free_[1] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::M_MTE1>());
-        evtL0Ready_[0] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::MTE1_M>());
-        evtL0Ready_[1] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::MTE1_M>());
-        evtResB0Free_ = static_cast<event_t>(pipe_.AllocEventID<HardEvent::M_MTE1>());
-        evtResB0Ready_ = static_cast<event_t>(pipe_.AllocEventID<HardEvent::MTE1_M>());
-        evtMFix_[0] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::M_FIX>());
-        evtMFix_[1] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::M_FIX>());
-        evtFixM_[0] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::FIX_M>());
-        evtFixM_[1] = static_cast<event_t>(pipe_.AllocEventID<HardEvent::FIX_M>());
-        evtFixMBias_ = static_cast<event_t>(pipe_.AllocEventID<HardEvent::FIX_M>());
-        evtMte2Fix_ = static_cast<event_t>(pipe_.AllocEventID<HardEvent::MTE2_FIX>());
-        evtFixMte2_ = static_cast<event_t>(pipe_.AllocEventID<HardEvent::FIX_MTE2>());
+        return a1Buf == 0 ? EVENT_ID_A1_PING : EVENT_ID_A1_PONG;
     }
 
-    __aicore__ inline event_t A1ReadyId(uint32_t a1Buf) const { return evtA1Ready_[a1Buf & 1U]; }
-    __aicore__ inline event_t A1FreeId(uint32_t a1Buf) const { return evtA1Free_[a1Buf & 1U]; }
-    __aicore__ inline event_t L0FreeId(uint32_t l0Buf) const { return evtL0Free_[l0Buf & 1U]; }
-    __aicore__ inline event_t L0ReadyId(uint32_t l0Buf) const { return evtL0Ready_[l0Buf & 1U]; }
-    // 非双 bank 时所有子块共用 [0] 事件，与双 bank 的 bank0 语义一致。
-    __aicore__ inline event_t BankMFixId(uint8_t bank) const { return evtMFix_[l0cDb_ ? bank : 0]; }
-    __aicore__ inline event_t BankFixMId(uint8_t bank) const { return evtFixM_[l0cDb_ ? bank : 0]; }
+    __aicore__ inline event_t GetL0EventId(uint32_t l0Buf) const
+    {
+        return static_cast<event_t>(l0Buf == 0 ? EVENT_ID_M_MTE1_0 : EVENT_ID_M_MTE1_1);
+    }
+    // L0C 双 bank 时按 bank 取独立事件号；非双 bank 统一退化为单号（BANK0）。
+    __aicore__ inline event_t GetBankMFixId(uint8_t bank) const
+    {
+        return static_cast<event_t>((l0cDb_ && bank != 0U) ? EVENT_ID_M_FIX_BANK1 : EVENT_ID_M_FIX);
+    }
 
+    __aicore__ inline event_t GetBankFixMId(uint8_t bank) const
+    {
+        return static_cast<event_t>((l0cDb_ && bank != 0U) ? EVENT_ID_FIX_M_BANK1 : EVENT_ID_FIX_M);
+    }
+
+    // ==================== L1 布局 helpers ====================
     __aicore__ inline static uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH,
                                                             uint64_t hoExpand)
     {
@@ -291,7 +315,9 @@ private:
 
     __aicore__ inline uint32_t GetBiasL1OffBytes() const
     {
-        uint32_t afterB1 = b1OffBytes_ + b1ElemCount_ * sizeof(filterType);
+        // b1FullLoad_ 时 B1 区域按全量 cin 计（b1FullElemCount_），否则按 baseN 窗口计。
+        uint32_t b1Elems = b1FullLoad_ ? b1FullElemCount_ : b1ElemCount_;
+        uint32_t afterB1 = b1OffBytes_ + b1Elems * sizeof(filterType);
         return (afterB1 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
@@ -322,6 +348,7 @@ private:
         return (afterScale0 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
+    // ==================== 装载层：A1/B1/bias 进 L1 ====================
     __aicore__ inline void InitStaticL1(uint32_t nIdx)
     {
         uint32_t nStart = nIdx * tiling_->singleCoreCin;
@@ -329,8 +356,23 @@ private:
         if (nStart + curN > tiling_->cin) {
             curN = tiling_->cin - nStart;
         }
-        LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
-        LoadWeightL1(b1, nStart, curN, tiling_->baseN);
+        if (b1FullLoad_) {
+            // 窗口化驻留：第 nIdx 个窗口位于 基址 + nIdx*b1ElemCount_，首次访问才装载
+            // （b1LoadedMask_ 去重），装后驻留不被覆盖；后续同窗口任务零装载。
+            if (nIdx >= 32 || (b1LoadedMask_ & (1UL << nIdx)) == 0) {
+                LocalTensor<filterType> b1(
+                    TPosition::B1, b1OffBytes_ + static_cast<uint64_t>(nIdx) * b1ElemCount_ * sizeof(filterType),
+                    b1ElemCount_);
+                LoadWeightL1(b1, nStart, curN, tiling_->baseN);
+                if (nIdx < 32) {
+                    b1LoadedMask_ |= (1UL << nIdx);
+                }
+            }
+        } else {
+            LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
+            LoadWeightL1(b1, nStart, curN, tiling_->baseN);
+        }
+        // bias/scale 属于 channel-wise 小向量，仍按当前 nIdx 窗口重装。
         LoadBiasScaleL1(nStart, curN);
     }
 
@@ -348,6 +390,7 @@ private:
         LoadDedyL1(a1, batchIdx, localHoStart, localHoSize);
     }
 
+    // ==================== 调度层（group=1） ====================
     __aicore__ inline void CalSmallBlockSingleBuffer(uint64_t curRound, uint64_t basicIdx, uint32_t batchIdx,
                                                      uint32_t mIdx, uint32_t nIdx)
     {
@@ -363,13 +406,13 @@ private:
             }
             bool releaseResidentB0 = residentB0_ && hasNext && nextNIdx != nIdx;
             // 上一轮 MTE1 已读净 A1（free），MTE2 才能装载本任务数据。
-            WaitFlag<HardEvent::MTE1_MTE2>(A1FreeId(0));
+            WaitFlag<HardEvent::MTE1_MTE2>(GetA1EventId(0));
             if (nIdx != loadedNIdx) {
                 InitStaticL1(nIdx);
                 loadedNIdx = nIdx;
             }
             PreloadSmallBlockA1(batchIdx, mIdx, 0);
-            SetFlag<HardEvent::MTE2_MTE1>(A1ReadyId(0));
+            SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(0));
             CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, hasNext, false, releaseResidentB0);
             if (hasNext) {
                 basicIdx = nextBasicIdx;
@@ -383,9 +426,9 @@ private:
     __aicore__ inline void CalSmallBlockDoubleBuffer(uint64_t curRound, uint64_t basicIdx, uint32_t batchIdx,
                                                      uint32_t mIdx, uint32_t nIdx)
     {
-        WaitFlag<HardEvent::MTE1_MTE2>(A1FreeId(0));
+        WaitFlag<HardEvent::MTE1_MTE2>(GetA1EventId(0));
         PreloadSmallBlockA1(batchIdx, mIdx, 0);
-        SetFlag<HardEvent::MTE2_MTE1>(A1ReadyId(0));
+        SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(0));
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
             uint32_t curA1Buf = static_cast<uint32_t>(roundIdx & 1U);
             bool hasNext = roundIdx + 1 < curRound;
@@ -401,15 +444,15 @@ private:
             CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, hasNext, releaseResidentB0);
             if (hasNext) {
                 // serial：最后一个 K 块的 Mmad 已读净 B1，MTE2 才能覆盖 B1 装载新 N 块权重。
-                WaitFlag<HardEvent::MTE1_MTE2>(evtA1Serial_);
+                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_SERIAL);
                 basicIdx = nextBasicIdx;
                 const uint32_t nextA1Buf = curA1Buf ^ 1U;
-                WaitFlag<HardEvent::MTE1_MTE2>(A1FreeId(nextA1Buf));
+                WaitFlag<HardEvent::MTE1_MTE2>(GetA1EventId(nextA1Buf));
                 if (nextNIdx != nIdx) {
                     InitStaticL1(nextNIdx);
                 }
                 PreloadSmallBlockA1(nextBatchIdx, nextMIdx, nextA1Buf);
-                SetFlag<HardEvent::MTE2_MTE1>(A1ReadyId(nextA1Buf));
+                SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(nextA1Buf));
                 batchIdx = nextBatchIdx;
                 mIdx = nextMIdx;
                 nIdx = nextNIdx;
@@ -430,13 +473,13 @@ private:
         uint32_t nIdx = 0;
         CalSmallBlockIdx(blockIdx, batchIdx, mIdx, nIdx);
         // 初始 A1 free token：MTE1 尚未消费，等价于 buffer 已空闲可供 MTE2 装载。
-        SetFlag<HardEvent::MTE1_MTE2>(evtA1Free_[0]);
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         if (a1Pbuffer_ > 1 && curRound > 1) {
-            SetFlag<HardEvent::MTE1_MTE2>(evtA1Free_[1]);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
         }
         if (residentB0_) {
             // 首个 key 尚无 consumer，由 M pipe 仅发一次初始 B_FREE 所有权许可。
-            SetFlag<HardEvent::M_MTE1>(evtResB0Free_);
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID_RESIDENT_B0);
         }
         InitStaticL1(nIdx);
         if (a1Pbuffer_ == 1) {
@@ -475,6 +518,7 @@ private:
         return true;
     }
 
+    // ==================== 计算层：L0 装载与 Mmad 链 ====================
     __aicore__ inline void PrepareSmallBlockChannelWise()
     {
         bool needMte2ToFixSync = hasBias_;
@@ -491,14 +535,14 @@ private:
         }
         if (needMte2ToFixSync) {
             // 自握手：确保 MTE2 的 L1 写入先于 FIX 侧读取（bias/scale 供 Fixpipe 使用）。
-            SetFlag<HardEvent::MTE2_FIX>(evtMte2Fix_);
-            WaitFlag<HardEvent::MTE2_FIX>(evtMte2Fix_);
+            SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_CHANNEL_WISE);
+            WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_CHANNEL_WISE);
         }
         if (hasBias_) {
             LoadBiasToBT(tiling_->baseN);
             // 独立事件号：bias/BT 就绪握手与 L0C bank 归还事件隔离。
-            SetFlag<HardEvent::FIX_M>(evtFixMBias_);
-            WaitFlag<HardEvent::FIX_M>(evtFixMBias_);
+            SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M_BIAS);
+            WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M_BIAS);
         }
     }
 
@@ -519,18 +563,18 @@ private:
 
     __aicore__ inline void SetSmallBlockL0FreeTokens()
     {
-        SetFlag<HardEvent::M_MTE1>(evtL0Free_[0]);
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         // fallback 保持双 token 次序；resident 只为真实会使用的 A0 bank 建立所有权。
         if (!residentB0_ || kIter_ > 1) {
-            SetFlag<HardEvent::M_MTE1>(evtL0Free_[1]);
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
         }
     }
 
     __aicore__ inline void DrainSmallBlockL0FreeTokens()
     {
-        WaitFlag<HardEvent::M_MTE1>(evtL0Free_[0]);
+        WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         if (!residentB0_ || kIter_ > 1) {
-            WaitFlag<HardEvent::M_MTE1>(evtL0Free_[1]);
+            WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
         }
     }
 
@@ -540,7 +584,7 @@ private:
             return;
         }
         // 初次 key 的 FREE 由 M pipe 初始化；后续 key 只能消费旧 key 最后一次真实 Mmad 发出的 FREE。
-        WaitFlag<HardEvent::M_MTE1>(evtResB0Free_);
+        WaitFlag<HardEvent::M_MTE1>(EVENT_ID_RESIDENT_B0);
         LocalTensor<filterType> b0Full(TPosition::B2, 0, fullB0ElemCount_);
         for (uint32_t kIdx = 0; kIdx < kIter_; ++kIdx) {
             uint32_t kOff = kIdx * tiling_->baseK;
@@ -549,9 +593,9 @@ private:
             LocalTensor<filterType> b0Segment = b0Full[kOff * tiling_->baseN];
             LoadBL0(b0Segment, b1, kOff, curK, tiling_->baseN);
         }
-        SetFlag<HardEvent::MTE1_M>(evtResB0Ready_);
+        SetFlag<HardEvent::MTE1_M>(EVENT_ID_RESIDENT_B0);
         // 新 key 的首个真实 Mmad 之前只消费一次 READY，后续 pack/sub 直接复用同一 full B0。
-        WaitFlag<HardEvent::MTE1_M>(evtResB0Ready_);
+        WaitFlag<HardEvent::MTE1_M>(EVENT_ID_RESIDENT_B0);
         residentB0NIdx_ = nIdx;
     }
 
@@ -564,14 +608,14 @@ private:
         uint32_t curK = min(tiling_->baseK, kTotal_ - kOff);
         uint32_t buf = kIter & 1U;
         LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
-        WaitFlag<HardEvent::M_MTE1>(L0FreeId(buf));
+        WaitFlag<HardEvent::M_MTE1>(GetL0EventId(buf));
         LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, validM, kOff, curK);
-        SetFlag<HardEvent::MTE1_M>(L0ReadyId(buf));
+        SetFlag<HardEvent::MTE1_M>(GetL0EventId(buf));
         if (kIter + 1 == kIter_ && needReuseA1) {
             SetFlag<HardEvent::MTE1_MTE2>(a1FreeEventId);
         }
         if (kIter + 1 == kIter_ && syncMte1ToMte2) {
-            SetFlag<HardEvent::MTE1_MTE2>(evtA1Serial_);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_SERIAL);
         }
     }
 
@@ -585,15 +629,15 @@ private:
         uint32_t buf = l0Pbuffer_ == 1 ? 0 : (kIter & 1U);
         LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
         LocalTensor<filterType> b0(TPosition::B2, buf * bl0BufBytes_, bl0BufBytes_ / sizeof(filterType));
-        WaitFlag<HardEvent::M_MTE1>(L0FreeId(buf));
+        WaitFlag<HardEvent::M_MTE1>(GetL0EventId(buf));
         LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, validM, kOff, curK);
         LoadBL0(b0, b1, kOff, curK, computeN);
-        SetFlag<HardEvent::MTE1_M>(L0ReadyId(buf));
+        SetFlag<HardEvent::MTE1_M>(GetL0EventId(buf));
         if (kIter + 1 == kIter_ && needReuseA1) {
             SetFlag<HardEvent::MTE1_MTE2>(a1FreeEventId);
         }
         if (kIter + 1 == kIter_ && syncMte1ToMte2) {
-            SetFlag<HardEvent::MTE1_MTE2>(evtA1Serial_);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_SERIAL);
         }
     }
 
@@ -622,7 +666,7 @@ private:
             uint32_t buf = kIter & 1U;
             LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
             LocalTensor<filterType> b0 = b0Full[kOff * tiling_->baseN];
-            WaitFlag<HardEvent::MTE1_M>(L0ReadyId(buf));
+            WaitFlag<HardEvent::MTE1_M>(GetL0EventId(buf));
             if (kIter + 1 < kIter_) {
                 LoadResidentSmallBlockA0(a1, localHoSize, localPadUp, localMStart, validM, kIter + 1, a1FreeEventId,
                                          needReuseA1, syncMte1ToMte2);
@@ -644,10 +688,10 @@ private:
                 PipeBarrier<PIPE_M>();
             }
             firstMmad = false;
-            SetFlag<HardEvent::M_MTE1>(L0FreeId(buf));
+            SetFlag<HardEvent::M_MTE1>(GetL0EventId(buf));
             if (releaseResidentB0 && kIter + 1 == kIter_) {
                 // 只有存在下一不同 key 时，旧 key 最后一次真实 Mmad 才归还 full B0；终态不制造悬空 token。
-                SetFlag<HardEvent::M_MTE1>(evtResB0Free_);
+                SetFlag<HardEvent::M_MTE1>(EVENT_ID_RESIDENT_B0);
             }
         }
     }
@@ -688,7 +732,7 @@ private:
                 LoadSmallBlockL0(a1, b1, localHoSize, localPadUp, localMStart, validM, computeN, kIter, a1FreeEventId,
                                  needReuseA1, syncMte1ToMte2);
             }
-            WaitFlag<HardEvent::MTE1_M>(L0ReadyId(buf));
+            WaitFlag<HardEvent::MTE1_M>(GetL0EventId(buf));
             if (l0Pbuffer_ > 1 && kIter + 1 < kIter_) {
                 LoadSmallBlockL0(a1, b1, localHoSize, localPadUp, localMStart, validM, computeN, kIter + 1,
                                  a1FreeEventId, needReuseA1, syncMte1ToMte2);
@@ -710,10 +754,11 @@ private:
                 PipeBarrier<PIPE_M>();
             }
             firstMmad = false;
-            SetFlag<HardEvent::M_MTE1>(L0FreeId(buf));
+            SetFlag<HardEvent::M_MTE1>(GetL0EventId(buf));
         }
     }
 
+    // ==================== 子块主流程：pack 循环 + L0C bank 流水 ====================
     __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf,
                                              bool needReuseA1, bool syncMte1ToMte2, bool releaseResidentB0)
     {
@@ -726,9 +771,11 @@ private:
         }
 
         LocalTensor<dedyType> a1PackBase(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
-        LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
+        // b1FullLoad_ 时各 nIdx 窗口已预装在 基址 + nIdx*b1ElemCount_，消费方直接取窗口视图。
+        uint64_t b1WinOff = b1FullLoad_ ? static_cast<uint64_t>(nIdx) * b1ElemCount_ : 0;
+        LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_ + b1WinOff * sizeof(filterType), b1ElemCount_);
         uint32_t computeN = tiling_->baseN;
-        event_t a1FreeEventId = A1FreeId(a1Buf);
+        event_t a1FreeEventId = GetA1EventId(a1Buf);
         uint32_t packLocalHoStart = 0;
         uint32_t packLocalHoSize = 0;
         uint32_t packLocalPadUp = 0;
@@ -738,7 +785,7 @@ private:
         // 首个子块沿用既有令牌发射顺序；后续子块只能在前一子块 drain 后补发。
         SetSmallBlockL0FreeTokens();
         // producer ready 属于整个 A1 pack，只在第一个 baseM 子块前消费一次。
-        WaitFlag<HardEvent::MTE2_MTE1>(A1ReadyId(a1Buf));
+        WaitFlag<HardEvent::MTE2_MTE1>(GetA1EventId(a1Buf));
         PrepareResidentB0(b1, nIdx);
         uint32_t mL0Cnt = static_cast<uint32_t>(
             DivCeil(static_cast<uint64_t>(curPackM), static_cast<uint64_t>(tiling_->baseM)));
@@ -766,7 +813,7 @@ private:
                                        ((bank != 0U) ? l0cPongBuf_.Get<L0cT>() : l0cPingBuf_.Get<L0cT>()) :
                                        LocalTensor<L0cT>(TPosition::CO1, 0, SMALL_KERNEL_L0C_BUF_SIZE / sizeof(L0cT));
             if (l0cDb_ && !l0cBankFirstUse_[bank]) {
-                WaitFlag<HardEvent::FIX_M>(evtFixM_[bank]);
+                WaitFlag<HardEvent::FIX_M>(GetBankFixMId(bank));
             }
             l0cBankFirstUse_[bank] = false;
 
@@ -783,12 +830,12 @@ private:
 
             DrainSmallBlockL0FreeTokens();
             // 双 bank：Mmad 完成即归还，FIX 异步消费；单 bank：FIX 消费完成才能被下一子块覆盖。
-            SetFlag<HardEvent::M_FIX>(BankMFixId(bank));
-            WaitFlag<HardEvent::M_FIX>(BankMFixId(bank));
+            SetFlag<HardEvent::M_FIX>(GetBankMFixId(bank));
+            WaitFlag<HardEvent::M_FIX>(GetBankMFixId(bank));
             CopyOut(c0, batchIdx, subStart, nStart, curM, computeM, curN);
-            SetFlag<HardEvent::FIX_M>(BankFixMId(bank));
+            SetFlag<HardEvent::FIX_M>(GetBankFixMId(bank));
             if (!l0cDb_) {
-                WaitFlag<HardEvent::FIX_M>(BankFixMId(bank));
+                WaitFlag<HardEvent::FIX_M>(GetBankFixMId(bank));
             }
         }
         // 任务边界等待两个 bank 的 FIX 归还（每个使用过的 bank 恰有一个未消费 token），
@@ -796,13 +843,14 @@ private:
         if (l0cDb_) {
             for (uint32_t b = 0; b < 2; ++b) {
                 if (!l0cBankFirstUse_[b]) {
-                    WaitFlag<HardEvent::FIX_M>(evtFixM_[b]);
+                    WaitFlag<HardEvent::FIX_M>(GetBankFixMId(static_cast<uint8_t>(b)));
                     l0cBankFirstUse_[b] = true;
                 }
             }
         }
     }
 
+    // ==================== 调度层（group>1，含 AIV 权重变换） ====================
     __aicore__ inline void CalSmallBlockGroupIdx(uint64_t basicBlockIdx, uint32_t& batchIdx, uint32_t& groupIdx,
                                                  uint32_t& mIdx) const
     {
@@ -853,12 +901,12 @@ private:
 
         LocalTensor<dedyType> a1PackBase(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
-        event_t a1FreeEventId = A1FreeId(a1Buf);
+        event_t a1FreeEventId = GetA1EventId(a1Buf);
         // 与 group=1 一致，首个子块在 pack ready 前先发出 L0 bank 初始令牌。
-        SetFlag<HardEvent::M_MTE1>(evtL0Free_[0]);
-        SetFlag<HardEvent::M_MTE1>(evtL0Free_[1]);
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
         // group-enlarge 的 AIV→AIC 权重就绪与 A1 ready 都属于整个 pack，只等待一次。
-        WaitFlag<HardEvent::MTE2_MTE1>(A1ReadyId(a1Buf));
+        WaitFlag<HardEvent::MTE2_MTE1>(GetA1EventId(a1Buf));
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
             CrossCoreWaitFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE1>(
                 Convolution3DBackpropFunc::FLAG_MTE1_ID_1);
@@ -887,13 +935,13 @@ private:
                                        ((bank != 0U) ? l0cPongBuf_.Get<L0cT>() : l0cPingBuf_.Get<L0cT>()) :
                                        LocalTensor<L0cT>(TPosition::CO1, 0, SMALL_KERNEL_L0C_BUF_SIZE / sizeof(L0cT));
             if (l0cDb_ && !l0cBankFirstUse_[bank]) {
-                WaitFlag<HardEvent::FIX_M>(evtFixM_[bank]);
+                WaitFlag<HardEvent::FIX_M>(GetBankFixMId(bank));
             }
             l0cBankFirstUse_[bank] = false;
 
             if (subIdx > 0) {
-                SetFlag<HardEvent::M_MTE1>(evtL0Free_[0]);
-                SetFlag<HardEvent::M_MTE1>(evtL0Free_[1]);
+                SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
+                SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
             }
             if (!channelWiseHoisted) {
                 PrepareSmallBlockChannelWise();
@@ -901,22 +949,22 @@ private:
             bool isLastSub = subIdx + 1 == mL0Cnt;
             CalSmallBlockMmad(a1PackBase, b1, c0, packLocalHoSize, packLocalPadUp, mStartPt, curM, computeM, computeN,
                               a1FreeEventId, isLastSub && needReuseA1, isLastSub && syncMte1ToMte2, false);
-            WaitFlag<HardEvent::M_MTE1>(evtL0Free_[0]);
-            WaitFlag<HardEvent::M_MTE1>(evtL0Free_[1]);
+            WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
+            WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
             // 双 bank：Mmad 完成即归还，FIX 异步消费；单 bank：FIX 消费完成才能被下一子块覆盖。
-            SetFlag<HardEvent::M_FIX>(BankMFixId(bank));
-            WaitFlag<HardEvent::M_FIX>(BankMFixId(bank));
+            SetFlag<HardEvent::M_FIX>(GetBankMFixId(bank));
+            WaitFlag<HardEvent::M_FIX>(GetBankMFixId(bank));
             CopyOutGroup(c0, batchIdx, groupIdx, subStart, curM, computeM, curN);
-            SetFlag<HardEvent::FIX_M>(BankFixMId(bank));
+            SetFlag<HardEvent::FIX_M>(GetBankFixMId(bank));
             if (!l0cDb_) {
-                WaitFlag<HardEvent::FIX_M>(BankFixMId(bank));
+                WaitFlag<HardEvent::FIX_M>(GetBankFixMId(bank));
             }
         }
         // 任务边界等待两个 bank 的 FIX 归还并复位 first-use（token 收支平衡）。
         if (l0cDb_) {
             for (uint32_t b = 0; b < 2; ++b) {
                 if (!l0cBankFirstUse_[b]) {
-                    WaitFlag<HardEvent::FIX_M>(evtFixM_[b]);
+                    WaitFlag<HardEvent::FIX_M>(GetBankFixMId(static_cast<uint8_t>(b)));
                     l0cBankFirstUse_[b] = true;
                 }
             }
@@ -932,10 +980,10 @@ private:
     {
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
             bool needReuseA1 = roundIdx + 1 < curRound;
-            WaitFlag<HardEvent::MTE1_MTE2>(evtA1Free_[0]);
+            WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
             PreloadSmallBlockGroupA1(batchIdx, groupIdx, mIdx, 0);
             PrepareSmallBlockGroupWeight(groupIdx);
-            SetFlag<HardEvent::MTE2_MTE1>(evtA1Ready_[0]);
+            SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
             CalSmallBlockGroupCore(batchIdx, groupIdx, mIdx, 0, needReuseA1, false);
             if (needReuseA1) {
                 basicIdx += usedCoreNum_;
@@ -947,9 +995,9 @@ private:
     __aicore__ inline void CalSmallBlockGroupDoubleBuffer(uint64_t curRound, uint64_t basicIdx, uint32_t batchIdx,
                                                           uint32_t groupIdx, uint32_t mIdx)
     {
-        WaitFlag<HardEvent::MTE1_MTE2>(evtA1Free_[0]);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         PreloadSmallBlockGroupA1(batchIdx, groupIdx, mIdx, 0);
-        SetFlag<HardEvent::MTE2_MTE1>(evtA1Ready_[0]);
+        SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
             uint32_t curA1Buf = static_cast<uint32_t>(roundIdx & 1U);
             bool hasNext = roundIdx + 1 < curRound;
@@ -960,13 +1008,13 @@ private:
             uint32_t nextMIdx = 0;
             if (hasNext) {
                 // serial：最后一个 K 块的 Mmad 已读净 B1，MTE2 才能覆盖 B1 装载新 group 权重。
-                WaitFlag<HardEvent::MTE1_MTE2>(evtA1Serial_);
+                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_SERIAL);
                 basicIdx += usedCoreNum_;
                 CalSmallBlockGroupIdx(basicIdx, nextBatchIdx, nextGroupIdx, nextMIdx);
                 const uint32_t nextA1Buf = curA1Buf ^ 1U;
-                WaitFlag<HardEvent::MTE1_MTE2>(A1FreeId(nextA1Buf));
+                WaitFlag<HardEvent::MTE1_MTE2>(GetA1EventId(nextA1Buf));
                 PreloadSmallBlockGroupA1(nextBatchIdx, nextGroupIdx, nextMIdx, nextA1Buf);
-                SetFlag<HardEvent::MTE2_MTE1>(A1ReadyId(nextA1Buf));
+                SetFlag<HardEvent::MTE2_MTE1>(GetA1EventId(nextA1Buf));
                 batchIdx = nextBatchIdx;
                 groupIdx = nextGroupIdx;
                 mIdx = nextMIdx;
@@ -983,14 +1031,14 @@ private:
         uint32_t mIdx = 0;
         CalSmallBlockGroupIdx(blockIdx, batchIdx, groupIdx, mIdx);
         // 初始 A1 free token：MTE1 尚未消费，等价于 buffer 已空闲可供 MTE2 装载。
-        SetFlag<HardEvent::MTE1_MTE2>(evtA1Free_[0]);
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
             CrossCoreSetFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE1>(
                 Convolution3DBackpropFunc::FLAG_MTE1_ID_2);
         }
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
             if (a1Pbuffer_ > 1 && curRound > 1) {
-                SetFlag<HardEvent::MTE1_MTE2>(evtA1Free_[1]);
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
                 CalSmallBlockGroupDoubleBuffer(curRound, blockIdx, batchIdx, groupIdx, mIdx);
             } else {
                 CalSmallBlockGroupSingleBuffer(curRound, blockIdx, batchIdx, groupIdx, mIdx);
