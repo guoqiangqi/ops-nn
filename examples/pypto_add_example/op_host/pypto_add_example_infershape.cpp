@@ -60,7 +60,5 @@ static ge::graphStatus InferDataTypePyptoAddExample(gert::InferDataTypeContext* 
 }
 
 // infershape注册入口
-IMPL_OP_INFERSHAPE(PyptoAddExample)
-    .InferShape(InferShapePyptoAddExample)
-    .InferDataType(InferDataTypePyptoAddExample);
+IMPL_OP_INFERSHAPE(PyptoAddExample).InferShape(InferShapePyptoAddExample).InferDataType(InferDataTypePyptoAddExample);
 } // namespace ops
