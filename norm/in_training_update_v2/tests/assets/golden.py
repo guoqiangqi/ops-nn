@@ -114,7 +114,6 @@ def _compute(
     momentum,
     epsilon,
     layout,
-    force_fp32=False,
 ):
     x_tensor = _as_tensor(x)
     if x_tensor.ndim != 4:
@@ -148,37 +147,34 @@ def _compute(
     running_mean = _as_tensor(mean) if has_running else None
     running_variance = _as_tensor(variance) if has_running else None
 
-    dtype = (
-        torch.float32
-        if force_fp32
-        else _compute_dtype(
-            x_tensor,
-            sum_tensor,
-            square_tensor,
-            gamma_tensor,
-            beta_tensor,
-            running_mean,
-            running_variance,
-        )
+    dtype = _compute_dtype(
+        x_tensor,
+        sum_tensor,
+        square_tensor,
+        gamma_tensor,
+        beta_tensor,
+        running_mean,
+        running_variance,
     )
     x_compute = x_tensor.to(dtype=dtype)
     sum_matrix = _reshape_stat(sum_tensor.to(dtype=dtype), n, c, "sum")
     square_matrix = _reshape_stat(square_tensor.to(dtype=dtype), n, c, "square_sum")
 
-    # Tiling stores all scalars as fp32.  Preserve that quantization and the
-    # kernel's multiply/add operation order even under Golden Promote mode.
+    # Float attributes are quantized once to their public fp32 type.  Arithmetic
+    # derived from shapes and attributes then stays in the promoted compute
+    # dtype so Golden Promote remains an independent high-precision reference.
     scalar_device = x_compute.device
 
     def scalar(value):
-        return torch.tensor(value, dtype=torch.float32, device=scalar_device).to(
-            dtype=dtype
-        )
+        return torch.tensor(value, dtype=dtype, device=scalar_device)
 
-    inv_r = scalar(0.0 if r == 0 else float(np.float32(1.0) / np.float32(r)))
-    bessel = scalar(0.0 if r <= 1 else float(np.float32(r) / np.float32(r - 1)))
-    momentum_value = scalar(momentum)
-    one_minus_momentum = scalar(float(np.float32(1.0) - np.float32(momentum)))
-    epsilon_value = scalar(epsilon)
+    one = scalar(1.0)
+    r_value = scalar(r)
+    inv_r = one / r_value
+    bessel = scalar(0.0) if r <= 1 else r_value / (r_value - one)
+    momentum_value = scalar(float(np.float32(momentum)))
+    one_minus_momentum = one - momentum_value
+    epsilon_value = scalar(float(np.float32(epsilon)))
 
     current_mean = torch.mul(sum_matrix, inv_r)
     raw_variance = torch.sub(
@@ -229,8 +225,8 @@ def _compute(
 
     return [
         y.to(dtype=x_tensor.dtype),
-        batch_mean.reshape(sum_tensor.shape).to(dtype=torch.float32),
-        batch_variance.reshape(sum_tensor.shape).to(dtype=torch.float32),
+        batch_mean.reshape(sum_tensor.shape),
+        batch_variance.reshape(sum_tensor.shape),
     ]
 
 
@@ -259,10 +255,6 @@ def _kernel_golden(
         momentum_value,
         epsilon_value,
         _layout(kwargs),
-        # The public inputs and all arch35 intermediates are FP32 (apart from
-        # x/y storage).  TTK Promote may present FP64 tensors to the golden;
-        # do not let that change the materialized-mean arithmetic order.
-        force_fp32=True,
     )
     dtype_names = [_dtype_name(value) for value in (kwargs.get("output_dtypes") or ())]
     result = []
