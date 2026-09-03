@@ -17,6 +17,7 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "version/metadef_version.h"
+#include <cstdint>
 
 using namespace ge;
 using namespace Ops::Base;
@@ -39,6 +40,24 @@ static ge::graphStatus InferShape4Scatter(gert::InferShapeContext* context)
         SetUnknownRank(*output_shape);
 
         return ge::GRAPH_SUCCESS;
+    }
+
+    // issue #5353: kernel 用 int32_t 计算数据线性地址，总元素数超过 INT32_MAX 时索引溢出。
+    // 用短路判断（dim > LIMIT / totalElements）避免累乘自身溢出；未知维度(dim<0)跳过。
+    const int64_t dimNum = static_cast<int64_t>(var_shape->GetDimNum());
+    const int64_t kInt32IndexLimit = static_cast<int64_t>(INT32_MAX);
+    int64_t totalElements = 1;
+    for (int64_t i = 0; i < dimNum; ++i) {
+        const int64_t dim = var_shape->GetDim(i);
+        if (dim < 0) {
+            continue; // 未知维度，不参与本次静态检查
+        }
+        if (dim > kInt32IndexLimit / totalElements) {
+            OP_LOGE(context->GetNodeName(), "Scatter total elements exceeds int32 index limit (INT32_MAX), "
+                                            "kernel index computation may overflow (issue #5353).");
+            return ge::GRAPH_FAILED;
+        }
+        totalElements *= dim;
     }
 
     *output_shape = *var_shape;
