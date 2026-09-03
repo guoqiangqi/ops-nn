@@ -64,10 +64,10 @@ using namespace AscendC;
 // 算子改成定点（f162s32：fp16 x fp16 -> int32，靠 fixShiftVal 定标）之后，
 // **CPU 仿真验不了任何数值**。不是我们没写，是 CANN 9.2.0 里根本没有：
 //
-//   * tools/cpudebug/lib64 下没有 MC62/5102 的目录（只有 310B*/310P*/910*/
+//   * tools/cpudebug/lib64 下没有 MC62/5102 的目录（只有 310B / 310P / 910 /
 //     950PR/Kirin）；
 //   * 把这些 libcpudebug.so 全翻一遍：int32 目的的 mad 只有 signed char* /
-//     unsigned char* 源（即只有 int8），half 源的 mad 只有 half* / float* 目的。
+//     unsigned char* 源（即只有 int8），half 源的 mad 只有 half / float 目的。
 //     mad(int*, half*, half*, ...) 一份都没有。
 //
 // 符号仍然能链上（libcpudebug_stubreg.so 里有同名追踪桩），但那些桩在注册表槽
@@ -856,13 +856,13 @@ __aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTens
     // 已实现的重载可以等价替换（int32 目的只配 int8 源）。跳过并计数，不假装算。
     if constexpr (std::is_same<T2, half>::value || std::is_same<T3, half>::value) {
         ++Fc2dSkippedMmads();
-        return;
-    }
+    } else {
     ::mad((__cc__ AscendC::PrimT<T1>*)dst.GetPhyAddr(),
           (__ca__ AscendC::PrimT<T2>*)src0.GetPhyAddr(),
           (__cb__ AscendC::PrimT<T3>*)src1.GetPhyAddr(),
           (uint16_t)((m+15)/16*16), (uint16_t)k, (uint16_t)n,
           unitFlag, /*disableGemv*/false, /*cmatrixSource*/false, cmatrixInitVal);
+    }
     return;
 #endif
     MmadParams param;
@@ -937,14 +937,14 @@ __aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, Loca
     // 已实现的重载可以等价替换（int32 目的只配 int8 源）。跳过并计数，不假装算。
     if constexpr (std::is_same<T2, half>::value || std::is_same<T3, half>::value) {
         ++Fc2dSkippedMmads();
-        return;
-    }
+    } else {
     ::mad((__cc__ AscendC::PrimT<T1>*)dst.GetPhyAddr(),
           (__ca__ AscendC::PrimT<T2>*)src0.GetPhyAddr(),
           (__cb__ AscendC::PrimT<T3>*)src1.GetPhyAddr(),
           (uint64_t)bias.GetPhyAddr(),
           (uint16_t)((m+15)/16*16), (uint16_t)k, (uint16_t)n,
           unitFlag, /*disableGemv*/false, /*cmatrixSource*/true, /*cmatrixInitVal*/false);
+    }
     return;
 #endif
     MmadParams param;
