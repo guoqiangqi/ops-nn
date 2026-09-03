@@ -113,6 +113,11 @@ bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
     return std::find(iter->second.begin(), iter->second.end(), "bf16") != iter->second.end();
 }
 
+bool IsAscend910_93(const PlatformInfo& platformInfo)
+{
+    return platformInfo.str_info.short_soc_version == "Ascend910_93";
+}
+
 constexpr int32_t kGeCompilerVersion900 = 90000000;
 
 int32_t GetGeCompilerVersionNum()

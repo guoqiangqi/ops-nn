@@ -228,8 +228,9 @@ bool MatMulToMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchRes
         OPS_LOG_D(kPassName, "Can't get platformInfo."), return false);
 
     bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
-    FUSION_PASS_CHECK(!supportL12btBf16, OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform."),
-                      return false);
+    bool isAscend910_93 = IsAscend910_93(platformInfo);
+    FUSION_PASS_CHECK(!supportL12btBf16 && !isAscend910_93,
+                      OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform."), return false);
 
     FUSION_PASS_CHECK(
         !CheckInputDtype(matchedNode),

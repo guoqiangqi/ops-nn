@@ -52,6 +52,8 @@ constexpr int32_t kTargetGeCompilerVersion = 90100000;
 
 bool IsSupportL12BtBf16(const fe::PlatformInfo& platformInfo);
 
+bool IsAscend910_93(const fe::PlatformInfo& platformInfo);
+
 int32_t GetGeCompilerVersionNum();
 
 ge::CustomPassStage GetCompatPassStage();
