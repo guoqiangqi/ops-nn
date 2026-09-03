@@ -185,7 +185,7 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 
 | 迭代 | 状态 | 开始时间 | 完成时间 | A1-Main + A1-P | A2 | B | 汇合验证 |
 |------|------|----------|----------|----------------|-----|-----|---------|
-| 迭代一 | 🔄 进行中 | 2026-09-02 23:10 | - | ✅ 主线编译+打包过；4 穿刺全✅ | ⬜ Wave 2 | ✅ Mock+Golden 自测过 | ⬜ |
+| 迭代一 | ✅ 已完成 | 2026-09-02 23:10 | 2026-09-03 09:45 | ✅ 主线编译+打包；4 穿刺全✅ | ✅ 47/47 | ✅ Mock 30/30 | ✅ 验收 85/85 |
 | 迭代二 | ⬜ 未开始 | - | - | ⬜ | ⬜ | ⬜ | ⬜ |
 
 ## 任务清单
@@ -495,5 +495,30 @@ fallback:  not used
 #### 下一步计划
 
 - Wave 2：A2 UT 开发（核心路径 UT：tiling 合轴/TilingKey 判定 + AR_FULLLOAD kernel 逻辑）；无失败穿刺，A1-P-Retry 不启动。
+
+---
+
+**当前阶段**：第二阶段：开发
+**当前任务**：迭代一 Wave 2（A2 UT）→ 汇合验证 → 测试工程师验收
+
+#### 完成的工作
+
+- A2 UT 完成：tests/ut/op_host/arch35/test_l2_normalize_tiling.cpp 47/47 通过（x86 host gtest），tiling 源文件行/函数覆盖率 100%；覆盖合轴逻辑、7 级判定表逐条（期望 key 经算子自身 GET_TPL_TILING_KEY 计算）、越界拒绝、eps 透传（含 NaN）、AR_FULLLOAD 阈值推导（DESIGN §3.10 不等式独立复刻交叉验证）。
+- 发现并登记 issue_20260903_reduce-tmpbuf-formula_01.md：ComputeReduceBufSize 实现与 DESIGN §3.9 公式在窄边界带分叉（保守方向，正确性无损），迭代二复核。
+- 汇合验证通过（iter1-integration-report.md）：UT 复跑 47/47；ST Mock 30/30（fp16 子集 20/20，fixture 损坏 2 处已修复）；新建 direct_invoke 直调联调（主线 kernel 零拷贝引用）AR 路由 7 PASS + 3 SKIP（host 阈值正确）；L0_007 大规模仿真 SIGKILL 登记 issue（后闭环）。
+- 测试工程师验收通过（iter1-acceptance-report.md）：85/85（UT 47 + ST Mock 30 + cannsim kernel 8）；L0_007 本轮转 PASS（8/8）；路由验证 20/20（AR_FULLLOAD 8/SPLIT_D 3 正确拒绝/ARA 6/ELEWISE 2/MULTI_SEG 1）；证据等级如实分层（host/Mock/cannsim），NPU e2e 0/20 pending（设备 Alarm）。
+
+#### 关键决策
+
+- 证据分级验收：NPU Alarm 下以 cannsim+Mock+host gtest 三级证据执行迭代验收并如实标注，NPU e2e 列 pending 待设备恢复回填（run.sh --real）。
+- 穿刺同构证据采信：非 AR 路由 12 条 kernel 级验证为迭代二 scope，迭代一以 4 项穿刺的同构证据支撑。
+
+#### Git 记录
+
+- 迭代一 checkpoint：`feat(l2_normalize): 迭代一完成（UT+汇合+验收 85/85）`，tag `iter1-passed`。
+
+#### 下一步计划
+
+- 迭代二 Wave 1：A1-Main（整合 4 项穿刺结果 → 6 TilingKey 全实现含 EMPTY 兜底 + float16/float32 双 binary）+ B（全量 ST 用例）。
 
 ---

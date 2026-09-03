@@ -1,0 +1,107 @@
+[==========] Running 47 tests from 1 test suite.
+[----------] Global test environment set-up.
+Global Environment SetpUp.
+[----------] 47 tests from L2NormalizeTiling
+L2NormalizeTiling SetUp
+[ RUN      ] L2NormalizeTiling.l2_normalize_tiling_registered
+[       OK ] L2NormalizeTiling.l2_normalize_tiling_registered (0 ms)
+[ RUN      ] L2NormalizeTiling.tilingkey_priority1_empty_tensor
+[       OK ] L2NormalizeTiling.tilingkey_priority1_empty_tensor (0 ms)
+[ RUN      ] L2NormalizeTiling.tilingkey_priority1_beats_empty_axis
+[       OK ] L2NormalizeTiling.tilingkey_priority1_beats_empty_axis (0 ms)
+[ RUN      ] L2NormalizeTiling.tilingkey_priority1_middle_zero_dim
+[       OK ] L2NormalizeTiling.tilingkey_priority1_middle_zero_dim (0 ms)
+[ RUN      ] L2NormalizeTiling.tilingkey_priority2_elewise_when_axis_empty
+[       OK ] L2NormalizeTiling.tilingkey_priority2_elewise_when_axis_empty (0 ms)
+[ RUN      ] L2NormalizeTiling.tilingkey_priority3_ar_fullload
+[       OK ] L2NormalizeTiling.tilingkey_priority3_ar_fullload (0 ms)
+[ RUN      ] L2NormalizeTiling.tilingkey_priority4_ar_split_d
+[       OK ] L2NormalizeTiling.tilingkey_priority4_ar_split_d (0 ms)
+[ RUN      ] L2NormalizeTiling.tilingkey_priority5_ara_fullload_form
+[       OK ] L2NormalizeTiling.tilingkey_priority5_ara_fullload_form (0 ms)
+[ RUN      ] L2NormalizeTiling.tilingkey_priority6_ara_rowsplit_form
+[       OK ] L2NormalizeTiling.tilingkey_priority6_ara_rowsplit_form (0 ms)
+[ RUN      ] L2NormalizeTiling.tilingkey_priority7_multi_seg
+[       OK ] L2NormalizeTiling.tilingkey_priority7_multi_seg (0 ms)
+[ RUN      ] L2NormalizeTiling.tilingkey_dtype_not_in_key
+[       OK ] L2NormalizeTiling.tilingkey_dtype_not_in_key (0 ms)
+[ RUN      ] L2NormalizeTiling.collapse_negative_axis_equivalent
+[       OK ] L2NormalizeTiling.collapse_negative_axis_equivalent (0 ms)
+[ RUN      ] L2NormalizeTiling.collapse_size1_adim_eliminated_rdim_kept
+[       OK ] L2NormalizeTiling.collapse_size1_adim_eliminated_rdim_kept (0 ms)
+[ RUN      ] L2NormalizeTiling.collapse_leading_size1_adim
+[       OK ] L2NormalizeTiling.collapse_leading_size1_adim (0 ms)
+[ RUN      ] L2NormalizeTiling.collapse_adjacent_rdims_merged
+[       OK ] L2NormalizeTiling.collapse_adjacent_rdims_merged (0 ms)
+[ RUN      ] L2NormalizeTiling.collapse_adjacent_leading_rdims_merged
+[       OK ] L2NormalizeTiling.collapse_adjacent_leading_rdims_merged (0 ms)
+[ RUN      ] L2NormalizeTiling.collapse_two_r_segments
+[       OK ] L2NormalizeTiling.collapse_two_r_segments (0 ms)
+[ RUN      ] L2NormalizeTiling.collapse_duplicate_axis_dedup
+[       OK ] L2NormalizeTiling.collapse_duplicate_axis_dedup (0 ms)
+[ RUN      ] L2NormalizeTiling.collapse_all_axes_reduce
+[       OK ] L2NormalizeTiling.collapse_all_axes_reduce (0 ms)
+[ RUN      ] L2NormalizeTiling.collapse_rank8_tail_axis
+[       OK ] L2NormalizeTiling.collapse_rank8_tail_axis (0 ms)
+[ RUN      ] L2NormalizeTiling.arfullload_params_fp32_r768
+[       OK ] L2NormalizeTiling.arfullload_params_fp32_r768 (0 ms)
+[ RUN      ] L2NormalizeTiling.arfullload_params_fp32_r1024
+[       OK ] L2NormalizeTiling.arfullload_params_fp32_r1024 (0 ms)
+[ RUN      ] L2NormalizeTiling.arfullload_params_fp32_r4096
+[       OK ] L2NormalizeTiling.arfullload_params_fp32_r4096 (0 ms)
+[ RUN      ] L2NormalizeTiling.arfullload_params_fp16_r1024
+[       OK ] L2NormalizeTiling.arfullload_params_fp16_r1024 (0 ms)
+[ RUN      ] L2NormalizeTiling.arfullload_params_fp16_r4096
+[       OK ] L2NormalizeTiling.arfullload_params_fp16_r4096 (0 ms)
+[ RUN      ] L2NormalizeTiling.arfullload_colsalign_pads_to_2vl
+[       OK ] L2NormalizeTiling.arfullload_colsalign_pads_to_2vl (0 ms)
+[ RUN      ] L2NormalizeTiling.arfullload_reduce_axis_size1_tail
+[       OK ] L2NormalizeTiling.arfullload_reduce_axis_size1_tail (0 ms)
+[ RUN      ] L2NormalizeTiling.arfullload_threshold_boundary_fit
+[       OK ] L2NormalizeTiling.arfullload_threshold_boundary_fit (0 ms)
+[ RUN      ] L2NormalizeTiling.arfullload_threshold_boundary_overflow
+[       OK ] L2NormalizeTiling.arfullload_threshold_boundary_overflow (0 ms)
+[ RUN      ] L2NormalizeTiling.splitd_params
+[       OK ] L2NormalizeTiling.splitd_params (0 ms)
+[ RUN      ] L2NormalizeTiling.ara_params_fullload_form
+[       OK ] L2NormalizeTiling.ara_params_fullload_form (0 ms)
+[ RUN      ] L2NormalizeTiling.ara_params_size1_rdim
+[       OK ] L2NormalizeTiling.ara_params_size1_rdim (0 ms)
+[ RUN      ] L2NormalizeTiling.elewise_params_small
+[       OK ] L2NormalizeTiling.elewise_params_small (0 ms)
+[ RUN      ] L2NormalizeTiling.elewise_params_multicore
+[       OK ] L2NormalizeTiling.elewise_params_multicore (0 ms)
+[ RUN      ] L2NormalizeTiling.elewise_params_fp16_ubformer
+[       OK ] L2NormalizeTiling.elewise_params_fp16_ubformer (0 ms)
+[ RUN      ] L2NormalizeTiling.reject_invalid_dtype
+[       OK ] L2NormalizeTiling.reject_invalid_dtype (3 ms)
+[ RUN      ] L2NormalizeTiling.reject_output_dtype_mismatch
+[       OK ] L2NormalizeTiling.reject_output_dtype_mismatch (0 ms)
+[ RUN      ] L2NormalizeTiling.reject_rank_zero
+[       OK ] L2NormalizeTiling.reject_rank_zero (0 ms)
+[ RUN      ] L2NormalizeTiling.reject_rank_nine
+[       OK ] L2NormalizeTiling.reject_rank_nine (0 ms)
+[ RUN      ] L2NormalizeTiling.reject_axis_out_of_range
+[       OK ] L2NormalizeTiling.reject_axis_out_of_range (0 ms)
+[ RUN      ] L2NormalizeTiling.accept_axis_boundaries
+[       OK ] L2NormalizeTiling.accept_axis_boundaries (0 ms)
+[ RUN      ] L2NormalizeTiling.eps_zero_accepted_and_passed_through
+[       OK ] L2NormalizeTiling.eps_zero_accepted_and_passed_through (0 ms)
+[ RUN      ] L2NormalizeTiling.eps_negative_accepted_and_passed_through
+[       OK ] L2NormalizeTiling.eps_negative_accepted_and_passed_through (0 ms)
+[ RUN      ] L2NormalizeTiling.eps_large_accepted_and_passed_through
+[       OK ] L2NormalizeTiling.eps_large_accepted_and_passed_through (0 ms)
+[ RUN      ] L2NormalizeTiling.eps_nan_accepted_bit_exact
+[       OK ] L2NormalizeTiling.eps_nan_accepted_bit_exact (0 ms)
+[ RUN      ] L2NormalizeTiling.eps_passthrough_on_elewise_path
+[       OK ] L2NormalizeTiling.eps_passthrough_on_elewise_path (0 ms)
+[ RUN      ] L2NormalizeTiling.tiling_parse_fills_compile_info_from_platform
+[       OK ] L2NormalizeTiling.tiling_parse_fills_compile_info_from_platform (0 ms)
+L2NormalizeTiling TearDown
+[----------] 47 tests from L2NormalizeTiling (7 ms total)
+
+[----------] Global test environment tear-down
+Global Environment TearDown
+[==========] 47 tests from 1 test suite ran. (7 ms total)
+[  PASSED  ] 47 tests.
+[100%] Built target nn_op_host_ut
