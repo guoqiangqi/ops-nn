@@ -28,6 +28,12 @@ struct MultiScaleDeformableAttentionGradTilingData {
 #define DTYPE_X int64_t
 #define DTYPE_VALUE float
 #define DTYPE_SPATIAL_SHAPES int32_t
+#define DTYPE_SAMPLING_LOCATIONS float
+#define DTYPE_ATTENTION_WEIGHTS float
+#define DTYPE_GRAD_OUTPUT float
+#define DTYPE_GRAD_VALUE float
+#define DTYPE_GRAD_SAMPLING_LOCATIONS float
+#define DTYPE_GRAD_ATTENTION_WEIGHTS float
 
 #pragma pack(1)
 

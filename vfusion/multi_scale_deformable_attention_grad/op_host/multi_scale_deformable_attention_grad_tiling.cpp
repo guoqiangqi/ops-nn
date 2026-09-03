@@ -29,9 +29,10 @@ constexpr uint32_t WORKSPACE_16MBYTE_SIZE = 16 * 1024 * 1024;
 namespace optiling {
 constexpr static int64_t FP32_MODE = 0;
 constexpr static int64_t FP16_MODE = 1;
-static uint64_t RESERVE_SAPCE = 1024;
+constexpr static int64_t BF16_MODE = 2;
+static uint64_t RESERVE_SAPCE = 8192;
 constexpr static int64_t NUM_LEVEL_BUFFER = 3;
-constexpr static int64_t NUM_EMEBDDIM_BUFFER = 8;
+constexpr static int64_t NUM_EMEBDDIM_BUFFER = 6;
 constexpr static int64_t NUM_QUERIE_BUFFER = 15;
 constexpr static int64_t NUM_CHANNEL_BUFFER = 13;
 class MultiScaleDeformableAttentionGradTiling {
@@ -68,6 +69,9 @@ void MultiScaleDeformableAttentionGradTiling::SetTilingKeyMode(ge::DataType dTyp
             break;
         case ge::DT_FLOAT16:
             TilingContext->SetTilingKey(FP16_MODE);
+            break;
+        case ge::DT_BF16:
+            TilingContext->SetTilingKey(BF16_MODE);
             break;
         default:
             TilingContext->SetTilingKey(FP32_MODE);
@@ -112,8 +116,18 @@ ge::graphStatus MultiScaleDeformableAttentionGradTiling::Init()
     SetTilingKeyMode(dtype_str);
 
     uint64_t data_align = block_bytes / dtype_size;
+    if (dtype_str != ge::DT_FLOAT) {
+        data_align = block_bytes / 2; // FP16/BF16: align Q to 16 elements for overlap cast 32B alignment
+    }
     uint64_t num_levels_align = (num_levels + data_align - 1) / data_align * data_align;
-    max_ub_num = (ub_size / dtype_size - NUM_LEVEL_BUFFER * num_levels_align - NUM_EMEBDDIM_BUFFER * channels) /
+    uint64_t staging_cost = 0;
+    if (dtype_str != ge::DT_FLOAT) {
+        uint64_t input_dtype_size = 2; // half or bfloat16_t
+        uint64_t staging_stride = std::max(channels, block_bytes / input_dtype_size);
+        staging_cost = 2 * 4 * staging_stride * sizeof(float); // 2 bufs x 4 slots, allocated as float
+    }
+    max_ub_num = (ub_size / dtype_size - NUM_LEVEL_BUFFER * num_levels_align - NUM_EMEBDDIM_BUFFER * channels -
+                  staging_cost / dtype_size) /
                  (NUM_QUERIE_BUFFER + NUM_CHANNEL_BUFFER * channels);
     max_ub_num = max_ub_num / data_align * data_align;
     uint64_t taskNum = ((num_query + max_ub_num - 1) / max_ub_num) * batch_size * num_heads * num_levels * num_point;
