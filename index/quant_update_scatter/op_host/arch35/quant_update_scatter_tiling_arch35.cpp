@@ -194,7 +194,7 @@ ge::graphStatus QuantUpdateScatterRegbaseTiling::GetTilingNeg2()
         maxUpdatesSize_ = static_cast<int64_t>(
             (calcUbSize_ - indicesNeededUb - quantScalesUbSize_ - quantZeroPointsUbSize_) * GetUpdateUbRatio(false));
         if (maxUpdatesSize_ < 0) {
-            OP_LOGD(context_->GetNodeName(), "GetTilingNeg2 maxUpdatesSize is 0");
+            OP_LOGD(context_->GetNodeName(), "GetTilingNeg2 maxUpdatesSize is negative");
             maxUpdatesSize_ = 0;
         }
         int64_t maxInnerLoopEle = maxUpdatesSize_ / BYTES_ONE_BLOCK * BYTES_ONE_BLOCK / updateDtypeSize_ / BUFFER_NUM;
@@ -307,7 +307,7 @@ ge::graphStatus QuantUpdateScatterRegbaseTiling::GetTilingParam()
     maxUpdatesSize_ = static_cast<int64_t>((calcUbSize_ - indexUbSize_ - quantScalesUbSize_ - quantZeroPointsUbSize_) *
                                            GetUpdateUbRatio(false));
     if (maxUpdatesSize_ < 0) {
-        OP_LOGD(context_->GetNodeName(), "GetTilingParam maxUpdatesSize is 0");
+        OP_LOGD(context_->GetNodeName(), "GetTilingParam maxUpdatesSize is negative");
         maxUpdatesSize_ = 0;
     }
     OP_LOGD(context_->GetNodeName(), "maxUpdatesSize_: %ld", maxUpdatesSize_);
@@ -672,7 +672,7 @@ ge::graphStatus QuantUpdateScatterRegbaseTiling::DoTiling()
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             context_->GetNodeName(), "TilingDataSize,Capacity",
             std::to_string(tilingData_.GetDataSize()) + "," + std::to_string(rawTilingData->GetCapacity()),
-            "The value of TilingDataSize must be greater than that of Capacity");
+            "The value of TilingDataSize must be less than or equal to that of Capacity");
         return ge::GRAPH_FAILED;
     }
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());

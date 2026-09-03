@@ -230,7 +230,7 @@ int main(int argc, char* argv[])
     std::vector<ge::Tensor> output;
     ret = session->RunGraph(graph_id, input, output);
     if (ret != SUCCESS) {
-        printf("%s - INFO - [XIR]: RunGraph failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: RunGraph failed\n", GetTime().c_str());
         delete session;
         GEFinalize();
         return FAILED;
@@ -268,7 +268,7 @@ int main(int argc, char* argv[])
 
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
-        printf("%s - INFO - [XIR]: GEFinalize failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: GEFinalize failed\n", GetTime().c_str());
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Finalize success\n", GetTime().c_str());

@@ -57,7 +57,7 @@ static inline bool CheckPlatform()
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     OP_CHECK(
         Ops::NN::AclnnUtil::IsRegbase(curArch),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for nprArch %u is not implemented.", static_cast<uint32_t>(curArch)),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for NPU arch %u is not implemented.", static_cast<uint32_t>(curArch)),
         return false);
     return true;
 }

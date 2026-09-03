@@ -380,7 +380,7 @@ ge::graphStatus SparseSliceTiling::CalcYShape()
             tmpYShapeValue = 0;
             tilingParams.IsEmptyYShape = true;
         }
-        OP_LOGD(context_->GetNodeName(), "Print curent Y value %ld. ", tmpYShapeValue);
+        OP_LOGD(context_->GetNodeName(), "Print current Y value %ld. ", tmpYShapeValue);
         tilingParams.yShapeOut[i] = tmpYShapeValue;
         tilingParams.sliceStart[i] = tmpStart;
         tilingParams.sliceEnd[i] = tmpEndValue;

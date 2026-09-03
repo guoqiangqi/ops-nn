@@ -25,7 +25,7 @@ class silu_test : public testing::Test {
 protected:
     static void SetUpTestCase() { cout << "sign_test SetUp" << endl; }
 
-    static void TearDownTestCase() { cout << "sign_test TeastDown" << endl; }
+    static void TearDownTestCase() { cout << "sign_test TearDown" << endl; }
 };
 
 TEST_F(silu_test, test_silu_dataType_error)
