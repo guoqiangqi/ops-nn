@@ -41,6 +41,7 @@ constexpr float SORT_HIST_THRESHOLD = 0.01f;
 constexpr uint32_t HASH_SCORE_BUF_SIZE = 128;
 constexpr uint32_t MASK_DEFAULT = 0;
 constexpr uint64_t LEAST_DEAL_SIZE = 256;
+constexpr uint32_t VARIDXGM_DEFAULT = -1;
 
 constexpr Reg::CastTrait castTraitB322B64 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
                                              RoundMode::UNKNOWN};
@@ -496,6 +497,10 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     varIdxGm.SetGlobalBuffer((__gm__ TYPE_T*)workspace + (tiling_.varStorageInAxis + 1));
 
     InitMaskGm(tiling_.varStorageInAxis, workspace);
+
+    // varIdxGm 防止非法索引行在 computer 阶段读到上一轮残留值导致误写，这里初始化设置为-1
+    InitGlobalMemory(varIdxGm, tiling_.indicesAxis, static_cast<TYPE_T>(VARIDXGM_DEFAULT));
+
     if (blockIdx >= tiling_.calcMaskUsedCoreNum) {
         return;
     }
