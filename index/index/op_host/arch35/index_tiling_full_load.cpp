@@ -89,6 +89,10 @@ ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
 
 bool IndexFullLoadTiling::IsCapable()
 {
+    // 广播场景（indices 两两 shape 不同）不走全加载，穿透到 broadcast(25) 模板
+    if (IndicesNeedBroadcast(context_, INDICES_IDX, static_cast<uint32_t>(indicesTensorNum_))) {
+        return false;
+    }
     if (inputShape_.GetDimNum() > DIM_THRESHOLD) {
         return false;
     }
@@ -252,7 +256,7 @@ uint64_t IndexFullLoadTiling::GetTilingKey() const
     } else if (inputShape_.GetDimNum() == DIM_NUM_TWO && maskMode_ == MASK_MODE_1) {
         fullLoadMode = INDEX_FULL_LOAD_2D_MASK_1;
     }
-    return GET_TPL_TILING_KEY(GenXDtype(), fullLoadMode, 0, 0, 0, 0, 0);
+    return GET_TPL_TILING_KEY(GenXDtype(), fullLoadMode, 0, 0, 0, 0, 0, 0);
 }
 
 ge::graphStatus IndexFullLoadTiling::PostTiling()

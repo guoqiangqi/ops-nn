@@ -128,6 +128,10 @@ bool IndexTilingSimd::MargeInputAxis()
 
 bool IndexTilingSimd::IsCapable()
 {
+    // 广播场景（indices 两两 shape 不同）不走 SIMD，穿透到 broadcast(25) 模板
+    if (IndicesNeedBroadcast(context_, INDICES_IDX, indexedDimNum_)) {
+        return false;
+    }
     if (!MargeInputAxis()) {
         OP_LOGE(context_->GetNodeName(), "merge input shape error!");
         return false;
@@ -257,7 +261,7 @@ ge::graphStatus IndexTilingSimd::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t IndexTilingSimd::GetTilingKey() const { return GET_TPL_TILING_KEY(0, 0, 0, 1, 0, 0, 0); }
+uint64_t IndexTilingSimd::GetTilingKey() const { return GET_TPL_TILING_KEY(0, 0, 0, 1, 0, 0, 0, 0); }
 
 ge::graphStatus IndexTilingSimd::PostTiling()
 {

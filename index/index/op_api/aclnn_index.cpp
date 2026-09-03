@@ -243,6 +243,39 @@ static const inline std::initializer_list<DataType>& GetAicoreSupportDtypeList()
     return AICORE_DTYPE_SUPPORT_LIST;
 }
 
+// indices 右对齐可广播校验：逐维相等或任一为 1 -> 可广播；B_rank 不超过 MAX_DIM_LEN
+static bool IndicesBroadcastable(const FVector<const aclTensor*, 8>& indices)
+{
+    size_t maxRank = 0;
+    for (size_t idx = 0; idx < indices.size(); idx++) {
+        maxRank = std::max(maxRank, indices[idx]->GetViewShape().GetDimNum());
+    }
+    if (maxRank > MAX_DIM_LEN) {
+        return false;
+    }
+    for (size_t d = 0; d < maxRank; d++) {
+        int64_t target = -1;
+        for (size_t idx = 0; idx < indices.size(); idx++) {
+            size_t rank = indices[idx]->GetViewShape().GetDimNum();
+            int64_t alignedDim = static_cast<int64_t>(d) + static_cast<int64_t>(rank) - static_cast<int64_t>(maxRank);
+            int64_t dim = (alignedDim < 0) ? 1 : indices[idx]->GetViewShape().GetDim(alignedDim);
+            if (dim == 1) { continue; }
+            if (target == -1) { target = dim; }
+            else if (dim != target) { return false; }
+        }
+    }
+    return true;
+}
+
+// indices 两两 shape 相同判定（isNeedTranspose / 非连续 view 路径维持同 shape 约束）
+static bool IndicesAllSameShape(const FVector<const aclTensor*, 8>& indices)
+{
+    for (size_t idx = 1; idx < indices.size(); idx++) {
+        if (indices[idx]->GetViewShape() != indices[idx - 1]->GetViewShape()) { return false; }
+    }
+    return true;
+}
+
 bool check_index_aicore(const aclTensor* self, const FVector<const aclTensor*, 8>& indices,
                         const FVector<int64_t, 8>& masks)
 {
@@ -253,11 +286,9 @@ bool check_index_aicore(const aclTensor* self, const FVector<const aclTensor*, 8
         }
     }
 
-    // indices must have same shape
-    for (size_t idx = 1; idx < indices.size(); idx++) {
-        if (indices[idx]->GetViewShape() != indices[idx - 1]->GetViewShape()) {
-            return false;
-        }
+    // indices 同 shape 或可广播均放行 AICore；不可广播回落 AICPU（行为不变）
+    if (!IndicesBroadcastable(indices)) {
+        return false;
     }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     const auto& dTypeSupportList = GetAicoreSupportDtypeList();
@@ -330,6 +361,10 @@ static bool IsUseNonContiguous(const aclTensor* self, const aclTensorList* indic
     if (allDefinedIndices.size() <= 1) {
         return false;
     }
+    // broadcast + 非连续 view 组合不支持，return false 走 Contiguous 稠密路径，由 broadcast 模板处理
+    if (!IndicesAllSameShape(allDefinedIndices)) {
+        return false;
+    }
     bool selfIsNonContiguous = !IsContiguous(self);
     bool isContiguous = !selfIsNonContiguous && !existIndicesNonContiguous;
     if (isContiguous) {
@@ -364,8 +399,11 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
         indicesInfo.masksNum += 1;
     }
 
-    indicesInfo.indicesDim = indicesInfo.indicesNum > 0 ? indicesInfo.allDefinedIndices[0]->GetViewShape().GetDimNum() :
-                                                          0UL;
+    indicesInfo.indicesDim = 0;
+    for (size_t i = 0; i < indicesInfo.allDefinedIndices.size(); i++) {
+        indicesInfo.indicesDim = std::max(indicesInfo.indicesDim,
+                                          indicesInfo.allDefinedIndices[i]->GetViewShape().GetDimNum());
+    }
     OP_LOGI("masksNum is %zu, indicesNum is %zu", indicesInfo.masksNum, indicesInfo.indicesNum);
     return indicesInfo;
 }
@@ -401,7 +439,8 @@ ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesIn
     // small tail size will use transpose
     bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
     chooseInfo.isNeedTranspose = chooseInfo.isAicore && indicesInfo.masksNum > indicesInfo.indicesNum &&
-                                 chooseInfo.tailSize < TAIL_SIZE_LIMIT && !isRegbase;
+                                 chooseInfo.tailSize < TAIL_SIZE_LIMIT && !isRegbase &&
+                                 IndicesAllSameShape(indicesInfo.allDefinedIndices);
     if (chooseInfo.isNeedTranspose) {
         indicesInfo.masks.clear();
         for (int64_t i = 0; i < indicesInfo.indicesNum; i++) {
