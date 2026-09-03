@@ -219,7 +219,7 @@
     {"name":"ForeachSubList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" : false},
     {"name":"ForeachMulList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" : false},
     {"name":"ForeachDivList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" : false},
-    {"name":"ForeachPowList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" : false, "compile_options": {"ascend950": ["--cce-use-fast-math=false"]}},
+    {"name":"ForeachPowList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" : false},
     {"name":"ForeachMulScalar", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"ForeachMulScalarList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"ForeachMaximumList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" : false},
