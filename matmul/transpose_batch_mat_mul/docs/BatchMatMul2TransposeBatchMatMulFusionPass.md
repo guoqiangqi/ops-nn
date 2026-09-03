@@ -41,27 +41,27 @@ Ascend 950PR/Ascend 950DT场景下，融合模式如下。
 
 **模式一和模式三：**
 
-- 输入x1、x2与输出out（输入与输出要对应）支持的数据类型：BFLOAT16，FLOAT16，FLOAT32，HFLOAT32。
+- 输入x1、x2与输出out（输入与输出要对应）支持的数据类型：BFLOAT16、FLOAT16、FLOAT32、HFLOAT32。
 - 模式三中out的输出为\[B1,M,B/B1\*N\]，B%B1=0。
 - 对应的BatchMatMul的属性为adj\_x1=false，adj\_x2=false。
 - 仅支持静态shape。
 - 不支持bias输入。
   <!-- npu="A3,910b" id6 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - x1输入支持\[B, M, K\]或者\[M,B,K\]，x2输入只支持\[B, K, N\]，对应的TransposeBatchMatMul的属性为perm\_x1=\[0,1,2\]/\[1,0,2\]，perm\_x2=\[0,1,2\]。
-    - 当输入数据类型为BFLOAT16，FLOAT16时，k和n向128对齐，需要满足B\*K<65536或者B\*K\>=65536，k<65536。
+    - x1输入支持\[B,M,K\]或者\[M,B,K\]，x2输入只支持\[B,K,N\]，对应的TransposeBatchMatMul的属性为perm\_x1=\[0,1,2\]/\[1,0,2\]，perm\_x2=\[0,1,2\]。
+    - 当输入数据类型为BFLOAT16、FLOAT16时，k和n向128对齐，需要满足B\*K<65536或者B\*K\>=65536，k<65536。
     - 当输入数据类型为FLOAT32且输入的transpose节点不为空时，无对齐限制，但仍需满足B\*K<65536。
   <!-- end id6 -->
 
   <!-- npu="950" id11 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：
-    - x1的输入为\[B, M, K\]或者\[M,B,K\]，x2的输入为\[B, K, N\]或者\[B, N ,K\]，对应的TransposeBatchMatMul的属性为perm\_x1=\[0,1,2\]/\[1,0,2\]，perm\_x2=\[0,1,2\]/\[0,2,1\]。
+    - x1的输入为\[B,M,K\]或者\[M,B,K\]，x2的输入为\[B,K,N\]或者\[B,N,K\]，对应的TransposeBatchMatMul的属性为perm\_x1=\[0,1,2\]/\[1,0,2\]，perm\_x2=\[0,1,2\]/\[0,2,1\]。
     - x1输入不支持连接Transpose节点，且当输入shape可走matmultomul或iterbatch优化模板时不融合。
   <!-- end id11 -->
 
 **模式二：**
 
-- x1的输入为\[B2,B1,1,K\]，x2的输入为\[1,B1,K,N\] 或者 \[1,B1,N,K\]，对应的BatchMatMul的属性为adj\_x1=false，adj\_x2=false/true。
+- x1的输入为\[B2,B1,1,K\]，x2的输入为\[1,B1,K,N\]或者\[1,B1,N,K\]，对应的BatchMatMul的属性为adj\_x1=false，adj\_x2=false/true。
 - 输入x1、x2与输出out（输入与输出要对应）支持的数据类型：FLOAT32。
 - 该融合规则不支持开启HFLOAT32。
 - 仅支持静态shape。

@@ -9,10 +9,10 @@
 ## 使用约束
 
 - Transpose1和Transpose2可以同时存在，也可以只存在一个。
-- Transpose类型包括Transpose/TransposeD。
-- Transpose节点仅对输入的最后两维进行交换，如Transpose节点的输入shape为（batch, a, b）, 输出shape为（batch, b, a）。
+- Transpose类型只包括Transpose。
+- Transpose节点仅对输入的最后两维进行交换，如Transpose节点的输入shape为[B,M,K]，输出shape为[B,K,M]。
 - MatMul类型包括BatchMatMul/BatchMatMulV2/MatMul/MatMulV2。
-- MatMul节点的输入dtype仅支持float16, float32和bfloat16。
+- MatMul节点的输入dtype仅支持FLOAT16、FLOAT32、BFLOAT16。
 
 ## 支持的型号
 
