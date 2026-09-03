@@ -1,0 +1,953 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the License).
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See the License for the specific language governing permissions and limitations under the License.
+ */
+
+/*!
+ * \file dynamic_augru_grad.h
+ * \brief DynamicAUGRUGrad kernel实现（ascend950/arch35 regbase范式）
+ *
+ * AUGRU反向BPTT，单kernel按时间步倒序执行（语义对齐canndev AUGRUHiddenGradCell）：
+ *   1. 向量阶段：grad_h_t = mask[t] * dhPrevWs + dy[t]。mask为融合的RnnGenMaskV2功能：
+ *      seq_mask[t,b] = (t < seq_length[b]) ? 1 : 0，通过GM标量读seq_length在线生成，
+ *      不物化[T,B,H]掩码张量；随后计算各门梯度并写出dGi/dGh/hPrev/dhFromH；
+ *   2. cube阶段：dhPrevWs = dGh[t] @ w_hidden^T（matmul）；
+ *   3. 向量阶段：dhPrevWs += grad_h_t * update_att[t]。
+ * 循环结束后：dh_prev输出、dw_input/dw_hidden/dx三个matmul、db_input/db_hidden列归约、
+ * dw_att逐行归约（向量阶段内完成）。
+ *
+ * 数据通路设计：
+ * - cube路径统一fp32：workspace（dGi/dGh/hPrev/dhPrevWs等）恒为fp32；fp32模式下
+ *   matmul操作数直接别名原始GM张量（零拷贝），fp16模式在kernel首尾做一次性Cast
+ *   （x/w_input/w_hidden转fp32副本；dw_input/dw_hidden/dx结果转回fp16输出），
+ *   任意dtype复用同一条已验证的fp32 cube通路；
+ * - fp16的GM<->UB搬运经TQue暂存转fp32（队列框架保证跨流水缓冲复用安全）；
+ * - MTE2载入前置V/MTE3->MTE2同步，防止UB缓冲跨迭代复用竞争（真机必需，模拟器不可见）。
+ */
+
+#ifndef __DYNAMIC_AUGRU_GRAD_H__
+#define __DYNAMIC_AUGRU_GRAD_H__
+
+#include "kernel_operator.h"
+#include "lib/matmul_intf.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "dynamic_augru_grad_tiling_data.h"
+
+namespace NsDynamicAUGRUGrad {
+
+using namespace AscendC;
+
+constexpr int64_t GATE_NUM = 3;
+constexpr int64_t FP32_BYTES = 4;
+constexpr int64_t FP32_ALIGN = 8;        // fp32向量32B块对齐元素数
+constexpr int64_t B32_REPEAT_ELEMS = 64; // 一个向量repeat的fp32元素数(256B)
+constexpr int64_t MAX_REDUCE_REPEAT = 248;
+constexpr int64_t MAX_ROW_ACC = 512;     // bTile上限（bTile <= ubLength/8 <= 2048/8）
+constexpr int64_t REDUCE_TMP_ROWS = 64;  // hAligned > 64时bTile < 64
+
+struct MMOffsets {
+    int64_t aOffset = 0;
+    int64_t bOffset = 0;
+    int64_t cOffset = 0;
+};
+
+struct MMTail {
+    int64_t mLoop = 1;
+    int64_t nLoop = 1;
+    int64_t mIdx = 0;
+    int64_t nIdx = 0;
+    int64_t tailM = 0;
+    int64_t tailN = 0;
+};
+
+// fp32统一cube类型
+using MMAtype = matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>;
+using MMAtypeTrans = matmul::MatmulType<TPosition::GM, CubeFormat::ND, float, true>;
+using MMBiasType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, float>;
+
+template <typename DTYPE>
+class DynamicAUGRUGradKernel {
+public:
+    __aicore__ inline DynamicAUGRUGradKernel() = default;
+
+    TPipe pipe;
+
+    // MM1: dh = dgate_h[t] @ w_hidden^T, A=[B,3H]不转置, B=[H,3H]转置
+    matmul::Matmul<MMAtype, matmul::MatmulType<TPosition::GM, CubeFormat::ND, float, true>, MMAtype, MMBiasType>
+        dgateMM;
+
+    // MM2: dw_input = x^T @ dgate_x, A=x[TB,I]转置, B=dGi[TB,3H]不转置
+    matmul::Matmul<MMAtypeTrans, MMAtype, MMAtype, MMBiasType> dwInputMM;
+
+    // MM3: dw_hidden = h_prev^T @ dgate_h, A=hPrev[TB,H]转置, B=dGh[TB,3H]不转置
+    matmul::Matmul<MMAtypeTrans, MMAtype, MMAtype, MMBiasType> dwHiddenMM;
+
+    // MM4: dx = dgate_x @ w_input^T, A=dGi[TB,3H]不转置, B=wInput[I,3H]转置
+    matmul::Matmul<MMAtype, matmul::MatmulType<TPosition::GM, CubeFormat::ND, float, true>, MMAtype, MMBiasType>
+        dxMM;
+
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR weightInput, GM_ADDR weightHidden, GM_ADDR weightAtt,
+                                GM_ADDR y, GM_ADDR initH, GM_ADDR h, GM_ADDR dy, GM_ADDR dh, GM_ADDR update,
+                                GM_ADDR updateAtt, GM_ADDR reset, GM_ADDR newGate, GM_ADDR hiddenNew,
+                                GM_ADDR seqLength, GM_ADDR mask, GM_ADDR dwInput, GM_ADDR dwHidden,
+                                GM_ADDR dbInput, GM_ADDR dbHidden, GM_ADDR dx, GM_ADDR dhPrev, GM_ADDR dwAtt,
+                                GM_ADDR workspace, const DynamicAUGRUGradTilingData* tilingData)
+    {
+        (void)y;
+        (void)mask;
+        tiling_ = tilingData;
+        T_ = tilingData->timeStep;
+        B_ = tilingData->batchSize;
+        H_ = tilingData->hiddenSize;
+        I_ = tilingData->inputSize;
+        bTile_ = tilingData->bTile;
+        hTile_ = tilingData->hTile;
+        ubLength_ = tilingData->ubLength;
+        threeH_ = GATE_NUM * H_;
+        tb_ = T_ * B_;
+        zSlot_ = (tilingData->gateOrder == DYNAMIC_AUGRU_GRAD_GATE_ZRH) ? 0 : 1;
+        rSlot_ = 1 - zSlot_;
+
+        xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(x), tb_ * I_);
+        wInputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(weightInput), I_ * threeH_);
+        wHiddenGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(weightHidden), H_ * threeH_);
+        attGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(weightAtt), tb_ * H_);
+        initHGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(initH), B_ * H_);
+        hGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(h), tb_ * H_);
+        dyGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dy), tb_ * H_);
+        dhGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dh), B_ * H_);
+        updateGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(update), tb_ * H_);
+        uAttGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(updateAtt), tb_ * H_);
+        resetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(reset), tb_ * H_);
+        newGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(newGate), tb_ * H_);
+        hiddenNewGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(hiddenNew), tb_ * H_);
+        if (tiling_->isSeqLength == 1) {
+            seqLenGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(seqLength), B_);
+        }
+
+        dwInputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dwInput), I_ * threeH_);
+        dwHiddenGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dwHidden), H_ * threeH_);
+        dbInputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dbInput), threeH_);
+        dbHiddenGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dbHidden), threeH_);
+        dxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dx), tb_ * I_);
+        dhPrevGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dhPrev), B_ * H_);
+        dwAttGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(dwAtt), tb_);
+
+        // workspace布局（fp32元素）：dGh[TS,3H] dGi[TS,3H] hPrev[TS,H] dhPrevWs[B,H] dhFromH[B,H]
+        // fp16模式追加：wHiddenFp32[H,3H] wInputFp32[I,3H] xFp32[TS,I] dwInputFp32[I,3H]
+        //               dwHiddenFp32[H,3H] dxFp32[TS,I]
+        __gm__ float* ws = reinterpret_cast<__gm__ float*>(GetUserWorkspace(workspace));
+        int64_t off = 0;
+        dGhGm_.SetGlobalBuffer(ws + off, tb_ * threeH_);
+        off += tb_ * threeH_;
+        dGiGm_.SetGlobalBuffer(ws + off, tb_ * threeH_);
+        off += tb_ * threeH_;
+        hPrevGm_.SetGlobalBuffer(ws + off, tb_ * H_);
+        off += tb_ * H_;
+        dhPrevWsGm_.SetGlobalBuffer(ws + off, B_ * H_);
+        off += B_ * H_;
+        dhFromHGm_.SetGlobalBuffer(ws + off, B_ * H_);
+        off += B_ * H_;
+        if constexpr (sizeof(DTYPE) == 2) {
+            wHiddenFp32Gm_.SetGlobalBuffer(ws + off, H_ * threeH_);
+            off += H_ * threeH_;
+            wInputFp32Gm_.SetGlobalBuffer(ws + off, I_ * threeH_);
+            off += I_ * threeH_;
+            xFp32Gm_.SetGlobalBuffer(ws + off, tb_ * I_);
+            off += tb_ * I_;
+            dwInputFp32Gm_.SetGlobalBuffer(ws + off, I_ * threeH_);
+            off += I_ * threeH_;
+            dwHiddenFp32Gm_.SetGlobalBuffer(ws + off, H_ * threeH_);
+            off += H_ * threeH_;
+            dxFp32Gm_.SetGlobalBuffer(ws + off, tb_ * I_);
+        } else {
+            // fp32模式：matmul操作数/输出直接别名原始GM，零拷贝
+            wHiddenFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(weightHidden), H_ * threeH_);
+            wInputFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(weightInput), I_ * threeH_);
+            xFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x), tb_ * I_);
+            dwInputFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dwInput), I_ * threeH_);
+            dwHiddenFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dwHidden), H_ * threeH_);
+            dxFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dx), tb_ * I_);
+        }
+
+        CalcMMOffsets();
+
+        pipe.InitBuffer(vbGradH_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbHPrev_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbUpdate_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbUAtt_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbAtt_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbReset_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbNew_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbHN_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbGate_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbTmp_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbTmp2_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbTmp3_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbDNT_, ubLength_ * FP32_BYTES);
+        pipe.InitBuffer(vbRowAcc_, MAX_ROW_ACC * FP32_BYTES);
+        pipe.InitBuffer(vbRowSum_, MAX_ROW_ACC * FP32_BYTES);
+        pipe.InitBuffer(vbReduceTmp_, REDUCE_TMP_ROWS * B32_REPEAT_ELEMS * FP32_BYTES);
+        if constexpr (sizeof(DTYPE) == 2) {
+            pipe.InitBuffer(stagingInQueue_, 1, ubLength_ * static_cast<int64_t>(sizeof(DTYPE)));
+            pipe.InitBuffer(stagingOutQueue_, 1, ubLength_ * static_cast<int64_t>(sizeof(DTYPE)));
+        }
+
+        ubGradH_ = vbGradH_.Get<float>();
+        ubHPrev_ = vbHPrev_.Get<float>();
+        ubUpdate_ = vbUpdate_.Get<float>();
+        ubUAtt_ = vbUAtt_.Get<float>();
+        ubAtt_ = vbAtt_.Get<float>();
+        ubReset_ = vbReset_.Get<float>();
+        ubNew_ = vbNew_.Get<float>();
+        ubHN_ = vbHN_.Get<float>();
+        ubGate_ = vbGate_.Get<float>();
+        ubTmp_ = vbTmp_.Get<float>();
+        ubTmp2_ = vbTmp2_.Get<float>();
+        ubTmp3_ = vbTmp3_.Get<float>();
+        ubDNT_ = vbDNT_.Get<float>();
+        ubRowAcc_ = vbRowAcc_.Get<float>();
+        ubRowSum_ = vbRowSum_.Get<float>();
+        ubReduceTmp_ = vbReduceTmp_.Get<float>();
+    }
+
+    __aicore__ inline void Process()
+    {
+        if constexpr (sizeof(DTYPE) == 2) {
+            // fp16：先做输入副本的fp32化（cube路径统一fp32）
+            CastInputToFp32();
+            SyncAll();
+        }
+
+        if (GetBlockIdx() < dgateMMTiling_.usedCoreNum) {
+            dgateMM.SetTensorB(wHiddenFp32Gm_[dgateOff_.bOffset], true);
+        }
+        if (GetBlockIdx() < dwInputMMTiling_.usedCoreNum) {
+            dwInputMM.SetTensorA(xFp32Gm_[dwInputOff_.aOffset], true);
+            dwInputMM.SetTensorB(dGiGm_[dwInputOff_.bOffset], false);
+        }
+        if (GetBlockIdx() < dwHiddenMMTiling_.usedCoreNum) {
+            dwHiddenMM.SetTensorA(hPrevGm_[dwHiddenOff_.aOffset], true);
+            dwHiddenMM.SetTensorB(dGhGm_[dwHiddenOff_.bOffset], false);
+        }
+        if (GetBlockIdx() < dxMMTiling_.usedCoreNum) {
+            dxMM.SetTensorA(dGiGm_[dxOff_.aOffset], false);
+            dxMM.SetTensorB(wInputFp32Gm_[dxOff_.bOffset], true);
+        }
+
+        InitDhPrev();
+        for (int64_t t = T_ - 1; t >= 0; t--) {
+            ProcessVector(t);
+            SyncAll();
+            ProcessDgateMM(t);
+            SyncAll();
+            AccumulateDhPrev(t);
+        }
+        ProcessDwInputMM();
+        ProcessDwHiddenMM();
+        ProcessDxMM();
+        ProcessBiasReduce(dGiGm_, dbInputGm_);
+        ProcessBiasReduce(dGhGm_, dbHiddenGm_);
+
+        if constexpr (sizeof(DTYPE) == 2) {
+            SyncAll();
+            // fp16：matmul结果与dh_prev从fp32 workspace转回fp16输出
+            CastFp32OutputToHalf();
+        }
+        // 结尾排空MTE3：fp16队列路径的写出无逐次MTE3完成等待，
+        // kernel退出前必须等待所有挂起MTE3落盘（否则尾部写出被丢弃）
+        SyncM3toV();
+        PipeBarrier<PIPE_ALL>();
+    }
+
+private:
+    __aicore__ inline int64_t Ceil(int64_t a, int64_t b) { return (a + b - 1) / b; }
+
+    __aicore__ inline int64_t Min(int64_t a, int64_t b) { return (a < b) ? a : b; }
+
+    __aicore__ inline void SyncM2toV()
+    {
+        event_t eventId = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventId);
+        WaitFlag<HardEvent::MTE2_V>(eventId);
+    }
+
+    __aicore__ inline void SyncVtoM2Wait()
+    {
+        // MTE2等待V与MTE3完成：防止本缓冲上一轮的V消费/MTE3读出未结束时被新一轮MTE2载入覆盖
+        event_t evV = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(evV);
+        WaitFlag<HardEvent::V_MTE2>(evV);
+        event_t evM3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_MTE2));
+        SetFlag<HardEvent::MTE3_MTE2>(evM3);
+        WaitFlag<HardEvent::MTE3_MTE2>(evM3);
+    }
+
+    __aicore__ inline void SyncVtoM3()
+    {
+        event_t eventId = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventId);
+        WaitFlag<HardEvent::V_MTE3>(eventId);
+    }
+
+    __aicore__ inline void SyncM3toV()
+    {
+        event_t eventId = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventId);
+        WaitFlag<HardEvent::MTE3_V>(eventId);
+    }
+
+    // ---- GM(DTYPE, 可为fp16) [rows,len] -> UB fp32 ----
+    __aicore__ inline void CopyInTile(GlobalTensor<DTYPE>& gm, LocalTensor<float>& ub, int64_t gmOffset,
+                                      int64_t rows, int64_t len, int64_t gmRowStride, int64_t ubRowStride)
+    {
+        if constexpr (sizeof(DTYPE) == 2) {
+            SyncVtoM2Wait();
+            LocalTensor<DTYPE> staging = stagingInQueue_.template AllocTensor<DTYPE>();
+            DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * sizeof(DTYPE)),
+                                 static_cast<uint32_t>((gmRowStride - len) * sizeof(DTYPE)),
+                                 static_cast<uint32_t>((ubRowStride - len) * sizeof(DTYPE)), 0);
+            DataCopyPadExtParams<DTYPE> pp(false, 0, 0, 0);
+            DataCopyPad(staging, gm[gmOffset], cp, pp);
+            stagingInQueue_.EnQue(staging);
+            LocalTensor<DTYPE> stagingReady = stagingInQueue_.template DeQue<DTYPE>();
+            Cast(ub, stagingReady, RoundMode::CAST_NONE, static_cast<int32_t>(rows * ubRowStride));
+            PipeBarrier<PIPE_V>();
+            stagingInQueue_.FreeTensor(stagingReady);
+        } else {
+            SyncVtoM2Wait();
+            DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * sizeof(DTYPE)),
+                                 static_cast<uint32_t>((gmRowStride - len) * sizeof(DTYPE)),
+                                 static_cast<uint32_t>((ubRowStride - len) * sizeof(DTYPE)), 0);
+            DataCopyPadExtParams<DTYPE> pp(false, 0, 0, 0);
+            DataCopyPad(ub, gm[gmOffset], cp, pp);
+            SyncM2toV();
+        }
+    }
+
+    // ---- GM fp32 [rows,len] -> UB fp32 ----
+    __aicore__ inline void CopyInTileF(GlobalTensor<float>& gm, LocalTensor<float>& ub, int64_t gmOffset,
+                                       int64_t rows, int64_t len, int64_t gmRowStride, int64_t ubRowStride)
+    {
+        SyncVtoM2Wait();
+        DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * FP32_BYTES),
+                             static_cast<uint32_t>((gmRowStride - len) * FP32_BYTES),
+                             static_cast<uint32_t>((ubRowStride - len) * FP32_BYTES), 0);
+        DataCopyPadExtParams<float> pp(false, 0, 0, 0);
+        DataCopyPad(ub, gm[gmOffset], cp, pp);
+        SyncM2toV();
+    }
+
+    // ---- UB fp32 -> GM(DTYPE, 可为fp16) [rows,len] ----
+    __aicore__ inline void CopyOutTile(GlobalTensor<DTYPE>& gm, LocalTensor<float>& ub, int64_t gmOffset,
+                                       int64_t rows, int64_t len, int64_t gmRowStride, int64_t ubRowStride)
+    {
+        if constexpr (sizeof(DTYPE) == 2) {
+            LocalTensor<DTYPE> staging = stagingOutQueue_.template AllocTensor<DTYPE>();
+            Cast(staging, ub, RoundMode::CAST_RINT, static_cast<int32_t>(rows * ubRowStride));
+            PipeBarrier<PIPE_V>();
+            stagingOutQueue_.EnQue(staging);
+            LocalTensor<DTYPE> stagingReady = stagingOutQueue_.template DeQue<DTYPE>();
+            DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * sizeof(DTYPE)),
+                                 static_cast<uint32_t>((ubRowStride - len) * sizeof(DTYPE)),
+                                 static_cast<uint32_t>((gmRowStride - len) * sizeof(DTYPE)), 0);
+            DataCopyPad(gm[gmOffset], stagingReady, cp);
+            stagingOutQueue_.FreeTensor(stagingReady);
+        } else {
+            SyncVtoM3();
+            DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * sizeof(DTYPE)),
+                                 static_cast<uint32_t>((ubRowStride - len) * sizeof(DTYPE)),
+                                 static_cast<uint32_t>((gmRowStride - len) * sizeof(DTYPE)), 0);
+            DataCopyPad(gm[gmOffset], ub, cp);
+            SyncM3toV();
+        }
+    }
+
+    // ---- UB fp32 -> GM fp32 [rows,len] ----
+    __aicore__ inline void CopyOutTileF(GlobalTensor<float>& gm, LocalTensor<float>& ub, int64_t gmOffset,
+                                        int64_t rows, int64_t len, int64_t gmRowStride, int64_t ubRowStride)
+    {
+        SyncVtoM3();
+        DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * FP32_BYTES),
+                             static_cast<uint32_t>((ubRowStride - len) * FP32_BYTES),
+                             static_cast<uint32_t>((gmRowStride - len) * FP32_BYTES), 0);
+        DataCopyPad(gm[gmOffset], ub, cp);
+        SyncM3toV();
+    }
+
+    __aicore__ inline bool GetCoreRows(int64_t& mStart, int64_t& mCnt)
+    {
+        int64_t blockDim = GetBlockNum();
+        int64_t bPerCore = Ceil(B_, blockDim);
+        int64_t usedCores = Ceil(B_, bPerCore);
+        int64_t blockIdx = GetBlockIdx();
+        if (blockIdx >= usedCores) {
+            mCnt = 0;
+            return false;
+        }
+        mStart = blockIdx * bPerCore;
+        mCnt = Min(bPerCore, B_ - mStart);
+        return mCnt > 0;
+    }
+
+    // 行归约: src[rows, colAlign] -> dst[rows]，参照layer_norm_grad_v3的LastReduceSum
+    __aicore__ inline void ReduceRows(LocalTensor<float>& dst, LocalTensor<float>& src, int64_t rows,
+                                      int64_t colAlign)
+    {
+        PipeBarrier<PIPE_V>();
+        if (colAlign <= B32_REPEAT_ELEMS) {
+            int64_t loops = rows / MAX_REDUCE_REPEAT;
+            int64_t rem = rows - loops * MAX_REDUCE_REPEAT;
+            for (int64_t i = 0; i < loops; i++) {
+                WholeReduceSum(dst[i * MAX_REDUCE_REPEAT], src[i * MAX_REDUCE_REPEAT * colAlign],
+                               static_cast<int32_t>(colAlign), static_cast<int32_t>(MAX_REDUCE_REPEAT), 1, 1,
+                               static_cast<int32_t>(colAlign / FP32_ALIGN));
+            }
+            if (rem != 0) {
+                WholeReduceSum(dst[loops * MAX_REDUCE_REPEAT], src[loops * MAX_REDUCE_REPEAT * colAlign],
+                               static_cast<int32_t>(colAlign), static_cast<int32_t>(rem), 1, 1,
+                               static_cast<int32_t>(colAlign / FP32_ALIGN));
+            }
+        } else {
+            DataCopyParams copyParams;
+            copyParams.blockCount = static_cast<uint16_t>(rows);
+            copyParams.blockLen = static_cast<uint16_t>(B32_REPEAT_ELEMS / FP32_ALIGN);
+            copyParams.srcStride = static_cast<uint16_t>(colAlign / FP32_ALIGN - B32_REPEAT_ELEMS / FP32_ALIGN);
+            copyParams.dstStride = 0;
+            DataCopy(ubReduceTmp_, src, copyParams);
+            PipeBarrier<PIPE_V>();
+            BinaryRepeatParams addParams;
+            addParams.dstBlkStride = 1;
+            addParams.src0BlkStride = 1;
+            addParams.src1BlkStride = 1;
+            addParams.dstRepStride = B32_REPEAT_ELEMS / FP32_ALIGN;
+            addParams.src0RepStride = B32_REPEAT_ELEMS / FP32_ALIGN;
+            addParams.src1RepStride = colAlign / FP32_ALIGN;
+            int64_t colLoops = colAlign / B32_REPEAT_ELEMS;
+            int64_t remCol = colAlign - colLoops * B32_REPEAT_ELEMS;
+            for (int64_t i = 1; i < colLoops; i++) {
+                Add(ubReduceTmp_, ubReduceTmp_, src[i * B32_REPEAT_ELEMS], B32_REPEAT_ELEMS,
+                    static_cast<int32_t>(rows), addParams);
+                PipeBarrier<PIPE_V>();
+            }
+            if (remCol != 0) {
+                Add(ubReduceTmp_, ubReduceTmp_, src[colLoops * B32_REPEAT_ELEMS], remCol,
+                    static_cast<int32_t>(rows), addParams);
+                PipeBarrier<PIPE_V>();
+            }
+            WholeReduceSum(dst, ubReduceTmp_, B32_REPEAT_ELEMS, static_cast<int32_t>(rows), 1, 1,
+                           B32_REPEAT_ELEMS / FP32_ALIGN);
+        }
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void CalcMMTail(TCubeTiling& param, MMTail& t)
+    {
+        t.mLoop = Ceil(param.M, param.singleCoreM);
+        t.nLoop = Ceil(param.N, param.singleCoreN);
+        int64_t blockIdx = GetBlockIdx();
+        t.mIdx = (t.mLoop <= 1) ? 0 : (blockIdx / t.nLoop);
+        t.nIdx = (t.nLoop <= 1) ? 0 : (blockIdx % t.nLoop);
+        t.tailM = param.M - (t.mLoop - 1) * param.singleCoreM;
+        t.tailN = param.N - (t.nLoop - 1) * param.singleCoreN;
+    }
+
+    __aicore__ inline void ApplyMMTail(matmul::Matmul<MMAtype, MMAtypeTrans, MMAtype, MMBiasType>& mm,
+                                       TCubeTiling& param, MMTail& t)
+    {
+        if (t.nIdx == t.nLoop - 1 && t.mIdx == t.mLoop - 1) {
+            mm.SetTail(t.tailM, t.tailN);
+        } else if (t.nIdx == t.nLoop - 1) {
+            mm.SetTail(param.singleCoreM, t.tailN);
+        } else if (t.mIdx == t.mLoop - 1) {
+            mm.SetTail(t.tailM, param.singleCoreN);
+        }
+    }
+
+    __aicore__ inline void ApplyMMTailTransA(matmul::Matmul<MMAtypeTrans, MMAtype, MMAtype, MMBiasType>& mm,
+                                             TCubeTiling& param, MMTail& t)
+    {
+        if (t.nIdx == t.nLoop - 1 && t.mIdx == t.mLoop - 1) {
+            mm.SetTail(t.tailM, t.tailN);
+        } else if (t.nIdx == t.nLoop - 1) {
+            mm.SetTail(param.singleCoreM, t.tailN);
+        } else if (t.mIdx == t.mLoop - 1) {
+            mm.SetTail(t.tailM, param.singleCoreN);
+        }
+    }
+
+    __aicore__ inline void CalcMMOffsets()
+    {
+        dgateMMTiling_ = tiling_->dgateMMParam;
+        dwInputMMTiling_ = tiling_->dwInputMMParam;
+        dwHiddenMMTiling_ = tiling_->dwHiddenMMParam;
+        dxMMTiling_ = tiling_->dxMMParam;
+
+        CalcMMTail(dgateMMTiling_, dgateTail_);
+        CalcMMTail(dwInputMMTiling_, dwInputTail_);
+        CalcMMTail(dwHiddenMMTiling_, dwHiddenTail_);
+        CalcMMTail(dxMMTiling_, dxTail_);
+
+        // MM1: A=[B,3H]不转置(行偏移*3H), B=[H,3H]转置(行偏移*3H), C=[B,H]
+        dgateOff_.aOffset = dgateTail_.mIdx * dgateMMTiling_.singleCoreM * threeH_;
+        dgateOff_.bOffset = dgateTail_.nIdx * dgateMMTiling_.singleCoreN * threeH_;
+        dgateOff_.cOffset = dgateTail_.mIdx * H_ * dgateMMTiling_.singleCoreM +
+                            dgateTail_.nIdx * dgateMMTiling_.singleCoreN;
+        // MM2: A=x[TB,I]转置(列偏移), B=dGi[TB,3H]不转置(列偏移), C=[I,3H]
+        dwInputOff_.aOffset = dwInputTail_.mIdx * dwInputMMTiling_.singleCoreM;
+        dwInputOff_.bOffset = dwInputTail_.nIdx * dwInputMMTiling_.singleCoreN;
+        dwInputOff_.cOffset = dwInputTail_.mIdx * threeH_ * dwInputMMTiling_.singleCoreM +
+                              dwInputTail_.nIdx * dwInputMMTiling_.singleCoreN;
+        // MM3: A=hPrev[TB,H]转置(列偏移), B=dGh[TB,3H]不转置(列偏移), C=[H,3H]
+        dwHiddenOff_.aOffset = dwHiddenTail_.mIdx * dwHiddenMMTiling_.singleCoreM;
+        dwHiddenOff_.bOffset = dwHiddenTail_.nIdx * dwHiddenMMTiling_.singleCoreN;
+        dwHiddenOff_.cOffset = dwHiddenTail_.mIdx * threeH_ * dwHiddenMMTiling_.singleCoreM +
+                               dwHiddenTail_.nIdx * dwHiddenMMTiling_.singleCoreN;
+        // MM4: A=dGi[TB,3H]不转置(行偏移*3H), B=wInput[I,3H]转置(行偏移*3H), C=[TB,I]
+        dxOff_.aOffset = dxTail_.mIdx * dxMMTiling_.singleCoreM * threeH_;
+        dxOff_.bOffset = dxTail_.nIdx * dxMMTiling_.singleCoreN * threeH_;
+        dxOff_.cOffset = dxTail_.mIdx * I_ * dxMMTiling_.singleCoreM + dxTail_.nIdx * dxMMTiling_.singleCoreN;
+    }
+
+    // fp16模式：x/w_input/w_hidden -> fp32 workspace副本（按行切核）
+    __aicore__ inline void CastInputToFp32()
+    {
+        int64_t rows = Ceil(tb_ * I_, bTile_ * hTile_);
+        int64_t total = tb_ * I_;
+        int64_t chunk = bTile_ * hTile_;
+        for (int64_t blk = GetBlockIdx(); blk < rows; blk += GetBlockNum()) {
+            int64_t start = blk * chunk;
+            int64_t cnt = Min(chunk, total - start);
+            if (cnt <= 0) {
+                continue;
+            }
+            CopyInTile(xGm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+            CopyOutTileF(xFp32Gm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+        }
+        total = H_ * threeH_;
+        chunk = bTile_ * hTile_;
+        rows = Ceil(total, chunk);
+        for (int64_t blk = GetBlockIdx(); blk < rows; blk += GetBlockNum()) {
+            int64_t start = blk * chunk;
+            int64_t cnt = Min(chunk, total - start);
+            if (cnt <= 0) {
+                continue;
+            }
+            CopyInTile(wHiddenGm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+            CopyOutTileF(wHiddenFp32Gm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+        }
+        total = I_ * threeH_;
+        rows = Ceil(total, chunk);
+        for (int64_t blk = GetBlockIdx(); blk < rows; blk += GetBlockNum()) {
+            int64_t start = blk * chunk;
+            int64_t cnt = Min(chunk, total - start);
+            if (cnt <= 0) {
+                continue;
+            }
+            CopyInTile(wInputGm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+            CopyOutTileF(wInputFp32Gm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+        }
+    }
+
+    // fp16模式：dw_input/dw_hidden/dx从fp32 workspace转回fp16输出（按行切核）
+    __aicore__ inline void CastFp32OutputToHalf()
+    {
+        int64_t chunk = bTile_ * hTile_;
+        int64_t total = I_ * threeH_;
+        int64_t rows = Ceil(total, chunk);
+        for (int64_t blk = GetBlockIdx(); blk < rows; blk += GetBlockNum()) {
+            int64_t start = blk * chunk;
+            int64_t cnt = Min(chunk, total - start);
+            if (cnt <= 0) {
+                continue;
+            }
+            CopyInTileF(dwInputFp32Gm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+            CopyOutTile(dwInputGm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+        }
+        total = H_ * threeH_;
+        rows = Ceil(total, chunk);
+        for (int64_t blk = GetBlockIdx(); blk < rows; blk += GetBlockNum()) {
+            int64_t start = blk * chunk;
+            int64_t cnt = Min(chunk, total - start);
+            if (cnt <= 0) {
+                continue;
+            }
+            CopyInTileF(dwHiddenFp32Gm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+            CopyOutTile(dwHiddenGm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+        }
+        total = tb_ * I_;
+        rows = Ceil(total, chunk);
+        for (int64_t blk = GetBlockIdx(); blk < rows; blk += GetBlockNum()) {
+            int64_t start = blk * chunk;
+            int64_t cnt = Min(chunk, total - start);
+            if (cnt <= 0) {
+                continue;
+            }
+            CopyInTileF(dxFp32Gm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+            CopyOutTile(dxGm_, ubTmp_, start, 1, cnt, cnt, Ceil(cnt, FP32_ALIGN) * FP32_ALIGN);
+        }
+    }
+
+    __aicore__ inline void InitDhPrev()
+    {
+        int64_t mStart = 0;
+        int64_t mCnt = 0;
+        if (!GetCoreRows(mStart, mCnt)) {
+            return;
+        }
+        for (int64_t bOff = 0; bOff < mCnt; bOff += bTile_) {
+            int64_t bRows = Min(bTile_, mCnt - bOff);
+            int64_t hTiles = Ceil(H_, hTile_);
+            for (int64_t ht = 0; ht < hTiles; ht++) {
+                int64_t hOff = ht * hTile_;
+                int64_t hLen = Min(hTile_, H_ - hOff);
+                int64_t hAligned = Ceil(hLen, FP32_ALIGN) * FP32_ALIGN;
+                CopyInTile(dhGm_, ubTmp_, (mStart + bOff) * H_ + hOff, bRows, hLen, H_, hAligned);
+                CopyOutTileF(dhPrevWsGm_, ubTmp_, (mStart + bOff) * H_ + hOff, bRows, hLen, H_, hAligned);
+            }
+        }
+    }
+
+    __aicore__ inline void ProcessVector(int64_t t)
+    {
+        int64_t mStart = 0;
+        int64_t mCnt = 0;
+        if (!GetCoreRows(mStart, mCnt)) {
+            return;
+        }
+        int64_t hTiles = Ceil(H_, hTile_);
+        for (int64_t bOff = 0; bOff < mCnt; bOff += bTile_) {
+            int64_t bRows = Min(bTile_, mCnt - bOff);
+            Duplicate(ubRowAcc_, 0.0f, static_cast<int32_t>(bRows));
+            PipeBarrier<PIPE_V>();
+            for (int64_t ht = 0; ht < hTiles; ht++) {
+                ProcessVectorHTile(t, mStart + bOff, bRows, ht);
+            }
+            StoreDwAtt(t, mStart + bOff, bRows);
+        }
+    }
+
+    __aicore__ inline void ProcessVectorHTile(int64_t t, int64_t bStart, int64_t bRows, int64_t ht)
+    {
+        int64_t hOff = ht * hTile_;
+        int64_t hLen = Min(hTile_, H_ - hOff);
+        int64_t hAligned = Ceil(hLen, FP32_ALIGN) * FP32_ALIGN;
+        int64_t blkAligned = bRows * hAligned;
+
+        int64_t tbhOff = t * B_ * H_ + bStart * H_ + hOff;
+        int64_t giRowOff = (t * B_ + bStart) * threeH_ + hOff;
+        int64_t bhOff = bStart * H_ + hOff;
+
+        // 1. grad_h_t = mask[t] * dhPrevWs + dy[t]（融合掩码生成，等价RnnGenMaskV2语义）
+        CopyInTile(dyGm_, ubGradH_, tbhOff, bRows, hLen, H_, hAligned);
+        CopyInTileF(dhPrevWsGm_, ubTmp_, bhOff, bRows, hLen, H_, hAligned);
+        if (tiling_->isSeqLength == 1) {
+            for (int64_t r = 0; r < bRows; r++) {
+                int64_t b = bStart + r;
+                float mask = (t < static_cast<int64_t>(seqLenGm_.GetValue(b))) ? 1.0f : 0.0f;
+                if (mask != 1.0f) {
+                    Muls(ubTmp_[r * hAligned], ubTmp_[r * hAligned], mask, static_cast<int32_t>(hAligned));
+                }
+            }
+            PipeBarrier<PIPE_V>();
+        }
+        Add(ubGradH_, ubGradH_, ubTmp_, static_cast<int32_t>(blkAligned));
+
+        // 2. 加载门控与前向隐状态
+        CopyInTile(updateGm_, ubUpdate_, tbhOff, bRows, hLen, H_, hAligned);
+        CopyInTile(uAttGm_, ubUAtt_, tbhOff, bRows, hLen, H_, hAligned);
+        CopyInTile(attGm_, ubAtt_, tbhOff, bRows, hLen, H_, hAligned);
+        CopyInTile(resetGm_, ubReset_, tbhOff, bRows, hLen, H_, hAligned);
+        CopyInTile(newGm_, ubNew_, tbhOff, bRows, hLen, H_, hAligned);
+        CopyInTile(hiddenNewGm_, ubHN_, tbhOff, bRows, hLen, H_, hAligned);
+        if (t == 0) {
+            CopyInTile(initHGm_, ubHPrev_, bhOff, bRows, hLen, H_, hAligned);
+        } else {
+            CopyInTile(hGm_, ubHPrev_, (t - 1) * B_ * H_ + bStart * H_ + hOff, bRows, hLen, H_, hAligned);
+        }
+
+        Duplicate(ubGate_, 1.0f, static_cast<int32_t>(blkAligned));
+        PipeBarrier<PIPE_V>();
+
+        // 3. dhFromH = grad_h_t * update_att（下一步h通路），写fp32 workspace
+        Mul(ubTmp_, ubGradH_, ubUAtt_, static_cast<int32_t>(blkAligned));
+        CopyOutTileF(dhFromHGm_, ubTmp_, bhOff, bRows, hLen, H_, hAligned);
+
+        // 4. hPrev写workspace（供dw_hidden matmul使用）
+        CopyOutTileF(hPrevGm_, ubHPrev_, (t * B_ + bStart) * H_ + hOff, bRows, hLen, H_, hAligned);
+
+        // 5. dnt = grad_h_t * (1-u) * (1-n^2) -> dGi[n]
+        Sub(ubTmp_, ubGate_, ubUAtt_, static_cast<int32_t>(blkAligned));
+        Mul(ubTmp2_, ubGradH_, ubTmp_, static_cast<int32_t>(blkAligned));
+        Mul(ubTmp_, ubNew_, ubNew_, static_cast<int32_t>(blkAligned));
+        Sub(ubTmp_, ubGate_, ubTmp_, static_cast<int32_t>(blkAligned));
+        Mul(ubDNT_, ubTmp2_, ubTmp_, static_cast<int32_t>(blkAligned));
+        CopyOutTileF(dGiGm_, ubDNT_, giRowOff + GATE_NUM * H_ - H_, bRows, hLen, threeH_, hAligned);
+
+        // 6. dn_h = dnt * r -> dGh[n]
+        Mul(ubTmp2_, ubDNT_, ubReset_, static_cast<int32_t>(blkAligned));
+        CopyOutTileF(dGhGm_, ubTmp2_, giRowOff + GATE_NUM * H_ - H_, bRows, hLen, threeH_, hAligned);
+
+        // 7. dr = dnt * r * (1-r) * hidden_new -> dGi[r], dGh[r]
+        Sub(ubTmp_, ubGate_, ubReset_, static_cast<int32_t>(blkAligned));
+        Mul(ubTmp_, ubTmp_, ubReset_, static_cast<int32_t>(blkAligned));
+        Mul(ubTmp_, ubTmp_, ubHN_, static_cast<int32_t>(blkAligned));
+        Mul(ubHN_, ubDNT_, ubTmp_, static_cast<int32_t>(blkAligned));
+        CopyOutTileF(dGiGm_, ubHN_, giRowOff + rSlot_ * H_, bRows, hLen, threeH_, hAligned);
+        CopyOutTileF(dGhGm_, ubHN_, giRowOff + rSlot_ * H_, bRows, hLen, threeH_, hAligned);
+
+        // 8. ghn = grad_h_t * (hp - n)，dz = ghn * (1-att) * z * (1-z) -> dGi[z], dGh[z]
+        Sub(ubTmp_, ubHPrev_, ubNew_, static_cast<int32_t>(blkAligned));
+        Mul(ubTmp3_, ubGradH_, ubTmp_, static_cast<int32_t>(blkAligned));
+        Sub(ubTmp_, ubGate_, ubAtt_, static_cast<int32_t>(blkAligned));
+        Mul(ubTmp2_, ubTmp3_, ubTmp_, static_cast<int32_t>(blkAligned));
+        Sub(ubTmp_, ubGate_, ubUpdate_, static_cast<int32_t>(blkAligned));
+        Mul(ubTmp_, ubTmp_, ubUpdate_, static_cast<int32_t>(blkAligned));
+        Mul(ubAtt_, ubTmp2_, ubTmp_, static_cast<int32_t>(blkAligned));
+        CopyOutTileF(dGiGm_, ubAtt_, giRowOff + zSlot_ * H_, bRows, hLen, threeH_, hAligned);
+        CopyOutTileF(dGhGm_, ubAtt_, giRowOff + zSlot_ * H_, bRows, hLen, threeH_, hAligned);
+
+        // 9. dw_att_t = -(ghn * z)，逐行归约累加
+        Mul(ubTmp2_, ubTmp3_, ubUpdate_, static_cast<int32_t>(blkAligned));
+        Muls(ubTmp2_, ubTmp2_, -1.0f, static_cast<int32_t>(blkAligned));
+        PipeBarrier<PIPE_V>();
+        if (hLen < hAligned) {
+            // 尾tile存在gap列，归约前清零
+            for (int64_t r = 0; r < bRows; r++) {
+                Duplicate(ubTmp2_[r * hAligned + hLen], 0.0f, static_cast<int32_t>(hAligned - hLen));
+            }
+            PipeBarrier<PIPE_V>();
+        }
+        ReduceRows(ubRowSum_, ubTmp2_, bRows, hAligned);
+        Add(ubRowAcc_, ubRowAcc_, ubRowSum_, static_cast<int32_t>(bRows));
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void StoreDwAtt(int64_t t, int64_t bStart, int64_t bRows)
+    {
+        if constexpr (sizeof(DTYPE) == 2) {
+            LocalTensor<DTYPE> staging = stagingOutQueue_.template AllocTensor<DTYPE>();
+            Cast(staging, ubRowAcc_, RoundMode::CAST_RINT, static_cast<int32_t>(bRows));
+            PipeBarrier<PIPE_V>();
+            stagingOutQueue_.EnQue(staging);
+            LocalTensor<DTYPE> stagingReady = stagingOutQueue_.template DeQue<DTYPE>();
+            DataCopyExtParams cp(1, static_cast<uint32_t>(bRows * sizeof(DTYPE)), 0, 0, 0);
+            DataCopyPad(dwAttGm_[t * B_ + bStart], stagingReady, cp);
+            stagingOutQueue_.FreeTensor(stagingReady);
+        } else {
+            SyncVtoM3();
+            DataCopyExtParams cp(1, static_cast<uint32_t>(bRows * sizeof(DTYPE)), 0, 0, 0);
+            DataCopyPad(dwAttGm_[t * B_ + bStart], ubRowAcc_, cp);
+            SyncM3toV();
+        }
+    }
+
+    // dhPrevWs = dGh[t] @ w_hidden^T
+    __aicore__ inline void ProcessDgateMM(int64_t t)
+    {
+        if (GetBlockIdx() >= dgateMMTiling_.usedCoreNum) {
+            return;
+        }
+        dgateMM.SetTensorA(dGhGm_[t * B_ * threeH_ + dgateOff_.aOffset], false);
+        ApplyMMTail(dgateMM, dgateMMTiling_, dgateTail_);
+        dgateMM.IterateAll(dhPrevWsGm_[dgateOff_.cOffset], false);
+    }
+
+    // dhPrevWs += dhFromH；t==0时合并StoreDhPrev（直接写dh_prev输出，省一轮GM读）
+    __aicore__ inline void AccumulateDhPrev(int64_t t)
+    {
+        int64_t mStart = 0;
+        int64_t mCnt = 0;
+        if (!GetCoreRows(mStart, mCnt)) {
+            return;
+        }
+        for (int64_t bOff = 0; bOff < mCnt; bOff += bTile_) {
+            int64_t bRows = Min(bTile_, mCnt - bOff);
+            int64_t hTiles = Ceil(H_, hTile_);
+            for (int64_t ht = 0; ht < hTiles; ht++) {
+                int64_t hOff = ht * hTile_;
+                int64_t hLen = Min(hTile_, H_ - hOff);
+                int64_t hAligned = Ceil(hLen, FP32_ALIGN) * FP32_ALIGN;
+                int64_t off = (mStart + bOff) * H_ + hOff;
+                CopyInTileF(dhPrevWsGm_, ubTmp_, off, bRows, hLen, H_, hAligned);
+                CopyInTileF(dhFromHGm_, ubTmp2_, off, bRows, hLen, H_, hAligned);
+                Add(ubTmp3_, ubTmp_, ubTmp2_, static_cast<int32_t>(bRows * hAligned));
+                if (t == 0) {
+                    CopyOutTile(dhPrevGm_, ubTmp3_, off, bRows, hLen, H_, hAligned);
+                } else {
+                    CopyOutTileF(dhPrevWsGm_, ubTmp3_, off, bRows, hLen, H_, hAligned);
+                }
+            }
+        }
+    }
+
+    // dw_input = x^T @ dGi
+    __aicore__ inline void ProcessDwInputMM()
+    {
+        if (GetBlockIdx() >= dwInputMMTiling_.usedCoreNum) {
+            return;
+        }
+        ApplyMMTailTransA(dwInputMM, dwInputMMTiling_, dwInputTail_);
+        dwInputMM.IterateAll(dwInputFp32Gm_[dwInputOff_.cOffset], false);
+    }
+
+    // dw_hidden = hPrev^T @ dGh
+    __aicore__ inline void ProcessDwHiddenMM()
+    {
+        if (GetBlockIdx() >= dwHiddenMMTiling_.usedCoreNum) {
+            return;
+        }
+        ApplyMMTailTransA(dwHiddenMM, dwHiddenMMTiling_, dwHiddenTail_);
+        dwHiddenMM.IterateAll(dwHiddenFp32Gm_[dwHiddenOff_.cOffset], false);
+    }
+
+    // dx = dGi @ wInput^T
+    __aicore__ inline void ProcessDxMM()
+    {
+        if (GetBlockIdx() >= dxMMTiling_.usedCoreNum) {
+            return;
+        }
+        ApplyMMTail(dxMM, dxMMTiling_, dxTail_);
+        dxMM.IterateAll(dxFp32Gm_[dxOff_.cOffset], false);
+    }
+
+    // 对[TS, cols]沿TS列归约得[cols]；列块按blockDim跨核循环，任意blockDim均覆盖全部列
+    __aicore__ inline void ProcessBiasReduce(GlobalTensor<float>& srcGm, GlobalTensor<DTYPE>& dstGm)
+    {
+        int64_t rows = tb_;
+        int64_t cols = threeH_;
+        int64_t blockDim = GetBlockNum();
+        int64_t blockCnt = Ceil(cols, tiling_->singleCoreReduceN);
+        for (int64_t blk = GetBlockIdx(); blk < blockCnt; blk += blockDim) {
+            int64_t nStart = blk * tiling_->singleCoreReduceN;
+            int64_t nCnt = Min(tiling_->singleCoreReduceN, cols - nStart);
+            if (nCnt <= 0) {
+                continue;
+            }
+            for (int64_t cStart = 0; cStart < nCnt; cStart += ubLength_) {
+                int64_t cCnt = Min(ubLength_, nCnt - cStart);
+                int64_t cAligned = Ceil(cCnt, FP32_ALIGN) * FP32_ALIGN;
+                Duplicate(ubTmp_, 0.0f, static_cast<int32_t>(cAligned));
+                PipeBarrier<PIPE_V>();
+                // 按行块读入累加：每次最多行数受UB容量限制（ubTmp2_单缓冲）
+                int64_t maxRows = ubLength_ / cAligned;
+                for (int64_t r0 = 0; r0 < rows; r0 += maxRows) {
+                    int64_t rCnt = Min(maxRows, rows - r0);
+                    CopyInTileF(srcGm, ubTmp2_, r0 * cols + nStart + cStart, rCnt, cCnt, cols, cAligned);
+                    // rCnt行×cAligned列逐行累加到ubTmp_
+                    for (int64_t rr = 0; rr < rCnt; rr++) {
+                        Add(ubTmp_, ubTmp_, ubTmp2_[rr * cAligned], static_cast<int32_t>(cAligned));
+                    }
+                }
+                CopyOutTile(dstGm, ubTmp_, nStart + cStart, 1, cCnt, cCnt, cAligned);
+            }
+        }
+    }
+
+private:
+    GlobalTensor<DTYPE> xGm_;
+    GlobalTensor<DTYPE> wInputGm_;
+    GlobalTensor<DTYPE> wHiddenGm_;
+    GlobalTensor<DTYPE> attGm_;
+    GlobalTensor<DTYPE> initHGm_;
+    GlobalTensor<DTYPE> hGm_;
+    GlobalTensor<DTYPE> dyGm_;
+    GlobalTensor<DTYPE> dhGm_;
+    GlobalTensor<DTYPE> updateGm_;
+    GlobalTensor<DTYPE> uAttGm_;
+    GlobalTensor<DTYPE> resetGm_;
+    GlobalTensor<DTYPE> newGm_;
+    GlobalTensor<DTYPE> hiddenNewGm_;
+    GlobalTensor<int32_t> seqLenGm_;
+
+    GlobalTensor<DTYPE> dwInputGm_;
+    GlobalTensor<DTYPE> dwHiddenGm_;
+    GlobalTensor<DTYPE> dbInputGm_;
+    GlobalTensor<DTYPE> dbHiddenGm_;
+    GlobalTensor<DTYPE> dxGm_;
+    GlobalTensor<DTYPE> dhPrevGm_;
+    GlobalTensor<DTYPE> dwAttGm_;
+
+    GlobalTensor<float> dGhGm_;
+    GlobalTensor<float> dGiGm_;
+    GlobalTensor<float> hPrevGm_;
+    GlobalTensor<float> dhPrevWsGm_;
+    GlobalTensor<float> dhFromHGm_;
+    GlobalTensor<float> wHiddenFp32Gm_;
+    GlobalTensor<float> wInputFp32Gm_;
+    GlobalTensor<float> xFp32Gm_;
+    GlobalTensor<float> dwInputFp32Gm_;
+    GlobalTensor<float> dwHiddenFp32Gm_;
+    GlobalTensor<float> dxFp32Gm_;
+
+    TBuf<TPosition::VECCALC> vbGradH_;
+    TBuf<TPosition::VECCALC> vbHPrev_;
+    TBuf<TPosition::VECCALC> vbUpdate_;
+    TBuf<TPosition::VECCALC> vbUAtt_;
+    TBuf<TPosition::VECCALC> vbAtt_;
+    TBuf<TPosition::VECCALC> vbReset_;
+    TBuf<TPosition::VECCALC> vbNew_;
+    TBuf<TPosition::VECCALC> vbHN_;
+    TBuf<TPosition::VECCALC> vbGate_;
+    TBuf<TPosition::VECCALC> vbTmp_;
+    TBuf<TPosition::VECCALC> vbTmp2_;
+    TBuf<TPosition::VECCALC> vbTmp3_;
+    TBuf<TPosition::VECCALC> vbDNT_;
+    TBuf<TPosition::VECCALC> vbRowAcc_;
+    TBuf<TPosition::VECCALC> vbRowSum_;
+    TBuf<TPosition::VECCALC> vbReduceTmp_;
+    // fp16暂存走TQue：队列框架保证MTE2/MTE3/V跨流水staging复用安全（真机必需）
+    TQue<QuePosition::VECIN, 1> stagingInQueue_;
+    TQue<QuePosition::VECOUT, 1> stagingOutQueue_;
+
+    LocalTensor<float> ubGradH_;
+    LocalTensor<float> ubHPrev_;
+    LocalTensor<float> ubUpdate_;
+    LocalTensor<float> ubUAtt_;
+    LocalTensor<float> ubAtt_;
+    LocalTensor<float> ubReset_;
+    LocalTensor<float> ubNew_;
+    LocalTensor<float> ubHN_;
+    LocalTensor<float> ubGate_;
+    LocalTensor<float> ubTmp_;
+    LocalTensor<float> ubTmp2_;
+    LocalTensor<float> ubTmp3_;
+    LocalTensor<float> ubDNT_;
+    LocalTensor<float> ubRowAcc_;
+    LocalTensor<float> ubRowSum_;
+    LocalTensor<float> ubReduceTmp_;
+
+    const DynamicAUGRUGradTilingData* tiling_ = nullptr;
+    int64_t T_ = 0;
+    int64_t B_ = 0;
+    int64_t H_ = 0;
+    int64_t I_ = 0;
+    int64_t threeH_ = 0;
+    int64_t tb_ = 0;
+    int64_t bTile_ = 0;
+    int64_t hTile_ = 0;
+    int64_t ubLength_ = 0;
+    int64_t zSlot_ = 0;
+    int64_t rSlot_ = 1;
+
+    TCubeTiling dgateMMTiling_;
+    TCubeTiling dwInputMMTiling_;
+    TCubeTiling dwHiddenMMTiling_;
+    TCubeTiling dxMMTiling_;
+    MMOffsets dgateOff_;
+    MMOffsets dwInputOff_;
+    MMOffsets dwHiddenOff_;
+    MMOffsets dxOff_;
+    MMTail dgateTail_;
+    MMTail dwInputTail_;
+    MMTail dwHiddenTail_;
+    MMTail dxTail_;
+};
+
+} // namespace NsDynamicAUGRUGrad
+#endif // __DYNAMIC_AUGRU_GRAD_H__

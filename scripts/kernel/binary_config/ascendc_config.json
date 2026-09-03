@@ -57,6 +57,7 @@
     {"name":"Neg", "compute_units": ["ascend950", "mc62"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"], "mc62": ["--cce-no-dcache-flush"]}, "impl_mode" : ""},
     {"name":"Reciprocal", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode" : ""},
     {"name":"ReluV2", "compute_units": ["ascend950", "ascend910b"], "auto_sync" : false, "compile_options": {"ascend950": ["--cce-simd-vf-fusion=true", "--cce-no-dcache-flush"]}, "impl_mode": ""},
+    {"name":"DynamicAUGRUGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": ""},
     {"name":"ReluGradV2", "compute_units": ["ascend950"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-no-dcache-flush"]}, "impl_mode": ""},
     {"name":"Sigmoid", "compute_units": ["ascend950", "mc62"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "mc62": ["--cce-no-dcache-flush"]}},
     {"name":"SigmoidGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
