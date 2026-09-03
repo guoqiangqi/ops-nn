@@ -13,7 +13,7 @@
 #include "infer_shaperange_context_faker.h"
 #include "op_common/op_host/util/shape_util.h"
 #include "ut_op_common.h"
-#include "../../../op_graph/centralization_proto.h"
+#include "op_nn_proto_extend.h"
 
 TEST(CentralizationInferShape, CopyInputShape)
 {
