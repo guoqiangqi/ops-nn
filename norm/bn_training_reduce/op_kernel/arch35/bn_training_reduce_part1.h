@@ -8,7 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* Internal continuation of bn_training_reduce.h. */
+/*
+ * Internal continuation of bn_training_reduce.h.
+ * This file is intentionally not standalone and must only be included from
+ * bn_training_reduce.h.
+ */
 return 1;
 }
 
