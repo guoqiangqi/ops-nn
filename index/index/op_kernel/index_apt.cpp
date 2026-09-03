@@ -54,7 +54,7 @@ struct ComputeTypeBySize<INDEX_TPL_B128> {
 };
 
 template <uint32_t X_DTYPE, uint32_t FULL_LOAD_TYPE, bool IS_PERF, bool IS_SIMD, bool IS_NOCON, bool IS_ACCUMULATE,
-          bool IS_OVERLENGTH>
+          bool IS_OVERLENGTH, bool IS_BROADCAST = false>
 __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
                                  GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -73,25 +73,28 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
     using inputComputeType = typename ComputeTypeBySize<X_DTYPE>::type;
     using indexOffsetType = std::conditional_t<IS_OVERLENGTH, uint64_t, uint32_t>;
 
-    // ---------------- SIMT -------------------------
-    if constexpr (FULL_LOAD_TYPE == INDEX_NOT_FULL_LOAD && !IS_NOCON && !IS_PERF && !IS_SIMD) {
+    // ---------------- Broadcast SIMT -------------------
+    if constexpr (FULL_LOAD_TYPE == INDEX_NOT_FULL_LOAD && !IS_NOCON && !IS_PERF && !IS_SIMD && IS_BROADCAST) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "FULL_LOAD_TYPE == INDEX_NOT_FULL_LOAD && IS_NOCON == false && IS_PERF == false && IS_SIMD == false "
+            "&& IS_BROADCAST == true",
+            IndexSimtTilingData);
+        GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
+        KernelIndexBroadcast<inputComputeType, IndexAssign<inputComputeType, indexOffsetType>, DTYPE_INDICES,
+                             indexOffsetType>
+            op;
+        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+        op.Process();
+        // ---------------- SIMT -------------------------
+    } else if constexpr (FULL_LOAD_TYPE == INDEX_NOT_FULL_LOAD && !IS_NOCON && !IS_PERF && !IS_SIMD) {
         REGISTER_TILING_FOR_TILINGKEY(
             "FULL_LOAD_TYPE == INDEX_NOT_FULL_LOAD && IS_NOCON == false && IS_PERF == false && IS_SIMD == false",
             IndexSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-        
-        // ===== 新增：运行时分发 =====
-        if (tilingData.isBroadcast == 1) {
-            KernelIndexBroadcast<inputComputeType, IndexAssign<inputComputeType, indexOffsetType>, DTYPE_INDICES, indexOffsetType>
-                op;
-            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-            op.Process();
-        } else {
-            KernelIndex<inputComputeType, IndexAssign<inputComputeType, indexOffsetType>, DTYPE_INDICES, indexOffsetType>
-                op;
-            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
-            op.Process();
-        }
+        KernelIndex<inputComputeType, IndexAssign<inputComputeType, indexOffsetType>, DTYPE_INDICES, indexOffsetType>
+            op;
+        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
+        op.Process();
         // ---------------- Perf SIMT --------------------
     } else if constexpr (FULL_LOAD_TYPE == INDEX_NOT_FULL_LOAD && !IS_NOCON && IS_PERF && !IS_SIMD) {
         REGISTER_TILING_FOR_TILINGKEY(
