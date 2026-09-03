@@ -147,7 +147,7 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
         indicesNum = MAX_DIM;
     }
 
-    // ===== 新增：广播检查与计算 =====
+    // broadcast check and parameter derivation
     isBroadcast_ = false;
     if (indicesNum > 1) {
         auto firstIndexShape = context_->GetDynamicInputShape(paramIndicesIdx, 0)->GetStorageShape();
@@ -159,32 +159,55 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
         }
     }
     if (isBroadcast_) {
+        OP_CHECK_IF(isIndexPut_,
+                    OP_LOGE(context_->GetNodeName(), "IndexPutV2 does not support broadcast indices."),
+                    return ge::GRAPH_FAILED);
         broadcastDimNum_ = 0;
         for (int32_t i = 0; i < indicesNum; ++i) {
             auto curShape = context_->GetDynamicInputShape(paramIndicesIdx, i)->GetStorageShape();
             broadcastDimNum_ = std::max(broadcastDimNum_, static_cast<uint32_t>(curShape.GetDimNum()));
         }
-        broadcastDimNum_ = std::min(broadcastDimNum_, static_cast<uint32_t>(8)); // 最多支持8维广播
-        for (int32_t d = 0; d < broadcastDimNum_; ++d) {
+        OP_CHECK_IF(broadcastDimNum_ > MAX_DIM,
+                    OP_LOGE(context_->GetNodeName(), "broadcast dim num %u exceeds limit %u", broadcastDimNum_,
+                            MAX_DIM),
+                    return ge::GRAPH_FAILED);
+        for (int32_t d = 0; d < static_cast<int32_t>(broadcastDimNum_); ++d) {
             uint64_t maxDim = 1;
             for (int32_t i = 0; i < indicesNum; ++i) {
                 auto curShape = context_->GetDynamicInputShape(paramIndicesIdx, i)->GetStorageShape();
                 int32_t curDimNum = static_cast<int32_t>(curShape.GetDimNum());
-                int32_t dimIdx = curDimNum - broadcastDimNum_ + d;
+                int32_t dimIdx = curDimNum - static_cast<int32_t>(broadcastDimNum_) + d;
                 uint64_t curDim = (dimIdx >= 0) ? curShape.GetDim(dimIdx) : 1;
                 maxDim = std::max(maxDim, curDim);
             }
             broadcastShape_[d] = maxDim;
         }
-        for (uint32_t d = broadcastDimNum_; d < 8; ++d) {
+        for (uint32_t d = broadcastDimNum_; d < MAX_DIM; ++d) {
             broadcastShape_[d] = 1;
+        }
+        // broadcastability hard check: each dim must be 1 or the broadcast dim
+        for (int32_t i = 0; i < indicesNum; ++i) {
+            auto curShape = context_->GetDynamicInputShape(paramIndicesIdx, i)->GetStorageShape();
+            int32_t curDimNum = static_cast<int32_t>(curShape.GetDimNum());
+            for (uint32_t d = 0; d < broadcastDimNum_; ++d) {
+                int32_t dimIdx = curDimNum - static_cast<int32_t>(broadcastDimNum_) + static_cast<int32_t>(d);
+                if (dimIdx < 0) {
+                    continue;
+                }
+                uint64_t curDim = curShape.GetDim(dimIdx);
+                OP_CHECK_IF(curDim != 1 && curDim != broadcastShape_[d],
+                            OP_LOGE(context_->GetNodeName(),
+                                    "index[%d] dim[%u] value %lu is neither 1 nor broadcast dim %lu, not broadcastable",
+                                    i, d, curDim, broadcastShape_[d]),
+                            return ge::GRAPH_FAILED);
+            }
         }
         for (int32_t i = 0; i < indicesNum; ++i) {
             auto curShape = context_->GetDynamicInputShape(paramIndicesIdx, i)->GetStorageShape();
             int32_t curDimNum = static_cast<int32_t>(curShape.GetDimNum());
             uint64_t curStride = 1;
-            for (int32_t d = broadcastDimNum_ - 1; d >= 0; --d) {
-                int32_t dimIdx = curDimNum - broadcastDimNum_ + d;
+            for (int32_t d = static_cast<int32_t>(broadcastDimNum_) - 1; d >= 0; --d) {
+                int32_t dimIdx = curDimNum - static_cast<int32_t>(broadcastDimNum_) + d;
                 if (dimIdx >= 0) {
                     uint64_t dimVal = curShape.GetDim(dimIdx);
                     indexOriginalStride_[i][d] = curStride;
@@ -283,7 +306,7 @@ ge::graphStatus IndexSimtTiling::PostTiling()
         tilingData_->inputLength = inputLength_;
         tilingData_->outputLength = outputLength_;
         
-        // ===== 新增：填充广播参数 =====
+        // fill broadcast parameters when broadcast is detected
         if (isBroadcast_) {
             tilingData_->isBroadcast = 1;
             tilingData_->broadcastDimNum = broadcastDimNum_;

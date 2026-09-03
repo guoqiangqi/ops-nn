@@ -28,7 +28,7 @@ struct IndexSimtTilingData {
     uint32_t accumulateMode = 0;
     uint64_t inputShape[8] = {0};
 
-            // Broadcast parameters
+    // broadcast parameters
     uint32_t isBroadcast = 0;
     uint32_t broadcastDimNum = 0;
     uint64_t broadcastShape[8] = {1, 1, 1, 1, 1, 1, 1, 1};

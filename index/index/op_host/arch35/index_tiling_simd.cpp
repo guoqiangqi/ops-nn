@@ -133,7 +133,7 @@ bool IndexTilingSimd::IsCapable()
         return false;
     }
 
-    // ===== 新增：广播场景不走 SIMD =====
+    // broadcast scenarios do not use SIMD template
     if (indexedDimNum_ > 1) {
         auto firstShape = context_->GetDynamicInputShape(INDICES_IDX, 0)->GetStorageShape();
         for (uint32_t i = 1; i < indexedDimNum_; ++i) {
