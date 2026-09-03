@@ -8,6 +8,21 @@
 > **原始日志**：`results/cannsim_arfullload_st_run.log`（验收复跑轮，8 PASS / 3 SKIP）、
 > `results/cannsim_l0_007_retry.log`（主轮 L0_007 单独重试，历史 SIGKILL 记录）
 
+## 0. 迭代二全路由升级（2026-09-03，B 轨道）
+
+迭代二将本工程扩展为**全路由 × 双 dtype**（详见 `../results/iter2_dev_result.md` §3.4）：
+
+- 被测 kernel 切换为**主线源码零拷贝**（迭代二 a1_main 整合后的正式实现，非穿刺副本）：
+  `l2n_arfullload{,_fp32}`（AR_FULLLOAD）+ `l2n_st_routes{,_fp32}`（ELEWISE / AR_SPLIT_D /
+  ARA_STRIDED / MULTI_SEG 四路由统一 harness，Host tiling = 主线 `l2_normalize_tiling.cpp`
+  公式零修改复刻 + 判定表 auto 路由）；
+- 统一驱动 `scripts/run_st_kernel_level.py`：**33/33 PASS**（L0 30 全 dtype + det_* 3 双跑），
+  含非 AR 路由 fp16 12 条（迭代一遗留补齐）、fp32 各路由 ≥1 条、det 3/3 bitwise；
+  **ST 发现缺陷 1 项**：MULTI_SEG 内段行距 fp16 粒度硬编码（fp32 非对齐列错位；
+  `../../../issues/issue_20260903_mseg-fp32-rowstride_01.md`）；
+- 证据：`results/cannsim_iter2_full_run.log` + `results/iter2_kernel_results.json`（33 条）；
+  迭代一回归口径保留：`bash run.sh --ar-only`。
+
 ## 1. 验证形态
 
 ST 的 GE IR registry invoke 链路（`ge::Session::RunGraph`）需要 GE 图引擎运行时 + 真实 device

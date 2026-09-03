@@ -7,7 +7,7 @@
 | **日期** | 2026-09-03 |
 | **发现来源** | l2_normalize 迭代一 UT 开发（AR_FULLLOAD 全载阈值推导交叉验证时发现） |
 | **等级** | 低（正确性安全——预留只多不少；但造成窄边界带的路由与设计演算不一致，且代码与自身注释矛盾） |
-| **状态** | 待设计侧裁决（对齐设计公式 or 修订设计与注释采纳保守公式） |
+| **状态** | **已闭环（2026-09-03，迭代二 A1-Main 整合，处置建议方案 1「对齐设计公式」）**：host `ComputeReduceBufSize` 改为 `CeilDiv(repeats, 8) * 8 * 4`，与 DESIGN §3.9、代码注释、kernel 侧 `L2NormalizeRegbase::ComputeReduceBufSize`（l2_normalize_regbase_common.h）三方一致；rSize=12032 边界带按设计不等式回到 AR_FULLLOAD 判定；op_host tiling UT 复跑 47/47 无回归（既有标定点全部不受影响，与 issue 预判一致） |
 
 ## 问题描述
 

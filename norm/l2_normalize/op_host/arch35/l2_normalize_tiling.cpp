@@ -58,6 +58,7 @@ constexpr int64_t BUFFER_NUM_ELEWISE = 4;         // in x2 + out x2 double buffe
 constexpr int64_t ELEWISE_ALIGN_BYTES = 256;      // ubFormer 256B down-alignment granularity
 constexpr int64_t FLOAT_BYTE = 4;
 constexpr int64_t FP32_BLOCK = 8;         // fp32 elements per 32B block
+constexpr int64_t FP16_BLOCK = 16;        // fp16 elements per 32B block
 constexpr int64_t UB_RESERVED = 8 * 1024; // TQue/TBuf alignment + scheduling margin
 // 2 * VL row alignment for Pattern::Reduce::AR (fp32 lanes; VECTOR_REG_WIDTH 256B / 4B).
 // Architectural alignment constant, not a core/UB capacity literal.
@@ -65,6 +66,7 @@ constexpr int64_t AR_ROW_ALIGN_2VL = 128;
 constexpr int64_t VL_FP32 = 64;             // fp32 lanes per vector register
 constexpr int64_t REDUCE_TMPBUF_MIN = 4096; // ReduceSum sharedTmpBuffer lower bound
 constexpr int64_t ARA_REPEAT_MAX = 255;     // repeatTimes (uint8) upper bound
+constexpr int64_t MS_AR_ROWS_LIMIT = 65535; // MULTI_SEG AR row-batch bound (uint16 loop)
 constexpr uint32_t WS_SYS_SIZE = 0U;        // no workspace: all reductions stay on-core
 
 // TilingKey partition/mode semantic values (must exist in the ASCENDC_TPL DECL lists).
@@ -248,10 +250,16 @@ static void CollapseDims(const gert::Shape& xShape, const std::vector<int64_t>& 
 
 // ReduceSum sharedTmpBuffer size (DESIGN.md §3.9):
 // repeats = ceil(len / 64); bytes = ceil(repeats / 8) * 8 * 4; floor 4096.
+// Aligned with the kernel-side L2NormalizeRegbase::ComputeReduceBufSize
+// (l2_normalize_regbase_common.h) - issue_20260903_reduce-tmpbuf-formula_01.md
+// resolved by adopting the DESIGN formula on the host side (option 1): the former
+// CeilAlign(repeats, 8) * 8 * 4 variant over-reserved up to ~8x on the narrow
+// boundary band and routed rSize ~ (8192, 12288] to AR_SPLIT_D earlier than the
+// DESIGN inequality prescribes; correctness was never at risk (over-reserve only).
 static int64_t ComputeReduceBufSize(int64_t rLengthAlign)
 {
     int64_t repeats = CeilDiv(rLengthAlign, VL_FP32);
-    int64_t tmpBufSize = CeilAlign(repeats, static_cast<int64_t>(8)) * 8 * FLOAT_BYTE;
+    int64_t tmpBufSize = CeilDiv(repeats, static_cast<int64_t>(8)) * 8 * FLOAT_BYTE;
     return std::max(tmpBufSize, REDUCE_TMPBUF_MIN);
 }
 
@@ -336,6 +344,7 @@ static ge::graphStatus FillElewiseTiling(gert::TilingContext* context, const ger
 
     L2NormalizeElewiseTilingData* tiling = context->GetTilingData<L2NormalizeElewiseTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    *tiling = L2NormalizeElewiseTilingData{}; // deterministic bytes incl. padding-adjacent fields
     tiling->eps = eps;
     tiling->usedCoreNum = static_cast<int32_t>(blockNum);
     tiling->totalNum = totalNum;
@@ -361,6 +370,7 @@ static ge::graphStatus FillEmptyTiling(gert::TilingContext* context, float eps)
 {
     L2NormalizeReductionTilingData* tiling = context->GetTilingData<L2NormalizeReductionTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    *tiling = L2NormalizeReductionTilingData{}; // deterministic bytes incl. the MULTI_SEG family
     // EMPTY: only eps and usedCoreNum = 1; no data access, no semantics promised.
     tiling->eps = eps;
     tiling->usedCoreNum = 1;
@@ -409,6 +419,7 @@ static ge::graphStatus FillArFullLoadTiling(gert::TilingContext* context, const 
 
     L2NormalizeReductionTilingData* tiling = context->GetTilingData<L2NormalizeReductionTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    *tiling = L2NormalizeReductionTilingData{}; // deterministic bytes incl. the MULTI_SEG family
     FillCommonReductionFields(tiling, info, eps, blockFactor, usedCoreNum, tailCoreTiles);
     tiling->tilesTotal = info.a1Size; // AR: one work unit per row
     tiling->colsAlign2VL = static_cast<uint64_t>(CeilAlign(static_cast<int64_t>(info.rSize), AR_ROW_ALIGN_2VL));
@@ -453,6 +464,7 @@ static ge::graphStatus FillArSplitDTiling(gert::TilingContext* context, const Co
 
     L2NormalizeReductionTilingData* tiling = context->GetTilingData<L2NormalizeReductionTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    *tiling = L2NormalizeReductionTilingData{}; // deterministic bytes incl. the MULTI_SEG family
     FillCommonReductionFields(tiling, info, eps, blockFactor, usedCoreNum, tailCoreTiles);
     tiling->tilesTotal = info.a1Size;
     tiling->colsAlign2VL = static_cast<uint64_t>(CeilAlign(rSize, AR_ROW_ALIGN_2VL));
@@ -488,7 +500,11 @@ struct AraTileParams {
 static void SolveAraTileParams(AraTileParams& params, int64_t a0Size, int64_t rSize, int64_t es, int64_t ubBudget)
 {
     params.tileA0Len = SolveAraTileCols(a0Size, es, ubBudget);
-    params.alignedCols = CeilAlign(params.tileA0Len, FP32_BLOCK);
+    // Aligned width uses the dtype's own 32B block (fp32 8 / fp16 16 elements) so the
+    // budget inequality matches the kernel's dtype-aware buffer width exactly (the
+    // kernel derives AlignUp(tileA0Len, numBlock) itself for the row strides).
+    const int64_t numBlockCols = (es == FLOAT_BYTE) ? FP32_BLOCK : FP16_BLOCK;
+    params.alignedCols = CeilAlign(params.tileA0Len, numBlockCols);
     params.a0Outer = CeilDiv(a0Size, params.tileA0Len);
     params.rChunkMax = SolveAraChunkMax(rSize, params.alignedCols, es, ubBudget);
     params.rChunk = std::min(rSize, params.rChunkMax); // == rSize <-> full-load form
@@ -511,6 +527,7 @@ static ge::graphStatus FillAraStridedTiling(gert::TilingContext* context, const 
 
     L2NormalizeReductionTilingData* tiling = context->GetTilingData<L2NormalizeReductionTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    *tiling = L2NormalizeReductionTilingData{}; // deterministic bytes incl. the MULTI_SEG family
     FillCommonReductionFields(tiling, info, eps, blockFactor, usedCoreNum, tailCoreTiles);
     tiling->tilesTotal = static_cast<uint64_t>(tilesTotal); // ARA: a1Size * a0Outer work units
     tiling->colsAlign2VL = static_cast<uint64_t>(CeilAlign(rSize, AR_ROW_ALIGN_2VL));
@@ -535,46 +552,205 @@ static ge::graphStatus FillAraStridedTiling(gert::TilingContext* context, const 
     return ge::GRAPH_SUCCESS;
 }
 
+// ---- MULTI_SEG inner-segment cost model (adopted from probe_multi_seg, generalized
+//      over es; mirrors the kernel InitBuffer accounting item by item - the cost is
+//      evaluated at the batch caps the kernel actually allocates) ----
+// AR inner block [rowsB, colC]: x rows at the dtype 32B stride, sq rows at the 2VL stride.
+static int64_t MsCostArBlock(int64_t rowsB, int64_t colC, int64_t alignedAcc, int64_t es)
+{
+    const int64_t xNumBlock = (es == FLOAT_BYTE) ? FP32_BLOCK : FP16_BLOCK;
+    const int64_t xRowStride = CeilAlign(colC, xNumBlock);
+    const int64_t colsAlign2VL = CeilAlign(colC, AR_ROW_ALIGN_2VL);
+    const int64_t vlBytes = VL_FP32 * FLOAT_BYTE;
+    int64_t bytes = 0;
+    bytes += 2 * (rowsB * xRowStride * es + vlBytes);            // inQueueX (DB=2, +VL slack)
+    bytes += 2 * (rowsB * xRowStride * es + vlBytes);            // outQueueY
+    bytes += rowsB * colsAlign2VL * FLOAT_BYTE + vlBytes;        // sqBuf (fp32)
+    bytes += (CeilAlign(rowsB, VL_FP32) + VL_FP32) * FLOAT_BYTE; // tmpSumBuf
+    bytes += (1 + VL_FP32) * FLOAT_BYTE;                         // partialBuf (AR form floor: 1 elem)
+    bytes += 2 * (alignedAcc + VL_FP32) * FLOAT_BYTE;            // accBuf + denBuf
+    bytes += ComputeReduceBufSize(rowsB * colsAlign2VL);         // tmpBuf (ReduceSum explicit)
+    return bytes;
+}
+
+// ARA inner tile [rB, cB]: x rows at the dtype 32B stride, sq rows at the fp32 32B stride.
+static int64_t MsCostAraTile(int64_t rB, int64_t cB, int64_t alignedAcc, int64_t es)
+{
+    const int64_t xNumBlock = (es == FLOAT_BYTE) ? FP32_BLOCK : FP16_BLOCK;
+    const int64_t xRowStride = CeilAlign(cB, xNumBlock);
+    const int64_t alignedCols = CeilAlign(cB, FP32_BLOCK);
+    const int64_t vlBytes = VL_FP32 * FLOAT_BYTE;
+    int64_t bytes = 0;
+    bytes += 2 * (rB * xRowStride * es + vlBytes);
+    bytes += 2 * (rB * xRowStride * es + vlBytes);
+    bytes += rB * alignedCols * FLOAT_BYTE + vlBytes;         // sqBuf (fp32)
+    bytes += (CeilAlign(rB, VL_FP32) + VL_FP32) * FLOAT_BYTE; // tmpSumBuf
+    bytes += (alignedCols + VL_FP32) * FLOAT_BYTE;            // partialBuf
+    bytes += 2 * (alignedAcc + VL_FP32) * FLOAT_BYTE;         // accBuf + denBuf
+    bytes += ComputeReduceBufSize(rB * alignedCols);          // tmpBuf
+    return bytes;
+}
+
+// MULTI_SEG tiling (adopted from the probe_multi_seg host, DESIGN.md §3.4 Step 4
+// MULTI_SEG row + issue_20260903_multi-seg-acc-alignment_01.md):
+//  1. prepend A[1] when the collapsed sequence starts with R (bn_training_reduce
+//     precedent) so dim0 is the group A dim and the sequence strictly alternates;
+//  2. segment accumulator = innermost-A0 column vector on the 32B-padded physical
+//     layout (accStrides/alignedAcc), every merge/denominator load 32B-aligned;
+//  3. innermost-segment batch parameters solved against the runtime UB budget with
+//     row batches / column tiles converged to 8-multiples (AR rows: 65535 cap);
+//  4. multi-core split on the outermost retained dim (group count).
 static ge::graphStatus FillMultiSegTiling(gert::TilingContext* context, const CollapsedInfo& info, int64_t es,
                                           int64_t coreNum, int64_t ubBudget, float eps)
 {
-    const int64_t rSize = static_cast<int64_t>(info.rSize);
+    // ---- Step 1: sequence normalization (A[1] prepend on R-leading sequences) ----
+    std::vector<std::pair<int64_t, bool>> seq; // (size, isReduce) after the prepend
+    if (info.dimNum > 0 && info.isReduce[0]) {
+        seq.emplace_back(1, false); // prepended A[1] group dim
+    }
+    for (int32_t i = 0; i < info.dimNum; i++) {
+        seq.emplace_back(static_cast<int64_t>(info.shape[i]), info.isReduce[i]);
+    }
+    const int32_t dimCount = static_cast<int32_t>(seq.size()); // rank <= 8 -> <= 9 slots
+    const bool endsWithA = !seq.back().second;
 
-    // Innermost A0 = A product right of the LAST R segment (1 when R is the last dim):
-    // the innermost-segment column budget for tileA0Len/alignedCols/rChunkMax.
-    AraTileParams params;
-    SolveAraTileParams(params, static_cast<int64_t>(info.innerA0Size), rSize, es, ubBudget);
+    // Normalized collapsed info for the common fields (shape/strides recomputed over
+    // the prepended sequence; segCount/a1Size/rSize/a0Size semantics unchanged).
+    CollapsedInfo norm = info;
+    norm.dimNum = dimCount;
+    for (int32_t i = 0; i < COLLAPSE_CAP; i++) {
+        if (i < dimCount) {
+            norm.shape[i] = static_cast<uint64_t>(seq[static_cast<size_t>(i)].first);
+            norm.isReduce[i] = seq[static_cast<size_t>(i)].second;
+        } else {
+            norm.shape[i] = 0;
+            norm.strides[i] = 0;
+            norm.isReduce[i] = false;
+        }
+    }
+    uint64_t stride = 1;
+    for (int32_t i = dimCount - 1; i >= 0; i--) {
+        norm.strides[i] = stride;
+        stride *= norm.shape[i];
+    }
 
-    // Multi-core split by the outer retained (group) dims: total collapsed A factor.
-    const int64_t totalA = static_cast<int64_t>(info.totalASize);
+    // ---- Step 2: segment accumulator layout (32B-padded physical slots) ----
+    // Innermost extent block width = CeilAlign(extent, 8) fp32 slots; outer segment A
+    // dims take the inner physical block width as stride (recursively 8-multiples).
+    const int32_t lastA = endsWithA ? (dimCount - 1) : (dimCount - 2);
+    uint64_t accTotal = 1;
+    uint64_t phys[COLLAPSE_CAP] = {0};
+    uint64_t accStrides[COLLAPSE_CAP] = {0};
+    for (int32_t j = lastA; j >= 2; j -= 2) {
+        if (j == lastA) {
+            phys[j] = static_cast<uint64_t>(
+                CeilAlign(static_cast<int64_t>(norm.shape[j]), static_cast<int64_t>(FP32_BLOCK)));
+            accStrides[j] = 1; // extent dim is not looped; stride is a placeholder
+        } else {
+            accStrides[j] = phys[j + 2];
+            phys[j] = norm.shape[j] * accStrides[j]; // inner physical block already 8-multiple
+        }
+        accTotal *= norm.shape[j];
+    }
+    const uint64_t alignedAcc = phys[2]; // accumulator physical slots (accBuf/denBuf width)
+
+    // ---- Step 3: innermost-segment batch parameters (UB-budget solve, 8-aligned) ----
+    const int64_t innerRows = static_cast<int64_t>(norm.shape[dimCount - 2]);
+    const int64_t innerCols = static_cast<int64_t>(norm.shape[dimCount - 1]);
+    const int64_t accBytes = static_cast<int64_t>(alignedAcc);
+    int64_t ubFactorN = 1;
+    int64_t chunkCols = 1;
+    int64_t rChunkMax = 1;
+    int64_t tileA0Len = 1;
+    if (!endsWithA) {
+        // AR inner block: solve the max chunkCols at the row floor first (avoids
+        // over-shrinking the columns when solving with the full row batch), then
+        // maximize the row batch; ubFactorN converges to an 8-multiple (issue item 2).
+        int64_t rowsFull = std::min(innerRows, MS_AR_ROWS_LIMIT);
+        int64_t rowsFloor = std::min(rowsFull, static_cast<int64_t>(FP32_BLOCK));
+        int64_t cols = innerCols;
+        while (cols > 1 && MsCostArBlock(rowsFloor, cols, accBytes, es) > ubBudget) {
+            cols /= 2;
+        }
+        int64_t rowsB = rowsFull;
+        while (rowsB > 1 && MsCostArBlock(rowsB, cols, accBytes, es) > ubBudget) {
+            rowsB--;
+        }
+        if (rowsB > FP32_BLOCK) {
+            rowsB = (rowsB / FP32_BLOCK) * FP32_BLOCK; // AlignDown to 8 (never breaks the budget)
+            if (rowsB < FP32_BLOCK) {
+                rowsB = FP32_BLOCK;
+            }
+        }
+        chunkCols = cols;
+        ubFactorN = rowsB;
+        rChunkMax = 1;
+        tileA0Len = 1;
+    } else {
+        // ARA inner tile: shrink tileA0Len (8-multiple, issue item 3), then rChunk
+        // (repeatTimes <= 255 bound).
+        int64_t rChunk = std::min(innerRows, ARA_REPEAT_MAX);
+        int64_t rFloor = std::min(rChunk, static_cast<int64_t>(FP32_BLOCK));
+        int64_t tileA0 = (innerCols < FP32_BLOCK) ? innerCols : (innerCols / FP32_BLOCK) * FP32_BLOCK;
+        if (tileA0 == 0) {
+            tileA0 = innerCols;
+        }
+        while (tileA0 > FP32_BLOCK && MsCostAraTile(rFloor, tileA0, accBytes, es) > ubBudget) {
+            tileA0 = (tileA0 / 2 / FP32_BLOCK) * FP32_BLOCK;
+            if (tileA0 == 0) {
+                tileA0 = FP32_BLOCK;
+            }
+        }
+        while (rChunk > 1 && MsCostAraTile(rChunk, tileA0, accBytes, es) > ubBudget) {
+            rChunk--;
+        }
+        rChunkMax = rChunk;
+        tileA0Len = tileA0;
+        ubFactorN = 1;
+        chunkCols = 1;
+    }
+
+    // ---- Step 4: multi-core group split (outermost retained dim0) ----
+    const int64_t groupCount = static_cast<int64_t>(norm.shape[0]);
     int64_t blockFactor = 0;
     int64_t usedCoreNum = 0;
     int64_t tailCoreTiles = 0;
-    SplitRowsByCore(totalA, coreNum, blockFactor, usedCoreNum, tailCoreTiles);
+    SplitRowsByCore(groupCount, coreNum, blockFactor, usedCoreNum, tailCoreTiles);
 
     L2NormalizeReductionTilingData* tiling = context->GetTilingData<L2NormalizeReductionTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    FillCommonReductionFields(tiling, info, eps, blockFactor, usedCoreNum, tailCoreTiles);
-    tiling->tilesTotal = info.totalASize;
-    tiling->colsAlign2VL = static_cast<uint64_t>(CeilAlign(rSize, AR_ROW_ALIGN_2VL));
-    tiling->ubFactorN = 0; // AR family unused
+    *tiling = L2NormalizeReductionTilingData{}; // deterministic bytes
+    FillCommonReductionFields(tiling, norm, eps, blockFactor, usedCoreNum, tailCoreTiles);
+    tiling->tilesTotal = static_cast<uint64_t>(groupCount); // one work unit per group
+    tiling->colsAlign2VL = 0;                               // single-segment AR family unused
+    tiling->ubFactorN = static_cast<uint64_t>(ubFactorN);
     tiling->numChunks = 0;
-    tiling->chunkCols = 0;
+    tiling->chunkCols = static_cast<uint64_t>(chunkCols);
     tiling->lastChunkSize = 0;
-    tiling->tileA0Len = params.tileA0Len;
-    tiling->alignedCols = static_cast<uint64_t>(params.alignedCols);
-    tiling->a0Outer = static_cast<uint64_t>(params.a0Outer);
-    tiling->rChunkMax = static_cast<uint64_t>(params.rChunkMax);
-    tiling->rChunk = static_cast<uint64_t>(params.rChunk);
+    tiling->tileA0Len = tileA0Len;
+    tiling->alignedCols = endsWithA ? static_cast<uint64_t>(
+                                          CeilAlign(tileA0Len, (es == FLOAT_BYTE) ? FP32_BLOCK : FP16_BLOCK)) :
+                                      0;
+    tiling->a0Outer = 0;
+    tiling->rChunkMax = static_cast<uint64_t>(rChunkMax);
+    tiling->rChunk = 0;
+    // MULTI_SEG family: the 32B-padded accumulator layout + the normalized sequence.
+    tiling->dimCount = static_cast<uint32_t>(dimCount);
+    tiling->endsWithA = endsWithA ? 1U : 0U;
+    tiling->accTotal = accTotal;
+    tiling->alignedAcc = alignedAcc;
+    for (int32_t i = 0; i < COLLAPSE_CAP; i++) {
+        tiling->accStrides[i] = accStrides[i];
+    }
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum > 0 ? usedCoreNum : 1));
     ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(TPL_PARTITION_REDUCTION),
                           static_cast<uint64_t>(TPL_MODE_MULTI_SEG));
     OP_LOGI(context->GetNodeName(),
-            "L2Normalize tiling MULTI_SEG: segCount=%u a1Size=%lu rSize=%ld innerA0Size=%lu tileA0Len=%ld "
-            "rChunkMax=%ld totalA=%ld usedCore=%ld (conservative v1 params)",
-            info.segCount, info.a1Size, rSize, info.innerA0Size, params.tileA0Len, params.rChunkMax, totalA,
-            usedCoreNum);
+            "L2Normalize tiling MULTI_SEG: dimCount=%u segCount=%u endsWithA=%u groups=%ld dim0=%lu alignedAcc=%lu "
+            "ubFactorN=%ld chunkCols=%ld rChunkMax=%ld tileA0Len=%ld usedCore=%ld",
+            dimCount, info.segCount, tiling->endsWithA, groupCount, norm.shape[0], alignedAcc, ubFactorN, chunkCols,
+            rChunkMax, tileA0Len, usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 

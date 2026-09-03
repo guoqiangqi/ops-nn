@@ -6,16 +6,7 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# ============================================================================
-# l2_normalize ST 测试执行脚本（GE IR / registry invoke；本算子无 aclnn 接口）
-#
-#   bash run.sh --mock          Mock 模式：fixture 生成 + 编译 + CPU golden 自测/对拍/管线演练（无 NPU）
-#   bash run.sh --real          Real 模式：GE IR 构图 + registry invoke（需算子包部署 + NPU 可用）
-#                                 默认执行迭代一 float16 L0 子集（20 条）；--all 执行全部 30 条
-#   bash run.sh --list          打印 30 条 L0 用例清单
-#   bash run.sh --filter <子串> 附加用例名过滤（Mock/Real 均可）
-#
-# 依赖：Mock 需要 python3+numpy；Real 需要 CANN（source set_env.sh）。
+
 
 set -e
 
@@ -31,7 +22,7 @@ show_help() {
     echo "Usage: $0 [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  --mock           Mock 模式（CPU golden 验证，无需 NPU/CANN）"
+    echo "  --mock           Mock 模式（CPU golden 验证，无需 NPU/CANN；迭代二全量 L0/L1/L2/probe）"
     echo "  --real           Real 模式（GE IR + registry invoke，默认；需 NPU）"
     echo "  --all            Real 模式执行全部 30 条 L0（默认仅迭代一 float16 子集 20 条）"
     echo "  --filter <子串>  仅执行用例名含子串的用例"
@@ -69,7 +60,7 @@ echo "========================================"
 echo "l2_normalize ST 测试（GE IR / registry invoke）"
 echo "========================================"
 if [[ "$MODE" == "mock" ]]; then
-    echo "模式: Mock（CPU golden + 独立参考对拍，无 NPU）"
+    echo "模式: Mock（迭代二全量：L0 30 + L1 576 + L2 14 + probe 9，CPU golden，无 NPU）"
 else
     echo "模式: Real（GE IR 构图 + registry invoke，需 NPU 与算子包部署）"
 fi
@@ -81,7 +72,7 @@ check_basic_deps
 
 if [[ "$MODE" == "mock" ]]; then
     # ------------------------------------------------------------------
-    # Mock 路径：fixture 生成 → 编译 → 执行
+    # Mock 路径：用例清单 → fixture → 编译 → 全量执行
     # ------------------------------------------------------------------
     command -v python3 >/dev/null 2>&1 || { echo "错误: 未找到 python3"; exit 1; }
     python3 -c "import numpy" >/dev/null 2>&1 || { echo "错误: 未找到 numpy（pip install numpy）"; exit 1; }
@@ -90,16 +81,25 @@ if [[ "$MODE" == "mock" ]]; then
     FIXTURE_DIR="${BUILD_DIR}/fixtures"
 
     echo "----------------------------------------"
-    echo "[1/3] 生成对拍 fixture（numpy FP64 独立参考实现）"
+    echo "[1/4] 生成 ST 用例统一清单（L0/L1/L2/probe 四级，真值源 CSV）"
     echo "----------------------------------------"
-    python3 "${SCRIPT_DIR}/scripts/gen_l2n_fixture.py" \
-        --csv "${SCRIPT_DIR}/testcases/l2_normalize_l0_test_cases.csv" \
-        --out "${FIXTURE_DIR}" \
-        --dtypes float16
+    python3 "${SCRIPT_DIR}/scripts/gen_st_cases_manifest.py" \
+        --testcases "${SCRIPT_DIR}/testcases" \
+        --out "${BUILD_DIR}/st_cases_manifest.tsv"
 
     echo ""
     echo "----------------------------------------"
-    echo "[2/3] 编译测试程序（Mock，无 CANN 依赖）"
+    echo "[2/4] 生成对拍 fixture（numpy FP64 独立参考实现；L0 全 dtype + L1 结构代表）"
+    echo "----------------------------------------"
+    python3 "${SCRIPT_DIR}/scripts/gen_l2n_fixture.py" \
+        --levels l0,l1 \
+        --dtypes float16,float32 \
+        --subset curated \
+        --out "${FIXTURE_DIR}"
+
+    echo ""
+    echo "----------------------------------------"
+    echo "[3/4] 编译测试程序（Mock，无 CANN 依赖）"
     echo "----------------------------------------"
     mkdir -p "${BUILD_DIR}"
     cd "${BUILD_DIR}"
@@ -108,9 +108,13 @@ if [[ "$MODE" == "mock" ]]; then
 
     echo ""
     echo "----------------------------------------"
-    echo "[3/3] 执行测试（golden 自测 / 对拍 / 比较器 / 管线演练）"
+    echo "[4/4] 执行测试（golden 自测 / 对拍 / 比较器 / L0+L1 管线 / L2 负向 / probe 登记）"
     echo "----------------------------------------"
-    ./test_geir_l2_normalize --fixtures "${FIXTURE_DIR}" "${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}"
+    ./test_geir_l2_normalize \
+        --fixtures "${FIXTURE_DIR}" \
+        --manifest "${BUILD_DIR}/st_cases_manifest.tsv" \
+        --json-out "${BUILD_DIR}/iter2_mock_results.json" \
+        "${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}"
     exit $?
 else
     # ------------------------------------------------------------------

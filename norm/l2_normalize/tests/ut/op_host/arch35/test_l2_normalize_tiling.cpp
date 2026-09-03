@@ -9,9 +9,9 @@
  */
 /*!
  * \file test_l2_normalize_tiling.cpp
- * \brief L2Normalize arch35 (Ascend950) host tiling UT - iteration 1 core paths.
+ * \brief L2Normalize arch35 (Ascend950) host tiling UT.
  *
- * Scope (PLAN.md wave2.a2): host-side pure logic runnable on x86 gtest, no NPU needed.
+ * Scope (PLAN.md wave2.a2, iteration 2 - full-branch coverage, no regression):
  *   1. Dimension collapse (DESIGN.md §3.4 Step 3): negative-axis folding, size-1 A-dim
  *      elimination / size-1 R-dim retention, adjacent same-type merging, R-segment count.
  *   2. TilingKey decision table (DESIGN.md §3.4 Step 3): all 7 priority levels.
@@ -20,13 +20,22 @@
  *   5. AR_FULLLOAD main path: colsAlign2VL / ubFactorN / full-load threshold derivation,
  *      cross-checked against an independent re-implementation of the DESIGN.md §3.10
  *      UB inequalities.
+ *   6. Iteration-2 additions (A2): every TilingKey branch in parameter depth -
+ *      MULTI_SEG accumulator layout (accStrides 32B-padded slots / alignedAcc /
+ *      accTotal / dimCount / endsWithA, issue_20260903_multi-seg-acc-alignment_01.md),
+ *      MULTI_SEG AR/ARA inner-block UB solves (row-batch 8-alignment, chunk halving,
+ *      rChunk decrement), ARA dtype-aware alignedCols (fp32 8 / fp16 16 elements) and
+ *      the two-step rChunkMax formula (DESIGN §3.10 numeric example), AR_SPLIT_D dtype
+ *      pair, and the cross-branch TilingData deterministic-reset isolation.
  *
  * Kernel-side numerics are NOT covered here: the device templates were validated by the
- * iteration-0 probes (cannsim, 4/4 passed) and are re-verified on NPU in later iterations.
+ * iteration-0 probes and the iteration-2 cannsim smoke (13/13, INTEGRATION_REPORT.md),
+ * and are re-verified on NPU in the joint-debugging stage.
  */
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
@@ -649,6 +658,23 @@ TEST_F(L2NormalizeTiling, arfullload_threshold_boundary_fit)
     ExpectArFullLoadMaximal(red->ubFactorN, red->colsAlign2VL, 4);
 }
 
+// Narrow-band boundary (fp32, UB 248KB): rSize=12032 sits inside (8192, ~12288],
+// where the pre-fix conservative ComputeReduceBufSize (CeilAlign(repeats,8)*8*4)
+// over-reserved and wrongly routed to AR_SPLIT_D; the DESIGN formula
+// (ceil(repeats/8)*8*4) keeps AR_FULLLOAD with U=1 (issue_
+// 20260903_reduce-tmpbuf-formula_01.md option 1 regression guard).
+TEST_F(L2NormalizeTiling, arfullload_threshold_narrow_band_12032)
+{
+    auto r = RunTiling({2, 12032}, {1}, 1e-4f);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(r.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_AR_FULLLOAD));
+    const auto* red = ReductionOf(r);
+    EXPECT_EQ(red->colsAlign2VL, 12032u); // 12032 = 94 * 128, already 2VL-aligned
+    EXPECT_EQ(red->ubFactorN, 1u);
+    ExpectArFullLoadFitsBudget(red->ubFactorN, red->colsAlign2VL, 4);
+    ExpectArFullLoadMaximal(red->ubFactorN, red->colsAlign2VL, 4);
+}
+
 // One step beyond the boundary (R = 12288): no row fits -> AR_SPLIT_D.
 TEST_F(L2NormalizeTiling, arfullload_threshold_boundary_overflow)
 {
@@ -911,4 +937,609 @@ TEST_F(L2NormalizeTiling, tiling_parse_fills_compile_info_from_platform)
     EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(compile_info.coreNum, 64u);
     EXPECT_EQ(compile_info.ubSize, 253952u);
+}
+
+// ---------------------------------------------------------------------------
+// Iteration-2 A2: MULTI_SEG inner cost models - independent re-implementation of
+// the DESIGN.md §3.9/§3.10 buffer accounting (evaluated at the batch caps the
+// kernel actually allocates; adopted from probe_multi_seg, generalized over es).
+// ---------------------------------------------------------------------------
+namespace {
+constexpr int64_t kVlBytesN = kVlFp32 * 4; // 256B vector-register slack unit
+
+// AR inner block [rowsB, colC]: x rows at the dtype 32B stride, sq rows at the 2VL stride.
+int64_t MsCostArBlockDesign(int64_t rowsB, int64_t colC, int64_t alignedAcc, int64_t es)
+{
+    const int64_t xNumBlock = (es == 4) ? 8 : 16;
+    const int64_t xRowStride = CeilAlignN(colC, xNumBlock);
+    const int64_t colsAlign2Vl = CeilAlignN(colC, kArRowAlign2Vl);
+    int64_t bytes = 0;
+    bytes += 4 * (rowsB * xRowStride * es + kVlBytesN);        // in x2 + out x2
+    bytes += rowsB * colsAlign2Vl * 4 + kVlBytesN;             // sqBuf (fp32)
+    bytes += (CeilAlignN(rowsB, kVlFp32) + kVlFp32) * 4;       // tmpSumBuf
+    bytes += (1 + kVlFp32) * 4;                                // partialBuf (AR floor)
+    bytes += 2 * (alignedAcc + kVlFp32) * 4;                   // accBuf + denBuf
+    bytes += ComputeReduceBufSizeDesign(rowsB * colsAlign2Vl); // tmpBuf (ReduceSum)
+    return bytes;
+}
+
+// ARA inner tile [rB, cB]: x rows at the dtype 32B stride, sq rows at the fp32 32B stride.
+int64_t MsCostAraTileDesign(int64_t rB, int64_t cB, int64_t alignedAcc, int64_t es)
+{
+    const int64_t xNumBlock = (es == 4) ? 8 : 16;
+    const int64_t xRowStride = CeilAlignN(cB, xNumBlock);
+    const int64_t alignedCols = CeilAlignN(cB, static_cast<int64_t>(8)); // sq is fp32
+    int64_t bytes = 0;
+    bytes += 4 * (rB * xRowStride * es + kVlBytesN);       // in x2 + out x2
+    bytes += rB * alignedCols * 4 + kVlBytesN;             // sqBuf (fp32)
+    bytes += (CeilAlignN(rB, kVlFp32) + kVlFp32) * 4;      // tmpSumBuf
+    bytes += (alignedCols + kVlFp32) * 4;                  // partialBuf
+    bytes += 2 * (alignedAcc + kVlFp32) * 4;               // accBuf + denBuf
+    bytes += ComputeReduceBufSizeDesign(rB * alignedCols); // tmpBuf
+    return bytes;
+}
+
+// DESIGN §3.4 Step 4 ARA two-step rChunkMax formula (independent re-implementation):
+// 1) R_ub from the row-batch UB inequality with tmpBuf at its 4096 floor;
+// 2) re-verify with the exact ComputeReduceBufSize, decrement on violation;
+// 3) clamp by the repeat bound: max(1, min(rSize, 255, R_ub)).
+int64_t AraChunkMaxDesign(int64_t rSize, int64_t alignedCols, int64_t es)
+{
+    const int64_t perElemBytes = 4 * es + 4;
+    int64_t rUb = FloorDivN(kUbBudget - alignedCols * 4 - static_cast<int64_t>(4096), perElemBytes * alignedCols);
+    rUb = std::max(rUb, static_cast<int64_t>(1));
+    while (rUb >= 1) {
+        const int64_t bytes = perElemBytes * rUb * alignedCols + alignedCols * 4 +
+                              ComputeReduceBufSizeDesign(rUb * alignedCols);
+        if (bytes <= kUbBudget) {
+            break;
+        }
+        rUb--;
+    }
+    const int64_t rChunkMax = std::min(std::min(rSize, static_cast<int64_t>(255)), rUb);
+    return std::max(rChunkMax, static_cast<int64_t>(1));
+}
+
+// Every LOOPED even-slot accStrides entry (dims 2 .. lastA-2) must keep the
+// segment-merge start offsets on 8-fp32-slot (32B) boundaries; the innermost
+// even slot (lastA) is the extent dim, not looped - its stride is the value-1
+// placeholder by design (issue multi-seg-acc-alignment item 1).
+void ExpectAccStrides32bAligned(const L2NormalizeReductionTilingData& red)
+{
+    const int32_t dimCount = static_cast<int32_t>(red.dimCount);
+    const int32_t lastA = red.endsWithA ? (dimCount - 1) : (dimCount - 2);
+    for (int32_t j = 2; j < lastA; j += 2) {
+        EXPECT_NE(red.accStrides[j], 0u) << "accStrides[" << j << "] missing";
+        EXPECT_EQ(red.accStrides[j] % 8u, 0u) << "accStrides[" << j << "] not 8-slot aligned";
+    }
+    if (lastA >= 2) {
+        EXPECT_EQ(red.accStrides[lastA], 1u); // extent dim placeholder (phys width = alignedAcc)
+    }
+}
+} // namespace
+
+// ---------------------------------------------------------------------------
+// MULTI_SEG full branch (priority 7) - iteration-2 TilingData family fields
+// (dimCount / endsWithA / accTotal / alignedAcc / accStrides, DESIGN.md §3.4
+// Step 4 MULTI_SEG row + issue_20260903_multi-seg-acc-alignment_01.md)
+// ---------------------------------------------------------------------------
+
+// Spec boundary case 4 shape [2,3,4] x axis=[0,2] (the issue's 32B-alignment trigger
+// case): R-leading sequence gets A[1] prepended -> dimCount 4, ends with R (AR inner).
+TEST_F(L2NormalizeTiling, mseg_bc4_alignment_trigger_ar_inner)
+{
+    auto r = RunTiling({2, 3, 4}, {0, 2}, 1e-4f);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red = ReductionOf(r);
+    // normalized sequence [A(1), R(2), A(3), R(4)]
+    EXPECT_EQ(red->dimCount, 4u);
+    EXPECT_EQ(red->endsWithA, 0u);
+    EXPECT_EQ(red->segCount, 2u);
+    EXPECT_EQ(red->a1Size, 1u);
+    EXPECT_EQ(red->rSize, 2u);
+    EXPECT_EQ(red->a0Size, 3u);
+    EXPECT_EQ(red->shape[0], 1u);
+    EXPECT_EQ(red->shape[1], 2u);
+    EXPECT_EQ(red->shape[2], 3u);
+    EXPECT_EQ(red->shape[3], 4u);
+    EXPECT_EQ(red->strides[0], 24u);
+    EXPECT_EQ(red->strides[1], 12u);
+    EXPECT_EQ(red->strides[2], 4u);
+    EXPECT_EQ(red->strides[3], 1u);
+    // accumulator layout: extent 3 padded to 8 fp32 slots (= 32B)
+    EXPECT_EQ(red->accTotal, 3u);
+    EXPECT_EQ(red->alignedAcc, 8u);
+    EXPECT_EQ(red->accStrides[2], 1u); // extent dim placeholder; blocks are phys[2]-wide
+    // AR inner block params: row batch = A(3), cols = R(4)
+    EXPECT_EQ(red->ubFactorN, 3u); // rowsB = innerRows, no budget pressure
+    EXPECT_EQ(red->chunkCols, 4u);
+    EXPECT_EQ(red->tileA0Len, 1);
+    EXPECT_EQ(red->rChunkMax, 1u);
+    EXPECT_EQ(red->alignedCols, 0u); // ARA family field unused on the AR inner form
+    // single group -> single core
+    EXPECT_EQ(red->tilesTotal, 1u);
+    EXPECT_EQ(red->usedCoreNum, 1);
+    EXPECT_EQ(r.blockDim, 1u);
+    EXPECT_EQ(r.workspaceSize, 0u);
+    ExpectAccStrides32bAligned(*red);
+
+    // fp16/fp32 produce byte-identical MULTI_SEG params on this shape (dtype only
+    // enters the cost model, both dtypes fit): whole-struct memcmp.
+    auto r16 = RunTiling({2, 3, 4}, {0, 2}, 1e-4f, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(r16.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r16.tilingKey, r.tilingKey);
+    EXPECT_EQ(memcmp(ReductionOf(r16), red, sizeof(L2NormalizeReductionTilingData)), 0);
+}
+
+// A-leading two-R-segment case [2,3,4,5] x axis=[1,3]: no prepend, AR inner block,
+// accumulator width = CeilAlign(A(4), 8) = 8 slots.
+TEST_F(L2NormalizeTiling, mseg_ar_inner_params)
+{
+    auto r = RunTiling({2, 3, 4, 5}, {1, 3}, 1e-4f);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red = ReductionOf(r);
+    EXPECT_EQ(red->dimCount, 4u);
+    EXPECT_EQ(red->endsWithA, 0u);
+    EXPECT_EQ(red->shape[0], 2u);
+    EXPECT_EQ(red->shape[1], 3u);
+    EXPECT_EQ(red->shape[2], 4u);
+    EXPECT_EQ(red->shape[3], 5u);
+    EXPECT_EQ(red->strides[0], 60u);
+    EXPECT_EQ(red->strides[1], 20u);
+    EXPECT_EQ(red->strides[2], 5u);
+    EXPECT_EQ(red->strides[3], 1u);
+    EXPECT_EQ(red->accTotal, 4u);
+    EXPECT_EQ(red->alignedAcc, 8u); // CeilAlign(4, 8): 4 valid + 4 padding slots
+    EXPECT_EQ(red->accStrides[2], 1u);
+    EXPECT_EQ(red->ubFactorN, 4u); // rowsB = innerRows = A(4)
+    EXPECT_EQ(red->chunkCols, 5u); // cols = innerCols = R(5)
+    EXPECT_EQ(red->rChunkMax, 1u);
+    EXPECT_EQ(red->tileA0Len, 1);
+    // two groups spread over 64 cores -> one per core
+    EXPECT_EQ(red->tilesTotal, 2u);
+    EXPECT_EQ(red->blockFactor, 1u);
+    EXPECT_EQ(red->usedCoreNum, 2);
+    EXPECT_EQ(red->tailCoreTiles, 1u);
+    EXPECT_EQ(r.blockDim, 2u);
+    ExpectAccStrides32bAligned(*red);
+}
+
+// R-leading [2,3,4,5] x axis=[0,2]: A[1] prepend + endsWithA=1 (ARA inner tile),
+// nested accumulator layout: extent 5 -> 8 slots, A(3) stride = 8 slots.
+TEST_F(L2NormalizeTiling, mseg_rleading_a1_prepend)
+{
+    auto r = RunTiling({2, 3, 4, 5}, {0, 2}, 1e-4f);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red = ReductionOf(r);
+    // normalized sequence [A(1), R(2), A(3), R(4), A(5)]
+    EXPECT_EQ(red->dimCount, 5u);
+    EXPECT_EQ(red->endsWithA, 1u);
+    EXPECT_EQ(red->shape[0], 1u); // prepended group dim
+    EXPECT_EQ(red->shape[1], 2u);
+    EXPECT_EQ(red->shape[2], 3u);
+    EXPECT_EQ(red->shape[3], 4u);
+    EXPECT_EQ(red->shape[4], 5u);
+    EXPECT_EQ(red->strides[0], 120u);
+    EXPECT_EQ(red->strides[1], 60u);
+    EXPECT_EQ(red->strides[2], 20u);
+    EXPECT_EQ(red->strides[3], 5u);
+    EXPECT_EQ(red->strides[4], 1u);
+    // accumulator: accTotal = 3*5 logical, alignedAcc = 3*8 = 24 physical slots
+    EXPECT_EQ(red->accTotal, 15u);
+    EXPECT_EQ(red->alignedAcc, 24u);
+    EXPECT_EQ(red->accStrides[2], 8u); // A(3) strides over 8-slot padded blocks
+    EXPECT_EQ(red->accStrides[4], 1u); // innermost extent placeholder
+    // ARA inner tile params: rows = R(4), cols = A0(5)
+    EXPECT_EQ(red->rChunkMax, 4u);
+    EXPECT_EQ(red->tileA0Len, 5);    // innerCols < 8: kept verbatim
+    EXPECT_EQ(red->alignedCols, 8u); // CeilAlign(5, 8) fp32 slots
+    EXPECT_EQ(red->ubFactorN, 1u);   // ARA form: row batch carried by rChunkMax
+    EXPECT_EQ(red->chunkCols, 1u);   // AR form: unused
+    EXPECT_EQ(red->tilesTotal, 1u);  // groupCount = 1
+    EXPECT_EQ(r.blockDim, 1u);
+    ExpectAccStrides32bAligned(*red);
+}
+
+// Deeper nesting [2,3,5,7,3] x axis=[1,3]: alignedAcc = 5 blocks x 8 slots = 40
+// (every merge start offset lands on an 8-fp32-slot = 32B boundary).
+TEST_F(L2NormalizeTiling, mseg_accstrides_padded_layout_nested)
+{
+    auto r = RunTiling({2, 3, 5, 7, 3}, {1, 3}, 1e-4f);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red = ReductionOf(r);
+    EXPECT_EQ(red->dimCount, 5u);
+    EXPECT_EQ(red->endsWithA, 1u);
+    EXPECT_EQ(red->accTotal, 15u);   // 5 * 3 logical accumulator elements
+    EXPECT_EQ(red->alignedAcc, 40u); // 5 * CeilAlign(3, 8) physical slots
+    EXPECT_EQ(red->accStrides[2], 8u);
+    EXPECT_EQ(red->accStrides[4], 1u);
+    // ARA inner tile: rows = R(7), cols = A0(3)
+    EXPECT_EQ(red->rChunkMax, 7u);
+    EXPECT_EQ(red->tileA0Len, 3);
+    EXPECT_EQ(red->alignedCols, 8u); // fp32: CeilAlign(3, 8)
+    EXPECT_EQ(red->a0Size, 15u);
+    EXPECT_EQ(red->rSize, 3u);
+    ExpectAccStrides32bAligned(*red);
+
+    // dtype divergence on the same shape: fp16 alignedCols uses the 16-element block.
+    auto r16 = RunTiling({2, 3, 5, 7, 3}, {1, 3}, 1e-4f, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(r16.status, ge::GRAPH_SUCCESS);
+    const auto* red16 = ReductionOf(r16);
+    EXPECT_EQ(red16->dimCount, 5u);
+    EXPECT_EQ(red16->endsWithA, 1u);
+    EXPECT_EQ(red16->alignedAcc, 40u);               // accumulator layout is dtype-independent (fp32 slots)
+    EXPECT_EQ(red16->alignedCols, 16u);              // fp16: CeilAlign(3, 16)
+    EXPECT_NE(red16->alignedCols, red->alignedCols); // 8 vs 16: dtype-aware row stride
+}
+
+// Rank-8 upper bound with 4 R segments: after the A[1] prepend dimCount hits the
+// COLLAPSE_CAP=9 ceiling; the recursive accStrides stay on 8-slot multiples
+// (72 = 3x24, 24 = 3x8, 8 = CeilAlign(3,8)).
+TEST_F(L2NormalizeTiling, mseg_rank8_dimcount9_cap)
+{
+    auto r = RunTiling({2, 3, 2, 3, 2, 3, 2, 3}, {0, 2, 4, 6}, 1e-4f);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red = ReductionOf(r);
+    EXPECT_EQ(red->segCount, 4u);
+    EXPECT_EQ(red->dimCount, 9u); // 8 collapsed + A[1] prepend = COLLAPSE_CAP
+    EXPECT_EQ(red->endsWithA, 1u);
+    EXPECT_EQ(red->shape[0], 1u);
+    EXPECT_EQ(red->shape[8], 3u);
+    EXPECT_EQ(red->strides[0], 1296u);
+    EXPECT_EQ(red->strides[8], 1u);
+    EXPECT_EQ(red->accTotal, 81u);    // 3^4 logical
+    EXPECT_EQ(red->alignedAcc, 216u); // 3 * 72 physical slots
+    EXPECT_EQ(red->accStrides[2], 72u);
+    EXPECT_EQ(red->accStrides[4], 24u);
+    EXPECT_EQ(red->accStrides[6], 8u);
+    EXPECT_EQ(red->accStrides[8], 1u);
+    EXPECT_EQ(red->rChunkMax, 2u); // innermost R(2)
+    EXPECT_EQ(red->tileA0Len, 3);
+    EXPECT_EQ(red->alignedCols, 8u);
+    ExpectAccStrides32bAligned(*red);
+}
+
+// Group split across cores: groupCount=100 > 64 cores -> blockFactor=2, 50 cores used.
+TEST_F(L2NormalizeTiling, mseg_group_split_multicore)
+{
+    auto r = RunTiling({100, 3, 4, 5}, {1, 3}, 1e-4f);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red = ReductionOf(r);
+    EXPECT_EQ(red->dimCount, 4u);
+    EXPECT_EQ(red->endsWithA, 0u);
+    EXPECT_EQ(red->accTotal, 4u);
+    EXPECT_EQ(red->alignedAcc, 8u);
+    EXPECT_EQ(red->tilesTotal, 100u); // one work unit per group
+    EXPECT_EQ(red->blockFactor, 2u);
+    EXPECT_EQ(red->usedCoreNum, 50);
+    EXPECT_EQ(red->tailCoreTiles, 2u); // 100 - 49*2
+    EXPECT_EQ(r.blockDim, 50u);
+}
+
+// AR inner block under UB pressure: innerCols=100000 halves down the //2 chain to
+// 781 (fp32) / 1562 (fp16) - the dtype enters through the x row stride
+// (CeilAlign(c, 8)*4 vs CeilAlign(c, 16)*2 bytes).
+TEST_F(L2NormalizeTiling, mseg_ar_inner_budget_shrink_dtype_pair)
+{
+    auto r32 = RunTiling({2, 3, 8, 100000}, {1, 3}, 1e-4f);
+    ASSERT_EQ(r32.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r32.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red32 = ReductionOf(r32);
+    EXPECT_EQ(red32->dimCount, 4u);
+    EXPECT_EQ(red32->endsWithA, 0u);
+    EXPECT_EQ(red32->alignedAcc, 8u);
+    EXPECT_EQ(red32->ubFactorN, 8u);   // rowsFull = A(8) fits after the column shrink
+    EXPECT_EQ(red32->chunkCols, 781u); // 100000 / 2^7 (halving chain at the row floor)
+    EXPECT_LE(MsCostArBlockDesign(static_cast<int64_t>(red32->ubFactorN), static_cast<int64_t>(red32->chunkCols), 8, 4),
+              kUbBudget);
+    EXPECT_GT(MsCostArBlockDesign(8, 1562, 8, 4), kUbBudget); // one halving step coarser: over
+
+    auto r16 = RunTiling({2, 3, 8, 100000}, {1, 3}, 1e-4f, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(r16.status, ge::GRAPH_SUCCESS);
+    const auto* red16 = ReductionOf(r16);
+    EXPECT_EQ(red16->endsWithA, 0u);
+    EXPECT_EQ(red16->ubFactorN, 8u);
+    EXPECT_EQ(red16->chunkCols, 1562u);            // 100000 / 2^6: fp16 halves the row bytes
+    EXPECT_NE(red16->chunkCols, red32->chunkCols); // dtype divergence
+    EXPECT_LE(MsCostArBlockDesign(8, 1562, 8, 2), kUbBudget);
+    EXPECT_GT(MsCostArBlockDesign(8, 3125, 8, 2), kUbBudget); // one halving step coarser: over
+}
+
+// AR inner row-batch 8-alignment: rowsFull=20 fits the budget directly, the issue
+// countermeasure converges ubFactorN down to the 8-multiple 16 (issue item 2).
+TEST_F(L2NormalizeTiling, mseg_ar_inner_rows_aligndown_to_8)
+{
+    auto r = RunTiling({2, 3, 20, 64}, {1, 3}, 1e-4f);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red = ReductionOf(r);
+    EXPECT_EQ(red->dimCount, 4u);
+    EXPECT_EQ(red->endsWithA, 0u);
+    EXPECT_EQ(red->accTotal, 20u);
+    EXPECT_EQ(red->alignedAcc, 24u); // CeilAlign(20, 8)
+    EXPECT_EQ(red->ubFactorN, 16u);  // AlignDown(20, 8)
+    EXPECT_EQ(red->ubFactorN % 8u, 0u);
+    EXPECT_EQ(red->chunkCols, 64u);                           // no column pressure
+    EXPECT_LE(MsCostArBlockDesign(20, 64, 24, 4), kUbBudget); // 20 rows fit; alignment is the shaper
+}
+
+// AR inner row-batch decrement loop: rowsFull=1000 cannot fit even at the halved
+// chunk width -> rowsB walks down to the budget edge, then converges to the
+// 8-multiple batch (ubFactorN = 8; the accumulator itself is 1000 slots here).
+TEST_F(L2NormalizeTiling, mseg_ar_inner_row_decrement)
+{
+    auto r = RunTiling({2, 3, 1000, 100000}, {1, 3}, 1e-4f);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red = ReductionOf(r);
+    EXPECT_EQ(red->dimCount, 4u);
+    EXPECT_EQ(red->endsWithA, 0u);
+    EXPECT_EQ(red->accTotal, 1000u);
+    EXPECT_EQ(red->alignedAcc, 1000u); // A(1000) already an 8-multiple: no padding
+    EXPECT_EQ(red->accStrides[2], 1u); // extent placeholder
+    EXPECT_EQ(red->shape[2], 1000u);
+    EXPECT_EQ(red->strides[0], 300000000u);
+    EXPECT_EQ(red->chunkCols, 781u); // same column halving as the 8-row case
+    EXPECT_EQ(red->ubFactorN, 8u);   // 1000 -> budget edge -> AlignDown(., 8)
+    EXPECT_EQ(red->ubFactorN % 8u, 0u);
+    EXPECT_LE(MsCostArBlockDesign(8, 781, 1000, 4), kUbBudget);
+    EXPECT_GT(MsCostArBlockDesign(1000, 781, 1000, 4), kUbBudget); // full row batch: over
+}
+
+// ARA inner tile under UB pressure: tileA0Len halves (3072 -> 1536) on fp32 while
+// fp16 keeps 3072 - both stay 8-multiples; rChunkMax=3 unchanged (no row pressure).
+TEST_F(L2NormalizeTiling, mseg_ara_inner_tile_shrink_dtype_pair)
+{
+    auto r32 = RunTiling({2, 300, 2, 3, 3072}, {1, 3}, 1e-4f);
+    ASSERT_EQ(r32.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r32.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red32 = ReductionOf(r32);
+    EXPECT_EQ(red32->dimCount, 5u);
+    EXPECT_EQ(red32->endsWithA, 1u);
+    EXPECT_EQ(red32->accTotal, 6144u);   // 2 * 3072 logical
+    EXPECT_EQ(red32->alignedAcc, 6144u); // 3072 already 8-aligned: no padding here
+    EXPECT_EQ(red32->accStrides[2], 3072u);
+    EXPECT_EQ(red32->rChunkMax, 3u);
+    EXPECT_EQ(red32->tileA0Len, 1536); // (3072/2/8)*8: one shrink step
+    EXPECT_EQ(red32->alignedCols, 1536u);
+    EXPECT_LE(MsCostAraTileDesign(3, 1536, 6144, 4), kUbBudget);
+    EXPECT_GT(MsCostAraTileDesign(3, 3072, 6144, 4), kUbBudget); // unshrunk: over
+
+    auto r16 = RunTiling({2, 300, 2, 3, 3072}, {1, 3}, 1e-4f, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(r16.status, ge::GRAPH_SUCCESS);
+    const auto* red16 = ReductionOf(r16);
+    EXPECT_EQ(red16->endsWithA, 1u);
+    EXPECT_EQ(red16->accTotal, 6144u);
+    EXPECT_EQ(red16->accStrides[2], 3072u);
+    EXPECT_EQ(red16->rChunkMax, 3u);
+    EXPECT_EQ(red16->tileA0Len, 3072);    // fp16 row bytes halve: no shrink needed
+    EXPECT_EQ(red16->alignedCols, 3072u); // CeilAlign(3072, 16) stays 3072
+    EXPECT_LE(MsCostAraTileDesign(3, 3072, 6144, 2), kUbBudget);
+    EXPECT_EQ(red16->tileA0Len, 2 * red32->tileA0Len); // dtype divergence trace
+}
+
+// ARA inner rChunk decrement loop: innermost R=255 with tile [255-cap, 64] exceeds
+// the budget on fp32 - rChunkMax decrements to the exact fit 185 (186 violates);
+// fp16 keeps the full 255 repeat cap (budget not binding).
+TEST_F(L2NormalizeTiling, mseg_ara_rchunk_decrement_dtype_pair)
+{
+    auto r32 = RunTiling({2, 3, 2, 255, 64}, {1, 3}, 1e-4f);
+    ASSERT_EQ(r32.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r32.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    const auto* red32 = ReductionOf(r32);
+    EXPECT_EQ(red32->dimCount, 5u);
+    EXPECT_EQ(red32->endsWithA, 1u);
+    EXPECT_EQ(red32->accTotal, 128u);
+    EXPECT_EQ(red32->alignedAcc, 128u);
+    EXPECT_EQ(red32->accStrides[2], 64u);
+    EXPECT_EQ(red32->tileA0Len, 64);
+    EXPECT_EQ(red32->alignedCols, 64u);
+    EXPECT_EQ(red32->ubFactorN, 1u);
+    EXPECT_EQ(red32->chunkCols, 1u);
+    EXPECT_EQ(red32->rChunkMax, 185u); // budget-derived, below the 255 repeat cap
+    EXPECT_LE(MsCostAraTileDesign(185, 64, 128, 4), kUbBudget);
+    EXPECT_GT(MsCostAraTileDesign(186, 64, 128, 4), kUbBudget); // strict maximality
+
+    auto r16 = RunTiling({2, 3, 2, 255, 64}, {1, 3}, 1e-4f, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(r16.status, ge::GRAPH_SUCCESS);
+    const auto* red16 = ReductionOf(r16);
+    EXPECT_EQ(red16->rChunkMax, 255u); // repeat cap reached; UB not binding
+    EXPECT_LE(MsCostAraTileDesign(255, 64, 128, 2), kUbBudget);
+    EXPECT_NE(red16->rChunkMax, red32->rChunkMax); // dtype divergence: 255 vs 185
+}
+
+// eps verbatim on the MULTI_SEG path (spec boundary eps=0): no validation anywhere.
+TEST_F(L2NormalizeTiling, mseg_eps_zero_passthrough)
+{
+    auto r = RunTiling({2, 3, 4, 5}, {1, 3}, 0.0f);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_MULTI_SEG));
+    EXPECT_FLOAT_EQ(ReductionOf(r)->eps, 0.0f);
+}
+
+// Cross-branch TilingData isolation: every Fill* resets the whole struct, so the
+// MULTI_SEG family is zero on single-segment branches and vice versa (the raw-byte
+// write / GET_TILING_DATA_WITH_STRUCT memcpy pairing is deterministic).
+TEST_F(L2NormalizeTiling, mseg_family_fields_isolated_across_branches)
+{
+    // single-segment AR family branches: MULTI_SEG family stays zeroed
+    auto rFull = RunTiling({128, 768}, {-1}, 1e-4f);
+    ASSERT_EQ(rFull.status, ge::GRAPH_SUCCESS);
+    const auto* redFull = ReductionOf(rFull);
+    EXPECT_EQ(redFull->dimCount, 0u);
+    EXPECT_EQ(redFull->endsWithA, 0u);
+    EXPECT_EQ(redFull->accTotal, 0u);
+    EXPECT_EQ(redFull->alignedAcc, 0u);
+    for (int32_t i = 0; i < 9; i++) {
+        EXPECT_EQ(redFull->accStrides[i], 0u) << "accStrides[" << i << "]";
+    }
+
+    auto rAra = RunTiling({4, 64, 32}, {1}, 1e-4f);
+    ASSERT_EQ(rAra.status, ge::GRAPH_SUCCESS);
+    const auto* redAra = ReductionOf(rAra);
+    EXPECT_EQ(redAra->dimCount, 0u);
+    EXPECT_EQ(redAra->accTotal, 0u);
+    EXPECT_EQ(redAra->alignedAcc, 0u);
+
+    // MULTI_SEG branch: the single-segment AR/ARA fields stay zeroed/unused
+    auto rMs = RunTiling({2, 3, 4, 5}, {1, 3}, 1e-4f);
+    ASSERT_EQ(rMs.status, ge::GRAPH_SUCCESS);
+    const auto* redMs = ReductionOf(rMs);
+    EXPECT_EQ(redMs->colsAlign2VL, 0u);
+    EXPECT_EQ(redMs->numChunks, 0u);
+    EXPECT_EQ(redMs->lastChunkSize, 0u);
+    EXPECT_EQ(redMs->a0Outer, 0u);
+    EXPECT_EQ(redMs->rChunk, 0u);
+    EXPECT_EQ(redMs->alignedCols, 0u); // AR inner form
+    EXPECT_EQ(redMs->ubFactorN, 4u);   // carries the AR row batch instead
+
+    // EMPTY fallback: everything zero except eps / usedCoreNum=1
+    auto rEmpty = RunTiling({0, 4}, {1}, -1.0f);
+    ASSERT_EQ(rEmpty.status, ge::GRAPH_SUCCESS);
+    const auto* redEmpty = ReductionOf(rEmpty);
+    EXPECT_FLOAT_EQ(redEmpty->eps, -1.0f);
+    EXPECT_EQ(redEmpty->usedCoreNum, 1);
+    EXPECT_EQ(redEmpty->dimCount, 0u);
+    EXPECT_EQ(redEmpty->accTotal, 0u);
+    EXPECT_EQ(redEmpty->alignedAcc, 0u);
+    EXPECT_EQ(redEmpty->tilesTotal, 0u);
+    EXPECT_EQ(redEmpty->shape[0], 0u);
+}
+
+// Layout guard (INTEGRATION_REPORT.md "不扰动既有字段偏移"): the MULTI_SEG family was
+// appended AFTER the legacy fields, so iteration-1 whole-struct memcmp comparisons
+// keep their meaning.
+TEST_F(L2NormalizeTiling, tilingdata_multiseg_fields_appended_after_legacy)
+{
+    EXPECT_GE(offsetof(L2NormalizeReductionTilingData, dimCount),
+              offsetof(L2NormalizeReductionTilingData, rChunk) + sizeof(uint64_t));
+    EXPECT_GE(offsetof(L2NormalizeReductionTilingData, accStrides),
+              offsetof(L2NormalizeReductionTilingData, alignedAcc) + sizeof(uint64_t));
+    EXPECT_EQ(sizeof(L2NormalizeReductionTilingData),
+              offsetof(L2NormalizeReductionTilingData, accStrides) + 9 * sizeof(uint64_t));
+}
+
+// ---------------------------------------------------------------------------
+// ARA_STRIDED deep cases (iteration 2): dtype-aware alignedCols (fp32 8 / fp16 16
+// element blocks) and the two-step rChunkMax formula (DESIGN §3.10 numeric example).
+// ---------------------------------------------------------------------------
+
+// Same shape, divergent dtype row strides: alignedCols = CeilAlign(20, 8)=24 on fp32
+// vs CeilAlign(20, 16)=32 on fp16 (issue multi-seg-acc-alignment item 3: host budget
+// must match the kernel's dtype-aware buffer width exactly).
+TEST_F(L2NormalizeTiling, ara_aligned_cols_dtype_divergence)
+{
+    auto r32 = RunTiling({2, 64, 20}, {1}, 1e-4f);
+    ASSERT_EQ(r32.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(r32.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_ARA_STRIDED));
+    const auto* red32 = ReductionOf(r32);
+    EXPECT_EQ(red32->a0Size, 20u);
+    EXPECT_EQ(red32->tileA0Len, 20);    // a0Size below both dtype UB caps
+    EXPECT_EQ(red32->alignedCols, 24u); // CeilAlign(20, 8)
+    EXPECT_EQ(red32->a0Outer, 1u);
+    EXPECT_EQ(red32->rChunk, red32->rSize); // full-load form
+    EXPECT_EQ(red32->rChunk, 64u);
+    EXPECT_EQ(red32->tilesTotal, 2u); // a1Size * a0Outer
+
+    auto r16 = RunTiling({2, 64, 20}, {1}, 1e-4f, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(r16.status, ge::GRAPH_SUCCESS);
+    const auto* red16 = ReductionOf(r16);
+    EXPECT_EQ(red16->tileA0Len, 20);
+    EXPECT_EQ(red16->alignedCols, 32u);                // CeilAlign(20, 16)
+    EXPECT_NE(red16->alignedCols, red32->alignedCols); // explicit dtype divergence
+    EXPECT_EQ(red16->rChunk, 64u);
+}
+
+// tileA0Len hits the dtype-dependent UB column cap: fp32 10064 vs fp16 15104
+// (FloorAlign((budget-4096)/(4*es+8), 8)); a0Outer = ceil(20000 / cap) = 2 for both;
+// at the maximal tile only a single rChunk row fits -> rChunkMax floor 1.
+TEST_F(L2NormalizeTiling, ara_tile_cols_ub_cap_dtype_pair)
+{
+    auto r32 = RunTiling({2, 64, 20000}, {1}, 1e-4f);
+    ASSERT_EQ(r32.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(r32.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_ARA_STRIDED));
+    const auto* red32 = ReductionOf(r32);
+    EXPECT_EQ(red32->tileA0Len, 10064); // FloorAlign(FloorDiv(245760-4096, 24), 8)
+    EXPECT_EQ(red32->alignedCols, 10064u);
+    EXPECT_EQ(red32->a0Outer, 2u); // CeilDiv(20000, 10064)
+    EXPECT_EQ(red32->tilesTotal, 4u);
+    EXPECT_EQ(red32->rChunkMax, 1u); // one row at the maximal tile
+    EXPECT_EQ(red32->rChunk, 1u);
+    EXPECT_LT(red32->rChunk, red32->rSize); // row-split form at the column cap
+
+    auto r16 = RunTiling({2, 64, 20000}, {1}, 1e-4f, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(r16.status, ge::GRAPH_SUCCESS);
+    const auto* red16 = ReductionOf(r16);
+    EXPECT_EQ(red16->tileA0Len, 15104); // FloorAlign(FloorDiv(245760-4096, 16), 8)
+    EXPECT_EQ(red16->alignedCols, 15104u);
+    EXPECT_EQ(red16->a0Outer, 2u);
+    EXPECT_EQ(red16->rChunkMax, 1u);
+    EXPECT_GT(red16->tileA0Len, red32->tileA0Len); // fp16 halves the per-element cost
+}
+
+// DESIGN §3.10 two-step rChunkMax numeric example, C = 64 minimal tile:
+// fp32 R_ub = 188 (UB bound bites BEFORE the 255 repeat bound);
+// fp16 R_ub = 314 (repeat bound 255 bites, UB not binding).
+TEST_F(L2NormalizeTiling, ara_rchunkmax_two_step_formula_dtype_pair)
+{
+    auto r32 = RunTiling({2, 300, 64}, {1}, 1e-4f);
+    ASSERT_EQ(r32.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(r32.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_ARA_STRIDED));
+    const auto* red32 = ReductionOf(r32);
+    EXPECT_EQ(red32->rSize, 300u);
+    EXPECT_EQ(red32->alignedCols, 64u);
+    EXPECT_EQ(red32->rChunkMax, 188u); // UB-derived, < 255
+    EXPECT_EQ(red32->rChunk, 188u);    // row-split form
+    EXPECT_LT(red32->rChunk, red32->rSize);
+    // cross-check: the independent two-step formula agrees, and 189 rows would not fit
+    EXPECT_EQ(AraChunkMaxDesign(300, 64, 4), 188);
+    EXPECT_GT(20 * 189 * 64 + 64 * 4 + ComputeReduceBufSizeDesign(189 * 64), kUbBudget);
+    EXPECT_LE(20 * 188 * 64 + 64 * 4 + ComputeReduceBufSizeDesign(188 * 64), kUbBudget);
+
+    auto r16 = RunTiling({2, 300, 64}, {1}, 1e-4f, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(r16.status, ge::GRAPH_SUCCESS);
+    const auto* red16 = ReductionOf(r16);
+    EXPECT_EQ(red16->rChunkMax, 255u); // repeat bound bites (UB bound 314 not binding)
+    EXPECT_EQ(red16->rChunk, 255u);
+    EXPECT_EQ(AraChunkMaxDesign(300, 64, 2), 255);
+    EXPECT_LE(12 * 255 * 64 + 64 * 4 + ComputeReduceBufSizeDesign(255 * 64), kUbBudget);
+    EXPECT_NE(red16->rChunkMax, red32->rChunkMax); // 188 vs 255: dtype divergence
+}
+
+// ---------------------------------------------------------------------------
+// AR_SPLIT_D dtype pair (iteration 2): fp16 halves the per-element cost of the
+// two-pass chunk scan -> chunkCols 20128 vs 12080, numChunks 2 vs 3.
+// ---------------------------------------------------------------------------
+
+TEST_F(L2NormalizeTiling, splitd_params_dtype_pair)
+{
+    auto r32 = RunTiling({2, 32768}, {1}, 1e-4f);
+    ASSERT_EQ(r32.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(r32.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_AR_SPLIT_D));
+    const auto* red32 = ReductionOf(r32);
+    EXPECT_EQ(red32->ubFactorN, 1u);
+    EXPECT_EQ(red32->chunkCols, static_cast<uint64_t>(SplitDChunkColsDesign(4))); // 12080
+    EXPECT_EQ(red32->chunkCols, 12080u);
+    EXPECT_EQ(red32->numChunks, 3u);
+    EXPECT_EQ(red32->lastChunkSize, 8608u); // 32768 - 2*12080
+    EXPECT_EQ(red32->usedCoreNum, 2u);
+    EXPECT_EQ(r32.workspaceSize, 0u);
+
+    auto r16 = RunTiling({2, 32768}, {1}, 1e-4f, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(r16.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(r16.tilingKey, ExpectedTilingKey(L2NormalizeTpl::PARTITION_REDUCTION, L2NormalizeTpl::MODE_AR_SPLIT_D));
+    const auto* red16 = ReductionOf(r16);
+    EXPECT_EQ(red16->chunkCols, static_cast<uint64_t>(SplitDChunkColsDesign(2))); // 20128
+    EXPECT_EQ(red16->chunkCols, 20128u);
+    EXPECT_EQ(red16->numChunks, 2u);
+    EXPECT_EQ(red16->lastChunkSize, 12640u);       // 32768 - 20128
+    EXPECT_NE(red16->chunkCols, red32->chunkCols); // explicit dtype divergence
+    EXPECT_NE(red16->numChunks, red32->numChunks);
+    EXPECT_EQ(r16.workspaceSize, 0u);
 }

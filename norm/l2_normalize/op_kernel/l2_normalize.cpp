@@ -48,7 +48,11 @@ __global__ __aicore__ void l2_normalize(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
     } else if constexpr (partition == L2NormalizeTpl::PARTITION_REDUCTION) { // -- partition B: axis non-empty --
         GET_TILING_DATA_WITH_STRUCT(L2NormalizeReductionTilingData, tilingData, tiling);
         if constexpr (mode == L2NormalizeTpl::MODE_EMPTY) {
-            return; // empty-tensor fallback: touch no GM/UB data (pending_device_probe)
+            // Empty-tensor fallback: the no-op class touches no GM/UB data
+            // (pending_device_probe; only keeps the launch within bounds).
+            L2Normalize::L2NormalizeEmpty op;
+            op.Init(x, y, &tilingData);
+            op.Process();
         } else if constexpr (mode == L2NormalizeTpl::MODE_AR_FULLLOAD) {
             L2Normalize::ArFullLoad<DTYPE_X> op;
             op.Init(x, y, &tilingData);

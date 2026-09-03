@@ -73,10 +73,22 @@ struct L2NormalizeReductionTilingData {
     uint64_t lastChunkSize = 0; // valid elements of the tail chunk
     // -- ARA family (ARA_STRIDED / MULTI_SEG innermost segment) --
     int64_t tileA0Len = 0;    // A0-direction tile columns (min of three constraints)
-    uint64_t alignedCols = 0; // tileA0Len aligned up to 32B (fp32 8 elems)
+    uint64_t alignedCols = 0; // tileA0Len aligned up to the dtype 32B block (fp32 8 / fp16 16 elems);
+                              // slot-layout alignment granularity as well (issue multi-seg-acc-alignment)
     uint64_t a0Outer = 0;     // A0 tile count = ceil(a0Size / tileA0Len)
     uint64_t rChunkMax = 0;   // host-derived per-batch R row bound (two-step formula)
     uint64_t rChunk = 0;      // actual rows per batch = min(rSize, rChunkMax)
+    // -- MULTI_SEG family (segCount >= 2; populated by the MULTI_SEG branch only) --
+    // Adopted from probe_multi_seg (issue_20260903_multi-seg-acc-alignment_01.md): the
+    // segment partial accumulator uses a 32B-granularity padded physical layout, so every
+    // merge / denominator load starts at a slot that is a multiple of 8 fp32 (= 32B),
+    // satisfying the DAV_3510 RV_VLD/RV_VST 32B address-alignment hard constraint.
+    uint32_t dimCount = 0;        // collapsed dim count after the R-leading A[1] prepend (dim0 = group A)
+    uint32_t endsWithA = 0;       // 1: last dim is A (innermost segment = ARA tile [R, A0]);
+                                  // 0: ends with R (innermost segment = AR block [A0, R])
+    uint64_t accTotal = 0;        // accumulator logical elements (A product right of the first R segment)
+    uint64_t alignedAcc = 0;      // accumulator physical slots (32B-padded layout; accBuf/denBuf width)
+    uint64_t accStrides[9] = {0}; // even dims (>= 2) strides in the padded accumulator layout
 };
 
 #endif // _L2_NORMALIZE_TILING_DATA_H_

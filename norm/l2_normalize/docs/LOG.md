@@ -186,7 +186,7 @@ ops-registry-invoke-workflow 使用这个skills开发算子。
 | 迭代 | 状态 | 开始时间 | 完成时间 | A1-Main + A1-P | A2 | B | 汇合验证 |
 |------|------|----------|----------|----------------|-----|-----|---------|
 | 迭代一 | ✅ 已完成 | 2026-09-02 23:10 | 2026-09-03 09:45 | ✅ 主线编译+打包；4 穿刺全✅ | ✅ 47/47 | ✅ Mock 30/30 | ✅ 验收 85/85 |
-| 迭代二 | ⬜ 未开始 | - | - | ⬜ | ⬜ | ⬜ | ⬜ |
+| 迭代二 | ✅ 已完成 | 2026-09-03 09:50 | 2026-09-03 15:45 | ✅ 6 TilingKey 全实现+12 变体核 | ✅ 72/72 | ✅ Mock 703 记录+cannsim 33 | ✅ 验收 701/701 |
 
 ## 任务清单
 
@@ -520,5 +520,31 @@ fallback:  not used
 #### 下一步计划
 
 - 迭代二 Wave 1：A1-Main（整合 4 项穿刺结果 → 6 TilingKey 全实现含 EMPTY 兜底 + float16/float32 双 binary）+ B（全量 ST 用例）。
+
+---
+
+**当前阶段**：第二阶段：开发
+**当前任务**：迭代二（A1-Main 整合 + B 全量 ST + A2 全分支 UT + 汇合 + 验收）
+
+#### 完成的工作
+
+- A1-Main 整合完成：4 项穿刺全部直接复用进主线（elewise/ar_split_d/ara_strided/multi_seg 四模板桩→真实实现）；MULTI_SEG 32B 对齐五条对策全量采纳（TilingData 增 accStrides[9]/alignedAcc 等字段，Host FillMultiSegTiling 重写）；ReduceBuf 公式 issue 闭环（host 对齐 DESIGN 公式，rSize=12032 守卫用例新增）；发现并修复穿刺的 MULTI_SEG fp16 专属行距假设（dtype 感知 AlignUp）；编译+打包双通过，12 变体核（6 TilingKey × 2 dtype）生成；cannsim 冒烟 13/13×3 轮 + bitwise 确定性。INTEGRATION_REPORT.md 落盘。
+- B 全量 ST 完成：L1 576/576（det 3/3 bitwise、xt1 全零断言、dyn typical 5）+ L2 14/14 负向错误码断言 + probe 9/9 登记；direct_invoke 升级为全路由（主线源码零拷贝）33/33（fp16+fp32 全路由，含 L0_010 R=5.5M SPLIT_D 实测）；ST 独立发现并闭环 1 项缺陷（MULTI_SEG fp32 行距错位，issue_20260903_mseg-fp32-rowstride_01，主线整合版已正确）；629/629 注册用例 case_id 全覆盖。
+- A2 UT 完成：72/72 无回归（迭代一 47+1 守卫零改动全绿 + 新增 24：MULTI_SEG 14 + 布局守卫 1 + ARA 深度 3 + infershape 6）；覆盖率 tiling 99.7% 行/100% 函数、infershape 90% 行/100% 函数。
+- 汇合验证通过（iter2-integration-report.md）：629 注册用例全覆盖 missing=0；三链复跑完全可复现（Mock JSON 逐字节一致/cannsim 逐 case 数值一致/UT 72/72）；迭代一 85/85 基线无回归（kernel 侧 12 条证据升级）。
+- 测试工程师验收通过（iter2-acceptance-report.md）：701/701 失败 0；抽检复跑 UT 72/72 + Mock 全量第三次逐字节一致 + cannsim 18/18 与主证据逐项一致；NPU 实测 0 条（设备 Alarm + 用户指令暂不使用 NPU，pending 5 项如实标注）。
+
+#### 关键决策
+
+- 用户指令"暂不使用 NPU"纳入验收约束：全部证据走 host gtest + Mock + cannsim 三级通路，NPU e2e/GEIR dyn/TTK 跑批/probe 战役列 pending（上板路径与产物已就绪）。
+- ST 直调 harness 与 A1-Main 冒烟 harness 分离（direct_invoke vs direct_invoke_smoke），避免并行会话目录冲突。
+
+#### Git 记录
+
+- 迭代二 checkpoint：`feat(l2_normalize): 迭代二完成（6 TilingKey 全实现+全量 ST+UT 72/72+验收 701/701）`，tag `iter2-passed`。
+
+#### 下一步计划
+
+- 开发期黑盒证据校验（validate-workflow-state --stage cp2）→ W 白盒任务 → C PyTorch ST → 3.1 精度验收（CP3）。
 
 ---

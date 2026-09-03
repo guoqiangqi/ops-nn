@@ -1,0 +1,72 @@
+================================================================================================
+l2_normalize ST 全路由 kernel 级直调（cannsim；迭代二：非 AR 路由补齐 + fp32 各路由覆盖 + det 双跑）
+binary 目录: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/direct_invoke/build
+fixture 目录: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/build-mock/fixtures
+执行范围: 15 条（scope=l0+det）
+================================================================================================
+[run ] l2_normalize_L0_tk_elewise_default_4096          float16 dims=[4096]                   axis=[]         -> ELEWISE
+       -> PASS    l2n_st_routes ratio=1.000000, maxAbs=2.441406e-04 (gates: ratio>=0.99, maxAbs<=0.1)
+[run ] l2_normalize_L0_tk_elewise_empty_2x3             float16 dims=[2, 3]                   axis=[]         -> ELEWISE
+       -> PASS    l2n_st_routes ratio=1.000000, maxAbs=0.000000e+00 (gates: ratio>=0.99, maxAbs<=0.1)
+[run ] l2_normalize_L0_tk_elewise_4096_fp32             float32 dims=[4096]                   axis=[]         -> ELEWISE
+       -> PASS    l2n_st_routes_fp32 ratio=1.000000, maxAbs=1.192093e-07 (gates: ratio>=0.99, maxAbs<=0.01)
+[run ] l2_normalize_L0_tk_ar_full_128x768               float16 dims=[128, 768]               axis=[-1]       -> AR
+       -> PASS    l2n_arfullload ratio=1.000000, maxAbs=3.047867e-05 (gates: ratio>=0.99, maxAbs<=0.1)
+[run ] l2_normalize_L0_tk_ar_full_128x768_fp32          float32 dims=[128, 768]               axis=[-1]       -> AR
+       -> PASS    l2n_arfullload_fp32 ratio=1.000000, maxAbs=7.937778e-09 (gates: ratio>=0.99, maxAbs<=0.01)
+[run ] l2_normalize_L0_tk_ar_full_2048x256              float32 dims=[2048, 256]              axis=[1]        -> AR
+       -> PASS    l2n_arfullload_fp32 ratio=1.000000, maxAbs=1.778145e-08 (gates: ratio>=0.99, maxAbs<=0.01)
+[run ] l2_normalize_L0_tk_ar_split_8x65536              float16 dims=[8, 65536]               axis=[1]        -> AR
+       -> PASS    l2n_st_routes ratio=1.000000, maxAbs=1.906728e-06 (gates: ratio>=0.99, maxAbs<=0.1)
+[run ] l2_normalize_L0_tk_ar_split_8x65536_fp32         float32 dims=[8, 65536]               axis=[1]        -> AR
+       -> PASS    l2n_st_routes_fp32 ratio=1.000000, maxAbs=6.207341e-10 (gates: ratio>=0.99, maxAbs<=0.01)
+[run ] l2_normalize_L0_tk_ara_4x64x128                  float16 dims=[4, 64, 128]             axis=[1]        -> ARA_STRIDED
+       -> PASS    l2n_st_routes ratio=1.000000, maxAbs=1.212478e-04 (gates: ratio>=0.99, maxAbs<=0.1)
+[run ] l2_normalize_L0_tk_ara_4x64x128_fp32             float32 dims=[4, 64, 128]             axis=[1]        -> ARA_STRIDED
+       -> PASS    l2n_st_routes_fp32 ratio=1.000000, maxAbs=3.154336e-08 (gates: ratio>=0.99, maxAbs<=0.01)
+[run ] l2_normalize_L0_tk_mseg_2x3x4_ax02               float16 dims=[2, 3, 4]                axis=[0, 2]     -> MULTI_SEG
+       -> PASS    l2n_st_routes ratio=1.000000, maxAbs=2.290214e-04 (gates: ratio>=0.99, maxAbs<=0.1)
+[run ] l2_normalize_L0_tk_mseg_2x3x4_ax02_fp32          float32 dims=[2, 3, 4]                axis=[0, 2]     -> MULTI_SEG
+       -> PASS    l2n_st_routes_fp32 ratio=1.000000, maxAbs=3.230843e-08 (gates: ratio>=0.99, maxAbs<=0.01)
+[run ] l2_normalize_L0_tk_canndev_1x16x32_ax01          float32 dims=[1, 16, 32]              axis=[0, 1]     -> ARA_STRIDED
+       -> PASS    l2n_st_routes_fp32 ratio=1.000000, maxAbs=3.802481e-08 (gates: ratio>=0.99, maxAbs<=0.01)
+[run ] l2_normalize_L0_tk_canndev_16x16_ax1             float32 dims=[16, 16]                 axis=[1]        -> AR
+       -> PASS    l2n_arfullload_fp32 ratio=1.000000, maxAbs=2.819685e-08 (gates: ratio>=0.99, maxAbs<=0.01)
+[run ] l2_normalize_L0_tk_ar_full_16x16_neg1            float16 dims=[16, 16]                 axis=[-1]       -> AR
+       -> PASS    l2n_arfullload ratio=1.000000, maxAbs=1.181070e-04 (gates: ratio>=0.99, maxAbs<=0.1)
+
+================================================================================================
+kernel 级直调汇总: 执行 15 条 -> {'PASS': 15}
+路由 × dtype × 状态:
+  AR           float16 PASS     x2
+  AR           float32 PASS     x3
+  ARA_STRIDED  float16 PASS     x1
+  ARA_STRIDED  float32 PASS     x2
+  AR_SPLIT_D   float16 PASS     x1
+  AR_SPLIT_D   float32 PASS     x1
+  ELEWISE      float16 PASS     x2
+  ELEWISE      float32 PASS     x1
+  MULTI_SEG    float16 PASS     x1
+  MULTI_SEG    float32 PASS     x1
+================================================================================================
+机器可读证据已写出: results/iter2_kernel_spotcheck_tk.json（15 条）
+================================================================================================
+l2_normalize ST 全路由 kernel 级直调（cannsim；迭代二：非 AR 路由补齐 + fp32 各路由覆盖 + det 双跑）
+binary 目录: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/direct_invoke/build
+fixture 目录: /workspace/cannbot-debug/L2Normalize/ops-nn/norm/l2_normalize/tests/st/build-mock/fixtures
+执行范围: 3 条（scope=l0+det）
+================================================================================================
+[run ] l2_normalize_L1_det_fullload_256x1000            float16 dims=[256, 1000]              axis=[1]        -> AR
+       -> PASS    l2n_arfullload ratio=1.000000, maxAbs=1.526103e-05 (gates: ratio>=0.99, maxAbs<=0.1) | determinism_repeat_bitwise=true
+[run ] l2_normalize_L1_det_mseg_2x3x4x5                 float16 dims=[2, 3, 4, 5]             axis=[1, 3]     -> MULTI_SEG
+       -> PASS    l2n_st_routes ratio=1.000000, maxAbs=2.326303e-04 (gates: ratio>=0.99, maxAbs<=0.1) | determinism_repeat_bitwise=true
+[run ] l2_normalize_L1_det_split_thr_4x16384            float16 dims=[4, 16384]               axis=[1]        -> AR
+       -> PASS    l2n_arfullload ratio=1.000000, maxAbs=3.812546e-06 (gates: ratio>=0.99, maxAbs<=0.1) | determinism_repeat_bitwise=true
+
+================================================================================================
+kernel 级直调汇总: 执行 3 条 -> {'PASS': 3}
+路由 × dtype × 状态:
+  AR           float16 PASS     x2
+  MULTI_SEG    float16 PASS     x1
+================================================================================================
+机器可读证据已写出: results/iter2_kernel_spotcheck_det.json（3 条）

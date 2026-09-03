@@ -53,6 +53,9 @@ constexpr uint32_t HALF_NUM_BLOCK = 16;                                         
 constexpr uint32_t FLOAT_NUM_2VL = 128; // 2 * V_LENGTH; ReduceSum AR row alignment
 constexpr uint32_t DB_NUM = 2;          // double buffer
 constexpr uint32_t DEPTH_TWO = 2;
+// AR_SPLIT_D scalar-result slots: 1 fp32 each, allocated at the 32B TBuf granularity.
+constexpr uint32_t CHUNK_RESULT_BYTES = 32; // Level 2 ReduceSum result slot
+constexpr uint32_t TMP_SUM_BYTES = 32;      // row denominator slot (rowAcc / tmpSumBuf)
 // One full vector register (256B): slack added to each queue instance so that the
 // unmasked full-register vlds loads of the last (partial) repeat of the last row
 // never read past the buffer end. Covered by the host UB_RESERVED margin.

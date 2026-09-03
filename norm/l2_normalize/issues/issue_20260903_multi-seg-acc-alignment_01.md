@@ -7,7 +7,7 @@
 | **日期** | 2026-09-03 |
 | **发现来源** | l2_normalize 迭代一 穿刺4（probe_multi_seg，MULTI_SEG/7030，float16） |
 | **等级** | 中（不阻断 DESIGN 语义，但整合阶段必须落实对齐方案，否则 950 硬件/仿真直接 misalign 崩溃） |
-| **状态** | 穿刺内已解决并验证；待迭代二主线整合时采纳 |
+| **状态** | **已采纳于主线（2026-09-03，迭代二 A1-Main 整合）**：`L2NormalizeReductionTilingData` 增设 `accStrides[9]/alignedAcc/accTotal/dimCount/endsWithA` 字段（32B 填充物理布局口径）；Host `FillMultiSegTiling` 按穿刺求解次序推导（A[1] 前置 → accStrides 填充 → 行批/列 tile 8 对齐）；kernel `l2_normalize_regbase_multi_seg.h` 五条对策全量保留；cannsim 冒烟 13/13 PASS（含 bc4 对齐触发 case，两轮独立复跑 bitwise 一致） |
 
 ## 问题描述
 

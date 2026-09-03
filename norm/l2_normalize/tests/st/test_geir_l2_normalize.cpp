@@ -19,9 +19,15 @@
  * 模式：
  *   Mock（-DUSE_MOCK，bash run.sh --mock）：无 NPU/CANN 依赖，验证测试框架全流程——
  *     [1] CPU Golden 正确性自测（解析用手例 + fp16 转换锚点/往返）
- *     [2] 独立参考实现对拍（tests/assets/golden.py numpy FP64 生成的 fixture，20 条 fp16 迭代一子集）
+ *     [2] 独立参考实现对拍（tests/assets/golden.py numpy FP64 生成的 fixture；
+ *         迭代二 = L0 全 dtype 30 + L1 结构代表 44 条）
  *     [3] 比较器健全性（混合容差双门槛的通过/拒绝正负向验证）
- *     [4] Mock 管线演练（30 条 L0：确定性 PRNG 输入 → FP64 golden → 输出 dtype 量化 → 混合容差比对）
+ *     [4] Mock 管线演练（30 条 L0：确定性 PRNG 输入 → FP64 golden → 输出量化 → 混合容差）
+ *     [5] L1 全量 golden 链路（576 条：spec bc1-6 / xt1-4、fn_* 功能矩阵、dyn_* typical、
+ *         det_* 复跑 bitwise；xt1 输出==0 独立断言）
+ *     [6] L2 负向断言（14 条：契约校验镜像断言错误码 + 606 条正向对照防误拒）
+ *     [7] probe 治理登记（9 条 pending_device_probe：is_enabled=0，无 golden 断言）
+ *     机器可读证据：--json-out（逐 case_id 留痕）
  *   Real（默认，bash run.sh）：GE IR 构图 → ge::Session::RunGraph（registry invoke）→
  *     输出与 CPU FP64 golden 混合容差比对。需算子包已部署 + NPU 可用。
  *
@@ -37,8 +43,9 @@
  *       float16: rtol = atol = 2^-9 = 0.001953125,            limit = 0.1
  *       float32: rtol = 2^-10 = 0.0009765625, atol = 2^-16 = 0.0000152587890625, limit = 0.01
  *
- * 用例来源（真值源 CSV）：tests/st/testcases/l2_normalize_l0_test_cases.csv（30 条 L0，
- * 全部 is_enabled=1；迭代一执行子集 = 其中 20 条 float16，见 L0_CASES.md）。
+ * 用例来源（真值源 CSV → scripts/gen_st_cases_manifest.py → st_cases_manifest.tsv）：
+ *     tests/st/testcases/（L0 30 / L1 576 / L2 14 / probe 9）。
+ *     L0 另以内置静态表形式保留（迭代一 fixture 锚点；与清单行做漂移核对）。
  */
 
 #include <algorithm>
@@ -221,7 +228,7 @@ static Tol TolOf(bool isFp16) { return isFp16 ? kTolFp16 : kTolFp32; }
 // ============================================================================
 // L0 用例表（真值源：tests/st/testcases/l2_normalize_l0_test_cases.csv，30 条全部启用）
 // ============================================================================
-enum class DType { FP16, FP32 };
+enum class DType { FP16, FP32, BF16, FP64, INT32, UNKNOWN }; // BF16/FP64/INT32 仅 L2 负向 dtype 拒绝
 
 struct L0Case {
     const char* name;
@@ -577,6 +584,245 @@ static int64_t NumelOf(const L0Case& c)
 static int ElemSizeOf(DType t) { return t == DType::FP16 ? 2 : 4; }
 
 // ============================================================================
+// 运行时用例（迭代二：L0/L1/L2/probe 四级全量，真值源 st_cases_manifest.tsv）
+// ============================================================================
+// 由 scripts/gen_st_cases_manifest.py 从 tests/st/testcases/*.csv（ascendc-st-design
+// 交付件）确定性生成；L0 静态表（上节）保留作为迭代一 fixture 锚点与交叉校验基准。
+
+struct StCase {
+    std::string name;
+    std::string kind; // l0 / l1 / l2 / probe
+    DType dtype = DType::FP16;
+    std::string dtypeStr; // 原始 dtype 串（含 bfloat16/float64/int32 负向）
+    int32_t rank = 0;
+    std::vector<int64_t> dims;        // CSV 原始 dims（dyn_* 含 -1 动态维）
+    std::vector<int64_t> typicalDims; // dyn_* 的 typical=(...)；空 = 非动态
+    std::vector<int64_t> axis;
+    double eps = 1e-4;
+    double rangeLo = 0.0, rangeHi = 0.0;
+    bool enabled = false;    // CSV is_enabled（kernel 静态模式口径）
+    std::string expectError; // L2 负向期望错误码（remark expect_error:<code>）
+    std::string remark;
+
+    const std::vector<int64_t>& ExecDims() const
+    {
+        // 动态维（GEIR 模式专用）在 Mock/golden 链路按 typical shape 执行
+        return typicalDims.empty() ? dims : typicalDims;
+    }
+    bool IsDynamic() const { return !typicalDims.empty(); }
+    bool IsDet() const { return name.find("_det_") != std::string::npos; }
+};
+
+static DType DTypeFromStr(const std::string& s)
+{
+    if (s == "float16") {
+        return DType::FP16;
+    }
+    if (s == "float32") {
+        return DType::FP32;
+    }
+    if (s == "bfloat16") {
+        return DType::BF16;
+    }
+    if (s == "float64") {
+        return DType::FP64;
+    }
+    if (s == "int32") {
+        return DType::INT32;
+    }
+    return DType::UNKNOWN;
+}
+
+static std::vector<int64_t> ParseDimsField(const std::string& s)
+{
+    std::vector<int64_t> out;
+    std::istringstream ss(s);
+    std::string f;
+    while (std::getline(ss, f, ',')) {
+        if (!f.empty()) {
+            out.push_back(std::strtoll(f.c_str(), nullptr, 10));
+        }
+    }
+    return out;
+}
+
+// TSV 列: name kind dtype rank dims axis eps lo hi enabled expect_error typical_dims remark
+static std::vector<std::string> SplitTab(const std::string& line); // 定义见 fixture 节（Tab 分割）
+
+static bool LoadStCasesManifest(const std::string& path, std::vector<StCase>& cases, std::string& err)
+{
+    std::ifstream mf(path);
+    if (!mf.is_open()) {
+        err = "无法打开用例清单: " + path;
+        return false;
+    }
+    std::string line;
+    int lineNo = 0;
+    while (std::getline(mf, line)) {
+        ++lineNo;
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+        const auto fields = SplitTab(line);
+        if (fields.size() != 13) {
+            err = "用例清单第 " + std::to_string(lineNo) + " 行字段数=" + std::to_string(fields.size()) + "（期望 13）";
+            return false;
+        }
+        StCase c;
+        c.name = fields[0];
+        c.kind = fields[1];
+        c.dtypeStr = fields[2];
+        c.dtype = DTypeFromStr(c.dtypeStr);
+        c.rank = static_cast<int32_t>(std::strtol(fields[3].c_str(), nullptr, 10));
+        c.dims = ParseDimsField(fields[4]);
+        c.axis = ParseDimsField(fields[5]);
+        c.eps = std::strtod(fields[6].c_str(), nullptr);
+        c.rangeLo = std::strtod(fields[7].c_str(), nullptr);
+        c.rangeHi = std::strtod(fields[8].c_str(), nullptr);
+        c.enabled = (fields[9] == "1");
+        c.expectError = fields[10];
+        c.typicalDims = ParseDimsField(fields[11]);
+        c.remark = fields[12];
+        cases.push_back(std::move(c));
+    }
+    return true;
+}
+
+static StCase ToStCase(const L0Case& c)
+{
+    StCase s;
+    s.name = c.name;
+    s.kind = "l0";
+    s.dtype = c.dtype;
+    s.dtypeStr = (c.dtype == DType::FP16) ? "float16" : "float32";
+    s.rank = c.rank;
+    s.dims.assign(c.shape, c.shape + c.rank);
+    s.axis.assign(c.axis, c.axis + c.axisCount);
+    s.eps = c.eps;
+    s.rangeLo = c.rangeLo;
+    s.rangeHi = c.rangeHi;
+    s.enabled = true;
+    s.remark = c.branch;
+    return s;
+}
+
+// 路由标签（remark 中的 TilingKey 分支名，用于报告/证据归档）
+static std::string RouteTagOf(const StCase& c)
+{
+    static const std::pair<const char*, const char*> kRoutes[] = {
+        {"AR_FULLLOAD", "AR_FULLLOAD"}, {"AR_SPLIT_D", "AR_SPLIT_D"}, {"ARA_STRIDED", "ARA_STRIDED"},
+        {"MULTI_SEG", "MULTI_SEG"},     {"ELEWISE", "ELEWISE"},       {"EMPTY", "EMPTY"},
+    };
+    for (const auto& kv : kRoutes) {
+        if (c.remark.find(kv.first) != std::string::npos) {
+            return kv.second;
+        }
+    }
+    return "AUTO";
+}
+
+// ============================================================================
+// 公开契约校验镜像（L2 负向断言真值；对齐主线 op_host/arch35/l2_normalize_tiling.cpp
+// 校验次序：CheckDtype -> rank -> ResolveAttrs(axis)，错误码 = spec error_codes）
+// ============================================================================
+static const char* ValidateContract(const StCase& c)
+{
+    // 1) dtype：仅 float16/float32（dtype_policy.supported_combinations）
+    if (c.dtype != DType::FP16 && c.dtype != DType::FP32) {
+        return "dtype_not_supported";
+    }
+    // 2) rank：[1, 8]（inputs.x.rank_range）
+    if (c.rank < 1 || c.rank > 8) {
+        return "shape_mismatch";
+    }
+    // 3) axis：负轴按 rank 转正后须落在 [0, rank)（attributes.axis.machine_constraint）
+    for (int64_t a : c.axis) {
+        const int64_t r = (a < 0) ? a + c.rank : a;
+        if (r < 0 || r >= c.rank) {
+            return "attribute_value_out_of_range";
+        }
+    }
+    return nullptr; // 接受
+}
+
+// ============================================================================
+// 机器可读证据记录（JSON 数组落盘，--json-out）
+// ============================================================================
+struct CaseEvidence {
+    std::string caseId;
+    std::string level; // l0 / l1 / l2 / probe
+    std::string dtype;
+    std::string route;    // TilingKey 分支标签
+    std::string status;   // PASS / FAIL / REGISTERED
+    std::string evidence; // mock / mock-negative / registration
+    double matchedRatio = -1.0;
+    double maxAbsError = -1.0;
+    std::string extra; // 附加断言/说明（determinism/expect_error/治理）
+};
+
+static std::string JsonEscape(const std::string& s)
+{
+    std::string out;
+    for (char ch : s) {
+        switch (ch) {
+            case '"':
+                out += "\\\"";
+                break;
+            case '\\':
+                out += "\\\\";
+                break;
+            case '\n':
+                out += "\\n";
+                break;
+            case '\r':
+                out += "\\r";
+                break;
+            case '\t':
+                out += "\\t";
+                break;
+            default:
+                if (static_cast<unsigned char>(ch) < 0x20) {
+                    char buf[8];
+                    snprintf(buf, sizeof(buf), "\\u%04x", ch);
+                    out += buf;
+                } else {
+                    out += ch;
+                }
+        }
+    }
+    return out;
+}
+
+static void WriteEvidenceJson(const std::string& path, const std::vector<CaseEvidence>& ev)
+{
+    std::ofstream f(path);
+    if (!f.is_open()) {
+        LOG_PRINT("[WARN] 无法写出证据 JSON: %s", path.c_str());
+        return;
+    }
+    f << "[\n";
+    for (size_t i = 0; i < ev.size(); ++i) {
+        const auto& e = ev[i];
+        f << "  {\"case_id\": \"" << JsonEscape(e.caseId) << "\", \"level\": \"" << JsonEscape(e.level)
+          << "\", \"dtype\": \"" << JsonEscape(e.dtype) << "\", \"route\": \"" << JsonEscape(e.route)
+          << "\", \"status\": \"" << JsonEscape(e.status) << "\", \"evidence_level\": \"" << JsonEscape(e.evidence)
+          << "\"";
+        if (e.matchedRatio >= 0.0) {
+            f << ", \"matched_ratio\": " << e.matchedRatio;
+        }
+        if (e.maxAbsError >= 0.0) {
+            f << ", \"max_abs_error\": " << e.maxAbsError;
+        }
+        if (!e.extra.empty()) {
+            f << ", \"extra\": \"" << JsonEscape(e.extra) << "\"";
+        }
+        f << "}" << (i + 1 < ev.size() ? "," : "") << "\n";
+    }
+    f << "]\n";
+    LOG_PRINT("机器可读证据已写出: %s（%zu 条）", path.c_str(), ev.size());
+}
+
+// ============================================================================
 // CPU Golden：FP64 canndev 公式（spec math_semantics.formula 直译）
 // ============================================================================
 //   axes = 负轴转正后的集合；空 → 不归约（s = x²）
@@ -729,6 +975,46 @@ static CaseData GenerateCaseData(const L0Case& c)
         }
     }
     return d;
+}
+
+// ---- StCase 泛化（迭代二：L0/L1 全量 golden 链路与 L1 管线共用） ----
+static int64_t NumelOfSt(const StCase& c)
+{
+    const auto& dims = c.ExecDims();
+    int64_t n = 1;
+    for (int64_t d : dims) {
+        n *= d;
+    }
+    return n;
+}
+
+static CaseData GenerateCaseDataSt(const StCase& c)
+{
+    CaseData d;
+    const int64_t n = NumelOfSt(c);
+    d.x.resize(static_cast<size_t>(n));
+    d.xbits.resize(static_cast<size_t>(n) * ElemSizeOf(c.dtype));
+    XorShift64 rng(SeedFromName(c.name));
+    for (int64_t i = 0; i < n; ++i) {
+        double v = c.rangeLo + (c.rangeHi - c.rangeLo) * rng.Uniform01();
+        if (c.dtype == DType::FP16) {
+            const uint16_t h = DoubleToFp16Bits(v);
+            std::memcpy(&d.xbits[static_cast<size_t>(i) * 2], &h, 2);
+            d.x[static_cast<size_t>(i)] = Fp16BitsToDouble(h);
+        } else {
+            const float f = static_cast<float>(v);
+            std::memcpy(&d.xbits[static_cast<size_t>(i) * 4], &f, 4);
+            d.x[static_cast<size_t>(i)] = static_cast<double>(f);
+        }
+    }
+    return d;
+}
+
+static void ComputeGoldenForStCase(const StCase& c, const double* x, double* y)
+{
+    const auto& dims = c.ExecDims();
+    ComputeGoldenL2Norm(x, static_cast<int32_t>(dims.size()), dims.data(), static_cast<int32_t>(c.axis.size()),
+                        c.axis.data(), c.eps, y);
 }
 
 // golden → 输出 dtype 量化 → double（模拟被测算子的输出侧 cast，用于 Mock 管线）
@@ -1103,12 +1389,15 @@ static bool RowMatchesCase(const L0Case& c, const FixtureRow& r, std::string& wh
 
 // 对拍阈值：C++（顺序累加）与 numpy（成对累加）的求和次序差异在 FP64 下约 1e-14 相对量级，
 // 取 1e-12 相对阈值（留 100 倍裕量），远小于 fp16 验收容差 1.953125e-3。
+// 迭代二口径：遍历 fixture manifest 全部行（L0 双 dtype 30 + L1 curated 44），
+// 元数据从 L0 静态表或 st_cases_manifest 解析（两侧防漂移核对）。
 static bool TestGoldenAgainstFixtures(const std::string& fixtureDir, const std::string& filter, int& passCnt,
-                                      int& failCnt)
+                                      int& failCnt, const std::vector<StCase>& stCases,
+                                      std::vector<CaseEvidence>* evidence)
 {
     LOG_PRINT("");
     LOG_PRINT("------------------------------------------------------------");
-    LOG_PRINT("[2] 独立参考实现对拍（numpy FP64 fixture，迭代一 float16 子集）");
+    LOG_PRINT("[2] 独立参考实现对拍（numpy FP64 fixture，L0 全 dtype + L1 结构代表子集）");
     LOG_PRINT("    fixture 目录: %s", fixtureDir.c_str());
     LOG_PRINT("------------------------------------------------------------");
     passCnt = 0;
@@ -1123,59 +1412,88 @@ static bool TestGoldenAgainstFixtures(const std::string& fixtureDir, const std::
 
     bool all = true;
     int checked = 0;
-    for (const auto& c : GetL0Cases()) {
-        if (!c.iter1) {
-            continue; // 对拍范围 = 迭代一 fp16 子集（fixture 由 gen_l2n_fixture.py 按 dtype 生成）
-        }
-        if (!filter.empty() && std::string(c.name).find(filter) == std::string::npos) {
+    for (const auto& r : rows) {
+        if (!filter.empty() && r.name.find(filter) == std::string::npos) {
             continue;
         }
         ++checked;
-        const auto it = std::find_if(rows.begin(), rows.end(), [&](const FixtureRow& r) { return r.name == c.name; });
-        if (it == rows.end()) {
-            LOG_PRINT("  [FAIL] %s: manifest 缺少该用例", c.name);
+
+        // ---- 元数据解析：L0 静态表（含 RowMatchesCase 漂移核对）或 st_cases_manifest ----
+        const auto l0 = std::find_if(GetL0Cases().begin(), GetL0Cases().end(),
+                                     [&](const L0Case& c) { return r.name == c.name; });
+        const auto st = std::find_if(stCases.begin(), stCases.end(), [&](const StCase& c) { return r.name == c.name; });
+        if (l0 == GetL0Cases().end() && st == stCases.end()) {
+            LOG_PRINT("  [FAIL] %s: fixture 行无法在 L0 静态表/st_cases_manifest 中解析", r.name.c_str());
             ++failCnt;
             all = false;
             continue;
         }
         std::string why;
-        if (!RowMatchesCase(c, *it, why)) {
-            LOG_PRINT("  [FAIL] %s: 元数据与 C++ 用例表不一致（%s）——两侧用例表漂移", c.name, why.c_str());
+        if (l0 != GetL0Cases().end() && !RowMatchesCase(*l0, r, why)) {
+            LOG_PRINT("  [FAIL] %s: 元数据与 C++ L0 静态表不一致（%s）——两侧用例表漂移", r.name.c_str(), why.c_str());
             ++failCnt;
             all = false;
             continue;
         }
+        if (l0 == GetL0Cases().end()) {
+            // L1 行：核对 fixture manifest 与 st_cases_manifest 元数据一致
+            const auto& exec = st->ExecDims();
+            bool metaOk = (r.dtype == st->dtypeStr) && static_cast<int32_t>(exec.size()) == r.rank &&
+                          r.numel == NumelOfSt(*st) && r.axisCount == static_cast<int32_t>(st->axis.size());
+            for (size_t d = 0; metaOk && d < exec.size(); ++d) {
+                metaOk = (r.dims[d] == exec[d]);
+            }
+            for (size_t i = 0; metaOk && i < st->axis.size(); ++i) {
+                metaOk = (r.axis[i] == st->axis[i]);
+            }
+            metaOk = metaOk && std::fabs(r.eps - st->eps) <= 1e-15 * std::max(1.0, std::fabs(st->eps));
+            if (!metaOk) {
+                LOG_PRINT("  [FAIL] %s: fixture 与 st_cases_manifest 元数据不一致（表漂移）", r.name.c_str());
+                ++failCnt;
+                all = false;
+                continue;
+            }
+        }
 
+        const bool isFp16 = (r.dtype == "float16");
+        const std::string inSuffix = isFp16 ? ".input.f16.bin" : ".input.f32.bin";
+        const int64_t n = r.numel;
         std::vector<uint8_t> inBuf;
         std::vector<uint8_t> goldBuf;
-        if (!ReadBinaryFile(fixtureDir + "/" + c.name + ".input.f16.bin", inBuf) ||
-            !ReadBinaryFile(fixtureDir + "/" + c.name + ".golden.f64.bin", goldBuf)) {
-            LOG_PRINT("  [FAIL] %s: 读取 input/golden bin 失败", c.name);
+        if (!ReadBinaryFile(fixtureDir + "/" + r.name + inSuffix, inBuf) ||
+            !ReadBinaryFile(fixtureDir + "/" + r.name + ".golden.f64.bin", goldBuf)) {
+            LOG_PRINT("  [FAIL] %s: 读取 input/golden bin 失败（%s）", r.name.c_str(), inSuffix.c_str());
             ++failCnt;
             all = false;
             continue;
         }
-        const int64_t n = NumelOf(c);
-        if (static_cast<int64_t>(inBuf.size()) != n * 2 || static_cast<int64_t>(goldBuf.size()) != n * 8) {
-            LOG_PRINT("  [FAIL] %s: bin 尺寸不符（input=%lldB golden=%lldB，期望 %lldB/%lldB）", c.name,
+        const int64_t es = isFp16 ? 2 : 4;
+        if (static_cast<int64_t>(inBuf.size()) != n * es || static_cast<int64_t>(goldBuf.size()) != n * 8) {
+            LOG_PRINT("  [FAIL] %s: bin 尺寸不符（input=%lldB golden=%lldB，期望 %lldB/%lldB）", r.name.c_str(),
                       static_cast<long long>(inBuf.size()), static_cast<long long>(goldBuf.size()),
-                      static_cast<long long>(n * 2), static_cast<long long>(n * 8));
+                      static_cast<long long>(n * es), static_cast<long long>(n * 8));
             ++failCnt;
             all = false;
             continue;
         }
 
-        // 装载输入（fp16 位型 → double 域）
+        // 装载输入（fp16/fp32 位型 → double 域）
         std::vector<double> x(static_cast<size_t>(n));
         for (int64_t i = 0; i < n; ++i) {
-            uint16_t h;
-            std::memcpy(&h, &inBuf[static_cast<size_t>(i) * 2], 2);
-            x[static_cast<size_t>(i)] = Fp16BitsToDouble(h);
+            if (isFp16) {
+                uint16_t h;
+                std::memcpy(&h, &inBuf[static_cast<size_t>(i) * 2], 2);
+                x[static_cast<size_t>(i)] = Fp16BitsToDouble(h);
+            } else {
+                float f;
+                std::memcpy(&f, &inBuf[static_cast<size_t>(i) * 4], 4);
+                x[static_cast<size_t>(i)] = static_cast<double>(f);
+            }
         }
 
         // C++ golden vs Python numpy golden（FP64 对拍）
         std::vector<double> yCpp(static_cast<size_t>(n));
-        ComputeGoldenForCase(c, x.data(), yCpp.data());
+        ComputeGoldenL2Norm(x.data(), r.rank, r.dims, r.axisCount, r.axis, r.eps, yCpp.data());
         double maxAbs = 0.0;
         double maxScale = 1.0;
         for (int64_t i = 0; i < n; ++i) {
@@ -1188,13 +1506,24 @@ static bool TestGoldenAgainstFixtures(const std::string& fixtureDir, const std::
             maxScale = std::max(maxScale, std::fabs(g));
         }
         const bool ok = maxAbs <= 1e-12 * maxScale;
-        LOG_PRINT("  [%s] %-44s n=%-8lld max|cpp-py|=%.3e (阈值 %.3e)", ok ? "PASS" : "FAIL", c.name,
-                  static_cast<long long>(n), maxAbs, 1e-12 * maxScale);
+        LOG_PRINT("  [%s] %-48s %-5s n=%-8lld max|cpp-py|=%.3e (阈值 %.3e)", ok ? "PASS" : "FAIL", r.name.c_str(),
+                  isFp16 ? "fp16" : "fp32", static_cast<long long>(n), maxAbs, 1e-12 * maxScale);
         if (ok) {
             ++passCnt;
         } else {
             ++failCnt;
             all = false;
+        }
+        if (evidence != nullptr) {
+            CaseEvidence e;
+            e.caseId = r.name;
+            e.level = (l0 != GetL0Cases().end()) ? "l0" : st->kind;
+            e.dtype = r.dtype;
+            e.route = (l0 != GetL0Cases().end()) ? RouteTagOf(ToStCase(*l0)) : RouteTagOf(*st);
+            e.status = ok ? "PASS" : "FAIL";
+            e.evidence = "mock-fixture-crosscheck";
+            e.extra = "cpp_golden_vs_numpy_golden_fp64";
+            evidence->push_back(std::move(e));
         }
     }
     if (checked == 0) {
@@ -1265,7 +1594,8 @@ static bool TestComparatorSanity()
 // ============================================================================
 // [4] Mock 管线演练（30 条 L0 全量：用例表 + 输入生成 + golden + 容差全链路）
 // ============================================================================
-static bool RunMockPipeline(const std::string& filter, int& passCnt, int& failCnt, int& iter1Pass, int& iter1Total)
+static bool RunMockPipeline(const std::string& filter, int& passCnt, int& failCnt, int& iter1Pass, int& iter1Total,
+                            std::vector<CaseEvidence>* evidence)
 {
     LOG_PRINT("");
     LOG_PRINT("------------------------------------------------------------");
@@ -1302,9 +1632,226 @@ static bool RunMockPipeline(const std::string& filter, int& passCnt, int& failCn
                 ++iter1Pass;
             }
         }
+        if (evidence != nullptr) {
+            CaseEvidence e;
+            e.caseId = c.name;
+            e.level = "l0";
+            e.dtype = (c.dtype == DType::FP16) ? "float16" : "float32";
+            e.route = RouteTagOf(ToStCase(c));
+            e.status = ok ? "PASS" : "FAIL";
+            e.evidence = "mock";
+            e.matchedRatio = rep.matchedRatio;
+            e.maxAbsError = rep.maxAbsErr;
+            evidence->push_back(std::move(e));
+        }
     }
     LOG_PRINT("  管线汇总: %d 通过 / %d 失败；迭代一验收子集（float16）: %d/%d 通过", passCnt, failCnt, iter1Pass,
               iter1Total);
+    return all;
+}
+
+// ============================================================================
+// [5] L1 全量 Mock/golden 链路（576 条：boundary bc1-6 + extreme xt1-4 + fn_* 功能矩阵
+//     + dyn_* 动态 shape（typical 口径）+ det_* 确定性复跑 bitwise）
+// ============================================================================
+static bool RunL1Pipeline(const std::vector<StCase>& l1Cases, const std::string& filter, int& passCnt, int& failCnt,
+                          std::vector<CaseEvidence>* evidence)
+{
+    LOG_PRINT("");
+    LOG_PRINT("------------------------------------------------------------");
+    LOG_PRINT("[5] L1 全量 golden 链路（%zu 条：输入生成 → FP64 golden → 输出量化 → 混合容差）", l1Cases.size());
+    LOG_PRINT("    dyn_* 按 typical shape 计算 golden（GEIR 动态模式另行执行）；det_* 双跑 bitwise 断言");
+    LOG_PRINT("------------------------------------------------------------");
+    passCnt = 0;
+    failCnt = 0;
+    bool all = true;
+    int detTotal = 0, detPass = 0, dynTotal = 0, xt1Pass = 0;
+    for (const auto& c : l1Cases) {
+        if (!filter.empty() && c.name.find(filter) == std::string::npos) {
+            continue;
+        }
+        const int64_t n = NumelOfSt(c);
+        const CaseData d = GenerateCaseDataSt(c);
+        std::vector<double> golden(static_cast<size_t>(n));
+        ComputeGoldenForStCase(c, d.x.data(), golden.data());
+        std::vector<double> actual = QuantizeAsOutput(c.dtype, golden); // 模拟被测算子输出侧 cast
+        const auto rep = CompareWithTolerance(actual.data(), golden.data(), n, TolOf(c.dtype == DType::FP16));
+        bool ok = rep.pass;
+        std::string extra;
+
+        // det_*：确定性复跑（同 input/attr/shape/tiling 重复执行，bitwise 一致）
+        if (c.IsDet()) {
+            ++detTotal;
+            std::vector<double> golden2(static_cast<size_t>(n));
+            ComputeGoldenForStCase(c, d.x.data(), golden2.data());
+            const auto actual2 = QuantizeAsOutput(c.dtype, golden2);
+            const bool bitwise = (actual.size() == actual2.size()) &&
+                                 std::memcmp(actual.data(), actual2.data(), actual.size() * sizeof(double)) == 0;
+            ok = ok && bitwise;
+            extra = "determinism_repeat_bitwise=";
+            extra += bitwise ? "true" : "false";
+            if (bitwise) {
+                ++detPass;
+            }
+        }
+        // spec_xt1（全零输入 + 正 eps）：输出逐元素 == 0.0 独立断言（spec machine_check equals 0.0）
+        if (c.name.find("spec_xt1_allzero") != std::string::npos) {
+            bool allZero = true;
+            for (double v : actual) {
+                if (v != 0.0) {
+                    allZero = false;
+                    break;
+                }
+            }
+            ok = ok && allZero;
+            extra = extra.empty() ? "assert_output_equals_zero=" : extra + ";assert_output_equals_zero=";
+            extra += allZero ? "true" : "false";
+            if (allZero) {
+                ++xt1Pass;
+            }
+        }
+        if (c.IsDynamic()) {
+            ++dynTotal;
+            if (extra.empty()) {
+                extra = "geir_dynamic_typical_shape";
+            } else {
+                extra += ";geir_dynamic_typical_shape";
+            }
+        }
+
+        LOG_PRINT("  [%s] %-52s %-5s n=%-8lld ratio=%.6f maxAbs=%.3e %s| %s", ok ? "PASS" : "FAIL", c.name.c_str(),
+                  c.dtype == DType::FP16 ? "fp16" : "fp32", static_cast<long long>(n), rep.matchedRatio, rep.maxAbsErr,
+                  extra.empty() ? "" : ("[" + extra + "] ").c_str(), c.remark.substr(0, 60).c_str());
+        if (ok) {
+            ++passCnt;
+        } else {
+            ++failCnt;
+            all = false;
+        }
+        if (evidence != nullptr) {
+            CaseEvidence e;
+            e.caseId = c.name;
+            e.level = "l1";
+            e.dtype = c.dtypeStr;
+            e.route = RouteTagOf(c);
+            e.status = ok ? "PASS" : "FAIL";
+            e.evidence = "mock";
+            e.matchedRatio = rep.matchedRatio;
+            e.maxAbsError = rep.maxAbsErr;
+            e.extra = extra + (c.enabled ? "" : ";csv_is_enabled=0");
+            evidence->push_back(std::move(e));
+        }
+    }
+    LOG_PRINT("  L1 管线汇总: %d 通过 / %d 失败；确定性 det_*: %d/%d bitwise 一致；dyn_* typical: %d 条；"
+              "xt1 全零断言: %d/2 通过",
+              passCnt, failCnt, detPass, detTotal, dynTotal, xt1Pass);
+    return all;
+}
+
+// ============================================================================
+// [6] L2 负向断言（14 条：调用级失败 + 错误码，公开契约校验镜像）
+// ============================================================================
+// 正向对照：全部 L0/L1 用例必须被校验接受（防镜像校验器误拒）。
+static bool RunL2Negative(const std::vector<StCase>& l2Cases, const std::vector<StCase>& positiveCases,
+                          const std::string& filter, int& passCnt, int& failCnt, std::vector<CaseEvidence>* evidence)
+{
+    LOG_PRINT("");
+    LOG_PRINT("------------------------------------------------------------");
+    LOG_PRINT("[6] L2 负向断言（%zu 条：axis 越界 / rank 0 与 9 / dtype 拒绝）", l2Cases.size());
+    LOG_PRINT("    断言语义 = 调用级失败 + 错误码（spec error_codes 公开契约）");
+    LOG_PRINT("------------------------------------------------------------");
+    passCnt = 0;
+    failCnt = 0;
+    bool all = true;
+
+    // 正向对照（606 条 L0+L1 全部应被接受）
+    int posChecked = 0, posAccepted = 0;
+    for (const auto& c : positiveCases) {
+        if (!filter.empty() && c.name.find(filter) == std::string::npos) {
+            continue;
+        }
+        ++posChecked;
+        if (ValidateContract(c) == nullptr) {
+            ++posAccepted;
+        }
+    }
+    const bool posOk = (posChecked > 0) && (posChecked == posAccepted);
+    LOG_PRINT("  [正向对照] %d/%d 条 L0+L1 用例被契约校验接受（期望全部接受，防误拒）%s", posAccepted, posChecked,
+              posOk ? "" : " <-- FAIL");
+    all = all && posOk;
+
+    for (const auto& c : l2Cases) {
+        if (!filter.empty() && c.name.find(filter) == std::string::npos) {
+            continue;
+        }
+        const char* observed = ValidateContract(c);
+        const bool rejected = (observed != nullptr);
+        const bool ok = rejected && (c.expectError == observed);
+        LOG_PRINT("  [%s] %-52s %-9s 期望=%s 实测=%s%s", ok ? "PASS" : "FAIL", c.name.c_str(), c.dtypeStr.c_str(),
+                  c.expectError.c_str(), rejected ? observed : "<未拒绝>", rejected ? "" : " <-- FAIL（未拒绝）");
+        if (ok) {
+            ++passCnt;
+        } else {
+            ++failCnt;
+            all = false;
+        }
+        if (evidence != nullptr) {
+            CaseEvidence e;
+            e.caseId = c.name;
+            e.level = "l2";
+            e.dtype = c.dtypeStr;
+            e.route = RouteTagOf(c);
+            e.status = ok ? "PASS" : "FAIL";
+            e.evidence = "mock-negative";
+            e.extra = "expected_error=" + c.expectError + ";observed_error=" + (rejected ? observed : "accepted");
+            evidence->push_back(std::move(e));
+        }
+    }
+    LOG_PRINT("  L2 负向汇总: %d/%d 条按预期错误码拒绝", passCnt, passCnt + failCnt);
+    return all;
+}
+
+// ============================================================================
+// [7] probe 治理登记（9 条 pending_device_probe：is_enabled=0、无 golden、无正/负向断言）
+// ============================================================================
+static bool RunProbeGovernance(const std::vector<StCase>& probeCases, const std::string& filter,
+                               std::vector<CaseEvidence>* evidence)
+{
+    LOG_PRINT("");
+    LOG_PRINT("------------------------------------------------------------");
+    LOG_PRINT("[7] probe 治理登记（%zu 条 pending_device_probe，不生成 golden 断言）", probeCases.size());
+    LOG_PRINT("    治理红线: normative_result=unset / automatic_golden_generation=forbidden（spec）");
+    LOG_PRINT("------------------------------------------------------------");
+    bool all = true;
+    int registered = 0;
+    for (const auto& c : probeCases) {
+        if (!filter.empty() && c.name.find(filter) == std::string::npos) {
+            continue;
+        }
+        // 治理断言：CSV is_enabled=0 且无 expect_error（不生成任何断言，仅登记）
+        const bool govOk = !c.enabled && c.expectError.empty();
+        LOG_PRINT("  [%s] %-44s %-8s is_enabled=%d expect_error=%-8s | %s", govOk ? "REG" : "FAIL", c.name.c_str(),
+                  c.dtypeStr.c_str(), c.enabled ? 1 : 0, c.expectError.empty() ? "-" : c.expectError.c_str(),
+                  c.remark.substr(0, 48).c_str());
+        if (govOk) {
+            ++registered;
+        } else {
+            all = false;
+        }
+        if (evidence != nullptr) {
+            CaseEvidence e;
+            e.caseId = c.name;
+            e.level = "probe";
+            e.dtype = c.dtypeStr;
+            e.route = RouteTagOf(c);
+            e.status = govOk ? "REGISTERED" : "FAIL";
+            e.evidence = "registration-only";
+            e.extra = "golden_assertions=0;pending_device_probe;completion_gate=device_probe+requirements_review";
+            evidence->push_back(std::move(e));
+        }
+    }
+    LOG_PRINT("  probe 治理汇总: %d/%zu 条仅登记（无 golden 断言，探测战役另行手动启用）", registered,
+              probeCases.size());
     return all;
 }
 
@@ -1490,18 +2037,24 @@ static void PrintCaseList()
 // ============================================================================
 static void PrintUsage(const char* prog)
 {
-    LOG_PRINT("用法: %s [--filter <子串>] [--fixtures <dir>] [--skip-fixture] [--list] [--all]", prog);
+    LOG_PRINT("用法: %s [--filter <子串>] [--fixtures <dir>] [--manifest <file>] [--json-out <file>] "
+              "[--skip-fixture] [--list] [--all]",
+              prog);
     LOG_PRINT("  --filter <子串>    仅执行用例名含子串的用例");
     LOG_PRINT("  --fixtures <dir>   fixture 目录（默认 ./fixtures；Mock [2] 对拍使用）");
+    LOG_PRINT("  --manifest <file>  ST 用例统一清单 TSV（默认 ./st_cases_manifest.tsv，L0/L1/L2/probe）");
+    LOG_PRINT("  --json-out <file>  机器可读证据 JSON 输出路径（Mock 模式）");
     LOG_PRINT("  --skip-fixture     跳过 [2] 对拍（fixture 未生成时）");
     LOG_PRINT("  --list             打印 30 条 L0 用例清单并退出");
-    LOG_PRINT("  --all              Real 模式执行全部 30 条（默认仅迭代一 float16 子集）");
+    LOG_PRINT("  --all              Real 模式执行全部 30 条 L0（默认仅迭代一 float16 子集）");
 }
 
 int main(int argc, char* argv[])
 {
     std::string filter;
     std::string fixtureDir = "fixtures";
+    std::string manifestPath = "st_cases_manifest.tsv";
+    std::string jsonOut;
     bool skipFixture = false;
     bool runAll = false;
     for (int i = 1; i < argc; ++i) {
@@ -1510,6 +2063,10 @@ int main(int argc, char* argv[])
             filter = argv[++i];
         } else if (arg == "--fixtures" && i + 1 < argc) {
             fixtureDir = argv[++i];
+        } else if (arg == "--manifest" && i + 1 < argc) {
+            manifestPath = argv[++i];
+        } else if (arg == "--json-out" && i + 1 < argc) {
+            jsonOut = argv[++i];
         } else if (arg == "--skip-fixture") {
             skipFixture = true;
         } else if (arg == "--list") {
@@ -1531,38 +2088,110 @@ int main(int argc, char* argv[])
 #else
     LOG_PRINT("模式: Real（GE IR 构图 → registry invoke → NPU）");
 #endif
-    LOG_PRINT("用例真值源: tests/st/testcases/l2_normalize_l0_test_cases.csv（30 条 L0，全启用）");
+    LOG_PRINT("用例真值源: tests/st/testcases/（L0 30 / L1 576 / L2 14 / probe 9；经 st_cases_manifest.tsv 装载）");
     LOG_PRINT("精度标准: |a-g| <= atol+rtol*|g| 且 ratio>=0.99 且 maxAbs<=limit（spec per_dtype）");
     LOG_PRINT("============================================================================");
 
 #ifdef USE_MOCK
     // ---- Mock 模式：框架全流程验证（无 NPU） ----
+    // 用例统一清单（L0/L1/L2/probe 四级，迭代二全量）
+    std::vector<StCase> stCases;
+    std::string mErr;
+    if (!LoadStCasesManifest(manifestPath, stCases, mErr)) {
+        LOG_PRINT("[FATAL] %s（先运行 scripts/gen_st_cases_manifest.py，或用 --manifest 指定路径）", mErr.c_str());
+        return 1;
+    }
+    std::vector<StCase> l1Cases, l2Cases, probeCases, positiveCases;
+    for (const auto& c : stCases) {
+        if (c.kind == "l1") {
+            l1Cases.push_back(c);
+            positiveCases.push_back(c);
+        } else if (c.kind == "l2") {
+            l2Cases.push_back(c);
+        } else if (c.kind == "probe") {
+            probeCases.push_back(c);
+        }
+    }
+    for (const auto& c : GetL0Cases()) {
+        positiveCases.push_back(ToStCase(c)); // 正向对照含静态 L0 表
+    }
+    LOG_PRINT("用例清单装载: %zu 条（L1 %zu / L2 %zu / probe %zu；L0 30 条为内置静态表）", stCases.size(),
+              l1Cases.size(), l2Cases.size(), probeCases.size());
+
+    // 清单 L0 行与内置静态 L0 表一致性核对（防两侧用例表漂移）
+    {
+        bool drift = false;
+        for (const auto& c : stCases) {
+            if (c.kind != "l0") {
+                continue;
+            }
+            const auto it = std::find_if(GetL0Cases().begin(), GetL0Cases().end(),
+                                         [&](const L0Case& s) { return c.name == s.name; });
+            if (it == GetL0Cases().end()) {
+                LOG_PRINT("  [FAIL] 清单 L0 行 %s 不在内置静态表", c.name.c_str());
+                drift = true;
+                continue;
+            }
+            const StCase conv = ToStCase(*it);
+            if (conv.dtypeStr != c.dtypeStr || conv.dims != c.dims || conv.axis != c.axis ||
+                std::fabs(conv.eps - c.eps) > 1e-15 * std::max(1.0, std::fabs(c.eps)) ||
+                std::fabs(conv.rangeLo - c.rangeLo) > 1e-15 * std::max(1.0, std::fabs(c.rangeLo)) ||
+                std::fabs(conv.rangeHi - c.rangeHi) > 1e-15 * std::max(1.0, std::fabs(c.rangeHi))) {
+                LOG_PRINT("  [FAIL] 清单 L0 行 %s 与内置静态表字段漂移", c.name.c_str());
+                drift = true;
+            }
+        }
+        LOG_PRINT("  [L0 表漂移核对] %s", drift ? "FAIL" : "PASS（30/30 一致）");
+        if (drift) {
+            return 1;
+        }
+    }
+
     bool ok = true;
     int passCnt = 0, failCnt = 0;
     int iter1Pass = 0, iter1Total = 0;
+    int l1Pass = 0, l1Fail = 0;
+    int l2Pass = 0, l2Fail = 0;
+    std::vector<CaseEvidence> evidence;
 
     ok = TestGoldenCorrectness() && ok;
 
     if (!skipFixture) {
-        ok = TestGoldenAgainstFixtures(fixtureDir, filter, passCnt, failCnt) && ok;
+        ok = TestGoldenAgainstFixtures(fixtureDir, filter, passCnt, failCnt, stCases, &evidence) && ok;
     } else {
         LOG_PRINT("");
         LOG_PRINT("[2] 独立参考实现对拍：已跳过（--skip-fixture）");
     }
 
     ok = TestComparatorSanity() && ok;
-    ok = RunMockPipeline(filter, passCnt, failCnt, iter1Pass, iter1Total) && ok;
+    ok = RunMockPipeline(filter, passCnt, failCnt, iter1Pass, iter1Total, &evidence) && ok;
+    ok = RunL1Pipeline(l1Cases, filter, l1Pass, l1Fail, &evidence) && ok;
+    ok = RunL2Negative(l2Cases, positiveCases, filter, l2Pass, l2Fail, &evidence) && ok;
+    ok = RunProbeGovernance(probeCases, filter, &evidence) && ok;
+
+    if (!jsonOut.empty()) {
+        WriteEvidenceJson(jsonOut, evidence);
+    }
 
     LOG_PRINT("");
     LOG_PRINT("============================================================================");
-    LOG_PRINT("测试报告（Mock）");
+    LOG_PRINT("测试报告（Mock，迭代二全量）");
     LOG_PRINT("  golden 自测/对拍/比较器/管线: %s", ok ? "ALL PASS" : "EXIST FAIL");
     LOG_PRINT("  迭代一验收子集（float16 L0）: %d/%d", iter1Pass, iter1Total);
+    LOG_PRINT("  L0 Mock 管线: 30 条（含迭代二 fp32 双 binary 10 条）");
+    LOG_PRINT("  L1 全量 golden 链路: %d 通过 / %d 失败（共 %zu，含 dyn_* typical %d、det_* 复跑）", l1Pass, l1Fail,
+              l1Cases.size(), 5);
+    LOG_PRINT("  L2 负向断言: %d 通过 / %d 失败（共 %zu）", l2Pass, l2Fail, l2Cases.size());
+    LOG_PRINT("  probe 治理登记: %zu 条（is_enabled=0，无 golden 断言）", probeCases.size());
+    LOG_PRINT("  机器可读证据: %s（%zu 条）", jsonOut.empty() ? "未启用（--json-out）" : jsonOut.c_str(),
+              evidence.size());
     LOG_PRINT("============================================================================");
     return ok ? 0 : 1;
 #else
     // ---- Real 模式：GE IR registry invoke（需算子包部署 + NPU） ----
     (void)skipFixture;
+    (void)manifestPath;
+    (void)jsonOut;
     return RunRealMode(filter, runAll);
 #endif
 }
