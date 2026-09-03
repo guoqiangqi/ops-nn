@@ -19,6 +19,7 @@
 #include <cstdint>
 
 #include "kernel_operator.h"
+#include "../sync/pool_pipe_sync.h"
 
 namespace PoolUtils {
 namespace DataMove {
@@ -134,6 +135,42 @@ __aicore__ inline void TransposeB32(AscendC::LocalTensor<I> dst, AscendC::LocalT
             AscendC::TransDataTo5HD<I>(dstList, srcList, transDataParams);
         }
     }
+}
+
+} // namespace DataMove
+} // namespace PoolUtils
+
+namespace PoolUtils {
+namespace DataMove {
+
+/*
+ * 功能：AdaptiveAvgPool2DGrad/AdaptiveAvgPool3DGrad small kernel 共用的输出转置搬出。
+ * 说明：将 outputRowNumAligned x highAxisStride 的行主序累加结果转置回列主序并送回搬运队列。
+ */
+template <typename T, uint32_t BUFFER_NUM>
+__aicore__ inline void TransOutAdaptiveGradSmallKernel(AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM>&
+                                                           transOutQue,
+                                                       AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM>&
+                                                           transQue,
+                                                       uint32_t outputRowNumAligned, uint32_t highAxisStride,
+                                                       uint32_t ubBlockSize)
+{
+    const uint32_t rowNum = outputRowNumAligned;
+    const uint32_t colNum = highAxisStride;
+
+    AscendC::LocalTensor<T> srcLocal = transOutQue.template DeQue<T>();
+    AscendC::LocalTensor<T> dstLocal = transQue.template AllocTensor<T>();
+
+    if constexpr (AscendC::IsSameType<T, float>::value) {
+        PoolUtils::DataMove::TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum, ubBlockSize);
+    } else {
+        PoolUtils::DataMove::TransposeB16<T>(dstLocal, srcLocal, rowNum, colNum, ubBlockSize);
+    }
+
+    PoolUtils::Sync::PIPE_V_S();
+
+    transOutQue.FreeTensor(srcLocal);
+    transQue.EnQue(dstLocal);
 }
 
 } // namespace DataMove

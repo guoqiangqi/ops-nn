@@ -208,7 +208,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, static_cast<uint32_t>(hwOutput));
     GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, static_cast<uint32_t>(wOutput));
 
-    DivMagic divW = PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount));
+    PoolGradCommon::DivMagic divW = PoolGradCommon::PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount));
 
     auto dataCount = V_REG_SIZE / sizeof(uint32_t);
     __VEC_SCOPE__
@@ -218,13 +218,13 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         AscendC::Reg::RegTensor<uint32_t> initialRegGrad;
         AscendC::Reg::RegTensor<uint32_t> initialRegGradOne;
         AscendC::Reg::MaskReg allMaskReg = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                                wArgmaxActual, wFullBatchCount, divW);
+        PoolGradCommon::GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize,
+                                                hProBatchSize, wArgmaxActual, wFullBatchCount, divW);
         PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize,
                                       wArgmaxActual);
 
-        GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initialRegGrad, wProBatchSize, hProBatchSize,
-                                wArgmaxAligned, wFullBatchCount, divW);
+        PoolGradCommon::GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initialRegGrad, wProBatchSize,
+                                                hProBatchSize, wArgmaxAligned, wFullBatchCount, divW);
         PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegGradOne, hProBatchSize,
                                       wArgmaxAligned);
 
@@ -463,10 +463,11 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, static_cast<uint32_t>(hwOutput));
     GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, static_cast<uint32_t>(wOutput));
 
-    DivMagic divW = PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount));
-    DivMagic divH = PrecomputeDiv(static_cast<uint32_t>(hFullBatchCount));
-    DivMagic divWH = PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount * hFullBatchCount));
-    DivMagic div1 = PrecomputeDiv(1);
+    PoolGradCommon::DivMagic divW = PoolGradCommon::PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount));
+    PoolGradCommon::DivMagic divH = PoolGradCommon::PrecomputeDiv(static_cast<uint32_t>(hFullBatchCount));
+    PoolGradCommon::DivMagic divWH =
+        PoolGradCommon::PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount * hFullBatchCount));
+    PoolGradCommon::DivMagic div1 = PoolGradCommon::PrecomputeDiv(1);
 
     __VEC_SCOPE__
     {
@@ -502,32 +503,34 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         AscendC::Reg::RegTensor<uint32_t> initial2DRegGrad;
         AscendC::Reg::RegTensor<uint32_t> initial2DRegGradOne;
 
-        GenInitial3DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndex, dProBatchSize, hProBatchSize,
-                                wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxActual, divWH,
-                                divW);
-        Gen3DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOne, dProBatchSize, hProBatchSize,
-                          wArgmaxActual, hFullBatchCount, hArgmaxActual, divH);
-        GenInitial3DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize, hProBatchSize,
-                                wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxActual, divW, divW);
-        Gen3DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOneDw, dProBatchSize, hProBatchSize,
-                          wArgmaxActual, 1, hArgmaxActual, div1);
-        GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hProBatchSize,
-                                wArgmaxActual, wFullBatchCount, divW);
+        PoolGradCommon::GenInitial3DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndex, dProBatchSize,
+                                                hProBatchSize, wProBatchSize, hFullBatchCount, hArgmaxActual,
+                                                wFullBatchCount, wArgmaxActual, divWH, divW);
+        PoolGradCommon::Gen3DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOne, dProBatchSize,
+                                          hProBatchSize, wArgmaxActual, hFullBatchCount, hArgmaxActual, divH);
+        PoolGradCommon::GenInitial3DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize,
+                                                hProBatchSize, wProBatchSize, 1, hArgmaxActual, wFullBatchCount,
+                                                wArgmaxActual, divW, divW);
+        PoolGradCommon::Gen3DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOneDw, dProBatchSize,
+                                          hProBatchSize, wArgmaxActual, 1, hArgmaxActual, div1);
+        PoolGradCommon::GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize,
+                                                hProBatchSize, wArgmaxActual, wFullBatchCount, divW);
         PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hProBatchSize,
                                       wArgmaxActual);
 
         // Grad
-        GenInitial3DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGrad, dProBatchSize, hProBatchSize,
-                                wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned, divWH,
-                                divW);
-        Gen3DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGradOne, dProBatchSize, hProBatchSize,
-                          wArgmaxAligned, hFullBatchCount, hArgmaxActual, divH);
-        GenInitial3DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGradDw, dProBatchSize, hProBatchSize,
-                                wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned, divW, divW);
-        Gen3DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGradOneDw, dProBatchSize, hProBatchSize,
-                          wArgmaxAligned, 1, hArgmaxActual, div1);
-        GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegGrad, wProBatchSize, hProBatchSize,
-                                wArgmaxAligned, wFullBatchCount, divW);
+        PoolGradCommon::GenInitial3DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGrad, dProBatchSize,
+                                                hProBatchSize, wProBatchSize, hFullBatchCount, hArgmaxActual,
+                                                wFullBatchCount, wArgmaxAligned, divWH, divW);
+        PoolGradCommon::Gen3DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGradOne, dProBatchSize,
+                                          hProBatchSize, wArgmaxAligned, hFullBatchCount, hArgmaxActual, divH);
+        PoolGradCommon::GenInitial3DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGradDw, dProBatchSize,
+                                                hProBatchSize, wProBatchSize, 1, hArgmaxActual, wFullBatchCount,
+                                                wArgmaxAligned, divW, divW);
+        PoolGradCommon::Gen3DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGradOneDw, dProBatchSize,
+                                          hProBatchSize, wArgmaxAligned, 1, hArgmaxActual, div1);
+        PoolGradCommon::GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegGrad, wProBatchSize,
+                                                hProBatchSize, wArgmaxAligned, wFullBatchCount, divW);
         PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegGradOne, hProBatchSize,
                                       wArgmaxAligned);
 
@@ -913,14 +916,19 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     GetUintDivMagicAndShift<uint32_t>(magicHigh_w, shiftHigh_w, divisor_w);
     GetUintDivMagicAndShift<uint32_t>(magicHigh_1, shiftHigh_1, divisor_1);
 
-    DivMagic divW = PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount));
-    DivMagic divH = PrecomputeDiv(static_cast<uint32_t>(hFullBatchCount));
-    DivMagic divWH = PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount * hFullBatchCount));
-    DivMagic divHD = PrecomputeDiv(static_cast<uint32_t>(hFullBatchCount * dFullBatchCount));
-    DivMagic divDHW = PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount * hFullBatchCount * dFullBatchCount));
-    DivMagic divWD = PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount * dFullBatchCount));
-    DivMagic divD = PrecomputeDiv(static_cast<uint32_t>(dFullBatchCount));
-    DivMagic div1 = PrecomputeDiv(1);
+    PoolGradCommon::DivMagic divW = PoolGradCommon::PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount));
+    PoolGradCommon::DivMagic divH = PoolGradCommon::PrecomputeDiv(static_cast<uint32_t>(hFullBatchCount));
+    PoolGradCommon::DivMagic divWH =
+        PoolGradCommon::PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount * hFullBatchCount));
+    PoolGradCommon::DivMagic divHD =
+        PoolGradCommon::PrecomputeDiv(static_cast<uint32_t>(hFullBatchCount * dFullBatchCount));
+    PoolGradCommon::DivMagic divDHW =
+        PoolGradCommon::PrecomputeDiv(
+            static_cast<uint32_t>(wFullBatchCount * hFullBatchCount * dFullBatchCount));
+    PoolGradCommon::DivMagic divWD =
+        PoolGradCommon::PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount * dFullBatchCount));
+    PoolGradCommon::DivMagic divD = PoolGradCommon::PrecomputeDiv(static_cast<uint32_t>(dFullBatchCount));
+    PoolGradCommon::DivMagic div1 = PoolGradCommon::PrecomputeDiv(1);
 
     __VEC_SCOPE__
     {
@@ -962,42 +970,47 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         AscendC::Reg::RegTensor<uint32_t> initial2DRegGrad;
         AscendC::Reg::RegTensor<uint32_t> initial2DRegGradOne;
 
-        GenInitial4DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegGrad, wProBatchSize, hProBatchSize,
-                                wArgmaxAligned, wFullBatchCount, hFullBatchCount, dFullBatchCount, depthStride,
-                                highStride, divDHW, divWH, divW);
-        Gen4DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegGradOne, hProBatchSize, wArgmaxAligned,
-                          hFullBatchCount, dFullBatchCount, depthStride, highStride, divHD, divH);
-        GenInitial4DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegGradDW, wProBatchSize, hProBatchSize,
-                                wArgmaxAligned, wFullBatchCount, 1, dFullBatchCount, depthStride, highStride, divWD,
-                                divW, divW);
-        Gen4DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegGradOneHD, hProBatchSize, wArgmaxAligned, 1,
-                          dFullBatchCount, depthStride, highStride, divD, div1);
-        GenInitial3DHighIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGrad, highStride, wProBatchSize,
-                                    hProBatchSize, wArgmaxAligned, wFullBatchCount, hFullBatchCount, divWH, divW);
-        Gen3DHighIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGradOne, highStride, hProBatchSize,
-                              wArgmaxAligned, hFullBatchCount, divH);
-        GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegGrad, wProBatchSize,
-                                dArgmaxActual * hArgmaxActual, wArgmaxAligned, wFullBatchCount, divW);
+        PoolGradCommon::GenInitial4DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegGrad, wProBatchSize,
+                                                hProBatchSize, wArgmaxAligned, wFullBatchCount, hFullBatchCount,
+                                                dFullBatchCount, depthStride, highStride, divDHW, divWH, divW);
+        PoolGradCommon::Gen4DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegGradOne, hProBatchSize,
+                                          wArgmaxAligned, hFullBatchCount, dFullBatchCount, depthStride, highStride,
+                                          divHD, divH);
+        PoolGradCommon::GenInitial4DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegGradDW, wProBatchSize,
+                                                hProBatchSize, wArgmaxAligned, wFullBatchCount, 1, dFullBatchCount,
+                                                depthStride, highStride, divWD, divW, divW);
+        PoolGradCommon::Gen4DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegGradOneHD, hProBatchSize,
+                                          wArgmaxAligned, 1, dFullBatchCount, depthStride, highStride, divD, div1);
+        PoolGradCommon::GenInitial3DHighIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGrad, highStride,
+                                                    wProBatchSize, hProBatchSize, wArgmaxAligned, wFullBatchCount,
+                                                    hFullBatchCount, divWH, divW);
+        PoolGradCommon::Gen3DHighIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegGradOne, highStride,
+                                              hProBatchSize, wArgmaxAligned, hFullBatchCount, divH);
+        PoolGradCommon::GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegGrad, wProBatchSize,
+                                                dArgmaxActual * hArgmaxActual, wArgmaxAligned, wFullBatchCount, divW);
         PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegGradOne,
                                       dArgmaxActual * hArgmaxActual, wArgmaxAligned);
         //  Grad
-        GenInitial4DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndex, wProBatchSize, hProBatchSize,
-                                wArgmaxActual, wFullBatchCount, hFullBatchCount, dFullBatchCount, depthStrideNonAlign,
-                                highStrideNonAlign, divDHW, divWH, divW);
-        Gen4DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndexOne, hProBatchSize, wArgmaxActual,
-                          hFullBatchCount, dFullBatchCount, depthStrideNonAlign, highStrideNonAlign, divHD, divH);
-        GenInitial4DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndexDW, wProBatchSize, hProBatchSize,
-                                wArgmaxActual, wFullBatchCount, 1, dFullBatchCount, depthStrideNonAlign,
-                                highStrideNonAlign, divWD, divW, divW);
-        Gen4DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndexOneHD, hProBatchSize, wArgmaxActual, 1,
-                          dFullBatchCount, depthStrideNonAlign, highStrideNonAlign, divD, div1);
-        GenInitial3DHighIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndex, highStrideNonAlign,
-                                    wProBatchSize, hProBatchSize, wArgmaxActual, wFullBatchCount, hFullBatchCount,
-                                    divWH, divW);
-        Gen3DHighIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOne, highStrideNonAlign,
-                              hProBatchSize, wArgmaxActual, hFullBatchCount, divH);
-        GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize,
-                                dArgmaxActual * hArgmaxActual, wArgmaxActual, wFullBatchCount, divW);
+        PoolGradCommon::GenInitial4DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndex, wProBatchSize,
+                                                hProBatchSize, wArgmaxActual, wFullBatchCount, hFullBatchCount,
+                                                dFullBatchCount, depthStrideNonAlign, highStrideNonAlign, divDHW,
+                                                divWH, divW);
+        PoolGradCommon::Gen4DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndexOne, hProBatchSize,
+                                          wArgmaxActual, hFullBatchCount, dFullBatchCount, depthStrideNonAlign,
+                                          highStrideNonAlign, divHD, divH);
+        PoolGradCommon::GenInitial4DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndexDW, wProBatchSize,
+                                                hProBatchSize, wArgmaxActual, wFullBatchCount, 1, dFullBatchCount,
+                                                depthStrideNonAlign, highStrideNonAlign, divWD, divW, divW);
+        PoolGradCommon::Gen4DIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial4DRegIndexOneHD, hProBatchSize,
+                                          wArgmaxActual, 1, dFullBatchCount, depthStrideNonAlign, highStrideNonAlign,
+                                          divD, div1);
+        PoolGradCommon::GenInitial3DHighIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndex,
+                                                    highStrideNonAlign, wProBatchSize, hProBatchSize, wArgmaxActual,
+                                                    wFullBatchCount, hFullBatchCount, divWH, divW);
+        PoolGradCommon::Gen3DHighIndexOneFast((AscendC::Reg::RegTensor<int32_t>&)initial3DRegIndexOne,
+                                              highStrideNonAlign, hProBatchSize, wArgmaxActual, hFullBatchCount, divH);
+        PoolGradCommon::GenInitial2DIndicesFast((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize,
+                                                dArgmaxActual * hArgmaxActual, wArgmaxActual, wFullBatchCount, divW);
         PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne,
                                       dArgmaxActual * hArgmaxActual, wArgmaxActual);
 

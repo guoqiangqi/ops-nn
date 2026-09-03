@@ -17,6 +17,7 @@
 #define MAX_POOL_GRAD_WITH_ARGMAX_BASE_COMMON_H_
 
 #include "max_pool_grad_with_argmax_struct_common.h"
+#include "pool_3d_grad_vf_index_common.h"
 
 using namespace AscendC;
 constexpr uint32_t BUFFER_NUM = 2;
@@ -29,27 +30,6 @@ using computeType = float;
 
 constexpr uint32_t VER_NORMAL = 0;
 constexpr uint32_t VER_V3 = 1;
-
-constexpr AscendC::Reg::CastTrait castTraitT1ComputeType = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN,
-};
-
-constexpr AscendC::Reg::CastTrait castTraitI64I32 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_ROUND,
-};
-
-constexpr AscendC::Reg::CastTrait castTraitU32U16 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT,
-};
 
 __aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
@@ -118,12 +98,12 @@ __aicore__ inline void GetConCurrentInput(Reg::RegTensor<T3>& argmaxReg, Reg::Re
         AscendC::Reg::RegTensor<T1> gradRegT1;
         AscendC::Reg::RegTensor<uint16_t> parallelRegGradU16;
         AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegGradU16, parallelRegGrad, allMaskU32);
+        AscendC::Reg::Cast<uint16_t, uint32_t, PoolGradCommon::castTraitU32U16>(parallelRegGradU16, parallelRegGrad, allMaskU32);
         AscendC::Reg::Pack(parallelRegGradU16, (AscendC::Reg::RegTensor<int32_t>&)parallelRegGradU16);
         AscendC::Reg::DataCopyGather(gradRegT1, gradAddr, parallelRegGradU16, pregT1);
         AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)gradRegT1,
                              (AscendC::Reg::RegTensor<uint16_t>&)gradRegT1);
-        AscendC::Reg::Cast<computeType, T1, castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
+        AscendC::Reg::Cast<computeType, T1, PoolGradCommon::castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
     } else {
         AscendC::Reg::DataCopyGather(gradReg, gradAddr, parallelRegGrad, pregT1);
     }
