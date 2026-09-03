@@ -50,6 +50,11 @@ def get_file_lists():
 
 def process():
     golden_file_lists, output_file_lists = get_file_lists()
+    if len(golden_file_lists) != len(output_file_lists):
+        print(
+            f"FAILED! golden files ({len(golden_file_lists)}) != output files ({len(output_file_lists)})"
+        )
+        exit(1)
     compare_data(golden_file_lists, output_file_lists)
 
 
