@@ -846,6 +846,31 @@ static bool CheckPreNHTransposeEnable(const aclTensor* input, const aclTensor* o
     return true;
 }
 
+static const aclIntArray* AdaptOutputPaddingTo5D(const aclTensor* input, const aclIntArray* outputPadding,
+                                                 aclOpExecutor* executor)
+{
+    // only ascend950 support
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (!Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        OP_LOGD("unsupported soc, no need use output_padding.");
+        return outputPadding;
+    }
+
+    if (outputPadding == nullptr || outputPadding->Size() != DIM_3) {
+        return outputPadding;
+    }
+
+    FVector<int64_t> newOutputPad(5, 0);
+    if (input->GetStorageFormat() == op::Format::FORMAT_NCDHW) {
+        newOutputPad = {0, 0, (*outputPadding)[0], (*outputPadding)[1], (*outputPadding)[2]};
+    } else {
+        newOutputPad = {0, (*outputPadding)[0], (*outputPadding)[1], (*outputPadding)[2], 0};
+    }
+    auto adaptedOutputPadding = executor->AllocIntArray(newOutputPad.data(), newOutputPad.size());
+    OP_CHECK(adaptedOutputPadding != nullptr, OP_LOGD("newOutputPad alloc failed."), return nullptr);
+    return adaptedOutputPadding;
+}
+
 static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor* input, const aclTensor* weight,
                                                 const aclTensor* outBackprop, const aclIntArray* stride,
                                                 const aclIntArray* padding, const aclIntArray* dilation, int groups,
@@ -857,16 +882,8 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor* input, const ac
     aclIntArray* stride5 = adptParams.adaptStride;
     aclIntArray* dilation5 = adptParams.adaptDilation;
     aclIntArray* pad6 = adptParams.adaptPad;
-    if (outputPadding != nullptr && outputPadding->Size() == DIM_3) {
-        FVector<int64_t> newOutputPad(5, 0);
-        if (input->GetStorageFormat() == op::Format::FORMAT_NCDHW || (!Ops::NN::AclnnUtil::IsRegbase())) {
-            newOutputPad = {0, 0, (*outputPadding)[0], (*outputPadding)[1], (*outputPadding)[2]};
-        } else {
-            newOutputPad = {0, (*outputPadding)[0], (*outputPadding)[1], (*outputPadding)[2], 0};
-        }
-        outputPadding = executor->AllocIntArray(newOutputPad.data(), newOutputPad.size());
-        OP_CHECK(outputPadding != nullptr, OP_LOGD("newOutputPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
-    }
+    auto adaptedOutputPadding = AdaptOutputPaddingTo5D(input, outputPadding, executor);
+    outputPadding = adaptedOutputPadding;
     const char* dataFormat = "NCDHW";
     const char* paddingString = "";
 

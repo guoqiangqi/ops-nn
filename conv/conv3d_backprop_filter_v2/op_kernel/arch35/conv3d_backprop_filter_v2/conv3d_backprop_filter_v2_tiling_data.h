@@ -77,7 +77,6 @@ struct TConv3DDwTiling {
     uint32_t singleCoreM = 1;
     uint32_t singleCoreN = 1;
     uint32_t singleCoreK = 1;
-    uint32_t reservedPad = 0;
     uint64_t singleCoreBatch = 1;
     uint64_t singleCoreCin = 1;
     uint64_t singleCoreBatchDout = 1;
