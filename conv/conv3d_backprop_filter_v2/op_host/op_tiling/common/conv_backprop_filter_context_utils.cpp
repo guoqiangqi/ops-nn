@@ -259,7 +259,7 @@ bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2Ru
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
 
     // output_padding only supported on arch35 (Ascend950), skip on other architectures
-    OP_CHECK_IF(IsArchAfter35(context), OP_LOGD(op_name, "DAV_3510 does not need to calculate factor in utils."),
+    OP_CHECK_IF(!IsArchAfter35(context), OP_LOGD(op_name, "output_padding is not supported on current architecture."),
                 return true);
 
     const auto attrs = context->GetAttrs();
