@@ -266,4 +266,95 @@ REG_OP(Reshape)
     .ATTR(num_axes, Int, -1)
     .OP_END_FACTORY_REG(Reshape);
 
+/**
+*@brief Returns a slice of the input tensor based on the specified offsets and size. \n
+
+*@par Inputs:
+*Three inputs, including:
+*@li x: A tensor. All basic data types are supported.
+*@li offsets: A tensor. Must be one of the following types: int32, int64.
+* Indicates the starting indexes of the slice in each dimension.
+*@li size: A tensor. Must be one of the following types: int32, int64.
+* Indicates the size of the slice in each dimension. \n
+
+*@par Outputs:
+*y: A tensor. Has the same type as input x. \n
+
+*@par Third-party framework compatibility
+*@li Compatible with the TensorFlow operator Slice.
+*/
+REG_OP(Slice)
+    .INPUT(x, TensorType({BasicType(), DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E8M0,
+                          DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))
+    .INPUT(offsets, TensorType::IndexNumberType())
+    .INPUT(size, TensorType::IndexNumberType())
+    .OUTPUT(y, TensorType({BasicType(), DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E8M0,
+                           DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))
+    .OP_END_FACTORY_REG(Slice);
+
+/**
+*@brief Returns a tensor with the same shape and contents as the input tensor. \n
+
+*@par Inputs:
+*One input, including:
+*@li x: A tensor. All data types are supported. \n
+
+*@par Outputs:
+*y: A tensor. Has the same type as input x. \n
+
+*@par Third-party framework compatibility
+*@li Compatible with the TensorFlow operator Identity.
+*/
+REG_OP(Identity)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .OP_END_FACTORY_REG(Identity);
+
+/**
+*@brief Removes dimensions of size 1 from the shape of a tensor. \n
+
+*@par Inputs:
+*One input, including:
+*@li x: A tensor. All data types are supported. \n
+
+*@par Attributes:
+*@li axis: An optional list int. Indicates the dimension to be removed.
+*If not specified, all dimensions of size 1 will be removed. Defaults to []. \n
+
+*@par Outputs:
+*y: A tensor. Has the same type as input x. \n
+
+*@par Third-party framework compatibility
+*@li Compatible with the TensorFlow operator Squeeze.
+*/
+REG_OP(Squeeze)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .ATTR(axis, ListInt, {})
+    .OP_END_FACTORY_REG(Squeeze);
+
+/**
+*@brief Inserts a dimension of 1 into a tensor's shape. Only the tensor shape
+* is changed, without changing the data. \n
+
+*@par Inputs:
+*One input, including:
+*@li x: A tensor. All data types are supported. \n
+
+*@par Attributes:
+*@li axes: An optional list int. Indicates the dimensions of the output tensor
+* to be inserted. Defaults to []. \n
+
+*@par Outputs:
+*y: A tensor. Has the same type as input x. \n
+
+*@par Third-party framework compatibility
+*@li Compatible with the TensorFlow operator Unsqueeze.
+*/
+REG_OP(Unsqueeze)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .ATTR(axes, ListInt, {})
+    .OP_END_FACTORY_REG(Unsqueeze);
+
 } // namespace ge
