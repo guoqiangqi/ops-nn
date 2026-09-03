@@ -1,0 +1,9 @@
+case_id,testcase_name,M,K,N,x_dtype,w_dtype,y_dtype,weight_layout,cube_math_type,scenario,priority,level
+mmv3_nz_m032,mmv3_nz_m032,32,5120,8704,bfloat16,bfloat16,bfloat16,WeightNZ,0,l2miss_4group_rotation,0,L0
+mmv3_nz_m064,mmv3_nz_m064,64,5120,8704,bfloat16,bfloat16,bfloat16,WeightNZ,0,l2miss_4group_rotation,0,L0
+mmv3_nz_m096,mmv3_nz_m096,96,5120,8704,bfloat16,bfloat16,bfloat16,WeightNZ,0,l2miss_4group_rotation,0,L0
+mmv3_nz_m128,mmv3_nz_m128,128,5120,8704,bfloat16,bfloat16,bfloat16,WeightNZ,0,l2miss_4group_rotation,0,L0
+mmv3_nz_m160,mmv3_nz_m160,160,5120,8704,bfloat16,bfloat16,bfloat16,WeightNZ,0,l2miss_4group_rotation,0,L0
+mmv3_nz_m192,mmv3_nz_m192,192,5120,8704,bfloat16,bfloat16,bfloat16,WeightNZ,0,l2miss_4group_rotation,0,L0
+mmv3_nz_m224,mmv3_nz_m224,224,5120,8704,bfloat16,bfloat16,bfloat16,WeightNZ,0,l2miss_4group_rotation,0,L0
+mmv3_nz_m256,mmv3_nz_m256,256,5120,8704,bfloat16,bfloat16,bfloat16,WeightNZ,0,l2miss_4group_rotation,0,L0

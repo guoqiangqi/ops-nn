@@ -87,6 +87,7 @@ protected:
     void OptimizeLoadBalanceBasicKernel();
     bool DoL2CacheTiling();
     bool DoL2CacheTiling310P();
+    void ClampDepthForLargeK();
     virtual void UpdateNd2nzFlag() {};
     void DoNd2NzVectorTiling();
     bool DoBL1FullloadWithFixpipeTiling();

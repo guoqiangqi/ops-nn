@@ -661,6 +661,7 @@ void MatmulV3BaseTiling::DoBasicTiling()
     }
 
     CalL1Tiling();
+    ClampDepthForLargeK();
     DoIncreTiling();
     OptimizeLoadBalanceBasicKernel();
     DoSelectTiling();
@@ -2064,6 +2065,26 @@ bool MatmulV3BaseTiling::DoL2CacheTiling()
     runInfo_.l2Info.nTile = nTile;
     runInfo_.l2Info.mTileBlock = mTileBlock;
     runInfo_.l2Info.nTileBlock = nTileBlock;
+    // 满核均衡: M方向仅1个block且N方向block数不足核数时, 收窄singleCoreN使N方向铺满所有核
+    if (mTileBlock == 1 && nTileBlock > 0 && nTileBlock < compileInfo_.aicNum &&
+        runInfo_.singleCoreN > 0 && args_.nValue > compileInfo_.aicNum) {
+        uint64_t balancedN = ops::CeilAlign(
+            MathUtil::CeilDivision(args_.nValue, compileInfo_.aicNum), BASIC_ALIGN_16);
+        if (balancedN > 0 && balancedN < runInfo_.singleCoreN &&
+            MathUtil::CeilDivision(args_.nValue, balancedN) <= compileInfo_.aicNum) {
+            runInfo_.singleCoreN = balancedN;
+            runInfo_.l2Info.nTileBlock = MathUtil::CeilDivision(args_.nValue, balancedN);
+            OP_LOGI(args_.opName, "Core balance: singleCoreN %u -> %lu, nTileBlock -> %lu",
+                    tilingData_.matmulTiling.singleCoreN, balancedN, runInfo_.l2Info.nTileBlock);
+        }
+    }
+    // M方向多块时切列优先: tile(m0,n_i)与tile(m1,n_i)背靠背执行,
+    // B的n_i列段在L2热缓存中连续复用, 避免B整体重复扫描(M=160+: 170MB->85MB)
+    if (mTileBlock > 1 && nTileBlock > 0) {
+        runInfo_.l2Info.calOrder = 1; // 列优先
+        OP_LOGI(args_.opName, "ColFirst for M-multi-block: mTileBlock=%lu nTileBlock=%lu",
+                mTileBlock, nTileBlock);
+    }
     OP_LOGI(args_.opName, "Enter L2cache tile kernel.");
 
     if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
@@ -2071,6 +2092,19 @@ bool MatmulV3BaseTiling::DoL2CacheTiling()
         return true;
     }
     return false; // 进去单核切K逻辑
+}
+
+void MatmulV3BaseTiling::ClampDepthForLargeK()
+{
+    // 大K场景限制 depthB1<=8/stepKb<=4: depthB1=16 的 L1 双缓冲管理(Scalar)开销
+    // 超过其减少 K 轮次的收益(实测 M=32: d16 比 d8 劣化17%; M=160+: 同样劣化)
+    constexpr uint64_t largeKThres = 4096;
+    if (args_.kValue >= largeKThres && runInfo_.stepKb > 4) {
+        runInfo_.depthB1 = 4 * DB_SIZE;
+        runInfo_.stepKb = 4;
+        OP_LOGI(args_.opName, "ClampDepthForLargeK: depthB1->%lu stepKb->4",
+                runInfo_.depthB1);
+    }
 }
 
 bool MatmulV3BaseTiling::DoL2CacheTiling310P()
@@ -2289,6 +2323,16 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitK() const
         (args_.mValue * args_.nValue >= splitKThres * splitBaseThres * compileInfo_.aicNum));
     if (!enableCache_ && isMKNLargeEnough) {
         OP_LOGD(args_.opName, "L2cache tile fail, m/k/n is enough to splitk kernel.");
+        return true;
+    }
+    // MidM-LargeK: M<=256大K场景(M>128时BASE模式B双扫L2失效, 切K消除M分块)
+    if (args_.mValue <= 256 && args_.mValue > 64 && args_.kValue >= 4096 &&
+        args_.nValue >= 4096 && args_.aFormat == ge::FORMAT_ND &&
+        args_.bFormat == ge::FORMAT_ND && // Split-K kernel 二进制不支持 NZ 的 B 输入
+        (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
+        !args_.isATrans && !args_.isBTrans) {
+        OP_LOGI(args_.opName, "MidM-LargeK channel: enable SingleCoreSplitK (M=%lu K=%lu)",
+                args_.mValue, args_.kValue);
         return true;
     }
     constexpr uint64_t mataThread = 8192UL;
