@@ -2,15 +2,26 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # ----------------------------------------------------------------------------
-"""Golden for foreach_add_list: y = x1 + x2 * alpha (int8/int16/uint8 two's
-complement wraparound, computed via alpha reduced to the tensor dtype width
-then delegated to torch, bit-identical to int64 mul-add + truncate)."""
-import numpy as np
+"""foreach_add_list 三方 Golden — 逐元素加法(alpha系数)。"""
 
-__golden__ = {
-    "kernel": {"foreach_add_list": "foreach_add_list_golden"},
-    "aclnn": {"aclnnForeachAddList": "aclnn_foreach_add_list_golden"},
+__spec__ = {
+    "foreach_add_list": "ForeachAddListKernelSpec",
+    "aclnnForeachAddList": "AclnnForeachAddListSpec",
+    "torch._foreach_add": "TorchForeachAddListSpec",
+    "torch._foreach_add.List": "TorchForeachAddListSpec",
 }
+
+import numpy as np
+import torch
+
+_TOLERANCE = {"float16": {"standard": "cross_check", "level": "L1"}, "float32": {"standard": "cross_check", "level": "L1"}, "bfloat16": {"standard": "cross_check", "level": "L1"}, "int8": {"standard": "binary_equal"}, "int16": {"standard": "binary_equal"}, "int32": {"standard": "binary_equal"}, "int64": {"standard": "binary_equal"}, "uint8": {"standard": "binary_equal"}}
+
+def _to_scalar(v):
+    if isinstance(v, np.ndarray):
+        return v.reshape(-1)[0].item()
+    if isinstance(v, torch.Tensor):
+        return v.reshape(-1)[0].item()
+    return v
 
 
 def _reduce_alpha(dtype, alpha):
@@ -21,51 +32,51 @@ def _reduce_alpha(dtype, alpha):
         return int(((alpha + 128) % 256) - 128)
     if "int16" in s:
         return int(((alpha + 32768) % 65536) - 32768)
-    return int(alpha)
+    return alpha
 
 
-def _scalar(v):
-    if hasattr(v, "reshape"):
-        return int(v.reshape(-1)[0].item())
-    return int(v)
+def _tp_foreach_add_list(x1, x2, alpha=1.0, **kwargs):
+    return list(torch._foreach_add(x1, x2, alpha=_reduce_alpha(x1[0].dtype, _to_scalar(alpha))))
 
 
-def foreach_add_list_golden(x1, x2, alpha, **kwargs):
+_THIRD_PARTY = {"torch": _tp_foreach_add_list}
+
+class ForeachAddListKernelSpec:
+    """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。"""
+
+    def golden(x1, x2, alpha=1.0, **kwargs):
+        x1_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in x1]
+        x2_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in x2]
+        result = torch._foreach_add(x1_list, x2_list, alpha=_reduce_alpha(x1_list[0].dtype, _to_scalar(alpha)))
+        return [t.numpy() for t in result]
+
+    third_party = _THIRD_PARTY
+    tolerance = _TOLERANCE
+
+
+class AclnnForeachAddListSpec:
+    """ACLNN 路径 — list[torch.Tensor] -> list[torch.Tensor]。
+
+    aclnn 签名: AclnnForeachAddListGetWorkspaceSize(x1, x2, alpha=1.0, out, workspaceSize, executor)
     """
-    Golden function for foreach_add_list.
-    All the parameters (names and order) follow @foreach_add_list_def.cpp without outputs.
-    All the input Tensors are numpy.ndarray.
-    Args:
-        **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
-                  full_soc_version, short_soc_version, testcase_name
-    Returns:
-        Tuple of output tensors
-    """
-    import torch
-    dtype = x1[0].dtype
-    alpha_val = _reduce_alpha(dtype, _scalar(alpha))
-    input_pts1 = [torch.from_numpy(t) for t in x1]
-    input_pts2 = [torch.from_numpy(t) for t in x2]
-    result_pts = torch._foreach_add(input_pts1, input_pts2, alpha=alpha_val)
-    return tuple(result_pt.numpy() for result_pt in result_pts)
+
+    def golden(x1, x2, alpha=1.0, out=None, **kwargs):
+        result = torch._foreach_add(x1, x2, alpha=_reduce_alpha(x1[0].dtype, _to_scalar(alpha)))
+        if out is not None:
+            for o, r in zip(out, result):
+                o.copy_(r)
+            return list(out)
+        return list(result)
+
+    third_party = _THIRD_PARTY
+    tolerance = _TOLERANCE
 
 
-def aclnn_foreach_add_list_golden(x1, x2, alpha, out, **kwargs):
-    """
-    Aclnn golden for aclnnForeachAddList.
-    All the parameters (name and order) follow \
-        function `aclnnForeachAddListGetWorkspaceSize` in @aclnn_foreach_add_list.h \
-        without `workspaceSize` & `executor`.
-    When all dtypes are natively supported by torch, \
-        the Tensors in the parameters are all torch.Tensor. \
-        Conversely, when not, the Tensors in the parameters are all numpy.ndarray.
-    Args:
-        kwargs: tensor_{dtypes, formats}, scalar_dtypes, short_soc_version, testcase_name
-    Returns:
-        Output tensors.
-    """
-    import torch
-    dtype = x1[0].dtype
-    alpha_val = _reduce_alpha(dtype, _scalar(alpha))
-    result_pts = torch._foreach_add(list(x1), list(x2), alpha=alpha_val)
-    return tuple(result_pt.to(dtype) for result_pt in result_pts)
+class TorchForeachAddListSpec:
+    """E2E 路径 — list[torch.Tensor] -> list[torch.Tensor]。"""
+
+    def golden(x1, x2, alpha=1.0, **kwargs):
+        return list(torch._foreach_add(x1, x2, alpha=_reduce_alpha(x1[0].dtype, _to_scalar(alpha))))
+
+    third_party = _THIRD_PARTY
+    tolerance = _TOLERANCE
