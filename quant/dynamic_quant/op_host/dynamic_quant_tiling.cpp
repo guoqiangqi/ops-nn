@@ -230,13 +230,7 @@ ge::graphStatus DynamicQuantTiling::CheckSmoothShape(const gert::TilingContext* 
     auto groupShape = context->GetOptionalInputShape(GROUP_INDEX);
     if (groupShape != nullptr) {
         size_t groupDimNum = groupShape->GetStorageShape().GetDimNum();
-        int64_t groupDimValue = groupShape->GetStorageShape().GetDim(groupDimNum > 0U ? groupDimNum - 1U : 0U);
-        OP_CHECK_IF(
-            (groupDimValue < 0),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "groupNum", std::to_string(groupDimValue),
-                                                  "The dim value of groupNum must not be negative"),
-            return ge::GRAPH_FAILED);
-        groupNum = static_cast<uint32_t>(groupDimValue);
+        groupNum = groupShape->GetStorageShape().GetDim(groupDimNum > 0U ? groupDimNum - 1U : 0U);
         OP_CHECK_IF((groupNum > MAX_EXPERT_NUM),
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "groupNum", std::to_string(groupNum),
                                                           "The value of groupNum must be less than or equal to 1024"),
@@ -509,7 +503,7 @@ void DynamicQuantTiling::CalculateMaxUbSizePerRow(ge::DataType xDtype)
 
 ge::graphStatus DynamicQuantTiling::GetCompileInfo(gert::TilingContext* context)
 {
-    auto compileInfo = static_cast<const DynamicQuantCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = reinterpret_cast<const DynamicQuantCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     vectorCoreNum = compileInfo->vectorCoreNum;
     ubSize = compileInfo->ubSize;
@@ -602,6 +596,7 @@ bool DynamicQuantTiling::CheckMultiRowPreconditions(const gert::TilingContext* c
     }
 
     maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(COMPARE_INT * ONE_REPEAT_ELE)); // 限制单个指令repeat的次数
+
     // 仅尾轴8的倍数对齐场景走入分支
     if (rowLen < MIN_ROW_LENGTH_THRESHOLD || rowLen > maxUbLen || rowLen % ALIGEN_EIGHT != 0) {
         return false;
