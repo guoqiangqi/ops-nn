@@ -35,9 +35,6 @@ __aicore__ inline void MatMulStreamKSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
     using LayoutB = B_LAYOUT;
     using LayoutC = asc::te::nd_ext_layout_ptn;
 
-    if (batch > 1) {
-        return;
-    }
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
