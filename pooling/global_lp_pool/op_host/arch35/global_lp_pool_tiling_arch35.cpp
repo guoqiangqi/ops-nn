@@ -588,8 +588,9 @@ ge::graphStatus GlobalLpPoolTilingFunc::ComputeTiling(gert::TilingContext* ctx)
         return ge::GRAPH_FAILED;
     TilingCtx tc;
     size_t* workSpaceSize = ctx->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(ctx, workSpaceSize);
-    workSpaceSize[0] = 0;
+    if(workSpaceSize != nullptr){
+        workSpaceSize[0] = 0;
+    }
     if (GetPlatformInfoFromCtx(ctx, tc) != ge::GRAPH_SUCCESS)
         return ge::GRAPH_FAILED;
     if (GetShapeAttrsInfo(ctx, tc) != ge::GRAPH_SUCCESS)
