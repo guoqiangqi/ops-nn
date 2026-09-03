@@ -102,7 +102,7 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_fixedpoint_plumbing)
     G::Inputs in = G::GenerateInputs();
     G::Golden gold = G::BuildGolden(in);
     ASSERT_GT(gold.yNonZero, 0) << "golden 全是 0，这组数据什么都验不出";
-    ASSERT_EQ(gold.sat, 0) << "golden 的定点累加溢出了 int32 —— shift 挑大了";
+    ASSERT_EQ(gold.sat, 0) << "golden 的定点累加溢出了 int32 —— 定标 F 挑大了（属性 S 挑小了）";
 
     const size_t xBytes = in.xNchw.size() * sizeof(uint16_t);
     const size_t w1Bytes = in.w1Dev.size() * sizeof(uint16_t);
@@ -119,7 +119,8 @@ TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_fixedpoint_plumbing)
 
     std::cout << "[fused-conv2d-5102] GM 字节: x=" << xBytes << " w1=" << w1Bytes << " b1=" << b1Bytes
               << " w2=" << w2Bytes << " b2=" << b2Bytes << " y=" << yBytes
-              << "   定点定标 " << gold.shift1 << "/" << gold.shift2 << std::endl;
+              << "   属性 S " << gold.shift1 << "/" << gold.shift2
+              << "  即定标 2^" << gold.deqExp1 << " / 2^" << gold.deqExp2 << std::endl;
 
     // GmAlloc 而不是 new/malloc：RunKernelFunctionOnCpu 会给每个 block fork 一个
     // 进程，kernel 的写只有走共享内存才看得见。

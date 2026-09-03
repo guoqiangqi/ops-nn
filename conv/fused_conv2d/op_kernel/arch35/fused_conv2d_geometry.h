@@ -193,6 +193,14 @@ using Bias2T = BiasT;
 //   L1 -> BT   fixShiftVal = 58 - fsv    （补值，bias 摆到同一个小数点上）    :937
 //   fixpipe    fixShiftVal = 58 - fsv    （补值，出 cube 还原）              :1111
 //
+// 这三个方向对应的数值语义（已确证）：**累加器 = 真值 * 2^(58 - fsv)**。
+// 依据是 DEQF16 模式下 fixpipe 把 deqScalar 整个丢掉，只按 shift 现搭一个 float：
+//   dav_m510/kernel_operator_fixpipe_impl.h:77 SetDeqScalarDepOnMode
+//     uint64_t newExponent = (127 - shiftVal) & 0xFF;
+//     uint64_t newScalar   = (floatOne & ~mask) | (newExponent << shift);
+// 指数 127-F 的 float 就是 2^-F，F 就是传进来的 58 - fsv。
+// 也就是说 fsv 越大定标越小 —— 和「shift 越大精度越高」的直觉正好相反。
+//
 // fixpipe 的 deqScalar 不另给 scale：定点场景 conv2d_v2 用常量
 // FLOAT_ONE_FIXED_POINT(:1160)，缩放完全由 shift 完成。所以上一版的
 // scale_x / scale1 / scale2 三个输入这一版全部删除。
