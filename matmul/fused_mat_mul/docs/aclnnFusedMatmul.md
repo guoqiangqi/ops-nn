@@ -47,13 +47,13 @@
   gelu_tanh运算:
 
   $$
-  y = gelu\_tanh(x1 @ x2)
+  y = gelu\_tanh(x1 @ x2 + bias)
   $$
 
   gelu_erf运算:
 
   $$
-  y = gelu\_erf(x1 @ x2)
+  y = gelu\_erf(x1 @ x2 + bias)
   $$
 
   relu运算:
@@ -142,7 +142,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>bias</td>
         <td>输入</td>
         <td>表示偏置项，对应公式中的bias。</td>
-        <td><li>仅当fusedOpType为""、"16cast32"、"relu"、"add"、"mul"时生效，其他情况传入空指针即可。</li></td>
+        <td><li>仅当fusedOpType为""、"16cast32"、"relu"、"add"、"mul"、"gelu_erf"、"gelu_tanh"时生效，其他情况传入空指针即可。</li></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>1-2</td>
@@ -246,15 +246,12 @@ aclnnStatus aclnnFusedMatmul(
       </tr></thead>
     <tbody>
       <tr>
-        <td rowspan="3">ACLNN_ERR_PARAM_NULLPTR</td>
-        <td rowspan="3">161001</td>
+        <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
+        <td rowspan="2">161001</td>
         <td>传入的x1、x2和y是空指针。</td>
       </tr>
       <tr>
         <td>fusedOpType为add、mul时，传入的x3为空指针。</td>
-      </tr>
-      <tr>
-        <td>fusedOpType为gelu_tanh、gelu_erf，传入的bias不是空指针。</td>
       </tr>
       <tr>
         <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>

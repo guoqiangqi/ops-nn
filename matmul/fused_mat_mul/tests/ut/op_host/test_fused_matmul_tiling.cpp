@@ -195,7 +195,7 @@ static void TestOneParamCase(const TilingTestParam& param)
                              {"beta", Ops::NN::AnyValue::CreateFrom<float>(param.beta)}})
                  .NodeInputTd(0, param.input_dtype, param.x1_ori_format, param.x1_format)
                  .NodeInputTd(1, param.input_dtype, param.x2_ori_format, param.x2_format)
-                 .NodeInputTd(2, param.input_dtype, param.x2_ori_format, param.x2_format)
+                 .NodeInputTd(2, param.bias_dtype, param.x2_ori_format, param.x2_format)
                  .NodeInputTd(3, param.input_dtype, param.x2_ori_format, param.x2_format)
                  .NodeOutputTd(0, param.y_dtype, param.y_ori_format, param.y_format)
                  .CompileInfo(&compile_info)
@@ -2727,8 +2727,8 @@ static TilingTestParam ascend950_cases_params[] = {
      ge::DT_FLOAT,
      ge::DT_FLOAT,
      ge::GRAPH_FAILED},
-    // GELU with bias should fail before dtype matching.
-    {"FusedMatMul_950_gelu_bias_tiling_failed",
+    // GELU ERF with FP16 bias should select the built-in GELU path.
+    {"FusedMatMul_950_gelu_erf_bias_fp16",
      "FusedMatMul",
      "gelu_erf",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},
@@ -2756,13 +2756,13 @@ static TilingTestParam ascend950_cases_params[] = {
      false,
      0,
      0,
-     0,
-     0UL,
+     32,
+     50331681UL,
      "",
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
-     ge::GRAPH_FAILED},
+     ge::GRAPH_SUCCESS},
     // Batched GELU is rejected by the built-in tiling shape-dim check.
     {"FusedMatMul_950_gelu_batch_tiling_failed",
      "FusedMatMul",
