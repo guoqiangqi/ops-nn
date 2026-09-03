@@ -298,8 +298,8 @@ stages:
   stage4:
     name: PreSmoke
     jobs:
-      A2_smoke:
-        name: A2_pre_smoke
+      PreSmoke:
+        name: PreSmoke_A2
         steps:
           -
             name: Checkout
