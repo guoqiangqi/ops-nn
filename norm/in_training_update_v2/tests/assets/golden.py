@@ -285,6 +285,27 @@ def _customize_inputs(
 ):
     del sum, square_sum
     layout = _layout(kwargs)
+    if "exact_zero_var" in (testcase_name or ""):
+        # Keep one complete spatial plane exactly constant.  This locks the
+        # epsilon=0 IEEE category regression that otherwise depends on random
+        # clipping happening to produce an all-boundary channel.
+        x = np.array(x, copy=True, order="C")
+        if x.size:
+            constant = 176.0 if "large_r" in testcase_name else 1.0
+            if layout == "NHWC":
+                x[0, :, :, 0] = np.asarray(constant, dtype=x.dtype)
+            else:
+                x[0, 0, :, :] = np.asarray(constant, dtype=x.dtype)
+    if "overflow_product_guard" in (testcase_name or ""):
+        # Both square_sum * R and sum * sum overflow FP32 for this plane, but
+        # their exact values differ. The exact-zero detector must not treat
+        # the common (+Inf, -Inf) product expansion as equality.
+        x = np.array(x, copy=True, order="C")
+        values = np.asarray([8.0e18, 1.2e19], dtype=x.dtype)
+        if layout == "NHWC":
+            x[0, 0, :, 0] = values
+        else:
+            x[0, 0, 0, :] = values
     x_f32 = np.ascontiguousarray(np.asarray(x).astype(np.float32, copy=False))
     x_tensor = torch.from_numpy(x_f32)
     reduce_axes = (1, 2) if layout == "NHWC" else (2, 3)

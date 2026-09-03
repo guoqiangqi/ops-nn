@@ -124,6 +124,17 @@ private:
     __aicore__ inline void ComputeRows(__ubuf__ T* x, __ubuf__ T* y, int64_t rows, int64_t currentC,
                                        int64_t rowStrideElems)
     {
+        if (this->tiling_->epsilon == 0.0f) {
+            ComputeRowsImpl<true>(x, y, rows, currentC, rowStrideElems);
+        } else {
+            ComputeRowsImpl<false>(x, y, rows, currentC, rowStrideElems);
+        }
+    }
+
+    template <bool ZERO_EPSILON>
+    __aicore__ inline void ComputeRowsImpl(__ubuf__ T* x, __ubuf__ T* y, int64_t rows, int64_t currentC,
+                                           int64_t rowStrideElems)
+    {
         __ubuf__ float* sum = this->BiasAddr();
         __ubuf__ float* mean = this->MeanAddr();
         __ubuf__ float* scale = this->ScaleAddr();
@@ -147,20 +158,15 @@ private:
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(betaReg, beta);
             } else {
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(sumReg, sum);
+                if constexpr (ZERO_EPSILON) {
+                    Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
+                }
             }
             for (uint16_t row = 0; row < rowLoops; ++row) {
                 const uint32_t offset = static_cast<uint32_t>(row * rowStrideElems);
-                if constexpr (HAS_AFFINE) {
-                    LoadXToFp32(x, xReg, validMask, offset);
-                    Reg::Sub(yReg, xReg, meanReg, validMask);
-                    Reg::Mul(yReg, yReg, scaleReg, validMask);
-                    Reg::Add(yReg, yReg, betaReg, validMask);
-                } else {
-                    LoadXToFp32(x, yReg, validMask, offset);
-                    Reg::Axpy(yReg, sumReg, negativeInvR, validMask);
-                    Reg::Axpy(yReg, sumReg, negativeInvRCorrection, validMask);
-                    Reg::Div(yReg, yReg, scaleReg, validMask);
-                }
+                LoadXToFp32(x, xReg, validMask, offset);
+                ComputeNormalizedY<HAS_AFFINE, ZERO_EPSILON>(yReg, xReg, sumReg, meanReg, scaleReg, betaReg,
+                                                             negativeInvR, negativeInvRCorrection, validMask);
                 StoreFp32ToY(y, yReg, validMask, offset);
             }
         }

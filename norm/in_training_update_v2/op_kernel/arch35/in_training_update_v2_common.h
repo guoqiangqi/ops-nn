@@ -35,6 +35,7 @@ constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr int64_t NHWC_GUARD_ELEMS = 64;
 constexpr int64_t CHANNEL_TILE = 64;
 constexpr int64_t DMA_BLOCK_BYTES = 32;
+constexpr int64_t MAX_EXACT_FP32_INTEGER = 1LL << 24;
 static constexpr AscendC::Reg::SqrtSpecificMode SQRT_MODE = {
     AscendC::Reg::MaskMergeMode::ZEROING,
     false,
@@ -79,10 +80,35 @@ __aicore__ inline void StoreFp32ToY(__ubuf__ T* dst, RegTensor<float>& src, Mask
     }
 }
 
+template <bool HAS_AFFINE, bool ZERO_EPSILON>
+__aicore__ inline void ComputeNormalizedY(RegTensor<float>& dst, RegTensor<float>& xReg, RegTensor<float>& sumReg,
+                                          RegTensor<float>& meanReg, RegTensor<float>& scaleReg,
+                                          RegTensor<float>& betaReg, float negativeInvR, float negativeInvRCorrection,
+                                          MaskReg& validMask)
+{
+    if constexpr (HAS_AFFINE) {
+        Reg::Sub(dst, xReg, meanReg, validMask);
+        Reg::Mul(dst, dst, scaleReg, validMask);
+        Reg::Add(dst, dst, betaReg, validMask);
+    } else {
+        Reg::Muls(dst, xReg, 1.0f, validMask);
+        Reg::Axpy(dst, sumReg, negativeInvR, validMask);
+        Reg::Axpy(dst, sumReg, negativeInvRCorrection, validMask);
+        if constexpr (ZERO_EPSILON) {
+            RegTensor<float> simpleCenteredReg;
+            MaskReg zeroStdMask;
+            Reg::Sub(simpleCenteredReg, xReg, meanReg, validMask);
+            Reg::Compares<float, CMPMODE::EQ>(zeroStdMask, scaleReg, 0.0f, validMask);
+            Reg::Select(dst, simpleCenteredReg, dst, zeroStdMask);
+        }
+        Reg::Div(dst, dst, scaleReg, validMask);
+    }
+}
+
 __aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squareSum, __ubuf__ float* mean,
                                         __ubuf__ float* unbiasedVar, __ubuf__ float* stdValue,
                                         __ubuf__ float* sumForNormalize, int64_t count, float invR,
-                                        float invRCorrection, float bessel, float epsilon)
+                                        float invRCorrection, float rForZeroCheck, float bessel, float epsilon)
 {
     __VEC_SCOPE__
     {
@@ -153,6 +179,32 @@ __aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squ
         Reg::Select(varReg, varReg, simpleVarReg, meanSquareFiniteMask);
 
         Reg::Duplicate(zeroReg, 0.0f, validMask);
+
+        // A two-float reciprocal still has a third-order residual. It can
+        // manufacture a tiny positive variance for an exactly constant plane
+        // (for example sum=square_sum=R=3). Use two exact FMA products to
+        // recognize square_sum * R == sum * sum. In those lanes retain the
+        // public FP32 expression, including its rounding sign, rather than
+        // replacing a genuine small variance whose products are not equal.
+        Reg::Duplicate(specialReg, rForZeroCheck, validMask);
+        Reg::Mul(meanSquareErrorReg, squareReg, specialReg, validMask);
+        Reg::Muls(meanErrorReg, squareReg, 1.0f, validMask);
+        Reg::Muls(tempReg, meanSquareErrorReg, -1.0f, validMask);
+        Reg::MulDstAdd(meanErrorReg, specialReg, tempReg, validMask);
+        Reg::Mul(finiteCheckReg, sumReg, sumReg, validMask);
+        Reg::Muls(varErrorReg, sumReg, 1.0f, validMask);
+        Reg::Muls(tempReg, finiteCheckReg, -1.0f, validMask);
+        Reg::MulDstAdd(varErrorReg, sumReg, tempReg, validMask);
+        Reg::Compare<float, CMPMODE::EQ>(scaledSquareFiniteMask, meanSquareErrorReg, finiteCheckReg, validMask);
+        Reg::Compare<float, CMPMODE::EQ>(meanSquareFiniteMask, meanErrorReg, varErrorReg, validMask);
+        Reg::Compares<float, CMPMODE::GT>(negativeMask, meanSquareErrorReg, 0.0f, validMask);
+        Reg::Sub(tempReg, meanSquareErrorReg, meanSquareErrorReg, validMask);
+        Reg::Compares<float, CMPMODE::EQ>(positiveMask, tempReg, 0.0f, validMask);
+        Reg::MaskAnd(zeroMask, scaledSquareFiniteMask, meanSquareFiniteMask, validMask);
+        Reg::MaskAnd(zeroMask, zeroMask, positiveMask, validMask);
+        Reg::MaskAnd(zeroMask, zeroMask, negativeMask, validMask);
+        Reg::Select(varReg, simpleVarReg, varReg, zeroMask);
+
         Reg::Compares<float, CMPMODE::LT>(negativeMask, varReg, 0.0f, validMask);
         Reg::Select(varReg, zeroReg, varReg, negativeMask);
         Reg::Adds(tempReg, varReg, epsilon, validMask);
@@ -290,9 +342,11 @@ protected:
         LocalTensor<float> squareLocal = StageStat(statBQue_, squareSumGm_, statOffset, count);
         // Bias staging holds the original sum for no-affine centering. It is
         // overwritten by beta when the complete affine pair is present.
+        const float rForZeroCheck = (tiling_->r <= MAX_EXACT_FP32_INTEGER) ? static_cast<float>(tiling_->r) :
+                                                                             static_cast<float>(NAN);
         ComputeBaseStats((__ubuf__ float*)sumLocal.GetPhyAddr(), (__ubuf__ float*)squareLocal.GetPhyAddr(), MeanAddr(),
                          VarAddr(), ScaleAddr(), BiasAddr(), count, tiling_->invR, tiling_->invRCorrection,
-                         tiling_->bessel, tiling_->epsilon);
+                         rForZeroCheck, tiling_->bessel, tiling_->epsilon);
         statAQue_.FreeTensor(sumLocal);
         statBQue_.FreeTensor(squareLocal);
 

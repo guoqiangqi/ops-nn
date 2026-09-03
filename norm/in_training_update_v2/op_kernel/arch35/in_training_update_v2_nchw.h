@@ -108,6 +108,16 @@ private:
 
     __aicore__ inline void ComputeSingleSpatialSpan(__ubuf__ T* x, __ubuf__ T* y, int64_t count)
     {
+        if (this->tiling_->epsilon == 0.0f) {
+            ComputeSingleSpatialSpanImpl<true>(x, y, count);
+        } else {
+            ComputeSingleSpatialSpanImpl<false>(x, y, count);
+        }
+    }
+
+    template <bool ZERO_EPSILON>
+    __aicore__ inline void ComputeSingleSpatialSpanImpl(__ubuf__ T* x, __ubuf__ T* y, int64_t count)
+    {
         __ubuf__ float* sum = this->BiasAddr();
         __ubuf__ float* mean = this->MeanAddr();
         __ubuf__ float* scale = this->ScaleAddr();
@@ -130,18 +140,13 @@ private:
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(betaReg, beta);
             } else {
                 Reg::LoadAlign<float, LoadDist::DIST_NORM>(sumReg, sum);
+                if constexpr (ZERO_EPSILON) {
+                    Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
+                }
             }
-            if constexpr (HAS_AFFINE) {
-                LoadXToFp32(x, xReg, validMask, 0);
-                Reg::Sub(yReg, xReg, meanReg, validMask);
-                Reg::Mul(yReg, yReg, scaleReg, validMask);
-                Reg::Add(yReg, yReg, betaReg, validMask);
-            } else {
-                LoadXToFp32(x, yReg, validMask, 0);
-                Reg::Axpy(yReg, sumReg, negativeInvR, validMask);
-                Reg::Axpy(yReg, sumReg, negativeInvRCorrection, validMask);
-                Reg::Div(yReg, yReg, scaleReg, validMask);
-            }
+            LoadXToFp32(x, xReg, validMask, 0);
+            ComputeNormalizedY<HAS_AFFINE, ZERO_EPSILON>(yReg, xReg, sumReg, meanReg, scaleReg, betaReg, negativeInvR,
+                                                         negativeInvRCorrection, validMask);
             StoreFp32ToY(y, yReg, validMask, 0);
         }
     }
@@ -172,6 +177,16 @@ private:
 
     __aicore__ inline void ComputeTile(__ubuf__ T* x, __ubuf__ T* y, uint32_t coefficientIndex, int64_t extent)
     {
+        if (this->tiling_->epsilon == 0.0f) {
+            ComputeTileImpl<true>(x, y, coefficientIndex, extent);
+        } else {
+            ComputeTileImpl<false>(x, y, coefficientIndex, extent);
+        }
+    }
+
+    template <bool ZERO_EPSILON>
+    __aicore__ inline void ComputeTileImpl(__ubuf__ T* x, __ubuf__ T* y, uint32_t coefficientIndex, int64_t extent)
+    {
         __ubuf__ float* sum = this->BiasAddr();
         __ubuf__ float* mean = this->MeanAddr();
         __ubuf__ float* scale = this->ScaleAddr();
@@ -196,37 +211,24 @@ private:
                 Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(betaReg, beta + coefficientIndex);
             } else {
                 Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(sumReg, sum + coefficientIndex);
+                if constexpr (ZERO_EPSILON) {
+                    Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, mean + coefficientIndex);
+                }
             }
             for (uint16_t loop = 0; loop < fullLoops; ++loop) {
                 const uint32_t offset = loop * VL_FP32;
-                if constexpr (HAS_AFFINE) {
-                    LoadXToFp32(x, xReg, fullMask, offset);
-                    Reg::Sub(yReg, xReg, meanReg, fullMask);
-                    Reg::Mul(yReg, yReg, scaleReg, fullMask);
-                    Reg::Add(yReg, yReg, betaReg, fullMask);
-                } else {
-                    LoadXToFp32(x, yReg, fullMask, offset);
-                    Reg::Axpy(yReg, sumReg, negativeInvR, fullMask);
-                    Reg::Axpy(yReg, sumReg, negativeInvRCorrection, fullMask);
-                    Reg::Div(yReg, yReg, scaleReg, fullMask);
-                }
+                LoadXToFp32(x, xReg, fullMask, offset);
+                ComputeNormalizedY<HAS_AFFINE, ZERO_EPSILON>(yReg, xReg, sumReg, meanReg, scaleReg, betaReg,
+                                                             negativeInvR, negativeInvRCorrection, fullMask);
                 StoreFp32ToY(y, yReg, fullMask, offset);
             }
             for (uint16_t loop = fullLoops; loop < totalLoops; ++loop) {
                 uint32_t tail = tailCount;
                 MaskReg tailMask = UpdateMask<float>(tail);
                 const uint32_t offset = loop * VL_FP32;
-                if constexpr (HAS_AFFINE) {
-                    LoadXToFp32(x, xReg, tailMask, offset);
-                    Reg::Sub(yReg, xReg, meanReg, tailMask);
-                    Reg::Mul(yReg, yReg, scaleReg, tailMask);
-                    Reg::Add(yReg, yReg, betaReg, tailMask);
-                } else {
-                    LoadXToFp32(x, yReg, tailMask, offset);
-                    Reg::Axpy(yReg, sumReg, negativeInvR, tailMask);
-                    Reg::Axpy(yReg, sumReg, negativeInvRCorrection, tailMask);
-                    Reg::Div(yReg, yReg, scaleReg, tailMask);
-                }
+                LoadXToFp32(x, xReg, tailMask, offset);
+                ComputeNormalizedY<HAS_AFFINE, ZERO_EPSILON>(yReg, xReg, sumReg, meanReg, scaleReg, betaReg,
+                                                             negativeInvR, negativeInvRCorrection, tailMask);
                 StoreFp32ToY(y, yReg, tailMask, offset);
             }
         }
