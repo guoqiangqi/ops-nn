@@ -366,73 +366,6 @@ static inline aclnnStatus CheckInputDtypeValid(const QuantMatmulActivationQuantW
     return ACLNN_SUCCESS;
 }
 
-static inline aclnnStatus CheckMxfp8DtypeValid(const QuantMatmulActivationQuantWeightNzParams& params,
-                                               const char* apiName)
-{
-    if (CheckInputDtypeValid(params, apiName) != ACLNN_SUCCESS) {
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x1Scale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            apiName, "x1Scale", op::ToString(params.x1Scale->GetDataType()).GetString(),
-            "when the quantization mode is mx, the dtype of x1Scale must be FLOAT8_E8M0");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x2Scale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            apiName, "x2Scale", op::ToString(params.x2Scale->GetDataType()).GetString(),
-            "when the quantization mode is mx, the dtype of x2Scale must be FLOAT8_E8M0");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    OP_LOGD("QuantMatmulActivationQuant CheckMxfp8DtypeValid success.");
-    return ACLNN_SUCCESS;
-}
-
-static inline aclnnStatus CheckMxfp4DtypeValid(const QuantMatmulActivationQuantWeightNzParams& params,
-                                               const char* apiName)
-{
-    if (params.x1->GetDataType() != op::DataType::DT_FLOAT4_E2M1) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            apiName, "x1", op::ToString(params.x1->GetDataType()).GetString(),
-            "when the quantization mode is mx and x2 is FP4, the dtype of x1 must be FLOAT4_E2M1");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x2->GetDataType() != op::DataType::DT_FLOAT4_E2M1) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            apiName, "x2", op::ToString(params.x2->GetDataType()).GetString(),
-            "when the quantization mode is mx and x1 is FP4, the dtype of x2 must be FLOAT4_E2M1");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x1Scale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            apiName, "x1Scale", op::ToString(params.x1Scale->GetDataType()).GetString(),
-            "when the quantization mode is mx, the dtype of x1Scale must be FLOAT8_E8M0");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x2Scale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            apiName, "x2Scale", op::ToString(params.x2Scale->GetDataType()).GetString(),
-            "when the quantization mode is mx, the dtype of x2Scale must be FLOAT8_E8M0");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    OP_LOGD("QuantMatmulActivationQuant CheckMxfp4DtypeValid success.");
-    return ACLNN_SUCCESS;
-}
-
-static inline aclnnStatus CheckYDtypeMatch(const QuantMatmulActivationQuantWeightNzParams& params, const char* apiName)
-{
-    auto yDtype = params.y->GetDataType();
-    if (yDtype != static_cast<op::DataType>(params.y_dtype)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            apiName, "y", op::ToString(yDtype).GetString(),
-            FormatString("the dtype of y must be %s, which is the same as x1",
-                         op::ToString(static_cast<op::DataType>(params.y_dtype)).GetString())
-                .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    return ACLNN_SUCCESS;
-}
-
 static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantWeightNzParams& params, const char* apiName)
 {
     auto x1Dtype = params.x1->GetDataType();
@@ -441,7 +374,13 @@ static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantWeightNzPar
     auto x2ScaleDtype = params.x2Scale->GetDataType();
     auto yDtype = params.y->GetDataType();
     auto yScaleDtype = params.yScale->GetDataType();
-    if (IsMxFp8Input(params.x1, params.x2, params.y, params.yScale)) {
+
+    if (CheckInputDtypeValid(params, apiName) != ACLNN_SUCCESS) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    if (IsMxFp8Input(params.x1, params.x2, params.y, params.yScale) ||
+        IsMxFp4Input(params.x1, params.x2, params.y, params.yScale)) {
         CHECK_COND(IsMxQuantDim(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
                    "Check IsMxQuantDim failed.");
         if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
@@ -449,24 +388,28 @@ static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantWeightNzPar
                                                   "the dtype of bias must be FLOAT");
             return ACLNN_ERR_PARAM_INVALID;
         }
-        aclnnStatus ret = CheckMxfp8DtypeValid(params, apiName);
-        if (ret != ACLNN_SUCCESS) {
-            return ret;
-        }
-        return CheckYDtypeMatch(params, apiName);
-    } else if (IsMxFp4Input(params.x1, params.x2, params.y, params.yScale)) {
-        CHECK_COND(IsMxQuantDim(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
-                   "Check IsMxQuantDim failed.");
-        if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(apiName, "bias", op::ToString(params.bias->GetDataType()).GetString(),
-                                                  "the dtype of bias must be FLOAT");
+        if (x1ScaleDtype != op::DataType::DT_FLOAT8_E8M0) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                apiName, "x1Scale", op::ToString(x1ScaleDtype).GetString(),
+                "when the quantization mode is mx, the dtype of x1Scale must be FLOAT8_E8M0");
             return ACLNN_ERR_PARAM_INVALID;
         }
-        aclnnStatus ret = CheckMxfp4DtypeValid(params, apiName);
-        if (ret != ACLNN_SUCCESS) {
-            return ret;
+        if (x2ScaleDtype != op::DataType::DT_FLOAT8_E8M0) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                apiName, "x2Scale", op::ToString(x2ScaleDtype).GetString(),
+                "when the quantization mode is mx, the dtype of x2Scale must be FLOAT8_E8M0");
+            return ACLNN_ERR_PARAM_INVALID;
         }
-        return CheckYDtypeMatch(params, apiName);
+        if (yDtype != static_cast<op::DataType>(params.y_dtype)) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                apiName, "y", op::ToString(yDtype).GetString(),
+                FormatString("the dtype of y must be %s, which is the same as x1",
+                             op::ToString(static_cast<op::DataType>(params.y_dtype)).GetString())
+                    .c_str());
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        OP_LOGD("QuantMatmulActivationQuant CheckDtype success.");
+        return ACLNN_SUCCESS;
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName, "x1, x2, x1Scale, x2Scale, y, yScale",
