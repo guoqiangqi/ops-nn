@@ -44,6 +44,21 @@ auto BuildContext(gert::Shape* inputShape, gert::Shape* outputShape, int64_t out
         .Build();
 }
 
+auto BuildDataTypeContext(int64_t outputDtype)
+{
+    const ge::DataType inputDtype = ge::DT_FLOAT;
+    ge::DataType outputDataType = ge::DT_UNDEFINED;
+    return gert::InferDataTypeContextFaker()
+        .NodeIoNum(1, 1)
+        .IrInputNum({1})
+        .InputDataTypes({&inputDtype})
+        .OutputDataTypes({&outputDataType})
+        .NodeAttrs({{"boundaries", AnyValue::CreateFrom<std::vector<float>>({1.0F, 3.0F, 5.0F})},
+                    {"dtype", AnyValue::CreateFrom<int64_t>(outputDtype)},
+                    {"right", AnyValue::CreateFrom<bool>(false)}})
+        .Build();
+}
+
 } // namespace
 
 class BucketizeInfershapeTest : public testing::Test {
@@ -71,9 +86,7 @@ TEST_F(BucketizeInfershapeTest, InferDataTypeReturnsInt32)
     ASSERT_NE(opImpl, nullptr);
     ASSERT_NE(opImpl->infer_datatype, nullptr);
 
-    gert::Shape inputShape = {8, 4};
-    gert::Shape outputShape = {};
-    auto holder = BuildContext(&inputShape, &outputShape, ge::DT_INT32);
+    auto holder = BuildDataTypeContext(ge::DT_INT32);
 
     auto context = holder.GetContext<gert::InferDataTypeContext>();
     ASSERT_NE(context, nullptr);
@@ -87,9 +100,7 @@ TEST_F(BucketizeInfershapeTest, InferDataTypeReturnsInt64)
     ASSERT_NE(opImpl, nullptr);
     ASSERT_NE(opImpl->infer_datatype, nullptr);
 
-    gert::Shape inputShape = {8, 4};
-    gert::Shape outputShape = {};
-    auto holder = BuildContext(&inputShape, &outputShape, ge::DT_INT64);
+    auto holder = BuildDataTypeContext(ge::DT_INT64);
 
     auto context = holder.GetContext<gert::InferDataTypeContext>();
     ASSERT_NE(context, nullptr);
