@@ -256,7 +256,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn_return_code.md">aclnn返回码</a>。
 
-  一段接口完成入参校验，出现以下场景时报错：
+  第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
     <col style="width:250px">
@@ -284,7 +284,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
     <tr><td align="left">scale和bias输入shape不对。</td></tr>
     <tr><td align="left">output的shape不满足infershape结果。</td></tr>
     <tr><td align="left">传入tensor中任意维度为零的均不满足要求。</td></tr>
-    <tr><td align="left">input空间尺度在padding操作后小于weight(经过dilation扩张（如存在dilation>1的情况）)的空间尺度。</td></tr>
+    <tr><td align="left">input空间尺度在padding操作后小于weight（经过dilation扩张（如存在dilation>1的情况））的空间尺度。</td></tr>
     <tr><td align="left">weight和input通道数不满足要求。</td></tr>
     <tr><td align="left">weight的转化前后shape不满足转化关系。</td></tr>
     <tr><td align="left">stride、dilation小于0情况下不满足要求。</td></tr>
@@ -422,7 +422,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
 
 不同产品型号请参考使用不同的main函数。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -560,7 +560,6 @@ int aclnnQuantConvolutionWeightNzTest(int32_t deviceId, aclrtStream& stream, std
   std::vector<int64_t> shapeResult = {2, 2, 32, 32, 32};
   std::vector<int64_t> convStrides;
   std::vector<int64_t> convPads;
-  std::vector<int64_t> convOutPads;
   std::vector<int64_t> convDilations;
 
   void* deviceDataA = nullptr;
@@ -583,7 +582,6 @@ int aclnnQuantConvolutionWeightNzTest(int32_t deviceId, aclrtStream& stream, std
   std::vector<uint16_t> outputData(GetShapeSize(shapeResult), 1);
   convStrides = {1, 1, 1};
   convPads = {1, 1, 1};
-  convOutPads = {1, 1, 1};
   convDilations = {1, 1, 1};
   aclDataType inputDtype = dtypesInfo[0];
   aclDataType weightDtype = dtypesInfo[1];
@@ -626,9 +624,6 @@ int aclnnQuantConvolutionWeightNzTest(int32_t deviceId, aclrtStream& stream, std
   aclIntArray *pads = aclCreateIntArray(convPads.data(), 3);
   std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray *)> padsPtr(pads, aclDestroyIntArray);
   CHECK_FREE_RET(pads != nullptr, return ACL_ERROR_INTERNAL_ERROR);
-  aclIntArray *outPads = aclCreateIntArray(convOutPads.data(), 3);
-  std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray *)> outPadsPtr(outPads, aclDestroyIntArray);
-  CHECK_FREE_RET(outPads != nullptr, return ACL_ERROR_INTERNAL_ERROR);
   aclIntArray *dilations = aclCreateIntArray(convDilations.data(), 3);
   std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray *)> dilationsPtr(dilations, aclDestroyIntArray);
   CHECK_FREE_RET(dilations != nullptr, return ACL_ERROR_INTERNAL_ERROR);
@@ -644,7 +639,7 @@ int aclnnQuantConvolutionWeightNzTest(int32_t deviceId, aclrtStream& stream, std
   int actualFormat;
   // weight转FRACTAL_Z_3D
   // 计算目标tensor的shape和format
-  ret = aclnnNpuFormatCastCalculateSizeAndFormat(weight, 33, -1, &dstShape, &dstShapeSize, &actualFormat);
+  ret = aclnnNpuFormatCastCalculateSizeAndFormat(weight, aclFormat::ACL_FRACTAL_Z_3D, -1, &dstShape, &dstShapeSize, &actualFormat);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret); return ret);
   std::vector<int8_t> weightNzData(GetShapeSize(shapeWeight), 1);
   ret = CreateAclTensorWithFormat(weightNzData, shapeWeight, &dstShape, &dstShapeSize, &deviceDataBNz, weightDtype, &weightNz, static_cast<aclFormat>(actualFormat));
@@ -665,7 +660,7 @@ int aclnnQuantConvolutionWeightNzTest(int32_t deviceId, aclrtStream& stream, std
   uint64_t workspaceSizeNz = 0;
   // 调用aclnnConvolutionWeightNz第一段接口
   ret = aclnnQuantConvolutionWeightNzGetWorkspaceSize(input, weightNz, bias, scale, nullptr, strides, pads, dilations,
-                                              false, outPads, 1, 0, nullptr, result, &workspaceSizeNz, &executor);
+                                              false, nullptr, 1, 0, nullptr, result, &workspaceSizeNz, &executor);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT(
     "aclnnQuantConvolutionWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
