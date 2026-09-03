@@ -552,11 +552,14 @@ bool ComputeRLoopCnt(TilingContext& ctx)
 
 int64_t ComputeCacheCount(int64_t rLoopCntTotal)
 {
-    int64_t cacheCount = 0;
-    for (int64_t loops = rLoopCntTotal; loops > 0; loops >>= 1) {
+    if (rLoopCntTotal <= 0) {
+        return 0;
+    }
+    uint64_t cacheCount = 0;
+    for (uint64_t loops = static_cast<uint64_t>(rLoopCntTotal); loops > 0; loops >>= 1) {
         ++cacheCount;
     }
-    return cacheCount;
+    return static_cast<int64_t>(cacheCount);
 }
 
 bool FitsCache(TilingContext& ctx)

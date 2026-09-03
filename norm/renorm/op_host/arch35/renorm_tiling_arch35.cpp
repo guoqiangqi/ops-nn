@@ -50,10 +50,6 @@ static const int32_t REDUCE_AXIS_ONE = 1;
 // 实现与 Python math_isclose_impl 类似功能的函数
 static bool Isclose(float a, float b, float rel_tol = RENORM_FLT_EPSILON, float abs_tol = 0.0f)
 {
-    if (a == b) {
-        return true;
-    }
-
     if (std::isinf(a) || std::isinf(b)) {
         return false;
     }
@@ -379,7 +375,7 @@ ge::graphStatus Tiling4RenormFunc(gert::TilingContext* context)
 
     OP_LOGD(context->GetNodeName(), "Tiling4RenormFunc running begin");
 
-    auto compileInfo = reinterpret_cast<const ReduceOpCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const ReduceOpCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
 
     OP_LOGD(context->GetNodeName(), "Tiling4RenormFunc enter Renorm tiling.");
