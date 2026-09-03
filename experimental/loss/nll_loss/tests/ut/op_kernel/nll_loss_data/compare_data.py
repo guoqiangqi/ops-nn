@@ -27,6 +27,12 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         raise ValueError("d_type must be float16 or float32")
 
     data_same = True
+    if len(golden_file_lists) != len(output_file_lists):
+        print(
+            f"FAILED! golden files ({len(golden_file_lists)}) != output files ({len(output_file_lists)})"
+        )
+        exit(1)
+
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
