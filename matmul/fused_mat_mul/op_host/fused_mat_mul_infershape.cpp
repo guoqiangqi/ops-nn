@@ -92,7 +92,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     // 不支持bias的OpType拦截bias
     if (!IsInSupportedOpTypes(fused_op_type, kSupportedBiasOpTypes)) {
         OP_CHECK_IF(shape_bias != nullptr && shape_bias->GetDimNum() != 0,
-                    CUBE_INNER_ERR_REPORT(op_name, "not support bias in fused_op_type gelu_erf/gelu_tanh/scale_add"),
+                    CUBE_INNER_ERR_REPORT(op_name, "not support bias in fused_op_type %s", fused_op_type),
                     return ge::GRAPH_FAILED);
     }
     const bool is_quant_op = IsInSupportedOpTypes(fused_op_type, kQuantOpTypes);
