@@ -56,7 +56,7 @@ $$
     <tr>
       <td>updates</td>
       <td>输入</td>
-      <td>要减去的值，shape与indices的前缀维度匹配。</td>
+      <td>要减去的值，shape必须与indices.shape[:-1] + var.shape[indices.shape[-1]:]一致，即前部为索引批次维度、后部为被命中的var切片维度。</td>
       <td>FLOAT16、FLOAT、INT32、INT8、UINT8</td>
       <td>ND</td>
     </tr>
@@ -82,6 +82,12 @@ $$
 - var的rank必须大于等于indices的最后一维。
 - updates的shape必须与indices.shape[:-1] + var.shape[indices.shape[-1]:]一致。
 - indices值不支持越界。
+
+上述shape约束在InferShape与Tiling阶段均会校验，动态shape场景下的校验策略：
+
+- 任一输入为未知rank（-2）时，跳过全部校验，输出直接透传var的shape。
+- indices最后一维为未知维度（-1）时，跳过与索引深度相关的校验（var rank约束、updates shape约束）。
+- 其余维度为未知维度（-1）时，updates shape一致性校验中该维度按匹配处理。
 
 ## 调用说明
 

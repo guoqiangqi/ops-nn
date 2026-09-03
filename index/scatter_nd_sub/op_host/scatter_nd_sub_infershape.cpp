@@ -16,6 +16,14 @@
  *
  * Output shape = var shape
  * Output dtype = var dtype
+ *
+ * Shape constraints:
+ *   1. indices rank >= 2
+ *   2. var rank >= indices.shape[-1]
+ *   3. updates.shape == indices.shape[:-1] + var.shape[indices.shape[-1]:]
+ * Dynamic shape policy: unknown rank (-2) passes through var shape and skips
+ * all checks; unknown dim (-1), including indices.shape[-1], skips or matches
+ * the corresponding check.
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -26,7 +34,12 @@ using namespace ge;
 namespace ops {
 static constexpr int64_t IDX_VAR = 0;
 static constexpr int64_t IDX_INDICES = 1;
+static constexpr int64_t IDX_UPDATES = 2;
 static constexpr int64_t IDX_OUTPUT = 0;
+static constexpr int64_t INDICES_MIN_RANK = 2;
+
+// negative dim means unknown dim in dynamic shape scenario
+static bool DimMatch(int64_t actual, int64_t expected) { return actual < 0 || expected < 0 || actual == expected; }
 
 static ge::graphStatus InferShapeScatterNdSub(gert::InferShapeContext* context)
 {
@@ -40,21 +53,27 @@ static ge::graphStatus InferShapeScatterNdSub(gert::InferShapeContext* context)
     const gert::Shape* indicesShape = context->GetInputShape(IDX_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
 
-    // Validate: indices must have at least 1 dimension
-    if (indicesShape->GetDimNum() < 1) {
-        OP_LOGE(context->GetNodeName(), "indices must have at least 1 dimension");
-        return GRAPH_FAILED;
-    }
+    // Get updates shape for validation
+    const gert::Shape* updatesShape = context->GetInputShape(IDX_UPDATES);
+    OP_CHECK_NULL_WITH_CONTEXT(context, updatesShape);
 
     // Output shape = var shape
     gert::Shape* outputShape = context->GetOutputShape(IDX_OUTPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
 
     // Unknown rank (-2) 场景：跳过校验，输出直接透传 var shape
-    if (Ops::Base::IsUnknownRank(*varShape) || Ops::Base::IsUnknownRank(*indicesShape)) {
+    if (Ops::Base::IsUnknownRank(*varShape) || Ops::Base::IsUnknownRank(*indicesShape) ||
+        Ops::Base::IsUnknownRank(*updatesShape)) {
         OP_LOGD(context->GetNodeName(), "Input has unknown rank (-2), pass through var shape");
         *outputShape = *varShape;
         return GRAPH_SUCCESS;
+    }
+
+    // Validate: indices must have at least 2 dimensions
+    if (indicesShape->GetDimNum() < static_cast<size_t>(INDICES_MIN_RANK)) {
+        OP_LOGE(context->GetNodeName(), "indices must have at least %ld dimensions, got %zu", INDICES_MIN_RANK,
+                indicesShape->GetDimNum());
+        return GRAPH_FAILED;
     }
 
     // Validate: var rank >= indices last dim（indices 最后一维未知(-1)时跳过该校验）
@@ -65,6 +84,30 @@ static ge::graphStatus InferShapeScatterNdSub(gert::InferShapeContext* context)
     }
 
     auto varDimNum = varShape->GetDimNum();
+    auto indicesRank = indicesShape->GetDimNum();
+
+    // Validate: updates.shape == indices.shape[:-1] + var.shape[indices.shape[-1]:]
+    // （indices 最后一维未知(-1)时跳过该校验，其余未知维度(-1)按匹配处理）
+    if (indicesLastDim >= 0) {
+        int64_t expectedRank = static_cast<int64_t>(indicesRank) - 1 + static_cast<int64_t>(varDimNum) - indicesLastDim;
+        bool shapeMatch = (static_cast<int64_t>(updatesShape->GetDimNum()) == expectedRank);
+        for (size_t i = 0; shapeMatch && i < indicesRank - 1; i++) {
+            shapeMatch = DimMatch(updatesShape->GetDim(i), indicesShape->GetDim(i));
+        }
+        for (int64_t i = 0; shapeMatch && i < static_cast<int64_t>(varDimNum) - indicesLastDim; i++) {
+            shapeMatch = DimMatch(updatesShape->GetDim(static_cast<size_t>(indicesRank) - 1 + static_cast<size_t>(i)),
+                                  varShape->GetDim(static_cast<size_t>(indicesLastDim) + static_cast<size_t>(i)));
+        }
+        if (!shapeMatch) {
+            OP_LOGE(context->GetNodeName(),
+                    "the shape of updates must be indices.shape[:-1] + var.shape[indices.shape[-1]:], "
+                    "indices.shape = %s, var.shape = %s, updates.shape = %s",
+                    Ops::Base::ToString(*indicesShape).c_str(), Ops::Base::ToString(*varShape).c_str(),
+                    Ops::Base::ToString(*updatesShape).c_str());
+            return GRAPH_FAILED;
+        }
+    }
+
     outputShape->SetDimNum(varDimNum);
     for (size_t i = 0; i < varDimNum; i++) {
         outputShape->SetDim(i, varShape->GetDim(i));
