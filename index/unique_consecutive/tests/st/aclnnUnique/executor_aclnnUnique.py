@@ -34,7 +34,7 @@ class aclnnUniqueExecutor(BaseApi):
                 valueOut = torch.unique(input, sorted, returnInverse, False)
                 inverseOut = torch.zeros(input.shape, dtype=torch.int64)
             return valueOut, inverseOut
-    
+
 @register("aclnn_function")
 class exec_unique2(AclnnBaseApi):
     def __call__(self):
