@@ -94,6 +94,52 @@ TEST_F(DynamicBlockQuantTest, dynamic_block_quant_infershape_test_case_3)
     EXPECT_EQ(output_scale_desc.GetShape().GetDims(), expected_scale_shape);
 }
 
+TEST_F(DynamicBlockQuantTest, dynamic_block_quant_infershape_test_case_4)
+{
+    ge::op::DynamicBlockQuant quant_op;
+    ge::TensorDesc XDesc;
+    ge::Shape xShape({3, 128, 512});
+    XDesc.SetDataType(ge::DT_FLOAT16);
+    XDesc.SetShape(xShape);
+    XDesc.SetOriginShape(xShape);
+    quant_op.UpdateInputDesc("x", XDesc);
+
+    Runtime2TestParam param{
+        {"min_scale", "round_mode", "dst_type", "row_block_size", "col_block_size", "dst_type_max"}};
+    EXPECT_EQ(InferShapeTest(quant_op, param), ge::GRAPH_SUCCESS);
+
+    auto output_y_desc = quant_op.GetOutputDesc(0);
+    auto output_scale_desc = quant_op.GetOutputDesc(1);
+    std::vector<int64_t> expected_y_shape = {3, 128, 512};
+    std::vector<int64_t> expected_scale_shape = {3, 128, 4};
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_scale_desc.GetShape().GetDims(), expected_scale_shape);
+}
+
+TEST_F(DynamicBlockQuantTest, dynamic_block_quant_infershape_test_case_5)
+{
+    ge::op::DynamicBlockQuant quant_op;
+    ge::TensorDesc XDesc;
+    ge::Shape xShape({2, 256, 640});
+    XDesc.SetDataType(ge::DT_FLOAT16);
+    XDesc.SetShape(xShape);
+    XDesc.SetOriginShape(xShape);
+    quant_op.UpdateInputDesc("x", XDesc);
+    quant_op.SetAttr("row_block_size", 32);
+    quant_op.SetAttr("col_block_size", 64);
+
+    Runtime2TestParam param{
+        {"min_scale", "round_mode", "dst_type", "row_block_size", "col_block_size", "dst_type_max"}};
+    EXPECT_EQ(InferShapeTest(quant_op, param), ge::GRAPH_SUCCESS);
+
+    auto output_y_desc = quant_op.GetOutputDesc(0);
+    auto output_scale_desc = quant_op.GetOutputDesc(1);
+    std::vector<int64_t> expected_y_shape = {2, 256, 640};
+    std::vector<int64_t> expected_scale_shape = {2, 8, 10};
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_scale_desc.GetShape().GetDims(), expected_scale_shape);
+}
+
 TEST_F(DynamicBlockQuantTest, dynamic_block_quant_infershape_fail_test_case)
 {
     ge::op::DynamicBlockQuant quant_op;
