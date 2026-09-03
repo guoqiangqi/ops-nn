@@ -1,8 +1,8 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
- * Please refer to the License for details. You may not use this file in compliance with the License.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -127,16 +127,16 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         ge::Format storageFormat = desc->GetFormat().GetStorageFormat();
         ge::Format originFormat = desc->GetOriginFormat();
         OP_CHECK_IF(storageFormat != ge::FORMAT_ND || originFormat != ge::FORMAT_ND,
-                    OP_LOGE(context, "InplaceApplyAddSign: input %s format %d/%d not supported, only ND",
-                            inputNames[i], static_cast<int>(storageFormat), static_cast<int>(originFormat)),
+                    OP_LOGE(context, "InplaceApplyAddSign: input %s format %d/%d not supported, only ND", inputNames[i],
+                            static_cast<int>(storageFormat), static_cast<int>(originFormat)),
                     return ge::GRAPH_FAILED);
         if (i == 0) {
             continue;
         }
         auto dt = desc->GetDataType();
         OP_CHECK_IF(dt != *dataType,
-                    OP_LOGE(context, "InplaceApplyAddSign: input %s dtype %d mismatch with var dtype %d",
-                            inputNames[i], static_cast<int>(dt), static_cast<int>(*dataType)),
+                    OP_LOGE(context, "InplaceApplyAddSign: input %s dtype %d mismatch with var dtype %d", inputNames[i],
+                            static_cast<int>(dt), static_cast<int>(*dataType)),
                     return ge::GRAPH_FAILED);
     }
 
@@ -158,8 +158,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                 return ge::GRAPH_FAILED);
 
     const char* scalarNames[] = {"lr", "alpha", "sign_decay", "beta"};
-    constexpr int64_t scalarIndices[] = {LR_INPUT_INDEX, ALPHA_INPUT_INDEX, SIGN_DECAY_INPUT_INDEX,
-                                         BETA_INPUT_INDEX};
+    constexpr int64_t scalarIndices[] = {LR_INPUT_INDEX, ALPHA_INPUT_INDEX, SIGN_DECAY_INPUT_INDEX, BETA_INPUT_INDEX};
     for (size_t i = 0; i < sizeof(scalarIndices) / sizeof(scalarIndices[0]); ++i) {
         auto scalarInput = context->GetInputShape(scalarIndices[i]);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);

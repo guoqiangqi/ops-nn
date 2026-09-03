@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software and can be redistributed according to the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You should refer to the License for details.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -48,8 +48,8 @@ template <typename T>
 class InplaceApplyAddSign {
 public:
     __aicore__ inline InplaceApplyAddSign() {}
-    __aicore__ inline void Init(GM_ADDR var, GM_ADDR m, GM_ADDR lr, GM_ADDR alpha, GM_ADDR sign_decay,
-                                GM_ADDR beta, GM_ADDR grad, GM_ADDR var_out, GM_ADDR m_out,
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR m, GM_ADDR lr, GM_ADDR alpha, GM_ADDR sign_decay, GM_ADDR beta,
+                                GM_ADDR grad, GM_ADDR var_out, GM_ADDR m_out,
                                 const InplaceApplyAddSignTilingData* tilingData);
     __aicore__ inline void Process();
 
@@ -62,10 +62,9 @@ private:
     __aicore__ inline void ComputeUpdateFp32(const AscendC::LocalTensor<float>& mIn,
                                              const AscendC::LocalTensor<float>& gradIn,
                                              const AscendC::LocalTensor<float>& varIn,
-                                             AscendC::LocalTensor<float>& mOut,
-                                             AscendC::LocalTensor<float>& varOut,
-                                             AscendC::LocalTensor<float>& tmp0,
-                                             AscendC::LocalTensor<float>& tmp1, int64_t count);
+                                             AscendC::LocalTensor<float>& mOut, AscendC::LocalTensor<float>& varOut,
+                                             AscendC::LocalTensor<float>& tmp0, AscendC::LocalTensor<float>& tmp1,
+                                             int64_t count);
 
     TPipe pipe;
 
@@ -146,9 +145,8 @@ __aicore__ inline void InplaceApplyAddSign<T>::LoadScalarFromGm(GM_ADDR scalarAd
 // ============================================================================
 template <typename T>
 __aicore__ inline void InplaceApplyAddSign<T>::Init(GM_ADDR var, GM_ADDR m, GM_ADDR lr, GM_ADDR alpha,
-                                                    GM_ADDR sign_decay, GM_ADDR beta, GM_ADDR grad,
-                                                    GM_ADDR var_out, GM_ADDR m_out,
-                                                    const InplaceApplyAddSignTilingData* tilingData)
+                                                    GM_ADDR sign_decay, GM_ADDR beta, GM_ADDR grad, GM_ADDR var_out,
+                                                    GM_ADDR m_out, const InplaceApplyAddSignTilingData* tilingData)
 {
     totalElements_ = tilingData->totalElements;
     blockFormer_ = tilingData->blockFormer;
@@ -277,9 +275,8 @@ __aicore__ inline void InplaceApplyAddSign<T>::CopyIn(int64_t offset, int64_t co
 template <typename T>
 __aicore__ inline void InplaceApplyAddSign<T>::ComputeUpdateFp32(
     const AscendC::LocalTensor<float>& mIn, const AscendC::LocalTensor<float>& gradIn,
-    const AscendC::LocalTensor<float>& varIn, AscendC::LocalTensor<float>& mOut,
-    AscendC::LocalTensor<float>& varOut, AscendC::LocalTensor<float>& tmp0,
-    AscendC::LocalTensor<float>& tmp1, int64_t count)
+    const AscendC::LocalTensor<float>& varIn, AscendC::LocalTensor<float>& mOut, AscendC::LocalTensor<float>& varOut,
+    AscendC::LocalTensor<float>& tmp0, AscendC::LocalTensor<float>& tmp1, int64_t count)
 {
     // m_out = beta * m + (1 - beta) * grad
     AscendC::Muls(tmp0, mIn, beta_, count);

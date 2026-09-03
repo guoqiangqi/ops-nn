@@ -1,8 +1,8 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
- * Please refer to the License for details. You may not use this file in compliance with the License.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -79,15 +79,9 @@ struct ExpectedTiling {
     uint32_t ctxBlockDim;
 };
 
-static int64_t UtCeilDiv(int64_t a, int64_t b)
-{
-    return (a + b - 1) / b;
-}
+static int64_t UtCeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
 
-static int64_t UtCeilAlign(int64_t a, int64_t b)
-{
-    return UtCeilDiv(a, b) * b;
-}
+static int64_t UtCeilAlign(int64_t a, int64_t b) { return UtCeilDiv(a, b) * b; }
 
 static ExpectedTiling OracleComputeTiling(ge::DataType varDtype, const vector<int64_t>& varDims)
 {
@@ -117,14 +111,13 @@ static ExpectedTiling OracleComputeTiling(ge::DataType varDtype, const vector<in
     }
 
     // CalcBlockTiling
-    uint32_t calcCoreNum = static_cast<uint32_t>(
-        (totalElements * minDtypeBits + UT_MIN_TILING_BITS - 1) / UT_MIN_TILING_BITS);
+    uint32_t calcCoreNum = static_cast<uint32_t>((totalElements * minDtypeBits + UT_MIN_TILING_BITS - 1) /
+                                                 UT_MIN_TILING_BITS);
     calcCoreNum = std::min(calcCoreNum, static_cast<uint32_t>(UT_CORE_NUM));
     if (calcCoreNum == 0) {
         calcCoreNum = 1;
     }
-    exp.blockFormer = static_cast<uint32_t>(
-        UtCeilAlign(UtCeilDiv(totalElements, calcCoreNum), UT_ELEM_ALIGN_FACTOR));
+    exp.blockFormer = static_cast<uint32_t>(UtCeilAlign(UtCeilDiv(totalElements, calcCoreNum), UT_ELEM_ALIGN_FACTOR));
     if (exp.blockFormer > exp.ubFormer) {
         exp.blockFormer = (exp.ubFormer / UT_ELEM_ALIGN_FACTOR) * UT_ELEM_ALIGN_FACTOR;
         if (exp.blockFormer == 0) {
@@ -139,8 +132,7 @@ static ExpectedTiling OracleComputeTiling(ge::DataType varDtype, const vector<in
     exp.ubTailOfFormerBlock = exp.blockFormer - (exp.ubLoopOfFormerBlock - 1) * exp.ubFormer;
     int64_t blockTail = totalElements - static_cast<int64_t>(exp.blockNum - 1) * exp.blockFormer;
     exp.ubLoopOfTailBlock = static_cast<uint32_t>(UtCeilDiv(blockTail, exp.ubFormer));
-    exp.ubTailOfTailBlock = static_cast<uint32_t>(
-        blockTail - (exp.ubLoopOfTailBlock - 1) * exp.ubFormer);
+    exp.ubTailOfTailBlock = static_cast<uint32_t>(blockTail - (exp.ubLoopOfTailBlock - 1) * exp.ubFormer);
 
     exp.totalElements = static_cast<uint32_t>(totalElements);
     exp.ctxBlockDim = exp.blockDim;
@@ -149,11 +141,9 @@ static ExpectedTiling OracleComputeTiling(ge::DataType varDtype, const vector<in
 
 // ===== 测试基础设施 =====
 
-static void DoTestGeneral(ge::DataType varDtype, ge::graphStatus expectStatus,
-                          std::initializer_list<int64_t> varDims, std::initializer_list<int64_t> mDims,
-                          std::initializer_list<int64_t> gradDims,
-                          std::initializer_list<int64_t> lrDims = {1},
-                          std::initializer_list<int64_t> alphaDims = {1},
+static void DoTestGeneral(ge::DataType varDtype, ge::graphStatus expectStatus, std::initializer_list<int64_t> varDims,
+                          std::initializer_list<int64_t> mDims, std::initializer_list<int64_t> gradDims,
+                          std::initializer_list<int64_t> lrDims = {1}, std::initializer_list<int64_t> alphaDims = {1},
                           std::initializer_list<int64_t> signDecayDims = {1},
                           std::initializer_list<int64_t> betaDims = {1})
 {
@@ -199,8 +189,7 @@ static void DoTestGeneral(ge::DataType varDtype, ge::graphStatus expectStatus,
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec",
-                                                                                            aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
@@ -239,8 +228,7 @@ static void DoTestGeneral(ge::DataType varDtype, ge::graphStatus expectStatus,
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), expectStatus);
 
@@ -374,20 +362,11 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_ub_constant
     DoTest(ge::DT_FLOAT, {100000});
 }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_rank0_scalar)
-{
-    DoTest(ge::DT_FLOAT, {});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_rank0_scalar) { DoTest(ge::DT_FLOAT, {}); }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_empty_tensor)
-{
-    DoTest(ge::DT_FLOAT, {0, 4});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_empty_tensor) { DoTest(ge::DT_FLOAT, {0, 4}); }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_boundary_align512)
-{
-    DoTest(ge::DT_FLOAT, {512});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_boundary_align512) { DoTest(ge::DT_FLOAT, {512}); }
 
 TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_boundary_over_align512)
 {
@@ -424,10 +403,7 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_multi_block
     DoTest(ge::DT_FLOAT, {1124});
 }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_small_shape)
-{
-    DoTest(ge::DT_FLOAT, {8});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_small_shape) { DoTest(ge::DT_FLOAT, {8}); }
 
 // ======================== FP16 normal cases ========================
 
@@ -440,15 +416,9 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_ub_constant
     DoTest(ge::DT_FLOAT16, {100000});
 }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_rank0_scalar)
-{
-    DoTest(ge::DT_FLOAT16, {});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_rank0_scalar) { DoTest(ge::DT_FLOAT16, {}); }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_empty_tensor)
-{
-    DoTest(ge::DT_FLOAT16, {0, 4});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_empty_tensor) { DoTest(ge::DT_FLOAT16, {0, 4}); }
 
 TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_boundary_align512)
 {
@@ -470,10 +440,7 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_non_aligned
     DoTest(ge::DT_FLOAT16, {3, 3, 77});
 }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_deepfm)
-{
-    DoTest(ge::DT_FLOAT16, {262144, 64});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_deepfm) { DoTest(ge::DT_FLOAT16, {262144, 64}); }
 
 TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_multi_block_non_aligned_tail)
 {
@@ -485,10 +452,7 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_ub_multi_ti
     DoTest(ge::DT_FLOAT16, {400000});
 }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_small_shape)
-{
-    DoTest(ge::DT_FLOAT16, {8});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_small_shape) { DoTest(ge::DT_FLOAT16, {8}); }
 
 // ======================== BF16 normal cases ========================
 
@@ -499,20 +463,11 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_ub_constant
     DoTest(ge::DT_BF16, {100000});
 }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_rank0_scalar)
-{
-    DoTest(ge::DT_BF16, {});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_rank0_scalar) { DoTest(ge::DT_BF16, {}); }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_empty_tensor)
-{
-    DoTest(ge::DT_BF16, {0, 4});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_empty_tensor) { DoTest(ge::DT_BF16, {0, 4}); }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_boundary_align512)
-{
-    DoTest(ge::DT_BF16, {512});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_boundary_align512) { DoTest(ge::DT_BF16, {512}); }
 
 TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_boundary_over_align512)
 {
@@ -529,10 +484,7 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_non_aligned
     DoTest(ge::DT_BF16, {3, 3, 77});
 }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_deepfm)
-{
-    DoTest(ge::DT_BF16, {262144, 64});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_deepfm) { DoTest(ge::DT_BF16, {262144, 64}); }
 
 TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_multi_block_non_aligned_tail)
 {
@@ -544,12 +496,6 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_ub_multi_ti
     DoTest(ge::DT_BF16, {400000});
 }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_small_shape)
-{
-    DoTest(ge::DT_BF16, {8});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_small_shape) { DoTest(ge::DT_BF16, {8}); }
 
-TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_medium_shape)
-{
-    DoTest(ge::DT_BF16, {1024});
-}
+TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_medium_shape) { DoTest(ge::DT_BF16, {1024}); }

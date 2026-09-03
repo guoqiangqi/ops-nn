@@ -44,12 +44,12 @@ using std::vector;
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                                  \
     auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);                        \
     TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, \
-                                                             intputDtype);                                           \
+                                                            intputDtype);                                           \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
     placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                           \
     Tensor tensor_placeholder##intputIndex;                                                                         \
     ret = GenOnesDataFloat32(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                     \
-                              placeholder##intputIndex##_desc, 2);                                                   \
+                             placeholder##intputIndex##_desc, 2);                                                   \
     if (ret != SUCCESS) {                                                                                           \
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                              \
         return FAILED;                                                                                              \
@@ -67,7 +67,7 @@ using std::vector;
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                                  \
     auto placeholder##intputIndex = op::Const("placeholder" + intputIndex);                                         \
     TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, \
-                                                             intputDtype);                                           \
+                                                            intputDtype);                                           \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
     placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                           \
     Tensor tensor_placeholder##intputIndex;                                                                         \

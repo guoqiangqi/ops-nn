@@ -25,7 +25,7 @@ namespace ops {
 //   Derivation: var_out.dtype = var.dtype, m_out.dtype = m.dtype.
 //   Rejects (returns GRAPH_FAILED) when var.dtype != m.dtype (dtype mismatch).
 //   Returns ge::GRAPH_SUCCESS on valid derivation, GRAPH_FAILED on mismatch.
-static ge::graphStatus InferDataTypeForInplaceApplyAddSign(gert::InferDataTypeContext *context)
+static ge::graphStatus InferDataTypeForInplaceApplyAddSign(gert::InferDataTypeContext* context)
 {
     const ge::DataType varDataType = context->GetInputDataType(0);
     const ge::DataType mDataType = context->GetInputDataType(1);

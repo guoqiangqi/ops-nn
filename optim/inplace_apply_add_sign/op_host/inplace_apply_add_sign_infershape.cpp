@@ -1,8 +1,8 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
- * Please refer to the License for details. You may not use this file in compliance with the License.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -29,24 +29,23 @@ namespace ops {
 //   When either var or m is unknown rank, both outputs inherit unknown rank
 //   because var.shape == m.shape (merge constraint).
 //   Returns GRAPH_FAILED on null input/output shape pointers.
-static ge::graphStatus InferShapeForInplaceApplyAddSign(gert::InferShapeContext *context)
+static ge::graphStatus InferShapeForInplaceApplyAddSign(gert::InferShapeContext* context)
 {
-    const gert::Shape *varShape = context->GetInputShape(0);
-    const gert::Shape *mShape = context->GetInputShape(1);
-    gert::Shape *varOutShape = context->GetOutputShape(0);
-    gert::Shape *mOutShape = context->GetOutputShape(1);
-    if (varShape == nullptr || mShape == nullptr ||
-        varOutShape == nullptr || mOutShape == nullptr) {
+    const gert::Shape* varShape = context->GetInputShape(0);
+    const gert::Shape* mShape = context->GetInputShape(1);
+    gert::Shape* varOutShape = context->GetOutputShape(0);
+    gert::Shape* mOutShape = context->GetOutputShape(1);
+    if (varShape == nullptr || mShape == nullptr || varOutShape == nullptr || mOutShape == nullptr) {
         OP_LOGE(context, "InplaceApplyAddSign: input/output shape ptr is null, var=%p, m=%p, var_out=%p, m_out=%p.",
-                static_cast<const void *>(varShape), static_cast<const void *>(mShape),
-                static_cast<void *>(varOutShape), static_cast<void *>(mOutShape));
+                static_cast<const void*>(varShape), static_cast<const void*>(mShape), static_cast<void*>(varOutShape),
+                static_cast<void*>(mOutShape));
         return GRAPH_FAILED;
     }
 
     // Unknown rank: a 1-D shape whose only dim is UNKNOWN_DIM_NUM.
     // If either var or m is unknown rank, both outputs inherit it
     // (var.shape == m.shape merge constraint).
-    const auto isUnknownRank = [](const gert::Shape *s) -> bool {
+    const auto isUnknownRank = [](const gert::Shape* s) -> bool {
         return s->GetDimNum() == 1U && s->GetDim(0) == ge::UNKNOWN_DIM_NUM;
     };
     if (isUnknownRank(varShape) || isUnknownRank(mShape)) {

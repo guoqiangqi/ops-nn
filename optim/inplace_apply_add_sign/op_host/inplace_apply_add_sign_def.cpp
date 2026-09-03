@@ -26,7 +26,7 @@ namespace ops {
 // ---------------------------------------------------------------------------
 class InplaceApplyAddSign : public OpDef {
 public:
-    explicit InplaceApplyAddSign(const char *name) : OpDef(name)
+    explicit InplaceApplyAddSign(const char* name) : OpDef(name)
     {
         // —— Input 声明：7 输入，DataType 按 proto.md §2 三行 dtype 组合(BF16/FP16/FP32)展开 ——
         // var / m / grad：tensor 输入，无值依赖
@@ -85,12 +85,13 @@ public:
 
         // —— AICore 配置 ——
         OpAICoreConfig aiCoreConfig;
-        aiCoreConfig.DynamicCompileStaticFlag(true)   // 静态 shape 统一 kernel
-            .DynamicFormatFlag(false)                  // 固定 ND，不支持动态格式转换
-            .DynamicRankSupportFlag(true)              // 支持 0D–8D 可变 rank
-            .DynamicShapeSupportFlag(true)             // 支持可变 shape
-            .NeedCheckSupportFlag(false)               // 跳过框架 support check
-            .PrecisionReduceFlag(true)                 // 允许编译器安全降精度
+        aiCoreConfig
+            .DynamicCompileStaticFlag(true) // 静态 shape 统一 kernel
+            .DynamicFormatFlag(false)       // 固定 ND，不支持动态格式转换
+            .DynamicRankSupportFlag(true)   // 支持 0D–8D 可变 rank
+            .DynamicShapeSupportFlag(true)  // 支持可变 shape
+            .NeedCheckSupportFlag(false)    // 跳过框架 support check
+            .PrecisionReduceFlag(true)      // 允许编译器安全降精度
             .ExtendCfgInfo("opFile.value", "inplace_apply_add_sign");
         // Bind AICore config to the ascend950 compute unit. (Tiling is registered
         // separately via IMPL_OP_OPTILING in op_host/arch35/.)

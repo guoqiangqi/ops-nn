@@ -47,6 +47,6 @@ REG_OP(InplaceApplyAddSign)
 
 #endif // OPS_PROTO_DEF_INPLACEAPPLYADDSIGN
 
-}
+} // namespace ge
 
 #endif // OPS_OP_PROTO_INC_INPLACE_APPLY_ADD_SIGN_H_
