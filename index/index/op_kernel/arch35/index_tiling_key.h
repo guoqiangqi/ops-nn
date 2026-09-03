@@ -92,7 +92,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_BROADCAST, 0),
                          ASCENDC_TPL_TILING_STRUCT_SEL(IndexNonContinuousTilingData)),
 
-    // index_tiling_broadcast.cpp: indices 广播模板（仅 Index，priority 25）
+    // index_tiling_broadcast.cpp: indices 广播模板（仅 Index，priority 7）
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                          ASCENDC_TPL_DTYPE_SEL(X_DTYPE, INDEX_TPL_B8, INDEX_TPL_B16, INDEX_TPL_B32, INDEX_TPL_B64,
                                                INDEX_TPL_B128),
@@ -100,7 +100,17 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_BOOL_SEL(IS_SIMD, 0), ASCENDC_TPL_BOOL_SEL(IS_NOCON, 0),
                          ASCENDC_TPL_BOOL_SEL(IS_ACCUMULATE, 0), ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0, 1),
                          ASCENDC_TPL_BOOL_SEL(IS_BROADCAST, 1),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(IndexBroadcastTilingData)));
+                         ASCENDC_TPL_TILING_STRUCT_SEL(IndexBroadcastTilingData)),
+
+    // index_tiling_nocon_broadcast.cpp: 非连续 view × indices 广播模板（仅 Index，priority 5）
+    // X_DTYPE 不含 B128（与 nocon 一致，nocon 路径不支持 dtype 提升打包），IS_PERF=0，+8 key
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+                         ASCENDC_TPL_DTYPE_SEL(X_DTYPE, INDEX_TPL_B8, INDEX_TPL_B16, INDEX_TPL_B32, INDEX_TPL_B64),
+                         ASCENDC_TPL_DTYPE_SEL(FULL_LOAD_TYPE, INDEX_NOT_FULL_LOAD), ASCENDC_TPL_BOOL_SEL(IS_PERF, 0),
+                         ASCENDC_TPL_BOOL_SEL(IS_SIMD, 0), ASCENDC_TPL_BOOL_SEL(IS_NOCON, 1),
+                         ASCENDC_TPL_BOOL_SEL(IS_ACCUMULATE, 0), ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0, 1),
+                         ASCENDC_TPL_BOOL_SEL(IS_BROADCAST, 1),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(IndexNoConBroadcastTilingData)));
 
 } // namespace Index
 #endif // INDEX_TILING_KEY_H

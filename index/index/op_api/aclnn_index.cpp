@@ -364,9 +364,20 @@ static bool IsUseNonContiguous(const aclTensor* self, const aclTensorList* indic
     if (allDefinedIndices.size() <= 1) {
         return false;
     }
-    // broadcast + 非连续 view 组合不支持，return false 走 Contiguous 稠密路径，由 broadcast 模板处理
+    // broadcast + 非连续 view 组合按 dim 分派：dim≤4 走 nocon_broadcast 模板（view 直通，零拷贝）；
+    // dim>4 维持 Contiguous 物化，由 broadcast 模板处理
     if (!IndicesAllSameShape(allDefinedIndices)) {
-        return false;
+        size_t maxRank = 0;
+        for (auto* t : allDefinedIndices) {
+            maxRank = std::max(maxRank, t->GetViewShape().GetDimNum());
+        }
+        bool dimsOk = self->GetViewShape().GetDimNum() <= DIM_BOUND_NON_CONTIGUOUS &&
+                      maxRank <= DIM_BOUND_NON_CONTIGUOUS &&
+                      allDefinedIndices.size() <= DIM_BOUND_NON_CONTIGUOUS;
+        if (!dimsOk) {
+            return false; // dim>4：维持物化 → bc_cont
+        }
+        // dimsOk：继续非连续判定，strided 时 view 直通 → bc_nocon
     }
     bool selfIsNonContiguous = !IsContiguous(self);
     bool isContiguous = !selfIsNonContiguous && !existIndicesNonContiguous;
