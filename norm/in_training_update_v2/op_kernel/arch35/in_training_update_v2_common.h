@@ -176,29 +176,23 @@ __aicore__ inline void ComputeBaseStats(__ubuf__ float* sum, __ubuf__ float* squ
     }
 }
 
-__aicore__ inline void ComputeAffine(__ubuf__ float* gamma, __ubuf__ float* beta, __ubuf__ float* mean,
-                                     __ubuf__ float* stdValue, __ubuf__ float* bias, int64_t count)
+__aicore__ inline void ComputeAffine(__ubuf__ float* gamma, __ubuf__ float* beta, __ubuf__ float* stdValue,
+                                     __ubuf__ float* betaValue, int64_t count)
 {
     __VEC_SCOPE__
     {
         RegTensor<float> gammaReg;
         RegTensor<float> betaReg;
-        RegTensor<float> meanReg;
         RegTensor<float> stdReg;
         RegTensor<float> scaleReg;
-        RegTensor<float> biasReg;
-        RegTensor<float> tempReg;
         uint32_t validCount = static_cast<uint32_t>(count);
         MaskReg validMask = UpdateMask<float>(validCount);
         Reg::LoadAlign<float, LoadDist::DIST_NORM>(gammaReg, gamma);
         Reg::LoadAlign<float, LoadDist::DIST_NORM>(betaReg, beta);
-        Reg::LoadAlign<float, LoadDist::DIST_NORM>(meanReg, mean);
         Reg::LoadAlign<float, LoadDist::DIST_NORM>(stdReg, stdValue);
         Reg::Div(scaleReg, gammaReg, stdReg, validMask);
-        Reg::Mul(tempReg, scaleReg, meanReg, validMask);
-        Reg::Sub(biasReg, betaReg, tempReg, validMask);
         Reg::StoreAlign<float, StoreDist::DIST_NORM>(stdValue, scaleReg, validMask);
-        Reg::StoreAlign<float, StoreDist::DIST_NORM>(bias, biasReg, validMask);
+        Reg::StoreAlign<float, StoreDist::DIST_NORM>(betaValue, betaReg, validMask);
     }
 }
 
@@ -294,8 +288,8 @@ protected:
     {
         LocalTensor<float> sumLocal = StageStat(statAQue_, sumGm_, statOffset, count);
         LocalTensor<float> squareLocal = StageStat(statBQue_, squareSumGm_, statOffset, count);
-        // Bias staging holds the original sum for fused no-affine centering. It is
-        // overwritten by ComputeAffine when the complete affine pair is present.
+        // Bias staging holds the original sum for no-affine centering. It is
+        // overwritten by beta when the complete affine pair is present.
         ComputeBaseStats((__ubuf__ float*)sumLocal.GetPhyAddr(), (__ubuf__ float*)squareLocal.GetPhyAddr(), MeanAddr(),
                          VarAddr(), ScaleAddr(), BiasAddr(), count, tiling_->invR, tiling_->invRCorrection,
                          tiling_->bessel, tiling_->epsilon);
@@ -305,7 +299,7 @@ protected:
         if constexpr (HAS_AFFINE) {
             LocalTensor<float> gammaLocal = StageStat(statAQue_, gammaGm_, gammaOffset, count);
             LocalTensor<float> betaLocal = StageStat(statBQue_, betaGm_, betaOffset, count);
-            ComputeAffine((__ubuf__ float*)gammaLocal.GetPhyAddr(), (__ubuf__ float*)betaLocal.GetPhyAddr(), MeanAddr(),
+            ComputeAffine((__ubuf__ float*)gammaLocal.GetPhyAddr(), (__ubuf__ float*)betaLocal.GetPhyAddr(),
                           ScaleAddr(), BiasAddr(), count);
             statAQue_.FreeTensor(gammaLocal);
             statBQue_.FreeTensor(betaLocal);
