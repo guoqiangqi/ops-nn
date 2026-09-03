@@ -145,15 +145,6 @@ int64_t GetExpectNum(const op::Shape& inputShape, const op::Shape& weightShape, 
     return dimExpect;
 }
 
-int64_t GetExpectNumTransposed(const op::Shape& inputShape, const op::Shape& weightShape,
-                               const ConvolutionBackwardParams& params, int64_t dimIdx)
-{
-    int64_t dimOrder = dimIdx - 2; // 2: the dim N and D/C
-    return (*params.stride)[dimOrder] * (inputShape.GetDim(dimIdx) - 1) + (*params.outputPadding)[dimOrder] +
-           (*params.dilation)[dimOrder] * (weightShape[dimIdx] - 1) + 1 -
-           2 * (*params.padding)[dimOrder]; // 2: pad two dim
-}
-
 bool GetExpectValueDHW_95(const ConvolutionBackwardInputTensor& inputTensor, const ConvolutionBackwardParams& params,
                           struct ExpectValue& expectValue, const op::Shape& inputShape, const op::Shape& weightShape)
 {
