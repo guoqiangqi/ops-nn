@@ -387,9 +387,9 @@ void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& 
         ncdhw_shape.h = origin_shape[1];     // 1: H
         ncdhw_shape.w = origin_shape[2];     // 2: W
     } else if (origin_format == ge::FORMAT_NCHW) {
-        // ExtendConvTranspose Direct FZ 的 filter 已在前置流程完成 C/N 转置，origin shape 为 [C, N, H, W]。
-        ncdhw_shape.batch = origin_shape[1]; // 1: N
-        ncdhw_shape.c = origin_shape[0];     // 0: C
+        // ExtendConvTranspose Direct FZ 的 filter origin shape 为 [N, C, H, W]。
+        ncdhw_shape.batch = origin_shape[0]; // 0: N
+        ncdhw_shape.c = origin_shape[1];     // 1: C
         ncdhw_shape.d = 1;
         ncdhw_shape.h = origin_shape[2]; // 2: H
         ncdhw_shape.w = origin_shape[3]; // 3: W
@@ -1159,43 +1159,6 @@ static bool ValidateDirectFzStorageShape(const gert::TilingContext* context, con
                                                          "Direct FRACTAL_Z filter storage shape must be 4D: "
                                                          "[Gopt*C1*D*H*W, N1, N0, C0]"),
                 return false);
-
-    uint64_t expectedFirstDim = static_cast<uint64_t>(runInfoV2.real_g);
-    const bool shapeSizeValid = runInfoV2.real_g > 0 && otherParams.co1g > 0 && otherParams.ci1g > 0 &&
-                                otherParams.b_shape.d > 0 && otherParams.b_shape.h > 0 && otherParams.b_shape.w > 0 &&
-                                otherParams.b_shape.c0 > 0 &&
-                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.ci1g),
-                                           expectedFirstDim) &&
-                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.b_shape.d),
-                                           expectedFirstDim) &&
-                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.b_shape.h),
-                                           expectedFirstDim) &&
-                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.b_shape.w),
-                                           expectedFirstDim) &&
-                                expectedFirstDim <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
-    OP_CHECK_IF(!shapeSizeValid,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Direct FRACTAL_Z storage shape calculation overflow."),
-                return false);
-
-    const int64_t expectedShape[kDirectFzgDim] = {static_cast<int64_t>(expectedFirstDim), otherParams.co1g,
-                                                  otherParams.b_shape.c0, kBlockSize};
-    const bool shapeMismatch = storageShape.GetDim(kGoptC1DhwDirectFzgIdx) != expectedShape[kGoptC1DhwDirectFzgIdx] ||
-                               storageShape.GetDim(kN1DirectFzgIdx) != expectedShape[kN1DirectFzgIdx] ||
-                               storageShape.GetDim(kN0DirectFzgIdx) != expectedShape[kN0DirectFzgIdx] ||
-                               storageShape.GetDim(kC0DirectFzgIdx) != expectedShape[kC0DirectFzgIdx];
-    const std::string actualShape = FormatString(
-        "[%ld, %ld, %ld, %ld]", storageShape.GetDim(kGoptC1DhwDirectFzgIdx), storageShape.GetDim(kN1DirectFzgIdx),
-        storageShape.GetDim(kN0DirectFzgIdx), storageShape.GetDim(kC0DirectFzgIdx));
-    const std::string expectedShapeStr = FormatString("[%ld, %ld, %ld, %ld]", expectedShape[kGoptC1DhwDirectFzgIdx],
-                                                      expectedShape[kN1DirectFzgIdx], expectedShape[kN0DirectFzgIdx],
-                                                      expectedShape[kC0DirectFzgIdx]);
-    OP_CHECK_IF(
-        shapeMismatch,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context->GetNodeName(), "filter storage shape", actualShape.c_str(),
-            ("Direct FRACTAL_Z filter storage shape must be [Gopt*C1*D*H*W, N1, N0, C0], expected " + expectedShapeStr)
-                .c_str()),
-        return false);
     return true;
 }
 
