@@ -1,94 +1,45 @@
 {
-  "operator": "l2_normalize",
-  "status": "passed",
-  "generated_by": "tests/whitebox/conftest.py pytest_sessionfinish（真实 pytest 执行结果转写）",
-  "generated_at": "2026-09-03T17:35:58",
-  "pytest_exitstatus": 0,
-  "evidence_paths": [
-    {
-      "path": "tests/st/case_manifest.json",
-      "kind": "blackbox-case-manifest"
-    },
-    {
-      "path": "tests/st/results/st_real_result.json",
-      "kind": "blackbox-real-result",
-      "note": "C 任务（黑盒 real）交付物，路径占位登记"
-    },
-    {
-      "path": "tests/whitebox/WORKFLOW_PROVENANCE.json",
-      "kind": "whitebox-provenance"
-    },
-    {
-      "path": "tests/whitebox/S2P2_param_def.json",
-      "kind": "whitebox-param-def"
-    },
-    {
-      "path": "tests/whitebox/S5_mapped_cases_low.json",
-      "kind": "whitebox-mapped-low"
-    },
-    {
-      "path": "tests/whitebox/S5_mapped_cases_high.json",
-      "kind": "whitebox-mapped-high"
-    },
-    {
-      "path": "tests/whitebox/S6_tilingkey_coverage.json",
-      "kind": "whitebox-tilingkey-coverage"
-    },
-    {
-      "path": "tests/whitebox/results/pytest_collect.json",
-      "kind": "whitebox-pytest-collect"
-    },
-    {
-      "path": "tests/whitebox/results/pytest_result.json",
-      "kind": "whitebox-pytest-result"
-    },
-    {
-      "path": "tests/whitebox/results/st_result.json",
-      "kind": "whitebox-st-result"
-    },
-    {
-      "path": "tests/whitebox/results/kernel_sample_results.jsonl",
-      "kind": "whitebox-kernel-sample"
-    },
-    {
-      "path": "tests/whitebox/results/domain_classification.jsonl",
-      "kind": "whitebox-domain-classification"
-    },
-    {
-      "path": "tests/whitebox/S6_test_l2_normalize.py",
-      "kind": "whitebox-pytest-suite"
-    },
-    {
-      "path": "tests/whitebox/S6_cannsim_sampler.py",
-      "kind": "whitebox-sampler"
-    },
-    {
-      "path": "tests/whitebox/S6_pytest_execution.log",
-      "kind": "whitebox-execution-log"
-    },
-    {
-      "path": "tests/whitebox/S6_contract_builder.py",
-      "kind": "whitebox-contract-builder"
-    },
-    {
-      "path": "tests/ut/test-report.json",
-      "kind": "ut-report"
-    }
-  ],
-  "summary": {
-    "whitebox": {
-      "enabled": 738,
-      "passed": 738,
-      "failed": 0,
-      "missing": 0,
-      "st_passed": 738,
-      "st_failed": 0,
-      "st_missing": 0,
-      "collected": 738,
-      "pytest_passed": 738,
-      "pytest_failed": 0,
-      "pytest_missing": 0
-    },
-    "blackbox": {}
+ "status": "passed",
+ "evidence_paths": [
+  "tests/st/case_manifest.json",
+  "tests/st/results/st_dev_result.json",
+  "tests/st/results/st_real_result.json",
+  "tests/whitebox/WORKFLOW_PROVENANCE.json",
+  "tests/whitebox/S2P2_param_def.json",
+  "tests/whitebox/S5_mapped_cases_low.json",
+  "tests/whitebox/S5_mapped_cases_high.json",
+  "tests/whitebox/S6_tilingkey_coverage.json",
+  "tests/whitebox/results/pytest_collect.json",
+  "tests/whitebox/results/pytest_result.json",
+  "tests/whitebox/results/st_result.json",
+  "tests/ut/test-report.json",
+  "tests/reports/ttk_kernel_binary_full_result.csv",
+  "tests/reports/ttk_geir_dyn_batch_result.csv",
+  "tests/reports/iter2-acceptance-report.md",
+  "tests/reports/iter2-integration-report.md",
+  "tests/st/probe/probe_result.md",
+  "tests/st/probe/negative_result.md",
+  "tests/st/probe/dyn_result.md",
+  "docs/precision-report.md"
+ ],
+ "summary": {
+  "blackbox": {
+   "required": 620,
+   "passed": 620,
+   "failed": 0,
+   "missing": 0
+  },
+  "whitebox": {
+   "enabled": 738,
+   "passed": 738,
+   "failed": 0,
+   "missing": 0,
+   "st_passed": 738,
+   "st_failed": 0,
+   "st_missing": 0,
+   "collected": 738,
+   "pytest_passed": 738
   }
+ },
+ "note": "真实 NPU 全量验收（2026-09-03）：TTK kernel binary 601 + GE e2e 30 + GE 动态维 5 + L2 负向 14 + probe 探测 9；白盒 pytest 738（结构层全量 + cannsim 抽样）。"
 }

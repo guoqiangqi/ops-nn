@@ -59,6 +59,11 @@ endif()
 
 add_executable(test_geir_l2_normalize test_geir_l2_normalize.cpp)
 
+# 设备行为探测战役（spec pending_device_probes；无 golden 断言，仅记录行为）
+add_executable(probe_l2_normalize probe/probe_l2_normalize.cpp)
+add_executable(negative_l2_normalize probe/negative_l2_normalize.cpp)
+add_executable(dyn_l2_normalize probe/dyn_l2_normalize.cpp)
+
 if(NOT USE_MOCK)
     target_include_directories(test_geir_l2_normalize PRIVATE
         ${GE_GRAPH_INCLUDE_DIR}
@@ -68,12 +73,42 @@ if(NOT USE_MOCK)
         ${CANN_ROOT}/include
     )
     target_link_libraries(test_geir_l2_normalize PRIVATE ${GRAPH_LIBRARY} ${GE_RUNNER_LIBRARY})
+    target_include_directories(probe_l2_normalize PRIVATE
+        ${GE_GRAPH_INCLUDE_DIR}
+        ${GE_API_INCLUDE_DIR}
+        ${GE_PROTO_INCLUDE_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../op_graph
+        ${CANN_ROOT}/include
+    )
+    target_link_libraries(probe_l2_normalize PRIVATE ${GRAPH_LIBRARY} ${GE_RUNNER_LIBRARY})
+    target_include_directories(negative_l2_normalize PRIVATE
+        ${GE_GRAPH_INCLUDE_DIR}
+        ${GE_API_INCLUDE_DIR}
+        ${GE_PROTO_INCLUDE_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../op_graph
+        ${CANN_ROOT}/include
+    )
+    target_link_libraries(negative_l2_normalize PRIVATE ${GRAPH_LIBRARY} ${GE_RUNNER_LIBRARY})
+    target_include_directories(dyn_l2_normalize PRIVATE
+        ${GE_GRAPH_INCLUDE_DIR}
+        ${GE_API_INCLUDE_DIR}
+        ${GE_PROTO_INCLUDE_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../op_graph
+        ${CANN_ROOT}/include
+    )
+    target_link_libraries(dyn_l2_normalize PRIVATE ${GRAPH_LIBRARY} ${GE_RUNNER_LIBRARY})
     if(GE_COMPILER_LIBRARY)
         target_link_libraries(test_geir_l2_normalize PRIVATE ${GE_COMPILER_LIBRARY})
+        target_link_libraries(probe_l2_normalize PRIVATE ${GE_COMPILER_LIBRARY})
+        target_link_libraries(negative_l2_normalize PRIVATE ${GE_COMPILER_LIBRARY})
+        target_link_libraries(dyn_l2_normalize PRIVATE ${GE_COMPILER_LIBRARY})
     endif()
     if(GRAPH_BASE_LIBRARY)
         target_link_libraries(test_geir_l2_normalize PRIVATE ${GRAPH_BASE_LIBRARY})
+        target_link_libraries(probe_l2_normalize PRIVATE ${GRAPH_BASE_LIBRARY})
+        target_link_libraries(negative_l2_normalize PRIVATE ${GRAPH_BASE_LIBRARY})
+        target_link_libraries(dyn_l2_normalize PRIVATE ${GRAPH_BASE_LIBRARY})
     endif()
 endif()
 
-install(TARGETS test_geir_l2_normalize DESTINATION bin)
+install(TARGETS test_geir_l2_normalize probe_l2_normalize negative_l2_normalize dyn_l2_normalize DESTINATION bin)

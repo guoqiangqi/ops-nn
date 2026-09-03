@@ -127,6 +127,14 @@ else
     fi
     echo "ASCEND_HOME_PATH: ${ASCEND_HOME_PATH}"
 
+    # vendor 自定义算子包环境（GE registry invoke 按此路径发现 ascend950 实现）
+    VENDOR_ENV="${ASCEND_HOME_PATH%/}/vendors/custom_nn/bin/set_env.bash"
+    if [[ -z "${ASCEND_CUSTOM_OPP_PATH}" && -f "${VENDOR_ENV}" ]]; then
+        # shellcheck disable=SC1090
+        source "${VENDOR_ENV}"
+        echo "ASCEND_CUSTOM_OPP_PATH: ${ASCEND_CUSTOM_OPP_PATH}"
+    fi
+
     BUILD_DIR="${SCRIPT_DIR}/build-real"
     echo ""
     echo "----------------------------------------"

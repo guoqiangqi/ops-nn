@@ -216,12 +216,13 @@ canndev在平台支持FP32 Vector计算时先将FP16输入转为FP32，平方、
 - `eps`是任意`Float`属性，默认值必须精确为`1e-4f`。
 - 权威REG_OP和canndev实际TBE均没有`eps > 0`、有限值或范围校验，950 Host不得新增此类值域拦截，以免缩窄基线能力。
 - `eps <= 0`、NaN、`+Inf`、`-Inf`按上述`max -> sqrt -> div`浮点计算路径处理；测试需覆盖这些异常数值。NaN下`max`的设备指令传播细节必须由实测锁定，需求阶段不臆造额外结果规则。
+- **2026-09-03 设备实测（probe 战役，`tests/st/probe/probe_result.md`）**：950 纯浮点路径无拦截，全部调用成功——x 全/混合 NaN → 输出全 NaN；x 全 ±Inf → 输出全 NaN（Inf/Inf）；eps=NaN → 全 NaN（max 指令 NaN 传播）；eps=+Inf → 输出全 0（有限值/Inf）；eps=-Inf → 正常归一化（max(s,-Inf)=s）；eps=0 且 x 全零 → 全 NaN（0/0 零分母）。
 
 ### 4.7 空Tensor与动态shape
 
 | 项目 | 结论 |
 |---|---|
-| 空Tensor（任一维为0） | 权威注释未说明，canndev也没有L2Normalize专用空Tensor分支；本需求阶段不对外承诺。设计/测试阶段必须做探测，CP1确认前不得在README宣称支持，也不得把未验证行为当作Golden事实 |
+| 空Tensor（任一维为0） | **2026-09-03 设备实测（probe 战役）**：Ascend950 真机 GE IR 调用**成功**，返回空输出 Tensor（shape 同输入 [0,4]），不报错、无数据访问。探测证据：`tests/st/probe/probe_result.md`。README 支持面可按"调用成功、输出空 Tensor"描述；对应 spec boundary empty_tensor 的 target_assertion 已按实测更新 |
 | 已知rank动态维 | 支持；rank固定为1-8，运行时各维及输出shape与输入一致 |
 | 动态rank | 不承诺；不是当前锁定范围 |
 | 未知shape推导 | canndev `OneInOneOutDynamicInfer`会把输入shape、shape range和dtype传播到输出；950 Host推导应保持同样的一进一出关系 |

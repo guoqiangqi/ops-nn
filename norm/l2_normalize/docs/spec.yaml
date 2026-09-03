@@ -147,13 +147,14 @@ math_semantics:
       compute_intermediates: "FP32 square 与 square_sum 均为有限值"
       denominator_condition: "np.maximum(square_sum, eps) > 0"
       tensor_shape: "rank 1..8 且所有维长度大于 0"
-    outside_locked_golden_domain:
-      status: pending_device_probe
-      normative_result: unset
-      automatic_golden_generation: forbidden
-      resolution_rule: >-
-        仅在 Ascend950PR/Ascend950DT 实测并经需求复审后，才能增加设备结果断言；
-        TensorFlow/NumPy 在这些输入上的结果不得充当设备 Golden。
+      outside_locked_golden_domain:
+        status: probed_2026_09_03
+        normative_result: recorded
+        automatic_golden_generation: forbidden
+        resolution_rule: >-
+          2026-09-03 真机探测结论已记录（pending_device_probes.observed_summary）并写回
+          REQUIREMENTS；结果断言化须再经需求复审。TensorFlow/NumPy 在这些输入上的
+          结果不得充当设备 Golden 的规则不变。
 
   reference_oracle:
     framework: tensorflow
@@ -174,11 +175,16 @@ math_semantics:
 
   pending_device_probes:
     governance:
-      status: pending_device_probe
+      status: probed_2026_09_03
       target_chips: [Ascend950PR, Ascend950DT]
-      normative_result: unset
+      normative_result: recorded
       automatic_golden_generation: forbidden
-      completion_gate: "设备实测结论写回 REQUIREMENTS 并复审 spec"
+      completion_gate: "设备实测结论已写回 REQUIREMENTS（§4.6/§4.7）并复审 spec；结果断言化留待后续需求复审"
+      probe_evidence: "tests/st/probe/probe_result.md（真机 GE IR + registry invoke，Ascend950PR）"
+      observed_summary: >-
+        9/9 调用成功、无值域拦截：空 Tensor 接受且返回空输出；x 全/混合 NaN、x 全 ±Inf、
+        eps=NaN、零分母（x 全零且 eps=0）均输出全 NaN；eps=+Inf 输出全 0；
+        eps=-Inf 正常归一化（max(s,-Inf)=s）。
       schema_v1_limitation: >-
         boundary_conditions 的每条 case 必须选择一个结果型 machine_check，当前 registry
         没有 pending/unknown kind。empty_tensor case 因而只机器记录已观察到的 baseline
@@ -187,36 +193,35 @@ math_semantics:
       - id: empty_tensor
         stimulus: "x.shape=[0,4], axis=[1], eps=1e-4"
         result_to_probe: "编译/调用是否接受，以及若接受时 y.shape 与返回状态"
-        baseline_compile_evidence:
-          environment: "工作区 CANN 9.2.0，内置静态 L2Normalize，Ascend910B1 编译目标"
-          para_check_check_shape: accepted
-          control_shape_1x4: build_pass
-          empty_shape_0x4: "build_fail: ZeroDivisionError in tbe/dsl/static_schedule/elewise_schedule.py"
-          normative_for_ascend950: false
-          conclusion: >-
-            仅证明旧静态 TBE 调度路径未正确编译该空 shape；不是 Ascend950 设备行为，
-            也不是规范化的 shape_mismatch 拒绝证据。
+        observed_result: "调用成功；输出空 Tensor（shape 同输入），无报错、无数据访问"
       - id: input_nan
         stimulus: "有限 eps，x 含 NaN"
         result_to_probe: "NaN 分类及传播范围"
+        observed_result: "全 NaN 与混合 NaN（1/4 占比）均输出全 NaN（行分母被 NaN 污染）"
       - id: input_pos_inf
         stimulus: "有限 eps，x 含 +Inf"
         result_to_probe: "+Inf 参与 square/max/sqrt/div 后的分类及传播范围"
+        observed_result: "x 全 +Inf → 输出全 NaN（Inf/Inf）"
       - id: input_neg_inf
         stimulus: "有限 eps，x 含 -Inf"
         result_to_probe: "-Inf 参与 square/max/sqrt/div 后的分类及传播范围"
+        observed_result: "x 全 -Inf → 输出全 NaN（Inf/Inf）"
       - id: eps_nan
         stimulus: "有限 x，eps=NaN"
         result_to_probe: "设备 max 指令的 NaN 选择/传播及最终输出分类"
+        observed_result: "输出全 NaN（max 指令 NaN 传播）"
       - id: eps_pos_inf
         stimulus: "有限 x，eps=+Inf"
         result_to_probe: "设备 max/sqrt/div 的分类及输出"
+        observed_result: "输出全 0（有限值/Inf；含 -0）"
       - id: eps_neg_inf
         stimulus: "有限 x，eps=-Inf"
         result_to_probe: "设备 max/sqrt/div 的分类及输出"
+        observed_result: "正常归一化（max(s,-Inf)=s），输出有限值"
       - id: eps_nonpositive_zero_denominator
         stimulus: "x 的对应归约平方和为 0，eps<=0"
         result_to_probe: "零分母路径的 NaN/Inf 分类、传播及返回状态"
+        observed_result: "调用成功；输出全 NaN（0/0）"
 
   invariants:
     - name: output_shape_matches_input
@@ -330,11 +335,11 @@ boundary_conditions:
     tags: [rank_zero_scalar]
     synthesize: {x.shape: "[]", attr.axis: []}
     machine_check: {kind: raises_error, error_type: shape_mismatch}
-  - case: "空 Tensor（含 0 维）：Ascend950 结果待设备 probe；仅记录非规范 baseline 编译证据"
+  - case: "空 Tensor（含 0 维）：2026-09-03 真机实测调用成功、输出空 Tensor（详见 pending_device_probes.probe_evidence）"
     tags: [empty_tensor]
     synthesize: {x.shape: "[0, 4]", attr.axis: [1]}
-    contract_status: pending_device_probe
-    normative_for_target: false
+    contract_status: probed_2026_09_03
+    normative_for_target: true
     automatic_golden_generation: forbidden
     machine_check:
       kind: raises_error
@@ -342,7 +347,7 @@ boundary_conditions:
       applies_to: baseline_static_compile_probe_only
       target_chips: []
       observed_exception: "ZeroDivisionError in TBE elewise_schedule"
-      target_assertion: unset
+      target_assertion: "设备实测：调用成功、输出空 Tensor（shape 同输入）；断言化留待需求复审"
   - case: "rank=9 超过 ND 1D-8D 支持上限"
     synthesize: {x.shape: "[1, 1, 1, 1, 1, 1, 1, 1, 1]", attr.axis: [0]}
     machine_check: {kind: raises_error, error_type: shape_mismatch}
