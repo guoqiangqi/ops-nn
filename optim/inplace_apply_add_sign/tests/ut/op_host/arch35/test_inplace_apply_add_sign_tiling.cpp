@@ -51,10 +51,10 @@ static constexpr uint32_t UT_PERCENTAGE_BASE = 100;
 static constexpr uint32_t UT_ELEM_ALIGN_FACTOR = 512;
 static constexpr uint32_t UT_MIN_TILING_BITS = 32768;
 static constexpr uint32_t UT_UB_ALIGN_BITS = 256 * 8;
-// FP32: 3×VECIN(4B) + 2×VECOUT(4B) + 4×VECCALC(4B) = 36B/elem
-static constexpr uint32_t UT_FP32_UB_BYTES_PER_ELEM = 36;
-// half: 3×VECIN_half(2B)×2 + 3×VECIN_fp32(4B) + 2×VECOUT_half(2B) + 4×VECCALC(4B) = 44B/elem
-static constexpr uint32_t UT_HALF_UB_BYTES_PER_ELEM = 44;
+// FP32: 3×VECIN(4B) + 2×VECOUT(4B) + 2×VECCALC(4B) = 28B/elem
+static constexpr uint32_t UT_FP32_UB_BYTES_PER_ELEM = 28;
+// half: 3×VECIN_half(2B) + 2×VECOUT_half(2B) + 6×VECCALC_fp32(4B) = 34B/elem
+static constexpr uint32_t UT_HALF_UB_BYTES_PER_ELEM = 34;
 
 class InplaceApplyAddSignTiling : public testing::Test {
 protected:
@@ -367,10 +367,10 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_rank_exceeded)
 
 TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_ub_constants_anchor)
 {
-    // oracle 自检: FP32 ubFormer = AlignDown(196608/36×90%, 64) = 4864
+    // oracle 自检: FP32 ubFormer = AlignDown(196608/28×90%, 64) = 6272
     auto exp = OracleComputeTiling(ge::DT_FLOAT, vector<int64_t>{100000});
-    EXPECT_EQ(exp.ubFormer, 4864U);
-    EXPECT_EQ(UT_FP32_UB_BYTES_PER_ELEM, 36U);
+    EXPECT_EQ(exp.ubFormer, 6272U);
+    EXPECT_EQ(UT_FP32_UB_BYTES_PER_ELEM, 28U);
     DoTest(ge::DT_FLOAT, {100000});
 }
 
@@ -433,10 +433,10 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp32_small_shape
 
 TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_ub_constants_anchor)
 {
-    // oracle 自检: FP16 ubFormer = AlignDown(196608/44×90%, 128) = 3968
+    // oracle 自检: FP16 ubFormer = AlignDown(196608/34×90%, 128) = 5120
     auto exp = OracleComputeTiling(ge::DT_FLOAT16, vector<int64_t>{100000});
-    EXPECT_EQ(exp.ubFormer, 3968U);
-    EXPECT_EQ(UT_HALF_UB_BYTES_PER_ELEM, 44U);
+    EXPECT_EQ(exp.ubFormer, 5120U);
+    EXPECT_EQ(UT_HALF_UB_BYTES_PER_ELEM, 34U);
     DoTest(ge::DT_FLOAT16, {100000});
 }
 
@@ -495,7 +495,7 @@ TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_fp16_small_shape
 TEST_F(InplaceApplyAddSignTiling, inplace_apply_add_sign_tiling_bf16_ub_constants_anchor)
 {
     auto exp = OracleComputeTiling(ge::DT_BF16, vector<int64_t>{100000});
-    EXPECT_EQ(exp.ubFormer, 3968U);
+    EXPECT_EQ(exp.ubFormer, 5120U);
     DoTest(ge::DT_BF16, {100000});
 }
 

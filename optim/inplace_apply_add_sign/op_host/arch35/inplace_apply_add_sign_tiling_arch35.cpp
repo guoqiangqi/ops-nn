@@ -291,7 +291,7 @@ static ge::graphStatus TilingParseForInplaceApplyAddSign([[maybe_unused]] gert::
 }
 
 IMPL_OP_OPTILING(InplaceApplyAddSign)
-    .Tiling(InplaceApplyAddSignTilingFunc, sizeof(InplaceApplyAddSignTilingData))
+    .Tiling(InplaceApplyAddSignTilingFunc)
     .TilingParse<InplaceApplyAddSignCompileInfo>(TilingParseForInplaceApplyAddSign);
 
 } // namespace optiling

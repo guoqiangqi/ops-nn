@@ -17,6 +17,7 @@
 #include "register/op_impl_registry.h"
 
 #include "graph/types.h"
+#include "log/log.h"
 
 using namespace ge;
 
@@ -36,6 +37,9 @@ static ge::graphStatus InferShapeForInplaceApplyAddSign(gert::InferShapeContext 
     gert::Shape *mOutShape = context->GetOutputShape(1);
     if (varShape == nullptr || mShape == nullptr ||
         varOutShape == nullptr || mOutShape == nullptr) {
+        OP_LOGE(context, "InplaceApplyAddSign: input/output shape ptr is null, var=%p, m=%p, var_out=%p, m_out=%p.",
+                static_cast<const void *>(varShape), static_cast<const void *>(mShape),
+                static_cast<void *>(varOutShape), static_cast<void *>(mOutShape));
         return GRAPH_FAILED;
     }
 
