@@ -75,6 +75,14 @@ private:
         bool eligible = false;
     };
 
+    struct SmallKernelB1ResidentScore {
+        uint64_t nCnt = 0;
+        uint64_t b1FullBytes = 0;
+        uint64_t a1PackBytes = 0;
+        bool a1Degraded = false;
+        bool eligible = false;
+    };
+
     void SetSmallKernelCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
     void InitSmallKernelL0ABTiling(L0TilingParams& l0Params, uint64_t kTotal) const;
     uint64_t CalcSmallKernelMaxMByL0C(uint64_t cinAlign, uint32_t cl0Pbuffer) const;
@@ -105,7 +113,10 @@ private:
     bool IsBetterSmallKernelMpackScore(const SmallKernelMpackScore& lhs, const SmallKernelMpackScore& rhs) const;
     bool EvaluateSmallKernelResidentB0(const SmallKernelMpackScore& mpackScore,
                                        SmallKernelResidentB0Score& residentScore, const char*& reason);
+    bool EvaluateSmallKernelB1Resident(const SmallKernelMpackScore& mpackScore,
+                                       SmallKernelB1ResidentScore& b1ResidentScore, const char*& reason);
     void SetSmallKernelResidentB0Flag(bool enabled);
+    void SetSmallKernelB1ResidentFlag(bool enabled);
     void LogSmallKernelMpackResult(SmallKernelMpackOrigin origin, const char* status, const char* reason,
                                    const SmallKernelMpackScore& score, const SmallKernelResidentB0Score& residentScore);
     static bool CheckedMul(uint64_t lhs, uint64_t rhs, uint64_t& result);

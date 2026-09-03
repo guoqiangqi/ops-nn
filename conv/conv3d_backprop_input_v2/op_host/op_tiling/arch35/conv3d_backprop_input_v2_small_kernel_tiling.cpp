@@ -1035,6 +1035,102 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelResidentB0Flag(bool enabled)
     tilingData_.set_smallKernelFlags(enabled ? static_cast<uint8_t>(0x1U) : static_cast<uint8_t>(0U));
 }
 
+void Conv3DDXV2SmallKernelTiling::SetSmallKernelB1ResidentFlag(bool enabled)
+{
+    // smallKernelFlags 的 bit1 描述本轮 B1 L1 驻留模式（叠加在 bit0 之上）。
+    uint8_t flags = tilingData_.get_smallKernelFlags();
+    flags = enabled ? static_cast<uint8_t>(flags | 0x2U) : static_cast<uint8_t>(flags & ~0x2U);
+    tilingData_.set_smallKernelFlags(flags);
+}
+
+bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelB1Resident(const SmallKernelMpackScore& mpackScore,
+                                                                SmallKernelB1ResidentScore& b1ResidentScore,
+                                                                const char*& reason)
+{
+    b1ResidentScore = {};
+    if (tilingData_.get_oriGroup() != 1 || tilingData_.get_cin() <= tilingData_.get_singleCoreCin()) {
+        reason = "b1_resident_single_window";
+        return false;
+    }
+    const uint64_t singleCoreCin = tilingData_.get_singleCoreCin();
+    const uint64_t nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(tilingData_.get_cin()), singleCoreCin);
+    if (nCnt == 0 || nCnt > 32) {
+        // Kernel 侧驻留位图以 32 窗口为上界。
+        reason = "b1_resident_window_overflow";
+        return false;
+    }
+
+    // 单窗口 B1 大小与 A1 pack 大小复用 Mpack 候选的同一容量口径。
+    uint64_t fixedBytes = 0;
+    if (!CalcSmallKernelMpackFixedL1Bytes(fixedBytes)) {
+        reason = "b1_resident_fixed_l1";
+        return false;
+    }
+    uint64_t b1FullBytes = 0;
+    uint64_t tmp = 0;
+    const uint64_t c0 = tilingData_.get_c0();
+    const uint64_t smallCout = tilingData_.get_cout();
+    uint64_t coutAlign = 0;
+    if (!CheckedAlign(smallCout, c0, coutAlign) || !CheckedMul(tilingData_.get_hk(), tilingData_.get_wk(), tmp) ||
+        !CheckedMul(tmp, coutAlign, tmp) || !CheckedMul(tmp, tilingData_.get_baseN(), tmp) ||
+        !CheckedMul(tmp, dtypeByteL0b_, tmp) || !CheckedMul(tmp, nCnt, b1FullBytes)) {
+        reason = "b1_resident_size_overflow";
+        return false;
+    }
+
+    // A1 pack 字节数：packPlane * coutAlign * dtype（与 Mpack 候选一致）。
+    const uint64_t wi = tilingData_.get_wi();
+    const uint64_t hk = tilingData_.get_hk();
+    const uint64_t dilationH = tilingData_.get_dilationH();
+    const uint64_t singleCoreM = tilingData_.get_singleCoreM();
+    const uint64_t strideH = tilingData_.get_strideH();
+    const uint64_t strideW = tilingData_.get_strideW();
+    if (wi == 0 || hk == 0 || dilationH == 0 || strideH == 0 || strideW == 0) {
+        reason = "b1_resident_field_zero";
+        return false;
+    }
+    uint64_t hoExpand = 0;
+    uint64_t woExpand = 0;
+    if (!CheckedMul(tilingData_.get_ho() - 1, strideH, tmp) || !CheckedAdd(tmp, ONE_U64, hoExpand) ||
+        !CheckedMul(tilingData_.get_wo() - 1, strideW, tmp) || !CheckedAdd(tmp, ONE_U64, woExpand)) {
+        reason = "b1_resident_geometry_overflow";
+        return false;
+    }
+    const uint64_t a1Pbuffer = tilingData_.get_al1Pbuffer() == 0 ? DB_OFF : tilingData_.get_al1Pbuffer();
+    const uint64_t maxHiCount = Ops::Base::CeilDiv(singleCoreM + wi - 1, wi);
+    uint64_t halo = 0;
+    uint64_t maxPackLocalHo = 0;
+    uint64_t packPlane = 0;
+    uint64_t a1PackBytes = 0;
+    if (!CheckedMul(hk - 1, dilationH, halo) || !CheckedAdd(maxHiCount, halo, maxPackLocalHo)) {
+        reason = "b1_resident_pack_h_overflow";
+        return false;
+    }
+    maxPackLocalHo = std::min(maxPackLocalHo, hoExpand);
+    if (!CheckedMul(maxPackLocalHo, woExpand, packPlane) || !CheckedMul(packPlane, coutAlign, tmp) ||
+        !CheckedMul(tmp, dtypeByteL0a_, a1PackBytes)) {
+        reason = "b1_resident_a1_overflow";
+        return false;
+    }
+
+    // 驻留布局：A1 优先保持 host 下发份数；双缓冲放不下时退化单缓冲；单缓冲也放不下则不开。
+    // B1 驻留期间单份布局（覆盖即破坏驻留语义），bias/scale 仍按窗口重装（计入 fixedBytes）。
+    b1ResidentScore.nCnt = nCnt;
+    b1ResidentScore.b1FullBytes = b1FullBytes;
+    b1ResidentScore.a1PackBytes = a1PackBytes;
+    if (a1Pbuffer * a1PackBytes + b1FullBytes + fixedBytes <= platformInfo_.l1_size) {
+        b1ResidentScore.eligible = true;
+        return true;
+    }
+    if (a1PackBytes + b1FullBytes + fixedBytes <= platformInfo_.l1_size) {
+        b1ResidentScore.eligible = true;
+        b1ResidentScore.a1Degraded = true;
+        return true;
+    }
+    reason = "b1_resident_l1_capacity";
+    return false;
+}
+
 void Conv3DDXV2SmallKernelTiling::LogSmallKernelMpackResult(SmallKernelMpackOrigin origin, const char* status,
                                                             const char* reason, const SmallKernelMpackScore& score,
                                                             const SmallKernelResidentB0Score& residentScore)
@@ -1121,6 +1217,17 @@ bool Conv3DDXV2SmallKernelTiling::ApplySmallKernelMpackPostTiling(SmallKernelMpa
         tilingData_.set_al0Pbuffer(DB_ON);
         tilingData_.set_bl0Pbuffer(DB_OFF);
         tilingData_.set_cl0Pbuffer(DB_OFF);
+    }
+    // B1 L1 驻留决策：窗口化布局 + 按需装载，容量判据与 A1 缓冲份数在此一次性定死，
+    // Kernel 侧只读 smallKernelFlags bit1 与下发后的 al1Pbuffer。
+    SmallKernelB1ResidentScore b1ResidentScore;
+    const char* b1ResidentReason = "none";
+    if (EvaluateSmallKernelB1Resident(bestScore, b1ResidentScore, b1ResidentReason)) {
+        SetSmallKernelB1ResidentFlag(true);
+        if (b1ResidentScore.a1Degraded) {
+            // 全量 B1 挤占了第二个 A1 buffer：A1 退化为单缓冲。
+            tilingData_.set_al1Pbuffer(DB_OFF);
+        }
     }
     LogSmallKernelMpackResult(origin, "accepted", residentReason, bestScore, residentScore);
     return true;
