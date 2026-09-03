@@ -1,7 +1,14 @@
-/*
+/**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement version 2.0.
+ * This program is free software, you can redistribute it and/or
+ * modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ *
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS
+ * SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef OPS_NN_COMMON_AICPU_NN_AICPU_REGISTER_H
@@ -17,7 +24,7 @@ __attribute__((weak)) bool RegistCpuKernelV2(const std::string& type, const KERN
 } // namespace aicpu
 
 #if defined(OPS_NN_AICPU_HOST_KERNEL)
-#define OPS_NN_REGISTER_CPU_KERNELV2(type, clazz)                                                               \
+#define OPS_NN_REGISTER_CPU_KERNELV2(type, clazz)                                                             \
     static std::shared_ptr<aicpu::CpuKernel> Creator_##type##_Kernel() { return aicpu::MakeShared<clazz>(); } \
     static bool g_##type##_Kernel_Creator                                                                     \
         __attribute__((unused)) = ((&::aicpu::RegistCpuKernelV2) != nullptr) ?                                \
