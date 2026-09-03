@@ -26,6 +26,7 @@ constexpr int32_t TRANS_CONST_TWO = 2;
 constexpr int64_t TRANS_DATA_BLOCK_COUNT = 16;
 constexpr int64_t TRANS_DATA_BLOCK_COUNT_HALF = 8;
 
+// 小 R 场景将 [A,R] 转为 [R,A]，使向量 lane 并行处理多行，再转回原布局输出。
 template <typename T>
 class KernelAddRmsNormRegBaseTrans {
     static constexpr int32_t BUFFER_NUM = 2;
@@ -57,6 +58,7 @@ public:
         rstdGm.SetGlobalBuffer((__gm__ float*)rstd);
         xOutGm.SetGlobalBuffer((__gm__ T*)x);
 
+        // 输出转置时需同时持有 [R,A] 源和 [A,R] 目标，因此输出 queue 深度为 2。
         uint64_t xShapeLen = tileALen * rAligned;
         pPipe->InitBuffer(x1Queue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pPipe->InitBuffer(x2Queue_, BUFFER_NUM, xShapeLen * sizeof(T));
@@ -76,6 +78,7 @@ public:
         int64_t endIdx = beginIdx + tilesPerCore;
         endIdx = endIdx > static_cast<int64_t>(totalTiles) ? static_cast<int64_t>(totalTiles) : endIdx;
 
+        // gamma 对所有 A tile 相同，只搬入并转为 FP32 一次。
         CopyInGamma();
         LocalTensor<T> gammaLocal = gammaQueue_.DeQue<T>();
 
@@ -118,7 +121,7 @@ private:
 
     __aicore__ inline void CopyInX(int64_t xGmOffset, uint32_t curTileALen)
     {
-        // NdDma 转置搬入: GM (A,R) -> UB (R,A)
+        // NdDma 将 GM [A,R] 转为 UB [R,A]，让向量 lane 并行处理 A 行。
         static constexpr NdDmaConfig config = {false};
         NdDmaLoopInfo<TRANS_CONST_TWO> copyLoopInfo;
         copyLoopInfo.loopSrcStride[0] = 1;
@@ -157,6 +160,7 @@ private:
         uint32_t sreg = curTileALen;
         uint16_t aChunks = (sreg + VL_FP32 - 1) / VL_FP32;
         uint16_t numRows = static_cast<uint16_t>(numCol);
+        // UpdateMask 会原地扣减剩余元素，计数必须在循环外持久保存。
         uint32_t maskCount = sreg;
 
         __VEC_SCOPE__
@@ -170,6 +174,7 @@ private:
             for (uint16_t a = 0; a < aChunks; ++a) {
                 uint32_t aOff = a * VL_FP32;
                 pregLoop = UpdateMask<float>(maskCount);
+                // 每个 lane 对应一行 A，内层遍历短 R 轴并累加平方和。
                 Duplicate(sumReg, float(0.0), pregLoop);
                 for (uint16_t r = 0; r < numRows; ++r) {
                     uint32_t rowOff = r * tileALen + aOff;
@@ -195,6 +200,7 @@ private:
 
         __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ float* gammaFp32Tmp = (__ubuf__ float*)gammaFp32.GetPhyAddr();
+        // 输出阶段重新建立独立的 mask 计数。
         uint32_t outputMaskCount = sreg;
 
         __VEC_SCOPE__
@@ -211,6 +217,7 @@ private:
                 for (uint16_t r = 0; r < numRows; ++r) {
                     uint32_t rowOff = r * tileALen + aOff;
                     LoadAlign(xReg, xAddTmp + rowOff);
+                    // gamma[r] 广播到当前 A chunk 的所有有效 lane。
                     LoadAlign<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp + r);
                     Mul(yReg, xReg, gammaReg, pregLoop);
                     Mul(yReg, yReg, rstdReg, pregLoop);

@@ -28,7 +28,7 @@ __aicore__ inline uint16_t GetCacheId(uint16_t idx)
     return static_cast<uint16_t>(AscendC::ScalarGetCountOfValue<1>(static_cast<uint64_t>(idx ^ (idx + 1))) - 1);
 }
 
-// Return the largest power of two strictly less than value.
+// 返回严格小于 value 的最大 2 次幂，作为二分归约折叠点。
 __aicore__ inline uint64_t FindFoldPoint(uint64_t value)
 {
     if (value == 0) {
@@ -62,6 +62,7 @@ __aicore__ inline void UpdateCache(__ubuf__ float* cachePtr, __ubuf__ float* src
     }
 }
 
+// 每个 block 处理一行的一个 R 分块：先写局部平方和，再跨核合并并完成归一化。
 template <typename T>
 class KernelAddRmsNormRegBaseSplitAR {
     static constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
@@ -83,11 +84,13 @@ public:
         epsilon = tiling->epsilon;
         avgFactor = tiling->avgFactor;
         int64_t blockIdx = GetBlockIdx();
+        // blockIdx 映射到二维网格 [rowIdx, rBlockIdx]。
         rowIdx = blockIdx / rBlockNum;
         rBlockIdx = blockIdx - rowIdx * rBlockNum;
         curRStart = rBlockIdx * rBlockFactor;
         curRLen = (rBlockIdx == static_cast<int64_t>(rBlockNum) - 1) ? tailR : rBlockFactor;
         binAddQuotient = tiling->binAddQuotient;
+        // 尾分块长度可能不同，需按实际长度重新计算折叠点。
         if (curRLen != static_cast<int64_t>(rBlockFactor)) {
             binAddQuotient = FindFoldPoint(static_cast<uint64_t>(curRLen));
         }
@@ -120,8 +123,10 @@ public:
         event_t evV2M3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         event_t evM32S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
 
+        // 第一阶段：写 xOut，并将每个 R 分块的平方和写入 workspace。
         DoPass1PartialReduce(evV2M3, evM32S);
 
+        // 等待所有分块完成，第二阶段才能读取同一行的全部局部和。
         SyncAll();
 
         ComputeRstdAndOutput(evV2M3);
@@ -153,6 +158,7 @@ private:
 
         uint32_t sreg = static_cast<uint32_t>(curRLen);
         uint16_t loopCount = (sreg + VL_FP32 - 1) / VL_FP32;
+        // UpdateMask 会原地扣减剩余元素，计数必须在循环外持久保存。
         uint32_t maskCount = sreg;
 
         __VEC_SCOPE__
@@ -232,6 +238,7 @@ private:
             StoreAlign<float, StoreDist::DIST_NORM_B32>(rstdTmp, rstdReg, pregMerge);
         }
 
+        // 同行各分块得到相同 rstd，仅首分块写 GM，避免重复写入。
         if (rBlockIdx == 0) {
             SetFlag<HardEvent::V_MTE3>(evV2M3);
             WaitFlag<HardEvent::V_MTE3>(evV2M3);

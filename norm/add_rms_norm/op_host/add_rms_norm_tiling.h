@@ -68,6 +68,7 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
 
+// key=3000：按 [A, R分块] 组织多核归约。
 BEGIN_TILING_DATA_DEF(AddRMSNormRegbaseSplitARTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, numRow);
 TILING_DATA_FIELD_DEF(uint64_t, numCol);
@@ -79,6 +80,7 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
 
+// key=4000：小 R 场景按 A 轴分块并在 UB 内转置。
 BEGIN_TILING_DATA_DEF(AddRMSNormRegbaseTransTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, numRow);
 TILING_DATA_FIELD_DEF(uint64_t, numCol);
@@ -92,6 +94,7 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
 
+// key=5000：R 为空时仅切分并写出 rstd。
 BEGIN_TILING_DATA_DEF(AddRMSNormRegbaseReduceEmptyTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, numRow);
 TILING_DATA_FIELD_DEF(uint64_t, usedCoreNum);

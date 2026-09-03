@@ -36,6 +36,7 @@ public:
         if (coreIdx >= static_cast<int64_t>(usedCoreNum_)) {
             return;
         }
+        // 前面的核等长切分，最后一个核处理剩余行。
         rowsThisCore_ = (coreIdx < static_cast<int64_t>(tailCoreStartIndex_)) ? rowsPerCore_ : rowsPerTailCore_;
         rowOffset_ = coreIdx * static_cast<int64_t>(rowsPerCore_);
         loopCount_ = (rowsThisCore_ + static_cast<int64_t>(rowsPerLoop_) - 1) / static_cast<int64_t>(rowsPerLoop_);
@@ -51,6 +52,7 @@ public:
             return;
         }
 
+        // NaN 块只生成一次，后续循环复用同一块 UB 数据搬出。
         LocalTensor<float> nanLocal = outNanQueue_.AllocTensor<float>();
         float nanVal = AscendC::NumericLimits<float>::QuietNaN();
         Duplicate(nanLocal, nanVal, static_cast<int32_t>(rowsPerLoop_));

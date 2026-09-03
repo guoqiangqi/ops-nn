@@ -1480,13 +1480,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_001)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
 {
-    // 多核切 reduce：numRow=1 < numCore=64, R=18433 进入统一性能边界，且尾核折叠点与满核不同。
-    gert::StorageShape input_shape_x1 = {{1, 18433}, {1, 18433}};
-    gert::StorageShape input_shape_x2 = {{1, 18433}, {1, 18433}};
-    gert::StorageShape gamma_shape = {{18433}, {18433}};
-    gert::StorageShape out_shape_y = {{1, 18433}, {1, 18433}};
+    // 多核切 reduce：numRow=1 < numCore=64, R=32769 进入硬件派生边界，且尾核折叠点与满核不同。
+    gert::StorageShape input_shape_x1 = {{1, 32769}, {1, 32769}};
+    gert::StorageShape input_shape_x2 = {{1, 32769}, {1, 32769}};
+    gert::StorageShape gamma_shape = {{32769}, {32769}};
+    gert::StorageShape out_shape_y = {{1, 32769}, {1, 32769}};
     gert::StorageShape rstd_shape = {{1, 1}, {1, 1}};
-    gert::StorageShape out_shape_x = {{1, 18433}, {1, 18433}};
+    gert::StorageShape out_shape_x = {{1, 32769}, {1, 32769}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -1567,8 +1567,8 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
     const auto* splitARTiling = reinterpret_cast<const SplitARTilingDataForTest*>(
         tiling_context->GetRawTilingData()->GetData());
     ASSERT_NE(splitARTiling, nullptr);
-    EXPECT_EQ(splitARTiling->rBlockFactor, 2320);
-    EXPECT_EQ(splitARTiling->tailR, 2193);
+    EXPECT_EQ(splitARTiling->rBlockFactor, 2064);
+    EXPECT_EQ(splitARTiling->tailR, 1809);
     EXPECT_EQ(splitARTiling->binAddQuotient, 2048);
 }
 
@@ -2101,13 +2101,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_fp32)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_bf16)
 {
-    // SplitAR bf16: numRow=2 < numCore=64, R=18432 进入统一性能边界, 期望 key=3000
-    gert::StorageShape input_shape_x1 = {{2, 18432}, {2, 18432}};
-    gert::StorageShape input_shape_x2 = {{2, 18432}, {2, 18432}};
-    gert::StorageShape gamma_shape = {{18432}, {18432}};
-    gert::StorageShape out_shape_y = {{2, 18432}, {2, 18432}};
+    // SplitAR bf16: numRow=2 < numCore=64, R=32768 进入硬件派生边界, 期望 key=3000
+    gert::StorageShape input_shape_x1 = {{2, 32768}, {2, 32768}};
+    gert::StorageShape input_shape_x2 = {{2, 32768}, {2, 32768}};
+    gert::StorageShape gamma_shape = {{32768}, {32768}};
+    gert::StorageShape out_shape_y = {{2, 32768}, {2, 32768}};
     gert::StorageShape rstd_shape = {{2, 1}, {2, 1}};
-    gert::StorageShape out_shape_x = {{2, 18432}, {2, 18432}};
+    gert::StorageShape out_shape_x = {{2, 32768}, {2, 32768}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -2278,7 +2278,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
 {
     using BoundaryCase = std::tuple<const char*, ge::DataType, uint64_t, uint64_t, uint64_t>;
     const std::vector<BoundaryCase> cases = {
-        // Trans: B16 uses 8 <= A <= 3 * coreNum; FP32 uses 16 <= A <= 2 * coreNum.
+        // Trans: admit while the R-full-load fallback processes at most 3 B16 rows or 2 FP32 rows per core.
         {"trans_fp16_lower_out", ge::DT_FLOAT16, 7, 16, 1000},
         {"trans_fp16_lower_in", ge::DT_FLOAT16, 8, 16, 4000},
         {"trans_fp16_upper_in", ge::DT_FLOAT16, 168, 16, 4000},
@@ -2292,19 +2292,22 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
         {"trans_fp32_upper_in", ge::DT_FLOAT, 112, 16, 4000},
         {"trans_fp32_upper_out", ge::DT_FLOAT, 113, 16, 1000},
 
-        // SplitAR: every dtype uses one R boundary; A remains limited to 1..8.
-        {"split_fp16_r_out", ge::DT_FLOAT16, 1, 18431, 2000},
-        {"split_fp16_r_in_a1", ge::DT_FLOAT16, 1, 18432, 3000},
-        {"split_fp16_r_in_a8", ge::DT_FLOAT16, 8, 18432, 3000},
-        {"split_fp16_a_out", ge::DT_FLOAT16, 9, 18432, 2000},
-        {"split_bf16_r_out", ge::DT_BF16, 1, 18431, 2000},
-        {"split_bf16_r_in_a1", ge::DT_BF16, 1, 18432, 3000},
-        {"split_bf16_r_in_a8", ge::DT_BF16, 8, 18432, 3000},
-        {"split_fp32_r_out", ge::DT_FLOAT, 1, 18431, 2000},
-        {"split_fp32_r_in_a1", ge::DT_FLOAT, 1, 18432, 3000},
-        {"split_fp32_r_in_a4", ge::DT_FLOAT, 4, 18432, 3000},
-        // FP32 A>=5 has no overlap between the conservative performance boundary and SplitAR's UB limit.
-        {"split_fp32_ub_fallback", ge::DT_FLOAT, 5, 18432, 2000},
+        // SplitAR: R starts at 2 * binaryAddElementMaxLen (=32768 for VL_FP32=64). The structural A limit is 8,
+        // while the UB check narrows the executable range at this R to A<=4 for all supported dtypes.
+        {"split_fp16_r_out", ge::DT_FLOAT16, 1, 32767, 2000},
+        {"split_fp16_r_in_a1", ge::DT_FLOAT16, 1, 32768, 3000},
+        {"split_fp16_r_in_a4", ge::DT_FLOAT16, 4, 32768, 3000},
+        {"split_fp16_ub_fallback", ge::DT_FLOAT16, 5, 32768, 2000},
+        {"split_fp16_a_out", ge::DT_FLOAT16, 9, 32768, 2000},
+        {"split_bf16_r_out", ge::DT_BF16, 1, 32767, 2000},
+        {"split_bf16_r_in_a1", ge::DT_BF16, 1, 32768, 3000},
+        {"split_bf16_r_in_a4", ge::DT_BF16, 4, 32768, 3000},
+        {"split_bf16_ub_fallback", ge::DT_BF16, 5, 32768, 2000},
+        {"split_fp32_r_out", ge::DT_FLOAT, 1, 32767, 2000},
+        {"split_fp32_r_in_a1", ge::DT_FLOAT, 1, 32768, 3000},
+        {"split_fp32_r_in_a4", ge::DT_FLOAT, 4, 32768, 3000},
+        // FP32 A>=5 still exceeds SplitAR's UB limit at the hardware-derived R boundary.
+        {"split_fp32_ub_fallback", ge::DT_FLOAT, 5, 32768, 2000},
     };
 
     for (const auto& testCase : cases) {

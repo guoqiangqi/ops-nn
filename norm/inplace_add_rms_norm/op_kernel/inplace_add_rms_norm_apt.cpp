@@ -43,6 +43,7 @@ extern "C" __global__ __aicore__ void inplace_add_rms_norm(GM_ADDR x1, GM_ADDR x
         op.Process();
     } else if (TILING_KEY_IS(3000)) {
         GET_TILING_DATA_WITH_STRUCT(AddRMSNormRegbaseSplitARTilingData, tilingDataIn, tiling);
+        // 跳过系统预留区，SplitAR 在用户 workspace 中交换各分块的局部和。
         GM_ADDR userWS = GetUserWorkspace(workspace);
         KernelAddRmsNormRegBaseSplitAR<DTYPE_X1> op(&pipe);
         op.Init(x1, x2, gamma, y, rstd, x, userWS, &tilingDataIn);

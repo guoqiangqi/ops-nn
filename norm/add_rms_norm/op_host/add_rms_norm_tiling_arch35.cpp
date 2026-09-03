@@ -54,9 +54,9 @@ constexpr uint32_t NUM_2 = 2;
 constexpr uint32_t NDDMA_BETTER_STAGE = 512;
 constexpr uint32_t AR_RECOMPUTE_SUM_LEN = 8;
 constexpr uint32_t MAX_SPLIT_AR_BLOCK_DIM = 16;
-// SplitAR has a fixed cross-core synchronization cost. Dense A/B testing shows that a row length below 18K cannot
-// provide a stable gain for every supported A and dtype, so keep one conservative, monotonic admission boundary.
-constexpr uint64_t SPLIT_AR_MIN_R_LEN = 18UL * 1024UL;
+// Trans 与 RFullLoad 的性能交叉点，以后者的每核行数表示，使边界随核数变化。
+constexpr uint64_t TRANS_FP32_MAX_R_FULL_LOAD_ROWS_PER_CORE = 2;
+constexpr uint64_t TRANS_B16_MAX_R_FULL_LOAD_ROWS_PER_CORE = 3;
 
 const std::map<ge::DataType, uint32_t> dTypeByteMap = {
     {ge::DT_FLOAT16, 2},
@@ -66,18 +66,21 @@ const std::map<ge::DataType, uint32_t> dTypeByteMap = {
 
 bool IsTransposePreferred(ge::DataType dataType, uint64_t numRow, uint32_t numCore)
 {
-    // The R-full-load fallback changes blockFactor just above an integer multiple of numCore.
-    // Keep Trans on the A/B-proven side of that discontinuity for each element width.
-    if (dataType == ge::DT_FLOAT) {
-        return numRow >= 16UL && numRow <= static_cast<uint64_t>(numCore) * 2UL;
+    if (numCore == 0) {
+        return false;
     }
-    return numRow >= 8UL && numRow <= static_cast<uint64_t>(numCore) * 3UL;
+    // 这是性能准入而非正确性限制，阈值来自不同数据类型的 A/B 测试。
+    uint64_t rFullLoadRowsPerCore = numRow / numCore + static_cast<uint64_t>(numRow % numCore != 0);
+    if (dataType == ge::DT_FLOAT) {
+        return numRow >= DATA_BLOCK_COUNT && rFullLoadRowsPerCore <= TRANS_FP32_MAX_R_FULL_LOAD_ROWS_PER_CORE;
+    }
+    return numRow >= DATA_BLOCK_COUNT / NUM_2 && rFullLoadRowsPerCore <= TRANS_B16_MAX_R_FULL_LOAD_ROWS_PER_CORE;
 }
 
-bool IsSplitARPreferred(uint64_t numRow, uint64_t numCol)
+bool IsSplitARPreferred(uint64_t numRow, uint64_t numCol, uint64_t binaryAddElementMaxLen)
 {
-    // Every row needs at least two R blocks. Derive the A limit from the blockDim cap instead of tuning it.
-    return numRow > 0UL && numRow <= MAX_SPLIT_AR_BLOCK_DIM / NUM_2 && numCol >= SPLIT_AR_MIN_R_LEN;
+    // 每行至少分到两个 R 分块；R 边界由向量长度推导，避免绑定某颗芯片的固定值。
+    return numRow > 0UL && numRow <= MAX_SPLIT_AR_BLOCK_DIM / NUM_2 && numCol >= binaryAddElementMaxLen * NUM_2;
 }
 
 template <typename T>
@@ -123,6 +126,7 @@ uint32_t ComputeTotalBufSize(uint32_t bufferNum, ge::DataType dtype, uint32_t dt
 ge::graphStatus TilingReduceEmpty(gert::TilingContext* context, uint64_t numRow, uint32_t numCore, uint64_t ubSize,
                                   uint64_t ubBlockSize, float epsilon)
 {
+    // 空归约仅需写 A 个 rstd，按每核至少 32 KiB 输出控制启动开销。
     constexpr uint64_t singleCoreMinBytes = 32UL * 1024UL;
     constexpr uint64_t floatBytes = sizeof(float);
     OP_CHECK_IF(numCore == 0, OP_LOGE(context, "The number of AIV cores cannot be zero."), return ge::GRAPH_FAILED);
@@ -140,6 +144,7 @@ ge::graphStatus TilingReduceEmpty(gert::TilingContext* context, uint64_t numRow,
     uint64_t tailCoreStartIndex = usedCoreNum - 1;
     uint64_t perLoopMax = ubSize / floatBytes;
     uint64_t chunk = std::min(perLoopMax, rowsPerCore);
+    // 常规循环按 UB 数据块对齐，最后一轮由 DataCopyPad 精确处理尾部。
     uint64_t rowsPerLoop = chunk / elemsPerBlock * elemsPerBlock;
     if (rowsPerLoop == 0) {
         rowsPerLoop = rowsPerCore;
@@ -167,6 +172,7 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
                                 uint64_t ubSize, uint32_t curElementByte, uint64_t vlfp32, float epsilon,
                                 float avgFactor)
 {
+    // GM [A,R] 转为 UB [R,A]；R 只在 UB 内按 32B 转置粒度补齐。
     uint64_t rTileBase = (curElementByte == FLOAT_BYTE_SIZE) ? DATA_BLOCK_COUNT / NUM_2 : DATA_BLOCK_COUNT;
     uint64_t rAligned = CeilDiv(numCol, rTileBase) * rTileBase;
     uint64_t aTileBase = vlfp32;
@@ -191,6 +197,7 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
     uint64_t aOuter = CeilDiv(numRow, tileALen);
     uint64_t tileATail = numRow - tileALen * (aOuter - 1);
     uint64_t tilesPerCore = CeilDiv(aOuter, static_cast<uint64_t>(numCore));
+    // 当前 rstd 使用复用 TBuf，每核限制一个 tile，避免跨轮 MTE3/V 读写竞争。
     if (tilesPerCore > 1) {
         return ge::GRAPH_FAILED;
     }
@@ -275,7 +282,7 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
                               uint64_t ubSize, ge::DataType dataType, uint32_t curElementByte, uint32_t dataPerBlock,
                               uint64_t ubBlockSize, uint64_t vlfp32, float epsilon, float avgFactor)
 {
-    // 每行最多可分配的核数，限制总 blockDim 以控制 SyncAll 开销
+    // block 组成 [A, rBlockNum] 网格；限制总 blockDim 以控制 SyncAll 开销。
     uint64_t maxRBlockNum = MAX_SPLIT_AR_BLOCK_DIM / numRow;
     if (maxRBlockNum < 2) {
         return ge::GRAPH_FAILED;
@@ -331,7 +338,7 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
     size_t usrWsSize = static_cast<size_t>(useCoreNum * sizeof(float));
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    // SplitAR uses SyncAll; batch scheduling lets all participating AIV blocks reach the barrier together.
+    // SyncAll 要求所有参与 block 同时驻留，batch 调度保证共同到达全核屏障。
     OP_CHECK_IF(context->SetScheduleMode(BATCH_MODE_SCHEDULE) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "Failed to set the schedule mode."), return ge::GRAPH_FAILED);
     currentWorkspace[0] = reservedWs + usrWsSize;
@@ -410,7 +417,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     uint64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
     uint64_t ubfp32 = ubBlockSize / sizeof(float);
     uint64_t vlfp32 = Ops::Base::GetVRegSize(context) / sizeof(float);
-    uint64_t binaryAddElemtMaxLen = vlfp32 * vlfp32 * NUM_2 * NUM_2;
+    uint64_t binaryAddElementMaxLen = vlfp32 * vlfp32 * NUM_2 * NUM_2;
 
     // 空张量(reduce empty)优先: 归一化维 R==0 且外维 A>0, 只有 rstd 输出需兜底
     if (numCol == 0 && numRow > 0) {
@@ -451,7 +458,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
 
     // 可以全载的行数
     int64_t tmpSize = static_cast<int64_t>(ubSize) - UB_RESERVE_FOR_RSTDALIGN - (numColAlign * curElementByte);
-    if (tmpSize > 0 && numColAlign <= binaryAddElemtMaxLen) {
+    if (tmpSize > 0 && numColAlign <= binaryAddElementMaxLen) {
         rowFactor = tmpSize / (numColAlign * curElementByte * DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM +
                                numColAlign * sizeof(float) + sizeof(float) * (DOUBLE_BUFFER_NUM + 1) +
                                binAddBufferOneline * sizeof(float));
@@ -488,7 +495,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
     // R 无法全载时，优先尝试 SplitAR（多核切 R，小 A 场景优于 SplitD）
-    if (!enableBatchInvariant && numRow < numCore && IsSplitARPreferred(numRow, numCol)) {
+    if (!enableBatchInvariant && numRow < numCore && IsSplitARPreferred(numRow, numCol, binaryAddElementMaxLen)) {
         if (TilingSplitAR(context, numRow, numCol, numCore, ubSize, dataType, curElementByte, dataPerBlock, ubBlockSize,
                           vlfp32, *epsilon, avgFactor) == ge::GRAPH_SUCCESS) {
             return ge::GRAPH_SUCCESS;
