@@ -42,19 +42,21 @@ constexpr uint32_t UB_PERTOKEN_SCALE_CALC_OFFSET = 214 * 1024;
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
 
-#if defined(ORIG_DTYPE_BIAS) && ORIG_DTYPE_BIAS == DT_FLOAT
-constexpr bool IS_FP32_BIAS = true;
-using Arch20PertokenBiasType = float;
-#else
-constexpr bool IS_FP32_BIAS = false;
-using Arch20PertokenBiasType = int32_t;
-#endif
+template <typename T, typename U>
+struct Arch20IsSame {
+    static constexpr bool VALUE = false;
+};
+template <typename T>
+struct Arch20IsSame<T, T> {
+    static constexpr bool VALUE = true;
+};
 
 template <uint32_t SwizzleDir, bool BiasFlag, CubeFormat FormatA = CubeFormat::NZ, CubeFormat FormatB = CubeFormat::NZ,
           CubeFormat FormatY = CubeFormat::NZ, typename IN_DTYPE = int8_t, typename DESCALE_TYPE = float,
-          typename BIAS_TYPE = Arch20PertokenBiasType, typename OUT_TYPE = half>
+          typename BIAS_TYPE = int32_t, typename OUT_TYPE = half>
 class QuantBatchMatMulPertokenArch20 {
 public:
+    static constexpr bool IS_FP32_BIAS = Arch20IsSame<BIAS_TYPE, float>::VALUE;
     __aicore__ explicit QuantBatchMatMulPertokenArch20()
     {
         SetPadding<uint64_t>((uint64_t)0x0);
