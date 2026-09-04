@@ -15,9 +15,12 @@
 #pragma once
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
 #include "blaze/epilogue/block/block_epilogue_gelu_mx_quant.h"
+#include "blaze/epilogue/block/block_epilogue_swiglu_mx_quant.h"
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
+#include "blaze/gemm/block/block_mmad_qgmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx_activation_quant.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
+#include "quant_batch_matmul_swiglu_mx_kernel.h"
 #include "quant_matmul_activation_quant_tiling_data.h"
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -89,6 +92,56 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(GM_ADDR x1, GM_ADDR x2, 
          static_cast<Blaze::Epilogue::Block::ROUND_MODE_FP4>(static_cast<uint8_t>(qmmaqTilingData_->roundMode)),
          qmmaqTilingData_->dstTypeMax},
         {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
+        {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
+         slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
+         slidingWindowParams.nTailMain},
+        qbmmParams};
+    MatmulKernel qbmm;
+    qbmm(params);
+}
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
+          uint64_t FULL_LOAD_MODE = 0>
+__aicore__ inline void QuantMatmulSwiGluMxKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                 GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
+                                                 const void* tilingData)
+{
+    using AType = A_TYPE;
+    using BType = B_TYPE;
+    using OutType = C_TYPE;
+    using MatmulOutType = float;
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout,
+                                                                                bLayout, AType>;
+    // GroupedMatmulWithScaleMx supplies the TensorAPI concat-N BlockMmad.  It is
+    // data-parallel here: batching is handled by QuantBatchMatmulSwiGluMxKernel.
+    using DispatchPolicy = Blaze::Gemm::GroupedMatmulWithScaleMx<
+        FULL_LOAD_MODE, false, Blaze::Gemm::KernelGmmSwiGluMixMx>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, MatmulOutType,
+                                                    cLayout, float, cLayout>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueSwigluMxQuant<OutType, MatmulOutType>;
+    using MatmulKernel = QBMMActivationQuant::Kernel::QuantBatchMatmulSwiGluMxKernel<
+        ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using Params = typename MatmulKernel::Params;
+    using QBMMTiling = typename MatmulKernel::QBMMTiling;
+
+    const auto* data = static_cast<const QMMAQ::QuantMatmulActivationQuantTilingData*>(tilingData);
+    const auto& matmulTiling = data->mmTilingData.matmulTiling;
+    const auto& slidingWindowParams = data->mmTilingData.adaptiveSlidingWin;
+    QBMMTiling qbmmParams{data->mmTilingData.params.batchA1, data->mmTilingData.params.batchA2,
+                          data->mmTilingData.params.batchA3, data->mmTilingData.params.batchA4,
+                          data->mmTilingData.params.batchB1, data->mmTilingData.params.batchB2,
+                          data->mmTilingData.params.batchB3, data->mmTilingData.params.batchB4,
+                          data->mmTilingData.params.batchC1, data->mmTilingData.params.batchC2,
+                          data->mmTilingData.params.batchC3, data->mmTilingData.params.batchC4,
+                          data->mmTilingData.params.biasThreeDim, matmulTiling.baseM, matmulTiling.baseN,
+                          matmulTiling.baseK, static_cast<uint32_t>(matmulTiling.isBias),
+                          static_cast<uint32_t>(matmulTiling.dbL0C)};
+    Params params = {
+        {matmulTiling.m, matmulTiling.n, matmulTiling.k, data->mmTilingData.params.batchC},
+        {x1, x2, y, bias, x1_scale, x2_scale},
+        {y, y_scale, matmulTiling.baseM, matmulTiling.baseN >> 1},
+        {matmulTiling.kBL1, matmulTiling.kBL1, matmulTiling.scaleKL1},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},

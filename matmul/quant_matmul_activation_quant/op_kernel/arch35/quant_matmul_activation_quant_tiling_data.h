@@ -43,6 +43,7 @@ enum class QuantAlg : uint8_t {
 enum class GeluAlg : uint8_t {
     TANH = 0,
     ERF = 1,
+    SWIGLU = 2,
 };
 
 enum class MX_QUANT_ROUND_MODE : uint8_t {

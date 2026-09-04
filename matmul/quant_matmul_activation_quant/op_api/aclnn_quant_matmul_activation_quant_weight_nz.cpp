@@ -43,6 +43,11 @@ constexpr const char* API_NAME = "aclnnQuantMatmulActivationQuantWeightNzGetWork
 
 static aclnnStatus CheckFormat(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
+    if (IsSwiGluActivation(params)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(API_NAME, "activationType", "swiglu",
+                                              "the initial SwiGLU MX fusion supports ND x2 only, not WeightNZ");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (params.x1->GetStorageFormat() != Format::FORMAT_ND) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(API_NAME, "x1", op::ToString(params.x1->GetStorageFormat()).GetString(),
                                                 "the format of x1 must be ND");
