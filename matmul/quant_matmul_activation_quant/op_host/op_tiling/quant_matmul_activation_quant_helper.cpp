@@ -334,10 +334,11 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
                 return false);
     scaleAlg_ = static_cast<QMMAQ::QuantAlg>(*scaleAlg);
     if (activationType_ == QMMAQ::GeluAlg::SWIGLU) {
-        OP_CHECK_IF(scaleAlg_ != QMMAQ::QuantAlg::OCP || roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
+        OP_CHECK_IF((scaleAlg_ != QMMAQ::QuantAlg::OCP && scaleAlg_ != QMMAQ::QuantAlg::BLAS) ||
+                        roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "scaleAlg/roundMode",
                                                           "unsupported",
-                                                          "SwiGLU MX TensorAPI epilogue only supports scaleAlg=0 and rint"),
+                                                          "SwiGLU MX TensorAPI epilogue only supports scaleAlg=0/1 and rint"),
                     return false);
     }
 

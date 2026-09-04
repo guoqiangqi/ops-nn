@@ -2,9 +2,9 @@
 
 ## 1. 结论与范围
 
-本文设计在现有 `QuantMatmulActivationQuant` 原型中新增 **QBMM + SwiGLU + MXFP8 动态量化**能力。目标是把量化 BatchMatMul、bias、SwiGLU 和输出 MXQuant 合并为一个 `MIX_AIC_1_2` kernel，避免将完整 MatMul 结果写回 GM 后再由独立 SwiGLU/MXQuant 算子读回。
+本文设计在现有 `QuantMatmulActivationQuant` 原型中新增 **QBMM + SwiGLU + MXFP8 动态量化**能力。目标是把量化 BatchMatMul、SwiGLU 和输出 MXQuant 合并为一个 `MIX_AIC_1_2` kernel，避免将完整 MatMul 结果写回 GM 后再由独立 SwiGLU/MXQuant 算子读回。
 
-实现不新增算子原型、输入或输出；复用当前 `QuantMatmulActivationQuant` 的双输出接口和 MX 输入 scale 约束，只扩展 `activation_type`。首期支持 MXFP8 和 `scale_alg=0`。`scale_alg=1` 只有在 Blaze 的 `BlockEpilogueSwigluMxQuant` 明确提供对应参数、且通过与 `swiglu_mx_quant` BLAS golden 的一致性验证后才开放。`scale_alg=2` 是当前 FP4 dynamic-dtype-range 语义，不属于本设计范围。
+实现不新增算子原型、输入或输出；复用当前 `QuantMatmulActivationQuant` 的双输出接口和 MX 输入 scale 约束，只扩展 `activation_type`。标准版支持 MXFP8 的 `scale_alg=0`（OCP）和 `scale_alg=1`（BLAS）；`scale_alg=2` 是 FP4 dynamic-dtype-range 语义，不属于本设计范围。
 
 本文中的 QBMM 是 `QuantBatchMatmulV3`/`MatmulWithScaleMx` 提供的量化 BatchMatMul，而非 MoE GroupedMatmul。
 
@@ -77,7 +77,7 @@ half_scale  = 1 / scale
 y_q[i]      = SaturateCastFP8(v_i * half_scale, rint)
 ```
 
-`scale_alg=0` 使用上述 OCP MX 语义。FP8 输出只允许 `round_mode="rint"`。量化转换采用饱和模式；这不是用户可选属性，FP8 的范围外有限数钳制到目标格式最大有限值。
+`scale_alg=0` 使用上述 OCP MX 语义；`scale_alg=1` 以每 32 元素块的绝对值最大值按目标 FP8 最大有限值归一化后生成 BLAS scale。FP8 输出只允许 `round_mode="rint"`。量化转换采用饱和模式；这不是用户可选属性，FP8 的范围外有限数钳制到目标格式最大有限值。
 
 输出布局：
 
@@ -129,9 +129,9 @@ gelu_tanh | gelu_erf | swiglu
 | group_size | 最终值必须 `[1, 1, 32]` |
 | K | 继承 QBMM 的 MX 约束，要求 `K % 64 == 0` |
 | 原始 N | 必须为正偶数，`N_raw=2H` |
-| bias | 可空或 FP32；最后一维必须为 `N_raw` |
+| bias | 必须为空 |
 | round_mode | 固定 `rint` |
-| scale_alg | 首期仅 `0`；后续验证通过后可放开 `1` |
+| scale_alg | `0`（OCP）或 `1`（BLAS） |
 
 MX 输入 scale 仍遵循现有的每 64 元素/尾维 2 布局。以非转置、无 batch 简化表示：
 
@@ -278,13 +278,7 @@ scaleAlg=0: ComputeVfMaxExpVfLast -> ComputeScaleLast
 scaleAlg=1: ComputeVfMaxExpVfBLASLast -> ComputeScaleBLASLast
 ```
 
-可将其作为数值和 golden 参考，但不能据此宣称 QBMM 的 Tensor API epilogue 已支持 BLAS 算法。当前可见的 GroupedMatmul `BlockEpilogueSwigluMxQuant` 参数未携带 `scaleAlg`。故本设计的分期为：
-
-| 阶段 | 可见接口行为 | kernel 要求 |
-|---|---|---|
-| P0 | `scale_alg=0` | 固定 OCP，调用已有/适配的 SwiGLU epilogue |
-| P1 | `scale_alg=1` | Blaze epilogue 新增并消费 QuantAlg，或适配器显式实现 BLAS helper |
-| 不支持 | `scale_alg=2` | 对 SwiGLU + MXFP8 报参数错误 |
+QBMM Tensor API epilogue 的 `Params` 已携带 `scaleAlg`：`0` 调用 OCP 的指数最大值路径，`1` 调用与 `swiglu_mx_quant` 相同语义的 BLAS 路径。`scale_alg=2` 对 SwiGLU + MXFP8 报参数错误。
 
 ## 6. Tiling 与 UB 空间分配
 
@@ -391,12 +385,12 @@ template key 的 `KERNELTYPE` 已定义为：
 
 ## 7. 实施步骤
 
-1. **原型与检查**：扩展 `activation_type`；加入 `N_raw>0 && N_raw%2==0`、bias=2H、y=H、y_scale=ceil(H/64)*2、FP8/rint/scale_alg=0 的校验。
+1. **原型与检查**：扩展 `activation_type`；加入 `N_raw>0 && N_raw%2==0`、bias 为空、y=H、y_scale=ceil(H/64)*2、FP8/rint/scale_alg=0/1 的校验。
 2. **InferShape/L0 输出**：在 `swiglu` 分支中先推导原始 N，再将 y 最后一维改为 H；基于 H 推导 y_scale。同步修改 L0 `AllocTensor`，并确保使用 `y_dtype` 而非无条件使用 x1 dtype。
 3. **Tiling**：保留 QBMM 的 MX base tiling；主 N tile 优先按 128 对齐，N tail 仍使用同一个 Tensor API 模板，并把 split 后 H 的 buffer 容量和 scale 写回按 `Align64(H)` 计算。
 4. **Kernel**：为 `ActivationAlg::SWIGLU` 实例化 SwiGLU epilogue，传递 y/y_scale、raw baseN、quant 参数。确认外部 Blaze API 后再决定是否新增适配器。
 5. **环境保护**：在包含 vector cast 的 kernel 入口增加 overflow mode save/set/restore；禁止仅依赖调用方状态。
-6. **scale_alg 扩展**：P0 固定 OCP；在 adapter/Blaze 对 `QuantAlg::BLAS` 的入参与 golden 经验证后开放 1。
+6. **scale_alg 透传**：将 tiling 的 `QuantAlg` 传递给 Blaze epilogue；`0` 走 OCP，`1` 走 BLAS。
 
 ## 8. 测试与验收
 
@@ -404,7 +398,7 @@ template key 的 `KERNELTYPE` 已定义为：
 
 - `M` 主块与尾块，`K=64/128/...`，`N_raw=2/66/128/256/384/...`；
 - `transpose_x1/x2`、ND/NZ（仅复用路径已支持的格式）；
-- 无 bias、1D bias、已有支持的 batch bias；
+- 无 bias 正例，以及含 bias 的拒绝用例；
 - 反例：奇数 `N_raw`、错误 y/y_scale、错误 bias 宽度、FP8 非 rint、SwiGLU + scale_alg=2；
 - 前后半非对称输入，验证 `SiLU(C[:H])*C[H:]` 的顺序；
 - `0`、最大有限值、正负极大值、NaN、Inf，检查 y 饱和和 y_scale。
@@ -425,10 +419,10 @@ golden 以 FP32 顺序实现：MX dequant QBMM -> bias -> split -> SiLU/mul -> �
 
 | 风险 | 影响 | 处理 |
 |---|---|---|
-| Blaze SwiGLU epilogue 的参数/scaleAlg 能力不可见 | 直接替换可能无法编译或数值语义不符 | 先编译探针和 OCP golden；不满足则实现薄适配器 |
+| Blaze SwiGLU epilogue 的 BLAS scale 语义 | 数值 scale 与独立算子不一致 | 复用 `swiglu_mx_quant` 的算法常量和 Vector 寄存器流程，需 golden 覆盖 |
 | 误用原始 N 与 H | y/y_scale 越界、A/B 读错 | tiling data 与日志同时保存 raw N、H；所有 offset 单位注明 |
 | GELU UB 上界被直接复用 | UB 溢出或性能保守 | 以 Q 和 live-buffer 公式独立建模，profiler 复核 |
-| scale_alg=1 被接口提前放开 | 不同实现产生不一致 scale | P0 拒绝，验证后再开放 |
+| scale_alg=1 数值回归不足 | BLAS scale 差异未及时发现 | 覆盖随机、0、最大有限值、NaN、Inf 的 golden |
 | overflow 控制位泄漏 | 后续 kernel 数值异常 | 保存、设置、恢复，覆盖早退路径 |
 
 ## 10. 代码证据索引

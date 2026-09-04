@@ -140,7 +140,7 @@ __aicore__ inline void QuantMatmulSwiGluMxKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, data->mmTilingData.params.batchC},
         {x1, x2, y, bias, x1_scale, x2_scale},
-        {y, y_scale, matmulTiling.baseM, matmulTiling.baseN >> 1},
+        {y, y_scale, matmulTiling.baseM, matmulTiling.baseN >> 1, static_cast<uint8_t>(data->scaleAlg)},
         {matmulTiling.kBL1, matmulTiling.kBL1, matmulTiling.scaleKL1},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
