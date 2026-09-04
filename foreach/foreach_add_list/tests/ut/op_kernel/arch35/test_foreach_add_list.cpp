@@ -13,7 +13,7 @@
  * \file test_foreach_add_list.cpp
  * \brief Kernel UT for foreach_add_list arch35 (ascend950) SIMT implementation.
  *        Covers int16/int8/uint8 wraparound, large-alpha precision regression
- *        (alpha kept as int32, mul-add in int64), multi-core tensor split and
+ *        (alpha kept as int32, mul-add in int32), multi-core tensor split and
  *        empty tensor.
  */
 #include <cstdint>

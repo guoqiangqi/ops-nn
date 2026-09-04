@@ -90,32 +90,3 @@
 | aclnn接口  | [test_aclnn_foreach_add_list](examples/test_aclnn_foreach_add_list.cpp) | 通过[aclnnForeachAddList](docs/aclnnForeachAddList.md)接口方式调用ForeachAddList算子。 |
 | aclnn接口  | [test_aclnn_foreach_add_list_v2](examples/test_aclnn_foreach_add_list_v2.cpp) | 通过[aclnnForeachAddListV2](docs/aclnnForeachAddListV2.md)接口方式调用ForeachAddList算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/foreach_add_list_proto.h)构图方式调用ForeachAddList算子。         |
-
-## INT16/INT8/UINT8 回绕语义与测试
-
-ascend950(arch35) 对 int16/int8/uint8 的整数溢出采用**二补码回绕**（与 torch `_foreach_add`、910B 实现一致；非饱和截断）。
-kernel 用 lo-hi 收口：int8 `(r & 0x7F) - (r & 0x80)`、uint8 `r & 0xFF`、int16 `(r & 0x7FFF) - (r & 0x8000)`。
-
-### 测试
-
-```bash
-# UT（tilingKey 映射用例见 tests/ut/op_host/arch35/，SIMT kernel 用例见 tests/ut/op_kernel/arch35/）
-bash build.sh -u --ophost --ops=foreach_add_list --soc=ascend950
-bash build.sh -u --opkernel --ops=foreach_add_list --soc=ascend950
-
-# 950 黄区机：build + install + ophost UT 一键执行
-source <cann>/set_env.sh
-bash scripts/run_950_test.sh
-
-# ttk ST（声明式用例 + golden 插件，int8/int16/uint8 回绕与精度回归）
-bash scripts/ci/ops_st_test.sh --soc_version=ascend950 --ops=foreach_add_list --test_type=kernel
-```
-
-### ttk 边界用例
-
-`tests/st/arch35/ttk_kernel_foreach_add_list_st.csv` 声明 int8/int16/uint8 共 27 个用例：
-数值等价类（dtype 全范围/小值/中值/零值）× alpha 等价类（小值/中值/零/INT32 全范围）组合，
-shape 覆盖 31/32/33（非 32B 对齐）、多 tensor list、10000 大 tensor。
-回归用例 `alpha2p24`（alpha=16777217，期望回绕为 1）与 `alphamax`（alpha=INT32_MAX）
-用于防止 alpha 转 float 的精度丢失。golden 见 `tests/assets/golden.py`
-（alpha 折减到目标位宽后委托 torch `_foreach_add`，与 int64 整数乘加 + 截断逐位一致）。
