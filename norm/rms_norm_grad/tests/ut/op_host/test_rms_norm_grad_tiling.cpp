@@ -32,6 +32,7 @@ protected:
 };
 struct RmsNormCompileInfo {};
 
+// Mirrors the serialized prefix of RmsNormGradRegbaseDxTilingData for raw-buffer validation.
 struct RmsNormGradRegbaseDxTilingDataForUt {
     int64_t rows;
     int64_t cols;
@@ -1610,12 +1611,15 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_ub_bisection_nosplit_fp16)
 
 TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_fullload_splitd_fp16)
 {
-    gert::StorageShape dy_shape = {{8, 8193}, {8, 8193}};
-    gert::StorageShape x_shape = {{8, 8193}, {8, 8193}};
-    gert::StorageShape rstd_shape = {{8}, {8}};
-    gert::StorageShape gamma_shape = {{8193}, {8193}};
-    gert::StorageShape dx_shape = {{8, 8193}, {8, 8193}};
-    gert::StorageShape dgamma_shape = {{8193}, {8193}};
+    constexpr int64_t ROWS = 8;
+    constexpr int64_t SPLIT_D_BOUNDARY_COLS = 8193;
+    constexpr int64_t EXPECTED_BODY_PART = 8192;
+    gert::StorageShape dy_shape = {{ROWS, SPLIT_D_BOUNDARY_COLS}, {ROWS, SPLIT_D_BOUNDARY_COLS}};
+    gert::StorageShape x_shape = {{ROWS, SPLIT_D_BOUNDARY_COLS}, {ROWS, SPLIT_D_BOUNDARY_COLS}};
+    gert::StorageShape rstd_shape = {{ROWS}, {ROWS}};
+    gert::StorageShape gamma_shape = {{SPLIT_D_BOUNDARY_COLS}, {SPLIT_D_BOUNDARY_COLS}};
+    gert::StorageShape dx_shape = {{ROWS, SPLIT_D_BOUNDARY_COLS}, {ROWS, SPLIT_D_BOUNDARY_COLS}};
+    gert::StorageShape dgamma_shape = {{SPLIT_D_BOUNDARY_COLS}, {SPLIT_D_BOUNDARY_COLS}};
 
     map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
     map<string, string> npuarchs = {{{"NpuArch", "3510"}}};
@@ -1666,8 +1670,10 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_fullload_splitd_fp16)
     auto rawTilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(rawTilingData, nullptr);
     ASSERT_NE(rawTilingData->GetData(), nullptr);
-    const auto* dxTilingData = reinterpret_cast<const RmsNormGradRegbaseDxTilingDataForUt*>(rawTilingData->GetData());
-    EXPECT_EQ(dxTilingData->bodyPart, 8192);
+    RmsNormGradRegbaseDxTilingDataForUt dxTilingData{};
+    ASSERT_GE(rawTilingData->GetDataSize(), sizeof(dxTilingData));
+    ASSERT_EQ(memcpy_s(&dxTilingData, sizeof(dxTilingData), rawTilingData->GetData(), sizeof(dxTilingData)), EOK);
+    EXPECT_EQ(dxTilingData.bodyPart, EXPECTED_BODY_PART);
 }
 
 TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_ub_bisection_splitd_fp16)
