@@ -48,6 +48,8 @@ jobs:
             export task_name=${{ inputs.task_name }}
             export TARGET_BRANCH=${{ env.TARGET_BRANCH }}
             export NB_CACHE=1
+            export XCACHE_IN_NEXTBUILD=1
+            unset NB_NO_HOOK
             unset NB_RDECO_TOOL_PATH
             unset NB_UNLOAD_CMD_PATTERN
             export NB_LOCAL_CMD_PATTERN=CMakeScratch/TryCompile
