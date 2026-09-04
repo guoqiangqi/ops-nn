@@ -21,9 +21,9 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-// The shared W-tile planner owns P9-first/1-D-fallback selection and ABI
-// serialization; transpose contributes one thin operation adapter only.
-REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2InnerProductWTileTiling, 94);
+// The shared InnerProduct planner owns P9-first/1-D-fallback selection and
+// ABI serialization; Transpose contributes only its existing priority-101
+// adapter and operation-specific selector encoding.
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2SmallKernelTiling, 96);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2KernelSplitFullLoadTiling, 97);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2KernelSplitTiling, 98);
@@ -31,6 +31,19 @@ REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2SmallShapeTiling,
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2FullLoadTiling, 100);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2InnerProductTiling, 101);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2TilingArch35, 102);
+
+uint64_t Conv3DTransposeV2InnerProductTiling::GetTilingKey() const
+{
+    switch (GetSelectedInnerProductPath()) {
+        case InnerProductPath::POLYPHASE:
+            return GET_TPL_TILING_KEY(4, 0, 0, true, 5);
+        case InnerProductPath::ONE_DIM_W:
+            return GET_TPL_TILING_KEY(2, 0, 0, true, 5);
+        case InnerProductPath::NORMAL:
+        default:
+            return Conv3DDXV2InnerProductTiling::GetTilingKey();
+    }
+}
 
 } // namespace Conv
 } // namespace NN

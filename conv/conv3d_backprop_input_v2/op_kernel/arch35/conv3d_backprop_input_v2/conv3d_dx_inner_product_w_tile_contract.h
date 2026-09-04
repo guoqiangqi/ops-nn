@@ -7,6 +7,7 @@
 #ifndef CONV3D_DX_INNER_PRODUCT_W_TILE_CONTRACT_H
 #define CONV3D_DX_INNER_PRODUCT_W_TILE_CONTRACT_H
 
+#include <cstddef>
 #include <cstdint>
 
 // Keep these values preprocessor-safe: they are consumed by ASCENDC_TPL_*.
@@ -23,6 +24,65 @@
 #define CONV3D_DX_INNER_PRODUCT_W_TILE_P9_LOAD_B1 5
 
 namespace Conv3DInnerProductWTileContract {
+
+// Keep the complete set of embedded selector tuples in the neutral contract
+// as an executable oracle.  The ASCENDC_TPL_SEL macro below is intentionally
+// kept in the Transpose translation unit (the BPI and Transpose key headers
+// must not be included together), so the table does not create another
+// selector or a second key source.  It gives both host tests and the device
+// route a common, compile-time description of the only tuples that may enter
+// an embedded policy.
+struct EmbeddedSelectorTuple {
+    uint8_t loadB2;
+    uint8_t kernelSplit;
+    uint8_t groupMode;
+    bool isBasic;
+    uint8_t loadB1;
+};
+
+constexpr EmbeddedSelectorTuple kEmbeddedSelectorTuples[] = {
+    {CONV3D_DX_INNER_PRODUCT_W_TILE_1D_LOAD_B2,
+     CONV3D_DX_INNER_PRODUCT_W_TILE_1D_KERNEL_SPLIT,
+     CONV3D_DX_INNER_PRODUCT_W_TILE_1D_GROUP_MODE,
+     CONV3D_DX_INNER_PRODUCT_W_TILE_1D_IS_BASIC != 0,
+     CONV3D_DX_INNER_PRODUCT_W_TILE_1D_LOAD_B1},
+    {CONV3D_DX_INNER_PRODUCT_W_TILE_P9_LOAD_B2,
+     CONV3D_DX_INNER_PRODUCT_W_TILE_P9_KERNEL_SPLIT,
+     CONV3D_DX_INNER_PRODUCT_W_TILE_P9_GROUP_MODE,
+     CONV3D_DX_INNER_PRODUCT_W_TILE_P9_IS_BASIC != 0,
+     CONV3D_DX_INNER_PRODUCT_W_TILE_P9_LOAD_B1},
+};
+
+constexpr size_t kEmbeddedSelectorTupleCount = sizeof(kEmbeddedSelectorTuples) /
+                                                 sizeof(kEmbeddedSelectorTuples[0]);
+
+constexpr bool IsEmbeddedSelectorTuple(uint8_t loadB2, uint8_t kernelSplit, uint8_t groupMode,
+                                       bool isBasic, uint8_t loadB1)
+{
+    for (const auto& tuple : kEmbeddedSelectorTuples) {
+        if (tuple.loadB2 == loadB2 && tuple.kernelSplit == kernelSplit && tuple.groupMode == groupMode &&
+            tuple.isBasic == isBasic && tuple.loadB1 == loadB1) {
+            return true;
+        }
+    }
+    return false;
+}
+
+constexpr bool EmbeddedSelectorTuplesAreValid()
+{
+    if (kEmbeddedSelectorTupleCount != 2U) {
+        return false;
+    }
+    const auto& oneDim = kEmbeddedSelectorTuples[0];
+    const auto& polyphase = kEmbeddedSelectorTuples[1];
+    return oneDim.isBasic && polyphase.isBasic && oneDim.loadB1 == 5U && polyphase.loadB1 == 5U &&
+           oneDim.loadB2 == 2U && polyphase.loadB2 == 4U && oneDim.kernelSplit == 0U &&
+           polyphase.kernelSplit == 0U && oneDim.groupMode == 0U && polyphase.groupMode == 0U &&
+           oneDim.loadB2 != polyphase.loadB2;
+}
+
+static_assert(EmbeddedSelectorTuplesAreValid(),
+              "exactly two basic b1=5 embedded selector tuples are supported");
 
 constexpr uint8_t kAbiVersion = 2U;
 constexpr uint8_t kBranchS2Preserve = 1U;

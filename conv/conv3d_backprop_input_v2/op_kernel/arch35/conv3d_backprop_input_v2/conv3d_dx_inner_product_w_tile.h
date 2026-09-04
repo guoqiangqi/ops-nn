@@ -8,31 +8,24 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CONV3D_DX_INNER_PRODUCT_W_TILE_H
-#define CONV3D_DX_INNER_PRODUCT_W_TILE_H
+#ifndef CONV3D_DX_INNER_PRODUCT_W_TILE_DETAIL_H
+#define CONV3D_DX_INNER_PRODUCT_W_TILE_DETAIL_H
 
 #include <cstdint>
 #include <type_traits>
 
 #include "kernel_operator.h"
 #include "../convolution_3d_backprop/conv3d_bp_config_base.h"
-#include "conv3d_dx_rowc_block.h"
+#include "../../../inc/macro.h"
 #include "conv3d_dx_inner_product_w_tile_contract.h"
 
 namespace AscendC {
 
-// The public facade is selected entirely at compile time by the host/device
-// tuple.  A launch can therefore enter exactly one data-flow policy; there is
-// no runtime mode fallback in the device code.
-enum class InnerProductWTileMode : uint8_t {
-    NONE = 0,
-    ONE_DIM_W_TILE = 1,
-    POLYPHASE_P9 = 2,
-};
+namespace InnerProductWTileDetail {
 
-template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-          InnerProductWTileMode mode>
-class Conv3dDxInnerProductWTile;
+// These policies are implementation details of Conv3dDxOswBlock.  They are
+// intentionally not launch entry points or public kernel facades: the
+// compile-time selector tuple is consumed by the OswBlock itself.
 
 // legacy 与 dense FullK 子分支共用事件编号；不同流水方向使用独立 HardEvent 类型隔离。
 constexpr event_t ONE_DIM_W_TILE_L1_READY_EVENT = static_cast<event_t>(0);
@@ -88,12 +81,11 @@ struct OneDimWTileDenseGeometry {
 };
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat>
-class Conv3dDxInnerProductWTile<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat,
-                                InnerProductWTileMode::ONE_DIM_W_TILE> {
+class Conv3dDxInnerProductWTile1DPolicy {
 public:
     using L0cT = typename Convolution3DBackprop::GetDstType<dedyType>::Type;
 
-    __aicore__ inline Conv3dDxInnerProductWTile() {}
+    __aicore__ inline Conv3dDxInnerProductWTile1DPolicy() {}
 
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
                                 const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr)
@@ -919,7 +911,6 @@ private:
     }
 };
 
-namespace InnerProductWTileDetail {
 constexpr uint8_t POLYPHASE_SYNC_MODE = 4;
 constexpr uint8_t POLYPHASE_FLAG_ID_MAX = 16;
 constexpr uint8_t POLYPHASE_ALL_PHASE_B1 = Conv3DInnerProductWTileContract::kAllPhaseB1;
@@ -2519,30 +2510,6 @@ private:
 };
 
 } // namespace InnerProductWTileDetail
-
-template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat>
-class Conv3dDxInnerProductWTile<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat,
-                                InnerProductWTileMode::POLYPHASE_P9> {
-public:
-    using Policy = InnerProductWTileDetail::Conv3dDxInnerProductWTileP9Policy;
-
-    __aicore__ inline Conv3dDxInnerProductWTile() {}
-
-    __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr)
-    {
-        policy_.Init(filter, dedy, y, tilingData, bias, workSpace);
-    }
-
-    __aicore__ inline void Process()
-    {
-        policy_.Process();
-    }
-
-private:
-    Policy policy_;
-};
-
 } // namespace AscendC
 
-#endif // CONV3D_DX_INNER_PRODUCT_W_TILE_H
+#endif // CONV3D_DX_INNER_PRODUCT_W_TILE_DETAIL_H

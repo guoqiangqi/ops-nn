@@ -304,6 +304,11 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << ">>>>>tilingData<<<<<" << tiling_data_result << std::endl;
     ASSERT_EQ(*tiling_key, param.tiling_key);
+    // Embedded b1=5 keys are owned only by the Transpose priority-101
+    // adapter.  Every existing BPI arch35 regression case must stay in the
+    // original selector key space.
+    ASSERT_NE(*tiling_key, 184549378ULL);
+    ASSERT_NE(*tiling_key, 184549380ULL);
     ASSERT_EQ(*block_dim, param.block_dim);
     ASSERT_EQ(tiling_data_result, param.tiling_data);
 }

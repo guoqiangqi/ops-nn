@@ -30,6 +30,10 @@ namespace Conv {
 
 bool Conv3DDXV2SmallShapeTiling::IsCapable()
 {
+    // Keep fast Transpose cases for the existing priority-101 owner.
+    if (Conv3DDXV2InnerProductTiling::IsEmbeddedFastPathClaimed()) {
+        return false;
+    }
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;

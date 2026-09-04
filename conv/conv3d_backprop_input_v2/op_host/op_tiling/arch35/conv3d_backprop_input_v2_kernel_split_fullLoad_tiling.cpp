@@ -30,6 +30,11 @@ namespace Conv {
 
 bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
 {
+    // Let the existing priority-101 InnerProduct adapter own exact embedded
+    // Transpose fast plans; all other operations retain historical routing.
+    if (Conv3DDXV2InnerProductTiling::IsEmbeddedFastPathClaimed()) {
+        return false;
+    }
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;

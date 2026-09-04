@@ -45,6 +45,16 @@
 #define TPL_1D_W_TILE CONV3D_DX_INNER_PRODUCT_W_TILE_1D_LOAD_B1
 #define TPL_POLYPHASE CONV3D_DX_INNER_PRODUCT_W_TILE_P9_LOAD_B2
 
+// The OswBlock intentionally does not carry isBasicBlockTiling in its
+// template signature.  Keep the selector-side contract explicit: both
+// embedded tuples (b1=5) are basic-block tuples, and no non-basic embedded
+// tuple may be added without changing the routing design first.
+static_assert(Conv3DInnerProductWTileContract::kOneDimLoadB1 == 5U &&
+                  Conv3DInnerProductWTileContract::kP9LoadB1 == 5U &&
+                  Conv3DInnerProductWTileContract::kOneDimIsBasic &&
+                  Conv3DInnerProductWTileContract::kP9IsBasic,
+              "embedded b1=5 tuples must be isBasicBlockTiling=true");
+
 // 模板参数
 ASCENDC_TPL_ARGS_DECL(Conv3dTransposeV2Arch35,
                       ASCENDC_TPL_UINT_DECL(loadB2Condition, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST,

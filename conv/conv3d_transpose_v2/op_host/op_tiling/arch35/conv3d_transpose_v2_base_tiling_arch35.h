@@ -16,7 +16,6 @@
 #define CONV3D_TRANSPOSE_V2_BASE_TILING_ARCH35_H
 
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.h"
-#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_w_tile_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.h"
@@ -27,19 +26,6 @@
 namespace Ops {
 namespace NN {
 namespace Conv {
-
-// The W-tile family has one operation-specific registration point.  Planning,
-// selector choice, and ABI serialization remain in BackpropInputV2.
-class Conv3DTransposeV2InnerProductWTileTiling : public Conv3DDXV2InnerProductWTileTiling {
-public:
-    explicit Conv3DTransposeV2InnerProductWTileTiling(gert::TilingContext* context)
-        : Conv3DDXV2InnerProductWTileTiling(context)
-    {
-        Reset();
-        opType_ = optiling::OpTypeV2::kConv3DTransposeV2;
-    }
-    ~Conv3DTransposeV2InnerProductWTileTiling() override = default;
-};
 
 class Conv3DTransposeV2TilingArch35 : public Conv3DDXV2InnerProductTiling {
 public:
@@ -89,6 +75,11 @@ public:
         opType_ = optiling::OpTypeV2::kConv3DTransposeV2;
     }
     ~Conv3DTransposeV2InnerProductTiling() override = default;
+
+protected:
+    // The existing priority-101 adapter is the only Transpose fast-key
+    // encoder.  Normal InnerProduct keys stay in the BPI selector TU.
+    uint64_t GetTilingKey() const override;
 };
 
 class Conv3DTransposeV2KernelSplitTiling : public Conv3DDXV2KernelSplitTiling {
