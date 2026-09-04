@@ -165,6 +165,20 @@ static bool CheckShapeRel(const aclTensor* x1, const aclTensor* gamma, const acl
     return true;
 }
 
+static bool IsOuterAxisEmpty(const aclTensor* x1, const aclTensor* gamma)
+{
+    size_t x1DimNums = x1->GetViewShape().GetDimNum();
+    size_t gammaDimNums = gamma->GetViewShape().GetDimNum();
+
+    // Check whether any non-normalized axis is empty.
+    for (size_t i = 0; i < x1DimNums - gammaDimNums; i++) {
+        if (x1->GetViewShape().GetDim(i) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool CheckOptCombValid(const aclTensor* scales1Optional, const aclTensor* scales2Optional,
                               const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
                               bool isDynQuant)
@@ -399,9 +413,10 @@ aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
     // 支持空tensor
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty() || outScales1Out->IsEmpty() ||
                           outScales2Out->IsEmpty();
+    bool isOuterAxisEmpty = IsOuterAxisEmpty(x1, gamma);
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if ((hasEmptyTensor && (!Ops::NN::AclnnUtil::IsRegbase(curArch))) ||
-        (outScales1Out->IsEmpty() && Ops::NN::AclnnUtil::IsRegbase(curArch))) {
+        (isOuterAxisEmpty && Ops::NN::AclnnUtil::IsRegbase(curArch))) {
         OP_LOGW("Got empty tensor in aclnnAddLayerNormQuant!");
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
