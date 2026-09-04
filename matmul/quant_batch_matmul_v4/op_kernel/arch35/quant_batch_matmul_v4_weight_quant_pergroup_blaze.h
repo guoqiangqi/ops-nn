@@ -22,35 +22,60 @@
 #endif
 
 #include "blaze/gemm/kernel/kernel_qbmm_v4_pergroup.h"
+#include "blaze/gemm/utils/layout_utils.h"
 #include "quant_batch_matmul_v4_tiling_data_apt.h"
 
 namespace QuantBatchMatmulV4 {
 namespace Arch35 {
 
 template <bool IS_TRANS_A, bool IS_TRANS_B, bool IS_WEIGHT_NZ>
-__aicore__ inline void InvokeWeightQuantPergroupBlaze(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-    GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace, const GM_ADDR tiling)
+__aicore__ inline void RunWeightQuantPergroupBlaze(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR x2Scale, GM_ADDR yScale, GM_ADDR y,
+    const qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams& tilingData)
 {
-    using BlockMmadType = QuantBatchMatmulV4PerChannelKernel<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, IS_TRANS_A,
-                                                              IS_TRANS_B, false, QuantType::PER_GROUP, DTYPE_Y,
-                                                              IS_WEIGHT_NZ>;
-    using KernelImpl = Blaze::Gemm::Kernel::GemmUniversal<int, BlockMmadType, void, int>;
-    typename KernelImpl::Params params;
-    params.x1 = x1;
-    params.x2 = x2;
-    params.bias = bias;
-    params.x1Scale = x1_scale;
-    params.x2Scale = x2_scale;
-    params.yScale = y_scale;
-    params.x1Offset = x1_offset;
-    params.x2Offset = x2_offset;
-    params.yOffset = y_offset;
-    params.y = y;
-    params.workspace = workspace;
-    params.tiling = tiling;
+    using LayoutA = AscendC::Te::NDExtLayoutPtn;
+    using LayoutC = AscendC::Te::NDExtLayoutPtn;
+    using LayoutB = AscendC::Std::conditional_t<IS_WEIGHT_NZ, AscendC::Te::NZLayoutPtn,
+                                                AscendC::Te::DNExtLayoutPtn>;
+    // The B side carries the packed-FP4 weight plus the per-group scale (x2Scale, consumed
+    // by the AIV dequant in UB). TCG has no bias input: the trailing BiasType/LayoutBias
+    // slots only satisfy the BlockMmad template signature.
+    using BTypeTuple = AscendC::Std::tuple<DTYPE_X2, DTYPE_X2_SCALE>;
+    using BlockMmadType = Blaze::Gemm::Block::BlockMmad<Blaze::Gemm::MatmulWithWeightQuantPergroup, DTYPE_X1, LayoutA,
+                                                        BTypeTuple, LayoutB, DTYPE_Y, LayoutC, void, void>;
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t>;
+    using BlockSchedulerType = Blaze::Gemm::Block::BlockSchedulerPergroup<ProblemShape, LayoutB, DTYPE_X1>;
+    using KernelImpl = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmadType, void, BlockSchedulerType>;
+
+    const auto& matmulTiling = tilingData.matmulTiling;
+    typename KernelImpl::Params params{
+        AscendC::Te::MakeShape(static_cast<int64_t>(tilingData.mSize), static_cast<int64_t>(tilingData.nSize),
+                               static_cast<int64_t>(tilingData.kSize)),
+        {x1, y, yScale,
+         AscendC::Te::MakeShape(static_cast<int64_t>(matmulTiling.stepM) * matmulTiling.baseM,
+                                static_cast<int64_t>(matmulTiling.stepN) * matmulTiling.baseN,
+                                static_cast<int64_t>(matmulTiling.stepKa) * matmulTiling.baseK,
+                                static_cast<int64_t>(matmulTiling.stepKb) * matmulTiling.baseK),
+         AscendC::Te::MakeShape(static_cast<int64_t>(matmulTiling.baseM), static_cast<int64_t>(matmulTiling.baseN),
+                                static_cast<int64_t>(matmulTiling.baseK)),
+         tilingData.vecCoreParallel, tilingData.AL1Pingpong, tilingData.BL1Pingpong,
+         static_cast<uint32_t>(matmulTiling.dbL0C)},
+        {x2, x2Scale, tilingData.groupSize, tilingData.nBubSize, tilingData.kBubSize},
+        {tilingData.cubeNumBlocksM, tilingData.cubeNumBlocksN, static_cast<uint32_t>(matmulTiling.baseM),
+         static_cast<uint32_t>(matmulTiling.baseN), static_cast<uint32_t>(matmulTiling.iterateOrder)}};
     KernelImpl kernel;
     kernel(params);
+}
+
+template <bool IS_TRANS_A, bool IS_TRANS_B, bool IS_WEIGHT_NZ>
+__aicore__ inline void InvokeWeightQuantPergroupBlaze(
+    GM_ADDR x1, GM_ADDR x2, [[maybe_unused]] GM_ADDR bias, [[maybe_unused]] GM_ADDR x1_scale, GM_ADDR x2_scale,
+    GM_ADDR y_scale, [[maybe_unused]] GM_ADDR x1_offset, [[maybe_unused]] GM_ADDR x2_offset,
+    [[maybe_unused]] GM_ADDR y_offset, GM_ADDR y, [[maybe_unused]] GM_ADDR workspace, const GM_ADDR tiling)
+{
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+    GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams, tilingDataIn, tiling);
+    RunWeightQuantPergroupBlaze<IS_TRANS_A, IS_TRANS_B, IS_WEIGHT_NZ>(x1, x2, x2_scale, y_scale, y, tilingDataIn);
 }
 
 } // namespace Arch35
