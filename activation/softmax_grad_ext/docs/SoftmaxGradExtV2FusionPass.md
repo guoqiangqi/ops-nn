@@ -1,10 +1,20 @@
-# SoftmaxGradExtFusion
+# SoftmaxGradExtV2FusionPass
 
 ## 融合模式
 
 该融合将符合下图左侧图结构的Mul、ReduceSumD、Sub这些小算子，融合成下图右侧的SoftmaxGradExt算子。
 
-![](../../../docs/zh/figures/SoftmaxGradExtFusion_1.png)
+**场景一**
+![](../../../docs/zh/figures/SoftmaxGradExtV2FusionPass_1.png)
+
+**场景二**
+![](../../../docs/zh/figures/SoftmaxGradExtV2FusionPass_2.png)
+
+**场景三**
+![](../../../docs/zh/figures/SoftmaxGradExtV2FusionPass_3.png)
+
+**场景四**
+![](../../../docs/zh/figures/SoftmaxGradExtV2FusionPass_4.png)
 
 ## 使用约束
 
@@ -21,14 +31,10 @@
 - 不支持动态shape场景。
 - 数据类型约束：
   - input0、input1、input2的数据类型需要保持一致。
-  - Atlas A2 训练系列产品/Atlas A2 推理系列产品：数据类型支持FLOAT16、FLOAT32、BFLOAT16。
+  - Ascend 950PR/Ascend 950DT：数据类型支持FLOAT16、FLOAT32、BFLOAT16。
 
 ## 支持的型号
 
-<!-- npu="910b" id1 -->
-Atlas A2 训练系列产品/Atlas A2 推理系列产品
-<!-- end id1 -->
-
-<!-- npu="950" id2 -->
+<!-- npu="950" id1 -->
 Ascend 950PR/Ascend 950DT
-<!-- end id2 -->
+<!-- end id1 -->
