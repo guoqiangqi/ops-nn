@@ -492,10 +492,10 @@ static inline aclnnStatus CheckOptionalAlg(const QuantMatmulActivationQuantWeigh
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (activationType == "swiglu" &&
-        (params.transposeX1 || params.bias != nullptr || params.scaleAlg != 0 ||
+        (params.transposeX1 || params.bias != nullptr || (params.scaleAlg != 0 && params.scaleAlg != 1) ||
          (params.roundMode != nullptr && std::string(params.roundMode) != "rint"))) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "swiglu constraints", "unsupported",
-                                              "SwiGLU MX initial version requires transposeX1=false, no bias, scaleAlg=0 and roundMode=rint");
+                                              "SwiGLU MX initial version requires transposeX1=false, no bias, scaleAlg=0/1 and roundMode=rint");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (activationType == "swiglu" &&
