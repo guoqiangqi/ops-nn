@@ -30,6 +30,7 @@ constexpr uint32_t Y_INDEX = 0;
 constexpr uint32_t Y_SCALE_INDEX = 1;
 
 constexpr uint32_t Y_DTYPE_INDEX = 4;
+constexpr uint32_t ACTIVATION_TYPE_INDEX = 3;
 
 constexpr int64_t ALIGN_NUM = 2;
 constexpr int64_t MX_BLOCK_SIZE = 32;
@@ -112,6 +113,7 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     auto attrs = context->GetAttrs();
     bool trans_x1 = false;
     bool trans_x2 = false;
+    bool is_swiglu = false;
     if (attrs != nullptr) {
         const bool* trans_x1_ptr = attrs->GetAttrPointer<bool>(0);
         const bool* trans_x2_ptr = attrs->GetAttrPointer<bool>(1);
@@ -121,6 +123,8 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         if (trans_x2_ptr != nullptr) {
             trans_x2 = *trans_x2_ptr;
         }
+        const char* activation_type = attrs->GetAttrPointer<char>(ACTIVATION_TYPE_INDEX);
+        is_swiglu = activation_type != nullptr && std::string(activation_type) == "swiglu";
     }
 
     int64_t M = trans_x1 ? shape_x1->GetDim(dim_a - 1) : shape_x1->GetDim(dim_a - 2);
@@ -132,6 +136,11 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         OP_LOGE(opName, "K dimension mismatch: x1.K=%ld, x2.K=%ld", K, K_x2);
         return ge::GRAPH_FAILED;
     }
+    if (is_swiglu && N != UNKNOWN_DIM && N != UNKNOWN_DIM_NUM && (N % 2 != 0)) {
+        OP_LOGE(opName, "SwiGLU requires even pre-activation N, but got %ld", N);
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t outputN = is_swiglu && N >= 0 ? N / 2 : N;
 
     size_t num_dim = std::max(dim_a, dim_b);
     out_shape_y->SetDimNum(num_dim);
@@ -167,13 +176,13 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     }
 
     out_shape_y->SetDim(num_dim - 2, M);
-    out_shape_y->SetDim(num_dim - 1, N);
+    out_shape_y->SetDim(num_dim - 1, outputN);
 
     OP_LOGD(opName, "output y shape: %s", Ops::Base::ToString(*out_shape_y).c_str());
 
     int64_t scale_n = UNKNOWN_DIM;
-    if (N != UNKNOWN_DIM && N != UNKNOWN_DIM_NUM) {
-        scale_n = (N + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE;
+    if (outputN != UNKNOWN_DIM && outputN != UNKNOWN_DIM_NUM) {
+        scale_n = (outputN + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE;
         scale_n = (scale_n + ALIGN_NUM - 1) / ALIGN_NUM;
     }
 

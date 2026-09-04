@@ -52,6 +52,10 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
 template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
+    if (activationType_ == QMMAQ::GeluAlg::SWIGLU) {
+        // Scheduler tiles H=N/2; this keeps each main H tile 64-aligned.
+        return 128UL;
+    }
     return this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
 }
 
@@ -271,11 +275,17 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
                                                       "activationType can not be null"),
                 return false);
     std::string activationType(activationTypePtr);
-    OP_CHECK_IF(!(activationType == "gelu_tanh" || activationType == "gelu_erf"),
+    OP_CHECK_IF(!(activationType == "gelu_tanh" || activationType == "gelu_erf" || activationType == "swiglu"),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "activationType", activationType,
-                                                      "activationType optional values are gelu_tanh/gelu_erf"),
+                                                      "activationType optional values are gelu_tanh/gelu_erf/swiglu"),
                 return false);
-    if (activationType == "gelu_erf") {
+    if (activationType == "swiglu") {
+        OP_CHECK_IF(this->inputParams_.transA,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "transposeX1", "true",
+                                                          "SwiGLU MX only supports transposeX1=false"),
+                    return false);
+        activationType_ = QMMAQ::GeluAlg::SWIGLU;
+    } else if (activationType == "gelu_erf") {
         activationType_ = QMMAQ::GeluAlg::ERF;
     } else {
         activationType_ = QMMAQ::GeluAlg::TANH;
@@ -323,6 +333,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
                                                       "scaleAlg optional values are 0/1/2"),
                 return false);
     scaleAlg_ = static_cast<QMMAQ::QuantAlg>(*scaleAlg);
+    if (activationType_ == QMMAQ::GeluAlg::SWIGLU) {
+        OP_CHECK_IF(scaleAlg_ != QMMAQ::QuantAlg::OCP || roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "scaleAlg/roundMode",
+                                                          "unsupported",
+                                                          "SwiGLU MX TensorAPI epilogue only supports scaleAlg=0 and rint"),
+                    return false);
+    }
 
     const float* dstTypeMax = attrs->template GetAttrPointer<float>(ATTR_INDEX_DST_TYPE_MAX);
     OP_CHECK_IF(dstTypeMax == nullptr,
@@ -403,6 +420,11 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
 
     bool isFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
     bool isFp4 = IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype);
+
+    OP_CHECK_IF(activationType_ == QMMAQ::GeluAlg::SWIGLU && !isFp8,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(this->inputParams_.opName, "x1, x2", "non-FP8",
+                                                       "SwiGLU MX initial version only supports MXFP8 inputs"),
+                return false);
 
     // 校验y的Dtype
     if (isFp8) {
@@ -488,6 +510,11 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeValid(const gert::Shape&
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(this->inputParams_.opName, "x1K, x2K",
                                                        FormatString("%lu, %lu", x1KDimValue, x2KDimValue).c_str(),
                                                        "the K dimension of x1 must be equal to the K dimension of x2"),
+                return false);
+    OP_CHECK_IF(activationType_ == QMMAQ::GeluAlg::SWIGLU && this->inputParams_.nSize % 2UL != 0UL,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "N",
+                                                      std::to_string(this->inputParams_.nSize).c_str(),
+                                                      "SwiGLU MX requires the original N to be even"),
                 return false);
     return true;
 }
@@ -606,6 +633,10 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
 
     const gert::StorageShape* biasShapePtr = this->context_->GetOptionalInputShape(BIAS_INDEX);
     this->inputParams_.hasBias = (biasShapePtr != nullptr);
+    OP_CHECK_IF(activationType_ == QMMAQ::GeluAlg::SWIGLU && this->inputParams_.hasBias,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "bias", "present",
+                                                      "the initial SwiGLU MX fusion does not support bias"),
+                return false);
     this->inputParams_.batchBias = this->inputParams_.hasBias ?
                                        QuantBatchMatmulV3TilingBase::GetBatchSize(biasShapePtr->GetStorageShape()) :
                                        1;

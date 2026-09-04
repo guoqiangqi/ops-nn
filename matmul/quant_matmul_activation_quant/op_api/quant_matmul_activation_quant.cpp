@@ -18,6 +18,7 @@
 #include "quant_matmul_activation_quant.h"
 #include "util/math_util.h"
 #include "quant_matmul_activation_quant_util.h"
+#include <string>
 
 using namespace op;
 using namespace QBMMActivationQuant;
@@ -47,6 +48,9 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
                                   x1->GetViewShape().GetDim(x1DimNum - LAST_SECOND_DIM_INDEX);
     auto yOutDim1 = transposeX2 ? x2->GetViewShape().GetDim(x2DimNum - LAST_SECOND_DIM_INDEX) :
                                   x2->GetViewShape().GetDim(x2DimNum - LAST_FIRST_DIM_INDEX);
+    if (activationType != nullptr && std::string(activationType) == "swiglu") {
+        yOutDim1 /= DIM_TWO;
+    }
     yOutShape.SetDim(x1DimNum - LAST_SECOND_DIM_INDEX, yOutDim0);
     yOutShape.SetDim(x1DimNum - LAST_FIRST_DIM_INDEX, yOutDim1);
 

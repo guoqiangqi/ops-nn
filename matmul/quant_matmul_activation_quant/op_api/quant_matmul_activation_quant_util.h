@@ -89,6 +89,11 @@ static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
 
 static inline bool IsFloatEqual(float a, float b) { return std::abs(a - b) <= std::numeric_limits<float>::epsilon(); }
 
+static inline bool IsSwiGluActivation(const QuantMatmulActivationQuantWeightNzParams& params)
+{
+    return params.activationType != nullptr && std::string(params.activationType) == "swiglu";
+}
+
 struct MatmulShapeInfo {
     int64_t mDim;
     int64_t kDim;
@@ -481,9 +486,22 @@ static inline aclnnStatus CheckOptionalAlg(const QuantMatmulActivationQuantWeigh
 {
     CHECK_RET(params.activationType != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     const std::string activationType(params.activationType);
-    if (activationType != "gelu_tanh" && activationType != "gelu_erf") {
+    if (activationType != "gelu_tanh" && activationType != "gelu_erf" && activationType != "swiglu") {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "activationType", activationType,
-                                              "The activationType must be gelu_tanh or gelu_erf");
+                                              "The activationType must be gelu_tanh, gelu_erf or swiglu");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (activationType == "swiglu" &&
+        (params.transposeX1 || params.bias != nullptr || params.scaleAlg != 0 ||
+         (params.roundMode != nullptr && std::string(params.roundMode) != "rint"))) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "swiglu constraints", "unsupported",
+                                              "SwiGLU MX initial version requires transposeX1=false, no bias, scaleAlg=0 and roundMode=rint");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (activationType == "swiglu" &&
+        (!IsMxFp8Input(params.x1, params.x2, params.y, params.yScale))) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(apiName, "x1/x2/y", "non-MXFP8",
+                                              "SwiGLU MX initial version only supports MXFP8");
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_RET(params.quantMode != nullptr, ACLNN_ERR_PARAM_NULLPTR);
@@ -693,10 +711,16 @@ static inline aclnnStatus CheckOutputShape(const QuantMatmulActivationQuantWeigh
 {
     auto& yView = params.y->GetViewShape();
     int64_t yDimNum = yView.GetDimNum();
-    if (yView.GetDim(yDimNum - 2) != shapeInfo.mDim || yView.GetDim(yDimNum - 1) != shapeInfo.nDim) {
+    const int64_t outputN = IsSwiGluActivation(params) ? shapeInfo.nDim / 2 : shapeInfo.nDim;
+    if (IsSwiGluActivation(params) && shapeInfo.nDim % 2 != 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "x2 N", std::to_string(shapeInfo.nDim).c_str(),
+                                              "SwiGLU requires the original N to be even");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (yView.GetDim(yDimNum - 2) != shapeInfo.mDim || yView.GetDim(yDimNum - 1) != outputN) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             apiName, "y", StripEnclosingSquareBrackets(op::ToString(yView).GetString()).c_str(),
-            FormatString("y last two dims must be [%ld, %ld], but got [%ld, %ld]", shapeInfo.mDim, shapeInfo.nDim,
+            FormatString("y last two dims must be [%ld, %ld], but got [%ld, %ld]", shapeInfo.mDim, outputN,
                          yView.GetDim(yDimNum - 2), yView.GetDim(yDimNum - 1))
                 .c_str());
         return ACLNN_ERR_PARAM_INVALID;
@@ -710,7 +734,7 @@ static inline aclnnStatus CheckOutputShape(const QuantMatmulActivationQuantWeigh
 
     auto& yScaleView = params.yScale->GetViewShape();
     int64_t yScaleDimNum = yScaleView.GetDimNum();
-    int64_t expectedScaleN = Ops::Base::CeilDiv(shapeInfo.nDim, SPLIT_SIZE);
+    int64_t expectedScaleN = Ops::Base::CeilDiv(outputN, SPLIT_SIZE);
     if (yScaleView.GetDim(yScaleDimNum - 3) != shapeInfo.mDim ||
         yScaleView.GetDim(yScaleDimNum - 2) != expectedScaleN ||
         yScaleView.GetDim(yScaleDimNum - 1) != MXFP_MULTI_BASE_SIZE) {

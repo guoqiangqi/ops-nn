@@ -40,6 +40,14 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
     using layoutB_ND = AscendC::Std::conditional_t<bTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     using layoutB = AscendC::Std::conditional_t<bIsNz, layoutB_NZ, layoutB_ND>;
 
+    if constexpr (!aTran && !bIsNz) {
+        if (tilingData.activationType == QMMAQ::GeluAlg::SWIGLU) {
+            QuantMatmulSwiGluMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, layoutA, layoutB, AscendC::Te::NDExtLayoutPtn,
+                                      FULL_LOAD_MODE>(x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace,
+                                                      &tilingData);
+            return;
+        }
+    }
     QuantMatmulActivationQuantKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, layoutA, layoutB, AscendC::Te::NDExtLayoutPtn,
                                      FULL_LOAD_MODE>(x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace,
                                                      &tilingData);

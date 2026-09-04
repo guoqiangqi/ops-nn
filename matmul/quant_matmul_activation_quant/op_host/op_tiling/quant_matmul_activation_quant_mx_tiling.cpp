@@ -21,6 +21,7 @@ using namespace QuantMatmulActivationQuantArch35TilingKey;
 
 namespace {
 constexpr int32_t MX_BASIC_API_TILING_PRIORITY = 0;
+constexpr uint64_t SWIGLU_MX_MAX_SINGLE_MN = 64UL * 256UL;
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 } // namespace
 
@@ -82,13 +83,30 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::UpdateTilingData()
     // 设置Quant部分的TilingData
     SetQuantParams(tilingData_);
 
+    const bool isSwiglu = tilingData_.activationType == QMMAQ::GeluAlg::SWIGLU;
+    const uint64_t baseNAlign = isSwiglu ? 128UL : MX_BASEN_ALIGN;
+    const auto* x2Desc = context_->GetInputDesc(1);
+    const bool x2IsNz = x2Desc != nullptr &&
+                        static_cast<ge::Format>(GetPrimaryFormat(x2Desc->GetStorageFormat())) == ge::FORMAT_FRACTAL_NZ;
+    OP_TILING_CHECK(isSwiglu && x2IsNz,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x2 format", "FRACTAL_NZ",
+                                                          "SwiGLU MX initial version only supports ND x2"),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        tilingData_.mmTilingData.matmulTiling.baseN % MX_BASEN_ALIGN != 0,
+        tilingData_.mmTilingData.matmulTiling.baseN % baseNAlign != 0,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "baseN",
                                               std::to_string(tilingData_.mmTilingData.matmulTiling.baseN).c_str(),
                                               "Invalid base block, "
-                                              "baseN should be aligned to 32."),
+                                              "baseN should be aligned to the required vector/MMAD boundary."),
         return ge::GRAPH_FAILED);
+
+    OP_TILING_CHECK(isSwiglu &&
+                        static_cast<uint64_t>(tilingData_.mmTilingData.matmulTiling.baseM) *
+                                (static_cast<uint64_t>(tilingData_.mmTilingData.matmulTiling.baseN) >> 1) >
+                            SWIGLU_MX_MAX_SINGLE_MN,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "baseM*baseN/2", "too large",
+                                                          "SwiGLU MX vector epilogue UB capacity is exceeded"),
+                    return ge::GRAPH_FAILED);
 
     if (tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile != 0) {
         uint64_t nTailTile = tilingData_.mmTilingData.adaptiveSlidingWin.nTailTile;
