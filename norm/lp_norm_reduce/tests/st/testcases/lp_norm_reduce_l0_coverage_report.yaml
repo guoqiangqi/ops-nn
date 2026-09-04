@@ -1,0 +1,146 @@
+summary:
+  level: L0
+  strategy: single_factor_coverage + dtype×p branch matrix
+  total_cases: 46
+  total_factor_values: 50
+  covered_factor_values: 50
+  coverage_rate: 100.00%
+  dtype_p_branch_matrix:
+    covered: 27
+    total: 27
+details:
+  x.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.dimensions:
+    target_values:
+    - '0'
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '0'
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  p.value:
+    target_values:
+    - '-1'
+    - '-2'
+    - '-2147483648'
+    - '0'
+    - '1'
+    - '2'
+    - '2147483647'
+    - '3'
+    - '4'
+    covered_values:
+    - '-1'
+    - '-2'
+    - '-2147483648'
+    - '0'
+    - '1'
+    - '2'
+    - '2147483647'
+    - '3'
+    - '4'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  axes.value:
+    target_values:
+    - ()
+    - (-1, 1)
+    - (-1,)
+    - (-2,)
+    - (0, -2)
+    - (0, 1)
+    - (0, 1, -1)
+    - (0, 1, 2)
+    - (0, 2)
+    - (0,)
+    - (1, 1)
+    - (1,)
+    - (2,)
+    - (3,)
+    covered_values:
+    - ()
+    - (-1, 1)
+    - (-1,)
+    - (-2,)
+    - (0, -2)
+    - (0, 1)
+    - (0, 1, -1)
+    - (0, 1, 2)
+    - (0, 2)
+    - (0,)
+    - (1, 1)
+    - (1,)
+    - (2,)
+    - (3,)
+    uncovered_values: []
+    coverage_rate: 100.00%
+  keepdim.value:
+    target_values:
+    - 'False'
+    - 'True'
+    covered_values:
+    - 'False'
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  epsilon.value:
+    target_values:
+    - '0.0'
+    - '1.0'
+    - 1e-07
+    - 1e-12
+    covered_values:
+    - '0.0'
+    - '1.0'
+    - 1e-07
+    - 1e-12
+    uncovered_values: []
+    coverage_rate: 100.00%
+  x.value_range:
+    target_values:
+    - ('-100', '100')
+    - ('-100', '100', 'inf', '-inf')
+    - ('-100', '100', 'nan')
+    - ('-2.5', '-2.5')
+    - ('0', '0')
+    - ('1.5', '1.5')
+    - ('2.0', '2.0')
+    - ('2.5', '2.5')
+    - ('60000.0', '60000.0')
+    covered_values:
+    - ('-100', '100')
+    - ('-100', '100', 'inf', '-inf')
+    - ('-100', '100', 'nan')
+    - ('-2.5', '-2.5')
+    - ('0', '0')
+    - ('1.5', '1.5')
+    - ('2.0', '2.0')
+    - ('2.5', '2.5')
+    - ('60000.0', '60000.0')
+    uncovered_values: []
+    coverage_rate: 100.00%

@@ -1,0 +1,2 @@
+2026-09-04 12:29:22 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Reduction
+2026-09-04 12:29:22 INFO __main__: running manifest+gate validation: 0 section rule(s), 0 gate func(s)

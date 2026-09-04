@@ -61,9 +61,11 @@
 | ├─ 1.2 需求分析 | ✅ 已完成 | 2026-09-04 10:33 | 2026-09-04 10:35 | REQUIREMENTS.md（10 章）+ aclnn 不适用声明；待 CP1 确认 |
 | ├─ 1.2.5 spec 生成 | ✅ 已完成 | 2026-09-04 10:40 | 2026-09-04 10:42 | 11-stage 全 PASS（stage10 DAG oracle 规范 SKIP，--strict 零 warning） |
 | ├─ 1.2.5R spec 评审 | ✅ 已完成 | 2026-09-04 10:43 | 2026-09-04 10:46 | 17 条款 12✓+5⚠+0❌，状态 ✅通过；待 CP1.5 确认 |
-| ├─ CP1.5 spec确认 | ⬜ 未开始 | - | - | [AUTO_L1] gate PASS / [DEGRADED_L2] manual |
-| ├─ 1.3 方案设计 | ⬜ 未开始 | - | - | 1.3a 准备 → 1.3b 切片 → 1.3c 并行分段 → 1.3d 组装校验，含迭代规划 |
-| └─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
+| ├─ CP1.5 spec确认 | ✅ 已完成 | 2026-09-04 10:50 | 2026-09-04 10:55 | 用户 yes + 采纳建议A（重复 axes 保序去重）；增量复核 ✅通过 |
+| ├─ 1.3 方案设计 | ✅ 已完成 | 2026-09-04 11:10 | 2026-09-04 12:35 | 1.3a~1.3d 四步完成；MDE_REVIEW 14 条差距全处置；DESIGN.md 1012 行 + PLAN.md 149 行；跨章节一致性抽查通过 |
+| ├─ 1.3R 方案评审 | ✅ 已完成 | 2026-09-04 12:36 | 2026-09-04 12:50 | 15/15 条款通过，HIGH 0/MED 0/LOW 3（建议性），状态 ✅通过；API 全量白盒查证 ~45 处全吻合 |
+| ├─ 1.4 测试设计 | ✅ 已完成 | 2026-09-04 12:55 | 2026-09-04 13:30 | TEST.md + L0 46/L1 606/L2 9 CSV；空输入±inf 分歧建 issue 并决议（Option 2）三文档同步 |
+| ├─ 1.4R 测试设计评审 | ✅ 已完成 | 2026-09-04 13:31 | 2026-09-04 13:50 | 0 HIGH/3 MED/2 LOW，状态 ✅通过；3 条 MED 已修正（golden 伪代码/C-MAN-005 同步、b8c 补全 3 dtype） |
 | 第二阶段：开发 | ⬜ 未开始 | - | - | 双轨道并行 |
 | └─ 迭代 1..N（双轨道并行） | ⬜ 未开始 | - | - | N = PLAN.md iteration_count，见下方迭代详情 |
 | 第三阶段：验收 | ⬜ 未开始 | - | - | |
@@ -174,6 +176,16 @@
 
 问题解决：
 - op_nn_proto_extend.h 行号漂移：引用 2312 → 实际 2332，LOG/调研/方案文档已统一修正
+
+#### 1.2.5/1.2.5R/CP1.5 完成（2026-09-04 10:55）
+- spec.yaml 生成：11-stage 全 PASS（stage10 DAG oracle 规范 SKIP），--strict 零 warning
+- SPEC_REVIEW：17 条款 12✓+5⚠+0❌ → ✅通过（5⚠均为 v1 暂缓类）
+- CP1.5：用户 yes + 采纳建议A → formula 归一+去重（覆盖负轴别名）、extreme 补 axes=[-1,1] 用例；增量复核 ✅通过
+- 发现：torch 2.7.1 对重复 dim 报 RuntimeError，canndev 天然去重 → spec 按 canndev 语义（红线）
+
+#### 1.3a/1.3b 完成（2026-09-04 11:02）
+- DESIGN_PREP.md（311 行）：39 条 API 验证含路径行号；bf16→Dag<half,float,*> 白盒闭环（dav_3510 cast 支持矩阵）；tiling key 不编码 dtype（per-dtype binary 承载）；空输入±inf 框架不报错 → **tiling 期新增报错检查（唯一设计增量）**；TilingKey 7 档 → iteration_count=3
+- Paradigm trace（1.3b 切片脚本输出）：category=Reduction，paradigm matched（补充）Reduction → /workspace/cannbot-skills/ops/ascendc-tiling-design/references/reduction/patterns.md，fallback 未使用
 - 未执行任何 git 操作（分支创建与提交由主 Agent 负责）
 
 #### Git 记录

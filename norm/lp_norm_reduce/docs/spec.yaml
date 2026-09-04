@@ -27,7 +27,10 @@ op:
   paradigms: [Reduction]
   lifecycle: stable
   error_codes:
-    - attribute_value_out_of_range   # 空 Tensor + p=±inf 无法归约（REQUIREMENTS §8.1.7，契约原文）
+    # 空 Tensor + p=±inf 仅在"全量 reduce（axes 空）或任一归约维长度==0"时报错
+    # （REQUIREMENTS §8.1.7 契约原文枚举的两种场景；issue_20260904 决议 Option 2
+    # 口径收窄：非归约维为 0（totalNum==0 但归约维非空）不报错，输出空 Tensor）
+    - attribute_value_out_of_range
   platform_constraints:
     supported_chips: [Ascend950PR, Ascend950DT]   # 仅 950（arch35/DAV_3510），平台隔离红线
     requires_hccl: false
@@ -197,6 +200,10 @@ numerical_tolerance:
 
 # boundary: Reduction 范式必含 3 case（reduce_axis_size_1 / rank_zero_scalar /
 # empty_tensor，tags 显式声明）+ p 分支关键路径 + 空 Tensor×p=±inf 报错边界
+# （仅全量 reduce / 归约维长度 0 两场景）+ 非归约维空×p=±inf 输出空 Tensor 边界
+# （issue_20260904 决议 Option 2：报错条件收窄为
+#   p=±inf AND (任一归约维长度==0 OR (axes 为空 AND totalNum==0))，
+# 对齐 canndev 契约原文与 torch 2.7.1 实测 linalg.vector_norm 行为）
 boundary_conditions:
   - case: "reduce 轴长度为 1（axes 指向 shape=1 维，契约已知精度差场景）"
     tags: [reduce_axis_size_1]
@@ -224,6 +231,16 @@ boundary_conditions:
     machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
   - case: "非归约维为 0（batch 维空，归约维非空）→ 输出空 Tensor"
     synthesize: {x.shape: "[0, 4]", attr.axes: [-1], attr.p: 2}
+    machine_check: {kind: returns_empty}
+  # b8 ±inf 变体（issue_20260904 决议 Option 2）：totalNum==0 但归约维（长度 4）
+  # 非空时 max/min 沿非空归约维逐行归约（0 行 → 0 个结果），不报错，输出空 Tensor；
+  # 报错仅限"axes 为空且 totalNum==0"或"任一归约维长度==0"（上方 b4/b5/b7）。
+  # torch 2.7.1 实测 linalg.vector_norm(empty(0,4), ord=±inf, dim=-1) 同为空输出。
+  - case: "非归约维为 0（batch 维空，归约维非空）+ p=+inf（INT_MAX）→ 输出空 Tensor（不报错）"
+    synthesize: {x.shape: "[0, 4]", attr.axes: [-1], attr.p: 2147483647}
+    machine_check: {kind: returns_empty}
+  - case: "非归约维为 0（batch 维空，归约维非空）+ p=-inf（INT_MIN）→ 输出空 Tensor（不报错）"
+    synthesize: {x.shape: "[0, 4]", attr.axes: [-1], attr.p: -2147483648}
     machine_check: {kind: returns_empty}
   - case: "负轴归一（axes=-1 等价于最后一维）"
     synthesize: {x.shape: "[2, 3]", attr.axes: [-1], attr.p: 2}

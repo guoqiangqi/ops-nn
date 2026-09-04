@@ -1,0 +1,89 @@
+# ============================================================
+# lp_norm_reduce 测试设计 - 03 参数定义
+# 依据: operators/../docs/spec.yaml + docs/REQUIREMENTS.md（REG_OP 契约）
+# 说明: 本算子无 aclnn 公开接口（仅 GEIR 图模式），aclnn_name 字段
+#       填算子名（IR: LpNormReduce）作为用例命名前缀；
+#       p/axes/keepdim/epsilon 为 REG_OP 属性（属性型参数），
+#       x/y 为输入/输出 Tensor。
+# ============================================================
+aclnn_name: "lp_norm_reduce"
+
+parameters:
+  # ── 输入 Tensor ──
+  - name: "x"
+    type: "aclTensor"
+    required: true
+    io_type: "input"
+    format: ["ND"]
+    dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]   # spec inputs.x.rank_range [0,8]，支持 0 维标量输入
+    dtype_with_ranges:
+      - dtype: "float16"
+        # 基线随机范围 + spec boundary/extreme 锚定数据模式：
+        #   [2.5,2.5]/[1.5,1.5]/[-2.5,-2.5]/[2.0,2.0] = all_same 定值（spec b12-b17、e5）
+        #   [0,0] = 全零（spec e2、e3）
+        #   [-100,100,nan] = NaN 必现（spec e1）
+        #   [-100,100,inf,-inf] = ±inf 必现（家族风格补充）
+        #   [60000.0,60000.0] = fp16 上溢边界（spec e4，接近 fp16 max 65504）
+        value_range: [[-100, 100], [2.5, 2.5], [1.5, 1.5], [-2.5, -2.5], [2.0, 2.0], [0, 0], [-100, 100, "nan"], [-100, 100, "inf", "-inf"], [60000.0, 60000.0]]
+      - dtype: "float32"
+        value_range: [[-100, 100], [2.5, 2.5], [1.5, 1.5], [-2.5, -2.5], [2.0, 2.0], [0, 0], [-100, 100, "nan"], [-100, 100, "inf", "-inf"]]
+      - dtype: "bfloat16"
+        value_range: [[-100, 100], [2.5, 2.5], [1.5, 1.5], [-2.5, -2.5], [2.0, 2.0], [0, 0], [-100, 100, "nan"], [-100, 100, "inf", "-inf"]]
+
+  # ── 属性（REG_OP ATTR，非输入 Tensor）──
+  - name: "p"
+    type: "int64_t"           # REG_OP .ATTR(p, Int, 2)，Int 属性底层 int64
+    required: true
+    io_type: "input"
+    is_enum: true
+    # 7 分支语义的代表性取值（spec §4.5 p 分支语义表 / math_semantics.formula）：
+    #   INT_MAX=2147483647 → P_INF(max|x|)；INT_MIN=-2147483648 → P_NINF(min|x|)
+    #   0 → P0(非零计数)；1 → P1(Σ|x|)；2 → P2(Σx²，默认)；3 → P3(Σ|x|³)
+    #   P_OTHER 代表值：4(≥4 正整数)、-1/-2(负 p，数学正确的 Power 路径)
+    dtype_with_values:
+      - dtype: "int64"
+        value: [2147483647, -2147483648, 0, 1, 2, 3, 4, -1, -2]
+
+  - name: "axes"
+    type: "aclIntArray"       # REG_OP .ATTR(axes, ListInt, {})
+    required: true
+    io_type: "input"
+    length_ranges: [[0, 8]]   # 空列表 = 全轴归约；最长可覆盖 rank 8 的全部轴
+    dtype_with_ranges:
+      - dtype: "int64"
+        # 契约域 axes ∈ [-rank(x), rank(x))（spec machine_constraint）；
+        # rank ≤ 8 → 全局域 [-8, 7]。实际用例中 axes 元素必须落在当前 shape 的
+        # [-rank, rank) 内（由 05_约束定义.yaml C-MAN-004 与因子值构造共同保证）
+        value_range: [[-8, 7]]
+
+  - name: "keepdim"
+    type: "bool"              # REG_OP .ATTR(keepdim, Bool, false)
+    required: true
+    io_type: "input"
+    is_enum: false
+    dtype_with_values:
+      - dtype: "bool"
+        value_range: [[0, 1], [0, 0], [1, 1]]
+
+  - name: "epsilon"
+    type: "float"             # REG_OP .ATTR(epsilon, Float, 1e-12f)；reduce 段不参与计算
+    required: true
+    io_type: "input"
+    is_enum: false
+    # 取默认值 1e-12 与三个变体（0 / 1e-7 / 1.0），验证 epsilon 不敏感性
+    # （spec attributes.epsilon：不参与计算，仅为对齐 REG_OP 契约保留）
+    dtype_with_values:
+      - dtype: "float32"
+        value_range: [[1.0e-12, 1.0e-12], [0, 0], [1.0e-07, 1.0e-07], [1, 1]]
+
+  # ── 输出 Tensor ──
+  - name: "y"
+    type: "aclTensor"
+    required: true
+    io_type: "output"
+    format: ["ND"]
+    dimensions: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    dtype_with_ranges:
+      - dtype: "float16"      # 输出 dtype 恒等于输入（spec dtype_rule: y.dtype = x.dtype）
+      - dtype: "float32"
+      - dtype: "bfloat16"

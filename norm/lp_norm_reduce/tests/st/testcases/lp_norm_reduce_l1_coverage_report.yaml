@@ -1,0 +1,129 @@
+summary:
+  level: L1
+  strategy: forced spec anchors + pairwise over semantic factors (x.dtype, p.value,
+    axes.value, keepdim.value) + deterministic pad
+  total_cases: 606
+  total_pairwise: 247
+  covered_pairwise: 247
+  coverage_rate: 100.00%
+  unrealizable_pairwise: 0
+  forced_anchor_cases: 73
+  migration_note: "2026-09-04 issue_20260904 决议（Option 2）：L2 #5/#6（(0,4)×[-1]×p=±inf）
+    改判正常返回空 Tensor 并迁入 L1（b8c 锚定，fp16×±inf，编号 601/602）；spec.yaml
+    同步补入 b8 ±inf boundary case ×2（returns_empty）；TEST_REVIEW v1.2 补全 b8c
+    全 dtype 锚定 4 条（fp32/bf16 × ±inf，编号 603-606）"
+spec_anchor_mapping:
+  b11:
+  - lp_norm_reduce_L1_fp16_p2_2d_full_b11
+  - lp_norm_reduce_L1_fp32_p2_2d_full_b11
+  - lp_norm_reduce_L1_bf16_p2_2d_full_b11
+  b9:
+  - lp_norm_reduce_L1_fp16_p2_2d_axneg_b9
+  - lp_norm_reduce_L1_fp32_p2_2d_axneg_b9
+  - lp_norm_reduce_L1_bf16_p2_2d_axneg_b9
+  b10:
+  - lp_norm_reduce_L1_fp16_p2_2d_ax1_kd_b10
+  - lp_norm_reduce_L1_fp32_p2_2d_ax1_kd_b10
+  - lp_norm_reduce_L1_bf16_p2_2d_ax1_kd_b10
+  b1:
+  - lp_norm_reduce_L1_fp16_p2_3d_ax1_len1_b1
+  - lp_norm_reduce_L1_fp32_p2_3d_ax1_len1_b1
+  - lp_norm_reduce_L1_bf16_p2_3d_ax1_len1_b1
+  b6:
+  - lp_norm_reduce_L1_fp16_p2_emptyred3d_ax1_b6
+  - lp_norm_reduce_L1_fp32_p2_emptyred3d_ax1_b6
+  - lp_norm_reduce_L1_bf16_p2_emptyred3d_ax1_b6
+  b2:
+  - lp_norm_reduce_L1_fp16_p2_0d_b2
+  - lp_norm_reduce_L1_fp32_p2_0d_b2
+  - lp_norm_reduce_L1_bf16_p2_0d_b2
+  b3:
+  - lp_norm_reduce_L1_fp16_p2_empty2d_full_b3
+  - lp_norm_reduce_L1_fp32_p2_empty2d_full_b3
+  - lp_norm_reduce_L1_bf16_p2_empty2d_full_b3
+  b8:
+  - lp_norm_reduce_L1_fp16_p2_emptybatch2d_axneg_b8
+  - lp_norm_reduce_L1_fp32_p2_emptybatch2d_axneg_b8
+  - lp_norm_reduce_L1_bf16_p2_emptybatch2d_axneg_b8
+  b8c:
+  - lp_norm_reduce_L1_fp16_pinf_emptybatch2d_axneg_b8c
+  - lp_norm_reduce_L1_fp16_pninf_emptybatch2d_axneg_b8c
+  - lp_norm_reduce_L1_fp32_pinf_emptybatch2d_axneg_b8c
+  - lp_norm_reduce_L1_fp32_pninf_emptybatch2d_axneg_b8c
+  - lp_norm_reduce_L1_bf16_pinf_emptybatch2d_axneg_b8c
+  - lp_norm_reduce_L1_bf16_pninf_emptybatch2d_axneg_b8c
+  b12:
+  - lp_norm_reduce_L1_fp16_pinf_1d_full_b12
+  - lp_norm_reduce_L1_fp32_pinf_1d_full_b12
+  - lp_norm_reduce_L1_bf16_pinf_1d_full_b12
+  b13:
+  - lp_norm_reduce_L1_fp16_pninf_1d_full_b13
+  - lp_norm_reduce_L1_fp32_pninf_1d_full_b13
+  - lp_norm_reduce_L1_bf16_pninf_1d_full_b13
+  b14:
+  - lp_norm_reduce_L1_fp16_p0_1d_full_b14
+  - lp_norm_reduce_L1_fp32_p0_1d_full_b14
+  - lp_norm_reduce_L1_bf16_p0_1d_full_b14
+  b15:
+  - lp_norm_reduce_L1_fp16_p1_1d_full_b15
+  - lp_norm_reduce_L1_fp32_p1_1d_full_b15
+  - lp_norm_reduce_L1_bf16_p1_1d_full_b15
+  b16:
+  - lp_norm_reduce_L1_fp16_p3_1d2_full_b16
+  - lp_norm_reduce_L1_fp32_p3_1d2_full_b16
+  - lp_norm_reduce_L1_bf16_p3_1d2_full_b16
+  b17:
+  - lp_norm_reduce_L1_fp16_pm1_1d_full_b17
+  - lp_norm_reduce_L1_fp32_pm1_1d_full_b17
+  - lp_norm_reduce_L1_bf16_pm1_1d_full_b17
+  e1:
+  - lp_norm_reduce_L1_fp16_p2_1d8_full_e1
+  - lp_norm_reduce_L1_fp32_p2_1d8_full_e1
+  - lp_norm_reduce_L1_bf16_p2_1d8_full_e1
+  e2:
+  - lp_norm_reduce_L1_fp16_p2_1d8_full_e2
+  - lp_norm_reduce_L1_fp32_p2_1d8_full_e2
+  - lp_norm_reduce_L1_bf16_p2_1d8_full_e2
+  e3:
+  - lp_norm_reduce_L1_fp16_pm1_1d_full_e3
+  - lp_norm_reduce_L1_fp32_pm1_1d_full_e3
+  - lp_norm_reduce_L1_bf16_pm1_1d_full_e3
+  e4:
+  - lp_norm_reduce_L1_fp16_p2_1d_full_e4
+  e5:
+  - lp_norm_reduce_L1_fp16_p2_2d_axdup_e5
+  - lp_norm_reduce_L1_fp32_p2_2d_axdup_e5
+  - lp_norm_reduce_L1_bf16_p2_2d_axdup_e5
+pairwise_factors:
+  x.dtype:
+  - bfloat16
+  - float16
+  - float32
+  p.value:
+  - '-1'
+  - '-2'
+  - '-2147483648'
+  - '0'
+  - '1'
+  - '2'
+  - '2147483647'
+  - '3'
+  - '4'
+  axes.value:
+  - '[-1, 1]'
+  - '[-1]'
+  - '[-2]'
+  - '[0, -2]'
+  - '[0, 1, -1]'
+  - '[0, 1, 2]'
+  - '[0, 1]'
+  - '[0, 2]'
+  - '[0]'
+  - '[1, 1]'
+  - '[1]'
+  - '[2]'
+  - '[3]'
+  - '[]'
+  keepdim.value:
+  - 'False'
+  - 'True'
