@@ -57,7 +57,7 @@ class AscendConvolutionBackwardInputApi(BaseApi):
             grad_weight = grad_weight.to(input_data.kwargs["gradOutput"].dtype)
         if grad_bias is not None:
             grad_bias = grad_bias.to(input_data.kwargs["gradOutput"].dtype)
-        
+
         return grad_input, grad_weight, grad_bias
 
     def get_format(self, input_data: InputDataset, index=None, name=None):
@@ -96,10 +96,10 @@ class aclnnAscendConvolutionBackwardInputApi(AclnnBaseApi):
         input_args[9] = ctypes.c_int(input_data.kwargs["groups"])
         self.input = input_data
         return input_args, output_packages
-    
+
     def after_call(self, output_packages):
         grad_input, grad_weight, grad_bias = super().after_call(output_packages)
-        
+
         if self.input.kwargs["outputMask"][0] == False:
             grad_input = torch.zeros(self.input.kwargs["input"].shape).to(self.input.kwargs["input"].dtype)
         if self.input.kwargs["outputMask"][1] == False:
@@ -110,7 +110,7 @@ class aclnnAscendConvolutionBackwardInputApi(AclnnBaseApi):
             else:
                 channelIndex = 1
             grad_bias = torch.zeros(self.input.kwargs["gradOutput"].shape[channelIndex]).to(self.input.kwargs["gradOutput"].dtype)
-        
+
         return grad_input, grad_weight, grad_bias
 
     def get_cpp_func_signature_type(self):
