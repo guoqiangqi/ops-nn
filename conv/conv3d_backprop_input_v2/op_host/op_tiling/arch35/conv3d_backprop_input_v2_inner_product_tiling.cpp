@@ -904,7 +904,7 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
         runInfo_.yFormat != ge::FORMAT_NCDHW || !isLegalHkWkFallback ||
         tilingRunInfo_.enableC04Flag || tilingRunInfo_.enableFullLoadTiling || tilingRunInfo_.enableVecTransFlag ||
         tilingRunInfo_.enableSplitKernelFlag || tilingRunInfo_.enableSplitK || kernelSplitMode_ != NO_SPLIT_KERNEL ||
-        groupConvMode_ != TILING_GROUP_MODE_ORIGIN || hasScaleFlag_ || runInfo_.offsetX != 0 ||
+        groupConvMode_ != TILING_GROUP_MODE_ORIGIN || runInfo_.offsetX != 0 ||
         runInfo_.backprop_pad_l < 0 || runInfo_.backprop_pad_l > PAD_DIM_UP || bpPadRight < 0 ||
         bpPadRight > PAD_DIM_UP || static_cast<uint64_t>(runInfo_.backprop_pad_l) >= kwDilation ||
         static_cast<uint64_t>(bpPadRight) >= kwDilation || kwDilation > PAD_DIM_UP ||
@@ -1092,7 +1092,7 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable(bool fromRepo)
         !isNormalRowCMode || tilingRunInfo_.enableC04Flag ||
         tilingRunInfo_.enableFullLoadTiling || tilingRunInfo_.enableVecTransFlag ||
         tilingRunInfo_.enableSplitKernelFlag || tilingRunInfo_.enableSplitK ||
-        kernelSplitMode_ != NO_SPLIT_KERNEL || hasScaleFlag_ || runInfo_.offsetX != 0) {
+        kernelSplitMode_ != NO_SPLIT_KERNEL || runInfo_.offsetX != 0) {
         return false;
     }
 
@@ -1751,14 +1751,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     }
 
     SetTilingCondition(coreParams, l1Params, l0Params);
-<<<<<<< HEAD
     if (!CheckVectorCoreNum()) {
         CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
         return ge::GRAPH_FAILED;
     }
-=======
     ApplyBalancedMSplit(coreParams, l0Params);
->>>>>>> tiling均衡分核
     SetTilingData(coreParams, l1Params, l0Params);
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
