@@ -123,8 +123,7 @@ static bool IsAscend950(const gert::TilingContext* context)
 static ge::graphStatus CheckForeachZeroInplaceFormat(gert::TilingContext* context)
 {
     auto computeNodeInfo = context->GetComputeNodeInfo();
-    OP_CHECK_IF(computeNodeInfo == nullptr, OP_LOGE(context, "GetComputeNodeInfo failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(computeNodeInfo == nullptr, OP_LOGE(context, "GetComputeNodeInfo failed."), return ge::GRAPH_FAILED);
     auto inputInstanceInfo = computeNodeInfo->GetInputInstanceInfo(0);
     OP_CHECK_IF(inputInstanceInfo == nullptr, OP_LOGE(context, "GetInputInstanceInfo failed."),
                 return ge::GRAPH_FAILED);
@@ -132,8 +131,7 @@ static ge::graphStatus CheckForeachZeroInplaceFormat(gert::TilingContext* contex
     uint32_t tensorCount = inputInstanceInfo->GetInstanceNum();
     for (uint32_t i = 0; i < tensorCount; ++i) {
         auto inputDesc = context->GetDynamicInputDesc(0, i);
-        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "The input %u desc is null.", i),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "The input %u desc is null.", i), return ge::GRAPH_FAILED);
         auto storageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(inputDesc->GetStorageFormat()));
         auto originFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(inputDesc->GetOriginFormat()));
         OP_CHECK_IF(storageFormat != ge::FORMAT_ND || originFormat != ge::FORMAT_ND,
