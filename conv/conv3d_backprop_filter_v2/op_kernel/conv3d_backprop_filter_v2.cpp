@@ -46,13 +46,6 @@ template <uint32_t conv3DDWTemplateId>
 __global__ __aicore__ void conv3d_backprop_filter_v2(GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop, GM_ADDR y,
                                                      GM_ADDR workSpace, GM_ADDR tiling)
 {
-    if (workSpace == nullptr) {
-        return;
-    }
-    GM_ADDR user1 = GetUserWorkspace(workSpace);
-    if (user1 == nullptr) {
-        return;
-    }
     ENABLE_DETERMINISTIC();
     REGISTER_TILING_DEFAULT(Conv3DBackpropFilterV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(Conv3DBackpropFilterV2TilingData, tilingData, tiling);

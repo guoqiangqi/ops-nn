@@ -51,10 +51,6 @@ template <uint8_t loadB2Condition, bool enableKernelSplit, bool useBasicBlock>
 __global__ __aicore__ void conv3d_transpose_v2(GM_ADDR input_size, GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
                                                GM_ADDR offset_w, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
 {
-    if (workSpace == nullptr) {
-        return;
-    }
-
     GM_ADDR usrWsp = GetUserWorkspace(workSpace);
     if (usrWsp == nullptr) {
         return;

@@ -44,10 +44,6 @@ template <uint8_t loadB2Condition, bool enableKernelSplit, bool useBasicBlock>
 __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR filter, GM_ADDR out_backprop, GM_ADDR y,
                                                     GM_ADDR workSpace, GM_ADDR tiling)
 {
-    if (workSpace == nullptr) {
-        return;
-    }
-
     GM_ADDR usrWsp = GetUserWorkspace(workSpace);
     if (usrWsp == nullptr) {
         return;
