@@ -6,36 +6,19 @@
 
 当Transpose（可选）、BatchMatMul、Transpose这几个节点按下图所示顺序连接时，可融合为TransposeBatchMatMul算子节点。
 
-<!-- npu="A3,910b" id4 -->
-如下融合模式支持的型号为：
-
-<!-- npu="910b" id9 -->
-- Atlas A2 训练系列产品/Atlas A2 推理系列产品
-<!-- end id9 -->
-<!-- npu="A3" id10 -->
-- Atlas A3 训练系列产品/Atlas A3 推理系列产品
-<!-- end id10 -->
-
 ![](../../../docs/zh/figures/BatchMatMul2TransposeBatchMatMulFusionPass_1.png)
-<!-- end id4 -->
 
-<!-- npu="950" id5 -->
-Ascend 950PR/Ascend 950DT场景下，融合模式如下。
-
-![](../../../docs/zh/figures/BatchMatMul2TransposeBatchMatMulFusionPass_2.png)
-
-<!-- end id5 -->
 **模式二：**
 
 当BatchMatMul/BatchMatMulV2节点的x1输入shape为\[B2,B1,1,K\]，x2输入shape为\[1,B1,K,N\]/\[1,B1,N,K\]时，融合为TransposeBatchMatMul算子：x1、x2先分别经Reshape合轴为\[B2,B1,K\]、\[B1,K,N\]/\[B1,N,K\]，经TransposeBatchMatMul计算得到\[B2,B1,N\]，再经Reshape恢复为\[B2,B1,1,N\]。
 
-![](../../../docs/zh/figures/BatchMatMul2TransposeBatchMatMulFusionPass_3.png)
+![](../../../docs/zh/figures/BatchMatMul2TransposeBatchMatMulFusionPass_2.png)
 
 **模式三：**
 
 当Transpose（可选）、Transpose（可选）、BatchMatMul、Transpose、Reshape、Reshape、Transpose这几个节点按下图所示顺序连接时，可融合为TransposeBatchMatMul算子节点。
 
-![](../../../docs/zh/figures/BatchMatMul2TransposeBatchMatMulFusionPass_4.png)
+![](../../../docs/zh/figures/BatchMatMul2TransposeBatchMatMulFusionPass_3.png)
 
 ## 使用约束
 
