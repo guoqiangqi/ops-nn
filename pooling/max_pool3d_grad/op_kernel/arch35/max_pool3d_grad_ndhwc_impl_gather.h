@@ -21,6 +21,7 @@
 #define MAX_POOL3D_GRAD_NDHWC_IMPL_GATHER_H
 
 #include "max_pool3d_grad_ndhwc_small_kernel.h"
+#include "max_pool3d_grad_ndhwc_impl_debug.h"
 #include "max_pool3d_grad_ndhwc_impl_big_kernel.h"
 #include "pool_utils/arch35/index/max_pool_with_argmax_index.h"
 #include "pool_utils/arch35/compute/max_pool_negative_value.h"
@@ -97,12 +98,15 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
         // 大 kernel：inputBufferSize 仅为单个 kernel 窗口，不能整 tile 加载，
         // 由 ForwardBigKernel 内部逐窗口 CopyInWindow
         ForwardScalarCompute();
+        DebugPrintScalar(loopNum);   // 调试：标量全打印（开关见 max_pool3d_grad_ndhwc_impl_debug.h）
         if (isBigKernel_) {
             ForwardBigKernel();
         } else {
             ForwardCopyIn();
             Forward();
         }
+
+        DebugPrintArgmax(loopNum);   // 调试：正反向之间 argmax 全量 + 真实坐标
 
         // === Backward: grad → Scatter → output ===
         CopyInGrad();

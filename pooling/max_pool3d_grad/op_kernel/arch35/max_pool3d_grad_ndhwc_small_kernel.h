@@ -203,6 +203,10 @@ private:
                                       int64_t dilation, int64_t stride);
     __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize);
 
+    // 调试打印（开关见 max_pool3d_grad_ndhwc_impl_debug.h）
+    __aicore__ inline void DebugPrintScalar(int64_t loopNum);
+    __aicore__ inline void DebugPrintArgmax(int64_t loopNum);
+
     // Tiling 数据
     Pool3DGradNDHWCTilingData tilingData_;
     
