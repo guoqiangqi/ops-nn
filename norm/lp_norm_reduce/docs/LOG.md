@@ -18,7 +18,7 @@
 
 1. 开发 950 平台的 LpNormReduce 算子，只做 950 的代码，不能影响 A2A3 的行为。
 2. 三个 ops 仓（nn/math/transformer）均无 lp_norm_reduce 文件夹 → 在 ops-nn 仓 norm/ 目录下新建 lp_norm_reduce 文件夹开发（家族归属：canndev 新式目录 ops/norm/ + ops-nn 已有 lp_norm_v2/lp_norm_update 同族算子）。
-3. 新开发 A5 算子的 REG_OP 必须与 canndev 已实现的完全一致（ops-nn 的 common/inc/op_graph/op_nn_proto_extend.h:2312 已存在一致的 REG_OP，无需新增）。支持面不得窄于 canndev 公开契约：dtype FP16/FP32/BF16，format ND。
+3. 新开发 A5 算子的 REG_OP 必须与 canndev 已实现的完全一致（ops-nn 的 common/inc/op_graph/op_nn_proto_extend.h:2332 已存在一致的 REG_OP，无需新增）。支持面不得窄于 canndev 公开契约：dtype FP16/FP32/BF16，format ND。
 4. 此情形下不需要适配新的 aclnn 接口。
 5. 语义（canndev TBE 实现为准）：y = sum(|x|^p)，不开 p 次根（开根由 LpNormUpdate 完成）。p 分支：INT_MAX(+inf映射)→max(abs(x))；INT_MIN(-inf映射)→min(abs(x))；0→非零计数；1→sum(abs(x))；2→sum(x*x)；其他整数→sum(abs(x)^p)。负 p 走 Power 路径（数学正确，与 V2/torch 一致，已获用户批准）。epsilon 属性保留但 reduce 段不使用。输出 dtype 恒等于输入。
 6. 技术路线（已获用户批准的方案设计，见 /workspace/cannbot-debug/LpNormReduce/方案设计.md）：复用 ops-nn 同仓 norm/lp_norm_v2 的 atvoss ReduceSch 归约模板框架，DAG = V2 各分支去掉开根与 epsilon 夹紧尾节点，7 个 TemplateNum 分支（P0/P1/P2/P3/P_INF/P_NINF/P_OTHER）。
@@ -47,9 +47,9 @@
 | 项目 | 状态 |
 |------|------|
 | **当前阶段** | 第一阶段-设计 |
-| **当前子阶段** | 1.2 需求分析 |
+| **当前子阶段** | 1.2 需求分析（已完成，待 CP1 用户确认） |
 | **当前迭代** | 不适用 |
-| **当前任务** | 1.2 需求分析（待开始） |
+| **当前任务** | CP1 需求分析确认 |
 
 ## 开发进度跟踪
 
@@ -58,7 +58,7 @@
 |------|------|----------|----------|------|
 | 第一阶段：设计 | 🔄 进行中 | 2026-09-04 10:29 | - | |
 | ├─ 1.1 开发准备 | ✅ 已完成 | 2026-09-04 10:29 | 2026-09-04 10:29 | 创建开发日志、目录结构 |
-| ├─ 1.2 需求分析 | ⬜ 未开始 | - | - | |
+| ├─ 1.2 需求分析 | ✅ 已完成 | 2026-09-04 10:33 | 2026-09-04 10:35 | REQUIREMENTS.md（10 章）+ aclnn 不适用声明；待 CP1 确认 |
 | ├─ 1.2.5 spec 生成 | ⬜ 未开始 | - | - | L0 数学契约 + 11-stage 校验 |
 | ├─ 1.2.5R spec 评审 | ⬜ 未开始 | - | - | 17 条 SPEC-* 条款评审 |
 | ├─ CP1.5 spec确认 | ⬜ 未开始 | - | - | [AUTO_L1] gate PASS / [DEGRADED_L2] manual |
@@ -84,10 +84,10 @@
 ## 任务清单
 
 ### 当前任务
-- [ ] 1.2 需求分析（基于用户原始需求与调研文档.md）
+- [ ] CP1 需求分析确认（用户）
 
 ### 待完成任务
-- [ ] 1.2 需求分析
+- [ ] CP1 需求分析确认
 - [ ] 1.2.5 spec 生成
 - [ ] 1.2.5R spec 评审
 - [ ] CP1.5 spec 确认
@@ -99,6 +99,7 @@
 
 ### 已完成任务
 - [x] 1.1 开发准备：创建算子目录（docs/、issues/）、创建开发日志 LOG.md（2026-09-04）
+- [x] 1.2 需求分析：REQUIREMENTS.md 10 章产出，REG_OP 契约经程序化 diff 验证一字不差；docs/aclnnLpNormReduce.md 为无 aclnn 声明占位（2026-09-04）
 
 ## 交付件记录
 > 使用绝对路径记录各阶段交付件，便于任务中断后快速定位文件（以下均为规划路径，尚未产生）
@@ -156,8 +157,23 @@
 
 #### 关键决策
 - 算子落位 ops-nn 仓 norm/ 目录（家族归属：canndev 新式目录 ops/norm/ + ops-nn 已有 lp_norm_v2/lp_norm_update 同族算子），三仓均无同名目录，无冲突
-- 调用形态定为仅 GEIR 图模式，无 aclnn 接口；REG_OP 复用 ops-nn 已有的 common/inc/op_graph/op_nn_proto_extend.h:2312，无需新增
+- 调用形态定为仅 GEIR 图模式，无 aclnn 接口；REG_OP 复用 ops-nn 已有的 common/inc/op_graph/op_nn_proto_extend.h:2332，无需新增
 - 技术路线：复用 norm/lp_norm_v2 的 atvoss ReduceSch 归约模板框架，7 个 TemplateNum 分支（P0/P1/P2/P3/P_INF/P_NINF/P_OTHER）（已获用户批准，见方案设计.md）
+
+#### 1.2 需求分析完成（2026-09-04 10:35）
+**当前任务**：1.2 需求分析（ascendc-ops-architect）
+
+完成的工作：
+- REQUIREMENTS.md 产出（10 章，260 行）：功能描述（y=Σ|x|^p 归约段）、7 分支语义表（含负 p Power 路径决策）、IO 规格（FP16/FP32/BF16 × ND，输出恒同输入）、属性规格、dtype 矩阵、精度要求（FP16 1e-3 / BF16 5e-3 / FP32 1e-4，依据 lp_norm_v2 家族 ST 实测）、边界约束（空输入 ±inf 报错等）、可行性评估、REG_OP 契约原文（程序化 diff 验证 VERBATIM MATCH）
+- docs/aclnnLpNormReduce.md：无 aclnn 接口声明占位（满足流程门禁，内容为不适用声明）
+- 门禁：validate_checklist --stage requirements PASSED
+
+关键决策：
+- 精度容差沿用 lp_norm_v2 家族 ST 实测口径（严于 ops-precision-standard 基线）
+- 无 aclnn：canndev 仅 level0 内部接口 + 用户规则新建场景不适配 aclnn
+
+问题解决：
+- op_nn_proto_extend.h 行号漂移：引用 2312 → 实际 2332，LOG/调研/方案文档已统一修正
 - 未执行任何 git 操作（分支创建与提交由主 Agent 负责）
 
 #### Git 记录
