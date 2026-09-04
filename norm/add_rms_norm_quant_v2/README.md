@@ -11,7 +11,7 @@
 |  <term>Atlas 推理系列产品</term>    |     √    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-## 功能描述
+## 功能说明
 
 - 算子功能：RmsNorm是大模型常用的标准化操作，相比LayerNorm，其去掉了减去均值的部分。AddRmsNormQuant算子将RmsNorm前的Add算子以及RmsNorm归一化的输出给到1个或2个Quantize算子融合起来，减少搬入搬出操作。AddRmsNormQuantV2算子相较于AddRmsNormQuant在RmsNorm计算过程中增加了偏置项bias参数，即计算公式中的`bias`，同时新增可选输出`resOut`，表示量化前的RmsNorm归一化结果（不含bias）。
 
@@ -154,7 +154,7 @@
     <tr>
       <td>y2</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，对应公式中的`y2`。shape需要与输入`x1`/`x2`一致。当`scales2`为空时，该输出的值无效。</td>
+      <td>表示量化输出Tensor，对应公式中的`y2`。shape需要与输入`x1`/`x2`一致。</td>
       <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
     </tr>
@@ -174,16 +174,19 @@
     </tr>
   </tbody></table>
 
-  - <term>Atlas 推理系列产品</term>：参数`x1`、`x2`、`gamma`、`bias`、`scales1`、`scales2`、`zero_points1`、`zero_points2`、`x`的数据类型不支持BFLOAT16和FLOAT32。`resOut`不支持，需传入空指针。
+### 产品差异说明
+
+| 产品 | 主要差异 |
+| --- | --- |
+| <term>Ascend 950PR/Ascend 950DT</term> | `x`为必选输出，`resOut`为可选输出；`scales2`或`zero_points2`任意一个非空时`y2`有效；`y1`、`y2`支持INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。 |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | `x`和`resOut`必须且只能选择一个；仅当`scales2`非空时`y2`有效；`y1`、`y2`仅支持INT8。 |
+| <term>Atlas 推理系列产品</term> | `resOut`不支持，需传入空指针；仅当`scales2`非空时`y2`有效；`x1`、`x2`、`gamma`、`bias`和`x`仅支持FLOAT16，`y1`、`y2`仅支持INT8。 |
+
+各产品完整的可选输入生效条件、shape及数据类型组合，请参见[aclnnAddRmsNormQuantV2接口文档](docs/aclnnAddRmsNormQuantV2.md)。
 
 ## 约束说明
 
 - <term>Atlas 推理系列产品</term>：`x1`、`x2`需要Norm的维度数据个数不能小于32。`gamma`、`bias`、`scales1`、`scales2`、`zero_points1`、`zero_points2`的数据个数不能小于32。
-
-- 可选输出`x`和`resOut`，必须且只能选择其一进行输出。
-- 当需要输出`y2`时，此时要求`gamma`与`scale1`的shape保持一致，且需要与`x1`需要Norm的维度保持一致，可选输出只能输出`x`。
-- 当需要输出`x`时，且参数`scales1`和`zero_points1`的shape为[1]，且`gamma`的shape为1维且与x1的最后一维相等或者`gamma`的shape为2维且第一维为1、第二维为`x1`的最后一维时，此时`scales2`和`zero_points2`不生效。
-- 当需要输出`resOut`时，参数`scales1`和`zero_points1`的shape为[1]，且`gamma`的shape为1维且与x1的最后一维相等或者`gamma`的shape为2维且第一维为1、第二维为`x1`的最后一维，且`bias`和`x`必须传空指针，此时`scales2`和`zero_points2`不生效。
 
 - **边界值场景说明**
 
@@ -193,24 +196,10 @@
 - **维度的边界说明**
 
   参数`x1`、`x2`、`gamma`、`bias`、`scales1`、`scales2`、`zero_points1`、`zero_points2`、`y1`、`y2`、`x`、`resOut`的shape中每一维大小都不大于INT32的最大值2147483647。
-  
+
 - **数据格式说明**
 
     所有输入输出Tensor的数据格式推荐使用ND格式，其他数据格式会由框架默认转换成ND格式进行处理。
-
-- **各产品型号支持数据类型说明**
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-
-     | x1数据类型 | x2数据类型 | gamma数据类型 | scales1数据类型 | scales2数据类型 | zero_points1数据类型 | zero_points2数据类型 | bias数据类型 | y1数据类型 | y2数据类型 | x数据类型 | resOut数据类型 |
-     | - | - | - | - | - | - | - | - | - | - | - | - |
-     | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | INT32 | INT32 | FLOAT16 | INT8 | INT8 | FLOAT16 | FLOAT16 |
-     | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | INT8 | INT8 | BFLOAT16 | BFLOAT16 |
-
-  - <term>Atlas 推理系列产品</term>：
-
-    | x1数据类型 | x2数据类型 | gamma数据类型 | scales1数据类型 | scales2数据类型 | zero_points1数据类型 | zero_points2数据类型 | bias数据类型 | y1数据类型 | y2数据类型 | x数据类型 | resOut数据类型 |
-    | - | - | - | - | - | - | - | - | - | - | - | - |
-    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | INT32 | INT32 | FLOAT16 | INT8 | INT8 | FLOAT16 | FLOAT16 |
 
 ## 调用说明
 
