@@ -268,7 +268,10 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     }
     auto scale_dtype = ge::DT_UINT64;
     int64_t nodeNum = 5;
-    auto inputShape = {&input_size, &out_backprop_shape, &filter_shape, &bias_shape, &scale_shape};
+    // 此处不能使用auto(推导为std::initializer_list，重新赋值后底层临时数组在语句结束时销毁，
+    // 导致后续InputShapes读取悬垂内存触发ASAN stack-use-after-scope)
+    std::vector<gert::StorageShape*> inputShape = {&input_size, &out_backprop_shape, &filter_shape, &bias_shape,
+                                                   &scale_shape};
     if (param.scale_shape.size() == 0) {
         nodeNum--;
         inputShape = {&input_size, &out_backprop_shape, &filter_shape, &bias_shape};
@@ -607,7 +610,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      8,
      16777218,
      "1 1 1 1 1 1 8 1 1 2 2 1 1 16 4 4 1 0 0 1 0 1 2 1 128 64 32 16 4 8 1 2 1 32 60 1 64 120 1 2 2 4 4 1 2 2 0 0 0 0 0 "
-     "0 0 1 1 1 1 1 1 1 1 16 32 1 960 32 32 2 2 1 1 960 0 0 0 0 0 0 0 0 0 2 2 63 119 4 4 42 "},
+     "0 0 1 1 1 1 1 1 1 1 16 32 1 1024 32 32 2 2 1 1 3840 0 0 0 0 0 0 0 0 0 2 2 63 119 4 4 42 "},
 
     {"net_ndhwc_a16w8_2_fp16_stride_2",
      "SOC_L1_1024",

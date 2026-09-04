@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -18,7 +18,7 @@
 #include <array>
 
 #include "register/op_impl_registry.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 #include "matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 #include "op_host/tiling_templates_registry.h"
@@ -79,7 +79,7 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         opName_, "antiQuantScaleDtype",
                         ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->antiQuantScaleDtype).GetString(),
-                        "The dtype of antiQuantScaleDtype can not be UINT64 on DAV3510"),
+                        "The dtype of antiQuantScaleDtype cannot be UINT64 on DAV3510"),
                     return false);
     OP_TILING_CHECK(
         (matmulInfoPtr_->bDtype == ge::DT_INT4 && matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ) &&
@@ -94,9 +94,10 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
 
     OP_TILING_CHECK(
         (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ && matmulInfoPtr_->c0Size != SUPPORT_C0_SIZE),
-        OP_LOGI(opName_,
-                "the adaptive split template only support c0 is 16 when weight's layout is FRACTAL_NZ, but c0 is [%lu]",
-                matmulInfoPtr_->c0Size),
+        OP_LOGI(
+            opName_,
+            "the adaptive split template only supports c0 is 16 when weight's layout is FRACTAL_NZ, but c0 is [%lu]",
+            matmulInfoPtr_->c0Size),
         return false);
 
     // PS 从RegBase模板迁移的场景: pergroup int4 Nz groupsize(32, 64, 128, 256)
@@ -107,7 +108,7 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
     OP_TILING_CHECK(
         isMigrationScenario && !isSupported,
         OP_LOGI(opName_,
-                "only support weight's dtype is int4, format is FRACTAL_NZ and group_size is 32, 64, 128, 256"),
+                "only supports weight's dtype is int4, format is FRACTAL_NZ and group_size is 32, 64, 128, 256"),
         return false);
     return true;
 }

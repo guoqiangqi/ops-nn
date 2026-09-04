@@ -18,7 +18,7 @@
 #include <numeric>
 
 #include "error_util.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "op_host/tiling_templates_registry.h"
 #include "quant_batch_matmul_v3_checker.h"
@@ -309,8 +309,9 @@ uint64_t QuantBatchMatmulV3IterbatchTiling::GetKernelType() const
                               static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT);
 }
 
-uint64_t QuantBatchMatmulV3IterbatchTiling::GetApiLevel(NpuArch) const
+uint64_t QuantBatchMatmulV3IterbatchTiling::GetApiLevel(NpuArch npuArch) const
 {
+    (void)npuArch;
     return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
 }
 

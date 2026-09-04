@@ -14,9 +14,18 @@ from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 
+def _check_not_empty_tensor(tensor, name):
+    if tensor is None:
+        return
+    for dim in tensor.shape:
+        if isinstance(dim, int) and dim == 0:
+            raise RuntimeError(f"input {name} is empty tensor, which is not supported")
+
+
 def _swiglu_shape(x):
     if x.dim() < 1:
         raise RuntimeError("x rank should be greater than 0")
+    _check_not_empty_tensor(x, "x")
     last_dim = x.size(x.dim() - 1)
     if last_dim % 2 != 0:
         raise RuntimeError("x last dim size should be even")
@@ -41,6 +50,8 @@ class SwigluGroupOpBuilder(OpBuilder):
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
         def swiglu_group_meta(x, weight=None, group_index=None, *, clamp_limit=-1.0):
+            _check_not_empty_tensor(weight, "weight")
+            _check_not_empty_tensor(group_index, "group_index")
             return x.new_empty(_swiglu_shape(x))
 
 
@@ -55,28 +66,23 @@ def swiglu_group(x, weight=None, group_index=None, *, clamp_limit=-1.0):
 
 
 def _swiglu_group_backward_autograd(ctx, grad_output):
-    saved_x, saved_weight, saved_group_index = ctx.saved_tensors
-    clamp_limit_bwd = 0.0 if ctx.clamp_limit == -1.0 else ctx.clamp_limit
+    saved_x, saved_weight, saved_group_index, y_origin = ctx.saved_tensors
     if saved_weight is None:
         y_origin = None
-    else:
-        y_origin = torch.ops.cann_ops_nn.swiglu_group(
-            saved_x, None, saved_group_index, clamp_limit=ctx.clamp_limit
-        )
     grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(
         grad_output,
         saved_x,
         weight=saved_weight,
         y_origin=y_origin,
         group_index=saved_group_index,
-        clamp_limit=clamp_limit_bwd,
+        clamp_limit=ctx.clamp_limit,
     )
-    return grad_x, grad_weight, None, None
+    return grad_x, grad_weight, None
 
 
 def _swiglu_group_setup_context(ctx, inputs, keyword_only_inputs, output):
     x, weight, group_index = inputs
-    ctx.save_for_backward(x, weight, group_index)
+    ctx.save_for_backward(x, weight, group_index, output)
     ctx.clamp_limit = keyword_only_inputs["clamp_limit"]
 
 

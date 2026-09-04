@@ -192,7 +192,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
   </tbody></table>
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：`indices`数据类型不支持INT64。depth *height* width不支持大于max int32。
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：`indices`数据类型不支持INT64。depth * height * width不支持大于max int32。
 
   <!-- end id7 -->
 
@@ -300,8 +300,9 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
 
 ## 约束说明
 
-- 确定性计算：
-  - aclnnMaxPool3dWithArgmaxBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+<!-- npu="950" id8 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：aclnnMaxPool3dWithArgmaxBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+<!-- end id8 -->
 
 - 未支持类型说明：
   - DOUBLE：指令不支持DOUBLE。

@@ -27,7 +27,7 @@
 #include "../../op_kernel/arch35/sigmoid_cross_entropy_with_logits_grad_v2_dag.h"
 #include "../../op_kernel/arch35/sigmoid_cross_entropy_with_logits_grad_v2_struct.h"
 #include "register/op_def_registry.h"
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -56,7 +56,7 @@ private:
     uint64_t tilingKey_ = 0;
     ge::graphStatus GetDtype();
     ge::graphStatus GetScale();
-    void DumpTilingInfo();
+    void DumpTilingInfo() override;
     platform_ascendc::SocVersion socVersion_ = platform_ascendc::SocVersion::ASCEND910B;
     bool hasWeight_ = false;
     bool hasPosWeight_ = false;

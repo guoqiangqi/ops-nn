@@ -31,7 +31,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "op_api/op_api_def_nn.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 
 using namespace std;
 using namespace op;
@@ -259,7 +259,7 @@ static const aclTensor* ProcessEmptyTensorWithTrans(const aclTensor* self, const
 static bool CheckSupportSingleSplitKFp16Bf16(const aclTensor* self, const aclTensor* mat2, const DataType selfDtype,
                                              const DataType mat2Dtype)
 {
-    // 判决门限
+    // 判断门限
     // 1. 输入数据类型为fp16/bf16
     // 2. 在K轴非256字节对齐场景下，输入数据大小不超过INT32最大值
     // 3. K轴大于27392
@@ -299,10 +299,10 @@ static aclnnStatus SetMatmulOpSupportInfo(const aclTensor* self, const aclTensor
     // 判断当前Shape是否支持使用ND输入输出
     SetMmSupportFormat(self, mat2, mmOpInfo);
 
-    TensorInfo SpTensor_sefl = {self, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.self_format};
+    TensorInfo SpTensor_self = {self, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.self_format};
     TensorInfo SpTensor_mat2 = {mat2, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_format};
 
-    if (IsSplitk(&SpTensor_sefl, &SpTensor_mat2)) {
+    if (IsSplitk(&SpTensor_self, &SpTensor_mat2)) {
         mmOpInfo.supporSplitK = true;
         auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
         if (npuArch == NpuArch::DAV_2002) {
@@ -521,8 +521,8 @@ static const aclTensor* GetMatMulV2Op(const aclTensor* x1, const aclTensor* x2, 
                            (mmOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
                             mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16);
     if ((enable16In32Out || (isFp32Out && bothMatFp16Bf16)) && bias == nullptr) {
-        // This is Split K Mode; Check if MatMul using Nd in Nd Out
-        OP_LOGI("hit matmulv2 fp16/bp16 in fp32 out case.");
+        // This is Split K Mode; Check if MatMul using ND in ND Out
+        OP_LOGI("hit matmulv2 fp16/bf16 in fp32 out case.");
         const aclTensor* mmOut = (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
                                   mmOpInfo.support_info.output_format == ge::FORMAT_ND) ?
                                      l0op::MatMulNdFp162Fp32(x1, x2, nullptr, nullptr, transposeX1, transposeX2,
@@ -581,7 +581,7 @@ static const aclTensor* GetMatMulOp(const aclTensor* x1, const aclTensor* x2, co
 
             const aclTensor* mmOut = l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX,
                                                                opImplModeEnum, executor);
-            OP_LOGI("hit matmulv3 fp16/bp16 in fp32 out case.");
+            OP_LOGI("hit matmulv3 fp16/bf16 in fp32 out case.");
             return mmOut;
         }
 
@@ -740,7 +740,7 @@ static bool IsContiguousStride(StrideIndexPairs& strideIndexPairs)
 }
 
 static bool ValidateSliceParams(const op::Shape& simpleShape, const op::Strides& simpleStrides, int64_t viewOffset,
-                                int64_t storageSize)
+                                int64_t storageSize, ge::DataType dtype = ge::DT_FLOAT16)
 {
     auto dimNum = static_cast<int64_t>(simpleStrides.size());
     op::FVector<int64_t> srcShape(dimNum, 1);
@@ -784,6 +784,12 @@ static bool ValidateSliceParams(const op::Shape& simpleShape, const op::Strides&
     }
     // 3.当3D M轴切片时倒数第二维维度大小为16的倍数或者因数, 2D K轴和3D K轴切片不限制
     if (dimNum == DIMS_TWO || simpleShape[dimNum - 1] != srcShape[dimNum - 1]) {
+        int64_t sliceK = simpleShape[dimNum - 1];
+        int64_t kBytes = sliceK * ge::GetSizeByDataType(dtype);
+        if (kBytes < 64) { // K轴slice后，K * dtype < 64 bytes 时不融合，避免非连续访存劣化
+            OP_LOGD("Slice K * dtype = %ld bytes < 64, skip non-contiguous slice fusion.", kBytes);
+            return false;
+        }
         return true;
     }
     int64_t sliceM = simpleShape[dimNum - 2];
@@ -808,10 +814,10 @@ static aclnnStatus SetMatmulOpSupportFormat(const aclTensor* self, const aclTens
     // 判断当前Shape是否支持使用ND输入输出
     SetMmSupportFormat(self, mat2, mmOpInfo);
 
-    TensorInfo SpTensor_sefl = {self, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.self_format};
+    TensorInfo SpTensor_self = {self, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.self_format};
     TensorInfo SpTensor_mat2 = {mat2, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_format};
 
-    if (IsSplitk(&SpTensor_sefl, &SpTensor_mat2)) {
+    if (IsSplitk(&SpTensor_self, &SpTensor_mat2)) {
         mmOpInfo.supporSplitK = true;
         auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
         if (npuArch == NpuArch::DAV_2002) {
@@ -867,16 +873,16 @@ bool CheckNonContiguousShapeSupport(MmOpInfo& mmOpInfo)
     // 判断是否不走stream-k
     bool isSkTiling = CheckStreamKSKTiling(mmOpInfo) || CheckStreamKDPSKTiling(mmOpInfo);
     if (isSkTiling) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support this shape in sk or dp-sk tiling.");
+        OP_LOGI("Non-contiguous slice is not supported with SK or DP-SK tiling; fallback to contiguous.");
         return false;
     }
     // 非FP32大K
     if (mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT && !mmOpInfo.enableHf32 &&
         mmOpInfo.shapeInfo.kDim > FP32_SPLIT_K_THRESHOLD) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fp32 big k is not supported.");
+        OP_LOGI("Non-contiguous slice is not supported for FP32 with large K; fallback to contiguous.");
         return false;
     }
-    OP_LOGI("Check tensor shape success.");
+    OP_LOGD("Check tensor shape success.");
     return true;
 }
 
@@ -978,7 +984,7 @@ bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2, int8_t c
         return false;
     }
     // Validate slice params
-    return ValidateSliceParams(viewShape, viewStrides, viewOffset, storageSize);
+    return ValidateSliceParams(viewShape, viewStrides, viewOffset, storageSize, self->GetDataType());
 }
 
 static inline string PrintIndex(const vector<int> idx)
@@ -1265,7 +1271,7 @@ const aclTensor* ExecMmOp(const aclTensor* self, const aclTensor* mat2, const ac
 }
 
 /*
-   注意：虽然申明为const指针引用，但selfReshapeOutput和mat2ReshapeOutput会重新赋值修改指针指向新的const aclTensor
+   注意：虽然声明为const指针引用，但selfReshapeOutput和mat2ReshapeOutput会重新赋值修改指针指向新的const aclTensor
 */
 int64_t ProcessSpecialCases(const aclTensor*& selfCastOut, const aclTensor*& mat2CastOut, MmOpInfo& mmOpInfo,
                             const aclTensor*& bias, const aclTensor*& selfReshapeOutput,
@@ -1299,7 +1305,7 @@ int64_t ProcessSpecialCases(const aclTensor*& selfCastOut, const aclTensor*& mat
 }
 
 /*
-计算MatMul的workSize， 内涵MatMul算子的构图流程
+计算MatMul的workSize， 包含MatMul算子的构图流程
                   self            mat2
                    |               |
               contiguous       contiguous
@@ -1354,7 +1360,7 @@ const aclTensor* ExecMmOpWithBias(const aclTensor* self, const aclTensor* mat2, 
         mat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
         CHECK_RET(mat2 != nullptr, nullptr);
     }
-    OP_LOGI("mat2 origin storage shape is  [%s].", op::ToString(mat2->GetStorageShape()).GetString());
+    OP_LOGI("mat2 origin storage shape is [%s].", op::ToString(mat2->GetStorageShape()).GetString());
     // bias非连续转连续以及转换dtype
     auto contiguousBias = bias;
     if (contiguousBias != nullptr) {
@@ -1371,7 +1377,7 @@ const aclTensor* ExecMmOpWithBias(const aclTensor* self, const aclTensor* mat2, 
     if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGI("mat2 GetStorageFormat FORMAT_FRACTAL_NZ.");
         aclTensor* mat2ShapeSet = const_cast<aclTensor*>(mat2CastOut);
-        mat2ShapeSet->SetStorageShape(mat2StorageShape); // 对NZ的场景用原来的stroageShape刷新
+        mat2ShapeSet->SetStorageShape(mat2StorageShape); // 对NZ的场景用原来的storageShape刷新
     }
     OP_LOGI("mat2 storage shape is [%s].", op::ToString(mat2StorageShape).GetString());
 
@@ -1445,9 +1451,6 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
 
     // 左输入矩阵非连续
     bool isSelfSlice = IsSliceNonContiguous(self, mat2, cubeMathType);
-    if (isSelfSlice) {
-        TryReshape3DLastDimSlice(self, executor);
-    }
     CHECK_RET(CheckShapeValid(self, mat2, transposeX2, isSelfSlice), nullptr);
 
     // 空Tensor处理逻辑
@@ -1458,18 +1461,29 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
     OP_LOGI("Origin storage shapes: self[%s], mat2[%s].", op::ToString(self->GetStorageShape()).GetString(),
             op::ToString(mat2->GetStorageShape()).GetString());
 
-    // 解析当前规格matmulop支持的dtype、format能力
+    // 解析当前规格matmulop支持的dtype、format能力 (3D时mDim=batch*oriM, kDim=最后一维)
     aclnnStatus result = CreateMatmulOpInfo(self, mat2, bias, out, cubeMathType, mmOpInfo, isSelfSlice, isFusion);
     CHECK_RET(result == ACLNN_SUCCESS, nullptr);
 
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
     bool needFoldBatch = false;
-    // 校验非连续Slice场景shape, 仅3D M轴slice需要fold(3D K轴已reshape为2D)
+    bool is3DKSliceFallback = false;
+    // 校验非连续Slice场景shape, 不支持则fallback到contiguous, 3D需fold batch
     if (isSelfSlice && !CheckNonContiguousShapeSupport(mmOpInfo)) {
         OP_LOGI("Current shape is not supported for slice.");
-        isSelfSlice = false;
         needFoldBatch = (self->GetViewShape().GetDimNum() == DIMS_THREE);
+        if (needFoldBatch) {
+            auto viewShape = self->GetViewShape();
+            auto viewStrides = self->GetViewStrides();
+            // K轴slice: batch和M连续
+            is3DKSliceFallback = (viewStrides[0] == viewShape[1] * viewStrides[1]);
+        }
+        isSelfSlice = false;
+    }
+    // 3D K轴slice reshape为2D, 复用2D slice通路 (仅仍走slice路径时执行)
+    if (isSelfSlice) {
+        TryReshape3DLastDimSlice(self, executor);
     }
     // 左输入非连续转连续
     auto selfCastOut = self;
@@ -1496,9 +1510,11 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
             result = CreateMatmulOpInfo(selfCastOut, mat2, bias, out, cubeMathType, mmOpInfo, isSelfSlice, isFusion);
             CHECK_RET(result == ACLNN_SUCCESS, nullptr);
         }
-        // reformat为ND
-        self = l0op::ReFormat(self, op::Format::FORMAT_ND);
-        CHECK_RET(self != nullptr, nullptr);
+        // 3D K轴slice fallback: 仅元数据修正format, 避免不必要transdata
+        if (is3DKSliceFallback) {
+            selfCastOut = SetTensorToNDFormat(selfCastOut);
+        }
+        // 非ND转为ND, 已经ND不再处理
         selfCastOut = l0op::ReFormat(selfCastOut, op::Format::FORMAT_ND);
         CHECK_RET(selfCastOut != nullptr, nullptr);
         if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
@@ -1507,7 +1523,7 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
             CHECK_RET(mat2 != nullptr, nullptr);
         }
     }
-    OP_LOGI("mat2 origin storage shape is  [%s].", op::ToString(mat2->GetStorageShape()).GetString());
+    OP_LOGI("mat2 origin storage shape is [%s].", op::ToString(mat2->GetStorageShape()).GetString());
 
     auto mat2CastOut = mat2;
     auto mat2StorageShape = mat2->GetStorageShape();
@@ -1517,7 +1533,7 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
     if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGI("mat2 GetStorageFormat FORMAT_FRACTAL_NZ.");
         aclTensor* mat2ShapeSet = const_cast<aclTensor*>(mat2CastOut);
-        mat2ShapeSet->SetStorageShape(mat2StorageShape); // 对NZ的场景用原来的stroageShape刷新
+        mat2ShapeSet->SetStorageShape(mat2StorageShape); // 对NZ的场景用原来的storageShape刷新
     }
     OP_LOGI("mat2 storage shape is [%s].", op::ToString(mat2StorageShape).GetString());
     // bias非连续转连续以及转换dtype
@@ -2692,7 +2708,7 @@ const aclTensor* TransposeAndContiguousMat(const aclTensor* mat, aclOpExecutor* 
     if (mat->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGI("mat GetStorageFormat FORMAT_FRACTAL_NZ.");
         aclTensor* matShapeSet = const_cast<aclTensor*>(contiguousMat);
-        matShapeSet->SetStorageShape(matStorageShape); // 对NZ的场景用原来的stroageShape刷新
+        matShapeSet->SetStorageShape(matStorageShape); // 对NZ的场景用原来的storageShape刷新
     }
     OP_LOGI("mat storage shape is [%s].", op::ToString(matStorageShape).GetString());
     CHECK_RET(contiguousMat != nullptr, nullptr);

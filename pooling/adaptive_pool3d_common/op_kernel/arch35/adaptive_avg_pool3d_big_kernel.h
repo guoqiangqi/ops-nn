@@ -16,80 +16,11 @@
 #define ADAPTIVE_AVG_POOL3D_BIG_KERNEL_H_
 
 #include "adaptive_pool3d_big_kernel.h"
+#include "pool_utils/arch35/compute/adaptive_avg_pool_big_kernel_compute.h"
 
 namespace AdaptivePool3d {
 using namespace AscendC;
 constexpr int32_t STORE_ADD_BUFFER = 1024;
-
-template <typename T, typename U>
-__aicore__ inline void StoreOneValue(const __ubuf__ void* dstAddr, MicroAPI::RegTensor<U>& srcReg,
-                                     MicroAPI::MaskReg& maskReg, uint32_t offset)
-{
-    auto addr = (__ubuf__ T*)dstAddr + offset;
-    if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::RegTensor<half> regfp16;
-        MicroAPI::Cast<half, float, CASTB4TOB2>(regfp16, srcReg, maskReg);
-        MicroAPI::StoreAlign<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regfp16, maskReg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        MicroAPI::RegTensor<bfloat16_t> regBf16;
-        MicroAPI::Cast<bfloat16_t, float, CASTB4TOB2>(regBf16, srcReg, maskReg);
-        MicroAPI::StoreAlign<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regBf16, maskReg);
-    } else if constexpr (sizeof(T) == DIGHT4) {
-        MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(addr, (MicroAPI::RegTensor<T>&)srcReg,
-                                                                             maskReg);
-    } else {
-        MicroAPI::UnalignRegForStore uReg;
-        MicroAPI::StoreUnAlign(addr, srcReg, uReg, 1);
-        MicroAPI::StoreUnAlignPost(addr, uReg, 0);
-    }
-}
-
-template <typename U>
-__aicore__ inline void LoadOneValue(const __ubuf__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
-                                    MicroAPI::MaskReg& preg, uint32_t offset)
-{
-    auto addr = (__ubuf__ U*)srcAddr + offset;
-    if constexpr (sizeof(U) == DIGHT4) {
-        MicroAPI::LoadAlign<U, MicroAPI::LoadDist::DIST_BRC_B32>(dstReg, addr);
-    } else {
-        MicroAPI::UnalignRegForLoad ureg;
-        MicroAPI::LoadUnAlignPre(ureg, addr);
-        MicroAPI::LoadUnAlign(dstReg, ureg, addr, 1);
-    }
-}
-
-template <typename T, typename U>
-__aicore__ inline void LoadXLocalToReg(const __ubuf__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
-                                       MicroAPI::MaskReg& preg, MicroAPI::AddrReg& offset)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::RegTensor<half> regfp16;
-        MicroAPI::LoadAlign<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(regfp16, (__ubuf__ half*)srcAddr, offset);
-        MicroAPI::Cast<float, half, CASTB2TOB4>(dstReg, regfp16, preg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        MicroAPI::RegTensor<bfloat16_t> regBf16;
-        MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(regBf16, (__ubuf__ bfloat16_t*)srcAddr,
-                                                                             offset);
-        MicroAPI::Cast<float, bfloat16_t, CASTB2TOB4>(dstReg, regBf16, preg);
-    } else {
-        MicroAPI::LoadAlign(dstReg, (__ubuf__ float*)srcAddr, offset);
-    }
-}
-
-template <typename U>
-__aicore__ inline void UpdateSum(MicroAPI::RegTensor<U>& res, const __ubuf__ U* storeLocalAddr, int32_t offset)
-{
-    // get data from local mem
-    MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
-    MicroAPI::RegTensor<U> lastRes;
-
-    // get last res from local mem
-    LoadOneValue<U>(storeLocalAddr, lastRes, pregOne, offset);
-
-    // calc sum
-    MicroAPI::Add(res, res, lastRes, pregOne);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
-}
 
 template <typename T>
 class AdaptiveAvgPool3dBigKernel : public AdaptivePool3dBigKernel<T> {
@@ -110,8 +41,6 @@ private:
     __aicore__ inline void ComputeSplitD(int64_t curIdx);
     __aicore__ inline void ComputeSplitH(int64_t curIdx);
     __aicore__ inline void ComputeSplitW(int64_t curIdx);
-    template <int32_t SPLIT_MODE, typename U>
-    __aicore__ inline void ComputeSum(LocalTensor<T> xLocal, int64_t localCurIdx, int64_t dataCount);
     template <typename U>
     __aicore__ inline void ComputeAvg(LocalTensor<U> storeAddLocal, int64_t curIdx);
 
@@ -132,12 +61,12 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::InitStoreOutBuffer()
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> avgStoreOutReg;
-        MicroAPI::Duplicate(avgStoreOutReg, static_cast<U>(0));
+        Reg::RegTensor<U> avgStoreOutReg;
+        Reg::Duplicate(avgStoreOutReg, static_cast<U>(0));
         for (uint16_t i = 0; i < repeatMaxTimes; i++) {
-            MicroAPI::MaskReg avgStoreOutMask = MicroAPI::UpdateMask<U>(maxOutCount);
-            MicroAPI::AddrReg offsetStoreReg = MicroAPI::CreateAddrReg<U>(i, maxVfCount);
-            MicroAPI::StoreAlign(avgStoreOutAddr, avgStoreOutReg, offsetStoreReg, avgStoreOutMask);
+            Reg::MaskReg avgStoreOutMask = Reg::UpdateMask<U>(maxOutCount);
+            Reg::AddrReg offsetStoreReg = Reg::CreateAddrReg<U>(i, maxVfCount);
+            Reg::StoreAlign(avgStoreOutAddr, avgStoreOutReg, offsetStoreReg, avgStoreOutMask);
         }
     }
 }
@@ -157,12 +86,12 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::InitOutputBuffer()
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<T> avgOutReg;
-        MicroAPI::Duplicate(avgOutReg, static_cast<T>(0));
+        Reg::RegTensor<T> avgOutReg;
+        Reg::Duplicate(avgOutReg, static_cast<T>(0));
         for (uint16_t i = 0; i < repeatMaxTimes; i++) {
-            MicroAPI::MaskReg avgOutMask = MicroAPI::UpdateMask<T>(maxOutCount);
-            MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, maxVfCount);
-            MicroAPI::StoreAlign(avgOutAddr, avgOutReg, offsetReg, avgOutMask);
+            Reg::MaskReg avgOutMask = Reg::UpdateMask<T>(maxOutCount);
+            Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, maxVfCount);
+            Reg::StoreAlign(avgOutAddr, avgOutReg, offsetReg, avgOutMask);
         }
     }
 }
@@ -178,50 +107,15 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeAvg(LocalTensor<U> 
 
     __VEC_SCOPE__
     {
-        MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
-        MicroAPI::RegTensor<U> disiv;
-        MicroAPI::RegTensor<U> lastRes;
+        Reg::MaskReg pregOne = Reg::CreateMask<U, Reg::MaskPattern::VL1>();
+        Reg::RegTensor<U> disiv;
+        Reg::RegTensor<U> lastRes;
 
-        MicroAPI::Duplicate(disiv, divNum);
-        LoadOneValue<U>(storeLocalAddr, lastRes, pregOne, 0);
-        MicroAPI::Div(lastRes, lastRes, disiv, pregOne);
+        Reg::Duplicate(disiv, divNum);
+        PoolUtils::Compute::LoadOneValue<U>(storeLocalAddr, lastRes, pregOne, 0);
+        Reg::Div(lastRes, lastRes, disiv, pregOne);
 
-        StoreOneValue<T, U>(dstLocalAddr, lastRes, pregOne, curIdx);
-    }
-}
-
-template <typename T>
-template <int32_t SPLIT_MODE, typename U>
-__aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(LocalTensor<T> xLocal, int64_t localCurIdx,
-                                                                 int64_t dataCount)
-{
-    LocalTensor<U> storeAddLocal = this->storeAddUB_.template Get<U>();
-    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ U* storeLocalAddr = (__ubuf__ U*)storeAddLocal.GetPhyAddr();
-
-    uint32_t repeatCount = platform::GetVRegSize() / sizeof(U); // 一个vf需要的次数
-    uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount),
-                                        repeatCount); // 上取整，获取repeatCount的整数倍
-    uint32_t dataCount_ = dataCount;
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> res;
-        MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
-        MicroAPI::Duplicate(res, static_cast<U>(0));
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(dataCount_);            // 一次处理数量
-            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount); // 搬运偏移
-            LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
-            MicroAPI::Reduce<MicroAPI::ReduceType::SUM>(vd1, vd0, p0);
-            MicroAPI::Add(res, res, vd1, sumMask);
-        }
-        if constexpr (SPLIT_MODE != NO_SPLIT) {
-            UpdateSum<U>(res, storeLocalAddr, 0);
-        }
-        StoreOneValue<U, U>(storeLocalAddr, res, sumMask, 0);
+        PoolUtils::Compute::StoreOneValue<T, U>(dstLocalAddr, lastRes, pregOne, curIdx);
     }
 }
 
@@ -236,7 +130,8 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitD(int64_t curI
         int32_t curDFactor = dLoop == (dLoops - 1) ? dTail : dFactor;
         AdaptivePool3dBigKernel<T>::CopyIn(inputOffset, this->curkW_, this->curkH_, curDFactor);
         LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-        ComputeSum<SPLIT_D, float>(xLocal, curIdx, this->AlignHW * curDFactor);
+        PoolUtils::Compute::ComputeSum<T, float, SPLIT_D != NO_SPLIT>(xLocal, this->storeAddUB_.template Get<float>(),
+                                                                      this->AlignHW * curDFactor);
         inputOffset += curDFactor * this->inHW_;
         this->inputQue_.template FreeTensor<T>(xLocal);
     }
@@ -254,7 +149,8 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitH(int64_t curI
             int64_t curHFactor = hLoop == (hLoops - 1) ? hTail : hFactor;
             AdaptivePool3dBigKernel<T>::CopyIn(inputOffset, this->curkW_, curHFactor, DIGHT1);
             LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-            ComputeSum<SPLIT_H, float>(xLocal, curIdx, this->AlignW * curHFactor);
+            PoolUtils::Compute::ComputeSum<T, float, SPLIT_H != NO_SPLIT>(
+                xLocal, this->storeAddUB_.template Get<float>(), this->AlignW * curHFactor);
             inputOffset += hFactor * this->tilingData_.wInDim;
             this->inputQue_.template FreeTensor<T>(xLocal);
         }
@@ -275,7 +171,8 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitW(int64_t curI
                 int64_t curWFactor = wLoop == (wLoops - 1) ? wTail : wFactor;
                 AdaptivePool3dBigKernel<T>::CopyIn(inputOffset, curWFactor, DIGHT1, DIGHT1);
                 LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-                ComputeSum<SPLIT_W, float>(xLocal, curIdx, curWFactor);
+                PoolUtils::Compute::ComputeSum<T, float, SPLIT_W != NO_SPLIT>(
+                    xLocal, this->storeAddUB_.template Get<float>(), curWFactor);
                 inputOffset += curWFactor;
                 this->inputQue_.template FreeTensor<T>(xLocal);
             }
@@ -288,7 +185,8 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::NoSplitProcess(int64_t cur
 {
     AdaptivePool3dBigKernel<T>::CopyIn(this->curInOffset_, this->curkW_, this->curkH_, this->curkD_);
     LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-    ComputeSum<NO_SPLIT, float>(xLocal, curIdx, this->AlignDHW);
+    PoolUtils::Compute::ComputeSum<T, float, NO_SPLIT != NO_SPLIT>(xLocal, this->storeAddUB_.template Get<float>(),
+                                                                   this->AlignDHW);
     this->inputQue_.template FreeTensor<T>(xLocal);
 }
 
@@ -347,14 +245,14 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::Process()
         BaseCompute(curLocalIdx);
         curLocalIdx++;
         if (curLocalIdx == BATCH_COPYOUT_COUNT) {
-            AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
+            PoolUtils::DataMove::CopyOut<T>(this->outputUB_, this->yGm_, curLocalIdx, outputOffset);
             InitOutputBuffer();
             outputOffset = outIdx + 1;
             curLocalIdx = 0;
         }
     }
     if (curLocalIdx != 0) {
-        AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
+        PoolUtils::DataMove::CopyOut<T>(this->outputUB_, this->yGm_, curLocalIdx, outputOffset);
     }
 }
 } // namespace AdaptivePool3d

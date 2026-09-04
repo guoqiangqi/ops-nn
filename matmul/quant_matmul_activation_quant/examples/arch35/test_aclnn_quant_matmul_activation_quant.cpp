@@ -238,9 +238,10 @@ int AclnnQuantMatmulWeightNzActivationQuantTest(int32_t deviceId, aclrtStream& s
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
     workspaceSize = 0;
     executor = nullptr;
-    ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(x1, x2Nz, x1Scale, x2Scale, nullptr, transposeX1,
-                                                                  transposeX2, groupSize, "gelu_tanh", "mx", "rint", 0,
-                                                                  0.0, out, outScale, &workspaceSize, &executor);
+    int64_t groupSizeValue = 4295032864;
+    ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
+        x1, x2Nz, x1Scale, x2Scale, nullptr, transposeX1, transposeX2, groupSizeValue, "gelu_tanh", "mx", "rint", 0,
+        0.0, out, outScale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
