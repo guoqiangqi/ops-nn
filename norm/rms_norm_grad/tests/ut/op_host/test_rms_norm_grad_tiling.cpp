@@ -32,6 +32,14 @@ protected:
 };
 struct RmsNormCompileInfo {};
 
+struct RmsNormGradRegbaseDxTilingDataForUt {
+    int64_t rows;
+    int64_t cols;
+    int64_t blockFactorDx;
+    int64_t bodyPart;
+    int64_t usedCoreNumDx;
+};
+
 TEST_F(RmsNormGradTiling, rms_norm_grad_tiling_001)
 {
     // dlog_setlevel(0, 0, 0);
@@ -1602,12 +1610,12 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_ub_bisection_nosplit_fp16)
 
 TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_fullload_splitd_fp16)
 {
-    gert::StorageShape dy_shape = {{8, 8192}, {8, 8192}};
-    gert::StorageShape x_shape = {{8, 8192}, {8, 8192}};
+    gert::StorageShape dy_shape = {{8, 8193}, {8, 8193}};
+    gert::StorageShape x_shape = {{8, 8193}, {8, 8193}};
     gert::StorageShape rstd_shape = {{8}, {8}};
-    gert::StorageShape gamma_shape = {{8192}, {8192}};
-    gert::StorageShape dx_shape = {{8, 8192}, {8, 8192}};
-    gert::StorageShape dgamma_shape = {{8192}, {8192}};
+    gert::StorageShape gamma_shape = {{8193}, {8193}};
+    gert::StorageShape dx_shape = {{8, 8193}, {8, 8193}};
+    gert::StorageShape dgamma_shape = {{8193}, {8193}};
 
     map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
     map<string, string> npuarchs = {{{"NpuArch", "3510"}}};
@@ -1655,6 +1663,11 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_fullload_splitd_fp16)
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    auto rawTilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_NE(rawTilingData->GetData(), nullptr);
+    const auto* dxTilingData = reinterpret_cast<const RmsNormGradRegbaseDxTilingDataForUt*>(rawTilingData->GetData());
+    EXPECT_EQ(dxTilingData->bodyPart, 8192);
 }
 
 TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_ub_bisection_splitd_fp16)
