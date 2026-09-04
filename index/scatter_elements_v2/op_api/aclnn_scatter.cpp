@@ -305,7 +305,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* index, co
     // 3. 检查参数的数据格式
     if (self->GetStorageFormat() != Format::FORMAT_ND || index->GetStorageFormat() != Format::FORMAT_ND ||
         src->GetStorageFormat() != Format::FORMAT_ND || out->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGW("Format only support ND.");
+        OP_LOGW("Format only supports ND.");
     }
 
     return ACLNN_SUCCESS;
