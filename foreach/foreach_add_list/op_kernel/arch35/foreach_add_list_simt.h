@@ -94,7 +94,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
     }
 }
 
-// ========== INT16 compute kernel: y = x1 + x2 * alpha (int64 integer mul-add, wraparound) ==========
+// ========== INT16 compute kernel: y = x1 + x2 * alpha (int32 integer mul-add, wraparound) ==========
 template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListInt16CastSimt(
     IDX_T count, __gm__ int16_t* x1, __gm__ int16_t* x2, int32_t alphaVal, __gm__ int16_t* y)
@@ -104,11 +104,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
         int32_t x1_val = static_cast<int32_t>(x1[index]);
         int32_t x2_val = static_cast<int32_t>(x2[index]);
         int32_t result = x1_val + x2_val * alphaVal;
-        y[index] = static_cast<int16_t>(result);
+        y[index] = static_cast<int16_t>((result & 0x7FFF) - (result & 0x8000));
     }
 }
 
-// ========== INT8 compute kernel: y = x1 + x2 * alpha (int64 integer mul-add, wraparound) ==========
+// ========== INT8 compute kernel: y = x1 + x2 * alpha (int32 integer mul-add, wraparound) ==========
 template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListInt8CastSimt(
     IDX_T count, __gm__ int8_t* x1, __gm__ int8_t* x2, int32_t alphaVal, __gm__ int8_t* y)
@@ -118,11 +118,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
         int32_t x1_val = static_cast<int32_t>(x1[index]);
         int32_t x2_val = static_cast<int32_t>(x2[index]);
         int32_t result = x1_val + x2_val * alphaVal;
-        y[index] = static_cast<int8_t>(result);
+        y[index] = static_cast<int8_t>((result & 0x7F) - (result & 0x80));
     }
 }
 
-// ========== UINT8 compute kernel: y = x1 + x2 * alpha (int64 integer mul-add, wraparound) ==========
+// ========== UINT8 compute kernel: y = x1 + x2 * alpha (int32 integer mul-add, wraparound) ==========
 template <typename IDX_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddListUint8CastSimt(
     IDX_T count, __gm__ uint8_t* x1, __gm__ uint8_t* x2, int32_t alphaVal, __gm__ uint8_t* y)
@@ -132,7 +132,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachA
         int32_t x1_val = static_cast<int32_t>(x1[index]);
         int32_t x2_val = static_cast<int32_t>(x2[index]);
         int32_t result = x1_val + x2_val * alphaVal;
-        y[index] = static_cast<uint8_t>(result);
+        y[index] = static_cast<uint8_t>(result & 0xFF);
     }
 }
 
