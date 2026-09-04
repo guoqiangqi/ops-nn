@@ -54,7 +54,7 @@ jobs:
             unset NB_RDECO_ENABLE
             env|grep NB
             env|grep XCACHE
-            export JOB_NUM=64
+            export JOB_NUM=16
             ls -al "${WORKSPACE}"/third_party
             BuildAccelerate bash .gitcode/scripts/compile.sh
             ls -al "${WORKSPACE}"/third_party
