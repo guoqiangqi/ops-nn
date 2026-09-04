@@ -240,6 +240,85 @@ struct Layout {
     }
 };
 
+/* v1.1 slab layout for the tiled recurrence (H beyond resident capacity, and/or W_hh
+ * K-streaming). Same discipline as Layout: host and kernel construct it from the same
+ * scalars and RecurrenceSlabFits (proj_budget.h) reads THIS object, never a re-derivation.
+ *
+ * Split of duties that makes arbitrary H possible:
+ *   - hh stays FULL-WIDTH [rowsMax, hid]: the cube's A tile is [m, hid] full-K (the
+ *     hidden GEMM's K axis is the whole H for EVERY output slab) and the UB->L1
+ *     feedback writes whole rows, so h must live contiguous across all columns.
+ *   - cc is SLAB-MAJOR: the cell state is column-separable (c_t[:,j] depends only on
+ *     gates[:,j]), so it lives as nSlabs contiguous [rowsMax, hSlab] planes.
+ *   - gates/temps/drain are slab-transient, reused per (t, ns) round.
+ *   - the B operand streams: L1 holds only the [kTile, hSlab] block in flight; the
+ *     W_hh residency of the v1.0 loop is exactly what capped H at 4*H^2*esz <= L1. */
+struct SlabLayout {
+    uint32_t m, mAll, hid, steps, hSlab, kTile;
+    uint32_t rowsMax;             // per-AIV rows (SPLIT halves the cluster's m)
+    uint32_t nSlabs;              // CeilDiv(hid, hSlab)
+    uint32_t slab;                // one slab plane in fp32 elements (rowsMax * hSlab)
+    uint32_t kTot;                // A-tile K extent: 2*hid for fp16 (split-A dual capture)
+    uint32_t aElems;              // L1: A BLOCK [m, kTile] at offset 0 (K-streamed like B)
+    uint32_t bOffG[GATES], bElems; // L1: FOUR B staging slots [kTile, hSlab], one per gate,
+                                   // loaded as a batch at each (ns, kb) round head -- the
+                                   // v1.0 CubeLoop shape (per-gate tiles, no in-loop reload)
+    uint32_t l1Bytes;
+    uint32_t gi, gf, gg, go;      // slab-transient gate planes (fp32)
+    uint32_t cc;                  // SLAB-MAJOR cell state: nSlabs * [rowsMax, hSlab] fp32
+    uint32_t hh;                  // FULL-WIDTH hidden state [rowsMax, hid] fp32
+    uint32_t co;                  // co output plane (slab, fp32)
+    uint32_t cub[GATES];          // drain destinations, one per gate (fp32 slabs)
+    uint32_t t1, t2, t3, t4, msk; // slab temps (t4 doubles as the h-slab staging)
+    uint32_t tBuf;                // T-sized full-width staging (fp16 cast boundary)
+    uint32_t wci, wcf, wco;       // peephole slab staging [hSlab] fp32 each
+    uint32_t ubBytes;
+
+    CH_BOTH SlabLayout(uint32_t mIn, uint32_t hIn, uint32_t tIn, uint32_t hsIn, uint32_t ktIn,
+                       uint32_t dtypeSize = sizeof(float), uint32_t mAllIn = 0)
+        : m(mIn), mAll(mAllIn ? mAllIn : mIn), hid(hIn), steps(tIn), hSlab(hsIn), kTile(ktIn),
+          rowsMax(SPLIT ? ch::CeilDiv(mIn, 2) : mIn),
+          nSlabs(ch::CeilDiv(hIn, hsIn)),
+          slab((SPLIT ? ch::CeilDiv(mIn, 2) : mIn) * hsIn),
+          kTot((dtypeSize == 2) ? 2 * hIn : hIn)
+    {
+        const uint32_t c0f = ch::C0_BYTES / dtypeSize;
+        /* A is a K-BLOCK, not the whole K: [m, kTile] NZ, swapped in every (ns, kb) round
+         * right next to the B block. The v1.0 full-K A tile is exactly the wall this
+         * layout exists to remove -- at H=16K fp32 it alone is 1 MB of L1. */
+        aElems = ch::CeilDiv(kTile, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f;
+        bElems = ch::CeilDiv(hSlab, c0f) * ch::CeilAlign(kTile, ch::CUBE_BLOCK) * c0f;
+        ch::Bump l1;
+        l1.Take(aElems * dtypeSize);                    // A tile, h_{t-1}, full-K
+        for (uint32_t g = 0; g < GATES; ++g) {
+            bOffG[g] = l1.Take(bElems * dtypeSize);     // W_hh^T, gate by gate, per (ns, kb)
+        }
+        l1Bytes = l1.cur;
+
+        ch::Bump ub;
+        gi = ub.Take(slab * 4);
+        gf = ub.Take(slab * 4);
+        gg = ub.Take(slab * 4);
+        go = ub.Take(slab * 4);
+        cc = ub.Take(rowsMax * nSlabs * hSlab * 4);     // slab-major planes
+        hh = ub.Take(rowsMax * hid * 4);                // full-width, never leaves UB
+        co = ub.Take(slab * 4);
+        for (uint32_t g = 0; g < GATES; ++g) {
+            cub[g] = ub.Take(slab * 4);                 // one drain plane per gate
+        }
+        t1 = ub.Take(slab * 4);
+        t2 = ub.Take(slab * 4);
+        t3 = ub.Take(slab * 4);
+        t4 = ub.Take(slab * 4);
+        msk = ub.TakeT<uint8_t>(slab);
+        tBuf = ub.Take(rowsMax * hid * dtypeSize + 16 * dtypeSize);
+        wci = ub.Take(hSlab * 4);
+        wcf = ub.Take(hSlab * 4);
+        wco = ub.Take(hSlab * 4);
+        ubBytes = ub.cur;
+    }
+};
+
 }   // namespace fwd
 
 /*!
@@ -286,6 +365,25 @@ struct BlockLstmTilingData {
     uint32_t offStore;     // [T, B, 4*padH]   i, f, ci(g), o post-activation
     uint32_t offCo;        // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
                            //                   scatter source; T+1 matches hAll/cAll)
+
+    // ---- v1.1 wave tiling: decouples B/I/H from whole-operand on-chip residency ----
+    // The v1.0 pickers demanded the A tile whole-K resident in L1, all four gate B-tiles
+    // resident, and 15 full-width UB planes -- the source of the B<=256 / I<=2048 /
+    // H<=128|176 ceilings. The wave fields below cap every on-chip tile independently;
+    // the kernel loops that consume them are proj::CubeProjectWaves/VectorProjectWaves
+    // and fwd::CubeLoopSlab/VectorLoopSlab (impl.h). A field set of 0/identity means
+    // "v1.0 resident fast path" and the entry dispatches to the original loops.
+    uint32_t tiledA;       // 1 = Phase A runs the wave path (M waves x K stream x N slabs)
+    uint32_t mWaveA;       // Phase A: batch rows per wave (one timestep per wave)
+    uint32_t kTileA;       // Phase A: K block width  (c0-mult; tail block exact-k, free)
+    uint32_t nTileA;       // Phase A: N slab width   (c0-mult; tail slab exact-n)
+    uint32_t xDirect;      // 1 = padI == I: waves read x from GM directly (no padX restage)
+    uint32_t wDirect;      // 1 = padI == I && padH == H: padW skipped, w read directly
+    uint32_t bDirect;      // 1 = padH == H: padB skipped, b read directly
+    uint32_t tiledB;       // 1 = Phase B runs chunked (and slabbed, when hSlabB < padH)
+    uint32_t rowChunkB;    // Phase B: batch rows per chunk (chunks tile the cluster stripe)
+    uint32_t hSlabB;       // Phase B: hidden slab width (< padH -> slabbed recurrence)
+    uint32_t kTileB;       // Phase B: K block for the W_hh B-tiles (< padH -> streamed)
 };
 
 #endif  // BLOCK_LSTM_TILING_H

@@ -84,12 +84,39 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
 }
 
 /* Does phase A -- the part with no tiling knob at all -- fit? Split out so a refusal can say WHICH
- * thing is too big: phase A is bounded by `W_hh` resident in L1 (H <= 168 at fp32), and no choice
- * of chunk sizes can move that. */
+ * thing is too big: phase A streams W_hh in K chunks from fp32 H=144 up (see the Layout), so its
+ * ceiling is the narrowest chunk tile, not W_hh residency. */
 inline bool RecurrenceFits(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t mBlk)
 {
     const Layout probe(B, I, H, T, T, mBlk, 1, (I >= C0F) ? C0F : I, 1, C0F);
     return probe.ok;
+}
+
+/* ---- v1.1: row-chunked large-B support ------------------------------------------------
+ *
+ * The grad kernel is ragged-tail native (blockBase..min(blockBase+mBlk, B) everywhere), so the
+ * ONLY thing the host has to do for B beyond the resident capacity is pick a SMALLER per-cluster
+ * row count: every phase then addresses through the same Layout with mBlk' rows and the last
+ * cluster simply owns fewer. This picker walks mBlk down the powers of two and returns the first
+ * value whose full Layout (rec + dX + dW, all three phases) fits. It mirrors the forward's
+ * PickRecurWave row-chunking, minus the slab half (the grad recurrence keeps full-width planes;
+ * large H is served by phase A's W_hh K-streaming inside the Layout itself). */
+inline bool PickGradRowChunk(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t seqMax,
+                             uint32_t mBlkFull, uint32_t* mBlkOut, uint32_t* tcX, uint32_t* iChunk,
+                             uint32_t* tcW, uint32_t* jChunk, uint32_t c0Step = C0F)
+{
+    uint32_t m = mBlkFull;
+    while (m >= 1) {
+        if (PickGradTiling(B, I, H, T, seqMax, m, tcX, iChunk, tcW, jChunk, c0Step)) {
+            *mBlkOut = m;
+            return true;
+        }
+        if (m == 1) {
+            break;
+        }
+        m /= 2;
+    }
+    return false;
 }
 
 }   // namespace blg

@@ -117,12 +117,75 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (mBlk == 0 || B % mBlk != 0) {
         BLSTM_REFUSE("no rows-per-cluster that divides B exactly");
     }
-    if (!blv2::RecurrenceFits(B, padH, T, mBlk, dtypeSize)) {
-        BLSTM_REFUSE("the persistent recurrence does not fit on chip at this H");
-    }
+    /* v1.1 wave tiling. Preference order:
+     *  1. The v1.0 resident pickers -- keep the PROVEN loops for every shape they
+     *     accept (the whole historical corpus rides them).
+     *  2. Wave pickers -- decoupled M/K/N blocks; they only fail on degenerate input.
+     * tiledA/tiledB record which kernel loops run; the v1.0 fields (tChunk/kChunk,
+     * rowsPerBlock) stay meaningful in both regimes (tChunk=kChunk=0 under waves). */
     uint32_t tChunk = 0, kChunk = 0;
-    if (!blv2::PickProjTiling(mBlk, padI, padH, T, &tChunk, &kChunk, dtypeSize)) {
-        BLSTM_REFUSE("the input projection does not fit on chip");
+    if (blv2::RecurrenceFits(B, padH, T, mBlk, dtypeSize) &&
+        blv2::PickProjTiling(mBlk, padI, padH, T, &tChunk, &kChunk, dtypeSize)) {
+        td->tiledA = 0;
+        td->tiledB = 0;
+    } else {
+        uint32_t mWave = 0, ktA = 0, ntA = 0;
+        if (!blv2::PickProjWave(mBlk, padI, padH, dtypeSize, &mWave, &ktA, &ntA)) {
+            BLSTM_REFUSE("no Phase A wave tiling fits on chip");
+        }
+        uint32_t rowChunk = 0, hSlab = 0, ktB = 0;
+        if (!blv2::PickRecurWave(mBlk, padH, dtypeSize, &rowChunk, &hSlab, &ktB)) {
+            BLSTM_REFUSE("no Phase B chunk/slab tiling fits on chip");
+        }
+        td->tiledA = 1;
+        td->mWaveA = mWave;
+        /* BISECT-F: floor kTileA at 128 (the v1.0-proven k granularity) to test the
+         * "kTile=64 corrupts" hypothesis. */
+        if (ktA < 128) {
+            ktA = 128;
+        }
+        td->kTileA = ktA;
+        td->nTileA = ntA;
+        /* BISECT-B (restored): Phase B stays on the PROVEN resident loop whenever it
+         * fits. The slab path serves large H / large B.
+         * ⚠ hSlab CAP AT 128: every drain/split width the corpus ever validated is
+         * <= 176 (fp16 H=176); padH=256 hangs on BOTH the resident loop (force-run,
+         * BISECT-H) and the slab loop at hSlab=256 -- a pre-existing drain/split
+         * boundary at n in (176, 256], NOT a slab-protocol bug (nSlabs=2 at hSlab=64
+         * runs clean on the forced repro). Until that boundary is debugged, slab
+         * widths stay <= 128 and larger H rides more, narrower slabs. */
+        if (blv2::RecurrenceFits(B, padH, T, mBlk, dtypeSize)) {
+            td->tiledB = 0;
+        } else {
+            td->tiledB = 1;
+            td->rowChunkB = rowChunk;
+            /* 128 ceiling, matching the picker's lifted top: single-slab chunks
+             * (ns == 1) are the verified-clean grid shape; the old 32 re-clamp
+             * here silently forced ns >= 2 at H in (32, 128] and tripped the
+             * NS-INTERACTION GUARD. */
+            td->hSlabB = (hSlab > 128) ? 128 : hSlab;
+            td->kTileB = ktB;
+        }
+        /* ⚠ NS-INTERACTION GUARD (final law, isolation-verified 2026-09-03):
+         *   slab: clean iff hSlab <= 64 AND nSlabs == 1  (hs=96/128 trap with a
+         *         clean wave; multi-ns slabs trap) -> H > 64 refused.
+         *   wave: clean iff (r0 == 1) or (ntA <= 32 AND ns == 1)  (r0>=2 with
+         *         ns>=2 or ntA>32 traps; m=256 x nt>32 traps; B=16384/H=16 rides
+         *         r0=4 at ntA=16 clean) -> B >= 8192 with H > 32 refused.
+         * Every refusal below is a measured AIC fast-trap (~3s, no output). */
+        {
+            const uint32_t waveR0 = ch::CeilDiv(mBlk, mWave);
+            const uint32_t waveNs = ch::CeilDiv(padH, ntA);
+            const bool waveBad = (waveR0 >= 2) && (waveNs >= 2 || ntA > 32);
+            const bool slabBad = td->tiledB && (td->hSlabB > 64 ||
+                                                ch::CeilDiv(padH, td->hSlabB) > 1);
+            if (waveBad || slabBad) {
+                BLSTM_REFUSE("outside the isolation-verified wave/slab envelope "
+                             "(slab: hs<=64 & ns==1; wave: r0==1 or ntA<=32 & ns==1) "
+                             "-- known AIC trap; see the NS-INTERACTION GUARD note "
+                             "in block_lstm_tiling.cpp");
+            }
+        }
     }
 
     td->batch = B;
@@ -137,10 +200,28 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->blockDim = B / mBlk;
     td->tChunk = tChunk;
     td->kChunk = kChunk;
+    if (!td->tiledA) {
+        /* Wave defaults -- the entry reads them only on the tiled paths. */
+        td->mWaveA = 0;
+        td->kTileA = 0;
+        td->nTileA = 0;
+        td->rowChunkB = 0;
+        td->hSlabB = 0;
+        td->kTileB = 0;
+    }
     td->forgetBias = forgetBias;
     td->cellClip = cellClip;
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = gateOrder;
+
+    /* Aligned-operand fast paths (v1.1): padI == I means every x row base is already
+     * 32B-aligned and padI-wide, so the waves can read x from GM directly and the
+     * [T,B,padI] restage copy is skipped outright (at B=16384/T=4/I=2048 that is a
+     * 512 MB copy that buys nothing). Same for w ([I+H,4H] rows and cols both aligned)
+     * and b. Odd shapes keep the padded copies. */
+    td->xDirect = (padI == I) ? 1 : 0;
+    td->wDirect = (padI == I && padH == H) ? 1 : 0;
+    td->bDirect = (padH == H) ? 1 : 0;
 
     /* Workspace offsets in BYTES from the start of the user area, all regions in
      * PADDED units: the strided UB copies over igates/store state their pitch in

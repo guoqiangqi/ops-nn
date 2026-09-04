@@ -4,6 +4,7 @@
  */
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "block_lstm_grad_tiling.h"
@@ -101,24 +102,40 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * The dtype travels in TilingData::isFp16; key defaults to 0 on both the
      * binary-build and runtime paths, so symbols stay consistent. */
 
-    const uint32_t mBlk = fwd::PickRowsPerBlock(B, blg::MAX_CLUSTERS);
-    uint32_t tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
-    if (mBlk == 0 || B % mBlk != 0) {
-        BLSTM_REFUSE("no rows-per-cluster that divides B exactly");
+    const uint32_t mBlkFull = fwd::PickRowsPerBlock(B, blg::MAX_CLUSTERS);
+    uint32_t mBlk = 0, tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
+    if (mBlkFull == 0) {
+        BLSTM_REFUSE("no rows-per-cluster for this batch");
     }
-    if (!blg::RecurrenceFits(B, padI, padH, T, mBlk)) {
-        BLSTM_REFUSE("the reverse recurrence does not fit on chip at this H");
+    /* v1.1 row chunking: the grid is capped at 32 clusters (blockDim = B/mBlkFull,
+     * each cluster owns mBlkFull rows), and the RECURRENCE processes those rows in
+     * `rowChunks = mBlkFull/mBlk` internal chunks of the UB-feasible mBlk -- the
+     * per-chunk planes reuse the same Layout, so large B no longer inflates UB.
+     * ⚠ blockDim > 32 hangs the grid barrier (measured 2026-09-04); the OLD scheme
+     * shrank mBlk to fit UB which grew blockDim past 32 at large B. mBlkFull is the
+     * largest power-of-two divisor of B for <= 32 clusters, so blockDim = 32 max. */
+    if (mBlkFull == 0) {
+        BLSTM_REFUSE("no rows-per-cluster for this batch");
     }
-    if (!blg::PickGradTiling(B, padI, padH, T, seqLenMax, mBlk, &tcX, &iChunk, &tcW, &jChunk, c0)) {
-        BLSTM_REFUSE("no tiling for the dX / dW phases fits on chip");
+    if (B % mBlkFull != 0) {
+        BLSTM_REFUSE("batch does not divide into 32 clusters evenly");
+    }
+    /* Find the largest UB-feasible CHUNK mBlk (a divisor of mBlkFull, so the phases
+     * tile the cluster exactly). PickGradRowChunk's ladder already returns it. */
+    if (!blg::PickGradRowChunk(B, padI, padH, T, seqLenMax, mBlkFull, &mBlk, &tcX, &iChunk,
+                               &tcW, &jChunk, c0)) {
+        BLSTM_REFUSE("no row-chunked tiling fits on chip (even with the K-streamed recurrence)");
+    }
+    if (mBlkFull % mBlk != 0) {
+        BLSTM_REFUSE("the UB-feasible chunk does not divide the cluster rows");
     }
 
     td->batch = B; td->inputSize = I; td->hiddenSize = H; td->timeStep = T;
     td->padI = padI; td->padH = padH;
     td->isFp16 = isFp16 ? 1 : 0;
     td->seqLenMax = seqLenMax;
-    td->rowsPerBlock = mBlk;
-    td->blockDim = B / mBlk;
+    td->rowsPerBlock = mBlkFull;                 // per-CLUSTER rows (grid = 32 max)
+    td->blockDim = B / mBlkFull;                 // <= MAX_CLUSTERS by construction
     td->tChunkX = tcX;
     td->iChunk = iChunk;
     td->tChunkW = tcW;
@@ -126,10 +143,32 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->reduceMode = 1;
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = gateOrder;
+    /* v1.1 wave fields: defaults for the v1.0 path (the grad kernel does not read
+     * these yet; they exist to keep the struct layout shared with the forward). */
+    td->tiledA = 0;
+    td->mWaveA = 0;
+    td->kTileA = 0;
+    td->nTileA = 0;
+    td->xDirect = 0;
+    td->wDirect = 0;
+    td->bDirect = 0;
+    td->tiledB = (mBlk < mBlkFull) ? 1 : 0;
+    td->rowChunkB = mBlk;                        // the recurrence's internal chunk
+    td->hSlabB = 0;
+    /* DEBUG knob (mBlk=32/K-streaming wedge investigation): BLG_REC_KC forces the streamed
+     * recurrence's K-chunk width on shapes that stream (H > 128 fp32). 0/unset = auto. The
+     * kernel's Layout only ever narrows with it, so budgets stay valid. */
+    {
+        const char* kcEnv = getenv("BLG_REC_KC");
+        td->kTileB = (kcEnv != nullptr) ? (uint32_t)atoi(kcEnv) : 0;
+    }
 
     /* Workspace, all in PADDED element units. The padded input restages come first,
      * then the phase buffers (same order as before, now padded). */
-    uint32_t off = 0;
+    /* v1.5: u64 -- the total crosses 2^32 at B=16384/H=3520 and B=2/H=16384 (see the
+     * offWPar note); a u32 accumulator silently wrapped the ALLOCATION while the
+     * kernel kept the real offsets. */
+    uint64_t off = 0;
     td->offPadX = off;      off += (size_t)T * B * padI;
     td->offPadW = off;      off += (size_t)(padI + padH) * fwd::GATES * padH;
     td->offPadPeep = off;   off += 3 * padH;
@@ -142,18 +181,26 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->offDg = off;
     off += (size_t)T * B * fwd::GATES * padH;
     td->offXhT = off;
-    const size_t xhTSize = (size_t)td->blockDim * (padI + padH) * T * mBlk;
+    /* per-cluster xh^T staging holds the CLUSTER's full rows (rowsPerBlock = mBlkFull),
+     * not just one recurrence chunk -- all the cluster's chunks accumulate into it. */
+    const size_t xhTSize = (size_t)td->blockDim * (padI + padH) * T * td->rowsPerBlock;
     off += xhTSize;
     td->offWPar = off;
-    /* fp16 stores w_grad partials as FP32 (2x bytes per element) -- size the region
-     * in bytes-equivalent elements so both dtypes fit. */
-    off += (size_t)td->blockDim * (padI + padH) * fwd::GATES * padH * 2;
+    /* w_grad partials are FP32 in WS for BOTH dtypes (CT == fp32 since the fp32-chain
+     * rework) and the kernel strides them at (padI+padH)*n4 per cluster -- exactly one
+     * fp32 plane, no doubling. The old "* 2" sized a fp16-element region in
+     * fp32-element units for a layout that no longer exists; it was dead weight, and
+     * at B=16384/H=3520 it pushed the TOTAL past 2^32: `off` was uint32, so wsFloats
+     * wrapped to ~47M elements while the kernel kept writing at the real (17 GB)
+     * offsets -- every shape past the line corrupted GM past the allocation
+     * (measured: B=16384 H>=3520 and B=2/H=16384 all NO_OUTPUT; H=3456 fit at
+     * 4.26G and passed). off is uint64 now and the refuse below is honest. */
+    off += (size_t)td->blockDim * (padI + padH) * fwd::GATES * padH;
     td->offBPar = off;
-    /* b_grad + peep partials are stored as FP32 for BOTH dtypes (reduce precision):
-     * regions sized in bytes-equivalent elements so both fit. */
-    off += (size_t)td->blockDim * 2 * fwd::GATES * padH * 2;
+    /* b_grad + peep partials: one packed fp32 row per worker (blockDim*2 workers). */
+    off += (size_t)td->blockDim * 2 * fwd::GATES * padH;
     td->offPeepPar = off;
-    off += (size_t)td->blockDim * 2 * 3 * padH * 2;
+    off += (size_t)td->blockDim * 2 * 3 * padH;
 
     /* Odd-shape OUTPUT staging: padded, aligned WS planes the final segment scatter
      * reads (per-row GM writes are illegal when I*esz / H*esz is not a 32B multiple).
@@ -164,7 +211,14 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->offHpG = off;       off += (size_t)B * padH;
     td->offWRed = off;      off += (size_t)(padI + padH) * fwd::GATES * padH;
 
-    const size_t wsFloats = (size_t)off;
+    /* The TilingData offset FIELDS are uint32 (an ABI change is out of scope here);
+     * a shape whose total exceeds them gets an honest refusal, not a wrapped
+     * allocation. (B=16384*H=16384 simultaneously is ~40G elements -- unsupported
+     * until the fields widen.) */
+    if (off > 0xFFFFFFFFull) {
+        BLSTM_REFUSE("workspace exceeds the u32 tiling-offset field (B*H too large)");
+    }
+    const size_t wsFloats = off;
     context->SetBlockDim(td->blockDim);
     (void)context->SetScheduleMode(1U);
     size_t sysWs = 16UL * 1024 * 1024;

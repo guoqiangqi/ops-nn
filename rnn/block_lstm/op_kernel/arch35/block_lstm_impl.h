@@ -703,13 +703,21 @@ __aicore__ inline void DrainToF32(const AscendC::LocalTensor<float>& ub,
     fp.nSize = n;
     fp.srcStride = CeilAlign(m, CUBE_BLOCK);
     fp.dstStride = n;
+    /* ⚠ subBlockId MUST be set in BOTH branches. The splitM branch left it
+     * UNINITIALISED -- reading whatever the caller's stack frame happened to
+     * leave there. v1.0's call sites lucked into a benign value; the wave
+     * projection's did not: the AIV1 half of every gate's drain landed one drain
+     * plane off, so subcore-1's scatter wrote gate g's rows with gate g+1's data
+     * (measured, x=0 isolation: sub1's plane[g] == sub0's plane[g+1], exact to
+     * 1e-7 -- a deterministic one-plane shift, invariant to every fence, BT-slot
+     * and loop-structure change attempted). */
+    fp.subBlockId = false;
     if (splitM) {
         fp.mSize = CeilAlign(m, 2);
         fp.dualDstCtl = 0b01;
     } else {
         fp.mSize = m;
         fp.dualDstCtl = 0b00;
-        fp.subBlockId = false;
     }
     AscendC::Fixpipe<float, float, CFG_ROW_MAJOR_UB>(ub, l0c, fp);
 }
@@ -1426,6 +1434,18 @@ __aicore__ inline void WaitVToMte3()    { PipeWait<AscendC::HardEvent::V_MTE3>()
  * before the MTE1 copy lands -- measured at bad=4035/4096 on exactly that. */
 __aicore__ inline void WaitMte1ToFix()  { PipeWait<AscendC::HardEvent::MTE1_FIX>(); }
 
+/* M-pipe reads (Mmad, incl. the bias table in C2) before the NEXT MTE1 write (SplitA/
+ * SplitB / LoadBiasToBT) that reuses the same L0A/L0B/BT bytes. The wave loop reloads
+ * the bias table INSIDE the per-gate body -- without this pairing the next gate's
+ * LoadBiasToBT can overwrite the BT row the previous gate's MmadBias is still reading
+ * (intermittent, data-dependent: only large-kb shapes expose it). */
+__aicore__ inline void WaitMToMte1()    { PipeWait<AscendC::HardEvent::M_MTE1>(); }
+
+/* MTE1 reads (SplitA/SplitB pulling L1 into L0A/L0B) before the NEXT MTE2 write that
+ * overwrites the same L1 staging bytes. The wave loop re-issues CopyInNd2Nz(a1/b1)
+ * every kb / every gate; v1.0 loads A once per chunk and never hits this pairing. */
+__aicore__ inline void WaitMte1ToMte2() { PipeWait<AscendC::HardEvent::MTE1_MTE2>(); }
+
 /* ---------------------------------------------------------------------------------------------
  * Cross-core. Both ends of each protocol are adjacent ON PURPOSE.
  * ------------------------------------------------------------------------------------------- */
@@ -2047,6 +2067,677 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
     }
 }
 
+/* ---- v1.1 CHUNK + SLAB recurrence ------------------------------------------------------
+ *
+ * The resident loops above demand all four W_hh gate tiles in L1 and fifteen full-width
+ * UB planes -- the H<=128|176 and m*H<=~8K walls. This variant runs the SAME per-round
+ * handshake but tiles the recurrence two ways:
+ *
+ *   rowChunkB: the cluster's mBlk rows run in chunks of rowChunkB (the recurrence is
+ *              per-row independent, so chunks are pure extra loops -- invariant #9).
+ *   hSlabB   : the hidden width runs in column slabs. Per (t, chunk, ns) round:
+ *              cube:  for kb { A block [m,kt] + 4 gate B blocks [kt, hs]; MmadAccum x4 }
+ *                     drain the four gate slots -> one CubeSignalVec
+ *              AIV :  gate epilogue on the slab columns; cc is SLAB-MAJOR (per-slab
+ *                     planes); hh stays FULL-WIDTH (the next round's A operand feeds
+ *                     back whole rows, one MTE3 block per column block, same as v1.0).
+ *
+ * SPLIT-A note: the fp16 dual capture doubles the A K-extent (kTot = 2*hid). Under
+ * slabs the A BLOCK K-extent is kTile (a slice of hid, not of kTot) and the lo capture
+ * occupies the SECOND half of the hid column blocks -- the block mapping is identical
+ * to v1.0, just per-kb.
+ * --------------------------------------------------------------------------------------- */
+template <typename T>
+__aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM, const SlabLayout& L,
+                                    uint32_t steps, uint32_t mBlk)
+{
+    /* L1 offset 0 is the A tile, written by the AIV feedback in NZ column blocks
+     * (vh::FeedbackToL1) -- the cube NEVER copies A from GM in the recurrence. L1 at
+     * bOffG[g] are the four B staging slots, batch-loaded per (ns, kb) from wtGM.
+     * Row chunks: the cluster's mBlk rows run in chunks of L.m (= rowChunkB); every
+     * chunk is a full independent recurrence (rows are independent -- invariant #9),
+     * so the chunk loop is the OUTERMOST and the handshake is per (chunk, t, ns). */
+    AscendC::LocalTensor<T> a1(AscendC::TPosition::A1, 0, L.aElems);
+    AscendC::LocalTensor<T> a2(AscendC::TPosition::A2, 0, L.aElems);
+    AscendC::LocalTensor<T> b2(AscendC::TPosition::B2, 0, L.bElems);
+    const uint32_t kBlocks = ch::CeilDiv(L.hid, L.kTile);
+    const uint32_t nSlabs = ch::CeilDiv(L.hid, L.hSlab);
+    const uint32_t cElems = ch::CeilAlign(L.m, ch::CUBE_BLOCK) *
+                            ch::CeilAlign(L.hSlab, ch::CUBE_BLOCK);
+    ch::Bump l0c;
+    uint32_t cOff[GATES];
+    for (uint32_t g = 0; g < GATES; ++g) {
+        cOff[g] = l0c.TakeT<float>(cElems);
+    }
+    const uint32_t nChunks = ch::CeilDiv(mBlk, L.m);
+
+    for (uint32_t ck = 0; ck < nChunks; ++ck) {
+        (void)ck;   // the chunk's row offset lives on the AIV side (feedback + drains);
+                    // the cube's L1 A tile is REWRITTEN per chunk by that chunk's AIVs.
+        const NzLayout aLay(L.m, L.hid, DtypeTraits<T>::C0F, L.m);
+        /* Chunk-entry wait: consumes THIS chunk's seed signal (the AIVs feed h_0 back
+         * into L1 before raising it). Waits per chunk: this one plus (steps*nSlabs - 1)
+         * round preambles = steps*nSlabs, matching the AIVs' seed + (steps*nSlabs - 1)
+         * round-end signals. */
+        sh::CubeWaitVec();
+        /* ⚠ B-PRELOAD FAST LANE (kBlocks == 1 && nSlabs == 1): W_hh is CONSTANT, so
+         * the four gate tiles load ONCE per chunk, outside every round -- the exact
+         * v1.0 discipline (hoisted tiles, rounds contain only SplitB -> Mmad).
+         * Per-round MTE2 loads inside the gate region correlated with gates 0-2
+         * reading corrupted L0B while gate 3 (the last, undisturbed) stayed exact
+         * (measured, x=0 isolation: gate3 err 2e-7, gates 0/2 no clean structure) --
+         * and v1.0 with byte-identical tiles/calls PASSES the same shape, so the
+         * in-round reload is the difference that matters. Multi-(ns,kb) shapes keep
+         * the per-round loads (different slices per round). */
+        const bool bHoist = (kBlocks == 1 && nSlabs == 1);
+        if (bHoist) {
+            sh::WaitMToMte1();
+            sh::WaitMte1ToMte2();
+            for (uint32_t g = 0; g < GATES; ++g) {
+                AscendC::LocalTensor<T> b1g(AscendC::TPosition::B1, L.bOffG[g], L.bElems);
+                /* parentRows = k: SplitB's transpose gap math assumes the L1 NZ pitch
+                 * is exactly CeilAlign(k, 16) (see the in-loop note). */
+                ch::CopyInNd2Nz<T>(b1g, wtGM[(size_t)g * L.hid], L.hid, L.hid,
+                                      GATES * L.hid, L.hid);
+            }
+            sh::WaitMte2ToMte1();
+        }
+        for (uint32_t t = 0; t < steps; ++t) {
+            for (uint32_t ns = 0; ns < nSlabs; ++ns) {
+                /* Round preamble: the AIVs finished the previous round's epilogue AND
+                 * their UB reads of the drain planes (the V2C pair is a WAR barrier as
+                 * much as data-ready). ⚠ ROUND 0 HAS NO PREAMBLE WAIT: its WARs (L1
+                 * A-tile vs the seed feedback, drain planes vs the previous chunk's
+                 * reads) are all covered by the chunk-entry wait above. A preamble wait
+                 * here would need the vector's END-of-round-0 signal, which cannot fire
+                 * before the cube's round-0 C2V, which cannot fire before this wait --
+                 * a circular wait (measured: every tiledB launch deadlocked at chunk 0
+                 * round 0). */
+                if (t != 0 || ns != 0) {
+                    sh::CubeWaitVec();
+                }
+            const uint32_t n0 = ns * L.hSlab;
+            const uint32_t n = (n0 + L.hSlab <= L.hid) ? L.hSlab : (L.hid - n0);
+            for (uint32_t kb = 0; kb < kBlocks; ++kb) {
+                const uint32_t k0 = kb * L.kTile;
+                const uint32_t k = (k0 + L.kTile <= L.hid) ? L.kTile : (L.hid - k0);
+                /* A BLOCK comes from the L1 feedback tile -- the NZ column blocks
+                 * [k0/c0, k0/c0 + k/c0) of the [m, hid] tile. fp16 dual capture: the lo
+                 * residual occupies blocks [hid/c0, 2*hid/c0); the hi capture for THIS
+                 * kb slice is blocks [k0/c0, ...) and the lo slice the same offset in
+                 * the second half. SplitA is issued per (g) for fp16 (v1.0 discipline). */
+                /* BISECT-L: NO LocalTensor ARRAYS on the Mmad path -- construct the
+                 * destination per gate, exactly as v1.0 does. An aggregate
+                 * LocalTensor<float>[4] initialiser correlated with gates 0-2 landing
+                 * garbage while gate 3 stayed exact, order-INDEPENDENTLY (reversed
+                 * gate order: still gate 3) -- v1.0, whose only structural difference
+                 * here is the per-gate scalar, passes the same shape. */
+                #define SLAB_CG(g) AscendC::LocalTensor<float>(AscendC::TPosition::CO1, cOff[g], cElems)
+                if constexpr (sizeof(T) != 2) {
+                    ch::SplitA<T>(a2, a1[aLay.ColBlock(k0 / DtypeTraits<T>::C0F)], L.m, k);
+                }
+                /* Per-round B loads for the multi-(ns,kb) shapes (the hoisted lane
+                 * above skipped this). Batch at the round head, one slot per gate. */
+                if (!bHoist) {
+                    sh::WaitMToMte1();
+                    sh::WaitMte1ToMte2();
+                    for (uint32_t g = 0; g < GATES; ++g) {
+                        AscendC::LocalTensor<T> b1g(AscendC::TPosition::B1, L.bOffG[g], L.bElems);
+                        /* parentRows = k, the ACTUAL block width -- NEVER kTile: SplitB's
+                         * transpose gap math assumes the L1 NZ pitch is exactly
+                         * CeilAlign(k, 16); a taller parent tile misplaces every source
+                         * fractal past the first (measured: gate columns 8+ wrong
+                         * whenever kTile > k). Allocation stays [kTile, hSlab]. */
+                        ch::CopyInNd2Nz<T>(b1g, wtGM[(size_t)g * L.hid + n0], k, n,
+                                              GATES * L.hid, k);
+                    }
+                    sh::WaitMte2ToMte1();
+                }
+                for (uint32_t g = 0; g < GATES; ++g) {
+                    if constexpr (sizeof(T) == 2) {
+                        ch::SplitA<T>(a2, a1[aLay.ColBlock(k0 / DtypeTraits<T>::C0F)], L.m, k);
+                    }
+                    AscendC::LocalTensor<T> b1g(AscendC::TPosition::B1, L.bOffG[g], L.bElems);
+                    ch::SplitB<T>(b2, b1g, k, n);
+                    sh::WaitMte1ToM();
+                    if (kb == 0) {
+                        ch::MmadPlain(SLAB_CG(g), a2, b2, L.m, n, k);
+                    } else {
+                        ch::MmadAccum(SLAB_CG(g), a2, b2, L.m, n, k);
+                    }
+                    if constexpr (sizeof(T) == 2) {
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        const NzLayout lay2(L.m, L.hid, DtypeTraits<T>::C0F, L.m);
+                        const uint32_t lo0 = L.hid / DtypeTraits<T>::C0F + k0 / DtypeTraits<T>::C0F;
+                        ch::SplitA<T>(a2, a1[lay2.ColBlock(lo0)], L.m, k);
+                        sh::WaitMte1ToM();
+                        ch::MmadAccum(SLAB_CG(g), a2, b2, L.m, n, k);
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+                #undef SLAB_CG
+            }
+            sh::WaitMToFix();
+            /* ns==0/t==0 needs no extra wait: the round-start CubeWaitVec above already
+             * covers the WAR on the shared drain planes (1 wait : 1 signal per round). */
+            for (uint32_t g = 0; g < GATES; ++g) {
+                AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, cOff[g], cElems);
+                AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.cub[g], L.slab);
+                ch::DrainToF32(cUB, c, L.m, n, SPLIT);
+            }
+            AscendC::PipeBarrier<PIPE_ALL>();
+            sh::CubeSignalVec();
+            }
+        }
+    }
+}
+
+/* Slab vector half. Same contract as VectorLoop, per (t, ns) round:
+ *   VecWaitCube -> copy the four drain slabs out of VECOUT -> gate epilogue on the
+ *   slab's columns (cc is slab-major: cc + ns*slab plane) -> store outputs -> and at
+ *   ns == nSlabs-1, feed h_t back into L1 (whole rows, all column blocks) BEFORE the
+ *   round's VecSignalCube, so the next timestep's cube round sees a landed A tile.
+ * Non-last rounds signal right after the drain reads (the WAR half of the pair).
+ * seed: h_0/c_0 into UB, h_0 feedback into L1, then the FIRST VecSignalCube. */
+template <typename T>
+__aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t blockBase,
+                                      AscendC::GlobalTensor<float> igGM,
+                                      AscendC::GlobalTensor<T> coAllGM,
+                                      AscendC::GlobalTensor<T> h0GM,
+                                      AscendC::GlobalTensor<T> c0GM,
+                                      AscendC::GlobalTensor<T> hAllGM,
+                                      AscendC::GlobalTensor<T> cAllGM,
+                                      AscendC::GlobalTensor<T> storeGM,
+                                      AscendC::GlobalTensor<T> coGM, uint32_t wantCo,
+                                      const SlabLayout& L, uint32_t mBlk,
+                                      AscendC::GlobalTensor<T> wciGM,
+                                      AscendC::GlobalTensor<T> wcfGM,
+                                      AscendC::GlobalTensor<T> wcoGM,
+                                      float forgetBias, float cellClip, uint32_t usePeephole,
+                                      uint32_t gateOrder, uint32_t hidReal)
+{
+    AscendC::LocalTensor<float> gi(AscendC::TPosition::VECCALC, L.gi, L.slab);
+    AscendC::LocalTensor<float> gf(AscendC::TPosition::VECCALC, L.gf, L.slab);
+    AscendC::LocalTensor<float> gg(AscendC::TPosition::VECCALC, L.gg, L.slab);
+    AscendC::LocalTensor<float> go(AscendC::TPosition::VECCALC, L.go, L.slab);
+    AscendC::LocalTensor<float> ccS(AscendC::TPosition::VECCALC, L.cc,
+                                    L.rowsMax * L.nSlabs * L.hSlab);
+    AscendC::LocalTensor<float> hh(AscendC::TPosition::VECCALC, L.hh, L.rowsMax * L.hid);
+    AscendC::LocalTensor<float> co(AscendC::TPosition::VECCALC, L.co, L.slab);
+    AscendC::LocalTensor<float> t1(AscendC::TPosition::VECCALC, L.t1, L.slab);
+    AscendC::LocalTensor<float> t2(AscendC::TPosition::VECCALC, L.t2, L.slab);
+    AscendC::LocalTensor<float> t3(AscendC::TPosition::VECCALC, L.t3, L.slab);
+    AscendC::LocalTensor<float> t4(AscendC::TPosition::VECCALC, L.t4, L.slab);
+    AscendC::LocalTensor<uint8_t> msk(AscendC::TPosition::VECCALC, L.msk, L.slab);
+    AscendC::LocalTensor<T> tBufT(AscendC::TPosition::VECCALC, L.tBuf, L.rowsMax * L.hid);
+    AscendC::LocalTensor<float> wciUB(AscendC::TPosition::VECCALC, L.wci, L.hSlab);
+    AscendC::LocalTensor<float> wcfUB(AscendC::TPosition::VECCALC, L.wcf, L.hSlab);
+    AscendC::LocalTensor<float> wcoUB(AscendC::TPosition::VECCALC, L.wco, L.hSlab);
+    AscendC::LocalTensor<T> a1(AscendC::TPosition::A1, 0, L.aElems);
+
+    const uint32_t nSlabs = L.nSlabs;
+    const uint32_t nChunks = ch::CeilDiv(mBlk, L.m);
+    const NzLayout aLay(L.m, L.hid, DtypeTraits<T>::C0F, L.m);
+    const bool oddH = !odda::RowsAligned(hidReal, sizeof(T));
+
+    /* A subcore owning no rows still rides EVERY round (V2C barrier). Same per-chunk
+     * accounting as the main branch: seed signal every chunk. */
+    if (stripe.count == 0) {
+        for (uint32_t ck = 0; ck < nChunks; ++ck) {
+            sh::VecSignalCube();
+            for (uint32_t t = 0; t < L.steps; ++t) {
+                for (uint32_t ns = 0; ns < nSlabs; ++ns) {
+                    sh::VecWaitCube();
+                    if (t != L.steps - 1 || ns != nSlabs - 1) {
+                        sh::VecSignalCube();
+                    }
+                }
+            }
+        }
+        return;
+    }
+
+    for (uint32_t ck = 0; ck < nChunks; ++ck) {
+    /* Every chunk is a full independent recurrence over its own rows: seeds, all t
+     * steps, all slabs, and its own seed-signal / round-signal sequence. The chunk's
+     * first global row is chunkBase; stripe stays chunk-relative (L.m rows). */
+    const uint32_t chunkBase = blockBase + ck * L.m;
+
+    /* SEEDS: full-width h_0 / c_0 into hh / slab-major cc. */
+    {
+        AscendC::Duplicate<float>(hh, 0.0f, L.rowsMax * L.hid);
+        for (uint32_t ns = 0; ns < nSlabs; ++ns) {
+            AscendC::Duplicate<float>(
+                ccS[ns * L.slab], 0.0f, L.slab);
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+        const uint32_t hTensEnd = (uint32_t)((size_t)L.m * hidReal * sizeof(T));
+        const uint32_t gRowReal = (chunkBase + stripe.base) * hidReal;
+        for (uint32_t r = 0; r < stripe.count; ++r) {
+            if constexpr (sizeof(T) == 2) {
+                AscendC::DataCopyExtParams pe;
+                pe.blockCount = 1;
+                pe.blockLen = hidReal * sizeof(T);
+                pe.srcStride = 0;
+                pe.dstStride = 0;
+                if (oddH) {
+                    odda::ReadRowUnaligned<T>(h0GM, (gRowReal + r * hidReal) * sizeof(T),
+                                              hidReal, hTensEnd, tBufT,
+                                              t1.template ReinterpretCast<T>(),
+                                              t2.template ReinterpretCast<T>());
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(hh[r * L.hid], tBufT, AscendC::RoundMode::CAST_NONE, hidReal);
+                } else {
+                    AscendC::DataCopyPad(tBufT, h0GM[gRowReal + r * hidReal], pe,
+                                         AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                          static_cast<T>(0)));
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(hh[r * L.hid], tBufT, AscendC::RoundMode::CAST_NONE, hidReal);
+                }
+                AscendC::PipeBarrier<PIPE_ALL>();
+            } else {
+                if (oddH) {
+                    odda::ReadRowUnaligned<T>(h0GM, (gRowReal + r * hidReal) * sizeof(T),
+                                              hidReal, hTensEnd, hh[r * L.hid],
+                                              tBufT, t2.template ReinterpretCast<T>());
+                } else {
+                    AscendC::DataCopyExtParams pe;
+                    pe.blockCount = 1;
+                    pe.blockLen = hidReal * sizeof(T);
+                    pe.srcStride = 0;
+                    pe.dstStride = 0;
+                    AscendC::DataCopyPad(hh[r * L.hid], h0GM[gRowReal + r * hidReal], pe,
+                                         AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                          static_cast<T>(0)));
+                }
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+        }
+        for (uint32_t r = 0; r < stripe.count; ++r) {
+            /* c_0 scatters into the slab-major planes, per-slab REAL-length loads. */
+            for (uint32_t ns = 0; ns < nSlabs; ++ns) {
+                const uint32_t n0 = ns * L.hSlab;
+                const uint32_t nr = (n0 + L.hSlab <= hidReal) ? L.hSlab : (hidReal - n0);
+                if (nr == 0) {
+                    break;
+                }
+                AscendC::LocalTensor<float> ccP = ccS[ns * L.slab];
+                const bool oddN = !odda::RowsAligned(nr, sizeof(T));
+                if constexpr (sizeof(T) == 2) {
+                    AscendC::DataCopyExtParams pe;
+                    pe.blockCount = 1;
+                    pe.blockLen = nr * sizeof(T);
+                    pe.srcStride = 0;
+                    pe.dstStride = 0;
+                    if (oddN) {
+                        odda::ReadRowUnaligned<T>(c0GM, (gRowReal + r * hidReal + n0) * sizeof(T),
+                                                  nr, hTensEnd, tBufT,
+                                                  t1.template ReinterpretCast<T>(),
+                                                  t2.template ReinterpretCast<T>());
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::Cast(ccP[r * L.hSlab], tBufT, AscendC::RoundMode::CAST_NONE, nr);
+                    } else {
+                        AscendC::DataCopyPad(tBufT, c0GM[gRowReal + r * hidReal + n0], pe,
+                                             AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                              static_cast<T>(0)));
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::Cast(ccP[r * L.hSlab], tBufT, AscendC::RoundMode::CAST_NONE, nr);
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                } else {
+                    if (oddN) {
+                        odda::ReadRowUnaligned<T>(c0GM, (gRowReal + r * hidReal + n0) * sizeof(T),
+                                                  nr, hTensEnd, ccP[r * L.hSlab],
+                                                  tBufT, t2.template ReinterpretCast<T>());
+                    } else {
+                        AscendC::DataCopyExtParams pe;
+                        pe.blockCount = 1;
+                        pe.blockLen = nr * sizeof(T);
+                        pe.srcStride = 0;
+                        pe.dstStride = 0;
+                        AscendC::DataCopyPad(ccP[r * L.hSlab], c0GM[gRowReal + r * hidReal + n0],
+                                             pe,
+                                             AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                              static_cast<T>(0)));
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+            }
+        }
+    }
+    if (usePeephole) {
+        /* per-slab REAL-length loads into the slab staging planes (tail already zeroed
+         * by the full-slab Duplicate at the top of each round -- done there because the
+         * plane is reused per round). */
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+
+    /* Slot 0 of the histories. hh full-width; cc per slab. */
+    {
+        const uint32_t rowOff = (chunkBase + stripe.base) * L.hid;
+        if constexpr (sizeof(T) == 2) {
+            AscendC::Cast(tBufT, hh, AscendC::RoundMode::CAST_RINT, L.rowsMax * L.hid);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::DataCopy(hAllGM[rowOff], tBufT, L.rowsMax * L.hid);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        } else {
+            AscendC::DataCopy(hAllGM[rowOff], hh, L.rowsMax * L.hid);
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+        for (uint32_t ns = 0; ns < nSlabs; ++ns) {
+            AscendC::LocalTensor<float> ccP = ccS[ns * L.slab];
+            if constexpr (sizeof(T) == 2) {
+                AscendC::Cast(tBufT, ccP, AscendC::RoundMode::CAST_RINT, L.slab);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                AscendC::DataCopy(cAllGM[rowOff + ns * L.hSlab], tBufT, L.slab);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            } else {
+                AscendC::DataCopy(cAllGM[rowOff + ns * L.hSlab], ccP, L.slab);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+        }
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+
+    /* Seed feedback: h_0 into L1 (all column blocks), then release the cube's first
+     * wait. fp16 dual capture exactly as v1.0 (blocks [0, hid/c0) hi, [hid/c0, 2*hid/c0)
+     * lo). */
+    if constexpr (sizeof(T) == 2) {
+        AscendC::Cast(tBufT, hh, AscendC::RoundMode::CAST_RINT, L.rowsMax * L.hid);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        vh::FeedbackToL1<T>(a1, tBufT, aLay, L.hid, 0, stripe);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Cast(t1, tBufT, AscendC::RoundMode::CAST_NONE, L.rowsMax * L.hid);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Sub(t1, hh, t1, L.rowsMax * L.hid);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Cast(tBufT, t1, AscendC::RoundMode::CAST_RINT, L.rowsMax * L.hid);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        vh::FeedbackToL1<T>(a1, tBufT, aLay, L.hid, L.hid / DtypeTraits<T>::C0F, stripe);
+    } else {
+        vh::FeedbackToL1<T>(a1, hh, aLay, L.hid, 0, stripe);
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+    /* ⚠ SIGNAL ACCOUNTING under row chunks: per chunk the cube waits steps*nSlabs
+     * times (one entry wait + steps*nSlabs - 1 round preambles) and the AIV emits
+     * exactly that (this seed + one signal per round EXCEPT the chunk's final round).
+     * The final round's signal is skipped on every chunk: the next chunk's entry wait
+     * is released by ITS OWN seed (fired after its L1 feedback lands -- an earlier
+     * signal would race the A-tile rewrite), and at exit no unmatched set may remain
+     * (a stale V2C flag poisons the next launch's wave cold-start). */
+    sh::VecSignalCube();
+
+    for (uint32_t t = 0; t < L.steps; ++t) {
+        /* ⚠ GLOBAL row addressing: igates/hAll/cAll/store are [T, B=mAll, ...] planes,
+         * so the timestep stride is mAll (the FULL batch), never L.m (the chunk width).
+         * Using L.m here read/wrote 64x-wrong rows at B=8192 (chunk=128) -- the
+         * out-of-bounds GM traffic is what hung the kernel for 20+ minutes. */
+        const uint32_t sOff = (t * L.mAll + chunkBase + stripe.base) * GATES * L.hid;
+        const uint32_t oOff = ((t + 1) * L.mAll + chunkBase + stripe.base) * L.hid;
+        for (uint32_t ns = 0; ns < nSlabs; ++ns) {
+            sh::VecWaitCube();
+            AscendC::PipeBarrier<PIPE_ALL>();
+            const uint32_t n0 = ns * L.hSlab;
+            const uint32_t n = (n0 + L.hSlab <= L.hid) ? L.hSlab : (L.hid - n0);
+            const uint32_t work = stripe.count * n;
+            AscendC::LocalTensor<float> ccP = ccS[ns * L.slab];
+
+            AscendC::LocalTensor<float> u0(AscendC::TPosition::VECOUT, L.cub[0], L.slab);
+            AscendC::LocalTensor<float> u1(AscendC::TPosition::VECOUT, L.cub[1], L.slab);
+            AscendC::LocalTensor<float> u2(AscendC::TPosition::VECOUT, L.cub[2], L.slab);
+            AscendC::LocalTensor<float> u3(AscendC::TPosition::VECOUT, L.cub[3], L.slab);
+            AscendC::DataCopy(gi, u0, work);
+            AscendC::DataCopy(go, u3, work);
+            if (gateOrder == 1) {
+                AscendC::DataCopy(gg, u1, work);
+                AscendC::DataCopy(gf, u2, work);
+            } else {
+                AscendC::DataCopy(gf, u1, work);
+                AscendC::DataCopy(gg, u2, work);
+            }
+            AscendC::PipeBarrier<PIPE_ALL>();
+
+            /* x-side igates for THIS slab: the [n0, n0+n) columns of each gate row, laid
+             * out plane-major (one [count, n] plane per gate) so the epilogue's Add is a
+             * plain contiguous op. Gate plane g lands in t1..t4 by gateOrder.
+             * ONE strided DataCopy per gate (blockCount=count rows) instead of a
+             * per-row/per-gate DataCopyPad loop -- at count=64 x 4 gates x nSlabs x T
+             * x nChunks the element-wise loop dominated the wall clock (B=16384 timed
+             * out at 21 min). Strides are 32B blocks: n is a c0 multiple so each row
+             * slice is whole blocks; the source rows are (GATES*hid - n) blocks apart,
+             * the destination rows contiguous (n blocks). */
+            {
+                AscendC::LocalTensor<float> xg[4];
+                if (gateOrder == 1) {
+                    xg[0] = t1; xg[1] = t3; xg[2] = t2; xg[3] = t4;   // ICFO: plane1=g, plane2=f
+                } else {
+                    xg[0] = t1; xg[1] = t2; xg[2] = t3; xg[3] = t4;   // IFCO: plane1=f, plane2=g
+                }
+                for (uint32_t g = 0; g < GATES; ++g) {
+                    AscendC::DataCopyParams px;
+                    px.blockCount = (uint16_t)stripe.count;
+                    px.blockLen = (uint16_t)(n * 4 / AscendC::ONE_BLK_SIZE);
+                    px.srcStride = (uint16_t)((GATES * L.hid - n) * 4 / AscendC::ONE_BLK_SIZE);
+                    px.dstStride = 0;
+                    AscendC::DataCopy(xg[g], igGM[(size_t)sOff + g * L.hid + n0], px);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+            }
+
+            if (ns != nSlabs - 1) {
+                /* WAR release: the drain planes are read; the cube may refill them. */
+                sh::VecSignalCube();
+            }
+
+            /* gate epilogue on the slab columns (peephole weights staged per round). */
+            if (usePeephole) {
+                AscendC::Duplicate<float>(wciUB, 0.0f, L.hSlab);
+                AscendC::Duplicate<float>(wcfUB, 0.0f, L.hSlab);
+                AscendC::Duplicate<float>(wcoUB, 0.0f, L.hSlab);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                const uint32_t nr = (n0 + L.hSlab <= hidReal) ? L.hSlab : (hidReal - n0);
+                if (nr > 0) {
+                    AscendC::DataCopyExtParams pw;
+                    pw.blockCount = 1;
+                    pw.blockLen = nr * sizeof(T);
+                    pw.srcStride = 0;
+                    pw.dstStride = 0;
+                    if constexpr (sizeof(T) == 2) {
+                        AscendC::DataCopyPad(tBufT, wciGM[n0], pw,
+                                             AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                              static_cast<T>(0)));
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::Cast(wciUB, tBufT, AscendC::RoundMode::CAST_NONE, nr);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::DataCopyPad(tBufT, wcfGM[n0], pw,
+                                             AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                              static_cast<T>(0)));
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::Cast(wcfUB, tBufT, AscendC::RoundMode::CAST_NONE, nr);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::DataCopyPad(tBufT, wcoGM[n0], pw,
+                                             AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                              static_cast<T>(0)));
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::Cast(wcoUB, tBufT, AscendC::RoundMode::CAST_NONE, nr);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    } else {
+                        AscendC::DataCopyPad(wciUB, wciGM[n0], pw,
+                                             AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                              static_cast<T>(0)));
+                        AscendC::DataCopyPad(wcfUB, wcfGM[n0], pw,
+                                             AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                              static_cast<T>(0)));
+                        AscendC::DataCopyPad(wcoUB, wcoGM[n0], pw,
+                                             AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                              static_cast<T>(0)));
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                }
+            }
+
+            /* assemble the four gate planes for this slab: u* (hidden side) + x side.
+             * By gateOrder the x planes t1..t4 are already aligned with gi/gf/gg/go
+             * (the xg[] mapping above), so a plain contiguous Add per gate is right. */
+            AscendC::Add(gi, gi, t1, work);
+            AscendC::Add(gf, gf, t2, work);
+            AscendC::Add(gg, gg, t3, work);
+            AscendC::Add(go, go, t4, work);
+            AscendC::PipeBarrier<PIPE_ALL>();
+
+            /* ⚠ hh-slot and co-slot MUST be distinct planes: LstmGatesFull writes
+             * tanh(c) into `co` FIRST and o*tanh(c) into `hh` SECOND -- sharing one
+             * plane left o*tanh(c) there, so the coAll store shipped o*tanh(c) as
+             * the co output (measured: cs exact to 2e-8, co off by ~0.5*tanh(c)).
+             * t4 is free here (xg[3] consumed by the Adds above; LstmGatesFull's
+             * own scratch is t1/t2/t3/msk). */
+            vh::LstmGatesFull(gi, gf, gg, go, ccP, t4, co, wciUB, wcfUB, wcoUB,
+                              forgetBias, cellClip, usePeephole, t1, t2, t3, msk, work);
+            AscendC::PipeBarrier<PIPE_ALL>();
+
+            /* outputs: hh columns [n0, n0+n) of this stripe's rows; store slab; co slab. */
+            {
+                /* hh[., n0:n0+n] <- go * co, column-slice write into the full-width hh.
+                 * Strided UB->UB DataCopy (32B-block units; n is a c0 multiple so the
+                 * row slice is whole 32B blocks). */
+                {
+                    AscendC::DataCopyParams ph;
+                    ph.blockCount = (uint16_t)stripe.count;
+                    ph.blockLen = (uint16_t)(n * 4 / AscendC::ONE_BLK_SIZE);
+                    ph.srcStride = (uint16_t)((L.hSlab - n) * 4 / AscendC::ONE_BLK_SIZE);
+                    ph.dstStride = (uint16_t)((L.hid - n) * 4 / AscendC::ONE_BLK_SIZE);
+                    AscendC::DataCopy(hh[n0], t4, ph);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+                /* ⚠ cAll is a STRIDED column-slice store, never contiguous: cAll's
+                 * GM rows are hid wide but ccP is [rows, hSlab] -- a contiguous
+                 * write smears slab-row r onto GM row r*hSlab/hid, corrupting cs
+                 * whenever hSlab < hid (measured at H=64/hs=32: cs 98% wrong incl.
+                 * NaNs while h -- full-width hh, contiguous-correct -- stayed
+                 * bit-exact). Same shape as the hh slice write above.
+                 * hAll keeps the contiguous FULL-WIDTH form (hh is [rows, hid]).
+                 * Both write only the stripe's REAL rows (v1.0 wrote count*hid --
+                 * rows [count, rowsMax) are stale in UB and belong to nobody). */
+                {
+                    AscendC::DataCopyParams pc;
+                    pc.blockCount = (uint16_t)stripe.count;
+                    pc.blockLen = (uint16_t)(n * sizeof(T) / AscendC::ONE_BLK_SIZE);
+                    pc.srcStride = (uint16_t)((L.hSlab - n) * sizeof(T) /
+                                              AscendC::ONE_BLK_SIZE);
+                    pc.dstStride = (uint16_t)((L.hid - n) * sizeof(T) /
+                                              AscendC::ONE_BLK_SIZE);
+                    if constexpr (sizeof(T) == 2) {
+                        AscendC::Cast(tBufT, hh, AscendC::RoundMode::CAST_RINT,
+                                      L.rowsMax * L.hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::DataCopy(hAllGM[oOff], tBufT,
+                                          stripe.count * L.hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::Cast(tBufT, ccP, AscendC::RoundMode::CAST_RINT,
+                                      L.slab);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::DataCopy(cAllGM[oOff + ns * L.hSlab], tBufT, pc);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    } else {
+                        AscendC::DataCopy(hAllGM[oOff], hh, stripe.count * L.hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::DataCopy(cAllGM[oOff + ns * L.hSlab], ccP, pc);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                }
+                /* store slab: column-slice writes into the [rows, GATES*hid] store
+                 * planes -- gate g's [n0, n0+n) columns, per row. fp16 stages the slab
+                 * through tBufT (Cast cannot cross element sizes in place). */
+                {
+                    AscendC::LocalTensor<float> sg[4] = {gi, gf, gg, go};
+                    for (uint32_t g = 0; g < GATES; ++g) {
+                        if constexpr (sizeof(T) == 2) {
+                            AscendC::Cast(tBufT, sg[g], AscendC::RoundMode::CAST_RINT, work);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                            for (uint32_t r = 0; r < stripe.count; ++r) {
+                                AscendC::DataCopyExtParams ps;
+                                ps.blockCount = 1;
+                                ps.blockLen = n * sizeof(T);
+                                ps.srcStride = 0;
+                                ps.dstStride = 0;
+                                AscendC::DataCopyPad(
+                                    storeGM[(size_t)sOff + r * GATES * L.hid + g * L.hid + n0],
+                                    tBufT[r * n], ps);
+                                AscendC::PipeBarrier<PIPE_ALL>();
+                            }
+                        } else {
+                            for (uint32_t r = 0; r < stripe.count; ++r) {
+                                AscendC::DataCopyExtParams ps;
+                                ps.blockCount = 1;
+                                ps.blockLen = n * 4;
+                                ps.srcStride = 0;
+                                ps.dstStride = 0;
+                                AscendC::DataCopyPad(
+                                    storeGM[(size_t)sOff + r * GATES * L.hid + g * L.hid + n0],
+                                    sg[g][r * n], ps);
+                                AscendC::PipeBarrier<PIPE_ALL>();
+                            }
+                        }
+                    }
+                }
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+            if (wantCo != 0) {
+                /* strided column-slice store, same rule as cAll above */
+                AscendC::DataCopyParams po2;
+                po2.blockCount = (uint16_t)stripe.count;
+                po2.blockLen = (uint16_t)(n * sizeof(T) / AscendC::ONE_BLK_SIZE);
+                po2.srcStride = (uint16_t)((L.hSlab - n) * sizeof(T) /
+                                           AscendC::ONE_BLK_SIZE);
+                po2.dstStride = (uint16_t)((L.hid - n) * sizeof(T) /
+                                           AscendC::ONE_BLK_SIZE);
+                if constexpr (sizeof(T) == 2) {
+                    AscendC::Cast(tBufT, co, AscendC::RoundMode::CAST_RINT, L.slab);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::DataCopy(coAllGM[oOff + ns * L.hSlab], tBufT, po2);
+                } else {
+                    AscendC::DataCopy(coAllGM[oOff + ns * L.hSlab], co, po2);
+                }
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+
+            if (ns == nSlabs - 1) {
+                /* LAST slab of the timestep: feed h_t back into L1 (whole rows), then
+                 * release the cube's next round. */
+                if constexpr (sizeof(T) == 2) {
+                    AscendC::Cast(tBufT, hh, AscendC::RoundMode::CAST_RINT,
+                                  L.rowsMax * L.hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    vh::FeedbackToL1<T>(a1, tBufT, aLay, L.hid, 0, stripe);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(t1, tBufT, AscendC::RoundMode::CAST_NONE,
+                                  L.rowsMax * L.hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Sub(t1, hh, t1, L.rowsMax * L.hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(tBufT, t1, AscendC::RoundMode::CAST_RINT,
+                                  L.rowsMax * L.hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    vh::FeedbackToL1<T>(a1, tBufT, aLay, L.hid,
+                                        L.hid / DtypeTraits<T>::C0F, stripe);
+                } else {
+                    vh::FeedbackToL1<T>(a1, hh, aLay, L.hid, 0, stripe);
+                }
+                AscendC::PipeBarrier<PIPE_ALL>();
+                /* The chunk's FINAL round-end signal is skipped on EVERY chunk, not
+                 * just the last: the next chunk's entry wait must be released by THAT
+                 * chunk's seed (which fires after its L1 feedback lands -- an earlier
+                 * signal would race the A-tile rewrite), and at kernel exit an
+                 * unmatched set would leave V2C live across the launch boundary. */
+                if (t != L.steps - 1) {
+                    sh::VecSignalCube();
+                }
+            }
+        }
+    }
+    }   // ck (row chunks)
+}
+
 }   // namespace fwd
 
 /* ------------------------------------------------------------------------------------------- */
@@ -2277,6 +2968,303 @@ __aicore__ inline void VectorBoundary()
     sh::VecSignalCube();
     sh::VecWaitCube();
     AscendC::PipeBarrier<PIPE_ALL>();
+}
+
+/* ---- v1.1 WAVE Phase A ---------------------------------------------------------------
+ *
+ * The resident CubeProject above holds the A tile WHOLE-K in L1 and all four gate B-tiles
+ * resident -- legal only while m*padI and padH stay small, which is where the tested
+ * B<=256 / I<=2048 / H<=128 ceilings came from. This variant streams EVERYTHING:
+ *
+ *   for t: for wave r0 (mWaveA rows): for ns (nTileA cols): for kb (kTileA rows of W):
+ *       CopyIn A block [m, kb] ; SplitA ONCE
+ *       for g: CopyIn B block [kTile, nTile] of gate g ; SplitB ; MmadBias/Accum
+ *       drain 4 gate slots [m, nTile] -> UB ; CubeSignalVec
+ *
+ * - L1 holds the A block [m, kTile] and ONE B block [kTile, nTile] at a time (plus the
+ *   bias row): every extent is picked by PickProjWave against the real capacities.
+ * - L0C holds all four gate slots [m, nTile] simultaneously -- the A block is loaded
+ *   once per (ns, kb) and reused across the four gates (the v1.0 loop's economy,
+ *   preserved).
+ * - The M axis moves INSIDE t: one wave covers mWave rows of ONE timestep, so the A
+ *   block's CopyIn is a plain contiguous [m, kTile] slab of x[t] rows (no (r,t)
+ *   interleave, no L.m == SplitA m invariant to defend -- each block is its own tile).
+ * - Tails are exact: the last wave of a step carries mNow < mWave rows (Mmad's m is the
+ *   real extent; the L1/L0A tile is allocated for the full mWave and the tail block
+ *   simply uses fewer of its rows); the last K block carries kNow <= kTile (mp.k is
+ *   honoured exactly, pad lanes do not contribute -- measured); the last N slab carries
+ *   nNow <= nTile (the drain and the scatter both take the real n).
+ * - Sync: identical to the resident loop -- the V2C flag is a round barrier; the first
+ *   drain of all needs no CubeWaitVec, every later one does (WAR on the shared UB tile).
+ *   One signal per (t, r0, ns) drain round, both AIVs ride every round.
+ * - Sources: xDirect ? user x (rows already padI-wide, 32B-aligned) : ws padX. Same
+ *   for w (per-gate column offset g*padH inside a 4*padH row) and b. */
+struct WaveLayout {
+    uint32_t mWave, kTile, nTile, inSize, hid;
+    uint32_t mAl;          // CeilAlign(mWave, 16): the A/B/L0C tile row pitch
+    uint32_t nAl;          // CeilAlign(nTile, 16)
+    uint32_t aElems, bElems, cElems;
+    uint32_t b1Off, biasOff, l1Bytes;
+    uint32_t btOffArr[4];       // C2: per-gate BT slots
+    uint32_t cubOff[fwd::GATES];  // ONE drain plane PER GATE -- four gates drain before
+                                  // the round's single signal, so a shared plane would
+                                  // leave all four reads returning gate 3's data
+                                  // (v1.0's cub[g] rule)
+    uint32_t cubBytes, ubBytes;
+
+    __aicore__ inline WaveLayout(uint32_t mw, uint32_t kt, uint32_t nt, uint32_t iIn,
+                                 uint32_t hIn, uint32_t dtypeSize)
+        : mWave(mw), kTile(kt), nTile(nt), inSize(iIn), hid(hIn),
+          mAl(ch::CeilAlign(mw, ch::CUBE_BLOCK)), nAl(ch::CeilAlign(nt, ch::CUBE_BLOCK))
+    {
+        const uint32_t c0 = ch::C0_BYTES / dtypeSize;
+        aElems = ch::CeilDiv(kt, c0) * mAl * c0;
+        bElems = ch::CeilDiv(nt, c0) * ch::CeilAlign(kt, ch::CUBE_BLOCK) * c0;
+        cElems = mAl * nAl;
+        b1Off = aElems;
+        biasOff = b1Off + bElems;
+        /* FOUR C2 BT slots (fractal-aligned), one per gate. A single shared slot
+         * with a lazy per-gate reload produced hi-half bias bleed between gates
+         * (measured, x=0 isolation: gate g's columns 16-31 carried gate g+2's LOW
+         * half -- deterministic, fences changed nothing). The 4-operand Mmad takes
+         * the table address from the tensor, so per-gate slots need no protocol
+         * change. BtElems is already C0/fractal-aligned; 4x is a few hundred bytes. */
+        uint32_t btOffG = 0;
+        for (uint32_t g = 0; g < 4; ++g) {
+            btOffArr[g] = btOffG;
+            btOffG += ch::CeilAlign(ch::BtElems(nt) * 4, ch::C0_BYTES);
+        }
+        l1Bytes = (aElems + bElems) * dtypeSize + ch::CeilAlign(4 * nt * dtypeSize, ch::C0_BYTES);
+        /* UB: FOUR drain planes (one per gate), rowsMax * nTile fp32 each. */
+        const uint32_t rowsMax = ch::DrainRowsMax(mw, fwd::SPLIT);
+        cubBytes = ch::CeilAlign(rowsMax * nt * 4, ch::C0_BYTES);
+        for (uint32_t g = 0; g < fwd::GATES; ++g) {
+            cubOff[g] = g * cubBytes;
+        }
+        ubBytes = 4 * cubBytes;
+    }
+};
+
+template <typename T>
+__aicore__ inline void CubeProjectWaves(AscendC::GlobalTensor<T> xGM,
+                                        AscendC::GlobalTensor<T> wGM,
+                                        AscendC::GlobalTensor<T> bGM,
+                                        uint32_t blockBase, uint32_t batch, uint32_t steps,
+                                        uint32_t mBlk, const WaveLayout& L)
+{
+    AscendC::LocalTensor<T> a1(AscendC::TPosition::A1, 0, L.aElems);
+    AscendC::LocalTensor<T> b1(AscendC::TPosition::B1, L.b1Off, L.bElems);
+    AscendC::LocalTensor<T> bl1(AscendC::TPosition::B1, L.biasOff,
+                                ch::BtElems(L.nTile));
+    AscendC::LocalTensor<T> a2(AscendC::TPosition::A2, 0, L.aElems);
+    AscendC::LocalTensor<T> b2(AscendC::TPosition::B2, 0, L.bElems);
+    AscendC::LocalTensor<float> c0_(AscendC::TPosition::CO1, 0, L.cElems);
+    AscendC::LocalTensor<float> c1_(AscendC::TPosition::CO1, L.cElems, L.cElems);
+    AscendC::LocalTensor<float> c2_(AscendC::TPosition::CO1, 2 * L.cElems, L.cElems);
+    AscendC::LocalTensor<float> c3_(AscendC::TPosition::CO1, 3 * L.cElems, L.cElems);
+    /* ONE bias-table slot, reloaded per gate at kb==0 (lazy): the wave loop runs the
+     * four gates' kb==0 Mmads strictly in order, and each gate's LoadBiasToBT is
+     * issued before its own Mmad and after the previous gate's -- so a single slot
+     * stays correct as long as the load is NOT hoisted above the gate loop. Eager
+     * pre-loading of all four (an earlier draft) left every gate reading gate 3's
+     * bias out of this same slot. */
+    /* per-gate BT slots -- see WaveLayout. btOffArr[g] replaces the single slot. */
+    AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff[0],
+                                    ch::DrainRowsMax(L.mWave, fwd::SPLIT) * L.nTile);
+
+    const uint32_t gw = fwd::GATES * L.hid;            // w row stride (padded layout)
+    const uint32_t kBlocks = ch::CeilDiv(L.inSize, L.kTile);
+    const uint32_t nSlabs = ch::CeilDiv(L.hid, L.nTile);
+    bool firstDrain = true;
+
+    /* Cold-start hygiene, take 2: the cross-core flags survive a launch boundary. If
+     * the previous launch left V2C set, this kernel's FIRST CubeWaitVec passes
+     * immediately and the cube races its first drain against the AIVs' reads. Emit one
+     * empty handshake round before the loop: cube waits once, AIVs signal once -- the
+     * flag state is then known-clean on both sides. (Duplicate-based L1 zeroing is NOT
+     * possible here: the AIC has no vector pipe.) */
+    sh::CubeWaitVec();   // released by VectorProjectWaves' preamble signal
+
+    for (uint32_t t = 0; t < steps; ++t) {
+        for (uint32_t r0 = 0; r0 < mBlk; r0 += L.mWave) {
+            /* The cluster's own stripe only: [blockBase, blockBase + mBlk). The old
+             * `r0 < batch` walk redid the whole tail on every early cluster (32x
+             * redundant Mmads + duplicate igGM writes at blockDim=32). */
+            const uint32_t mNow = (L.mWave < mBlk - r0) ? L.mWave : (mBlk - r0);
+            const uint32_t gmRow0 = blockBase + r0;
+            if (gmRow0 >= batch) {
+                break;
+            }
+            const uint32_t m = (gmRow0 + mNow <= batch) ? mNow : (batch - gmRow0);
+            if (m == 0) {
+                break;
+            }
+            for (uint32_t ns = 0; ns < nSlabs; ++ns) {
+                const uint32_t n0 = ns * L.nTile;
+                const uint32_t n = (n0 + L.nTile <= L.hid) ? L.nTile : (L.hid - n0);
+                /* ⚠ v1.0 PROJECTION PROTOCOL: the gate loop is OUTER and each gate
+                 * drains into the ONE shared C tile / ONE VECOUT plane right after
+                 * its own kb accumulation -- the batch-drain form handed every gate
+                 * gate-3's product, and the 4-tile form shuffled the n>=16 halves
+                 * (see the drain site note). The A copy is gate-independent and
+                 * rides inside (g, kb) redundantly; correctness first. */
+                for (uint32_t g = 0; g < fwd::GATES; ++g) {
+                for (uint32_t kb = 0; kb < kBlocks; ++kb) {
+                    /* BISECT-E: conservative fence at every kb boundary -- the wave
+                     * path corrupts data non-deterministically at padI >= 4096 and the
+                     * suspect is an M/MTE1/MTE2 ordering hole around the A-block
+                     * reload. Fence everything until the culprit is pinned. */
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    const uint32_t k0 = kb * L.kTile;
+                    /* K tail: read a c0-ALIGNED column count (kRd) so CopyInNd2Nz never
+                     * pulls past-the-end GM bytes into the A tile's pad lanes; Mmad is
+                     * still given the EXACT k (pad lanes multiply the B block's zero
+                     * rows... they do not: B reads the same aligned width, and beyond
+                     * padI there is nothing owned. The B side is loaded with cols=n
+                     * exactly and rows=kRd; the extra A lanes meet B rows the Mmad's
+                     * exact-k masks out). */
+                    const uint32_t kRd = ch::CeilAlign(
+                        (k0 + L.kTile <= L.inSize) ? L.kTile : (L.inSize - k0),
+                        ch::C0_BYTES / sizeof(T));
+                    const uint32_t k = (k0 + L.kTile <= L.inSize) ? L.kTile : (L.inSize - k0);
+                    /* A block: [m, k] rows of x[t] -- contiguous GM rows, parent stride
+                     * inSize. parentRows = mWave (the ALLOCATED tile) -- never the tail
+                     * m: SplitA's srcStride belongs to the parent L1 tile and a ragged
+                     * tail must keep the full-tile stride (invariant #10).
+                     * ⚠ Two fences: WaitMToMte1 stops the previous kb's Mmad reading
+                     * a2 (L0A); WaitMte1ToMte2 stops the previous kb's SplitA reading
+                     * a1 (L1) before THIS CopyIn overwrites it. v1.0 never re-loads
+                     * A inside a chunk, so this pairing only exists on the wave path. */
+                    sh::WaitMToMte1();
+                    sh::WaitMte1ToMte2();
+                    ch::CopyInNd2Nz<T>(a1, xGM[(size_t)(t * batch + gmRow0) * L.inSize + k0],
+                                       m, k, L.inSize, L.mWave);
+                    sh::WaitMte2ToMte1();
+                    ch::SplitA<T>(a2, a1, m, k);
+                    {   /* per-gate body (loop header folded into the outer g) */
+                    /* B block: w rows [k0, k0+k), columns [g*hid + n0, +n).
+                         * ⚠ parentRows = k, the ACTUAL width -- NEVER kTile: SplitB's
+                         * transpose gap math (srcFracGap = kFrac-1, srcStride =
+                         * 2*kFrac) assumes the L1 NZ row pitch is exactly
+                         * CeilAlign(k, 16); a taller parent misplaces every source
+                         * fractal past the first (measured: kTileA=128 over padI=32
+                         * left gate columns 8+ wrong, 0-7 exact). Alloc stays
+                         * [kTile, nTile] -- only the per-block pitch changes.
+                         * ⚠ Two fences: WaitMToMte1 stops the previous gate's Mmad
+                         * reading b2 (L0B); WaitMte1ToMte2 stops the previous gate's
+                         * SplitB reading b1 (L1) before THIS CopyIn overwrites it. */
+                        sh::WaitMToMte1();
+                        sh::WaitMte1ToMte2();
+                        ch::CopyInNd2Nz<T>(b1, wGM[(size_t)k0 * gw + g * L.hid + n0],
+                                           k, n, gw, k);
+                        sh::WaitMte2ToMte1();
+                        ch::SplitB<T>(b2, b1, k, n);
+                        sh::WaitMte1ToM();
+                        if (kb == 0) {
+                            /* Per-gate bias: load gate g's row into gate g's OWN BT
+                             * slot right before its seeding Mmad. The single shared
+                             * slot bled hi-halves between gates (measured); the
+                             * fences stay for the shared bl1 staging row. */
+                            AscendC::LocalTensor<float> btg(
+                                AscendC::TPosition::C2, L.btOffArr[g], ch::BtElems(n));
+                            sh::WaitMToMte1();
+                            sh::WaitMte1ToMte2();
+                            ch::CopyInFlat<T>(bl1, bGM[g * L.hid + n0], ch::BtElems(n));
+                            sh::WaitMte2ToMte1();
+                            ch::LoadBiasToBT(btg, bl1, n);
+                            sh::WaitMte1ToM();
+                            ch::MmadBias(c0_, a2, b2, btg, m, n, k);
+                        } else {
+                            ch::MmadAccum(c0_, a2, b2, m, n, k);
+                        }
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                }
+                /* drain gate g's finished accumulator (see the loop-order note). */
+                sh::WaitMToFix();
+                if (!firstDrain) {
+                    sh::CubeWaitVec();
+                }
+                {
+                    AscendC::LocalTensor<float> cubG(
+                        AscendC::TPosition::VECOUT, L.cubOff[0],
+                        ch::DrainRowsMax(L.mWave, fwd::SPLIT) * L.nTile);
+                    ch::DrainToF32(cubG, c0_, m, n, fwd::SPLIT);
+                    firstDrain = false;
+                    sh::CubeSignalVec();
+                }
+                }
+            }
+        }
+    }
+}
+
+/* Wave Phase A vector half: scatter each drained [m, nTile] gate block into
+ * igates[t, row, g*hid + n0 : +n]. Same V2C/C2V discipline as the resident version. */
+__aicore__ inline void VectorProjectWaves(AscendC::GlobalTensor<float> igGM,
+                                          uint32_t blockBase, uint32_t batch, uint32_t steps,
+                                          uint32_t mBlk, const WaveLayout& L)
+{
+    AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff[0],
+                                    ch::DrainRowsMax(L.mWave, fwd::SPLIT) * L.nTile);
+    const uint32_t gw = fwd::GATES * L.hid;
+    const uint32_t nSlabs = ch::CeilDiv(L.hid, L.nTile);
+    const ch::RowStripe stripeAll = ch::DrainStripe(L.mWave, fwd::SPLIT,
+                                                    AscendC::GetSubBlockIdx());
+    bool last = false;
+
+    /* Preamble: the cube's cold-start CubeWaitVec consumes exactly this. Without it the
+     * V2C ledger is short by one (the last round skips its signal) and BOTH cores
+     * deadlock at the final wave round -- every tiledA launch timed out on this. */
+    sh::VecSignalCube();
+
+    for (uint32_t t = 0; t < steps; ++t) {
+        for (uint32_t r0 = 0; r0 < mBlk; r0 += L.mWave) {
+            const uint32_t gmRow0 = blockBase + r0;
+            if (gmRow0 >= batch) {
+                break;
+            }
+            const uint32_t mNow = (L.mWave < mBlk - r0) ? L.mWave : (mBlk - r0);
+            const uint32_t m = (gmRow0 + mNow <= batch) ? mNow : (batch - gmRow0);
+            if (m == 0) {
+                break;
+            }
+            const ch::RowStripe stripe = ch::DrainStripe(m, fwd::SPLIT,
+                                                         AscendC::GetSubBlockIdx());
+            for (uint32_t ns = 0; ns < nSlabs; ++ns) {
+                const uint32_t n0 = ns * L.nTile;
+                const uint32_t n = (n0 + L.nTile <= L.hid) ? L.nTile : (L.hid - n0);
+                /* v1.0 protocol, verbatim: one wait/scatter/signal round PER GATE,
+                 * all reading the SINGLE drain plane (see the cube side). */
+                for (uint32_t g = 0; g < fwd::GATES; ++g) {
+                    sh::VecWaitCube();
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    /* A subcore owning no rows still rides EVERY round (V2C is a barrier). */
+                    for (uint32_t i = 0; i < stripe.count; ++i) {
+                        const uint32_t row = stripe.base + i;
+                        if (row >= m) {
+                            continue;
+                        }
+                        const uint32_t gr = gmRow0 + row;
+                        AscendC::LocalTensor<float> cubG(
+                            AscendC::TPosition::VECOUT, L.cubOff[0],
+                            ch::DrainRowsMax(L.mWave, fwd::SPLIT) * L.nTile);
+                        AscendC::DataCopy(
+                            igGM[((size_t)t * batch + gr) * gw + g * L.hid + n0],
+                            cubG[i * L.nTile], n);
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    last = (t == steps - 1) && (r0 + L.mWave >= mBlk) &&
+                           (ns == nSlabs - 1) && (g == fwd::GATES - 1);
+                    if (!last) {
+                        sh::VecSignalCube();
+                    }
+                }
+            }
+        }
+    }
+    AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(igGM);
+    (void)stripeAll;
 }
 
 }   // namespace proj

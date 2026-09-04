@@ -321,6 +321,68 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
     AscendC::GlobalTensor<T> gate[4] = {outI, outF, outCi, outO};
 
     if (!oddH) {
+        /* FAST PATH: fully-live output (seqLenMax >= steps). The historical per-row
+         * loop cost ~10 barriers per row x T*B rows -- at B=16384 that is 160k
+         * barriers and minutes of wall clock (the bigB timeouts). Whole-plane
+         * strided copies instead: cs/h/co are contiguous [T*B, hid] WS planes, and
+         * the store's gate g is a strided column slice. Masked cases (slm < T) keep
+         * the per-row loop -- they are the rare shape. */
+        if (seqLenMax >= L.steps) {
+            /* FAST PATH, per-worker sharded (the unsharded first draft had EVERY
+             * worker copy the WHOLE plane set -- blockDim*2 times the work and a
+             * 20-minute kernel; measured B=256 25us -> timeout). Each worker owns a
+             * contiguous row range of every output plane, same split as the slow
+             * path's rowsPer. */
+            const uint32_t rowsAll2 = L.steps * L.mAll;
+            const uint32_t rowsPer = (rowsAll2 + workers - 1) / workers;
+            const uint32_t rBeg2 = workerId * rowsPer;
+            const uint32_t rEnd2 = (rBeg2 + rowsPer < rowsAll2) ? (rBeg2 + rowsPer) : rowsAll2;
+            AscendC::LocalTensor<T> stage(AscendC::TPosition::VECCALC, L.t1, L.plane);
+            const uint32_t rowsMax2 = (L.plane / L.hid > 0) ? (L.plane / L.hid) : 1;
+            /* gate slices via the PROVEN LoadGatePlane form (strided GM->UB read,
+             * the same one the slow path uses per row) + one contiguous write per
+             * chunk. The hand-rolled strided DataCopy with blockCount>1 crashed the
+             * AIV at B>=1024 (core 37 trap) even though every field matched
+             * LoadGatePlane's -- not worth chasing; reuse the known-good form. */
+            for (uint32_t g = 0; g < fwd::GATES; ++g) {
+                for (uint32_t base = rBeg2; base < rEnd2; base += rowsMax2) {
+                    const uint32_t cnt = (base + rowsMax2 < rEnd2) ? rowsMax2 : (rEnd2 - base);
+                    fwd::LoadGatePlane(stage, storeGM[base * fwd::GATES * hid], cnt, hid, g);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::DataCopyParams po;
+                    po.blockCount = (uint16_t)cnt;
+                    po.blockLen = (uint16_t)(hidReal * esz / AscendC::ONE_BLK_SIZE);
+                    po.srcStride = 0;
+                    po.dstStride = 0;
+                    AscendC::DataCopy(gate[g][base * hidReal], stage, po);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+            }
+            for (uint32_t p = 0; p < 3; ++p) {
+                AscendC::GlobalTensor<T> srcP =
+                    (p == 0) ? cAllGM : ((p == 1) ? hAllGM : coAllGM);
+                AscendC::GlobalTensor<T> dstP =
+                    (p == 0) ? outCs : ((p == 1) ? outH : outCo);
+                for (uint32_t base = rBeg2; base < rEnd2; base += rowsMax2) {
+                    const uint32_t cnt = (base + rowsMax2 < rEnd2) ? rowsMax2 : (rEnd2 - base);
+                    AscendC::DataCopyParams ps;
+                    ps.blockCount = (uint16_t)cnt;
+                    ps.blockLen = (uint16_t)(hidReal * esz / AscendC::ONE_BLK_SIZE);
+                    ps.srcStride = 0;
+                    ps.dstStride = 0;
+                    AscendC::DataCopy(stage, srcP[(base + L.mAll) * hid], ps);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::DataCopyParams po;
+                    po.blockCount = (uint16_t)cnt;
+                    po.blockLen = (uint16_t)(hidReal * esz / AscendC::ONE_BLK_SIZE);
+                    po.srcStride = 0;
+                    po.dstStride = 0;
+                    AscendC::DataCopy(dstP[base * hidReal], stage, po);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+            }
+            return;
+        }
         const uint32_t rowsPer = (rowsAll + workers - 1) / workers;
         const uint32_t rBeg = workerId * rowsPer;
         const uint32_t rEnd = (rBeg + rowsPer < rowsAll) ? (rBeg + rowsPer) : rowsAll;
@@ -501,10 +563,25 @@ __aicore__ inline void block_lstm_impl(
 
     const proj::Layout PL(mBlk, tdp.tChunk, tdp.kChunk, padI, padH, B, Tsteps, sizeof(T));
     const fwd::Layout L(B, padH, Tsteps, mBlk, sizeof(T));
+    /* SlabLayout ctor takes the CHUNK row count (rowChunkB) -- under tiledB the
+     * recurrence runs in row chunks of rowChunkB and the loop body iterates chunks
+     * around a per-chunk layout. Under !tiledB the field is 0 and SL is unused. */
+    /* ⚠ mAll = B: the slab loop's GM addressing strides by the FULL batch per
+     * timestep (see VectorLoopSlab's sOff/oOff note). */
+    const fwd::SlabLayout SL(tdp.tiledB ? tdp.rowChunkB : mBlk, padH, Tsteps,
+                             tdp.tiledB ? tdp.hSlabB : padH,
+                             tdp.tiledB ? tdp.kTileB : padH, sizeof(T), B);
 
     if ASCEND_IS_AIV {
-        /* Phase 0: restage x/w/b into padded workspace copies. */
-        PadInputsToWs(xGM, wGM, bGM, ws, tdp, blockBase, mBlk, B, I, H, padI, padH, Tsteps);
+        /* Phase 0: restage x/w/b into padded workspace copies -- ONLY where padding is
+         * actually needed. The direct flags (v1.1) cover the aligned cases: xDirect
+         * (every x row already padI-wide and 32B-aligned), wDirect (w rows and the 4H
+         * columns both aligned -> the wave loops read w's own per-gate columns at
+         * g*H... which ARE the padded layout), bDirect (4H row already aligned). */
+        if (!tdp.xDirect || !tdp.wDirect || !tdp.bDirect) {
+            PadInputsToWs(xGM, wGM, bGM, ws, tdp, blockBase, mBlk, B, I, H, padI, padH,
+                          Tsteps);
+        }
         {
             AscendC::GlobalTensor<T> padXGM;
             padXGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadX));
@@ -527,12 +604,33 @@ __aicore__ inline void block_lstm_impl(
         padXGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadX));
         padWGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadW));
         padBGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadB));
-        proj::CubeProject(padXGM, padWGM, padBGM, blockBase, PL);
-        proj::CubeBoundary();
+        /* The wave loops read the user tensors directly under the direct flags; the
+         * padded workspace copies only exist where the flags are clear. */
+        AscendC::GlobalTensor<T>& xSrc = tdp.xDirect ? xGM : padXGM;
+        AscendC::GlobalTensor<T>& wSrc = tdp.wDirect ? wGM : padWGM;
+        AscendC::GlobalTensor<T>& bSrc = tdp.bDirect ? bGM : padBGM;
+        if (!tdp.tiledA) {
+            proj::CubeProject(xSrc, wSrc, bSrc, blockBase, PL);
+            proj::CubeBoundary();
+        } else {
+            proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
+            proj::CubeProjectWaves(xSrc, wSrc, bSrc, blockBase, B, Tsteps, mBlk, WL);
+            proj::CubeBoundary();
+        }
         AscendC::GlobalTensor<T> wHhT;
-        wHhT.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadW +
-                               (size_t)padI * fwd::GATES * padH * sizeof(T)));
-        fwd::CubeLoop(wHhT, L);
+        if (tdp.wDirect) {
+            /* User w directly: the Whh block starts at row I (past Wx), row stride is
+             * the REAL 4*H -- which equals 4*padH because wDirect implies padH == H. */
+            wHhT.SetGlobalBuffer((__gm__ T*)w + (size_t)I * fwd::GATES * H);
+        } else {
+            wHhT.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadW +
+                                   (size_t)padI * fwd::GATES * padH * sizeof(T)));
+        }
+        if (!tdp.tiledB) {
+            fwd::CubeLoop(wHhT, L);
+        } else {
+            fwd::CubeLoopSlab(wHhT, SL, Tsteps, mBlk);
+        }
         /* ARRIVE at the pre-scatter grid barrier from the cube side too: SyncAll is a
          * WHOLE-GRID fence, and an AIC that has simply exited does not count as
          * arrived -- the AIVs' barrier would break early and the odd-shape scatter
@@ -562,15 +660,32 @@ __aicore__ inline void block_lstm_impl(
                 seqLen = (uint32_t)v;
             }
         }
-        proj::VectorProject(igGM, blockBase, PL);
-        proj::VectorBoundary();
+        /* Phase A vector half: resident or wave, per tdp.tiledA. */
+        if (!tdp.tiledA) {
+            proj::VectorProject(igGM, blockBase, PL);
+            proj::VectorBoundary();
+        } else {
+            proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
+            proj::VectorProjectWaves(igGM, blockBase, B, Tsteps, mBlk, WL);
+            proj::VectorBoundary();
+        }
         AscendC::GlobalTensor<T> coAllGM;
         coAllGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offCo));
-        const ch::RowStripe stripe = ch::DrainStripe(L.m, fwd::SPLIT,
-                                                     AscendC::GetSubBlockIdx());
-        fwd::VectorLoop(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM, storeGM,
-                        oCo, 1, L, wciGM, wcfGM, wcoGM,
-                        tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
+        /* ⚠ slab mode needs the CHUNK-relative stripe (SL.m = rowChunkB), not the
+         * cluster's full mBlk: the slab planes are [rowChunkB, ...] and a full-mBlk
+         * stripe would read past every plane (timeout/trap on device). */
+        const ch::RowStripe stripe = ch::DrainStripe(
+            tdp.tiledB ? SL.m : L.m, fwd::SPLIT,
+            AscendC::GetSubBlockIdx());
+        if (!tdp.tiledB) {
+            fwd::VectorLoop(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM, storeGM,
+                            oCo, 1, L, wciGM, wcfGM, wcoGM,
+                            tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
+        } else {
+            fwd::VectorLoopSlab(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM,
+                                storeGM, oCo, 1, SL, mBlk, wciGM, wcfGM, wcoGM,
+                                tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
+        }
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::SyncAll<true>();
         const uint32_t workerId = cluster * 2 + AscendC::GetSubBlockIdx();
