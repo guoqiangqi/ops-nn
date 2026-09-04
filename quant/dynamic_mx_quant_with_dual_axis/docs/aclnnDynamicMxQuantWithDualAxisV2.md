@@ -70,7 +70,7 @@
       | FLOAT8_E4M3FN |  8   |
       |  FLOAT8_E5M2  |  15  |
 
-  - 场景2，当scaleAlg为1时，只涉及FP8类型（CuBALS Scale计算算法）：
+  - 场景2，当scaleAlg为1时，只涉及FP8类型（向上取整算法）：
     - **-1轴量化**：将输入x在-1轴上按照32个数进行分组，每组长度为32，对每组单独计算一个块缩放因子$S_{fp32}^b$，再把组内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一组不足32个元素，把缺失值视为0，按照完整组处理。
       - 找到该组中数值的最大绝对值：
         $$
@@ -89,7 +89,7 @@
       - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
       - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
       - 应用到量化的最终步骤，对于每个组内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终-1轴输出的量化结果是$\left(S^b, [d^i]_{i=1}^{32}\right)$，其中$S^b$代表块的缩放因子，即$S_{ue8m0}^b$，$[d^i]_{i=1}^{32}$代表组内量化后的数据。
-    - **-2轴量化**：同时，将输入x在-2轴上按照32个数进行分组，采用与-1轴相同的CuBALS Scale计算算法，对每组独立计算块缩放因子并量化。-2轴输出的量化结果是$\left(S^b, [d^j]_{j=1}^{32}\right)$。
+    - **-2轴量化**：同时，将输入x在-2轴上按照32个数进行分组，采用与-1轴相同的向上取整算法，对每组独立计算块缩放因子并量化。-2轴输出的量化结果是$\left(S^b, [d^j]_{j=1}^{32}\right)$。
     - -1轴量化结果组成输出y1Out，对应的块缩放因子组成输出mxscale1Out。-2轴量化结果组成输出y2Out，对应的块缩放因子组成输出mxscale2Out。
 
   - 场景3，当scaleAlg为2时，只涉及FP4_E2M1类型：
@@ -498,7 +498,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       aclTensor* mxscale2Out = nullptr;
       std::vector<uint16_t> xHostData = {0, 16640, 17024, 17408};
       std::vector<uint8_t> y1OutHostData = {0, 72, 96, 120};
-      std::vector<uint8_t> y2OutHostData = {0, 0, 0, 0};
+      std::vector<uint8_t> y2OutHostData = {0, 120, 120, 120};
       std::vector<uint8_t> mxscale1OutHostData = {128, 0};
       std::vector<uint8_t> mxscale2OutHostData = {0, 0, 122, 0, 125, 0, 128, 0};
       char* roundModeOptional = const_cast<char*>("rint");
@@ -559,14 +559,16 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       auto size1 = GetShapeSize(y1OutShape);
       auto size2 = GetShapeSize(y2OutShape);
       std::vector<uint8_t> y1OutData(
-          size1, 0);  // C语言中无法直接打印fp4的数据，需要用uint8读出来，自行通过二进制转成fp4
+          size1, 0);  // C语言中无法直接打印fp8的数据，需要用uint8读出来，自行通过二进制转成fp8
       std::vector<uint8_t> y2OutData(
-          size2, 0);  // C语言中无法直接打印fp4的数据，需要用uint8读出来，自行通过二进制转成fp4
+          size2, 0);  // C语言中无法直接打印fp8的数据，需要用uint8读出来，自行通过二进制转成fp8
       ret = aclrtMemcpy(y1OutData.data(), y1OutData.size() * sizeof(y1OutData[0]), y1OutDeviceAddr,
-                        size1 * sizeof(y1OutData[0]), ACL_MEMCPY_DEVICE_TO_HOST) &&
-                        aclrtMemcpy(y2OutData.data(), y2OutData.size() * sizeof(y2OutData[0]), y2OutDeviceAddr,
+                        size1 * sizeof(y1OutData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1Out from device to host failed. ERROR: %d\n", ret);
+                return ret);
+      ret = aclrtMemcpy(y2OutData.data(), y2OutData.size() * sizeof(y2OutData[0]), y2OutDeviceAddr,
                         size2 * sizeof(y2OutData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1Out and y2Out from device to host failed. ERROR: %d\n", ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y2Out from device to host failed. ERROR: %d\n", ret);
                 return ret);
       for (int64_t i = 0; i < size1; i++) {
           LOG_PRINT("y1Out[%ld] is: %d\n", i, y1OutData[i]);

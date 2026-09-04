@@ -18,8 +18,8 @@ using namespace AscendC;
 
 constexpr uint32_t GN0 = 16;
 constexpr uint32_t GM0 = 16;
-constexpr uint32_t AL0_BUF_BYTES = L0A_SIZE / 2;
-constexpr uint32_t BL0_BUF_BYTES = L0B_SIZE / 2;
+constexpr uint32_t AL0_BUF_BYTES = ASC_L0A_SIZE / 2;
+constexpr uint32_t BL0_BUF_BYTES = ASC_L0B_SIZE / 2;
 constexpr uint32_t AL0_BUF_ELEMS = AL0_BUF_BYTES / sizeof(int8_t);
 constexpr uint32_t BL0_BUF_ELEMS = BL0_BUF_BYTES / sizeof(int8_t);
 constexpr uint32_t PAD_LIST_NUM = 4;
@@ -72,7 +72,7 @@ public:
                                    const ExtendParams* extendParams);
 
 protected:
-    static constexpr uint32_t L0C_ELEMS = L0C_SIZE / sizeof(L0cT);
+    static constexpr uint32_t L0C_ELEMS = ASC_L0C_SIZE / sizeof(L0cT);
     __aicore__ inline void InitCommon(const Conv2DTilingData& tiling);
     __aicore__ inline uint32_t SetupL1Layout(uint32_t al1BufCount);
     __aicore__ inline void LoadFmapL1(GM_ADDR x, uint32_t bufIdx = 0);
@@ -143,6 +143,7 @@ protected:
 
     uint32_t cinAligned_;
     uint32_t orgWin_;
+    uint32_t l0Pingpong_ = 0;
 
     // Group-axis iteration (M-mode only; HW-mode groups==1 so singleGroupIter_==1).
     //   NORMAL_CONV:     1 (no group loop)
@@ -403,19 +404,16 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     MmadParams mp;
     InitMmadParams(mp, curMAlign, mmadN);
 
-    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-
     for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
         uint32_t kOff = kl0Iter * tiling_->kL0;
         uint32_t curK = tiling_->kL0;
         uint32_t curKAL0 = tiling_->kL0;
         if (kl0Iter == kL0MaxIter - 1) {
-            curKAL0 = kTotalFmap_ * tiling_->kh * tiling_->kw % tiling_->kL0;
+            curKAL0 = kTotalFmap_ % tiling_->kL0;
             curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
             curK = AlignB(curKAL0, GK0);
         }
-        uint32_t buf = kl0Iter & 1;
+        uint32_t buf = l0Pingpong_ & 1;
         event_t ev = static_cast<event_t>(buf);
 
         LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
@@ -436,10 +434,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         mp.cmatrixInitVal = false;
         mp.cmatrixSource = false;
         SetFlag<HardEvent::M_MTE1>(ev);
+        l0Pingpong_++;
     }
-
-    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -871,8 +867,13 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             DataCopy(bl1, filterGm[gmOff], p);
         }
     } else {
-        // FRACTAL_Z weight: direct copy per group iteration
-        if (tiling_->nDim == 1) {
+        // FRACTAL_Z weight: direct copy per group iteration.
+        // When n1PerCore_ == n1PerGroup (full N partition), contiguous copy is fine.
+        // When n1PerCore_ < n1PerGroup (group tail with enlargeTail), the FRACTAL_Z
+        // layout [k1, n1, GN0, GK0] means contiguous copy would interleave n1 blocks
+        // across different k1 values — must use strided copy to extract only the
+        // first n1PerCore_ n1-blocks per k1.
+        if (tiling_->nDim == 1 && n1PerCore_ == n1PerGroup) {
             DataCopy(bl1, filterGm[0], bl1ElemCount_);
         } else {
             uint32_t n1Start = nIdx_ * tiling_->singleCoreCo / GN0;
@@ -1391,12 +1392,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             SetupLoad3DBase();
 
             uint32_t curMmadN = AlignB(curActualCo, GN0);
-            SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
             for (innerBatchIter_ = 0; innerBatchIter_ < singleCoreBatch_; innerBatchIter_++) {
                 curBatchIdx_ = batchStart_ + innerBatchIter_;
                 LoadFmapL1MModeForGroup(al1, x, groupIter);
                 SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
-                WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
 
                 ProcessMModeBatch(al1, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams);
@@ -1404,7 +1403,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                     SetFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
                     WaitFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
                 }
-                SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
             }
         } else {
             LoadWeightL1ForGroup(filter, groupIter);
@@ -1428,7 +1426,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 LoadFmapL1MModeForGroup(al1Buf0, x, groupIter);
             }
             SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
-            SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
             // M-loop -> K-loop -> Fixpipe.
             for (innerBatchIter_ = 0; innerBatchIter_ < singleCoreBatch_; innerBatchIter_++) {
                 uint32_t curBuf = innerBatchIter_ % 2;
@@ -1442,7 +1439,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                     LoadFmapL1MModeForGroup(al1Next, x, groupIter);
                     SetFlag<HardEvent::MTE2_MTE1>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                 }
-                WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                 curBatchIdx_ = batchStart_ + innerBatchIter_;
 
@@ -1451,14 +1447,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 if (innerBatchIter_ + 2 < singleCoreBatch_) {
                     SetFlag<HardEvent::MTE1_MTE2>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                 }
-
-                SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
             }
         }
 
-        if (singleCoreBatch_ > 1) {
-            WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
-        }
         SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
         WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
     }
@@ -1479,7 +1470,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
     LocalTensor<WeightT> bl1(TPosition::B1, bl1OffBytes_, bl1ElemCount_);
     uint32_t mmadN = AlignB(actualCo_, GN0);
-
+    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+    l0Pingpong_ = 0;
     if constexpr (IsHwMode) {
         if (singleCoreBatch_ <= 1) {
             // HW-mode: groups==1, load once outside the loop.
@@ -1507,12 +1500,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
             SetupLoad3DBase();
 
-            SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
             for (innerBatchIter_ = 0; innerBatchIter_ < singleCoreBatch_; innerBatchIter_++) {
                 curBatchIdx_ = batchStart_ + innerBatchIter_;
                 LoadFmapL1(x, 0);
                 SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
-                WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
 
                 ProcessHwMode(al1, bl1, AlignB(actualCo_, GN0), kL0MaxIter, hwOut, y, extendParams);
@@ -1520,9 +1511,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                     SetFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
                     WaitFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
                 }
-                SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
             }
-            WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
         } else {
             LoadWeightL1(filter);
             LoadBiasScaleL1(bias, extendParams);
@@ -1539,7 +1528,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             curBatchIdx_ = batchStart_;
             LoadFmapL1(x, 0);
             SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
-            SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
 
             for (innerBatchIter_ = 0; innerBatchIter_ < singleCoreBatch_; innerBatchIter_++) {
                 uint32_t curBuf = innerBatchIter_ % 2;
@@ -1552,7 +1540,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                     LoadFmapL1(x, nextBuf);
                     SetFlag<HardEvent::MTE2_MTE1>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                 }
-                WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                 curBatchIdx_ = batchStart_ + innerBatchIter_;
 
@@ -1561,13 +1548,13 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 if (innerBatchIter_ + 2 < singleCoreBatch_) {
                     SetFlag<HardEvent::MTE1_MTE2>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                 }
-                SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
             }
-            WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
         }
     } else {
         // M-mode: group-axis loop handles per-group loading inside ProcessMMode.
         ProcessMMode(al1, bl1, mmadN, kL0MaxIter, hwOut, y, extendParams, x, filter, bias);
     }
+    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 }
 #endif

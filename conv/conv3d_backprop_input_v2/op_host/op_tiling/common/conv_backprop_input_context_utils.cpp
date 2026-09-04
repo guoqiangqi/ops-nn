@@ -42,6 +42,12 @@ bool IsArchAfter35(const gert::TilingContext* context)
     return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510;
 }
 
+static bool IsFilterDxStorageNcdhw(const gert::TilingContext* context)
+{
+    return ge::GetPrimaryFormat(context->GetInputDesc(static_cast<size_t>(FILTER_INDEX))->GetStorageFormat()) ==
+           ge::FORMAT_NCDHW;
+}
+
 bool IsSupportedDtypeForOutputPadding(const ge::DataType dtype)
 {
     return dtype == ge::DT_BF16 || dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT || dtype == ge::DT_INT8;
@@ -314,17 +320,17 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
     }
     if (IsSocVersionFuse(context)) {
         if (attrs->GetAttrNum() > K_FUSION_MODE_CONV3D_TRANSPOSE_IDX) {
-            const auto fusion_mode = attrs->GetAttrPointer<int32_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
+            const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
             OP_CHECK_IF(fusion_mode == nullptr,
                         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get fusion_mode attrs"), return false);
-            OP_CHECK_IF(*fusion_mode != 0 && *fusion_mode != 1,
+            OP_CHECK_IF(*fusion_mode < 0 || *fusion_mode > 3,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "fusion_mode",
                                                               std::to_string(*fusion_mode).c_str(),
-                                                              "The value of fusion_mode must be in {0, 1}"),
+                                                              "The value of fusion_mode must be in {0, 1, 2, 3}"),
                         return false);
         }
         if (attrs->GetAttrNum() > K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX) {
-            const auto y_quant_mode = attrs->GetAttrPointer<int32_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
+            const auto y_quant_mode = attrs->GetAttrPointer<int64_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
             OP_CHECK_IF(y_quant_mode == nullptr,
                         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get quant_mode attrs"), return false);
             OP_CHECK_IF(*y_quant_mode != 0,
@@ -407,7 +413,8 @@ bool UpdateDtypeParams(const gert::TilingContext* context, Conv3dBpInputV2RunInf
 {
     const auto op_name = context->GetNodeName();
 
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         // Conv3DTranspose, index of x is 1, index of filter is 2
         otherParams.a_dtype = context->GetInputDesc(FILTER_INDEX)->GetDataType();
         otherParams.b_dtype = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType();
@@ -510,7 +517,9 @@ bool CheckStorageFormat(const gert::TilingContext* context, size_t filter_input_
     const auto op_name = context->GetNodeName();
 
     std::unordered_set<ge::Format> valid_out_bp_format;
-    if ((IsArchAfter35(context) || IsSocVersionFuse(context)) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if ((IsArchAfter35(context) || IsSocVersionFuse(context)) &&
+        (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+         op_type == optiling::OpTypeV2::kExtendConvTransposeV2)) {
         valid_out_bp_format = {ge::FORMAT_NCDHW};
     } else {
         valid_out_bp_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
@@ -519,14 +528,17 @@ bool CheckStorageFormat(const gert::TilingContext* context, size_t filter_input_
     std::unordered_set<ge::Format> valid_filter_format;
     if (IsSocVersionFuse(context)) {
         valid_filter_format = {ge::FORMAT_NDHWC, ge::FORMAT_FRACTAL_Z};
-    } else if (op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    } else if (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+               op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         valid_filter_format = {ge::FORMAT_NCDHW};
     } else {
         valid_filter_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC, ge::FORMAT_DHWCN};
     }
 
     std::unordered_set<ge::Format> valid_y_format;
-    if ((IsArchAfter35(context) || IsSocVersionFuse(context)) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if ((IsArchAfter35(context) || IsSocVersionFuse(context)) &&
+        (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+         op_type == optiling::OpTypeV2::kExtendConvTransposeV2)) {
         valid_y_format = {ge::FORMAT_NCDHW};
     } else {
         valid_y_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
@@ -609,7 +621,8 @@ void ExtractStorageShapeInfo(const gert::TilingContext* context, size_t filter_i
     otherParams.filter_gdkci1ghw = filter_shape->GetStorageShape().GetDim(kDkCin1HkWkFRACTALZ3DIdx);
     // NOTE only support shape of filter is (g'*dk*ci1_g'*hk*wk, co1', co0, ci0)
     otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
-    if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
+    if ((!IsArchAfter35(context) && !IsSocVersionFuse(context)) &&
+        ge::GetPrimaryFormat(context->GetInputDesc(filter_input_index)->GetStorageFormat()) != ge::FORMAT_NCDHW) {
         otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
         if (context->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_FLOAT && runInfoV2.groups > 1) {
             otherParams.co1g *= 2; // 2: BLOCK_NUM / FP32_C0
@@ -702,7 +715,8 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     size_t out_backprop_input_index = static_cast<size_t>(OUT_BACKPROP_INDEX);
     size_t filter_input_index = static_cast<size_t>(FILTER_INDEX);
     // 转置的话，filter和out_backprop进行交换
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         out_backprop_input_index = FILTER_INDEX;
         filter_input_index = OUT_BACKPROP_INDEX;
     }
@@ -755,16 +769,18 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
         auto out_backprop_format = static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
         auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
         auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
-        OP_CHECK_IF(out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D,
+        // vector 兜底组合（NCDHW 原始格式），由 vec tiling 模板处理
+        auto formatStr = ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " +
+                         ge::TypeUtils::FormatToSerialString(filter_format);
+        OP_CHECK_IF(!(out_backprop_format == ge::FORMAT_NCDHW && filter_format == ge::FORMAT_NCDHW) &&
+                        (out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D),
                     OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-                        op_name, "out_backprop and filter",
-                        (ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " +
-                         ge::TypeUtils::FormatToSerialString(filter_format))
-                            .c_str(),
+                        op_name, "out_backprop and filter", formatStr.c_str(),
                         "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D"),
                     return false);
         if (!isV2Impl || op_type == optiling::OpTypeV2::kConv3DTransposeV2 ||
-            op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+            op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+            op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
             OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0,
                         OP_LOGE_FOR_INVALID_FORMAT(op_name, "y", ge::TypeUtils::FormatToSerialString(y_format).c_str(),
                                                    "NDC1HWC0"),
@@ -946,7 +962,8 @@ bool CheckCalPads(const gert::TilingContext* context, const Conv3dBpInputV2RunIn
                             runInfoV2.stride_w +
                         1;
     std::string check_input_name = (op_type == optiling::OpTypeV2::kConv3DTransposeV2 ||
-                                    op_type == optiling::OpTypeV2::kExtendConvTranspose) ?
+                                    op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+                                    op_type == optiling::OpTypeV2::kExtendConvTransposeV2) ?
                                        "x" :
                                        "out_backprop";
     OP_CHECK_IF(
@@ -978,7 +995,8 @@ bool CalPads(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, op
 {
     auto attrs = context->GetAttrs();
     size_t padding_attr_idx = kPaddingConv3dBpInputIdx;
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         if (IsSocVersionFuse(context)) {
             padding_attr_idx = kPaddingExtendConvTransposeIdx;
         } else {
@@ -1019,7 +1037,8 @@ bool CalPads(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, op
         runInfoV2.pad_r = pad_right;
     }
 
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         OP_CHECK_IF(!HandleConv3DTranspose(context, runInfoV2, otherParams),
                     OP_LOGE(context, "Failed to process Conv3DTranspose."), return false);
     }
@@ -1089,6 +1108,25 @@ bool IsNeedTilingHkWk(gert::TilingContext* context, const Conv3dBpInputV2RunInfo
     return true;
 }
 
+// 分形 storage 维交叉校验（仅 cube 路径）：filter 为 NCDHW 时无分形维，跳过
+static bool CheckFilterFractalShape(gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
+                                    const OtherParams& otherParams, int32_t co1g)
+{
+    int64_t filterGDkCi1gHW = static_cast<int64_t>(runInfoV2.real_g) * otherParams.b_shape.d * otherParams.ci1g *
+                              otherParams.b_shape.h * otherParams.b_shape.w;
+
+    OP_CHECK_IF(filterGDkCi1gHW != otherParams.filter_gdkci1ghw,
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "the 1st dim of filter shape",
+                                          std::to_string(otherParams.filter_gdkci1ghw).c_str(),
+                                          std::to_string(filterGDkCi1gHW).c_str()),
+                return false);
+    OP_CHECK_IF(co1g != otherParams.co1g,
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "the 2nd dim of filter shape",
+                                          std::to_string(otherParams.co1g).c_str(), std::to_string(co1g).c_str()),
+                return false);
+    return true;
+}
+
 bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams)
 {
     // calc real g and check shape
@@ -1146,19 +1184,10 @@ bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, O
         }
     }
 
-    if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
-        int64_t filterGDkCi1gHW = static_cast<int64_t>(runInfoV2.real_g) * otherParams.b_shape.d * otherParams.ci1g *
-                                  otherParams.b_shape.h * otherParams.b_shape.w;
-
-        OP_CHECK_IF(filterGDkCi1gHW != otherParams.filter_gdkci1ghw,
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "the 1st dim of filter shape",
-                                              std::to_string(otherParams.filter_gdkci1ghw).c_str(),
-                                              std::to_string(filterGDkCi1gHW).c_str()),
-                    return false);
-        OP_CHECK_IF(co1g != otherParams.co1g,
-                    OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "the 2nd dim of filter shape",
-                                              std::to_string(otherParams.co1g).c_str(), std::to_string(co1g).c_str()),
-                    return false);
+    // vector 兜底组合无分形 storage 维，跳过分形交叉校验
+    if (!IsArchAfter35(context) && !IsSocVersionFuse(context) && !IsFilterDxStorageNcdhw(context) &&
+        !CheckFilterFractalShape(context, runInfoV2, otherParams, co1g)) {
+        return false;
     }
     return true;
 }
@@ -1437,6 +1466,10 @@ bool CheckL1SizeLimit(Conv3dBpInputV2RunInfo& runInfoV2, gert::TilingContext* co
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
         return true;
     }
+    // vector 兜底组合不依赖 L1 分形 tiling，跳过 L1 最小载入校验
+    if (IsFilterDxStorageNcdhw(context)) {
+        return true;
+    }
     int64_t w_value = otherParams.a_shape.w * runInfoV2.stride_w;
     int64_t h_value_max = (otherParams.filter_h_dilation - 1) + kBlockSize / otherParams.c_shape.w + 2;
     if (kBlockSize < otherParams.c_shape.w) {
@@ -1548,7 +1581,8 @@ bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
     Shape strides_ncdhw;
     Shape dilations_ncdhw;
     ge::Format data_format = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetOriginFormat();
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         OP_CHECK_IF(!CheckTransposeAttr(context, otherParams), OP_LOGW(context, "check transpose attr failed"),
                     return false);
         data_format = context->GetInputDesc(FILTER_INDEX)->GetOriginFormat();
@@ -1564,7 +1598,8 @@ bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
                 OP_LOGE_FOR_INVALID_VALUE(op_name, "strides C", std::to_string(strides_ncdhw.c), "1"), return false);
 
     SetConvAttrs(runInfoV2, pads_data, strides_ncdhw, dilations_ncdhw, groups, otherParams);
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         OP_CHECK_IF(!CheckTransposeOutputdingRange(context, runInfoV2, otherParams),
                     OP_LOGW(context, "check transpose attr failed"), return false);
     }
@@ -1578,7 +1613,8 @@ bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2Run
     size_t bMatrixIndex = FILTER_INDEX;
     const char* opName = context->GetNodeName(); // 日志打印用，允许为空
 
-    if (opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose ||
+        opType == optiling::OpTypeV2::kExtendConvTransposeV2) {
         aMatrixIndex = FILTER_INDEX;
         bMatrixIndex = OUT_BACKPROP_INDEX;
     }
@@ -1686,7 +1722,8 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
         return false;
     }
 
-    if ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) &&
+    if ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose ||
+         opType == optiling::OpTypeV2::kExtendConvTransposeV2) &&
         (!CheckTranspose(context->GetNodeName(), context) || !CheckBiasParams(context, otherParams))) {
         OP_LOGW(context, "params is invalid");
         return false;

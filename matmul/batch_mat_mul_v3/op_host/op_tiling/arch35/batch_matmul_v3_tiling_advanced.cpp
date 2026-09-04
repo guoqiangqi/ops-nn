@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 #include "batch_matmul_v3_tiling_advanced.h"
 
 #include "register/op_def_registry.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 
 #include "batch_matmul_v3_tiling_strategy.h"
@@ -199,6 +199,10 @@ std::vector<int32_t> BatchMatMulV3Tiling::GetRegistryPriorities(NpuArch npuArch)
 void BatchMatMulV3Tiling::MergeBatchAndMAxis(MatMulV3BatchInfo& batchInfo)
 {
     if (batchInfo.batchB != 1UL || args_.isATrans) {
+        return;
+    }
+    if (batchInfo.batchA > static_cast<uint64_t>(INT32_MAX) / args_.mValue) {
+        OP_LOGI(args_.opName, "m value will exceed int32 max value after merge axis, stop merging !");
         return;
     }
     OP_LOGD(args_.opName, "Merge Batch and M axis");
