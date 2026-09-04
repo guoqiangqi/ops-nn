@@ -1,0 +1,55 @@
+[W904 14:51:18.814810778 FunctionLoader.cpp:48] Warning: LD_PRELOAD detected, FunctionLoader prefers RTLD_DEFAULT for symbol resolution. (function operator())
+[PASS] S01_p2_full_2d_fp32
+[PASS] S02_p2_full_2d_fp16_dtype
+[PASS] S03_p2_ax1_2d
+[PASS] S04_p2_axneg_eq_ax1_b9
+[PASS] S05_p2_ax1_keepdim_b10
+[PASS] S06_p2_full_keepdim
+[PASS] S07_p2_3d_ax01
+[PASS] S08_p2_0d_scalar_b2
+[PASS] S09_epsilon_insensitive
+[PASS] S10a_pinf_b12
+[PASS] S10b_pinf_fp16_dtype
+[PASS] S10c_pinf_mixed
+[PASS] S11a_pninf_b13
+[PASS] S11b_pninf_mixed
+[PASS] S12a_p0_b14
+[PASS] S12b_p0_mixed_count
+[PASS] S12c_p0_allzero
+[PASS] S13_p1_abs_sum_b15
+[PASS] S14_p3_cube_sum_b16
+[PASS] S15_p4_pother
+[PASS] S16a_negp_b17
+[PASS] S16b_negp_m2
+[PASS] S17_negp_mixed
+[PASS] S19a_dup_axes_e5
+[PASS] S19b_dup_axes_literal
+[PASS] S20a_axes_out_of_domain_high  (raised ValueError: lp_norm_reduce golden: axes value 2 out of range [-2, 2) for rank=2)
+[PASS] S20b_axes_out_of_domain_low  (raised ValueError: lp_norm_reduce golden: axes value -3 out of range [-2, 2) for rank=2)
+[PASS] S21_axes_on_0d_invalid  (raised ValueError: lp_norm_reduce golden: non-empty axes (0,) invalid for 0-dim input (rank=0))
+[PASS] S22_empty_full_p2_b3
+[PASS] S23_empty_full_pinf_b4  (raised ValueError: lp_norm_reduce golden: cannot reduce the whole empty tensor (totalNum==0) when p is ±inf (p=2147483647, shape=(0, 4)))
+[PASS] S24_empty_full_pninf_b5  (raised ValueError: lp_norm_reduce golden: cannot reduce the whole empty tensor (totalNum==0) when p is ±inf (p=-2147483648, shape=(0, 4)))
+[PASS] S25_emptyred_p2_b6
+[PASS] S26_emptyred_pinf_b7  (raised ValueError: lp_norm_reduce golden: cannot reduce over empty dimension(s) [1] when p is ±inf (p=2147483647, shape=(2, 0, 3)))
+[PASS] S27_emptybatch_axneg_b8
+[PASS] S28a_emptybatch_axneg_pinf_b8c
+[PASS] S28b_emptybatch_axneg_pninf_b8c
+[PASS] S29a_nan_propagate_e1
+[PASS] S29b_nan_pinf
+[PASS] S30_allzero_p2_e2
+[PASS] S31a_negp_zero_inf_e3
+[PASS] S31b_negp_zero_inf_fp16
+[PASS] S32_fp16_overflow_e4
+[PASS] S33a_inf_input_p2
+[PASS] S33b_inf_input_p1
+[PASS] S33c_inf_input_pinf
+[PASS] S33d_inf_input_pninf
+[PASS] S34_bf16_roundtrip
+[PASS] S34b_bf16_explicit_empty_axes
+[PASS] S35_determinism_bitwise
+[PASS] S36_torch_oracle_finite_p
+
+========================================================================
+lp_norm_reduce golden 自测汇总: PASS=50 FAIL=0 TOTAL=50
+========================================================================

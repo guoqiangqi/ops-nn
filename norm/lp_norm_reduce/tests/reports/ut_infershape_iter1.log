@@ -1,0 +1,102 @@
+# lp_norm_reduce 迭代一 InferShape/InferDataType UT 运行证据
+# 时间: 2026-09-04 15:39:27 | 主机: cce0c84f3540
+# CANN: /workspace/cannbot-debug/LpNormReduce/Ascend/cann-9.2.0
+# 被测对象: op_host/lp_norm_reduce_infershape.cpp + op_graph/lp_norm_reduce_graph_infer.cpp（真实主线源码）
+
+===== [1/5] cmake 配置 =====
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/ut/build
+cmake exit=0
+
+===== [2/5] 编译（make -j16） =====
+   60 |     InfershapeContextPara(const std::string& opName, const std::vector<TensorDescription>& inputTensorDesc,
+      |     ^~~~~~~~~~~~~~~~~~~~~
+[100%] Linking CXX executable test_lp_norm_reduce_infershape
+[100%] Built target test_lp_norm_reduce_infershape
+make exit=0
+
+===== [3/5] ctest =====
+Test project /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/ut/build
+    Start 1: test_lp_norm_reduce_infershape
+1/1 Test #1: test_lp_norm_reduce_infershape ...   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.03 sec
+ctest exit=0
+
+===== [4/5] 直接执行（含 gtest JSON 输出，无环境变量依赖） =====
+[==========] Running 25 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 25 tests from LpNormReduceInfershapeTest
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_false
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_false (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_true
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_true (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_rank0_scalar
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_rank0_scalar (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_max_rank8
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_max_rank8 (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_empty_tensor
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_empty_tensor (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_last_dim
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_last_dim (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_first_dim
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_first_dim (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_equivalent_positive
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_equivalent_positive (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_all_dims
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_all_dims (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_3d
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_3d (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_min_boundary_rank8
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_min_boundary_rank8 (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_mixed_with_positive
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_mixed_with_positive (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_false_single_axis
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_false_single_axis (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_true_single_axis
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_true_single_axis (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_multi_axes
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_multi_axes (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_contiguous_axes
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_contiguous_axes (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_repeated_axes
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_repeated_axes (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_repeated_axes_neg_alias
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_repeated_axes_neg_alias (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_reduce_axis_size_1
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_reduce_axis_size_1 (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_reduced_dim_zero
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_reduced_dim_zero (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_non_reduced_dim_zero
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_non_reduced_dim_zero (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_dynamic_dim
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_dynamic_dim (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_fp16
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_fp16 (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_fp32
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_fp32 (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_bf16
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_bf16 (0 ms)
+[----------] 25 tests from LpNormReduceInfershapeTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 25 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 25 tests.
+run exit=0
+
+===== [5/5] 生成门禁报告 tests/ut/test-report.json =====
+report written: test-report.json (total=25, passed=25, failed=0)
+gen exit=0
+
+===== [附] UT 守护力验证（mutation check，/tmp 一次性副本，未触碰主线代码） =====
+- 突变1（负轴不归一，副本注入 realAxes=tmpAxes）→ 8 个用例 FAILED（neg_axis_* 全族）
+- 突变2（axes 空不填充全轴）→ 4 个用例 FAILED（axes_empty_* keepdim 维度路径；rank0 两路径
+  在 rank=0 下代码本就等价，属语义同构非漏测）
+结论：UT 对真实主线源码的核心路径具备回归守护力，非空转断言。
+
+===== 运行环境 =====
+CPU 侧 gtest（InferShape/InferDataType 为 host 侧推导，无需 NPU）
+真实主线源码直调（OpImplRegistry 注册链路） + 家族 faker（ops-nn/tests/ut/common）

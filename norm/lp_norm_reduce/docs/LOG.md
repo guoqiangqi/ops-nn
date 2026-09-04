@@ -66,7 +66,8 @@
 | ├─ 1.3R 方案评审 | ✅ 已完成 | 2026-09-04 12:36 | 2026-09-04 12:50 | 15/15 条款通过，HIGH 0/MED 0/LOW 3（建议性），状态 ✅通过；API 全量白盒查证 ~45 处全吻合 |
 | ├─ 1.4 测试设计 | ✅ 已完成 | 2026-09-04 12:55 | 2026-09-04 13:30 | TEST.md + L0 46/L1 606/L2 9 CSV；空输入±inf 分歧建 issue 并决议（Option 2）三文档同步 |
 | ├─ 1.4R 测试设计评审 | ✅ 已完成 | 2026-09-04 13:31 | 2026-09-04 13:50 | 0 HIGH/3 MED/2 LOW，状态 ✅通过；3 条 MED 已修正（golden 伪代码/C-MAN-005 同步、b8c 补全 3 dtype） |
-| 第二阶段：开发 | ⬜ 未开始 | - | - | 双轨道并行 |
+| 第二阶段：开发 | 🔄 进行中 | 2026-09-04 14:30 | - | 迭代一验收通过 |
+| └─ 迭代 1（骨架+P2） | ✅ 已完成 | 2026-09-04 14:30 | 2026-09-04 16:05 | A1-Main+2穿刺+B+A2+汇合+验收全通过；ST 9/9 BINARY_MATCH，UT 25/25 |
 | └─ 迭代 1..N（双轨道并行） | ⬜ 未开始 | - | - | N = PLAN.md iteration_count，见下方迭代详情 |
 | 第三阶段：验收 | ⬜ 未开始 | - | - | |
 | ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
@@ -186,6 +187,18 @@
 #### 1.3a/1.3b 完成（2026-09-04 11:02）
 - DESIGN_PREP.md（311 行）：39 条 API 验证含路径行号；bf16→Dag<half,float,*> 白盒闭环（dav_3510 cast 支持矩阵）；tiling key 不编码 dtype（per-dtype binary 承载）；空输入±inf 框架不报错 → **tiling 期新增报错检查（唯一设计增量）**；TilingKey 7 档 → iteration_count=3
 - Paradigm trace（1.3b 切片脚本输出）：category=Reduction，paradigm matched（补充）Reduction → /workspace/cannbot-skills/ops/ascendc-tiling-design/references/reduction/patterns.md，fallback 未使用
+
+#### 1.4/1.4R/CP2 完成（2026-09-04 14:00）
+- 1.4：TEST.md + L0 46/L1 606/L2 9 CSV；空输入±inf 分歧建 issue（Option 2 决议）三文档同步
+- 1.4R：0 HIGH/3 MED/2 LOW ✅通过；3 MED 修正（golden 伪代码/C-MAN-005/b8c 补全 3 dtype 606 条）；一次子任务空返回重试成功
+- 文件名对齐门禁：L0/L1/L2 CSV 与 coverage report 改小写
+- CP2：用户批准进入阶段二；git tag design-approved
+
+#### 迭代一 Wave 1 完成（2026-09-04 15:00）
+- **A1-Main ✅**：工程骨架 13 文件 + P2 主路径；`build.sh --ops=lp_norm_reduce --soc=ascend950 -j16` exit 0；3 条 per-dtype binary（fp16/fp32/bf16 .o）+ libophost_nn.so + ops-info（attr_p.type=int 契约正确）；空输入±inf tiling 期报错 + p 整数分派骨架落地；其余 6 分支 tiling 留桩待迭代二
+- **A1-P 穿刺 2/2 ✅（NPU）**：probe_p2_fp32_fullaxis（9/9 case，max_abs_err 7.6e-6，bitwise 确定性）；probe_p2_fp16_inner_axis（3/3 bitwise 精确，axes=[-1]≡[1]）。关键发现：bisheng ASC 直调需 prelude 头（__CCE_AICORE__ 3510 + MicroAPI=Reg）；atvoss 头与 <<<>>> 混编不兼容 → 两阶段编译；ASCEND_HOME_PATH 必须显式 source 本目录 CANN。PROBE_SUMMARY.md 已建
+- **B ✅**：tests/ttk/ttk_kernel_lp_norm_reduce.csv（9 条冒烟）+ tests/assets/golden.py（7 分支 numpy，重复 axes 去重，空输入按决议口径）；CPU 自测 50/50 PASS + torch oracle 对拍 192 组合；TTK csv 官方解析器 9/9 通过（0 维 ((),) 支持确认）
+- **wave1 门禁偏差记录**：validate_checklist --stage wave1 的 build/（CMakeCache/custom_opp_*.run/libcust_*.so，按自定义算子工程布局设计）与 tests/st/（test_aclnn_*.cpp + build-mock，按 aclnn ST 工程设计）检查项与本算子 ops-nn 仓布局 + GEIR-only 形态结构性不符，判定 N/A；语义等价证据：编译产物（仓根 build/binary/ascend950/.../LpNormReduce_*.o ×3 + binary_info_config.json）、B 测试资产（TTK csv + golden + tests/reports/ 自测日志）、probe/PROBE_SUMMARY.md（全 ✅）。UT 证据文件按 wave2 门禁要求落 tests/ut/test-report.json
 - 未执行任何 git 操作（分支创建与提交由主 Agent 负责）
 
 #### Git 记录

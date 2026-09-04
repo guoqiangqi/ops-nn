@@ -1,0 +1,164 @@
+{
+  "status": "passed",
+  "op": "lp_norm_reduce",
+  "test_target": "test_lp_norm_reduce_infershape",
+  "iteration": 1,
+  "scope": "InferShape/InferDataType core paths (axes empty -> all axes, negative axes, keepdim, dtype identity)",
+  "results": [
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_false",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_true",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_rank0_scalar",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_max_rank8",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_empty_tensor",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_last_dim",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_first_dim",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_equivalent_positive",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_all_dims",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_3d",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_min_boundary_rank8",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_mixed_with_positive",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_false_single_axis",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_true_single_axis",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_multi_axes",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_contiguous_axes",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_repeated_axes",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_repeated_axes_neg_alias",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_reduce_axis_size_1",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_reduced_dim_zero",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_non_reduced_dim_zero",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_dynamic_dim",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_fp16",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_fp32",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_bf16",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceInfershapeTest"
+    }
+  ],
+  "summary": {
+    "total": 25,
+    "passed": 25,
+    "failed": 0
+  }
+}
