@@ -1,0 +1,298 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# You may refer to the License for details on how to use this file.
+# You may also redistribute it and/or modify it under the conditions of the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED.
+
+# ============================================================
+# lp_norm_reduce — L0 数学约束 spec
+# 覆盖范式: Reduction
+# 真值来源: operators/../docs/REQUIREMENTS.md（canndev REG_OP 公开契约
+#           math_ops.h L1188-1222 + 已批准方案设计）
+# 由 ops/ops-spec-gen/scripts/generate_spec.py 生成骨架后手填
+# 语义要点（REQUIREMENTS §4.1/§8.1.1）:
+#   y = Σ|x|^p 归约段 —— 不开 p 次根、不夹 epsilon（开根与夹紧由
+#   LpNormUpdate 承担）；输出 dtype 恒等于输入；format ND
+# ============================================================
+schema_version: 1
+
+op:
+  name: lp_norm_reduce
+  version: "1.0"
+  description: "Lp norm reduce segment: y = sum(|x|^p) over axes, no root and no epsilon clamping (handled by LpNormUpdate)"
+  category: Reduction
+  paradigms: [Reduction]
+  lifecycle: stable
+  error_codes:
+    - attribute_value_out_of_range   # 空 Tensor + p=±inf 无法归约（REQUIREMENTS §8.1.7，契约原文）
+  platform_constraints:
+    supported_chips: [Ascend950PR, Ascend950DT]   # 仅 950（arch35/DAV_3510），平台隔离红线
+    requires_hccl: false
+
+inputs:
+  - name: x
+    role: tensor
+    description: "待归约的任意阶 ND tensor（支持 0 维 scalar 输入，REQUIREMENTS §4.2）"
+    dtype_set: [float16, float32, bfloat16]
+    rank_range: [0, 8]
+    layout: ND
+    data_distribution: normal
+    shape:
+      symbolic: ["D0", "D1"]
+
+# 属性名与取值严格对齐 REG_OP 契约（REQUIREMENTS §4.3 / §10）:
+#   .ATTR(p, Int, 2) / .ATTR(axes, ListInt, {}) / .ATTR(keepdim, Bool, false)
+#   / .ATTR(epsilon, Float, 1e-12f)
+attributes:
+  - name: p
+    type: int64
+    default: 2
+    semantics: "范数阶数。±inf 经 INT_MAX(2147483647)/INT_MIN(-2147483648) 映射传入（canndev TBE 同款判断）：INT_MAX→max|x|，INT_MIN→min|x|；0→非零元素计数；1→Σ|x|；2→Σx²；3→Σ|x|³；其他整数（含负 p）→Σ|x|^p。V1 公开契约注明 p>=0；负 p 为契约外输入，按数学正确方式处理（含 0 元素时 Σ|x|^p=inf，不报错，REQUIREMENTS §4.5）"
+    machine_constraint:
+      kind: int_in_range
+      lower_inclusive: -2147483648
+      upper_inclusive: 2147483647
+  - name: axes
+    type: list[int64]
+    default: []
+    semantics: "归约轴列表；空（{} 或未设置）表示全轴归约；负轴按 axis + rank(x) 归一（REQUIREMENTS §4.2）；InferShape 层不排序不去重（重复 axes 不影响输出 shape）"
+    machine_constraint:
+      kind: list_of_int_in_range_relative_to_rank
+      target: x
+      lower_inclusive: "-rank(x)"
+      upper_exclusive: "rank(x)"
+  - name: keepdim
+    type: bool
+    default: false
+    semantics: "归约维是否保留为 1；false 时归约维删除，true 时归约维保留为长度 1"
+    machine_constraint: {kind: bool}
+  - name: epsilon
+    type: float32
+    default: 1.0e-12
+    semantics: "数值稳定常数；reduce 段不参与计算（属性保留仅为对齐 REG_OP 契约；开根与 epsilon 夹紧是 LpNormUpdate 的职责，REQUIREMENTS §4.3/§8.1.1）"
+    machine_constraint: {kind: float_in_range, lower_inclusive: 0.0, upper_inclusive: 3.4e+38}
+
+outputs:
+  - name: y
+    description: "归约结果 Σ|x|^p；dtype 恒等于输入 x（V1 契约：无 V2 的 x=FP16→y=FP32 组合，REQUIREMENTS §4.2/§8.1.3）；format 沿用输入（ND）"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      y.shape = np.reduce_shape(x.shape, axis=(None if len(axes) == 0 else tuple(axes)), keepdims=keepdim)
+    shape_rule_description: |
+      与 canndev LpNormReduceInfer 一致：axes 为空 → 全轴 reduce（keepdim=false
+      输出 0 维标量，true 时所有维保留为 1）；负轴按 axis + rank(x) 归一；
+      keepdim=true 归约维保留为 1，false 删除归约维；重复 axes 不影响输出 shape。
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = x.dtype
+    layout: ND
+    aliasing: none
+
+reduction:
+  axis_source: attribute
+
+shape_constraints:
+  symbols:
+    D0: {kind: dim, range: [0, 9223372036854775807]}
+    D1: {kind: dim, range: [0, 9223372036854775807]}
+  global_constraints:
+    - "rank(x) <= 8"
+    - "axes 为空时全轴归约；负轴按 axis + rank(x) 归一"
+    - "0 维输入 + axes 空 → 输出 0 维标量（tiling/kernel 层 0 维 storage shape 按 1 维处理）"
+  notes:
+    - "axes 含 shape=1 维时可能有精度差（canndev 契约原文，REQUIREMENTS §8.1.6，契约内已知行为）"
+
+dtype_policy:
+  promotion: same_as_first_input
+  accumulator_dtype: float32   # FP16/BF16 输入内部升 FP32 计算累加，最终 cast 回原 dtype（REQUIREMENTS §8.1.9）
+  supported_combinations:
+    - {inputs: {x: float16},  outputs: {y: float16}}
+    - {inputs: {x: float32},  outputs: {y: float32}}
+    - {inputs: {x: bfloat16}, outputs: {y: bfloat16}}
+
+broadcast:
+  kind: none
+
+math_semantics:
+  formula_kind: numpy_expr
+  # 7 分支 TemplateNum 语义（REQUIREMENTS §4.5）:
+  #   P_INF:   p == INT_MAX  → y = max|x|
+  #   P_NINF:  p == INT_MIN  → y = min|x|
+  #   P0:      p == 0        → y = 非零元素计数（0^0 按计数语义记 0，非 numpy 默认 1）
+  #   P1/P2/P3/P_OTHER（含负 p）: y = Σ|x|^p
+  # 不开 p 次根、不夹 epsilon（LpNormUpdate 职责）；负 p 含 0 元素 → Σ|x|^p = inf，不报错
+  formula: |
+    _ax = None if len(axes) == 0 else tuple(axes)
+    _abs_x = np.abs(x)
+    y = (
+        np.max(_abs_x, axis=_ax, keepdims=keepdim) if p == 2147483647
+        else np.min(_abs_x, axis=_ax, keepdims=keepdim) if p == -2147483648
+        else np.sum((_abs_x != 0).astype(x.dtype), axis=_ax, keepdims=keepdim) if p == 0
+        else np.sum(_abs_x ** p, axis=_ax, keepdims=keepdim)
+    )
+
+  # 基线对齐（REQUIREMENTS §1）: 语义对照 torch.linalg.vector_norm 的归约段
+  # （含负 p 行为实测，torch 2.7.1）。有限 p 时归约段 = vector_norm(x, ord=p)**p，
+  # p=0/±inf 分支的语义以本 spec formula 为准（vnorm 在这些 ord 下不等于归约段）。
+  # 注: axes=[] 的语义映射为 dim=None（全轴）；stage 10 对 DAG 模式 SKIP 属工具已知边界，
+  # 由 invariants + boundary_cases 机器锚定。
+  reference_oracle:
+    framework: torch
+    composition:
+      - id: lp_norm
+        api: torch.linalg.vector_norm
+        args: ["x"]
+        kwargs: {ord: "${attr.p}", dim: "${attr.axes}", keepdim: "${attr.keepdim}"}
+      - id: y
+        api: torch.pow
+        args: ["lp_norm", "${attr.p}"]
+    output: y
+    available_for_dtype: [float16, float32, bfloat16]
+    absent: false
+
+  invariants:
+    - name: nonneg_output
+      kind: elementwise_ge
+      value: 0
+      tolerance_inherit: false
+    - name: zero_input_zero_output_when_p_nonneg
+      kind: equals_when_input_is_zero
+      value: 0.0
+      tolerance_inherit: false
+
+numerical_stability:
+  required: false
+  techniques:
+    - name: promote_to_fp32_accumulation
+      applies_to: "float16/bfloat16 输入"
+      rationale: "FP16/BF16 输入先升 FP32 再计算（Abs/Mul/Power/Reduce 均在 FP32 域），最终 cast 回原 dtype（RINT）；误差主导项为最终一次输出 cast 舍入（FP16 尾数 10bit、BF16 尾数 7bit 量级）。±inf 分支为 max/min 选择语义，无累加误差（REQUIREMENTS §4.6/§8.1.9）"
+  affects_invariants: false
+
+numerical_tolerance:
+  # REQUIREMENTS §4.6 混合容差完整口径: |actual-golden| <= atol + rtol*|golden|，
+  # 同时 matched_ratio >= 0.99 且 max_abs_error <= 1e-3（ST 验收参数由 ascendc-st-design 承载）。
+  # 取值来源: 家族先例 norm/lp_norm_v2 arch35 ST 实测口径，均严于 ops-precision-standard 标准基线。
+  source: "REQUIREMENTS.md §4.6（家族先例 ops-nn/norm/lp_norm_v2 arch35 ST 口径，严于 ops-precision-standard 浮点计算类基线）"
+  per_dtype:
+    float16:  {rtol: 1.0e-3, atol: 1.0e-3, metric: max_relative}
+    bfloat16: {rtol: 5.0e-3, atol: 5.0e-3, metric: max_relative}
+    float32:  {rtol: 1.0e-4, atol: 1.0e-4, metric: max_relative}
+
+# boundary: Reduction 范式必含 3 case（reduce_axis_size_1 / rank_zero_scalar /
+# empty_tensor，tags 显式声明）+ p 分支关键路径 + 空 Tensor×p=±inf 报错边界
+boundary_conditions:
+  - case: "reduce 轴长度为 1（axes 指向 shape=1 维，契约已知精度差场景）"
+    tags: [reduce_axis_size_1]
+    synthesize: {x.shape: "[2, 1, 3]", attr.axes: [1], attr.keepdim: false, attr.p: 2}
+    machine_check: {kind: matches_oracle}
+  - case: "rank=0 标量输入 + axes 空 → 全轴归约输出 0 维标量"
+    tags: [rank_zero_scalar]
+    synthesize: {x.shape: "[]", attr.p: 2}
+    machine_check: {kind: matches_oracle}
+  - case: "空 Tensor（全空输入）+ p=2 → 输出 0（sum 单位元）"
+    tags: [empty_tensor]
+    synthesize: {x.shape: "[0, 4]", attr.axes: [], attr.p: 2}
+    machine_check: {kind: equals, value: 0.0}
+  - case: "空 Tensor（全空输入）+ p=+inf（INT_MAX）→ 报错（max 无单位元）"
+    synthesize: {x.shape: "[0, 4]", attr.axes: [], attr.p: 2147483647}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "空 Tensor（全空输入）+ p=-inf（INT_MIN）→ 报错（min 无单位元）"
+    synthesize: {x.shape: "[0, 4]", attr.axes: [], attr.p: -2147483648}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "归约维长度为 0（非全空）+ p=2 → 归约结果为 0"
+    synthesize: {x.shape: "[2, 0, 3]", attr.axes: [1], attr.p: 2}
+    machine_check: {kind: equals, value: 0.0}
+  - case: "归约维长度为 0（非全空）+ p=+inf（INT_MAX）→ 报错"
+    synthesize: {x.shape: "[2, 0, 3]", attr.axes: [1], attr.p: 2147483647}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+  - case: "非归约维为 0（batch 维空，归约维非空）→ 输出空 Tensor"
+    synthesize: {x.shape: "[0, 4]", attr.axes: [-1], attr.p: 2}
+    machine_check: {kind: returns_empty}
+  - case: "负轴归一（axes=-1 等价于最后一维）"
+    synthesize: {x.shape: "[2, 3]", attr.axes: [-1], attr.p: 2}
+    machine_check: {kind: matches_oracle}
+  - case: "keepdim=true 归约维保留为 1"
+    synthesize: {x.shape: "[2, 3]", attr.axes: [1], attr.keepdim: true, attr.p: 2}
+    machine_check: {kind: matches_oracle}
+  - case: "axes 为空 → 全轴归约（keepdim=false 输出 0 维标量）"
+    synthesize: {x.shape: "[2, 3]", attr.axes: [], attr.p: 2}
+    machine_check: {kind: matches_oracle}
+  - case: "p=INT_MAX（+inf 映射）→ 绝对值最大 max|x|"
+    synthesize:
+      shapes: {x: "[4]"}
+      patterns:
+        - {pattern: "all_same(2.5)", target: x}
+      attrs: {p: 2147483647, axes: []}
+    machine_check: {kind: equals, value: 2.5}
+  - case: "p=INT_MIN（-inf 映射）→ 绝对值最小 min|x|"
+    synthesize:
+      shapes: {x: "[4]"}
+      patterns:
+        - {pattern: "all_same(2.5)", target: x}
+      attrs: {p: -2147483648, axes: []}
+    machine_check: {kind: equals, value: 2.5}
+  - case: "p=0 → 非零元素计数（全非零输入计数=numel，精确整数）"
+    synthesize:
+      shapes: {x: "[4]"}
+      patterns:
+        - {pattern: "all_same(1.5)", target: x}
+      attrs: {p: 0, axes: []}
+    machine_check: {kind: equals, value: 4.0}
+  - case: "p=1 → 绝对值和 Σ|x|（负值输入验证 abs 语义）"
+    synthesize:
+      shapes: {x: "[4]"}
+      patterns:
+        - {pattern: "all_same(-2.5)", target: x}
+      attrs: {p: 1, axes: []}
+    machine_check: {kind: equals, value: 10.0}
+  - case: "p=3 → 立方和 Σ|x|³"
+    synthesize:
+      shapes: {x: "[2]"}
+      patterns:
+        - {pattern: "all_same(2.0)", target: x}
+      attrs: {p: 3, axes: []}
+    machine_check: {kind: equals, value: 16.0}
+  - case: "负 p（契约外，数学正确处理）→ Σ|x|^p = 4*2^-1 = 2"
+    synthesize:
+      shapes: {x: "[4]"}
+      patterns:
+        - {pattern: "all_same(2.0)", target: x}
+      attrs: {p: -1, axes: []}
+    machine_check: {kind: equals, value: 2.0}
+
+extreme_inputs:
+  - case: "含 NaN → 归约传播 NaN（sum/max/min 均传播）"
+    synthesize:
+      shapes: {x: "[8]"}
+      patterns:
+        - {pattern: inject_nan_one_element, target: x}
+      attrs: {p: 2, axes: []}
+    machine_check: {kind: produces_nan, scope: "整张量"}
+  - case: "全零输入 + p=2 → 输出 0"
+    synthesize:
+      shapes: {x: "[8]"}
+      patterns:
+        - {pattern: all_zero, target: x}
+      attrs: {p: 2, axes: []}
+    machine_check: {kind: equals, value: 0.0}
+  - case: "负 p + 输入含 0 元素 → Σ|x|^p = inf（0 的负幂），不报错"
+    synthesize:
+      shapes: {x: "[4]"}
+      patterns:
+        - {pattern: all_zero, target: x}
+      attrs: {p: -1, axes: []}
+    machine_check: {kind: equals, value: "+inf"}
+  - case: "fp16 上溢边界：输入 60000（接近 fp16 max 65504），内部升 FP32 平方累加无中间溢出，Σ=1.44e10 超出 fp16 表示域，cast 回 fp16 输出 +inf"
+    synthesize:
+      shapes: {x: "[4]"}
+      patterns:
+        - {pattern: "all_same(60000.0)", target: x}
+      dtype: float16
+      attrs: {p: 2, axes: []}
+    machine_check: {kind: equals, value: "+inf"}
+
+determinism:
+  required: true
+  accumulation_order: stable_in_axis
+  bitwise_reproducible: true
