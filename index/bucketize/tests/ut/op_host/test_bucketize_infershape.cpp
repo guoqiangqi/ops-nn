@@ -51,7 +51,7 @@ auto BuildContext(gert::Shape* inputShape, gert::Shape* outputShape, int64_t out
 
 auto BuildDataTypeContext(int64_t outputDtype)
 {
-    const ge::DataType inputDtype = ge::DT_FLOAT;
+    ge::DataType inputDtype = ge::DT_FLOAT;
     ge::DataType outputDataType = ge::DT_UNDEFINED;
     return gert::InferDataTypeContextFaker()
         .NodeIoNum(1, 1)
