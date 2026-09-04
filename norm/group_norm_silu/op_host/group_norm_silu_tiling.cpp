@@ -352,16 +352,17 @@ static void SetTiling(const gert::TilingContext* context, GroupNormSiluTilingDat
                tilingData.get_hwNum() <= HW_CAP &&
                tilingData.get_shapeC() + tilingData.get_numPerCore() <= UPPER_LIMIT_ONE) {
         tilingData.set_tilingKey(SelectMixOrB16Key(gammaDtypeSize,
-            GroupNormSiluTilingKey::TILINGKEY_SMALL_SHAPE_MIXTYPE, GroupNormSiluTilingKey::TILINGKEY_SMALL_SHAPE_B16));
+                                                   GroupNormSiluTilingKey::TILINGKEY_SMALL_SHAPE_MIXTYPE,
+                                                   GroupNormSiluTilingKey::TILINGKEY_SMALL_SHAPE_B16));
     } else if (xDtypeSize == FLOAT16_BYTES &&
                tilingData.get_shapeC() + tilingData.get_numPerCore() <= UPPER_LIMIT_ONE) {
-        tilingData.set_tilingKey(SelectMixOrB16Key(gammaDtypeSize,
-            GroupNormSiluTilingKey::TILINGKEY_HIGH_PERF_MIXTYPE, GroupNormSiluTilingKey::TILINGKEY_HIGH_PERF_B16));
+        tilingData.set_tilingKey(SelectMixOrB16Key(gammaDtypeSize, GroupNormSiluTilingKey::TILINGKEY_HIGH_PERF_MIXTYPE,
+                                                   GroupNormSiluTilingKey::TILINGKEY_HIGH_PERF_B16));
     } else if (xDtypeSize == FLOAT32_BYTES) {
         tilingData.set_tilingKey(static_cast<int64_t>(GroupNormSiluTilingKey::TILINGKEY_BASIC_TEM_B32));
     } else {
-        tilingData.set_tilingKey(SelectMixOrB16Key(gammaDtypeSize,
-            GroupNormSiluTilingKey::TILINGKEY_BASIC_TEM_MIXTYPE, GroupNormSiluTilingKey::TILINGKEY_BASIC_TEM_B16));
+        tilingData.set_tilingKey(SelectMixOrB16Key(gammaDtypeSize, GroupNormSiluTilingKey::TILINGKEY_BASIC_TEM_MIXTYPE,
+                                                   GroupNormSiluTilingKey::TILINGKEY_BASIC_TEM_B16));
     }
 }
 
