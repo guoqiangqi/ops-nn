@@ -1061,7 +1061,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     PIPE_MTE2_V();
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     if constexpr (mmOutFlag) {
-        Cast(vocabParallelLogitsOutCastTensor, vocabParallelLogitsOutTensor, RoundMode::CAST_ROUND,
+        Cast(vocabParallelLogitsOutCastTensor, vocabParallelLogitsOutTensor, RoundMode::CAST_RINT,
              loopNum * mnConfig.baseN);
         PipeBarrier<PIPE_V>();
         PIPE_V_MTE3();
