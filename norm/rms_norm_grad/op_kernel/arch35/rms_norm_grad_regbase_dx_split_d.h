@@ -294,7 +294,7 @@ public:
                 Mul(mulReg0, xReg, rstdReg, maskReg);
                 Mul(mulReg4, mulReg0, statsReg, maskReg);
                 Neg(mulReg4, mulReg4, maskReg);
-                // Match the PyTorch CUDA projection order. FP32 Reg::Axpy lowers to DAV_3510 vaxpy.
+                // Use FP32 Reg::Axpy for fused multiply-add; it lowers to DAV_3510 vaxpy.
                 AscendC::Reg::Axpy(mulReg4, mulReg2, colsFactor_, maskReg);
                 Mul(dxReg, mulReg4, termReg, maskReg);
                 if constexpr (IsSameType<T_X, float>::value) {
