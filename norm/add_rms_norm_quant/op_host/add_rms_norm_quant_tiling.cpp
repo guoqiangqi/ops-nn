@@ -148,8 +148,7 @@ ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, ui
     for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
         numRowTmp *= static_cast<uint64_t>(xShape.GetDim(i));
     }
-    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() ||
-                    numColTmp > std::numeric_limits<uint32_t>::max(),
+    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
                 OP_LOGE(context, "Invalid shape: numRow %lu or numCol %lu exceeds uint32 max.", numRowTmp, numColTmp),
                 return ge::GRAPH_FAILED);
     numCol = static_cast<uint32_t>(numColTmp);

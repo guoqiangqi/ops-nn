@@ -328,8 +328,7 @@ static ge::graphStatus CalculateRowAndColParameters(gert::TilingContext* context
     for (size_t i = 0; i < x1DimNum - gammaDimNum; ++i) {
         numRowTmp *= static_cast<uint64_t>(x1_shape.GetDim(i));
     }
-    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() ||
-                    numColTmp > std::numeric_limits<uint32_t>::max(),
+    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
                 OP_LOGE(context, "Invalid shape: numRow %lu or numCol %lu exceeds uint32 max.", numRowTmp, numColTmp),
                 return ge::GRAPH_FAILED);
     numRow = static_cast<uint32_t>(numRowTmp);

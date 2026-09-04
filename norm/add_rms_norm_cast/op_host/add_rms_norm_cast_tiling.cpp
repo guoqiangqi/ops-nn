@@ -274,8 +274,7 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
     for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
         numRowTmp *= static_cast<uint64_t>(x1_shape.GetDim(i));
     }
-    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() ||
-                    numColTmp > std::numeric_limits<uint32_t>::max(),
+    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
                 OP_LOGE(context, "Invalid shape: numRow %lu or numCol %lu exceeds uint32 max.", numRowTmp, numColTmp),
                 return ge::GRAPH_FAILED);
     uint32_t numCol = static_cast<uint32_t>(numColTmp);

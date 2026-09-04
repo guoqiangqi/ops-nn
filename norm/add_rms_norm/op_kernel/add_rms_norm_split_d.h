@@ -117,8 +117,7 @@ private:
         LocalTensor<T> splitX1X2In = inQueueX.AllocTensor<T>();
         LocalTensor<T> splitX1In = splitX1X2In[0];
         LocalTensor<T> splitX2In = splitX1X2In[this->ubFactor];
-        uint64_t gmOffset = static_cast<uint64_t>(i_idx) * this->numCol +
-                            static_cast<uint64_t>(j_idx) * this->ubFactor;
+        uint64_t gmOffset = static_cast<uint64_t>(i_idx) * this->numCol + static_cast<uint64_t>(j_idx) * this->ubFactor;
         DataCopyCustom<T>(splitX1In, x1Gm[gmOffset], num);
         DataCopyCustom<T>(splitX2In, x2Gm[gmOffset], num);
         inQueueX.EnQue(splitX1X2In);
@@ -358,8 +357,7 @@ private:
     __aicore__ inline void CopyOutY(uint32_t i_idx, uint32_t j_idx, uint32_t num)
     {
         LocalTensor<T> splitYLocalOut = outQueueY.DeQue<T>();
-        uint64_t gmOffset = static_cast<uint64_t>(i_idx) * this->numCol +
-                            static_cast<uint64_t>(j_idx) * this->ubFactor;
+        uint64_t gmOffset = static_cast<uint64_t>(i_idx) * this->numCol + static_cast<uint64_t>(j_idx) * this->ubFactor;
         DataCopyCustom<T>(yGm[gmOffset], splitYLocalOut, num);
         outQueueY.FreeTensor(splitYLocalOut);
     }
