@@ -22,6 +22,7 @@
 #endif
 
 #include "blaze/gemm/kernel/kernel_qbmm_v4_pergroup.h"
+#include "blaze/gemm/utils/layout_utils.h"
 #include "quant_batch_matmul_v4_tiling_data_apt.h"
 
 namespace QuantBatchMatmulV4 {
@@ -29,26 +30,59 @@ namespace Arch35 {
 
 template <bool IS_TRANS_A, bool IS_TRANS_B, bool IS_WEIGHT_NZ>
 __aicore__ inline void InvokeWeightQuantPergroupBlaze(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-    GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace, const GM_ADDR tiling)
+    GM_ADDR x1, GM_ADDR x2, [[maybe_unused]] GM_ADDR bias, [[maybe_unused]] GM_ADDR x1_scale, GM_ADDR x2_scale,
+    GM_ADDR y_scale, [[maybe_unused]] GM_ADDR x1_offset, [[maybe_unused]] GM_ADDR x2_offset,
+    [[maybe_unused]] GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace, const GM_ADDR tiling)
 {
-    using BlockMmadType = QuantBatchMatmulV4PerChannelKernel<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, IS_TRANS_A,
-                                                              IS_TRANS_B, false, QuantType::PER_GROUP, DTYPE_Y,
-                                                              IS_WEIGHT_NZ>;
-    using KernelImpl = Blaze::Gemm::Kernel::GemmUniversal<int, BlockMmadType, void, int>;
+    using LayoutA = AscendC::Te::NDExtLayoutPtn;
+    using LayoutC = AscendC::Te::NDExtLayoutPtn;
+    using LayoutBias = AscendC::Te::NDExtLayoutPtn;
+    using LayoutB = AscendC::Std::conditional_t<IS_WEIGHT_NZ, AscendC::Te::NZLayoutPtn,
+                                                AscendC::Te::DNExtLayoutPtn>;
+    using BTypeTuple = AscendC::Std::tuple<DTYPE_X2, DTYPE_Y>;
+    using BlockMmadType = Blaze::Gemm::Block::BlockMmad<Blaze::Gemm::MatmulWithWeightQuantPergroup, DTYPE_X1, LayoutA,
+                                                        BTypeTuple, LayoutB, DTYPE_Y, LayoutC, DTYPE_BIAS, LayoutBias>;
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t>;
+    using BlockSchedulerType = Blaze::Gemm::Block::BlockSchedulerPergroup<ProblemShape, LayoutB, DTYPE_X1>;
+    using KernelImpl = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmadType, void, BlockSchedulerType>;
+
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+    GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams, tilingDataIn, tiling);
+
+    const auto& matmulTiling = tilingDataIn.matmulTiling;
     typename KernelImpl::Params params;
-    params.x1 = x1;
-    params.x2 = x2;
-    params.bias = bias;
-    params.x1Scale = x1_scale;
-    params.x2Scale = x2_scale;
-    params.yScale = y_scale;
-    params.x1Offset = x1_offset;
-    params.x2Offset = x2_offset;
-    params.yOffset = y_offset;
-    params.y = y;
+    params.problemShape = AscendC::Te::MakeShape(static_cast<int64_t>(tilingDataIn.mSize),
+                                                 static_cast<int64_t>(tilingDataIn.nSize),
+                                                 static_cast<int64_t>(tilingDataIn.kSize));
     params.workspace = workspace;
-    params.tiling = tiling;
+    params.schedulerParams.cubeNumBlocksM = tilingDataIn.cubeNumBlocksM;
+    params.schedulerParams.cubeNumBlocksN = tilingDataIn.cubeNumBlocksN;
+    params.schedulerParams.baseM = matmulTiling.baseM;
+    params.schedulerParams.baseN = matmulTiling.baseN;
+    params.schedulerParams.iterateOrder = matmulTiling.iterateOrder;
+    auto& mmadParams = params.mmadParams;
+    mmadParams.aGmAddr = x1;
+    mmadParams.cGmAddr = y;
+    mmadParams.yScaleGmAddr = y_scale;
+    mmadParams.l1TileShape = AscendC::Te::MakeShape(
+        static_cast<int64_t>(matmulTiling.stepM) * matmulTiling.baseM,
+        static_cast<int64_t>(matmulTiling.stepN) * matmulTiling.baseN,
+        static_cast<int64_t>(matmulTiling.stepKa) * matmulTiling.baseK,
+        static_cast<int64_t>(matmulTiling.stepKb) * matmulTiling.baseK);
+    mmadParams.l0TileShape = AscendC::Te::MakeShape(static_cast<int64_t>(matmulTiling.baseM),
+                                                    static_cast<int64_t>(matmulTiling.baseN),
+                                                    static_cast<int64_t>(matmulTiling.baseK));
+    mmadParams.vecCoreParallel = tilingDataIn.vecCoreParallel;
+    mmadParams.AL1Pingpong = tilingDataIn.AL1Pingpong;
+    mmadParams.BL1Pingpong = tilingDataIn.BL1Pingpong;
+    mmadParams.dbL0C = matmulTiling.dbL0C;
+    auto& prologueParams = params.prologueParams;
+    prologueParams.bGmAddr = x2;
+    prologueParams.scaleBGmAddr = x2_scale;
+    prologueParams.groupSize = tilingDataIn.groupSize;
+    prologueParams.nBubSize = tilingDataIn.nBubSize;
+    prologueParams.kBubSize = tilingDataIn.kBubSize;
+
     KernelImpl kernel;
     kernel(params);
 }
