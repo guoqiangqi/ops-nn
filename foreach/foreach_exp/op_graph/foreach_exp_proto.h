@@ -27,7 +27,7 @@ namespace ge {
  */
 REG_OP(ForeachExp)
     .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT16, DT_INT8, DT_UINT8}))
-    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT16, DT_INT8, DT_UINT8}))
+    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OP_END_FACTORY_REG(ForeachExp)
 } // namespace ge
 #endif // OPS_OP_PROTO_INC_FOREACH_EXP_H_
