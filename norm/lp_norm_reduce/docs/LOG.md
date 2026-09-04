@@ -1,0 +1,169 @@
+# lp_norm_reduce 开发日志
+
+## 基本信息
+| 项目 | 内容 |
+|------|------|
+| **算子名称** | lp_norm_reduce |
+| **开发开始时间** | 2026-09-04 10:29 |
+| **最后更新时间** | 2026-09-04 10:29 |
+| **算子目录** | ops-nn/norm/lp_norm_reduce |
+| **开发分支** | LpNormReduce（仓约定 PascalCase，git 操作由主 Agent 负责） |
+| **目标芯片** | Ascend 950（arch35 / Ascend950PR），不影响 A2/A3 |
+| **门控等级** | L0（全手动，依据 AGENTS.md autonomy_level=0） |
+| **调用形态** | 仅 GEIR 图模式，无 aclnn 接口（canndev 侧无公开 aclnn 入口，V1 兄弟算子 LpNormUpdate 同形态） |
+| **用户原始需求** | 见下方"用户原始需求"完整记录 |
+
+## 用户原始需求
+> 完整记录，后续所有设计和开发的根本依据
+
+1. 开发 950 平台的 LpNormReduce 算子，只做 950 的代码，不能影响 A2A3 的行为。
+2. 三个 ops 仓（nn/math/transformer）均无 lp_norm_reduce 文件夹 → 在 ops-nn 仓 norm/ 目录下新建 lp_norm_reduce 文件夹开发（家族归属：canndev 新式目录 ops/norm/ + ops-nn 已有 lp_norm_v2/lp_norm_update 同族算子）。
+3. 新开发 A5 算子的 REG_OP 必须与 canndev 已实现的完全一致（ops-nn 的 common/inc/op_graph/op_nn_proto_extend.h:2312 已存在一致的 REG_OP，无需新增）。支持面不得窄于 canndev 公开契约：dtype FP16/FP32/BF16，format ND。
+4. 此情形下不需要适配新的 aclnn 接口。
+5. 语义（canndev TBE 实现为准）：y = sum(|x|^p)，不开 p 次根（开根由 LpNormUpdate 完成）。p 分支：INT_MAX(+inf映射)→max(abs(x))；INT_MIN(-inf映射)→min(abs(x))；0→非零计数；1→sum(abs(x))；2→sum(x*x)；其他整数→sum(abs(x)^p)。负 p 走 Power 路径（数学正确，与 V2/torch 一致，已获用户批准）。epsilon 属性保留但 reduce 段不使用。输出 dtype 恒等于输入。
+6. 技术路线（已获用户批准的方案设计，见 /workspace/cannbot-debug/LpNormReduce/方案设计.md）：复用 ops-nn 同仓 norm/lp_norm_v2 的 atvoss ReduceSch 归约模板框架，DAG = V2 各分支去掉开根与 epsilon 夹紧尾节点，7 个 TemplateNum 分支（P0/P1/P2/P3/P_INF/P_NINF/P_OTHER）。
+7. 调研结论详见 /workspace/cannbot-debug/LpNormReduce/调研文档.md，方案详见同目录 方案设计.md（阅读并记录其路径到 LOG.md 作为关键输入）。
+
+## 关键输入文档
+| 文档 | 绝对路径 |
+|------|----------|
+| **调研文档** | /workspace/cannbot-debug/LpNormReduce/调研文档.md |
+| **方案设计** | /workspace/cannbot-debug/LpNormReduce/方案设计.md |
+
+## 环境信息
+> 1.1 开发准备阶段记录（本机实测结果）
+
+| 项目 | 内容 |
+|------|------|
+| **芯片类型** | Ascend950PR（arch35，regbase） |
+| **CANN 版本** | cann-9.2.0 weekly.20260805.01（toolkit + 950-ops） |
+| **ASCEND_HOME_PATH** | /workspace/cannbot-debug/LpNormReduce/Ascend/cann（使用前 source /workspace/cannbot-debug/LpNormReduce/Ascend/cann/set_env.sh） |
+| **NPU 设备数量** | 1（NPU ID 0） |
+| **NPU 设备状态** | OK（npu-smi 25.7.rc1，/dev/davinci6，真机可本地测试） |
+| **编译工具** | CMake 3.20.5、G++ 13.3.0 |
+| **代码仓** | ops-nn（master，gitcode.com/raoliang_sac/ops-nn.git）、ops-test-kit（add_ops_onto_master 分支）、canndev（只读参考），均位于 /workspace/cannbot-debug/LpNormReduce/ 下 |
+
+## 当前开发状态
+| 项目 | 状态 |
+|------|------|
+| **当前阶段** | 第一阶段-设计 |
+| **当前子阶段** | 1.2 需求分析 |
+| **当前迭代** | 不适用 |
+| **当前任务** | 1.2 需求分析（待开始） |
+
+## 开发进度跟踪
+
+### 四阶段进度
+| 阶段 | 状态 | 开始时间 | 完成时间 | 备注 |
+|------|------|----------|----------|------|
+| 第一阶段：设计 | 🔄 进行中 | 2026-09-04 10:29 | - | |
+| ├─ 1.1 开发准备 | ✅ 已完成 | 2026-09-04 10:29 | 2026-09-04 10:29 | 创建开发日志、目录结构 |
+| ├─ 1.2 需求分析 | ⬜ 未开始 | - | - | |
+| ├─ 1.2.5 spec 生成 | ⬜ 未开始 | - | - | L0 数学契约 + 11-stage 校验 |
+| ├─ 1.2.5R spec 评审 | ⬜ 未开始 | - | - | 17 条 SPEC-* 条款评审 |
+| ├─ CP1.5 spec确认 | ⬜ 未开始 | - | - | [AUTO_L1] gate PASS / [DEGRADED_L2] manual |
+| ├─ 1.3 方案设计 | ⬜ 未开始 | - | - | 1.3a 准备 → 1.3b 切片 → 1.3c 并行分段 → 1.3d 组装校验，含迭代规划 |
+| └─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
+| 第二阶段：开发 | ⬜ 未开始 | - | - | 双轨道并行 |
+| └─ 迭代 1..N（双轨道并行） | ⬜ 未开始 | - | - | N = PLAN.md iteration_count，见下方迭代详情 |
+| 第三阶段：验收 | ⬜ 未开始 | - | - | |
+| ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
+| └─ 3.2 性能达标验收 | ⬜ 未开始 | - | - | 可选，根据需求决定 |
+| 第四阶段：上库 | ⬜ 未开始 | - | - | |
+| ├─ 4.1 文档与示例 | ⬜ 未开始 | - | - | |
+| ├─ 4.2 代码检视 | ⬜ 未开始 | - | - | |
+| └─ 4.3 开发总结 | ⬜ 未开始 | - | - | |
+
+> 状态标记：⬜ 未开始 | 🔄 进行中 | ✅ 已完成 | ⏸️ 暂停 | ❌ 失败需重做
+
+### 第二阶段迭代进度（双轨道并行）
+| 迭代 | 状态 | 开始时间 | 完成时间 | A1-Main + A1-P | A2 | B | 汇合验证 |
+|------|------|----------|----------|----------------|-----|-----|---------|
+| （待 1.3 方案设计确定 iteration_count 后生成） | - | - | - | - | - | - | - |
+
+## 任务清单
+
+### 当前任务
+- [ ] 1.2 需求分析（基于用户原始需求与调研文档.md）
+
+### 待完成任务
+- [ ] 1.2 需求分析
+- [ ] 1.2.5 spec 生成
+- [ ] 1.2.5R spec 评审
+- [ ] CP1.5 spec 确认
+- [ ] 1.3 方案设计
+- [ ] 1.4 测试设计
+- [ ] 第二阶段：开发（迭代规划待 1.3 确定）
+- [ ] 第三阶段：验收
+- [ ] 第四阶段：上库
+
+### 已完成任务
+- [x] 1.1 开发准备：创建算子目录（docs/、issues/）、创建开发日志 LOG.md（2026-09-04）
+
+## 交付件记录
+> 使用绝对路径记录各阶段交付件，便于任务中断后快速定位文件（以下均为规划路径，尚未产生）
+
+- 需求文档：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/docs/REQUIREMENTS.md`
+- L0 数学契约：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/docs/spec.yaml`
+- spec 评审报告：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tmp/checks/SPEC_REVIEW.md`
+- 详细设计：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/docs/DESIGN.md`
+- 方案评审报告：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tmp/checks/DESIGN_REVIEW.md`
+- 测试设计：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/docs/TEST.md`
+- 测试设计评审报告：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tmp/checks/TEST_REVIEW.md`
+- ST测试代码：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/`
+- UT测试代码：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/ut/`
+- 代码检视报告（含设计一致性结论）：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tmp/checks/{source_file}_review_summary.md`
+- 代码检视概要分析：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tmp/checks/code_summary.md`
+- API 预研报告（如有）：`/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tmp/checks/api_prestudy.md`
+
+## 场景恢复信息
+
+### 恢复检查点
+| 项目 | 内容 | 用途 |
+|------|------|------|
+| **中断时的迭代** | 不适用（尚未进入第二阶段） | 快速定位当前迭代 |
+| **中断时的轨道** | 不适用 | 快速定位当前轨道 |
+| **中断时的任务** | 1.2 需求分析 | 快速定位当前任务 |
+| **待解决问题** | 无 | 中断时未解决的问题 |
+
+### 自动恢复提示
+> **主 Agent 读取到此日志时**：
+> 1. 检查 `中断时的阶段`、`中断时的轨道` 和 `中断时的任务`
+> 2. **必须调用对应 subagent 继续执行**（禁止直接执行开发任务）
+> 3. 子代理映射见 task-prompts.md#任务恢复映射表
+> 4. 如有 `待解决问题`，优先处理
+
+---
+
+## 开发记录
+
+> **记录原则**：只记结论，不记过程
+> - 正常进展：1-2 行摘要
+> - 问题解决：1 行摘要 + 链接到 `./issues/issue_{YYYYMMDD}_{关键词}_序号.md`（如 `issue_20260403_opbuild-dt-float16_01.md`）
+> - 代码片段：不放日志，放 commit 或设计文档
+> - 测试结果：不放日志，放 `./tests/reports/` 目录
+
+### 2026-09-04
+**当前阶段**：第一阶段-设计
+**当前任务**：1.1 开发准备
+
+#### 完成的工作
+- 创建算子目录 /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/（含 docs/、issues/），未创建任何 op_host/op_kernel/op_graph/tests 代码或目录
+- 创建开发日志 docs/LOG.md，完整记录用户原始需求（7 条）、环境检查结果、关键输入文档路径（调研文档.md、方案设计.md）
+
+#### 问题解决（如有）
+- 无
+
+#### 关键决策
+- 算子落位 ops-nn 仓 norm/ 目录（家族归属：canndev 新式目录 ops/norm/ + ops-nn 已有 lp_norm_v2/lp_norm_update 同族算子），三仓均无同名目录，无冲突
+- 调用形态定为仅 GEIR 图模式，无 aclnn 接口；REG_OP 复用 ops-nn 已有的 common/inc/op_graph/op_nn_proto_extend.h:2312，无需新增
+- 技术路线：复用 norm/lp_norm_v2 的 atvoss ReduceSch 归约模板框架，7 个 TemplateNum 分支（P0/P1/P2/P3/P_INF/P_NINF/P_OTHER）（已获用户批准，见方案设计.md）
+- 未执行任何 git 操作（分支创建与提交由主 Agent 负责）
+
+#### Git 记录
+- commit: 无 | tag: -
+
+#### 下一步计划
+- 进入 1.2 需求分析：基于用户原始需求与 /workspace/cannbot-debug/LpNormReduce/调研文档.md 提炼算子需求
+
+---
