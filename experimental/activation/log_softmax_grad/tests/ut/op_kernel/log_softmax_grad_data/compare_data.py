@@ -34,6 +34,12 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     # noise -- a real correctness bug produces errors of O(1) and still fails.
     atol = 1e-3
     data_same = True
+    if len(golden_file_lists) != len(output_file_lists):
+        print(
+            f"FAILED! golden files ({len(golden_file_lists)}) != output files ({len(output_file_lists)})"
+        )
+        exit(1)
+
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
