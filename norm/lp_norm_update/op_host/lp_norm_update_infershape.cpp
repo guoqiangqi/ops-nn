@@ -17,7 +17,6 @@
  * elementwise 操作：输出形状 = 输入形状（y.shape = x.shape）
  */
 
-#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
@@ -36,7 +35,6 @@ static ge::graphStatus InferShape4LpNormUpdate(gert::InferShapeContext* context)
 
     // 设置输出形状 = 输入形状
     *output_shape = *input_shape;
-    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s", Ops::Base::ToString(*output_shape).c_str());
 
     return ge::GRAPH_SUCCESS;
 }
