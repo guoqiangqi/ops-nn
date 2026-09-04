@@ -1,0 +1,122 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ */
+
+/*!
+ * \file blaze_b8_convertor.h
+ * \brief ops-nn adapter that maps WQMMV2 B8 tiling data to assembled Blaze components.
+ */
+#pragma once
+
+#include "blaze/gemm/kernel/kernel_wqmm_mix_antiquant.h"
+#include "blaze/gemm/block/block_scheduler_matmul_tail_resplit.h"
+
+namespace WeightQuantBatchMatmulV2 {
+
+template <int TemplateCustom, bool TransA, bool TransB, int AntiquantType, bool HasAntiquantOffset, bool IsBiasFp32,
+          bool IsWeightNz>
+__aicore__ inline void InvokeBlazeB8Kernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
+                                           GM_ADDR quantScale, GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y,
+                                           GM_ADDR workspace, GM_ADDR tiling)
+{
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+    namespace Te = AscendC::Te;
+
+    static constexpr bool X_SUPPORTED = AscendC::IsSameType<DTYPE_X, half>::value ||
+                                        AscendC::IsSameType<DTYPE_X, bfloat16_t>::value;
+    static constexpr bool Y_SUPPORTED = AscendC::IsSameType<DTYPE_Y, half>::value ||
+                                        AscendC::IsSameType<DTYPE_Y, bfloat16_t>::value;
+    static constexpr bool B8_SUPPORTED = AscendC::IsSameType<DTYPE_WEIGHT, int8_t>::value ||
+                                         AscendC::IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value ||
+                                         AscendC::IsSameType<DTYPE_WEIGHT, hifloat8_t>::value;
+    static constexpr auto ANTIQUANT_TYPE = static_cast<Blaze::Gemm::QuantType>(AntiquantType);
+
+    static_assert(X_SUPPORTED && Y_SUPPORTED, "Blaze B8 supports only FP16/BF16 X and Y");
+    static_assert(AscendC::IsSameType<DTYPE_X, DTYPE_Y>::value, "Blaze B8 requires X and Y to have the same type");
+    static_assert(B8_SUPPORTED, "Blaze B8 supports only int8, float8_e4m3 and hifloat8 weight");
+    static_assert(AscendC::IsSameType<DTYPE_ANTIQUANT_SCALE, DTYPE_X>::value,
+                  "Blaze B8 requires antiquant scale/offset type to match X");
+    static_assert(!TransA, "Blaze B8 supports only TransA=false");
+    static_assert(!IsWeightNz, "Blaze B8 supports only ND weight");
+    static_assert(ANTIQUANT_TYPE == Blaze::Gemm::QuantType::PER_TENSOR ||
+                      ANTIQUANT_TYPE == Blaze::Gemm::QuantType::PER_CHANNEL,
+                  "Blaze B8 supports only per-tensor/per-channel antiquantization");
+
+    static constexpr uint32_t UB_MTE2_INNER_SIZE = TemplateCustom == 0 || TemplateCustom == 1 || TemplateCustom == 4 ?
+                                                       512 :
+                                                   TemplateCustom == 2 || TemplateCustom == 6 ? 1024 :
+                                                                                                256;
+    static constexpr uint32_t UB_MTE2_BUF_NUM = TemplateCustom == 0 || TemplateCustom == 2 ||
+                                                        (TemplateCustom == 4 && B8_SUPPORTED) || TemplateCustom == 5 ?
+                                                    2 :
+                                                    4;
+    static_assert(UB_MTE2_BUF_NUM == 2 || UB_MTE2_BUF_NUM == 4, "Blaze B8 requires 2 or 4 UB buffers");
+
+    using DispatchPolicy = Blaze::Gemm::MatmulWithWeightAntiquant<
+        2, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransB, ANTIQUANT_TYPE, HasAntiquantOffset>;
+    using ProblemShape = Te::Shape<int64_t, int64_t, int64_t>;
+    using LayoutA = Te::NDExtLayoutPtn;
+    using LayoutB = AscendC::Std::conditional_t<TransB, Te::NDExtLayoutPtn, Te::DNExtLayoutPtn>;
+    using LayoutScale = Te::NDExtLayoutPtn;
+    using LayoutC = Te::NDExtLayoutPtn;
+    using LayoutBias = Te::NDExtLayoutPtn;
+    using BTypes = AscendC::Std::tuple<DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE>;
+    using BLayouts = AscendC::Std::tuple<LayoutB, LayoutScale>;
+    using BiasType = AscendC::Std::conditional_t<IsBiasFp32, float, DTYPE_X>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, DTYPE_X, LayoutA, BTypes, BLayouts, DTYPE_Y,
+                                                    LayoutC, BiasType, LayoutBias>;
+    using Scheduler = Blaze::Gemm::Block::BlockSchedulerTailResplitExpanded<ProblemShape>;
+    using Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, void, Scheduler>;
+
+    GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams, tilingDataIn, tiling);
+    const int64_t m = static_cast<int64_t>(tilingDataIn.mSize);
+    const int64_t n = static_cast<int64_t>(tilingDataIn.nSize);
+    const int64_t k = static_cast<int64_t>(tilingDataIn.kSize);
+    const int64_t baseM = static_cast<int64_t>(tilingDataIn.matmulTiling.baseM);
+    const int64_t baseN = static_cast<int64_t>(tilingDataIn.matmulTiling.baseN);
+    const int64_t baseK = static_cast<int64_t>(tilingDataIn.matmulTiling.baseK);
+    const int64_t stepKa = static_cast<int64_t>(tilingDataIn.matmulTiling.stepKa);
+    const int64_t stepKb = static_cast<int64_t>(tilingDataIn.matmulTiling.stepKb);
+
+    ProblemShape problemShape = Te::MakeShape(m, n, k);
+
+    typename BlockMmad::Params mmadParams{};
+    mmadParams.aGmAddr = x;
+    mmadParams.cGmAddr = y;
+    mmadParams.biasGmAddr = bias;
+    mmadParams.l1TileShape = Te::MakeShape(baseM, baseN, stepKa * baseK, stepKb * baseK);
+    mmadParams.l0TileShape = Te::MakeShape(baseM, baseN, baseK);
+    mmadParams.hasBias = static_cast<bool>(tilingDataIn.hasBias);
+    mmadParams.aPreloadSize = tilingDataIn.aPreloadSize;
+    mmadParams.aElementCount = static_cast<uint64_t>(tilingDataIn.mSize) * tilingDataIn.kSize;
+    mmadParams.kSize = tilingDataIn.kSize;
+
+    typename Kernel::PrologueParams prologueParams{};
+    prologueParams.bGmAddr = weight;
+    prologueParams.scaleGmAddr = antiquantScale;
+    prologueParams.offsetGmAddr = antiquantOffset;
+    prologueParams.weightL2Cacheable = tilingDataIn.weightL2Cacheable;
+
+    typename Scheduler::Params schedulerParams{};
+    schedulerParams.mL1Tile = tilingDataIn.matmulTiling.baseM;
+    schedulerParams.mainBlockCount = tilingDataIn.mainBlockCount;
+    schedulerParams.firstTailBlockCount = tilingDataIn.firstTailBlockCount;
+    schedulerParams.secondTailBlockCount = tilingDataIn.secondTailBlockCount;
+    schedulerParams.mainBlockSize = tilingDataIn.mainBlockL1Size;
+    schedulerParams.firstTailBlockSize = tilingDataIn.firstTailBlockL1Size;
+    schedulerParams.secondTailBlockSize = tilingDataIn.secondTailBlockL1Size;
+    schedulerParams.cubeNumBlocksM = tilingDataIn.cubeNumBlocksM;
+    schedulerParams.cubeNumBlocksN = tilingDataIn.cubeNumBlocksN;
+
+    typename Kernel::Params params{problemShape, mmadParams, prologueParams, schedulerParams};
+
+    (void)quantScale;
+    (void)quantOffset;
+    (void)workspace;
+    Kernel kernel;
+    kernel(params);
+}
+
+} // namespace WeightQuantBatchMatmulV2
