@@ -15,33 +15,25 @@ from torch.nn import functional as F
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.configs.results_config import TaskResult
-from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
 
 @register("aclnn_kl_div_target_backward")
 class AclnnKlDivTargetBackwardApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-
-        if self.device == 'gpu':
+        if self.device == "gpu":
             device = f"cuda:{self.device_id}"
-        elif self.device == 'npu':
+        elif self.device == "npu":
             device = f"{self.device}:{self.device_id}"
         else:
             device = "cpu"
 
-        reduction_map = {
-            0: "none",
-            1: "mean",
-            2: "sum",
-            3: "batchmean"
-        }
+        reduction_map = {0: "none", 1: "mean", 2: "sum", 3: "batchmean"}
 
-        grad_output = input_data.kwargs['grad_output']
-        input = input_data.kwargs['self']
-        target = input_data.kwargs['target']
-        log_target = input_data.kwargs['log_target']
-        reduction = reduction_map[input_data.kwargs['reduction']]
+        grad_output = input_data.kwargs["grad_output"]
+        input = input_data.kwargs["self"]
+        target = input_data.kwargs["target"]
+        log_target = input_data.kwargs["log_target"]
+        reduction = reduction_map[input_data.kwargs["reduction"]]
 
         grad_output = grad_output.to(device)
         input = input.to(device)
@@ -49,7 +41,7 @@ class AclnnKlDivTargetBackwardApi(BaseApi):
 
         ori_grad_dtype = grad_output.dtype
         not_fp32 = ori_grad_dtype != torch.float32
-        if self.device == 'cpu' and not_fp32:
+        if self.device == "cpu" and not_fp32:
             grad_output = grad_output.to(torch.float32)
             input = input.to(torch.float32)
             target = target.to(torch.float32)
@@ -67,7 +59,7 @@ class AclnnKlDivTargetBackwardApi(BaseApi):
         loss.backward(grad)
         output = target.grad
 
-        if self.device == 'cpu' and not_fp32:
+        if self.device == "cpu" and not_fp32:
             output = output.to(ori_grad_dtype)
 
         return output
