@@ -2280,6 +2280,16 @@ static aclnnStatus CalculateConv3DBackwardDw1x1BatchNByMm(ConvolutionBackwardInp
     return ACLNN_SUCCESS;
 }
 
+static uint64_t GetL2CacheSize()
+{
+    uint64_t l2CacheSize = 0;
+    auto platformInfo = GetCurrentPlatformInfo().GetPlatformInfos();
+    if (platformInfo != nullptr) {
+        platformInfo->GetLocalMemSize(fe::LocalMemType::L2, l2CacheSize);
+    }
+    return l2CacheSize;
+}
+
 static bool IsGreaterL2Cache(const ConvolutionBackwardInputTensor& inputTensor, const ConvolutionBackwardParams& params)
 {
     op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() :
@@ -2298,8 +2308,9 @@ static bool IsGreaterL2Cache(const ConvolutionBackwardInputTensor& inputTensor, 
     if (typeSize == -1) {
         return false;
     }
-    const int64_t l2CacheSize = 128 * 1024 * 1024;
-    // 是否是超大shape, 超过l2cache(128MB)进行拦截
+    const int64_t l2CacheSize = static_cast<int64_t>(GetL2CacheSize());
+    OP_LOGD("L2Cache size from platform: %ld", l2CacheSize);
+    // 是否是超大shape, 超过l2cache进行拦截
     if ((m * k + k * n + n * m) * typeSize > l2CacheSize) {
         OP_LOGD("Original ConvBackpropInput can not convert to Matmul, m = %ld, k = %ld, n = %ld", m, k, n);
         return true;
@@ -2393,7 +2404,8 @@ static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& input
     if (typeSize == -1) {
         return false;
     }
-    const int64_t l2CacheSize = 112 * 1024 * 1024;
+    const int64_t l2CacheSize = static_cast<int64_t>(GetL2CacheSize());
+    OP_LOGD("L2Cache size from platform: %ld", l2CacheSize);
     // 数据量超过l2cache时不走matmul路径，batch>1时需乘以batch
     if (batchDim * (m * k + k * n + n * m) * typeSize > l2CacheSize) {
         OP_LOGD("dw 1x1 shape exceeds L2Cache, batch = %ld, m = %ld, k = %ld, n = %ld", batchDim, m, k, n);
