@@ -14,7 +14,6 @@
  */
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <string>
 #include <tiling/platform/platform_ascendc.h>
@@ -23,6 +22,9 @@
 namespace Ops {
 namespace NN {
 namespace Conv {
+
+// AIC与AIV核数标准配比 C:V=1:2
+constexpr uint64_t AIC_AIV_RATIO_1_2 = 2;
 
 struct Conv3DBackpropV2CompileInfo {
     std::string soc_version = "";

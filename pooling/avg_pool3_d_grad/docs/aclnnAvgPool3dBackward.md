@@ -303,8 +303,9 @@ aclnnStatus aclnnAvgPool3dBackward(
 
 ## 约束说明
 
-- 确定性计算：
-  - aclnnAvgPool3dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+<!-- npu="950" id7 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：aclnnAvgPool3dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+<!-- end id7 -->
 
 ## 调用示例
 
@@ -422,7 +423,7 @@ int main() {
   // 创建paddings aclIntArray
   aclIntArray *padding = aclCreateIntArray(paddingDims.data(), 3);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnAvgPool3dBackward第一段接口

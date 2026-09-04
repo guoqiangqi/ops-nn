@@ -79,6 +79,10 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
     CalStepK(l1Params, l0Params);
 
     SetTilingCondition(coreParams, l1Params, l0Params);
+    if (!Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()) {
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
+        return ge::GRAPH_FAILED;
+    }
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
@@ -323,8 +327,9 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize() const
         biasSize = Ops::Base::CeilAlign(cinAlign * dtypeByteBtBuffer, BYTE_64);
     }
     uint64_t scaleSize = 0;
-    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
-        scaleSize = cinAlign * ge::GetSizeByDataType(ge::DT_INT64);
+    const uint32_t vectorScaleCount = GetVectorScaleCount();
+    if (vectorScaleCount != 0U) {
+        scaleSize = cinAlign * ge::GetSizeByDataType(ge::DT_INT64) * vectorScaleCount;
     }
     return b1Size + biasSize + scaleSize;
 }

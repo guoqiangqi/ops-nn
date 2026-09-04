@@ -103,7 +103,7 @@ aclnnStatus aclnnLogSigmoidForward(
       <tr>
       <td>buffer（aclTensor*）</td>
       <td>输出</td>
-      <td>用于保存正向计算的中间结果，暂无用。</td>
+      <td>用于保存正向计算的中间结果，暂无用，可以传入nullptr。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -317,7 +317,7 @@ int main() {
   ret = CreateAclTensor(bufferHostData, bufferShape, &bufferDeviceAddr, aclDataType::ACL_FLOAT, &buffer);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnLogSigmoidForward第一段接口

@@ -39,7 +39,7 @@ constexpr size_t ATTR_ROUND_MODE_INDEX = 3;
 constexpr size_t ATTR_DST_TYPE_INDEX = 4;
 constexpr size_t OUTPUT_Y_INDEX = 0;
 
-constexpr size_t SYNC_WORKSPACE_SIZE = 16777216;
+constexpr size_t SYNC_WORKSPACE_SIZE = 0;
 constexpr int64_t CACHE_SIZE_910D = 128;
 
 constexpr size_t FIRST_DIM = 0;
@@ -79,7 +79,6 @@ ge::graphStatus AscendQuantRegbase::DoAscendQuantTiling()
 
 ge::graphStatus AscendQuantRegbase::GetPlatform()
 {
-    OP_LOGD("AscendQuantTiling", "Enter arch3510 AscendQuantTiling");
     fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -217,7 +216,7 @@ ge::graphStatus AscendQuantRegbase::CheckShape(const gert::Shape& xShape, const 
     }
     if (dstType_ == ge::DT_INT4 && (xShape.GetDim(xDimNum - 1) % INT4_NUMS_IN_INT8_SPACE)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape),
-                                              "When dstDype is DT_INT4, the tail axis of x must be an even number");
+                                              "When dstType is DT_INT4, the tail axis of x must be an even number");
         return ge::GRAPH_FAILED;
     }
     if (xShape != yShape) {
