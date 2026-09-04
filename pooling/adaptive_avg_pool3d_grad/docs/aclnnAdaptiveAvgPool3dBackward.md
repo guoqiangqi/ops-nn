@@ -218,7 +218,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackward(
 ## 约束说明
 
 <!-- npu="950" id7 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：aclnnAdaptiveAvgPool3dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+- <term>Ascend 950PR/Ascend 950DT</term>：aclnnAdaptiveAvgPool3dBackward默认确定性实现。
 <!-- end id7 -->
 
 ## 调用示例

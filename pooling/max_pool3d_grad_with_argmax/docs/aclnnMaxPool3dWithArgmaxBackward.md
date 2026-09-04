@@ -301,7 +301,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
 ## 约束说明
 
 <!-- npu="950" id8 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：aclnnMaxPool3dWithArgmaxBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+- <term>Ascend 950PR/Ascend 950DT</term>：aclnnMaxPool3dWithArgmaxBackward默认确定性实现。
 <!-- end id8 -->
 
 - 未支持类型说明：

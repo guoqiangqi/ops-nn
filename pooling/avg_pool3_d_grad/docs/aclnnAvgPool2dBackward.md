@@ -348,7 +348,7 @@ aclnnStatus aclnnAvgPool2dBackward(
 ## 约束说明
 
 <!-- npu="950" id19 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：aclnnAvgPool2dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+- <term>Ascend 950PR/Ascend 950DT</term>：aclnnAvgPool2dBackward默认确定性实现。
 <!-- end id19 -->
 
 <!-- npu="910,310p" id7 -->
