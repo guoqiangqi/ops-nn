@@ -55,10 +55,10 @@ jobs:
             export NB_GLOBAL_REDIS_PASSWORD="AAAAAgAAAAAAAAAAAAAAAgAAAAcwG2cGQ+r7DU0+2VJCIHaB4xXvMbn/FbWZuyafyvJBWgEAAAEAAAAAAAAAEIA109Oej7QSRwtEui0ER/E="
             env|grep NB
             env|grep XCACHE
-            export JOB_NUM=16
-            ls -al "${WORKSPACE}"/third_party
+            export JOB_NUM=64
+            ls -al "${WORKSPACE}"/third_party || true
             BuildAccelerate bash .gitcode/scripts/compile.sh
-            ls -al "${WORKSPACE}"/third_party
+            ls -al "${WORKSPACE}"/third_party || true
           AC_SERVER_IP: 172.27.24.172:172.27.21.11:172.27.16.21:172.27.26.226:172.27.21.217:172.27.25.11:172.27.18.206:172.27.28.19:172.27.31.229:172.27.24.180
           AC_MODE: dis
           AC_DIS_IMAGE: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1003
