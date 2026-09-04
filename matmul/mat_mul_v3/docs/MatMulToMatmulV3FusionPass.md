@@ -9,7 +9,7 @@
 ## 使用约束
 
 - 输入x1、x2支持的数据类型：FLOAT16、BFLOAT16、FLOAT32、INT8。
-- 当x1、x2中一方为INT8、另一方为FLOAT16/BFLOAT16/FLOAT32时，在INT8一侧输入后插入Cast算子，将其数据转换为对侧类型后接入MatMulV3/BatchMatMulV3，输出y的数据类型与对侧保持一致。
+- 当x1、x2中一方为INT8、另一方为FLOAT16/BFLOAT16/FLOAT32/HFLOAT32时，在INT8一侧插入Cast算子，将INT8输入转换为另一侧的数据类型后再接入MatMulV3/BatchMatMulV3，输出y的数据类型与另一侧保持一致。
 
 ## 支持的型号
 
