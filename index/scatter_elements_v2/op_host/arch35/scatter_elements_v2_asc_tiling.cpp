@@ -39,6 +39,7 @@ constexpr int64_t GM_ALIGN = 512;
 constexpr int64_t NON_DETERM_UB_MAX_SIZE = 65536; // 64K
 constexpr int64_t MAX_THREAD_NUM = 512;
 constexpr int64_t MAX_INT32_NUM = 2147483647;
+constexpr int64_t MAX_UINT32_COUNT = 1LL << 32;       // uint32 可表示 [0, N) 的最大元素数
 constexpr int64_t MAX_INT16_NUM = 32767;              // int16 key 上限(keySize 分档阈值)
 constexpr int64_t NON_DETERM_DCACHE_SIZE = 131072;    // 128K
 constexpr int64_t DETERM_DCACHE_SIZE = 32768;         // 32K
@@ -176,12 +177,12 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     // === 排序模板预计算（linear_index/srcPos 统一按 max(data, updates) 元素数定 key 宽）===
     indicesTotalNum_ = allAxis_;
     int64_t maxElem = dataAxis_ > updatesAxis_ ? dataAxis_ : updatesAxis_;
-    keySize_ = (maxElem <= MAX_INT16_NUM) ? 2 : (maxElem <= MAX_INT32_NUM) ? 4 : 8;
-    keyDtype_ = (keySize_ == 2) ? ge::DT_INT16 : (keySize_ == 4) ? ge::DT_INT32 : ge::DT_INT64;
+    keySize_ = (maxElem <= MAX_INT16_NUM) ? 2 : (maxElem <= MAX_UINT32_COUNT) ? 4 : 8;
+    keyDtype_ = (keySize_ == 2) ? ge::DT_INT16 : (keySize_ == 4) ? ge::DT_UINT32 : ge::DT_INT64;
     countMode_ = SortLib::IsInt32Safe(indicesTotalNum_) ? 0 : 1;
-    // perm（排序索引）位宽跟随计数模式：countMode_=0 即元素数 <= 2^30，int32 可安全表示 [0, N)；
-    // 否则用 int64 perm，避免索引截断。
-    permSize_ = (countMode_ == 0) ? 4 : 8;
+    // perm 只承载原始位置，不承载直方图累计值；N <= 2^32 时 uint32 可完整表示 [0, N)。
+    // CountT 仍独立按 IsInt32Safe 选择，避免全局计数/偏移溢出。
+    permSize_ = (indicesTotalNum_ <= MAX_UINT32_COUNT) ? 4 : 8;
     return ge::GRAPH_SUCCESS;
 }
 

@@ -33,7 +33,7 @@ constexpr int16_t TILING_ARRAY_LEN = 7;
 BEGIN_TILING_DATA_DEF(ScatterElementsV2SortTilingData)
 TILING_DATA_FIELD_DEF(int64_t, indicesTotalNum);  // 索引总数 N（排序模板切核依据）
 TILING_DATA_FIELD_DEF(int64_t, keySize);          // Sort key 字节宽 2/4/8
-TILING_DATA_FIELD_DEF(int64_t, permSize);         // Sort perm(索引) 字节宽 4=int32 / 8=int64
+TILING_DATA_FIELD_DEF(int64_t, permSize);         // Sort perm(索引) 字节宽 4=uint32 / 8=int64
 TILING_DATA_FIELD_DEF(int32_t, countMode);        // 0=uint32, 1=int64 计数（SortInvoke CountT 运行时 dispatch）
 TILING_DATA_FIELD_DEF(int32_t, shapeMode);        // 0=SAME, 1=SUBSET
 TILING_DATA_FIELD_DEF(int32_t, dimNormalized);    // 归一化 scatter 轴
@@ -155,7 +155,7 @@ private:
     std::vector<uint64_t> indicesShapeVec_;    // 原始 indices 各维大小
     std::vector<uint64_t> updatesShapeVec_;    // 原始 updates 各维大小
     int64_t keySize_ = 0;                      // Sort key 字节宽 2/4/8
-    int64_t permSize_ = 4;                     // Sort perm 字节宽 4=int32 / 8=int64
+    int64_t permSize_ = 4;                     // Sort perm 字节宽 4=uint32 / 8=int64
     int64_t sortUsedCoreNum_ = 0;              // 排序模板实际用核数（SortLib coreNumNeed）
     int64_t multiSortWsBytes_ = 0;             // SortLib workspaceBytes（单核=0）
     uint64_t wsLinearIdxOff_ = 0;

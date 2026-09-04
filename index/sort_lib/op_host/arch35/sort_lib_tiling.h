@@ -65,11 +65,11 @@ struct SortTilingResult : SortParams {
  * \param coreCount     可用 AI Core 总数（须 > 0）
  * \param ubTotalBytes  该算子排序可用的 UB 总字节数（单核，尚未扣除 dcacheSize）。
  *                      须 >= dcacheSize + 内核最小 UB，其中内核最小 UB ≈
- *                      BIN_NUM×(dtypeSize + 4×indexSize + 10) + Sort 临时 UB（每个 InitBuffer
+ *                      BIN_NUM×(dtypeSize + indexSize + 3×counterSize + 10) + Sort 临时 UB（每个 InitBuffer
  *                      至少 32B 且 32B 对齐已计入，约 40KB+，随 dtype/indexSize 变化），
  *                      否则返回错误码 SORT_TILING_ERR_UB_*。
  * \param dtypeSize     排序键字节数（sizeof(ValT)，须为 2/4/8）
- * \param indexSize     索引输出字节数（须为 4=int32 或 8=int64）
+ * \param indexSize     索引输出字节数（须为 4=uint32/int32 或 8=int64）
  * \param isInt32Safe   是否可用 32 位计数（见 IsInt32Safe）
  * \param valueType     排序键的 ge::DataType（用于计算单核快路径的 UB 临时空间）
  * \param dcacheSize    内部 SIMT 实现需预留的 DCACHE 空间，必须 >= 32KB（默认 DCACHE_SIZE）
@@ -135,10 +135,11 @@ inline void AdjTmpUb(uint32_t usableUb, uint32_t tileData, uint32_t ubExtra, uin
 }
 
 inline uint32_t ComputeTileData(uint32_t usableUb, const uint32_t dtypeSize, const uint32_t indexSize,
-                                const uint32_t blockUbSize, uint32_t& tmpUbSize)
+                                const uint32_t counterSize, const uint32_t blockUbSize, uint32_t& tmpUbSize)
 {
-    uint32_t ubExtra = BIN_NUM * (indexSize + static_cast<uint32_t>(sizeof(uint16_t)) +
-                                  static_cast<uint32_t>(sizeof(uint16_t)) + indexSize + indexSize);
+    // Fixed-size queues carry CountT histograms/offsets, independently from the IdxT permutation payload.
+    uint32_t ubExtra = BIN_NUM * (counterSize + static_cast<uint32_t>(sizeof(uint16_t)) +
+                                  static_cast<uint32_t>(sizeof(uint16_t)) + counterSize + counterSize);
     uint32_t tileFactor = dtypeSize + indexSize + static_cast<uint32_t>(sizeof(uint32_t)) +
                           static_cast<uint32_t>(sizeof(uint8_t)) + static_cast<uint32_t>(sizeof(uint8_t));
 
@@ -212,8 +213,8 @@ inline bool TrySingleCore(SortTilingResult& r, int64_t totalElements, uint32_t u
 // ├───────────────────────────────────────────────────────────┤
 // │ [2] outIdxDbWK_                                             │
 // │     索引 DoubleBuffer 工作区，存中间轮索引                    │
-// │     Size: totalElements × counterSize 字节                    │
-// │     写: Scatter 决定实际宽度    读: uint32_t (CopyGmToUb)    │
+// │     Size: totalElements × indexSize 字节                      │
+// │     读写: IdxT；计数/偏移宽度 CountT 与索引载荷宽度相互独立   │
 // ├───────────────────────────────────────────────────────────┤
 // │ [3] histTileGmWk_ + histCumsumTileGmWk_                     │
 // │     各 tileCount × 256 bin，uint16_t 本地直方图/前缀和        │
@@ -234,18 +235,18 @@ inline bool TrySingleCore(SortTilingResult& r, int64_t totalElements, uint32_t u
 // ⚠️ Workspace 布局契约：本六段 [0]~[5] 的总大小计算，
 //    必须与 op_kernel/arch35/sort_lib/sort_lib_core.h 中 SortRadixMoreCore::Init
 //    的六段 offset 计算逐段一致，改动任何一段公式必须同步修改另一侧，否则运行期越界。
-//    变量对应：BIN_NUM==RADIX_SORT_NUM；counterSize==sizeof(CountT)；
+//    变量对应：BIN_NUM==RADIX_SORT_NUM；counterSize==sizeof(CountT)；indexSize==sizeof(IdxT)；
 //    blockUbSize==UB_ALIGN_BYTES；totalElements==totalDataNum_；
 //    [3] 段的 ×2 对应 Init 中 histTile/histCumsum 两次 wkOffset += tileHistBytes。
 inline int64_t ComputeWorkspaceBytes(int64_t totalElements, uint32_t tileCount, uint32_t numTileData,
-                                     uint32_t dtypeSize, uint32_t counterSize, uint32_t radixRounds,
+                                     uint32_t dtypeSize, uint32_t indexSize, uint32_t counterSize, uint32_t radixRounds,
                                      uint32_t blockUbSize)
 {
     int64_t ws = 0;
     ws += AlignUp(static_cast<int64_t>(BIN_NUM) * radixRounds * counterSize, blockUbSize); // [0]
     ws += AlignUp(static_cast<int64_t>(BIN_NUM) * tileCount * radixRounds * counterSize,   // [1]
                   blockUbSize);
-    ws += AlignUp(totalElements * static_cast<int64_t>(counterSize), blockUbSize);                // [2]
+    ws += AlignUp(totalElements * static_cast<int64_t>(indexSize), blockUbSize);                  // [2]
     ws += AlignUp(static_cast<int64_t>(tileCount) * BIN_NUM * sizeof(uint16_t) * 2, blockUbSize); // [3]
     ws += AlignUp(static_cast<int64_t>(tileCount) * numTileData, blockUbSize);                    // [4]
     ws += AlignUp(totalElements * static_cast<int64_t>(dtypeSize), blockUbSize);                  // [5]
@@ -289,7 +290,8 @@ inline SortTilingResult SortTilingCompute(int64_t totalElements, int64_t coreCou
     uint32_t radixRounds = dtypeSize; // radix sort passes: sizeof(ValT) per round
 
     uint32_t tmpUbSize = 0;
-    uint32_t numTileData = detail::ComputeTileData(usableUb, dtypeSize, indexSize, blockUbSize, tmpUbSize);
+    uint32_t numTileData =
+        detail::ComputeTileData(usableUb, dtypeSize, indexSize, counterSize, blockUbSize, tmpUbSize);
     if (numTileData == 0) {
         r.errCode = SORT_TILING_ERR_UB_INSUFFICIENT;
         return r;
@@ -298,8 +300,8 @@ inline SortTilingResult SortTilingCompute(int64_t totalElements, int64_t coreCou
     uint32_t tileCount = static_cast<uint32_t>(detail::CeilDiv(totalElements, static_cast<int64_t>(numTileData)));
     uint32_t activeCores = static_cast<uint32_t>((coreCount < tileCount) ? coreCount : tileCount);
 
-    r.workspaceBytes = detail::ComputeWorkspaceBytes(totalElements, tileCount, numTileData, dtypeSize, counterSize,
-                                                     radixRounds, blockUbSize);
+    r.workspaceBytes = detail::ComputeWorkspaceBytes(totalElements, tileCount, numTileData, dtypeSize, indexSize,
+                                                     counterSize, radixRounds, blockUbSize);
 
     r.numTileData = numTileData;
     r.tileCount = tileCount;
