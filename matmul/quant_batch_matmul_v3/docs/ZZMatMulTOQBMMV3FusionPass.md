@@ -10,11 +10,12 @@
 
 - MatMul类型包括BatchMatMul/BatchMatMulV2/MatMul/MatMulV2。
 - 输入的数据类型支持HIFLOAT8。
-- <term>Ascend 950PR/Ascend 950DT</term>：
-    - 支持输入为INT8且输出为INT32的组合。
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持输入为INT8且输出为INT32的组合。
+<!-- end id1 -->
 
 ## 支持的型号
 
-<!-- npu="950" id1 -->
+<!-- npu="950" id2 -->
 Ascend 950PR/Ascend 950DT
-<!-- end id1 -->
+<!-- end id2 -->
