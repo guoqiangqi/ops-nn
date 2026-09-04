@@ -19,7 +19,6 @@
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output_arch35.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
-#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_inner_product_w_tile.h"
 
 using namespace AscendC;
 
@@ -58,33 +57,38 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
 #endif
 
-    if constexpr (loadB1Condition == TPL_1D_W_TILE &&
-                  (loadB2Condition == TPL_REVERSE_ONLY || loadB2Condition == TPL_POLYPHASE) &&
-                  kernelSplitMode == TPL_NO_SPLIT_KERNEL && groupConvMode == TPL_GROUP_MODE_ORIGIN &&
-                  isBasicBlockTiling == true) {
-        if constexpr (loadB2Condition == TPL_POLYPHASE) {
-            CONV3D_DX_TRANSPOSE_RUN_OP(
-                Conv3dDxInnerProductWTile<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y,
-                                          InnerProductWTileMode::POLYPHASE_P9>);
-        } else {
-            CONV3D_DX_TRANSPOSE_RUN_OP(
-                Conv3dDxInnerProductWTile<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y,
-                                          InnerProductWTileMode::ONE_DIM_W_TILE>);
+    // The embedded W-tile policies own the complete InnerProduct prelude.
+    // Keep one OswBlock type/instance for every route, while preserving the
+    // existing common prelude for ordinary Osw, small-kernel and split-kernel
+    // tuples.
+    static_assert(loadB1Condition != Conv3DInnerProductWTileContract::kOneDimLoadB1 || isBasicBlockTiling,
+                  "embedded b1=5 tuples must use basic-block tiling");
+    static_assert(loadB1Condition != Conv3DInnerProductWTileContract::kP9LoadB1 || isBasicBlockTiling,
+                  "embedded b1=5 tuples must use basic-block tiling");
+    static_assert(loadB1Condition != Conv3DInnerProductWTileContract::kOneDimLoadB1 ||
+                      Conv3DInnerProductWTileContract::IsEmbeddedSelectorTuple(
+                          loadB2Condition, kernelSplitMode, groupConvMode, isBasicBlockTiling, loadB1Condition),
+                  "unknown b1=5 selector tuple cannot enter OswBlock");
+    static_assert(loadB1Condition != Conv3DInnerProductWTileContract::kP9LoadB1 ||
+                      Conv3DInnerProductWTileContract::IsEmbeddedSelectorTuple(
+                          loadB2Condition, kernelSplitMode, groupConvMode, isBasicBlockTiling, loadB1Condition),
+                  "unknown b1=5 selector tuple cannot enter OswBlock");
+    using TransposeOswBlock =
+        Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
+                         loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition>;
+    if constexpr (!TransposeOswBlock::kOwnsInnerProductPrelude) {
+        if (tilingData.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
+            Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
+            opInitOutput.Init(y, tilingData);
+            opInitOutput.Process(y);
+            opInitOutput.Destroy();
         }
-        return;
-    }
 
-    if (tilingData.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
-        Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
-        opInitOutput.Init(y, tilingData);
-        opInitOutput.Process(y);
-        opInitOutput.Destroy();
-    }
-
-    if ASCEND_IS_AIV {
-        if (tilingData.enableVecTrans) {
-            // VecTranspose
-            CONV3D_DX_OP_VECTRANSPOSE(DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER>);
+        if ASCEND_IS_AIV {
+            if (tilingData.enableVecTrans) {
+                // VecTranspose
+                CONV3D_DX_OP_VECTRANSPOSE(DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER>);
+            }
         }
     }
 

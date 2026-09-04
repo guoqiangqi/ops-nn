@@ -25,8 +25,10 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
+#include "conv/conv3d_transpose_v2/op_host/op_tiling/arch35/conv3d_transpose_v2_base_tiling_arch35.h"
 #include "test_cube_util.h"
 
 #define SUCCESS 0
@@ -335,6 +337,242 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
     ASSERT_EQ(tiling_data_result, param.tiling_data);
+}
+
+struct EmbeddedHostTilingOracle {
+    const char* caseName;
+    std::vector<int64_t> inputSize;
+    std::vector<int64_t> xShape;
+    std::vector<int64_t> filterShape;
+    std::vector<int64_t> biasShape;
+    std::vector<int64_t> yShape;
+    int64_t groups;
+    int64_t strideW;
+    uint64_t key;
+    size_t workspaceBytes;
+    uint32_t blockDim;
+    uint64_t logicalWorkItems;
+    uint32_t baseM;
+    uint32_t baseK;
+    uint32_t baseN;
+    uint64_t singleCoreM;
+    uint64_t canonicalBlobHash;
+    uint8_t branch;
+    uint8_t postBias;
+};
+
+// TilingDef serializes all ABI fields densely with only the natural alignment
+// gaps below.  Padding has no device meaning and the production Reset() keeps
+// its historical fill byte, so normalize just those gaps before comparing the
+// complete native field image to the frozen direct/P15 oracle.
+static bool IsNativeAbiPadding(size_t index)
+{
+    using Layout = ::Conv3DBackpropInputArch35TilingData;
+    const size_t batchPadBegin = offsetof(Layout, singleIterateDk) + sizeof(Layout::singleIterateDk);
+    const size_t batchPadEnd = offsetof(Layout, singleCoreBatch);
+    const size_t scalarPadBegin = offsetof(Layout, offsetX) + sizeof(Layout::offsetX);
+    const size_t scalarPadEnd = offsetof(Layout, kSCoutFullLoad);
+    const size_t dilationPadBegin = offsetof(Layout, woExpand) + sizeof(Layout::woExpand);
+    const size_t dilationPadEnd = offsetof(Layout, dkHkWk);
+    return (index >= batchPadBegin && index < batchPadEnd) ||
+           (index >= scalarPadBegin && index < scalarPadEnd) ||
+           (index >= dilationPadBegin && index < dilationPadEnd);
+}
+
+static uint64_t CanonicalNativeBlobHash(const gert::TilingData* tilingData)
+{
+    constexpr uint64_t kOffsetBasis = 1469598103934665603ULL;
+    constexpr uint64_t kPrime = 1099511628211ULL;
+    uint64_t hash = kOffsetBasis;
+    const auto* bytes = static_cast<const uint8_t*>(tilingData->GetData());
+    for (size_t i = 0U; i < tilingData->GetDataSize(); ++i) {
+        hash ^= IsNativeAbiPadding(i) ? 0U : bytes[i];
+        hash *= kPrime;
+    }
+    return hash;
+}
+
+static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
+{
+    gert::StorageShape shape;
+    for (const auto dim : dims) {
+        shape.MutableOriginShape().AppendDim(dim);
+        shape.MutableStorageShape().AppendDim(dim);
+    }
+    return shape;
+}
+
+static void TestEmbeddedHostTiling(const EmbeddedHostTilingOracle& oracle)
+{
+    SCOPED_TRACE(oracle.caseName);
+    gert::StorageShape inputSizeShape = MakeStorageShape(oracle.inputSize);
+    gert::StorageShape xShape = MakeStorageShape(oracle.xShape);
+    gert::StorageShape filterShape = MakeStorageShape(oracle.filterShape);
+    gert::StorageShape biasShape = MakeStorageShape(oracle.biasShape);
+    gert::StorageShape yShape = MakeStorageShape(oracle.yShape);
+    std::vector<void*> outputShapes = {&yShape};
+
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(COMPILE_INFO_STR_950.c_str(), socInfos, aicoreSpec, intrinsics);
+    aicoreSpec["cube_freq"] = "1800";
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo compileInfo;
+    auto parseHolder = gert::KernelRunContextFaker()
+                           .KernelIONum(2, 1)
+                           .Inputs({const_cast<char*>(COMPILE_INFO_STR_950.c_str()),
+                                    reinterpret_cast<void*>(&platformInfo)})
+                           .Outputs({&compileInfo})
+                           .Build();
+    std::string opType("Conv3DTransposeV2");
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->tiling_parse, nullptr);
+    ASSERT_NE(opImpl->tiling, nullptr);
+    auto* parseContext = parseHolder.GetContext<gert::TilingParseContext>();
+    ASSERT_TRUE(parseContext->GetPlatformInfo()->Init());
+    parseContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    parseContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    map<string, string> versionInfos = {
+        {"SoC_version", "3510"}, {"Short_SoC_version", "3510"}, {"NpuArch", "3510"}};
+    parseContext->GetPlatformInfo()->SetPlatformRes("version", versionInfos);
+    ASSERT_EQ(opImpl->tiling_parse(parseContext), ge::GRAPH_SUCCESS);
+
+    size_t totalSize = 0U;
+    auto inputSizeHolder = gert::Tensor::CreateFollowing(oracle.inputSize.size(), ge::DT_INT64, totalSize);
+    auto* inputSizeTensor = reinterpret_cast<gert::Tensor*>(inputSizeHolder.get());
+    inputSizeTensor->MutableStorageShape().AppendDim(inputSizeShape.MutableStorageShape().GetDimNum());
+    inputSizeTensor->MutableOriginShape().AppendDim(inputSizeShape.MutableOriginShape().GetDimNum());
+    inputSizeTensor->SetOriginFormat(ge::FORMAT_ND);
+    inputSizeTensor->SetStorageFormat(ge::FORMAT_ND);
+    ASSERT_EQ(memcpy_s(inputSizeTensor->GetData<uint8_t>(), totalSize - sizeof(gert::Tensor),
+                       oracle.inputSize.data(), oracle.inputSize.size() * sizeof(int64_t)), EOK);
+
+    std::vector<void*> inputShapes = {inputSizeTensor, &xShape, &filterShape};
+    if (!oracle.biasShape.empty()) {
+        inputShapes.push_back(&biasShape);
+    }
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(8U);
+    auto* workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tilingDataHolder = gert::TilingData::CreateCap(2048U);
+
+    gert::TilingContextFaker faker;
+    faker.SetOpType(opType)
+        .NodeIoNum(inputShapes.size(), 1U)
+        .IrInstanceNum(oracle.biasShape.empty() ? std::vector<uint32_t>{1U, 1U, 1U}
+                                                : std::vector<uint32_t>{1U, 1U, 1U, 1U})
+        .InputShapes(inputShapes)
+        .OutputShapes(outputShapes)
+        .PlatformInfo(reinterpret_cast<void*>(&platformInfo))
+        .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
+                                    {1, 1, 1, 1, oracle.strideW})},
+                    {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                    {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                    {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(oracle.groups)},
+                    {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                    {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0})},
+                    {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                    {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("")}})
+        .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+        .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+        .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+        .CompileInfo(&compileInfo)
+        .Workspace(workspace)
+        .TilingData(tilingDataHolder.get());
+    if (!oracle.biasShape.empty()) {
+        faker.NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto contextHolder = faker.Build();
+    auto* tilingContext = contextHolder.GetContext<gert::TilingContext>();
+    ASSERT_EQ(opImpl->tiling(tilingContext), ge::GRAPH_SUCCESS);
+
+    const auto* key = tilingContext->GetOutputPointer<uint64_t>(0);
+    const auto* blockDim = tilingContext->GetOutputPointer<uint32_t>(1);
+    ASSERT_NE(key, nullptr);
+    ASSERT_NE(blockDim, nullptr);
+    EXPECT_EQ(*key, oracle.key);
+    EXPECT_EQ(*blockDim, oracle.blockDim);
+    ASSERT_EQ(workspace->GetSize(), 1U);
+    EXPECT_EQ(static_cast<const size_t*>(workspace->GetData())[0], oracle.workspaceBytes);
+
+    const auto* raw = tilingContext->GetRawTilingData();
+    using NativeLayout = ::Conv3DBackpropInputArch35TilingData;
+    constexpr size_t kNativeDataBytes = offsetof(NativeLayout, reserved) + sizeof(NativeLayout::reserved);
+    ASSERT_EQ(raw->GetDataSize(), kNativeDataBytes);
+    const auto* native = static_cast<const NativeLayout*>(raw->GetData());
+    EXPECT_EQ(native->coreNum, oracle.blockDim);
+    EXPECT_LE(native->coreNum, 28U);
+    EXPECT_EQ(native->baseM, oracle.baseM);
+    EXPECT_EQ(native->baseK, oracle.baseK);
+    EXPECT_EQ(native->baseN, oracle.baseN);
+    EXPECT_EQ(native->singleCoreM, oracle.singleCoreM);
+    EXPECT_EQ(static_cast<uint64_t>(native->batchDim) * native->groupDim * native->mDim * native->kDim *
+                  native->nDim * native->dDim,
+              oracle.logicalWorkItems);
+    EXPECT_EQ(native->reserved[0], 2U);
+    EXPECT_EQ(native->reserved[1], oracle.branch);
+    EXPECT_EQ(native->reserved[2], 2U);
+    EXPECT_EQ(native->reserved[3], oracle.postBias);
+    for (size_t i = 4U; i < sizeof(native->reserved); ++i) {
+        EXPECT_EQ(native->reserved[i], 0U);
+    }
+    EXPECT_EQ(CanonicalNativeBlobHash(raw), oracle.canonicalBlobHash);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, production_priority_and_owner_registration)
+{
+    const auto& templates = Ops::NN::Optiling::TilingRegistry::GetInstance().GetTilingTemplates(
+        "Conv3DTransposeV2");
+    ASSERT_EQ(templates.count(94), 0U);
+    ASSERT_EQ(templates.count(96), 1U);
+    ASSERT_EQ(templates.count(97), 1U);
+    ASSERT_EQ(templates.count(98), 1U);
+    ASSERT_EQ(templates.count(99), 1U);
+    ASSERT_EQ(templates.count(100), 1U);
+    ASSERT_EQ(templates.count(101), 1U);
+    ASSERT_EQ(templates.count(102), 1U);
+    EXPECT_EQ(templates.at(96),
+              &Ops::NN::Optiling::TILING_CLASS<Ops::NN::Conv::Conv3DTransposeV2SmallKernelTiling>);
+    EXPECT_EQ(templates.at(97),
+              &Ops::NN::Optiling::TILING_CLASS<Ops::NN::Conv::Conv3DTransposeV2KernelSplitFullLoadTiling>);
+    EXPECT_EQ(templates.at(98),
+              &Ops::NN::Optiling::TILING_CLASS<Ops::NN::Conv::Conv3DTransposeV2KernelSplitTiling>);
+    EXPECT_EQ(templates.at(99),
+              &Ops::NN::Optiling::TILING_CLASS<Ops::NN::Conv::Conv3DTransposeV2SmallShapeTiling>);
+    EXPECT_EQ(templates.at(100),
+              &Ops::NN::Optiling::TILING_CLASS<Ops::NN::Conv::Conv3DTransposeV2FullLoadTiling>);
+    EXPECT_EQ(templates.at(101),
+              &Ops::NN::Optiling::TILING_CLASS<Ops::NN::Conv::Conv3DTransposeV2InnerProductTiling>);
+    EXPECT_EQ(templates.at(102),
+              &Ops::NN::Optiling::TILING_CLASS<Ops::NN::Conv::Conv3DTransposeV2TilingArch35>);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, production_embedded_host_routes_match_frozen_oracle)
+{
+    const EmbeddedHostTilingOracle cases[] = {
+        {"p15_case17_dense_bias", {1, 192, 1, 1, 6843}, {1, 384, 1, 1, 2280},
+         {384, 192, 1, 1, 6}, {192}, {1, 192, 1, 1, 6843}, 1, 3,
+         184549380ULL, 512U, 28U, 84U, 112U, 128U, 16U, 336U,
+         0xa50ce77ef4ef4802ULL, 4U, 1U},
+        {"p15_case2_depthwise_no_bias", {1, 768, 1, 1, 630}, {1, 768, 1, 1, 310},
+         {768, 1, 1, 1, 12}, {}, {1, 768, 1, 1, 630}, 768, 2,
+         184549380ULL, 512U, 28U, 48U, 160U, 96U, 16U, 320U,
+         0x079ab20c686cdad3ULL, 1U, 0U},
+        {"one_dim_group_no_bias", {1, 32, 1, 1, 34010}, {1, 32, 1, 1, 17000},
+         {32, 16, 1, 1, 12}, {}, {1, 32, 1, 1, 34010}, 2, 2,
+         184549378ULL, 16777216U, 28U, 28U, 160U, 192U, 16U, 2560U,
+         0x8e9993064cf6c8c4ULL, 0U, 0U},
+    };
+    for (const auto& testCase : cases) {
+        TestEmbeddedHostTiling(testCase);
+    }
 }
 
 Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {

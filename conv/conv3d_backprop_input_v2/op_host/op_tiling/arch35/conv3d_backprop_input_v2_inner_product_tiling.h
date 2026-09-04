@@ -15,6 +15,8 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_INNER_PRODUCT_TILING_H
 #define CONV3D_BACKPROP_INPUT_V2_INNER_PRODUCT_TILING_H
 
+#include <cstdint>
+
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
 #include "op_host/tiling_base.h"
@@ -80,6 +82,56 @@ constexpr uint32_t MAX_K_VALUE_SPLIT_K = 32768;
 constexpr uint32_t MAX_K_VALUE_TILING_KERNEL = 8192;
 constexpr uint32_t MAX_K_VALUE_FP32_DN = 2048;
 
+// Fast-path plans are POD snapshots produced during IsCapable().  Keeping
+// these records in the existing InnerProduct owner avoids a second tiling
+// class while allowing DoLibApiTiling() to consume an already validated plan.
+struct InnerProductDenseFullKPlan {
+    uint64_t baseM = 0;
+    uint64_t baseN = 0;
+    uint64_t wL1Tile = 0;
+    uint64_t workItems = 0;
+    uint64_t usedCoreNum = 0;
+    uint64_t a1Bytes = 0;
+    uint64_t b1Bytes = 0;
+    uint64_t l0aBytes = 0;
+    uint64_t l0bBytes = 0;
+    uint64_t l0cBankBytes = 0;
+    uint64_t biasL1Bytes = 0;
+    uint8_t a1Pbuffer = 1;
+};
+
+struct InnerProductOneDimPlan {
+    bool denseFullK = false;
+    InnerProductDenseFullKPlan dense{};
+    uint64_t alignedCin = 0;
+    uint64_t alignedCout = 0;
+    uint64_t effectiveW = 0;
+    uint64_t fullK = 0;
+    uint64_t baseM = 0;
+    uint64_t wL1Tile = 0;
+    uint64_t wTileCount = 0;
+    uint64_t a1Bytes = 0;
+    uint64_t l0aBytes = 0;
+    uint64_t l0bBytes = 0;
+    uint64_t l0cBytes = 0;
+    uint64_t b1Bytes = 0;
+    uint64_t workItems = 0;
+    uint64_t usedCoreNum = 0;
+};
+
+struct InnerProductPolyphasePlan {
+    uint64_t baseM = 0;
+    uint64_t baseK = 0;
+    uint64_t singleCoreM = 0;
+    uint64_t nDim = 0;
+    uint64_t mDim = 0;
+    uint64_t workItems = 0;
+    uint64_t usedCoreNum = 0;
+    uint64_t kCompact = 0;
+    uint8_t residencyMode = 0;
+    bool depthwise = false;
+};
+
 class Conv3DDXV2InnerProductTiling : public TilingBaseClass {
 public:
     explicit Conv3DDXV2InnerProductTiling(gert::TilingContext* context) : TilingBaseClass(context) { Reset(); }
@@ -91,6 +143,14 @@ public:
     }
 
 protected:
+    enum class InnerProductPath : uint8_t { NORMAL, POLYPHASE, ONE_DIM_W };
+    InnerProductPath GetSelectedInnerProductPath() const { return selectedPath_; }
+
+    // Used by existing higher-priority Transpose templates as an exact,
+    // side-effect-free claim probe.  It never serializes data or changes the
+    // normal InnerProduct state.
+    bool IsEmbeddedFastPathClaimed() const;
+
     bool IsCapable() override;
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
     ge::graphStatus GetPlatformInfo() override;
@@ -201,6 +261,25 @@ protected:
     TilingRunInfo tilingRunInfo_;
 
 private:
+    bool HasSupportedOneDimContract() const;
+    bool HasLegacyContract() const;
+    bool HasDenseFullKBiasContract() const;
+    bool SolveDenseFullKPlan(InnerProductDenseFullKPlan& plan) const;
+    bool BuildOneDimPlan(InnerProductOneDimPlan& plan) const;
+    bool IsOneDimCapable();
+    ge::graphStatus DoOneDimLibApiTiling();
+    ge::graphStatus SetLegacyTiling(const InnerProductOneDimPlan& plan);
+    ge::graphStatus SetDenseFullKTiling(const InnerProductDenseFullKPlan& plan);
+
+    bool IsPolyphaseCapable();
+    bool BuildPolyphasePlan(InnerProductPolyphasePlan& plan) const;
+    ge::graphStatus DoPolyphaseLibApiTiling();
+    ge::graphStatus GetPolyphaseWorkspaceSize();
+
+    InnerProductPath selectedPath_ = InnerProductPath::NORMAL;
+    InnerProductPolyphasePlan cachedPolyphasePlan_{};
+    InnerProductOneDimPlan cachedOneDimPlan_{};
+
     bool CheckC04Enable();
     bool CheckBasicSplitKCondition();
 

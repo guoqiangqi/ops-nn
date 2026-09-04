@@ -39,6 +39,12 @@ namespace Conv {
 
 bool Conv3DDXV2SmallKernelTiling::IsCapable()
 {
+    // Exact selector shadow: fast Transpose plans must reach priority 101.
+    // Do not claim broad shapes here; the shared probe performs the complete
+    // dtype/shape/resource legality check before yielding this template.
+    if (Conv3DDXV2InnerProductTiling::IsEmbeddedFastPathClaimed()) {
+        return false;
+    }
     if (!CheckSmallKernelEnable()) {
         return false;
     }
