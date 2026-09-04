@@ -30,6 +30,9 @@ extern "C" __global__ __aicore__ void fused_linear_online_max_sum(GM_ADDR input,
     GET_TILING_DATA_WITH_STRUCT(FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumTilingData, tilingData, tiling);
     AscendC::TPipe pipe;
     __gm__ uint8_t* userWorkspace = GetUserWorkspace(workspace);
+    if (userWorkspace == nullptr) {
+        return;
+    }
 
 #define INIT_AND_PROCESS                                                                                            \
     op.Init(tilingData, input, weight, target, logitsMaxLocal, sumExpLogitsLocal, predictedLogitsLocal, targetMask, \
