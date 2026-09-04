@@ -14,6 +14,8 @@
 # 语义要点（REQUIREMENTS §4.1/§8.1.1）:
 #   y = Σ|x|^p 归约段 —— 不开 p 次根、不夹 epsilon（开根与夹紧由
 #   LpNormUpdate 承担）；输出 dtype 恒等于输入；format ND
+#   重复 axes 按归一+保序去重处理（REQUIREMENTS §4.2，canndev find-成员判断；
+#   评审建议 A 修订）
 # ============================================================
 schema_version: 1
 
@@ -56,7 +58,7 @@ attributes:
   - name: axes
     type: list[int64]
     default: []
-    semantics: "归约轴列表；空（{} 或未设置）表示全轴归约；负轴按 axis + rank(x) 归一（REQUIREMENTS §4.2）；InferShape 层不排序不去重（重复 axes 不影响输出 shape）"
+    semantics: "归约轴列表；空（{} 或未设置）表示全轴归约；负轴按 axis + rank(x) 归一（REQUIREMENTS §4.2）；InferShape 层不排序不去重（重复 axes 不影响输出 shape）；计算语义上重复轴按保序去重处理——等效 tuple(dict.fromkeys(axes))，与 canndev InferShape find-成员判断天然去重一致，[-1,1] 等同轴异写在归一后亦去重（tiling 层按 V2 先例去重）"
     machine_constraint:
       kind: list_of_int_in_range_relative_to_rank
       target: x
@@ -82,7 +84,14 @@ outputs:
     shape_rule_description: |
       与 canndev LpNormReduceInfer 一致：axes 为空 → 全轴 reduce（keepdim=false
       输出 0 维标量，true 时所有维保留为 1）；负轴按 axis + rank(x) 归一；
-      keepdim=true 归约维保留为 1，false 删除归约维；重复 axes 不影响输出 shape。
+      keepdim=true 归约维保留为 1，false 删除归约维；重复 axes 不影响输出 shape
+      ——有效归约轴集 = 归一 + 保序去重后的 axes（等效 tuple(dict.fromkeys(axes))，
+      与 canndev find-成员判断一致，[-1,1] 同轴异写归一后亦去重）。本表达式的
+      axis 参数按该有效轴集消费；shape 求值器 np.reduce_shape 对重复 axis 会
+      raise，且其表达式环境无法内联去重（np 命名空间仅 broadcast_shapes/
+      reduce_shape、builtins 无 dict/set），故重复 axes 的机器锚定点在
+      math_semantics.formula（先归一去重再归约）与 extreme_inputs 重复 axes
+      用例（评审建议 A）。
     dtype_rule_kind: numpy_expr
     dtype_rule: |
       y.dtype = x.dtype
@@ -122,8 +131,15 @@ math_semantics:
   #   P0:      p == 0        → y = 非零元素计数（0^0 按计数语义记 0，非 numpy 默认 1）
   #   P1/P2/P3/P_OTHER（含负 p）: y = Σ|x|^p
   # 不开 p 次根、不夹 epsilon（LpNormUpdate 职责）；负 p 含 0 元素 → Σ|x|^p = inf，不报错
+  # axes 保序去重（评审建议 A，REQUIREMENTS §4.2）: _ax 先归一再去重——
+  #   a % x.ndim ≡ 负轴 a+rank（与 canndev axis+dim_num 归一同效，正轴不变），
+  #   np.unique 去重。求值沙箱 builtins 无 dict/set（tuple(dict.fromkeys(axes))
+  #   不可用，实测 NameError）；归约对轴序不敏感，unique 排序去重与保序去重的
+  #   归约结果等价，且使 [-1,1] 同轴异写在归一后亦去重（canndev find-成员判断
+  #   语义，比裸 dict.fromkeys 多覆盖负轴别名）。契约域 axes ∈ [-rank, rank)
+  #   （machine_constraint），域外行为未定义。
   formula: |
-    _ax = None if len(axes) == 0 else tuple(axes)
+    _ax = None if len(axes) == 0 else tuple(np.unique(np.asarray(axes) % x.ndim))
     _abs_x = np.abs(x)
     y = (
         np.max(_abs_x, axis=_ax, keepdims=keepdim) if p == 2147483647
@@ -291,6 +307,20 @@ extreme_inputs:
       dtype: float16
       attrs: {p: 2, axes: []}
     machine_check: {kind: equals, value: "+inf"}
+  # 重复 axes 为合法输入（machine_constraint 未排除重复，REQUIREMENTS §4.2），
+  # 语义 = 归一 + 保序去重（canndev find-成员判断天然去重）。放 extreme_inputs
+  # 而非 boundary_conditions：shape_closure 的 concrete 求值器（np.reduce_shape）
+  # 遇重复 axis 会 raise（shape_rule 表达式内无法去重），而 formula 层已去重，
+  # 故去重语义由 formula + 本用例机器锚定。实测 torch 2.7.1 对重复 dim 报
+  # RuntimeError（"dim 1 appears multiple times in the list of dims"），与
+  # canndev 行为分歧，不能用 matches_oracle，期望值取去重后归约结果。
+  - case: "重复 axes（[-1,1] 同轴异写，字面重复 [1,1] 同语义）→ 归一+保序去重后等价 axes=[1]，期望值 = 去重后归约结果 3×2.0²=12"
+    synthesize:
+      shapes: {x: "[2, 3]"}
+      patterns:
+        - {pattern: "all_same(2.0)", target: x}
+      attrs: {p: 2, axes: [-1, 1]}
+    machine_check: {kind: equals, value: 12.0}
 
 determinism:
   required: true
