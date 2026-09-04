@@ -18,15 +18,14 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "utils/init_global_memory.h"
 
 namespace RmsNormGrad {
 using namespace AscendC;
-template <int32_t BUFFER_NUM = 2>
+
 class EmptyDgamma {
 public:
-    __aicore__ inline EmptyDgamma(TPipe* pipe, const RmsNormGradEmptyTilingData* tilingData)
-        : Ppipe_(pipe), tiling_(tilingData)
-    {}
+    __aicore__ inline explicit EmptyDgamma(const RmsNormGradEmptyTilingData* tilingData) : tiling_(tilingData) {}
     __aicore__ inline void Init(__gm__ uint8_t* dgamma)
     {
         coreIdx_ = AscendC::GetBlockIdx();
@@ -35,47 +34,9 @@ public:
             return;
         }
         colsPerCore_ = tiling_->colsPerCoreDG;
-
-        tailUbCols_ = tiling_->tailUbCols;
-        colsPerUB_ = tiling_->colsPerUBDG;
-        lastCoreTailUbCols_ = tiling_->lastCoreTailUbCols;
-        lastUbLoopCount_ = tiling_->lastCoreBlockCount;
-        ubLoopCount_ = tiling_->coreUbBlockCount;
-
-        gmOffset_ = colsPerCore_ * coreIdx_;
-        colsLastCoreDG_ = tiling_->colsLastCoreDG;
-        dgammaGm_.SetGlobalBuffer((__gm__ float*)dgamma);
-        Ppipe_->InitBuffer(dgammaQueue_, BUFFER_NUM, (colsPerUB_ * sizeof(float)));
-    }
-
-    __aicore__ inline void CopyDgammaToGm(uint32_t dgammaGmOffset, LocalTensor<float> outLocal, int32_t curCols,
-                                          int32_t dgammaUBOffset)
-    {
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = curCols * sizeof(float);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-
-        DataCopyPad(dgammaGm_[dgammaGmOffset], outLocal[dgammaUBOffset], dataCopyParams);
-    }
-
-    __aicore__ inline void VFDuplicateRows(LocalTensor<float>& dstAddr, uint32_t currentCols)
-    {
-        AscendC::NumericLimits<float>::QuietNaN(dstAddr, currentCols);
-    }
-
-    __aicore__ inline void CalcDgamma(uint32_t gmOffset_, uint32_t currentCols)
-    {
-        LocalTensor<float> dgammaOutLocal = dgammaQueue_.template AllocTensor<float>();
-
-        VFDuplicateRows(dgammaOutLocal, currentCols);
-
-        dgammaQueue_.EnQue(dgammaOutLocal);
-        dgammaOutLocal = dgammaQueue_.template DeQue<float>();
-        CopyDgammaToGm(gmOffset_, dgammaOutLocal, currentCols, 0);
-
-        dgammaQueue_.FreeTensor(dgammaOutLocal);
+        uint64_t gmOffset = colsPerCore_ * coreIdx_;
+        currentCols_ = coreIdx_ == usedCoreNumDG_ - 1 ? tiling_->colsLastCoreDG : colsPerCore_;
+        dgammaGm_.SetGlobalBuffer((__gm__ float*)dgamma + gmOffset, currentCols_);
     }
 
     __aicore__ inline void Process()
@@ -84,41 +45,19 @@ public:
             return;
         }
 
-        int64_t outputOffset = 0;
-
-        if (coreIdx_ < usedCoreNumDG_ - 1) {
-            for (uint32_t curLoop = 0; curLoop < ubLoopCount_; curLoop++) {
-                outputOffset = curLoop * colsPerUB_ + gmOffset_;
-                CalcDgamma(outputOffset, colsPerUB_);
-            }
-            outputOffset = ubLoopCount_ * colsPerUB_ + gmOffset_;
-            CalcDgamma(outputOffset, tailUbCols_);
-        } else {
-            for (uint32_t curLoop = 0; curLoop < lastUbLoopCount_; curLoop++) {
-                outputOffset = curLoop * colsPerUB_ + gmOffset_;
-                CalcDgamma(outputOffset, colsPerUB_);
-            }
-            outputOffset = lastUbLoopCount_ * colsPerUB_ + gmOffset_;
-            CalcDgamma(outputOffset, lastCoreTailUbCols_);
+        if (currentCols_ == 0) {
+            return;
         }
+        // Each core owns a disjoint GM range. Fill avoids scalar DCache writeback races.
+        Fill<float>(dgammaGm_, currentCols_, 0.0f);
     }
 
 private:
-    TQue<QuePosition::VECOUT, 1> dgammaQueue_;
-
     GlobalTensor<float> dgammaGm_;
-    uint64_t colsLastCoreDG_;
     uint32_t coreIdx_;
     uint64_t colsPerCore_;
-    uint64_t gmOffset_;
     uint64_t usedCoreNumDG_;
-    uint64_t colsPerUB_;
-    uint64_t tailUbCols_;
-    uint64_t ubLoopCount_;
-    uint64_t lastUbLoopCount_;
-    uint64_t lastCoreTailUbCols_;
-    TPipe* Ppipe_ = nullptr;
-
+    uint64_t currentCols_;
     const RmsNormGradEmptyTilingData* tiling_;
 };
 } // namespace RmsNormGrad

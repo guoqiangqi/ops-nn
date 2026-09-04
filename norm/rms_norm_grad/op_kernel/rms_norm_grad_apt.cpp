@@ -28,7 +28,7 @@ extern "C" __global__ __aicore__ void rms_norm_grad(GM_ADDR dy, GM_ADDR x, GM_AD
         GET_TILING_DATA_WITH_STRUCT(RmsNormGradEmptyTilingData, tilingDataIn, tiling);
         AscendC::TPipe pipe;
         const RmsNormGradEmptyTilingData* __restrict tilingData = &tilingDataIn;
-        RmsNormGrad::EmptyDgamma<2> opDG(&pipe, tilingData);
+        RmsNormGrad::EmptyDgamma opDG(tilingData);
         opDG.Init(dgamma);
         opDG.Process();
     } else if (TILING_KEY_IS(9000)) {
