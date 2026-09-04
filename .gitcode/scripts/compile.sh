@@ -91,7 +91,7 @@ case "${task_name}" in
         #export LD_LIBRARY_PATH=/tmp/codearts/nextbuild/lib64:/tmp/codearts/nextbuild/lib:/usr/local/python/python3102/lib: 
         #export NB_LIB_PATH=/tmp/codearts/nextbuild/lib64:/tmp/codearts/nextbuild/lib:
         #export LD_PRELOAD=libldeco.so
-        bash build.sh --opkernel --ops=mat_mul_v3 --no_force --soc=ascend950 --cann_3rd_lib_path=${WORKSPACE}/opensource7 -j"${JOB_NUM}"
+        bash build.sh --opkernel --ops=mat_mul_v3 --no_force --soc=ascend950 --cann_3rd_lib_path=${WORKSPACE}/opensource8 -j"${JOB_NUM}"
         #bash build.sh --opkernel --ops=batch_mat_mul_v3 --no_force --soc=ascend950 --cann_3rd_lib_path=/home/jenkins/opensource -j16
         #bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j"${JOB_NUM}"
  	    echo "exec cmd: [build.sh --opkernel --ops=mat_mul_v3 --no_force --soc=ascend950 -j"${JOB_NUM}"]"
