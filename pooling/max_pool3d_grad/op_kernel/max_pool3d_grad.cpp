@@ -13,6 +13,7 @@
 #include "arch35/max_pool3d_grad_small_kernel_impl_scatter.h"
 #include "arch35/max_pool3d_grad_small_kernel_impl_gather.h"
 #include "arch35/max_pool3d_grad_simt_kernel.h"
+#include "arch35/max_pool3d_grad_ndhwc_big_kernel.h"
 
 constexpr int64_t NCDHW = 0;
 constexpr int64_t NDHWC = 1;
@@ -99,6 +100,26 @@ __global__ __aicore__ void max_pool3d_grad(GM_ADDR orig_x, GM_ADDR orig_y, GM_AD
             MaxPool3DGradSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradSimtTilingData, tilingData, tiling);
         MaxPool3DGrad::MaxPool3DGradSimtKernel<DTYPE_ORIG_X, int64_t, NDHWC, true, int64_t> op(&pipe, &tilingData);
+        op.Init(orig_x, orig_y, grads, y, workspace);
+        op.Process();
+    } else if constexpr (IS_SIMT == 0 && INDEX_DTYPE == TPL_INT32 && IS_CHANNEL_LAST == 1 && IS_CHECK_RANGE == 0 &&
+                         USE_INT64_INDEX == 0) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "IS_SIMT == 0 && INDEX_DTYPE == TPL_INT32 && IS_CHANNEL_LAST == 1 && IS_CHECK_RANGE == 0 && "
+            "USE_INT64_INDEX == 0",
+            MaxPool3DGradNDHWCBigKernelTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradNDHWCBigKernelTilingData, tilingData, tiling);
+        MaxPool3DGrad::MaxPool3DGradNDHWCBigKernel<DTYPE_ORIG_X, int32_t> op(&pipe, &tilingData);
+        op.Init(orig_x, orig_y, grads, y, workspace);
+        op.Process();
+    } else if constexpr (IS_SIMT == 0 && INDEX_DTYPE == TPL_INT64 && IS_CHANNEL_LAST == 1 && IS_CHECK_RANGE == 0 &&
+                         USE_INT64_INDEX == 0) {
+        REGISTER_TILING_FOR_TILINGKEY(
+            "IS_SIMT == 0 && INDEX_DTYPE == TPL_INT64 && IS_CHANNEL_LAST == 1 && IS_CHECK_RANGE == 0 && "
+            "USE_INT64_INDEX == 0",
+            MaxPool3DGradNDHWCBigKernelTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradNDHWCBigKernelTilingData, tilingData, tiling);
+        MaxPool3DGrad::MaxPool3DGradNDHWCBigKernel<DTYPE_ORIG_X, int32_t> op(&pipe, &tilingData);
         op.Init(orig_x, orig_y, grads, y, workspace);
         op.Process();
     }

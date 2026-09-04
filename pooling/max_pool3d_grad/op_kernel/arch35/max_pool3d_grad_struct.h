@@ -109,5 +109,35 @@ struct MaxPool3DGradSimtTilingData {
     int64_t threadNums = 1;
     int64_t blockNums = 1;
 };
+
+struct MaxPool3DGradNDHWCBigKernelTilingData {
+    int64_t nDim = 0;
+    int64_t cDim = 0;
+    int64_t dInDim = 0;
+    int64_t hInDim = 0;
+    int64_t wInDim = 0;
+    int64_t dOutDim = 0;
+    int64_t hOutDim = 0;
+    int64_t wOutDim = 0;
+    int64_t kSizeD = 0;
+    int64_t kSizeH = 0;
+    int64_t kSizeW = 0;
+    int64_t stridesD = 0;
+    int64_t stridesH = 0;
+    int64_t stridesW = 0;
+    int64_t padD = 0;
+    int64_t padH = 0;
+    int64_t padW = 0;
+    int64_t argmaxBlockFactor = 0;
+    int64_t argmaxBlockTail = 0;
+    int64_t argmaxCoreNum = 0;
+    int64_t gradBlockFactor = 0;
+    int64_t gradBlockTail = 0;
+    int64_t gradCoreNum = 0;
+    int64_t usedCoreNum = 0;
+    int64_t wFactor = 0;
+    int64_t hFactor = 0;
+    int64_t onceArgmaxCnt = 0;
+};
 } // namespace Pool3DGradNameSpace
 #endif // MAX_POOL3D_GRAD_STRUCT_H
