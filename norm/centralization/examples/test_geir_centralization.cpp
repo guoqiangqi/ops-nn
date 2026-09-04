@@ -18,7 +18,7 @@
 #include "graph.h"
 #include "tensor.h"
 #include "types.h"
-#include "op_nn_proto_extend.h"
+#include "../op_graph/centralization_proto.h"
 
 namespace {
 constexpr uint32_t kDeviceId = 0;

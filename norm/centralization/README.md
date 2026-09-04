@@ -45,6 +45,6 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
-| 图模式调用 | [test_geir_centralization](examples/test_geir_centralization.cpp) | 通过公共算子IR原型构图方式调用Centralization算子。 |
+| 图模式调用 | [test_geir_centralization](examples/test_geir_centralization.cpp) | 通过[算子IR](op_graph/centralization_proto.h)构图方式调用Centralization算子。 |
 
 当前支持GE图模式和TensorFlow解析通路，不提供aclnn、PyTorch或ONNX专用接口。
