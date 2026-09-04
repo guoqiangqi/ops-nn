@@ -48,7 +48,8 @@ public:
         ubFactor_ = UB_FACTOR_DX_FULL_LOAD;
         ubFactorD_ = colsAlign2VL_;
         ubFactorN_ = ubFactor_ / ubFactorD_;
-        avgFactor1_ = 1.0f / cols_;
+        colsFactor_ = static_cast<float>(cols_);
+        avgFactor1_ = 1.0f / colsFactor_;
 
         dyGm_.SetGlobalBuffer((__gm__ T_DY*)dy + coreIdx * blockFactor_ * cols_);
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + coreIdx * blockFactor_ * cols_);
@@ -130,14 +131,14 @@ public:
         __ubuf__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
         __VEC_SCOPE__
         {
-            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, meanReg, dxReg, mulReg0, mulReg2, mulReg4, subReg;
+            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, statsReg, termReg, dxReg, mulReg0, mulReg2, mulReg4;
             for (uint16_t r = 0; r < loopRow; r++) {
                 uint32_t sreg = cols_;
                 int64_t cols = colsAlignBlock_;
                 MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + static_cast<uint32_t>(r));
-                Muls(meanReg, meanReg, avgFactor1_, maskReg);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(statsReg, meanAddr + static_cast<uint32_t>(r));
+                Muls(termReg, rstdReg, avgFactor1_, maskReg);
                 for (uint16_t i = 0; i < repeatCount; i++) {
                     maskReg = UpdateMask<float>(sreg);
                     LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
@@ -147,9 +148,11 @@ public:
 
                     LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
                     Mul(mulReg0, xReg, rstdReg, maskReg);
-                    Mul(mulReg4, mulReg0, meanReg, maskReg);
-                    Sub(subReg, mulReg2, mulReg4, maskReg);
-                    Mul(dxReg, subReg, rstdReg, maskReg);
+                    Mul(mulReg4, mulReg0, statsReg, maskReg);
+                    Neg(mulReg4, mulReg4, maskReg);
+                    // Use FP32 Reg::Axpy for fused multiply-add; it lowers to DAV_3510 vaxpy.
+                    AscendC::Reg::Axpy(mulReg4, mulReg2, colsFactor_, maskReg);
+                    Mul(dxReg, mulReg4, termReg, maskReg);
                     if constexpr (IsSameType<T_X, float>::value) {
                         StoreAlign(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
                     } else {
@@ -278,6 +281,7 @@ private:
     int64_t ubFactor_;
     int64_t ubFactorN_;
     int64_t ubFactorD_;
+    float colsFactor_;
     float avgFactor1_;
 };
 } // namespace RmsNormGrad
