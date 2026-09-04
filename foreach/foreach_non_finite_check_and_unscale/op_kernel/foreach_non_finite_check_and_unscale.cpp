@@ -22,26 +22,19 @@ extern "C" __global__ __aicore__ void foreach_non_finite_check_and_unscale(GM_AD
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     GET_TILING_DATA(tilingData, tiling);
-    if (workspace == nullptr) {
-        return;
-    }
-    GM_ADDR userWS = GetUserWorkspace(workspace);
-    if (userWS == nullptr) {
-        return;
-    }
 
     if (TILING_KEY_IS(1)) {
         ForeachNonFiniteCheckAndUnscaleND<float> op;
-        op.Init(scaled_grads, found_inf, inv_scale, userWS, &tilingData);
+        op.Init(scaled_grads, found_inf, inv_scale, workspace, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
         ForeachNonFiniteCheckAndUnscaleND<half> op;
-        op.Init(scaled_grads, found_inf, inv_scale, userWS, &tilingData);
+        op.Init(scaled_grads, found_inf, inv_scale, workspace, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(3)) {
 #if (__CCE_AICORE__ > 200) && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         ForeachNonFiniteCheckAndUnscaleND<bfloat16_t> op;
-        op.Init(scaled_grads, found_inf, inv_scale, userWS, &tilingData);
+        op.Init(scaled_grads, found_inf, inv_scale, workspace, &tilingData);
         op.Process();
 #endif
     }
