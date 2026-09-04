@@ -40,7 +40,7 @@
   P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize \tag{3}
   $$
 
-   量化后的$P_i$按对应的$x_i$的位置组成输出y，mxscale_pre按对应的groupIndex分组，分组内第一个维度pad为偶数，组成输出mxscale。
+   量化后的$P_i$按对应的$x_i$的位置组成输出y，mxscale_pre按对应的groupIndex分组，分组内第一个维度 pad 为偶数，组成输出mxscale。
 
   - emax: 对应数据类型的最大正则数的指数位。
 
@@ -163,7 +163,7 @@ aclnnStatus aclnnGroupedDynamicMxQuant(
       <td>mxscale (aclTensor*)</td>
       <td>输出</td>
       <td>公式中的mxscale_pre组成的输出mxscale，每个分组对应的量化尺度。</td>
-      <td><ul><li>支持空Tensor。</li><li>假设x的shape为 [m,n]，groupIndex的shape为 [g]，则mxscale的shape为 [(m/(blocksize∗2)+g),n,2]。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>假设x的shape为 [m,n]，groupIndex的shape为 [g]，则mxscale的shape为 [(m/(blocksize*2)+g),n,2]。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>

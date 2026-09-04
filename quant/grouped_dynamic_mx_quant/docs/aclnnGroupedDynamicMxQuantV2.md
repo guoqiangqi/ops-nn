@@ -29,7 +29,7 @@
 
 - 计算公式：
   - 场景1，当`scaleAlg`为0时：
-    - 将输入`x`在第0维上先按照`groupIndex`进行分组，每个group内按k = blocksize个数分组，一组k个数{{x<sub>i</sub>}<sub>i=1</sub><sup>k</sup>}计算出这组数对应的量化尺度`mxscale_pre`, {mxscale_pre, {P<sub>i</sub>}<sub>i=1</sub><sup>k</sup>}，计算公式为下面公式(1)(2)。
+    - 将输入`x`在第0维上先按照`groupIndex`进行分组，每个group内按k = blocksize个数分组，一组 k 个数{{x<sub>i</sub>}<sub>i=1</sub><sup>k</sup>}计算出这组数对应的量化尺度`mxscale_pre`, {mxscale_pre, {P<sub>i</sub>}<sub>i=1</sub><sup>k</sup>}，计算公式为下面公式(1)(2)。
 
     $$
     shared\_exp = floor(log_2(max_i(|V_i|))) - emax  \tag{1}
@@ -45,7 +45,7 @@
     P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize \tag{3}
     $$
 
-    - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，`mxscale_pre`按对应的`groupIndex`分组，分组内第一个维度pad为偶数，组成输出`mxscale`。
+    - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，`mxscale_pre`按对应的`groupIndex`分组，分组内第一个维度 pad 为偶数，组成输出`mxscale`。
 
     - `emax`：对应数据类型的最大正则数的指数位。
 
@@ -57,7 +57,7 @@
         | FLOAT8_E5M2   |  15  |
 
   - 场景2，当`scaleAlg`为1时，只涉及FP8类型：
-    - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
+    - 将长向量按块分，每块长度为 k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
     - 找到该块中数值的最大绝对值：
 
       $$
@@ -84,7 +84,7 @@
 
   - 场景3，当`scaleAlg`为2时，只涉及FP4类型：
     - 当`dstTypeMax = 0.0/6.0/7.0(FP4_E2M1)`或`dstTypeMax = 1.875(FP4_E1M2)`时：
-      - 将输入`x`在第0维上按k = blocksize个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale, \{P_i\}_{i=1}^{k}\}$, k = blocksize：
+      - 将输入`x`在第0维上按k = blocksize个数分组，一组 k 个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale, \{P_i\}_{i=1}^{k}\}$, k = blocksize：
       $$
       shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两/三位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
       $$
@@ -93,7 +93,7 @@
       $$
       - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，按对应维度上的分组组成输出`mxscale`。
     - 当`dstTypeMax != 0.0/6.0/7.0(FP4_E2M1)`或`dstTypeMax != 1.875(FP4_E1M2)`时：
-      - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
+      - 将长向量按块分，每块长度为 k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
       - 找到该块中数值的最大绝对值:
       $$
       Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
@@ -199,7 +199,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
       <td>dstType (int64_t)</td>
       <td>输入</td>
       <td>公式中的dst_type，指定数据转换后y的类型。</td>
-      <td>输入范围为{35, 36, 40, 41}，分别对应输出y的数据类型为{35: FLOAT8_E5M2, 36: FLOAT8_E4M3FN, 40: FLOAT4_E2M1, 41: FLOAT4_E1M2}。</td>
+      <td>输入范围为 {35, 36, 40, 41}，分别对应输出y的数据类型为 {35: FLOAT8_E5M2, 36: FLOAT8_E4M3FN, 40: FLOAT4_E2M1, 41: FLOAT4_E1M2}。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -209,7 +209,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
       <td>blocksize (int64_t)</td>
       <td>输入</td>
       <td>公式中的blocksize，指定每次量化的元素个数。</td>
-      <td>当前取值仅支持32。</td>
+      <td>当前取值仅支持 32。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -219,7 +219,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
       <td>scaleAlg (int64_t)</td>
       <td>输入</td>
       <td>指定mxscale计算时采用的算法。</td>
-      <td><ul><li>当前取值支持0、1和2。取值为0代表场景1，取值为1代表场景2，取值为2代表场景3。</li><li>当dstType为FLOAT4时时支持取值为0和2；当dstType为FLOAT8时支持取值0和1。</li></ul></td>
+      <td><ul><li>当前取值支持 0、1 和 2。取值为0代表场景1，取值为1代表场景2，取值为2代表场景3。</li><li>当dstType为FLOAT4 时支持取值为0和2；当dstType为FLOAT8时支持取值0和1。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -229,7 +229,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
       <td>dstTypeMax (double)</td>
       <td>输入</td>
       <td>表示maxType的取值，对应公式中的Amax(Dtype)。</td>
-      <td><ul><li>当前取值支持0.0和[1.75, 3.5)(FLOAT4_E1M2)、0.0和[6.0, 12.0](FLOAT4_E2M1)。仅支持在FP4时设置该值。</li><li>取值为0.0代表Amax(Dtype)为量化结果数据类型的最大值；取值为[1.75, 3.5)或[6.0, 12.0]代表Amax(Dtype)为传入值。</li></ul></td>
+      <td><ul><li>当前取值支持 0.0 和 [1.75, 3.5)(FLOAT4_E1M2)、0.0 和 [6.0, 12.0](FLOAT4_E2M1)。仅支持在FP4时设置该值。</li><li>取值为 0.0 代表Amax(Dtype)为量化结果数据类型的最大值；取值为 [1.75, 3.5) 或 [6.0, 12.0] 代表Amax(Dtype)为传入值。</li></ul></td>
       <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
@@ -249,7 +249,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
       <td>mxscale (aclTensor*)</td>
       <td>输出</td>
       <td>公式中的mxscale_pre组成的输出mxscale，每个分组对应的量化尺度。</td>
-      <td><ul><li>支持空Tensor。</li><li>假设x的shape为 [m,n]，groupIndex的shape为 [g]，则mxscale的shape为 [(m/(blocksize∗2)+g),n,2]。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>假设x的shape为 [m,n]，groupIndex的shape为 [g]，则mxscale的shape为 [(m/(blocksize*2)+g),n,2]。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
@@ -324,7 +324,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2(
     <td>mxscale不支持非连续的Tensor。</td>
   </tr>
   <tr>
-    <td rowspan="1">ACLNN_ERR_PARAM_NULLPTR</td>
+    <td rowspan="1">ACLNN_ERR_RUNTIME_ERROR</td>
     <td rowspan="1">361001</td>
     <td>当前平台不在支持的平台范围内。</td>
   </tr>

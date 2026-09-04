@@ -33,7 +33,7 @@
     P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize \tag{3}
     $$
 
-    - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出`y`，`mxscale_pre`按对应的`groupIndex`分组，分组内第一个维度pad为偶数，组成输出`mxscale`。
+    - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出`y`，`mxscale_pre`按对应的`groupIndex`分组，分组内第一个维度 pad 为偶数，组成输出`mxscale`。
 
     - `emax`：对应数据类型的最大正则数的指数位。
 
