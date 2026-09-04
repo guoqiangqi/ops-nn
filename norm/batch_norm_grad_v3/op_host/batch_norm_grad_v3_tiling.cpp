@@ -733,24 +733,29 @@ ge::graphStatus BatchNormGradV3RARRecomputeTilingBase::PostTiling()
 
 bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
 {
-    int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
-    int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
-    constexpr static int64_t B32_B32_MODE_THRESHOLD = 958;
-    constexpr static int64_t B16_B16_MODE_THRESHOLD = 766;
-    constexpr static int64_t B16_B32_MODE_THRESHOLD = 766;
-    if (r0Dim == 1) {
-        if (dtypeSize == FLOAT16_BYTE_NUMBER && weightDtypeSize == FLOAT16_BYTE_NUMBER) {
-            return r1Dim < B16_B16_MODE_THRESHOLD;
-        }
-        if (dtypeSize == FLOAT16_BYTE_NUMBER && weightDtypeSize == FLOAT_BYTE_NUMBER) {
-            return r1Dim < B16_B32_MODE_THRESHOLD;
-        }
-        if (dtypeSize == FLOAT_BYTE_NUMBER && weightDtypeSize == FLOAT_BYTE_NUMBER) {
-            return r1Dim < B32_B32_MODE_THRESHOLD;
-        }
+    if (r0Dim != 1) {
         return false;
     }
-    return false;
+    int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    // 能不能全载按UB账判，四项逐项对齐 CalculateLoopFactors。
+    // 【重要】aLoopFactor 取的是 SetRABlockFactorsCommon 算出的整核份额 mainBlockFactor,
+    // 不是它的下限 1：UB 只够装下半个整核份额时(aLoopTimes>1)全载会退化,
+    // 上板实测 fp32/C=1024 一路慢 27%~29%,该让给 recompute。
+    // 这四项与 CalculateLoopFactors 不一致会导致 IsCapable 放行但 loopFactor 解出 0 的空切分。
+    int64_t aBlockFactor = std::max(Ops::Base::CeilDiv(aDim, static_cast<int64_t>(coreNum)),
+                                    static_cast<int64_t>(blockSize) / dtypeSize);
+    int64_t numBlocks = Ops::Base::CeilDiv(aDim, aBlockFactor);
+    aBlockFactor = Ops::Base::CeilDiv(aDim, numBlocks);
+    int64_t aFactorAligned = static_cast<int64_t>(
+        Ops::Base::CeilDiv(static_cast<uint64_t>(aBlockFactor * dtypeSize), blockSize) * blockSize) / dtypeSize;
+    // power2k 与 DoOpTiling 同式；r1Dim<=1 时 __builtin_clzl(0) 未定义，单独取 1
+    int64_t power2k = (r1Dim <= 1) ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(r1Dim - 1)));
+    int64_t totalBytes = r1Dim * aFactorAligned * dtypeSize * DOUBLE_BUFFER * THREE +
+                         aFactorAligned * FLOAT_BYTE_NUMBER * DOUBLE_BUFFER * TWO +
+                         aFactorAligned * weightDtypeSize * DOUBLE_BUFFER * THREE +
+                         power2k * aFactorAligned * FLOAT_BYTE_NUMBER * TWO;
+    return totalBytes <= static_cast<int64_t>(ubSize);
 }
 
 ge::graphStatus BatchNormGradV3RAFullLoadTilingBase::DoOpTiling()
