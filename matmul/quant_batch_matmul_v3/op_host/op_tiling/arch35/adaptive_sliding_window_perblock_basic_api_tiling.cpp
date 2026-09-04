@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
@@ -85,7 +85,7 @@ uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetBatchCoreCnt() const { 
 
 const void* AdaptiveSlidingWindowPerblockBasicAPITiling::GetTilingData() const { return &tilingData_; }
 
-uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetApiLevel(NpuArch) const
+uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
     return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }

@@ -136,7 +136,7 @@ aclnnStatus aclnnThnnFusedLstmCell(
       <tr>
         <td>cx（aclTensor*）</td>
         <td>输入</td>
-        <td>上一时的刻细胞状态。</td>
+        <td>上一时刻的细胞状态。</td>
         <td>无。</td>
         <td>FLOAT、FLOAT16</td>
         <td>ND</td>
@@ -378,7 +378,7 @@ int main() {
   // 形状定义
   std::vector<int64_t> biasShape = {hiddenSize * 4};
   std::vector<int64_t> commonShape = {batchSize, hiddenSize};
-  std::vector<int64_t> gatesShape = {batchSize, 4 * hiddenSize};;
+  std::vector<int64_t> gatesShape = {batchSize, 4 * hiddenSize};
 
   // 输入设备地址指针
   void* inputGatesDeviceAddr = nullptr;
@@ -426,7 +426,7 @@ int main() {
   ret = CreateAclTensor(storageHostData, gatesShape, &storageDeviceAddr, aclDataType::ACL_FLOAT, &storage);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用aclnn API，需要修改为具体的Api名称
+  // 3. 调用aclnn API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnThnnFusedLstmCell第一段接口

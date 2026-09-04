@@ -151,7 +151,7 @@ void FusedSgdTiling::CheckOptionalInputs()
     }
 }
 
-static ge::graphStatus CheckInputDtype(gert::TilingContext* context, uint32_t useMomentum_)
+static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, uint32_t useMomentum_)
 {
     auto dtypeInput = context->GetDynamicInputDesc(INPUT_PARAMS_IDX, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, dtypeInput);
@@ -274,7 +274,7 @@ ge::graphStatus FusedSgdTiling::CalculateOutputInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-void FusedSgdTiling::SetTilingData(FusedSgdTilingData* tilingData)
+void FusedSgdTiling::SetTilingData(FusedSgdTilingData* tilingData) const
 {
     tilingData->weightDecay = weightDecay_;
     tilingData->momentum = momentum_;

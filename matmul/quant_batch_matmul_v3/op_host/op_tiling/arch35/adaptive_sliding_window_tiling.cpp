@@ -12,7 +12,7 @@
  * \file adaptive_sliding_window_tiling.cpp
  * \brief
  */
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "error_util.h"
 #include "adaptive_sliding_window_tiling.h"
@@ -244,7 +244,7 @@ uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
                           static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_MMAPI);
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch) const
+uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch npuArch) const
 {
     return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
 }
