@@ -71,7 +71,6 @@
 #include "../quant_batch_matmul_v4_constant.h"
 #include "quant_batch_matmul_v4_pertoken_pergroup.h"
 #else
-#include "blaze/gemm/kernel/arch35/quant_batch_matmul_v4_constant.h"
 #include "blaze/gemm/kernel/kernel_qbmm_v4_pergroup.h"
 #include "quant_batch_matmul_v4_weight_quant_pergroup_blaze.h"
 #include "quant_batch_matmul_v4_weight_quant_mx_blaze.h"
