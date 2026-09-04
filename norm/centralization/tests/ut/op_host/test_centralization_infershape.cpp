@@ -8,12 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <gtest/gtest.h>
+#include "graph/operator_reg.h"
 #include "register/op_impl_registry.h"
 #include "infershape_test_util.h"
 #include "infer_shaperange_context_faker.h"
 #include "op_common/op_host/util/shape_util.h"
 #include "ut_op_common.h"
-#include "op_nn_proto_extend.h"
+#include "../../../../../common/inc/op_graph/op_nn_proto_extend.h"
 
 TEST(CentralizationInferShape, CopyInputShape)
 {
