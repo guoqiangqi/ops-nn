@@ -39,21 +39,17 @@ constexpr int64_t GM_ALIGN = 512;
 constexpr int64_t NON_DETERM_UB_MAX_SIZE = 65536; // 64K
 constexpr int64_t MAX_THREAD_NUM = 512;
 constexpr int64_t MAX_INT32_NUM = 2147483647;
+constexpr int64_t MAX_UINT32_COUNT = 1LL << 32;       // uint32 可表示 [0, N) 的最大元素数
 constexpr int64_t MAX_INT16_NUM = 32767;              // int16 key 上限(keySize 分档阈值)
 constexpr int64_t NON_DETERM_DCACHE_SIZE = 131072;    // 128K
 constexpr int64_t DETERM_DCACHE_SIZE = 32768;         // 32K
 constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216; // 16M
 constexpr int64_t DETERM_DB_BUFFER = 2;
 constexpr int64_t BASE_A_MIN_BYTES = 32;
-constexpr int64_t ADAPTIVE_REDUCE_MIN_S = 32;
-constexpr int64_t ADAPTIVE_REDUCE_SMALL_A_FACTOR = 2;
-constexpr uint64_t ADAPTIVE_REDUCE_REPEAT_RATIO = 4;
-constexpr int64_t MIN_DATA_ELEMENTS_PER_CORE = 1024;
-constexpr int64_t MIN_SORT_ELEMENTS_PER_CORE = 1024;
-constexpr int64_t MIN_INDEX_BYTES_PER_CORE = 1024;
+constexpr int64_t UB_MIN_FACTOR = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
 constexpr uint32_t MAX_SORT_SPACE = 10240;
-constexpr int64_t PHASE_THREAD_NUM = 1024; // Phase1/Phase3 每核 stride-loop 粒度（按索引总数切核）
+constexpr int64_t PHASE_THREAD_NUM = 1024;  // Phase1/Phase3 每核 stride-loop 粒度（按索引总数切核）
 constexpr int64_t SORT_ADMIT_MID_OUTER_RATIO = 50;
 constexpr int64_t SORT_ADMIT_HALF_CORE_RATIO = 2;
 constexpr int64_t STATIC_UB_ESTIMATE = 512; // WithSorted SIMT strides/参数缓冲（SortLib tiling 预算扣除）
@@ -165,10 +161,13 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     }
 
     // 全局排序模板 dtype/reduction 资格：none 支持所有合法 dtype，add 支持
-    // FP16/FP32/BF16 + int8/int16/int32。实际选择仍由 DoOpTiling 中的生产准入决定。
-    bool isSortDetermDtype = (reduction_ == REDUCTION_NONE) ||
-                             (reduction_ == REDUCTION_ADD &&
-                              SCAT_ELE_SORT_DETERM_DTYPE.find(dtype_) != SCAT_ELE_SORT_DETERM_DTYPE.end());
+    // FP16/FP32/BF16 + int8/int16/int32。实际选择仍由 DoOpTiling 中的生产准入决定；
+    // 当局部模板在 baseA 至少 32B 的约束下无法让 baseS 覆盖完整 scatter 轴时，
+    // 在该资格范围内强制尝试全局排序。
+    bool isSortDetermDtype =
+        (reduction_ == REDUCTION_NONE) ||
+        (reduction_ == REDUCTION_ADD &&
+         SCAT_ELE_SORT_DETERM_DTYPE.find(dtype_) != SCAT_ELE_SORT_DETERM_DTYPE.end());
     if (context_->GetDeterministic() && isSortDetermDtype) {
         isSortDeterministic_ = 1;
     }
@@ -176,12 +175,12 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     // === 排序模板预计算（linear_index/srcPos 统一按 max(data, updates) 元素数定 key 宽）===
     indicesTotalNum_ = allAxis_;
     int64_t maxElem = dataAxis_ > updatesAxis_ ? dataAxis_ : updatesAxis_;
-    keySize_ = (maxElem <= MAX_INT16_NUM) ? 2 : (maxElem <= MAX_INT32_NUM) ? 4 : 8;
-    keyDtype_ = (keySize_ == 2) ? ge::DT_INT16 : (keySize_ == 4) ? ge::DT_INT32 : ge::DT_INT64;
+    keySize_ = (maxElem <= MAX_INT16_NUM) ? 2 : (maxElem <= MAX_UINT32_COUNT) ? 4 : 8;
+    keyDtype_ = (keySize_ == 2) ? ge::DT_INT16 : (keySize_ == 4) ? ge::DT_UINT32 : ge::DT_INT64;
     countMode_ = SortLib::IsInt32Safe(indicesTotalNum_) ? 0 : 1;
-    // perm（排序索引）位宽跟随计数模式：countMode_=0 即元素数 <= 2^30，int32 可安全表示 [0, N)；
-    // 否则用 int64 perm，避免索引截断。
-    permSize_ = (countMode_ == 0) ? 4 : 8;
+    // perm 只承载原始位置，不承载直方图累计值；N <= 2^32 时 uint32 可完整表示 [0, N)。
+    // CountT 仍独立按 IsInt32Safe 选择，避免全局计数/偏移溢出。
+    permSize_ = (indicesTotalNum_ <= MAX_UINT32_COUNT) ? 4 : 8;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -384,15 +383,6 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckInputShape()
         return ge::GRAPH_FAILED;
     }
 
-    // Compare the original shapes before ComputeShape folds trailing axes.
-    indicesUpdatesSameShape_ = true;
-    for (int16_t i = 0; i < indicesDimNum; ++i) {
-        if (indicesShape.GetDim(i) != updatesShape.GetDim(i)) {
-            indicesUpdatesSameShape_ = false;
-            break;
-        }
-    }
-
     ComputeShape(dataShape, indicesShape, updatesShape);
     ComputeStride();
 
@@ -450,29 +440,6 @@ bool ScatterElementsV2AscTiling::CanFitSortDim(int64_t sortDim, uint32_t* sortSh
 {
     int64_t requiredSize = GetSortTileBufferSize(sortDim, sortSharedBufSize);
     return requiredSize > 0 && requiredSize <= ubSize_;
-}
-
-bool ScatterElementsV2AscTiling::CanUseAdaptiveReduce(int64_t localADim, int64_t minBaseA)
-{
-    if (!isDeterministic_ || isSortDeterm_ || reduction_ != REDUCTION_ADD ||
-        (dtype_ != ge::DT_FLOAT && dtype_ != ge::DT_FLOAT16 && dtype_ != ge::DT_BF16) ||
-        baseS_ < ADAPTIVE_REDUCE_MIN_S || localADim <= 0) {
-        return false;
-    }
-    const uint64_t axisAndAfter = dim_ == 0 ? static_cast<uint64_t>(dataAxis_) : dataStride_[dim_ - 1];
-    const uint64_t axisStride = dim_ == rank_ - 1 ? 1 : dataStride_[dim_];
-    if (axisStride == 0 || axisAndAfter / axisStride == 0) {
-        return false;
-    }
-    const uint64_t selfAxisSize = axisAndAfter / axisStride;
-    if (baseA_ > ADAPTIVE_REDUCE_SMALL_A_FACTOR * minBaseA &&
-        static_cast<uint64_t>(midAxis_) / selfAxisSize < ADAPTIVE_REDUCE_REPEAT_RATIO) {
-        return false;
-    }
-    // Fitting the complete per-core input in UB does not bound the length of
-    // a duplicate-index chain. Let the runtime sampler choose the group size
-    // for eligible small-A inputs as well; short S blocks retain their fallback.
-    return true;
 }
 
 /**
@@ -538,7 +505,8 @@ bool ScatterElementsV2AscTiling::IsSortTemplateAdmitted(int64_t aAxisCoreNum) co
         return false;
     }
 
-    int64_t normBlockData = std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_), MIN_SORT_ELEMENTS_PER_CORE);
+    int64_t normBlockData = std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_),
+                                     static_cast<int64_t>(UB_MIN_FACTOR));
     int64_t idxNumCoreNum = Ops::Base::CeilDiv(indicesTotalNum_, normBlockData);
     return idxNumCoreNum > aAxisCoreNum;
 }
@@ -549,7 +517,7 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
     usedCoreNumAlignTotal = std::min(usedCoreNumAlignTotal, totalCoreNum_);
 
     int64_t usedCoreNumAlignData = Ops::Base::CeilDiv(dataAxis_, static_cast<int64_t>(totalCoreNum_));
-    usedCoreNumAlignData = std::max(usedCoreNumAlignData, MIN_DATA_ELEMENTS_PER_CORE);
+    usedCoreNumAlignData = std::max(usedCoreNumAlignData, UB_MIN_FACTOR);
     usedCoreNumAlignData = Ops::Base::CeilDiv(dataAxis_, usedCoreNumAlignData);
 
     usedCoreNum_ = usedCoreNumAlignTotal > usedCoreNumAlignData ? usedCoreNumAlignTotal : usedCoreNumAlignData;
@@ -592,6 +560,7 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
     }
 
     // === 局部确定性模板：先在 baseA 至少占 32B 的约束下最大化 baseS。===
+    bool localCanCoverFullS = false;
     int64_t localADim = 0;
     int64_t minBaseA = 0;
     int64_t maxSortDim = 0;
@@ -602,6 +571,8 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         maxSortDim = ubSize_ / sortElementSize;
         int64_t maxBaseS = maxSortDim / minBaseA;
         baseS_ = FindMaxBaseSize(1, std::min(midAxis_, maxBaseS), minBaseA);
+        localCanCoverFullS = baseS_ >= midAxis_;
+
         if (baseS_ > 0) {
             int64_t aSplitDim = afterAxis_;
             if (preAxis_ > afterAxis_) {
@@ -609,24 +580,16 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
             }
             indicesNormBlockData_ = Ops::Base::CeilDiv(aSplitDim, usedCoreNum_);
             int64_t tmpSize = baseS_;
-            int64_t otherADim = 1;
             bool isPatternASA = afterAxis_ != 1 && preAxis_ != 1;
             if (isPatternASA) {
                 if (preAxis_ > afterAxis_) {
-                    otherADim = afterAxis_;
+                    tmpSize *= afterAxis_;
                 } else {
-                    otherADim = preAxis_;
+                    tmpSize *= preAxis_;
                 }
-                tmpSize *= otherADim;
             }
-            // Enforce the minimum valid flattened A before splitting cores,
-            // not only when allocating the UB tile. For ASA, one position on
-            // the split axis contributes otherADim independent A positions.
-            // A globally undersized input and the final core may remain tails.
-            const int64_t minSplitA = Ops::Base::CeilDiv(minBaseA, otherADim);
             indicesNormBlockData_ = std::max(
-                std::max(indicesNormBlockData_, minSplitA),
-                static_cast<int64_t>(MIN_INDEX_BYTES_PER_CORE / indicesTypeSize_ / tmpSize));
+                indicesNormBlockData_, static_cast<int64_t>(UB_MIN_FACTOR / indicesTypeSize_ / tmpSize));
             indicesUsedCoreNum_ = Ops::Base::CeilDiv(aSplitDim, indicesNormBlockData_);
             indicesTailBlockData_ = aSplitDim - (indicesUsedCoreNum_ - 1) * indicesNormBlockData_;
             localADim = indicesUsedCoreNum_ == 1 ? indicesTailBlockData_ : indicesNormBlockData_;
@@ -640,15 +603,18 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         }
     }
 
-    // 全局排序仅沿用生产准入条件；局部 baseS 是否覆盖完整 scatter 轴不改变模板路由。
-    bool shouldUseGlobalSort = isSortDeterministic_ && IsSortTemplateAdmitted(indicesUsedCoreNum_);
+    // 没有局部确定性实现，或 32B baseA 约束下 baseS 无法覆盖完整 scatter 轴时，
+    // 在 dtype/reduction 支持范围内强制尝试全局排序；其余案例沿用生产准入条件。
+    bool shouldUseGlobalSort = isSortDeterministic_ &&
+                               (!isDeterministic_ || !localCanCoverFullS ||
+                                IsSortTemplateAdmitted(indicesUsedCoreNum_));
     if (shouldUseGlobalSort) {
         isSortDeterm_ = true;
         const int64_t globalSortUbSize = platformUbSize_ - STATIC_UB_ESTIMATE;
         // SortLib 单核/多核自动切换：总元素数小且能塞下则 isSingleCore，否则多核 radix。
-        sortR_ = SortLib::SortTilingCompute(indicesTotalNum_, totalCoreNum_, static_cast<uint64_t>(globalSortUbSize),
-                                            static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_),
-                                            countMode_ == 0, keyDtype_);
+        sortR_ = SortLib::SortTilingCompute(
+            indicesTotalNum_, totalCoreNum_, static_cast<uint64_t>(globalSortUbSize),
+            static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_), countMode_ == 0, keyDtype_);
         if (sortR_.errCode != SortLib::SORT_TILING_OK) {
             // 库报错（UB 不足最小内核）时回落原确定性模板（1xxxxxx 前缀），
             // 避免无效核数/workspace 泄漏。
@@ -699,15 +665,12 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         }
     }
 
-    enableAdaptiveReduce_ = CanUseAdaptiveReduce(localADim, minBaseA);
-    tilingData_.set_enableAdaptiveReduce(enableAdaptiveReduce_);
     tilingData_.set_dim(dim_);
     tilingData_.set_rank(rank_);
     tilingData_.set_loopLength(loopLength_);
     tilingData_.set_allAxis(allAxis_);
     tilingData_.set_dataAxis(dataAxis_);
     tilingData_.set_updatesAxis(updatesAxis_);
-    tilingData_.set_indicesUpdatesSameShape(indicesUpdatesSameShape_);
     tilingData_.set_dataStride(dataStride_);
     tilingData_.set_indicesStride(indicesStride_);
     tilingData_.set_updatesStride(updatesStride_);
@@ -797,7 +760,8 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
     auto res = context_->SetLocalMemorySize(localMemorySize);
     if (res != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "localMemorySize",
-                                              std::to_string(localMemorySize).c_str(), "SetLocalMemorySize failed");
+                                              std::to_string(localMemorySize).c_str(),
+                                              "SetLocalMemorySize failed");
         return res;
     }
     // 仅排序模板启用时写入：sortTiling 只被 _WS 前缀内核读取，非排序案例保持默认全 0，
@@ -839,8 +803,6 @@ void ScatterElementsV2AscTiling::DumpTilingInfo()
     info << ", allAxis: " << tilingData_.get_allAxis();
     info << ", dataAxis: " << tilingData_.get_dataAxis();
     info << ", updatesAxis: " << tilingData_.get_updatesAxis();
-    info << ", indicesUpdatesSameShape: " << tilingData_.get_indicesUpdatesSameShape();
-    info << ", enableAdaptiveReduce: " << tilingData_.get_enableAdaptiveReduce();
     info << ", preAxis: " << tilingData_.get_preAxis();
     info << ", midAxis: " << tilingData_.get_midAxis();
     info << ", afterAxis: " << tilingData_.get_afterAxis();

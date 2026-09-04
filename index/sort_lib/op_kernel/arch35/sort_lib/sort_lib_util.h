@@ -89,6 +89,17 @@ __aicore__ inline void SyncEvent()
 template <typename T>
 __aicore__ inline void FillZeros(AscendC::GlobalTensor<T>& gm, uint64_t totalCount, uint32_t realCoreNum)
 {
+    // AscendC::Fill on Arch35 does not support 64-bit element types. A zero value has the same byte
+    // representation regardless of the integer view, so clear 64-bit counter workspaces through a supported
+    // uint32_t view instead. This path is required when SortLib promotes prefix counters beyond UINT32_MAX.
+    if constexpr (sizeof(T) == sizeof(uint64_t)) {
+        AscendC::GlobalTensor<uint32_t> gmAsU32;
+        gmAsU32.SetGlobalBuffer(
+            const_cast<__gm__ uint32_t*>(reinterpret_cast<const __gm__ uint32_t*>(gm.GetPhyAddr())));
+        FillZeros(gmAsU32, totalCount * 2U, realCoreNum);
+        return;
+    }
+
     uint64_t minElem = FILL_MIN_BYTES / sizeof(T);
 
     uint64_t perCore = (totalCount + realCoreNum - 1) / realCoreNum;

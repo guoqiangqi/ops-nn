@@ -199,3 +199,19 @@ TEST(SortLibTilingTest, LargeN64BitCounter)
     EXPECT_EQ(r.coreNumNeed, r.activeCores);
     EXPECT_GT(r.workspaceBytes, 0);
 }
+
+// 64 位计数与 32 位索引载荷相互独立：索引双缓冲须按 indexSize 而非 counterSize 分配。
+TEST(SortLibTilingTest, WorkspaceUsesIndexPayloadWidth)
+{
+    constexpr int64_t n = 1000000;
+    SortLib::SortTilingResult idx32 =
+        SortLib::SortTilingCompute(n, 64, 253952, 4, 4, false, ge::DT_UINT32);
+    SortLib::SortTilingResult idx64 =
+        SortLib::SortTilingCompute(n, 64, 253952, 4, 8, false, ge::DT_UINT32);
+    if (!IsSortApiSupportedArch()) {
+        return;
+    }
+    EXPECT_EQ(idx32.errCode, SortLib::SORT_TILING_OK);
+    EXPECT_EQ(idx64.errCode, SortLib::SORT_TILING_OK);
+    EXPECT_LT(idx32.workspaceBytes, idx64.workspaceBytes);
+}

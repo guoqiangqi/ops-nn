@@ -33,7 +33,7 @@ constexpr int16_t TILING_ARRAY_LEN = 7;
 BEGIN_TILING_DATA_DEF(ScatterElementsV2SortTilingData)
 TILING_DATA_FIELD_DEF(int64_t, indicesTotalNum);  // 索引总数 N（排序模板切核依据）
 TILING_DATA_FIELD_DEF(int64_t, keySize);          // Sort key 字节宽 2/4/8
-TILING_DATA_FIELD_DEF(int64_t, permSize);         // Sort perm(索引) 字节宽 4=int32 / 8=int64
+TILING_DATA_FIELD_DEF(int64_t, permSize);         // Sort perm(索引) 字节宽 4=uint32 / 8=int64
 TILING_DATA_FIELD_DEF(int32_t, countMode);        // 0=uint32, 1=int64 计数（SortInvoke CountT 运行时 dispatch）
 TILING_DATA_FIELD_DEF(int32_t, shapeMode);        // 0=SAME, 1=SUBSET
 TILING_DATA_FIELD_DEF(int32_t, dimNormalized);    // 归一化 scatter 轴
@@ -75,8 +75,6 @@ TILING_DATA_FIELD_DEF(int16_t, dim);
 TILING_DATA_FIELD_DEF(uint32_t, sortSharedBufSize);
 // === 排序模板 tilingdata（嵌套 struct，字段定义见 ScatterElementsV2SortTilingData）
 TILING_DATA_FIELD_DEF_STRUCT(ScatterElementsV2SortTilingData, sortTiling);
-TILING_DATA_FIELD_DEF(int64_t, indicesUpdatesSameShape);
-TILING_DATA_FIELD_DEF(int64_t, enableAdaptiveReduce);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2AscTilingData)
@@ -107,7 +105,6 @@ protected:
     uint32_t GetMaxSortTmpBuf(int64_t sortDim);
     int64_t GetSortTileBufferSize(int64_t sortDim, uint32_t* sortSharedBufSize = nullptr);
     bool CanFitSortDim(int64_t sortDim, uint32_t* sortSharedBufSize = nullptr);
-    bool CanUseAdaptiveReduce(int64_t localADim, int64_t minBaseA);
     int64_t FindMaxBaseSize(int64_t baseSizeStart, int64_t baseSizeEnd, int64_t fixedFactor);
     bool IsSortTemplateAdmitted(int64_t aAxisCoreNum) const;
     bool IsSortAdmittedInt() const;
@@ -125,8 +122,6 @@ private:
     int64_t allAxis_ = 1;
     int64_t dataAxis_ = 1;
     int64_t updatesAxis_ = 1;
-    bool indicesUpdatesSameShape_ = false;
-    bool enableAdaptiveReduce_ = false;
     int64_t castTypeSize_ = 0;
     int64_t isDeterministic_ = 0;     // 局部确定性模板准入（none，或 add 且为浮点类型）
     int64_t isSortDeterministic_ = 0; // 排序模板 dtype/reduction 资格
@@ -155,7 +150,7 @@ private:
     std::vector<uint64_t> indicesShapeVec_;    // 原始 indices 各维大小
     std::vector<uint64_t> updatesShapeVec_;    // 原始 updates 各维大小
     int64_t keySize_ = 0;                      // Sort key 字节宽 2/4/8
-    int64_t permSize_ = 4;                     // Sort perm 字节宽 4=int32 / 8=int64
+    int64_t permSize_ = 4;                     // Sort perm 字节宽 4=uint32 / 8=int64
     int64_t sortUsedCoreNum_ = 0;              // 排序模板实际用核数（SortLib coreNumNeed）
     int64_t multiSortWsBytes_ = 0;             // SortLib workspaceBytes（单核=0）
     uint64_t wsLinearIdxOff_ = 0;
