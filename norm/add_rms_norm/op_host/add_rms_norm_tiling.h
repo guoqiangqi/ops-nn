@@ -75,10 +75,12 @@ TILING_DATA_FIELD_DEF(uint64_t, numCol);
 TILING_DATA_FIELD_DEF(uint64_t, rBlockFactor);
 TILING_DATA_FIELD_DEF(uint64_t, rBlockNum);
 TILING_DATA_FIELD_DEF(uint64_t, tailR);
+TILING_DATA_FIELD_DEF(uint64_t, ubFactor);
 TILING_DATA_FIELD_DEF(uint64_t, binAddQuotient);
+TILING_DATA_FIELD_DEF(uint64_t, blockTailBinAddQuotient);
+TILING_DATA_FIELD_DEF(uint64_t, tailBinAddQuotient);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
-TILING_DATA_FIELD_DEF(uint64_t, tailBinAddQuotient);
 END_TILING_DATA_DEF;
 
 // key=4000：小 R 场景按 A 轴分块并在 UB 内转置。
@@ -114,14 +116,14 @@ struct AddRmsNormCompileInfo {
 namespace addRmsNormRegbase {
 ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context);
 ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,
-                                uint64_t ubSize, uint32_t curElementByte, uint64_t vlfp32, float epsilon,
-                                float avgFactor);
+                                uint64_t ubSize, uint32_t curElementByte, uint64_t ubBlockSize, uint64_t vlfp32,
+                                float epsilon, float avgFactor);
 ge::graphStatus TilingSplitD(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,
                              uint64_t ubSize, ge::DataType dataType, uint32_t curElementByte, uint64_t ubBlockSize,
                              uint64_t vlfp32, float epsilon, float avgFactor);
 ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,
-                              uint64_t ubSize, ge::DataType dataType, uint32_t curElementByte, uint32_t dataPerBlock,
-                              uint64_t ubBlockSize, uint64_t vlfp32, float epsilon, float avgFactor);
+                              uint64_t ubSize, uint32_t curElementByte, uint32_t dataPerBlock, uint64_t ubBlockSize,
+                              uint64_t vlfp32, float epsilon, float avgFactor);
 ge::graphStatus TilingReduceEmpty(gert::TilingContext* context, uint64_t numRow, uint32_t numCore, uint64_t ubSize,
                                   uint64_t ubBlockSize, float epsilon);
 } // namespace addRmsNormRegbase

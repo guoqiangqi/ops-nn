@@ -9,6 +9,7 @@
  */
 #include <iostream>
 #include <fstream>
+#include <limits>
 #include <tuple>
 #include <vector>
 #include <gtest/gtest.h>
@@ -38,15 +39,19 @@ struct SplitARTilingDataForTest {
     uint64_t rBlockFactor;
     uint64_t rBlockNum;
     uint64_t tailR;
+    uint64_t ubFactor;
     uint64_t binAddQuotient;
+    uint64_t blockTailBinAddQuotient;
+    uint64_t tailBinAddQuotient;
     float epsilon;
     float avgFactor;
-    uint64_t tailBinAddQuotient;
 };
 
 struct Arch35TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    SplitARTilingDataForTest splitAR{};
 };
 
 Arch35TilingResult RunArch35Tiling(uint64_t numRow, uint64_t numCol, ge::DataType dataType)
@@ -140,6 +145,11 @@ Arch35TilingResult RunArch35Tiling(uint64_t numRow, uint64_t numCol, ge::DataTyp
     Arch35TilingResult result;
     result.status = tilingFunc(tilingContext);
     result.tilingKey = tilingContext->GetTilingKey();
+    result.blockDim = tilingContext->GetBlockDim();
+    if (result.status == ge::GRAPH_SUCCESS && result.tilingKey == 3000) {
+        result.splitAR = *reinterpret_cast<const SplitARTilingDataForTest*>(
+            tilingContext->GetRawTilingData()->GetData());
+    }
     return result;
 }
 
@@ -1570,7 +1580,9 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
     ASSERT_NE(splitARTiling, nullptr);
     EXPECT_EQ(splitARTiling->rBlockFactor, 2064);
     EXPECT_EQ(splitARTiling->tailR, 1809);
+    EXPECT_EQ(splitARTiling->ubFactor, 2064);
     EXPECT_EQ(splitARTiling->binAddQuotient, 2048);
+    EXPECT_EQ(splitARTiling->blockTailBinAddQuotient, 2048);
     EXPECT_EQ(splitARTiling->tailBinAddQuotient, 1024);
 }
 
@@ -2280,36 +2292,32 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
 {
     using BoundaryCase = std::tuple<const char*, ge::DataType, uint64_t, uint64_t, uint64_t>;
     const std::vector<BoundaryCase> cases = {
-        // Trans: admit while the R-full-load fallback processes at most 3 B16 rows or 2 FP32 rows per core.
-        {"trans_fp16_lower_out", ge::DT_FLOAT16, 7, 16, 1000},
-        {"trans_fp16_lower_in", ge::DT_FLOAT16, 8, 16, 4000},
-        {"trans_fp16_upper_in", ge::DT_FLOAT16, 168, 16, 4000},
-        {"trans_fp16_upper_out", ge::DT_FLOAT16, 169, 16, 1000},
-        {"trans_bf16_lower_out", ge::DT_BF16, 7, 16, 1000},
-        {"trans_bf16_lower_in", ge::DT_BF16, 8, 16, 4000},
-        {"trans_bf16_upper_in", ge::DT_BF16, 168, 16, 4000},
-        {"trans_bf16_upper_out", ge::DT_BF16, 169, 16, 1000},
-        {"trans_fp32_lower_out", ge::DT_FLOAT, 15, 16, 1000},
-        {"trans_fp32_lower_in", ge::DT_FLOAT, 16, 16, 4000},
-        {"trans_fp32_upper_in", ge::DT_FLOAT, 112, 16, 4000},
-        {"trans_fp32_upper_out", ge::DT_FLOAT, 113, 16, 1000},
+        // Trans: A 不再限制准入，仅要 0<R<=16 就由转置模板自适应分核/分 tile。
+        {"trans_fp16_a1", ge::DT_FLOAT16, 1, 16, 4000},
+        {"trans_fp16_old_lower", ge::DT_FLOAT16, 7, 16, 4000},
+        {"trans_fp16_old_upper", ge::DT_FLOAT16, 169, 16, 4000},
+        {"trans_fp16_multi_tile", ge::DT_FLOAT16, 100000, 16, 4000},
+        {"trans_bf16_a1", ge::DT_BF16, 1, 8, 4000},
+        {"trans_bf16_multi_tile", ge::DT_BF16, 100000, 8, 4000},
+        {"trans_fp32_a1", ge::DT_FLOAT, 1, 1, 4000},
+        {"trans_fp32_old_upper", ge::DT_FLOAT, 113, 16, 4000},
+        {"trans_fp32_multi_tile", ge::DT_FLOAT, 100000, 16, 4000},
 
-        // SplitAR: R starts at 2 * binaryAddElementMaxLen (=32768 for VL_FP32=64). The structural A limit is 8,
-        // while the UB check narrows the executable range at this R to A<=4 for all supported dtypes.
+        // SplitAR: R 下界仍由硬件向量长度推导，A<=8；UB 循环后 A<=8 的大 R 不再因整段无法全载而回退。
         {"split_fp16_r_out", ge::DT_FLOAT16, 1, 32767, 2000},
         {"split_fp16_r_in_a1", ge::DT_FLOAT16, 1, 32768, 3000},
-        {"split_fp16_r_in_a4", ge::DT_FLOAT16, 4, 32768, 3000},
-        {"split_fp16_ub_fallback", ge::DT_FLOAT16, 5, 32768, 2000},
+        {"split_fp16_r_in_a5", ge::DT_FLOAT16, 5, 32768, 3000},
+        {"split_fp16_r_in_a8", ge::DT_FLOAT16, 8, 32768, 3000},
+        {"split_fp16_large_r", ge::DT_FLOAT16, 1, 1048577, 3000},
         {"split_fp16_a_out", ge::DT_FLOAT16, 9, 32768, 2000},
         {"split_bf16_r_out", ge::DT_BF16, 1, 32767, 2000},
         {"split_bf16_r_in_a1", ge::DT_BF16, 1, 32768, 3000},
-        {"split_bf16_r_in_a4", ge::DT_BF16, 4, 32768, 3000},
-        {"split_bf16_ub_fallback", ge::DT_BF16, 5, 32768, 2000},
+        {"split_bf16_r_in_a8", ge::DT_BF16, 8, 32768, 3000},
+        {"split_bf16_large_r", ge::DT_BF16, 3, 1048577, 3000},
         {"split_fp32_r_out", ge::DT_FLOAT, 1, 32767, 2000},
         {"split_fp32_r_in_a1", ge::DT_FLOAT, 1, 32768, 3000},
-        {"split_fp32_r_in_a4", ge::DT_FLOAT, 4, 32768, 3000},
-        // FP32 A>=5 still exceeds SplitAR's UB limit at the hardware-derived R boundary.
-        {"split_fp32_ub_fallback", ge::DT_FLOAT, 5, 32768, 2000},
+        {"split_fp32_r_in_a8", ge::DT_FLOAT, 8, 32768, 3000},
+        {"split_fp32_large_r", ge::DT_FLOAT, 5, 1048577, 3000},
     };
 
     for (const auto& testCase : cases) {
@@ -2318,5 +2326,25 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
                                                     std::get<1>(testCase));
         EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
         EXPECT_EQ(result.tilingKey, std::get<4>(testCase));
+    }
+}
+
+TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_int64_max)
+{
+    // 只执行 host tiling，不分配巨型 tensor；验证 R 的 int64_t 上界不溢出且不被截断。
+    const uint64_t maxR = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+    const std::vector<ge::DataType> dataTypes = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
+    for (ge::DataType dataType : dataTypes) {
+        SCOPED_TRACE(dataType);
+        Arch35TilingResult result = RunArch35Tiling(1, maxR, dataType);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        ASSERT_EQ(result.tilingKey, 3000);
+        EXPECT_EQ(result.splitAR.numRow, 1);
+        EXPECT_EQ(result.splitAR.numCol, maxR);
+        ASSERT_GE(result.splitAR.rBlockNum, 2);
+        EXPECT_EQ(result.blockDim, result.splitAR.rBlockNum);
+        EXPECT_EQ((result.splitAR.rBlockNum - 1) * result.splitAR.rBlockFactor + result.splitAR.tailR, maxR);
+        EXPECT_GT(result.splitAR.ubFactor, 0);
+        EXPECT_LE(result.splitAR.ubFactor, result.splitAR.rBlockFactor);
     }
 }
