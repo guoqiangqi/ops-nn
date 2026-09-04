@@ -667,13 +667,13 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         
         if (isBigKernel_) {
             // === 大 kernel 正向：逐位置 MaxPool + argmax ===
-            __ubuf__ TYPE_ORIG_X* inputAddr = 
-                (__ubuf__ TYPE_ORIG_X*)forwardBufPool_.AllocBuffer(tilingData_.inputBufferSize);
+            LocalTensor<TYPE_ORIG_X> inputLocal = inputQue_.AllocTensor<TYPE_ORIG_X>();
+            __ubuf__ TYPE_ORIG_X* inputAddr = (__ubuf__ TYPE_ORIG_X*)inputLocal.GetPhyAddr();
             __ubuf__ TYPE_ARGMAX* argmaxAddr = 
                 (__ubuf__ TYPE_ARGMAX*)argmaxBuff_.Get<TYPE_ARGMAX>().GetPhyAddr();
             
             ForwardBigKernel(inputAddr, argmaxAddr);
-            forwardBufPool_.Reset();
+            inputQue_.FreeTensor(inputLocal);
         } else {
             // === 小 kernel 正向：Gather 路径 ===
             InitForwardStageBuffers();

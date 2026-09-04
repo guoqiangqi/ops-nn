@@ -37,26 +37,27 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
     
     if (useBigKernel) {
         splitData.inputBufferSize = kernelVolume * cAligned * baseData.inputBytes;
-        splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner * 
+        splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
                                    wInputInner * cAligned * baseData.inputBytes;
-        splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner * 
+        splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner *
                                      splitData.hOutputInner * splitData.wOutputInner * cAligned * FLOAT32_SIZE;
-        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.dOutputInner * 
+        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * splitData.dOutputInner *
                                      splitData.hOutputInner * splitData.wOutputInner * baseData.indexBytes;
-        
-        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + MERGE_BUF_ALIGN;
-        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + 
+
+        int64_t mergeBufSize = std::max(MERGE_BUF_ALIGN, cAligned * baseData.inputBytes);
+        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + mergeBufSize;
+        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER +
                                splitData.outputBufferSize * DOUBLE_BUFFER;
         int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
         splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
     } else {
-        splitData.inputBufferSize = splitData.nOutputInner * dInputInner * hInputInner * 
+        splitData.inputBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
                                     wInputInner * cAligned * baseData.inputBytes;
-        splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner * 
+        splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
                                    wInputInner * cAligned * baseData.inputBytes;
-        splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner * 
+        splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner *
                                      splitData.hOutputInner * splitData.wOutputInner * cAligned * FLOAT32_SIZE;
-        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.dOutputInner * 
+        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * splitData.dOutputInner *
                                      splitData.hOutputInner * splitData.wOutputInner * baseData.indexBytes;
         
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;

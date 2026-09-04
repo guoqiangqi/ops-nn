@@ -220,6 +220,10 @@ bool Pool3DGradNDHWCSmallKernelCommonTiling::TrySplitAlignC()
             }
         }
         splitData.cOutputInner = bestSplit * baseData.moveDataNumCacheLine;
+        // 封顶 proDataNumInOneBeat，保证 kernel gather 路径 wFactor >= 1
+        if (splitData.cOutputInner > baseData.proDataNumInOneBeat) {
+            splitData.cOutputInner = baseData.proDataNumInOneBeat;
+        }
         return true;
     }
     return false;

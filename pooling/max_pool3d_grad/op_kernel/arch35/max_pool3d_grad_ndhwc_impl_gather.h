@@ -10,7 +10,11 @@
 
 /*!
  * \file max_pool3d_grad_ndhwc_impl_gather.h
- * \brief NDHWC Small Kernel 正向 Gather 实现
+ * \brief NDHWC Small Kernel 正向 Gather/BigC 实现
+ *
+ *  UB 布局（per-W cAligned）: [n][d][h][w][cAligned]
+ *  argmax 布局（dense）:      [n][d][h][w][C]
+ *  窗口偏移只用 UB 尺寸×dilation；pooling stride 烘在 gather 索引与 argmax 坐标生成里
  */
 
 #ifndef MAX_POOL3D_GRAD_NDHWC_IMPL_GATHER_H
@@ -29,35 +33,51 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     const Pool3DGradNDHWCTilingData& tilingData)
 {
     tilingData_ = tilingData;
-    
+
     blockIdx_ = GetBlockIdx();
     if (blockIdx_ >= tilingData_.base.usedCoreNum) {
         return;
     }
-    
+
     xGm_.SetGlobalBuffer((__gm__ T*)origX);
     yGm_.SetGlobalBuffer((__gm__ T*)y);
     gradGm_.SetGlobalBuffer((__gm__ T*)grad);
     argmaxGm_.SetGlobalBuffer((__gm__ INDEX_T*)origY);
-    
+
     cDim_ = tilingData_.cDim;
     curCoreProcessNum_ = tilingData_.base.normalCoreProcessNum;
     isBigKernel_ = tilingData_.isBigKernel;
-    
+
     // 1. 持久化 buffer（跨 forward/backward）
     pipe_.InitBuffer(argmaxBuff_, tilingData_.base.argmaxBufferSize);
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
-    
+
     // 2. TBufPool alias: forward/backward 分时复用同一块 UB
-    int64_t forwardSize = tilingData_.base.inputBufferSize * BUFFER_NUM;
-    int64_t backwardSize = tilingData_.base.gradBufferSize * BUFFER_NUM + 
+    int64_t mergeBufSize = 0;
+    if (isBigKernel_) {
+        int64_t cAlignedMax = ops::CeilAlign(tilingData_.cOutputInner,
+                                             static_cast<int64_t>(BLOCK_SIZE / sizeof(T)));
+        mergeBufSize = (cAlignedMax * static_cast<int64_t>(sizeof(T)) > MERGE_BUF_ALIGN)
+                           ? cAlignedMax * static_cast<int64_t>(sizeof(T))
+                           : static_cast<int64_t>(MERGE_BUF_ALIGN);
+    }
+    int64_t forwardSize = tilingData_.base.inputBufferSize * BUFFER_NUM + mergeBufSize;
+    int64_t backwardSize = tilingData_.base.gradBufferSize * BUFFER_NUM +
                            tilingData_.base.outputBufferSize * BUFFER_NUM;
     totalStageBufferSize_ = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-    
+
     pipe_.InitBufPool(forwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_));
     pipe_.InitBufPool(backwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_), forwardBufPool_);  // alias
-    
-    // 3. 大 kernel 专属变量
+
+    // 3. 从 TBufPool 创建 stage queues
+    forwardBufPool_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
+    if (isBigKernel_) {
+        forwardBufPool_.InitBuffer(maxValBuf_, static_cast<uint32_t>(mergeBufSize));
+    }
+    backwardBufPool_.InitBuffer(gradQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.gradBufferSize));
+    backwardBufPool_.InitBuffer(outputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.outputBufferSize));
+
+    // 4. 大 kernel 专属变量
     if (isBigKernel_) {
         maxCount_ = tilingData_.base.inputBufferSize / sizeof(T);
     }
@@ -69,17 +89,21 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     if (blockIdx_ >= tilingData_.base.usedCoreNum) {
         return;
     }
-    
-    __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.Get<INDEX_T>().GetPhyAddr();
-    
+
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; ++loopNum) {
         ScalarCompute(loopNum);
-        
-        // === Forward: input → Gather → argmax ===
+
+        // === Forward: input → Gather/BigC/BigKernel → argmax ===
+        // 大 kernel：inputBufferSize 仅为单个 kernel 窗口，不能整 tile 加载，
+        // 由 ForwardBigKernel 内部逐窗口 CopyInWindow
         ForwardScalarCompute();
-        ForwardCopyIn();
-        Forward();
-        
+        if (isBigKernel_) {
+            ForwardBigKernel();
+        } else {
+            ForwardCopyIn();
+            Forward();
+        }
+
         // === Backward: grad → Scatter → output ===
         CopyInGrad();
         Backward();
@@ -91,13 +115,13 @@ template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ScalarCompute(int64_t loopNum)
 {
     int64_t baseBlockIdx = blockIdx_ * tilingData_.base.normalCoreProcessNum + loopNum;
-    
+
     // 5D 分解: N → C → D → H → W
     int64_t cOuter = tilingData_.cOutputOuter;
     int64_t dOuter = tilingData_.base.dOutputOuter;
     int64_t hOuter = tilingData_.base.hOutputOuter;
     int64_t wOuter = tilingData_.base.wOutputOuter;
-    
+
     nAxisIndex_ = baseBlockIdx / (cOuter * dOuter * hOuter * wOuter);
     int64_t rem1 = baseBlockIdx % (cOuter * dOuter * hOuter * wOuter);
     cAxisIndex_ = rem1 / (dOuter * hOuter * wOuter);
@@ -106,90 +130,426 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     int64_t rem3 = rem2 % (hOuter * wOuter);
     hAxisIndex_ = rem3 / wOuter;
     wAxisIndex_ = rem3 % wOuter;
-    
+
     // 计算实际大小（处理尾部）
-    nOutputActual_ = (nAxisIndex_ == tilingData_.base.highAxisOuter - 1) ? 
+    nOutputActual_ = (nAxisIndex_ == tilingData_.base.highAxisOuter - 1) ?
                      tilingData_.base.highAxisTail : tilingData_.base.highAxisInner;
-    cOutputActual_ = (cAxisIndex_ == cOuter - 1) ? 
+    cOutputActual_ = (cAxisIndex_ == cOuter - 1) ?
                      tilingData_.cOutputTail : tilingData_.cOutputInner;
-    dOutputActual_ = (dAxisIndex_ == dOuter - 1) ? 
+    dOutputActual_ = (dAxisIndex_ == dOuter - 1) ?
                      tilingData_.base.dOutputTail : tilingData_.base.dOutputInner;
-    hOutputActual_ = (hAxisIndex_ == hOuter - 1) ? 
+    hOutputActual_ = (hAxisIndex_ == hOuter - 1) ?
                      tilingData_.base.hOutputTail : tilingData_.base.hOutputInner;
-    wOutputActual_ = (wAxisIndex_ == wOuter - 1) ? 
+    wOutputActual_ = (wAxisIndex_ == wOuter - 1) ?
                      tilingData_.base.wOutputTail : tilingData_.base.wOutputInner;
-    
+
     // 从输出反推输入范围
-    dArgmaxActualStart_ = PStart(dAxisIndex_ * tilingData_.base.dOutputInner, 
-                                  tilingData_.base.padD, tilingData_.base.dKernel, 
+    dArgmaxActualStart_ = PStart(dAxisIndex_ * tilingData_.base.dOutputInner,
+                                  tilingData_.base.padD, tilingData_.base.dKernel,
                                   tilingData_.base.dilationD, tilingData_.base.dStride);
-    dArgmaxActualEnd_ = PEnd(dAxisIndex_ * tilingData_.base.dOutputInner + dOutputActual_ - 1, 
+    dArgmaxActualEnd_ = PEnd(dAxisIndex_ * tilingData_.base.dOutputInner + dOutputActual_ - 1,
                               tilingData_.base.padD, tilingData_.base.dStride, tilingData_.base.dArgmax);
-    hArgmaxActualStart_ = PStart(hAxisIndex_ * tilingData_.base.hOutputInner, 
-                                  tilingData_.base.padH, tilingData_.base.hKernel, 
+    hArgmaxActualStart_ = PStart(hAxisIndex_ * tilingData_.base.hOutputInner,
+                                  tilingData_.base.padH, tilingData_.base.hKernel,
                                   tilingData_.base.dilationH, tilingData_.base.hStride);
-    hArgmaxActualEnd_ = PEnd(hAxisIndex_ * tilingData_.base.hOutputInner + hOutputActual_ - 1, 
+    hArgmaxActualEnd_ = PEnd(hAxisIndex_ * tilingData_.base.hOutputInner + hOutputActual_ - 1,
                               tilingData_.base.padH, tilingData_.base.hStride, tilingData_.base.hArgmax);
-    wArgmaxActualStart_ = PStart(wAxisIndex_ * tilingData_.base.wOutputInner, 
-                                  tilingData_.base.padW, tilingData_.base.wKernel, 
+    wArgmaxActualStart_ = PStart(wAxisIndex_ * tilingData_.base.wOutputInner,
+                                  tilingData_.base.padW, tilingData_.base.wKernel,
                                   tilingData_.base.dilationW, tilingData_.base.wStride);
-    wArgmaxActualEnd_ = PEnd(wAxisIndex_ * tilingData_.base.wOutputInner + wOutputActual_ - 1, 
+    wArgmaxActualEnd_ = PEnd(wAxisIndex_ * tilingData_.base.wOutputInner + wOutputActual_ - 1,
                               tilingData_.base.padW, tilingData_.base.wStride, tilingData_.base.wArgmax);
-    
+
     dArgmaxActual_ = dArgmaxActualEnd_ - dArgmaxActualStart_;
     hArgmaxActual_ = hArgmaxActualEnd_ - hArgmaxActualStart_;
     wArgmaxActual_ = wArgmaxActualEnd_ - wArgmaxActualStart_;
-    
+
     // C 轴偏移
     cAxisGradOffset_ = cAxisIndex_ * tilingData_.cOutputInner;
-    
+
     // 辅助变量
     isPad_ = (tilingData_.base.padD != 0 || tilingData_.base.padH != 0 || tilingData_.base.padW != 0 ||
               tilingData_.base.padDBack != 0 || tilingData_.base.padHBack != 0 || tilingData_.base.padWBack != 0);
-    vlT2_ = 256 / sizeof(INDEX_T);  // VReg 容量（以 INDEX_T 元素数计）
+    vlT2_ = platform::GetVRegSize() / sizeof(INDEX_T);
     argmaxBufferSize_ = tilingData_.base.argmaxBufferSize;
 }
+
+// ==================== 策略级联（2× headroom，从大单位到小） ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ForwardComputeTile()
 {
-    // TODO: 实现
-    // 遍历当前 tile 的所有输出位置
-    // for (nIdx, dIdx, hIdx, wIdx) {
-    //     ProcessWNDHWC(nIdx, dIdx, hIdx, wIdx);
-    // }
+    __ubuf__ T* xAddr = xForwardAddr_;
+    __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.Get<INDEX_T>().GetPhyAddr();
+
+    int64_t vlT2 = V_REG_SIZE / sizeof(INDEX_T);
+    int64_t C = cOutputActual_;
+    int64_t wc = wOutputActual_ * C;
+    int64_t hwc = hOutputActual_ * wc;
+    int64_t dhwc = dOutputActual_ * hwc;
+    int64_t ndhwc = nOutputActual_ * dhwc;
+
+    if (vlT2 >= DOUBLE_HEAD * ndhwc) {
+        MultiNcGather(xAddr, argmaxAddr, 0, 0, 0, 0);
+    } else if (vlT2 >= DOUBLE_HEAD * dhwc) {
+        MultiDepGather(xAddr, argmaxAddr, 0, 0, 0, 0);
+    } else if (vlT2 >= DOUBLE_HEAD * hwc) {
+        MultiRowGather(xAddr, argmaxAddr, 0, 0, 0, 0);
+    } else {
+        SingleRowGather(xAddr, argmaxAddr, 0, 0, 0, 0);
+    }
 }
 
-template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ProcessWNDHWC(
-    int64_t nIdx, int64_t cIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx)
-{
-    // TODO: 实现
-    // 1. 根据 gatherMode_ 选择 Gather 策略
-    // 2. 调用对应的 Gather 方法 (SingleRowGather / MultiRowGather / MultiDepGather / MultiNcGather)
-    // 3. 在 Gather 方法中执行 MaxPool + argmax 记录
-}
+// ==================== 核心 kernel 窗口计算（__simd_callee__） ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ConvertIndexNDHWC(
-    __ubuf__ INDEX_T* argmaxAddr, int64_t offset,
-    int64_t d, int64_t h, int64_t w)
+__simd_callee__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ProcessWNDHWCKernel(
+    __ubuf__ T* xAddr, int32_t hOffset,
+    uint32_t colStride, uint32_t rowStride, uint32_t depStride,
+    Reg::RegTensor<int32_t>& indexReg,
+    uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
+    uint16_t repeatElem,
+    Reg::RegTensor<INDEX_T>& argmaxDStart, Reg::RegTensor<INDEX_T>& argmaxHStart,
+    Reg::RegTensor<INDEX_T>& argmaxWStart,
+    Reg::RegTensor<INDEX_T>& argmaxDRes, Reg::RegTensor<INDEX_T>& argmaxHRes,
+    Reg::RegTensor<INDEX_T>& argmaxWRes,
+    uint32_t dDilation, uint32_t hDilation, uint32_t wDilation)
 {
-    // TODO: 实现
-    // 将 Gather 索引转换为 NDHWC 线性索引
-    // NDHWC 索引 = ((d * hOut + h) * wOut + w) * C + c
-    // 使用 FastDiv 优化除法
+    Reg::RegTensor<int32_t> indexWithOffset;
+    Reg::RegTensor<T> calcReg;
+    Reg::RegTensor<T> maxReg;
+    Reg::RegTensor<INDEX_T> candReg;
+
+    Reg::MaskReg allMaskU32 = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
+    Reg::MaskReg allMaskIdx = Reg::CreateMask<INDEX_T, Reg::MaskPattern::ALL>();
+    uint32_t gatherCount = static_cast<uint32_t>(repeatElem);
+    Reg::MaskReg gatherMask = Reg::UpdateMask<T>(gatherCount);
+    Reg::MaskReg gtMask, neMask;
+
+    PoolUtils::Compute::DuplicateNegInfRegVF<T>(maxReg);
+
+    for (uint16_t d = 0; d < dKernel; d++) {
+        for (uint16_t h = 0; h < hKernel; h++) {
+            for (uint16_t w = 0; w < wKernel; w++) {
+                // 窗口偏移：只用 UB 尺寸 × dilation（pooling stride 已烘在 indexReg / start 寄存器里）
+                int32_t relIndex = d * depStride * dDilation
+                                 + h * rowStride * hDilation
+                                 + w * colStride * wDilation;
+                int32_t offset = hOffset + relIndex;
+
+                Reg::Adds(indexWithOffset, indexReg, offset, allMaskU32);
+
+                if constexpr (std::is_same<T, float>::value) {
+                    Reg::DataCopyGather(calcReg, xAddr, (Reg::RegTensor<uint32_t>&)indexWithOffset, gatherMask);
+                } else {
+                    Reg::RegTensor<uint16_t> indexConvert;
+                    Reg::Pack(indexConvert, indexWithOffset);
+                    Reg::DataCopyGather(calcReg, xAddr, indexConvert, gatherMask);
+                }
+
+                Reg::Compare<T, CMPMODE::GT>(gtMask, calcReg, maxReg, gatherMask);
+                Reg::Compare<T, CMPMODE::NE>(neMask, calcReg, calcReg, gatherMask);
+                Reg::MaskOr(gtMask, gtMask, neMask, gatherMask);
+
+                if constexpr (sizeof(INDEX_T) / sizeof(T) == 1) {
+                    Reg::Adds(candReg, argmaxDStart, static_cast<INDEX_T>(d * dDilation), allMaskIdx);
+                    Reg::Select(argmaxDRes, candReg, argmaxDRes, gtMask);
+                    Reg::Adds(candReg, argmaxHStart, static_cast<INDEX_T>(h * hDilation), allMaskIdx);
+                    Reg::Select(argmaxHRes, candReg, argmaxHRes, gtMask);
+                    Reg::Adds(candReg, argmaxWStart, static_cast<INDEX_T>(w * wDilation), allMaskIdx);
+                    Reg::Select(argmaxWRes, candReg, argmaxWRes, gtMask);
+                } else {
+                    Reg::MaskReg gtMaskUnpack;
+                    Reg::UnPack(gtMaskUnpack, gtMask);
+                    Reg::Adds(candReg, argmaxDStart, static_cast<INDEX_T>(d * dDilation), allMaskIdx);
+                    Reg::Select(argmaxDRes, candReg, argmaxDRes, gtMaskUnpack);
+                    Reg::Adds(candReg, argmaxHStart, static_cast<INDEX_T>(h * hDilation), allMaskIdx);
+                    Reg::Select(argmaxHRes, candReg, argmaxHRes, gtMaskUnpack);
+                    Reg::Adds(candReg, argmaxWStart, static_cast<INDEX_T>(w * wDilation), allMaskIdx);
+                    Reg::Select(argmaxWRes, candReg, argmaxWRes, gtMaskUnpack);
+                }
+
+                Reg::Max(maxReg, maxReg, calcReg, gatherMask);
+            }
+        }
+    }
 }
+
+// ==================== argmax 组合 + clamp + 写出（__simd_callee__） ====================
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_callee__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ComposeAndStoreArgmax(
+    Reg::RegTensor<INDEX_T>& argmaxDRes, Reg::RegTensor<INDEX_T>& argmaxHRes,
+    Reg::RegTensor<INDEX_T>& argmaxWRes,
+    __ubuf__ INDEX_T* argmaxAddr, uint16_t repeatElem,
+    int32_t hInput, int32_t wInput, uint32_t isPad)
+{
+    Reg::MaskReg allMaskIdx = Reg::CreateMask<INDEX_T, Reg::MaskPattern::ALL>();
+
+    if (isPad) {
+        Reg::RegTensor<INDEX_T> zeroReg;
+        Reg::MaskReg ltMask;
+        Reg::Duplicate(zeroReg, static_cast<INDEX_T>(0));
+        Reg::Compare<INDEX_T, CMPMODE::LT>(ltMask, argmaxDRes, zeroReg, allMaskIdx);
+        Reg::Select(argmaxDRes, zeroReg, argmaxDRes, ltMask);
+        Reg::Compare<INDEX_T, CMPMODE::LT>(ltMask, argmaxHRes, zeroReg, allMaskIdx);
+        Reg::Select(argmaxHRes, zeroReg, argmaxHRes, ltMask);
+        Reg::Compare<INDEX_T, CMPMODE::LT>(ltMask, argmaxWRes, zeroReg, allMaskIdx);
+        Reg::Select(argmaxWRes, zeroReg, argmaxWRes, ltMask);
+    }
+
+    Reg::RegTensor<INDEX_T> argmaxRes;
+    Reg::RegTensor<INDEX_T> tmp;
+    Reg::Muls(argmaxRes, argmaxDRes, static_cast<INDEX_T>(hInput * wInput), allMaskIdx);
+    Reg::Muls(tmp, argmaxHRes, static_cast<INDEX_T>(wInput), allMaskIdx);
+    Reg::Add(argmaxRes, argmaxRes, tmp, allMaskIdx);
+    Reg::Add(argmaxRes, argmaxRes, argmaxWRes, allMaskIdx);
+
+    Reg::UnalignReg u1;
+    Reg::DataCopyUnAlign(argmaxAddr, argmaxRes, u1, repeatElem);
+    Reg::DataCopyUnAlignPost(argmaxAddr, u1, 0);
+}
+
+// ==================== 四级 VF 包装（各自生成 gather 索引 + argmax 坐标） ====================
+
+// WC: lane = (w, c)
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ProcessWNDHWC(
+    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
+    uint16_t repeatElem, uint16_t cChunk, uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
+    uint32_t colStride, uint32_t rowStride, uint32_t depStride,
+    uint32_t wBaseStep,
+    int32_t dOrigin, int32_t hOrigin, int32_t wOrigin, int32_t sW,
+    int32_t hInput, int32_t wInput,
+    uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, uint32_t isPad)
+{
+    Reg::RegTensor<int32_t> indexReg;
+    Reg::RegTensor<INDEX_T> dStart, hStart, wStart, dRes, hRes, wRes;
+    Reg::MaskReg allMaskIdx = Reg::CreateMask<INDEX_T, Reg::MaskPattern::ALL>();
+
+    // gather 索引: lane i → w(i/C)*wBaseStep + (i%C)
+    PoolUtils::Index::GenGatterIndex2DVF<int32_t>(indexReg, static_cast<int32_t>(wBaseStep),
+                                                   static_cast<int32_t>(cChunk), 1);
+    // argmax 坐标: w 分量 rate=sW，h/d 为常量
+    PoolUtils::Index::GenGatterIndex2DVF<INDEX_T>(wStart, static_cast<INDEX_T>(sW),
+                                                   static_cast<INDEX_T>(cChunk), 0);
+    Reg::Adds(wStart, wStart, static_cast<INDEX_T>(wOrigin), allMaskIdx);
+    Reg::Duplicate(hStart, static_cast<INDEX_T>(hOrigin));
+    Reg::Duplicate(dStart, static_cast<INDEX_T>(dOrigin));
+    Reg::Copy(dRes, dStart, allMaskIdx);
+    Reg::Copy(hRes, hStart, allMaskIdx);
+    Reg::Copy(wRes, wStart, allMaskIdx);
+
+    ProcessWNDHWCKernel(xAddr, 0, colStride, rowStride, depStride, indexReg,
+                        dKernel, hKernel, wKernel, repeatElem,
+                        dStart, hStart, wStart, dRes, hRes, wRes,
+                        dDilation, hDilation, wDilation);
+
+    ComposeAndStoreArgmax(dRes, hRes, wRes, argmaxAddr, repeatElem, hInput, wInput, isPad);
+}
+
+// HWC: lane = (h, w, c)
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ProcessWNDHWC2D(
+    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
+    uint16_t repeatElem, uint16_t cChunk, uint16_t wOut,
+    uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
+    uint32_t colStride, uint32_t rowStride, uint32_t depStride,
+    uint32_t wBaseStep, uint32_t hBaseStep,
+    int32_t dOrigin, int32_t hOrigin, int32_t wOrigin, int32_t sW, int32_t sH,
+    int32_t hInput, int32_t wInput,
+    uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, uint32_t isPad)
+{
+    Reg::RegTensor<int32_t> indexReg;
+    Reg::RegTensor<INDEX_T> dStart, hStart, wStart, dRes, hRes, wRes;
+    Reg::MaskReg allMaskIdx = Reg::CreateMask<INDEX_T, Reg::MaskPattern::ALL>();
+    int32_t wcChunk = static_cast<int32_t>(wOut) * static_cast<int32_t>(cChunk);
+
+    PoolUtils::Index::GenGatterIndex3DVF<int32_t>(indexReg, static_cast<int32_t>(hBaseStep), wcChunk,
+                                                   static_cast<int32_t>(wBaseStep),
+                                                   static_cast<int32_t>(cChunk), 1);
+    PoolUtils::Index::GenGatterIndex3DVF<INDEX_T>(hStart, static_cast<INDEX_T>(sH), wcChunk, 0,
+                                                   static_cast<INDEX_T>(cChunk), 0);
+    PoolUtils::Index::GenGatterIndex3DVF<INDEX_T>(wStart, 0, wcChunk, static_cast<INDEX_T>(sW),
+                                                   static_cast<INDEX_T>(cChunk), 0);
+    Reg::Adds(hStart, hStart, static_cast<INDEX_T>(hOrigin), allMaskIdx);
+    Reg::Adds(wStart, wStart, static_cast<INDEX_T>(wOrigin), allMaskIdx);
+    Reg::Duplicate(dStart, static_cast<INDEX_T>(dOrigin));
+    Reg::Copy(dRes, dStart, allMaskIdx);
+    Reg::Copy(hRes, hStart, allMaskIdx);
+    Reg::Copy(wRes, wStart, allMaskIdx);
+
+    ProcessWNDHWCKernel(xAddr, 0, colStride, rowStride, depStride, indexReg,
+                        dKernel, hKernel, wKernel, repeatElem,
+                        dStart, hStart, wStart, dRes, hRes, wRes,
+                        dDilation, hDilation, wDilation);
+
+    ComposeAndStoreArgmax(dRes, hRes, wRes, argmaxAddr, repeatElem, hInput, wInput, isPad);
+}
+
+// DHWC: lane = (d, h, w, c)
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ProcessWNDHWC3D(
+    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
+    uint16_t repeatElem, uint16_t cChunk, uint16_t wOut, uint16_t hOut,
+    uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
+    uint32_t colStride, uint32_t rowStride, uint32_t depStride,
+    uint32_t wBaseStep, uint32_t hBaseStep, uint32_t dBaseStep,
+    int32_t dOrigin, int32_t hOrigin, int32_t wOrigin, int32_t sD, int32_t sW, int32_t sH,
+    int32_t hInput, int32_t wInput,
+    uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, uint32_t isPad)
+{
+    Reg::RegTensor<int32_t> indexReg;
+    Reg::RegTensor<INDEX_T> dStart, hStart, wStart, dRes, hRes, wRes;
+    Reg::MaskReg allMaskIdx = Reg::CreateMask<INDEX_T, Reg::MaskPattern::ALL>();
+    int32_t wcChunk = static_cast<int32_t>(wOut) * static_cast<int32_t>(cChunk);
+    int32_t hwcChunk = static_cast<int32_t>(hOut) * wcChunk;
+
+    PoolUtils::Index::GenGatterIndex4DVF<int32_t>(indexReg, static_cast<int32_t>(dBaseStep), hwcChunk,
+                                                   static_cast<int32_t>(hBaseStep), wcChunk,
+                                                   static_cast<int32_t>(wBaseStep),
+                                                   static_cast<int32_t>(cChunk), 1);
+    PoolUtils::Index::GenGatterIndex4DVF<INDEX_T>(dStart, static_cast<INDEX_T>(sD), hwcChunk, 0,
+                                                   wcChunk, 0, static_cast<INDEX_T>(cChunk), 0);
+    PoolUtils::Index::GenGatterIndex4DVF<INDEX_T>(hStart, 0, hwcChunk, static_cast<INDEX_T>(sH),
+                                                   wcChunk, 0, static_cast<INDEX_T>(cChunk), 0);
+    PoolUtils::Index::GenGatterIndex4DVF<INDEX_T>(wStart, 0, hwcChunk, 0,
+                                                   wcChunk, static_cast<INDEX_T>(sW),
+                                                   static_cast<INDEX_T>(cChunk), 0);
+    Reg::Adds(dStart, dStart, static_cast<INDEX_T>(dOrigin), allMaskIdx);
+    Reg::Adds(hStart, hStart, static_cast<INDEX_T>(hOrigin), allMaskIdx);
+    Reg::Adds(wStart, wStart, static_cast<INDEX_T>(wOrigin), allMaskIdx);
+    Reg::Copy(dRes, dStart, allMaskIdx);
+    Reg::Copy(hRes, hStart, allMaskIdx);
+    Reg::Copy(wRes, wStart, allMaskIdx);
+
+    ProcessWNDHWCKernel(xAddr, 0, colStride, rowStride, depStride, indexReg,
+                        dKernel, hKernel, wKernel, repeatElem,
+                        dStart, hStart, wStart, dRes, hRes, wRes,
+                        dDilation, hDilation, wDilation);
+
+    ComposeAndStoreArgmax(dRes, hRes, wRes, argmaxAddr, repeatElem, hInput, wInput, isPad);
+}
+
+// NDHWC: lane = (n, d, h, w, c)
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ProcessWNDHWC4D(
+    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
+    uint16_t repeatElem, uint16_t cChunk, uint16_t wOut, uint16_t hOut, uint16_t dOut,
+    uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
+    uint32_t colStride, uint32_t rowStride, uint32_t depStride,
+    uint32_t wBaseStep, uint32_t hBaseStep, uint32_t dBaseStep, uint32_t ncBaseStep,
+    int32_t dOrigin, int32_t hOrigin, int32_t wOrigin, int32_t sD, int32_t sW, int32_t sH,
+    int32_t hInput, int32_t wInput,
+    uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, uint32_t isPad)
+{
+    Reg::RegTensor<int32_t> indexReg;
+    Reg::RegTensor<INDEX_T> dStart, hStart, wStart, dRes, hRes, wRes;
+    Reg::MaskReg allMaskIdx = Reg::CreateMask<INDEX_T, Reg::MaskPattern::ALL>();
+    int32_t wcChunk = static_cast<int32_t>(wOut) * static_cast<int32_t>(cChunk);
+    int32_t hwcChunk = static_cast<int32_t>(hOut) * wcChunk;
+    int32_t dhwcChunk = static_cast<int32_t>(dOut) * hwcChunk;
+
+    PoolUtils::Index::GenGatterIndex5DVF<int32_t>(indexReg, static_cast<int32_t>(ncBaseStep), dhwcChunk,
+                                                   static_cast<int32_t>(dBaseStep), hwcChunk,
+                                                   static_cast<int32_t>(hBaseStep), wcChunk,
+                                                   static_cast<int32_t>(wBaseStep),
+                                                   static_cast<int32_t>(cChunk), 1);
+    PoolUtils::Index::GenGatterIndex5DVF<INDEX_T>(dStart, 0, dhwcChunk, static_cast<INDEX_T>(sD),
+                                                   hwcChunk, 0, wcChunk, 0,
+                                                   static_cast<INDEX_T>(cChunk), 0);
+    PoolUtils::Index::GenGatterIndex5DVF<INDEX_T>(hStart, 0, dhwcChunk, 0,
+                                                   hwcChunk, static_cast<INDEX_T>(sH), wcChunk, 0,
+                                                   static_cast<INDEX_T>(cChunk), 0);
+    PoolUtils::Index::GenGatterIndex5DVF<INDEX_T>(wStart, 0, dhwcChunk, 0,
+                                                   hwcChunk, 0, wcChunk, static_cast<INDEX_T>(sW),
+                                                   static_cast<INDEX_T>(cChunk), 0);
+    Reg::Adds(dStart, dStart, static_cast<INDEX_T>(dOrigin), allMaskIdx);
+    Reg::Adds(hStart, hStart, static_cast<INDEX_T>(hOrigin), allMaskIdx);
+    Reg::Adds(wStart, wStart, static_cast<INDEX_T>(wOrigin), allMaskIdx);
+    Reg::Copy(dRes, dStart, allMaskIdx);
+    Reg::Copy(hRes, hStart, allMaskIdx);
+    Reg::Copy(wRes, wStart, allMaskIdx);
+
+    ProcessWNDHWCKernel(xAddr, 0, colStride, rowStride, depStride, indexReg,
+                        dKernel, hKernel, wKernel, repeatElem,
+                        dStart, hStart, wStart, dRes, hRes, wRes,
+                        dDilation, hDilation, wDilation);
+
+    ComposeAndStoreArgmax(dRes, hRes, wRes, argmaxAddr, repeatElem, hInput, wInput, isPad);
+}
+
+// ==================== 四级 Gather 策略（__aicore__ 外层循环） ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::SingleRowGather(
     __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
     int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx)
 {
-    // TODO: 实现
-    // W 维度大，逐行处理
-    // 三层循环：d, h, w
-    // 内层：Gather + Max + argmax 记录
+    constexpr uint32_t DOUBLE_HEAD = 2;
+    (void)nIdx; (void)dIdx; (void)hIdx; (void)wIdx; (void)DOUBLE_HEAD;
+
+    uint16_t C = static_cast<uint16_t>(cOutputActual_);
+    uint16_t dKernel = tilingData_.base.dKernel;
+    uint16_t hKernel = tilingData_.base.hKernel;
+    uint16_t wKernel = tilingData_.base.wKernel;
+    uint32_t colStride = static_cast<uint32_t>(cAligned_);
+    uint32_t rowStride = static_cast<uint32_t>(wInputActualPad_ * cAligned_);
+    uint32_t depStride = static_cast<uint32_t>(hInputActualPad_ * rowStride);
+    uint32_t wBaseStep = static_cast<uint32_t>(tilingData_.base.wStride * cAligned_);
+    int32_t dOrigin = static_cast<int32_t>(dArgmaxActualStart_ * tilingData_.base.dStride - tilingData_.base.padD);
+    int32_t hOrigin = static_cast<int32_t>(hArgmaxActualStart_ * tilingData_.base.hStride - tilingData_.base.padH);
+    int32_t wOrigin = static_cast<int32_t>(wArgmaxActualStart_ * tilingData_.base.wStride - tilingData_.base.padW);
+    int32_t sD = static_cast<int32_t>(tilingData_.base.dStride);
+    int32_t sH = static_cast<int32_t>(tilingData_.base.hStride);
+    int32_t sW = static_cast<int32_t>(tilingData_.base.wStride);
+    int32_t hInput = static_cast<int32_t>(tilingData_.base.hOutput);
+    int32_t wInput = static_cast<int32_t>(tilingData_.base.wOutput);
+    uint32_t dDilation = tilingData_.base.dilationD;
+    uint32_t hDilation = tilingData_.base.dilationH;
+    uint32_t wDilation = tilingData_.base.dilationW;
+    uint32_t isPad = isPad_ ? 1 : 0;
+
+    uint16_t vlT2 = static_cast<uint16_t>(V_REG_SIZE / sizeof(INDEX_T));
+    uint16_t wFactor = vlT2 / C;
+    uint16_t loopW = static_cast<uint16_t>(wOutputActual_ / wFactor);
+    uint16_t tailW = static_cast<uint16_t>(wOutputActual_ - loopW * wFactor);
+    if (tailW == 0) {
+        loopW = loopW - 1;
+        tailW = wFactor;
+    }
+    uint32_t wChunkElems = static_cast<uint32_t>(wFactor) * C;
+    uint32_t tailElems = static_cast<uint32_t>(tailW) * C;
+
+    // argmax dense [n][d][h][w][C]
+    uint32_t argH = static_cast<uint32_t>(wOutputActual_) * C;
+    uint32_t argD = static_cast<uint32_t>(hOutputActual_) * argH;
+    uint32_t argN = static_cast<uint32_t>(dOutputActual_) * argD;
+
+    for (int64_t n = 0; n < nOutputActual_; n++) {
+        for (int64_t d = 0; d < dOutputActual_; d++) {
+            for (int64_t h = 0; h < hOutputActual_; h++) {
+                int64_t xOff = n * ncBaseStep_ + d * dBaseStep_ + h * hBaseStep_;
+                int64_t argOff = static_cast<int64_t>(n) * argN + d * argD + h * argH;
+                for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
+                    int32_t wOriginEff = wOrigin + static_cast<int32_t>(wLoop * wFactor) * sW;
+                    ProcessWNDHWC(xAddr + xOff + static_cast<int64_t>(wLoop) * wFactor * wBaseStep,
+                                  argmaxAddr + argOff + static_cast<int64_t>(wLoop) * wChunkElems,
+                                  static_cast<uint16_t>(wChunkElems), C, dKernel, hKernel, wKernel,
+                                  colStride, rowStride, depStride, wBaseStep,
+                                  dOrigin, hOrigin, wOriginEff, sW,
+                                  hInput, wInput, dDilation, hDilation, wDilation, isPad);
+                }
+                int32_t wOriginTail = wOrigin + static_cast<int32_t>(loopW * wFactor) * sW;
+                ProcessWNDHWC(xAddr + xOff + static_cast<int64_t>(loopW) * wFactor * wBaseStep,
+                              argmaxAddr + argOff + static_cast<int64_t>(loopW) * wChunkElems,
+                              static_cast<uint16_t>(tailElems), C, dKernel, hKernel, wKernel,
+                              colStride, rowStride, depStride, wBaseStep,
+                              dOrigin, hOrigin, wOriginTail, sW,
+                              hInput, wInput, dDilation, hDilation, wDilation, isPad);
+            }
+        }
+    }
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -197,10 +557,68 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
     int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx)
 {
-    // TODO: 实现
-    // H×W 适中，多行并行
-    // 两层循环：d, h
-    // 内层：Gather + Max + argmax 记录
+    (void)nIdx; (void)dIdx; (void)hIdx; (void)wIdx;
+
+    uint16_t C = static_cast<uint16_t>(cOutputActual_);
+    uint16_t dKernel = tilingData_.base.dKernel;
+    uint16_t hKernel = tilingData_.base.hKernel;
+    uint16_t wKernel = tilingData_.base.wKernel;
+    uint32_t colStride = static_cast<uint32_t>(cAligned_);
+    uint32_t rowStride = static_cast<uint32_t>(wInputActualPad_ * cAligned_);
+    uint32_t depStride = static_cast<uint32_t>(hInputActualPad_ * rowStride);
+    uint32_t wBaseStep = static_cast<uint32_t>(tilingData_.base.wStride * cAligned_);
+    uint32_t hBaseStep = static_cast<uint32_t>(tilingData_.base.hStride * rowStride);
+    int32_t dOrigin = static_cast<int32_t>(dArgmaxActualStart_ * tilingData_.base.dStride - tilingData_.base.padD);
+    int32_t hOrigin = static_cast<int32_t>(hArgmaxActualStart_ * tilingData_.base.hStride - tilingData_.base.padH);
+    int32_t wOrigin = static_cast<int32_t>(wArgmaxActualStart_ * tilingData_.base.wStride - tilingData_.base.padW);
+    int32_t sD = static_cast<int32_t>(tilingData_.base.dStride);
+    int32_t sH = static_cast<int32_t>(tilingData_.base.hStride);
+    int32_t sW = static_cast<int32_t>(tilingData_.base.wStride);
+    int32_t hInput = static_cast<int32_t>(tilingData_.base.hOutput);
+    int32_t wInput = static_cast<int32_t>(tilingData_.base.wOutput);
+    uint32_t dDilation = tilingData_.base.dilationD;
+    uint32_t hDilation = tilingData_.base.dilationH;
+    uint32_t wDilation = tilingData_.base.dilationW;
+    uint32_t isPad = isPad_ ? 1 : 0;
+
+    uint16_t vlT2 = static_cast<uint16_t>(V_REG_SIZE / sizeof(INDEX_T));
+    uint16_t wOutA = static_cast<uint16_t>(wOutputActual_);
+    uint16_t hBatch = vlT2 / static_cast<uint16_t>(wOutA * C);
+    uint16_t hLoopTimes = static_cast<uint16_t>(hOutputActual_ / hBatch);
+    uint16_t hTail = static_cast<uint16_t>(hOutputActual_ - hLoopTimes * hBatch);
+    if (hTail == 0) {
+        hLoopTimes = hLoopTimes - 1;
+        hTail = hBatch;
+    }
+    uint32_t chunkElems = static_cast<uint32_t>(hBatch) * wOutA * C;
+    uint32_t tailElems = static_cast<uint32_t>(hTail) * wOutA * C;
+
+    uint32_t argH = static_cast<uint32_t>(wOutputActual_) * C;
+    uint32_t argD = static_cast<uint32_t>(hOutputActual_) * argH;
+    uint32_t argN = static_cast<uint32_t>(dOutputActual_) * argD;
+
+    for (int64_t n = 0; n < nOutputActual_; n++) {
+        for (int64_t d = 0; d < dOutputActual_; d++) {
+            int64_t xBase = n * ncBaseStep_ + d * dBaseStep_;
+            int64_t argBase = static_cast<int64_t>(n) * argN + d * argD;
+            for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
+                int32_t hOriginEff = hOrigin + static_cast<int32_t>(hLoop * hBatch) * sH;
+                ProcessWNDHWC2D(xAddr + xBase + static_cast<int64_t>(hLoop) * hBatch * hBaseStep_,
+                                argmaxAddr + argBase + static_cast<int64_t>(hLoop) * chunkElems,
+                                static_cast<uint16_t>(chunkElems), C, wOutA, dKernel, hKernel, wKernel,
+                                colStride, rowStride, depStride, wBaseStep, hBaseStep,
+                                dOrigin, hOriginEff, wOrigin, sW, sH,
+                                hInput, wInput, dDilation, hDilation, wDilation, isPad);
+            }
+            int32_t hOriginTail = hOrigin + static_cast<int32_t>(hLoopTimes * hBatch) * sH;
+            ProcessWNDHWC2D(xAddr + xBase + static_cast<int64_t>(hLoopTimes) * hBatch * hBaseStep_,
+                            argmaxAddr + argBase + static_cast<int64_t>(hLoopTimes) * chunkElems,
+                            static_cast<uint16_t>(tailElems), C, wOutA, dKernel, hKernel, wKernel,
+                            colStride, rowStride, depStride, wBaseStep, hBaseStep,
+                            dOrigin, hOriginTail, wOrigin, sW, sH,
+                            hInput, wInput, dDilation, hDilation, wDilation, isPad);
+        }
+    }
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -208,10 +626,69 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
     int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx)
 {
-    // TODO: 实现
-    // D×H×W 适中，多深度并行
-    // 单层循环：d
-    // 内层：Gather + Max + argmax 记录
+    (void)nIdx; (void)dIdx; (void)hIdx; (void)wIdx;
+
+    uint16_t C = static_cast<uint16_t>(cOutputActual_);
+    uint16_t dKernel = tilingData_.base.dKernel;
+    uint16_t hKernel = tilingData_.base.hKernel;
+    uint16_t wKernel = tilingData_.base.wKernel;
+    uint32_t colStride = static_cast<uint32_t>(cAligned_);
+    uint32_t rowStride = static_cast<uint32_t>(wInputActualPad_ * cAligned_);
+    uint32_t depStride = static_cast<uint32_t>(hInputActualPad_ * rowStride);
+    uint32_t wBaseStep = static_cast<uint32_t>(tilingData_.base.wStride * cAligned_);
+    uint32_t hBaseStep = static_cast<uint32_t>(tilingData_.base.hStride * rowStride);
+    uint32_t dBaseStep = static_cast<uint32_t>(tilingData_.base.dStride * depStride);
+    int32_t dOrigin = static_cast<int32_t>(dArgmaxActualStart_ * tilingData_.base.dStride - tilingData_.base.padD);
+    int32_t hOrigin = static_cast<int32_t>(hArgmaxActualStart_ * tilingData_.base.hStride - tilingData_.base.padH);
+    int32_t wOrigin = static_cast<int32_t>(wArgmaxActualStart_ * tilingData_.base.wStride - tilingData_.base.padW);
+    int32_t sD = static_cast<int32_t>(tilingData_.base.dStride);
+    int32_t sH = static_cast<int32_t>(tilingData_.base.hStride);
+    int32_t sW = static_cast<int32_t>(tilingData_.base.wStride);
+    int32_t hInput = static_cast<int32_t>(tilingData_.base.hOutput);
+    int32_t wInput = static_cast<int32_t>(tilingData_.base.wOutput);
+    uint32_t dDilation = tilingData_.base.dilationD;
+    uint32_t hDilation = tilingData_.base.dilationH;
+    uint32_t wDilation = tilingData_.base.dilationW;
+    uint32_t isPad = isPad_ ? 1 : 0;
+
+    uint16_t vlT2 = static_cast<uint16_t>(V_REG_SIZE / sizeof(INDEX_T));
+    uint16_t wOutA = static_cast<uint16_t>(wOutputActual_);
+    uint16_t hOutA = static_cast<uint16_t>(hOutputActual_);
+    uint16_t hwc = hOutA * wOutA * C;
+    uint16_t dBatch = vlT2 / hwc;
+    uint16_t dLoopTimes = static_cast<uint16_t>(dOutputActual_ / dBatch);
+    uint16_t dTail = static_cast<uint16_t>(dOutputActual_ - dLoopTimes * dBatch);
+    if (dTail == 0) {
+        dLoopTimes = dLoopTimes - 1;
+        dTail = dBatch;
+    }
+    uint32_t chunkElems = static_cast<uint32_t>(dBatch) * hwc;
+    uint32_t tailElems = static_cast<uint32_t>(dTail) * hwc;
+
+    uint32_t argH = static_cast<uint32_t>(wOutputActual_) * C;
+    uint32_t argD = static_cast<uint32_t>(hOutputActual_) * argH;
+    uint32_t argN = static_cast<uint32_t>(dOutputActual_) * argD;
+
+    for (int64_t n = 0; n < nOutputActual_; n++) {
+        int64_t xBase = n * ncBaseStep_;
+        int64_t argBase = static_cast<int64_t>(n) * argN;
+        for (uint16_t dLoop = 0; dLoop < dLoopTimes; dLoop++) {
+            int32_t dOriginEff = dOrigin + static_cast<int32_t>(dLoop * dBatch) * sD;
+            ProcessWNDHWC3D(xAddr + xBase + static_cast<int64_t>(dLoop) * dBatch * dBaseStep,
+                            argmaxAddr + argBase + static_cast<int64_t>(dLoop) * chunkElems,
+                            static_cast<uint16_t>(chunkElems), C, wOutA, hOutA, dKernel, hKernel, wKernel,
+                            colStride, rowStride, depStride, wBaseStep, hBaseStep, dBaseStep,
+                            dOriginEff, hOrigin, wOrigin, sD, sW, sH,
+                            hInput, wInput, dDilation, hDilation, wDilation, isPad);
+        }
+        int32_t dOriginTail = dOrigin + static_cast<int32_t>(dLoopTimes * dBatch) * sD;
+        ProcessWNDHWC3D(xAddr + xBase + static_cast<int64_t>(dLoopTimes) * dBatch * dBaseStep,
+                        argmaxAddr + argBase + static_cast<int64_t>(dLoopTimes) * chunkElems,
+                        static_cast<uint16_t>(tailElems), C, wOutA, hOutA, dKernel, hKernel, wKernel,
+                        colStride, rowStride, depStride, wBaseStep, hBaseStep, dBaseStep,
+                        dOriginTail, hOrigin, wOrigin, sD, sW, sH,
+                        hInput, wInput, dDilation, hDilation, wDilation, isPad);
+    }
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -219,9 +696,65 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
     int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx)
 {
-    // TODO: 实现
-    // N×D×H×W 全部适中，无外层循环
-    // 直接：Gather + Max + argmax 记录
+    (void)nIdx; (void)dIdx; (void)hIdx; (void)wIdx;
+
+    uint16_t C = static_cast<uint16_t>(cOutputActual_);
+    uint16_t dKernel = tilingData_.base.dKernel;
+    uint16_t hKernel = tilingData_.base.hKernel;
+    uint16_t wKernel = tilingData_.base.wKernel;
+    uint32_t colStride = static_cast<uint32_t>(cAligned_);
+    uint32_t rowStride = static_cast<uint32_t>(wInputActualPad_ * cAligned_);
+    uint32_t depStride = static_cast<uint32_t>(hInputActualPad_ * rowStride);
+    uint32_t wBaseStep = static_cast<uint32_t>(tilingData_.base.wStride * cAligned_);
+    uint32_t hBaseStep = static_cast<uint32_t>(tilingData_.base.hStride * rowStride);
+    uint32_t dBaseStep = static_cast<uint32_t>(tilingData_.base.dStride * depStride);
+    uint32_t ncBaseStep = static_cast<uint32_t>(dInputActualPad_ * depStride);
+    int32_t dOrigin = static_cast<int32_t>(dArgmaxActualStart_ * tilingData_.base.dStride - tilingData_.base.padD);
+    int32_t hOrigin = static_cast<int32_t>(hArgmaxActualStart_ * tilingData_.base.hStride - tilingData_.base.padH);
+    int32_t wOrigin = static_cast<int32_t>(wArgmaxActualStart_ * tilingData_.base.wStride - tilingData_.base.padW);
+    int32_t sD = static_cast<int32_t>(tilingData_.base.dStride);
+    int32_t sH = static_cast<int32_t>(tilingData_.base.hStride);
+    int32_t sW = static_cast<int32_t>(tilingData_.base.wStride);
+    int32_t hInput = static_cast<int32_t>(tilingData_.base.hOutput);
+    int32_t wInput = static_cast<int32_t>(tilingData_.base.wOutput);
+    uint32_t dDilation = tilingData_.base.dilationD;
+    uint32_t hDilation = tilingData_.base.dilationH;
+    uint32_t wDilation = tilingData_.base.dilationW;
+    uint32_t isPad = isPad_ ? 1 : 0;
+
+    uint16_t vlT2 = static_cast<uint16_t>(V_REG_SIZE / sizeof(INDEX_T));
+    uint16_t wOutA = static_cast<uint16_t>(wOutputActual_);
+    uint16_t hOutA = static_cast<uint16_t>(hOutputActual_);
+    uint16_t dOutA = static_cast<uint16_t>(dOutputActual_);
+    uint16_t dhwc = dOutA * hOutA * wOutA * C;
+    uint16_t ncBatch = vlT2 / dhwc;
+    uint16_t ncLoopTimes = static_cast<uint16_t>(nOutputActual_ / ncBatch);
+    uint16_t ncTail = static_cast<uint16_t>(nOutputActual_ - ncLoopTimes * ncBatch);
+    if (ncTail == 0) {
+        ncLoopTimes = ncLoopTimes - 1;
+        ncTail = ncBatch;
+    }
+    uint32_t chunkElems = static_cast<uint32_t>(ncBatch) * dhwc;
+    uint32_t tailElems = static_cast<uint32_t>(ncTail) * dhwc;
+
+    uint32_t argH = static_cast<uint32_t>(wOutputActual_) * C;
+    uint32_t argD = static_cast<uint32_t>(hOutputActual_) * argH;
+    uint32_t argN = static_cast<uint32_t>(dOutputActual_) * argD;
+
+    for (uint16_t ncLoop = 0; ncLoop < ncLoopTimes; ncLoop++) {
+        ProcessWNDHWC4D(xAddr + static_cast<int64_t>(ncLoop) * ncBatch * ncBaseStep,
+                        argmaxAddr + static_cast<int64_t>(ncLoop) * chunkElems,
+                        static_cast<uint16_t>(chunkElems), C, wOutA, hOutA, dOutA, dKernel, hKernel, wKernel,
+                        colStride, rowStride, depStride, wBaseStep, hBaseStep, dBaseStep, ncBaseStep,
+                        dOrigin, hOrigin, wOrigin, sD, sW, sH,
+                        hInput, wInput, dDilation, hDilation, wDilation, isPad);
+    }
+    ProcessWNDHWC4D(xAddr + static_cast<int64_t>(ncLoopTimes) * ncBatch * ncBaseStep,
+                    argmaxAddr + static_cast<int64_t>(ncLoopTimes) * chunkElems,
+                    static_cast<uint16_t>(tailElems), C, wOutA, hOutA, dOutA, dKernel, hKernel, wKernel,
+                    colStride, rowStride, depStride, wBaseStep, hBaseStep, dBaseStep, ncBaseStep,
+                    dOrigin, hOrigin, wOrigin, sD, sW, sH,
+                    hInput, wInput, dDilation, hDilation, wDilation, isPad);
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -240,58 +773,265 @@ __aicore__ inline int64_t MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RAN
     return (pos < pooledSize) ? pos : pooledSize;
 }
 
+// ==================== Forward Scalar / CopyIn / 分发 ====================
+
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ForwardScalarCompute()
 {
-    // TODO: 实现
-    // 计算正向阶段的输入偏移和 padding 信息
-    // 参考 NCDHW 的 ForwardScalarCompute
+    int64_t C = cOutputActual_;
+    int64_t ubBlockSize = platform::GetUbBlockSize();
+    cAligned_ = ops::CeilAlign(C, static_cast<int64_t>(ubBlockSize / sizeof(T)));
+
+    // 大C阈值：C*dtypeSize >= 64 走 LoadAlign（对齐 pool3d NOT_GATHER_THRESHOLD）
+    isBigC_ = (C * static_cast<int64_t>(sizeof(T)) >= NOT_GATHER_THRESHOLD) && (isBigKernel_ == 0);
+
+    // GM 步长（完整 C 布局）
+    inputStrideW_ = cDim_;
+    inputStrideH_ = tilingData_.base.wOutput * cDim_;
+    inputStrideD_ = tilingData_.base.hOutput * inputStrideH_;
+
+    // UB 内 padded 输入尺寸
+    dInputActualPad_ = (dOutputActual_ - 1) * tilingData_.base.dStride +
+                       (tilingData_.base.dKernel - 1) * tilingData_.base.dilationD + 1;
+    hInputActualPad_ = (hOutputActual_ - 1) * tilingData_.base.hStride +
+                       (tilingData_.base.hKernel - 1) * tilingData_.base.dilationH + 1;
+    wInputActualPad_ = (wOutputActual_ - 1) * tilingData_.base.wStride +
+                       (tilingData_.base.wKernel - 1) * tilingData_.base.dilationW + 1;
+    wInputActualAlignedPad_ = wInputActualPad_;
+
+    // Gather/BigC 公共步长（成员缓存）
+    ncBaseStep_ = static_cast<uint32_t>(dInputActualPad_ * hInputActualPad_ * wInputActualPad_ * cAligned_);
+    dBaseStep_ = static_cast<uint32_t>(tilingData_.base.dStride * hInputActualPad_ *
+                                       wInputActualPad_ * cAligned_);
+    hBaseStep_ = static_cast<uint32_t>(tilingData_.base.hStride * wInputActualPad_ * cAligned_);
+
+    // GM 偏移（镜像 NCDHW 结构 ×C）
+    forwardInputOffset_ = nAxisIndex_ * tilingData_.base.highAxisInner *
+                          tilingData_.base.dOutput * tilingData_.base.hOutput *
+                          tilingData_.base.wOutput * cDim_
+                        + dArgmaxActualStart_ * tilingData_.base.dStride *
+                          (tilingData_.base.hOutput * tilingData_.base.wOutput * cDim_)
+                        + hArgmaxActualStart_ * tilingData_.base.hStride *
+                          (tilingData_.base.wOutput * cDim_)
+                        + wArgmaxActualStart_ * tilingData_.base.wStride * cDim_
+                        + cAxisIndex_ * tilingData_.cOutputInner;
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ForwardCopyIn()
 {
-    // TODO: 实现
-    // 从 GM 加载 origX 到 UB
-    // NDHWC 格式：blockLen = wInputActual * C * sizeof(T)
-    // 使用 DataCopyPad 处理 padding
+    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
+    int64_t C = cOutputActual_;
+    int64_t ubBlockSize = platform::GetUbBlockSize();
+    // UB 行宽 = wPad * cAligned（per-W 32B 取整）
+    int64_t rowElt = wInputActualPad_ * cAligned_;
+
+    for (int64_t n = 0; n < nOutputActual_; n++) {
+        int64_t nGmOffset = forwardInputOffset_ + n * tilingData_.base.dOutput * inputStrideD_;
+        int64_t nUbElt = n * dInputActualPad_ * hInputActualPad_ * rowElt;
+
+        DataCopyExtParams copyParam;
+        copyParam.blockCount = static_cast<uint16_t>(wInputActualPad_);
+        copyParam.blockLen = static_cast<uint32_t>(C * sizeof(T));
+        copyParam.srcStride = static_cast<uint32_t>((cDim_ - C) * sizeof(T));
+        copyParam.dstStride = 0;
+        copyParam.rsv = 0;
+
+        LoopModeParams loopParam;
+        loopParam.loop1Size = static_cast<uint16_t>(hInputActualPad_);
+        loopParam.loop2Size = static_cast<uint16_t>(dInputActualPad_);
+        loopParam.loop1SrcStride = static_cast<uint32_t>(inputStrideH_ * sizeof(T));
+        loopParam.loop2SrcStride = static_cast<uint32_t>(inputStrideD_ * sizeof(T));
+        loopParam.loop1DstStride = static_cast<uint32_t>(rowElt * sizeof(T));
+        loopParam.loop2DstStride = static_cast<uint32_t>(hInputActualPad_ * rowElt * sizeof(T));
+
+        SetLoopModePara(loopParam, DataCopyMVType::OUT_TO_UB);
+        DataCopyPadExtParams<T> padExtParams = {false, 0, 0, 0};
+        DataCopyPad(xLocal[static_cast<uint32_t>(nUbElt)], xGm_[nGmOffset], copyParam, padExtParams);
+        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
+    }
+    inputQue_.EnQue(xLocal);
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::Forward()
 {
-    __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.Get<INDEX_T>().GetPhyAddr();
-    
-    if (isBigKernel_) {
-        ForwardBigKernel();
+    LocalTensor<T> xLocal = inputQue_.DeQue<T>();
+    xForwardAddr_ = (__ubuf__ T*)xLocal.GetPhyAddr();
+
+    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
+    Duplicate(argmaxLocal, INDEX_T(-1), argmaxBufferSize_ / sizeof(INDEX_T));
+    PipeBarrier<PIPE_ALL>();
+
+    if (isBigC_) {
+        BigCCompute(xForwardAddr_, (__ubuf__ INDEX_T*)argmaxLocal.GetPhyAddr());
     } else {
         ForwardComputeTile();
     }
+
+    inputQue_.FreeTensor(xLocal);
 }
+
+// ==================== 大C LoadAlign 路径 ====================
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_callee__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::MaxPoolSingleChannelWithArgmax(
+    __ubuf__ INDEX_T* argmaxAddr, __ubuf__ T* srcAddr,
+    uint16_t kD, uint16_t kH, uint16_t kW,
+    uint32_t depStride, uint32_t rowStride, uint32_t colStride,
+    uint16_t repeatElms,
+    int32_t curOutD, int32_t curOutH, int32_t curOutW,
+    int32_t hInput, int32_t wInput,
+    uint32_t dDilation, uint32_t hDilation, uint32_t wDilation)
+{
+    Reg::RegTensor<T> res;
+    Reg::RegTensor<T> vd0;
+    Reg::RegTensor<INDEX_T> argmaxRes;
+    Reg::RegTensor<INDEX_T> candReg;
+
+    Reg::MaskReg allMaskIdx = Reg::CreateMask<INDEX_T, Reg::MaskPattern::ALL>();
+    uint32_t num = repeatElms;
+    Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
+    Reg::MaskReg gtMask, neMask;
+
+    PoolUtils::Compute::DuplicateNegInfRegVF<T>(res);
+    Reg::Duplicate(argmaxRes, static_cast<INDEX_T>(-1));
+
+    for (uint16_t dIdx = 0; dIdx < kD; dIdx++) {
+        for (uint16_t hIdx = 0; hIdx < kH; hIdx++) {
+            for (uint16_t wIdx = 0; wIdx < kW; wIdx++) {
+                Reg::AddrReg aReg = Reg::CreateAddrReg<T>(dIdx, depStride, hIdx, rowStride, wIdx, colStride);
+                Reg::LoadAlign(vd0, srcAddr, aReg);
+
+                Reg::Compare<T, CMPMODE::GT>(gtMask, vd0, res, p0);
+                Reg::Compare<T, CMPMODE::NE>(neMask, vd0, vd0, p0);
+                Reg::MaskOr(gtMask, gtMask, neMask, p0);
+
+                // 所有 lane 为同一空间位置的不同通道：候选 argmax 相同
+                int32_t kernelIndex = (curOutD + static_cast<int32_t>(dIdx * dDilation)) * hInput * wInput
+                                    + (curOutH + static_cast<int32_t>(hIdx * hDilation)) * wInput
+                                    + (curOutW + static_cast<int32_t>(wIdx * wDilation));
+                Reg::Duplicate(candReg, static_cast<INDEX_T>(kernelIndex));
+
+                if constexpr (sizeof(INDEX_T) / sizeof(T) == 1) {
+                    Reg::Select(argmaxRes, candReg, argmaxRes, gtMask);
+                } else {
+                    Reg::MaskReg gtMaskUnpack;
+                    Reg::UnPack(gtMaskUnpack, gtMask);
+                    Reg::Select(argmaxRes, candReg, argmaxRes, gtMaskUnpack);
+                }
+
+                Reg::Max(res, vd0, res, p0);
+            }
+        }
+    }
+
+    Reg::UnalignReg u1;
+    Reg::DataCopyUnAlign(argmaxAddr, argmaxRes, u1, repeatElms);
+    Reg::DataCopyUnAlignPost(argmaxAddr, u1, 0);
+}
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ProcessBigCPosition(
+    __ubuf__ INDEX_T* argmaxAddr, __ubuf__ T* srcAddr,
+    uint16_t cLoop, uint16_t tailNum, uint16_t vl,
+    uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
+    uint32_t depStride, uint32_t rowStride, uint32_t colStride,
+    int32_t curOutD, int32_t curOutH, int32_t curOutW,
+    int32_t hInput, int32_t wInput,
+    uint32_t dDilation, uint32_t hDilation, uint32_t wDilation)
+{
+    // tail 无条件执行，同时覆盖 cLoop == 0 的小C场景（参照 MaxPoolSingleChannel）
+    for (uint16_t m = 0; m < cLoop; m++) {
+        MaxPoolSingleChannelWithArgmax(
+            argmaxAddr + m * vl, srcAddr + m * vl,
+            dKernel, hKernel, wKernel,
+            depStride, rowStride, colStride, vl,
+            curOutD, curOutH, curOutW, hInput, wInput,
+            dDilation, hDilation, wDilation);
+    }
+    MaxPoolSingleChannelWithArgmax(
+        argmaxAddr + cLoop * vl, srcAddr + cLoop * vl,
+        dKernel, hKernel, wKernel,
+        depStride, rowStride, colStride, tailNum,
+        curOutD, curOutH, curOutW, hInput, wInput,
+        dDilation, hDilation, wDilation);
+}
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::BigCCompute(
+    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr)
+{
+    uint16_t C = static_cast<uint16_t>(cOutputActual_);
+    uint16_t vl = static_cast<uint16_t>(V_REG_SIZE / sizeof(INDEX_T));
+    uint16_t cLoop = C / vl;
+    uint16_t tailNum = static_cast<uint16_t>(C - cLoop * vl);
+
+    uint32_t colStride = static_cast<uint32_t>(cAligned_ * tilingData_.base.dilationW);
+    uint32_t rowStride = static_cast<uint32_t>(wInputActualPad_ * cAligned_ * tilingData_.base.dilationH);
+    uint32_t depStride = static_cast<uint32_t>(hInputActualPad_ * wInputActualPad_ * cAligned_ *
+                                               tilingData_.base.dilationD);
+    uint16_t dKernel = static_cast<uint16_t>(tilingData_.base.dKernel);
+    uint16_t hKernel = static_cast<uint16_t>(tilingData_.base.hKernel);
+    uint16_t wKernel = static_cast<uint16_t>(tilingData_.base.wKernel);
+
+    int32_t hInput = static_cast<int32_t>(tilingData_.base.hOutput);
+    int32_t wInput = static_cast<int32_t>(tilingData_.base.wOutput);
+    uint32_t dDilation = tilingData_.base.dilationD;
+    uint32_t hDilation = tilingData_.base.dilationH;
+    uint32_t wDilation = tilingData_.base.dilationW;
+
+    uint32_t argH = static_cast<uint32_t>(wOutputActual_) * C;
+    uint32_t argD = static_cast<uint32_t>(hOutputActual_) * argH;
+    uint32_t argN = static_cast<uint32_t>(dOutputActual_) * argD;
+    int64_t planeIn = static_cast<int64_t>(hInputActualPad_) * wInputActualPad_ * cAligned_;
+
+    for (int64_t n = 0; n < nOutputActual_; n++) {
+        for (int64_t d = 0; d < dOutputActual_; d++) {
+            for (int64_t h = 0; h < hOutputActual_; h++) {
+                for (int64_t w = 0; w < wOutputActual_; w++) {
+                    int32_t curOutD = static_cast<int32_t>(dAxisIndex_ * tilingData_.base.dOutputInner + d);
+                    int32_t curOutH = static_cast<int32_t>(hAxisIndex_ * tilingData_.base.hOutputInner + h);
+                    int32_t curOutW = static_cast<int32_t>(wAxisIndex_ * tilingData_.base.wOutputInner + w);
+
+                    // 非 pad：输出位置 d 对应输入 tile 内偏移 d*sD
+                    int64_t srcOff = n * planeIn +
+                                     d * tilingData_.base.dStride * planeIn +
+                                     h * tilingData_.base.hStride * (static_cast<int64_t>(wInputActualPad_) * cAligned_) +
+                                     w * tilingData_.base.wStride * cAligned_;
+                    int64_t argOff = static_cast<int64_t>(n) * argN + d * argD + h * argH +
+                                     static_cast<int64_t>(w) * C;
+
+                    ProcessBigCPosition(argmaxAddr + argOff, xAddr + srcOff,
+                                        cLoop, tailNum, vl,
+                                        dKernel, hKernel, wKernel,
+                                        depStride, rowStride, colStride,
+                                        curOutD, curOutH, curOutW, hInput, wInput,
+                                        dDilation, hDilation, wDilation);
+                }
+            }
+        }
+    }
+}
+
+// ==================== 反向（待实现） ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::Backward()
 {
-    // TODO: 实现
-    // 反向 Scatter：从 UB 读取 grad，从 argmaxBuff_ 读取 argmax
-    // 根据 argmax scatter grad 到 outputAddr
-    // 参考 NCDHW 的 Backward
+    // TODO: 反向 Scatter 实现
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::CopyInGrad()
 {
-    // TODO: 实现
-    // 从 GM 加载 grad 到 UB
-    // NDHWC 格式：blockLen = wOutputActual * C * sizeof(T)
+    // TODO: 从 GM 加载 grad 到 UB
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::CopyOut()
 {
-    // TODO: 实现
-    // 从 UB 写回 GM
-    // NDHWC 格式：blockLen = wOutputActual * C * sizeof(T)
+    // TODO: 从 UB 写回 GM
 }
 
 } // namespace MaxPool3DGradNDHWCNameSpace
