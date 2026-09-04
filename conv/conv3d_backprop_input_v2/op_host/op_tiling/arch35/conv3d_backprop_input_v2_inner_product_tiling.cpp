@@ -129,12 +129,20 @@ LocalWSplitChoice SelectLocalWSplit(uint64_t width, uint64_t baseM, uint64_t m0,
         !CheckedMul(baseRounds, baseTileWork, baseWork)) {
         return best;
     }
+    // The whole-W tile (q=1) is itself a committable candidate: this selector
+    // only runs for the local-W provider, whose entry gate already guarantees
+    // the initial mode is TILING_HK_WK. Committing q=1 still exits runtime
+    // HKWK (full Kw fused into K, baseM up to 1024, per-block A1 windows), so
+    // the provider benefit exists even without splitting W. Splitting is a
+    // secondary scheduling improvement and still requires a strictly lower
+    // critical-work estimate to override the whole-W baseline.
+    best.enabled = true;
+    best.q = 1;
     best.tileW = baseTileW;
     best.mCnt = baseMCnt;
     best.criticalWork = baseWork;
 
-    // Search a small, shape-independent q domain. q=1 is the existing whole-W
-    // task; only a strictly lower critical-work estimate enables the split.
+    // Search a small, shape-independent q domain.
     for (uint64_t q = 1; q <= qLimit; ++q) {
         uint64_t rawTileW = 0;
         uint64_t tileW = 0;
