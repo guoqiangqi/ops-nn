@@ -418,15 +418,63 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
     // if (!IsSocVersionFuse(context_)) {
     //     return false;
     // }
-    // 维度要求: D=1, group=1
-    // format要求: outBackprop/y=NCDHW, filter=NDHWC
-    OP_LOGD(opName_, "Check Enable small kernel tiling");
+    OP_LOGI(opName_, "[SmallKernel] === CheckSmallKernelEnable START ===");
+    OP_LOGI(opName_, "[SmallKernel] dedy: N=%d, C=%d, D=%d, H=%d, W=%d",
+            runInfo_.batch_n, runInfo_.dedy_cout, runInfo_.dedy_d, runInfo_.dedy_h, runInfo_.dedy_w);
+    OP_LOGI(opName_, "[SmallKernel] dedx: C=%d, D=%d, H=%d, W=%d",
+            runInfo_.dedx_cin, runInfo_.dedx_d, runInfo_.dedx_h, runInfo_.dedx_w);
+    OP_LOGI(opName_, "[SmallKernel] kernel: D=%d, H=%d, W=%d, stride: %d/%d/%d, groups=%d",
+            runInfo_.kernel_d, runInfo_.kernel_h, runInfo_.kernel_w,
+            runInfo_.stride_d, runInfo_.stride_h, runInfo_.stride_w, runInfo_.groups);
+    OP_LOGI(opName_, "[SmallKernel] format: outBackprop=%d, filter=%d, y=%d",
+            static_cast<int32_t>(runInfo_.outBackpropFormat),
+            static_cast<int32_t>(runInfo_.filterFormat),
+            static_cast<int32_t>(runInfo_.yFormat));
 
-    if (!HasSupportedSmallKernelDimensions() || !HasSupportedSmallKernelFormats() ||
-        !HasSupportedSmallKernelPadding() || !HasSmallKernelComputationBudget()) {
+    bool dimOk = HasSupportedSmallKernelDimensions();
+    OP_LOGI(opName_, "[SmallKernel] HasSupportedSmallKernelDimensions: %s", dimOk ? "PASS" : "FAIL");
+    if (!dimOk) {
+        OP_LOGI(opName_, "[SmallKernel] === CheckSmallKernelEnable END (dim failed) ===");
         return false;
     }
-    return HasSmallKernelBufferBudget();
+
+    bool fmtOk = HasSupportedSmallKernelFormats();
+    OP_LOGI(opName_, "[SmallKernel] HasSupportedSmallKernelFormats: %s", fmtOk ? "PASS" : "FAIL");
+    if (!fmtOk) {
+        OP_LOGI(opName_, "[SmallKernel] === CheckSmallKernelEnable END (format failed) ===");
+        return false;
+    }
+
+    bool padOk = HasSupportedSmallKernelPadding();
+    OP_LOGI(opName_, "[SmallKernel] HasSupportedSmallKernelPadding: %s (pad_l=%d, pad_r=%d, pad_u=%d, pad_d=%d)",
+            padOk ? "PASS" : "FAIL",
+            runInfo_.backprop_pad_l, runInfo_.backprop_pad_r,
+            runInfo_.backprop_pad_u, runInfo_.backprop_pad_d);
+    if (!padOk) {
+        OP_LOGI(opName_, "[SmallKernel] === CheckSmallKernelEnable END (padding failed) ===");
+        return false;
+    }
+
+    bool compOk = HasSmallKernelComputationBudget();
+    uint64_t computation = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w * runInfo_.kernel_h *
+                           runInfo_.kernel_w * runInfo_.dedy_cout_g * runInfo_.dedx_cin_g;
+    OP_LOGI(opName_, "[SmallKernel] HasSmallKernelComputationBudget: %s (computation=%lu, threshold=%lu)",
+            compOk ? "PASS" : "FAIL", computation, SMALL_KERNEL_COMPUTE_THRESHOLD);
+    if (!compOk) {
+        OP_LOGI(opName_, "[SmallKernel] === CheckSmallKernelEnable END (computation failed) ===");
+        return false;
+    }
+
+    bool bufOk = HasSmallKernelBufferBudget();
+    OP_LOGI(opName_, "[SmallKernel] HasSmallKernelBufferBudget: %s (coreNum=%u, n0=%u, m0=%u)",
+            bufOk ? "PASS" : "FAIL", coreNum_, tilingRunInfo_.n0, tilingRunInfo_.m0);
+    if (!bufOk) {
+        OP_LOGI(opName_, "[SmallKernel] === CheckSmallKernelEnable END (buffer failed) ===");
+        return false;
+    }
+
+    OP_LOGI(opName_, "[SmallKernel] === CheckSmallKernelEnable ALL PASSED ===");
+    return true;
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallKernelTiling, 96);
