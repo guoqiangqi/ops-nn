@@ -22,7 +22,6 @@ extern "C" __global__ __aicore__ void foreach_non_finite_check_and_unscale(GM_AD
                                                                            GM_ADDR inv_scale, GM_ADDR workspace,
                                                                            GM_ADDR tiling)
 {
-
     if (TILING_KEY_IS(TILING_KEY_REGBASE)) {
         GET_TILING_DATA_WITH_STRUCT(ForeachNonFiniteCheckAndUnscaleRegbaseTilingData, tilingDataIn, tiling);
         const ForeachNonFiniteCheckAndUnscaleRegbaseTilingData* __restrict tilingData = &tilingDataIn;
