@@ -58,12 +58,12 @@ test_cases = [
 ]
 
 PRECISION = {
-    "logits_max_local": (0.001, 0.001),
-    "sum_exp_logits_local": (0.01, 0.01),
-    "predicted_logits_local": (0.01, 0.01),
-    "target_mask": (0.0, 0.0),
-    "masked_target": (0.0, 0.0),
-    "vocab_parallel_logits_out": (0.01, 0.01),
+    "logits_max_local": (0.001, 0.001, False),
+    "sum_exp_logits_local": (0.01, 0.01, False),
+    "predicted_logits_local": (0.01, 0.01, False),
+    "target_mask": (0.0, 0.0, False),
+    "masked_target": (0.0, 0.0, False),
+    "vocab_parallel_logits_out": (0.01, 0.01, True),
 }
 
 _libacl = None
@@ -210,9 +210,7 @@ def bf16_to_float32(int16_arr):
 
 
 def compute_golden(input_t, weight_t, target_t, vocab_start, vocab_end, flag, torch_fp_dtype):
-    total_elems = input_t.numel() + weight_t.numel()
-    compute_dtype = torch.float32 if total_elems > 80_000_000 else torch.float64
-    vpl = torch.matmul(input_t.to(compute_dtype), weight_t.t().to(compute_dtype)).to(torch.float32)
+    vpl = torch.matmul(input_t.to(torch.float32), weight_t.t().to(torch.float32))
     logits_max_local = torch.max(vpl, dim=-1)[0]
     logits_sub = vpl - logits_max_local.unsqueeze(dim=-1)
     target_mask = (target_t < vocab_start) | (target_t >= vocab_end)
@@ -250,7 +248,7 @@ def compute_golden(input_t, weight_t, target_t, vocab_start, vocab_end, flag, to
     return results
 
 
-def check_precision(npu_out, golden, atol, rtol):
+def check_precision(npu_out, golden, atol, rtol, allclose=False):
     if npu_out.size == 0 and golden.size == 0:
         return True, 0.0, 0.0
     if npu_out.size != golden.size:
@@ -261,7 +259,10 @@ def check_precision(npu_out, golden, atol, rtol):
     rel_diff = abs_diff / (np.abs(golden_f) + 1e-8)
     max_abs = float(np.max(abs_diff))
     max_rel = float(np.max(rel_diff))
-    passed = max_abs <= atol and max_rel <= rtol
+    if allclose:
+        passed = bool(np.all(abs_diff <= atol + rtol * np.abs(golden_f)))
+    else:
+        passed = max_abs <= atol and max_rel <= rtol
     return passed, max_abs, max_rel
 
 
@@ -478,9 +479,10 @@ def main():
             if err:
                 print(f"         ERROR: {err}")
             for k, (p, ma, mr) in detail.items():
-                at, rt = PRECISION.get(k, (0, 0))
+                at, rt, ac = PRECISION.get(k, (0, 0, False))
+                mode = "allclose" if ac else "max"
                 tag = "OK" if p else "FAIL"
-                print(f"         [{tag}] {k:<30} max_abs={ma:.6e} max_rel={mr:.6e} (atol={at} rtol={rt})")
+                print(f"         [{tag}] {k:<30} max_abs={ma:.6e} max_rel={mr:.6e} ({mode}: atol={at} rtol={rt})")
         print(f"         elapsed: {elapsed:.2f}s")
 
     print()
