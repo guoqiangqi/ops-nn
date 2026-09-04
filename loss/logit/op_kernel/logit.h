@@ -253,17 +253,15 @@ private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
     __aicore__ inline void Compute(int32_t progress);
-    __aicore__ inline void CastOne(int32_t progress);
-    __aicore__ inline void ComputeTwo(int32_t progress);
-    __aicore__ inline void CastThree(int32_t progress);
+    //__aicore__ inline void CastOne(int32_t progress);
+    //__aicore__ inline void ComputeTwo(int32_t progress);
+    //__aicore__ inline void CastThree(int32_t progress);
 
 private:
     AscendC::TPipe pipe;
     AscendC::TQue<AscendC::TPosition::VECIN, DOUBLE_BUFFER_NUM> inQueueX;
     AscendC::TQue<AscendC::TPosition::VECOUT, DOUBLE_BUFFER_NUM> outQueueY;
-    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue0, tmpQueue1, tmpQueue2, tmpQueueMask1, tmpQueueMask2,
-        tmpQueueMask3;
-
+    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue0, tmpQueue1, tmpQueue2, tmpQueueMask1, tmpQueueMask2, tmpQueueMask3;
     AscendC::LocalTensor<uint8_t> mask1Local;
     AscendC::LocalTensor<uint8_t> mask2Local;
     AscendC::LocalTensor<uint8_t> mask3Local;
@@ -344,7 +342,6 @@ __aicore__ inline void KernelLogit<T>::CopyOut(int32_t progress)
     AscendC::DataCopy(outGm[progress * this->tileDataNum], outLocal, this->processDataNum);
     outQueueY.FreeTensor(outLocal);
 }
-
 template <typename T>
 __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
 {
@@ -357,17 +354,9 @@ __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
     AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
     AscendC::LocalTensor<T> outLocal = outQueueY.AllocTensor<T>();
     if constexpr (std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
-        AscendC::LocalTensor<half> tmp2Local = tmpQueue2.AllocTensor<half>();
+        tmp2Local = tmpQueue2.AllocTensor<half>();
     }
-    CastOne(progress);
-    ComputeTwo(progress);
-    CastThree(progress);
-    outQueueY.EnQue<T>(outLocal);
-    inQueueX.FreeTensor(xLocal);
-}
-template <typename T>
-__aicore__ inline void KernelLogit<T>::CastOne(int32_t progress)
-{
+
     if constexpr (std::is_same_v<T, int16_t>) {
         AscendC::Cast(tmp0Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
     } else if constexpr (std::is_same_v<T, int8_t>) {
@@ -377,10 +366,36 @@ __aicore__ inline void KernelLogit<T>::CastOne(int32_t progress)
         AscendC::Cast(tmp2Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
         AscendC::Cast(tmp0Local, tmp2Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
     }
-}
-template <typename T>
-__aicore__ inline void KernelLogit<T>::CastThree(int32_t progress)
-{
+
+    AscendC::Compare(mask1Local, tmp0Local, tmp0Local, CMPMODE::EQ, this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    PipeBarrier<PIPE_V>();
+    AscendC::Duplicate(tmp1Local, static_cast<float>(eps), this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    AscendC::Compare(mask2Local, tmp0Local, tmp1Local, CMPMODE::GE, this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    AscendC::Duplicate(tmp1Local, static_cast<float>(hi), this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    AscendC::Compare(mask3Local, tmp0Local, tmp1Local, CMPMODE::LE, this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    AscendC::Select(tmp0Local, mask3Local, tmp0Local, (float)hi, SELMODE::VSEL_TENSOR_SCALAR_MODE,
+                    this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    AscendC::Select(tmp0Local, mask2Local, tmp0Local, (float)eps, SELMODE::VSEL_TENSOR_SCALAR_MODE,
+                    this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    AscendC::Select(tmp0Local, mask1Local, tmp0Local, (float)nanValue, SELMODE::VSEL_TENSOR_SCALAR_MODE,
+                    this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    AscendC::Muls(tmp1Local, tmp0Local, float(-1.0), this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    AscendC::Adds(tmp1Local, tmp1Local, float(1.0), this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    AscendC::Div(tmp0Local, tmp0Local, tmp1Local, this->processDataNum);
+    PipeBarrier<PIPE_V>();
+    AscendC::Ln(tmp1Local, tmp0Local, this->processDataNum);
+    PipeBarrier<PIPE_V>();
+
     if constexpr (std::is_same_v<T, int16_t>) {
         AscendC::Cast(outLocal, tmp1Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
     } else if constexpr (std::is_same_v<T, int8_t>) {
@@ -398,27 +413,11 @@ __aicore__ inline void KernelLogit<T>::CastThree(int32_t progress)
         AscendC::Cast(tmp2Local, tmp1Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
         AscendC::Cast(outLocal, tmp2Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
     }
+    
+    outQueueY.EnQue<T>(outLocal);
+    inQueueX.FreeTensor(xLocal);
 }
 
-template <typename T>
-__aicore__ inline void KernelLogit<T>::ComputeTwo(int32_t progress)
-{
-    AscendC::Compare(mask1Local, tmp0Local, tmp0Local, CMPMODE::EQ, this->processDataNum);
-    AscendC::Duplicate(tmp1Local, static_cast<float>(eps), this->processDataNum);
-    AscendC::Compare(mask2Local, tmp0Local, tmp1Local, CMPMODE::GE, this->processDataNum);
-    AscendC::Duplicate(tmp1Local, static_cast<float>(hi), this->processDataNum);
-    AscendC::Compare(mask3Local, tmp0Local, tmp1Local, CMPMODE::LE, this->processDataNum);
-    AscendC::Select(tmp0Local, mask3Local, tmp0Local, (float)hi, SELMODE::VSEL_TENSOR_SCALAR_MODE,
-                    this->processDataNum);
-    AscendC::Select(tmp0Local, mask2Local, tmp0Local, (float)eps, SELMODE::VSEL_TENSOR_SCALAR_MODE,
-                    this->processDataNum);
-    AscendC::Select(tmp0Local, mask1Local, tmp0Local, (float)nanValue, SELMODE::VSEL_TENSOR_SCALAR_MODE,
-                    this->processDataNum);
-    AscendC::Muls(tmp1Local, tmp0Local, float(-1.0), this->processDataNum);
-    AscendC::Adds(tmp1Local, tmp1Local, float(1.0), this->processDataNum);
-    AscendC::Div(tmp0Local, tmp0Local, tmp1Local, this->processDataNum);
-    AscendC::Ln(tmp1Local, tmp0Local, this->processDataNum);
-}
 template <typename T>
 __aicore__ inline void KernelLogit<T>::Process()
 {
