@@ -140,4 +140,8 @@ $$
 
 ## 调用说明
 
-不涉及。
+
+| 调用方式 | 调用样例 | 说明 |
+|---------|---------|------|
+| GE图模式 | [test_geir_max_pool_grad](examples/test_geir_max_pool_grad.cpp) | 通过[算子IR](op_graph/max_pool_grad_proto.h)构图方式调用MaxPoolGrad算子，详见[算子调用](../../docs/zh/invocation/quick_op_invocation.md)。 |
+
