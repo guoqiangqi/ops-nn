@@ -364,6 +364,7 @@ __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
         AscendC::Cast(tmp0Local, tmp2Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
     } else if constexpr (std::is_same_v<T, uint8_t>) {
         AscendC::Cast(tmp2Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        PipeBarrier<PIPE_V>();
         AscendC::Cast(tmp0Local, tmp2Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
     }
 
@@ -404,13 +405,17 @@ __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
     } else if constexpr (std::is_same_v<T, uint8_t>) {
         AscendC::Cast(tmp0Local.ReinterpretCast<int32_t>(), tmp1Local, AscendC::RoundMode::CAST_TRUNC,
                       this->processDataNum);
+        PipeBarrier<PIPE_V>();
         AscendC::ShiftLeft(tmp1Local.ReinterpretCast<uint32_t>(), tmp0Local.ReinterpretCast<uint32_t>(),
                            static_cast<uint32_t>(24), this->processDataNum);
         AscendC::ShiftRight(tmp0Local.ReinterpretCast<uint32_t>(), tmp1Local.ReinterpretCast<uint32_t>(),
                             static_cast<uint32_t>(24), this->processDataNum);
+        PipeBarrier<PIPE_V>();
         AscendC::Cast(tmp1Local, tmp0Local.ReinterpretCast<int32_t>(), AscendC::RoundMode::CAST_NONE,
                       this->processDataNum);
+        PipeBarrier<PIPE_V>();
         AscendC::Cast(tmp2Local, tmp1Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        PipeBarrier<PIPE_V>();
         AscendC::Cast(outLocal, tmp2Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
     }
     
