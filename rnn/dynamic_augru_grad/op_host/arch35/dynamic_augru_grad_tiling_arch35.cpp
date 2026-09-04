@@ -200,11 +200,8 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     auto inputDesc = context->GetInputDesc(IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
-    // H须16对齐：950 mmlib GM模式在H非16倍（M/N尾块+混合管线）下存在
-    // 数据一致性问题（见README约束），当前拒绝；padded基础设施保留待后续放开
-    OP_CHECK_IF(hSize % 16 != 0,
-                OP_LOGE(context, "hidden_size(%lld) should be multiple of 16 for this op.", hSize),
-                return ge::GRAPH_FAILED);
+    // H任意（canndev对齐pass等价能力）：workspace按HPad=Ceil(H,16)*16 padded布局，
+    // dGi/dGh行距3*HPad、hPrev行距HPad，槽位偏移与matmul K行距均16对齐，pad列恒0
     int64_t hPad = CeilDiv(hSize, static_cast<int64_t>(16)) * 16;
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
     OP_CHECK_IF(supportedDtype.count(dataType) == 0, OP_LOGE(context, "invalid dtype of x"), return ge::GRAPH_FAILED);
@@ -317,29 +314,33 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     tiling->singleCoreReduceN = perCore * baseReduceN;
     tiling->singleCoreReduceNTail = threeH - (nReduceCnt - 1) * tiling->singleCoreReduceN;
 
-    // workspace(fp32, padded布局)：dGh[TS,3HPad]+dGi[TS,3HPad]+hPrev[TS,HPad]
-    // +dhPrev[B,H]+dhFromH[B,H]；wHiddenFp32[H,3HPad]+wInputFp32[I,3HPad]+xFp32[TS,I]
-    // +dwInputFp32[I,3HPad]+dwHiddenFp32[H,3HPad]+dxFp32[TS,I]（fp32模式wInput/x/
-    // dwInput/dx直接别名原始张量不占workspace，仅fp16与非对齐需副本）
+    // workspace(fp32, padded布局，与kernel侧Init的分区严格一致)：dGh[tbPad,3HPad]
+    // +dGi[tbPad,3HPad]+hPrev[tbPad,HPad]+dhPrev[B,HPad]+dhFromH[B,H]
+    // +wHiddenFp32[HPad,3HPad]+wInputFp32[I,3HPad]+xFp32[TS,I]
+    // +dwInputFp32[I,3HPad]+dwHiddenFp32[HPad,3HPad]+dxFp32[TS,I]
+    // （fp32对齐模式wInput/x/dwInput/dx直接别名原始张量不占workspace，仅fp16与非对齐需副本；
+    //   注意padded分区行距/行数必须按HPad计，按紧凑3H/H计会导致workspace不足，
+    //   kernel写出越界破坏相邻GM内存——真机表现为db/dx等输出被随机改写）
     int64_t tb = tSize * bSize;
     bool needPad = (hPad != hSize);
     bool needCast = (dataType == ge::DT_FLOAT16);
     // dGh/dGi/hPrev按tbPad=Ceil(tb,16)行分配（K维防越界pad行清零）
     // dhPrevWs[B,HPad]（dgateMM的C按N=HPad写）+ dhFromH[B,H]
     int64_t tbPad = CeilDiv(tb, static_cast<int64_t>(16)) * 16;
-    int64_t userWsFloats = 2 * tbPad * threeH + tbPad * hPad + bSize * hPad + bSize * hSize;
+    int64_t threeHPad = GATE_NUM * hPad;
+    int64_t userWsFloats = 2 * tbPad * threeHPad + tbPad * hPad + bSize * hPad + bSize * hSize;
     // 权重副本[wHidden: HPad行,3HPad]/[wInput: I行,3HPad]：fp16（cast）或
     // H非对齐（K行距3H!=3HPad）时需要；wHidden含尾行[H,HPad)整行零
     if (needCast || needPad) {
-        userWsFloats += hPad * threeH + iSize * threeH;
+        userWsFloats += hPad * threeHPad + iSize * threeHPad;
     }
     if (needCast) {
-        // fp16：x/dw_input/dw_hidden/dx的fp32中转（dw_hidden与dw_input的C行距
-        // 为3HPad，非对齐时即使fp32也需要dwHiddenFp32/dwInputFp32中转）
-        userWsFloats += tb * iSize + iSize * threeH + hSize * threeH + tb * iSize;
+        // fp16：x/dw_input/dw_hidden/dx的fp32中转（dw_hidden的C按M=HPad行、
+        // dw_input/dw_hidden的C行距均为3HPad）
+        userWsFloats += tb * iSize + iSize * threeHPad + hPad * threeHPad + tb * iSize;
     } else if (needPad) {
         // fp32+H非对齐：dw_hidden/dw_input的C行距3HPad>3H，需中转（dx行距=I可直写）
-        userWsFloats += hSize * threeH + iSize * threeH;
+        userWsFloats += hPad * threeHPad + iSize * threeHPad;
     }
     int64_t userWsBytes = userWsFloats * FP32_BYTES;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());

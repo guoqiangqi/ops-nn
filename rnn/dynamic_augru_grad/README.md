@@ -24,7 +24,7 @@
 | seq_length 掩码 | 图上插独立 `RnnGenMask` 节点物化 [T,B,H] mask 张量后喂 cell | kernel 内按时间步 GM 标量读 seq_length 在线生成（融合 RnnGenMaskV2 能力），无 mask 张量物化 |
 | dtype | float16 / float32（fp32 走 fp16 中转） | float32 / float16（cube 统一 fp32 累加） |
 | gate_order | zrh / rzh | zrh / rzh |
-| 非对齐形状 | H/I 非 16 对齐时 align pass 走 TransData+pad | H 必须 16 的倍数；I 任意（已验证 I=20） |
+| 非对齐形状 | H/I 非 16 对齐时 align pass 走 TransData+pad | H、I 均任意（workspace 按 HPad=Ceil(H,16)*16 padded 布局等价 pad，已验证 H=20/52/1000 与 I=20） |
 | keep_prob/cell_clip/num_proj/reset_after | 融合 pass 不读取（占位） | 同样占位，tiling 校验取值与默认语义一致 |
 | y / mask 输入 | 占位（融合 pass 从不读取 mask） | 占位（一致） |
 | 动态 shape(-1) | 融合 pass NOT_CHANGED 拒绝 | tiling 显式报错拒绝 |
@@ -117,8 +117,9 @@
 
 ## 约束说明
 
-- x 为 3D 定长 [T, B, I]；I、H 为正数；**H 必须为 16 的倍数**（门梯度按槽位交错写出需 32B 对齐，
-  且 matmul 的 K=3H 需 16 对齐，与 canndev NZ 布局下 H 隐含 16 对齐的生态一致）。
+- x 为 3D 定长 [T, B, I]；I、H 为正数；H、I 任意（非 16 对齐时 workspace 按
+  HPad=Ceil(H,16)*16 padded 布局：dGi/dGh 行距 3*HPad、槽位偏移 HPad，pad 列/行恒 0
+  对 matmul 无贡献，等价于 canndev 的 align pass 能力；大 H 走 hTile 分块）。
 - 支持 FLOAT32 与 FLOAT16；两种 dtype 复用同一条 fp32 cube 通路（fp16 仅在输入/输出边界做 Cast，
   精度以 fp32 累加为准）。
 - 除 seq_length（INT32）、mask（UINT8）外全部浮点输入/输出与 x 的 dtype 一致。
@@ -173,7 +174,8 @@ bash build.sh -u --opkernel --soc=ascend950 --ops=dynamic_augru_grad
 ```
 
 实测（Ascend 950PR 真机）：fp32 与 fp16 全部用例输出与 CPU golden 全量一致
-（19 用例 / 49 万元素零差异，含 T=64/B=32/I=128/H=128 大规模与性能用例）。
+（25 用例 / 982 万元素零差异，含 T=64/B=32/I=128/H=128 大规模与性能用例，
+以及 H=20/52 非对齐、H=1000/1024 大 H 用例）。
 
 性能（端到端，含 GE host 开销，10 轮均值）：T=64/B=32/I=128/H=128 约 5.4ms
 （有效吞吐 ~150 GFLOPS，该规模下计算受限，尾 matmul 多核并行占 74%）；中小

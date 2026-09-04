@@ -26,6 +26,9 @@
  *   matmul操作数直接别名原始GM张量（零拷贝），fp16模式在kernel首尾做一次性Cast
  *   （x/w_input/w_hidden转fp32副本；dw_input/dw_hidden/dx结果转回fp16输出），
  *   任意dtype复用同一条已验证的fp32 cube通路；
+ * - GM载入的DataCopyPad恒开isPad零填充：非32B整块尾部的gap列在UB中清0，
+ *   下游逐元素向量计算继承0（dw_att行归约等的gap无贡献）。gap清零不可依赖
+ *   标量SetValue（标量写与向量读间无auto_sync=false下的可靠屏障，真机实测）；
  * - fp16的GM<->UB搬运经TQue暂存转fp32（队列框架保证跨流水缓冲复用安全）；
  * - MTE2载入前置V/MTE3->MTE2同步，防止UB缓冲跨迭代复用竞争（真机必需，模拟器不可见）。
  */
@@ -275,20 +278,10 @@ public:
             SyncAll();
         }
 
+        // 注意：尾MM的SetTensorA/B必须在BPTT写出dGi/dGh之后调用
+        // （在写入前SetTensor会导致cube侧读到陈旧数据——950 mmlib GM模式实测）
         if (GetBlockIdx() < dgateMMTiling_.usedCoreNum) {
             dgateMM.SetTensorB(wHiddenFp32Gm_[dgateOff_.bOffset], true);
-        }
-        if (GetBlockIdx() < dwInputMMTiling_.usedCoreNum) {
-            dwInputMM.SetTensorA(xFp32Gm_[dwInputOff_.aOffset], true);
-            dwInputMM.SetTensorB(dGiGm_[dwInputOff_.bOffset], false); // 列偏移，行距3HPad
-        }
-        if (GetBlockIdx() < dwHiddenMMTiling_.usedCoreNum) {
-            dwHiddenMM.SetTensorA(hPrevGm_[dwHiddenOff_.aOffset], true);
-            dwHiddenMM.SetTensorB(dGhGm_[dwHiddenOff_.bOffset], false);
-        }
-        if (GetBlockIdx() < dxMMTiling_.usedCoreNum) {
-            dxMM.SetTensorA(dGiGm_[dxOff_.aOffset], false);
-            dxMM.SetTensorB(wInputFp32Gm_[dxOff_.bOffset], true);
         }
 
         InitDhPrev();
@@ -299,11 +292,13 @@ public:
             SyncAll();
             AccumulateDhPrev(t);
         }
+        // bias归约先于尾MM（向量读dGi/dGh，避开cube读后的潜在一致性问题）
+        SyncAll();
+        ProcessBiasReduce(dGiGm_, dbInputGm_);
+        ProcessBiasReduce(dGhGm_, dbHiddenGm_);
         ProcessDwInputMM();
         ProcessDwHiddenMM();
         ProcessDxMM();
-        ProcessBiasReduce(dGiGm_, dbInputGm_);
-        ProcessBiasReduce(dGhGm_, dbHiddenGm_);
 
         SyncAll();
         WriteBackOutputs();
@@ -360,7 +355,7 @@ private:
             DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * sizeof(DTYPE)),
                                  static_cast<uint32_t>((gmRowStride - len) * sizeof(DTYPE)),
                                  static_cast<uint32_t>((ubRowStride - len) * sizeof(DTYPE)), 0);
-            DataCopyPadExtParams<DTYPE> pp(false, 0, 0, 0);
+            DataCopyPadExtParams<DTYPE> pp(true, 0, 0, 0);
             DataCopyPad(staging, gm[gmOffset], cp, pp);
             stagingInQueue_.EnQue(staging);
             LocalTensor<DTYPE> stagingReady = stagingInQueue_.template DeQue<DTYPE>();
@@ -372,7 +367,7 @@ private:
             DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * sizeof(DTYPE)),
                                  static_cast<uint32_t>((gmRowStride - len) * sizeof(DTYPE)),
                                  static_cast<uint32_t>((ubRowStride - len) * sizeof(DTYPE)), 0);
-            DataCopyPadExtParams<DTYPE> pp(false, 0, 0, 0);
+            DataCopyPadExtParams<DTYPE> pp(true, 0, 0, 0);
             DataCopyPad(ub, gm[gmOffset], cp, pp);
             SyncM2toV();
         }
@@ -386,7 +381,7 @@ private:
         DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * FP32_BYTES),
                              static_cast<uint32_t>((gmRowStride - len) * FP32_BYTES),
                              static_cast<uint32_t>((ubRowStride - len) * FP32_BYTES), 0);
-        DataCopyPadExtParams<float> pp(false, 0, 0, 0);
+        DataCopyPadExtParams<float> pp(true, 0, 0, 0);
         DataCopyPad(ub, gm[gmOffset], cp, pp);
         SyncM2toV();
     }
@@ -400,7 +395,7 @@ private:
         DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * FP32_BYTES),
                              static_cast<uint32_t>((gmRowStride - len) * FP32_BYTES),
                              static_cast<uint32_t>((ubRowStride - len) * FP32_BYTES), 0);
-        DataCopyPadExtParams<float> pp(false, 0, 0, 0);
+        DataCopyPadExtParams<float> pp(true, 0, 0, 0);
         DataCopyPad(ub[ubOffset], gm[gmOffset], cp, pp);
         SyncM2toV();
     }
@@ -416,7 +411,7 @@ private:
             DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(len * sizeof(DTYPE)),
                                  static_cast<uint32_t>((gmRowStride - len) * sizeof(DTYPE)),
                                  static_cast<uint32_t>((ubRowStride - len) * sizeof(DTYPE)), 0);
-            DataCopyPadExtParams<DTYPE> pp(false, 0, 0, 0);
+            DataCopyPadExtParams<DTYPE> pp(true, 0, 0, 0);
             DataCopyPad(staging, gm[gmOffset], cp, pp);
             stagingInQueue_.EnQue(staging);
             LocalTensor<DTYPE> stagingReady = stagingInQueue_.template DeQue<DTYPE>();
@@ -428,7 +423,7 @@ private:
                                  static_cast<uint32_t>((gmRowStride - len) * sizeof(DTYPE)),
                                  static_cast<uint32_t>((ubRowStride - len) * sizeof(DTYPE)), 0);
             SyncVtoM2Wait();
-            DataCopyPadExtParams<DTYPE> pp(false, 0, 0, 0);
+            DataCopyPadExtParams<DTYPE> pp(true, 0, 0, 0);
             DataCopyPad(ub[ubOffset], gm[gmOffset], cp, pp);
             SyncM2toV();
         }
@@ -618,32 +613,36 @@ private:
         dxOff_.cOffset = dxTail_.mIdx * I_ * dxMMTiling_.singleCoreM + dxTail_.nIdx * dxMMTiling_.singleCoreN;
     }
 
-    // 权重padded副本：[rows,3H] -> [rowsPad,3HPad]。UB内先构造槽式行
-    // （有效H列+槽尾0），整行一次拷出；尾行[rows,padRows)整行清零。
+    // 权重padded副本：[rows,3H] -> [rowsPad,3HPad]。分槽分块拷入（块宽<=ubLength，
+    // 支持任意H），槽尾[H,HPad)清零；尾行[rows,padRows)整行清零。
     // matmul的N/K维pad区恒0无贡献
     __aicore__ inline void CastWeightPadded(GlobalTensor<DTYPE>& src, GlobalTensor<float>& dst, int64_t dstRows,
-                                            int64_t padRows)
+                                             int64_t padRows)
     {
         int64_t hTail = hPad_ - H_;
         for (int64_t r = GetBlockIdx(); r < padRows; r += GetBlockNum()) {
             if (r < dstRows) {
-                // 1) 整行清零（含槽尾pad），UB起点对齐
-                Duplicate(ubTmp3_, 0.0f, static_cast<int32_t>(threeHPad_));
-                PipeBarrier<PIPE_V>();
-                // 2) 分槽读入有效H列到槽式位置（GM读偏移无对齐约束，UB槽起点对齐）
                 for (int64_t slot = 0; slot < GATE_NUM; slot++) {
-                    CopyInTileOffT(src, ubTmp3_, slot * hPad_, r * threeH_ + slot * H_, 1, H_, threeH_, hPad_);
+                    for (int64_t c0 = 0; c0 < H_; c0 += ubLength_) {
+                        int64_t cnt = Min(ubLength_, H_ - c0);
+                        int64_t cntAligned = Ceil(cnt, FP32_ALIGN) * FP32_ALIGN;
+                        CopyInTileOffT(src, ubTmp3_, 0, r * threeH_ + slot * H_ + c0, 1, cnt, threeH_, cntAligned);
+                        CopyOutTileF(dst, ubTmp3_, r * threeHPad_ + slot * hPad_ + c0, 1, cnt, threeHPad_, cntAligned);
+                    }
+                    if (hTail > 0) {
+                        Duplicate(ubTmp3_, 0.0f, static_cast<int32_t>(hTail));
+                        PipeBarrier<PIPE_V>();
+                        CopyOutTileF(dst, ubTmp3_, r * threeHPad_ + slot * hPad_ + H_, 1, hTail, hTail, hTail);
+                    }
                 }
-                // 3) 整行拷出到padded副本
-                CopyOutTileF(dst, ubTmp3_, r * threeHPad_, 1, threeHPad_, threeHPad_, threeHPad_);
             } else {
                 // 尾行：整行清零
                 for (int64_t c0 = 0; c0 < threeHPad_; c0 += ubLength_) {
                     int64_t cnt = Min(ubLength_, threeHPad_ - c0);
                     int64_t cntAligned = Ceil(cnt, FP32_ALIGN) * FP32_ALIGN;
-                    Duplicate(ubTmp2_, 0.0f, static_cast<int32_t>(cntAligned));
+                    Duplicate(ubTmp3_, 0.0f, static_cast<int32_t>(cntAligned));
                     PipeBarrier<PIPE_V>();
-                    CopyOutTileF(dst, ubTmp2_, r * threeHPad_ + c0, 1, cnt, threeHPad_, cntAligned);
+                    CopyOutTileF(dst, ubTmp3_, r * threeHPad_ + c0, 1, cnt, threeHPad_, cntAligned);
                 }
             }
         }
@@ -669,21 +668,24 @@ private:
         }
         // 权重：needWsCopy_时按[H,3HPad]/[I,3HPad] padded行距复制（每行3H拷入+pad清0）
         if (needWsCopy_) {
-            Duplicate(ubTmp2_, 0.0f, static_cast<int32_t>(Min(hTile_, ubLength_)));
-            PipeBarrier<PIPE_V>();
             CastWeightPadded(wHiddenGm_, wHiddenFp32Gm_, H_, hPad_);
             CastWeightPadded(wInputGm_, wInputFp32Gm_, I_, I_);
         }
     }
 
     // 行回写：padded中转[rowsN,3HPad]（z/pad/r/pad/n槽布局）-> 紧凑输出[rowsN,3H]
-    // padH时须逐槽拷贝（整行连续拷会把pad区带进输出）；对齐时整行拷贝即可
+    // padH时须逐槽拷贝（整行连续拷会把pad区带进输出）；对齐时整行拷贝即可；
+    // 两者均按ubLength分块（支持任意H）
     __aicore__ inline void WriteBackRows(GlobalTensor<DTYPE>& dstGm, GlobalTensor<float>& srcGm, int64_t rowsN)
     {
         if (!padH_) {
             for (int64_t r = GetBlockIdx(); r < rowsN; r += GetBlockNum()) {
-                CopyInTileF(srcGm, ubTmp_, r * threeHPad_, 1, threeH_, threeHPad_, threeH_);
-                CopyOutTile(dstGm, ubTmp_, r * threeH_, 1, threeH_, threeH_, threeH_);
+                for (int64_t c0 = 0; c0 < threeH_; c0 += ubLength_) {
+                    int64_t cnt = Min(ubLength_, threeH_ - c0);
+                    int64_t cntAligned = Ceil(cnt, FP32_ALIGN) * FP32_ALIGN;
+                    CopyInTileF(srcGm, ubTmp_, r * threeHPad_ + c0, 1, cnt, threeHPad_, cntAligned);
+                    CopyOutTile(dstGm, ubTmp_, r * threeH_ + c0, 1, cnt, threeH_, cntAligned);
+                }
             }
             return;
         }
@@ -692,19 +694,26 @@ private:
                 break; // M=HPad时尾行[H,HPad)为垃圾，不写回
             }
             for (int64_t slot = 0; slot < GATE_NUM; slot++) {
-                CopyInTileF(srcGm, ubTmp_, r * threeHPad_ + slot * hPad_, 1, H_, threeHPad_, H_);
-                CopyOutTile(dstGm, ubTmp_, r * threeH_ + slot * H_, 1, H_, H_, H_);
+                for (int64_t c0 = 0; c0 < H_; c0 += ubLength_) {
+                    int64_t cnt = Min(ubLength_, H_ - c0);
+                    int64_t cntAligned = Ceil(cnt, FP32_ALIGN) * FP32_ALIGN;
+                    CopyInTileF(srcGm, ubTmp_, r * threeHPad_ + slot * hPad_ + c0, 1, cnt, threeHPad_, cntAligned);
+                    CopyOutTile(dstGm, ubTmp_, r * threeH_ + slot * H_ + c0, 1, cnt, threeH_, cntAligned);
+                }
             }
         }
     }
 
     // 输出中转回写：dw_input/dw_hidden从padded C中转拷回[H,3H]紧凑输出；
-    // fp16额外做fp32->half转换（dx行距=I无pad，fp32直写、fp16转出）
+    // fp16额外做fp32->half转换（dx行距=I无pad，fp32直写、fp16转出）。
+    // fp32+H对齐时C本就直写输出张量（dwInputFp32/dwHiddenFp32别名输出），无需回写
     __aicore__ inline void WriteBackOutputs()
     {
-        // dw_input/dw_hidden：行距3HPad -> 紧凑3H（fp32中转仅padH时存在；fp16恒存在）
-        WriteBackRows(dwInputGm_, dwInputFp32Gm_, I_);
-        WriteBackRows(dwHiddenGm_, dwHiddenFp32Gm_, hPad_); // M=HPad，内部裁剪到H行
+        if (needWsCopy_) {
+            // dw_input/dw_hidden：行距3HPad -> 紧凑3H（fp32中转仅padH时存在；fp16恒存在）
+            WriteBackRows(dwInputGm_, dwInputFp32Gm_, I_);
+            WriteBackRows(dwHiddenGm_, dwHiddenFp32Gm_, hPad_); // M=HPad，内部裁剪到H行
+        }
         // dx：fp16时从fp32副本转half（行距I）；fp32已直写输出
         if constexpr (sizeof(DTYPE) == 2) {
             int64_t total = tb_ * I_;
@@ -880,7 +889,10 @@ private:
         Muls(ubTmp2_, ubTmp2_, -1.0f, static_cast<int32_t>(blkAligned));
         PipeBarrier<PIPE_V>();
         if (hLen < hAligned) {
-            // 尾tile存在gap列，归约前清零（gap<8元素且起始地址非32B对齐，用标量写）
+            // 尾tile gap列清零。正常路径下gap恒0（CopyIn系列DataCopyPad开启isPad
+            // 零填充，下游逐元素计算继承0），此标量清零仅为冗余保护：标量写与
+            // 后续向量归约间无硬件屏障（auto_sync=false下不可靠），不可作为
+            // 正确性依赖
             for (int64_t r = 0; r < bRows; r++) {
                 for (int64_t j = hLen; j < hAligned; j++) {
                     ubTmp2_.SetValue(r * hAligned + j, 0.0f);
@@ -952,32 +964,38 @@ private:
         }
     }
 
-    // dw_input = x^T @ dGi
+    // dw_input = x^T @ dGi（SetTensor在BPTT写出dGi之后）
     __aicore__ inline void ProcessDwInputMM()
     {
         if (GetBlockIdx() >= dwInputMMTiling_.usedCoreNum) {
             return;
         }
+        dwInputMM.SetTensorA(xFp32Gm_[dwInputOff_.aOffset], true);
+        dwInputMM.SetTensorB(dGiGm_[dwInputOff_.bOffset], false);
         ApplyMMTailTransA(dwInputMM, dwInputMMTiling_, dwInputTail_);
         dwInputMM.IterateAll(dwInputFp32Gm_[dwInputOff_.cOffset], false);
     }
 
-    // dw_hidden = hPrev^T @ dGh
+    // dw_hidden = hPrev^T @ dGh（SetTensor在BPTT写出dGh/hPrev之后）
     __aicore__ inline void ProcessDwHiddenMM()
     {
         if (GetBlockIdx() >= dwHiddenMMTiling_.usedCoreNum) {
             return;
         }
+        dwHiddenMM.SetTensorA(hPrevGm_[dwHiddenOff_.aOffset], true);
+        dwHiddenMM.SetTensorB(dGhGm_[dwHiddenOff_.bOffset], false);
         ApplyMMTailTransA(dwHiddenMM, dwHiddenMMTiling_, dwHiddenTail_);
         dwHiddenMM.IterateAll(dwHiddenFp32Gm_[dwHiddenOff_.cOffset], false);
     }
 
-    // dx = dGi @ wInput^T
+    // dx = dGi @ wInput^T（SetTensor在BPTT写出dGi之后）
     __aicore__ inline void ProcessDxMM()
     {
         if (GetBlockIdx() >= dxMMTiling_.usedCoreNum) {
             return;
         }
+        dxMM.SetTensorA(dGiGm_[dxOff_.aOffset], false);
+        dxMM.SetTensorB(wInputFp32Gm_[dxOff_.bOffset], true);
         ApplyMMTail(dxMM, dxMMTiling_, dxTail_);
         dxMM.IterateAll(dxFp32Gm_[dxOff_.cOffset], false);
     }
