@@ -154,9 +154,6 @@ protected:
     bool IsJointLocalWSplitCapable() const;
     bool TryJointLocalWSplit();
     uint64_t GetLocalWSplitL1Width(uint64_t baseM) const;
-    bool IsDynamicWSplitCapable(uint64_t kSCnt, bool fromRepo);
-    bool ApplyDynamicWSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params, uint64_t kSCnt);
-    bool ApplyDynamicWSplitFromRepo();
     bool IsBalancedMSplitCapable(bool fromRepo);
     bool ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params);
     bool ApplyBalancedMSplitFromRepo();
