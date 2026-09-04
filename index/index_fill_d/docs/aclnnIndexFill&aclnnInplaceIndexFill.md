@@ -23,8 +23,8 @@
 
 ## 功能说明
 
-- 接口功能：沿输入self的给定轴dim，将index指定位置的值使用value进行替换，计算结果是确定的。
-- 示例：输入self为：
+- 接口功能：沿输入 self 的给定轴 dim，将 index 指定位置的值使用 value 进行替换，计算结果是确定的。
+- 示例：输入 self 为：
 
       [[1, 2, 3],
 
@@ -32,7 +32,7 @@
 
       [7, 8, 9]]
 
-  若dim = 0，index = [0, 2]，value = 0 时，算子的计算结果为：
+  若 dim = 0，index = [0, 2]，value = 0 时，算子的计算结果为：
 
       [[0, 0, 0],
 
@@ -40,7 +40,7 @@
 
       [0, 0, 0]]
 
-  若dim = 1，index = [0, 2]，value = 0 时，算子的计算结果为：
+  若 dim = 1，index = [0, 2]，value = 0 时，算子的计算结果为：
 
       [[0, 2, 0],
 
@@ -50,7 +50,7 @@
 
 ## 函数原型
 
-- aclnnIndexFill和aclnnInplaceIndexFill实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
+- aclnnIndexFill 和 aclnnInplaceIndexFill 实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
     - aclnnIndexFill：需新建一个输出张量对象存储计算结果。
     - aclnnInplaceIndexFill：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
 - 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnIndexFillGetWorkspaceSize”或者“aclnnInplaceIndexFillGetWorkspaceSize”接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用“aclnnIndexFill”或者“aclnnInplaceIndexFill”接口执行计算。
@@ -121,7 +121,7 @@
       <tr>
         <td>self</td>
         <td>输入</td>
-        <td>功能示例中的self，即待被在指定位置的值用value替换的张量。</td>
+        <td>功能示例中的 self，即待被在指定位置的值用 value 替换的张量。</td>
         <td>-</td>
         <td>FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE</td>
         <td>ND</td>
@@ -131,8 +131,8 @@
       <tr>
         <td>dim</td>
         <td>输入</td>
-        <td>指定了self将要填充的维度。</td>
-        <td>当self为1-8维时，dim的取值范围在[-self.dim(), self.dim())，当self为0维时，dim的取值范围在[-1, 1)。</td>
+        <td>指定了 self 将要填充的维度。</td>
+        <td>当 self 为1-8维时，dim 的取值范围在[-self.dim(), self.dim())，当 self 为0维时，dim 的取值范围在[-1, 1)。</td>
         <td>int64</td>
         <td>-</td>
         <td>-</td>
@@ -141,8 +141,8 @@
       <tr>
         <td>index</td>
         <td>输入</td>
-        <td>指定self在dim维度将要填充的下标。</td>
-        <td>其中的元素值小于self对应dim的维度大小，支持负数，支持越界，对于越界值会直接跳过。</td>
+        <td>指定 self 在 dim 维度将要填充的下标。</td>
+        <td>其中的元素值小于 self 对应 dim 的维度大小，支持负数，支持越界，对于越界值会直接跳过。</td>
         <td>INT32、INT64</td>
         <td>-</td>
         <td>-</td>
@@ -152,8 +152,8 @@
         <td>value</td>
         <td>输入</td>
         <td>指定填充的数据值。</td>
-        <td>需要可转化为self的数据类型。</td>
-        <td>与self数据类型范围一致</td>
+        <td>需要可转化为 self 的数据类型。</td>
+        <td>与 self 数据类型范围一致</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -163,15 +163,15 @@
         <td>输出</td>
         <td>指定的输出张量。</td>
         <td>-</td>
-        <td>与self一致</td>
+        <td>与 self 一致</td>
         <td>ND</td>
-        <td>与self一致</td>
+        <td>与 self 一致</td>
         <td>√</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
         <td>输出</td>
-        <td>返回需要在 Device 侧申请的workspace大小。</td>
+        <td>返回需要在 Device 侧申请的 workspace 大小。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -181,7 +181,7 @@
       <tr>
         <td>executor</td>
         <td>输出</td>
-        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>返回 op 执行器，包含了算子计算流程。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -190,10 +190,10 @@
       </tr>
     </tbody></table>
     <!-- npu="A3,910b" id7 -->
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16。
+    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持 FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16。
     <!-- end id7 -->
     <!-- npu="950" id8 -->
-    - <term>Ascend 950PR/Ascend 950DT</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE。
+    - <term>Ascend 950PR/Ascend 950DT</term>：数据类型支持 FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE。
     <!-- end id8 -->
 
 - **返回值**
@@ -217,21 +217,21 @@
       <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的self、index、value或out是空指针。</td>
+      <td>传入的 self、index、value 或 out 是空指针。</td>
       </tr>
       <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="4">161002</td>
-      <td>self、index、value的数据类型不在支持的范围之内。</td>
+      <td>self、index、value 的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
-      <td>dim的绝对值超出self的dim最大值或超出8维。</td>
+      <td>dim 的绝对值超出 self 的 dim 最大值或超出8维。</td>
       </tr>
       <tr>
-      <td>self与out的shape不相等。</td>
+      <td>self 与 out 的 shape 不相等。</td>
       </tr>
       <tr>
-      <td>self与out的数据类型不相等。</td>
+      <td>self 与 out 的数据类型不相等。</td>
       </tr>
     </tbody>
     </table>
@@ -255,22 +255,22 @@
       <tr>
       <td>workspace</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。</td>
+      <td>在 Device 侧申请的 workspace 内存地址。</td>
       </tr>
       <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnIndexFillGetWorkspaceSize获取。</td>
+      <td>在 Device 侧申请的 workspace 大小，由第一段接口 aclnnIndexFillGetWorkspaceSize 获取。</td>
       </tr>
       <tr>
       <td>executor</td>
       <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
+      <td>op 执行器，包含了算子计算流程。</td>
       </tr>
       <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的Stream。</td>
+      <td>指定执行任务的 Stream。</td>
       </tr>
       </tbody>
     </table>
@@ -308,7 +308,7 @@
       <tr>
         <td>self</td>
         <td>输入</td>
-        <td>待被在指定位置的值用value替换的张量。</td>
+        <td>待被在指定位置的值用 value 替换的张量。</td>
         <td>-</td>
         <td>FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE</td>
         <td>ND</td>
@@ -318,8 +318,8 @@
       <tr>
         <td>dim</td>
         <td>输入</td>
-        <td>指定了self将要填充的维度。</td>
-        <td>当self为1-8维时，dim的取值范围在[-self.dim(), self.dim())，当self为0维时，dim的取值范围在[-1, 1)。</td>
+        <td>指定了 self 将要填充的维度。</td>
+        <td>当 self 为1-8维时，dim 的取值范围在[-self.dim(), self.dim())，当 self 为0维时，dim 的取值范围在[-1, 1)。</td>
         <td>int64</td>
         <td>-</td>
         <td>-</td>
@@ -328,8 +328,8 @@
       <tr>
         <td>index</td>
         <td>输入</td>
-        <td>指定self在dim维度将要填充的下标。</td>
-        <td>其中的元素值小于self对应dim的维度大小，支持负数，支持越界，对于越界值会直接跳过。</td>
+        <td>指定 self 在 dim 维度将要填充的下标。</td>
+        <td>其中的元素值小于 self 对应 dim 的维度大小，支持负数，支持越界，对于越界值会直接跳过。</td>
         <td>INT32、INT64</td>
         <td>-</td>
         <td>-</td>
@@ -340,7 +340,7 @@
         <td>输入</td>
         <td>指定填充的数据值。</td>
         <td>-</td>
-        <td>与self数据类型范围一致</td>
+        <td>与 self 数据类型范围一致</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -348,7 +348,7 @@
       <tr>
         <td>workspaceSize</td>
         <td>输出</td>
-        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>返回需要在 Device 侧申请的 workspace 大小。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -358,7 +358,7 @@
       <tr>
         <td>executor</td>
         <td>输出</td>
-        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>返回 op 执行器，包含了算子计算流程。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -367,10 +367,10 @@
       </tr>
     </tbody></table>
     <!-- npu="A3,910b" id9 -->
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16。
+    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持 FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16。
     <!-- end id9 -->
     <!-- npu="950" id10 -->
-    - <term>Ascend 950PR/Ascend 950DT</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE。
+    - <term>Ascend 950PR/Ascend 950DT</term>：数据类型支持 FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE。
     <!-- end id10 -->
 
 - **返回值**
@@ -394,15 +394,15 @@
       <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的self、index、value是空指针。</td>
+      <td>传入的 self、index、value 是空指针。</td>
       </tr>
       <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="2">161002</td>
-      <td>self、index、value的数据类型不在支持的范围之内。</td>
+      <td>self、index、value 的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
-      <td>dim的绝对值超出self的dim最大值或超出8维。</td>
+      <td>dim 的绝对值超出 self 的 dim 最大值或超出8维。</td>
       </tr>
     </tbody>
     </table>
@@ -426,22 +426,22 @@
       <tr>
       <td>workspace</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。</td>
+      <td>在 Device 侧申请的 workspace 内存地址。</td>
       </tr>
       <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnInplaceIndexFillGetWorkspaceSize获取。</td>
+      <td>在 Device 侧申请的 workspace 大小，由第一段接口 aclnnInplaceIndexFillGetWorkspaceSize 获取。</td>
       </tr>
       <tr>
       <td>executor</td>
       <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
+      <td>op 执行器，包含了算子计算流程。</td>
       </tr>
       <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的Stream。</td>
+      <td>指定执行任务的 Stream。</td>
       </tr>
       </tbody>
     </table>
@@ -453,7 +453,7 @@
 ## 约束说明
 
 - 确定性计算：
-  - aclnnIndexFill&aclnnInplaceIndexFill默认确定性实现。
+  - aclnnIndexFill&aclnnInplaceIndexFill 默认确定性实现。
 
 ## 调用示例
 
@@ -603,7 +603,7 @@ int main() {
 }
 ```
 
-**aclnnInplaceIndexFill调用示例：**
+**aclnnInplaceIndexFill 调用示例：**
 
 ```Cpp
 #include <iostream>
