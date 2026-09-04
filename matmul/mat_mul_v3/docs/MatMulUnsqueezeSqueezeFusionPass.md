@@ -23,7 +23,7 @@ MatMul/MatMulV2/BatchMatMul/BatchMatMulV2支持AscendDequant场景，1维输入�
 ## 使用约束
 
 - x1、x2中至少一个的维度为1。
-- AscendDequant场景下，MatMul输出的唯一消费者须为AscendDequant算子。
+- AscendDequant场景下，MatMul的输出只能连接一个下游算子，且该算子须为AscendDequant。
 
 ## 支持的型号
 
