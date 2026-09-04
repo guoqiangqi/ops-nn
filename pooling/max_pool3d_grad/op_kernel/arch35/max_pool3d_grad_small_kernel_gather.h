@@ -18,12 +18,11 @@
 
 #include "pool_utils/arch35/index/max_pool_with_argmax_index.h"
 #include "pool_utils/arch35/compute/max_pool_negative_value.h"
-
-namespace MaxPool3DSmallKernelNameSpace {
-
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
+
+namespace MaxPool3DSmallKernelNameSpace {
 
 using namespace AscendC;
 
