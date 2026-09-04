@@ -30,8 +30,7 @@ static const uint64_t DIM_1 = 1;
 static const uint64_t DEFAULT_PROCESSSIZE = 8192;
 static const uint64_t DEFAULT_PROCESSSIZE_KIRINX90 = 5120;
 static const uint64_t DEFAULT_NUMGROUPS = 32;
-static const uint64_t RESERVED_WORKSPACE_SIZE_910B = static_cast<uint64_t>(16 * 1024 * 1024);
-static const uint64_t RESERVED_WORKSPACE_SIZE_310P = static_cast<uint64_t>(2 * 1024 * 1024);
+constexpr size_t DEFAULT_WORKSPACE_SIZE = 0;
 static const uint64_t FLOAT32_BYTES = 4;
 static const uint64_t FLOAT16_BYTES = 2;
 static const uint64_t BLOCK_SIZE = 32;
@@ -445,10 +444,8 @@ static ge::graphStatus Tiling4GroupNormSilu(gert::TilingContext* context)
     SetTiling(context, tilingData);
     // ub tiling
     SetUbTiling(tilingData);
-    size_t sysWorkspaceSize = RESERVED_WORKSPACE_SIZE_910B;
     if (compileInfo->is310P == 1) {
         OP_LOGD(context, "Current chip type is 310P.");
-        sysWorkspaceSize = RESERVED_WORKSPACE_SIZE_310P;
         OP_CHECK_IF((SetTilingSD(context, tilingData) != ge::GRAPH_SUCCESS),
                     OP_LOGE(context->GetNodeName(), "SetTilingSD failed."), return ge::GRAPH_FAILED);
     }
@@ -468,7 +465,7 @@ static ge::graphStatus Tiling4GroupNormSilu(gert::TilingContext* context)
     context->SetBlockDim(tilingData.get_realCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    workspaces[0] = sysWorkspaceSize;
+    workspaces[0] = DEFAULT_WORKSPACE_SIZE;
 
     return ge::GRAPH_SUCCESS;
 }
