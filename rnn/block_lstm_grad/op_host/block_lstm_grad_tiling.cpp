@@ -211,13 +211,8 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->offHpG = off;       off += (size_t)B * padH;
     td->offWRed = off;      off += (size_t)(padI + padH) * fwd::GATES * padH;
 
-    /* The TilingData offset FIELDS are uint32 (an ABI change is out of scope here);
-     * a shape whose total exceeds them gets an honest refusal, not a wrapped
-     * allocation. (B=16384*H=16384 simultaneously is ~40G elements -- unsupported
-     * until the fields widen.) */
-    if (off > 0xFFFFFFFFull) {
-        BLSTM_REFUSE("workspace exceeds the u32 tiling-offset field (B*H too large)");
-    }
+    /* v1.2: fields are u64 now -- the only real bound left is the device HBM, which
+     * the runtime reports as an allocation failure, not a silent wrap. */
     const size_t wsFloats = off;
     context->SetBlockDim(td->blockDim);
     (void)context->SetScheduleMode(1U);

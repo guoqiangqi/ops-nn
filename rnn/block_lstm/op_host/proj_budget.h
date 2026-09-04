@@ -257,19 +257,19 @@ inline bool PickRecurWave(uint32_t mBlk, uint32_t padH, uint32_t dtypeSize,
         uint32_t bestCost = 0xFFFFFFFFu;
         bool found = false;
         uint32_t bRc = 0, bHs = 0, bKt = 0;
-        /* ⚠ hs TOP AT 64: hSlab=64 verified clean (iso2_B4k_H64: ck=2/ns=1);
-         * hSlab=96 traps (iso2_B4k_H96). Wider H rides more 64-wide slabs. */
-        /* ⚠ hs TOP AT 64 AND ns == 1 (isolation-verified): slab hs=48/64 pass
-         * (iso2_B4k_H48/H64, clean wave ns<=2); hs=96 and hs=128 trap even with
-         * the cleanest wave (W(1,2,64)+S(1,1,96/128) -- NO_OUTPUT, twice). H > 64
-         * therefore rides ns >= 2 slabs, which the tiling guard REFUSES (the
-         * multi-ns slab loop also measured as a trap). SplitB's verified N list
-         * (16/32/48/64/128) excludes nRep=6 (N=96) -- consistent. */
-        uint32_t hsTop = padH;
-        if (hsTop > 64) {
-            hsTop = 64;
-        }
-        for (uint32_t hs = hsTop; hs >= c0; hs = hs / 2 / c0 * c0) {
+        /* v1.2: hs TOP LIFTED from 64, but capped at 128 -- SplitB's VERIFIED N list
+         * is 16/32/48/64/128 and the old isolation runs put a boundary at n in
+         * (176, 256] (padH=256 hung BOTH loops). Larger H rides more 128-wide slabs
+         * (the grad kernel ran 1024 rounds/step cleanly). hs skips 96 only (the old
+         * iso-trap width); 64 is a VERIFIED green width (bbh64) and stays legal.
+         * kt skips the grad K-chunk blacklist {64, 96}. */
+        const auto wedgedN = [](uint32_t w) { return w == 96; };
+        uint32_t hsTop = (padH > 128) ? 128 : padH;
+        for (; hsTop >= c0; hsTop = hsTop / 2 / c0 * c0) {
+            if (wedgedN(hsTop) || wedgedN(padH - (padH / hsTop) * hsTop)) {
+                continue;   // skip blacklisted slab widths (and tails that land on them)
+            }
+            uint32_t hs = hsTop;
             uint32_t mC = mBlk;
             while (true) {
                 if (residentPossible && hs == padH &&
@@ -283,10 +283,16 @@ inline bool PickRecurWave(uint32_t mBlk, uint32_t padH, uint32_t dtypeSize,
                 uint32_t ktCap = (ch::CAP_L0B / 2 / esz) /
                                  (ch::CeilDiv(hs, c0) * c0);
                 ktCap = (ktCap / ch::CUBE_BLOCK) * ch::CUBE_BLOCK;
+                if (ktCap > 128) {
+                    ktCap = 128;   // SplitB's verified kFrac tops at 8 (K=128)
+                }
                 if (ktCap > padH) {
                     ktCap = padH / c0 * c0;
                 }
                 for (uint32_t kt = ktCap; kt >= c0; kt = kt / 2 / c0 * c0) {
+                    if (kt == 64 || kt == 96) {
+                        continue;   // the grad kernel's measured K-chunk blacklist
+                    }
                     if (RecurrenceSlabFits(mC, padH, hs, kt, esz)) {
                         const uint32_t cost = ch::CeilDiv(mBlk, mC) *
                                               ch::CeilDiv(padH, hs) *

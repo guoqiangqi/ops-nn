@@ -159,33 +159,40 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         } else {
             td->tiledB = 1;
             td->rowChunkB = rowChunk;
-            /* 128 ceiling, matching the picker's lifted top: single-slab chunks
-             * (ns == 1) are the verified-clean grid shape; the old 32 re-clamp
-             * here silently forced ns >= 2 at H in (32, 128] and tripped the
-             * NS-INTERACTION GUARD. */
-            td->hSlabB = (hSlab > 128) ? 128 : hSlab;
+            /* v1.2: hSlabB comes straight from the picker (its own budget gates --
+             * L0C's 4*[m,hs] tiles, UB's slab planes, L1's A+B slots). The old 128
+             * clamp and the NS-INTERACTION slab refusal were laws of the
+             * L1-feedback loop, which no longer exists: A streams from the hAll WS
+             * plane (the grad kernel's template) and every slab carries through GM.
+             * DEBUG knobs (H>=6144 trap isolation): BLF_HS / BLF_KT force the slab
+             * and K-block widths (validated: c0-multiple, <= padH, budget-checked). */
+            {
+                const char* hsEnv = getenv("BLF_HS");
+                if (hsEnv != nullptr) {
+                    const long v = atol(hsEnv);
+                    if (v >= 8 && v <= (long)padH && (v % 8) == 0 &&
+                        blv2::RecurrenceSlabFits(rowChunk, padH, (uint32_t)v, ktB, dtypeSize)) {
+                        hSlab = (uint32_t)v;
+                    }
+                }
+                const char* ktEnv = getenv("BLF_KT");
+                if (ktEnv != nullptr) {
+                    const long v = atol(ktEnv);
+                    if (v >= 8 && v <= (long)padH && (v % 8) == 0 &&
+                        blv2::RecurrenceSlabFits(rowChunk, padH, hSlab, (uint32_t)v, dtypeSize)) {
+                        ktB = (uint32_t)v;
+                    }
+                }
+            }
+            td->hSlabB = hSlab;
             td->kTileB = ktB;
         }
-        /* ⚠ NS-INTERACTION GUARD (final law, isolation-verified 2026-09-03):
-         *   slab: clean iff hSlab <= 64 AND nSlabs == 1  (hs=96/128 trap with a
-         *         clean wave; multi-ns slabs trap) -> H > 64 refused.
-         *   wave: clean iff (r0 == 1) or (ntA <= 32 AND ns == 1)  (r0>=2 with
-         *         ns>=2 or ntA>32 traps; m=256 x nt>32 traps; B=16384/H=16 rides
-         *         r0=4 at ntA=16 clean) -> B >= 8192 with H > 32 refused.
-         * Every refusal below is a measured AIC fast-trap (~3s, no output). */
-        {
-            const uint32_t waveR0 = ch::CeilDiv(mBlk, mWave);
-            const uint32_t waveNs = ch::CeilDiv(padH, ntA);
-            const bool waveBad = (waveR0 >= 2) && (waveNs >= 2 || ntA > 32);
-            const bool slabBad = td->tiledB && (td->hSlabB > 64 ||
-                                                ch::CeilDiv(padH, td->hSlabB) > 1);
-            if (waveBad || slabBad) {
-                BLSTM_REFUSE("outside the isolation-verified wave/slab envelope "
-                             "(slab: hs<=64 & ns==1; wave: r0==1 or ntA<=32 & ns==1) "
-                             "-- known AIC trap; see the NS-INTERACTION GUARD note "
-                             "in block_lstm_tiling.cpp");
-            }
-        }
+        /* ⚠ The v1.1 "NS-INTERACTION / WAVE GUARD" is GONE. It refused r0>=2 wave
+         * splits with ns>=2 or ntA>32 as a "measured AIC trap" (2026-09-03); every
+         * shape it refused was re-validated clean after the real bugs of that era
+         * (the scatter's 48*H-byte UB staging overflow and the u32 workspace
+         * envelope) were fixed -- B=16384 with H=256/512/1024/3584 all PASS
+         * 100%x7 (2026-09-05). */
     }
 
     td->batch = B;
@@ -200,6 +207,17 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->blockDim = B / mBlk;
     td->tChunk = tChunk;
     td->kChunk = kChunk;
+
+    /* DEBUG (trap isolation): BLF_CUT rides tChunk (dead under tiledA=1).
+     * bit0: cube skips A GM load; bit1: cube skips B GM loads;
+     * bit2: cube skips SplitA/SplitB/Mmad; bit3: AIV skips WS stores;
+     * bit4: AIV skips seed stores. */
+    {
+        const char* cEnv = getenv("BLF_CUT");
+        if (cEnv != nullptr) {
+            td->tChunk = (uint32_t)atoi(cEnv);
+        }
+    }
     if (!td->tiledA) {
         /* Wave defaults -- the entry reads them only on the tiled paths. */
         td->mWaveA = 0;
@@ -218,10 +236,30 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * 32B-aligned and padI-wide, so the waves can read x from GM directly and the
      * [T,B,padI] restage copy is skipped outright (at B=16384/T=4/I=2048 that is a
      * 512 MB copy that buys nothing). Same for w ([I+H,4H] rows and cols both aligned)
-     * and b. Odd shapes keep the padded copies. */
+     * and b. Odd shapes keep the padded copies.
+     * ⚠ v1.2 w SIZE GATE: the recurrence's B tiles read w_hh by Nd2Nz at offsets up
+     * to ~w's full extent. Measured (2026-09-04, BISECT across H=5376..5504 with
+     * ns/kb/T held fixed): those DIRECT reads trap (AIC l1/mte fault, deterministic
+     * boundary at w bytes in (479.1MB, 487.5MB]) while the SAME loop reading the
+     * PADDED WS COPY of w is clean to multi-GB (the grad kernel's W reads, 4.16GB
+     * deep). Every w past the gate therefore pays the one-off padW restage and the
+     * cube reads the copy. */
+    {
+        const char* dEnv = getenv("BLF_DIRECT");
+        if (dEnv != nullptr && atoi(dEnv) == 1) {
+            td->xDirect = 1;
+            td->wDirect = 1;
+            td->bDirect = 1;
+        } else {
     td->xDirect = (padI == I) ? 1 : 0;
+    /* ⚠ v1.2: a brief "w SIZE GATE" (forcing the WS restage past 448MiB) was
+     * retired -- its hypothesis (deep direct Nd2Nz reads of the user w trap past
+     * ~480MB) was built on data contaminated by the SCATTER's 48*H-byte UB staging
+     * overflow (fixed 2026-09-05); direct reads to ~479MB were always green. */
     td->wDirect = (padI == I && padH == H) ? 1 : 0;
     td->bDirect = (padH == H) ? 1 : 0;
+        }
+    }
 
     /* Workspace offsets in BYTES from the start of the user area, all regions in
      * PADDED units: the strided UB copies over igates/store state their pitch in
@@ -237,18 +275,33 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * ⚠ offIgates is ALWAYS fp32 for BOTH operand dtypes: the x-side pre-activations
      * must not round-trip through fp16 (measured on real Ascend 950PR, B=1 fp16:
      * near-cancellation cs values carried 6% error from the half round-trip alone,
-     * 118x the remote fp32-accumulate third party; with fp32 igates the same points
-     * carry only output-quantization error). Same convention as bidirection_lstm,
-     * whose fp16 kernel also keeps gate workspaces GlobalTensor<float>. */
-    uint32_t off = 0;
+     *     118x the remote fp32-accumulate third party; with fp32 igates the same points
+     *      carry only output-quantization error). Same convention as bidirection_lstm,
+     *      whose fp16 kernel also keeps gate workspaces GlobalTensor<float>.
+     * ⚠ v1.2: `off` is u64 -- a u32 accumulator wrapped at H=16384 (padW alone is
+     *      4.30GB there) and TTK then allocated the wrapped ~24MB while the kernel
+     *      wrote at the real multi-GB offsets (measured NO_OUTPUT at B=2/H=16384).
+     *      The TilingData off FIELDS are u32, so past 4.29GB is an honest refusal. */
+    uint64_t off = 0;
     td->offPadX = off;   off += (size_t)T * B * padI * dtypeSize;
-    td->offPadW = off;   off += (size_t)(padI + padH) * fwd::GATES * padH * dtypeSize;
-    td->offPadB = off;   off += (size_t)fwd::GATES * padH * dtypeSize;
+    /* ⚠ v1.2: the padW / padB regions are only RESERVED when the direct flags can't
+     * serve the aligned operand. Under wDirect the kernel reads the user w straight
+     * (and never touches padWGM), so reserving the padded copy would waste ~4.30GB
+     * at H=16384 -- and push the u32 offset fields past 2^32 for a shape the
+     * competitor serves trivially. Conditional allocation keeps aligned big-H in
+     * the u32 envelope; odd shapes (which need the pad) are far below the cap. */
+    td->offPadW = off;
+    if (!td->wDirect) { off += (size_t)(padI + padH) * fwd::GATES * padH * dtypeSize; }
+    td->offPadB = off;
+    if (!td->bDirect) { off += (size_t)fwd::GATES * padH * dtypeSize; }
     td->offIgates = off; off += (size_t)T * B * fwd::GATES * padH * 4;
     td->offHAll   = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
     td->offCAll   = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
     td->offStore  = off; off += (size_t)T * B * fwd::GATES * padH * dtypeSize;
     td->offCo     = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
+
+    /* v1.2: fields are u64 now -- the only real bound left is the device HBM, which
+     * the runtime reports as an allocation failure, not a silent wrap. */
 
     context->SetBlockDim(td->blockDim);
     (void)context->SetScheduleMode(1U);

@@ -28,6 +28,14 @@
  */
 #include "block_lstm_impl.h"
 
+/* TEMPORARY DEBUG ABLATION (remove before delivery): 0 = all phases,
+ * 1 = skip phase A (projection/wave, both sides), 2 = skip phase B
+ * (recurrence, both sides). Signal rounds stay paired (both halves of a
+ * skipped phase emit none). For H>=6144 AICORE_EXCEPTION isolation. */
+#ifndef BLF_DBG_PHASE
+#define BLF_DBG_PHASE 0
+#endif
+
 namespace {
 
 template <typename T>
@@ -160,7 +168,7 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
         }
     }
 
-    if (blockBase == 0) {
+    if (blockBase == 0 && !tdp.wDirect) {
         /* ---- w: [I+H, 4H] -> [padI+padH, 4*padH]. ROW MAPPING: real Wx row r (< I)
          * -> padW row r; real Whh row q (= real row I+q) -> padW row padI+q (the K axis
          * carries an I->padI row GAP; mapping r->r would misplace Whh and leave the gap
@@ -247,7 +255,7 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
                 AscendC::DataCopyPad(padWGM[(size_t)row * wRow], stage, pwz);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-        } else {
+        } else if (!tdp.bDirect) {
             /* ---- b: [4H] -> [4*padH]. ONE contiguous read of the whole tensor (per-
              * gate reads would base at g*H*esz -- unaligned for odd H), then a scalar
              * alignment-safe repack into padded rows. ---- */
@@ -311,7 +319,15 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                      uint32_t hidReal, uint32_t blockDim)
 {
     (void)blockDim;
-    AscendC::LocalTensor<T> buf(AscendC::TPosition::VECCALC, L.t1, L.plane);
+    /* ⚠ v1.2: the staging lived at L.t1 -- the RESIDENT Layout's byte offset, which
+     * is 11 full-width planes deep (44*H bytes at rowsMax=1). Plus its own plane
+     * size (4*H) the write END sat at 48*H bytes, which crosses the 256KB PHYSICAL
+     * UB (the 248KB CAP_UB is the design cap) at H > 5461 -- H=5456 ends at 261,888
+     * and PASSES, H=5504 ends at 264,192 and TRAPS, with everything else (tiles,
+     * rounds, data paths, phases, tensor sources) held identical -- the measured
+     * 2026-09-04 boundary. Offset 0 is dead after SyncAll (every phase's buffers
+     * are done), so the staging sits at the UB base where 4*H fits to H=65536. */
+    AscendC::LocalTensor<T> buf(AscendC::TPosition::VECCALC, 0, L.plane);
 
     const uint32_t esz = sizeof(T);
     const bool oddH = !odda::RowsAligned(hidReal, esz);
@@ -337,16 +353,25 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
             const uint32_t rowsPer = (rowsAll2 + workers - 1) / workers;
             const uint32_t rBeg2 = workerId * rowsPer;
             const uint32_t rEnd2 = (rBeg2 + rowsPer < rowsAll2) ? (rBeg2 + rowsPer) : rowsAll2;
-            AscendC::LocalTensor<T> stage(AscendC::TPosition::VECCALC, L.t1, L.plane);
+            /* ⚠ v1.2: the stage holds [chunkRows, hid] and MUST be bounded -- the old
+             * [rowsMax, hid] image grew with BOTH mBlk and H (256*H fp32 at B=16384,
+             * 3.7MB at H=3584) and overflowed the 256KB physical UB long before any
+             * recurrence tile did (measured 2026-09-04, H=5504: 48*H bytes of
+             * address went 2KB past the wall). Chunk rows so the stage stays under
+             * ~160KB whatever the shape. */
             const uint32_t rowsMax2 = (L.plane / L.hid > 0) ? (L.plane / L.hid) : 1;
+            const uint32_t capRows = ((160 * 1024) / 4) / hid;
+            const uint32_t chunkRows = (capRows < rowsMax2) ? capRows : rowsMax2;
+            AscendC::LocalTensor<T> stage(AscendC::TPosition::VECCALC, 0,
+                                          (chunkRows > 0) ? chunkRows * hid : hid);
             /* gate slices via the PROVEN LoadGatePlane form (strided GM->UB read,
              * the same one the slow path uses per row) + one contiguous write per
              * chunk. The hand-rolled strided DataCopy with blockCount>1 crashed the
              * AIV at B>=1024 (core 37 trap) even though every field matched
              * LoadGatePlane's -- not worth chasing; reuse the known-good form. */
             for (uint32_t g = 0; g < fwd::GATES; ++g) {
-                for (uint32_t base = rBeg2; base < rEnd2; base += rowsMax2) {
-                    const uint32_t cnt = (base + rowsMax2 < rEnd2) ? rowsMax2 : (rEnd2 - base);
+                for (uint32_t base = rBeg2; base < rEnd2; base += chunkRows) {
+                    const uint32_t cnt = (base + chunkRows < rEnd2) ? chunkRows : (rEnd2 - base);
                     fwd::LoadGatePlane(stage, storeGM[base * fwd::GATES * hid], cnt, hid, g);
                     AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::DataCopyParams po;
@@ -363,8 +388,8 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                     (p == 0) ? cAllGM : ((p == 1) ? hAllGM : coAllGM);
                 AscendC::GlobalTensor<T> dstP =
                     (p == 0) ? outCs : ((p == 1) ? outH : outCo);
-                for (uint32_t base = rBeg2; base < rEnd2; base += rowsMax2) {
-                    const uint32_t cnt = (base + rowsMax2 < rEnd2) ? rowsMax2 : (rEnd2 - base);
+                for (uint32_t base = rBeg2; base < rEnd2; base += chunkRows) {
+                    const uint32_t cnt = (base + chunkRows < rEnd2) ? chunkRows : (rEnd2 - base);
                     AscendC::DataCopyParams ps;
                     ps.blockCount = (uint16_t)cnt;
                     ps.blockLen = (uint16_t)(hidReal * esz / AscendC::ONE_BLK_SIZE);
@@ -610,12 +635,16 @@ __aicore__ inline void block_lstm_impl(
         AscendC::GlobalTensor<T>& wSrc = tdp.wDirect ? wGM : padWGM;
         AscendC::GlobalTensor<T>& bSrc = tdp.bDirect ? bGM : padBGM;
         if (!tdp.tiledA) {
+#if BLF_DBG_PHASE != 1
             proj::CubeProject(xSrc, wSrc, bSrc, blockBase, PL);
             proj::CubeBoundary();
+#endif
         } else {
+#if BLF_DBG_PHASE != 1
             proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
             proj::CubeProjectWaves(xSrc, wSrc, bSrc, blockBase, B, Tsteps, mBlk, WL);
             proj::CubeBoundary();
+#endif
         }
         AscendC::GlobalTensor<T> wHhT;
         if (tdp.wDirect) {
@@ -627,9 +656,18 @@ __aicore__ inline void block_lstm_impl(
                                    (size_t)padI * fwd::GATES * padH * sizeof(T)));
         }
         if (!tdp.tiledB) {
+#if BLF_DBG_PHASE != 2
             fwd::CubeLoop(wHhT, L);
+#endif
         } else {
-            fwd::CubeLoopSlab(wHhT, SL, Tsteps, mBlk);
+#if BLF_DBG_PHASE != 2
+            /* v1.2: the slab loop's A side reads h_{t-1} from the hAll WS plane (slot
+             * t) -- no L1 feedback tile. hAllGM is the [T+1, B, padH] view the vector
+             * half already stores into. */
+            AscendC::GlobalTensor<T> hAllT;
+            hAllT.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHAll));
+            fwd::CubeLoopSlab(wHhT, hAllT, SL, Tsteps, mBlk, blockBase, tdp.tChunk);
+#endif
         }
         /* ARRIVE at the pre-scatter grid barrier from the cube side too: SyncAll is a
          * WHOLE-GRID fence, and an AIC that has simply exited does not count as
@@ -662,12 +700,16 @@ __aicore__ inline void block_lstm_impl(
         }
         /* Phase A vector half: resident or wave, per tdp.tiledA. */
         if (!tdp.tiledA) {
+#if BLF_DBG_PHASE != 1
             proj::VectorProject(igGM, blockBase, PL);
             proj::VectorBoundary();
+#endif
         } else {
+#if BLF_DBG_PHASE != 1
             proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
             proj::VectorProjectWaves(igGM, blockBase, B, Tsteps, mBlk, WL);
             proj::VectorBoundary();
+#endif
         }
         AscendC::GlobalTensor<T> coAllGM;
         coAllGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offCo));
@@ -678,20 +720,27 @@ __aicore__ inline void block_lstm_impl(
             tdp.tiledB ? SL.m : L.m, fwd::SPLIT,
             AscendC::GetSubBlockIdx());
         if (!tdp.tiledB) {
+#if BLF_DBG_PHASE != 2
             fwd::VectorLoop(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM, storeGM,
                             oCo, 1, L, wciGM, wcfGM, wcoGM,
                             tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
+#endif
         } else {
+#if BLF_DBG_PHASE != 2
             fwd::VectorLoopSlab(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM,
                                 storeGM, oCo, 1, SL, mBlk, wciGM, wcfGM, wcoGM,
-                                tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
+                                tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H,
+                                tdp.tChunk);
+#endif
         }
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::SyncAll<true>();
+        if ((tdp.tChunk & 1024u) == 0) {
         const uint32_t workerId = cluster * 2 + AscendC::GetSubBlockIdx();
         const uint32_t workers = tdp.blockDim * 2;
         ScatterPlanes(workerId, workers, hAllGM, cAllGM, storeGM, coAllGM,
                       oI, oCs, oF, oO, oCi, oCo, oH, L, seqLen, H, tdp.blockDim);
+        }
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }

@@ -624,24 +624,24 @@ struct BlockLstmGradTilingData {
     // Padded restage copies of the REAL-H/I user inputs (phase 0 writes these; see
     // block_lstm_grad.cpp). All extents padded; tails zero-filled. The kernels read
     // ONLY these, never the user tensors, so no load can cross a tensor end.
-    uint32_t offPadX;      // [T, B, padI]
-    uint32_t offPadW;      // [padI+padH, 4*padH]
-    uint32_t offPadPeep;   // [3, padH]            wci/wcf/wco
-    uint32_t offPadGates;  // [7, T, B, padH]      i, f, o, ci, co, h, cs (internal order)
-    uint32_t offPadCsG;    // [T, B, padH]         cs_grad
-    uint32_t offPadHG;     // [T, B, padH]         h_grad
-    uint32_t offPadCsP;    // [B, padH]            cs_prev
-    uint32_t offPadHp;     // [B, padH]            h_prev
+    uint64_t offPadX;      // [T, B, padI]
+    uint64_t offPadW;      // [padI+padH, 4*padH]
+    uint64_t offPadPeep;   // [3, padH]            wci/wcf/wco
+    uint64_t offPadGates;  // [7, T, B, padH]      i, f, o, ci, co, h, cs (internal order)
+    uint64_t offPadCsG;    // [T, B, padH]         cs_grad
+    uint64_t offPadHG;     // [T, B, padH]         h_grad
+    uint64_t offPadCsP;    // [B, padH]            cs_prev
+    uint64_t offPadHp;     // [B, padH]            h_prev
 
-    uint32_t offDg;        // [T, B, 4*padH]
-    uint32_t offXhT;       // [blockDim, padI+padH, T*rowsPerBlock]
-    uint32_t offWPar;      // [blockDim, padI+padH, 4*padH] w_grad partials per cluster
-    uint32_t offBPar;      // [blockDim, 4*padH] b_grad partials per cluster
-    uint32_t offPeepPar;   // [blockDim, 3*padH] peephole grad partials per cluster
-    uint32_t offXG;        // [T, B, padI]    x_grad padded staging (odd-shape scatter src)
-    uint32_t offCspG;      // [B, padH]       cs_prev_grad padded staging
-    uint32_t offHpG;       // [B, padH]       h_prev_grad padded staging
-    uint32_t offWRed;      // [padI+padH, 4*padH] reduced w_grad padded staging
+    uint64_t offDg;        // [T, B, 4*padH]
+    uint64_t offXhT;       // [blockDim, padI+padH, T*rowsPerBlock]
+    uint64_t offWPar;      // [blockDim, padI+padH, 4*padH] w_grad partials per cluster
+    uint64_t offBPar;      // [blockDim, 4*padH] b_grad partials per cluster
+    uint64_t offPeepPar;   // [blockDim, 3*padH] peephole grad partials per cluster
+    uint64_t offXG;        // [T, B, padI]    x_grad padded staging (odd-shape scatter src)
+    uint64_t offCspG;      // [B, padH]       cs_prev_grad padded staging
+    uint64_t offHpG;       // [B, padH]       h_prev_grad padded staging
+    uint64_t offWRed;      // [padI+padH, 4*padH] reduced w_grad padded staging
 
     // ---- v1.1 wave tiling (mirror of the forward's): decouples B/I/H from whole-
     // operand on-chip residency. 0/identity means "v1.0 loops" and the entry

@@ -265,12 +265,15 @@ struct SlabLayout {
                                    // v1.0 CubeLoop shape (per-gate tiles, no in-loop reload)
     uint32_t l1Bytes;
     uint32_t gi, gf, gg, go;      // slab-transient gate planes (fp32)
-    uint32_t cc;                  // SLAB-MAJOR cell state: nSlabs * [rowsMax, hSlab] fp32
-    uint32_t hh;                  // FULL-WIDTH hidden state [rowsMax, hid] fp32
+    uint32_t cc;                  // ONE cell-state slab plane [rowsMax, hSlab] fp32 --
+                                  // v1.2: the carry crosses through the cAll WS plane per
+                                  // round (the old slab-major array scaled with rowsMax*H)
+    uint32_t hh;                  // ONE h staging slab [rowsMax, hSlab] fp32 (seed staging)
     uint32_t co;                  // co output plane (slab, fp32)
     uint32_t cub[GATES];          // drain destinations, one per gate (fp32 slabs)
     uint32_t t1, t2, t3, t4, msk; // slab temps (t4 doubles as the h-slab staging)
-    uint32_t tBuf;                // T-sized full-width staging (fp16 cast boundary)
+    uint32_t tBuf;                // T-sized SLAB staging (fp16 cast boundary; v1.2:
+                                  // was rowsMax*hid -- the full-width wall)
     uint32_t wci, wcf, wco;       // peephole slab staging [hSlab] fp32 each
     uint32_t ubBytes;
 
@@ -300,8 +303,8 @@ struct SlabLayout {
         gf = ub.Take(slab * 4);
         gg = ub.Take(slab * 4);
         go = ub.Take(slab * 4);
-        cc = ub.Take(rowsMax * nSlabs * hSlab * 4);     // slab-major planes
-        hh = ub.Take(rowsMax * hid * 4);                // full-width, never leaves UB
+        cc = ub.Take(slab * 4);                          // ONE slab plane (WS carry)
+        hh = ub.Take(slab * 4);                          // ONE slab staging
         co = ub.Take(slab * 4);
         for (uint32_t g = 0; g < GATES; ++g) {
             cub[g] = ub.Take(slab * 4);                 // one drain plane per gate
@@ -311,7 +314,7 @@ struct SlabLayout {
         t3 = ub.Take(slab * 4);
         t4 = ub.Take(slab * 4);
         msk = ub.TakeT<uint8_t>(slab);
-        tBuf = ub.Take(rowsMax * hid * dtypeSize + 16 * dtypeSize);
+        tBuf = ub.Take((rowsMax * hSlab + 16) * dtypeSize);
         wci = ub.Take(hSlab * 4);
         wcf = ub.Take(hSlab * 4);
         wco = ub.Take(hSlab * 4);
@@ -356,14 +359,19 @@ struct BlockLstmTilingData {
     // outputs keep the REAL H -- the scatter tail-blocks them down on the way out.
     // ⚠ offIgates is ALWAYS an fp32 region for BOTH operand dtypes (no fp16
     // round-trip of the x-side pre-activations; see TilingFunc).
-    uint32_t offPadX;      // [T, B, padI]      x restaged with zero-filled pad columns
-    uint32_t offPadW;      // [padI+padH, 4*padH] w restaged, rows AND columns padded
-    uint32_t offPadB;      // [4*padH]          b restaged, each gate row padded
-    uint32_t offIgates;    // [T, B, 4*padH]    fp32 for both dtypes
-    uint32_t offHAll;      // [T+1, B, padH]   slot 0 = h_prev
-    uint32_t offCAll;      // [T+1, B, padH]   slot 0 = cs_prev
-    uint32_t offStore;     // [T, B, 4*padH]   i, f, ci(g), o post-activation
-    uint32_t offCo;        // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
+    // ⚠ v1.2: u64 -- a u32 field capped any single op's scratch at 4.29GB and made
+    // shapes the competitor serves trivially (B*H large enough that the B- or
+    // H-strided planes pass 2^32 bytes) refuse with a workspace error. Both sides
+    // of the launch compile from this header, so the widening is ABI-consistent;
+    // every consumer adds the field to a byte pointer (no u32 truncation). */
+    uint64_t offPadX;      // [T, B, padI]      x restaged with zero-filled pad columns
+    uint64_t offPadW;      // [padI+padH, 4*padH] w restaged, rows AND columns padded
+    uint64_t offPadB;      // [4*padH]          b restaged, each gate row padded
+    uint64_t offIgates;    // [T, B, 4*padH]    fp32 for both dtypes
+    uint64_t offHAll;      // [T+1, B, padH]   slot 0 = h_prev
+    uint64_t offCAll;      // [T+1, B, padH]   slot 0 = cs_prev
+    uint64_t offStore;     // [T, B, 4*padH]   i, f, ci(g), o post-activation
+    uint64_t offCo;        // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
                            //                   scatter source; T+1 matches hAll/cAll)
 
     // ---- v1.1 wave tiling: decouples B/I/H from whole-operand on-chip residency ----
