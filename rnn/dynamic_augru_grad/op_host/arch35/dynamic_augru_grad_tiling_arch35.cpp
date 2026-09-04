@@ -82,9 +82,12 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                                         int64_t aicCoreNum)
 {
     // cube路径统一fp32（fp16在kernel边界做Cast），matmul tiling恒按DT_FLOAT
+    // matmul使用padded维：K=3*HPad、dw_hidden的A列距=HPad、C行距=3*HPad
     auto mmDataType = matmul_tiling::DataType::DT_FLOAT;
     int64_t tb = tSize * bSize;
-    int64_t threeH = GATE_NUM * hSize;
+    int64_t hPad = CeilDiv(hSize, static_cast<int64_t>(16)) * 16;
+    int64_t threeH = GATE_NUM * hPad;
+    int64_t tbPad = CeilDiv(tb, static_cast<int64_t>(16)) * 16;
 
     auto setCommon = [&](matmul_tiling::MultiCoreMatmulTiling& mm, int64_t m, int64_t n, int64_t k) {
         OP_CHECK_IF(mm.SetDim(aicCoreNum) == -1, OP_LOGE(context, "matmul SetDim fail."), return ge::GRAPH_FAILED);
@@ -105,12 +108,13 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                     OP_LOGE(context, "dgateMM SetBType fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType) == -1,
                     OP_LOGE(context, "dgateMM SetCType fail."), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(setCommon(mm, bSize, hSize, threeH) != ge::GRAPH_SUCCESS, OP_LOGE(context, "dgateMM common tiling fail."),
+        OP_CHECK_IF(setCommon(mm, bSize, hPad, threeH) != ge::GRAPH_SUCCESS, OP_LOGE(context, "dgateMM common tiling fail."),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.GetTiling(tiling->dgateMMParam) == -1, OP_LOGE(context, "dgateMM GetTiling fail."),
                     return ge::GRAPH_FAILED);
     }
-    // MM2: dw_input = x^T @ dgate_x, M=I, N=3H, K=TB（A转置）
+    // MM2: dw_input = x^T @ dgate_x, M=I, N=3HPad, K=tbPad（A转置；K按16对齐
+    // 规避mmlib在K非16倍时选baseK>K引发的装载异常，pad行恒0无贡献）
     {
         matmul_tiling::MultiCoreMatmulTiling mm;
         OP_CHECK_IF(mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true) == -1,
@@ -119,8 +123,8 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                     OP_LOGE(context, "dwInputMM SetBType fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType) == -1,
                     OP_LOGE(context, "dwInputMM SetCType fail."), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(setCommon(mm, iSize, threeH, tb) != ge::GRAPH_SUCCESS, OP_LOGE(context, "dwInputMM common tiling fail."),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(setCommon(mm, iSize, threeH, tb) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "dwInputMM common tiling fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.GetTiling(tiling->dwInputMMParam) == -1, OP_LOGE(context, "dwInputMM GetTiling fail."),
                     return ge::GRAPH_FAILED);
     }
@@ -133,8 +137,8 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                     OP_LOGE(context, "dwHiddenMM SetBType fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType) == -1,
                     OP_LOGE(context, "dwHiddenMM SetCType fail."), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(setCommon(mm, hSize, threeH, tb) != ge::GRAPH_SUCCESS, OP_LOGE(context, "dwHiddenMM common tiling fail."),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(setCommon(mm, hPad, threeH, tb) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "dwHiddenMM common tiling fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.GetTiling(tiling->dwHiddenMMParam) == -1, OP_LOGE(context, "dwHiddenMM GetTiling fail."),
                     return ge::GRAPH_FAILED);
     }
@@ -196,10 +200,12 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     auto inputDesc = context->GetInputDesc(IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
-    // 约束H为16的倍数：dGi/dGh按槽位交错写出需槽位偏移32B对齐(fp16)，且matmul的K=3H需16对齐
+    // H须16对齐：950 mmlib GM模式在H非16倍（M/N尾块+混合管线）下存在
+    // 数据一致性问题（见README约束），当前拒绝；padded基础设施保留待后续放开
     OP_CHECK_IF(hSize % 16 != 0,
                 OP_LOGE(context, "hidden_size(%lld) should be multiple of 16 for this op.", hSize),
                 return ge::GRAPH_FAILED);
+    int64_t hPad = CeilDiv(hSize, static_cast<int64_t>(16)) * 16;
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
     OP_CHECK_IF(supportedDtype.count(dataType) == 0, OP_LOGE(context, "invalid dtype of x"), return ge::GRAPH_FAILED);
     // 其余浮点输入需与x的dtype一致
@@ -264,6 +270,7 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     tiling->batchSize = bSize;
     tiling->hiddenSize = hSize;
     tiling->inputSize = iSize;
+    tiling->hPad = hPad;
     tiling->isSeqLength = isSeqLength;
     tiling->gateOrder = gateOrder;
 
@@ -310,12 +317,29 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     tiling->singleCoreReduceN = perCore * baseReduceN;
     tiling->singleCoreReduceNTail = threeH - (nReduceCnt - 1) * tiling->singleCoreReduceN;
 
-    // workspace(fp32)：dGh[TS,3H]+dGi[TS,3H]+hPrev[TS,H]+dhPrev[B,H]+dhFromH[B,H]；
-    // fp16追加：wHiddenFp32+wInputFp32+xFp32+dwInputFp32+dwHiddenFp32+dxFp32
+    // workspace(fp32, padded布局)：dGh[TS,3HPad]+dGi[TS,3HPad]+hPrev[TS,HPad]
+    // +dhPrev[B,H]+dhFromH[B,H]；wHiddenFp32[H,3HPad]+wInputFp32[I,3HPad]+xFp32[TS,I]
+    // +dwInputFp32[I,3HPad]+dwHiddenFp32[H,3HPad]+dxFp32[TS,I]（fp32模式wInput/x/
+    // dwInput/dx直接别名原始张量不占workspace，仅fp16与非对齐需副本）
     int64_t tb = tSize * bSize;
-    int64_t userWsFloats = 2 * tb * threeH + tb * hSize + 2 * bSize * hSize;
-    if (dataType == ge::DT_FLOAT16) {
-        userWsFloats += 2 * hSize * threeH + 2 * iSize * threeH + 2 * tb * iSize;
+    bool needPad = (hPad != hSize);
+    bool needCast = (dataType == ge::DT_FLOAT16);
+    // dGh/dGi/hPrev按tbPad=Ceil(tb,16)行分配（K维防越界pad行清零）
+    // dhPrevWs[B,HPad]（dgateMM的C按N=HPad写）+ dhFromH[B,H]
+    int64_t tbPad = CeilDiv(tb, static_cast<int64_t>(16)) * 16;
+    int64_t userWsFloats = 2 * tbPad * threeH + tbPad * hPad + bSize * hPad + bSize * hSize;
+    // 权重副本[wHidden: HPad行,3HPad]/[wInput: I行,3HPad]：fp16（cast）或
+    // H非对齐（K行距3H!=3HPad）时需要；wHidden含尾行[H,HPad)整行零
+    if (needCast || needPad) {
+        userWsFloats += hPad * threeH + iSize * threeH;
+    }
+    if (needCast) {
+        // fp16：x/dw_input/dw_hidden/dx的fp32中转（dw_hidden与dw_input的C行距
+        // 为3HPad，非对齐时即使fp32也需要dwHiddenFp32/dwInputFp32中转）
+        userWsFloats += tb * iSize + iSize * threeH + hSize * threeH + tb * iSize;
+    } else if (needPad) {
+        // fp32+H非对齐：dw_hidden/dw_input的C行距3HPad>3H，需中转（dx行距=I可直写）
+        userWsFloats += hSize * threeH + iSize * threeH;
     }
     int64_t userWsBytes = userWsFloats * FP32_BYTES;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());

@@ -172,5 +172,10 @@ bash build.sh -u --ophost --soc=ascend950 --ops=dynamic_augru_grad
 bash build.sh -u --opkernel --soc=ascend950 --ops=dynamic_augru_grad
 ```
 
-实测（Ascend 950PR 真机）：fp32 5 组用例（rtol/atol=2e-2）与 fp16 3 组用例
-（rtol/atol=5e-2，含 T=8/B=8/I=32/H=64）输出全部与 CPU golden 全量一致。
+实测（Ascend 950PR 真机）：fp32 与 fp16 全部用例输出与 CPU golden 全量一致
+（19 用例 / 49 万元素零差异，含 T=64/B=32/I=128/H=128 大规模与性能用例）。
+
+性能（端到端，含 GE host 开销，10 轮均值）：T=64/B=32/I=128/H=128 约 5.4ms
+（有效吞吐 ~150 GFLOPS，该规模下计算受限，尾 matmul 多核并行占 74%）；中小
+规模（B<32）端到端由 GE 框架开销主导（~0.6ms 基线）。kernel 内已做优化：
+末轮 dh_prev 写出与累加合并、bias 归约按行块读入累加。

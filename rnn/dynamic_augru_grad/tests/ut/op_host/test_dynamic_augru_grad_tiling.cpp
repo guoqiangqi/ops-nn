@@ -242,7 +242,7 @@ TEST_F(DynamicAUGRUGradTilingTest, tiling_fp16_workspace)
     EXPECT_GE(ret.workspaceSize, static_cast<size_t>(expectWs));
 }
 
-// H非16对齐：tiling拒绝
+// H非16对齐：tiling拒绝（950 mmlib GM模式限制，见README）
 TEST_F(DynamicAUGRUGradTilingTest, tiling_hidden_unaligned_failed)
 {
     RunTilingCase(4, 4, 16, 20, ge::DT_FLOAT, true, "zrh", ge::GRAPH_FAILED);

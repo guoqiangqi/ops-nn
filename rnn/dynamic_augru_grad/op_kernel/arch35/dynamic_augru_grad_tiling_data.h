@@ -24,6 +24,10 @@ constexpr int64_t DYNAMIC_AUGRU_GRAD_GATE_ZRH = 0;
 constexpr int64_t DYNAMIC_AUGRU_GRAD_GATE_RZH = 1;
 
 struct DynamicAUGRUGradTilingData {
+    /* H按16对齐后的值：HPad = Ceil(H,16)*16，workspace中dGi/dGh/hPrev的行距
+       分别为3*HPad/3*HPad/HPad，保证matmul的K行距与槽位偏移均16对齐，
+       pad列恒写0从而对dw_input/dx/dw_hidden的matmul无贡献 */
+    int64_t hPad = 0;
     /* 每时间步 dh_prev = dgate_h[t] @ w_hidden^T：M=B, N=H, K=3H（B转置） */
     TCubeTiling dgateMMParam;
     /* dw_input = x^T @ dgate_x：M=I, N=3H, K=TB（A转置） */
