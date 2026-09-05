@@ -287,7 +287,7 @@ ge::graphStatus Conv3DBackpropFilterV2WinogradTiling::GetWorkspaceSize()
     userWorkSpaceSize += SINGLE_SHAPE_C * SINGLE_SHAPE_C * WINO_KERNEL_SIZE_3 * WINO_KERNEL_SIZE_3 * sizeof(float) *
                          platformInfo_.core_num;
 
-    workspaces[0] = WORKSPACE + userWorkSpaceSize;
+    workspaces[0] = userWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
