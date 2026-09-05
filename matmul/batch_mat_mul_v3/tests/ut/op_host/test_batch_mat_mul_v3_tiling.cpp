@@ -13,13 +13,20 @@
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <vector>
+#include <memory>
+#include "exe_graph/runtime/continuous_vector.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
+#include "tiling_context_faker.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
+#include "../../../../common/op_host/op_tiling/debug_tiling.h"
+#include "../../../op_host/op_tiling/arch35/batch_matmul_v3_tiling_key.h"
+#include "../../../op_host/op_tiling/arch35/batch_matmul_v3_iterbatch_tiling.h"
+#include "../../../op_host/op_tiling/arch35/batch_matmul_v3_k_equal_zero_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -37,9 +44,11 @@ string get_map_string(const std::map<string, string>& map, const string& key)
 }
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
-    // 0-18 22-27 30-32 48-91 表示bmm实际用到的tilingdata(不含VectorTilingInfo)
-    // VectorTilingInfo从index 92开始(sizeof(MatmulTilingData)+sizeof(MultiBatchInfo)=368字节=92个int32)
-    if (index < 18 || (index >= 22 && index <= 27) || (index >= 30 && index <= 32) || (index >= 48 && index < 92)) {
+    // 0-18 25-27 30-32 48-91 表示bmm实际用到的tilingdata(不含VectorTilingInfo)
+    // 新增rowStride后原字段innerBatch的index=22， x3Batch变为index=24 遵循原先只验证到uint8_t ubDB
+    // 字段，修改为index>=25 VectorTilingInfo从index
+    // 92开始(sizeof(MatmulTilingData)+sizeof(MultiBatchInfo)=368字节=92个int32)
+    if (index < 18 || (index >= 25 && index <= 27) || (index >= 30 && index <= 32) || (index >= 48 && index < 92)) {
         return true;
     }
     // 基础API校验全部的tilingdata
@@ -675,7 +684,7 @@ static TilingTestParam ascend910B_cases_params[] = {
      65537,
      "24 1 128 512 512 1 128 512 16 128 64 64 8 1 1 0 0 0 0 65536 1024 0 1 1 1 1 32 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 0 1 0 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 24 1500 1500 1500 1 1 1 1 1 1 1 1 1 1500 1500 1500 0 0 1 "
-     "1500 7 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1500 7 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"BatchMatMulV3_MultiBatch_AL1FullLoad_general_test_02",
      "BatchMatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true,"offset_x":0,"enable_hf32":0},
@@ -703,7 +712,7 @@ static TilingTestParam ascend910B_cases_params[] = {
      65537,
      "24 1 512 128 128 1 512 128 16 64 128 16 8 1 1 0 0 0 0 24576 2048 0 1 1 1 1 8 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 "
      "0 0 0 1 0 1 1 1 16 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 24 1500 1500 1500 1 1 1 1 1 1 1 1 1 1500 1500 1500 0 0 1 1500 "
-     "31 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "}};
+     "31 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "}};
 
 static TilingTestParam ascend950_cases_params[] = {
     {"BatchMatMulV3_950_test_iterbatch_1",
@@ -995,7 +1004,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      0,
      32,
-     2101329UL,
+     2101330UL,
      "32 133 204 217211 144 208 128 144 208 32 13576 1 1 1 1 0 0 16843265 0 144 1 0 2 1 "},
     {"BatchMatMulV3_950_test_swat_1",
      "BatchMatMulV3",
@@ -1022,7 +1031,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      17UL,
-     "32 21 9 16559 32 16 512 32 16 256 16559 1 1 1 1 0 0 33686528 0 32 1 0 1804 1 "},
+     "32 21 9 16559 32 16 512 32 16 256 16559 1 1 1 1 0 0 33686528 0 32 1 1 0 1804 1 "},
     {"BatchMatMulV3_950_test_swat_2",
      "BatchMatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":1},
@@ -1048,7 +1057,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      65UL,
-     "21 4 1 13851 16 16 1024 16 16 512 13851 1 1 1 1 0 0 33686528 0 16 1 0 21 1 "},
+     "21 4 1 13851 16 16 1024 16 16 512 13851 1 1 1 1 0 0 33686528 0 16 1 13851 0 21 1 "},
     // {
     //   "BatchMatMulV3_950_test_basiciterbatch_02", "BatchMatMulV3", R"({"_pattern": "MatMul",
     //   "attrs":{"adj_x1":true,"adj_x2":false, "offset_x":0, "enable_hf32":true},
@@ -1094,35 +1103,33 @@ static TilingTestParam ascend950_cases_params[] = {
     //   true, {512, 150, 150}, {512, 150, 37}, {512, 150, 37}, false, 0, 0, 32, 513UL, "150 37 150 512 1 1 1 48 48 160
     //   "
     // },
-  {
-    "BatchMatMulV3_950_test_bmm_iterbatch_broadcast",
-    "BatchMatMulV3",
-    R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":1},
+    {"BatchMatMulV3_950_test_bmm_iterbatch_broadcast",
+     "BatchMatMulV3",
+     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":1},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
       "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND,
-    ge::FORMAT_ND,
-    ge::FORMAT_ND,
-    ge::FORMAT_ND,
-    ge::FORMAT_ND,
-    ge::FORMAT_ND,
-    false,
-    true,
-    0,
-    false,
-    {5, 256, 8, 1, 64},
-    {5, 1, 8, 200, 64},
-    {5, 256, 8, 1, 64},
-    false,
-    0,
-    0,
-    32,
-    1858UL,
-    "32 1 200 64 64 1 1 1 16 208 64 1 1 1 1 0 0 0 0 58176 13312 0 1 1 1 1 1 1 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 10240 40 10240 1 1 1 1 5 5 5 256 1 256 8 8 8 0 1 1 16 208 64 16843264 16 1 0 4 1 4 2 "
-  }
-};
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     false,
+     true,
+     0,
+     false,
+     {5, 256, 8, 1, 64},
+     {5, 1, 8, 200, 64},
+     {5, 256, 8, 1, 64},
+     false,
+     0,
+     0,
+     32,
+     1858UL,
+     "32 1 200 64 64 1 1 1 16 208 32 1 1 1 1 0 0 0 0 58176 13312 0 1 1 1 1 1 1 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+     "0 0 1 1 1 1 1 0 0 0 4 0 10240 40 10240 1 1 1 1 5 5 5 256 1 256 8 8 8 0 1 1 16 208 32 16843264 16 1 0 4 1 4 2 "}};
 
 INSTANTIATE_TEST_CASE_P(BatchMatMulV3910B, BatchMatMulV3TilingRuntime, testing::ValuesIn(ascend910B_cases_params));
 INSTANTIATE_TEST_CASE_P(BatchMatMulV3950, BatchMatMulV3TilingRuntime, testing::ValuesIn(ascend950_cases_params));
@@ -1825,13 +1832,13 @@ TEST_F(BatchMatMulV3TilingRuntime, 950_transpose_non_contiguous_cases)
 TEST_F(BatchMatMulV3TilingRuntime, 950_transpose_non_contiguous_cases1)
 {
     gert::StorageShape x1_shape = {{512, 150, 150}, {512, 150, 150}};
-    gert::StorageShape x2_shape = {{512, 150, 32}, {2457600}};
+    gert::StorageShape x2_shape = {{512, 32, 150}, {2457600}};
 
     gert::TensorV2 x1Tensor(x1_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost,
                             ge::DT_FLOAT16, nullptr, nullptr);
     gert::TensorV2 x2Tensor(x2_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost,
                             ge::DT_FLOAT16, nullptr, nullptr);
-    Stride x2_stride({150, 1, 76800});
+    Stride x2_stride({150, 76800, 1});
     x2Tensor.MutableStride() = x2_stride;
     x2Tensor.SetOffset(0);
 
@@ -1844,7 +1851,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 950_transpose_non_contiguous_cases1)
     fe::PlatFormInfos platform_info;
 
     platform_info.Init();
-    string compile_info_string = R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false},
+    string compile_info_string = R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true},
  	       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":33554432},"binary_mode_flag":true,
  	       "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
  	       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
@@ -1890,7 +1897,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 950_transpose_non_contiguous_cases1)
                  .IrInstanceNum({1, 1}, {1})
                  .OutputShapes(output_shapes_ref)
                  .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                             {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                             {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                  .InputTensors(inputTensors)
                  .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                  .CompileInfo(&compile_info)
@@ -1907,7 +1914,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 950_transpose_non_contiguous_cases1)
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
     auto golden_tiling_data = GenGoldenTilingData("150 32 150 512 4 1 0 96 32 160 512 1 0 0 ", case_name, tiling_key);
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
-    ASSERT_EQ(tiling_key, 257UL);
+    ASSERT_EQ(tiling_key, 321UL);
     ASSERT_EQ(block_dim, 32);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
@@ -1915,7 +1922,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 950_transpose_non_contiguous_cases1)
 TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases2)
 {
     gert::StorageShape x1_shape = {{16, 196, 128}, {401408}};
-    gert::StorageShape x2_shape = {{16, 128, 196}, {401408}};
+    gert::StorageShape x2_shape = {{16, 196, 128}, {401408}};
 
     gert::TensorV2 x1Tensor(x1_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost,
                             ge::DT_FLOAT16, nullptr, nullptr);
@@ -1925,7 +1932,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases2)
     x1Tensor.MutableStride() = x1_stride;
     x1Tensor.SetOffset(0);
 
-    Stride x2_stride({128, 1, 16 * 128});
+    Stride x2_stride({128, 16 * 128, 1});
     x2Tensor.MutableStride() = x2_stride;
     x2Tensor.SetOffset(0);
 
@@ -1938,7 +1945,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases2)
     fe::PlatFormInfos platform_info;
 
     platform_info.Init();
-    string compile_info_string = R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false},
+    string compile_info_string = R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true},
  	       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":33554432},"binary_mode_flag":true,
  	       "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
  	       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
@@ -1985,7 +1992,7 @@ TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases2)
                  .IrInstanceNum({1, 1}, {1})
                  .OutputShapes(output_shapes_ref)
                  .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                             {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                             {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                  .InputTensors(inputTensors)
                  .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                  .CompileInfo(&compile_info)
@@ -1998,14 +2005,388 @@ TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases2)
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     uint64_t tiling_key = tiling_context->GetTilingKey();
     uint32_t block_dim = tiling_context->GetBlockDim();
-    string case_name = "BatchMatMulV3TilingRuntime_950_transpose_non_contiguous_cases1";
+    string case_name = "BatchMatMulV3TilingRuntime_910d_transpose_non_contiguous_cases2";
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
     auto golden_tiling_data = GenGoldenTilingData(
-        "32 196 196 128 208 128 128 208 128 64 128 1 1 1 1 0 0 33686528 0 208 1 0 16 1 ", case_name, tiling_key);
+        "32 196 196 128 208 112 128 208 112 64 128 1 1 1 1 0 0 33686528 0 208 1 128 16 16 1 ", case_name, tiling_key);
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
-    ASSERT_EQ(tiling_key, 2UL);
+    ASSERT_EQ(tiling_key, 65UL);
     ASSERT_EQ(block_dim, 32);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
+}
+
+} // namespace
+
+namespace {
+using namespace optiling;
+using namespace optiling::matmul_v3_advanced;
+using namespace optiling::batch_matmul_v3_advanced;
+
+gert::KernelRunContextHolder BuildTilingContext()
+{
+    struct TestCompileInfo {};
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    TestCompileInfo compileInfo;
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    gert::StorageShape inputShape = {{8, 16}, {8, 16}};
+    gert::StorageShape outputShape = {{2, 4, 8}, {2, 4, 8}};
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto* rawTilingData = reinterpret_cast<gert::TilingData*>(tilingData.get());
+
+    return gert::TilingContextFaker()
+        .SetOpType("BatchMatMulV3")
+        .NodeIoNum(3, 1)
+        .IrInstanceNum({1, 1, 1}, {1})
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .InputShapes({&inputShape, &inputShape, &inputShape})
+        .OutputShapes({&outputShape})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .TilingData(rawTilingData)
+        .Workspace(wsSize)
+        .Build();
+}
+
+class BatchMatMulV3IterBatchTilingForTest : public BatchMatMulV3IterBatchTiling {
+public:
+    using BatchMatMulV3IterBatchTiling::BatchMatMulV3IterBatchTiling;
+
+    ge::graphStatus DoOpTilingPublic() { return DoOpTiling(); }
+
+    uint64_t GetTilingKeyPublic() const { return GetTilingKey(); }
+
+    uint64_t GetRunInfoBaseM() const { return runInfo_.baseM; }
+
+    uint64_t GetRunInfoBaseN() const { return runInfo_.baseN; }
+
+    uint64_t GetRunInfoBaseK() const { return runInfo_.baseK; }
+
+    uint64_t GetRunInfoSingleCoreM() const { return runInfo_.singleCoreM; }
+
+    uint64_t GetRunInfoSingleCoreN() const { return runInfo_.singleCoreN; }
+
+    uint64_t GetRunInfoSingleCoreK() const { return runInfo_.singleCoreK; }
+
+    uint64_t GetRunInfoStepM() const { return runInfo_.stepM; }
+
+    uint64_t GetRunInfoStepN() const { return runInfo_.stepN; }
+
+    uint64_t GetRunInfoStepKa() const { return runInfo_.stepKa; }
+
+    uint64_t GetRunInfoStepKb() const { return runInfo_.stepKb; }
+
+    uint64_t GetRunInfoDepthA1() const { return runInfo_.depthA1; }
+
+    uint64_t GetRunInfoDepthB1() const { return runInfo_.depthB1; }
+
+    uint64_t GetRunInfoIterBatch() const { return runInfo_.bmmRunInfo.iterBatch; }
+
+    uint64_t GetRunInfoBatchOutNum() const { return runInfo_.bmmRunInfo.batchOutNum; }
+};
+
+class BatchMatMulV3IterBatchTilingTest : public testing::Test {
+protected:
+    void SetUp() override
+    {
+        holder_ = BuildTilingContext();
+        context_ = holder_.GetContext<gert::TilingContext>();
+        ASSERT_NE(context_, nullptr);
+        compileInfo_.aicNum = 32;
+        compileInfo_.aivNum = 16;
+        compileInfo_.l0ASize = 131072;
+        compileInfo_.l0BSize = 131072;
+        compileInfo_.l0CSize = 131072;
+        compileInfo_.l1Size = 262144;
+        args_.aFormat = ge::FORMAT_ND;
+        args_.bFormat = ge::FORMAT_ND;
+        args_.aDtypeSize = 2;
+        args_.bDtypeSize = 2;
+        args_.batchInfo = &batchInfo_;
+    }
+
+    void SetShape(uint64_t m, uint64_t n, uint64_t k)
+    {
+        args_.mValue = m;
+        args_.nValue = n;
+        args_.kValue = k;
+    }
+
+    std::unique_ptr<BatchMatMulV3IterBatchTilingForTest> CreateTiling()
+    {
+        cfg_ = std::make_unique<MatMulTilingCfg>(false, &compileInfo_, &args_, nullptr);
+        return std::make_unique<BatchMatMulV3IterBatchTilingForTest>(context_, *cfg_);
+    }
+
+    gert::KernelRunContextHolder holder_;
+    gert::TilingContext* context_ = nullptr;
+    MatmulV3CompileInfo compileInfo_;
+    MatMulV3Args args_;
+    MatMulV3BatchInfo batchInfo_;
+    std::unique_ptr<MatMulTilingCfg> cfg_;
+};
+
+TEST_F(BatchMatMulV3IterBatchTilingTest, DoOpTiling_EnableMultiBatch)
+{
+    SetShape(64, 128, 512);
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreM(), args_.mValue);
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreN(), args_.nValue);
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreK(), args_.kValue);
+    EXPECT_EQ(tiling->GetRunInfoBaseM(), 64UL);  // CeilAlign(64, 16)
+    EXPECT_EQ(tiling->GetRunInfoBaseN(), 128UL); // CeilAlign(128, 16)
+    EXPECT_EQ(tiling->GetRunInfoBaseK(), 256UL);
+    EXPECT_EQ(tiling->GetRunInfoStepM(), 1UL);
+    EXPECT_EQ(tiling->GetRunInfoStepN(), 1UL);
+    EXPECT_EQ(tiling->GetRunInfoStepKa(), 2UL); // CeilDiv(512, 256)
+    EXPECT_EQ(tiling->GetRunInfoStepKb(), tiling->GetRunInfoStepKa());
+    EXPECT_EQ(tiling->GetRunInfoDepthA1(), tiling->GetRunInfoStepKa() * tiling->GetRunInfoStepM());
+    EXPECT_EQ(tiling->GetRunInfoDepthB1(), tiling->GetRunInfoStepKb() * tiling->GetRunInfoStepN());
+    EXPECT_EQ(tiling->GetRunInfoIterBatch(), 0UL); // FloorAlign(1, 2)
+    EXPECT_EQ(tiling->GetRunInfoBatchOutNum(), 0UL);
+}
+
+TEST_F(BatchMatMulV3IterBatchTilingTest, DoOpTiling_DisableMultiBatch)
+{
+    SetShape(1024, 2048, 512);
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreM(), args_.mValue);
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreN(), args_.nValue);
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreK(), args_.kValue);
+    EXPECT_EQ(tiling->GetRunInfoBaseM(), 128UL); // reset base
+    EXPECT_EQ(tiling->GetRunInfoBaseN(), 256UL); // reset base
+    EXPECT_EQ(tiling->GetRunInfoBaseK(), 128UL);
+    EXPECT_EQ(tiling->GetRunInfoStepM(), 8UL);  // CeilDiv(1024, 128)
+    EXPECT_EQ(tiling->GetRunInfoStepN(), 8UL);  // CeilDiv(2048, 256)
+    EXPECT_EQ(tiling->GetRunInfoStepKa(), 4UL); // CeilDiv(512, 128)
+    EXPECT_EQ(tiling->GetRunInfoStepKb(), tiling->GetRunInfoStepKa());
+    EXPECT_EQ(tiling->GetRunInfoDepthA1(), tiling->GetRunInfoStepKa() * tiling->GetRunInfoStepM());
+    EXPECT_EQ(tiling->GetRunInfoDepthB1(), tiling->GetRunInfoStepKb() * tiling->GetRunInfoStepN());
+    EXPECT_EQ(tiling->GetRunInfoIterBatch(), 0UL);
+    EXPECT_EQ(tiling->GetRunInfoBatchOutNum(), 1UL);
+}
+
+TEST_F(BatchMatMulV3IterBatchTilingTest, GetTilingKey_NoTrans)
+{
+    args_.isATrans = false;
+    args_.isBTrans = false;
+    auto tiling = CreateTiling();
+    uint64_t tilingKey = tiling->GetTilingKeyPublic();
+
+    BatchMatMulV3TilingKey expectedKey;
+    expectedKey.SetTrans(false, false).SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL);
+    EXPECT_EQ(tilingKey, expectedKey.GetTilingKey());
+
+    MatMulV3TilingKey keyParser;
+    EXPECT_EQ(keyParser.GetModel(tilingKey), MatMulV3Model::BASIC);
+    EXPECT_EQ(keyParser.GetBatchModel(tilingKey), MatMulV3BatchModel::SINGLE_BIAS_MODEL);
+    EXPECT_EQ(keyParser.GetApiLevel(tilingKey), MatMulV3ApiLevel::HIGH_LEVEL);
+}
+
+TEST_F(BatchMatMulV3IterBatchTilingTest, GetTilingKey_WithTrans)
+{
+    args_.isATrans = true;
+    args_.isBTrans = true;
+    auto tiling = CreateTiling();
+    uint64_t tilingKey = tiling->GetTilingKeyPublic();
+
+    BatchMatMulV3TilingKey expectedKey;
+    expectedKey.SetTrans(true, true).SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL);
+    EXPECT_EQ(tilingKey, expectedKey.GetTilingKey());
+}
+
+TEST_F(BatchMatMulV3IterBatchTilingTest, GetTilingKey_AfterDoOpTiling)
+{
+    SetShape(64, 128, 512);
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    uint64_t tilingKey = tiling->GetTilingKeyPublic();
+
+    BatchMatMulV3TilingKey expectedKey;
+    expectedKey.SetTrans(false, false).SetBatchModel(MatMulV3BatchModel::SINGLE_BIAS_MODEL);
+    EXPECT_EQ(tilingKey, expectedKey.GetTilingKey());
+}
+
+class BatchMatMulV3KEqZeroTilingForTest : public BatchMatMulV3KEqZeroTiling {
+public:
+    using BatchMatMulV3KEqZeroTiling::BatchMatMulV3KEqZeroTiling;
+
+    ge::graphStatus DoOpTilingPublic() { return DoOpTiling(); }
+
+    uint64_t GetNumBlocksPublic() const { return GetNumBlocks(); }
+
+    uint64_t GetTilingKeyPublic() const { return GetTilingKey(); }
+
+    ge::graphStatus GetTilingDataPublic(TilingResult& tiling) const { return GetTilingData(tiling); }
+
+    uint64_t GetRunInfoTotalDataAmount() const { return runInfo_.totalDataAmount; }
+
+    uint64_t GetRunInfoUsedCoreNum() const { return runInfo_.usedCoreNum; }
+};
+
+class BatchMatMulV3KEqZeroTilingTest : public testing::Test {
+protected:
+    void SetUp() override
+    {
+        holder_ = BuildTilingContext();
+        context_ = holder_.GetContext<gert::TilingContext>();
+        ASSERT_NE(context_, nullptr);
+        batchInfo_.batchC = 2;
+        args_.mValue = 64;
+        args_.nValue = 128;
+        args_.kValue = 0;
+        args_.aFormat = ge::FORMAT_ND;
+        args_.bFormat = ge::FORMAT_ND;
+        args_.batchInfo = &batchInfo_;
+        compileInfo_.aivNum = 32;
+    }
+
+    std::unique_ptr<BatchMatMulV3KEqZeroTilingForTest> CreateTiling()
+    {
+        cfg_ = std::make_unique<MatMulTilingCfg>(false, &compileInfo_, &args_, nullptr);
+        return std::make_unique<BatchMatMulV3KEqZeroTilingForTest>(context_, *cfg_);
+    }
+
+    gert::KernelRunContextHolder holder_;
+    gert::TilingContext* context_ = nullptr;
+    MatmulV3CompileInfo compileInfo_;
+    MatMulV3Args args_;
+    MatMulV3BatchInfo batchInfo_;
+    std::unique_ptr<MatMulTilingCfg> cfg_;
+};
+
+TEST_F(BatchMatMulV3KEqZeroTilingTest, DoOpTiling_SetRunInfo)
+{
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling->GetRunInfoUsedCoreNum(), compileInfo_.aivNum);
+    EXPECT_EQ(tiling->GetRunInfoTotalDataAmount(), args_.mValue * args_.nValue * batchInfo_.batchC);
+}
+
+TEST_F(BatchMatMulV3KEqZeroTilingTest, GetNumBlocks)
+{
+    auto tiling = CreateTiling();
+    EXPECT_EQ(tiling->GetNumBlocksPublic(), compileInfo_.aivNum);
+}
+
+TEST_F(BatchMatMulV3KEqZeroTilingTest, GetTilingKey)
+{
+    auto tiling = CreateTiling();
+    uint64_t tilingKey = tiling->GetTilingKeyPublic();
+
+    BatchMatMulV3TilingKey expectedKey;
+    expectedKey.SetTrans(false, false)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
+        .SetModel(MatMulV3Model::K_EQUAL_ZERO)
+        .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY);
+    EXPECT_EQ(tilingKey, expectedKey.GetTilingKey());
+
+    MatMulV3TilingKey keyParser;
+    EXPECT_EQ(keyParser.GetModel(tilingKey), MatMulV3Model::K_EQUAL_ZERO);
+    EXPECT_EQ(keyParser.GetBatchModel(tilingKey), MatMulV3BatchModel::BATCH_MODEL);
+    EXPECT_EQ(keyParser.GetApiLevel(tilingKey), MatMulV3ApiLevel::BASIC_LEVEL);
+}
+
+TEST_F(BatchMatMulV3KEqZeroTilingTest, GetTilingData)
+{
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+
+    TilingResult result;
+    ASSERT_EQ(tiling->GetTilingDataPublic(result), ge::GRAPH_SUCCESS);
+    ASSERT_NE(result.tilingData, nullptr);
+    EXPECT_EQ(result.tilingDataSize, sizeof(MatMulV3KEqZeroBasicTilingData));
+
+    auto* data = static_cast<MatMulV3KEqZeroBasicTilingData*>(result.tilingData.get());
+    EXPECT_EQ(data->totalDataAmount, args_.mValue * args_.nValue * batchInfo_.batchC);
+    EXPECT_EQ(data->aivNum, compileInfo_.aivNum);
+}
+
+gert::KernelRunContextHolder BuildDebugTilingTestContext(gert::TilingData* tilingData)
+{
+    struct TestCompileInfo {};
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    TestCompileInfo compileInfo;
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    gert::StorageShape inputShape = {{8, 16}, {8, 16}};
+    gert::StorageShape outputShape = {{2, 4, 8}, {2, 4, 8}};
+
+    return gert::TilingContextFaker()
+        .SetOpType("BatchMatMulV3")
+        .NodeIoNum(3, 1)
+        .IrInstanceNum({1, 1, 1}, {1})
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_INT8, ge::FORMAT_NCHW, ge::FORMAT_FRACTAL_NZ)
+        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_ND)
+        .InputShapes({&inputShape, &inputShape, &inputShape})
+        .OutputShapes({&outputShape})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .TilingData(tilingData)
+        .Workspace(wsSize)
+        .Build();
+}
+
+class DebugTilingTestForMatmulCommon : public testing::Test {};
+
+TEST_F(DebugTilingTestForMatmulCommon, DebugTilingContext_WithInputsAndOutputs)
+{
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto holder = BuildDebugTilingTestContext(reinterpret_cast<gert::TilingData*>(tilingData.get()));
+    auto context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+
+    string str = Ops::NN::DebugTilingContext(context);
+    EXPECT_NE(str.find("input0"), string::npos);
+    EXPECT_NE(str.find("input1"), string::npos);
+    EXPECT_NE(str.find("input2"), string::npos);
+    EXPECT_NE(str.find("output0"), string::npos);
+    EXPECT_NE(str.find("(dtype:"), string::npos);
+    EXPECT_NE(str.find("(shape:"), string::npos);
+    EXPECT_NE(str.find("(ori_shape:"), string::npos);
+    EXPECT_NE(str.find("(format:"), string::npos);
+    EXPECT_NE(str.find("(ori_format:"), string::npos);
+}
+
+TEST_F(DebugTilingTestForMatmulCommon, DebugTilingData_WithInt32Values)
+{
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto* rawTilingData = reinterpret_cast<gert::TilingData*>(tilingData.get());
+    ASSERT_EQ(rawTilingData->Append(1), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(rawTilingData->Append(2), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(rawTilingData->Append(3), ge::GRAPH_SUCCESS);
+
+    auto holder = BuildDebugTilingTestContext(rawTilingData);
+    auto context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+
+    string str = Ops::NN::DebugTilingData(context);
+    EXPECT_NE(str.find("1, "), string::npos);
+    EXPECT_NE(str.find("2, "), string::npos);
+    EXPECT_NE(str.find("3, "), string::npos);
+}
+
+TEST_F(DebugTilingTestForMatmulCommon, DebugTilingData_Empty)
+{
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto holder = BuildDebugTilingTestContext(reinterpret_cast<gert::TilingData*>(tilingData.get()));
+    auto context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+
+    string str = Ops::NN::DebugTilingData(context);
+    EXPECT_TRUE(str.empty());
 }
 
 } // namespace

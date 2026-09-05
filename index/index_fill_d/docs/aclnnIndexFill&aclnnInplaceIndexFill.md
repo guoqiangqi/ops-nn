@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -43,7 +53,7 @@
 - aclnnIndexFill和aclnnInplaceIndexFill实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
     - aclnnIndexFill：需新建一个输出张量对象存储计算结果。
     - aclnnInplaceIndexFill：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
-- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnIndexFillGetWorkspaceSize”或者“aclnnInplaceIndexFillGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnIndexFill”或者“aclnnInplaceIndexFill”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnIndexFillGetWorkspaceSize”或者“aclnnInplaceIndexFillGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnIndexFill”或者“aclnnInplaceIndexFill”接口执行计算。
 
 ```Cpp
   aclnnStatus aclnnIndexFillGetWorkspaceSize(
@@ -113,7 +123,7 @@
         <td>输入</td>
         <td>功能示例中的self，即待被在指定位置的值用value替换的张量。</td>
         <td>-</td>
-        <td>FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16</td>
+        <td>FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE</td>
         <td>ND</td>
         <td>0-8</td>
         <td>√</td>
@@ -143,7 +153,7 @@
         <td>输入</td>
         <td>指定填充的数据值。</td>
         <td>需要可转化为self的数据类型。</td>
-        <td>与self一致</td>
+        <td>与self数据类型范围一致</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -179,10 +189,16 @@
         <td>-</td>
       </tr>
     </tbody></table>
+    <!-- npu="A3,910b" id7 -->
+    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16。
+    <!-- end id7 -->
+    <!-- npu="950" id8 -->
+    - <term>Ascend 950PR/Ascend 950DT</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE。
+    <!-- end id8 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -261,7 +277,7 @@
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnInplaceIndexFillGetWorkspaceSize
 
@@ -294,7 +310,7 @@
         <td>输入</td>
         <td>待被在指定位置的值用value替换的张量。</td>
         <td>-</td>
-        <td>FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16</td>
+        <td>FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE</td>
         <td>ND</td>
         <td>0-8</td>
         <td>√</td>
@@ -324,7 +340,7 @@
         <td>输入</td>
         <td>指定填充的数据值。</td>
         <td>-</td>
-        <td>INT32、INT64</td>
+        <td>与selfRef数据类型范围一致</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -350,10 +366,16 @@
         <td>-</td>
       </tr>
     </tbody></table>
+    <!-- npu="A3,910b" id9 -->
+    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16。
+    <!-- end id9 -->
+    <!-- npu="950" id10 -->
+    - <term>Ascend 950PR/Ascend 950DT</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16、INT8、UINT8、INT16、DOUBLE。
+    <!-- end id10 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -426,7 +448,7 @@
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -435,7 +457,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -533,7 +555,7 @@ int main() {
   value = aclCreateScalar(&fillVal, aclDataType::ACL_FLOAT);
   CHECK_RET(value != nullptr, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnIndexFill第一段接口
@@ -672,7 +694,7 @@ int main() {
   value = aclCreateScalar(&fillVal, aclDataType::ACL_FLOAT);
   CHECK_RET(value != nullptr, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnInplaceIndexFill第一段接口

@@ -37,12 +37,12 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
 {
     auto size = GetShapeSize(shape);
-    std::vector<float> resultData(size, 0);
+    std::vector<int8_t> resultData(size, 0);
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
                            size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return );
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+        LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
     }
 }
 
@@ -62,7 +62,7 @@ template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                     aclDataType dataType, aclTensor** tensor)
 {
-    auto size = GetShapeSize(shape) * sizeof(float);
+    auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
@@ -118,7 +118,8 @@ int main()
 
     std::vector<float> xHostData;
     std::vector<float> smoothHostData;
-    std::vector<int32_t> groupHostData = {2, rowNum};
+    // groupIndex中保存的是每个专家负责的累计行数，最后一个元素需等于x的总行数
+    std::vector<int32_t> groupHostData = {1, 2, 3, rowNum};
     std::vector<int8_t> yHostData;
     std::vector<float> scaleHostData;
     std::vector<float> offsetHostData;
@@ -188,6 +189,7 @@ int main()
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(x);
     aclDestroyTensor(smooth);
+    aclDestroyTensor(group);
     aclDestroyTensor(y);
     aclDestroyTensor(scale);
     aclDestroyTensor(offset);
@@ -195,6 +197,7 @@ int main()
     // 7. 释放device资源
     aclrtFree(xDeviceAddr);
     aclrtFree(smoothDeviceAddr);
+    aclrtFree(groupDeviceAddr);
     aclrtFree(yDeviceAddr);
     aclrtFree(scaleDeviceAddr);
     aclrtFree(offsetDeviceAddr);

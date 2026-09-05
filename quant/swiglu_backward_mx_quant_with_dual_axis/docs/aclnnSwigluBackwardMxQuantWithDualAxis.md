@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-| 产品 | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -49,7 +59,7 @@
 
   **阶段2：双轴动态块量化**
 
-- **-1轴量化（列方向）**：将SwiGLU结果在-1轴上按照32个数进行分组，一组32个数$\{\{V_i\}_{i=1}^{32}\}$量化为$\{mxscale1, \{P_i\}_{i=1}^{32}\}$
+- **-1轴量化（列方向）**：将SwiGLU结果在-1轴上按照32个数进行分组，一组32个数$\{V_i\}_{i=1}^{32}$量化为$\{mxscale1, \{P_i\}_{i=1}^{32}\}$
 
   $$
   shared\_exp = floor(log_2(max_i(|V_i|))) - emax
@@ -62,7 +72,7 @@
   $$
   P_i = cast\_to\_dst\_type(V_i/mxscale1, round\_mode), \space i\space from\space 1\space to\space 32
   $$
-- **-2轴量化（行方向）**：将SwiGLU结果在-2轴上按照32个数进行分组，一组32个数 $\{\{V_j\}_{j=1}^{32}\}$量化为$\{mxscale2, \{P_j\}_{j=1}^{32}\}$
+- **-2轴量化（行方向）**：将SwiGLU结果在-2轴上按照32个数进行分组，一组32个数 $\{V_j\}_{j=1}^{32}$量化为$\{mxscale2, \{P_j\}_{j=1}^{32}\}$
 
   $$
   shared\_exp = floor(log_2(max_j(|V_j|))) - emax
@@ -87,7 +97,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwigluBackwardMxQuantWithDualAxis”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwigluBackwardMxQuantWithDualAxis”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize(
@@ -145,7 +155,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>x (aclTensor*)</td>
       <td>输入</td>
       <td>输入张量，公式中的x。</td>
-      <td><ul><li>shape为[M, 2N]，最后一维必须为偶数。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape为[M, 2N]，最后一维必须能被64整除。</li><li>不支持空Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2~6</td>
@@ -235,7 +245,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>mxscale1Out (aclTensor*)</td>
       <td>输出</td>
       <td>表示-1轴每个分组对应的量化尺度，对应公式中的mxscale1。</td>
-      <td><ul><li>shape为[M, (ceil(N/32)+2-1)/2, 2]，需进行偶数pad，pad填充值为0。</li></ul></td>
+      <td><ul><li>shape为[M, (ceil(2N/32) + 1) / 2, 2]，需进行偶数pad，pad填充值为0。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3~7</td>
@@ -285,7 +295,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -308,8 +318,8 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>x、yGrad、y1Out、mxscale1Out、y2Out或mxscale2Out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>x、roundModeOptional、dstDtype、scaleAlg、y1Out、mxscale1Out、y2Out、mxscale2Out的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -317,8 +327,6 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     </tr>
     <tr>
       <td>roundModeOptional、dstDtype、scaleAlg不符合当前支持的值。</td>
-    </tr>
-    <tr>
     </tr>
     <tr>
       <td>ACLNN_ERR_RUNTIME_ERROR</td>
@@ -367,7 +375,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -375,7 +383,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
 - FP8输出类型（FLOAT8_E4M3FN）仅支持“rint”舍入模式。
 - groupIndexOptional采用cumsum模式，每个值表示对应group的行数累积值，groupIndexOptional的每个元素值需要大于0且最后一个元素值要等于M。
 - 关于mxscale1Out、mxscale2Out的shape约束说明：
-  - mxscale1Out.shape[-2] = (ceil(N/32) + 2 - 1) / 2。
+  - mxscale1Out.shape[-2] = (ceil(2N/32) + 1) / 2。
   - mxscale1Out.shape[-1] = 2。
   - mxscale2Out.shape[-1] = 2。
   - 当groupIndexOptional存在时，mxscale2Out.shape[0] = floor(M/64) + G；当groupIndexOptional不存在时，mxscale2Out.shape[0] = ceil(M/64)。
@@ -385,7 +393,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```cpp
 #include <iostream>

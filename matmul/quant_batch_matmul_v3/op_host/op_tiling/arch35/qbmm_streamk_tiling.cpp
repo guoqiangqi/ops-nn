@@ -19,7 +19,7 @@
 #include <vector>
 
 #include "base_block_calculator.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "l1_tiling_data_calculator.h"
 #include "log/log.h"
@@ -50,8 +50,10 @@ using optiling::qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
 using optiling::qmmv3_tiling_const::NUM_HALF;
 // Benefit thresholds are tuned for DAV_3510/Ascend950 QBMM MX StreamK. Sizes are bytes, time is ns, and permille
-// values use 1000 as the denominator. The transfer model uses 4 TB/s for MTE2/AIV paths; the fixed overhead and
-// safety margin come from ops-test-kit single-op profiling and cover StreamK scheduling/reduce overhead.
+// values use 1000 as the denominator. The transfer model uses 4 TB/s for MTE2/AIV paths. Fixpipe uses 80% of
+// 5.2 TB/s when every candidate N tile width is aligned and 25% otherwise. The unaligned value is based on the
+// 1.308 TB/s median measured by the N-tail profiling suite. The fixed overhead and safety margin come from
+// ops-test-kit single-op profiling and cover StreamK scheduling/reduce/Fixpipe uncertainty.
 // The StreamK RPC workspace is sized in MiB and is reserved for the multi-block reduce synchronization path.
 constexpr uint64_t STREAMK_RPC_WORKSPACE_SIZE = STREAMK_RPC_WORKSPACE_MB * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
@@ -61,10 +63,14 @@ constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_PERMILLE = 330UL;
 constexpr uint64_t BENEFIT_MTE2_BW_BYTES_PER_NS = 4000UL;
 constexpr uint64_t BENEFIT_AIV_BW_BYTES_PER_NS = 4000UL;
+constexpr uint64_t BENEFIT_FIXPIPE_BASE_BW_BYTES_PER_NS = 5200UL;
+constexpr uint64_t BENEFIT_FIXPIPE_ALIGNED_BW_BYTES_PER_NS = BENEFIT_FIXPIPE_BASE_BW_BYTES_PER_NS * 80UL / 100UL;
+constexpr uint64_t BENEFIT_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS = BENEFIT_FIXPIPE_BASE_BW_BYTES_PER_NS * 25UL / 100UL;
 constexpr uint64_t BENEFIT_STREAMK_FIXED_OVERHEAD_NS = 500UL;
 constexpr uint64_t BENEFIT_STREAMK_MIN_MARGIN_NS = 300UL;
 constexpr uint64_t BENEFIT_TIME_SAFETY_NUM = 6UL;
 constexpr uint64_t BENEFIT_TIME_SAFETY_DEN = 5UL;
+constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_STREAMK;
@@ -255,22 +261,30 @@ bool AddMte2TensorBytes(uint64_t repeatCnt, uint64_t outerDim, uint64_t innerDim
 
 uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, uint64_t mCnt, uint64_t nCnt)
 {
-    uint64_t scaleBytes = GetDtypeBytes(inputParams.scaleDtype);
-    uint64_t pertokenScaleBytes = GetDtypeBytes(inputParams.perTokenScaleDtype);
-    if (scaleBytes == 0UL || pertokenScaleBytes == 0UL) {
+    if (inputParams.isMxPerGroup &&
+        (GetDtypeBytes(inputParams.scaleDtype) == 0UL || GetDtypeBytes(inputParams.perTokenScaleDtype) == 0UL)) {
         return 0UL;
+    }
+
+    uint64_t totalBytes = 0UL;
+    bool ok = AddMte2TensorBytes(nCnt, inputParams.mSize, inputParams.kSize, inputParams.aDtype, totalBytes) &&
+              AddMte2TensorBytes(mCnt, inputParams.nSize, inputParams.kSize, inputParams.bDtype, totalBytes);
+    if (!ok) {
+        return UINT64_SATURATED;
+    }
+
+    if (!inputParams.isMxPerGroup) {
+        // The one or two scalar scales used by non-MX per-tensor input are negligible in this traffic model.
+        return totalBytes;
     }
 
     uint64_t scaleK = SaturatingMul(SafeCeilDiv(inputParams.kSize, MXFP_DIVISOR_SIZE), MXFP_MULTI_BASE_SIZE);
     if (scaleK == UINT64_SATURATED) {
         return UINT64_SATURATED;
     }
-
-    uint64_t totalBytes = 0UL;
-    bool ok = AddMte2TensorBytes(nCnt, inputParams.mSize, inputParams.kSize, inputParams.aDtype, totalBytes) &&
-              AddMte2TensorBytes(mCnt, inputParams.nSize, inputParams.kSize, inputParams.bDtype, totalBytes) &&
-              AddMte2TensorBytes(nCnt, inputParams.mSize, scaleK, inputParams.perTokenScaleDtype, totalBytes) &&
-              AddMte2TensorBytes(mCnt, inputParams.nSize, scaleK, inputParams.scaleDtype, totalBytes);
+    // MX scale tensors use [M, ceil(K / 64) * 2] and [ceil(K / 64) * 2, N] layouts.
+    ok = AddMte2TensorBytes(nCnt, inputParams.mSize, scaleK, inputParams.perTokenScaleDtype, totalBytes) &&
+         AddMte2TensorBytes(mCnt, inputParams.nSize, scaleK, inputParams.scaleDtype, totalBytes);
     return ok ? totalBytes : UINT64_SATURATED;
 }
 
@@ -415,7 +429,7 @@ bool UpdateActualStreamKSchedule(const optiling::QuantBatchMatmulInfo& inputPara
             shape.streamKCnt = SafeCeilDiv(inputParams.kSize, shape.singleCoreK);
         }
     }
-    shape.singleCoreK = ops::CeilAlign(shape.singleCoreK, shape.baseKAlign);
+    shape.singleCoreK = ops::CeilAlign(shape.singleCoreK, optiling::GetStreamKSingleCoreKAlignSize(inputParams.aDtype));
     return shape.singleCoreK != 0UL;
 }
 
@@ -459,8 +473,11 @@ bool BuildActualStreamKCandidate(const optiling::QuantBatchMatmulInfo& inputPara
 }
 
 struct BenefitExtraCost {
+    bool allFixpipeNTilesAligned = true;
     uint64_t workspaceReadBytes = 0UL;
     uint64_t outputWriteBytes = 0UL;
+    uint64_t fixpipeWriteBytes = 0UL;
+    uint64_t fixpipeTimeNs = 0UL;
     uint64_t fixedOverheadNs = BENEFIT_STREAMK_FIXED_OVERHEAD_NS;
     uint64_t totalBytes = 0UL;
     uint64_t totalTimeNs = 0UL;
@@ -476,6 +493,14 @@ BenefitExtraCost EstimateStreamKExtraBytes(const BenefitCandidate& candidate,
     uint64_t outputTileBytes = GetSizeWithDataTypeLocal(tileElements, inputParams.cDtype);
     cost.workspaceReadBytes = SaturatingMul(SaturatingMul(streamKTailMnCnt, candidate.splitK), workspaceTileBytes);
     cost.outputWriteBytes = SaturatingMul(streamKTailMnCnt, outputTileBytes);
+    const uint64_t logicalOutputWriteBytes = SaturatingMul(
+        SaturatingMul(SaturatingMul(inputParams.mSize, inputParams.nSize), candidate.splitK), DATA_SIZE_L0C);
+    // Both values bound the split-K Fixpipe writeback without reproducing the device-side tile scheduler.
+    cost.fixpipeWriteBytes = std::min(cost.workspaceReadBytes, logicalOutputWriteBytes);
+    const auto fixpipeCost = optiling::streamk_cost_model::EstimateFixpipeCost(inputParams.nSize, candidate.baseN,
+                                                                               candidate.nCnt, cost.fixpipeWriteBytes);
+    cost.allFixpipeNTilesAligned = fixpipeCost.allNTilesAligned;
+    cost.fixpipeTimeNs = fixpipeCost.valid ? fixpipeCost.timeNs : UINT64_SATURATED;
     cost.totalBytes = SaturatingAdd(cost.workspaceReadBytes, cost.outputWriteBytes);
     cost.totalTimeNs = SaturatingAdd(CalcTransferTimeNs(cost.totalBytes, BENEFIT_AIV_BW_BYTES_PER_NS),
                                      cost.fixedOverheadNs);
@@ -498,8 +523,11 @@ struct BenefitGateEval {
     uint64_t skMte2Bytes = 0UL;
     uint64_t savedMte2Bytes = 0UL;
     uint64_t extraBytes = 0UL;
+    bool allFixpipeNTilesAligned = true;
     uint64_t workspaceExtraBytes = 0UL;
     uint64_t reduceExtraBytes = 0UL;
+    uint64_t fixpipeWriteBytes = 0UL;
+    uint64_t fixpipeTimeNs = 0UL;
     uint64_t fixedOverheadNs = 0UL;
     uint64_t transposeExtraBytes = 0UL;
     uint64_t requiredSavedBytes = 0UL;
@@ -634,8 +662,11 @@ void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams
     eval.skSplitK = actualSk.splitK;
     eval.skMte2Bytes = actualSk.mte2Bytes;
     eval.extraBytes = extraCost.totalBytes;
+    eval.allFixpipeNTilesAligned = extraCost.allFixpipeNTilesAligned;
     eval.workspaceExtraBytes = extraCost.workspaceReadBytes;
     eval.reduceExtraBytes = extraCost.outputWriteBytes;
+    eval.fixpipeWriteBytes = extraCost.fixpipeWriteBytes;
+    eval.fixpipeTimeNs = extraCost.fixpipeTimeNs;
     eval.fixedOverheadNs = extraCost.fixedOverheadNs;
     eval.transposeExtraBytes = 0UL;
     eval.extraCostTimeNs = extraCost.totalTimeNs;
@@ -677,8 +708,9 @@ void FillMte2SavingEval(const BenefitGateSearchResult& result, BenefitGateEval& 
     eval.savedMte2Permille = CalcPermille(eval.savedMte2Bytes, eval.aswtMte2Bytes);
     eval.extraCostPermille = CalcPermille(eval.extraBytes, eval.aswtMte2Bytes);
     eval.savedMte2TimeNs = CalcTransferTimeNs(eval.savedMte2Bytes, BENEFIT_MTE2_BW_BYTES_PER_NS);
+    const uint64_t estimatedExtraTimeNs = SaturatingAdd(eval.extraCostTimeNs, eval.fixpipeTimeNs);
     eval.requiredSavedTimeNs = SaturatingAdd(
-        SaturatingMulDiv(eval.extraCostTimeNs, BENEFIT_TIME_SAFETY_NUM, BENEFIT_TIME_SAFETY_DEN),
+        SaturatingMulDiv(estimatedExtraTimeNs, BENEFIT_TIME_SAFETY_NUM, BENEFIT_TIME_SAFETY_DEN),
         BENEFIT_STREAMK_MIN_MARGIN_NS);
     eval.requiredSavedBytes = std::max(BENEFIT_MTE2_MIN_SAVED_BYTES,
                                        SaturatingMul(eval.requiredSavedTimeNs, BENEFIT_MTE2_BW_BYTES_PER_NS));
@@ -748,7 +780,8 @@ void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo
             "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
             "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
             "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
-            "workspaceExtraBytes=%lu reduceExtraBytes=%lu fixedOverheadNs=%lu transposeExtraBytes=%lu "
+            "workspaceExtraBytes=%lu reduceExtraBytes=%lu fixpipeWriteBytes=%lu "
+            "allFixpipeNTilesAligned=%d fixpipeTimeNs=%lu fixedOverheadNs=%lu transposeExtraBytes=%lu "
             "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu "
             "savedMte2TimeNs=%lu extraCostTimeNs=%lu requiredSavedTimeNs=%lu.",
             benefitGate.admit ? "ADMIT" : "REJECT", benefitGate.reason, inputParams.mSize, inputParams.nSize,
@@ -758,14 +791,43 @@ void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo
             benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
             benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
             benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
-            benefitGate.reduceExtraBytes, benefitGate.fixedOverheadNs, benefitGate.transposeExtraBytes,
-            benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
-            benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.extraCostTimeNs,
-            benefitGate.requiredSavedTimeNs);
+            benefitGate.reduceExtraBytes, benefitGate.fixpipeWriteBytes,
+            static_cast<int32_t>(benefitGate.allFixpipeNTilesAligned), benefitGate.fixpipeTimeNs,
+            benefitGate.fixedOverheadNs, benefitGate.transposeExtraBytes, benefitGate.requiredSavedBytes,
+            benefitGate.savedMte2Permille, benefitGate.extraCostPermille, benefitGate.requiredSavedPermille,
+            benefitGate.savedMte2TimeNs, benefitGate.extraCostTimeNs, benefitGate.requiredSavedTimeNs);
 }
 } // namespace
 
 namespace optiling {
+
+namespace streamk_cost_model {
+
+FixpipeCostResult EstimateFixpipeCost(uint64_t n, uint64_t baseN, uint64_t nCnt, uint64_t writeBytes)
+{
+    FixpipeCostResult result;
+    if (n == 0UL || baseN == 0UL || nCnt == 0UL || SafeCeilDiv(n, baseN) != nCnt) {
+        return result;
+    }
+
+    uint64_t tailOffset = 0UL;
+    if (!CheckedMul(nCnt - 1UL, baseN, tailOffset) || tailOffset >= n) {
+        return result;
+    }
+    const uint64_t tailN = n - tailOffset;
+    // Check every N width the candidate can produce. This deliberately avoids duplicating the device scheduler;
+    // an unaligned tail outside the split-K region may be overestimated, which is safe for an admission gate.
+    result.allNTilesAligned = tailN % FIXPIPE_N_ALIGN_ELEMENTS == 0UL &&
+                              (nCnt == 1UL || baseN % FIXPIPE_N_ALIGN_ELEMENTS == 0UL);
+
+    const uint64_t bandwidth = result.allNTilesAligned ? BENEFIT_FIXPIPE_ALIGNED_BW_BYTES_PER_NS :
+                                                         BENEFIT_FIXPIPE_UNALIGNED_BW_BYTES_PER_NS;
+    result.timeNs = CalcTransferTimeNs(writeBytes, bandwidth);
+    result.valid = true;
+    return result;
+}
+
+} // namespace streamk_cost_model
 
 QBMMV3StreamKTiling::QBMMV3StreamKTiling(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
@@ -865,14 +927,91 @@ bool QBMMV3StreamKTiling::IsMxInput() const
     return isMxfp8 || isMxfp4;
 }
 
+bool QBMMV3StreamKTiling::IsPostDequantBiasInput() const
+{
+    const bool isInt8 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
+    const bool isInt8SingleScale = isInt8 && !inputParams_.isDoubleScale && inputParams_.hasBias &&
+                                   (inputParams_.scaleDtype == ge::DT_FLOAT ||
+                                    inputParams_.scaleDtype == ge::DT_BF16) &&
+                                   inputParams_.biasDtype == inputParams_.scaleDtype;
+    const bool isDoubleFp32Scale = inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
+                                   inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.hasBias &&
+                                   inputParams_.biasDtype == ge::DT_FLOAT;
+    return isInt8SingleScale || isDoubleFp32Scale;
+}
+
+bool QBMMV3StreamKTiling::IsAllSkScheduleSupported(uint64_t mnCnt) const
+{
+    // DP cannot add a bias after dequantization, so post-dequant bias must use a uniform all-SK schedule. Without
+    // post-dequant bias, both DP and SK combine the two per-tensor scales before applying the fixpipe mask.
+    // The device scheduler uses usedCoreNum == aicNum and computes DP tiles as mnCnt - mnCnt % usedCoreNum;
+    // requiring mnCnt < aicNum makes that value exactly zero.
+    return !IsPostDequantBiasInput() || (compileInfo_.aicNum != 0UL && mnCnt < compileInfo_.aicNum);
+}
+
+bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
+{
+    const bool isSupportedFormat = inputParams_.aFormat == ge::FORMAT_ND && inputParams_.cFormat == ge::FORMAT_ND &&
+                                   (inputParams_.bFormat == ge::FORMAT_ND ||
+                                    inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
+    // 本 StreamK 扩展只覆盖非 MX 的 per-tensor 量化：x2Scale 为 {1}；
+    // x1Scale(接口名 pertokenScaleOptional)若存在，也必须是 {1}，对应 isDoubleScale。
+    // shape 为 {M} 的真正 per-token 行广播场景暂不纳入该模板，避免误走 StreamK。
+    const bool isSupportedQuantMode = inputParams_.isPerTensor && !inputParams_.isPertoken &&
+                                      !inputParams_.isPerChannel && !inputParams_.isMxPerGroup &&
+                                      !inputParams_.isPerBlock && !inputParams_.isPerBlockPerToken;
+    if (!isSupportedFormat || !isSupportedQuantMode) {
+        return false;
+    }
+
+    // 非 MX StreamK 的 SK block 把 raw accumulator 写入 workspace，最终在 AIV/UB 上做 scale/bias 反量化。
+    // X2 scale 按 Fixpipe 乘法字段掩码后再乘；uint64/int64 输入从低 32bit 的 deq_scale 编码中取该字段。
+    const bool isIntScale = inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64;
+    const bool isFloatScale = inputParams_.scaleDtype == ge::DT_FLOAT || inputParams_.scaleDtype == ge::DT_BF16;
+
+    const bool isInt8 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
+    if (isInt8) {
+        const bool isSupportedScaleAndOutput = !inputParams_.isDoubleScale &&
+                                               ((isIntScale && (inputParams_.cDtype == ge::DT_FLOAT16 ||
+                                                                inputParams_.cDtype == ge::DT_BF16)) ||
+                                                (isFloatScale && inputParams_.cDtype == ge::DT_BF16));
+        // INT32 bias stays in the MMAD accumulation domain. Matching FP32/BF16 scale and bias are
+        // applied by the AIV epilogue; IsCapable limits that combination to an all-SK schedule.
+        const bool isSupportedBias = !inputParams_.hasBias || inputParams_.biasDtype == ge::DT_INT32 ||
+                                     IsPostDequantBiasInput();
+        return isSupportedScaleAndOutput && isSupportedBias;
+    }
+
+    const auto isFp8 = [](ge::DataType dtype) { return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2; };
+    const bool isHif8Pair = inputParams_.aDtype == ge::DT_HIFLOAT8 && inputParams_.bDtype == ge::DT_HIFLOAT8;
+    const bool isFp8Pair = isFp8(inputParams_.aDtype) && isFp8(inputParams_.bDtype);
+    if (!isHif8Pair && !isFp8Pair) {
+        return false;
+    }
+
+    const bool isSupportedOutput = inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16 ||
+                                   inputParams_.cDtype == ge::DT_FLOAT;
+    const bool isSupportedScale = (!inputParams_.isDoubleScale && isIntScale) ||
+                                  (inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
+                                   inputParams_.perTokenScaleDtype == ge::DT_FLOAT);
+    // Encoded integer scale keeps FP32 bias in MMAD. Double-FP32 scale applies FP32 bias after both scale
+    // multiplications in the dedicated AIV epilogue; IsCapable limits that case to an all-SK schedule.
+    const bool isSupportedBias = !inputParams_.hasBias || (isIntScale && inputParams_.biasDtype == ge::DT_FLOAT) ||
+                                 IsPostDequantBiasInput();
+    return isSupportedScale && isSupportedOutput && isSupportedBias;
+}
+
 bool QBMMV3StreamKTiling::IsCapable()
 {
-    if (!IsMxInput()) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports MX per-group input.");
+    bool isMxInput = IsMxInput();
+    bool isPertensorStreamKInput = IsPertensorStreamKInput();
+    if (!isMxInput && !isPertensorStreamKInput) {
+        OP_LOGD(inputParams_.opName,
+                "QBMM StreamK only supports MX per-group or non-MX per-tensor vector-dequant input.");
         return false;
     }
     if (inputParams_.batchC != 1UL) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch MX input, batchC=%lu.", inputParams_.batchC);
+        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch input, batchC=%lu.", inputParams_.batchC);
         return false;
     }
     if (compileInfo_.aivNum == 0UL) {
@@ -886,9 +1025,15 @@ bool QBMMV3StreamKTiling::IsCapable()
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
-    if (context_ != nullptr && context_->GetDeterministic() == 1) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK is disabled when deterministic mode is enabled.");
-        return false;
+    if (context_ != nullptr) {
+        const int32_t deterministicLevel = context_->GetDeterministicLevel();
+        if (deterministicLevel > 1) {
+            OP_LOGD(inputParams_.opName,
+                    "StreamK strategy does not support deterministic_level greater than 1 and will be skipped. "
+                    "Current deterministic_level=%d.",
+                    deterministicLevel);
+            return false;
+        }
     }
     if (!IsTensorapiCapable()) {
         OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
@@ -898,8 +1043,14 @@ bool QBMMV3StreamKTiling::IsCapable()
     LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
     if (!benefitGate.admit) {
         OP_LOGD(inputParams_.opName, "QBMM StreamK capability gate result: reject reason=%s.", benefitGate.reason);
+        return false;
     }
-    return benefitGate.admit;
+    if (!IsAllSkScheduleSupported(benefitGate.skMnCnt)) {
+        OP_LOGD(inputParams_.opName, "QBMM StreamK post-dequant bias requires all-SK, mnCnt=%lu aicNum=%u.",
+                benefitGate.skMnCnt, compileInfo_.aicNum);
+        return false;
+    }
+    return true;
 }
 
 bool QBMMV3StreamKTiling::CalcBaseBlock()
@@ -990,8 +1141,8 @@ void QBMMV3StreamKTiling::CalculateNBufferNum4MX()
 void QBMMV3StreamKTiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
-    tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
-    tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
+    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
+        IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
     tilingData_.matmulTiling.m = static_cast<uint32_t>(inputParams_.mSize);
     tilingData_.matmulTiling.n = static_cast<uint32_t>(inputParams_.nSize);
     tilingData_.matmulTiling.k = static_cast<uint32_t>(inputParams_.kSize);
@@ -1007,7 +1158,13 @@ void QBMMV3StreamKTiling::SetTilingData()
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1_);
     // Current StreamK BlockMmad uses fixed double L1 buffers. nBufferNum is retained for BasicAPI tiling/log
     // compatibility and is not used by the StreamK kernel as a runtime tuning knob.
-    CalculateNBufferNum4MX();
+    if (IsMxInput()) {
+        tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
+        tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
+        CalculateNBufferNum4MX();
+    } else {
+        tilingData_.matmulTiling.nBufferNum = L1_TWO_BUFFER;
+    }
     // adaptiveSlidingWin is kept only to preserve the shared BasicAPI tiling data layout. StreamK scheduling uses
     // streamKTiling fields instead of ASW tail/window parameters, so fill neutral placeholders here.
     tilingData_.adaptiveSlidingWin.mTailTile = 1U;
@@ -1032,14 +1189,14 @@ ge::graphStatus QBMMV3StreamKTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t QBMMV3StreamKTiling::GetBiasMode() const { return TPL_EXCLUDE_FROM_TEMPLATE; }
+uint64_t QBMMV3StreamKTiling::GetBatchMode() const { return TPL_WITHOUT_BATCH; }
 
 uint64_t QBMMV3StreamKTiling::GetKernelType() const { return TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI; }
 
 uint64_t QBMMV3StreamKTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetBiasMode(), GetKernelType(), TPL_API_LEVEL_BLAZE);
+                              GetBatchMode(), GetKernelType(), TPL_API_LEVEL_BLAZE);
 }
 
 ge::graphStatus QBMMV3StreamKTiling::GetWorkspaceSize()
@@ -1062,7 +1219,7 @@ ge::graphStatus QBMMV3StreamKTiling::PostTiling()
                               context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
         return ge::GRAPH_FAILED);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
+                           static_cast<const void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "Failed to copy memory with memcpy_s, ret=%d.", ret);
         return ge::GRAPH_FAILED;

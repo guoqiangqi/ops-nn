@@ -106,7 +106,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建alpha aclScalar
     alpha = aclCreateScalar(&alphaValue, aclDataType::ACL_FLOAT);
-    CHECK_RET(alpha != nullptr, return ret);
+    CHECK_RET(alpha != nullptr, return -1);
     // 创建out1 aclTensor
     ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -144,6 +144,7 @@ int main()
     std::vector<float> out1Data(size, 0);
     ret = aclrtMemcpy(out1Data.data(), out1Data.size() * sizeof(out1Data[0]), out1DeviceAddr,
                       size * sizeof(out1Data[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("out1 result[%ld] is: %f\n", i, out1Data[i]);
     }

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -25,7 +25,7 @@
 #include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
@@ -154,10 +154,11 @@ static bool CheckShape(const aclTensor* self, const aclTensor* inputScaleOptiona
         }
         if (inputScaleOptional != nullptr) {
             auto scaleShape = inputScaleOptional->GetViewShape();
-            OP_CHECK((scaleShape.GetDim(0) == offsetShape.GetDim(0)),
-                     OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                             "The shape of inputOffsetOptional matches the shape of inputScaleOptional."),
-                     return false);
+            if (scaleShape.GetDim(0) != offsetShape.GetDim(0)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "The shape of inputOffsetOptional does not matches the shape of inputScaleOptional.");
+                return false;
+            }
         }
     }
     OP_CHECK_SHAPE_NOT_EQUAL(self, y, return false);
@@ -209,7 +210,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* inputScaleOp
              return false);
 
     OP_CHECK(static_cast<int64_t>(y->GetDataType()) == dstType,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType:%ld(%s) is must be the same as y dtype[%s].", dstType,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType:%ld(%s) must be the same as y dtype[%s].", dstType,
                      op::ToString(static_cast<op::DataType>(dstType)).GetString(),
                      op::ToString(y->GetDataType()).GetString()),
              return false);

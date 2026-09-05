@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                       |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -72,7 +82,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnRmsNormDynamicMxQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnRmsNormDynamicMxQuant`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnRmsNormDynamicMxQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnRmsNormDynamicMxQuant`接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
@@ -179,7 +189,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>roundMode（char*）</td>
       <td>输入</td>
       <td>表示数据转换的模式，对应公式中的round_mode。</td>
-      <td><ul><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li><li>当dstType为36/35时，仅支持{"rint"}。</li></ul></td>
+      <td><ul><li>支持传入空指针，传入空指针时采用默认值"rint"。</li><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li><li>当dstType为36/35时，仅支持{"rint"}。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -229,7 +239,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，shape与入参x的shape前几维保持一致，前几维指x的维度减去gamma的维度，表示不需要norm的维度，rstdOut的-1轴是1。</li><li>当outputRstd为False时，该参数的最终输出无效。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，维度数与入参`x`保持一致，除最后一维外各维度与`x`对应维度保持一致，最后一维为1。`rstdOut` shape与`x` shape关系举例：若`x` shape为(2,3,4,8)，则`rstdOut` shape为(2,3,4,1)。</li><li>当outputRstd为False时，该参数的最终输出无效。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -260,7 +270,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -300,10 +310,10 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>gamma的维度和x的需要做norm的维度不相同，或rstdOut的维度和x的不需要norm的维度不相同，或rstdOut对应x归一化维度的轴长不为1。</td>
     </tr>
     <tr>
-      <td>scaleAlg不是0或1，roundMode不是 {rint, floor, round}。</td>
+      <td>scaleAlg不是0或1，或roundMode非空且不属于{"rint", "floor", "round"}。</td>
     </tr>
     <tr>
-      <td>dstType为fp8时，roundMode不是rint。</td>
+      <td>dstType为FP8时，roundMode非空且不是"rint"。</td>
     </tr>
     <tr>
       <td>dstType为fp4时，scaleAlg不是0，或者输入x的尾轴不能被2整除。</td>
@@ -354,7 +364,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -368,6 +378,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
 - **各产品型号支持数据类型说明**
 
+  <!-- npu="950" id7 -->
   - <term>Ascend 950PR/Ascend 950DT</term>：
 
     | `x`数据类型 | `gamma`数据类型 | `beta`数据类型 | `yOut`数据类型 | `mxscaleOut`数据类型 | `rstdOut`数据类型 |
@@ -388,6 +399,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
     | BFLOAT16    | FLOAT32        | FLOAT32       | FLOAT4_E1M2    | FLOAT8_E8M0         | FLOAT32          |
     | BFLOAT16    | FLOAT32        | FLOAT32       | FLOAT8_E4M3FN  | FLOAT8_E8M0         | FLOAT32          |
     | BFLOAT16    | FLOAT32        | FLOAT32       | FLOAT8_E5M2    | FLOAT8_E8M0         | FLOAT32          |
+  <!-- end id7 -->
 
 - mxscaleOut的shape约束说明如下：
   - rank(mxscaleOut) = rank(x) + 1。
@@ -403,7 +415,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -437,9 +449,11 @@ int Init(int32_t deviceId, aclrtStream* stream) {
   auto ret = aclInit(nullptr);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSetDevice(deviceId);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
   ret = aclrtCreateStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS,
+      LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+      aclrtResetDevice(deviceId); aclFinalize(); return ret);
   return 0;
 }
 
@@ -539,7 +553,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnRmsNormDynamicMxQuant第二段接口
   ret = aclnnRmsNormDynamicMxQuant(workspaceAddr, workspaceSize, executor, stream);

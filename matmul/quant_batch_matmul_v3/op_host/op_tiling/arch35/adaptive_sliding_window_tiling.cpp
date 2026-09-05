@@ -12,7 +12,7 @@
  * \file adaptive_sliding_window_tiling.cpp
  * \brief
  */
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "error_util.h"
 #include "adaptive_sliding_window_tiling.h"
@@ -53,7 +53,7 @@ AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(gert::TilingContext* co
     : QuantBatchMatmulV3TilingBase(context, true), tilingData_(out == nullptr ? tilingDataSelf_ : *out)
 {}
 
-void AdaptiveSlidingWindowTiling::Reset()
+void AdaptiveSlidingWindowTiling::ResetTilingData()
 {
     isBf16Opt_ = false;
 
@@ -205,19 +205,48 @@ ge::graphStatus AdaptiveSlidingWindowTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetBiasMode() const
+uint64_t AdaptiveSlidingWindowTiling::GetBatchMode() const { return static_cast<uint64_t>(BatchMode::WITH_BATCH); }
+
+bool AdaptiveSlidingWindowTiling::IsScaleVecPostProcess() const
 {
-    return QuantBatchMatMulV3TilingUtil::GetBiasMode(inputParams_);
+    return inputParams_.isPerChannel &&
+           !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
+}
+
+bool AdaptiveSlidingWindowTiling::HasMixVecPostProcess() const
+{
+    return IsScaleVecPostProcess() || inputParams_.isPertoken || isBf16Mix_;
+}
+
+bool AdaptiveSlidingWindowTiling::HasVecPostProcess() const
+{
+    return (HasMixVecPostProcess() || inputParams_.isPerBlock) && inputParams_.cDtype != ge::DT_INT32;
 }
 
 uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
 {
-    return QuantBatchMatMulV3TilingUtil::GetKernelType(inputParams_, basicTiling_, isBf16Mix_, isAFullLoad_,
-                                                       isBFullLoad_, isABFullLoad_);
+    // Fallback kernel type selection for pure-cube tiling. Dedicated tiling classes should not reach this branch.
+    if (!HasVecPostProcess()) {
+        if (isABFullLoad_) {
+            return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI);
+        }
+        if (isAFullLoad_) {
+            return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
+        }
+        if (compileInfo_.npuArch == NpuArch::DAV_RESV && isBFullLoad_) {
+            return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI);
+        }
+        return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
+    }
+
+    // Fallback kernel type selection for mix tiling.
+    return isAFullLoad_ ? static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) :
+                          static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_MMAPI);
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch) const
+uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch npuArch) const
 {
+    (void)npuArch;
     return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
 }
 
@@ -225,7 +254,7 @@ uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
 {
     uint64_t kernelType = GetKernelType();
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetBiasMode(), kernelType, GetApiLevel(compileInfo_.npuArch));
+                              GetBatchMode(), kernelType, GetApiLevel(compileInfo_.npuArch));
 }
 
 ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()
@@ -403,7 +432,7 @@ void AdaptiveSlidingWindowTiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
 }
 
-uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum()
+uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum() const
 {
     if (adaptiveWin_.totalWinCnt > 1UL || adaptiveWin_.tailWinBlockCnt == 0UL) {
         return aicoreParams_.aicNum;
@@ -429,6 +458,12 @@ bool AdaptiveSlidingWindowTiling::IsInValidWeighNzTailSplit(uint64_t splitCnt, b
     return tailN % GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.bDtype) != 0UL;
 }
 
+uint64_t AdaptiveSlidingWindowTiling::GetBaseNAlignSize(uint64_t innerAlignSize) const
+{
+    return inputParams_.transB ? qmmv3_tiling_const::CUBE_BLOCK :
+                                 GetShapeWithDataType(innerAlignSize, inputParams_.bDtype);
+}
+
 uint64_t AdaptiveSlidingWindowTiling::GetTailBasicBlockSplitMax(bool isMSplit, uint64_t tileMax,
                                                                 uint64_t splitSize) const
 {
@@ -442,9 +477,7 @@ uint64_t AdaptiveSlidingWindowTiling::GetTailBasicBlockSplitMax(bool isMSplit, u
     const uint64_t splitAlignNum = isMSplit ? (inputParams_.transA ?
                                                    GetShapeWithDataType(baseMAlignSize, inputParams_.aDtype) :
                                                    qmmv3_tiling_const::CUBE_BLOCK) :
-                                              (!inputParams_.transB ?
-                                                   GetShapeWithDataType(baseNAlignSize, inputParams_.bDtype) :
-                                                   qmmv3_tiling_const::CUBE_BLOCK);
+                                              GetBaseNAlignSize(baseNAlignSize);
     return std::min(tileMax, MathUtil::CeilDivision(splitSize, splitAlignNum));
 }
 

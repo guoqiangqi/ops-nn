@@ -64,6 +64,24 @@ class BlockMmad<
             MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE, OP_TYPE_RELU>,
             DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE, OP_TYPE_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, B_FULL_LOAD_MODE, OP_TYPE_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_RELU_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE, OP_TYPE_RELU_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, B_FULL_LOAD_MODE, OP_TYPE_RELU_QUANT>,
+            DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
             MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_GELU_ERF>,
             DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<
@@ -126,6 +144,7 @@ public:
     uint8_t shiftValue_{42};
     constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
 #endif
+    uint64_t quantScalar_{0};
 
     __aicore__ inline BlockMmad()
     {
@@ -160,9 +179,9 @@ public:
 public:
     template <uint64_t FULL_LOAD_MODE_ = B_FULL_LOAD_MODE>
     __aicore__ inline void Init(const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0,
-                                bool isBias, uint64_t l1BufNum, bool l0cDB, uint8_t shiftValue,
+                                bool isBias, uint64_t l1BufNum, bool l0cDB,
                                 const AscendC::Shape<int64_t, int64_t, int64_t>& nonContinuousParam,
-                                bool isSplitSingleK = false)
+                                bool isSplitSingleK = false, uint8_t shiftValue = 42)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
@@ -207,6 +226,8 @@ public:
     }
 
     __aicore__ inline void SetDualParam(bool splitM) { splitM_ = splitM; }
+
+    __aicore__ inline void CacheQuantScalar(uint64_t quantScalar) { quantScalar_ = quantScalar; }
 
     // For FP32: L1 copy needs no modification
     __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<A_T>& aGlobal,
@@ -431,13 +452,18 @@ public:
     __aicore__ inline void CopyOutForFixedPoint(const AscendC::GlobalTensor<C_T>& cGlobal,
                                                 AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM, uint64_t baseN)
     {
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         fixpipeParams.nSize = static_cast<uint16_t>(baseN);
         fixpipeParams.mSize = static_cast<uint16_t>(baseM);
         fixpipeParams.dstStride = n_;
         fixpipeParams.srcStride = CeilAlign(baseM, BLOCK_CUBE);
         fixpipeParams.params = {1, static_cast<uint16_t>(baseM), static_cast<uint16_t>(baseN)};
-        fixpipeParams.quantPre = QuantMode_t::DEQF16;
+        if constexpr (DispatchPolicy::enableQuant) {
+            fixpipeParams.quantPre = QuantMode_t::REQ8;
+            fixpipeParams.deqScalar = quantScalar_;
+        } else {
+            fixpipeParams.quantPre = QuantMode_t::DEQF16;
+        }
         fixpipeParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION; // 3 unitflag
         fixpipeParams.params.ndNum = 1;
         fixpipeParams.params.srcNdStride = 1;
@@ -503,7 +529,7 @@ public:
     __aicore__ inline void CopyOut(const AscendC::LocalTensor<C_T>& dstLocal, AscendC::LocalTensor<L0cType>& c1Local,
                                    uint64_t baseM, uint64_t baseN)
     {
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams; // ROW_MAJOR默认使能NZ2ND
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams; // ROW_MAJOR默认使能NZ2ND
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
         fixpipeParams.mSize = splitM_ ? Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN) : baseM; // 切m需要m是2对齐
@@ -538,7 +564,7 @@ public:
                                                    uint64_t baseM, uint64_t baseN)
     {
         AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams; // ROW_MAJOR默认使能NZ2ND
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams; // ROW_MAJOR默认使能NZ2ND
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         uint64_t halfBaseM = Cmct::Gemm::CeilDiv(baseM, SPLIT_M_ALIGN);
         // 第一条Fixpipe指令
@@ -576,7 +602,7 @@ public:
                                                    uint64_t baseM, uint64_t baseN)
     {
         AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
         fixpipeParams.mSize = Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN);
@@ -647,9 +673,6 @@ public:
         mmadParams.m = curML0;
         mmadParams.n = curNL0;
         mmadParams.disableGemv = true;
-#if __NPU_ARCH__ == 5102
-        mmadParams.fixShiftVal = shiftValue_;
-#endif
         AscendC::LocalTensor<Bias_T> biasL1LocalInit;
         AscendC::LocalTensor<B_T> bl1Local;
         uint64_t kl1Offset = 0;
@@ -787,9 +810,6 @@ public:
         mmadParams.m = curML0;
         mmadParams.n = curNL0;
         mmadParams.disableGemv = true;
-#if __NPU_ARCH__ == 5102
-        mmadParams.fixShiftVal = shiftValue_;
-#endif
         AscendC::LocalTensor<Bias_T> biasL1LocalInit;
         AscendC::LocalTensor<B_T> bl1Local;
         uint64_t kl1Offset = 0;
@@ -941,9 +961,6 @@ public:
         mmadParams.m = curML0;
         mmadParams.n = curNL0;
         mmadParams.disableGemv = true;
-#if __NPU_ARCH__ == 5102
-        mmadParams.fixShiftVal = shiftValue_;
-#endif
         // A全载-Bias搬入偏移位置：AL1-BL1Ping-BL1Pong-*BiasPing-BiasPong*
         AscendC::LocalTensor<Bias_T> biasL1LocalInit = l1Local_[aL1OneBuffer_ + bL1OneBuffer_ * l1BufNum_]
                                                            .template ReinterpretCast<Bias_T>();
@@ -1056,6 +1073,9 @@ private:
                                 uint64_t biasOffset, bool needBias)
     {
         mmadParams.cmatrixSource = needBias;
+#if __NPU_ARCH__ == 5102
+        mmadParams.fixShiftVal = shiftValue_;
+#endif
         if (needBias) {
             AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], biasBt_[biasOffset],
                           mmadParams);

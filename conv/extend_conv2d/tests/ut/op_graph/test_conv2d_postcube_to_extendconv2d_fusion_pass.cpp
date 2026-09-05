@@ -31,9 +31,9 @@ using namespace test_conv_fusion_framework;
 
 class Conv2DPostCubeToExtendConv2DFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "Conv2DPostCubeToExtendConv2DFusionPassTest SetUp" << std::endl; }
+    static void SetUpTestCase() {}
 
-    static void TearDownTestCase() { std::cout << "Conv2DPostCubeToExtendConv2DFusionPassTest TearDown" << std::endl; }
+    static void TearDownTestCase() {}
 
     void InitPassConvNode(Conv2DPostCubeToExtendConv2DFusionPass& pass, TestGraph& testGraphBuilder,
                           const std::string& convNodeName = "Conv2D")
@@ -41,7 +41,7 @@ protected:
         GNode convNode = testGraphBuilder.GetNode(convNodeName);
         pass.InitMember();
         ConvFusionUtilsPass::GetConvDescInfo(convNode, pass.convDescInfo);
-        ConvFusionUtilsPass::CheckSocList(Conv2DPostCubeToExtendConv2DFusion::SUPPORT_SOC_LIST, pass.npuArch);
+        ConvFusionUtilsPass::CheckSocList(Conv2DPostCubeToExtendConv2DFusion::SUPPORT_SOC_LIST, pass.npuArch, true);
     }
 
     void TestTotalPass(const std::string& passName, GraphPtr& graph, Status expectRes)
@@ -50,6 +50,7 @@ protected:
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString((passName + "_before").c_str()));
         }
         CustomPassContext passContext;
+        passContext.SetPassName(passName.c_str());
         Conv2DPostCubeToExtendConv2DFusionPass pass;
         auto res = pass.Run(graph, passContext);
         if (CONV_DEBUG) {
@@ -90,7 +91,9 @@ protected:
         Conv2DPostCubeToExtendConv2DFusionPass pass;
         InitPassConvNode(pass, testGraphBuilder, convNodeName);
         GNode convNode = testGraphBuilder.GetNode(convNodeName);
-        auto res = pass.ConvFusionReplaceImpl(graph, convNode);
+        CustomPassContext passContext;
+        passContext.SetPassName(passName.c_str());
+        auto res = pass.ConvFusionReplaceImpl(graph, convNode, passContext);
         if (CONV_DEBUG) {
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString((passName + "_after").c_str()));
         }

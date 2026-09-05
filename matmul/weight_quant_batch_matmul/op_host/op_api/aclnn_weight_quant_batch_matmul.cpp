@@ -9,7 +9,7 @@
  */
 #include "aclnn_weight_quant_batch_matmul.h"
 
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/op_dfx.h"
@@ -58,6 +58,9 @@ inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const 
 {
     (void)addOffset;
     (void)mulScale;
+    OP_CHECK_NULL(x1, return false);
+    OP_CHECK_NULL(x2, return false);
+    OP_CHECK_NULL(out, return false);
     int64_t dimTensor1 = x1->GetViewShape().GetDimNum();
     int64_t M = transposeX1 ? x1->GetViewShape().GetDim(dimTensor1 - 1) : x1->GetViewShape().GetDim(dimTensor1 - 2);
     if (SelectFixPipe(M)) {
@@ -65,9 +68,6 @@ inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const 
         OP_CHECK_NULL(deqOffset, return false);
         OP_CHECK_NULL(deqScale, return false);
     }
-    OP_CHECK_NULL(x1, return false);
-    OP_CHECK_NULL(x2, return false);
-    OP_CHECK_NULL(out, return false);
     return true;
 }
 

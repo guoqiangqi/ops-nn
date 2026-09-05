@@ -87,7 +87,7 @@ ge::graphStatus ThresholdGradV2DTiling::DoOpTiling()
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), THRESHOLD_GRAD_V2_D_TPL_FP32);
         brcBaseTiling.SetScalar<float>(thresHold);
     } else if (input0DType == ge::DT_INT32) {
-        BroadcastBaseTiling<ThresholdGradV2DDag<int32_t>::OpDag> brcBaseTiling(context_);
+        BroadcastBaseTiling<ThresholdGradV2DInt32Dag<int32_t>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
         OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
                     OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling<ThresholdGradV2DDag<int32_t>::OpDag> failed"),
@@ -95,7 +95,7 @@ ge::graphStatus ThresholdGradV2DTiling::DoOpTiling()
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), THRESHOLD_GRAD_V2_D_TPL_INT32);
         brcBaseTiling.SetScalar<float>(thresHold);
     } else if (input0DType == ge::DT_INT8) {
-        BroadcastBaseTiling<ThresholdGradV2DDag<int8_t>::OpDag> brcBaseTiling(context_);
+        BroadcastBaseTiling<ThresholdGradV2D8BDag<int8_t>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
         OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
                     OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling<ThresholdGradV2DDag<int8_t>::OpDag> failed"),
@@ -103,7 +103,7 @@ ge::graphStatus ThresholdGradV2DTiling::DoOpTiling()
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), THRESHOLD_GRAD_V2_D_TPL_INT8);
         brcBaseTiling.SetScalar<float>(thresHold);
     } else if (input0DType == ge::DT_UINT8) {
-        BroadcastBaseTiling<ThresholdGradV2DDag<uint8_t>::OpDag> brcBaseTiling(context_);
+        BroadcastBaseTiling<ThresholdGradV2D8BDag<uint8_t>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
         OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
                     OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling<ThresholdGradV2DDag<uint8_t>::OpDag> failed"),
@@ -116,6 +116,8 @@ ge::graphStatus ThresholdGradV2DTiling::DoOpTiling()
                                   "DT_FLOAT16, DT_BF16, DT_FLOAT,DT_INT32, DT_INT8, DT_UINT8");
         return ge::GRAPH_FAILED;
     }
+
+    OP_LOGI(context_->GetNodeName(), "[TilingData] tilingKey=%lu, threshold=%f", tilingKey, (double)thresHold);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -139,6 +141,7 @@ ge::graphStatus TilingForThresholdGradV2D(gert::TilingContext* context)
     }
     auto compileInfo = reinterpret_cast<const BroadcastCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGD("ThresholdGradV2DTiling", "Enter new ThresholdGradV2DTiling");
     ThresholdGradV2DTiling tiling(context);
     return tiling.DoTiling();

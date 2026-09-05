@@ -38,155 +38,147 @@ constexpr int32_t ONE = 1;
 constexpr int32_t ZERO = 0;
 constexpr int64_t BLOCK_DATA = 32;
 
-constexpr MicroAPI::CastTrait castB42B2 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
-                                           MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+constexpr Reg::CastTrait castB42B2 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                      RoundMode::CAST_RINT};
 
-constexpr MicroAPI::CastTrait castB22B4 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                           MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castB22B4 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                      RoundMode::UNKNOWN};
 
-constexpr MicroAPI::CastTrait castB42B8 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                           MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castB42B8 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                      RoundMode::UNKNOWN};
 
 template <typename T, typename U>
-__aicore__ inline void StoreOneNum(const __local_mem__ void* output, MicroAPI::RegTensor<U>& src,
-                                   MicroAPI::MaskReg& preg, uint32_t offset)
+__aicore__ inline void StoreOneNum(const __ubuf__ void* output, Reg::RegTensor<U>& src, Reg::MaskReg& preg,
+                                   uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(((__local_mem__ half*)(output)) + offset,
-                                                                              (MicroAPI::RegTensor<half>&)src, preg);
+        Reg::StoreAlign<half, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(((__ubuf__ half*)(output)) + offset,
+                                                                      (Reg::RegTensor<half>&)src, preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        MicroAPI::RegTensor<bfloat16_t> xBf16;
-        MicroAPI::Cast<bfloat16_t, float, castB42B2>(xBf16, src, preg);
-        MicroAPI::DataCopy<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(
-            (__local_mem__ bfloat16_t*)(output) + offset, xBf16, preg);
+        Reg::RegTensor<bfloat16_t> xBf16;
+        Reg::Cast<bfloat16_t, float, castB42B2>(xBf16, src, preg);
+        Reg::StoreAlign<bfloat16_t, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>((__ubuf__ bfloat16_t*)(output) + offset,
+                                                                            xBf16, preg);
     } else if constexpr (sizeof(T) == FOUR) {
-        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)output) + offset,
-                                                                               (MicroAPI::RegTensor<float>&)src, preg);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)output) + offset,
+                                                                       (Reg::RegTensor<float>&)src, preg);
     } else {
-        MicroAPI::UnalignReg u0;
-        auto dstAddr = (__local_mem__ T*)(output) + offset;
-        MicroAPI::DataCopyUnAlign(dstAddr, src, u0, 1);
-        MicroAPI::DataCopyUnAlignPost(dstAddr, u0, 0);
+        Reg::UnalignRegForStore u0;
+        auto dstAddr = (__ubuf__ T*)(output) + offset;
+        Reg::StoreUnAlign(dstAddr, src, u0, 1);
+        Reg::StoreUnAlignPost(dstAddr, u0, 0);
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadOneNum(const __local_mem__ void* input, MicroAPI::RegTensor<U>& dst, MicroAPI::MaskReg& preg,
+__aicore__ inline void LoadOneNum(const __ubuf__ void* input, Reg::RegTensor<U>& dst, Reg::MaskReg& preg,
                                   uint32_t offset)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value) {
-        MicroAPI::RegTensor<bfloat16_t> xBf16;
-        MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_BRC_B16>(xBf16,
-                                                                         (__local_mem__ bfloat16_t*)(input) + offset);
-        MicroAPI::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
+        Reg::RegTensor<bfloat16_t> xBf16;
+        Reg::LoadAlign<bfloat16_t, Reg::LoadDist::DIST_BRC_B16>(xBf16, (__ubuf__ bfloat16_t*)(input) + offset);
+        Reg::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
     } else if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_BRC_B16>(dst, (__local_mem__ half*)(input) + offset);
+        Reg::LoadAlign<half, Reg::LoadDist::DIST_BRC_B16>(dst, (__ubuf__ half*)(input) + offset);
     } else if constexpr (sizeof(T) == FOUR) {
-        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_BRC_B32>(dst, ((__local_mem__ T*)(input)) + offset);
+        Reg::LoadAlign<T, Reg::LoadDist::DIST_BRC_B32>(dst, ((__ubuf__ T*)(input)) + offset);
     } else {
-        MicroAPI::UnalignReg u0;
-        auto srcAddr = (__local_mem__ T*)(input) + offset;
-        MicroAPI::DataCopyUnAlignPre(u0, srcAddr);
-        MicroAPI::DataCopyUnAlign(dst, u0, srcAddr, 1);
+        Reg::UnalignRegForLoad u0;
+        auto srcAddr = (__ubuf__ T*)(input) + offset;
+        Reg::LoadUnAlignPre(u0, srcAddr);
+        Reg::LoadUnAlign(dst, u0, srcAddr, 1);
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadOneRegTensor(const __local_mem__ void* input, MicroAPI::RegTensor<U>& dst,
-                                        MicroAPI::MaskReg& preg, MicroAPI::AddrReg& offset)
+__aicore__ inline void LoadOneRegTensor(const __ubuf__ void* input, Reg::RegTensor<U>& dst, Reg::MaskReg& preg,
+                                        int32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::DataCopy<half>(dst, (__local_mem__ half*)(input), offset);
+        Reg::LoadAlign<half>(dst, (__ubuf__ half*)(input) + offset);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        MicroAPI::RegTensor<bfloat16_t> xBf16;
-        MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(xBf16, (__local_mem__ bfloat16_t*)(input),
-                                                                            offset);
-        MicroAPI::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
+        Reg::RegTensor<bfloat16_t> xBf16;
+        Reg::LoadAlign<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input) + offset);
+        Reg::Cast<float, bfloat16_t, castB22B4>(dst, xBf16, preg);
     } else {
-        MicroAPI::DataCopy(dst, (__local_mem__ float*)(input), offset);
+        Reg::LoadAlign(dst, (__ubuf__ float*)(input) + offset);
     }
 }
 
 template <typename T>
-__aicore__ inline void SetAllNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
+__aicore__ inline void SetAllNegInfReg(Reg::RegTensor<T>& negInfReg)
 {
     using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
 
     if constexpr (std::is_same<T, float>::value) {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
+        Reg::Duplicate((Reg::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
     } else if constexpr (std::is_same<T, half>::value) {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
+        Reg::Duplicate((Reg::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
     } else {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
+        Reg::Duplicate((Reg::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
     }
 }
 
 template <typename T>
-__aicore__ inline void SetNegInfLocalMem(const __local_mem__ void* dstAddr, uint32_t calNum, uint32_t offset)
+__aicore__ inline void SetNegInfLocalMem(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
-    MicroAPI::RegTensor<T> v0;
-    MicroAPI::UnalignReg u0;
+    Reg::RegTensor<T> v0;
+    Reg::UnalignRegForStore u0;
     SetAllNegInfReg<T>(v0);
-    __local_mem__ T* addr = (__local_mem__ T*)dstAddr + offset;
-    MicroAPI::DataCopyUnAlign(addr, v0, u0, calNum);
-    MicroAPI::DataCopyUnAlignPost(addr, u0, 0);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+    __ubuf__ T* addr = (__ubuf__ T*)dstAddr + offset;
+    Reg::StoreUnAlign(addr, v0, u0, calNum);
+    Reg::StoreUnAlignPost(addr, u0, 0);
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
 }
 
 template <typename T, typename MIDINDEX>
-__aicore__ inline void GetMaxAndIndex(MicroAPI::RegTensor<T>& dst, MicroAPI::RegTensor<MIDINDEX>& dstIndex,
-                                      MicroAPI::RegTensor<T>& src, MicroAPI::RegTensor<MIDINDEX>& srcIndex,
-                                      MIDINDEX indexPadValue)
+__aicore__ inline void GetMaxAndIndex(Reg::RegTensor<T>& dst, Reg::RegTensor<MIDINDEX>& dstIndex,
+                                      Reg::RegTensor<T>& src, Reg::RegTensor<MIDINDEX>& srcIndex,
+                                      MIDINDEX indexPadValue, Reg::MaskReg& maskAll, Reg::MaskReg& nanMaskReg,
+                                      Reg::MaskReg& notNanMaskReg, Reg::RegTensor<T>& vd1)
 {
     // select first max value or last nan from one reg
-    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg notNanMaskReg;
-    MicroAPI::MaskReg nanMaskReg;
-    MicroAPI::RegTensor<T> vd1;
-    MicroAPI::RegTensor<T> vd2;
-    MicroAPI::RegTensor<MIDINDEX> nanIndex;
-    MicroAPI::Duplicate(nanIndex, indexPadValue);
-    MicroAPI::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);    // nan mask
-    MicroAPI::MaskNot(notNanMaskReg, nanMaskReg, maskAll);               // not nan mask
-    MicroAPI::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);          // nan index
-    MicroAPI::ReduceMax(nanIndex, nanIndex, maskAll);                    // max nan index
-    MicroAPI::ReduceMax(vd1, src, notNanMaskReg);                        // max value
-    MicroAPI::Duplicate(vd2, vd1, maskAll);                              // max value
-    MicroAPI::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll); // nan mask, all max value index
-    MicroAPI::ReduceMin(dstIndex, srcIndex, notNanMaskReg);              // not nan max index
-    MicroAPI::CompareScalar<MIDINDEX, CMPMODE::NE>(nanMaskReg, nanIndex, indexPadValue, maskAll);
-    MicroAPI::Select(dstIndex, nanIndex, dstIndex, nanMaskReg);
-    MicroAPI::Duplicate(dstIndex, dstIndex, maskAll);
-    MicroAPI::Compare<MIDINDEX, CMPMODE::EQ>(notNanMaskReg, dstIndex, srcIndex, maskAll);
-    MicroAPI::ReduceMax(dst, src, notNanMaskReg);
+    Reg::RegTensor<T> vd2;
+    Reg::RegTensor<MIDINDEX> nanIndex;
+    Reg::Duplicate(nanIndex, indexPadValue);
+    Reg::Compare<T, CMPMODE::NE>(nanMaskReg, src, src, maskAll);          // nan mask
+    Reg::Not(notNanMaskReg, nanMaskReg, maskAll);                         // not nan mask
+    Reg::Select(nanIndex, srcIndex, nanIndex, nanMaskReg);                // nan index
+    Reg::Reduce<Reg::ReduceType::MAX>(nanIndex, nanIndex, maskAll);       // max nan index
+    Reg::Reduce<Reg::ReduceType::MAX>(vd1, src, notNanMaskReg);           // max value
+    Reg::Duplicate(vd2, vd1, maskAll);                                    // max value
+    Reg::Compare<T, CMPMODE::EQ>(notNanMaskReg, src, vd2, maskAll);       // nan mask, all max value index
+    Reg::Reduce<Reg::ReduceType::MIN>(dstIndex, srcIndex, notNanMaskReg); // not nan max index
+    Reg::Compares<MIDINDEX, CMPMODE::NE>(nanMaskReg, nanIndex, indexPadValue, maskAll);
+    Reg::Select(dstIndex, nanIndex, dstIndex, nanMaskReg);
+    Reg::Duplicate(dstIndex, dstIndex, maskAll);
+    Reg::Compare<MIDINDEX, CMPMODE::EQ>(notNanMaskReg, dstIndex, srcIndex, maskAll);
+    Reg::Reduce<Reg::ReduceType::MAX>(dst, src, notNanMaskReg);
     // all value in the kernel is -inf
-    MicroAPI::CompareScalar<MIDINDEX, CMPMODE::EQ>(notNanMaskReg, dstIndex, indexPadValue, maskAll);
-    MicroAPI::Duplicate(nanIndex, static_cast<MIDINDEX>(0));
-    MicroAPI::Select(dstIndex, nanIndex, dstIndex, notNanMaskReg);
+    Reg::Compares<MIDINDEX, CMPMODE::EQ>(notNanMaskReg, dstIndex, indexPadValue, maskAll);
+    Reg::Duplicate(nanIndex, static_cast<MIDINDEX>(0));
+    Reg::Select(dstIndex, nanIndex, dstIndex, notNanMaskReg);
 }
 
 template <typename T, typename U, typename TINDEX>
-__aicore__ inline void MergeMaxAndIndex(MicroAPI::RegTensor<U>& res, MicroAPI::RegTensor<TINDEX>& realResIndex,
-                                        const __local_mem__ T* dstLocalAddr, const __local_mem__ TINDEX* indexLocalAddr,
-                                        int32_t offset, int32_t isPadValue)
+__aicore__ inline void MergeMaxAndIndex(Reg::RegTensor<U>& res, Reg::RegTensor<TINDEX>& realResIndex,
+                                        const __ubuf__ T* dstLocalAddr, const __ubuf__ TINDEX* indexLocalAddr,
+                                        int32_t offset, int32_t isPadValue, Reg::MaskReg& maskAll,
+                                        Reg::MaskReg& nanMaskReg, Reg::MaskReg& notNanMaskReg, Reg::MaskReg& pregOne,
+                                        Reg::RegTensor<U>& lastRes)
 {
     // merge cur result with pre result
-    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg notNanMaskReg;
-    MicroAPI::MaskReg nanMaskReg;
-    MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
-    MicroAPI::RegTensor<U> lastRes;
-    MicroAPI::RegTensor<TINDEX> lastResIndex;
+    Reg::RegTensor<TINDEX> lastResIndex;
     LoadOneNum<T, U>(dstLocalAddr, lastRes, pregOne, offset);
-    MicroAPI::Compare<U, CMPMODE::NE>(nanMaskReg, res, res, maskAll);        // cur nan
-    MicroAPI::Compare<U, CMPMODE::GT>(notNanMaskReg, res, lastRes, maskAll); // cur large > last
-    MicroAPI::MaskXor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);    // gt & nan
-    MicroAPI::Select(res, res, lastRes, notNanMaskReg);                      // nan index
+    Reg::Compare<U, CMPMODE::NE>(nanMaskReg, res, res, maskAll);        // cur nan
+    Reg::Compare<U, CMPMODE::GT>(notNanMaskReg, res, lastRes, maskAll); // cur large > last
+    Reg::Xor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);        // gt & nan
+    Reg::Select(res, res, lastRes, notNanMaskReg);                      // nan index
     LoadOneNum<TINDEX, TINDEX>(indexLocalAddr, lastResIndex, pregOne, offset);
-    MicroAPI::CompareScalar<TINDEX, CMPMODE::EQ>(nanMaskReg, lastResIndex, isPadValue, maskAll);
-    MicroAPI::Select(lastResIndex, realResIndex, lastResIndex, nanMaskReg);
-    MicroAPI::Select(realResIndex, realResIndex, lastResIndex, notNanMaskReg);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
+    Reg::Compares<TINDEX, CMPMODE::EQ>(nanMaskReg, lastResIndex, isPadValue, maskAll);
+    Reg::Select(lastResIndex, realResIndex, lastResIndex, nanMaskReg);
+    Reg::Select(realResIndex, realResIndex, lastResIndex, notNanMaskReg);
+    Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
 }
 
 template <typename T1, typename TINDEX>
@@ -196,18 +188,26 @@ public:
         TPipe* pipe,
         const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData* __restrict tiling)
         : pipe_(pipe), tilingData_(tiling){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR workspace);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void CalcRealKernelSize(int64_t curIdx, int64_t& curkD, int64_t& curkH, int64_t& curkW,
                                               int64_t& curInOffset);
+    // Multi-core-per-window (used only when tilingData_->multiCoreNum > 1)
+    __aicore__ inline void MulCoreProcess();
+    // Phase 1: compute this sub-core's local max/index over its W sub-range and publish to workspace.
+    __aicore__ inline void MulCoreComputeLocal(int64_t idx, int64_t innerBlockIdx, int64_t multiCoreNum,
+                                               int64_t cBlockIdx);
+    // Phase 2: sub-core 0 reduces the multiCoreNum local results of one window and stores the final output.
+    __aicore__ inline void MulCoreReduceAndStore(int64_t idx, int64_t multiCoreNum);
+    __aicore__ inline bool IsNanScalar(T1 v);
+    __aicore__ inline float ToCmpFloat(T1 v);
     template <bool SPLIT_KERNEL>
     __aicore__ inline void BaseCompute(int64_t beginIdx, int64_t endIdx, int64_t maxCount);
     template <typename T, typename MIDINDEX, bool SPLITKW, bool SPLITKHW, bool SPLITKDHW>
-    __aicore__ inline void CalcRealIndex(MicroAPI::RegTensor<T>& resIndex, MicroAPI::RegTensor<MIDINDEX>& index,
-                                         int64_t curkW, int64_t curkH, int64_t curkHW, int64_t inputH, int64_t inputW,
-                                         int64_t offset);
+    __aicore__ inline void CalcRealIndex(Reg::RegTensor<T>& resIndex, Reg::RegTensor<MIDINDEX>& index, int64_t curkW,
+                                         int64_t curkH, int64_t curkHW, int64_t inputH, int64_t inputW, int64_t offset);
     __aicore__ inline void CopyInLine(int64_t offset, int64_t blockLen);
     __aicore__ inline void CopyInPlane(int64_t offset, int64_t blockLen, int64_t blockCount);
     __aicore__ inline void CopyInCube(int64_t offset, int64_t blockLen, int64_t curkHWAlign, int64_t curkHW,
@@ -228,10 +228,14 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TBuf<QuePosition::VECOUT> maxUBOutput_;
     TBuf<QuePosition::VECOUT> indexUBOutput_;
+    TBuf<QuePosition::VECOUT> resMidBuf_;
+    TBuf<QuePosition::VECOUT> indexMidBuf_;
 
     GlobalTensor<T1> xGm_;
     GlobalTensor<T1> maxGm_;
     GlobalTensor<TINDEX> indicesGm_;
+    GlobalTensor<T1> maxValueWsGm_;  // per-sub-core local max value (multi-core-per-window)
+    GlobalTensor<TINDEX> indexWsGm_; // per-sub-core local real linear index
 
     const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData* tilingData_;
 
@@ -251,11 +255,15 @@ private:
 };
 
 template <typename T1, typename TINDEX>
-__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices)
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices,
+                                                                               GM_ADDR workspace)
 {
     inHW_ = tilingData_->hInDim * tilingData_->wInDim;
     inDHW_ = tilingData_->dInDim * inHW_;
-    if (GetBlockIdx() < tilingData_->blockTail) {
+    if (tilingData_->multiCoreNum > 1) {
+        beginIdx_ = 0;
+        endIdx_ = 0;
+    } else if (GetBlockIdx() < tilingData_->blockTail) {
         beginIdx_ = GetBlockIdx() * (tilingData_->blockFactor + 1);
         endIdx_ = beginIdx_ + tilingData_->blockFactor + 1;
     } else {
@@ -266,14 +274,29 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Init(G
     maxGm_.SetGlobalBuffer((__gm__ T1*)y);
     indicesGm_.SetGlobalBuffer((__gm__ TINDEX*)indices);
 
+    if (tilingData_->multiCoreNum > 1) {
+        // Workspace layout must match host GetWorkspaceSize: value region first (numSlots*sizeof(T1), 32B aligned),
+        // then index region (numSlots*sizeof(TINDEX)). numSlots == coreNums * multiCoreNum == blockDim.
+        int64_t numSlots = tilingData_->coreNums * tilingData_->multiCoreNum;
+        int64_t valueBytes = ops::CeilAlign(numSlots * static_cast<int64_t>(sizeof(T1)), BLOCK_DATA);
+        maxValueWsGm_.SetGlobalBuffer((__gm__ T1*)workspace);
+        indexWsGm_.SetGlobalBuffer((__gm__ TINDEX*)(workspace + valueBytes));
+    }
+
     pipe_->InitBuffer(inputQue_, BUFFER_NUM, tilingData_->maxCount * sizeof(T1));
     pipe_->InitBuffer(maxUBOutput_, OUT_BUFFER_LEN * sizeof(T1));
     pipe_->InitBuffer(indexUBOutput_, OUT_BUFFER_LEN * sizeof(TINDEX));
+    pipe_->InitBuffer(resMidBuf_, ubBlockSize);
+    pipe_->InitBuffer(indexMidBuf_, ubBlockSize);
 }
 
 template <typename T1, typename TINDEX>
 __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Process()
 {
+    if (tilingData_->multiCoreNum > 1) {
+        MulCoreProcess();
+        return;
+    }
     if (tilingData_->kD * tilingData_->kH * tilingData_->kW <= tilingData_->maxCount) {
         BaseCompute<false>(beginIdx_, endIdx_, tilingData_->maxCount);
 
@@ -328,67 +351,73 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CalcRe
 
 template <typename T1, typename TINDEX>
 template <typename T, typename MIDINDEX, bool SPLITKW, bool SPLITKHW, bool SPLITKDHW>
-__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CalcRealIndex(
-    MicroAPI::RegTensor<T>& resIndex, MicroAPI::RegTensor<MIDINDEX>& index, int64_t curkW, int64_t curkH,
-    int64_t curkHW, int64_t inputH, int64_t inputW, int64_t offset)
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CalcRealIndex(Reg::RegTensor<T>& resIndex,
+                                                                                        Reg::RegTensor<MIDINDEX>& index,
+                                                                                        int64_t curkW, int64_t curkH,
+                                                                                        int64_t curkHW, int64_t inputH,
+                                                                                        int64_t inputW, int64_t offset)
 {
-    MicroAPI::MaskReg pregOneIndex = MicroAPI::CreateMask<MIDINDEX, MicroAPI::MaskPattern::VL1>();
-    MicroAPI::MaskReg pregOneIndexB4 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::VL1>();
-    MicroAPI::RegTensor<T> indexCast;
-    MicroAPI::RegTensor<int32_t> indexCast32;
+    Reg::MaskReg pregOneIndex = Reg::CreateMask<MIDINDEX, Reg::MaskPattern::VL1>();
+    Reg::MaskReg pregOneIndexB4 = Reg::CreateMask<int32_t, Reg::MaskPattern::VL1>();
+    Reg::RegTensor<T> indexCast;
+    Reg::RegTensor<int32_t> indexCast32;
     if constexpr (IsSameType<MIDINDEX, int16_t>::value && IsSameType<T, int32_t>::value) {
-        MicroAPI::Cast<int32_t, MIDINDEX, castB22B4>(indexCast, index, pregOneIndex);
+        Reg::Cast<int32_t, MIDINDEX, castB22B4>(indexCast, index, pregOneIndex);
     } else if constexpr (IsSameType<MIDINDEX, int16_t>::value && IsSameType<T, int64_t>::value) {
-        MicroAPI::Cast<int32_t, MIDINDEX, castB22B4>(indexCast32, index, pregOneIndex);
-        MicroAPI::Cast<int64_t, int32_t, castB42B8>(indexCast, indexCast32, pregOneIndexB4);
+        Reg::Cast<int32_t, MIDINDEX, castB22B4>(indexCast32, index, pregOneIndex);
+        Reg::Cast<int64_t, int32_t, castB42B8>(indexCast, indexCast32, pregOneIndexB4);
 
     } else if constexpr (IsSameType<MIDINDEX, int32_t>::value && IsSameType<T, int64_t>::value) {
-        MicroAPI::Cast<int64_t, MIDINDEX, castB42B8>(indexCast, index, pregOneIndex);
+        Reg::Cast<int64_t, MIDINDEX, castB42B8>(indexCast, index, pregOneIndex);
     } else {
-        MicroAPI::Copy(indexCast, index, pregOneIndex);
+        Reg::Move(indexCast, index, pregOneIndex);
     }
     if constexpr (SPLITKDHW) {
-        MicroAPI::RegTensor<T> tempHW;
-        MicroAPI::Duplicate(tempHW, (T)curkHW, pregOneIndex);
-        MicroAPI::RegTensor<T> d;
-        MicroAPI::Div(d, indexCast, tempHW, pregOneIndex);
-        MicroAPI::RegTensor<T> prod;
-        MicroAPI::Mul(prod, d, tempHW, pregOneIndex);
-        MicroAPI::RegTensor<T> remainder;
-        MicroAPI::Sub(remainder, indexCast, prod, pregOneIndex);
-        MicroAPI::RegTensor<T> h;
-        MicroAPI::RegTensor<T> wLen;
-        MicroAPI::Duplicate(wLen, (T)curkW, pregOneIndex);
-        MicroAPI::Div(h, remainder, wLen, pregOneIndex);
-        MicroAPI::Muls(prod, h, (T)curkW, pregOneIndex);
-        MicroAPI::RegTensor<T> w;
-        MicroAPI::Sub(w, remainder, prod, pregOneIndex);
-        MicroAPI::RegTensor<T> inputHW;
-        MicroAPI::RegTensor<T> hReg;
-        MicroAPI::Duplicate(hReg, (T)inputH, pregOneIndex);
-        MicroAPI::Muls(inputHW, hReg, inputW, pregOneIndex);
-        MicroAPI::RegTensor<T> dOffset;
-        MicroAPI::Mul(dOffset, d, inputHW, pregOneIndex);
-        MicroAPI::RegTensor<T> hOffset;
-        MicroAPI::Muls(hOffset, h, inputW, pregOneIndex);
-        MicroAPI::Adds(resIndex, dOffset, (T)offset, pregOneIndex);
-        MicroAPI::Add(resIndex, resIndex, hOffset, pregOneIndex);
-        MicroAPI::Add(resIndex, resIndex, w, pregOneIndex);
+        Reg::RegTensor<T> tempHW;
+        Reg::RegTensor<T> wLen;
+        Reg::RegTensor<T> hReg;
+        Reg::Duplicate(tempHW, (T)curkHW, pregOneIndex);
+        Reg::Duplicate(wLen, (T)curkW, pregOneIndex);
+        Reg::Duplicate(hReg, (T)inputH, pregOneIndex);
+        // d = index / curkHW, remainder = index % curkHW
+        Reg::RegTensor<T> d;
+        Reg::Div(d, indexCast, tempHW, pregOneIndex);
+        Reg::RegTensor<T> prod;
+        Reg::Mul(prod, d, tempHW, pregOneIndex);
+        Reg::RegTensor<T> remainder;
+        Reg::Sub(remainder, indexCast, prod, pregOneIndex);
+        // h = remainder / curkW
+        Reg::RegTensor<T> h;
+        Reg::Div(h, remainder, wLen, pregOneIndex);
+        // independent Muls grouped together; remainder is already computed before prod is reused
+        Reg::RegTensor<T> inputHW;
+        Reg::RegTensor<T> hOffset;
+        Reg::Muls(inputHW, hReg, inputW, pregOneIndex);
+        Reg::Muls(prod, h, (T)curkW, pregOneIndex);
+        Reg::Muls(hOffset, h, inputW, pregOneIndex);
+        // w = remainder % curkW, dOffset = d * inputHW
+        Reg::RegTensor<T> w;
+        Reg::Sub(w, remainder, prod, pregOneIndex);
+        Reg::RegTensor<T> dOffset;
+        Reg::Mul(dOffset, d, inputHW, pregOneIndex);
+        // resIndex = dOffset + offset + hOffset + w
+        Reg::Adds(resIndex, dOffset, (T)offset, pregOneIndex);
+        Reg::Add(resIndex, resIndex, hOffset, pregOneIndex);
+        Reg::Add(resIndex, resIndex, w, pregOneIndex);
     }
     if constexpr (SPLITKHW) {
-        MicroAPI::RegTensor<T> wLen;
-        MicroAPI::RegTensor<T> v0;
-        MicroAPI::RegTensor<T> v1;
-        MicroAPI::Duplicate(wLen, (T)curkW, pregOneIndex);
-        MicroAPI::Div(v0, indexCast, wLen, pregOneIndex);
-        MicroAPI::Muls(resIndex, v0, inputW, pregOneIndex);
-        MicroAPI::Adds(resIndex, resIndex, (T)offset, pregOneIndex);
-        MicroAPI::Mul(wLen, wLen, v0, pregOneIndex);
-        MicroAPI::Sub(v0, indexCast, wLen, pregOneIndex);
-        MicroAPI::Add(resIndex, resIndex, v0, pregOneIndex);
+        Reg::RegTensor<T> wLen;
+        Reg::RegTensor<T> v0;
+        Reg::Duplicate(wLen, (T)curkW, pregOneIndex);
+        Reg::Div(v0, indexCast, wLen, pregOneIndex);
+        Reg::Muls(resIndex, v0, inputW, pregOneIndex);
+        Reg::Adds(resIndex, resIndex, (T)offset, pregOneIndex);
+        Reg::Mul(wLen, wLen, v0, pregOneIndex);
+        Reg::Sub(v0, indexCast, wLen, pregOneIndex);
+        Reg::Add(resIndex, resIndex, v0, pregOneIndex);
     }
     if constexpr (SPLITKW) {
-        MicroAPI::Adds(resIndex, indexCast, (T)offset, pregOneIndex);
+        Reg::Adds(resIndex, indexCast, (T)offset, pregOneIndex);
     }
 }
 
@@ -550,7 +579,22 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
     int64_t curkHW = curkH * curkW;
     int64_t curkHWAlign = ops::CeilAlign(curkHW, ubAlignNum);
 
-    if (curkH * curkW <= maxCount) {
+    if (tilingData_->wInDim == curkW && tilingData_->hInDim == curkH) {
+        int64_t curkDHW = curkHW * curkD;
+        int64_t dhwLoops = (curkDHW + maxCount - 1) / maxCount;
+        int32_t dhwFactor = maxCount;
+        int32_t dhwTail = curkDHW % maxCount;
+        if (dhwTail == 0) {
+            dhwTail = dhwFactor;
+        }
+        for (int32_t dhwLoop = 0; dhwLoop < dhwLoops; dhwLoop++) {
+            int32_t curFactor = dhwLoop == dhwLoops - 1 ? dhwTail : dhwFactor;
+            CopyInLine(inputOffset, curFactor);
+            ComputeSingleBlock<true, true, false, false>(localCurIdx, curFactor, kernelOffset, curkW, curkH, curkHW);
+            inputOffset += curFactor;
+            kernelOffset += curFactor;
+        }
+    } else if (curkH * curkW <= maxCount) {
         if (curkHWAlign <= maxCount) {
             int64_t dFactor = maxCount / curkHWAlign;
             int64_t dLoops = (curkD + dFactor - 1) / dFactor;
@@ -626,11 +670,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::InitOu
         return;
     }
     LocalTensor<T1> maxOutLocal = maxUBOutput_.Get<T1>();
-    __local_mem__ T1* dstAddr = (__local_mem__ T1*)maxOutLocal.GetPhyAddr();
+    __ubuf__ T1* dstAddr = (__ubuf__ T1*)maxOutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T1);
     uint16_t repeatTimes = (maxLocalLen + static_cast<int64_t>(repeatElm) - 1) / static_cast<int64_t>(repeatElm);
     LocalTensor<TINDEX> indexLocal = indexUBOutput_.Get<TINDEX>();
-    __local_mem__ TINDEX* indexAddr = (__local_mem__ TINDEX*)indexLocal.GetPhyAddr();
+    __ubuf__ TINDEX* indexAddr = (__ubuf__ TINDEX*)indexLocal.GetPhyAddr();
     constexpr uint32_t repeatIndexElm = platform::GetVRegSize() / sizeof(TINDEX);
     uint16_t repeatIndexTimes = (maxLocalLen + static_cast<int64_t>(repeatIndexElm) - 1) /
                                 static_cast<int64_t>(repeatIndexElm);
@@ -640,19 +684,19 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::InitOu
     TINDEX defaultIndex = -1;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<T1> v0;
+        Reg::RegTensor<T1> v0;
         SetAllNegInfReg<T1>(v0);
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T1>(maxNum);
-            MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
-            MicroAPI::DataCopy(dstAddr, v0, offsetReg, p0);
+            Reg::MaskReg p0 = Reg::UpdateMask<T1>(maxNum);
+            Reg::AddrReg offsetReg = Reg::CreateAddrReg<T1>(i, repeatElm);
+            Reg::StoreAlign(dstAddr, v0, offsetReg, p0);
         }
-        MicroAPI::RegTensor<TINDEX> v1;
-        MicroAPI::Duplicate(v1, defaultIndex);
+        Reg::RegTensor<TINDEX> v1;
+        Reg::Duplicate(v1, defaultIndex);
         for (uint16_t i = 0; i < repeatIndexTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<TINDEX>(indexNum);
-            MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<TINDEX>(i, repeatIndexElm);
-            MicroAPI::DataCopy(indexAddr, v1, offsetReg, p0);
+            Reg::MaskReg p0 = Reg::UpdateMask<TINDEX>(indexNum);
+            Reg::AddrReg offsetReg = Reg::CreateAddrReg<TINDEX>(i, repeatIndexElm);
+            Reg::StoreAlign(indexAddr, v1, offsetReg, p0);
         }
     }
 }
@@ -676,9 +720,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
     } else {
         minValue.i = FLOAT32_NEG_INF;
     }
-    __local_mem__ T1* xLocalAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
-    __local_mem__ T1* dstLocalAddr = (__local_mem__ T1*)maxOutLocal.GetPhyAddr();
-    __local_mem__ TINDEX* indexLocalAddr = (__local_mem__ TINDEX*)indexLocal.GetPhyAddr();
+    __ubuf__ T1* xLocalAddr = (__ubuf__ T1*)xLocal.GetPhyAddr();
+    __ubuf__ T1* dstLocalAddr = (__ubuf__ T1*)maxOutLocal.GetPhyAddr();
+    __ubuf__ TINDEX* indexLocalAddr = (__ubuf__ TINDEX*)indexLocal.GetPhyAddr();
     constexpr calIndexType padIndex = -1;
 
     constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(calculateType);
@@ -687,45 +731,257 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
     uint32_t padNum = num - dataCount;
     TINDEX inputW = tilingData_->wInDim;
     TINDEX inputH = tilingData_->hInDim;
+    __ubuf__ calculateType* resMidAddr = (__ubuf__ calculateType*)resMidBuf_.Get<calculateType>().GetPhyAddr();
+    __ubuf__ calculateType* indexMidAddr = (__ubuf__ calculateType*)indexMidBuf_.Get<calculateType>().GetPhyAddr();
     __VEC_SCOPE__
     {
         SetNegInfLocalMem<T1>(xLocalAddr, padNum, dataCount);
+        Reg::RegTensor<calculateType> val0;
+        Reg::RegTensor<calculateType> val1;
+        Reg::RegTensor<calculateType> res0;
+        Reg::RegTensor<calculateType> res1;
+        Reg::RegTensor<calIndexType> resIndex0;
+        Reg::RegTensor<calIndexType> resIndex1;
+        Reg::RegTensor<calIndexType> index0;
+        Reg::RegTensor<calIndexType> index1;
+        Reg::RegTensor<calIndexType> idxMin;
+        Reg::RegTensor<calIndexType> idxMax;
+        Reg::MaskReg nanReg0;
+        Reg::MaskReg gtReg0;
+        Reg::MaskReg nanReg1;
+        Reg::MaskReg gtReg1;
+        Reg::MaskReg maskAll = Reg::CreateMask<calculateType, Reg::MaskPattern::ALL>();
 
-        MicroAPI::RegTensor<calculateType> vd0;
-        MicroAPI::RegTensor<calculateType> res;
-        MicroAPI::RegTensor<calIndexType> resIndex;
-        MicroAPI::RegTensor<calIndexType> index;
-        MicroAPI::MaskReg cmpMaskNanReg;
-        MicroAPI::MaskReg cmpMaskReg;
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<calculateType, MicroAPI::MaskPattern::ALL>();
+        Reg::Duplicate(resIndex0, padIndex);
+        Reg::Duplicate(resIndex1, padIndex);
+        Reg::Duplicate(res0, minValue.f);
+        Reg::Duplicate(res1, minValue.f);
+        Reg::Arange(index0, 0);
+        Reg::Adds(index1, index0, repeatElm, maskAll); // stream 1 starts one VReg later
 
-        MicroAPI::Duplicate(resIndex, padIndex);
-        MicroAPI::Duplicate(res, minValue.f);
-        MicroAPI::Arange(index, 0);
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<calculateType>(num);
-            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
-            LoadOneRegTensor<T1, calculateType>(xLocalAddr, vd0, p0, offset);
-            MicroAPI::Compare<calculateType, CMPMODE::NE>(cmpMaskNanReg, vd0, vd0, maskAll);
-            MicroAPI::Compare<calculateType, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);
-            MicroAPI::MaskXor(cmpMaskReg, cmpMaskReg, cmpMaskNanReg, maskAll);
-            MicroAPI::Select(res, vd0, res, cmpMaskReg);
-            MicroAPI::Select(resIndex, index, resIndex, cmpMaskReg);
-            MicroAPI::Adds(index, index, repeatElm, maskAll);
+        uint16_t halfLoops = repeatTimes / 2;
+        for (uint16_t i = 0; i < halfLoops; i++) {
+            LoadOneRegTensor<T1, calculateType>(xLocalAddr, val0, maskAll, 2 * i * repeatElm);
+            LoadOneRegTensor<T1, calculateType>(xLocalAddr, val1, maskAll, (2 * i + 1) * repeatElm);
+            Reg::Compare<calculateType, CMPMODE::NE>(nanReg0, val0, val0, maskAll);
+            Reg::Compare<calculateType, CMPMODE::NE>(nanReg1, val1, val1, maskAll);
+            Reg::Compare<calculateType, CMPMODE::GT>(gtReg0, val0, res0, maskAll);
+            Reg::Compare<calculateType, CMPMODE::GT>(gtReg1, val1, res1, maskAll);
+            Reg::Xor(gtReg0, gtReg0, nanReg0, maskAll);
+            Reg::Xor(gtReg1, gtReg1, nanReg1, maskAll);
+            Reg::Select(res0, val0, res0, gtReg0);
+            Reg::Select(res1, val1, res1, gtReg1);
+            Reg::Select(resIndex0, index0, resIndex0, gtReg0);
+            Reg::Select(resIndex1, index1, resIndex1, gtReg1);
+            Reg::Adds(index0, index0, 2 * repeatElm, maskAll);
+            Reg::Adds(index1, index1, 2 * repeatElm, maskAll);
         }
-        GetMaxAndIndex<calculateType, calIndexType>(res, index, res, resIndex, padIndex);
-        MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<calculateType, MicroAPI::MaskPattern::VL1>();
-        MicroAPI::RegTensor<TINDEX> realResIndex;
+        // Odd tail: repeatTimes need not be even.
+        uint16_t tailLoops = repeatTimes & 1;
+        for (uint16_t t = 0; t < tailLoops; t++) {
+            LoadOneRegTensor<T1, calculateType>(xLocalAddr, val0, maskAll, (repeatTimes - 1) * repeatElm);
+            Reg::Compare<calculateType, CMPMODE::NE>(nanReg0, val0, val0, maskAll);
+            Reg::Compare<calculateType, CMPMODE::GT>(gtReg0, val0, res0, maskAll);
+            Reg::Xor(gtReg0, gtReg0, nanReg0, maskAll);
+            Reg::Select(res0, val0, res0, gtReg0);
+            Reg::Select(resIndex0, index0, resIndex0, gtReg0);
+        }
+        // Merge stream 1 into stream 0
+        Reg::Compare<calIndexType, CMPMODE::GT>(gtReg0, resIndex1, resIndex0, maskAll); // i1 > i0
+        Reg::Select(idxMin, resIndex0, resIndex1, gtReg0);
+        Reg::Select(idxMax, resIndex1, resIndex0, gtReg0);
+        Reg::Compare<calculateType, CMPMODE::NE>(nanReg0, res0, res0, maskAll); // res0 nan
+        Reg::Compare<calculateType, CMPMODE::NE>(nanReg1, res1, res1, maskAll); // res1 nan
+        Reg::Compare<calculateType, CMPMODE::GT>(gtReg1, res1, res0, maskAll);  // res1 > res0
+        Reg::Compare<calculateType, CMPMODE::EQ>(gtReg0, res1, res0, maskAll);  // res1 == res0 (tie)
+        Reg::Xor(gtReg1, gtReg1, nanReg1, maskAll);                             // choose res1 as winner
+        Reg::And(nanReg1, nanReg0, nanReg1, maskAll);                           // both nan
+        Reg::Select(resIndex0, resIndex1, resIndex0, gtReg1);                   // default: follow value winner
+        Reg::Select(resIndex0, idxMin, resIndex0, gtReg0);                      // tie -> first index
+        Reg::Select(resIndex0, idxMax, resIndex0, nanReg1);                     // both nan -> last index
+        Reg::Select(res0, res1, res0, gtReg1);
+
+        GetMaxAndIndex<calculateType, calIndexType>(res0, index0, res0, resIndex0, padIndex, maskAll, nanReg0, gtReg0,
+                                                    val0);
+        Reg::MaskReg pregOne = Reg::CreateMask<calculateType, Reg::MaskPattern::VL1>();
+        StoreOneNum<calculateType, calculateType>(resMidAddr, res0, pregOne, 0);
+        StoreOneNum<calculateType, calculateType>(indexMidAddr, (Reg::RegTensor<calculateType>&)index0, pregOne, 0);
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    }
+
+    __VEC_SCOPE__
+    {
+        Reg::MaskReg pregOne = Reg::CreateMask<calculateType, Reg::MaskPattern::VL1>();
+        Reg::RegTensor<calculateType> res;
+        Reg::RegTensor<calIndexType> index;
+        LoadOneNum<calculateType, calculateType>(resMidAddr, res, pregOne, 0);
+        LoadOneNum<calculateType, calculateType>(indexMidAddr, (Reg::RegTensor<calculateType>&)index, pregOne, 0);
+
+        Reg::RegTensor<TINDEX> realResIndex;
         CalcRealIndex<TINDEX, calIndexType, SPLITKW, SPLITKHW, SPLITKDHW>(realResIndex, index, curkW, curkH, curkHW,
                                                                           inputH, inputW, offset);
         if constexpr (MERGE) {
+            Reg::MaskReg maskAll = Reg::CreateMask<calculateType, Reg::MaskPattern::ALL>();
+            Reg::MaskReg cmpMaskNanReg;
+            Reg::MaskReg cmpMaskReg;
+            Reg::RegTensor<calculateType> vd0;
             MergeMaxAndIndex<T1, calculateType, TINDEX>(res, realResIndex, dstLocalAddr, indexLocalAddr, localCurIdx,
-                                                        padIndex);
+                                                        padIndex, maskAll, cmpMaskNanReg, cmpMaskReg, pregOne, vd0);
         }
         StoreOneNum<TINDEX, TINDEX>(indexLocalAddr, realResIndex, pregOne, localCurIdx);
         StoreOneNum<T1, calculateType>(dstLocalAddr, res, pregOne, localCurIdx);
     }
     inputQue_.FreeTensor<T1>(xLocal);
+}
+
+// Convert a stored value to float for scalar comparison in the cross-core merge.
+template <typename T1, typename TINDEX>
+__aicore__ inline float MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::ToCmpFloat(T1 v)
+{
+    if constexpr (IsSameType<T1, bfloat16_t>::value) {
+        return ToFloat(v); // ToFloat supports bfloat16_t; half/float use direct conversion below.
+    } else {
+        return static_cast<float>(v);
+    }
+}
+
+// Scalar NaN test: a value is NaN iff it does not equal itself.
+template <typename T1, typename TINDEX>
+__aicore__ inline bool MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::IsNanScalar(T1 v)
+{
+    float f = ToCmpFloat(v);
+    return f != f;
+}
+
+// Multi-core-per-window
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCoreProcess()
+{
+    int64_t cBlockIdx = GetBlockIdx();
+    int64_t multiCoreNum = tilingData_->multiCoreNum;
+    if (cBlockIdx >= tilingData_->coreNums * multiCoreNum) {
+        return;
+    }
+    int64_t idx = cBlockIdx / multiCoreNum;
+    int64_t innerBlockIdx = cBlockIdx % multiCoreNum;
+
+    MulCoreComputeLocal(idx, innerBlockIdx, multiCoreNum, cBlockIdx);
+
+    SyncAll();
+
+    // Phase 2: only sub-core 0 of each window reduces the multiCoreNum local results.
+    if (innerBlockIdx != 0) {
+        return;
+    }
+    MulCoreReduceAndStore(idx, multiCoreNum);
+}
+
+// Phase 1: clip the window to input bounds for this output index, compute this sub-core's local
+// max/index over its W sub-range, and publish the result to workspace slot cBlockIdx.
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCoreComputeLocal(int64_t idx,
+                                                                                              int64_t innerBlockIdx,
+                                                                                              int64_t multiCoreNum,
+                                                                                              int64_t cBlockIdx)
+{
+    int64_t curkD = 1;
+    int64_t curkH = 1;
+    int64_t curkW = 1;
+    int64_t curInOffset = 0;
+    CalcRealKernelSize(idx, curkD, curkH, curkW, curInOffset);
+
+    int64_t wSplitSize = ops::CeilDiv(curkW, multiCoreNum);
+    int64_t wStart = innerBlockIdx * wSplitSize;
+    int64_t subKw = 0;
+    if (wStart < curkW) {
+        subKw = min(wSplitSize, curkW - wStart);
+    }
+
+    constexpr int32_t localCurIdx = 0;
+    InitOutBuffer<true>(localCurIdx);
+    if (subKw > 0) {
+        int64_t subInOffset = curInOffset + wStart;
+        curOriginIndex_ += wStart;
+        SplitKernelProcess(localCurIdx, curkD, curkH, subKw, subInOffset, tilingData_->maxCount);
+        curOriginIndex_ -= wStart;
+    }
+
+    // Publish local result (value + real linear index) to workspace slot cBlockIdx.
+    LocalTensor<T1> maxOutLocal = maxUBOutput_.Get<T1>();
+    LocalTensor<TINDEX> indexLocal = indexUBOutput_.Get<TINDEX>();
+    event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
+    DataCopyExtParams vParams;
+    vParams.blockCount = ONE;
+    vParams.blockLen = sizeof(T1);
+    vParams.srcStride = 0;
+    vParams.dstStride = 0;
+    DataCopyPad(maxValueWsGm_[cBlockIdx], maxOutLocal, vParams);
+    DataCopyExtParams iParams;
+    iParams.blockCount = ONE;
+    iParams.blockLen = sizeof(TINDEX);
+    iParams.srcStride = 0;
+    iParams.dstStride = 0;
+    DataCopyPad(indexWsGm_[cBlockIdx], indexLocal, iParams);
+}
+
+// Phase 2: sub-core 0 reduces the multiCoreNum per-sub-core local results of one window and stores
+// the final max value and real linear index to the output GM.
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::MulCoreReduceAndStore(int64_t idx,
+                                                                                                int64_t multiCoreNum)
+{
+    LocalTensor<T1> maxOutLocal = maxUBOutput_.Get<T1>();
+    LocalTensor<TINDEX> indexLocal = indexUBOutput_.Get<TINDEX>();
+
+    int64_t startSlot = idx * multiCoreNum;
+    T1 bestVal = maxOutLocal.GetValue(0);
+    TINDEX bestIdx = indexLocal.GetValue(0);
+    bool bestIsNan = IsNanScalar(bestVal);
+    float bestCmp = ToCmpFloat(bestVal);
+    for (int64_t s = 1; s < multiCoreNum; s++) {
+        T1 v = maxValueWsGm_.GetValue(startSlot + s);
+        TINDEX ridx = indexWsGm_.GetValue(startSlot + s);
+        bool vIsNan = IsNanScalar(v);
+        if (bestIsNan) {
+            // Already NaN: only a NaN with a larger real index replaces it (last-NaN semantics).
+            if (vIsNan && ridx > bestIdx) {
+                bestIdx = ridx;
+            }
+        } else if (vIsNan) {
+            // NaN outranks any real value (NaN treated as max).
+            bestVal = v;
+            bestIdx = ridx;
+            bestIsNan = true;
+            bestCmp = ToCmpFloat(v);
+        } else {
+            float vCmp = ToCmpFloat(v);
+            // first-max: strictly greater wins; on tie, the smaller real linear index wins.
+            if (vCmp > bestCmp || (vCmp == bestCmp && ridx < bestIdx)) {
+                bestVal = v;
+                bestIdx = ridx;
+                bestCmp = vCmp;
+            }
+        }
+    }
+
+    event_t eventIdMTE3toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+    SetFlag<HardEvent::MTE3_S>(eventIdMTE3toS);
+    WaitFlag<HardEvent::MTE3_S>(eventIdMTE3toS);
+    maxOutLocal.SetValue(0, bestVal);
+    indexLocal.SetValue(0, bestIdx);
+    event_t eventIdStoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+    SetFlag<HardEvent::S_MTE3>(eventIdStoMTE3);
+    WaitFlag<HardEvent::S_MTE3>(eventIdStoMTE3);
+    DataCopyExtParams outParams;
+    outParams.blockCount = ONE;
+    outParams.blockLen = sizeof(T1);
+    outParams.srcStride = 0;
+    outParams.dstStride = 0;
+    DataCopyPad(maxGm_[idx], maxOutLocal, outParams);
+    outParams.blockLen = sizeof(TINDEX);
+    DataCopyPad(indicesGm_[idx], indexLocal, outParams);
 }
 
 } // namespace MaxPool3DWithArgmaxV2WithBigKernelRegbase

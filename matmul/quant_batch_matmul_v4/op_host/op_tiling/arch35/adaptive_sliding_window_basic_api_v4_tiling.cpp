@@ -17,7 +17,7 @@
 
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
 #include "error_util.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "op_cache_tiling.h"
@@ -70,7 +70,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckPerTileShape(const gert::Shape& x1
     AnalyzeBatchInfo(x1Shape, x2Shape);
     if (!InferOutBatchDim(x1Shape, x2Shape)) {
         OP_LOGD(inputParams_.opName,
-                "batch dim can not be broadcasted or the batch dims of output do not match with input.");
+                "batch dim cannot be broadcasted or the batch dims of output do not match with input.");
         return false;
     }
 

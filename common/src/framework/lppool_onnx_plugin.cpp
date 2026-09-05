@@ -11,6 +11,8 @@
 #include "onnx_common.h"
 #include "op_nn_proto_extend.h"
 #include "pooling/avg_pool3_d/op_graph/avg_pool3_d_proto.h"
+#include "pooling/avg_pool/op_graph/avg_pool_proto.h"
+#include "pooling/avg_pool_v2/op_graph/avg_pool_v2_proto.h"
 
 using namespace std;
 using namespace ge;
@@ -279,8 +281,9 @@ static Status ParseOpToGraphLpPool(const Operator& op, Graph& graph)
     std::vector<std::pair<Operator, std::vector<size_t>>> outputs;
 
     float p_f = static_cast<float>(tbe_attr.p);
+    auto abs_op = op::Abs(ori_name + "_Abs").set_input_x(data0);
     auto power = op::Power(ori_name + "_Power_0")
-                     .set_input_x(data0)
+                     .set_input_x(abs_op)
                      .set_attr_power(p_f)
                      .set_attr_scale(1)
                      .set_attr_shift(0);

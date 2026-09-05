@@ -21,6 +21,12 @@
 #include <vector>
 #include <functional>
 #include <type_traits>
+#include <sstream>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
+#include <cstring>
+#include <set>
 #include <ATen/Tensor.h>
 #include <acl/acl_base.h>
 #include <acl/acl_rt.h>
@@ -161,6 +167,7 @@ inline c10::SmallVector<int64_t, SIZE> array_to_small_vector(c10::IntArrayRef sh
 typedef struct {
     const at::Tensor& tensor;
     aclDataType dtype;
+    int64_t packedDim = -1;
 } TensorWrapper;
 
 typedef struct {
@@ -168,9 +175,24 @@ typedef struct {
     aclDataType dtype;
 } TensorListWrapper;
 
+typedef struct {
+    const at::Tensor& tensor;
+} StorageShapeTensor;
+
 inline bool Is4BitDtype(const aclDataType acl_data_type)
 {
     return acl_data_type == ACL_FLOAT4_E2M1 || acl_data_type == ACL_FLOAT4_E1M2 || acl_data_type == ACL_INT4;
+}
+
+inline int64_t ConvertToAclStorageOffset(const at::Tensor& at_tensor, const aclDataType acl_data_type)
+{
+    int64_t storageOffset = at_tensor.storage_offset();
+    if (Is4BitDtype(acl_data_type)) {
+        TORCH_CHECK(storageOffset <= INT64_MAX / FP4_IN_INT8,
+                    "4-bit tensor storage offset is too large to convert to logical elements: ", storageOffset);
+        storageOffset *= FP4_IN_INT8;
+    }
+    return storageOffset;
 }
 
 static std::unordered_map<aclFormat, aclFormat> FORMAT_FAKE_TO_REAL{
@@ -187,9 +209,25 @@ static inline bool IsOpInputBaseFormat(const at::Tensor& at_tensor)
 }
 
 inline void CollectB4ShapeInfo(const at::Tensor& at_tensor, c10::SmallVector<int64_t, MAX_DIM_NUM>& wrapperStride,
-                               c10::SmallVector<int64_t, MAX_DIM_NUM>& wrapperShape)
+                               c10::SmallVector<int64_t, MAX_DIM_NUM>& wrapperShape, int64_t packedDim = -1)
 {
     int64_t nDim = at_tensor.sizes().size();
+    if (nDim == 0) {
+        TORCH_CHECK(false, "unsupported tensor size() in 4-bit dtype.");
+        return;
+    }
+
+    if (packedDim >= 0) {
+        TORCH_CHECK(packedDim < nDim, "packedDim ", packedDim, " is out of range [0, ", nDim, ").");
+        wrapperShape[packedDim] *= FP4_IN_INT8;
+        for (int64_t i = 0; i < nDim; i++) {
+            if (i != packedDim) {
+                wrapperStride[i] *= FP4_IN_INT8;
+            }
+        }
+        return;
+    }
+
     if (nDim == 1) {
         wrapperShape[0] = wrapperShape[0] * FP4_IN_INT8;
     } else if (nDim > 1) {
@@ -223,17 +261,20 @@ enum class QuantMode {
     QUANT_MODE_PERTOKEN = 2,
     QUANT_MODE_PERGROUP = 3,
     QUANT_MODE_MX = 4,
+    QUANT_MODE_MX_CLIP = 5,
 };
 
 #define GET_OP_API_FUNC(apiName) reinterpret_cast<Acl##apiName>(GetOpApiFuncAddr("acl" #apiName))
 
-#define MEMCPY_TO_BUF(data_expression, size_expression)                                               \
-    if (g_hashOffset + (size_expression) > kHashBufSize) {                                            \
-        TORCH_CHECK(false, "hash buf overflow, offset=", g_hashOffset, " size=", (size_expression),   \
-                    " max=", kHashBufSize);                                                           \
-    }                                                                                                 \
-    auto ret = memcpy_s(g_hashBuf + g_hashOffset, size_expression, data_expression, size_expression); \
-    TORCH_CHECK(ret == 0, "memcpy_s failed, error code:", ret);                                       \
+#define MEMCPY_TO_BUF(data_expression, size_expression)                                                               \
+    if (g_hashOffset + (size_expression) > kHashBufSize) {                                                            \
+        ASCEND_LOGE("hash buf overflow, offset=%d, size=%d, max=%d", g_hashOffset, static_cast<int>(size_expression), \
+                    kHashBufSize);                                                                                    \
+        TORCH_CHECK(false, "hash buf overflow, offset=", g_hashOffset, " size=", (size_expression),                   \
+                    " max=", kHashBufSize);                                                                           \
+    }                                                                                                                 \
+    auto ret = memcpy_s(g_hashBuf + g_hashOffset, size_expression, data_expression, size_expression);                 \
+    TORCH_CHECK(ret == 0, "memcpy_s failed, error code:", ret);                                                       \
     g_hashOffset += size_expression;
 
 inline aclDataType ConvertToAclDataType(const at::ScalarType& data_type)
@@ -255,9 +296,9 @@ inline aclDataType GetAclDataType(int64_t t)
     return ConvertToAclDataType(static_cast<at::ScalarType>(t));
 }
 
-inline const char* GetOpApiLibName(void) { return "libopapi.so"; }
-
 inline const char* GetCustOpApiLibName(void) { return "libcust_opapi.so"; }
+
+inline const char* GetNnOpApiLibName(void) { return "libopapi_nn.so"; }
 
 inline void* GetOpApiFuncAddrInLib(void* handler, const char* lib_name, const char* api_name)
 {
@@ -277,21 +318,73 @@ inline void* GetOpApiLibHandler(const char* lib_name)
     return handler;
 }
 
+static inline void TryLoadCustOpApiFromEnv(const char* env_name, const std::string& sub_dir,
+                                           std::vector<void*>& handlers, std::set<std::string>& loaded_paths)
+{
+    const char* env = std::getenv(env_name);
+    if (env == nullptr) {
+        return;
+    }
+    std::istringstream stream(env);
+    std::string dir;
+    while (std::getline(stream, dir, ':')) {
+        if (dir.empty()) {
+            continue;
+        }
+        std::string so_path_str = dir + sub_dir + GetCustOpApiLibName();
+        char so_path[PATH_MAX] = {0};
+        if (realpath(so_path_str.c_str(), so_path) == nullptr) {
+            int errno_copy = errno;
+            ASCEND_LOGW("realpath failed for %s, errno=%d(%s).", so_path_str.c_str(), errno_copy, strerror(errno_copy));
+            continue;
+        }
+        if (!loaded_paths.insert(so_path).second) {
+            continue;
+        }
+        auto handler = dlopen(so_path, RTLD_LAZY);
+        if (handler != nullptr) {
+            handlers.push_back(handler);
+        } else {
+            ASCEND_LOGW("dlopen %s failed, error:%s.", so_path, dlerror());
+        }
+    }
+}
+
+inline std::vector<void*> GetCustOpApiHandlers()
+{
+    std::vector<void*> handlers;
+    std::set<std::string> loaded_paths;
+    TryLoadCustOpApiFromEnv("ASCEND_CUSTOM_OPP_PATH", "/op_api/lib/", handlers, loaded_paths);
+    TryLoadCustOpApiFromEnv("LD_LIBRARY_PATH", "/", handlers, loaded_paths);
+
+    if (handlers.empty()) {
+        auto handler = GetOpApiLibHandler(GetCustOpApiLibName());
+        if (handler != nullptr) {
+            handlers.push_back(handler);
+        }
+    }
+    return handlers;
+}
+
 inline void* GetOpApiFuncAddr(const char* api_name)
 {
-    static auto cust_op_api_handler = GetOpApiLibHandler(GetCustOpApiLibName());
-    if (cust_op_api_handler != nullptr) {
-        auto func_addr = GetOpApiFuncAddrInLib(cust_op_api_handler, GetCustOpApiLibName(), api_name);
+    static auto cust_handlers = GetCustOpApiHandlers();
+    for (auto handler : cust_handlers) {
+        auto func_addr = GetOpApiFuncAddrInLib(handler, GetCustOpApiLibName(), api_name);
         if (func_addr != nullptr) {
             return func_addr;
         }
     }
 
-    static auto op_api_handler = GetOpApiLibHandler(GetOpApiLibName());
-    if (op_api_handler == nullptr) {
-        return nullptr;
+    static auto nn_op_api_handler = GetOpApiLibHandler(GetNnOpApiLibName());
+    if (nn_op_api_handler != nullptr) {
+        auto func_addr = GetOpApiFuncAddrInLib(nn_op_api_handler, GetNnOpApiLibName(), api_name);
+        if (func_addr != nullptr) {
+            return func_addr;
+        }
     }
-    return GetOpApiFuncAddrInLib(op_api_handler, GetOpApiLibName(), api_name);
+
+    return nullptr;
 }
 
 inline c10::Scalar ConvertTensorToScalar(const at::Tensor& tensor)
@@ -325,6 +418,7 @@ inline c10::Scalar ConvertTensorToScalar(const at::Tensor& tensor)
         c10::BFloat16 value = *(c10::BFloat16*)acl_input->data_ptr();
         return c10::Scalar(value);
     }
+    ASCEND_LOGE("unsupported scalar type: %d", static_cast<int>(acl_input->scalar_type()));
     TORCH_CHECK(false, "unsupported scalar type: ", acl_input->scalar_type());
 }
 
@@ -348,7 +442,7 @@ struct TensorMeta {
     aclFormat format;
 };
 
-TensorMeta PrepareTensorMeta(const at::Tensor& at_tensor, aclDataType acl_data_type)
+TensorMeta PrepareTensorMeta(const at::Tensor& at_tensor, aclDataType acl_data_type, int64_t packedDim = -1)
 {
     TensorMeta meta;
     meta.wrapperStride = op_infer::array_to_small_vector(at_tensor.strides());
@@ -384,7 +478,7 @@ TensorMeta PrepareTensorMeta(const at::Tensor& at_tensor, aclDataType acl_data_t
     }
 
     if (acl_data_type != ACL_STRING && Is4BitDtype(acl_data_type)) {
-        CollectB4ShapeInfo(at_tensor, meta.wrapperStride, meta.wrapperShape);
+        CollectB4ShapeInfo(at_tensor, meta.wrapperStride, meta.wrapperShape, packedDim);
         meta.storageDims.back() *= FP4_IN_INT8;
         if (!isBaseFormat) {
             auto realFormat = FORMAT_FAKE_TO_REAL.find(meta.format);
@@ -421,8 +515,8 @@ inline aclTensor* ConvertType(const at::Tensor& at_tensor)
     }
 
     auto acl_tensor = aclCreateTensor(meta.wrapperShape.data(), at_tensor.sizes().size(), acl_data_type,
-                                      meta.wrapperStride.data(), at_tensor.storage_offset(), meta.format,
-                                      meta.storageDims.data(), meta.storageDims.size(),
+                                      meta.wrapperStride.data(), ConvertToAclStorageOffset(at_tensor, acl_data_type),
+                                      meta.format, meta.storageDims.data(), meta.storageDims.size(),
                                       const_cast<void*>(at_tensor.storage().data()));
     return acl_tensor;
 }
@@ -474,6 +568,7 @@ inline aclScalar* ConvertType(const at::Scalar& at_scalar)
             return aclCreateScalar(&value, acl_data_type);
         }
         default:
+            ASCEND_LOGE("unsupported scalar type for aclCreateScalar: %d", static_cast<int>(scalar_data_type));
             TORCH_CHECK(false, "unsupported scalar type for aclCreateScalar: ", scalar_data_type);
     }
 }
@@ -486,6 +581,15 @@ inline aclIntArray* ConvertType(const at::IntArrayRef& at_array)
     }
     auto array = aclCreateIntArray(at_array.data(), at_array.size());
     return array;
+}
+
+inline aclFloatArray* ConvertType(const std::vector<float>& value)
+{
+    static const auto aclCreateFloatArray = GET_OP_API_FUNC(CreateFloatArray);
+    if (aclCreateFloatArray == nullptr) {
+        return nullptr;
+    }
+    return aclCreateFloatArray(value.data(), value.size());
 }
 
 template <std::size_t N>
@@ -565,13 +669,51 @@ inline aclTensor* ConvertType(const TensorWrapper& tensor_wrapper)
     }
 
     aclDataType acl_data_type = tensor_wrapper.dtype;
-    auto meta = PrepareTensorMeta(at_tensor, acl_data_type);
+    auto meta = PrepareTensorMeta(at_tensor, acl_data_type, tensor_wrapper.packedDim);
 
     auto acl_tensor = aclCreateTensor(meta.wrapperShape.data(), at_tensor.sizes().size(), acl_data_type,
-                                      meta.wrapperStride.data(), at_tensor.storage_offset(), meta.format,
-                                      meta.storageDims.data(), meta.storageDims.size(),
+                                      meta.wrapperStride.data(), ConvertToAclStorageOffset(at_tensor, acl_data_type),
+                                      meta.format, meta.storageDims.data(), meta.storageDims.size(),
                                       const_cast<void*>(at_tensor.storage().data()));
     return acl_tensor;
+}
+
+inline aclTensor* ConvertType(const StorageShapeTensor& storage_shape_tensor)
+{
+    const at::Tensor& at_tensor = storage_shape_tensor.tensor;
+    if (!at_tensor.defined()) {
+        return nullptr;
+    }
+    aclDataType acl_data_type = ConvertToAclDataType(at_tensor.scalar_type());
+    if (!at_tensor.is_contiguous() || !IsOpInputBaseFormat(at_tensor) || Is4BitDtype(acl_data_type)) {
+        return ConvertType(at_tensor);
+    }
+    static const auto aclCreateTensor = GET_OP_API_FUNC(CreateTensor);
+    if (aclCreateTensor == nullptr) {
+        return nullptr;
+    }
+    TORCH_CHECK(acl_data_type != ACL_DT_UNDEFINED,
+                std::string(c10::toString(at_tensor.scalar_type())) + " has not been supported")
+    c10::SmallVector<int64_t, MAX_DIM_NUM> wrapperStride = op_infer::array_to_small_vector(at_tensor.strides());
+    c10::SmallVector<int64_t, MAX_DIM_NUM> wrapperShape = op_infer::array_to_small_vector(at_tensor.sizes());
+    std::vector<int64_t> storageDims(at_tensor.sizes().begin(), at_tensor.sizes().end());
+    aclFormat format = ACL_FORMAT_ND;
+    switch (at_tensor.sizes().size()) {
+        case 3:
+            format = ACL_FORMAT_NCL;
+            break;
+        case 4:
+            format = ACL_FORMAT_NCHW;
+            break;
+        case 5:
+            format = ACL_FORMAT_NCDHW;
+            break;
+        default:
+            format = ACL_FORMAT_ND;
+    }
+    return aclCreateTensor(wrapperShape.data(), at_tensor.sizes().size(), acl_data_type, wrapperStride.data(),
+                           at_tensor.storage_offset(), format, storageDims.data(), storageDims.size(),
+                           const_cast<void*>(at_tensor.storage().data()));
 }
 
 inline aclTensorList* ConvertType(const TensorListWrapper& tensor_list_wrapper)
@@ -615,53 +757,29 @@ auto ConvertToOpApiFunc(const Tuple& params, void* opApiAddr)
     return ConvertToOpApiFunc(params, opApiAddr, std::make_index_sequence<size>{});
 }
 
-inline void Release(aclTensor* p)
-{
-    static const auto aclDestroyTensor = GET_OP_API_FUNC(DestroyTensor);
-    if (aclDestroyTensor == nullptr) {
-        return;
-    }
-    aclDestroyTensor(p);
-}
-
-inline void Release(aclScalar* p)
-{
-    static const auto aclDestroyScalar = GET_OP_API_FUNC(DestroyScalar);
-    if (aclDestroyScalar == nullptr) {
-        return;
-    }
-    aclDestroyScalar(p);
-}
-
-inline void Release(aclIntArray* p)
-{
-    static const auto aclDestroyIntArray = GET_OP_API_FUNC(DestroyIntArray);
-    if (aclDestroyIntArray == nullptr) {
-        return;
+#define DEFINE_RELEASE(Type, ApiName)                      \
+    inline void Release(Type* p)                           \
+    {                                                      \
+        static const auto func = GET_OP_API_FUNC(ApiName); \
+        if (func == nullptr) {                             \
+            return;                                        \
+        }                                                  \
+        func(p);                                           \
     }
 
-    aclDestroyIntArray(p);
-}
+DEFINE_RELEASE(aclTensor, DestroyTensor)
+DEFINE_RELEASE(aclScalar, DestroyScalar)
+DEFINE_RELEASE(aclIntArray, DestroyIntArray)
+DEFINE_RELEASE(aclFloatArray, DestroyFloatArray)
+DEFINE_RELEASE(aclBoolArray, DestroyBoolArray)
+DEFINE_RELEASE(aclTensorList, DestroyTensorList)
 
-inline void Release(aclBoolArray* p)
+#undef DEFINE_RELEASE
+
+inline const c10::optional<at::Tensor> get_valid_tensor(const c10::optional<at::Tensor>& tensor_opt, at::Device device)
 {
-    static const auto aclDestroyBoolArray = GET_OP_API_FUNC(DestroyBoolArray);
-    if (aclDestroyBoolArray == nullptr) {
-        return;
-    }
-
-    aclDestroyBoolArray(p);
-}
-
-inline void Release(aclTensorList* p)
-{
-    static const auto aclDestroyTensorList = GET_OP_API_FUNC(DestroyTensorList);
-    if (aclDestroyTensorList == nullptr) {
-        return;
-    }
-
-    aclDestroyTensorList(p);
-}
+    return tensor_opt.has_value() ? tensor_opt : torch::empty({0}, torch::dtype(torch::kInt32).device(device));
+};
 
 template <typename T>
 void Release([[maybe_unused]] T value)
@@ -878,6 +996,52 @@ auto DecodeDevice(Ts&... args) -> at::Device
     return ft.device();
 }
 
+// 弱符号签名须与 torch_npu >= 2.9.0.post3 一致，返回类型不参与名字修饰，修改前请核对对应版本头文件：
+//   uint32_t c10_npu::GetDeterministicLevel();                                    (NPUFunctions.h)
+//   void at_npu::native::ApplyDeterministicLevel(int64_t, bool, bool);            (op_plugin 内部导出符号)
+namespace at_npu {
+namespace native {
+__attribute__((weak)) void ApplyDeterministicLevel(int64_t level, bool deterministicAlgorithmsStatus, bool isOpapi);
+} // namespace native
+} // namespace at_npu
+
+namespace c10_npu {
+__attribute__((weak)) uint32_t GetDeterministicLevel();
+} // namespace c10_npu
+
+inline void ApplyDeterministicConfig()
+{
+    constexpr bool kUseOpApiPath = true; // isOpapi=true: 走 opapi 路径下发，aclnn_common.h 全场景均为 opapi
+    auto deterministicAlgorithmsStatus = at::globalContext().deterministicAlgorithms();
+    auto applyLevelFn = at_npu::native::ApplyDeterministicLevel;
+    auto getLevelFn = c10_npu::GetDeterministicLevel;
+    if (applyLevelFn != nullptr && getLevelFn != nullptr) {
+        int64_t level = static_cast<int64_t>(getLevelFn());
+        applyLevelFn(level, deterministicAlgorithmsStatus, kUseOpApiPath);
+        return;
+    }
+    static bool fallbackWarned = false;
+    if (!fallbackWarned) {
+        fallbackWarned = true;
+        if (applyLevelFn == nullptr && getLevelFn == nullptr) {
+            ASCEND_LOGW("ApplyDeterministicLevel and GetDeterministicLevel are both missing in torch_npu, "
+                        "fallback to ACL_OPT_DETERMINISTIC binary switch, deterministic_level will be ignored.");
+        } else if (applyLevelFn == nullptr) {
+            ASCEND_LOGW("ApplyDeterministicLevel is missing in torch_npu, "
+                        "fallback to ACL_OPT_DETERMINISTIC binary switch, deterministic_level will be ignored.");
+        } else {
+            ASCEND_LOGW("GetDeterministicLevel is missing in torch_npu, "
+                        "fallback to ACL_OPT_DETERMINISTIC binary switch, deterministic_level will be ignored.");
+        }
+    }
+    aclError ret = aclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicAlgorithmsStatus ? 1 : 0);
+    if (ret != ACL_SUCCESS) {
+        ASCEND_LOGW("aclrtCtxSetSysParamOpt(ACL_OPT_DETERMINISTIC) failed, ret=%d, "
+                    "deterministic config may be incorrect.",
+                    static_cast<int>(ret));
+    }
+}
+
 #define ACLNN_CMD(aclnn_api, ...)                                                                                 \
     do {                                                                                                          \
         auto device = DecodeDevice(__VA_ARGS__);                                                                  \
@@ -888,9 +1052,12 @@ auto DecodeDevice(Ts&... args) -> at::Device
         static const auto un_init_mem_addr = GetOpApiFuncAddr("UnInitHugeMemThreadLocal");                        \
         static const auto release_mem_addr = GetOpApiFuncAddr("ReleaseHugeMem");                                  \
         TORCH_CHECK(get_workspace_size_func_addr != nullptr && op_api_func_addr != nullptr, #aclnn_api, " or ",   \
-                    #aclnn_api "GetWorkspaceSize", " not in ", GetOpApiLibName(), ", or ", GetOpApiLibName(),     \
-                    "not found.");                                                                                \
+                    #aclnn_api "GetWorkspaceSize", " not found in ", GetCustOpApiLibName(), " or ",               \
+                    GetNnOpApiLibName(), ".");                                                                    \
         auto acl_stream = c10_npu::getCurrentNPUStream().stream(false);                                           \
+        if (c10_npu::check_enqueue_need_use(acl_stream)) {                                                        \
+            aclrtUseStreamResInCurrentThread(acl_stream);                                                         \
+        }                                                                                                         \
         uint64_t workspace_size = 0;                                                                              \
         uint64_t* workspace_size_addr = &workspace_size;                                                          \
         aclOpExecutor* executor = nullptr;                                                                        \
@@ -900,10 +1067,14 @@ auto DecodeDevice(Ts&... args) -> at::Device
         if (init_mem_func) {                                                                                      \
             init_mem_func(nullptr, false);                                                                        \
         }                                                                                                         \
+        ApplyDeterministicConfig();                                                                               \
         auto converted_params = ConvertTypes(__VA_ARGS__, workspace_size_addr, executor_addr);                    \
         static auto get_workspace_size_func = ConvertToOpApiFunc(converted_params, get_workspace_size_func_addr); \
         auto workspace_status = call(get_workspace_size_func, converted_params);                                  \
-        TORCH_CHECK(workspace_status == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());          \
+        if (workspace_status != 0) {                                                                              \
+            ReleaseConvertTypes(converted_params);                                                                \
+            TORCH_CHECK(false, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());                      \
+        }                                                                                                         \
         void* workspace_addr = nullptr;                                                                           \
         at::Tensor workspace_tensor;                                                                              \
         if (workspace_size != 0) {                                                                                \
@@ -912,15 +1083,18 @@ auto DecodeDevice(Ts&... args) -> at::Device
             workspace_addr = const_cast<void*>(workspace_tensor.storage().data());                                \
         }                                                                                                         \
         auto acl_call = [converted_params, workspace_addr, workspace_size, acl_stream, executor]() -> int {       \
+            if (c10_npu::check_enqueue_need_use(acl_stream)) {                                                    \
+                aclrtUseStreamResInCurrentThread(acl_stream);                                                     \
+            }                                                                                                     \
             typedef int (*OpApiFunc)(void*, uint64_t, aclOpExecutor*, const aclrtStream);                         \
             OpApiFunc op_api_func = reinterpret_cast<OpApiFunc>(op_api_func_addr);                                \
             auto api_ret = op_api_func(workspace_addr, workspace_size, executor, acl_stream);                     \
-            TORCH_CHECK(api_ret == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());               \
             ReleaseConvertTypes(converted_params);                                                                \
             ReleaseHugeMem release_mem_func = reinterpret_cast<ReleaseHugeMem>(release_mem_addr);                 \
             if (release_mem_func) {                                                                               \
                 release_mem_func(nullptr, false);                                                                 \
             }                                                                                                     \
+            TORCH_CHECK(api_ret == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());               \
             return api_ret;                                                                                       \
         };                                                                                                        \
         at_npu::native::OpCommand cmd;                                                                            \

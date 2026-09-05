@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file matmul_v3_tiling_helper.cc
+ * \file matmul_v3_tiling_helper.cpp
  * \brief
  */
 
@@ -17,7 +17,7 @@
 #include <cstdlib>
 #include <cmath>
 #include "matmul_v3_tiling_helper.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "platform/platform_infos_def.h"
 
 using Ops::NN::MathUtil;
@@ -269,18 +269,6 @@ static void GetBaseK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args&
         }
     }
 }
-
-bool PreCheckFullLoad(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, const MatMulV3RunInfo& runInfo)
-{
-    uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
-    uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
-    uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_16);
-    uint64_t al1Size = mAlignedValue * kAlignedValue * args.aDtypeSize;
-    uint64_t bl1Size = nAlignedValue * kAlignedValue * args.bDtypeSize;
-    uint64_t biasSize = args.hasBias ? runInfo.baseN * DB_SIZE * GetSizeByDataType(args.biasType) : 0;
-    // 全载数据不超过3/4 L1 Buffer
-    return al1Size + biasSize <= compileInfo.l1Size * 3UL / 4UL || bl1Size + biasSize <= compileInfo.l1Size * 3UL / 4UL;
-}
 } // namespace
 
 namespace optiling {
@@ -320,8 +308,8 @@ bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* contex
     size_t selfDimNum = selfShape.GetDimNum();
     size_t mat2DimNum = mat2Shape.GetDimNum();
     // createView with TensorV2 & storageShape 1d ->  non contiguous
-    return (context->InputIsView(0) && selfStorageShape.GetDimNum() == NUM_ONE && selfDimNum == NUM_THREE &&
-            mat2DimNum == NUM_TWO);
+    return context->InputIsView(0) && selfStorageShape.GetDimNum() == NUM_ONE &&
+           (selfDimNum == NUM_THREE && mat2DimNum == NUM_TWO);
 }
 
 bool MatMulV3TilingHelper::IsTransposeNonContiguous(const gert::TilingContext* context, uint64_t idx)
@@ -358,10 +346,9 @@ bool MatMulV3TilingHelper::IsTransposeNonContiguous(const gert::TilingContext* c
     for (auto it = strideIndexPairs.begin(); it != strideIndexPairs.end(); it++) {
         indexs.push_back(it->second.first);
     }
-    // 3D场景只有下标符合{1 0 2} * {2 0 1}才是满足支持transpose场景，右矩阵转置为{1 0 2}
-    std::set<std::vector<int>> transposeIndexs = {{1, 0, 2}};
-    auto isNoNeedSwap = find(transposeIndexs.begin(), transposeIndexs.end(), indexs);
-    return isNoNeedSwap != transposeIndexs.end();
+    // ACLNN已将需要交换末两维的场景归一化，tiling侧仅接收{1, 0, 2}
+    const std::vector<int> transposeIndexs = {1, 0, 2};
+    return indexs == transposeIndexs;
 }
 
 bool MatMulV3TilingHelper::IsContiguousStride(StrideIndexPairs& strideIndexPairs)
@@ -374,6 +361,27 @@ bool MatMulV3TilingHelper::IsContiguousStride(StrideIndexPairs& strideIndexPairs
         expectStride *= it->second.second;
     }
     return true;
+}
+
+MatMulV3TilingHelper::SliceInfo MatMulV3TilingHelper::GetSliceInfo(const gert::TilingContext* context, uint32_t baseM,
+                                                                   bool isATrans)
+{
+    auto selfViewShape = context->GetInputShape(0)->GetOriginShape();
+    auto mat2Shape = context->GetInputShape(1)->GetOriginShape();
+    auto selfStorageShape = context->GetInputShape(0)->GetStorageShape();
+    auto selfViewStride = context->GetInputStride(0);
+    if (context->InputIsView(0) && (selfViewShape.GetDimNum() == NUM_THREE || selfViewShape.GetDimNum() == NUM_TWO) &&
+        mat2Shape.GetDimNum() == NUM_TWO && selfStorageShape.GetDimNum() == NUM_ONE) {
+        if (selfViewShape.GetDimNum() == NUM_THREE) {
+            return {static_cast<uint32_t>(selfViewShape[1]), static_cast<uint32_t>(selfViewStride->GetStride(0)),
+                    static_cast<uint32_t>(selfViewStride->GetStride(1))};
+        } else {
+            return {1, static_cast<uint32_t>(selfViewStride->GetStride(0)),
+                    static_cast<uint32_t>(selfViewStride->GetStride(0))};
+        }
+    }
+    uint32_t rowStride = isATrans ? 1 : static_cast<uint32_t>(selfViewShape.GetDim(selfViewShape.GetDimNum() - 1));
+    return {baseM, 1, rowStride};
 }
 
 void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
@@ -438,16 +446,19 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     double balanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, runInfo.baseM, runInfo.baseN);
 
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
-        uint64_t curMaxBaseN = std::min(
-            maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM /
-                                          (PreCheckFullLoad(compileInfo, args, runInfo) ? DB_OFF_SIZE : 1),
-                                      baseNAlignUnit));
+        uint64_t curMaxBaseN = std::min(maxBaseN,
+                                        ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
             double curCubeBoundParam = (1.0 / curBaseM) + (1.0 / curBaseN);
             double curBalanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, curBaseM, curBaseN);
             // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
             bool skipCond = balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
                             curCubeBoundParam > runInfo.cubeBoundEdge && runInfo.cubeBoundEdge > 0;
+            // FP32 cubeBound 场景且mCnt*nCnt大于核数时，baseM/baseN需大于64
+            skipCond |= isFP32 && curCubeBoundParam < runInfo.cubeBoundEdge &&
+                        ((curBaseM < FP32_MIN_BASE_BLOCK || curBaseN < FP32_MIN_BASE_BLOCK) &&
+                         MathUtil::CeilDivision(args.mValue, curBaseM) * MathUtil::CeilDivision(args.nValue, curBaseN) >
+                             compileInfo.aicNum);
             if (skipCond) {
                 continue;
             }
@@ -486,8 +497,9 @@ double MatMulV3TilingHelper::GetHbmBW(fe::PlatFormInfos* platformInfo)
     std::string ddrRateStr = "31";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
-    // 32:default coreCntStr; 31:default ddrRateStr; 
-    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(ddrRateStr, 31) / KB_SIZE; 
+    // 32:default coreCntStr; 31:default ddrRateStr;
+    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(ddrRateStr, 31) /
+           KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetL2BW(fe::PlatFormInfos* platformInfo)
@@ -496,8 +508,9 @@ double MatMulV3TilingHelper::GetL2BW(fe::PlatFormInfos* platformInfo)
     std::string l2RateStr = "100";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
-    // 32:default coreCntStr; 100:default coreCntStr; 
-    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(l2RateStr, 100) / KB_SIZE;
+    // 32:default coreCntStr; 100:default coreCntStr;
+    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(l2RateStr, 100) /
+           KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetCoreFreq(fe::PlatFormInfos* platformInfo)

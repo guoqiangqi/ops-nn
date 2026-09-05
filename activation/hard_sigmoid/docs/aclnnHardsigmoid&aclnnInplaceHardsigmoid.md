@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
@@ -25,8 +25,14 @@
 
 ## 功能说明
 
-- 接口功能：激活函数变种，根据公式返回一个新的tensor。结果的形状与输入tensor相同。
+- 接口功能：激活函数变种，aclnnHardsigmoid将计算结果写入输出tensor，aclnnInplaceHardsigmoid将计算结果原地写回输入tensor。结果的形状与输入tensor相同。
 - 计算公式：
+
+  $$
+  Hardsigmoid(self)=clip(\alpha \times self + \beta, 0, 1)
+  $$
+
+  默认$\alpha=\frac{1}{6}$，$\beta=\frac{1}{2}$，等价于如下分段公式：
 
   $$
   Hardsigmoid(self)=\begin{cases}
@@ -36,6 +42,8 @@
   \end{cases}
   $$
 
+  输入为INT32时，计算结果截断后转换为INT32输出。
+
 ## 函数原型
 
 - aclnnHardsigmoid和aclnnInplaceHardsigmoid实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
@@ -43,7 +51,7 @@
   - aclnnHardsigmoid：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceHardsigmoid：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
 
-- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnHardsigmoidGetWorkspaceSize”或者“aclnnInplaceHardsigmoidGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardsigmoid”或者“aclnnInplaceHardsigmoid”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnHardsigmoidGetWorkspaceSize”或者“aclnnInplaceHardsigmoidGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardsigmoid”或者“aclnnInplaceHardsigmoid”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
@@ -102,7 +110,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
-      <tr>
+    <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示激活函数的输入，公式中的输入self。</td>
@@ -151,7 +159,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -230,7 +238,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnInplaceHardsigmoidGetWorkspaceSize
 
@@ -258,7 +266,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
-      <tr>
+    <tr>
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入self和输出Hardsigmoid(self)。</td>
@@ -297,7 +305,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -370,7 +378,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -379,7 +387,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 aclnnHardsigmoid
 

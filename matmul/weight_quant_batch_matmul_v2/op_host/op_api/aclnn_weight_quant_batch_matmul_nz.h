@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 /**
- * @brief aclnnWeightQuantBatchMatmulV2的第一段接口，根据具体的计算流程，计算workspace大小。
+ * @brief aclnnWeightQuantBatchMatmulNz的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  * 算子功能：实现伪量化场景的右矩阵为NZ场景的矩阵乘。
  * @param [in] x: matmul左矩阵，数据类型支持：float16, bfloat16。
@@ -46,7 +46,7 @@ ACLNN_API aclnnStatus aclnnWeightQuantBatchMatmulNzGetWorkspaceSize(
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu
  * device侧申请的workspace大小，由第一段接口aclnnWeightQuantBatchMatmulNzGetWorkspaceSize获取。
- * @param [in] exector: op执行器，包含了算子计算流程。
+ * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码
  */

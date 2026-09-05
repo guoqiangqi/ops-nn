@@ -26,30 +26,20 @@ constexpr size_t INPUT_X1_IDX = 0UL;
 constexpr size_t INPUT_X2_IDX = 1UL;
 constexpr size_t INPUT_BIAS_IDX = 2UL;
 constexpr size_t INPUT_X3_IDX = 3UL;
-constexpr size_t OUTPUT_Y_IDX = 4UL;
 
 constexpr size_t ATTR_TRANS_X1_IDX = 0UL;
 constexpr size_t ATTR_TRANS_X2_IDX = 1UL;
 constexpr size_t ATTR_ENABLE_HF32_IDX = 2UL;
 constexpr size_t ATTR_OP_TYPE_IDX = 3UL;
 constexpr size_t ATTR_INNER_PRECISE_IDX = 4UL;
+constexpr size_t ATTR_ALPHA_IDX = 5UL;
+constexpr size_t ATTR_BETA_IDX = 6UL;
 
 constexpr size_t TRANS_MODE_BIT_WIDTH = 4UL;
 constexpr size_t FUSED_MATMUL_MATMUL_DIM_NUM = 2UL;
+constexpr size_t FUSED_MATMUL_BATCH_MATMUL_DIM_NUM = 3UL;
 constexpr int64_t INNER_PRECISE_HIGH_PRECISION = 0L;
 constexpr int64_t INNER_PRECISE_HIGH_PERFORMANCE = 1L;
-
-inline bool CheckInnerPrecise(const gert::TilingContext& context, const char* logPrefix)
-{
-    auto attrs = context.GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
-    auto innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
-    OPS_CHECK_NULL_WITH_CONTEXT(&context, innerPrecise);
-    OP_TILING_CHECK(*innerPrecise != INNER_PRECISE_HIGH_PRECISION && *innerPrecise != INNER_PRECISE_HIGH_PERFORMANCE,
-                    CUBE_INNER_ERR_REPORT(context.GetNodeName(), "inner_precise only supports 0 or 1"), return false);
-    OP_LOGI(context.GetNodeName(), "FusedMatMul %s inner_precise is %ld", logPrefix, *innerPrecise);
-    return true;
-}
 
 enum class FusedMatmulTrans : std::uint8_t {
     NO_TRANS = F_NO_TRANS,
@@ -66,6 +56,9 @@ enum class FusedOpType : std::uint8_t {
     GELU_TANH = F_OPTYPE_GELU_TANH,
     RELU = F_OPTYPE_RELU,
     CAST32 = F_OPTYPE_16CAST32,
+    QUANT = F_OPTYPE_QUANT,
+    RELU_QUANT = F_OPTYPE_RELU_QUANT,
+    SCALE_ADD = F_OPTYPE_SCALE_ADD,
 };
 
 enum class FusedInnerPrecise : std::uint8_t {
@@ -79,9 +72,33 @@ const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"", FusedOpType::
                                                               {"gelu_erf", FusedOpType::GELU_ERF},
                                                               {"gelu_tanh", FusedOpType::GELU_TANH},
                                                               {"relu", FusedOpType::RELU},
-                                                              {"16cast32", FusedOpType::CAST32}};
+                                                              {"16cast32", FusedOpType::CAST32},
+                                                              {"quant", FusedOpType::QUANT},
+                                                              {"relu_quant", FusedOpType::RELU_QUANT},
+                                                              {"scale_add", FusedOpType::SCALE_ADD}};
 
 const std::set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32", "add", "mul"};
+
+inline bool IsQuantOpType(const std::string& opType) { return opType == "quant" || opType == "relu_quant"; }
+
+inline bool IsAddMulOpType(const std::string& opType) { return opType == "add" || opType == "mul"; }
+
+inline bool IsGeluOpType(const std::string& opType) { return opType == "gelu_erf" || opType == "gelu_tanh"; }
+
+inline bool IsBatchBroadcast(const gert::Shape& aShape, const gert::Shape& bShape)
+{
+    const size_t aDimNum = aShape.GetDimNum();
+    const size_t bDimNum = bShape.GetDimNum();
+    if (aDimNum != bDimNum) {
+        return true;
+    }
+    for (size_t i = 0; i + 2UL < aDimNum; ++i) {
+        if (aShape.GetDim(i) != bShape.GetDim(i)) {
+            return true;
+        }
+    }
+    return false;
+}
 
 inline bool IsFusedMatMulBmmShape(const gert::TilingContext* context)
 {

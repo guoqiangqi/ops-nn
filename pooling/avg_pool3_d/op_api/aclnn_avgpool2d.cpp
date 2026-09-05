@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -19,7 +19,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/framework_op.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/aclnn_util.h"
 
@@ -368,7 +368,7 @@ static bool CheckPaddingValidAvgPool2D(const aclIntArray* kernelSize, const aclI
     if (kernelW < MULTIPLIER * paddingW) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "value of paddingW should be at most half of kernelW. Actual: paddingW is [%ld],"
-                "kernelW is [%ld].",
+                " kernelW is [%ld].",
                 paddingW, kernelW);
         return false;
     }
@@ -487,7 +487,7 @@ static bool CheckValue(const aclTensor* self, const aclIntArray* kernel, const a
 
     for (size_t i = 0; i < padding->Size(); i++) {
         if ((*padding)[i] < 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value of padding is negtive.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value of padding is negative.");
             return false;
         }
     }
@@ -497,7 +497,7 @@ static bool CheckValue(const aclTensor* self, const aclIntArray* kernel, const a
 static bool CheckAvgPool2dCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType)
 {
     if (cubeMathType == USE_HF32) {
-        OP_LOGW("The function remains the same as 0(KEEP_DTYPE) when the cubeMathType is 3(USE_HF32)."
+        OP_LOGW("The function remains the same as 0(KEEP_DTYPE) when the cubeMathType is 3(USE_HF32). "
                 "This configuration is not recommended and will be deprecated in a future release.");
     }
     return CheckCubeMathType(cubeTensorDtype, cubeMathType);
@@ -776,7 +776,7 @@ static aclnnStatus BuildAvgPool2dTo3dGraph(UniqueExecutor& uniqueExecutor, const
         CHECK_RET(avgpoolIn != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    //执行L0算子
+    // 执行L0算子
     auto avgpoolOut = l0op::AvgPool3D(avgpoolIn, kernelSize, stride, pad, ceilMode, countIncludePad, divisorOverride,
                                       dataFormat, uniqueExecutor.get());
     CHECK_RET(avgpoolOut != nullptr, ACLNN_ERR_INNER_NULLPTR);

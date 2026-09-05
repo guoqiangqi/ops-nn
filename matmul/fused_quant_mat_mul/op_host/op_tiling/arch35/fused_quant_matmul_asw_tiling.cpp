@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -15,7 +15,7 @@
 
 #include "fused_quant_matmul_asw_tiling.h"
 
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "op_api/op_util.h"
 
@@ -347,14 +347,14 @@ bool FusedQuantMatMulASWTiling::IsCapable()
 
 uint64_t FusedQuantMatMulASWTiling::GetTilingKey() const
 {
-    auto biasMode = GetBiasMode();
+    auto batchMode = GetBatchMode();
     auto kernelType = GetKernelType();
     OP_LOGD(inputParams_.opName,
-            "tilingKey encode with transA: %lu, transB: %lu, BiasMode: %lu, KernelType: %lu, fusedOpType: %lu",
-            static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), biasMode,
+            "tilingKey encode with transA: %lu, transB: %lu, BatchMode: %lu, KernelType: %lu, fusedOpType: %lu",
+            static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), batchMode,
             kernelType, fusedOpType_);
 
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              biasMode, kernelType, static_cast<uint64_t>(fusedOpType_));
+                              batchMode, kernelType, static_cast<uint64_t>(fusedOpType_));
 }
 } // namespace optiling

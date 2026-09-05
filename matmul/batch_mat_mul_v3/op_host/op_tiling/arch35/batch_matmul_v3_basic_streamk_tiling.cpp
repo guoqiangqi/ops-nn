@@ -13,9 +13,10 @@
  * \brief
  */
 #include "batch_matmul_v3_basic_streamk_tiling.h"
+#include "batch_matmul_v3_common_advanced.h"
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "batch_matmul_v3_tiling_key.h"
 
 using Ops::NN::MathUtil;
@@ -69,10 +70,8 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
 bool BatchMatMulV3BasicStreamKTiling::IsCapable()
 {
     // batch一致性控制，当开关等级为2或3时，拒绝切k模板，达到强一致性和batch一致性
+    OP_LOGD(args_.opName, "deterministic_level=%d", context_->GetDeterministicLevel());
     if (context_->GetDeterministicLevel() > 1) {
-        OP_LOGI(args_.opName,
-                "Skip BatchMatMulV3 StreamK strategy due to deterministic_level=%d(>1) for batch consistency",
-                context_->GetDeterministicLevel());
         return false;
     }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
@@ -87,8 +86,8 @@ bool BatchMatMulV3BasicStreamKTiling::IsCapable()
     if (batchInfo_->batchBias > 1UL) {
         return false;
     }
-    if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
-        OP_LOGD(args_.opName, "NonContiguous self does not support StreamK");
+    if (IsInputNonContiguousTranspose(context_, 0UL) || IsInputNonContiguousTranspose(context_, 1UL)) {
+        OP_LOGD(args_.opName, "Non-contiguous transpose does not support StreamK.");
         return false;
     }
     if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
@@ -130,13 +129,17 @@ ge::graphStatus BatchMatMulV3BasicStreamKTiling::DoOpTiling()
         runInfo_.stepKb = runInfo_.depthB1 / DB_SIZE;
         runInfo_.stepKa = runInfo_.depthA1 / DB_SIZE;
     }
+    // DAV_RESV及CV自动融合当前只支持基础API
+    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
+    apiLevel_ = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
+                    MatMulV3ApiLevel::BASIC_LEVEL :
+                    MatMulV3ApiLevel::TENSOR_LEVEL;
     return ge::GRAPH_SUCCESS;
 }
 
 std::vector<size_t> BatchMatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 {
-    size_t workspaceSize = compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32 +
-                           RPC_WORKSIZE * MB_SIZE;
+    size_t workspaceSize = compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32;
     OP_LOGI(args_.opName, "BatchMatMulV3 tiling workspace size is %lu", workspaceSize);
     return {workspaceSize};
 }
@@ -146,7 +149,7 @@ uint64_t BatchMatMulV3BasicStreamKTiling::GetTilingKey() const
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(apiLevel_)
         .SetModel(MatMulV3Model::STREAM_K)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
         .SetL0C2Out(l0C2Out_)

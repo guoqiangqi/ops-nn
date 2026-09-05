@@ -16,9 +16,12 @@
 
 #include <cstdint>
 
-#include "../quant_batch_matmul_v3_tiling_base.h"
+#include "graph/types.h"
 
 namespace optiling {
+
+struct QuantBatchMatmulInfo;
+struct QuantBatchMatmulV3CompileInfo;
 
 struct BaseBlockRes {
     uint64_t baseM = 0UL;
@@ -34,6 +37,8 @@ struct BaseBlockRes {
 
 enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK };
 
+uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
+
 class BaseBlockCalculator {
 public:
     BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
@@ -42,6 +47,14 @@ public:
 
     bool Compute(BaseBlockMode mode);
     const BaseBlockRes& GetOutput() const;
+
+protected:
+    // QBMMActivationQuant需要修改为32对齐
+    virtual uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const;
+    const QuantBatchMatmulInfo& inputParams_;
+    const QuantBatchMatmulV3CompileInfo& compileInfo_;
+    uint64_t batchCoreCnt_ = 1UL;
+    BaseBlockRes baseBlockRes_;
 
 private:
     bool ValidateInput() const;
@@ -55,7 +68,6 @@ private:
     void UpdateTailStreamKBase();
     bool FinalizeStreamKBaseK();
     uint64_t GetBaseMAlignSize() const;
-    uint64_t GetBaseNAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
     bool OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode);
     void OptimizeBaseBlockForLoadBalance();
@@ -75,11 +87,6 @@ private:
     bool CalculateOptimalSplit(uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum,
                                uint64_t baseKAlignNum) const;
     bool IsMxBackwardTrans() const;
-
-    const QuantBatchMatmulInfo& inputParams_;
-    const QuantBatchMatmulV3CompileInfo& compileInfo_;
-    uint64_t batchCoreCnt_ = 1UL;
-    BaseBlockRes baseBlockRes_;
 };
 
 } // namespace optiling

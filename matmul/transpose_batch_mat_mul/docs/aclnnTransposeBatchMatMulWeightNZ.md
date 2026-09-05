@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         |  是否支持   |
-| :----------------------------------------------------------- |:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品</term>                             |    ×    |
-| <term>Atlas 训练系列产品</term>                              |    ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -24,7 +34,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeBatchMatMulWeightNz”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeBatchMatMulWeightNz”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize(
@@ -83,7 +93,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
         <td>表示矩阵乘的第一个矩阵。</td>
         <td>
           <ul>
-            <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+            <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>不支持输入x1,x2分别为BFLOAT16和FLOAT16的数据类型推导。</li>
             <li>不支持输入x1,x2分别为BFLOAT16和FLOAT32的数据类型推导。</li>
           </ul>
@@ -99,7 +109,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
         <td>表示矩阵乘的第二个矩阵。</td>
         <td>
         <ul>
-            <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+            <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>x2的Reduce维度需要与x1的Reduce维度大小相等。</li>
             <li>不支持输入x1,x2分别为BFLOAT16和FLOAT16的数据类型推导。</li>
             <li>NZ格式各个维度表示：（b, n1，k1，k0，n0），其中k0 = 16， n0为16。x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k，k0） = k1，x2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</li>
@@ -130,7 +140,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
         <td>表示输出矩阵的量化系数，可在输入为FLOAT16且输出为INT8时开启。</td>
         <td>
         <ul>
-            <li>shape仅支持一维且需要满足且等于[b*n]。</li>
+            <li>shape仅支持一维且需要等于[b*n]。</li>
         </ul>
         </td>
         <td>INT64、UINT64</td>
@@ -216,7 +226,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
         <td>表示矩阵乘的输出矩阵，公式中的out。</td>
         <td>
         <ul>
-          <li> 数据类型需要与x1与x2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+          <li> 数据类型需要与x1与x2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
           <li> 当scale有值时，输出shape为(M, 1, B * N)。</li>
         </ul>
         <ul>
@@ -257,7 +267,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -289,9 +299,6 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
     </tr>
     <tr>
       <td>x1或x2的ViewShape的维度大小不等于3。</td>
-    </tr>
-    <tr>
-      <td>x2的第二维或x2的第三维不能被16整除。</td>
     </tr>
     <tr>
       <td>x2的StorageFormat不为FORMAT_FRACTAL_NZ格式。</td>
@@ -345,33 +352,38 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：
   - aclnnTransposeBatchMatMulWeightNz默认确定性实现。
 
+<!-- npu="A3,910b" id7 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - B的取值范围为[1, 65536)，N的取值范围为[1, 65536)。
-    - 当x1的输入shape为(B, M, K)时，K <= 65535；当x1的输入shape为(M, B, K)时，B * K <= 65535。
-    - x2的NZ格式对应的ND格式中，第二维和第三维都必须被16整除。
-    - x2的StorageFormat必须为NZ格式。
-    - x1和x2的dtype必须相同。
-    - permX2仅支持输入[0, 1, 2]。
-    - 当scale不为空时，B与N的乘积小于65536,且仅支持输入为FLOAT16和输出为INT8的类型推导。
+  - B的取值范围为[1, 65536)，N的取值范围为[1, 65536)。
+  - 当x1的输入shape为(B, M, K)时，K <= 65535；当x1的输入shape为(M, B, K)时，B * K <= 65535。
+  - x2的NZ格式对应的ND格式中，第二维和第三维都必须被16整除。
+  - x2的StorageFormat必须为NZ格式。
+  - x1和x2的dtype必须相同。
+  - permX2仅支持输入[0, 1, 2]。
+  - 当scale不为空时，B与N的乘积小于65536，且仅支持输入为FLOAT16和输出为INT8的类型推导。
 
+<!-- end id7 -->
+<!-- npu="950" id8 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：
-    - permX2支持输入[0, 1, 2]、[0, 2, 1]。
-    - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
+  - permX2支持输入[0, 1, 2]、[0, 2, 1]。
+  - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
 
+<!-- end id8 -->
 - self只支持3维, mat2只支持昇腾私有格式，调用此接口之前，必须完成mat2从ND到昇腾私有格式的转换。
 - 不支持mat2最后两根轴其中一根轴为1，即k=1或者n=1。
 
 ## 调用示例
 
+<!-- npu="A3,910b" id9 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-  x1和x2数据类型为float16，x2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+  x1和x2数据类型为float16，x2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```Cpp
   #include <iostream>
@@ -596,7 +608,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
           resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
           ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-      
+
       // 打印结果（将uint16_t转换为float显示）
       int64_t max_print_size = 8;
       for (int64_t i = 0; i < max_print_size; i++) {
@@ -616,14 +628,14 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
       aclrtFree(x1DeviceAddr);
       aclrtFree(x2DeviceAddr);
       aclrtFree(outDeviceAddr);
-      
+
       if (transWorkspaceSize > 0) {
           aclrtFree(transWorkspaceAddr);
       }
       if (tbmmWorkspaceSize > 0) {
           aclrtFree(tbmmWorkspaceAddr);
       }
-      
+
       aclrtDestroyStream(stream);
       aclrtResetDevice(deviceId);
       aclFinalize();
@@ -631,9 +643,11 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
   }
   ```
 
+<!-- end id9 -->
+<!-- npu="950" id10 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：
-  x1和x2数据类型为float16，x2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
-  
+  x1和x2数据类型为float16，x2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+
   ```Cpp
   #include <iostream>
   #include <vector>
@@ -907,3 +921,5 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
       return 0;
   }
   ```
+
+<!-- end id10 -->

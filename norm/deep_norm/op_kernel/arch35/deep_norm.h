@@ -37,13 +37,15 @@
 namespace NsDeepNorm {
 
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 constexpr uint32_t DEEP_NORM_BLOCK_SIZE = 32;
 constexpr uint32_t DEEP_NORM_VL_FP32 = 256 / sizeof(float); // fp32 vector length (matches NormCommon::V_LENGTH)
@@ -211,6 +213,7 @@ __aicore__ inline void DeepNorm<T, BUFFER_MODE>::CalcH(LocalTensor<T>& xLocal, L
             Add(hr, xr, gxr, preg);
             DataCopy<float, StoreDist::DIST_NORM_B32>(hUb + off, hr, preg);
         }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
 }
 
@@ -230,6 +233,7 @@ __aicore__ inline void DeepNorm<T, BUFFER_MODE>::CalcMeanCenter(LocalTensor<floa
     float avg = avgFactor_;
     __VEC_SCOPE__
     {
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         RegTensor<float> sumr;
         RegTensor<float> meanr;
         RegTensor<float> hr;
@@ -247,6 +251,7 @@ __aicore__ inline void DeepNorm<T, BUFFER_MODE>::CalcMeanCenter(LocalTensor<floa
             Sub(hcr, hr, meanr, preg);
             DataCopy<float, StoreDist::DIST_NORM_B32>(hUb + off, hcr, preg);
         }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
 }
 
@@ -265,6 +270,7 @@ __aicore__ inline void DeepNorm<T, BUFFER_MODE>::CalcY(LocalTensor<float>& hcLoc
     uint16_t loopCount = static_cast<uint16_t>((reduceNum + DEEP_NORM_VL_FP32 - 1) / DEEP_NORM_VL_FP32);
     __VEC_SCOPE__
     {
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         RegTensor<float> hcr;
         RegTensor<float> gammar;
         RegTensor<float> betar;
@@ -338,6 +344,7 @@ __aicore__ inline void DeepNorm<T, BUFFER_MODE>::Process()
         NormCommon::NormCommonRegbase::CalculateSquareReduceSum<float>(hLocal, rstdLocal, binaryAddBuf_,
                                                                        static_cast<uint16_t>(1), numColAlign_, numCol_,
                                                                        powerSplit_, DEEP_NORM_BLK_B32);
+        __VEC_SCOPE__ { LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>(); }
         NormCommon::ComputeRstdNewtonRaphson<true, true>(rstdLocal, rstdLocal, 1, eps_, avgFactor_, DEEP_NORM_VL_FP32);
 
         // y = (h - mean) * rstd * gamma + beta

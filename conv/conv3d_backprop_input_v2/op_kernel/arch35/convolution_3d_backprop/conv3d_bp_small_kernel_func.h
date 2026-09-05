@@ -16,6 +16,8 @@
 #ifndef CONV3D_BP_SMALL_KERNEL_FUNC_ADVANCE_H
 #define CONV3D_BP_SMALL_KERNEL_FUNC_ADVANCE_H
 
+#include "../../../inc/macro.h"
+
 template <typename srcType>
 __aicore__ inline void InitL1ZeroValue(const LocalTensor<srcType>& tensor, bool useOffsetX = false)
 {
@@ -29,15 +31,14 @@ __aicore__ inline void InitL1ZeroValue(const LocalTensor<srcType>& tensor, bool 
     }
     if constexpr (std::is_same<srcType, hifloat8_t>::value || std::is_same<srcType, fp8_e4m3fn_t>::value ||
                   std::is_same<srcType, int8_t>::value) {
-        InitConstValue(tensor.template ReinterpretCast<uint16_t>(),
-                       {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, padValue});
+        Fill(tensor.template ReinterpretCast<uint16_t>(), {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, padValue});
     } else {
         AscendC::InitConstValueParams<srcType> initParams;
         initParams.repeatTimes = 1;
         initParams.blockNum = len / ONE_BLK_SIZE;
         initParams.dstGap = 0;
         initParams.initValue = static_cast<srcType>(0);
-        InitConstValue(tensor, initParams);
+        Fill(tensor, initParams);
     }
     PipeBarrier<PIPE_MTE2>();
 }
@@ -98,29 +99,40 @@ __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t 
                                     uint32_t curNAlign)
 {
     InitL1ZeroFilter(b1);
-    Dn2NzParams params;
-    params.dnNum = static_cast<uint32_t>(hkWk_);
-    params.dValue = tiling_->cout;
-    params.nValue = curN;
-    params.srcDnMatrixStride = tiling_->cin;
-    params.srcDValue = tiling_->cin * static_cast<uint32_t>(hkWk_);
-    params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
-    params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * curNAlign;
-    params.dstNzNStride = 1;
     uint64_t srcOffset = static_cast<uint64_t>(nStart);
-    DataCopy(b1, filterGm_[srcOffset], params);
+    if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
+        DataCopyPadExtParams<filterType> padParams;
+        DataCopyExtParams dataCopyParams;
+        dataCopyParams.blockCount = 1;
+        dataCopyParams.blockLen = static_cast<uint64_t>(Convolution3DBackpropFunc::AlignUp16(tiling_->cin)) *
+                                  AlignUp(tiling_->cout, tiling_->c0) * hkWk_ * sizeof(filterType);
+        dataCopyParams.srcStride = 0;
+        DataCopyPad<filterType>(b1, filterGm_[srcOffset], dataCopyParams, padParams);
+    } else {
+        Dn2NzParams params;
+        params.dnNum = static_cast<uint32_t>(hkWk_);
+        params.dValue = tiling_->cout;
+        params.nValue = curN;
+        params.srcDnMatrixStride = tiling_->cin;
+        params.srcDValue = tiling_->cin * static_cast<uint32_t>(hkWk_);
+        params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
+        params.dstNzC0Stride = static_cast<uint32_t>(hkWk_) * curNAlign;
+        params.dstNzNStride = 1;
+        DataCopy(b1, filterGm_[srcOffset], params);
+    }
 }
 
 template <typename channelWiseType>
 __aicore__ inline void LoadChannelWiseL1(const LocalTensor<channelWiseType>& dst,
                                          const GlobalTensor<channelWiseType>& src, uint32_t loadNum)
 {
-    InitL1ZeroValue(dst);
-    DataCopyParams dataCopyParams(1, loadNum * sizeof(channelWiseType), 0, 0);
+    uint16_t blockBytes = loadNum * sizeof(channelWiseType);
+    if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
+        InitL1ZeroValue(dst);
+    }
+    DataCopyParams dataCopyParams(1, blockBytes, 0, 0);
     uint8_t rightPadding = static_cast<uint8_t>(
-        ((loadNum * sizeof(channelWiseType) + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE) /
-            sizeof(channelWiseType) -
-        loadNum);
+        DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(channelWiseType) - loadNum);
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     DataCopyPad<channelWiseType>(dst, src, dataCopyParams, padParams);
 }
@@ -128,13 +140,20 @@ __aicore__ inline void LoadChannelWiseL1(const LocalTensor<channelWiseType>& dst
 __aicore__ inline void LoadBiasScaleL1(uint32_t nStart, uint32_t curN)
 {
     if (hasBias_) {
-        LocalTensor<biasType> biasL1(TPosition::A1, GetBiasL1OffBytes(), tiling_->singleCoreCin);
+        LocalTensor<biasType> biasL1(TPosition::A1, GetBiasL1OffBytes(), GetBiasL1ElemCount());
         LoadChannelWiseL1<biasType>(biasL1, biasGm_[nStart], curN);
     }
-    if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            LocalTensor<scaleType> scaleL1(TPosition::A1, GetScaleL1OffBytes(), tiling_->singleCoreCin);
-            LoadChannelWiseL1<scaleType>(scaleL1, scaleGm_[nStart], curN);
+    if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(), tiling_->singleCoreCin);
+            LoadChannelWiseL1<scale0Type>(scaleL1, scale0Gm_[nStart], curN);
+        }
+    }
+    if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (hasSecondOutput_ &&
+            tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            LocalTensor<scale1Type> scale1L1(TPosition::A1, GetScale1L1OffBytes(), tiling_->singleCoreCin);
+            LoadChannelWiseL1<scale1Type>(scale1L1, scale1Gm_[nStart], curN);
         }
     }
 }
@@ -142,10 +161,10 @@ __aicore__ inline void LoadBiasScaleL1(uint32_t nStart, uint32_t curN)
 __aicore__ inline void LoadBiasToBT(uint32_t curN)
 {
     LocalTensor<L0cT> biasBT(TPosition::C2, 0, Convolution3DBackpropFunc::AlignUp16(curN));
-    LocalTensor<biasType> biasL1(TPosition::A1, GetBiasL1OffBytes(), tiling_->singleCoreCin);
-    uint32_t blockCnt = DivCeil(curN * sizeof(biasType), 64) << 1;
+    LocalTensor<biasType> biasL1(TPosition::A1, GetBiasL1OffBytes(), GetBiasL1ElemCount());
+    uint32_t blockCnt = DivCeil(curN * sizeof(biasType), SMALL_KERNEL_BIAS_L1_ALIGN_BYTES) << 1;
     DataCopyParams dataCopyParams(1, static_cast<uint16_t>(blockCnt), 0, 0);
-#if (__NPU_ARCH__ == 5102)
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (std::is_same<dedyType, half>::value && std::is_same<filterType, half>::value) {
         dataCopyParams.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(tiling_->fixedShiftVal);
     }
@@ -201,9 +220,13 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
     uint32_t blockSize = tiling_->c0 << 4;
     LoadData2DParamsV2 params;
     params.ifTranspose = 0;
-    params.srcStride = -static_cast<int32_t>(blockBaseN);
     params.mStep = blockBaseN;
     params.dstStride = blockBaseN;
+    if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
+        params.srcStride = static_cast<int32_t>(blockBaseN);
+    } else {
+        params.srcStride = -static_cast<int32_t>(blockBaseN);
+    }
     uint32_t hkWk = static_cast<uint32_t>(hkWk_);
     uint32_t kStartPos = kOff >> tiling_->c0BitsB;
     uint32_t kEndPos = kStartPos + DivCeil(curK, tiling_->c0);
@@ -217,42 +240,53 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
         uint32_t kStepEnd = curHWkEnd > kEndPos ? kEndPos : curHWkEnd;
         params.kStep = kStepEnd - kStepStart;
         params.kStartPosition = curHWkStart;
-        params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN;
+        if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
+            params.mStartPosition = (kStepStart - curHWkStart) * blockBaseN;
+        } else {
+            params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN;
+        }
         LoadData(b0[dstB2Offset], b1, params);
         dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
     }
 }
 
-__aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& params)
+template <bool output1>
+__aicore__ inline auto GetFixpipeDeqScalar()
 {
-    if constexpr (std::is_same<yType, bfloat16_t>::value) {
+    if constexpr (output1) {
+        return scale1Gm_.GetValue(0);
+    } else {
+        return scale0Gm_.GetValue(0);
+    }
+}
+
+template <bool output1, QuantMode_t vectorMode, QuantMode_t scalarMode>
+__aicore__ inline void SetFixpipeScaleQuant(FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& params)
+{
+    constexpr auto scaleFormat = output1 ? GetScaleFormat(scale1Format) : GetScaleFormat(scale0Format);
+    params.quantPre = scalarMode;
+    params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE;
+    if constexpr (scaleFormat != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        const uint8_t quantMode = output1 ? tiling_->quantMode1 : tiling_->quantMode0;
+        if (quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            params.quantPre = vectorMode;
+        } else if (quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
+            params.deqScalar = GetFixpipeDeqScalar<output1>();
+        }
+    }
+}
+
+template <typename outputType, bool output1 = false>
+__aicore__ inline void SetFixpipeQuant(FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& params)
+{
+    if constexpr (std::is_same<outputType, bfloat16_t>::value) {
         params.quantPre = QuantMode_t::F322BF16;
-    } else if constexpr (std::is_same<yType, half>::value && std::is_same<L0cT, int32_t>::value) {
-        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                params.quantPre = QuantMode_t::VDEQF16;
-            } else {
-                params.quantPre = QuantMode_t::DEQF16;
-                params.deqScalar = scaleGm_.GetValue(0);
-            }
-        } else {
-            params.quantPre = QuantMode_t::DEQF16;
-            params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE;
-        }
-    } else if constexpr (std::is_same<yType, half>::value) {
+    } else if constexpr (std::is_same<outputType, half>::value && std::is_same<L0cT, int32_t>::value) {
+        SetFixpipeScaleQuant<output1, QuantMode_t::VDEQF16, QuantMode_t::DEQF16>(params);
+    } else if constexpr (std::is_same<outputType, half>::value) {
         params.quantPre = QuantMode_t::F322F16;
-    } else if constexpr (std::is_same<yType, int8_t>::value) {
-        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                params.quantPre = QuantMode_t::VREQ8;
-            } else {
-                params.quantPre = QuantMode_t::REQ8;
-                params.deqScalar = scaleGm_.GetValue(0);
-            }
-        } else {
-            params.quantPre = QuantMode_t::REQ8;
-            params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE;
-        }
+    } else if constexpr (std::is_same<outputType, int8_t>::value) {
+        SetFixpipeScaleQuant<output1, QuantMode_t::VREQ8, QuantMode_t::REQ8>(params);
     } else {
         params.quantPre = QuantMode_t::NoQuant;
     }
@@ -261,7 +295,7 @@ __aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR
 __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t mStart, uint32_t nStart,
                                uint32_t curM, uint32_t curMAlign, uint32_t curN)
 {
-    FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params;
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> params;
     params.params.dnNum = 1;
     params.params.srcNzMatrixStride = 0;
     params.params.dstDnMatrixStride = 0;
@@ -270,21 +304,36 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     params.nSize = curN;
     params.srcStride = curMAlign;
     params.dstStride = diHiWi_;
-#if (__NPU_ARCH__ == 5102)
-    params.preReluMode = static_cast<ReluMode>(tiling_->enRelu);
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+    params.preReluMode = static_cast<ReluMode>(tiling_->enRelu0);
     if constexpr (std::is_same<dedyType, half>::value && std::is_same<filterType, half>::value) {
         params.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(tiling_->fixedShiftVal);
     }
 #endif
-    SetFixpipeQuant(params);
+    SetFixpipeQuant<yType>(params);
     uint64_t batchOffset = static_cast<uint64_t>(batchIdx) * tiling_->cin * diHiWi_;
     uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * diHiWi_ + mStart;
-    if (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-        tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        LocalTensor<scaleType> scaleL1(TPosition::A1, GetScaleL1OffBytes(), tiling_->singleCoreCin);
+    if (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+        tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        LocalTensor<scale0Type> scaleL1(TPosition::A1, GetScale0L1OffBytes(), tiling_->singleCoreCin);
         Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, scaleL1, params);
     } else {
         Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
+    }
+    if (hasSecondOutput_) {
+        FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> params1 = params;
+        SetFixpipeQuant<y1Type, true>(params1);
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+        // 第二路输出（y1）独立 relu：覆盖为 enRelu1（params 继承的是 y0 的 enRelu）。
+        params1.preReluMode = static_cast<ReluMode>(tiling_->enRelu1);
+#endif
+        if (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+            tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            LocalTensor<scale1Type> scale1L1(TPosition::A1, GetScale1L1OffBytes(), tiling_->singleCoreCin);
+            Fixpipe<y1Type, L0cT, CFG_COLUMN_MAJOR>(y1Gm_[dstOffset], c0, scale1L1, params1);
+        } else {
+            Fixpipe<y1Type, L0cT, CFG_COLUMN_MAJOR>(y1Gm_[dstOffset], c0, params1);
+        }
     }
 }
 

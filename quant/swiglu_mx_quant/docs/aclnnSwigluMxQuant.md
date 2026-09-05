@@ -2,19 +2,29 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     x    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     x    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：在Swish门控线性单元激活函数后添加DynamicMxQuant操作，实现x的SwigluMxQuant计算。
-- swigluMode为0时的计算公式：  
+- swigluMode为0时的计算公式：
 
   $$
   swigluOut_i = Swiglu(x_i)=Swish(A_i)*B_i
@@ -26,12 +36,12 @@
 
   其中，A<sub>i</sub>表示x<sub>i</sub>的前半部分，B<sub>i</sub>表示x<sub>i</sub>的后半部分。
 
-- swigluMode为1时的计算公式：  
+- swigluMode为1时的计算公式：
 
   $$
   x\_glu = x\_glu.clamp(min=None, max=clampLimit)
   $$
-  
+
   $$
   x\_linear = x\_linear.clamp(min=-clampLimit, max=clampLimit)
   $$
@@ -50,6 +60,54 @@
 
   其中，x\_glu表示x<sub>i</sub>的偶数索引部分，x\_linear表示x<sub>i</sub>的奇数索引部分。
 
+- swigluMode为2时的计算公式：
+
+  $$
+  x\_glu = x\_glu.clamp(min=None, max=clampLimit)
+  $$
+
+  $$
+  x\_linear = x\_linear.clamp(min=-clampLimit, max=clampLimit)
+  $$
+
+  $$
+  out\_glu = x\_glu * sigmoid(gluAlpha * x\_glu)
+  $$
+
+  $$
+  swigluOut_i = out\_glu * (x\_linear + gluBias)
+  $$
+
+  $$
+  y, mxscale = DynamicMxQuant(swigluOut_i)
+  $$
+
+  其中，x\_glu和x\_linear由x<sub>i</sub>沿activateDim轴前后分半得到（非交错分块），当activateLeft为true时x\_glu为前半部分，否则为后半部分。此模式下axis必须为-1。
+
+- swigluMode为3时的计算公式：
+
+  $$
+  x\_glu = x\_glu * sigmoid(x\_glu)
+  $$
+
+  $$
+  x\_glu = x\_glu.clamp(min=None, max=clampLimit)
+  $$
+
+  $$
+  x\_linear = x\_linear.clamp(min=-clampLimit, max=clampLimit)
+  $$
+
+  $$
+  swigluOut_i = x\_glu * x\_linear
+  $$
+
+  $$
+  y, mxscale = DynamicMxQuant(swigluOut_i)
+  $$
+
+  其中，x\_glu和x\_linear由x<sub>i</sub>沿activateDim轴前后分半得到（非交错分块）。此模式下忽略gluAlpha和gluBias参数（sigmoid固定使用alpha=1，不添加bias），axis必须为-1。
+
 - 场景1，当scaleAlg为0时，DynamicMxQuant计算逻辑：
     - 将输入x在axis维度上按k = blocksize = 32个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize
 
@@ -59,7 +117,7 @@
     P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
     $$
 
-    - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+    - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
     - emax: 对应数据类型的最大正则数的指数位。
 
@@ -72,7 +130,7 @@
 
 - 场景2，当scaleAlg为1时，只涉及FP8类型，DynamicMxQuant计算逻辑：
   - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
-  - 找到该块中数值的最大绝对值:
+  - 找到该块中数值的最大绝对值：
     $$
     Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
     $$
@@ -92,7 +150,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSwigluMxQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwigluMxQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnSwigluMxQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwigluMxQuant”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnSwigluMxQuantGetWorkspaceSize(
@@ -194,7 +252,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <td>swigluMode（int64_t）</td>
       <td>输入</td>
       <td>表示swiglu的计算模式。</td>
-      <td><ul><li>取值范围为：[0, 1]。</li><li>0：表示传统swiglu计算方式。</li><li>1：表示swiglu的变种，使用奇偶分块方式，并支持clampLimit、激活系数以及偏差。</li></ul></td>
+      <td><ul><li>取值范围为：[0, 3]。</li><li>0：表示传统swiglu计算方式。</li><li>1：表示swiglu的变种，使用奇偶分块方式，并支持clampLimit、激活系数以及偏差。</li><li>2：表示swiglu的变种，使用前后分半方式，先clamp再sigmoid(alpha)激活，并支持偏差。此模式要求axis=-1。</li><li>3：表示swiglu的变种，使用前后分半方式，先sigmoid激活（alpha固定为1）再clamp，不支持偏差。此模式要求axis=-1。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -335,7 +393,7 @@ aclnnStatus aclnnSwigluMxQuant(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -386,6 +444,9 @@ aclnnStatus aclnnSwigluMxQuant(
     <tr>
       <td>scaleAlg不在指定的取值范围内。</td>
     </tr>
+    <tr>
+      <td>swigluMode为2或3时axis不为-1。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnSwigluMxQuant
@@ -428,7 +489,7 @@ aclnnStatus aclnnSwigluMxQuant(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -436,17 +497,18 @@ aclnnStatus aclnnSwigluMxQuant(
   - aclnnSwigluMxQuant默认确定性实现。
 
 - 输入x对应activateDim的维度需要是2的倍数，且x的维数必须大于1维。
-- activateDim为非last轴， swigluMode必须为0。
+- activateDim为非last轴，swigluMode必须为0或1。
+- swigluMode为2或3时，axis必须为-1（仅支持尾轴量化）。
 - 当输出yOut的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，yOut的最后一维需要是2的倍数。
 - 当输出yOut的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，scaleAlg必须为0。
 - groupIndexOptional所有元素之和不能大于输入x除尾轴之外的剩余轴的乘积，groupIndexOptional的每个元素需要大于0。
 - 输出yOut和mxscaleOut超出groupIndexOptional所有元素之和的部分未进行清理，该部分内存为垃圾数据。
-- 当activateDim为非last轴， 或者 axis为非last轴， groupIndexOptional存在时，x的输入必须为2维。
+- 当activateDim为非last轴，或者axis为非last轴，groupIndexOptional存在时，x的输入必须为2维。
 - 当输出yOut的数据类型为FLOAT8_E4M3FN、FLOAT8_E5M2时，roundModeOptional必须为 rint。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```C++
 #include <iostream>
@@ -562,7 +624,7 @@ int main() {
   // 创建scaleOut aclTensor
   ret = CreateAclTensor(scaleOutHostData, scaleOutShape, &scaleOutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &scaleOut);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnSwigluMxQuant第一段接口

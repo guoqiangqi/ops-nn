@@ -14,6 +14,8 @@
  */
 #pragma once
 
+#include <cstdint>
+
 #include "adaptive_sliding_window_tiling.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
@@ -22,14 +24,13 @@ namespace optiling {
 class AdaptiveSlidingWindowMixBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
     explicit AdaptiveSlidingWindowMixBasicAPITiling(gert::TilingContext* context);
-    AdaptiveSlidingWindowMixBasicAPITiling(
-        gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
+    AdaptiveSlidingWindowMixBasicAPITiling(gert::TilingContext* context,
+                                           DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
     ~AdaptiveSlidingWindowMixBasicAPITiling() override = default;
 
     ge::graphStatus DoLibApiTiling() override;
 
 private:
-    void Reset();
     void CalculateNBufferNum4Mix();
     void UpdateAFullLoadStatus();
     bool IsWithoutBatchTilingData() const;
@@ -47,22 +48,23 @@ private:
         bool hasSmallNTail = false;
     };
 
-    bool InitBaseBlockOptimizeInfo(BaseBlockOptimizeInfo &info);
-    uint64_t CalcBaseBlockScore(uint64_t baseM, uint64_t baseN, const BaseBlockOptimizeInfo &info);
-    void TryUpdateBaseBlockCandidate(uint64_t candMCore, uint64_t candNCore,
-                                     const BaseBlockOptimizeInfo &info,
-                                     uint64_t &bestBaseM, uint64_t &bestBaseN,
-                                     uint64_t &bestBaseK, uint64_t &bestScore);
+    bool InitBaseBlockOptimizeInfo(BaseBlockOptimizeInfo& info);
+    uint64_t CalcBaseBlockScore(uint64_t baseM, uint64_t baseN, const BaseBlockOptimizeInfo& info);
+    void TryUpdateBaseBlockCandidate(uint64_t candMCore, uint64_t candNCore, const BaseBlockOptimizeInfo& info,
+                                     uint64_t& bestBaseM, uint64_t& bestBaseN, uint64_t& bestBaseK,
+                                     uint64_t& bestScore);
 
 protected:
+    void ResetTilingData() override;
     bool IsCapable() override;
     bool CheckCoreNum() const override;
     ge::graphStatus GetWorkspaceSize() override;
     uint64_t GetBatchCoreCnt() const override;
     uint64_t GetApiLevel(NpuArch npuArch) const override;
+    uint64_t GetBatchMode() const override;
+    uint64_t GetKernelType() const override;
     const void* GetTilingData() const override;
     uint64_t GetBaseMAlignSize() const;
-    uint64_t GetBaseNAlignSize() const;
     void OptimizeBaseBlock();
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;

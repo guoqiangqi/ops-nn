@@ -24,6 +24,20 @@ constexpr size_t CONV2D_BP_INPUT_INPUT_NUM = 3;
 
 AscendString Conv2DBackpropInputToV2FusionPass::GetNodeType() const { return PASS_NAME; }
 
+bool Conv2DBackpropInputToV2FusionPass::GetNodeDesc(const GNode& node)
+{
+    OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeDesc(node),
+                OP_LOGE(GetNodeType().GetString(), "Base GetNodeDesc failed"), return false);
+
+    // 对于2DDX，输入filter、out_backprop的索引分别是1、2
+    OP_CHECK_IF(!Update2DInputDesc(input1Desc), OP_LOGE(GetNodeType().GetString(), "Update input1Desc failed"),
+                return false);
+    OP_CHECK_IF(!Update2DInputDesc(input2Desc), OP_LOGE(GetNodeType().GetString(), "Update input2Desc failed"),
+                return false);
+
+    return true;
+}
+
 bool Conv2DBackpropInputToV2FusionPass::GetNodeAttrs(const ge::GNode& node)
 {
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
@@ -35,10 +49,12 @@ bool Conv2DBackpropInputToV2FusionPass::GetNodeAttrs(const ge::GNode& node)
     return true;
 }
 
-bool Conv2DBackpropInputToV2FusionPass::BuildConv3DBackpropInputNode(
-    EsGraphBuilder& builder, const GNode& convBpInputNode, EsTensorHolder& iInputSize,
-    UnsqueezeNodeInfo& unsqueezeFilterInfo, UnsqueezeNodeInfo& unsqueezeGradOutputInfo,
-    const std::string& nodeNamePrefix, GNode& outNode, TensorDesc& output3DDesc)
+bool Conv2DBackpropInputToV2FusionPass::BuildConv3DBackpropInputNode(EsGraphBuilder& builder,
+                                                                     EsTensorHolder& iInputSize,
+                                                                     UnsqueezeNodeInfo& unsqueezeFilterInfo,
+                                                                     UnsqueezeNodeInfo& unsqueezeGradOutputInfo,
+                                                                     const std::string& nodeNamePrefix, GNode& outNode,
+                                                                     TensorDesc& output3DDesc)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     OP_CHECK_IF(graph == nullptr,
@@ -119,8 +135,8 @@ GraphUniqPtr Conv2DBackpropInputToV2FusionPass::Replacement(const GNode& convBpI
 
     GNode conv3dBpInputNode;
     TensorDesc output3DDesc;
-    OP_CHECK_IF(!BuildConv3DBackpropInputNode(builder, convBpInputNode, iInputSize, unsqueezeFilterInfo,
-                                              unsqueezeGradOutputInfo, nodeNamePrefix, conv3dBpInputNode, output3DDesc),
+    OP_CHECK_IF(!BuildConv3DBackpropInputNode(builder, iInputSize, unsqueezeFilterInfo, unsqueezeGradOutputInfo,
+                                              nodeNamePrefix, conv3dBpInputNode, output3DDesc),
                 OP_LOGE(GetNodeType().GetString(), "Build Conv3DBackpropInput node failed"), return nullptr);
 
     GNode squeezeNode;

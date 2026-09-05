@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 #include "weight_quant_batch_matmul_v2_tiling.h"
 
 #include "op_cache_tiling.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 
@@ -205,6 +205,10 @@ void GetInputs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext
     auto quantScaleShape = context->GetOptionalInputShape(idx++);
     auto biasShape = context->GetOptionalInputShape(BIAS_INDEX);
     matmulInfo.bFormat = GetInputStorageFormat(context, 1);
+    // NZ_C0_16（4-bit 紧凑 NZ）与 NZ_C0_2 统一归一到 FRACTAL_NZ 处理，与 eager 侧 TensorPreProcess 行为一致
+    if (matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
+        matmulInfo.bFormat = ge::FORMAT_FRACTAL_NZ;
+    }
     GetXWeightInputShape(matmulInfo, xShape, weightShape, biasShape);
 
     if (CheckOptionalInputByShape(antiQuantOffsetShape)) {
@@ -698,7 +702,8 @@ bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputP
                         antiQuantScaleShape->GetStorageShape().GetShapeSize() == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Not yet support empty tensor"), return false);
     inputParams->bFormat = GetInputStorageFormat(context, 1);
-    if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2) {
+    // NZ_C0_16（4-bit 紧凑 NZ）与 NZ_C0_2 统一归一到 FRACTAL_NZ 处理，与 eager 侧 TensorPreProcess 行为一致
+    if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
         inputParams->bFormat = ge::FORMAT_FRACTAL_NZ;
     }
     OP_TILING_CHECK(inputParams->bFormat == ge::FORMAT_NULL,

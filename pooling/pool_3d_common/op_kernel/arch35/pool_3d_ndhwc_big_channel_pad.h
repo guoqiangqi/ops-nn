@@ -17,6 +17,7 @@
 
 #include "copy_pad_impl.h"
 #include "pool_3d_common.h"
+#include "pool_utils/arch35/data_move/pool_3d_result_data_move.h"
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
@@ -38,8 +39,6 @@ private:
     __aicore__ inline void BaseCompute();
     __aicore__ inline void InitDivisor();
     __aicore__ inline void CopyInMultiChannels(int64_t offset, TensorDescInfo& inputInfo);
-    __aicore__ inline void CopyOutMultiChannels(int64_t offset, int64_t n, int64_t deps, int64_t rows, int64_t cols,
-                                                int64_t channels);
     template <typename M, typename U>
     __aicore__ inline void ComputeSingleChannels(int64_t n, int64_t inDeps, int64_t inRows, int64_t inCols,
                                                  int64_t outDeps, int64_t outRows, int64_t outCols,
@@ -190,7 +189,8 @@ __aicore__ inline void Pool3dNDHWCBigChannelPad<T, OP_TYPE, OUT_DIV>::BaseComput
         CopyInMultiChannels(srcOffset, inputInfo);
         ComputeSingleChannels<M, U>(n, expectDeps, expectRows, expectCols, deps, rows, cols, depStart, rowStart,
                                     colStart, realDeps, realRows, realCols, alignChannels);
-        CopyOutMultiChannels(dstOffset, n, deps, rows, cols, channels);
+        PoolUtils::DataMove::CopyOutMultiChannelsNdhwc<T>(maxUBOutput_, maxGm_, dstOffset, n, deps, rows, cols,
+                                                          channels);
     }
 }
 
@@ -223,7 +223,7 @@ __aicore__ inline void Pool3dNDHWCBigChannelPad<T, OP_TYPE, OUT_DIV>::CopyInMult
         SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
         DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
         ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    } else if (tilingData_->splitMode == SPLIT_ROWS) { //切h 跳d
+    } else if (tilingData_->splitMode == SPLIT_ROWS) { // 切h 跳d
         extParams.blockCount = inputInfo.size[1] * inputInfo.size[2];
         LoopModeParams loopParams;
         loopParams.loop2Size = 1;
@@ -240,22 +240,6 @@ __aicore__ inline void Pool3dNDHWCBigChannelPad<T, OP_TYPE, OUT_DIV>::CopyInMult
         DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
     }
     inputQue_.EnQue(xLocal);
-}
-
-template <typename T, int32_t OP_TYPE, bool OUT_DIV>
-__aicore__ inline void Pool3dNDHWCBigChannelPad<T, OP_TYPE, OUT_DIV>::CopyOutMultiChannels(int64_t offset, int64_t n,
-                                                                                           int64_t deps, int64_t rows,
-                                                                                           int64_t cols,
-                                                                                           int64_t channels)
-{
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = n * deps * rows * cols;
-    extParams.blockLen = channels * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
 }
 
 template <typename T, int32_t OP_TYPE, bool OUT_DIV>
@@ -305,8 +289,8 @@ __aicore__ inline void Pool3dNDHWCBigChannelPad<T, OP_TYPE, OUT_DIV>::ComputeSin
     LocalTensor<M> maxOutLocal = maxUBOutput_.AllocTensor<M>();
     LocalTensor<M> inLocal = inputQue_.DeQue<M>();
     LocalTensor<M> xLocal = tmpBuf_.Get<M>();
-    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
-    __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
+    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
+    __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
 
     uint16_t kH = tilingData_->kH;
     uint16_t kW = tilingData_->kW;
@@ -403,7 +387,7 @@ __aicore__ inline void Pool3dNDHWCBigChannelPad<T, OP_TYPE, OUT_DIV>::ComputeDiv
         tilingData_->lPad,   tilingData_->rPad,   tilingData_->dOutDim, tilingData_->hOutDim, tilingData_->wOutDim,
         tilingData_->dInDim, tilingData_->hInDim, tilingData_->wInDim};
     LocalTensor<float> divisorLocal = divisorBuf_.Get<float>();
-    auto dstAddr = (__local_mem__ float*)divisorLocal.GetPhyAddr();
+    auto dstAddr = (__ubuf__ float*)divisorLocal.GetPhyAddr();
     // 0b000  -> (int32/int64, includepad/no_include, need_clac_multi_batch/no_need)
     ComputeDivisorCommon(tilingData_->divisorMode, dstAddr, param, start, num);
 }

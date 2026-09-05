@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                                            | 是否支持 |
-| :------------------------------------------------------------------------------ | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                                                |    ×     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>                          |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                                          |    ×     |
-| <term>Atlas 推理系列产品</term>                                                 |    ×     |
-| <term>Atlas 训练系列产品</term>                                                  |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -17,7 +27,6 @@
 - 计算公式：
 
   <details>
-
     <summary> 单层LSTM反向传播计算公式</summary>
 
     | 组件 | 公式 |
@@ -223,7 +232,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnLstmBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLstmBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnLstmBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLstmBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
@@ -234,7 +243,7 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
   const aclTensor     *dh,
   const aclTensor     *dc,
   const aclTensorList *i,
-  const aclTensorList *j,
+  const aclTensorList *g,
   const aclTensorList *f,
   const aclTensorList *o,
   const aclTensorList *h,
@@ -316,8 +325,8 @@ aclnnStatus aclnnLstmBackward(
       <td>params</td>
       <td>输入</td>
       <td>LSTM每层的权重和偏置张量列表，对应公式中的w与b。</td>
-      <td><ul><li>bidirection为True时`D = 2`，否则`D = 1`，hasBiases为True时`B = 2`，否则`B = 1`。列表长度为D * B * num_layers。</li><li>当bidirection和hasBias均为True时排布为：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]。</li>
-      <li>hasBias为False时无bias项；bidirection为False时无reverse项。</li><li>多层时逐层排布。</li><li>数据类型与input一致。</li></ul></td>
+      <td><ul><li>bidirectional为True时`D = 2`，否则`D = 1`，hasBiases为True时`B = 2`，否则`B = 1`。列表长度为D * B * num_layers。</li><li>当bidirectional和hasBias均为True时排布为：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]。</li>
+      <li>hasBias为False时无bias项；bidirectional为False时无reverse项。</li><li>多层时逐层排布。</li><li>数据类型与input一致。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td><ul><li>weight_ih：[4*hidden_size, cur_input_size]</li><li>weight_hh：[4*hidden_size, hidden_size]</li><li>bias_ih：[4*hidden_size]</li><li>bias_hh：[4*hidden_size]</li></ul></td>
@@ -456,6 +465,16 @@ aclnnStatus aclnnLstmBackward(
       <td>-</td>
     </tr>
     <tr>
+      <td>dropout</td>
+      <td>输入</td>
+      <td>表示随机掩码的概率。</td>
+      <td>-</td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>train</td>
       <td>输入</td>
       <td>表示是否是训练场景。</td>
@@ -466,7 +485,7 @@ aclnnStatus aclnnLstmBackward(
       <td>-</td>
     </tr>
     <tr>
-      <td>bidirection</td>
+      <td>bidirectional</td>
       <td>输入</td>
       <td>表示是否是双向。</td>
       <td>-</td>
@@ -559,7 +578,7 @@ aclnnStatus aclnnLstmBackward(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
@@ -634,8 +653,8 @@ aclnnStatus aclnnLstmBackward(
   </tbody>
   </table>
 - **返回值：**
-  
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -648,7 +667,7 @@ aclnnStatus aclnnLstmBackward(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -953,7 +972,7 @@ int main() {
   aclTensor* dparamsArray[] = {dwi, dwh, dbi, dbh};
   auto dparamsList = aclCreateTensorList(dparamsArray, 4);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnLstmBackward第一段接口

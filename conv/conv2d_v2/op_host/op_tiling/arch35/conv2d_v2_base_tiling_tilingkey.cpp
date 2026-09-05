@@ -43,7 +43,8 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
     bool tilingModeOk = flagInfo_.mSplitModeFlag;
 
     // Condition group 3: format & dtype
-    bool formatOk = descInfo_.fMapFormat == ge::FORMAT_NCHW && !IsWeightNZFormat(descInfo_.weightFormat);
+    bool formatOk = (descInfo_.fMapFormat == ge::FORMAT_NCHW && !IsWeightNZFormat(descInfo_.weightFormat)) ||
+                    (descInfo_.fMapFormat == ge::FORMAT_NHWC && descInfo_.weightFormat == ge::FORMAT_HWCN);
     bool dtypeOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
 
@@ -164,14 +165,17 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         return CONV_NOT_SMALL_KERNEL;
     }
 
-    uint64_t ci1 = ConvCeilDiv(shapeInfo_.ci, convOpsConstParams_.k0);
+    // For group conv, ci/co are per optimized-group; NORMAL_CONV leaves groupOpt=0.
+    uint64_t groupOpt = optGroupInfo_.groupOpt == 0 ? static_cast<uint64_t>(attrInfo_.groups) : optGroupInfo_.groupOpt;
+    uint64_t ci1 = ConvCeilDiv(shapeInfo_.ci / groupOpt, convOpsConstParams_.k0);
     uint64_t fmpKSize = flagInfo_.enableC04Flag ?
                             ConvAlignB(C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
                             ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
     uint64_t weightKSize = flagInfo_.enableC04Flag ?
                                ConvAlignB(C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
                                ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
-    uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(shapeInfo_.co, numBlocksRes.nDim), convOpsConstParams_.n0);
+    uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(shapeInfo_.co / groupOpt, numBlocksRes.nDim),
+                                          convOpsConstParams_.n0);
 
     bool kAL1FullloadFlag = tilingData_.get_kAL1() == fmpKSize;
     bool kBL1FullloadFlag = tilingData_.get_kBL1() == weightKSize;
@@ -194,7 +198,20 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         al1Fullload = kAL1FullloadFlag && hoL1FullloadFlag && woL1FullloadFlag;
     }
 
-    if (!(al1Fullload && bl1Fullload && groupOk)) {
+    // FmPartload: FM not fullload L1, Weight fullload L1, NZ format, FP16*FP16 or INT8*INT8.
+    // Multiple batches per core use four FM buffers when L1 permits, otherwise the kernel serializes them.
+    bool fmPartloadCond = !al1Fullload && bl1Fullload && groupOk;
+    bool dtypeFmPartloadOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
+                              descInfo_.weightDtype == ge::DataType::DT_FLOAT16) ||
+                             (descInfo_.fMapDtype == ge::DataType::DT_INT8 &&
+                              descInfo_.weightDtype == ge::DataType::DT_INT8) ||
+                             (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
+                              descInfo_.weightDtype == ge::DataType::DT_INT8);
+    if (fmPartloadCond && dtypeFmPartloadOk && IsWeightNZFormat(descInfo_.weightFormat)) {
+        return CONV_SMALL_KERNEL_FM_PARTLOAD;
+    }
+
+    if (!(al1Fullload && bl1Fullload)) {
         return CONV_NOT_SMALL_KERNEL;
     }
 
@@ -205,10 +222,12 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     // NCHW weight: extra format + dtype + nodeType + convGroup restrictions.
     // Kernel side only implements NCHW weight for the non-NZ small-kernel path,
     // so fmap format must be NCHW to keep tiling/kernel consistent.
+    // no support get_singleCoreBatch > 1 smallkernel tiling key
     bool dtypeOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
     if (flagInfo_.mSplitModeFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW && paramInfo_.nodeType == "Conv2DV2" &&
-        flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk) {
+        flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk &&
+        descInfo_.fMapDtype == descInfo_.weightDtype && tilingData_.get_singleCoreBatch() == 1) {
         return CONV_SMALL_KERNEL;
     }
     return CONV_NOT_SMALL_KERNEL;
@@ -219,9 +238,8 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
     if (flagInfo_.disContinuousFlag) {
         return true;
     }
-    // Not support weight ub, multi-batch, N-L0 mismatch, C04.
+    // Not support weight UB, N-L0 mismatch, or C04.
     if ((tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) ||
-        static_cast<uint64_t>(tilingData_.get_singleCoreBatch()) != 1 ||
         tilingData_.get_nL0() != tilingData_.get_nBL1() || flagInfo_.enableC04Flag) {
         return true;
     }
@@ -234,11 +252,15 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
         return true;
     }
 
-    // not support a16w8 yet.
-    if (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 && descInfo_.weightDtype == ge::DataType::DT_INT8) {
+    // The A16W8 small-kernel path does not support multiple batches per core.
+    if (static_cast<uint64_t>(tilingData_.get_singleCoreBatch()) > 1 &&
+        descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 && descInfo_.weightDtype == ge::DataType::DT_INT8) {
         return true;
     }
 
+    if (tilingData_.get_innerBatch() > 1) {
+        return true;
+    }
     return false;
 }
 

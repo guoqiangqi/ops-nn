@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                       |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>       |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>       |    √     |
-|  <term>Atlas 200I/500 A2 推理产品</term>                      |     √    |
-|  <term>Atlas 推理系列产品</term>                              |     √    |
-|  <term>Atlas 训练系列产品</term>                              |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -49,7 +59,7 @@
 
 ## 函数原型
 
-每个算子分为<a href="../../../docs/zh/context/两段式接口.md">两段式接口</a>，必须先调用aclnnConvolutionGetWorkspaceSize接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用aclnnConvolution接口执行计算。
+每个算子分为<a href="../../../docs/zh/context/two_phase_api.md">两段式接口</a>，必须先调用aclnnConvolutionGetWorkspaceSize接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用aclnnConvolution接口执行计算。
 
 ```cpp
 aclnnStatus aclnnConvolutionGetWorkspaceSize(
@@ -95,7 +105,7 @@ aclnnStatus aclnnConvolution(
   <td>input（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的input，表示卷积输入。</td>
-  <td><ul><li>支持空Tensor。</li><li>数据类型需要与weight满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li></ul></td>
+  <td><ul><li>支持空Tensor。</li><li>数据类型需要与weight满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
   <td>NCL、NCHW、NCDHW</td>
   <td>3-5</td>
@@ -105,7 +115,7 @@ aclnnStatus aclnnConvolution(
   <td>weight（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的weight，表示卷积权重。</td>
-  <td><ul><li>支持空Tensor。</li><li>数据类型需要与input满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li></ul></td>
+  <td><ul><li>支持空Tensor。</li><li>数据类型需要与input满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
   <td>NCL、NCHW、NCDHW</td>
   <td>3-5</td>
@@ -115,7 +125,7 @@ aclnnStatus aclnnConvolution(
   <td>bias（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的bias，表示卷积偏置。</td>
-  <td><ul><li>无bias场景，可传入nullptr。</li><li>当transposed=false时为一维且数值与weight第一维相等；当transposed=true时为一维且数值与weight.shape[1] * groups相等，format仅支持ND格式。</li></ul></td>
+  <td><ul><li>无bias场景，可传入nullptr。</li><li>当transposed=false时为一维且数值与weight第一维相等；当transposed=true时为一维且数值与weight.shape[1] * groups相等。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16</td>
   <td>ND、NCL、NCHW、NCDHW</td>
   <td>1-5</td>
@@ -135,7 +145,7 @@ aclnnStatus aclnnConvolution(
   <td>padding（aclIntArray*）</td>
   <td>输入</td>
   <td>对input的填充。</td>
-  <td>数组长度：conv1d非转置为1或2；conv1d转置为1；conv2d为2或4；conv3d为3。值应该大于等于0。</td>
+  <td>当input的维度为3且transposed=false时，padding数组长度需等于1或2。当input的维度为3且transposed=true时，padding数组长度需等于1。当input的维度为4时，padding数组长度需等于2或4。当input的维度为5时，padding数组长度需等于3。padding值应大于等于0。</td>
   <td>INT64</td>
   <td>-</td>
   <td>-</td>
@@ -166,7 +176,7 @@ aclnnStatus aclnnConvolution(
   <td>输入</td>
   <td>转置卷积情况下，对输出所有边的填充。</td>
   <td>非转置卷积情况下忽略该配置。数组长度需等于input的维度减2。值应大于等于0，且小于stride或dilation对应维度的值。</td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -195,7 +205,7 @@ aclnnStatus aclnnConvolution(
   <td>cubeMathType（int8_t）</td>
   <td>输入</td>
   <td>用于判断Cube单元应该使用哪种计算逻辑进行运算。</td>
-  <td><ul><li>如果输入的数据类型存在<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>，该参数默认对互推导后的数据类型进行处理。</li>
+  <td><ul><li>如果输入的数据类型存在<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>，该参数默认对互推导后的数据类型进行处理。</li>
     <li>支持的枚举值如下：</li>
     <ul><li> 0（KEEP_DTYPE）：保持输入数据类型进行计算。</li></ul>
     <ul><li> 1（ALLOW_FP32_DOWN_PRECISION）：允许FLOAT降低精度计算，提升性能。</li></ul>
@@ -230,7 +240,7 @@ aclnnStatus aclnnConvolution(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见<a href="../../../docs/zh/context/aclnn返回码.md">aclnn返回码</a>。
+  aclnnStatus：返回状态码，具体参见<a href="../../../docs/zh/context/aclnn_return_code.md">aclnn返回码</a>。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -240,7 +250,7 @@ aclnnStatus aclnnConvolution(
     <col style="width:1050px">
     </colgroup>
    <thead>
-   
+
   <tr>
   <td>返回值</td>
   <td>错误码</td>
@@ -262,8 +272,8 @@ aclnnStatus aclnnConvolution(
   <tr><td align="left">output的shape不满足infershape结果。</td></tr>
   <tr><td align="left">outputPadding值不满足要求。</td></tr>
   <tr><td align="left">input、weight、bias、output传入的空Tensor中部分维度为零的不满足要求。</td></tr>
-  <tr><td align="left">input空间尺度在padding操作后小于weight（经过dilation扩张（如存在dilation>1的情况））的空间尺度（非transpose模式下）。</td></tr>
-  <tr><td align="left">transpose模式下bias的shape不为1。</td></tr>
+  <tr><td align="left">transposed=false时，input空间尺度在padding操作后小于weight（经过dilation扩张（如存在dilation>1的情况））的空间尺度。</td></tr>
+  <tr><td align="left">transposed=true时，bias的shape不为1。</td></tr>
   <tr><td align="left">stride、dilation小于0情况下不满足要求。</td></tr>
   <tr><td align="left">当前处理器不支持卷积。</td></tr>
   <tr>
@@ -312,7 +322,7 @@ aclnnStatus aclnnConvolution(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见<a href="../../../docs/zh/context/aclnn返回码.md">aclnn返回码</a>。
+  aclnnStatus：返回状态码，具体参见<a href="../../../docs/zh/context/aclnn_return_code.md">aclnn返回码</a>。
 
 ## 约束说明
 
@@ -329,10 +339,18 @@ aclnnStatus aclnnConvolution(
    <thead>
     <tr>
      <th>约束类型</th>
+     <!-- npu="A3,910b" id7 -->
      <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <!-- end id7 -->
+     <!-- npu="310b" id8 -->
      <th><term>Atlas 200I/500 A2 推理产品</term></th>
+     <!-- end id8 -->
+     <!-- npu="310p" id9 -->
      <th><term>Atlas 推理系列产品</term></th>
+     <!-- end id9 -->
+     <!-- npu="950" id10 -->
      <th><term>Ascend 950PR/Ascend 950DT</term></th>
+     <!-- end id10 -->
    </tr>
    </thead>
    <tbody>
@@ -471,9 +489,9 @@ aclnnStatus aclnnConvolution(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -575,10 +593,10 @@ int aclnnConvolutionTest(int32_t deviceId, aclrtStream& stream)
   std::vector<float> inputData(GetShapeSize(shapeInput), 1);
   std::vector<float> weightData(GetShapeSize(shapeWeight), 1);
   std::vector<float> outputData(GetShapeSize(shapeResult), 1);
-  convStrides = {1, 1, 1, 1};
-  convPads = {0, 0, 0, 0};
-  convOutPads = {0, 0, 0, 0};
-  convDilations = {1, 1, 1, 1};
+  convStrides = {1, 1};
+  convPads = {0, 0};
+  convOutPads = {0, 0};
+  convDilations = {1, 1};
 
   // 创建input aclTensor
   ret = CreateAclTensor(inputData, shapeInput, &deviceDataA, aclDataType::ACL_FLOAT, &input);

@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -28,11 +38,11 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachSubListInplaceGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnForeachSubListInplace”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnForeachSubListInplaceGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnForeachSubListInplace”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnForeachSubListInplaceGetWorkspaceSize(
-  const aclTensorList     *x1,
+  aclTensorList           *x1Ref,
   const aclTensorList     *x2,
   const aclTensor         *alpha,
   uint64_t                *workspaceSize,
@@ -74,20 +84,20 @@ aclnnStatus aclnnForeachSubListInplace(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x1（aclTensorList*）</td>
+      <td>x1Ref（aclTensorList*）</td>
       <td>输入/输出</td>
       <td>表示进行减法运算中被减数的输入和输出张量列表，对应公式中的`x1`。</td>
       <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>x2（aclTensorList*）</td>
       <td>输入</td>
       <td>表示进行减法运算中减数的张量列表，对应公式中的`x2`。</td>
-      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。</li></ul></td>
+      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1Ref`的数据类型、数据格式和shape一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -97,7 +107,7 @@ aclnnStatus aclnnForeachSubListInplace(
       <td>alpha（aclTensor*）</td>
       <td>输入</td>
       <td>表示进行减法运算中减数的系数，对应公式中的`alpha`。</td>
-      <td><ul><li>不支持空tensor。</li><li>元素个数为1。</li><li>数据类型与入参`x1`的数据类型具有一定对应关系：<ul><li>当`x1`的数据类型为FLOAT32、FLOAT16、INT32时，数据类型与`x1`的数据类型保持一致。</li><li>当`x1`的数据类型为BFLOAT16时，数据类型支持FLOAT32。</li></ul></li></ul></td>
+      <td><ul><li>不支持空tensor。</li><li>元素个数为1。</li><li>数据类型与入参`x1Ref`的数据类型具有一定对应关系：<ul><li>当`x1Ref`的数据类型为FLOAT32、FLOAT16、INT32时，数据类型与`x1Ref`的数据类型保持一致。</li><li>当`x1Ref`的数据类型为BFLOAT16时，数据类型支持FLOAT32。</li></ul></li></ul></td>
       <td>FLOAT32、FLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -128,7 +138,7 @@ aclnnStatus aclnnForeachSubListInplace(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -148,26 +158,32 @@ aclnnStatus aclnnForeachSubListInplace(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x1、x2、alpha是空指针。</td>
+      <td>传入的x1Ref、x2、alpha是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
-      <td>x1、x2、alpha的数据类型不在支持的范围之内。</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>x1Ref、x2、alpha的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x1、x2的数据类型不一致。</td></tr>
+      <td>x1Ref、x2的数据类型不一致。</td></tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
-      <td>x1、x2的shape不满足约束。</td>
+      <td>x1Ref、x2中存在空指针Tensor。</td>
     </tr>
     <tr>
-      <td>x1、x2中的Tensor的数据类型不一致。</td></tr>
+      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="5">561002</td>
+      <td>x1Ref、x2的shape不满足约束。</td>
+    </tr>
     <tr>
-      <td>x1、x2中的Tensor维度超过8维。</td></tr>
+      <td>x1Ref、x2中的Tensor的数据类型不一致。</td></tr>
+    <tr>
+      <td>x1Ref、x2中的Tensor维度超过8维。</td></tr>
     <tr>
       <td>alpha元素个数不为1。</td>
+    </tr>
+    <tr>
+      <td>x1Ref、x2的Tensor数量不一致。</td>
     </tr>
   </tbody>
   </table>
@@ -213,7 +229,7 @@ aclnnStatus aclnnForeachSubListInplace(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -222,7 +238,7 @@ aclnnStatus aclnnForeachSubListInplace(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -359,6 +375,7 @@ int main() {
   std::vector<float> self1Data(size, 0);
   ret = aclrtMemcpy(self1Data.data(), self1Data.size() * sizeof(self1Data[0]), input1DeviceAddr,
                     size * sizeof(self1Data[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("out1 result[%ld] is: %f\n", i, self1Data[i]);
   }

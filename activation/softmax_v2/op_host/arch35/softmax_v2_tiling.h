@@ -39,12 +39,13 @@ END_TILING_DATA_DEF;
 
 // ar全载
 BEGIN_TILING_DATA_DEF(SoftmaxV2ARTilingData)
-TILING_DATA_FIELD_DEF(int64_t, a);            // x输入行数，A轴大小
-TILING_DATA_FIELD_DEF(int64_t, r);            // x输入列数，R轴大小
-TILING_DATA_FIELD_DEF(int64_t, rAligned);     // x输入列数，R轴大小
-TILING_DATA_FIELD_DEF(int64_t, ubFactor);     // UB内一次循环处理的a_in_in
-TILING_DATA_FIELD_DEF(int64_t, aBlockFactor); // 单核处理的行数a_in
-TILING_DATA_FIELD_DEF(int64_t, rLoopCount);   // r / VL_Len
+TILING_DATA_FIELD_DEF(int64_t, a);             // x输入行数，A轴大小
+TILING_DATA_FIELD_DEF(int64_t, r);             // x输入列数，R轴大小
+TILING_DATA_FIELD_DEF(int64_t, rAligned);      // x输入列数，R轴大小
+TILING_DATA_FIELD_DEF(int64_t, ubFactor);      // UB内一次循环处理的a_in_in
+TILING_DATA_FIELD_DEF(int64_t, aBlockFactor);  // 单核处理的行数a_in
+TILING_DATA_FIELD_DEF(int64_t, rLoopCount);    // r / VL_Len
+TILING_DATA_FIELD_DEF(int64_t, binaryTmpSize); // binaryTmpLocalTensor的字节大小
 END_TILING_DATA_DEF;
 
 // ar重计算
@@ -153,14 +154,13 @@ constexpr int64_t DOUBLE_BUFFER = 2;
 
 constexpr int64_t FLOAT32_BYTES = 4;
 constexpr int64_t FLOAT16_BYTES = 2;
-constexpr int64_t FP32_BLOCK_ALIGN_NUM = 8;
-constexpr int64_t FP16_BLOCK_ALIGN_NUM = 16;
 constexpr int64_t DATA_BLOCK_COUNT = 16;
 constexpr int64_t MAX_A_LEN = 160;
 constexpr int64_t MIN_A_LEN = 5;
 
 constexpr int64_t DIM_NUM_ONE = 1;
 constexpr int64_t MAX_DIMS = 8;
+constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
 
 // binary add
 constexpr int64_t CONST_ZERO = 0;
@@ -254,6 +254,7 @@ protected:
 
     int64_t reduceAxes_;
     bool halfToFloat_;
+    bool enableBatchInvariant_{false};
 };
 
 // ar小尾轴

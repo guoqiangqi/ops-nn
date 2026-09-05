@@ -147,7 +147,8 @@ struct MatmulMultiBlockWithOutQue {
     using ScheduleType = KernelMultiBlockOnKAxis;
     using SingleShape = SingleCoreShape;
     constexpr static uint64_t fullLoadMode = FULL_LOAD_MODE_;
-    constexpr static bool enableRelu = (FUSED_OP_TYPE_ == OP_TYPE_RELU);
+    constexpr static bool enableRelu = (FUSED_OP_TYPE_ == OP_TYPE_RELU || FUSED_OP_TYPE_ == OP_TYPE_RELU_QUANT);
+    constexpr static bool enableQuant = (FUSED_OP_TYPE_ == OP_TYPE_QUANT || FUSED_OP_TYPE_ == OP_TYPE_RELU_QUANT);
     constexpr static bool enableAdd = (FUSED_OP_TYPE_ == OP_TYPE_ADD);
     constexpr static bool enableMul = (FUSED_OP_TYPE_ == OP_TYPE_MUL);
     constexpr static bool enableGelu = (FUSED_OP_TYPE_ == OP_TYPE_GELU_ERF || FUSED_OP_TYPE_ == OP_TYPE_GELU_TANH);
@@ -199,7 +200,8 @@ struct MatmulIterBatch {
     using SingleShape = SingleCoreShape;
     constexpr static bool ENABLE_INTRINSICS_CHECK = false;
     constexpr static MatMulL0C2Out enableSync = EnableSync;
-    constexpr static bool enableRelu = (FUSED_OPTYPE_ == OP_TYPE_RELU);
+    constexpr static bool enableRelu = (FUSED_OPTYPE_ == OP_TYPE_RELU || FUSED_OPTYPE_ == OP_TYPE_RELU_QUANT);
+    constexpr static bool enableQuant = (FUSED_OPTYPE_ == OP_TYPE_QUANT || FUSED_OPTYPE_ == OP_TYPE_RELU_QUANT);
 };
 
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FUSED_OPTYPE_ = OP_TYPE_EMPTY>
@@ -365,6 +367,26 @@ template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct MatmulToVector {
     using ScheduleType = KernelMatmulToVector;
     using SingleShape = SingleCoreShape;
+};
+
+// antiquant scale 模式，供 wqbmmv2 ASW（A16W8）路径使用
+enum class WqbmmAntiQuantMode : uint8_t {
+    PER_TENSOR = 0,
+    PER_CHANNEL = 1,
+};
+
+/**
+ * @struct WqbmmMatmulWithoutQuePolicy
+ * @brief wqbmmv2 ASW 路径的编译期 policy，携带 antiquant 模式
+ */
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>,
+          WqbmmAntiQuantMode ANTIQUANT_MODE = WqbmmAntiQuantMode::PER_TENSOR>
+struct WqbmmMatmulWithoutQuePolicy {
+    using SingleShape = SingleCoreShape;
+    static constexpr uint64_t fullLoadMode = 0;
+    static constexpr WqbmmAntiQuantMode antiQuantMode = ANTIQUANT_MODE;
+    static constexpr bool enablePerTensorScale = (ANTIQUANT_MODE == WqbmmAntiQuantMode::PER_TENSOR);
+    static constexpr bool enablePerChannelScale = (ANTIQUANT_MODE == WqbmmAntiQuantMode::PER_CHANNEL);
 };
 
 } // namespace Gemm

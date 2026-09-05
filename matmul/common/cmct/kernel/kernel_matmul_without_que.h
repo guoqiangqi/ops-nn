@@ -194,7 +194,7 @@ public:
     {
         BlockMmadParams mmadParams = BlockMmadBuilder::InitParams(args.mmadArgs);
         // mmad params with epiligue takes workspaceGm as output
-        Params params = {args.problemShape, mmadParams, {}};
+        Params params = {args.problemShape, mmadParams, {}, {}};
         return params;
     }
 
@@ -235,8 +235,11 @@ public:
 #endif
         SetMMLayoutTransform(true);
         blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
-            problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(),
-            static_cast<uint8_t>(bs.GetShiftValue()), bs.GetNonContinuousParams(), bs.isSplitSingleK_);
+            problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetNonContinuousParams(),
+            bs.isSplitSingleK_, static_cast<uint8_t>(bs.GetShiftValue()));
+        if constexpr (BlockMmadOp::DispatchPolicy::enableQuant) {
+            blockMmadOp.CacheQuantScalar(LoadQuantScalarFromGm(params.mmadParams.quantScaleGmAddr));
+        }
         // Process tiles in ping-pong mode
         if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
             blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB>(bGlobal_, Get<MNK_N>(problemShape_),
@@ -270,6 +273,7 @@ public:
                             blockCoord, problemShape_, transA, transB, isBias_, bs.GetNonContinuousParams(), blockShape,
                             tileL1, bs.GetSplitOffset(), bs.GetTailParams(), bs.isSplitSingleK_);
                         if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
+                            SetMMLayoutTransform(false);
 #if __NPU_ARCH__ != 5102
                             UnsetHf32(isHf32);
 #endif

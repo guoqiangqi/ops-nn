@@ -13,6 +13,7 @@ function(add_opbase_ut_common)
         return()
     endif()
     add_library(opbase_ut_common STATIC
+        ${PROJECT_SOURCE_DIR}/tests/ut/empty.cpp
         $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
         $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
         $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
@@ -59,6 +60,7 @@ function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
     )
 
     target_compile_options(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
+        ${UT_DEBUG_FLAG}
         -fno-access-control
     )
 
@@ -107,6 +109,7 @@ function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
     )
 
     target_compile_options(${OP_INFERSHAPE_MODULE_NAME}_cases_obj PRIVATE
+        ${UT_DEBUG_FLAG}
         -fno-access-control
     )
 
@@ -123,6 +126,57 @@ function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
     target_link_libraries(${OP_INFERSHAPE_MODULE_NAME}_static_lib PRIVATE
         ${OP_INFERSHAPE_MODULE_NAME}_common_obj
         ${OP_INFERSHAPE_MODULE_NAME}_cases_obj
+        opbase_ut_common
+    )
+endfunction()
+
+function(add_framework_ut_modules OP_FRAMEWORK_MODULE_NAME)
+    # 与 tiling/infershape UT 模块逻辑类似：ONNX 插件（framework）解析逻辑属 host 侧，
+    # 用例按算子拆分存放于各算子 tests/ut/framework 目录下，统一汇入 op_host UT 可执行文件。
+    set(UT_COMMON_INC ${PROJECT_SOURCE_DIR}/tests/ut/common)
+    add_opbase_ut_common()
+    # add framework (onnx plugin) ut test cases obj
+    # 零源兜底由 add_modules_ut_sources 的 framework 分支 if(OPFRAMEWORK_FILTERED_SRC) 守卫保证（对齐 tiling/infershape）
+    add_library(${OP_FRAMEWORK_MODULE_NAME}_cases_obj OBJECT)
+    add_dependencies(${OP_FRAMEWORK_MODULE_NAME}_cases_obj json)
+    target_include_directories(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
+        ${UT_COMMON_INC}
+        ${ONNX_PLUGIN_INCLUDE}
+        ${JSON_INCLUDE}
+        ${GTEST_INCLUDE}
+        ${OPBASE_INC_DIRS}
+        ${PROJECT_SOURCE_DIR}/common/inc
+        ${ASCEND_DIR}/include
+        ${ASCEND_DIR}/pkg_inc
+        ${ASCEND_DIR}/include/external
+        ${ASCEND_DIR}/include/exe_graph
+        ${ASCEND_DIR}/include/base/context_builder
+    )
+    target_link_libraries(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
+        $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
+        $<BUILD_INTERFACE:dlog_headers>
+        metadef
+        graph
+        gtest
+    )
+
+    target_compile_options(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
+        ${UT_DEBUG_FLAG}
+        -fno-access-control
+        -Dgoogle=ascend_private
+    )
+
+    target_compile_definitions(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
+        _GLIBCXX_USE_CXX11_ABI=0
+        LOG_CPP
+    )
+
+    # add framework ut static lib
+    add_library(${OP_FRAMEWORK_MODULE_NAME}_static_lib STATIC
+        $<TARGET_OBJECTS:${OP_FRAMEWORK_MODULE_NAME}_cases_obj>
+    )
+    target_link_libraries(${OP_FRAMEWORK_MODULE_NAME}_static_lib PRIVATE
+        ${OP_FRAMEWORK_MODULE_NAME}_cases_obj
         opbase_ut_common
     )
 endfunction()
@@ -150,6 +204,10 @@ function(add_opapi_ut_modules OP_API_MODULE_NAME)
             $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
             $<BUILD_INTERFACE:dlog_headers>
             gtest
+            )
+    target_compile_options(${OP_API_MODULE_NAME}_cases_obj PRIVATE
+            ${UT_DEBUG_FLAG}
+            -fno-access-control
             )
 endfunction()
 
@@ -190,7 +248,7 @@ function(add_opkernel_ut_modules OP_KERNEL_MODULE_NAME)
         target_link_libraries(${OP_KERNEL_MODULE_NAME}_${socVersion}_cases PRIVATE
             $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
             ${OP_KERNEL_MODULE_NAME}_common_obj
-            gcov
+            $<$<BOOL:${ENABLE_COVERAGE}>:gcov>
         )
     endforeach()
 endfunction()
@@ -212,7 +270,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}
-        ${PROJECT_SOURCE_DIR}/common/graph_fusion
+        ${PROJECT_SOURCE_DIR}/common/inc/op_graph
         ${PROJECT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/external
@@ -236,6 +294,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
     )
 
     target_compile_options(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+            ${UT_DEBUG_FLAG}
             -fno-access-control
     )
 
@@ -280,7 +339,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
     if(NOT TARGET ${AICPU_OP_KERNEL_MODULE_NAME}_cases_obj)
         add_library(${AICPU_OP_KERNEL_MODULE_NAME}_cases_obj OBJECT ${UT_PATH}/empty.cpp)
     endif()
-    target_link_libraries(${AICPU_OP_KERNEL_MODULE_NAME}_cases_obj PRIVATE gcov -ldl)
+    target_link_libraries(${AICPU_OP_KERNEL_MODULE_NAME}_cases_obj PRIVATE $<$<BOOL:${ENABLE_COVERAGE}>:gcov> -ldl)
     target_sources(${AICPU_OP_KERNEL_MODULE_NAME}_cases_obj PRIVATE ${OP_KERNEL_AICPU_UT_UTILS_SRC})
 
     ## add opkernel ut cases shared lib: libnn_aicpu_op_kernel_ut_cases.so
@@ -380,6 +439,29 @@ function(add_modules_ut_sources)
         target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPGRAPH_SRCS})
         message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPGRAPH_SRCS}")
     endif()
+
+    string(FIND "${MODULE_HOSTNAME}_cases_obj" "framework" FRAMEWORK_FOUND_INDEX)
+    if(${FRAMEWORK_FOUND_INDEX} GREATER_EQUAL 0)
+        file(GLOB OPHOST_FRAMEWORK_SRCS ${MODULE_DIR}/test_*_onnx_plugin.cpp)
+        # common 集中目录多算子共目录：--ops 模式按文件名逐文件过滤，仅留命中算子的用例；全量模式全收
+        set(OPFRAMEWORK_FILTERED_SRC "")
+        foreach(_src ${OPHOST_FRAMEWORK_SRCS})
+            get_filename_component(_src_name ${_src} NAME_WE)
+            string(REGEX REPLACE "^test_(.*)_onnx_plugin$" "\\1" _op_name "${_src_name}")
+            if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND (NOT _op_name IN_LIST ASCEND_OP_NAME))
+                continue()
+            endif()
+            list(APPEND OPFRAMEWORK_FILTERED_SRC ${_src})
+        endforeach()
+        # 对齐 tiling/infershape 的 `AND <SRCS>` 守卫：过滤后为空则不创建 module，避免 cases_obj 零源报错
+        if(OPFRAMEWORK_FILTERED_SRC)
+            if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+                add_framework_ut_modules(${OP_FRAMEWORK_MODULE_NAME})
+            endif()
+            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPFRAMEWORK_FILTERED_SRC})
+            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPFRAMEWORK_FILTERED_SRC}")
+        endif()
+    endif()
 endfunction()
 
 if (UT_TEST_ALL OR OP_KERNEL_UT)
@@ -387,11 +469,60 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
 endif()
 
 # supportedSocVersion: ascend310p ascend910B1 ascend950pr_9599 ascend350_355e
-function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
+# usage: AddOpTestCase([opName] supportedSocVersion otherCompileOptions [DEPENDENCY_OPS...] [UT_SRC_DIR dir] [MULTI_KERNEL_TARGET])
+#   [opName]            - 算子名称，可缺省；不传时自动从目录推导（优先 OP_DIR 全局变量，其次当前目录三级推导）
+#   supportedSocVersion - 支持的芯片版本，如 "ascend910B1" 或 "ascend950pr_9599"，多个用空格分隔
+#   otherCompileOptions - 编译选项，如 "-DDTYPE_X1=half -DDTYPE_X2=half"
+#   [DEPENDENCY_OPS...] - 可变位置参数：依赖的算子名列表（如 mat_mul_v3 batch_mat_mul_v3），缺省无依赖
+#   [UT_SRC_DIR dir]    - 指定 UT 源码目录，缺省时自适应：tests/ut/op_kernel 内调用取当前目录，否则取 ${CMAKE_CURRENT_SOURCE_DIR}/tests/ut/op_kernel
+#   [MULTI_KERNEL_TARGET] - 标记多 kernel target，使能后 GLOB 仅搜索 target_dir 目录下的用例文件
+function(AddOpTestCase)
+    # opName 可缺省：当 ARGV0 以 "ascend" 开头时认为是 socVersion，opName 自动推导
+    if("${ARGV0}" MATCHES "^ascend")
+        set(opName "")
+        set(_socVersion "${ARGV0}")
+        set(_otherCompileOptions "${ARGV1}")
+        set(_remainingArgs "")
+        math(EXPR _lastIdx "${ARGC} - 1")
+        foreach(_i RANGE 2 ${_lastIdx})
+            list(APPEND _remainingArgs "${ARGV${_i}}")
+        endforeach()
+        if(DEFINED OP_DIR AND NOT "${OP_DIR}" STREQUAL "")
+            get_filename_component(opName "${OP_DIR}" NAME)
+        else()
+            get_filename_component(UT_DIR ${CMAKE_CURRENT_SOURCE_DIR} DIRECTORY)
+            get_filename_component(TESTS_DIR ${UT_DIR} DIRECTORY)
+            get_filename_component(OP_NAME_DIR ${TESTS_DIR} DIRECTORY)
+            get_filename_component(opName ${OP_NAME_DIR} NAME)
+        endif()
+        set(supportedSocVersion "${_socVersion}")
+        set(otherCompileOptions "${_otherCompileOptions}")
+        set(ARGN "${_remainingArgs}")
+    else()
+        set(opName "${ARGV0}")
+        set(supportedSocVersion "${ARGV1}")
+        set(otherCompileOptions "${ARGV2}")
+        math(EXPR _lastIdx "${ARGC} - 1")
+        set(_remainingArgs "")
+        foreach(_i RANGE 3 ${_lastIdx})
+            list(APPEND _remainingArgs "${ARGV${_i}}")
+        endforeach()
+        set(ARGN "${_remainingArgs}")
+    endif()
     set(DEPENDENCY_OPS "")
     set(temp_ops "")
+    set(_ut_src_dir "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(NOT CMAKE_CURRENT_SOURCE_DIR MATCHES "/tests/ut/op_kernel$")
+        set(_ut_src_dir "${CMAKE_CURRENT_SOURCE_DIR}/tests/ut/op_kernel")
+    endif()
+    set(_expect_ut_src_dir FALSE)
     foreach(arg ${ARGN})
-        if("${arg}" STREQUAL "MULTI_KERNEL_TARGET")
+        if("${arg}" STREQUAL "UT_SRC_DIR")
+            set(_expect_ut_src_dir TRUE)
+        elseif(_expect_ut_src_dir)
+            set(_ut_src_dir "${arg}")
+            set(_expect_ut_src_dir FALSE)
+        elseif("${arg}" STREQUAL "MULTI_KERNEL_TARGET")
             set(multi_kernel_target "TRUE")
         else()
             list(APPEND temp_ops ${arg})
@@ -403,9 +534,15 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     string(FIND "${opCategoryDir}" "/" firstSlashPos)
     string(SUBSTRING "${opCategoryDir}" 0 ${firstSlashPos} opCategory)
 
-    get_filename_component(UT_DIR ${CMAKE_CURRENT_SOURCE_DIR} DIRECTORY)
-    get_filename_component(TESTS_DIR ${UT_DIR} DIRECTORY)
-    get_filename_component(OP_NAME_DIR ${TESTS_DIR} DIRECTORY)
+    # 优先使用 add_op_subdirectory 设置的全局 OP_DIR/OP_NAME（算子顶层调用），
+    # 缺失时回退原3级目录推导（tests/ut/op_kernel 内调用）
+    if(DEFINED OP_DIR AND NOT "${OP_DIR}" STREQUAL "")
+        set(OP_NAME_DIR ${OP_DIR})
+    else()
+        get_filename_component(UT_DIR ${CMAKE_CURRENT_SOURCE_DIR} DIRECTORY)
+        get_filename_component(TESTS_DIR ${UT_DIR} DIRECTORY)
+        get_filename_component(OP_NAME_DIR ${TESTS_DIR} DIRECTORY)
+    endif()
     get_filename_component(OP_NAME ${OP_NAME_DIR} NAME)
     list(FIND ASCEND_OP_NAME ${OP_NAME} INDEX)
     ## if "--ops" is not NULL, opName not include, jump over. if "--ops" is NULL, include all.
@@ -438,6 +575,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/impl/c_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/impl/c_api
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/include/c_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/include/c_api
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/pooling/pool_utils/op_kernel ${CMAKE_BINARY_DIR}/tbe/ascendc/common/pool_utils
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/pool_3d_common
@@ -552,13 +690,14 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         target_compile_definitions(${opName}_${socVersion}_tiling_tmp PRIVATE
                 LOG_CPP
                 _GLIBCXX_USE_CXX11_ABI=0
+                ASCEND_COMPUTE_UNIT="${ASCEND_COMPUTE_UNIT}"
                 )
         target_link_libraries(${opName}_${socVersion}_tiling_tmp PRIVATE
                 $<BUILD_INTERFACE:dlog_headers>
                 -Wl,--whole-archive
                     tiling_api
                 -Wl,--no-whole-archive
-                gcov
+                $<$<BOOL:${ENABLE_COVERAGE}>:gcov>
                 metadef
                 register
                 opp_registry
@@ -571,8 +710,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         ## gen ascendc tiling head files
         set(tilingFile ${CMAKE_CURRENT_BINARY_DIR}/${opName}_tiling_data.h)
         set(foreachTilingFile ${OPS_NN_DIR}/foreach/foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_def.h)
-        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${opName}_tiling_def.h")
-            set(compileOptions -include "${CMAKE_CURRENT_SOURCE_DIR}/${opName}_tiling_def.h")
+        if(EXISTS "${_ut_src_dir}/${opName}_tiling_def.h")
+            set(compileOptions -include "${_ut_src_dir}/${opName}_tiling_def.h")
         else()
             if(${opCategory} STREQUAL "foreach")
                 set(compileOptions -include ${foreachTilingFile})
@@ -649,12 +788,12 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         ## add object: ${opName}_${socVersion}_cases_obj
         get_target_dir(${lowerSocVersion} target_dir)
         if(target_dir STREQUAL "")
-            file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/${testCaseFileName}*.cpp)
+            file(GLOB OPKERNEL_CASES_SRC ${_ut_src_dir}/${testCaseFileName}*.cpp)
         else()
             if(NOT DEFINED multi_kernel_target)
-                file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/${testCaseFileName}*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/${target_dir}/${testCaseFileName}*.cpp)
+                file(GLOB OPKERNEL_CASES_SRC ${_ut_src_dir}/${testCaseFileName}*.cpp ${_ut_src_dir}/${target_dir}/${testCaseFileName}*.cpp)
             else()
-                file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/${target_dir}/${testCaseFileName}*.cpp)
+                file(GLOB OPKERNEL_CASES_SRC ${_ut_src_dir}/${target_dir}/${testCaseFileName}*.cpp)
             endif()
         endif()
 
@@ -666,7 +805,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
             add_library(opkernel_${opName} OBJECT ${OPKERNEL_CASES_SRC} ${kernelFile})
             add_dependencies(opkernel_${opName} ${gen_tiling_head_tag} ${KERNEL_COPY_TARGET})
             target_compile_options(opkernel_${opName} PRIVATE
-                -g ${compileOptions} -DUT_SOC_VERSION="${socVersion}" -DKERNELUT=1
+                ${UT_DEBUG_FLAG} ${compileOptions} -DUT_SOC_VERSION="${socVersion}" -DKERNELUT=1
             )
             target_link_libraries(opkernel_${opName} PRIVATE
                 $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
@@ -674,6 +813,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 gtest
             )
             target_include_directories(opkernel_${opName} PRIVATE
+                ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/include
+                ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
                 ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc/include
                 ${ASCEND_DIR}/include/base/context_builder
                 ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel
@@ -691,7 +832,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 add_library(opkernel_${src_name} OBJECT ${src_file})
                 add_dependencies(opkernel_${src_name} ${gen_tiling_head_tag} ${KERNEL_COPY_TARGET})
                 target_compile_options(opkernel_${src_name} PRIVATE
-                    -g ${compileOptions} -DUT_SOC_VERSION="${socVersion}"
+                    ${UT_DEBUG_FLAG} ${compileOptions} -DUT_SOC_VERSION="${socVersion}"
                 )
                 target_link_libraries(opkernel_${src_name} PRIVATE
                     $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
@@ -699,6 +840,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                     gtest
                 )
                 target_include_directories(opkernel_${src_name} PRIVATE
+                    ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/include
+                    ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
                     ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc/include
                     ${ASCEND_DIR}/include/base/context_builder
                     ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel
@@ -743,7 +886,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
             ${OPKERNEL_CASES_SRC}
             )
     target_compile_options(${opName}_cases_obj PRIVATE
-            -g
+            ${UT_DEBUG_FLAG}
             )
     message(STATUS "111******************** ${AICPU_INCLUDE}")
     ## add op_kernel_aicpu test header file search path, so that header files can be referenced based on relative path

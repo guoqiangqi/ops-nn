@@ -26,10 +26,15 @@ namespace ops {
 namespace ConvBackpropFusionUtils {
 
 // Conv Backprop 公共常量定义
+constexpr int32_t INPUT_2D_DIM = 4;
+constexpr size_t UNKNOWN_RANK_DIM = 1;
+constexpr int64_t UNKNOWN_RANK_DIM_VALUE = -2;
 constexpr int32_t CONV_DIM_LENGTH = 5;
 constexpr int32_t OUTPUT_INDEX = 0;
 constexpr int32_t OUT_BACKPROP_INDEX = 2;
 constexpr int64_t HF32_PRECISION_MODE_INT = 0x40;
+constexpr int64_t REQUIRED_STRIDE_VALUE = 2;   // 融合约束：H/W维度stride必须为2
+constexpr int64_t REQUIRED_DILATION_VALUE = 1; // 融合约束：H/W维度dilation必须为1
 
 // Transpose 算子的输入输出索引常量
 constexpr int32_t TRANSPOSE_INPUT_X_INDEX = 0;    // Transpose 第一个输入（x）的索引
@@ -116,6 +121,8 @@ public:
 
     static bool CheckSocAndIntrinsic(const std::map<std::string, NpuArch>& supportSocList, NpuArch& npuArch);
 
+    static bool IsArch35();
+
     static bool GetNodeName(const ge::GNode& node, std::string& nodeName);
 
     static int64_t GetAiCoreCount();
@@ -125,6 +132,10 @@ public:
     static bool CreateTransposeNode(ge::es::EsGraphBuilder& builder, const TransposeNodeConfig& config,
                                     ge::es::EsTensorHolder& output, ge::TensorDesc& outDesc,
                                     const ge::AscendString& opType);
+
+    static bool CreateTransposeDNode(ge::es::EsGraphBuilder& builder, const TransposeNodeConfig& config,
+                                     ge::es::EsTensorHolder& output, ge::TensorDesc& outDesc,
+                                     const ge::TensorDesc& inputDesc, const ge::AscendString& opType);
 
     static int32_t GetExpandAxis(ge::Format format2D);
     static ge::Format Get3DFormat(ge::Format format2D);
@@ -141,6 +152,12 @@ public:
                             std::string& dataFormat, std::vector<int64_t>* outputPadding = nullptr);
 
     static void ExpandOutputDesc(const ge::TensorDesc& output2DDesc, ge::TensorDesc& output3DDesc);
+
+private:
+    static bool CreateTransposeNodeImpl(ge::es::EsGraphBuilder& builder, const TransposeNodeConfig& config,
+                                        ge::es::EsTensorHolder& output, ge::TensorDesc& outDesc,
+                                        const ge::TensorDesc* inDescOverride, bool isTransposeD,
+                                        const ge::AscendString& opType);
 };
 
 } // namespace ConvBackpropFusionUtils

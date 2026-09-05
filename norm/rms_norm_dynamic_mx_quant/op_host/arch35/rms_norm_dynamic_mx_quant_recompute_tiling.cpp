@@ -96,8 +96,8 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::ExpandBaseN()
 {
     while (baseN_ * CONST_TWO <= numN_ && GetUbSize(baseN_ * CONST_TWO) <= ubSize_) {
         baseN_ *= CONST_TWO;
-        OP_LOGD(context_->GetNodeName(), "baseN*2: %ld, GetUbSize: %ld, ubSize_: %ld.", baseN_ * 2,
-                GetUbSize(baseN_ * 2), ubSize_);
+        OP_LOGD(context_->GetNodeName(), "baseN*2: %ld, GetUbSize: %ld, ubSize_: %ld.", baseN_ * CONST_TWO,
+                GetUbSize(baseN_ * CONST_TWO), ubSize_);
     }
     OP_LOGI(context_->GetNodeName(), "baseN: %ld, GetUbSize: %ld, ubSize_: %ld.", baseN_, GetUbSize(baseN_), ubSize_);
 
@@ -237,7 +237,7 @@ ge::graphStatus RmsNormDynamicMxQuantRecomputeTiling::PostTiling()
 
     size_t tilingDataSize = sizeof(tilingData_);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void*>(&tilingData_), tilingDataSize);
+                           &tilingData_, tilingDataSize);
     OP_CHECK_IF(ret != EOK, OP_LOGE(context_->GetNodeName(), "memcpy_s failed."), return ge::GRAPH_FAILED);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
 

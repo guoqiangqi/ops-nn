@@ -26,15 +26,7 @@ namespace optiling {
 constexpr int64_t DEFAULT_BIN_ADD_R_FACTOR = 128;
 constexpr int64_t UB_COMPUTE_FACTOR = 11;
 
-bool SoftmaxV2ARARecomputeTiling::IsCapable()
-{
-    // a0_为1的场景走AR模板
-    OP_CHECK_IF(a0_ == DIM_NUM_ONE,
-                OP_LOGI(context_->GetNodeName(),
-                        "ARA recompute template is not capable. merged shape is (%ld, %ld, %ld).", a1_, r_, a0_),
-                return false);
-    return true;
-}
+bool SoftmaxV2ARARecomputeTiling::IsCapable() { return true; }
 
 int64_t SoftmaxV2ARARecomputeTiling::GetCacheID(const int64_t idx)
 {
@@ -74,10 +66,10 @@ ge::graphStatus SoftmaxV2ARARecomputeTiling::DoOpTiling()
 {
     OP_CHECK_IF(
         ComputeBinaryAddParams() != ge::GRAPH_SUCCESS,
-        OP_LOGI(context_->GetNodeName(), "ARA recompute template is not capable, compute bianary add tiling not ok."),
+        OP_LOGI(context_->GetNodeName(), "ARA recompute template is not capable, compute binary add tiling not ok."),
         return ge::GRAPH_PARAM_INVALID);
 
-    a0TileBase_ = xDtype_ == ge::DT_FLOAT ? FP32_BLOCK_ALIGN_NUM : FP16_BLOCK_ALIGN_NUM;
+    a0TileBase_ = xDtype_ == ge::DT_FLOAT ? blockSize_ / FLOAT32_BYTES : blockSize_ / FLOAT16_BYTES;
 
     int64_t factorMax = aicoreParams_.ubSize / a0TileBase_ /
                         (binAddRFactor_ * DOUBLE_BUFFER * (FLOAT32_BYTES + xDtypeSize_) +

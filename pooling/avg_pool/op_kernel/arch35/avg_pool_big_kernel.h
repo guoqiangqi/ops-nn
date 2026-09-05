@@ -14,10 +14,12 @@
 #ifndef AVG_POOL_BIG_KERNEL_H_
 #define AVG_POOL_BIG_KERNEL_H_
 
-#include "avg_pool_common.h"
+#include "avg_pool_kernel_common.h"
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 #include "avg_pool_struct.h"
+#include "pool_utils/arch35/data_move/pool_2d_row_data_move.h"
+#include "pool_utils/arch35/data_move/pool_big_kernel_result_data_move.h"
 
 namespace AvgPool {
 using namespace AscendC;
@@ -37,9 +39,6 @@ private:
     __aicore__ inline void CalcKernelSize(int64_t curIdx, int64_t& curkH, int64_t& curkW, int64_t& curInOffset);
     template <bool SPLIT_KERNEL>
     __aicore__ inline void BaseCompute(int64_t beginIdx, int64_t endIdx, int64_t maxCount);
-    __aicore__ inline void CopyInSingleRow(int64_t offset, int64_t blockLen);
-    __aicore__ inline void CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount);
-    __aicore__ inline void CopyResultToUb(int64_t curIdx);
     __aicore__ inline void CopyAvgOut(int64_t curIdx);
     __aicore__ inline void NoSplitKernelProcess(int32_t localCurIdx, int64_t curkH, int64_t curkW, int64_t curInOffset,
                                                 int64_t maxCount);
@@ -76,7 +75,7 @@ private:
     int64_t beginIdx_ = 0;
     int64_t endIdx_ = 0;
 
-    float mulsFactor_ = 0;
+    float divisor_ = 0;
 };
 
 template <typename T>
@@ -136,11 +135,11 @@ __aicore__ inline void AvgPoolBigKernel<T>::CalcKernelSize(int64_t curIdx, int64
     curInOffset = curNc * inHW_ + curOriginIndex_;
 
     if (tilingData_->divisorOverride) {
-        mulsFactor_ = 1.0f / static_cast<float>(tilingData_->divisorOverride);
+        divisor_ = static_cast<float>(tilingData_->divisorOverride);
     } else if (tilingData_->countIncludePad == 0) {
-        mulsFactor_ = curkH * curkW == 0 ? 0 : 1.0f / static_cast<float>(curkH * curkW);
+        divisor_ = curkH * curkW == 0 ? 1.0f : static_cast<float>(curkH * curkW);
     } else {
-        mulsFactor_ = 1.0f / static_cast<float>(curkPadH * curkPadW);
+        divisor_ = static_cast<float>(curkPadH * curkPadW);
     }
 }
 
@@ -163,70 +162,8 @@ __aicore__ inline void AvgPoolBigKernel<T>::BaseCompute(int64_t beginIdx, int64_
             InitOutLocal<false>(localCurIdx);
             NoSplitKernelProcess(localCurIdx, curkH, curkW, curInOffset, maxCount);
         }
-        CopyResultToUb(localCurIdx);
+        PoolUtils::DataMove::BigKernel::CopyResultToUb<T>(uBOutput_, ubLoopResult_, localCurIdx, ONE);
         CopyAvgOut(idx);
-    }
-}
-
-template <typename T>
-__aicore__ inline void AvgPoolBigKernel<T>::CopyInSingleRow(int64_t offset, int64_t blockLen)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T>
-__aicore__ inline void AvgPoolBigKernel<T>::CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = blockCount;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T);
-    extParams.dstStride = 0;
-    DataCopyPad<T, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T>
-__aicore__ inline void AvgPoolBigKernel<T>::CopyResultToUb(int64_t curIdx)
-{
-    LocalTensor<T> uboutLocal = uBOutput_.Get<T>();
-    __local_mem__ T* dstAddr = (__local_mem__ T*)uboutLocal.GetPhyAddr() + curIdx;
-
-    LocalTensor<T> ubResult = ubLoopResult_.Get<T>();
-    __local_mem__ T* srcAddr = (__local_mem__ T*)ubResult.GetPhyAddr();
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<T> res;
-        MicroAPI::UnalignReg u0;
-        MicroAPI::DataCopyUnAlignPre(u0, srcAddr);
-        MicroAPI::DataCopyUnAlign(res, u0, srcAddr, ONE);
-
-        MicroAPI::UnalignReg u1;
-        MicroAPI::DataCopyUnAlign(dstAddr, res, u1, ONE);
-        MicroAPI::DataCopyUnAlignPost(dstAddr, u1, 0);
     }
 }
 
@@ -254,7 +191,7 @@ template <typename T>
 __aicore__ inline void AvgPoolBigKernel<T>::NoSplitKernelProcess(int32_t localCurIdx, int64_t curkH, int64_t curkW,
                                                                  int64_t curInOffset, int64_t maxCount)
 {
-    CopyInMultiRows(curInOffset, curkW, curkH);
+    PoolUtils::DataMove::BigKernel::CopyInMultiRows(inputQue_, xGm_, curInOffset, curkW, curkH, tilingData_->wInDim);
     ComputeSum(curkW * curkH);
     ComputeAvg();
 }
@@ -274,7 +211,8 @@ __aicore__ inline void AvgPoolBigKernel<T>::SplitKernelProcess(int32_t localCurI
         int64_t hTail = curkH - (hLoops - 1) * hFactor;
         for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
             int32_t curhFactor = hLoop == hLoops - 1 ? hTail : hFactor;
-            CopyInMultiRows(inputOffset, curkW, curhFactor);
+            PoolUtils::DataMove::BigKernel::CopyInMultiRows(inputQue_, xGm_, inputOffset, curkW, curhFactor,
+                                                            tilingData_->wInDim);
             ComputeSum(curkW * curhFactor);
             inputOffset += curhFactor * tilingData_->wInDim;
             kernelOffset += curhFactor * tilingData_->wInDim;
@@ -290,7 +228,7 @@ __aicore__ inline void AvgPoolBigKernel<T>::SplitKernelProcess(int32_t localCurI
             kernelOffset = curOriginIndex_ + hLoop * tilingData_->wInDim;
             for (int64_t wLoop = 0; wLoop < wLoops; wLoop++) {
                 int32_t curFactor = wLoop == wLoops - 1 ? wTail : wFactor;
-                CopyInSingleRow(inputOffset, curFactor);
+                PoolUtils::DataMove::CopyInSingleRow(inputQue_, xGm_, inputOffset, curFactor);
                 ComputeSum(curFactor);
                 inputOffset += curFactor;
                 kernelOffset += curFactor;
@@ -322,24 +260,24 @@ __aicore__ inline void AvgPoolBigKernel<T>::InitOutLocal(int32_t localCurIdx)
         return;
     }
     LocalTensor<T> avgOutLocal = uBOutput_.Get<T>();
-    __local_mem__ T* dstAddr = (__local_mem__ T*)avgOutLocal.GetPhyAddr();
+    __ubuf__ T* dstAddr = (__ubuf__ T*)avgOutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
 
     T zero = T(0);
-    __local_mem__ T* addr = (__local_mem__ T*)dstAddr;
+    __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<T> v0;
-        MicroAPI::Duplicate(v0, zero);
+        Reg::RegTensor<T> v0;
+        Reg::Duplicate(v0, zero);
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
+            Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
             if constexpr (sizeof(T) == B64) {
-                MicroAPI::DataCopy(addr + i * repeatElm, v0, p0);
+                Reg::StoreAlign(addr + i * repeatElm, v0, p0);
             } else {
-                MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, repeatElm);
-                MicroAPI::DataCopy(addr, v0, offsetReg, p0);
+                Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, repeatElm);
+                Reg::StoreAlign(addr, v0, offsetReg, p0);
             }
         }
     }
@@ -351,10 +289,10 @@ __aicore__ inline void AvgPoolBigKernel<T>::ComputeAvg()
     if constexpr (std::is_same<T, float>::value) {
         LocalTensor<T> loopReduce = ubLoopReduce_.Get<T>();
         LocalTensor<T> resultLocal = ubLoopResult_.Get<T>();
-        Muls(resultLocal, loopReduce, mulsFactor_, ONE);
+        Divs(resultLocal, loopReduce, divisor_, ONE);
     } else {
         LocalTensor<float> loopReduce = ubLoopReduce_.Get<float>();
-        Muls(loopReduce, loopReduce, mulsFactor_, ONE);
+        Divs(loopReduce, loopReduce, divisor_, ONE);
         LocalTensor<T> resultLocal = ubLoopResult_.Get<T>();
         Cast(resultLocal, loopReduce, RoundMode::CAST_ROUND, ONE);
     }

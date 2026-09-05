@@ -60,7 +60,8 @@ inline bool IsConstTensor(const gert::Tensor* inputTensor)
 
 inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
 {
-    OP_CHECK_IF(output_shape == nullptr, OP_LOGD("SetAllUnknownDim", "the output_shape is nullptr, return unsuccess"),
+    OP_CHECK_IF(output_shape == nullptr,
+                OP_LOGD("SetAllUnknownDim", "the output_shape is nullptr, return unsuccessful"),
                 return ge::GRAPH_FAILED);
     output_shape->SetDimNum(rank);
     for (int64_t i = 0; i < rank; ++i) {
@@ -184,6 +185,7 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
 
     if (Ops::Base::IsUnknownShape(*inputShape1) || !IsConstTensor(inputShape0)) {
         SetAllUnknownDim(inputDimNum, OutShape);
+        return ge::GRAPH_SUCCESS;
     }
 
     if (Ops::Base::IsUnknownRank(*inputShape1)) {

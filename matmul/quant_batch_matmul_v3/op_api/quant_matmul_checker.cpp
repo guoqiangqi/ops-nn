@@ -1240,6 +1240,15 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Fp8E4M3() const
     bool isFloatScale = x1Scale_ != nullptr && x2Scale_ != nullptr &&
                         x1Scale_->GetDataType() == op::DataType::DT_FLOAT &&
                         x2Scale_->GetDataType() == op::DataType::DT_FLOAT;
+    if (isFloatScale && transposeX1_) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName_, "transposeX1", transposeX1_ ? "true" : "false",
+            FormatString("when the format of x2 is FRACTAL_NZ, x1 and x2 are FLOAT8_E4M3FN and %s and %s are FLOAT for "
+                         "K-C/K-T quantization, transposeX1 must be false",
+                         GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
+        return false;
+    }
     if (!IsMicroScaling(x1Scale_, x2Scale_) && !isFloatScale && !isStaticX2Scale && !isPerblockFloatScale) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName_, FormatString("%s, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
@@ -1272,6 +1281,12 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Fp4() const
 
 bool QuantMatmulChecker::CheckWeightNzDtype4Hifloat8() const
 {
+    if (x2Scale_ == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName_, GetX2ScaleName().c_str(), "null",
+            "when the format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, x2Scale must not be null");
+        return false;
+    }
     bool isStaticX2Scale = x1Scale_ == nullptr && x2Scale_ != nullptr &&
                            (x2Scale_->GetDataType() == op::DataType::DT_UINT64 ||
                             x2Scale_->GetDataType() == op::DataType::DT_INT64);
@@ -1279,6 +1294,15 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Hifloat8() const
     bool isFloatScale = x1Scale_ != nullptr && x2Scale_ != nullptr &&
                         x1Scale_->GetDataType() == op::DataType::DT_FLOAT &&
                         x2Scale_->GetDataType() == op::DataType::DT_FLOAT;
+    if (isFloatScale && transposeX1_) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName_, "transposeX1", transposeX1_ ? "true" : "false",
+            FormatString("when the format of x2 is FRACTAL_NZ, x1 and x2 are HIFLOAT8 and %s and %s are FLOAT for "
+                         "K-C/K-T quantization, transposeX1 must be false",
+                         GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
+        return false;
+    }
     if (isPerblockFloatScale || isFloatScale) {
         return true;
     }
@@ -1761,6 +1785,17 @@ bool QuantMatmulChecker::CheckL0C2outOrL0C2ubPertokenPergroup() const
 
 bool QuantMatmulChecker::CheckDoubleScaleAndFp8Hif8PertokenPerblock() const
 {
+    const GroupSizeMNK groupSizeMnk = DecodeGroupSizeMnk(groupSize_);
+    const bool isGbOrBb = (groupSizeMnk.m == 1UL || groupSizeMnk.m == PERBLOCK_BLOCK_SIZE) &&
+                          groupSizeMnk.n == PERBLOCK_BLOCK_SIZE && groupSizeMnk.k == PERBLOCK_BLOCK_SIZE;
+    if ((IsFp8Input(x1_, x2_) || IsHif8Input(x1_, x2_)) && IsPerblock(x1_, x2_, x1Scale_, x2Scale_) &&
+        ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ && isGbOrBb && transposeX1_) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName_, "transposeX1", "true",
+            "in FP8/HIFLOAT8 G-B/B-B quantization with x2 in FRACTAL_NZ format, transposeX1 must be false");
+        return false;
+    }
+
     CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X1SCALE_NAME, x1Scale_, op::DataType::DT_FLOAT, apiName_), false);
     CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X2SCALE_NAME, x2Scale_, op::DataType::DT_FLOAT, apiName_), false);
     CHECK_RET(

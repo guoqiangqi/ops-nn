@@ -57,7 +57,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSwigluGroupGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwigluGroup”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnSwigluGroupGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwigluGroup”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnSwigluGroupGetWorkspaceSize(
@@ -138,7 +138,7 @@ aclnnStatus aclnnSwigluGroup(
       <td>clampLimit（double）</td>
       <td>输入</td>
       <td>公式中的输入clampLimit，表示激活前对A、B进行截断的上界。</td>
-      <td>传入-1.0表示不进行截断；传入大于0的值时，在激活前对A、B进行截断。</td>
+      <td>在激活前对A、B进行截断，默认值-1.0，传入-1.0表示不进行截断，启用截断时必须传入大于0的值。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -179,7 +179,7 @@ aclnnStatus aclnnSwigluGroup(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -202,15 +202,26 @@ aclnnStatus aclnnSwigluGroup(
       <td>传入的x、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>x、out的数据类型不在支持的范围内，或out与x的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>x的最后一维不是偶数，或维度不在支持的范围内。</td>
+      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="5">561002</td>
+      <td>x为0维（标量），或x的最后一维不是偶数。</td>
     </tr>
     <tr>
-      <td>weightOptional的元素个数与x除最后一维外的维度乘积不一致。</td>
+      <td>clampLimit不为-1.0且不大于0。</td>
+    </tr>
+    <tr>
+      <td>weightOptional的数据类型不是FLOAT32，或weightOptional的元素个数与x除最后一维外的维度乘积不一致。</td>
+    </tr>
+    <tr>
+      <td>groupIndexOptional的数据类型不是INT64，或groupIndexOptional为空tensor。</td>
+    </tr>
+    <tr>
+      <td>其他的输入tensor的shape和dtype信息、输入属性不在合法取值范围等场景（详见参数及约束说明）。</td>
     </tr>
   </tbody>
   </table>
@@ -256,7 +267,7 @@ aclnnStatus aclnnSwigluGroup(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -268,7 +279,7 @@ aclnnStatus aclnnSwigluGroup(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <cstdint>
@@ -368,7 +379,7 @@ int main()
     // weightOptional与groupIndexOptional为可选输入，此处传入nullptr表示不使用
     double clampLimit = -1.0;
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     // 调用aclnnSwigluGroup第一段接口

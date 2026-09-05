@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -28,14 +28,14 @@
 #include "op_api/scatter_update.h"
 #include "../../tf_scatter_add/op_host/op_api/tf_scatter_add.h"
 #include "../../scatter_add_with_sorted/op_host/op_api/scatter_add_with_sorted.h"
-#include "../../linear_index/op_host/op_api/linear_index.h"
+#include "../../linear_index/op_api/linear_index.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/slice.h"
 #include "aclnn_kernels/reshape.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
@@ -808,6 +808,7 @@ static aclnnStatus ExecScatterGetWorkspaceSize(const aclTensor* self, int64_t di
     } else {
         ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
     }
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ret;
@@ -819,6 +820,7 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
 {
     CHECK_COND(IsValidScatterReduce(reduce), ACLNN_ERR_PARAM_INVALID,
                "reduce must be one of [0(none), 1(add), 2(mul), 3(max), 4(min), 5(mean)].");
+
     return ExecScatterGetWorkspaceSize(self, dim, index, src, reduce, out, workspaceSize, executor, includeSelf);
 }
 
@@ -912,6 +914,23 @@ aclnnStatus aclnnScatterReduceGetWorkspaceSize(const aclTensor* self, int64_t di
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
     L2_DFX_PHASE_1(aclnnScatterReduce, DFX_IN(self, dim, index, src, reduce, includeSelf), DFX_OUT(out));
+
+    // On 910B/910_93, only fp32+sum+include_self=true is verified safe.
+    // 310P (NpuArch::DAV_2002) is not affected.
+    if (self != nullptr) {
+        auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        if (curArch == NpuArch::DAV_2201) {
+            const std::string& reduction = GetReduceStr(reduce);
+            if (!(self->GetDataType() == op::DataType::DT_FLOAT && reduction == REDUCTION_ADD && includeSelf)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "scatter_reduce only supports dtype=float32, reduce=sum, include_self=true. "
+                        "Got dtype=%s, reduce=%s, include_self=%d.",
+                        op::ToString(self->GetDataType()).GetString(), reduction.c_str(), includeSelf ? 1 : 0);
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
+    }
+
     return ExecScatterReduceGetWorkspaceSize(self, dim, index, src, reduce, includeSelf, out, workspaceSize, executor);
 }
 
@@ -972,6 +991,23 @@ aclnnStatus aclnnInplaceScatterReduceGetWorkspaceSize(aclTensor* selfRef, int64_
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
     L2_DFX_PHASE_1(aclnnInplaceScatterReduce, DFX_IN(selfRef, dim, index, src, reduce, includeSelf), DFX_OUT(selfRef));
+
+    // On 910B/910_93, only fp32+sum+include_self=true is verified safe.
+    // 310P (NpuArch::DAV_2002) is not affected.
+    if (selfRef != nullptr) {
+        auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+        if (curArch == NpuArch::DAV_2201) {
+            const std::string& reduction = GetReduceStr(reduce);
+            if (!(selfRef->GetDataType() == op::DataType::DT_FLOAT && reduction == REDUCTION_ADD && includeSelf)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "scatter_reduce only supports dtype=float32, reduce=sum, include_self=true. "
+                        "Got dtype=%s, reduce=%s, include_self=%d.",
+                        op::ToString(selfRef->GetDataType()).GetString(), reduction.c_str(), includeSelf ? 1 : 0);
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
+    }
+
     auto out = const_cast<aclTensor*>(selfRef);
     return ExecScatterReduceGetWorkspaceSize(selfRef, dim, index, src, reduce, includeSelf, out, workspaceSize,
                                              executor);

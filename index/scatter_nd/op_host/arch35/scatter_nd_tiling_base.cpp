@@ -298,8 +298,11 @@ ge::graphStatus ScatterNdTiling::ScatterNdDeterministicTiling()
 
     int32_t restSize = -1;
     while (restSize <= 0) {
-        --indicesUbFactor_;
         restSize = getRestAvailableSize(indicesUbFactor_, updateDtypeSize_, halfUBSize, afterAxis_, indiceDtype);
+        if (restSize > 0) {
+            break;
+        }
+        --indicesUbFactor_;
     }
     if (indicesUbFactor_ > preAxis_) {
         indicesUbFactor_ = preAxis_;
@@ -384,7 +387,7 @@ ge::graphStatus ScatterNdTiling::ScatterNdDeterministicTiling()
 ge::graphStatus ScatterNdTiling::DoOpTiling()
 {
     if (preAxis_ == 0) {
-        OP_LOGD(opName, "ScatterNdTiling for empty input is runing");
+        OP_LOGD(opName, "ScatterNdTiling for empty input is running");
         SetTilingData();
         return ge::GRAPH_SUCCESS;
     }

@@ -135,6 +135,8 @@ protected:
 
     bool IsSocVersion91095();
 
+    bool CheckVectorCoreNum();
+
     ge::graphStatus SetPlatformCompileInfo();
 
     bool CheckAttrs();
@@ -161,6 +163,8 @@ protected:
     int32_t CalcRealGroupMagFactor(int32_t groups);
 
     void CalcRealGroup();
+
+    bool CanEnableGroupEnlarge(int32_t groups, int64_t ciPerGroup, int64_t coPerGroup);
 
     void disableGroupEnlarge();
 

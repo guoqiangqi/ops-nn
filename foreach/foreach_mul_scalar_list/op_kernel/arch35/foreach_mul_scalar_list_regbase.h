@@ -22,9 +22,9 @@
 
 namespace ForeachMulScalarList {
 using namespace AscendC;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::UpdateMask;
 constexpr int32_t VL_SIZE = platform::GetVRegSize();
 template <typename T, typename ScalarT, typename Tiling>
 class ForeachMulScalarListRegbase
@@ -43,10 +43,10 @@ public:
     __aicore__ inline void Compute(LocalTensor<T> tensorLocal, LocalTensor<T> outLocal, int64_t tensorIndex,
                                    int64_t dataCount)
     {
-        __local_mem__ T* inUbAddr = (__ubuf__ T*)tensorLocal.GetPhyAddr();
-        __local_mem__ T* outUbAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
+        __ubuf__ T* inUbAddr = (__ubuf__ T*)tensorLocal.GetPhyAddr();
+        __ubuf__ T* outUbAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
 
-        using scalarCalcType = typename Conditional<AscendC::IsSameType<ScalarT, int32_t>::value, int32_t, float>::type;
+        using scalarCalcType = typename Conditional<AscendC::IsSameType<T, int32_t>::value, int32_t, float>::type;
         scalarCalcType scaleVal = scalarCalcType(inScalarGM_.GetValue(tensorIndex));
 
         uint32_t dataCountPerLoop = VL_SIZE / sizeof(float);
@@ -69,9 +69,9 @@ public:
                 RegTensor<T> inReg;
                 for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                     maskReg = UpdateMask<float>(sreg);
-                    DataCopy(inReg, inUbAddr + i * dataCountPerLoop);
+                    LoadAlign(inReg, inUbAddr + i * dataCountPerLoop);
                     Muls(inReg, inReg, scaleVal, maskReg);
-                    DataCopy(outUbAddr + i * dataCountPerLoop, inReg, maskReg);
+                    StoreAlign(outUbAddr + i * dataCountPerLoop, inReg, maskReg);
                 }
             }
         }

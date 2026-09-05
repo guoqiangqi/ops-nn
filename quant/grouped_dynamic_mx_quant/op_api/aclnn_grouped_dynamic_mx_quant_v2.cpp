@@ -42,10 +42,12 @@ static constexpr uint64_t NUM_ZERO = 0;
 static const std::initializer_list<op::DataType> X_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16,
                                                                          op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> GROUP_INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
+static const std::initializer_list<op::DataType> GROUP_INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
+                                                                                   op::DataType::DT_INT64};
 
-static const std::initializer_list<op::DataType> OUTPUT_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
-                                                                              op::DataType::DT_FLOAT8_E5M2};
+static const std::initializer_list<op::DataType> OUTPUT_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT4_E2M1,
+    op::DataType::DT_FLOAT4_E1M2};
 
 static const std::initializer_list<op::DataType> MXSCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E8M0};
 
@@ -82,6 +84,11 @@ static bool CheckShape(const aclTensor* x, const aclTensor* groupIndex, int64_t 
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output mxscale Dims is %ld, should be 3D.", mxscaleShape.GetDimNum()),
              return false);
     OP_CHECK_SHAPE_NOT_EQUAL(y, x, return false);
+    OP_CHECK((y->GetDataType() != op::DataType::DT_FLOAT4_E2M1 && y->GetDataType() != op::DataType::DT_FLOAT4_E1M2) ||
+                 xShape.GetDim(1) == -1 || xShape.GetDim(1) % NUM_TWO == 0,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "When the data type of y is FLOAT4_E2M1/FLOAT4_E1M2, the tail axis of x must be an even number."),
+             return false);
     int64_t xDim0 = xShape.GetDim(0);
     int64_t xDim1 = xShape.GetDim(1);
     int64_t groupIndexDim0 = groupShape.GetDim(0);
@@ -89,7 +96,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* groupIndex, int64_t 
     int64_t mxscaleDim1 = mxscaleShape.GetDim(1);
     int64_t mxscaleDim2 = mxscaleShape.GetDim(NUM_TWO);
     int64_t mxscaleDim0Count = (xDim0 / (blocksize * NUM_TWO) + groupIndexDim0);
-    OP_CHECK(mxscaleDim2 == NUM_TWO, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "mxscale dim2 is %ld, should be 2.", mxscaleDim1),
+    OP_CHECK(mxscaleDim2 == NUM_TWO, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "mxscale dim2 is %ld, should be 2.", mxscaleDim2),
              return false);
     OP_CHECK(
         xDim1 == mxscaleDim1,
@@ -113,17 +120,18 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* groupIndex, con
         OP_CHECK_DTYPE_NOT_SUPPORT(y, OUTPUT_DTYPE_SUPPORT_LIST, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(mxscale, MXSCALE_DTYPE_SUPPORT_LIST, return false);
         const std::string mode = std::string(roundMode);
-        OP_CHECK(mode == "rint",
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected roundMode equals 'rint', get: %s", mode.c_str()),
-                 return false);
+        OP_CHECK(
+            mode == "rint" || mode == "round" || mode == "floor",
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected roundMode equals 'rint'/'round'/'floor', get: %s", mode.c_str()),
+            return false);
         OP_CHECK(blocksize == 32,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "blocksize only support '32' now, get: %ld", blocksize),
                  return false);
-        OP_CHECK(scaleAlg == 0 || scaleAlg == 1,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg only support '0' or '1' now, get: %ld", scaleAlg),
+        OP_CHECK(scaleAlg == 0 || scaleAlg == 1 || scaleAlg == 2,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg only support '0', '1' or '2' now, get: %ld", scaleAlg),
                  return false);
         OP_CHECK(static_cast<int64_t>(y->GetDataType()) == dstType,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType:%ld(%s) is must be the same as y dtype[%s].", dstType,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType:%ld(%s) must be the same as y dtype[%s].", dstType,
                          op::ToString(static_cast<op::DataType>(dstType)).GetString(),
                          op::ToString(y->GetDataType()).GetString()),
                  return false);
@@ -174,6 +182,13 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2GetWorkspaceSize(const aclTensor* x, con
         return ACLNN_SUCCESS;
     }
 
+    // 当输出y是FP4时，不支持非连续
+    if ((y->GetDataType() == op::DataType::DT_FLOAT4_E2M1 || y->GetDataType() == op::DataType::DT_FLOAT4_E1M2) &&
+        !IsContiguous(y)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the data type of y is float4, it must be contiguous");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // x如果非连续，需要转连续
     auto selfContiguous = l0op::Contiguous(x, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -188,6 +203,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantV2GetWorkspaceSize(const aclTensor* x, con
     // 如果出参y是非连续Tensor，需要把计算完的连续Tensor转非连续
     auto viewCopyResult0 = l0op::ViewCopy(yOut, y, uniqueExecutor.get());
     CHECK_RET(viewCopyResult0 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     if (!IsContiguous(mxscale)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "mxscale must be contiguous.");
         return ACLNN_ERR_PARAM_INVALID;

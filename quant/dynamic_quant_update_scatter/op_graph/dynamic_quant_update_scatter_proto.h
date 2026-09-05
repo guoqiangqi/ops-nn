@@ -37,7 +37,7 @@ namespace ge {
 
 * @par Attributes:
 * @li axis: An optional attribute. Defaults to 0, not support -1.
-* @li reduce: A required attribute, can be "update". \n
+* @li reduce: A required attribute. "update", "none", and an empty string use update semantics. \n
 
 * @par Outputs:
 * var: A Tensor. Has the same type and format as input "var" .
@@ -46,6 +46,8 @@ namespace ge {
 * @par Third-party framework compatibility
 * Compatible with the Mindspore operator Scatter.
 */
+#ifndef OPS_PROTO_DEF_DYNAMICQUANTUPDATESCATTER
+#define OPS_PROTO_DEF_DYNAMICQUANTUPDATESCATTER
 REG_OP(DynamicQuantUpdateScatter)
     .INPUT(var, TensorType({DT_INT8}))
     .INPUT(var_scale, TensorType({DT_FLOAT}))
@@ -57,6 +59,7 @@ REG_OP(DynamicQuantUpdateScatter)
     .REQUIRED_ATTR(reduce, String)
     .ATTR(axis, Int, 0)
     .OP_END_FACTORY_REG(DynamicQuantUpdateScatter)
+#endif // OPS_PROTO_DEF_DYNAMICQUANTUPDATESCATTER
 
 } // namespace ge
 
