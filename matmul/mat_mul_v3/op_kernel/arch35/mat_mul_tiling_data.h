@@ -115,6 +115,7 @@ struct MatMulV3BasicTilingData {
     uint32_t baseN = 0;
     uint32_t baseK = 0;
     uint32_t skSingleCoreK = 0;
+    uint32_t splitSingleCoreKBase = 0;
     uint32_t mTailCnt = 0;
     uint32_t nTailCnt = 0;
     uint32_t mBaseTailSplitCnt = 1;
