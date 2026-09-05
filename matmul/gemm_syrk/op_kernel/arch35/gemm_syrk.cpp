@@ -18,7 +18,7 @@
 #else
 #include "kernel_operator.h"
 #endif
-#include "gemm_syrk.h"
+#include "gemm_syrk_basic.h"
 #include "gemm_syrk_tiling_key.h"
 
 using namespace AscendC;
