@@ -204,7 +204,7 @@ public:
         bool hasBias = ctx.hasBias_;
         if (unlikely(hasBias && ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
-                SetFlag<HardEvent::M_MTE1>(EVENT_ID_BT);
+                SetFlag<HardEvent::M_MTE1>(Convolution3DBackpropFunc::EVENT_ID_BT);
             }
             if (fullLoadBiasFlag_) {
                 Convolution3DBackpropFunc::FullLoadBias<ConvBpIntf<Config_, Impl>>(this);
@@ -238,7 +238,7 @@ public:
                                                               static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT));
             }
             if (hasVectorScale) {
-                SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE);
+                SetFlag<HardEvent::FIX_MTE2>(Convolution3DBackpropFunc::EVENT_ID_SCALE);
             }
         }
         ctx.isFirstIter_ = true;
