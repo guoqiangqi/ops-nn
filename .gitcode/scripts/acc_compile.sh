@@ -15,7 +15,7 @@
 #export NB_LOG_FILE=/tmp/nextbuild/nextbuild.log
 #export NB_GLOBAL_REDIS=192.168.0.139
 #export NB_GLOBAL_REDIS_PASSWORD="AAAAAgAAAAAAAAAAAAAAAgAAAAcwG2cGQ+r7DQeuySSz6roBtyiHfmPx4mnTpb13YuLFkwEAAAEAAAAAAAAAEDO0M/1STBmQVgqvYWMlGUo="
-export LD_LIBRARY_PATH=/tmp/codearts/nextbuild/lib64:/tmp/codearts/nextbuild/lib:/usr/local/python/python3102/lib: 
+export LD_LIBRARY_PATH=/tmp/codearts/nextbuild/lib64:/tmp/codearts/nextbuild/lib:/usr/local/python/python3102/lib:
 export NB_LIB_PATH=/tmp/codearts/nextbuild/lib64:/tmp/codearts/nextbuild/lib:
 export LD_PRELOAD=libldeco.so
 /tmp/codearts/nextbuild/NextCache "$@"
