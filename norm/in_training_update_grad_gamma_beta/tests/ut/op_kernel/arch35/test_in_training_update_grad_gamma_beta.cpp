@@ -53,8 +53,7 @@
 #include "graph/c_types.h"
 
 // 生产内核 TU（tbe/ascendc/in_training_update_grad_gamma_beta/ 拷贝树）：
-// __CCE_KT_TEST__ 分支使用 DTYPE_RES_GAMMA 宏实例化 fp32 唯一模板。
-#define DTYPE_RES_GAMMA float
+// __CCE_KT_TEST__ branch instantiates the single fp32 kernel directly (DTYPE_MODE=0).
 #include "in_training_update_grad_gamma_beta.cpp"
 
 namespace {

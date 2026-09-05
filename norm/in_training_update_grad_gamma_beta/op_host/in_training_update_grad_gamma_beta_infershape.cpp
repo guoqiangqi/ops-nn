@@ -10,7 +10,8 @@
 
 /*!
  * \file in_training_update_grad_gamma_beta_infershape.cpp
- * \brief
+ * \brief InferShape / InferDataType for INTrainingUpdateGradGammaBeta, aligned token-by-token with canndev
+ * reduce_ops.cc (rank-unlimited, dims[0]=1, res_gamma as the derivation base, no extra validation).
  */
 
 #include "op_common/log/log.h"

@@ -70,13 +70,13 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 
 static ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext* context)
 {
-    // 1. Platform query (dynamic, no hardcoded core count / UB size).
+    // Platform query (dynamic, no hardcoded core count / UB size).
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
-    // 2. Entry validation (error_code: shape_mismatch).
+    // Entry validation (error_code: shape_mismatch).
     auto resGammaShapePtr = context->GetInputShape(INPUT_RES_GAMMA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, resGammaShapePtr);
     const gert::Shape& resGammaShape = resGammaShapePtr->GetStorageShape();
@@ -94,7 +94,7 @@ static ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingConte
                 OP_LOGE(context->GetNodeName(), "res_beta shape must be identical to res_gamma shape [shape_mismatch]"),
                 return ge::GRAPH_FAILED);
 
-    // 3. ND flatten: N = dims[0] (reduction axis is fixed dim0 for NCHW / NHWC / NDC1HWC0),
+    // ND flatten: N = dims[0] (reduction axis is fixed dim0 for NCHW / NHWC / NDC1HWC0),
     //    M = product of the remaining dims (== totalElements / N when N > 0).
     const int64_t reduceCount = resGammaShape.GetDim(0);
     int64_t outputElements = 1;
@@ -102,11 +102,7 @@ static ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingConte
         outputElements *= resGammaShape.GetDim(dim);
     }
 
-    auto resGammaDesc = context->GetInputDesc(INPUT_RES_GAMMA_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, resGammaDesc);
-    const ge::DataType resGammaDataType = resGammaDesc->GetDataType();
-
-    // 4. M-split core count: single AIV below the 32KB threshold, otherwise min(cores, M).
+    // M-split core count: single AIV below the 32KB threshold, otherwise min(cores, M).
     //    Overflow-safe: factors beyond the threshold element-pair count are never multiplied.
     constexpr int64_t thresholdElemPairs = SINGLE_AIV_THRESHOLD_BYTES / (2 * FLOAT_BYTES);
     const bool belowThreshold = (reduceCount <= thresholdElemPairs) && (outputElements <= thresholdElemPairs) &&
@@ -119,7 +115,7 @@ static ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingConte
         }
     }
 
-    // 5. Tiling parameters (direct formulas, no binary search).
+    // Tiling parameters (direct formulas, no binary search).
     const int64_t blockFactor = CeilDiv(outputElements, usedCoreNum);
     // tileCapacity: fp32-element budget of one 6-buffer slot (6 buffers x 4B per element => the
     // divisor 24 already includes the element size). Tightened vs the plain UB/24 formula by the
@@ -153,7 +149,7 @@ static ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingConte
         rowsPerBatch = 1;
     }
 
-    // 6. Fill the tiling data.
+    // Fill the tiling data.
     INTrainingUpdateGradGammaBetaTilingData* tiling = context->GetTilingData<INTrainingUpdateGradGammaBetaTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(INTrainingUpdateGradGammaBetaTilingData), 0,
@@ -166,15 +162,18 @@ static ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingConte
     tiling->rowsPerBatch = static_cast<uint32_t>(rowsPerBatch);
     tiling->usedCoreNum = static_cast<uint32_t>(usedCoreNum);
 
-    // 7. Workspace: general lib-api allowance (no cross-core reduction, nothing actually used).
+    // Workspace: general lib-api allowance (no cross-core reduction, nothing actually used).
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
 
-    // 8. Block dim + TPL template-parameter selection (single fp32 instance).
+    // Block dim + TPL template-parameter selection (DTYPE_MODE integer encoding; fp32 is
+    //    the only contract dtype, so the mode is fixed at 0 and the TilingKey stays decoupled
+    //    from operator-semantic dtypes).
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(resGammaDataType));
+    constexpr uint32_t DTYPE_MODE_FLOAT32 = 0;
+    ASCENDC_TPL_SEL_PARAM(context, DTYPE_MODE_FLOAT32);
     return ge::GRAPH_SUCCESS;
 }
 

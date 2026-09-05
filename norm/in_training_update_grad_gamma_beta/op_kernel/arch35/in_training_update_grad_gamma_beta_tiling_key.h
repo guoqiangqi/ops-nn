@@ -12,10 +12,11 @@
  * \file in_training_update_grad_gamma_beta_tiling_key.h
  * \brief TPL template-parameter dispatch declaration for INTrainingUpdateGradGammaBeta.
  *
- * Single DATATYPE selector bound to the dtype of input #0 (res_gamma); the only supported
- * combination is float32, so the encoded TilingKey is unique (fp32 only -> one kernel instance).
- * The kernel entry must declare `template <typename D_T_RES_GAMMA>` so the build tool can
- * instantiate it from the selector list below (bnll / celu arch35 precedent).
+ * The only supported dtype is float32 (REG_OP contract), so the dispatch dimension is
+ * encoded as an integer DTYPE_MODE (0 = float32) instead of a DATATYPE selector: the
+ * TilingKey stays decoupled from operator-semantic dtypes (OPCONV-1; celu arch35
+ * precedent). The kernel entry must declare `template <int DTYPE_MODE>` so the build
+ * tool can instantiate it from the selector list below.
  */
 
 #ifndef __IN_TRAINING_UPDATE_GRAD_GAMMA_BETA_TILING_KEY_H__
@@ -23,9 +24,8 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-ASCENDC_TPL_ARGS_DECL(INTrainingUpdateGradGammaBeta,
-                      ASCENDC_TPL_DATATYPE_DECL(D_T_RES_GAMMA, C_DT_FLOAT, ASCENDC_TPL_INPUT(0)));
+ASCENDC_TPL_ARGS_DECL(INTrainingUpdateGradGammaBeta, ASCENDC_TPL_UINT_DECL(DTYPE_MODE, 8, ASCENDC_TPL_UI_LIST, 0));
 
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_RES_GAMMA, C_DT_FLOAT)), );
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(DTYPE_MODE, ASCENDC_TPL_UI_LIST, 0)), );
 
 #endif // __IN_TRAINING_UPDATE_GRAD_GAMMA_BETA_TILING_KEY_H__

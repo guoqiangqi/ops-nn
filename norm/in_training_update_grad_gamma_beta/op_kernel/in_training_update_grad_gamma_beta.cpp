@@ -12,8 +12,8 @@
  * \file in_training_update_grad_gamma_beta.cpp
  * \brief arch35 kernel entry. The template parameter is instantiated by the build tool from the
  *        TPL selector list in arch35/in_training_update_grad_gamma_beta_tiling_key.h (single
- *        float32 instance; the TilingKey is carried by the template-parameter mechanism instead
- *        of the deprecated TILING_KEY_IS macros).
+ *        instance, DTYPE_MODE=0 for the only supported float32; the TilingKey is carried by the
+ *        template-parameter mechanism instead of the deprecated TILING_KEY_IS macros).
  */
 
 #include "arch35/in_training_update_grad_gamma_beta.h"
@@ -25,20 +25,21 @@ extern "C" __global__ __aicore__ void in_training_update_grad_gamma_beta(GM_ADDR
 {
     GET_TILING_DATA_WITH_STRUCT(INTrainingUpdateGradGammaBetaTilingData, tilingData, tiling);
     AscendC::TPipe pipe;
-    INTrainingUpdateGradGammaBeta::KernelINTrainingUpdateGradGammaBeta<DTYPE_RES_GAMMA> op;
+    INTrainingUpdateGradGammaBeta::KernelINTrainingUpdateGradGammaBeta<float> op;
     op.Init(res_gamma, res_beta, pd_gamma, pd_beta, &tilingData, &pipe);
     op.Process();
 }
 #else
-template <typename D_T_RES_GAMMA>
+template <int DTYPE_MODE>
 __global__ __aicore__ void in_training_update_grad_gamma_beta(GM_ADDR res_gamma, GM_ADDR res_beta, GM_ADDR pd_gamma,
                                                               GM_ADDR pd_beta, GM_ADDR workspace, GM_ADDR tiling)
 {
+    static_assert(DTYPE_MODE == 0, "only float32 (DTYPE_MODE=0) is supported by the REG_OP contract");
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(INTrainingUpdateGradGammaBetaTilingData);
     GET_TILING_DATA_WITH_STRUCT(INTrainingUpdateGradGammaBetaTilingData, tilingData, tiling);
     AscendC::TPipe pipe;
-    INTrainingUpdateGradGammaBeta::KernelINTrainingUpdateGradGammaBeta<D_T_RES_GAMMA> op;
+    INTrainingUpdateGradGammaBeta::KernelINTrainingUpdateGradGammaBeta<float> op;
     op.Init(res_gamma, res_beta, pd_gamma, pd_beta, &tilingData, &pipe);
     op.Process();
 }

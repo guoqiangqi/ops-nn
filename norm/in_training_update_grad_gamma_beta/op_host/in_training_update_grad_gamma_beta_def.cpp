@@ -10,7 +10,8 @@
 
 /*!
  * \file in_training_update_grad_gamma_beta_def.cpp
- * \brief
+ * \brief OpDef registration for INTrainingUpdateGradGammaBeta (NDC1HWC0 FormatFixed, dynamic shape flags, ascend950
+ * only).
  */
 
 #include "register/op_def_registry.h"
