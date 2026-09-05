@@ -76,10 +76,12 @@ bool DepthwiseDfFusionPass::ValidateArch35Descs()
     }
     auto dedyOriShape = dedyDesc.GetOriginShape();
     size_t dedyDims = dedyOriShape.GetDims().size();
-    OP_CHECK_IF(dedyDims != static_cast<size_t>(GRAD_OUTPUT_DIM) &&
-                    (dedyDims != UNKNOWN_RANK_DIM || dedyOriShape.GetDim(0) != UNKNOWN_RANK_DIM_VALUE),
-                OP_LOGE(GetNodeType().GetString(), "out_backprop dims should be 4 or shape is [-2], but got dims=%zu",
-                        dedyDims),
+    // 与1.0 TBE通用化层保持一致(dynamic/depthwise_conv2d_backprop_input.py DYNAMIC_RANK_FLAG)：
+    // out_backprop支持-1，不支持[-2]
+    OP_CHECK_IF(dedyDims != static_cast<size_t>(GRAD_OUTPUT_DIM) ||
+                    (dedyDims == UNKNOWN_RANK_DIM && dedyOriShape.GetDim(0) == UNKNOWN_RANK_DIM_VALUE),
+                OP_LOGE(GetNodeType().GetString(), "out_backprop dims should be 4, unknown rank shape [-2] is not "
+                        "supported, but got dims=%zu", dedyDims),
                 return false);
     ge::Format gradOutputFormat = dedyDesc.GetOriginFormat();
     ge::Format outputFormat = outputDesc.GetOriginFormat();
@@ -121,13 +123,13 @@ bool DepthwiseDfFusionPass::MeetRequirements(const GNode& matchedNode)
     isDynamic = (matchedTypeAsc.GetString() == std::string(DEPTHWISE_DYN.GetString()));
     isArch35 = ConvBackpropFusionUtilsPass::IsArch35();
     OP_CHECK_IF(!GetNodeDesc(matchedNode), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return false);
-    OP_CHECK_IF(!ValidateFilterDesc(matchedNode), OP_LOGD(GetNodeType().GetString(), "ValidateFilterDesc failed"),
-                return false);
     const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
     ge::Format originFormat = filterDesc.GetOriginFormat();
     OP_CHECK_IF(FORMAT_TO_NCHW_DIM_MAP.find(originFormat) == FORMAT_TO_NCHW_DIM_MAP.end(),
                 OP_LOGE(GetNodeType().GetString(), "filter origin format only supports NCHW or HWCN, got %d",
                         static_cast<int>(originFormat)),
+                return false);
+    OP_CHECK_IF(!ValidateFilterDesc(matchedNode), OP_LOGD(GetNodeType().GetString(), "ValidateFilterDesc failed"),
                 return false);
     OP_LOGD(GetNodeType().GetString(), "MeetRequirements passed");
     return true;

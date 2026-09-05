@@ -182,7 +182,28 @@ TEST_F(DepthwiseDwMulFusionPassTest, staticDNchwFp16Success)
     EXPECT_TRUE(CheckNodeExists(graph, "Transpose"));
 }
 
-TEST_F(DepthwiseDwMulFusionPassTest, dynamicNchwFp16Success)
+// 对齐1.0信息库拦截(aic-ascend950-ops-info.ini input1.valueDepend=required)：
+// 动态算子filter_size输入非Const节点时，不融合
+TEST_F(DepthwiseDwMulFusionPassTest, dynamicNonConstFilterSizeFail)
+{
+    auto builder = EsGraphBuilder("dynamicNonConstFilterSizeFail");
+    auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCHW, {2, 32, 16, 16});
+    auto filterSize = builder.CreateInput(1, "filter_size", DT_INT32, FORMAT_ND, {FILTER_SIZE_DIM});
+    auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {2, 32, 16, 16});
+
+    auto y = CreateDepthwiseConv2DBpFilterNode(builder, "DepthwiseConv2DBackpropFilter", x, filterSize, outBackprop,
+                                               {1, 1, 2, 2}, {0, 0, 1, 1}, {1, 1, 1, 1}, 32, "NCHW", DT_FLOAT16,
+                                               {32, 1, 3, 3}, FORMAT_NCHW);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::DepthwiseDwMulFusionPass pass({AscendString("DepthwiseConv2DBackpropFilter")});
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
+}
+
+// 对齐1.0信息库拦截(input1.valueDepend=required)：filter_size非Const输入不融合
+TEST_F(DepthwiseDwMulFusionPassTest, dynamicNchwFp16NonConstSkip)
 {
     auto builder = EsGraphBuilder("dynamicNchwFp16Success");
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCHW, {2, 32, 16, 16});
@@ -196,10 +217,10 @@ TEST_F(DepthwiseDwMulFusionPassTest, dynamicNchwFp16Success)
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::DepthwiseDwMulFusionPass pass({AscendString("DepthwiseConv2DBackpropFilter")});
-    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
-    EXPECT_TRUE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
-    EXPECT_TRUE(CheckNodeExists(graph, "Reshape"));
-    EXPECT_TRUE(CheckNodeExists(graph, "Transpose"));
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
+    
+    
 }
 
 TEST_F(DepthwiseDwMulFusionPassTest, staticDHwcnFp16Success)
@@ -221,7 +242,8 @@ TEST_F(DepthwiseDwMulFusionPassTest, staticDHwcnFp16Success)
     EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
 }
 
-TEST_F(DepthwiseDwMulFusionPassTest, dynamicHwcnFp16Success)
+// 对齐1.0信息库拦截(input1.valueDepend=required)：filter_size非Const输入不融合
+TEST_F(DepthwiseDwMulFusionPassTest, dynamicHwcnFp16NonConstSkip)
 {
     auto builder = EsGraphBuilder("dynamicHwcnFp16Success");
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCHW, {2, 32, 16, 16});
@@ -235,9 +257,9 @@ TEST_F(DepthwiseDwMulFusionPassTest, dynamicHwcnFp16Success)
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::DepthwiseDwMulFusionPass pass({AscendString("DepthwiseConv2DBackpropFilter")});
-    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
-    EXPECT_TRUE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
-    EXPECT_TRUE(CheckNodeExists(graph, "Reshape"));
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
+    
     EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
 }
 
@@ -275,7 +297,8 @@ TEST_F(DepthwiseDwMulFusionPassTest, staticDNchwFp32Success)
     EXPECT_TRUE(CheckNodeExists(graph, "Conv2DBackpropFilterD"));
 }
 
-TEST_F(DepthwiseDwMulFusionPassTest, dynamicHwcnBf16Success)
+// 对齐1.0信息库拦截(input1.valueDepend=required)：filter_size非Const输入不融合
+TEST_F(DepthwiseDwMulFusionPassTest, dynamicHwcnBf16NonConstSkip)
 {
     auto builder = EsGraphBuilder("dynamicHwcnBf16Success");
     auto x = builder.CreateInput(0, "x", DT_BF16, FORMAT_NCHW, {2, 32, 16, 16});
@@ -289,8 +312,8 @@ TEST_F(DepthwiseDwMulFusionPassTest, dynamicHwcnBf16Success)
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::DepthwiseDwMulFusionPass pass({AscendString("DepthwiseConv2DBackpropFilter")});
-    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
-    EXPECT_TRUE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
 }
 
 TEST_F(DepthwiseDwMulFusionPassTest, nonArch35NchwTransposeDSuccess)
@@ -484,7 +507,8 @@ TEST_F(DepthwiseDwMulFusionPassTest, staticDFilterSizeAttrSet)
     EXPECT_TRUE(found);
 }
 
-TEST_F(DepthwiseDwMulFusionPassTest, dynamicNchwFp32Success)
+// 对齐1.0信息库拦截(input1.valueDepend=required)：filter_size非Const输入不融合
+TEST_F(DepthwiseDwMulFusionPassTest, dynamicNchwFp32NonConstSkip)
 {
     auto builder = EsGraphBuilder("dynamicNchwFp32Success");
     auto x = builder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCHW, {2, 32, 16, 16});
@@ -498,8 +522,8 @@ TEST_F(DepthwiseDwMulFusionPassTest, dynamicNchwFp32Success)
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::DepthwiseDwMulFusionPass pass({AscendString("DepthwiseConv2DBackpropFilter")});
-    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
-    EXPECT_TRUE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
-    EXPECT_TRUE(CheckNodeExists(graph, "Reshape"));
-    EXPECT_TRUE(CheckNodeExists(graph, "Transpose"));
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
+    
+    
 }

@@ -293,3 +293,41 @@ TEST_F(Conv3dBpInputToV2FusionPassTest, shapeNotInWhitelistCase)
     EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
 }
+// filter为unknown rank shape [-2]时不融合
+TEST_F(Conv3dBpInputToV2FusionPassTest, unknownRankFilterFail)
+{
+    auto builder = es::EsGraphBuilder("unknownRankFilterFail");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {-2});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
+
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy, {1, 2, 2, 2, 1},
+                                     {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC", DT_FLOAT16, {256, 1, 8, 8, 512},
+                                     FORMAT_NDHWC);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
+}
+
+// Test 13: 对齐1.0 TBE通用化行为：out_backprop为unknown rank shape [-2]时
+// 归一为-1*5后正常融合
+TEST_F(Conv3dBpInputToV2FusionPassTest, unknownRankDedyNormalizeSuccess)
+{
+    auto builder = es::EsGraphBuilder("unknownRankDedyNormalizeSuccess");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT64, FORMAT_ND, {5});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_DHWCN, {1, 4, 4, 128, 256});
+    auto dedy = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {-2});
+
+    auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy, {1, 2, 2, 2, 1},
+                                     {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC", DT_FLOAT16, {128, 1, 16, 16, 128},
+                                     FORMAT_NDHWC);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DBackpropInputToV2FusionPass pass({AscendString("Conv3DBackpropInput")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInputV2"));
+}

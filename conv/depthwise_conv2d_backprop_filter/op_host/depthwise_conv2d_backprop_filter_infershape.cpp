@@ -16,12 +16,62 @@
  */
 
 #include "common/op_host/conv_backprop_infershape.h"
+#include "common/op_host/conv_common_cube_util.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
 
 static constexpr size_t kConv2dDimSizeLimit = 4;
+constexpr size_t kInputIndex = 0;
+constexpr size_t kFilterSizeIndex = 1;
+constexpr size_t kOutBackpropIndex = 2;
+
+// 迁移1.0显式拦截(nn_calculation_ops.cc DepthwiseConv2DBackpropFilterInferShape的!is_dynamic分支)：
+// filter_size为const且input为静态shape时，out_backprop的H/W维度不支持-1（[-2]与1.0保持一致不拦截）
+static ge::graphStatus CheckOutBackpropShapeForDepthwiseConv2DBackpropFilter(gert::InferShapeContext* context)
+{
+    const auto filterSizeTensor = context->GetInputTensor(kFilterSizeIndex);
+    OP_CHECK_IF(filterSizeTensor == nullptr,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get filter_size tensor."),
+                return ge::GRAPH_FAILED);
+    const auto xShape = context->GetInputShape(kInputIndex);
+    OP_CHECK_IF(xShape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get x shape."),
+                return ge::GRAPH_FAILED);
+    const auto& filterSizeShape = filterSizeTensor->GetOriginShape();
+    if (!IsConstSizeTensor(filterSizeTensor) || Ops::Base::IsUnknownRank(filterSizeShape) ||
+        Ops::Base::IsUnknownShape(filterSizeShape) || !IsStaticShape(*xShape)) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const auto outBackpropShape = context->GetInputShape(kOutBackpropIndex);
+    OP_CHECK_IF(outBackpropShape == nullptr,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get out_backprop shape."),
+                return ge::GRAPH_FAILED);
+    const auto outBackpropDesc = context->GetInputDesc(kOutBackpropIndex);
+    OP_CHECK_IF(outBackpropDesc == nullptr,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get out_backprop tensor desc."),
+                return ge::GRAPH_FAILED);
+    if (Ops::Base::IsUnknownRank(*outBackpropShape)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    size_t hIndex = 0;
+    size_t wIndex = 0;
+    if (outBackpropShape->GetDimNum() != kConv2dDimSizeLimit ||
+        !GetHwDimIndex(outBackpropDesc->GetOriginFormat(), hIndex, wIndex)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const int64_t outBackpropH = outBackpropShape->GetDim(hIndex);
+    const int64_t outBackpropW = outBackpropShape->GetDim(wIndex);
+    if (outBackpropH < 0 || outBackpropW < 0) {
+        OP_LOGE(context->GetNodeName(),
+                "out_backprop shape h = %ld, w = %ld should be positive when filter_size is const and input shape is "
+                "static.",
+                outBackpropH, outBackpropW);
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 static ge::graphStatus InferShape4DepthwiseConv2DBackpropFilter(gert::InferShapeContext* context)
 {
@@ -67,7 +117,7 @@ static ge::graphStatus InferShape4DepthwiseConv2DBackpropFilter(gert::InferShape
     }
     OP_LOGD(context->GetNodeName(), "[InferShape] DepthwiseConv2DBackpropFilter y_shape: %s",
             Ops::Base::ToString(*y_shape).c_str());
-    return ge::GRAPH_SUCCESS;
+    return CheckOutBackpropShapeForDepthwiseConv2DBackpropFilter(context);
 }
 
 } // namespace Conv
