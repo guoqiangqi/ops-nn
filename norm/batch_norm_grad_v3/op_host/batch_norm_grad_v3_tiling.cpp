@@ -575,11 +575,13 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
     if (r0Dim == 1) {
         return false;
     }
-    // UB内二分累加buffer按32KB的float数算，占512字节
-    // dgamma和dbeta的UB间二分累加buffer各占3KB
-    // mean rstd gamma各占128字节，共512字节
-    // 总共7KB
-    constexpr uint64_t extraUbSize = 7 * 1024 + 512;
+    // 与 kernel 的 InitBuffer 清单逐项对账(见 split_r1/recompute_split_r0 的 Init):
+    //   cacheBuf_                    6 * 1024 + 2 * VL(256)      = 6656
+    //   mean/rstd/gamma/dbeta/dgamma 5 个队列 x BUFFER_NUM x 32B =  320
+    //   binaryAddBuf_                RoundUpOneBlock(...) x BUFFER_NUM <= 1024
+    // 合计 8000。原值 7680 少记 320B, 会让 dy/x 的预算多出一档:
+    // NCHW(512,1024,7,7) fp32 实测 4*61568+8000 = 254272 > 248KB, 越界写 320B。
+    constexpr uint64_t extraUbSize = 8000;
     binaryAddBufSize = (ubSize - extraUbSize) / TWO / DOUBLE_BUFFER;
 
     // R0不可全载，核内切R0
@@ -770,7 +772,8 @@ ge::graphStatus BatchNormGradV3RAFullLoadTilingBase::DoOpTiling()
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t rDim_ = tilingData.baseTilingData.get_r1Dim();
     int64_t aDim_ = tilingData.baseTilingData.get_aDim();
-    int64_t power2k = 1L << (63 - __builtin_clzl(rDim_ - 1));
+    // 与 IsCapable 同式；rDim_<=1 时 __builtin_clzl(0) 未定义，单独取 1
+    int64_t power2k = (rDim_ <= 1) ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(rDim_ - 1)));
 
     OP_TILING_CHECK(!SetRABlockFactorsCommon(tilingData, aDim_, dtypeSize, coreNum, blockSize),
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed to set RA block factors."),
