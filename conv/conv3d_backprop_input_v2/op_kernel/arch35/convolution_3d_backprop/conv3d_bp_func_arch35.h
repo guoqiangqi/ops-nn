@@ -545,9 +545,10 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         self->ctx.btEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
     }
 
+    // group/C04模式下AIV侧GroupTransdataWeight也依赖ping/pong flag，双核必须同起点
+    self->ctx.a1PingPongFlag_ = 1;
+    self->ctx.b1PingPongFlag_ = 1;
     if ASCEND_IS_AIC_SCALAR {
-        self->ctx.a1PingPongFlag_ = 1;
-        self->ctx.b1PingPongFlag_ = 1;
         if (a1DoubleBuf) {
             SetFlag<HardEvent::MTE1_MTE2>(self->ctx.a1PingEventId_);
             SetFlag<HardEvent::MTE1_MTE2>(self->ctx.a1PongEventId_);
