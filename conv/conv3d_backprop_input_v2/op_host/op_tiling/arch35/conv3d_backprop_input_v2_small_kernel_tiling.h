@@ -79,6 +79,7 @@ private:
         uint64_t nCnt = 0;
         uint64_t b1FullBytes = 0;
         uint64_t a1PackBytes = 0;
+        bool a1Degraded = false;
         bool eligible = false;
     };
 
