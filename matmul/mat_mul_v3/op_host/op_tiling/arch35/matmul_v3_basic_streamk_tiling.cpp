@@ -218,7 +218,22 @@ std::vector<size_t> MatMulV3BasicStreamKTiling::GetWorkspaceSize() const
     return {workspaceSize};
 }
 
-uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
+uint64_t MatMulV3BasicStreamKTiling::SelectSplitKBase(uint64_t kValue)
+{
+    // splitKBase 候选取值列表（升序）。阈值统一由 6*前一个base^2 推导。
+    static const uint64_t splitKBaseList[] = {16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192};
+    static const int splitKBaseCount = (int)(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
+    for (int i = 0; i < splitKBaseCount - 1; ++i) {
+        int64_t threshold = 6LL * splitKBaseList[i] * splitKBaseList[i];
+        if (kValue < threshold) {
+            return splitKBaseList[i];
+        }
+    }
+    // K >= 6*4096^2
+    return splitKBaseList[splitKBaseCount - 1];
+}
+
+uint64_t MatMulV3BasicStreamKTiling::GetTilingKey()
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
@@ -227,6 +242,9 @@ uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
                                !args_.isHf32);
     // fusedMatMul do not checkout to tensor api
     bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul" || args_.isAvoidTensorApi;
+    if (isSplitSinglecoreK && !basicApi) {
+        runInfo_.splitKBase = SelectSplitKBase(args_.kValue);
+    }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel((isSplitSinglecoreK && !basicApi) ? MatMulV3Model::SK_SPLIT_K : MatMulV3Model::STREAM_K)
         .SetL0C2Out(l0C2Out_)
