@@ -79,7 +79,6 @@ private:
         uint64_t nCnt = 0;
         uint64_t b1FullBytes = 0;
         uint64_t a1PackBytes = 0;
-        bool a1Degraded = false;
         bool eligible = false;
     };
 
@@ -119,12 +118,12 @@ private:
     void SetSmallKernelB1ResidentFlag(bool enabled);
     void LogSmallKernelMpackResult(SmallKernelMpackOrigin origin, const char* status, const char* reason,
                                    const SmallKernelMpackScore& score, const SmallKernelResidentB0Score& residentScore);
-    static bool CheckedMul(uint64_t lhs, uint64_t rhs, uint64_t& result);
-    static bool CheckedAdd(uint64_t lhs, uint64_t rhs, uint64_t& result);
-    static bool CheckedAlign(uint64_t value, uint64_t align, uint64_t& result);
     bool CheckSmallKernelEnable();
 
     uint64_t repoOriginalSingleCoreM_ = 0;
+    // 本轮 small kernel 选定的 singleCoreM：CalStepK 在 SetTilingData 之前执行，
+    // 需要从 SetSmallKernelCoreInfo 传递给 A1-DB 容量判定。
+    uint64_t smallKernelSingleCoreM_ = 0;
     uint64_t repoOriginalCoreNum_ = 0;
 };
 
