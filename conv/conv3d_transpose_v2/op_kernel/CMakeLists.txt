@@ -12,5 +12,5 @@ add_kernel_sources(
     KERNEL_SRC conv3d_transpose_v2.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
-    OPTIONS "-DENABLE_CV_COMM_VIA_SSBUF=true"
+    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )
