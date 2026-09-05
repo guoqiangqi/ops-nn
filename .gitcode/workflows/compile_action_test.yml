@@ -60,6 +60,7 @@ jobs:
             export JOB_NUM=64
             chmod +x .gitcode/scripts/acc_compile.sh
             ls -al .gitcode/scripts/acc_compile.sh
+            dos2unix .gitcode/scripts/acc_compile.sh
             cp -af .gitcode/scripts/acc_compile.sh /tmp/codearts/nextbuild/acc_compile.sh
             ls -al "${WORKSPACE}"/third_party || true
             BuildAccelerate echo hello
