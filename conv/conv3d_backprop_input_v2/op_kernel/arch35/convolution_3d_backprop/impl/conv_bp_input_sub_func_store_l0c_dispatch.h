@@ -118,8 +118,12 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
     SetEnAtomic<Intf>(self, enAtomic);
-    if (Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
-        static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+    bool waitScaleFlag = false;
+    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        waitScaleFlag = Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
+                        static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
+    }
+    if (waitScaleFlag) {
         WaitFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
     }
     if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
@@ -157,10 +161,16 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
     L0CDeQue<Intf>(self, useC1Buf);
     SetEnAtomic<Intf>(self, enAtomic);
     using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
-    bool hasVectorScale = self->ctx.tiling_->quantMode0 ==
-                              static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
-                          self->ctx.tiling_->quantMode1 ==
-                              static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
+    bool hasVectorScale = false;
+    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        hasVectorScale = self->ctx.tiling_->quantMode0 ==
+                         static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
+    }
+    if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        hasVectorScale = hasVectorScale || (self->ctx.hasSecondOutput_ &&
+                                            self->ctx.tiling_->quantMode1 ==
+                                                static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT));
+    }
     if (hasVectorScale) {
         WaitFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
     }
