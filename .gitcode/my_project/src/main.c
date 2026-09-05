@@ -8,7 +8,7 @@ void hello(void) {
 int main() {
     hello();hello();
     hello();hello();
-    hello();
+    hello();hello();
     hello();
     hello();
     hello();
