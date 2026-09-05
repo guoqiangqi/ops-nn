@@ -13,6 +13,7 @@
  * \brief INTrainingUpdateV2 arch35 kernel entry.
  */
 
+#define K_MAX_SHAPE_DIM 0
 #include "kernel_operator.h"
 #include "in_training_update_v2_empty.h"
 #include "in_training_update_v2_nchw.h"

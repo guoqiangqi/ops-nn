@@ -46,6 +46,28 @@ public:
         while (position < end) {
             const int64_t unit = position / this->tiling_->r;
             const int64_t rStart = position % this->tiling_->r;
+            if (rStart == 0 && end - position >= this->tiling_->r) {
+                int64_t planeCount = (end - position) / this->tiling_->r;
+                if (planeCount > STAT_CHUNK) {
+                    planeCount = STAT_CHUNK;
+                }
+                const int64_t n = unit / this->tiling_->c;
+                const int64_t cStart = unit % this->tiling_->c;
+                if constexpr (HAS_AFFINE) {
+                    if ((this->tiling_->gammaBatchStride == 0 || this->tiling_->betaBatchStride == 0) &&
+                        planeCount > this->tiling_->c - cStart) {
+                        planeCount = this->tiling_->c - cStart;
+                    }
+                }
+                const int64_t gammaOffset = n * this->tiling_->gammaBatchStride + cStart;
+                const int64_t betaOffset = n * this->tiling_->betaBatchStride + cStart;
+                this->PrepareStats(unit, gammaOffset, betaOffset, planeCount);
+                for (int64_t plane = 0; plane < planeCount; ++plane) {
+                    ProcessPlane(unit + plane, static_cast<uint32_t>(plane), 0, this->tiling_->r);
+                }
+                position += planeCount * this->tiling_->r;
+                continue;
+            }
             int64_t extent = this->tiling_->r - rStart;
             if (extent > end - position) {
                 extent = end - position;
