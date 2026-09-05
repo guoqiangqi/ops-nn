@@ -23,8 +23,6 @@ class MatMulV3BasicAswtTiling : public MatMulV3AswTiling {
 public:
     MatMulV3BasicAswtTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3AswTiling(context, cfg) {};
     ~MatMulV3BasicAswtTiling() override = default;
-    void CheckFp32SplitK();
-    void CheckApiLevelAndModel();
 
 protected:
     bool IsCapable() override;
@@ -46,6 +44,9 @@ private:
     void CalcTailBasicBlockAL1Full();
     bool CheckBL1FullLoad() const;
     bool CheckAL1FullLoad() const;
+    void CheckFp32SplitK();
+    void CheckApiLevelAndModel();
+    uint64_t SelectSplitKBase(uint64_t kValue);
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling

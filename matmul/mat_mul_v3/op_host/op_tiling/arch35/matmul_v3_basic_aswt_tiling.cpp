@@ -293,6 +293,21 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     return;
 }
 
+uint64_t MatMulV3BasicAswtTiling::SelectSplitKBase(uint64_t kValue)
+{
+    // splitKBase 候选取值列表（升序）。阈值统一由 6*前一个base^2 推导。
+    static const uint64_t splitKBaseList[] = {16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192};
+    static const int splitKBaseCount = (int)(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
+    for (int i = 0; i < splitKBaseCount - 1; ++i) {
+        int64_t threshold = 6LL * splitKBaseList[i] * splitKBaseList[i];
+        if (kValue < threshold) {
+            return splitKBaseList[i];
+        }
+    }
+    // K >= 6*4096^2
+    return splitKBaseList[splitKBaseCount - 1];
+}
+
 void MatMulV3BasicAswtTiling::CheckFp32SplitK()
 {
     // FP32切K判断
@@ -301,7 +316,10 @@ void MatMulV3BasicAswtTiling::CheckFp32SplitK()
     // 连续且非全载场景才支持切K
     if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD) &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
+        runInfo_.splitKBase = SelectSplitKBase(args_.kValue);
         model_ = MatMulV3Model::BASIC_SPLIT_K;
+    } else {
+        runInfo_.splitKBase = args_.kValue;
     }
 }
 
