@@ -232,9 +232,7 @@ protected:
                     CubeNotifyVector();
                 }
                 if ASCEND_IS_AIV {
-                    if (GetSubBlockIdx() == 0) {
-                        this->ClearWorkspace(this->workspaceGm_[this->offsetCubeWorkSpaceC_]);
-                    }
+                    this->ClearWorkspace(this->workspaceGm_[this->offsetCubeWorkSpaceC_]);
                     VecNotifyCube();
                     this->dw_.Iterate();
                     VecWaitCube();
