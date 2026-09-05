@@ -54,13 +54,18 @@ static Status DynamicRNNParserParams(const std::vector<ge::Operator>& inside_nod
             OP_LOGE(GetOpName(op).c_str(), "parse forget_bias from const node %s failed", node_name.GetString());
             return PARAM_INVALID;
         }
+        // 兼容非 float 精度（如 float64）构建的图：dtype 不匹配时跳过该节点，既避免把前 4 字节
+        // 静默误读为 float，也不因 dtype 不符直接令解析失败；循环后未取到真实 float 时保持默认 0.0f。
+        if (const_value.GetTensorDesc().GetDataType() != ge::DT_FLOAT) {
+            continue;
+        }
         const uint8_t* value_data = const_value.GetData();
         const size_t value_size = const_value.GetSize();
         if (value_data == nullptr || value_size < sizeof(float)) {
             OP_LOGE(GetOpName(op).c_str(), "parse forget_bias from const node %s failed", node_name.GetString());
             return PARAM_INVALID;
         }
-        (void)memcpy(&forget_bias, value_data, sizeof(float));
+        forget_bias = *static_cast<const float*>(static_cast<const void*>(value_data));
     }
     op.SetAttr("time_major", time_major);
     op.SetAttr("forget_bias", forget_bias);
