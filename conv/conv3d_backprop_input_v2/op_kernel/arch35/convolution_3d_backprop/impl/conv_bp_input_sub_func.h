@@ -209,7 +209,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
     LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = self->ctx.singleShapeCin_ * sizeof(typename Intf::BiasT);
-    WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1, DivCeil(blockBytes, 64) << 6);
     }
@@ -220,12 +220,12 @@ __aicore__ inline void FullLoadBias(Intf* self)
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
 #endif
-    SetFlag<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
-    WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
+    SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_BT);
+    WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_BT);
     self->ctx.biasL1Buf_ = useBiasL1;
 
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
-    WaitFlag<HardEvent::M_MTE1>(self->ctx.btEventId_);
+    WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BT);
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (std::is_same<typename Intf::SrcAT, half>::value && std::is_same<typename Intf::SrcBT, half>::value) {
@@ -233,7 +233,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    SetFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
+    SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
     self->ctx.biasBTBuf_ = useBT;
 }
 
@@ -247,7 +247,7 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
                                                                            self->ctx.baseUseN_;
     LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = btCinSize * sizeof(typename Intf::BiasT);
-    WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1, DivCeil(blockBytes, 64) << 6);
     }
@@ -258,15 +258,15 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
-    SetFlag<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
-    WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
+    SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_BT);
+    WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_BT);
     self->ctx.biasL1Buf_ = useBiasL1;
 
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
-    WaitFlag<HardEvent::M_MTE1>(self->ctx.btEventId_);
+    WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BT);
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    SetFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
+    SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
     self->ctx.biasBTBuf_ = useBT;
 }
 
@@ -283,7 +283,7 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             DataCopyPad<typename Intf::ScaleT0>(self->ctx.scale0L1Buf_, self->ctx.scale0Global_, dataCopyParams, padParams);
-            SetFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
+            SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_SCALE);
         }
     }
 #ifdef DTYPE_Y1
@@ -292,7 +292,7 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
         if (self->ctx.hasSecondOutput_ &&
             self->ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             DataCopyPad<typename Intf::Scale1T>(self->ctx.scale1L1Buf_, self->ctx.scale1Global_, dataCopyParams, padParams);
-            SetFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
+            SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_SCALE);
         }
     }
 #endif

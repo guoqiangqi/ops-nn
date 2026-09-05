@@ -87,18 +87,6 @@ public:
         DEFINE_STUCT_FIELD(event_t, curA1EventId_);
         DEFINE_STUCT_FIELD(event_t, curB1EventId_);
         DEFINE_STUCT_FIELD(event_t, curL0cEventId_);
-        DEFINE_STUCT_FIELD(event_t, a1PingEventId_);
-        DEFINE_STUCT_FIELD(event_t, a1PongEventId_);
-        DEFINE_STUCT_FIELD(event_t, b1PingEventId_);
-        DEFINE_STUCT_FIELD(event_t, b1PongEventId_);
-        DEFINE_STUCT_FIELD(event_t, l0cPingEventId_);
-        DEFINE_STUCT_FIELD(event_t, l0cPongEventId_);
-        DEFINE_STUCT_FIELD(event_t, l0aPingEventId_);
-        DEFINE_STUCT_FIELD(event_t, l0aPongEventId_);
-        DEFINE_STUCT_FIELD(event_t, scaleEventId_);
-        DEFINE_STUCT_FIELD(event_t, biasL1EventId_);
-        DEFINE_STUCT_FIELD(event_t, biasL1Mte2Mte1EventId_);
-        DEFINE_STUCT_FIELD(event_t, btEventId_);
         DEFINE_STUCT_FIELD(uint8_t, a1PingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, b1PingPongFlag_);
         DEFINE_STUCT_FIELD(uint32_t, aMatrixByteSize_);

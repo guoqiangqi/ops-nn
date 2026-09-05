@@ -124,7 +124,7 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
                         static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
     }
     if (waitScaleFlag) {
-        WaitFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
+        WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_SCALE);
     }
     if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadL0c2OutForNz2Dn<Intf>(self, output, useC1Buf);
@@ -172,7 +172,7 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
                                                 static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT));
     }
     if (hasVectorScale) {
-        WaitFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
+        WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_SCALE);
     }
     if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadL0c2OutForNz2Dn<Intf>(self, output0, useC1Buf);

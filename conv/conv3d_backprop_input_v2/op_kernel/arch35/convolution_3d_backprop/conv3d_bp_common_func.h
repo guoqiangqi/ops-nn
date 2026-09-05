@@ -32,19 +32,19 @@ __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, 
 template <class Intf>
 __aicore__ inline event_t GetA1EventIdByFlag(Intf* self, uint8_t flag)
 {
-    return (flag == 0) ? self->ctx.a1PongEventId_ : self->ctx.a1PingEventId_;
+    return (flag == 0) ? EVENT_ID_A1_PONG : EVENT_ID_A1_PING;
 }
 
 template <class Intf>
 __aicore__ inline event_t GetB1EventIdByFlag(Intf* self, uint8_t flag)
 {
-    return (flag == 0) ? self->ctx.b1PongEventId_ : self->ctx.b1PingEventId_;
+    return (flag == 0) ? EVENT_ID_B1_PONG : EVENT_ID_B1_PING;
 }
 
 template <class Intf>
 __aicore__ inline event_t GetL0cEventIdByFlag(Intf* self, uint8_t flag)
 {
-    return (flag == 0) ? self->ctx.l0cPongEventId_ : self->ctx.l0cPingEventId_;
+    return (flag == 0) ? EVENT_ID_L0C_PONG : EVENT_ID_L0C_PING;
 }
 
 template <class Intf>
@@ -301,7 +301,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
         }
 
         if ASCEND_IS_AIC_SCALAR {
-            event_t l0aEventId = l0PingPongFlag ? self->ctx.l0aPongEventId_ : self->ctx.l0aPingEventId_;
+            event_t l0aEventId = l0PingPongFlag ? EVENT_ID_L0A_PONG : EVENT_ID_L0A_PING;
             WaitFlag<HardEvent::M_MTE1>(l0aEventId);
             l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
             l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
@@ -320,7 +320,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
 
         ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b);
         if ASCEND_IS_AIC_SCALAR {
-            event_t l0aEventId = l0PingPongFlag ? self->ctx.l0aPongEventId_ : self->ctx.l0aPingEventId_;
+            event_t l0aEventId = l0PingPongFlag ? EVENT_ID_L0A_PONG : EVENT_ID_L0A_PING;
             SetFlag<HardEvent::MTE1_M>(l0aEventId);
             WaitFlag<HardEvent::MTE1_M>(l0aEventId);
             CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
@@ -342,7 +342,7 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
 {
     ComputeBTBias<Intf>(self);
     if ASCEND_IS_AIC_SCALAR {
-        event_t l0aEventId = l0PingPongFlag ? self->ctx.l0aPongEventId_ : self->ctx.l0aPingEventId_;
+        event_t l0aEventId = l0PingPongFlag ? EVENT_ID_L0A_PONG : EVENT_ID_L0A_PING;
         WaitFlag<HardEvent::M_MTE1>(l0aEventId);
         l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
         l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();

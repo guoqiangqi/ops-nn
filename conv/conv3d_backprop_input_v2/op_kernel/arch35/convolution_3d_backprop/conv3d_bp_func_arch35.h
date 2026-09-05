@@ -530,37 +530,22 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         InitScaleTque(self, curOffset);
     }
 
-    self->ctx.a1PingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-    self->ctx.a1PongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-    self->ctx.b1PingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-    self->ctx.b1PongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-    self->ctx.l0cPingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_M>());
-    self->ctx.l0cPongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_M>());
-    self->ctx.l0aPingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
-    self->ctx.l0aPongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
-    self->ctx.scaleEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_MTE2>());
-    if (unlikely(hasBias)) {
-        self->ctx.biasL1EventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-        self->ctx.biasL1Mte2Mte1EventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>());
-        self->ctx.btEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
-    }
-
     // group/C04模式下AIV侧GroupTransdataWeight也依赖ping/pong flag，双核必须同起点
     self->ctx.a1PingPongFlag_ = 1;
     self->ctx.b1PingPongFlag_ = 1;
     if ASCEND_IS_AIC_SCALAR {
         if (a1DoubleBuf) {
-            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.a1PingEventId_);
-            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.a1PongEventId_);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
         } else {
-            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.a1PingEventId_);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
         }
         if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
             if (b1DoubleBuf) {
-                SetFlag<HardEvent::MTE1_MTE2>(self->ctx.b1PingEventId_);
-                SetFlag<HardEvent::MTE1_MTE2>(self->ctx.b1PongEventId_);
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_B1_PING);
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_B1_PONG);
             } else {
-                SetFlag<HardEvent::MTE1_MTE2>(self->ctx.b1PingEventId_);
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_B1_PING);
             }
         }
 
@@ -574,9 +559,9 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
 
-        SetFlag<HardEvent::FIX_M>(self->ctx.l0cPingEventId_);
+        SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            SetFlag<HardEvent::FIX_M>(self->ctx.l0cPongEventId_);
+            SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PONG);
         }
         bool hasVectorScale = false;
         if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
@@ -592,11 +577,11 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
 #endif
         if (hasVectorScale) {
-            SetFlag<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
+            SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE);
         }
         if (unlikely(hasBias)) {
-            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
-            SetFlag<HardEvent::M_MTE1>(self->ctx.btEventId_);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BT);
         }
     }
 
@@ -914,7 +899,7 @@ static __aicore__ inline void SetDequantScale(Intf* self)
     }
 #endif
     if (hasVectorScale) {
-        WaitFlag<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
+        WaitFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE);
         Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>(self);
     }
 }
@@ -1218,7 +1203,7 @@ struct IterateAll {
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
-                    SetFlag<HardEvent::M_MTE1>(self->ctx.btEventId_);
+                    SetFlag<HardEvent::M_MTE1>(EVENT_ID_BT);
                 }
             }
             if (fullLoadBiasFlag_) {
@@ -1243,7 +1228,7 @@ struct IterateAll {
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             if ASCEND_IS_AIC_SCALAR {
-                SetFlag<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
+                SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE);
             }
         }
         self->ctx.isFirstIter_ = true;
@@ -1315,20 +1300,6 @@ struct End {
     static __aicore__ inline void call(Intf* self)
     {
         CrossCoreWaitTailForMix<Intf>(self);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.a1PingEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.a1PongEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.b1PingEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.b1PongEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::FIX_M>(self->ctx.l0cPingEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::FIX_M>(self->ctx.l0cPongEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPingEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPongEventId_);
-        GetTPipePtr()->ReleaseEventID<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
-        if (unlikely(self->ctx.hasBias_)) {
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::M_MTE1>(self->ctx.btEventId_);
-        }
 
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);
