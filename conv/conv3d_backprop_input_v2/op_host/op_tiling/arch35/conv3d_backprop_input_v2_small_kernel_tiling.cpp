@@ -980,15 +980,22 @@ bool Conv3DDXV2SmallKernelTiling::EvaluateSmallKernelB1Resident(const SmallKerne
     maxPackLocalHo = std::min(maxPackLocalHo, hoExpand);
     const uint64_t a1PackBytes = maxPackLocalHo * woExpand * coutAlign * dtypeByteL0a_;
 
-    // 驻留布局（A1 双缓冲优先策略）：只有 2×A1 pack + 全窗口 B1 都放得下时才开 B1 驻留；
-    // 放不下时保持 A1-DB（每轮 MTE2/M 重叠收益）高于 B1 驻留（仅 nIdx 切换时的搬运节省），
-    // 不再用降级 A1 单缓冲换 B1 驻留。bias/scale 仍按窗口重装（计入 fixedBytes）。
+    // 驻留布局（与 A1-DB/L0B-DB 独立评估）：B1 驻留在 L1 层，不占用 L0A/L0B
+    // （L0B DB 由 InitSmallKernelL0ABTiling 独立开启，bit1 不触碰 bl0Pbuffer）。
+    // L1 容量竞争时 A1-DB 优先（每轮 MTE2/M 重叠收益），放不下 2×A1 时退 1×A1
+    // 换 B1 驻留（nIdx 切换零重装收益），两者都放不下才不开。
+    // bias/scale 仍按窗口重装（计入 fixedBytes）。
     b1ResidentScore.nCnt = nCnt;
     b1ResidentScore.b1FullBytes = b1FullBytes;
     b1ResidentScore.a1PackBytes = a1PackBytes;
     const uint64_t a1Pbuffer = tilingData_.get_al1Pbuffer() == 0 ? DB_OFF : tilingData_.get_al1Pbuffer();
     if (a1Pbuffer == DB_ON && DB_ON * a1PackBytes + b1FullBytes + fixedBytes <= platformInfo_.l1_size) {
         b1ResidentScore.eligible = true;
+        return true;
+    }
+    if (a1PackBytes + b1FullBytes + fixedBytes <= platformInfo_.l1_size) {
+        b1ResidentScore.eligible = true;
+        b1ResidentScore.a1Degraded = true;
         return true;
     }
     reason = "b1_resident_l1_capacity";
@@ -1090,12 +1097,17 @@ bool Conv3DDXV2SmallKernelTiling::ApplySmallKernelMpackPostTiling(SmallKernelMpa
         tilingData_.set_bl0Pbuffer(DB_OFF);
         tilingData_.set_cl0Pbuffer(DB_OFF);
     }
-    // B1 L1 驻留决策（A1 双缓冲优先）：窗口化布局 + 按需装载，仅在 2×A1 pack 与
-    // 全窗口 B1 共存时开启；kernel 侧只读 smallKernelFlags bit1。
+    // B1 L1 驻留决策（与 A1-DB/L0B-DB 独立）：窗口化布局 + 按需装载；A1-DB 放不下全窗口
+    // 时退 A1 单缓冲换驻留。kernel 侧只读 smallKernelFlags bit1 与下发后的 al1Pbuffer，
+    // L0B 双缓冲不受影响（驻留 B1 在 L1，B0 从窗口装载到 L0B 双 bank 照常）。
     SmallKernelB1ResidentScore b1ResidentScore;
     const char* b1ResidentReason = "none";
     if (EvaluateSmallKernelB1Resident(bestScore, b1ResidentScore, b1ResidentReason)) {
         SetSmallKernelB1ResidentFlag(true);
+        if (b1ResidentScore.a1Degraded) {
+            // 全量 B1 挤占了第二个 A1 buffer：A1 退化为单缓冲。
+            tilingData_.set_al1Pbuffer(DB_OFF);
+        }
     }
     LogSmallKernelMpackResult(origin, "accepted", residentReason, bestScore, residentScore);
     return true;
