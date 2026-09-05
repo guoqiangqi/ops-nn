@@ -54,6 +54,17 @@ inline bool IsNpuArch3510Series() {
     return (npuArch == NpuArch::DAV_3510);
 }
 
+inline bool IsSocAscend910_93()
+{
+    return op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_93;
+}
+
+// 这些平台上 MatMulV2 全量切到 MatMulV3，不再走 shape 白名单
+inline bool IsAlwaysUseMatMulV3()
+{
+    return IsNpuArch3510Series() || IsSocAscend910_93();
+}
+
 // 检查针对x芯片，cube算子是否支持FP32
 inline bool IsCubeSupportFp32() {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
