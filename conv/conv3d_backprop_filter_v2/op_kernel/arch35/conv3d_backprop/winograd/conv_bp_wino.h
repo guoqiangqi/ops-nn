@@ -31,7 +31,7 @@ public:
                                                  __gm__ SrcT* nk1c1k0c0Gm, NK1C1K0C0::Shape<SrcT>& nk1c1k0c0Shape,
                                                  __gm__ DstT* yGm, __gm__ float* tailGm,
                                                  WinoMMAD<SrcT, TilingT>& winoMmad, uint32_t tilesH, uint32_t tilesW,
-                                                 uint32_t batch)
+                                                 uint32_t batch, uint32_t kdIdx = 0, uint32_t kdTotal = 1)
         : tilesH_(tilesH),
           tilesW_(tilesW),
           batch_(batch),
@@ -40,8 +40,16 @@ public:
           gm2l1_(nk1c1k0c0Gm, nk1c1k0c0Shape),
           dwFwd_(fmap, dy),
           dwMmad_(winoMmad),
-          dwInv_(yGm, tailGm)
+          dwInv_(yGm, tailGm, kdIdx, kdTotal)
     {}
+
+    __aicore__ inline void SetKdInfo(uint32_t kdIdx, uint32_t kdTotal) { dwInv_.SetKdInfo(kdIdx, kdTotal); }
+
+    __aicore__ inline void SetAccumulate(bool acc)
+    {
+        accumulate_ = acc;
+        dwInv_.SetAccumulate(acc);
+    }
 
     inline void __aicore__ Init()
     {
@@ -130,7 +138,7 @@ private:
         WinoDetail::SegmentTileKIterator<TilingT> segmentKIter(ReduceKTileSegmentsLimit, kIter);
 
         bool shouldResidentTransform = residentCBound > watermarkResidentC;
-        bool firstIter = true;
+        bool firstIter = !accumulate_;
 
         bool appendTailKSync = false;
         if constexpr (IsTailSplitK) {
@@ -205,6 +213,7 @@ private:
     WinoDetail::AivFwdTransformer<SrcT, TilingT> dwFwd_;
     WinoDetail::AicMmadComputer<SrcT, TilingT> dwMmad_;
     WinoInvTransformer<DstT, TilingT> dwInv_;
+    bool accumulate_ = false;
 };
 
 #endif // CONV_BP_WINO_H
