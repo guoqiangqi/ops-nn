@@ -197,11 +197,11 @@ static constexpr uint32_t BT_BLK_SIZE = 64;
 // vector指令一个repeat最多处理256B，包含8个Block，repeat_stride最大为8
 static constexpr uint32_t VEC_REPEAT_MAX_STRIDE = 8;
 
-static constexpr uint32_t L1_MAX_SIZE_910B = 512 * 1024;
-static constexpr uint32_t L0A_MAX_SIZE_910B = 64 * 1024;
-static constexpr uint32_t L0B_MAX_SIZE_910B = 64 * 1024;
-static constexpr uint32_t L0C_MAX_SIZE_910B = 128 * 1024;
-static constexpr uint32_t BIAS_TABLE_MAX_SIZE_910B = 1024;
+static constexpr uint32_t L1_MAX_SIZE_910B = ASC_L1_SIZE;
+static constexpr uint32_t L0A_MAX_SIZE_910B = ASC_L0A_SIZE;
+static constexpr uint32_t L0B_MAX_SIZE_910B = ASC_L0B_SIZE;
+static constexpr uint32_t L0C_MAX_SIZE_910B = ASC_L0C_SIZE;
+static constexpr uint32_t BIAS_TABLE_MAX_SIZE_910B = ASC_BT_SIZE;
 static constexpr uint32_t FIXPIPE_TABLE_MAX_SIZE_910B = 2048;
 
 static constexpr uint64_t MX_GROUPSIZE = 32;
