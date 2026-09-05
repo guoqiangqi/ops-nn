@@ -28,14 +28,6 @@
  */
 #include "block_lstm_impl.h"
 
-/* TEMPORARY DEBUG ABLATION (remove before delivery): 0 = all phases,
- * 1 = skip phase A (projection/wave, both sides), 2 = skip phase B
- * (recurrence, both sides). Signal rounds stay paired (both halves of a
- * skipped phase emit none). For H>=6144 AICORE_EXCEPTION isolation. */
-#ifndef BLF_DBG_PHASE
-#define BLF_DBG_PHASE 0
-#endif
-
 namespace {
 
 template <typename T>
@@ -256,27 +248,26 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
         } else if (!tdp.bDirect) {
-            /* ---- b: [4H] -> [4*padH]. ONE contiguous read of the whole tensor (per-
-             * gate reads would base at g*H*esz -- unaligned for odd H), then a scalar
-             * alignment-safe repack into padded rows. ---- */
+            /* ---- b: [4H] -> [4*padH], gate by gate. Each gate's [H] real slice is
+             * read via ReadRowUnaligned (its byte-granular slide handles the g*H*esz
+             * base that is unaligned whenever H is odd), tail-zeroed to padH, one
+             * padded row out. The staging is TWO compact [padH]-class rows at the LOW
+             * end of UB -- the old scheme buffered the whole [4H] tensor and repacked
+             * into rows at rgnZero+g*padH, whose write END (12*padH+32 elements) went
+             * 2KB past the 256KB physical UB at padH=5464 (measured NO_OUTPUT at
+             * H=5457 odd, 2026-09-05). Per-gate staging peaks at ~2*padH elements. */
             AscendC::GlobalTensor<T> padBGM;
             padBGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadB));
-            AscendC::DataCopyExtParams pe;
-            pe.blockCount = 1;
-            pe.blockLen = fwd::GATES * H * sizeof(T);
-            pe.srcStride = 0;
-            pe.dstStride = 0;
-            AscendC::DataCopyPad(stage, bGM, pe,
-                                 AscendC::DataCopyPadExtParams<T>(true, 0, 0,
-                                                                 static_cast<T>(0)));
-            AscendC::PipeBarrier<PIPE_ALL>();
+            const uint32_t bDst = ch::CeilAlign(H + 16, al);      // dst row, past the chunk
+            const uint32_t bTensEnd = (uint32_t)((size_t)fwd::GATES * H * sizeof(T));
             for (uint32_t g = 0; g < fwd::GATES; ++g) {
-                const uint32_t rowB2 = rgnZero + g * ch::CeilAlign(padH, al);
-                for (uint32_t e = 0; e < H; ++e) {
-                    stage.SetValue(rowB2 + e, stage.GetValue(g * H + e));
-                }
+                odda::ReadRowUnaligned<T>(bGM,
+                                          (uint32_t)((size_t)g * H * sizeof(T)),
+                                          H, bTensEnd, stage[bDst], stage[rgnChunk],
+                                          stage[rgnZero]);
+                AscendC::PipeBarrier<PIPE_ALL>();
                 for (uint32_t e = H; e < padH; ++e) {
-                    stage.SetValue(rowB2 + e, static_cast<T>(0));
+                    stage.SetValue(bDst + e, static_cast<T>(0));
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
                 AscendC::DataCopyExtParams pw;
@@ -284,7 +275,7 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
                 pw.blockLen = padH * sizeof(T);   // whole padded row, aligned both sides
                 pw.srcStride = 0;
                 pw.dstStride = 0;
-                AscendC::DataCopyPad(padBGM[g * padH], stage[rowB2], pw);
+                AscendC::DataCopyPad(padBGM[g * padH], stage[bDst], pw);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
         }
@@ -635,16 +626,12 @@ __aicore__ inline void block_lstm_impl(
         AscendC::GlobalTensor<T>& wSrc = tdp.wDirect ? wGM : padWGM;
         AscendC::GlobalTensor<T>& bSrc = tdp.bDirect ? bGM : padBGM;
         if (!tdp.tiledA) {
-#if BLF_DBG_PHASE != 1
             proj::CubeProject(xSrc, wSrc, bSrc, blockBase, PL);
             proj::CubeBoundary();
-#endif
         } else {
-#if BLF_DBG_PHASE != 1
             proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
             proj::CubeProjectWaves(xSrc, wSrc, bSrc, blockBase, B, Tsteps, mBlk, WL);
             proj::CubeBoundary();
-#endif
         }
         AscendC::GlobalTensor<T> wHhT;
         if (tdp.wDirect) {
@@ -656,18 +643,14 @@ __aicore__ inline void block_lstm_impl(
                                    (size_t)padI * fwd::GATES * padH * sizeof(T)));
         }
         if (!tdp.tiledB) {
-#if BLF_DBG_PHASE != 2
             fwd::CubeLoop(wHhT, L);
-#endif
         } else {
-#if BLF_DBG_PHASE != 2
             /* v1.2: the slab loop's A side reads h_{t-1} from the hAll WS plane (slot
              * t) -- no L1 feedback tile. hAllGM is the [T+1, B, padH] view the vector
              * half already stores into. */
             AscendC::GlobalTensor<T> hAllT;
             hAllT.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHAll));
-            fwd::CubeLoopSlab(wHhT, hAllT, SL, Tsteps, mBlk, blockBase, tdp.tChunk);
-#endif
+            fwd::CubeLoopSlab(wHhT, hAllT, SL, Tsteps, mBlk, blockBase);
         }
         /* ARRIVE at the pre-scatter grid barrier from the cube side too: SyncAll is a
          * WHOLE-GRID fence, and an AIC that has simply exited does not count as
@@ -700,16 +683,12 @@ __aicore__ inline void block_lstm_impl(
         }
         /* Phase A vector half: resident or wave, per tdp.tiledA. */
         if (!tdp.tiledA) {
-#if BLF_DBG_PHASE != 1
             proj::VectorProject(igGM, blockBase, PL);
             proj::VectorBoundary();
-#endif
         } else {
-#if BLF_DBG_PHASE != 1
             proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
             proj::VectorProjectWaves(igGM, blockBase, B, Tsteps, mBlk, WL);
             proj::VectorBoundary();
-#endif
         }
         AscendC::GlobalTensor<T> coAllGM;
         coAllGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offCo));
@@ -720,27 +699,20 @@ __aicore__ inline void block_lstm_impl(
             tdp.tiledB ? SL.m : L.m, fwd::SPLIT,
             AscendC::GetSubBlockIdx());
         if (!tdp.tiledB) {
-#if BLF_DBG_PHASE != 2
             fwd::VectorLoop(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM, storeGM,
                             oCo, 1, L, wciGM, wcfGM, wcoGM,
                             tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
-#endif
         } else {
-#if BLF_DBG_PHASE != 2
             fwd::VectorLoopSlab(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM,
                                 storeGM, oCo, 1, SL, mBlk, wciGM, wcfGM, wcoGM,
-                                tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H,
-                                tdp.tChunk);
-#endif
+                                tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::SyncAll<true>();
-        if ((tdp.tChunk & 1024u) == 0) {
         const uint32_t workerId = cluster * 2 + AscendC::GetSubBlockIdx();
         const uint32_t workers = tdp.blockDim * 2;
         ScatterPlanes(workerId, workers, hAllGM, cAllGM, storeGM, coAllGM,
                       oI, oCs, oF, oO, oCi, oCo, oH, L, seqLen, H, tdp.blockDim);
-        }
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }

@@ -2090,8 +2090,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
 template <typename T>
 __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
                                     AscendC::GlobalTensor<T> hAllGM, const SlabLayout& L,
-                                    uint32_t steps, uint32_t mBlk, uint32_t blockBase,
-                                    uint32_t cut = 0)
+                                    uint32_t steps, uint32_t mBlk, uint32_t blockBase)
 {
     /* v1.2 A-SOURCE IS GM, NOT L1 FEEDBACK (the grad kernel's proven pattern): the AIV
      * stores h_{t-1} to the hAll WS plane anyway (slot t; slot 0 = h_0), and the V2C
@@ -2150,11 +2149,9 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
                 /* A BLOCK from GM: h_{t-1} rows [chunkBase, +m), columns [k0, k0+k) --
                  * slot t of the [T+1, B, padH] hAll plane (slot 0 = h_0, slot t+1 =
                  * h_t written by the AIVs' round-t stores). */
-                if ((cut & 1u) == 0) {
-                    ch::CopyInNd2Nz<T>(a1,
-                                       hAllGM[((size_t)t * L.mAll + chunkBase) * L.hid + k0],
-                                       L.m, k, L.hid, L.m);
-                }
+                ch::CopyInNd2Nz<T>(a1,
+                                   hAllGM[((size_t)t * L.mAll + chunkBase) * L.hid + k0],
+                                   L.m, k, L.hid, L.m);
                 /* B tile: w_hh rows [k0, k0+k) (the K/hidden axis -- ⚠ the base MUST
                  * carry k0: this multi-kb read was never green before the v1.2
                  * rewrite (the old guard refused every kBlocks > 1 shape) and its
@@ -2162,9 +2159,6 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
                  * gate-g columns [n0, n0+n) of the PHYSICAL gate layout. */
                 for (uint32_t g = 0; g < GATES; ++g) {
                     AscendC::LocalTensor<T> b1g(AscendC::TPosition::B1, L.bOffG[g], L.bElems);
-                    if ((cut & 2u) != 0) {
-                        continue;
-                    }
                     /* parentRows = k, the ACTUAL block width -- NEVER kTile: SplitB's
                      * transpose gap math assumes the L1 NZ pitch is exactly
                      * CeilAlign(k, 16); a taller parent tile misplaces every source
@@ -2174,9 +2168,6 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
                                           wtGM[(size_t)k0 * (GATES * L.hid) + g * L.hid +
                                                n0],
                                           k, n, GATES * L.hid, k);
-                }
-                if ((cut & 4u) != 0) {
-                    continue;
                 }
                 sh::WaitMte2ToMte1();
                 ch::SplitA<T>(a2, a1, L.m, k);
@@ -2198,12 +2189,10 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
             sh::WaitMToFix();
             /* ns==0/t==0 needs no extra wait: the round-start CubeWaitVec above already
              * covers the WAR on the shared drain planes (1 wait : 1 signal per round). */
-            if ((cut & 32u) == 0) {
             for (uint32_t g = 0; g < GATES; ++g) {
                 AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, cOff[g], cElems);
                 AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.cub[g], L.slab);
                 ch::DrainToF32(cUB, c, L.m, n, SPLIT);
-            }
             }
             AscendC::PipeBarrier<PIPE_ALL>();
             sh::CubeSignalVec();
@@ -2234,7 +2223,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                       AscendC::GlobalTensor<T> wcfGM,
                                       AscendC::GlobalTensor<T> wcoGM,
                                       float forgetBias, float cellClip, uint32_t usePeephole,
-                                      uint32_t gateOrder, uint32_t hidReal, uint32_t cut = 0)
+                                      uint32_t gateOrder, uint32_t hidReal)
 {
     AscendC::LocalTensor<float> gi(AscendC::TPosition::VECCALC, L.gi, L.slab);
     AscendC::LocalTensor<float> gf(AscendC::TPosition::VECCALC, L.gf, L.slab);
@@ -2285,7 +2274,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
      * first global row is chunkBase; stripe stays chunk-relative (L.m rows). */
     const uint32_t chunkBase = blockBase + ck * L.m;
 
-    if ((cut & 16u) == 0) {
     /* SEEDS (v1.2): h_0 / c_0 go STRAIGHT to their WS slot-0 column windows -- the
      * cube reads h_0 from GM now, and the c carry reloads per round, so nothing needs
      * a full-width or multi-slab UB image. Each slab's window: nr REAL columns from
@@ -2386,7 +2374,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
         }
     }
     AscendC::PipeBarrier<PIPE_ALL>();
-    }
 
     /* ⚠ SIGNAL ACCOUNTING under row chunks (unchanged): per chunk the cube waits
      * steps*nSlabs times (one entry wait + steps*nSlabs - 1 round preambles) and the
@@ -2413,7 +2400,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
             const uint32_t n = (n0 + L.hSlab <= L.hid) ? L.hSlab : (L.hid - n0);
             const uint32_t work = stripe.count * n;
 
-            if ((cut & 256u) == 0) {
             /* v1.2 c-carry reload: c_{t-1}'s slab window from its own WS plane
              * (slot t; slot 0 was seeded). ONE strided 2D copy, the h-carry pattern
              * from the grad kernel -- the multi-slab UB array is gone. fp16 stages
@@ -2437,13 +2423,11 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
             }
-            }
 
             AscendC::LocalTensor<float> u0(AscendC::TPosition::VECOUT, L.cub[0], L.slab);
             AscendC::LocalTensor<float> u1(AscendC::TPosition::VECOUT, L.cub[1], L.slab);
             AscendC::LocalTensor<float> u2(AscendC::TPosition::VECOUT, L.cub[2], L.slab);
             AscendC::LocalTensor<float> u3(AscendC::TPosition::VECOUT, L.cub[3], L.slab);
-            if ((cut & 64u) == 0) {
             AscendC::DataCopy(gi, u0, work);
             AscendC::DataCopy(go, u3, work);
             if (gateOrder == 1) {
@@ -2454,7 +2438,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                 AscendC::DataCopy(gg, u2, work);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
-            }
 
             /* x-side igates for THIS slab: the [n0, n0+n) columns of each gate row, laid
              * out plane-major (one [count, n] plane per gate) so the epilogue's Add is a
@@ -2465,7 +2448,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
              * out at 21 min). Strides are 32B blocks: n is a c0 multiple so each row
              * slice is whole blocks; the source rows are (GATES*hid - n) blocks apart,
              * the destination rows contiguous (n blocks). */
-            if ((cut & 128u) == 0) {
             {
                 AscendC::LocalTensor<float> xg[4];
                 if (gateOrder == 1) {
@@ -2484,7 +2466,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                 }
             }
 
-            }
             if (ns != nSlabs - 1) {
                 /* WAR release: the drain planes are read; the cube may refill them. */
                 sh::VecSignalCube();
@@ -2552,13 +2533,10 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
              * the co output (measured: cs exact to 2e-8, co off by ~0.5*tanh(c)).
              * t4 is free here (xg[3] consumed by the Adds above; LstmGatesFull's
              * own scratch is t1/t2/t3/msk). */
-            if ((cut & 512u) == 0) {
             vh::LstmGatesFull(gi, gf, gg, go, ccS, t4, co, wciUB, wcfUB, wcoUB,
                               forgetBias, cellClip, usePeephole, t1, t2, t3, msk, work);
             AscendC::PipeBarrier<PIPE_ALL>();
-            }
 
-            if ((cut & 8u) == 0) {
             /* outputs: the h/c slabs go STRAIGHT to their WS column windows (slot
              * t+1); store slab; co slab. All column-slice stores -- a contiguous
              * write would smear slab-row r onto GM row r*hSlab/hid whenever
@@ -2646,7 +2624,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 
-            }
             if (ns == nSlabs - 1) {
                 /* LAST slab of the timestep: h_t is fully stored in hAll (every slab
                  * wrote its column window above) -- the cube's next-round A reads are

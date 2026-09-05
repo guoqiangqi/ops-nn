@@ -4,6 +4,7 @@
  */
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <cstdlib>
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -47,6 +48,111 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         BLSTM_REFUSE("w is not [I+H, 4H]");
     }
 
+    /* ---- v1.2 input schema validation (mirror of fwd, plus the 9 gate/grad
+     *      tensors and the 8 outputs). dtype / format / dimensions enforced UP
+     *      FRONT so an illegal call fails with a named reason. Inputs:
+     *       0 seq_len_max(int64) 1 x[T,B,I] 2 cs_prev[B,H] 3 h_prev[B,H]
+     *       4 w[I+H,4H] 5 wci[H] 6 wcf[H] 7 wco[H] 8 b[4H]
+     *       9..15 i/cs/f/o/ci/co/h [T,B,H] 16 cs_grad[T,B,H] 17 h_grad[T,B,H]
+     *     Outputs: x_grad[T,B,I] cs_prev_grad/h_prev_grad[B,H] w_grad[I+H,4H]
+     *              wci/wcf/wco_grad[H] b_grad[4H] -- all ND, x's dtype. */
+    {
+        const auto* d0 = context->GetInputDesc(0);
+        const auto* d1 = context->GetInputDesc(1);
+        if (d0 == nullptr || d1 == nullptr) {
+            BLSTM_REFUSE("input descriptors missing");
+        }
+        const ge::DataType DT = d1->GetDataType();
+        if (DT != ge::DT_FLOAT && DT != ge::DT_FLOAT16) {
+            BLSTM_REFUSE("x dtype must be float32 or float16");
+        }
+        if (d0->GetDataType() != ge::DT_INT64) {
+            BLSTM_REFUSE("seq_len_max dtype must be int64");
+        }
+        const int64_t iT = xs->GetStorageShape().GetDim(0);
+        const int64_t iB = xs->GetStorageShape().GetDim(1);
+        const int64_t iI = xs->GetStorageShape().GetDim(2);
+        const int64_t iH = cs->GetStorageShape().GetDim(1);
+        for (uint32_t i = 1; i < 18; ++i) {
+            const auto* d = context->GetInputDesc(i);
+            const auto* s = context->GetInputShape(i);
+            if (d == nullptr || s == nullptr) {
+                BLSTM_REFUSE("an input descriptor / shape is missing");
+            }
+            if (d->GetDataType() != DT) {
+                BLSTM_REFUSE("all fp operands must share x's dtype");
+            }
+            if (d->GetFormat().GetStorageFormat() != ge::FORMAT_ND) {
+                BLSTM_REFUSE("only ND format is supported");
+            }
+            const auto dims = s->GetStorageShape();
+            const uint32_t r = dims.GetDimNum();
+            const bool gateLike = (i >= 9 && i <= 17);   // [T, B, H]
+            if (i == 3) {                                // h_prev [B, H]
+                if (r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH) {
+                    BLSTM_REFUSE("h_prev must be [B, H]");
+                }
+            } else if (i == 5 || i == 6 || i == 7) {     // wci/wcf/wco [H]
+                if (r != 1 || dims.GetDim(0) != iH) {
+                    BLSTM_REFUSE("peephole weight must be [H]");
+                }
+            } else if (i == 8) {                         // b [4H]
+                if (r != 1 || dims.GetDim(0) != fwd::GATES * iH) {
+                    BLSTM_REFUSE("b must be [4H]");
+                }
+            } else if (gateLike) {
+                if (r != 3 || dims.GetDim(0) != iT || dims.GetDim(1) != iB ||
+                    dims.GetDim(2) != iH) {
+                    BLSTM_REFUSE("gate / grad tensors must be [T, B, H]");
+                }
+            }
+        }
+        /* output roles: index 0..7 per the kernel signature. */
+        const auto* od0 = context->GetOutputDesc(0);
+        const auto* os0 = context->GetOutputShape(0);
+        if (od0 == nullptr || os0 == nullptr) {
+            BLSTM_REFUSE("an output descriptor / shape is missing");
+        }
+        if (od0->GetDataType() != DT || od0->GetFormat().GetStorageFormat() != ge::FORMAT_ND) {
+            BLSTM_REFUSE("outputs must share x's dtype and be ND");
+        }
+        for (uint32_t o = 0; o < 8; ++o) {
+            const auto* od = context->GetOutputDesc(o);
+            const auto* os = context->GetOutputShape(o);
+            if (od == nullptr || os == nullptr) {
+                BLSTM_REFUSE("an output descriptor / shape is missing");
+            }
+            if (od->GetDataType() != DT) {
+                BLSTM_REFUSE("outputs must share x's dtype");
+            }
+            const auto dims = os->GetStorageShape();
+            const uint32_t r = dims.GetDimNum();
+            if (o == 0) {                                // x_grad [T,B,I]
+                if (r != 3 || dims.GetDim(0) != iT || dims.GetDim(1) != iB ||
+                    dims.GetDim(2) != iI) {
+                    BLSTM_REFUSE("x_grad must be [T, B, I]");
+                }
+            } else if (o == 1 || o == 2) {               // cs/h_prev_grad [B,H]
+                if (r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH) {
+                    BLSTM_REFUSE("cs_prev_grad / h_prev_grad must be [B, H]");
+                }
+            } else if (o == 3) {                          // w_grad [I+H,4H]
+                if (r != 2 || dims.GetDim(0) != iI + iH ||
+                    dims.GetDim(1) != fwd::GATES * iH) {
+                    BLSTM_REFUSE("w_grad must be [I+H, 4H]");
+                }
+            } else if (o == 4 || o == 5 || o == 6) {      // peephole grads [H]
+                if (r != 1 || dims.GetDim(0) != iH) {
+                    BLSTM_REFUSE("peephole grads must be [H]");
+                }
+            } else {                                      // b_grad [4H]
+                if (r != 1 || dims.GetDim(0) != fwd::GATES * iH) {
+                    BLSTM_REFUSE("b_grad must be [4H]");
+                }
+            }
+        }
+    }
+
     auto* attrs = context->GetAttrs();
     bool usePeephole = false;
     uint32_t gateOrder = 0;
@@ -69,7 +175,10 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     const gert::Tensor* slm = context->GetInputTensor(0);
     if (slm != nullptr && slm->GetShapeSize() >= 1) {
         const int64_t* p = slm->GetData<int64_t>();
-        if (p != nullptr && *p >= 0 && *p <= (int64_t)T) {
+        if (p != nullptr) {
+            if (*p < 0 || *p > (int64_t)T) {
+                BLSTM_REFUSE("seq_len_max out of range (must be 0 <= seq_len_max <= T)");
+            }
             seqLenMax = (uint32_t)*p;
         }
     }
@@ -226,6 +335,29 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         BLSTM_REFUSE("the tiling context returned no workspace slot");
     }
     wsSizes[0] = sysWs + wsFloats * dtypeSize;
+
+    /* v1.2 storage guard: refuse a genuine memory overrun here instead of leaving it
+     * to a silent/misleading allocation-time failure. Workspace + the real operand
+     * tensors (x, cs_prev, h_prev, w, b, the gate/grad tensors and the outputs)
+     * together must fit the device's HBM. */
+    {
+        uint64_t hbmBytes = 0;
+        if (context->GetPlatformInfo() != nullptr) {
+            auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+            plat.GetCoreMemSize(platform_ascendc::CoreMemType::HBM, hbmBytes);
+        }
+        const uint64_t want = wsSizes[0] +
+                              (uint64_t)((size_t)T * B * I) * dtypeSize +
+                              (uint64_t)((size_t)(I + H) * fwd::GATES * H) * dtypeSize +
+                              (uint64_t)fwd::GATES * H * dtypeSize +           /* b */
+                              (uint64_t)9 * T * B * H * dtypeSize +             /* gates+grads */
+                              (uint64_t)8 * std::max((size_t)T * B * I,
+                                                     std::max((size_t)(I + H) * fwd::GATES * H,
+                                                              (size_t)T * B * H)) * dtypeSize;
+        if (hbmBytes > 0 && want > hbmBytes) {
+            BLSTM_REFUSE("workspace + operands exceed the device HBM capacity");
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 

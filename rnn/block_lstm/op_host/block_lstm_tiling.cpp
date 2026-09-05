@@ -47,6 +47,86 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         BLSTM_REFUSE("w is not [I+H, 4H]");
     }
 
+    /* ---- v1.2 input schema validation -------------------------------------
+     * dtype / format / dimension contract, enforced UP FRONT so an illegal call
+     * fails with a named reason instead of a silent kernel misbehaviour:
+     *   seq_len_max : int64 scalar
+     *   x           : [T,B,I]  fp32|fp16, ND
+     *   cs_prev     : [B,H]    same dtype, ND
+     *   h_prev      : [B,H]    same dtype, ND
+     *   w           : [I+H,4H] same dtype, ND
+     *   wci/wcf/wco : [H]      same dtype, ND
+     *   b           : [4H]     same dtype, ND
+     *   7 outputs   : [T,B,H]  same dtype, ND
+     * seq_len_max must satisfy 0 <= seq_len_max <= T (TF parity). */
+    {
+        const auto* d0 = context->GetInputDesc(0);
+        const auto* d1 = context->GetInputDesc(1);
+        if (d0 == nullptr || d1 == nullptr) {
+            BLSTM_REFUSE("input descriptors missing");
+        }
+        const ge::DataType DT = d1->GetDataType();
+        if (DT != ge::DT_FLOAT && DT != ge::DT_FLOAT16) {
+            BLSTM_REFUSE("x dtype must be float32 or float16");
+        }
+        if (d0->GetDataType() != ge::DT_INT64) {
+            BLSTM_REFUSE("seq_len_max dtype must be int64");
+        }
+        /* input roles: (index, rank, dim0name) -- dimension VALUES are checked
+         * against x's T/B/I and cs_prev's H below. */
+        const int64_t iT = xs->GetStorageShape().GetDim(0);
+        const int64_t iB = xs->GetStorageShape().GetDim(1);
+        const int64_t iI = xs->GetStorageShape().GetDim(2);
+        const int64_t iH = cs->GetStorageShape().GetDim(1);
+        for (uint32_t i = 1; i < 9; ++i) {
+            const auto* d = context->GetInputDesc(i);
+            const auto* s = context->GetInputShape(i);
+            if (d == nullptr || s == nullptr) {
+                BLSTM_REFUSE("an input descriptor / shape is missing");
+            }
+            if (d->GetDataType() != DT) {
+                BLSTM_REFUSE("all fp operands must share x's dtype");
+            }
+            if (d->GetFormat().GetStorageFormat() != ge::FORMAT_ND) {
+                BLSTM_REFUSE("only ND format is supported");
+            }
+            const auto dims = s->GetStorageShape();
+            const uint32_t r = dims.GetDimNum();
+            if (i == 3) {                       /* h_prev [B, H] */
+                if (r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH) {
+                    BLSTM_REFUSE("h_prev must be [B, H]");
+                }
+            } else if (i == 5 || i == 6 || i == 7) {   /* wci/wcf/wco [H] */
+                if (r != 1 || dims.GetDim(0) != iH) {
+                    BLSTM_REFUSE("peephole weight must be [H]");
+                }
+            } else if (i == 8) {                /* b [4H] */
+                if (r != 1 || dims.GetDim(0) != fwd::GATES * iH) {
+                    BLSTM_REFUSE("b must be [4H]");
+                }
+            }
+        }
+        for (uint32_t o = 0; o < 7; ++o) {
+            const auto* od = context->GetOutputDesc(o);
+            const auto* os = context->GetOutputShape(o);
+            if (od == nullptr || os == nullptr) {
+                BLSTM_REFUSE("an output descriptor / shape is missing");
+            }
+            if (od->GetDataType() != DT) {
+                BLSTM_REFUSE("outputs must share x's dtype");
+            }
+            if (od->GetFormat().GetStorageFormat() != ge::FORMAT_ND) {
+                BLSTM_REFUSE("only ND format is supported (output)");
+            }
+            if (os->GetStorageShape().GetDimNum() != 3 ||
+                os->GetStorageShape().GetDim(0) != iT ||
+                os->GetStorageShape().GetDim(1) != iB ||
+                os->GetStorageShape().GetDim(2) != iH) {
+                BLSTM_REFUSE("outputs must be [T, B, H]");
+            }
+        }
+    }
+
     auto* attrs = context->GetAttrs();
     float forgetBias = 0.0f;
     float cellClip = 0.0f;
@@ -75,7 +155,10 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const gert::Tensor* slm = context->GetInputTensor(0);
     if (slm != nullptr && slm->GetShapeSize() >= 1) {
         const int64_t* p = slm->GetData<int64_t>();
-        if (p != nullptr && *p >= 0 && *p <= (int64_t)T) {
+        if (p != nullptr) {
+            if (*p < 0 || *p > (int64_t)T) {
+                BLSTM_REFUSE("seq_len_max out of range (must be 0 <= seq_len_max <= T)");
+            }
             seqLenMax = (uint32_t)*p;
         }
     }
@@ -163,27 +246,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
              * L0C's 4*[m,hs] tiles, UB's slab planes, L1's A+B slots). The old 128
              * clamp and the NS-INTERACTION slab refusal were laws of the
              * L1-feedback loop, which no longer exists: A streams from the hAll WS
-             * plane (the grad kernel's template) and every slab carries through GM.
-             * DEBUG knobs (H>=6144 trap isolation): BLF_HS / BLF_KT force the slab
-             * and K-block widths (validated: c0-multiple, <= padH, budget-checked). */
-            {
-                const char* hsEnv = getenv("BLF_HS");
-                if (hsEnv != nullptr) {
-                    const long v = atol(hsEnv);
-                    if (v >= 8 && v <= (long)padH && (v % 8) == 0 &&
-                        blv2::RecurrenceSlabFits(rowChunk, padH, (uint32_t)v, ktB, dtypeSize)) {
-                        hSlab = (uint32_t)v;
-                    }
-                }
-                const char* ktEnv = getenv("BLF_KT");
-                if (ktEnv != nullptr) {
-                    const long v = atol(ktEnv);
-                    if (v >= 8 && v <= (long)padH && (v % 8) == 0 &&
-                        blv2::RecurrenceSlabFits(rowChunk, padH, hSlab, (uint32_t)v, dtypeSize)) {
-                        ktB = (uint32_t)v;
-                    }
-                }
-            }
+             * plane (the grad kernel's template) and every slab carries through GM. */
             td->hSlabB = hSlab;
             td->kTileB = ktB;
         }
@@ -207,17 +270,6 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->blockDim = B / mBlk;
     td->tChunk = tChunk;
     td->kChunk = kChunk;
-
-    /* DEBUG (trap isolation): BLF_CUT rides tChunk (dead under tiledA=1).
-     * bit0: cube skips A GM load; bit1: cube skips B GM loads;
-     * bit2: cube skips SplitA/SplitB/Mmad; bit3: AIV skips WS stores;
-     * bit4: AIV skips seed stores. */
-    {
-        const char* cEnv = getenv("BLF_CUT");
-        if (cEnv != nullptr) {
-            td->tChunk = (uint32_t)atoi(cEnv);
-        }
-    }
     if (!td->tiledA) {
         /* Wave defaults -- the entry reads them only on the tiled paths. */
         td->mWaveA = 0;
@@ -236,30 +288,10 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * 32B-aligned and padI-wide, so the waves can read x from GM directly and the
      * [T,B,padI] restage copy is skipped outright (at B=16384/T=4/I=2048 that is a
      * 512 MB copy that buys nothing). Same for w ([I+H,4H] rows and cols both aligned)
-     * and b. Odd shapes keep the padded copies.
-     * ⚠ v1.2 w SIZE GATE: the recurrence's B tiles read w_hh by Nd2Nz at offsets up
-     * to ~w's full extent. Measured (2026-09-04, BISECT across H=5376..5504 with
-     * ns/kb/T held fixed): those DIRECT reads trap (AIC l1/mte fault, deterministic
-     * boundary at w bytes in (479.1MB, 487.5MB]) while the SAME loop reading the
-     * PADDED WS COPY of w is clean to multi-GB (the grad kernel's W reads, 4.16GB
-     * deep). Every w past the gate therefore pays the one-off padW restage and the
-     * cube reads the copy. */
-    {
-        const char* dEnv = getenv("BLF_DIRECT");
-        if (dEnv != nullptr && atoi(dEnv) == 1) {
-            td->xDirect = 1;
-            td->wDirect = 1;
-            td->bDirect = 1;
-        } else {
+     * and b. Odd shapes keep the padded copies. */
     td->xDirect = (padI == I) ? 1 : 0;
-    /* ⚠ v1.2: a brief "w SIZE GATE" (forcing the WS restage past 448MiB) was
-     * retired -- its hypothesis (deep direct Nd2Nz reads of the user w trap past
-     * ~480MB) was built on data contaminated by the SCATTER's 48*H-byte UB staging
-     * overflow (fixed 2026-09-05); direct reads to ~479MB were always green. */
     td->wDirect = (padI == I && padH == H) ? 1 : 0;
     td->bDirect = (padH == H) ? 1 : 0;
-        }
-    }
 
     /* Workspace offsets in BYTES from the start of the user area, all regions in
      * PADDED units: the strided UB copies over igates/store state their pitch in
@@ -281,7 +313,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * ⚠ v1.2: `off` is u64 -- a u32 accumulator wrapped at H=16384 (padW alone is
      *      4.30GB there) and TTK then allocated the wrapped ~24MB while the kernel
      *      wrote at the real multi-GB offsets (measured NO_OUTPUT at B=2/H=16384).
-     *      The TilingData off FIELDS are u32, so past 4.29GB is an honest refusal. */
+     *      The off FIELDS are u64 too, so the only remaining bound is the device
+     *      HBM (reported as an allocation failure, not a silent wrap). */
     uint64_t off = 0;
     td->offPadX = off;   off += (size_t)T * B * padI * dtypeSize;
     /* ⚠ v1.2: the padW / padB regions are only RESERVED when the direct flags can't
@@ -315,6 +348,26 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         BLSTM_REFUSE("the tiling context returned no workspace slot");
     }
     wsSizes[0] = sysWs + (size_t)off;
+
+    /* v1.2 storage guard: a genuine memory overrun must be reported HERE, not left
+     * to a silent/misleading failure at allocation time. The requested workspace is
+     * checked against the device's HBM capacity; inputs + outputs + the framework's
+     * own buffers share the same memory, so the guard refuses well before a real
+     * allocation would fail. (The platform HBM figure is the per-slice capacity the
+     * tiling thread can see without a device context.) */
+    {
+        uint64_t hbmBytes = 0;
+        if (context->GetPlatformInfo() != nullptr) {
+            auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+            plat.GetCoreMemSize(platform_ascendc::CoreMemType::HBM, hbmBytes);
+        }
+        const uint64_t want = wsSizes[0] + (uint64_t)((size_t)T * B * I) * dtypeSize +
+                              (uint64_t)((size_t)(I + H) * fwd::GATES * H) * dtypeSize +
+                              (uint64_t)fwd::GATES * H * dtypeSize + 7ull * T * B * H * dtypeSize;
+        if (hbmBytes > 0 && want > hbmBytes) {
+            BLSTM_REFUSE("workspace + operands exceed the device HBM capacity");
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 

@@ -318,8 +318,22 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                                     AscendC::PipeBarrier<PIPE_ALL>();
                                 }
                                 if (nsW > nb) {
-                                    AscendC::Duplicate<IT>(itStage[rowDstW + nb],
-                                                           static_cast<IT>(0), nsW - nb);
+                                    /* ⚠ alignment-safe tail zero: at the straddling block
+                                     * nb = H mod nsW can be non-C0 -- a vector Duplicate
+                                     * base rowDstW+nb is then not 32B aligned and raises
+                                     * VEC-UB-not-aligned (errcode 340, measured at
+                                     * odd H=4097/padH=4104, 2026-09-05). Scalar-fill the
+                                     * tail whenever the base is off the vector grid. */
+                                    const uint32_t alV = 32 / sizeof(IT);
+                                    if (nb % alV == 0) {
+                                        AscendC::Duplicate<IT>(itStage[rowDstW + nb],
+                                                               static_cast<IT>(0), nsW - nb);
+                                    } else {
+                                        for (uint32_t e = 0; e < nsW - nb; ++e) {
+                                            itStage.SetValue(rowDstW + nb + e,
+                                                             static_cast<IT>(0));
+                                        }
+                                    }
                                     AscendC::PipeBarrier<PIPE_ALL>();
                                 }
                             } else {
