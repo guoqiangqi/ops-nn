@@ -315,7 +315,7 @@ aclnnStatus aclnnTopKTopPSample(
         <td><ul><li>不支持空Tensor。</li><li>shape需要与`logits`前n-1维一致。</li></ul></td>
         <td>FLOAT32</td>
         <td>ND</td>
-        <td>1</td>
+        <td>2</td>
         <td>√</td>
       </tr>
       <tr>
