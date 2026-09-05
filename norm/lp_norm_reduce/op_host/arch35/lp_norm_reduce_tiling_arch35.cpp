@@ -28,8 +28,14 @@
  * 设计红线：不做 V2 的 ChechReduceAxisIsOne→P1 捷径（该优化依赖"结果开 1/p 根"，
  * V1 输出 Σ|x|^p ≠ |x|，照抄会算错）。
  *
- * 迭代一：HandleP2 完整实现（fp16/bf16→Dag<half,float,half>、fp32→Dag<float,float,float>）；
- * 其余 6 个分支留桩（OP_LOGE + GRAPH_FAILED），由迭代二补齐。
+ * 迭代二：全 7 分支 Handle* 实装完成，tiling 侧 DAG 实例化矩阵照 DESIGN.md §3.2：
+ *   求和类（P0/P1/P2/P3/P_OTHER）FP16/BF16→Dag<half,float,half>（BF16 结构等价用法）、
+ *   FP32→Dag<float,float,float>；
+ *   P_INF/P_NINF FP16 不升精度 Dag<half,half,half>（max/min 无累加误差）、
+ *   BF16→Dag<half,float,half>、FP32→Dag<float,float,float>；
+ *   P3/P_OTHER 调 GetPowerTmpBufferFactorSize 预留 Power tmpBuffer（Design Contract
+ *   API Constraints #3，V2 tiling L185/L208 先例）。
+ * kernel 侧 7 分支 dispatch（lp_norm_reduce_apt.cpp）随 tiling 打通自然生效。
  */
 
 #include "lp_norm_reduce_tiling_arch35.h"
@@ -78,7 +84,8 @@ ge::graphStatus LpNormReduceTiling::SetTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
-// p=2 主路径（迭代一完整实现）：y = Σx²，Mul 链（比 Power 精度好、性能优）
+// p=2 主路径（默认分支）：y = Σx²，Mul 链（比 Power 精度好、性能优）
+// 实例化矩阵：同求和类（FP16/BF16→Dag<half, float, half>、FP32→Dag<float, float, float>）
 ge::graphStatus LpNormReduceTiling::HandleP2(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
                                              ReduceOpTilingData& reduceTiling)
 {
@@ -99,76 +106,142 @@ ge::graphStatus LpNormReduceTiling::HandleP2(const ReduceOpCompileInfo* compileI
     return ge::GRAPH_SUCCESS;
 }
 
-// ---- 以下 6 分支留桩：迭代二补齐（dag.h/kernel 侧 7 分支结构本迭代已写全）----
-
+// p=0: y = sum(x != 0)，非零元素计数（0^0 按计数语义记 0）
+// 实例化矩阵：FP16/BF16→Dag<half, float, half>（BF16 结构等价用法）、FP32→Dag<float, float, float>
 ge::graphStatus LpNormReduceTiling::HandleP0(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
                                              ReduceOpTilingData& reduceTiling)
 {
-    (void)compileInfo;
-    (void)opInput;
-    (void)reduceTiling;
-    OP_LOGE(tilingContext_->GetNodeName(),
-            "LpNormReduce branch P0 (p=0, non-zero count) is not enabled in iteration 1, "
-            "it will be delivered in iteration 2.");
-    return ge::GRAPH_FAILED;
+    templateNum_ = TEMPLATE_P0;
+    if (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) {
+        // FP16/BF16 升 FP32 计数累加后 cast 回原 dtype；
+        // BF16 复用 Dag<half, float, half> 结构等价实例化（sizeof(half)==sizeof(bfloat16_t)==2，
+        // tiling 侧实例化只依赖 dtype 字节大小与 DAG 拓扑；kernel 侧实际 dtype 由
+        // per-dtype binary 的 DTYPE_X/DTYPE_Y 宏注入，DESIGN_PREP §3.5(a) 白盒结论）
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReduceP0Dag<half, float, half>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    } else {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReduceP0Dag<float, float, float>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
+// p=1: y = sum(abs(x))
+// 实例化矩阵：同 P0（FP16/BF16→Dag<half, float, half>、FP32→Dag<float, float, float>）
 ge::graphStatus LpNormReduceTiling::HandleP1(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
                                              ReduceOpTilingData& reduceTiling)
 {
-    (void)compileInfo;
-    (void)opInput;
-    (void)reduceTiling;
-    OP_LOGE(tilingContext_->GetNodeName(), "LpNormReduce branch P1 (p=1, sum of abs) is not enabled in iteration 1, "
-                                           "it will be delivered in iteration 2.");
-    return ge::GRAPH_FAILED;
+    templateNum_ = TEMPLATE_P1;
+    if (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReduceP1Dag<half, float, half>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    } else {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReduceP1Dag<float, float, float>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
+// p=3: y = sum(abs(x)^3)（Mul 链，跟随 V2 保留独立分支）
+// 实例化矩阵：同求和类（FP16/BF16→Dag<half, float, half>、FP32→Dag<float, float, float>）
+// P3 按 Design Contract（API Constraints #3）预留 Power tmpBuffer（V2 tiling L185 先例）
 ge::graphStatus LpNormReduceTiling::HandleP3(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
                                              ReduceOpTilingData& reduceTiling)
 {
-    (void)compileInfo;
-    (void)opInput;
-    (void)reduceTiling;
-    OP_LOGE(tilingContext_->GetNodeName(), "LpNormReduce branch P3 (p=3, sum of cube) is not enabled in iteration 1, "
-                                           "it will be delivered in iteration 2.");
-    return ge::GRAPH_FAILED;
+    // 高阶 api预留 ub 空间（照 V2 HandleP3；本算子 P3 DAG 为 Mul 链，预留仅为
+    // Design Contract 规定的保守 UB 预算，框架据此从 UB 切分中预留 tmpBuffer）
+    AscendC::GetPowerTmpBufferFactorSize(true, false, false, sizeof(float), opInput.reservedNode, opInput.reservedSize);
+    templateNum_ = TEMPLATE_P3;
+    if (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReduceP3Dag<half, float, half>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    } else {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReduceP3Dag<float, float, float>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
+// p=INT_MAX（+inf 映射）: y = max(abs(x))
+// 实例化矩阵（照 DESIGN.md §3.2 / V2 L165-178 先例）：
+//   FP16 不升精度 Dag<half, half, half>（max 无累加误差）、
+//   BF16→Dag<half, float, half>（结构等价用法）、FP32→Dag<float, float, float>
 ge::graphStatus LpNormReduceTiling::HandlePInf(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
                                                ReduceOpTilingData& reduceTiling)
 {
-    (void)compileInfo;
-    (void)opInput;
-    (void)reduceTiling;
-    OP_LOGE(tilingContext_->GetNodeName(),
-            "LpNormReduce branch P_INF (p=INT_MAX, max of abs) is not enabled in iteration 1, "
-            "it will be delivered in iteration 2.");
-    return ge::GRAPH_FAILED;
+    templateNum_ = TEMPLATE_P_INF;
+    if (xDtype_ == ge::DT_FLOAT16) {
+        // fp16 inf 场景不需要升精度（V2 先例）
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReducePInfDag<half, half, half>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    } else if (xDtype_ == ge::DT_BF16) {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReducePInfDag<half, float, half>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    } else {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReducePInfDag<float, float, float>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
+// p=INT_MIN（-inf 映射）: y = min(abs(x))
+// 实例化矩阵（照 DESIGN.md §3.2，与 P_INF 同款三路分派）：
+//   FP16 不升精度 Dag<half, half, half>（min 无累加误差）、
+//   BF16→Dag<half, float, half>（结构等价用法）、FP32→Dag<float, float, float>
+// （V2 tiling 侧 PInf/PNInf 共用 HandlePInf + 同构 PInfDag；本算子 p 为 Int 属性，
+//   +inf/-inf 经 INT_MAX/INT_MIN 整数比较独立分派，各用对应 PNInf/PInf DAG）
 ge::graphStatus LpNormReduceTiling::HandlePNinf(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
                                                 ReduceOpTilingData& reduceTiling)
 {
-    (void)compileInfo;
-    (void)opInput;
-    (void)reduceTiling;
-    OP_LOGE(tilingContext_->GetNodeName(),
-            "LpNormReduce branch P_NINF (p=INT_MIN, min of abs) is not enabled in iteration 1, "
-            "it will be delivered in iteration 2.");
-    return ge::GRAPH_FAILED;
+    templateNum_ = TEMPLATE_P_NINF;
+    if (xDtype_ == ge::DT_FLOAT16) {
+        // fp16 -inf 场景不需要升精度（V2 先例）
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReducePNInfDag<half, half, half>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    } else if (xDtype_ == ge::DT_BF16) {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReducePNInfDag<half, float, half>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    } else {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReducePNInfDag<float, float, float>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
+// p=其他整数（≥4 及负 p）: y = sum(abs(x)^p)
+// 负 p 统一走 Power 路径（数学正确：含 0 元素时 Σ|x|^p = inf，不报错）
+// 实例化矩阵：同求和类（FP16/BF16→Dag<half, float, half>、FP32→Dag<float, float, float>）
+// P_OTHER 按 Design Contract（API Constraints #3）预留 Power tmpBuffer（V2 tiling L208 先例）
 ge::graphStatus LpNormReduceTiling::HandlePOther(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
                                                  ReduceOpTilingData& reduceTiling)
 {
-    (void)compileInfo;
-    (void)opInput;
-    (void)reduceTiling;
-    OP_LOGE(tilingContext_->GetNodeName(),
-            "LpNormReduce branch P_OTHER (p=other integer incl. negative, power path) is not enabled in iteration 1, "
-            "it will be delivered in iteration 2.");
-    return ge::GRAPH_FAILED;
+    // 高阶api预留8k ub空间（照 V2 HandlePOther；Vec::Power 为高阶 API 需 tmpBuffer）
+    AscendC::GetPowerTmpBufferFactorSize(true, false, false, sizeof(float), opInput.reservedNode, opInput.reservedSize);
+    templateNum_ = TEMPLATE_P_OTHER;
+    // Power 指数经 tilingData.p 下发（SetTilingData 已写 tilingData_->p = p_，
+    // kernel 侧 P_OTHER 经 SetVar<float, VAR_INDEX_1> 消费）
+    if (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReducePOtherDag<half, float, half>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    } else {
+        OP_CHECK_IF((Tiling4ReduceOp<LpNormReduce::LpNormReducePOtherDag<float, float, float>::OpDag>(
+                         tilingContext_, opInput, key_.reduceTiling, compileInfo, &reduceTiling) == ge::GRAPH_FAILED),
+                    , return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus LpNormReduceTiling::TilingReduce(const ReduceOpCompileInfo* compileInfo)

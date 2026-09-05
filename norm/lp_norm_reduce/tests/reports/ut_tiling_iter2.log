@@ -1,0 +1,30 @@
+=== lp_norm_reduce UT 迭代二运行日志（tiling 全矩阵 + infershape 回归） ===
+日期: 2026-09-05  时间: 10:12
+环境: 独立模式（tests/ut/build，真实主线源码 + 家族 faker + CANN 9.2.0，CPU 侧）
+
+--- 命令 ---
+cmake .. -DCMAKE_BUILD_TYPE=Debug && cmake --build . -j16 && ctest --output-on-failure
+
+--- ctest 结果 ---
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.27 sec
+
+--- tiling UT 明细（10/10）---
+[ RUN      ] LpNormReduceTilingArch35Test.tiling_dispatch_matrix_and_key_groups
+[ RUN      ] LpNormReduceTilingArch35Test.tiling_dispatch_all_dtypes_success
+[ RUN      ] LpNormReduceTilingArch35Test.tiling_key_dtype_independent
+[ RUN      ] LpNormReduceTilingArch35Test.tiling_empty_input_inf_error_domain
+[ RUN      ] LpNormReduceTilingArch35Test.tiling_empty_input_option2_non_error_domain
+[ RUN      ] LpNormReduceTilingArch35Test.tiling_repeated_axes_dedup
+[ RUN      ] LpNormReduceTilingArch35Test.tiling_axes_out_of_range
+[ RUN      ] LpNormReduceTilingArch35Test.tiling_dtype_mismatch_rejected
+[ RUN      ] LpNormReduceTilingArch35Test.tiling_batch_invariant_deterministic_level
+[ RUN      ] LpNormReduceTilingArch35Test.tiling_p_boundary_int_max_min
+
+--- test-report.json ---
+passed {'total': 35, 'passed': 35, 'failed': 0}
+
+--- 基建缺口记录 ---
+batchInvariant tiling key 断言受 TilingContextFaker deterministic 槽位错位限制降级（issues/issue_20260904_ut_faker_deterministic_slot_1.md，两档 SUCCESS 断言保留）

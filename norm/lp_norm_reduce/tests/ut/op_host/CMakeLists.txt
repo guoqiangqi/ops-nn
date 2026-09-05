@@ -112,4 +112,8 @@ else()
         LINK_FLAGS "-Wl,--disable-new-dtags")
 
     add_test(NAME test_lp_norm_reduce_infershape COMMAND test_lp_norm_reduce_infershape)
+
+    # arch35 tiling UT（迭代二）：独立模式递归纳入；ops-nn 构建上下文由上方
+    # add_modules_ut_sources(DIR ...) 递归收集，arch35/CMakeLists.txt 自行跳过
+    add_subdirectory(arch35)
 endif()

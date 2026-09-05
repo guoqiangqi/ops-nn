@@ -7,6 +7,7 @@
 | v1.0 | 1.4 测试设计：参数定义 / 测试因子 / 约束关系 / L0-L1-L2 用例 / spec 锚定 / 精度标准 / golden 规范 / UT 与 GEIR 看护规划 | 2026-09-04 | raoliang_sac |
 | v1.1 | issue_20260904 决议同步（Option 2，空输入×±inf 语义口径修正）：(0,4)×[-1]×p=±inf 改判"正常返回空 Tensor"不报错，L2 #5/#6 迁入 L1（600→602 条，编号 601/602，b8c 锚定），L2 11→9 条；spec.yaml 补 b8 ±inf boundary case ×2（returns_empty，11-stage 校验全 PASS）；§4 C-MAN-005 / §6.2 / §6.3 / §7 / §10.2 及 L1 coverage report 同步 | 2026-09-04 | raoliang_sac |
 | v1.2 | TEST_REVIEW MED-1/2/3 修正（Option 2 决议同步遗漏）：§9 golden 伪代码注释 #2 报错条件改为决议口径「任一归约维长度==0 或（axes 为空且 totalNum==0），且 p∈{INT_MAX,INT_MIN}」；05_约束定义.yaml C-MAN-005 condition 同步（报错域剔除"totalNum==0 即报错"旧口径）；L1 补全 b8c 全 dtype 锚定 4 条（603-606，fp32/bf16 × ±inf，602→606 条），§1/§2/§6.2/§6.4/§7/§13 计数与 L1 coverage report 同步 | 2026-09-04 | raoliang_sac |
+| v1.3 | 迭代二 B 轨道执行记录：§12.3 迭代二批次已实现（ttk CSV 202 行 = 迭代一 9 + 迭代二 193，构成与 provenance 见该节）；§12.4 联调确认点 ①② 闭环（0 维 ((),) 输入解析支持确认，b2 留 CSV；TTK kernel 模式无 error 断言字段确认，L2 #1-#4 以 is_enabled=False 落 CSV、报错断言由 arch35 tiling UT 看护）；证据入 tests/reports/{golden_selftest_iter2.log, ttk_csv_validate_iter2.log} | 2026-09-04 | raoliang_sac |
 
 ## 1. 测试对象与范围
 
@@ -322,8 +323,9 @@ def lp_norm_reduce_golden(x, *, p=2, axes=[], keepdim=False, epsilon=1e-12, **kw
 
 1. **TTK csv 落点**：本设计 `tests/st/testcases/` 的 L0/L1/L2 CSV 为设计产物；B 任务将其（去重合并/按迭代分批）落至仓约定 `tests/ttk/ttk_kernel_lp_norm_reduce.csv`，并交付 `tests/assets/golden.py`（§9 规范）。
 2. **执行方式**：`ttk kernel -i ttk_kernel_lp_norm_reduce.csv`（kernel 级，op_name=lp_norm_reduce）；L2 用例以"预期报错"验收（执行报错 = 通过；其中空×±inf 断言同时落在 arch35 tiling UT）。
-3. **迭代映射**（PLAN.md）：迭代一 = L0 的 P2×fp16/fp32 子集冒烟；迭代二 = 7 分支 × bf16 + 边界（b3-b8、b8c/e1-e5 锚定行）；迭代三 = L1 全量 + L2 + GEIR 样例。
-4. **B 任务联调确认点**：① 0 维 shape `((),)` 在 TTK kernel CSV 的解析支持（若不支持，b2 锚定改由 GEIR 样例看护并同步本表）；② L2 预期报错的 TTK 侧验收机制（若无原生 error-expected 字段，以 UT 断言为准、CSV 用例标注 is_enabled 控制）；③ 大规模 group 用例（[1,2^24]）执行时长与优先级标注。
+3. **迭代映射**（PLAN.md）：迭代一 = L0 的 P2×fp16/fp32 子集冒烟（9 条，已交付）；迭代二 = 7 分支 × bf16 + 边界（b3-b8、b8c/e1-e5 锚定行）；迭代三 = L1 全量 + L2 + GEIR 样例。
+   **迭代二批次已实现**（B 轨道，2026-09-04）：`tests/ttk/ttk_kernel_lp_norm_reduce.csv` 共 202 行 = 迭代一 9 + 迭代二 193（启用 189 + `is_enabled=False` 报错映射 4）。迭代二构成：分支矩阵基线 24（8p 代表值 × 3 dtype，(2,3)×[1]，L0 矩阵行优先 / L1 补 fp16 / L0 等价行兜底）+ 每 cell 多 shape 扩展（keepdim 两态 18 / 全轴 0 维 10 / 负轴 13 / 首轴 18 / 重复 axes 23 / rank·多轴变体 48，每格 4-8 shapes）+ 边界锚定 35（b2/b3/b6/b8/b8c/b12-b17/e1-e5）+ L2 报错映射 4（b4/b5/b7/b7x，禁用）；L1 606 条池中其余行（大规模/分载/group/b1/epsilon/vinf 变体与全 pair 组合）由迭代三承接。行级 provenance 记录在 remark 列（`iter2{组}: …; 源=L0/L1/L2#行号`）。开发期自测证据：`tests/reports/golden_selftest_iter2.log`（158/158 PASS，含迭代一 50/50 无回归）与 `tests/reports/ttk_csv_validate_iter2.log`（ttk list 202 raw 全解析 / 198 列出 / 字段级+语义级 202/202）。
+4. **B 任务联调确认点**：① **已闭环（迭代二）**：0 维 shape `((),)`（输入与输出）在 TTK kernel CSV 均可解析——`ttk list` 解析 202 raw 全通过，5 条 0 维输入行（b2 ×3 + 0d rank 变体 ×2）均在列；**b2 锚定保留在 CSV，无需改由 GEIR 看护**；② **已闭环（迭代二）**：核对 TTK kernel 模式 `TestcaseOp` 全部字段（9 公共 + 17 专有，`complete_headers`），**无原生 error-expected/报错断言字段**（执行侧仅 precision PASS/FAIL 判定）→ 空×±inf 报错用例（L2 #1-#4，spec b4/b5/b7/b7x）以 **`is_enabled=False` 落 CSV 留档**，**报错断言由 arch35 tiling UT 看护**（§10.2，`GRAPH_FAILED` 断言；golden 侧防御性抛错同步验证，见 golden_selftest_iter2 I2-ERR 组），GEIR 样例迭代三补充；L2 其余 5 条（#5-#9 契约外 dtype/rank/shape）迭代三随 L2 全量落 CSV；③ 大规模 group 用例（[1,2^24]）执行时长与优先级标注——迭代三处理。
 5. **禁止项**：golden 不得使用 torch 求和类 API 直拍重复 axes；不得引入 `ChechReduceAxisIsOne→P1` 捷径的等价假设（设计红线）。
 
 ## 13. 验收清单

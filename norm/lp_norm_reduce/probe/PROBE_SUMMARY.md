@@ -1,14 +1,33 @@
-# 迭代一穿刺汇总（PROBE_SUMMARY）
+# 穿刺汇总（PROBE_SUMMARY）
+
+## 迭代一
 
 | 任务 | 状态 | 重试次数 |
 |------|------|----------|
 | probe_p2_fp32_fullaxis | ✅ | 0 |
 | probe_p2_fp16_inner_axis | ✅ | 0 |
 
-> 由主 Agent 于 Wave 1 汇总时创建（两穿刺任务并行执行，各自维护 RESULT.md，避免并发写冲突）。
-> 迭代二穿刺（probe_p0_bf16 / probe_pinf_bf16 / probe_pninf_bf16 / probe_pother_negp_bf16 / probe_geir_dyn）待迭代二 Wave 1 启动后追加行。
+## 迭代二
 
-## 关键结论（传导迭代二）
+| 任务 | 状态 | 重试次数 |
+|------|------|----------|
+| probe_p0_bf16 | ✅ | 0 |
+| probe_pinf_bf16 | ✅ | 0 |
+| probe_pninf_bf16 | ✅ | 0 |
+| probe_pother_negp_bf16 | ✅ | 0 |
+| probe_geir_dyn | 🔄 | 1（首次被中断，重发中） |
+
+> 由主 Agent 汇总维护（穿刺任务并行执行，各自维护 RESULT.md，避免并发写冲突）。
+
+## 迭代二关键结论（传导迭代三/主线）
+
+1. bf16 直接 `Dag<bfloat16_t,float,bfloat16_t>` 实例化编译运行通过（probe_p0/pinf/pninf/pother 四穿刺实测，DESIGN_PREP 风险 #1 完全闭环）
+2. P0 计数 bf16 输出 ≤256 精确 bitwise；>256 受 7-bit 尾数 RINT 限制（dtype 固有，ST 口径沿用）
+3. P_INF/P_NINF bf16 升精度 9/9、8/8 bitwise 精确；空 Tensor±inf 检查函数 15/15（决议 Option 2 口径）；sum 类空输入→bf16 0.0 NPU 实测
+4. P_OTHER 负 p：Σ|x|⁻¹ 精确、含 0 元素→+inf 不报错、p=4 正确；Power tmpBuffer reservedNode=3，UB 预算 37%；p 为运行期 tiling 字段，同一 binary 承载 p=-1 与 p=4（主线无需按 p 细分）
+5. `adv_api/math/power_tiling.h` 在 bisheng ASC 混合 TU 可用（扩展 prelude 方案）
+
+## 迭代一关键结论（传导迭代二）
 
 1. 框架接入方式已验证：`ReduceSch<REDUCE_TPL_VALUE, P2Dag>` + AR normal tiling 字段构造可复用主线（probe_p2_fp32_fullaxis）
 2. bisheng ASC（`__vector__` 直调）编译 atvoss 需要 prelude 头方案：`#define __CCE_AICORE__ 3510` + `MicroAPI = Reg` 别名（probe_p2_fp32_fullaxis 的 `lp_norm_reduce_probe_prelude.h`）

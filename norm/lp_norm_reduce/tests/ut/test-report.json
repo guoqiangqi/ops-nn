@@ -1,9 +1,9 @@
 {
   "status": "passed",
   "op": "lp_norm_reduce",
-  "test_target": "test_lp_norm_reduce_infershape",
-  "iteration": 1,
-  "scope": "InferShape/InferDataType core paths (axes empty -> all axes, negative axes, keepdim, dtype identity)",
+  "test_target": "test_lp_norm_reduce_infershape + test_lp_norm_reduce_tiling_arch35",
+  "iteration": 2,
+  "scope": "InferShape/InferDataType core paths (iter1 regression, 25 cases) + arch35 tiling full matrix (10 cases: 7-branch dispatch x dtype key-grouping, empty-input +/-inf error domain Option 2, repeated axes dedup key-equality, axes range, dtype identity, p=INT_MAX/INT_MIN boundary, batchInvariant graceful)",
   "results": [
     {
       "case_id": "LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_false",
@@ -154,11 +154,71 @@
       "status": "passed",
       "time_ms": "0s",
       "classname": "LpNormReduceInfershapeTest"
+    },
+    {
+      "case_id": "LpNormReduceTilingArch35Test.tiling_dispatch_matrix_and_key_groups",
+      "status": "passed",
+      "time_ms": "0.202s",
+      "classname": "LpNormReduceTilingArch35Test"
+    },
+    {
+      "case_id": "LpNormReduceTilingArch35Test.tiling_dispatch_all_dtypes_success",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceTilingArch35Test"
+    },
+    {
+      "case_id": "LpNormReduceTilingArch35Test.tiling_key_dtype_independent",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceTilingArch35Test"
+    },
+    {
+      "case_id": "LpNormReduceTilingArch35Test.tiling_empty_input_inf_error_domain",
+      "status": "passed",
+      "time_ms": "0.003s",
+      "classname": "LpNormReduceTilingArch35Test"
+    },
+    {
+      "case_id": "LpNormReduceTilingArch35Test.tiling_empty_input_option2_non_error_domain",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceTilingArch35Test"
+    },
+    {
+      "case_id": "LpNormReduceTilingArch35Test.tiling_repeated_axes_dedup",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceTilingArch35Test"
+    },
+    {
+      "case_id": "LpNormReduceTilingArch35Test.tiling_axes_out_of_range",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceTilingArch35Test"
+    },
+    {
+      "case_id": "LpNormReduceTilingArch35Test.tiling_dtype_mismatch_rejected",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceTilingArch35Test"
+    },
+    {
+      "case_id": "LpNormReduceTilingArch35Test.tiling_batch_invariant_deterministic_level",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceTilingArch35Test"
+    },
+    {
+      "case_id": "LpNormReduceTilingArch35Test.tiling_p_boundary_int_max_min",
+      "status": "passed",
+      "time_ms": "0s",
+      "classname": "LpNormReduceTilingArch35Test"
     }
   ],
   "summary": {
-    "total": 25,
-    "passed": 25,
+    "total": 35,
+    "passed": 35,
     "failed": 0
   }
 }

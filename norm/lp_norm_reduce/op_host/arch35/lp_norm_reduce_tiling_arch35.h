@@ -13,9 +13,13 @@
  * \file lp_norm_reduce_tiling_arch35.h
  * \brief lp_norm_reduce Host 侧 tiling（arch35，atvoss ReduceSch 框架）
  *
- * 迭代一：HandleP2（p=2 平方和主路径）完整实现；其余 6 个 Handle* 留桩，
- * p 整数分派骨架（GetInt 读 Int 属性、INT_MAX/INT_MIN 判断）与空输入 ±inf
- * tiling 期报错本迭代已落地，全分支由迭代二补齐。
+ * 迭代二：全 7 分支 Handle*（P0/P1/P2/P3/P_INF/P_NINF/P_OTHER）实装完成，tiling 侧
+ * DAG 实例化矩阵照 DESIGN.md §3.2（求和类 FP16/BF16→Dag<half,float,half>、FP32→
+ * Dag<float,float,float>；P_INF/P_NINF FP16 不升精度 Dag<half,half,half>、BF16→
+ * Dag<half,float,half>；P3/P_OTHER 预留 Power tmpBuffer）。p 整数分派（GetInt 读
+ * Int 属性、INT_MAX/INT_MIN 判断）、空输入 ±inf tiling 期报错与重复 axes 归一去重
+ * 均已落地（迭代一），可测性经公开入口 Tiling4LpNormReduceFunc 支撑（返回
+ * GRAPH_FAILED 供 UT 断言）。
  */
 
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_LP_NORM_REDUCE_TILING_H_
@@ -48,7 +52,7 @@ private:
     ge::graphStatus GetAndCheckReduceAxis();
     ge::graphStatus GetAndCheckDtypes();
     ge::graphStatus CheckEmptyInputWithInf();
-    // 7 分支 Handle（迭代一仅 HandleP2 完整实现，其余留桩由迭代二补齐）
+    // 7 分支 Handle（迭代二全分支实装，实例化矩阵照 DESIGN.md §3.2）
     ge::graphStatus HandleP0(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
                              ReduceOpTilingData& reduceTiling);
     ge::graphStatus HandleP1(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
