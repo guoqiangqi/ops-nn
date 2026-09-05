@@ -302,7 +302,10 @@ void MatMulV3BasicAswtTiling::CheckFp32SplitK()
     // 连续且非全载场景才支持切K
     if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD) &&
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.kValue);
         model_ = MatMulV3Model::BASIC_SPLIT_K;
+    } else {
+        runInfo_.splitKBase = args_.kValue;
     }
 }
 

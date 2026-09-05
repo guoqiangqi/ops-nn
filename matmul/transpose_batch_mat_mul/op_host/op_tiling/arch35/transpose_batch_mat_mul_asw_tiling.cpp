@@ -95,6 +95,11 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
 void TransposeBatchMatMulAswTiling::CheckApiLevelAndModel()
 {
     bool isNoSupportNpuArch = compileInfo_.npuArch == NpuArch::DAV_RESV;
+    bool isSplitSinglecoreK = args_.kValue >= FP32_SPLIT_K_THRESHOLD && args_.aDtypeSize == DATA_SIZE_FP32 &&
+                              !args_.isHf32;
+    if (isSplitSinglecoreK && !isNoSupportNpuArch) {
+    }
+
     apiLevel_ = (!isNoSupportNpuArch) ? TBMMApiLevel::TBMM_TENSOR_LEVEL : TBMMApiLevel::TBMM_HIGH_LEVEL;
 }
 
