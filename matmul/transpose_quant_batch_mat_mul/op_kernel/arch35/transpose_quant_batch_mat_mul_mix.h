@@ -109,6 +109,7 @@ __aicore__ inline void TqbmmMixTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     epilogueParams.x2QuantMode = x2QuantMode;
     epilogueParams.isBias = tCubeTiling.isBias != 0;
     epilogueParams.biasDtype = biasDtypeVal;
+    epilogueParams.batch = tilingData.cBatchDimAll;
     params.epilogueParams = epilogueParams;
 
     MatmulKernel mm;
