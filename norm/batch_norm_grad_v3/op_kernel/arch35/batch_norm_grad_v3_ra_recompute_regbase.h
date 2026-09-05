@@ -319,6 +319,7 @@ public:
             AscendC::Reg::MaskReg pMask;
             uint32_t count = factor;
             AscendC::Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
+            AscendC::Reg::RegTensor<float> rstdMulGammaReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = AscendC::Reg::UpdateMask<float>(count);
                 LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
@@ -326,6 +327,10 @@ public:
                 LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
+                // rstd*gamma 两个操作数都是通道级不变量，原本每 64 个元素重算一次；
+                // 提到 R 轴循环外，操作数与结果逐 bit 相同。
+                AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                    rstdMulGammaReg, rstdReg, gammaReg, pMask);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
@@ -337,8 +342,8 @@ public:
                     AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal,
                                                                                            pMask);
                     AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, gammaReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, dyReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                        dxReg, rstdMulGammaReg, dyReg, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
                 }
             }
