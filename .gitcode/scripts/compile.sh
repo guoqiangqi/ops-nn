@@ -88,10 +88,10 @@ case "${task_name}" in
         sed -i "1i set(CMAKE_EXPORT_COMPILE_COMMANDS ON)" "CMakeLists.txt"
         #cp -af /home/jenkins/opensource /usr1/runner/workers/0.0.4.13.version/worker_dir/cann_test/ops-nn-0819/opensource4
         #bash build.sh --pkg --jit --cann_3rd_lib_path=/usr1/runner/workers/0.0.4.13.version/worker_dir/cann_test/ops-nn-0819/opensource4 -j"${JOB_NUM}"
-        bash build.sh --opkernel --ops=mat_mul_v3 --no_force --soc=ascend950 --cann_3rd_lib_path=${WORKSPACE}/opensource10 -j"${JOB_NUM}"
+        bash build.sh --opkernel --ops=conv2d_v2 --soc=ascend950 -j"${JOB_NUM}"
         #bash build.sh --opkernel --ops=batch_mat_mul_v3 --no_force --soc=ascend950 --cann_3rd_lib_path=/home/jenkins/opensource -j16
         #bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j"${JOB_NUM}"
- 	    echo "exec cmd: [build.sh --opkernel --ops=mat_mul_v3 --no_force --soc=ascend950 -j"${JOB_NUM}"]"
+ 	    echo "exec cmd: [build.sh --opkernel --ops=conv2d_v2 --soc=ascend950 -j"${JOB_NUM}"]"
         #bash build.sh --pkg --ops=batch_mat_mul_v3 --no_force --soc=ascend950 -j"${JOB_NUM}"
         #echo "exec cmd: [bash build.sh --pkg --ops=batch_mat_mul_v3 --no_force --soc=ascend950 -j${JOB_NUM}]"
         #bash build.sh --no_force --pkg --soc=ascend950 -f pr_filelist.txt --cann_3rd_lib_path=/home/jenkins/opensource -j16
