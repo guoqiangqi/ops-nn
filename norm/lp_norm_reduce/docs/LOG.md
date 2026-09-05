@@ -68,7 +68,7 @@
 | ├─ 1.4R 测试设计评审 | ✅ 已完成 | 2026-09-04 13:31 | 2026-09-04 13:50 | 0 HIGH/3 MED/2 LOW，状态 ✅通过；3 条 MED 已修正（golden 伪代码/C-MAN-005 同步、b8c 补全 3 dtype） |
 | 第二阶段：开发 | 🔄 进行中 | 2026-09-04 14:30 | - | 迭代一验收通过 |
 | 迭代 1（骨架+P2） | ✅ 已完成 | 2026-09-04 14:30 | 2026-09-04 16:05 | A1-Main+2穿刺+B+A2+汇合+验收全通过；ST 9/9 BINARY_MATCH，UT 25/25 |
-| 迭代 2（全分支+bf16+边界） | 🔄 进行中 | 2026-09-04 16:40 | - | Wave1 ✅（A1-Main 7分支 + 4穿刺 NPU + B 202条 CSV）；A2 ✅（主Agent接管：tiling UT 10/10 + infershape 回归 25/25，test-report.json 35/35 passed，wave2 门禁 PASS）；probe_geir_dyn 待完成（2次未遂：1次中断+1次空返回）；下一步：probe_geir_dyn → 汇合验证 → 测试验收 |
+| 迭代 2（全分支+bf16+边界） | ✅ 已完成 | 2026-09-04 16:40 | 2026-09-06 07:50 | 5 穿刺全过（geir_dyn 主Agent接管）；汇合 198/198 BINARY_MATCH；验收独立复跑 0 差异；UT 35/35。关键成果：**GEIR 正式通路=vendor 通道**（build_deploy.sh --pkg + ttk_env_vendor.sh） |
 | └─ 迭代 1..N（双轨道并行） | ⬜ 未开始 | - | - | N = PLAN.md iteration_count，见下方迭代详情 |
 | 第三阶段：验收 | ⬜ 未开始 | - | - | |
 | ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
@@ -207,6 +207,17 @@
 - **基建缺口 issue**：issues/issue_20260904_ut_faker_deterministic_slot_1.md（TilingContextFaker deterministic 槽位错位，batchInvariant key 断言降级为两档 SUCCESS）
 - **License 头事故与修复（2026-09-04 16:05）**：iter1 提交被 OAT 拦截（29 文件 License 头措辞变体）→ 批量归一化脚本误损 5 个 probe 脚本（空壳/头删除）→ 恢复会话重建 + NPU 复验一致（fp32 9/9、fp16 3/3 bitwise）→ 主线重编译 3 binary 哈希不变 + UT 25/25 回归 → 提交通过（tag iter1-passed）。教训：批量脚本改文件后必须语法审计 + 对比产物哈希
 - **NPU 排队**：2026-09-05 10:32 起让渡 NPU 给用户其他任务 4 小时（预计 14:32 恢复）；期间只做 CPU 侧工作；probe_geir_dyn（2 次未遂）待 NPU 恢复后重发
+
+#### 迭代二完成（2026-09-05 23:15 ~ 2026-09-06 07:50）
+- **NPU 排队续**：23:15 用户指示再让渡 4 小时（至 03:15）；03:18 检查仍占用，排队至 05:49 稳定窗口（连续 3 分钟无外部进程）
+- **probe_geir_dyn ✅（主 Agent 接管直跑，2 次子代理未遂后）**：
+  - CPU 预备：源码比二进制新（中断遗留）→ 重编 + CSV 8/8 离线解析
+  - 首轮 TTK geir 8/8 全挂 `E89999: compile info not contain [_pattern]` → 加载 ascendc-ttk-devops skill 排查 → **根因：iter1 custom 通道 staging（ASCEND_CUSTOM_OPP_PATH + 平铺 liboptiling.so）只服务 TTK kernel 模式；GE 图编译需完整 vendor 闭环**
+  - 修复：`build_deploy.sh --pkg`（CPack 打包+安装 vendor custom_nn，ascendc inc/common 层齐全）+ `$CANN/opp/vendors/config.ini` 登记 load_priority=custom_nn + opp/vendors/custom_nn 软链 + 新环境脚本 `tmp/ttk_env_vendor.sh`（**unset ASCEND_CUSTOM_OPP_PATH**，踩坑 29）；清昨天中断会话遗留的 lpnorm_probe 陈旧软链；单例 kernel 冒烟 BINARY_MATCH 验证后 geir 即通
+  - Part1 TTK geir 8/8（静/动双腿）；Part2 显式矩阵首轮 keepdim=true 全挂 → **本地 golden 索引 bug**（归约维输入索引当输出坐标用；op 本身正确，Part1 佐证）→ 修复后 16/16 全 PASS + 动静 bitwise 一致；s6 core dump 随之消失
+- **汇合验证 ✅**：TTK kernel 198/198 全 PASS 全 BINARY_MATCH（vendor 通道，11 分钟批跑）；覆盖 7 分支 × 3 dtype（fp16×74/fp32×59/bf16×65，3 binary hash 与 A1-Main 一致）、18 tiling key；UT 回归 35/35；报告 tests/reports/iter2-integration-report.md
+- **测试工程师验收 ✅（tester 子代理正常工作）**：独立复跑 198/198 与汇合逐例 0 差异（10 关键列比对）+ UT 35/35 + 黑盒覆盖缺口 0（启用 198=迭代二 189+迭代一回归 9；4 禁用为设计内报错档）；报告 iter2-acceptance-report.md
+- 任务输入勘误：迭代二启用用例数为 198（非 197），202 行 = 表头 1 + 启用 198 + 禁用 4... 实际 CSV 总行 202 含表头，启用 198 + 禁用 4 = 202 数据行
 - 未执行任何 git 操作（分支创建与提交由主 Agent 负责）
 
 #### Git 记录

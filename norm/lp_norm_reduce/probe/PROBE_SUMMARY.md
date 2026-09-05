@@ -15,12 +15,13 @@
 | probe_pinf_bf16 | ✅ | 0 |
 | probe_pninf_bf16 | ✅ | 0 |
 | probe_pother_negp_bf16 | ✅ | 0 |
-| probe_geir_dyn | 🔄 | 1（首次被中断，重发中） |
+| probe_geir_dyn | ✅ | 3（一次工具中断+一次子代理空返回，主 Agent 接管完成） |
 
 > 由主 Agent 汇总维护（穿刺任务并行执行，各自维护 RESULT.md，避免并发写冲突）。
 
 ## 迭代二关键结论（传导迭代三/主线）
 
+0. **GEIR 正式通路 = vendor 通道**（probe_geir_dyn 确立）：custom staging（ASCEND_CUSTOM_OPP_PATH + 平铺 liboptiling.so）只通 TTK kernel 模式，GE 图编译需 `build_deploy.sh --pkg` 正规 vendor 部署（$CANN/opp/vendors/config.ini 登记 load_priority=custom_nn + opp/vendors/custom_nn 软链 + **unset ASCEND_CUSTOM_OPP_PATH**，环境脚本 tmp/ttk_env_vendor.sh）。GEIR 样例（迭代三）与 ST 一律走此通路；显式构图模板 = probe_geir_dyn/src/test_geir_lp_norm_reduce_dyn.cpp。geir 8/8 双腿 PASS + 显式矩阵 16/16 + 动静 bitwise 一致。
 1. bf16 直接 `Dag<bfloat16_t,float,bfloat16_t>` 实例化编译运行通过（probe_p0/pinf/pninf/pother 四穿刺实测，DESIGN_PREP 风险 #1 完全闭环）
 2. P0 计数 bf16 输出 ≤256 精确 bitwise；>256 受 7-bit 尾数 RINT 限制（dtype 固有，ST 口径沿用）
 3. P_INF/P_NINF bf16 升精度 9/9、8/8 bitwise 精确；空 Tensor±inf 检查函数 15/15（决议 Option 2 口径）；sum 类空输入→bf16 0.0 NPU 实测
