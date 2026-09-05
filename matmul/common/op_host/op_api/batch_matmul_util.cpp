@@ -221,7 +221,7 @@ static bool CheckAscendCScenario(
         return true;
     }
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (IsNpuArch3510Series()) {
+    if (IsAlwaysUseMatMulV3()) {
         return true;
     }
     if ((npuArch != NpuArch::DAV_2201) ||
