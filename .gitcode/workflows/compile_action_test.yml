@@ -58,8 +58,9 @@ jobs:
             env|grep NB
             env|grep XCACHE
             export JOB_NUM=64
-            chmod +x .gitcode/scripts/acc_compile.sh .gitcode/my_project/build.sh
+            chmod +x .gitcode/scripts/acc_compile.sh
             ls -al "${WORKSPACE}"/third_party || true
+            ls -al /usr1/runner/workers/0.0.4.10.version/worker_dir/opencann/ops-nn_7656/.gitcode/scripts/acc_compile.sh
             BuildAccelerate bash .gitcode/scripts/compile.sh
             cat /tmp/nextbuild/nextbuild.log
             ls -al "${WORKSPACE}"/third_party || true
