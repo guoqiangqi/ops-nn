@@ -50,6 +50,7 @@ jobs:
             unset NB_RDECO_TOOL_PATH
             export NB_LOCAL_CMD_PATTERN=CMakeScratch/TryCompile
             unset NB_RDECO_ENABLE
+            export BOOSTER=NextCache
             env|grep NB
             env|grep XCACHE
             export JOB_NUM=64
