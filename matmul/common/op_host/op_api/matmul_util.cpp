@@ -401,7 +401,7 @@ static bool CheckAscendCScenario(
         OP_LOGI("Not mat_mul_v3 case for unsupported npu arch or unsupported Format.");
         return false;
     }
-    bool alwaysUseV3 = IsNpuArch3510Series();
+    bool alwaysUseV3 = IsAlwaysUseMatMulV3();
     return (
         alwaysUseV3 ||
         Ops::NN::MmCheckHitV3Shape(
@@ -524,7 +524,7 @@ static const aclTensor* GetMatMulOp(const aclTensor* x1, const aclTensor* x2, co
         (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo)) || matmul16In32OutForA2) {
         OP_LOGI("Hit matmul_v3 scenario.");
         
-        if ((enable16In32Out && IsNpuArch3510Series())) {
+        if ((enable16In32Out && IsAlwaysUseMatMulV3())) {
             const aclTensor* mmOut =
                 l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
@@ -1903,7 +1903,7 @@ bool IsSplitk(const TensorInfo* self, const TensorInfo* mat2)
 bool IsFormatSupportNd(const aclTensor* self, const aclTensor* mat2)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (IsNpuArch3510Series()) {
+    if (IsAlwaysUseMatMulV3()) {
         return true;
     }
     if (npuArch != NpuArch::DAV_2201) {
