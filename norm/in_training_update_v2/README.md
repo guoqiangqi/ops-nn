@@ -88,10 +88,8 @@
 
 ### 产品差异说明
 
-| 产品 | 静态Shape能力 | 动态Shape能力 | Shape、秩及组合限制 |
-| --- | --- | --- | --- |
-| <term>Ascend 950PR/Ascend 950DT</term> | 4维NCHW、NHWC，输入与输出保持相同的公开逻辑格式。 | 支持秩固定为4的动态维度，不支持动态秩；公开逻辑格式与静态Shape一致。 | 精确N/C关系、可选输入半对、广播、空Tensor和R=1规则见“仅Ascend 950PR/Ascend 950DT的补充约束”。 |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term><br><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term><br><term>Atlas 200I/500 A2 推理产品</term><br><term>Atlas 推理系列产品</term><br><term>Atlas 训练系列产品</term> | 公开契约为4维NCHW、NHWC。 | 公共REG_OP及其紧邻注释未单独承诺动态Shape能力；本文不将实测的契约外格式或动态秩能力升格为公开能力。 | 公开契约规定统计类张量的H、W均为1，四个可选输入分别可选；本文不把Ascend 950的补充语义扩写为存量产品承诺。 |
+- <term>Ascend 950PR/Ascend 950DT</term>：静态Shape支持4维NCHW、NHWC，输入与输出保持相同的公开逻辑格式；支持秩固定为4的动态维度，不支持动态秩。精确N/C关系、可选输入半对、广播、空Tensor和R=1规则见“仅Ascend 950PR/Ascend 950DT的补充约束”。
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 推理系列产品</term>和<term>Atlas 训练系列产品</term>：公开契约为4维NCHW、NHWC。公共REG_OP及其紧邻注释未单独承诺动态Shape能力，本文不将实测的契约外格式或动态秩能力升格为公开能力；公开契约规定统计类张量的H、W均为1，四个可选输入分别可选，不把Ascend 950的补充语义扩写为存量产品承诺。
 
 ## 约束说明
 
