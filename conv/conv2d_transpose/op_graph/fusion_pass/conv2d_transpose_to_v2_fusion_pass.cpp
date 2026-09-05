@@ -51,6 +51,14 @@ bool Conv2DTransposeToV2FusionPass::MeetRequirements(const GNode& matchedNode)
     OP_CHECK_IF(IsInputInt8(matchedNode), OP_LOGD(GetNodeType().GetString(), "INT8 dtype detected, skip fusion."),
                 return false);
 
+    // filter支持-1，不支持 [-2]
+    TensorDesc filterDesc;
+    OP_CHECK_IF(matchedNode.GetInputDesc(FILTER_INDEX, filterDesc) != GRAPH_SUCCESS,
+                OP_LOGD(GetNodeType().GetString(), "Get filter desc failed."), return false);
+    const auto& filterOriShape = filterDesc.GetOriginShape().GetDims();
+    OP_CHECK_IF(filterOriShape.size() == 1 && filterOriShape[0] == -2,
+                OP_LOGD(GetNodeType().GetString(), "filter shape [-2] is not supported, skip fusion."), return false);
+
     return true;
 }
 

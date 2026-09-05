@@ -433,9 +433,10 @@ TEST_F(DepthwiseDfFusionPassTest, formatMismatchFail)
     EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropInputD"));
 }
 
-TEST_F(DepthwiseDfFusionPassTest, unknownRankDedySuccess)
+// 对齐1.0 TBE通用化层拦截：out_backprop unknown rank shape [-2] 不支持，不融合
+TEST_F(DepthwiseDfFusionPassTest, unknownRankDedyFail)
 {
-    auto builder = EsGraphBuilder("unknownRankDedySuccess");
+    auto builder = EsGraphBuilder("unknownRankDedyFail");
     auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_HWCN, {3, 3, 1, 32});
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {-2});
@@ -447,8 +448,8 @@ TEST_F(DepthwiseDfFusionPassTest, unknownRankDedySuccess)
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::DepthwiseDfFusionPass pass({AscendString("DepthwiseConv2DBackpropInput")});
-    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
-    EXPECT_TRUE(CheckNodeExists(graph, "Conv2DBackpropInput"));
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropInput"));
 }
 
 TEST_F(DepthwiseDfFusionPassTest, fromDepthwisePropagatedSuccess)

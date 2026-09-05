@@ -22,6 +22,35 @@ using namespace ConvBackpropFusionUtils;
 
 AscendString Conv3DBackpropInputToV2FusionPass::GetNodeType() const { return CONV_BACKPROP_INPUT_V2_PASS; }
 
+namespace {
+constexpr int32_t INPUT_SIZE_IDX = 0;
+constexpr int32_t FILTER_IDX = 1;
+constexpr int32_t OUT_BACKPROP_IDX = 2;
+
+bool IsUnknownRankShape(const std::vector<int64_t>& dims)
+{
+    return dims.size() == 1 && dims[0] == -2;
+}
+} // namespace
+
+bool Conv3DBackpropInputToV2FusionPass::MeetRequirements(const GNode& matchedNode)
+{
+    OP_LOGD(GetNodeType().GetString(), "Enter MeetRequirements");
+
+    OP_CHECK_IF(!ConvBackpropFusionBasePass::MeetRequirements(matchedNode),
+                OP_LOGD(GetNodeType().GetString(), "Base MeetRequirements failed."), return false);
+
+    // filter的shape必须为5维，unknown rank shape [-2]不支持
+    TensorDesc filterDescForCheck;
+    OP_CHECK_IF(matchedNode.GetInputDesc(FILTER_IDX, filterDescForCheck) != GRAPH_SUCCESS,
+                OP_LOGD(GetNodeType().GetString(), "Get filter desc failed."), return false);
+    OP_CHECK_IF(IsUnknownRankShape(filterDescForCheck.GetShape().GetDims()),
+                OP_LOGD(GetNodeType().GetString(), "filter shape [-2] is not supported, skip fusion."),
+                return false);
+
+    return true;
+}
+
 bool Conv3DBackpropInputToV2FusionPass::CheckTransposeNeeded()
 {
     if (input1Desc.GetOriginFormat() != FORMAT_DHWCN) {
@@ -157,6 +186,14 @@ GraphUniqPtr Conv3DBackpropInputToV2FusionPass::Replacement(const GNode& convBpI
 
     auto builder = EsGraphBuilder("replacement");
     auto [inputSize, filter, dedy] = builder.CreateInputs<3>();
+
+    // 与1.0 TBE通用化层保持一致：out_backprop为unknown rank shape [-2]时，归一为-1*5，
+    // 避免维数1的[-2]流到V2 tiling的维数校验报错
+    if (IsUnknownRankShape(input2Desc.GetShape().GetDims())) {
+        const std::vector<int64_t> unknownDims = {-1, -1, -1, -1, -1};
+        input2Desc.SetShape(ge::Shape(unknownDims));
+        input2Desc.SetOriginShape(ge::Shape(unknownDims));
+    }
 
     ConvBackpropFusionUtilsPass::SetPlaceholderDesc(inputSize, 0, input0Desc);
     ConvBackpropFusionUtilsPass::SetPlaceholderDesc(filter, 0, input1Desc);
