@@ -1,0 +1,100 @@
+# GemmSyrk
+
+## 产品支持情况
+
+| 产品 | 是否支持 |
+| ---- | :----:|
+| Ascend 950PR/Ascend 950DT | √ |
+| Atlas A3 训练系列产品/Atlas A3 推理系列产品 | × |
+| Atlas A2 训练系列产品/Atlas A2 推理系列产品 | × |
+| Atlas 200I/500 A2 推理产品 | × |
+| Atlas 推理系列产品 | × |
+| Atlas 训练系列产品 | × |
+
+## 功能说明
+
+- 算子功能：实现对称秩k更新（syrk，参考 cublas `?syrk`）计算。基于 Blaze 框架
+  （`BlockMmadSyrk` + `GemmUniversal` syrk 特化 + `BlockEpilogueFmmWithScaleAdd`，
+  MIX 1 AIC : 2 AIV）实现。
+
+- 计算公式：
+
+  $$
+  C = \alpha \times (A @ A^T) + \beta \times C
+  $$
+
+  其中 $A$ 的shape为 $(m, k)$ 或 $(batch, m, k)$，$C$ 为 $(m, m)$ 或 $(batch, m, m)$
+  的对称矩阵。
+
+- 单次搬运（GM→L1）：利用分形对偶性 $NZ(X)(m,k) \equiv ZN(X^T)(k,m)$（字节级相等），
+  每个 A 行块每 k-chunk 仅做一次 `nd2nz CopyGM2L1`，同一份 L1 镜像以 NZ 视图供给
+  `CopyL12L0A`（L0A）、以 ZN 视图供给 `CopyL12L0B`（L0B）；对角块（i==j）一次搬运
+  同时喂两个 L0。kernel 仅遍历上三角槽位，总 GM→L1 搬运量为通用 matmul 组合的一半
+  （下界 $nB^2$）。
+
+- 计算减半（Mmad）：每个上三角槽位仅跑一条 Mmad 链产出 C[i,j]；镜像 tile
+  C[j,i] = C[i,j]^T（依赖输入 C 对称——syrk 语义约定）由 AIV 侧
+  `WriteTransposedTile` 转置写出：16×16 块分块跨步 GM→UB 回读（L2 热）→
+  `asc_transpose`（3510 `vtranspose`，b16 位级 16×16 转置，half/bf16 通用）→
+  分块跨步 UB→GM 写出；边角块与 CPU 仿真回退标量路径。cube 计算量 ≈ 通用 matmul
+  的一半（$nB(nB+1)/2$）。
+
+- 原地更新：`c` 的输入与输出为同一地址（def 中 Input("c") 与 Output("c") 同名，
+  GE 将输出端口别名到输入内存），kernel 内 epilogue 分段读取 $\beta \times C$
+  后原位写回，读写时序由 MTE2→V→MTE3 事件链保证安全。
+
+- 完整输出：算子内部按 M×N 全量分块调度（上三角槽位成对计算，下三角由对偶 tile
+  覆盖），将计算结果完整写出到整个对称矩阵，不单只输出上三角或下三角。
+
+- $k = 0$ 场景由 aclnn 层路由为逐元素 $C = \beta \times C$（`l0op::Muls`），
+  不进入 matmul kernel。
+
+## 参数说明
+
+| 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
+| ---- | ---- | ---- | ---- | ---- |
+| a | 输入 | 输入矩阵A，shape为(m, k)或(batch, m, k)。 | FLOAT16, BFLOAT16 | ND |
+| c | 输入&输出 | 对称矩阵C，shape为(m, m)或(batch, m, m)，输入输出同地址原地更新。 | FLOAT16, BFLOAT16 | ND |
+| alpha | 属性 | 矩阵乘结果的缩放系数，默认1.0。 | FLOAT | - |
+| beta | 属性 | C的缩放系数，默认1.0。 | FLOAT | - |
+
+## 约束
+
+- 仅支持 DAV_3510（Ascend 950 / 350）平台，要求 `aivNum == aicNum * 2`（MIX 1:2）。
+- a 与 c 数据类型必须一致（FLOAT16 或 BFLOAT16），格式仅支持 ND。
+- c 的最后两维必须相等且等于 a 的 m 轴；batch 轴必须与 a 一致（原地更新不支持广播）。
+- 图模式直接调用算子要求 k ≥ 1；k = 0 场景请使用 aclnn 接口（自动路由为逐元素缩放）。
+- 成对装配 tiling 约束（host 侧已强制）：`mL1`、`nL1` 均 ≤ `min(baseM, baseN)`
+  （每 tile 单 N-chunk、无行截断，保证 AIC fixpipe 与 AIV epilogue 握手配平）、
+  `mTailCnt == nTailCnt == 1`（不做核间尾块切分）、
+  `baseM × baseN × 4B ≤ L0C_SIZE / 2` 且 `baseN` 保持 16 对齐
+  （单累加器位于一个 L0C 槽、槽粒度即 L0C/2，NZ 镜像不溢出 L1 slot 容量估计）。
+
+## 接口
+
+```c
+aclnnStatus aclnnGemmSyrkGetWorkspaceSize(const aclTensor* a, aclTensor* cRef,
+    const aclScalar* alphaOptional, const aclScalar* betaOptional,
+    uint64_t* workspaceSize, aclOpExecutor** executor);
+aclnnStatus aclnnGemmSyrk(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+```
+
+`cRef` 为原地更新的对称矩阵（[in/out]）；`alphaOptional`/`betaOptional` 为
+`nullptr` 时取默认值 1.0。调用示例见 `examples/arch35/test_aclnn_gemm_syrk.cpp`。
+
+## 目录结构
+
+```
+gemm_syrk/
+├── CMakeLists.txt
+├── op_graph/gemm_syrk_proto.h            # IR 定义（Input("c")/Output("c") 同名原地）
+├── op_host/
+│   ├── gemm_syrk_def.cpp                 # OpDef 注册
+│   ├── gemm_syrk_infershape.cpp          # 输出shape/dtype镜像c
+│   ├── op_tiling/arch35/                  # tiling（facade + ASW basic 模板）
+│   ├── op_api/                           # aclnn 接口 + l0op 层
+│   └── config/                           # 二进制json（首次构建生成）
+├── op_kernel/arch35/                     # Blaze kernel（MIX 1:2）
+├── examples/arch35/                      # aclnn 调用示例
+└── tests/                                # UT/ST
+```

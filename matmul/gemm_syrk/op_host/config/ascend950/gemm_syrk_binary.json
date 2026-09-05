@@ -1,0 +1,106 @@
+{
+  "op_type": "GemmSyrk",
+  "optional_input_mode": "gen_placeholder",
+  "op_list": [
+    {
+      "bin_filename": "GemmSyrk_ND_ND_ND_FLOAT16_FLOAT16_FLOAT16",
+      "simplified_key": "diy,2/2/2/1/1/1",
+      "inputs": [
+        {
+          "name": "a",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "c",
+          "index": 1,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "c",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "alpha",
+          "dtype": "float",
+          "value": 1.0
+        },
+        {
+          "name": "beta",
+          "dtype": "float",
+          "value": 1.0
+        }
+      ]
+    },
+    {
+      "bin_filename": "GemmSyrk_ND_ND_ND_BFLOAT16_BFLOAT16_BFLOAT16",
+      "simplified_key": "diy,2/2/2/27/27/27",
+      "inputs": [
+        {
+          "name": "a",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "c",
+          "index": 1,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "c",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "alpha",
+          "dtype": "float",
+          "value": 1.0
+        },
+        {
+          "name": "beta",
+          "dtype": "float",
+          "value": 1.0
+        }
+      ]
+    }
+  ]
+}
