@@ -207,6 +207,12 @@ TEST_F(LpNormReduceTilingArch35Test, tiling_key_dtype_independent)
     EXPECT_EQ(keys[ge::DT_FLOAT16], keys[ge::DT_BF16]);
 }
 
+// L2 报错档设计用例映射（TEST.md §12.4②：TTK kernel 模式不支持报错断言，以下 4 例由本测试
+// 的 tiling_empty_input_inf_error_domain 断言看护，case_id 与 tests/st/testcases/l2 CSV 一一对应）：
+//   lp_norm_reduce_L2_exproerr_fp16_pinf_empty2d_full_b4_001
+//   lp_norm_reduce_L2_exproerr_fp16_pninf_empty2d_full_b5_002
+//   lp_norm_reduce_L2_exproerr_fp16_pinf_emptyred3d_ax1_b7_003
+//   lp_norm_reduce_L2_exproerr_fp16_pninf_emptyred3d_ax1_b7x_004
 // 4. 空 Tensor × ±inf 报错域（canndev 契约原文两场景）：
 //    全空输入全量归约（axes 空）与归约维长度 0 × p=INT_MAX/INT_MIN → GRAPH_FAILED
 TEST_F(LpNormReduceTilingArch35Test, tiling_empty_input_inf_error_domain)

@@ -340,3 +340,17 @@ def lp_norm_reduce_golden(x, *, p=2, axes=[], keepdim=False, epsilon=1e-12, **kw
 - [x] golden 语义规范（§9，含重复 axes torch 分歧处理）
 - [x] UT 用例点规划（§10，阶段二 A2 承接）
 - [x] 设计产物：03-07 + L0/L1/L2 CSV + 覆盖报告（§1 清单）
+
+## 14. blackbox_case_targets
+
+黑盒设计池目标数（与 tests/st/testcases/*.csv 行数一致，机器可校验）：
+
+blackbox_case_targets:
+- L0: 46
+- L1: 606
+- L2: 9
+
+> L2 共 9 例：#1-#4 报错档（TTK kernel 模式不支持报错断言，断言由 arch35 tiling UT 看护，
+> route=ut_host）；#5-#9 预期契约拒绝/边界证据行（route=st_real，错误码断言口径见 §6.3）。
+> 执行证据映射见 tests/st/case_manifest.json + tests/st/results/st_dev_result.json +
+> tests/st/blackbox_exec_evidence.log。
