@@ -1,0 +1,13 @@
+== [1/2] build ==
+== [2/2] run（static + dynamic 各 5 场景）===
+[EXAMPLE] result=PASS scenario=axes_empty_keep0_2d mode=static
+[EXAMPLE] result=PASS scenario=axes_empty_keep1_2d mode=static
+[EXAMPLE] result=PASS scenario=axes_neg1_keep0_2d mode=static
+[EXAMPLE] result=PASS scenario=axes_neg1_keep1_2d mode=static
+[EXAMPLE] result=PASS scenario=axes0_keep1_3d mode=static
+[EXAMPLE] result=PASS scenario=axes_empty_keep0_2d mode=dynamic
+[EXAMPLE] result=PASS scenario=axes_empty_keep1_2d mode=dynamic
+[EXAMPLE] result=PASS scenario=axes_neg1_keep0_2d mode=dynamic
+[EXAMPLE] result=PASS scenario=axes_neg1_keep1_2d mode=dynamic
+[EXAMPLE] result=PASS scenario=axes0_keep1_3d mode=dynamic
+== ALL 10 SCENARIOS PASS ==

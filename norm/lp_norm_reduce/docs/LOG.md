@@ -227,3 +227,11 @@
 - 进入 1.2 需求分析：基于用户原始需求与 /workspace/cannbot-debug/LpNormReduce/调研文档.md 提炼算子需求
 
 ---
+
+#### 阶段三 + 4.1 完成（2026-09-06）
+- **W 白盒 ✅（主 Agent 编排 skill 全流程）**：Step1（跳过 Step4 闸门）→ Phase 0 脚本侦察 → Phase 1 A/B/C 并行（16 路径/接口模型/14 网络配置）→ Phase 2 D（7 组 42 参数组合，16 路径全可达）→ Phase 3（S2P3 设计文档 + S3 契约门禁 100%×3）→ Step 5（low 57/high 513，schema 验收过）→ TTK 模块（修 skill 脚本 json.dumps→py_literal 布尔 bug：TTK literal_eval 不认 true/false）→ S6 执行层（high 513 真机 binary-only：504 PASS + 9 例 C8 预期拒绝[空 Tensor×p=±inf tiling 报错域]；pytest 513/513）
+- **C 任务 ✅**：B 轨道迭代三已含 ST 全量（657 例）；PyTorch ST（torch_adapter）按 N/A 处理——本算子无 aclnn 接口，无 aclnn 级 PyTorch 适配层需求（与 REQUIREMENTS §3/§5 一致），torch 侧语义验证由 golden.py 的 torch oracle 对拍（192 组合）覆盖
+- **3.1 最终精度验收 ✅（主 Agent 接管，子代理空返回）**：docs/precision-report.md（1243 执行项 0 真失败）+ test-branches-merge-exec-report.md + evidence_index.json；验收抽样 5/5 真机复跑；cp3 校验 PASSED（blackbox 661/661 + whitebox 513/513）
+- **CP3 用户确认：跳过 3.2 性能验收（无硬性指标），直接进阶段四**
+- **4.1 ✅**：examples/run.sh + run.log（10 场景全 PASS）；门禁 aclnn 样例项为结构性 N/A（GEIR-only 无 aclnn，同 wave1 偏差性质）
+- 权限链提交 aa...  tag precision-passed 已推 fork
