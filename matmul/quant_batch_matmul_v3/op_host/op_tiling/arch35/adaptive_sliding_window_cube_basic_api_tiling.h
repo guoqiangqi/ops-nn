@@ -31,7 +31,32 @@ public:
     ge::graphStatus DoLibApiTiling() override;
 
 private:
-    void CalculateNBufferNum4Cube();
+    struct CubeL1EstimateParams {
+        uint64_t kL1;
+        uint64_t baseM;
+        uint64_t baseN;
+        bool isAFullLoad;
+    };
+
+    void CalculateNBufferNum();
+    void CalculateLegacyNBufferNum();
+    CubeL1EstimateParams BuildL1EstimateParams(uint64_t kL1) const;
+    void ApplyMultiBufferL1Tiling(const CubeL1EstimateParams& params, uint32_t l1BufferNum);
+    bool CanReduceStepKToTwo(uint64_t stepKTwoKL1) const;
+    bool CanFitL1BufferNum(const CubeL1EstimateParams& params, uint32_t l1BufferNum) const;
+    uint32_t SelectL1BufferNum(const CubeL1EstimateParams& params) const;
+    uint64_t CalcUsedL1Size(const CubeL1EstimateParams& params, uint32_t l1BufferNum) const;
+    uint64_t CalcAFullLoadL1Size(uint64_t baseM) const;
+    uint64_t CalcAFullKLoadSize(uint64_t mSize) const;
+    uint64_t CalcBFullKLoadSize(uint64_t nSize) const;
+    bool ShouldKeepAFullLoadByRepeatLoadRatio() const;
+    bool IsCubeMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const;
+    double EstimateCubeMte2TimeUs(double gmBandwidthTbps, double l2BandwidthTbps) const;
+    double EstimateCubeTimeUs() const;
+    bool CanOpenMultiBufferByL1Estimate(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
+    bool IsWithoutBatchTilingData() const;
+    void SetWithoutBatchTilingData();
+    void NormalizeSingleRoundTailSplitBasicBlock();
     void UpdateAFullLoadStatus();
     void UpdateBFullLoadStatus();
 
@@ -43,12 +68,17 @@ protected:
     const void* GetTilingData() const override;
     uint64_t GetKernelType() const override;
     uint64_t GetApiLevel(NpuArch npuArch) const override;
+    uint64_t GetBatchMode() const override;
+    bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
+    void CalcTailRoundBasicBlockSplit() override;
     bool CalL1Tiling() override;
     void SetTilingData() override;
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
+    DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData withoutBatchTilingData_;
+    bool useWithoutBatchTilingData_ = false;
     bool isSupportS4S4_ = false;
 };
 } // namespace optiling
