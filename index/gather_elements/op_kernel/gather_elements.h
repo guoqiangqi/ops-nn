@@ -30,6 +30,7 @@ constexpr int64_t Tiling_MODE_FOR_LAST_AXIS_GATHER = 8;
 constexpr int64_t Tiling_MODE_FOR_LAST_AXIS_DIFF_SHAPE = 9;
 constexpr int64_t Tiling_MODE_FOR_LAST_AXIS_CUT_GATHER = 10;
 constexpr int64_t Tiling_MODE_SCALAR = 11;
+constexpr int64_t Tiling_MODE_FOR_LAST_AXIS_ALLDATA = 12;
 
 constexpr int32_t BLOCK_SIZE = 32;
 
@@ -96,7 +97,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (tilingMode_ >= Tiling_MODE_FOR_LAST_AXIS && tilingMode_ <= Tiling_MODE_FOR_LAST_AXIS_CUT_GATHER) {
+        if (tilingMode_ >= Tiling_MODE_FOR_LAST_AXIS && tilingMode_ <= Tiling_MODE_FOR_LAST_AXIS_ALLDATA) {
             ProcessLastAxis();
             return;
         }
@@ -607,7 +608,8 @@ private:
 
         bool isCut = (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_CUT_GATHER);
         bool isDiffShape = (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_DIFF_SHAPE);
-        bool useGather = (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
+        bool useGather = (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER) ||
+                         (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_ALLDATA);
         int64_t idxDim = isCut ? sliceThicknessOnce_ : indicesAxis;
         int64_t sliceNum = isCut ? sliceNum_ : 1;
 
@@ -631,7 +633,7 @@ private:
         pipe_->InitBuffer(resBuf, resBatchAligned * sizeof(X_T));
         pipe_->InitBuffer(idx32Buf, idx32BatchAligned * 2 * sizeof(int32_t));
         LocalTensor<int32_t> rampUb;
-        if (!isCut) {
+        if (!isCut && tilingMode_ != Tiling_MODE_FOR_LAST_AXIS_ALLDATA) {
             pipe_->InitBuffer(
                 rampBuf, static_cast<uint64_t>(rowsPerTask) * static_cast<uint64_t>(indicesAxis) * sizeof(int32_t));
             rampUb = rampBuf.Get<int32_t>();
@@ -687,7 +689,9 @@ private:
                 if constexpr (std::is_same<INDEX_T, int64_t>::value) {
                     Cast<int32_t>(idx32Ub, idxUb, RoundMode::CAST_NONE, nElem);
                     idx32View = idx32Ub;
-                    signTmp = idx32Ub[nElemMax];
+                    const uint32_t signTmpOff = DivCeil(static_cast<uint32_t>(nElemMax), blockSizeIdx32) *
+                                                blockSizeIdx32;
+                    signTmp = idx32Ub[signTmpOff];
                 } else {
                     idx32View = idxUb.template ReinterpretCast<int32_t>();
                     signTmp = idx32Ub;
@@ -702,7 +706,9 @@ private:
                 Muls<int32_t>(signTmp, signTmp, paramsAxisI32, nElem);
                 Add<int32_t>(idx32View, idx32View, signTmp, nElem);
                 Muls<int32_t>(idx32View, idx32View, dsizeI32, nElem);
-                Add<int32_t>(idx32View, idx32View, rampUb, nElem);
+                if (tilingMode_ != Tiling_MODE_FOR_LAST_AXIS_ALLDATA) {
+                    Add<int32_t>(idx32View, idx32View, rampUb, nElem);
+                }
 
                 AscendC::Gather<X_T>(resUb, xUb, idx32View.ReinterpretCast<uint32_t>(), 0, nElem);
             } else if (paramsAxis == 1) {
