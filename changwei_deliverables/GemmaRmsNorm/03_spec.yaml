@@ -1,0 +1,103 @@
+# ============================================================
+# GemmaRmsNorm — L0 数学约束 spec (A5 / arch35 / Ascend950)
+# 与标准 RmsNorm 的唯一差异:仿射时对 gamma 执行 +1(Gemma 变体):
+#   y = (1 + gamma) * x * rstd,  rstd = 1/sqrt(mean(x^2)+epsilon)
+# 计算 op(非 variable_output):输出 shape 由 infershape 静态可推。
+# dtype 交付面按同型(对齐 A2);def regbase 另声明 fp32-gamma mix-type,存疑不承诺(见 01 §6.3)。
+# ============================================================
+schema_version: 1
+
+op:
+  name: gemma_rms_norm
+  version: "1.0"
+  description: "RMSNorm 的 Gemma 变体:沿 gamma 覆盖的末尾维做均方根归一化,仿射时 gamma 先 +1;输出 y(同 x dtype)与 rstd(fp32)"
+  category: compute
+  paradigms: [Normalization, Reduction]
+  lifecycle: stable
+  error_codes:
+    - null_input
+    - shape_mismatch          # x.dims() < gamma.dims() → GRAPH_FAILED
+    - invalid_dtype
+  platform_constraints:
+    supported_chips: [Ascend950]   # A5 only;A2(910b/910_93)及端侧 kirinx90/kirin9030 由既有实现负责
+    requires_hccl: false
+
+inputs:
+  - name: x
+    role: tensor
+    dtype_set: [float16, bfloat16, float32]
+    rank_range: [1, 8]
+    layout: ND
+    shape:
+      symbolic: ["...pre", "...norm"]   # 前置维(不归约) + 末尾维(与 gamma 对齐,归约)
+  - name: gamma
+    role: tensor
+    dtype_set: [float16, bfloat16, float32]   # 交付面:与 x 同 dtype
+    rank_range: [1, 8]
+    layout: ND
+    shape:
+      symbolic: ["...norm"]           # gamma_shape = x_shape[n:], n < x.dims()
+    constraint: "gamma 为 x 的末尾连续维;dtype 与 x 一致(同型交付)"
+
+attributes:
+  - name: epsilon
+    dtype: float32
+    default: 1.0e-6
+    description: "加到 mean(x^2) 上防除零"
+
+outputs:
+  - name: y
+    description: "归一化输出:(1 + gamma) * x * rstd,与 x 同 shape/dtype"
+    shape_rule_kind: static
+    data_dependent_shape: false
+    shape_rule_description: |
+      y.shape = x.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = x.dtype
+    layout: ND
+    aliasing: none
+
+  - name: rstd
+    description: "均方根倒数 1/sqrt(mean(x^2)+epsilon);x 前 (dims_x - dims_gamma) 维保留,归约维置 1"
+    shape_rule_kind: static
+    data_dependent_shape: false
+    shape_rule_description: |
+      rstd.shape = x.shape[:dims_x - dims_gamma] + [1] * dims_gamma
+      # 即被 norm 的末尾维置 1,前置维与 x 一致
+    dtype_rule_kind: fixed
+    dtype_rule: |
+      rstd.dtype = float32          # 恒 fp32,与 x dtype 无关
+    layout: ND
+    aliasing: none
+
+shape_constraints:
+  global_constraints:
+    - "rank(x) in [1, 8]"
+    - "rank(x) >= rank(gamma)"       # 否则 GRAPH_FAILED
+    - "gamma.shape == x.shape[rank(x)-rank(gamma):]"
+  notes:
+    - "num_col = prod(gamma.shape) 为归约长度;num_row = prod(x 前置维) 为归约行数"
+    - "rstd 归约维置 1,前置维随 x"
+    - "支持空 Tensor(numel=0);无独立 tilingKey,num_col==0 时 avg_factor=0"
+    - "UNKNOWN_RANK([-2]) 透传:x=[-2]→rstd=x;gamma=[-2]→rstd=gamma"
+
+dtype_policy:
+  promotion: fixed
+  supported_combinations:
+    # 同型(对齐 A2)
+    - {inputs: {x: float16,  gamma: float16},  outputs: {y: float16,  rstd: float32}}
+    - {inputs: {x: bfloat16, gamma: bfloat16}, outputs: {y: bfloat16, rstd: float32}}
+    - {inputs: {x: float32,  gamma: float32},  outputs: {y: float32,  rstd: float32}}
+    # mix-type(fp32 gamma)—— A5 新增(gemma-A2 无;底层 rms_norm-A2 已量产验证;aclnn 由 def 生成放行)
+    - {inputs: {x: float16,  gamma: float32},  outputs: {y: float16,  rstd: float32}}
+    - {inputs: {x: bfloat16, gamma: float32},  outputs: {y: bfloat16, rstd: float32}}
+  # mix-type 走 kernel GemmaWithFloat(fp32-gamma)路径;运行期精度待实测坐实(见 01 §6.3 / 02 §9)。
+
+semantics:
+  formula: "y = (1 + gamma) * x * rstd;  rstd = 1/sqrt(mean(x^2, over gamma dims) + epsilon)"
+  gemma_offset: true                 # Gemma 特有:gamma 在 fp32 域 +1 后再乘(is_gemma=1)
+  compute_dtype: float32             # 平方和/mean/rstd 全程 fp32;rstd 用精确 Sqrt+Div
+  reduction: mean_of_squares         # 均方(未中心化),非方差
+  inf_nan: "输入 inf→输出 inf;输入 nan→输出 nan;全零行→rstd=1/sqrt(epsilon) 有限"
+  determinism: true                  # 按行切核,行内归约,输出与核调度无关

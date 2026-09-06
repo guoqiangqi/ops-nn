@@ -1,0 +1,27 @@
+﻿项,内容
+判据,"- **NPU**:Ascend950 arch35 release binary 输出(TTK `--dump=out`,`<name>_bin_output_0.npy`)。 - **CPU-fp64 golden**:从 NPU 实收输入(op dtype)升 fp64 算 `(x-t)^2` 归约(独立高精度参照)。 - **GPU 竞品**:A100-PCIE-40GB,torch 2.5.1+cu121,`F.mse_loss`,输出 cast 回 op dtype。 - 输入三方同源(TTK dump 的实收输入,bf16 以 |V2 raw 精确还原:hi16 of f32)。 `mare = mean|out - golden64| / (mean|golden64|+eps)`;PASS = `mare_npu ≤ per-dtype阈值`(fp32 1e-4/fp16 1e-3/bf16 4e-3)**或** `ratio(mare_npu/mare_gpu) ≤ 10`。 - fp32:mare_npu ~4e-8(远优于 1e-4);fp16 ~1.5e-4;bf16 ~1.2e-3~2e-3,全在阈值内。 - **`p3_f32_sum_large` ratio=248.94 是退化 ratio 假阳性**:GPU 恰近乎 bitwise(mare_gpu=3e-10)使 ratio 放大,但 NPU mare=7.7e-8 仍远优于 fp32 阈值 1e-4 → 经 `mare_npu≤阈值` 兜底 PASS(对齐 cannbot ops-precision-standard §5.2 `ratio≤10 OR abs≤阈值`,同 marndq ratio=inf 处理)。 - 产物:`MSELossV2_precision_3way.csv`;harness `harness/{mse_3way_gpu.py, mse_3way_report.py, mse_3way_cases.csv}`。"
+覆盖维度与裁剪理由,待补：需写明 dtype/shape/attr 覆盖面，以及未覆盖项为何「不涉及」
+结论,明细共 18 例；逐例判定见 MSELossV2_new_precision_3way.csv
+复现方法,harness/ 下：mse_3way_cases.csv、mse_3way_gpu.py、mse_3way_npu_result.csv、mse_3way_report.py
+数据来源,无 raw 原始输出
+原说明出处,（原说明文档 PRECISION_3WAY_SUMMARY.md，已移出 05）
+
+testcase_name,dtype,reduction,mare_npu_vs_fp64,mare_gpu_vs_fp64,ratio_npu_over_gpu,result
+p3_f32_none_2d,float32,none,4.495e-08,4.495e-08,1.000,PASS
+p3_f32_sum_2d,float32,sum,4.447e-08,4.447e-08,1.000,PASS
+p3_f32_mean_2d,float32,mean,5.048e-08,2.625e-08,1.923,PASS
+p3_f16_none_2d,float16,none,1.542e-04,3.752e-04,0.411,PASS
+p3_f16_sum_2d,float16,sum,2.743e-04,2.743e-04,1.000,PASS
+p3_f16_mean_2d,float16,mean,1.551e-04,1.551e-04,1.000,PASS
+p3_bf16_none_2d,bfloat16,none,1.226e-03,2.957e-03,0.415,PASS
+p3_bf16_sum_2d,bfloat16,sum,9.042e-04,9.042e-04,1.000,PASS
+p3_bf16_mean_2d,bfloat16,mean,6.495e-04,6.495e-04,1.000,PASS
+p3_bf16_none_lowp_small,bfloat16,none,1.396e-03,2.815e-03,0.496,PASS
+p3_bf16_mean_lowp,bfloat16,mean,2.044e-03,2.044e-03,1.000,PASS
+p3_f32_sum_large,float32,sum,7.733e-08,3.106e-10,248.943,PASS
+p3_f32_mean_large,float32,mean,3.947e-08,3.688e-08,1.070,PASS
+p3_f16_mean_large,float16,mean,3.940e-05,3.940e-05,1.000,PASS
+p3_f32_none_tiny,float32,none,3.379e-08,3.379e-08,1.000,PASS
+p3_f16_mean_tiny,float16,mean,2.418e-04,2.418e-04,1.000,PASS
+p3_f32_none_tail,float32,none,4.530e-08,4.530e-08,1.000,PASS
+p3_bf16_mean_multidim,bfloat16,mean,2.504e-04,2.504e-04,1.000,PASS

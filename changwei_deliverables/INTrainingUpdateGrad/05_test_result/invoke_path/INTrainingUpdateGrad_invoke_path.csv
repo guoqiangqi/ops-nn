@@ -1,0 +1,63 @@
+﻿项,内容
+支持通路范围,kernel=✅(见原三档) / geir=✅(纯 GE 图算子) / aclnn=❌ / e2e=❌(torch_npu 0 引用;仅 GE 图 InstanceNorm 训练反向内部节点)
+依据,01_requirement.md §3.3(canndev 源码 + torch_npu 二进制逐条核实;与 02/06/07 一致)
+判据,"fp32 输出 cross_check L1(golden fp64 真值;三方 GPU-A100 torch 拼接 fp32)。49/51 PASS;2 例 FAIL(itg_005 fp32 D=1024、itg_032 fp16 5x1x2x9x9x16)均只超 mere 子项,经实测判为【判据在 fp32 输出上失稳】而非内核缺陷,证据:①rmse 比值 0.70/0.85(<1,NPU 整体误差小于竞品)②最大绝对误差 NPU 1.0e-5 vs GPU 2.0e-5 ③最差元素为对消点(真值 0.043/-0.034,同组兄弟 1e2~1e3 量级),其相对误差贡献了 NPU 平均相对误差的 96%,双侧绝对误差均在 fp32 地板(~1 ULP)。⚠️ 这是本批 8 算子的共性问题(三方精度 FAIL 几乎只出现在 out=fp32,fp16/bf16 输出被粗量化网格吸收恒过),已单独立项跟踪,本档如实记录不做容差放宽"
+覆盖与裁剪,"geir 51 例:dy/x fp16|fp32 × NDC1HWC0 6D 多形态(N/D/C1/H/W 多取值、单核/多核/大 D=1024/全 1 最小形态),含空归约 D=0 边界。C0 恒取 16——平台 TransferShape(NCDHW→NDC1HWC0) 对所有 dtype 一律产出 C0=16,其他 C0 值在真实通路上构造不出来;ori 与 storage 同为 NDC1HWC0 直通(写 NCDHW 会引入 TransData,而 950 opp 无该内核)"
+结论,"有效通过 49/51(正常 PASS 49 + DFX 正确拒收 0);比值型 FAIL 2 例(fp32 地板现象,见判据行)"
+三方精度,cross_check/quant 覆盖 51/51 行
+三方性能,三方性能腿覆盖 51/51 行(device_us 实测;fold=1.444)
+复现方法,python3 -m ttk geir -i in_training_update_grad_geir.csv --plugin <ops-nn>/norm/in_training_update_grad/tests/assets/ -b release --xpu-perf --warmup false --pc=4 --seed 42
+
+通路,testcase,dtype,shape,attributes,precision_status,xpu_status,xpu_device_us,npu_perf_us,raw_G/N,folded_G/N,结论
+── 通路 geir｜itg_geir_final 段:51 例 ──
+geir,itg_001_f32_2x3x4x5x6x16,float32,"(2, 3, 4, 5, 6, 16)",{},PASS,PASS,38.9,4.949,7.860,11.354,PASS
+geir,itg_002_f32_1x7x2x3x3x16,float32,"(1, 7, 2, 3, 3, 16)",{},PASS,PASS,63.9,6.119,10.443,15.084,PASS
+geir,itg_003_f32_4x5x8x2x2x16,float32,"(4, 5, 8, 2, 2, 16)",{},PASS,PASS,46.8,5.874,7.967,11.508,PASS
+geir,itg_004_f32_2x97x1x3x5x16,float32,"(2, 97, 1, 3, 5, 16)",{},PASS,PASS,53.9,34.473,1.564,2.258,PASS
+geir,itg_005_f32_1x1024x2x4x4x16,float32,"(1, 1024, 2, 4, 4, 16)",{},FAIL,PASS,73.4,310.552,0.236,0.341,FAIL(FAIL)
+geir,itg_006_f32_3x11x3x7x5x16,float32,"(3, 11, 3, 7, 5, 16)",{},PASS,PASS,64.3,9.492,6.774,9.785,PASS
+geir,itg_007_f32_5x1x2x9x9x16,float32,"(5, 1, 2, 9, 9, 16)",{},PASS,PASS,35.2,5.165,6.815,9.844,PASS
+geir,itg_008_f32_2x13x5x1x1x16,float32,"(2, 13, 5, 1, 1, 16)",{},PASS,PASS,29.4,5.984,4.913,7.097,PASS
+geir,itg_009_f32_1x33x4x4x4x16,float32,"(1, 33, 4, 4, 4, 16)",{},PASS,PASS,69.2,10.321,6.705,9.685,PASS
+geir,itg_010_f32_8x3x1x5x7x16,float32,"(8, 3, 1, 5, 7, 16)",{},PASS,PASS,34.5,6.071,5.683,8.208,PASS
+geir,itg_011_f32_2x5x6x3x3x16,float32,"(2, 5, 6, 3, 3, 16)",{},PASS,PASS,50.5,5.862,8.615,12.444,PASS
+geir,itg_012_f32_1x1x1x1x1x16,float32,"(1, 1, 1, 1, 1, 16)",{},PASS,PASS,23.8,3.985,5.972,8.627,PASS
+geir,itg_013_f32_6x9x2x2x2x16,float32,"(6, 9, 2, 2, 2, 16)",{},PASS,PASS,53.5,5.417,9.876,14.266,PASS
+geir,itg_014_f32_4x17x3x3x1x16,float32,"(4, 17, 3, 3, 1, 16)",{},PASS,PASS,74.8,4.976,15.032,21.713,PASS
+geir,itg_015_f32_2x25x2x6x6x16,float32,"(2, 25, 2, 6, 6, 16)",{},PASS,PASS,75.2,14.043,5.355,7.735,PASS
+geir,itg_016_f32_1x50x1x2x3x16,float32,"(1, 50, 1, 2, 3, 16)",{},PASS,PASS,31.0,7.721,4.015,5.799,PASS
+geir,itg_017_f32_7x4x4x4x2x16,float32,"(7, 4, 4, 4, 2, 16)",{},PASS,PASS,46.8,5.390,8.683,12.542,PASS
+geir,itg_018_f32_2x8x8x8x1x16,float32,"(2, 8, 8, 8, 1, 16)",{},PASS,PASS,46.1,5.692,8.099,11.699,PASS
+geir,itg_019_f32_3x6x1x6x6x16,float32,"(3, 6, 1, 6, 6, 16)",{},PASS,PASS,62.0,6.775,9.151,13.219,PASS
+geir,itg_020_f32_1x15x2x2x9x16,float32,"(1, 15, 2, 2, 9, 16)",{},PASS,PASS,38.2,6.855,5.573,8.049,PASS
+geir,itg_021_f32_9x2x3x1x4x16,float32,"(9, 2, 3, 1, 4, 16)",{},PASS,PASS,42.0,5.381,7.805,11.274,PASS
+geir,itg_022_f32_2x40x1x1x7x16,float32,"(2, 40, 1, 1, 7, 16)",{},PASS,PASS,42.4,7.562,5.607,8.099,PASS
+geir,itg_023_f32_4x12x2x5x3x16,float32,"(4, 12, 2, 5, 3, 16)",{},PASS,PASS,60.2,6.798,8.856,12.791,PASS
+geir,itg_024_f32_1x200x1x1x2x16,float32,"(1, 200, 1, 1, 2, 16)",{},PASS,PASS,30.0,8.806,3.407,4.921,PASS
+geir,itg_025_f32_5x5x5x5x5x16,float32,"(5, 5, 5, 5, 5, 16)",{},PASS,PASS,55.5,6.537,8.490,12.264,PASS
+geir,itg_026_f16_2x3x4x5x6x16,float16,"(2, 3, 4, 5, 6, 16)",{},PASS,PASS,53.4,6.212,8.596,12.417,PASS
+geir,itg_027_f16_1x7x2x3x3x16,float16,"(1, 7, 2, 3, 3, 16)",{},PASS,PASS,74.1,6.234,11.886,17.169,PASS
+geir,itg_028_f16_4x5x8x2x2x16,float16,"(4, 5, 8, 2, 2, 16)",{},PASS,PASS,64.2,5.707,11.249,16.249,PASS
+geir,itg_029_f16_2x97x1x3x5x16,float16,"(2, 97, 1, 3, 5, 16)",{},PASS,PASS,60.8,18.179,3.345,4.831,PASS
+geir,itg_030_f16_1x1024x2x4x4x16,float16,"(1, 1024, 2, 4, 4, 16)",{},PASS,PASS,89.4,265.034,0.337,0.487,PASS
+geir,itg_031_f16_3x11x3x7x5x16,float16,"(3, 11, 3, 7, 5, 16)",{},PASS,PASS,122.0,8.829,13.818,19.959,PASS
+geir,itg_032_f16_5x1x2x9x9x16,float16,"(5, 1, 2, 9, 9, 16)",{},FAIL,PASS,52.2,5.982,8.726,12.604,FAIL(FAIL)
+geir,itg_033_f16_2x13x5x1x1x16,float16,"(2, 13, 5, 1, 1, 16)",{},PASS,PASS,41.8,5.185,8.062,11.645,PASS
+geir,itg_034_f16_1x33x4x4x4x16,float16,"(1, 33, 4, 4, 4, 16)",{},PASS,PASS,99.3,9.773,10.161,14.676,PASS
+geir,itg_035_f16_8x3x1x5x7x16,float16,"(8, 3, 1, 5, 7, 16)",{},PASS,PASS,57.7,6.183,9.332,13.480,PASS
+geir,itg_036_f16_2x5x6x3x3x16,float16,"(2, 5, 6, 3, 3, 16)",{},PASS,PASS,72.6,5.649,12.852,18.564,PASS
+geir,itg_037_f16_1x1x1x1x1x16,float16,"(1, 1, 1, 1, 1, 16)",{},PASS,PASS,30.2,5.370,5.624,8.123,PASS
+geir,itg_038_f16_6x9x2x2x2x16,float16,"(6, 9, 2, 2, 2, 16)",{},PASS,PASS,76.5,5.427,14.096,20.361,PASS
+geir,itg_039_f16_4x17x3x3x1x16,float16,"(4, 17, 3, 3, 1, 16)",{},PASS,PASS,65.3,5.888,11.090,16.019,PASS
+geir,itg_040_f16_2x25x2x6x6x16,float16,"(2, 25, 2, 6, 6, 16)",{},PASS,PASS,133.0,12.959,10.263,14.825,PASS
+geir,itg_041_f16_1x50x1x2x3x16,float16,"(1, 50, 1, 2, 3, 16)",{},PASS,PASS,43.7,7.820,5.588,8.072,PASS
+geir,itg_042_f16_7x4x4x4x2x16,float16,"(7, 4, 4, 4, 2, 16)",{},PASS,PASS,58.3,5.535,10.533,15.214,PASS
+geir,itg_043_f16_2x8x8x8x1x16,float16,"(2, 8, 8, 8, 1, 16)",{},PASS,PASS,55.0,5.808,9.470,13.678,PASS
+geir,itg_044_f16_3x6x1x6x6x16,float16,"(3, 6, 1, 6, 6, 16)",{},PASS,PASS,74.3,6.809,10.912,15.762,PASS
+geir,itg_045_f16_1x15x2x2x9x16,float16,"(1, 15, 2, 2, 9, 16)",{},PASS,PASS,66.2,7.624,8.683,12.542,PASS
+geir,itg_046_f16_9x2x3x1x4x16,float16,"(9, 2, 3, 1, 4, 16)",{},PASS,PASS,46.5,5.394,8.621,12.452,PASS
+geir,itg_047_f16_2x40x1x1x7x16,float16,"(2, 40, 1, 1, 7, 16)",{},PASS,PASS,45.9,7.443,6.167,8.908,PASS
+geir,itg_048_f16_4x12x2x5x3x16,float16,"(4, 12, 2, 5, 3, 16)",{},PASS,PASS,70.4,6.688,10.526,15.205,PASS
+geir,itg_049_f16_1x200x1x1x2x16,float16,"(1, 200, 1, 1, 2, 16)",{},PASS,PASS,41.2,8.747,4.710,6.804,PASS
+geir,itg_050_f16_5x5x5x5x5x16,float16,"(5, 5, 5, 5, 5, 16)",{},PASS,PASS,58.6,6.592,8.890,12.840,PASS
+geir,itg_dfx_empty_reduce,float32,"(2, 0, 4, 5, 6, 16)",{},PASS,PASS,10.3,4.588,2.245,3.243,PASS(边界行为:透传/空进空出/语义传播)

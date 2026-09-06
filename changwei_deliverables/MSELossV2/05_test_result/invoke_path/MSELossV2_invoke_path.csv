@@ -1,0 +1,219 @@
+﻿项,内容
+支持通路范围,"kernel=✅(见原三档) / geir=✅ / aclnn=✅(复用 aclnnMseLoss,950 上 dispatch 到 MSELossV2) / e2e=✅(torch.nn.functional.mse_loss 经 PrivateUse1)"
+依据,01_requirement.md §3.3(canndev 源码 + torch_npu 二进制逐条核实;与 02/06/07 一致)
+判据,"浮点输出(fp16/bf16/fp32)一律 cross_check L1(golden fp64 真值);fp32 标量输出的比值逐例抖动说明同 PoissonNllLoss。aclnn/e2e 同走三方(TTK≥193da3e 支持,实证)"
+覆盖与裁剪,geir 74 例(fp16/fp32/bf16 × 0D~5D × 3 reduction + 空/shape 不等 DFX);aclnn 独立集 77 例(≤8 维上限、空 mean→NaN/sum→0 短路、shape 不等/9 维 DFX);e2e 独立集 54 例;三集 0 重叠
+结论,"有效通过 191/205(正常 PASS 188 + DFX 正确拒收 3);比值型 FAIL 14 例(fp32 地板现象,见判据行)"
+三方精度,cross_check/quant 覆盖 202/205 行
+三方性能,三方性能腿覆盖 202/205 行(device_us 实测;fold=1.444)
+复现方法,python3 -m ttk geir/aclnn/e2e -i <对应 csv> --plugin <ops-nn>/loss/mse_loss_v2/tests/assets/ ...(geir 带 -b release --xpu-perf;aclnn/e2e --compare close)
+
+通路,testcase,dtype,shape,attributes,precision_status,xpu_status,xpu_device_us,npu_perf_us,raw_G/N,folded_G/N,结论
+── 通路 geir｜mse_geir 段:74 例 ──
+geir,mse_001_flo_64x64_none,float32,"(64, 64)",{'reduction': 'none'},PASS,PASS,3.1,5.535,0.569,0.822,PASS
+geir,mse_002_flo_64x64_mean,float32,"(64, 64)",{'reduction': 'mean'},FAIL,PASS,9.0,5.935,1.510,2.181,FAIL(FAIL)
+geir,mse_003_flo_64x64_sum,float32,"(64, 64)",{'reduction': 'sum'},FAIL,PASS,10.3,5.689,1.811,2.615,FAIL(FAIL)
+geir,mse_004_flo_8x1024_none,float32,"(8, 1024)",{'reduction': 'none'},PASS,PASS,3.2,5.195,0.610,0.881,PASS
+geir,mse_005_flo_8x1024_mean,float32,"(8, 1024)",{'reduction': 'mean'},FAIL,PASS,10.5,6.541,1.605,2.319,FAIL(FAIL)
+geir,mse_006_flo_8x1024_sum,float32,"(8, 1024)",{'reduction': 'sum'},FAIL,PASS,9.8,5.854,1.672,2.416,FAIL(FAIL)
+geir,mse_007_flo_2x3x64_none,float32,"(2, 3, 64)",{'reduction': 'none'},PASS,PASS,2.9,4.535,0.628,0.908,PASS
+geir,mse_008_flo_2x3x64_mean,float32,"(2, 3, 64)",{'reduction': 'mean'},PASS,PASS,10.1,5.346,1.889,2.729,PASS
+geir,mse_009_flo_2x3x64_sum,float32,"(2, 3, 64)",{'reduction': 'sum'},PASS,PASS,9.1,5.556,1.640,2.368,PASS
+geir,mse_010_flo_1x7_none,float32,"(1, 7)",{'reduction': 'none'},PASS,PASS,3.5,5.041,0.696,1.006,PASS
+geir,mse_011_flo_1x7_mean,float32,"(1, 7)",{'reduction': 'mean'},PASS,PASS,9.5,4.993,1.899,2.743,PASS
+geir,mse_012_flo_1x7_sum,float32,"(1, 7)",{'reduction': 'sum'},PASS,PASS,7.1,5.008,1.410,2.036,PASS
+geir,mse_013_flo_4x4x4x4_none,float32,"(4, 4, 4, 4)",{'reduction': 'none'},PASS,PASS,3.0,4.833,0.619,0.894,PASS
+geir,mse_014_flo_4x4x4x4_mean,float32,"(4, 4, 4, 4)",{'reduction': 'mean'},PASS,PASS,9.1,5.020,1.815,2.621,PASS
+geir,mse_015_flo_4x4x4x4_sum,float32,"(4, 4, 4, 4)",{'reduction': 'sum'},PASS,PASS,7.2,4.798,1.499,2.165,PASS
+geir,mse_016_flo_3_none,float32,"(3,)",{'reduction': 'none'},PASS,PASS,2.6,5.428,0.473,0.684,PASS
+geir,mse_017_flo_3_mean,float32,"(3,)",{'reduction': 'mean'},PASS,PASS,6.9,4.840,1.434,2.071,PASS
+geir,mse_018_flo_3_sum,float32,"(3,)",{'reduction': 'sum'},PASS,PASS,8.0,4.798,1.669,2.411,PASS
+geir,mse_019_flo_2x3x4x5x6_none,float32,"(2, 3, 4, 5, 6)",{'reduction': 'none'},PASS,PASS,2.1,4.841,0.442,0.639,PASS
+geir,mse_020_flo_2x3x4x5x6_mean,float32,"(2, 3, 4, 5, 6)",{'reduction': 'mean'},FAIL,PASS,9.4,5.292,1.778,2.568,FAIL(FAIL)
+geir,mse_021_flo_2x3x4x5x6_sum,float32,"(2, 3, 4, 5, 6)",{'reduction': 'sum'},PASS,PASS,10.0,5.471,1.821,2.630,PASS
+geir,mse_022_flo_255x3_none,float32,"(255, 3)",{'reduction': 'none'},PASS,PASS,3.4,5.609,0.604,0.873,PASS
+geir,mse_023_flo_255x3_mean,float32,"(255, 3)",{'reduction': 'mean'},PASS,PASS,8.2,6.339,1.297,1.873,PASS
+geir,mse_024_flo_255x3_sum,float32,"(255, 3)",{'reduction': 'sum'},FAIL,PASS,7.2,5.192,1.396,2.017,FAIL(FAIL)
+geir,mse_025_flo_64x64_none,float16,"(64, 64)",{'reduction': 'none'},PASS,PASS,2.9,5.654,0.511,0.738,PASS
+geir,mse_026_flo_64x64_mean,float16,"(64, 64)",{'reduction': 'mean'},PASS,PASS,8.6,6.100,1.413,2.041,PASS
+geir,mse_027_flo_64x64_sum,float16,"(64, 64)",{'reduction': 'sum'},PASS,PASS,7.9,6.582,1.194,1.725,PASS
+geir,mse_028_flo_8x1024_none,float16,"(8, 1024)",{'reduction': 'none'},PASS,PASS,2.8,5.591,0.499,0.721,PASS
+geir,mse_029_flo_8x1024_mean,float16,"(8, 1024)",{'reduction': 'mean'},PASS,PASS,8.7,6.414,1.353,1.955,PASS
+geir,mse_030_flo_8x1024_sum,float16,"(8, 1024)",{'reduction': 'sum'},PASS,PASS,11.8,6.824,1.729,2.498,PASS
+geir,mse_031_flo_2x3x64_none,float16,"(2, 3, 64)",{'reduction': 'none'},PASS,PASS,2.7,5.289,0.507,0.732,PASS
+geir,mse_032_flo_2x3x64_mean,float16,"(2, 3, 64)",{'reduction': 'mean'},PASS,PASS,9.5,5.930,1.597,2.307,PASS
+geir,mse_033_flo_2x3x64_sum,float16,"(2, 3, 64)",{'reduction': 'sum'},PASS,PASS,7.8,6.139,1.279,1.847,PASS
+geir,mse_034_flo_1x7_none,float16,"(1, 7)",{'reduction': 'none'},PASS,PASS,3.5,4.962,0.707,1.022,PASS
+geir,mse_035_flo_1x7_mean,float16,"(1, 7)",{'reduction': 'mean'},PASS,PASS,9.8,4.909,2.004,2.895,PASS
+geir,mse_036_flo_1x7_sum,float16,"(1, 7)",{'reduction': 'sum'},PASS,PASS,9.9,5.062,1.950,2.816,PASS
+geir,mse_037_flo_4x4x4x4_none,float16,"(4, 4, 4, 4)",{'reduction': 'none'},PASS,PASS,3.4,5.440,0.627,0.905,PASS
+geir,mse_038_flo_4x4x4x4_mean,float16,"(4, 4, 4, 4)",{'reduction': 'mean'},PASS,PASS,7.5,5.514,1.369,1.978,PASS
+geir,mse_039_flo_4x4x4x4_sum,float16,"(4, 4, 4, 4)",{'reduction': 'sum'},PASS,PASS,6.9,5.367,1.280,1.849,PASS
+geir,mse_040_flo_3_none,float16,"(3,)",{'reduction': 'none'},PASS,PASS,2.6,4.966,0.518,0.748,PASS
+geir,mse_041_flo_3_mean,float16,"(3,)",{'reduction': 'mean'},PASS,PASS,7.2,5.414,1.324,1.913,PASS
+geir,mse_042_flo_3_sum,float16,"(3,)",{'reduction': 'sum'},PASS,PASS,7.0,5.748,1.218,1.759,PASS
+geir,mse_043_flo_2x3x4x5x6_none,float16,"(2, 3, 4, 5, 6)",{'reduction': 'none'},PASS,PASS,2.7,6.101,0.443,0.639,PASS
+geir,mse_044_flo_2x3x4x5x6_mean,float16,"(2, 3, 4, 5, 6)",{'reduction': 'mean'},PASS,PASS,10.2,6.118,1.667,2.408,PASS
+geir,mse_045_flo_2x3x4x5x6_sum,float16,"(2, 3, 4, 5, 6)",{'reduction': 'sum'},PASS,PASS,8.9,5.532,1.618,2.337,PASS
+geir,mse_046_flo_255x3_none,float16,"(255, 3)",{'reduction': 'none'},PASS,PASS,3.3,5.702,0.577,0.833,PASS
+geir,mse_047_flo_255x3_mean,float16,"(255, 3)",{'reduction': 'mean'},PASS,PASS,10.2,6.005,1.699,2.454,PASS
+geir,mse_048_flo_255x3_sum,float16,"(255, 3)",{'reduction': 'sum'},PASS,PASS,7.2,6.265,1.151,1.662,PASS
+geir,mse_049_bfl_64x64_none,bfloat16,"(64, 64)",{'reduction': 'none'},PASS,PASS,2.6,5.372,0.480,0.694,PASS
+geir,mse_050_bfl_64x64_mean,bfloat16,"(64, 64)",{'reduction': 'mean'},PASS,PASS,8.0,6.649,1.206,1.742,PASS
+geir,mse_051_bfl_64x64_sum,bfloat16,"(64, 64)",{'reduction': 'sum'},PASS,PASS,6.6,5.863,1.127,1.628,PASS
+geir,mse_052_bfl_8x1024_none,bfloat16,"(8, 1024)",{'reduction': 'none'},PASS,PASS,2.8,6.311,0.447,0.645,PASS
+geir,mse_053_bfl_8x1024_mean,bfloat16,"(8, 1024)",{'reduction': 'mean'},PASS,PASS,9.8,6.332,1.540,2.224,PASS
+geir,mse_054_bfl_8x1024_sum,bfloat16,"(8, 1024)",{'reduction': 'sum'},PASS,PASS,9.0,7.075,1.273,1.839,PASS
+geir,mse_055_bfl_2x3x64_none,bfloat16,"(2, 3, 64)",{'reduction': 'none'},PASS,PASS,3.5,4.893,0.723,1.045,PASS
+geir,mse_056_bfl_2x3x64_mean,bfloat16,"(2, 3, 64)",{'reduction': 'mean'},PASS,PASS,6.6,5.548,1.190,1.718,PASS
+geir,mse_057_bfl_2x3x64_sum,bfloat16,"(2, 3, 64)",{'reduction': 'sum'},PASS,PASS,9.1,5.452,1.673,2.416,PASS
+geir,mse_058_bfl_1x7_none,bfloat16,"(1, 7)",{'reduction': 'none'},PASS,PASS,2.5,5.017,0.502,0.726,PASS
+geir,mse_059_bfl_1x7_mean,bfloat16,"(1, 7)",{'reduction': 'mean'},PASS,PASS,7.3,5.198,1.408,2.034,PASS
+geir,mse_060_bfl_1x7_sum,bfloat16,"(1, 7)",{'reduction': 'sum'},PASS,PASS,8.6,5.224,1.652,2.386,PASS
+geir,mse_061_bfl_4x4x4x4_none,bfloat16,"(4, 4, 4, 4)",{'reduction': 'none'},PASS,PASS,2.8,5.119,0.539,0.779,PASS
+geir,mse_062_bfl_4x4x4x4_mean,bfloat16,"(4, 4, 4, 4)",{'reduction': 'mean'},PASS,PASS,7.1,5.700,1.246,1.799,PASS
+geir,mse_063_bfl_4x4x4x4_sum,bfloat16,"(4, 4, 4, 4)",{'reduction': 'sum'},PASS,PASS,8.8,5.423,1.615,2.333,PASS
+geir,mse_064_bfl_3_none,bfloat16,"(3,)",{'reduction': 'none'},PASS,PASS,2.9,5.170,0.559,0.807,PASS
+geir,mse_065_bfl_3_mean,bfloat16,"(3,)",{'reduction': 'mean'},PASS,PASS,8.0,5.168,1.544,2.230,PASS
+geir,mse_066_bfl_3_sum,bfloat16,"(3,)",{'reduction': 'sum'},PASS,PASS,8.0,5.071,1.574,2.273,PASS
+geir,mse_067_bfl_2x3x4x5x6_none,bfloat16,"(2, 3, 4, 5, 6)",{'reduction': 'none'},PASS,PASS,3.5,5.417,0.655,0.947,PASS
+geir,mse_068_bfl_2x3x4x5x6_mean,bfloat16,"(2, 3, 4, 5, 6)",{'reduction': 'mean'},PASS,PASS,9.6,6.276,1.536,2.219,PASS
+geir,mse_069_bfl_2x3x4x5x6_sum,bfloat16,"(2, 3, 4, 5, 6)",{'reduction': 'sum'},PASS,PASS,8.7,5.800,1.498,2.164,PASS
+geir,mse_070_bfl_255x3_none,bfloat16,"(255, 3)",{'reduction': 'none'},PASS,PASS,2.5,5.512,0.457,0.660,PASS
+geir,mse_071_bfl_255x3_mean,bfloat16,"(255, 3)",{'reduction': 'mean'},PASS,PASS,8.1,5.481,1.471,2.124,PASS
+geir,mse_072_bfl_255x3_sum,bfloat16,"(255, 3)",{'reduction': 'sum'},PASS,PASS,9.7,6.421,1.515,2.189,PASS
+geir,mse_dfx_empty,float32,"(0, 8)",{'reduction': 'none'},PASS,PASS,NA,NA,NA,NA,PASS(边界行为:透传/空进空出/语义传播)
+geir,mse_dfx_shpmismatch,float32,"(4, 16)",{'reduction': 'none'},"ERROR: GEIR execution failed (rc=255): [TTK-GEIR] RunGraph failed: -1, error: [PID: 1670065] 2026-08-09-23:47:51.462.470 Unsupported_Operator(EZ3002): Optype [MSELossV2] of Ops kernel [AIcoreEngine] is unsup",NA,NA,NA,NA,NA,PASS(正确拒收:EZ3002)
+── 通路 aclnn｜77 例 ──
+aclnn,msea_001_flo_32x128_none,?,"(32, 128)",{'reduction': 0},PASS,PASS,2.8,NA,NA,NA,PASS
+aclnn,msea_002_flo_32x128_mean,?,"(32, 128)",{'reduction': 1},PASS,PASS,8.0,NA,NA,NA,PASS
+aclnn,msea_003_flo_32x128_sum,?,"(32, 128)",{'reduction': 2},FAIL,PASS,10.9,NA,NA,NA,FAIL(FAIL)
+aclnn,msea_004_flo_4x8x16_none,?,"(4, 8, 16)",{'reduction': 0},PASS,PASS,2.7,NA,NA,NA,PASS
+aclnn,msea_005_flo_4x8x16_mean,?,"(4, 8, 16)",{'reduction': 1},PASS,PASS,8.5,NA,NA,NA,PASS
+aclnn,msea_006_flo_4x8x16_sum,?,"(4, 8, 16)",{'reduction': 2},PASS,PASS,7.9,NA,NA,NA,PASS
+aclnn,msea_007_flo_2x3x4x5x6x7_none,?,"(2, 3, 4, 5, 6, 7)",{'reduction': 0},PASS,PASS,3.6,NA,NA,NA,PASS
+aclnn,msea_008_flo_2x3x4x5x6x7_mean,?,"(2, 3, 4, 5, 6, 7)",{'reduction': 1},PASS,PASS,8.3,NA,NA,NA,PASS
+aclnn,msea_009_flo_2x3x4x5x6x7_sum,?,"(2, 3, 4, 5, 6, 7)",{'reduction': 2},FAIL,PASS,8.4,NA,NA,NA,FAIL(FAIL)
+aclnn,msea_010_flo_9_none,?,"(9,)",{'reduction': 0},PASS,PASS,3.5,NA,NA,NA,PASS
+aclnn,msea_011_flo_9_mean,?,"(9,)",{'reduction': 1},PASS,PASS,9.9,NA,NA,NA,PASS
+aclnn,msea_012_flo_9_sum,?,"(9,)",{'reduction': 2},PASS,PASS,7.0,NA,NA,NA,PASS
+aclnn,msea_013_flo_17x31_none,?,"(17, 31)",{'reduction': 0},PASS,PASS,3.4,NA,NA,NA,PASS
+aclnn,msea_014_flo_17x31_mean,?,"(17, 31)",{'reduction': 1},PASS,PASS,9.5,NA,NA,NA,PASS
+aclnn,msea_015_flo_17x31_sum,?,"(17, 31)",{'reduction': 2},PASS,PASS,7.8,NA,NA,NA,PASS
+aclnn,msea_016_flo_2x2x3_none,?,"(2, 2, 3)",{'reduction': 0},PASS,PASS,3.1,NA,NA,NA,PASS
+aclnn,msea_017_flo_2x2x3_mean,?,"(2, 2, 3)",{'reduction': 1},FAIL,PASS,10.0,NA,NA,NA,FAIL(FAIL)
+aclnn,msea_018_flo_2x2x3_sum,?,"(2, 2, 3)",{'reduction': 2},PASS,PASS,7.3,NA,NA,NA,PASS
+aclnn,msea_019_flo_8x8x8x8_none,?,"(8, 8, 8, 8)",{'reduction': 0},PASS,PASS,2.6,NA,NA,NA,PASS
+aclnn,msea_020_flo_8x8x8x8_mean,?,"(8, 8, 8, 8)",{'reduction': 1},FAIL,PASS,10.9,NA,NA,NA,FAIL(FAIL)
+aclnn,msea_021_flo_8x8x8x8_sum,?,"(8, 8, 8, 8)",{'reduction': 2},PASS,PASS,10.9,NA,NA,NA,PASS
+aclnn,msea_022_flo_5x6x7x8x9_none,?,"(5, 6, 7, 8, 9)",{'reduction': 0},PASS,PASS,3.7,NA,NA,NA,PASS
+aclnn,msea_023_flo_5x6x7x8x9_mean,?,"(5, 6, 7, 8, 9)",{'reduction': 1},PASS,PASS,10.0,NA,NA,NA,PASS
+aclnn,msea_024_flo_5x6x7x8x9_sum,?,"(5, 6, 7, 8, 9)",{'reduction': 2},PASS,PASS,10.8,NA,NA,NA,PASS
+aclnn,msea_025_flo_32x128_none,?,"(32, 128)",{'reduction': 0},PASS,PASS,2.6,NA,NA,NA,PASS
+aclnn,msea_026_flo_32x128_mean,?,"(32, 128)",{'reduction': 1},PASS,PASS,7.8,NA,NA,NA,PASS
+aclnn,msea_027_flo_32x128_sum,?,"(32, 128)",{'reduction': 2},PASS,PASS,8.2,NA,NA,NA,PASS
+aclnn,msea_028_flo_4x8x16_none,?,"(4, 8, 16)",{'reduction': 0},PASS,PASS,3.3,NA,NA,NA,PASS
+aclnn,msea_029_flo_4x8x16_mean,?,"(4, 8, 16)",{'reduction': 1},PASS,PASS,7.5,NA,NA,NA,PASS
+aclnn,msea_030_flo_4x8x16_sum,?,"(4, 8, 16)",{'reduction': 2},PASS,PASS,9.7,NA,NA,NA,PASS
+aclnn,msea_031_flo_2x3x4x5x6x7_none,?,"(2, 3, 4, 5, 6, 7)",{'reduction': 0},PASS,PASS,2.6,NA,NA,NA,PASS
+aclnn,msea_032_flo_2x3x4x5x6x7_mean,?,"(2, 3, 4, 5, 6, 7)",{'reduction': 1},PASS,PASS,8.7,NA,NA,NA,PASS
+aclnn,msea_033_flo_2x3x4x5x6x7_sum,?,"(2, 3, 4, 5, 6, 7)",{'reduction': 2},PASS,PASS,9.8,NA,NA,NA,PASS
+aclnn,msea_034_flo_9_none,?,"(9,)",{'reduction': 0},PASS,PASS,3.5,NA,NA,NA,PASS
+aclnn,msea_035_flo_9_mean,?,"(9,)",{'reduction': 1},PASS,PASS,9.4,NA,NA,NA,PASS
+aclnn,msea_036_flo_9_sum,?,"(9,)",{'reduction': 2},PASS,PASS,9.9,NA,NA,NA,PASS
+aclnn,msea_037_flo_17x31_none,?,"(17, 31)",{'reduction': 0},PASS,PASS,2.5,NA,NA,NA,PASS
+aclnn,msea_038_flo_17x31_mean,?,"(17, 31)",{'reduction': 1},PASS,PASS,8.4,NA,NA,NA,PASS
+aclnn,msea_039_flo_17x31_sum,?,"(17, 31)",{'reduction': 2},PASS,PASS,7.5,NA,NA,NA,PASS
+aclnn,msea_040_flo_2x2x3_none,?,"(2, 2, 3)",{'reduction': 0},PASS,PASS,2.6,NA,NA,NA,PASS
+aclnn,msea_041_flo_2x2x3_mean,?,"(2, 2, 3)",{'reduction': 1},PASS,PASS,7.2,NA,NA,NA,PASS
+aclnn,msea_042_flo_2x2x3_sum,?,"(2, 2, 3)",{'reduction': 2},PASS,PASS,7.0,NA,NA,NA,PASS
+aclnn,msea_043_flo_8x8x8x8_none,?,"(8, 8, 8, 8)",{'reduction': 0},PASS,PASS,2.5,NA,NA,NA,PASS
+aclnn,msea_044_flo_8x8x8x8_mean,?,"(8, 8, 8, 8)",{'reduction': 1},PASS,PASS,8.6,NA,NA,NA,PASS
+aclnn,msea_045_flo_8x8x8x8_sum,?,"(8, 8, 8, 8)",{'reduction': 2},PASS,PASS,9.1,NA,NA,NA,PASS
+aclnn,msea_046_flo_5x6x7x8x9_none,?,"(5, 6, 7, 8, 9)",{'reduction': 0},PASS,PASS,2.9,NA,NA,NA,PASS
+aclnn,msea_047_flo_5x6x7x8x9_mean,?,"(5, 6, 7, 8, 9)",{'reduction': 1},PASS,PASS,9.6,NA,NA,NA,PASS
+aclnn,msea_048_flo_5x6x7x8x9_sum,?,"(5, 6, 7, 8, 9)",{'reduction': 2},PASS,PASS,10.7,NA,NA,NA,PASS
+aclnn,msea_049_bfl_32x128_none,?,"(32, 128)",{'reduction': 0},PASS,PASS,3.1,NA,NA,NA,PASS
+aclnn,msea_050_bfl_32x128_mean,?,"(32, 128)",{'reduction': 1},PASS,PASS,8.7,NA,NA,NA,PASS
+aclnn,msea_051_bfl_32x128_sum,?,"(32, 128)",{'reduction': 2},PASS,PASS,8.7,NA,NA,NA,PASS
+aclnn,msea_052_bfl_4x8x16_none,?,"(4, 8, 16)",{'reduction': 0},PASS,PASS,2.6,NA,NA,NA,PASS
+aclnn,msea_053_bfl_4x8x16_mean,?,"(4, 8, 16)",{'reduction': 1},PASS,PASS,6.9,NA,NA,NA,PASS
+aclnn,msea_054_bfl_4x8x16_sum,?,"(4, 8, 16)",{'reduction': 2},PASS,PASS,6.9,NA,NA,NA,PASS
+aclnn,msea_055_bfl_2x3x4x5x6x7_none,?,"(2, 3, 4, 5, 6, 7)",{'reduction': 0},PASS,PASS,3.1,NA,NA,NA,PASS
+aclnn,msea_056_bfl_2x3x4x5x6x7_mean,?,"(2, 3, 4, 5, 6, 7)",{'reduction': 1},PASS,PASS,9.8,NA,NA,NA,PASS
+aclnn,msea_057_bfl_2x3x4x5x6x7_sum,?,"(2, 3, 4, 5, 6, 7)",{'reduction': 2},PASS,PASS,8.8,NA,NA,NA,PASS
+aclnn,msea_058_bfl_9_none,?,"(9,)",{'reduction': 0},PASS,PASS,2.6,NA,NA,NA,PASS
+aclnn,msea_059_bfl_9_mean,?,"(9,)",{'reduction': 1},PASS,PASS,7.0,NA,NA,NA,PASS
+aclnn,msea_060_bfl_9_sum,?,"(9,)",{'reduction': 2},PASS,PASS,7.7,NA,NA,NA,PASS
+aclnn,msea_061_bfl_17x31_none,?,"(17, 31)",{'reduction': 0},PASS,PASS,3.5,NA,NA,NA,PASS
+aclnn,msea_062_bfl_17x31_mean,?,"(17, 31)",{'reduction': 1},PASS,PASS,9.7,NA,NA,NA,PASS
+aclnn,msea_063_bfl_17x31_sum,?,"(17, 31)",{'reduction': 2},PASS,PASS,7.5,NA,NA,NA,PASS
+aclnn,msea_064_bfl_2x2x3_none,?,"(2, 2, 3)",{'reduction': 0},PASS,PASS,2.6,NA,NA,NA,PASS
+aclnn,msea_065_bfl_2x2x3_mean,?,"(2, 2, 3)",{'reduction': 1},PASS,PASS,7.7,NA,NA,NA,PASS
+aclnn,msea_066_bfl_2x2x3_sum,?,"(2, 2, 3)",{'reduction': 2},PASS,PASS,9.9,NA,NA,NA,PASS
+aclnn,msea_067_bfl_8x8x8x8_none,?,"(8, 8, 8, 8)",{'reduction': 0},PASS,PASS,3.5,NA,NA,NA,PASS
+aclnn,msea_068_bfl_8x8x8x8_mean,?,"(8, 8, 8, 8)",{'reduction': 1},PASS,PASS,9.7,NA,NA,NA,PASS
+aclnn,msea_069_bfl_8x8x8x8_sum,?,"(8, 8, 8, 8)",{'reduction': 2},PASS,PASS,11.1,NA,NA,NA,PASS
+aclnn,msea_070_bfl_5x6x7x8x9_none,?,"(5, 6, 7, 8, 9)",{'reduction': 0},PASS,PASS,2.6,NA,NA,NA,PASS
+aclnn,msea_071_bfl_5x6x7x8x9_mean,?,"(5, 6, 7, 8, 9)",{'reduction': 1},PASS,PASS,10.8,NA,NA,NA,PASS
+aclnn,msea_072_bfl_5x6x7x8x9_sum,?,"(5, 6, 7, 8, 9)",{'reduction': 2},PASS,PASS,13.2,NA,NA,NA,PASS
+aclnn,msea_bd_8d,?,"(2, 2, 2, 2, 2, 2, 2, 2)",{'reduction': 1},FAIL,PASS,7.5,NA,NA,NA,FAIL(FAIL)
+aclnn,msea_bd_empty_mean,?,"(0, 4)",{'reduction': 1},PASS,PASS,2.8,NA,NA,NA,PASS
+aclnn,msea_bd_empty_sum,?,"(0, 4)",{'reduction': 2},PASS,PASS,3.0,NA,NA,NA,PASS
+aclnn,msea_dfx_shpmismatch,?,"(4, 8)",{'reduction': 0},ERROR:161002,NA,NA,NA,NA,NA,PASS(正确拒收:161002 self/target shape 不等)
+aclnn,msea_dfx_9d,?,"(1, 1, 1, 1, 1, 1, 1, 1, 2)",{'reduction': 0},ERROR:161002,NA,NA,NA,NA,NA,PASS(正确拒收:161002 self 维数 >8)
+── 通路 e2e｜54 例 ──
+e2e,msee_001_flo_24x96_none,?,"(24, 96)",{'reduction': 'none'},PASS,PASS,3.0,NA,NA,NA,PASS
+e2e,msee_002_flo_24x96_mean,?,"(24, 96)",{'reduction': 'mean'},PASS,PASS,8.5,NA,NA,NA,PASS
+e2e,msee_003_flo_24x96_sum,?,"(24, 96)",{'reduction': 'sum'},FAIL,PASS,7.8,NA,NA,NA,FAIL(FAIL)
+e2e,msee_004_flo_3x5x7_none,?,"(3, 5, 7)",{'reduction': 'none'},PASS,PASS,2.6,NA,NA,NA,PASS
+e2e,msee_005_flo_3x5x7_mean,?,"(3, 5, 7)",{'reduction': 'mean'},PASS,PASS,7.8,NA,NA,NA,PASS
+e2e,msee_006_flo_3x5x7_sum,?,"(3, 5, 7)",{'reduction': 'sum'},PASS,PASS,7.2,NA,NA,NA,PASS
+e2e,msee_007_flo_2x4x6x8_none,?,"(2, 4, 6, 8)",{'reduction': 'none'},PASS,PASS,3.1,NA,NA,NA,PASS
+e2e,msee_008_flo_2x4x6x8_mean,?,"(2, 4, 6, 8)",{'reduction': 'mean'},PASS,PASS,10.1,NA,NA,NA,PASS
+e2e,msee_009_flo_2x4x6x8_sum,?,"(2, 4, 6, 8)",{'reduction': 'sum'},PASS,PASS,7.9,NA,NA,NA,PASS
+e2e,msee_010_flo_11_none,?,"(11,)",{'reduction': 'none'},PASS,PASS,3.3,NA,NA,NA,PASS
+e2e,msee_011_flo_11_mean,?,"(11,)",{'reduction': 'mean'},PASS,PASS,9.9,NA,NA,NA,PASS
+e2e,msee_012_flo_11_sum,?,"(11,)",{'reduction': 'sum'},PASS,PASS,7.8,NA,NA,NA,PASS
+e2e,msee_013_flo_2x3x4x5x6x2_none,?,"(2, 3, 4, 5, 6, 2)",{'reduction': 'none'},PASS,PASS,3.2,NA,NA,NA,PASS
+e2e,msee_014_flo_2x3x4x5x6x2_mean,?,"(2, 3, 4, 5, 6, 2)",{'reduction': 'mean'},PASS,PASS,8.4,NA,NA,NA,PASS
+e2e,msee_015_flo_2x3x4x5x6x2_sum,?,"(2, 3, 4, 5, 6, 2)",{'reduction': 'sum'},FAIL,PASS,9.0,NA,NA,NA,FAIL(FAIL)
+e2e,msee_016_flo_7x33_none,?,"(7, 33)",{'reduction': 'none'},PASS,PASS,3.0,NA,NA,NA,PASS
+e2e,msee_017_flo_7x33_mean,?,"(7, 33)",{'reduction': 'mean'},PASS,PASS,10.1,NA,NA,NA,PASS
+e2e,msee_018_flo_7x33_sum,?,"(7, 33)",{'reduction': 'sum'},FAIL,PASS,9.5,NA,NA,NA,FAIL(FAIL)
+e2e,msee_019_flo_24x96_none,?,"(24, 96)",{'reduction': 'none'},PASS,PASS,2.8,NA,NA,NA,PASS
+e2e,msee_020_flo_24x96_mean,?,"(24, 96)",{'reduction': 'mean'},PASS,PASS,10.2,NA,NA,NA,PASS
+e2e,msee_021_flo_24x96_sum,?,"(24, 96)",{'reduction': 'sum'},PASS,PASS,8.2,NA,NA,NA,PASS
+e2e,msee_022_flo_3x5x7_none,?,"(3, 5, 7)",{'reduction': 'none'},PASS,PASS,2.9,NA,NA,NA,PASS
+e2e,msee_023_flo_3x5x7_mean,?,"(3, 5, 7)",{'reduction': 'mean'},PASS,PASS,8.3,NA,NA,NA,PASS
+e2e,msee_024_flo_3x5x7_sum,?,"(3, 5, 7)",{'reduction': 'sum'},PASS,PASS,7.9,NA,NA,NA,PASS
+e2e,msee_025_flo_2x4x6x8_none,?,"(2, 4, 6, 8)",{'reduction': 'none'},PASS,PASS,3.3,NA,NA,NA,PASS
+e2e,msee_026_flo_2x4x6x8_mean,?,"(2, 4, 6, 8)",{'reduction': 'mean'},PASS,PASS,7.2,NA,NA,NA,PASS
+e2e,msee_027_flo_2x4x6x8_sum,?,"(2, 4, 6, 8)",{'reduction': 'sum'},PASS,PASS,7.4,NA,NA,NA,PASS
+e2e,msee_028_flo_11_none,?,"(11,)",{'reduction': 'none'},PASS,PASS,2.9,NA,NA,NA,PASS
+e2e,msee_029_flo_11_mean,?,"(11,)",{'reduction': 'mean'},PASS,PASS,9.9,NA,NA,NA,PASS
+e2e,msee_030_flo_11_sum,?,"(11,)",{'reduction': 'sum'},PASS,PASS,7.4,NA,NA,NA,PASS
+e2e,msee_031_flo_2x3x4x5x6x2_none,?,"(2, 3, 4, 5, 6, 2)",{'reduction': 'none'},PASS,PASS,2.5,NA,NA,NA,PASS
+e2e,msee_032_flo_2x3x4x5x6x2_mean,?,"(2, 3, 4, 5, 6, 2)",{'reduction': 'mean'},PASS,PASS,8.0,NA,NA,NA,PASS
+e2e,msee_033_flo_2x3x4x5x6x2_sum,?,"(2, 3, 4, 5, 6, 2)",{'reduction': 'sum'},PASS,PASS,12.5,NA,NA,NA,PASS
+e2e,msee_034_flo_7x33_none,?,"(7, 33)",{'reduction': 'none'},PASS,PASS,2.6,NA,NA,NA,PASS
+e2e,msee_035_flo_7x33_mean,?,"(7, 33)",{'reduction': 'mean'},PASS,PASS,10.1,NA,NA,NA,PASS
+e2e,msee_036_flo_7x33_sum,?,"(7, 33)",{'reduction': 'sum'},PASS,PASS,9.5,NA,NA,NA,PASS
+e2e,msee_037_bfl_24x96_none,?,"(24, 96)",{'reduction': 'none'},PASS,PASS,3.6,NA,NA,NA,PASS
+e2e,msee_038_bfl_24x96_mean,?,"(24, 96)",{'reduction': 'mean'},PASS,PASS,8.0,NA,NA,NA,PASS
+e2e,msee_039_bfl_24x96_sum,?,"(24, 96)",{'reduction': 'sum'},PASS,PASS,7.7,NA,NA,NA,PASS
+e2e,msee_040_bfl_3x5x7_none,?,"(3, 5, 7)",{'reduction': 'none'},PASS,PASS,2.9,NA,NA,NA,PASS
+e2e,msee_041_bfl_3x5x7_mean,?,"(3, 5, 7)",{'reduction': 'mean'},PASS,PASS,8.3,NA,NA,NA,PASS
+e2e,msee_042_bfl_3x5x7_sum,?,"(3, 5, 7)",{'reduction': 'sum'},PASS,PASS,7.4,NA,NA,NA,PASS
+e2e,msee_043_bfl_2x4x6x8_none,?,"(2, 4, 6, 8)",{'reduction': 'none'},PASS,PASS,3.5,NA,NA,NA,PASS
+e2e,msee_044_bfl_2x4x6x8_mean,?,"(2, 4, 6, 8)",{'reduction': 'mean'},PASS,PASS,7.2,NA,NA,NA,PASS
+e2e,msee_045_bfl_2x4x6x8_sum,?,"(2, 4, 6, 8)",{'reduction': 'sum'},PASS,PASS,10.1,NA,NA,NA,PASS
+e2e,msee_046_bfl_11_none,?,"(11,)",{'reduction': 'none'},PASS,PASS,2.5,NA,NA,NA,PASS
+e2e,msee_047_bfl_11_mean,?,"(11,)",{'reduction': 'mean'},PASS,PASS,8.7,NA,NA,NA,PASS
+e2e,msee_048_bfl_11_sum,?,"(11,)",{'reduction': 'sum'},PASS,PASS,7.4,NA,NA,NA,PASS
+e2e,msee_049_bfl_2x3x4x5x6x2_none,?,"(2, 3, 4, 5, 6, 2)",{'reduction': 'none'},PASS,PASS,2.7,NA,NA,NA,PASS
+e2e,msee_050_bfl_2x3x4x5x6x2_mean,?,"(2, 3, 4, 5, 6, 2)",{'reduction': 'mean'},PASS,PASS,10.3,NA,NA,NA,PASS
+e2e,msee_051_bfl_2x3x4x5x6x2_sum,?,"(2, 3, 4, 5, 6, 2)",{'reduction': 'sum'},PASS,PASS,9.0,NA,NA,NA,PASS
+e2e,msee_052_bfl_7x33_none,?,"(7, 33)",{'reduction': 'none'},PASS,PASS,3.6,NA,NA,NA,PASS
+e2e,msee_053_bfl_7x33_mean,?,"(7, 33)",{'reduction': 'mean'},PASS,PASS,9.5,NA,NA,NA,PASS
+e2e,msee_054_bfl_7x33_sum,?,"(7, 33)",{'reduction': 'sum'},PASS,PASS,8.9,NA,NA,NA,PASS

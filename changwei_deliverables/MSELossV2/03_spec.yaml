@@ -1,0 +1,68 @@
+# MSELossV2 — L0 spec (A5 / arch35 / Ascend950)
+# 语义:均方误差损失 l=(input-target)^2,再按 reduction 归约(none/sum/mean)。对标 torch.nn.functional.mse_loss。
+# 支持面全对齐 A2(ops-nn AscendC mse_loss_v2:def/tiling/kernel + config/{910b,910_93,310p});
+# aclnn 复用 loss/mse_loss 的 aclnnMseLoss(本算子无独立 op_api),arch35 不新增对外接口。
+
+op:
+  name: mse_loss_v2
+  optype: MSELossV2                      # OpDef("MSELossV2");PyTorch torch.nn.MSELoss / F.mse_loss
+  category: loss_reduction
+  paradigms: [ElementWise, Reduction]
+  description: "逐元素平方差 + reduction none/sum/mean;arch35(Ascend950)regbase 移植,支持面对齐 A2 910b/910_93"
+
+inputs:
+  - name: input                          # 对齐 def.cpp Input("input")(x/self)
+    dtype_set: [float16, float32, bfloat16]   # 910b/910_93 全 dtype(310p 无 bf16,与 A5 无关)
+    format: ND
+    shape: "任意 rank(≤8 维,对齐 aclnn MAX_DIM_LEN);展平 1D 处理;非空"
+  - name: target                         # def.cpp Input("target")(y)
+    dtype_set: [float16, float32, bfloat16]
+    format: ND
+    shape: "与 input 完全相同(严格非广播,tiling 硬校验,不等→GRAPH_FAILED);dtype 与 input 相同"
+
+attrs:
+  - name: reduction
+    dtype: string
+    default: "mean"
+    constraint: "none / sum / mean(tiling strcmp 三分支;非法字符串→GRAPH_FAILED)"
+
+outputs:
+  - name: output
+    dtype_rule: "= input.dtype"
+    format: ND
+    shape_rule: |
+      reduction=none → 与 input 相同
+      reduction=sum/mean → 标量(infershape SetDimNum(0))
+    data_dependent_shape: false
+
+compute:
+  intermediate_dtype: float32            # fp16/bf16 输入内部提升 fp32(Sub/Mul 及归约累加),末位 cast 回原 dtype(CAST_RINT)
+  formula: |
+    l_n = (input_n - target_n)^2
+    reduction=none → L = {l_n}
+    reduction=sum  → L = Σ l_n
+    reduction=mean → L = (1/N) Σ l_n,  N = input 总元素数
+  reduction_fold: "mean 的 1/N(meanCof)折进标量;sum/mean 两阶段确定性归约(每核 fp32 partial→独立 32B workspace 槽→SyncAll→block0 定序累加),无 atomic,bitwise 可复现"
+
+tiling:
+  key_dims: [dtype, buffer_mode]          # reduction 为运行时字段,不进 tilingKey
+  buffer_mode: "totalNum>1024 → double buffer(1),否则 single(0)"
+  data: "MSELossV2Arch35TilingData{ totalNum, blockFactor, ubFactor, meanCof, reduction }"
+  workspace: "none=0;sum/mean=usedCoreNum*8*sizeof(float)+16MB 系统预留"
+  schedule: "sum/mean SetScheduleMode(1)(batch,SyncAll 需各核 co-resident)"
+
+constraints:
+  - "input.shape == target.shape(严格非广播);input.dtype == target.dtype"
+  - "dtype ∈ {float16, float32, bfloat16};format ND;rank ≤ 8"
+  - "空 tensor(totalNum==0)不支持 → tiling GRAPH_FAILED(对齐 A2);aclnn L2 短路空张量"
+  - "NaN/Inf 无特判,向量指令自然传播(与 torch 一致)"
+
+pathways:
+  geir: "不涉及(README 仅宣称 aclnn 调用;本算子为 aclnnMseLoss 的 L0 内部实现,正式包无 REG_OP(MSELossV2))"
+  aclnn: "✅ 复用 loss/mse_loss 的 aclnnMseLoss(socVersion 门禁需 +ascend950)"
+  torch: "✅ torch.nn.functional.mse_loss(libtorch_npu 引用 aclnnMseLoss)"
+  tf/onnx/caffe: "不涉及"
+
+precision:
+  golden: "torch.nn.functional.mse_loss(竞品接口,fp32 中间)"
+  tolerance: "fp32 abs 1e-4;fp16 1e-3;bf16 4e-3(per-dtype)"

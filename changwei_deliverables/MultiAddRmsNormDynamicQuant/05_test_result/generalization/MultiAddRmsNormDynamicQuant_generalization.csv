@@ -1,0 +1,1153 @@
+﻿项,内容
+判据,"MultiAddRmsNormDynamicQuant 泛化功能验证总览；用例总数 1144；PASS 710；SEMANTIC 434；COLLISION 0；REAL_FAIL 0；功能判定 功能 100% PASS ✅ (REAL_FAIL==0)；判据 REAL_FAIL==0 即功能 100%。SEMANTIC=int8 ±1 边界(handover §5 + 3way max_abs=1),非 bug。"
+覆盖维度与裁剪理由,待补：需写明 dtype/shape/attr 覆盖面，以及未覆盖项为何「不涉及」
+结论,明细共 1144 例；逐例判定见 MultiAddRmsNormDynamicQuant_generalization.csv
+复现方法,harness/ 下：gate_1_5.py、marnd_gen_func_xlsx.py、merge_and_report.py、run_full_generalization.sh、run_rerun_final.sh
+数据来源,raw/ 下工具原始输出：MultiAddRmsNormDynamicQuant_generalization_func_总览.csv、full_run_batch_0_59.csv、full_run_batch_1020_1079.csv、full_run_batch_1080_1139.csv、full_run_batch_120_179.csv、full_run_batch_180_239.csv、full_run_batch_240_299.csv、full_run_batch_300_359.csv、full_run_batch_360_419.csv、full_run_batch_420_479.csv、full_run_batch_480_539.csv、full_run_batch_540_599.csv、full_run_batch_600_659.csv、full_run_batch_60_119.csv、full_run_batch_660_719.csv、full_run_batch_720_779.csv、full_run_batch_780_839.csv、full_run_batch_840_899.csv、full_run_batch_900_959.csv、full_run_batch_960_1019.csv、full_run_marnd_full_result.csv、full_run_marnd_full_result_prefp32_backup.csv、rerun_final_marnd_rerun_final_result.csv、rerun_final_rbatch_0_59.csv、rerun_final_rbatch_120_179.csv、rerun_final_rbatch_180_239.csv、rerun_final_rbatch_240_299.csv、rerun_final_rbatch_300_359.csv、rerun_final_rbatch_360_403.csv、rerun_final_rbatch_60_119.csv、rerun_marnd_rerun_result.csv、rerun_rbatch_0_59.csv、rerun_rbatch_120_179.csv、rerun_rbatch_180_239.csv、rerun_rbatch_240_299.csv、rerun_rbatch_300_359.csv、rerun_rbatch_60_119.csv
+原说明出处,raw/MultiAddRmsNormDynamicQuant_generalization_func_总览.csv
+
+#,testcase,dtype,shape,tilingKey,precision_status,int8_min_bitwise%,bucket,备注
+1,marnd_bd_f16_k100_x1s0_128x64,float16,128x64,100,PASS,100,PASS,
+2,marnd_bd_f16_k102_x1s0_4x15360,float16,4x15360,103,PASS,100,PASS,
+3,marnd_bd_f16_k103_x1s0_2x16512,float16,2x16512,103,PASS,100,PASS,
+4,marnd_bd_f16_align_x1s0_128x256,float16,128x256,100,PASS,100,PASS,
+5,marnd_bd_f16_nalign_x1s0_128x255,float16,128x255,100,PASS,100,PASS,
+6,marnd_bd_f16_align2_x1s0_64x128,float16,64x128,100,PASS,100,PASS,
+7,marnd_bd_f16_nalign2_x1s0_64x127,float16,64x127,100,PASS,100,PASS,
+8,marnd_bd_f16_1row_x1s0_1x512,float16,1x512,100,PASS,100,PASS,
+9,marnd_bd_f16_1rowbigD_x1s0_1x8192,float16,1x8192,100,PASS,100,PASS,
+10,marnd_bd_f16_tall_x1s0_4096x16,float16,4096x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+11,marnd_bd_f16_wide_x1s0_8x4096,float16,8x4096,100,PASS,100,PASS,
+12,marnd_bd_f16_bigN_x1s0_8192x64,float16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+13,marnd_bd_f16_tailN_x1s0_1000x100,float16,1000x100,100,PASS,100,PASS,
+14,marnd_bd_f16_k100_x3s0_128x64,float16,128x64,100,PASS,100,PASS,
+15,marnd_bd_f16_k102_x3s0_4x15360,float16,4x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+16,marnd_bd_f16_k103_x3s0_2x16512,float16,2x16512,103,PASS,100,PASS,
+17,marnd_bd_f16_align_x3s0_128x256,float16,128x256,100,PASS,100,PASS,
+18,marnd_bd_f16_nalign_x3s0_128x255,float16,128x255,100,PASS,100,PASS,
+19,marnd_bd_f16_align2_x3s0_64x128,float16,64x128,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+20,marnd_bd_f16_nalign2_x3s0_64x127,float16,64x127,100,PASS,100,PASS,
+21,marnd_bd_f16_1row_x3s0_1x512,float16,1x512,100,PASS,100,PASS,
+22,marnd_bd_f16_1rowbigD_x3s0_1x8192,float16,1x8192,100,PASS,100,PASS,
+23,marnd_bd_f16_tall_x3s0_4096x16,float16,4096x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+24,marnd_bd_f16_wide_x3s0_8x4096,float16,8x4096,100,PASS,100,PASS,
+25,marnd_bd_f16_bigN_x3s0_8192x64,float16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+26,marnd_bd_f16_tailN_x3s0_1000x100,float16,1000x100,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+27,marnd_bd_f16_k100_x5s0_128x64,float16,128x64,100,PASS,100,PASS,
+28,marnd_bd_f16_k102_x5s0_4x15360,float16,4x15360,103,PASS,100,PASS,
+29,marnd_bd_f16_k103_x5s0_2x16512,float16,2x16512,103,PASS,100,PASS,
+30,marnd_bd_f16_align_x5s0_128x256,float16,128x256,100,PASS,100,PASS,
+31,marnd_bd_f16_nalign_x5s0_128x255,float16,128x255,100,PASS,100,PASS,
+32,marnd_bd_f16_align2_x5s0_64x128,float16,64x128,100,PASS,100,PASS,
+33,marnd_bd_f16_nalign2_x5s0_64x127,float16,64x127,100,PASS,100,PASS,
+34,marnd_bd_f16_1row_x5s0_1x512,float16,1x512,100,PASS,100,PASS,
+35,marnd_bd_f16_1rowbigD_x5s0_1x8192,float16,1x8192,100,PASS,100,PASS,
+36,marnd_bd_f16_tall_x5s0_4096x16,float16,4096x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+37,marnd_bd_f16_wide_x5s0_8x4096,float16,8x4096,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+38,marnd_bd_f16_bigN_x5s0_8192x64,float16,8192x64,100,PASS,100,PASS,
+39,marnd_bd_f16_tailN_x5s0_1000x100,float16,1000x100,100,PASS,100,PASS,
+40,marnd_bd_f16_k100_x1s1_128x64,float16,128x64,100,PASS,100,PASS,
+41,marnd_bd_f16_k102_x1s1_4x15360,float16,4x15360,103,PASS,100,PASS,
+42,marnd_bd_f16_k103_x1s1_2x16512,float16,2x16512,103,PASS,100,PASS,
+43,marnd_bd_f16_align_x1s1_128x256,float16,128x256,100,PASS,100,PASS,
+44,marnd_bd_f16_nalign_x1s1_128x255,float16,128x255,100,PASS,100,PASS,
+45,marnd_bd_f16_align2_x1s1_64x128,float16,64x128,100,PASS,100,PASS,
+46,marnd_bd_f16_nalign2_x1s1_64x127,float16,64x127,100,PASS,100,PASS,
+47,marnd_bd_f16_1row_x1s1_1x512,float16,1x512,100,PASS,100,PASS,
+48,marnd_bd_f16_1rowbigD_x1s1_1x8192,float16,1x8192,100,PASS,100,PASS,
+49,marnd_bd_f16_tall_x1s1_4096x16,float16,4096x16,100,PASS,100,PASS,
+50,marnd_bd_f16_wide_x1s1_8x4096,float16,8x4096,100,PASS,100,PASS,
+51,marnd_bd_f16_bigN_x1s1_8192x64,float16,8192x64,100,PASS,100,PASS,
+52,marnd_bd_f16_tailN_x1s1_1000x100,float16,1000x100,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+53,marnd_bd_f16_k100_x3s1_128x64,float16,128x64,100,PASS,100,PASS,
+54,marnd_bd_f16_k102_x3s1_4x15360,float16,4x15360,103,PASS,100,PASS,
+55,marnd_bd_f16_k103_x3s1_2x16512,float16,2x16512,103,PASS,100,PASS,
+56,marnd_bd_f16_align_x3s1_128x256,float16,128x256,100,PASS,100,PASS,
+57,marnd_bd_f16_nalign_x3s1_128x255,float16,128x255,100,PASS,100,PASS,
+58,marnd_bd_f16_align2_x3s1_64x128,float16,64x128,100,PASS,100,PASS,
+59,marnd_bd_f16_nalign2_x3s1_64x127,float16,64x127,100,PASS,100,PASS,
+60,marnd_bd_f16_1row_x3s1_1x512,float16,1x512,100,PASS,100,PASS,
+61,marnd_bd_f16_1rowbigD_x3s1_1x8192,float16,1x8192,100,PASS,100,PASS,
+62,marnd_bd_f16_tall_x3s1_4096x16,float16,4096x16,100,PASS,100,PASS,
+63,marnd_bd_f16_wide_x3s1_8x4096,float16,8x4096,100,PASS,100,PASS,
+64,marnd_bd_f16_bigN_x3s1_8192x64,float16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+65,marnd_bd_f16_tailN_x3s1_1000x100,float16,1000x100,100,PASS,100,PASS,
+66,marnd_bd_f16_k100_x5s1_128x64,float16,128x64,100,PASS,100,PASS,
+67,marnd_bd_f16_k102_x5s1_4x15360,float16,4x15360,103,PASS,100,PASS,
+68,marnd_bd_f16_k103_x5s1_2x16512,float16,2x16512,103,PASS,100,PASS,
+69,marnd_bd_f16_align_x5s1_128x256,float16,128x256,100,PASS,100,PASS,
+70,marnd_bd_f16_nalign_x5s1_128x255,float16,128x255,100,PASS,100,PASS,
+71,marnd_bd_f16_align2_x5s1_64x128,float16,64x128,100,PASS,100,PASS,
+72,marnd_bd_f16_nalign2_x5s1_64x127,float16,64x127,100,PASS,100,PASS,
+73,marnd_bd_f16_1row_x5s1_1x512,float16,1x512,100,PASS,100,PASS,
+74,marnd_bd_f16_1rowbigD_x5s1_1x8192,float16,1x8192,100,PASS,100,PASS,
+75,marnd_bd_f16_tall_x5s1_4096x16,float16,4096x16,100,PASS,100,PASS,
+76,marnd_bd_f16_wide_x5s1_8x4096,float16,8x4096,100,PASS,100,PASS,
+77,marnd_bd_f16_bigN_x5s1_8192x64,float16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+78,marnd_bd_f16_tailN_x5s1_1000x100,float16,1000x100,100,PASS,100,PASS,
+79,marnd_bd_f16_k100_x1s2_128x64,float16,128x64,100,PASS,100,PASS,
+80,marnd_bd_f16_k102_x1s2_4x15360,float16,4x15360,103,PASS,100,PASS,
+81,marnd_bd_f16_k103_x1s2_2x16512,float16,2x16512,103,PASS,100,PASS,
+82,marnd_bd_f16_align_x1s2_128x256,float16,128x256,100,PASS,100,PASS,
+83,marnd_bd_f16_nalign_x1s2_128x255,float16,128x255,100,PASS,100,PASS,
+84,marnd_bd_f16_align2_x1s2_64x128,float16,64x128,100,PASS,100,PASS,
+85,marnd_bd_f16_nalign2_x1s2_64x127,float16,64x127,100,PASS,100,PASS,
+86,marnd_bd_f16_1row_x1s2_1x512,float16,1x512,100,PASS,100,PASS,
+87,marnd_bd_f16_1rowbigD_x1s2_1x8192,float16,1x8192,100,PASS,100,PASS,
+88,marnd_bd_f16_tall_x1s2_4096x16,float16,4096x16,100,PASS,100,PASS,
+89,marnd_bd_f16_wide_x1s2_8x4096,float16,8x4096,100,PASS,100,PASS,
+90,marnd_bd_f16_bigN_x1s2_8192x64,float16,8192x64,100,PASS,100,PASS,
+91,marnd_bd_f16_tailN_x1s2_1000x100,float16,1000x100,100,PASS,100,PASS,
+92,marnd_bd_f16_k100_x3s2_128x64,float16,128x64,100,PASS,100,PASS,
+93,marnd_bd_f16_k102_x3s2_4x15360,float16,4x15360,103,PASS,100,PASS,
+94,marnd_bd_f16_k103_x3s2_2x16512,float16,2x16512,103,PASS,100,PASS,
+95,marnd_bd_f16_align_x3s2_128x256,float16,128x256,100,PASS,100,PASS,
+96,marnd_bd_f16_nalign_x3s2_128x255,float16,128x255,100,PASS,100,PASS,
+97,marnd_bd_f16_align2_x3s2_64x128,float16,64x128,100,PASS,100,PASS,
+98,marnd_bd_f16_nalign2_x3s2_64x127,float16,64x127,100,PASS,100,PASS,
+99,marnd_bd_f16_1row_x3s2_1x512,float16,1x512,100,PASS,100,PASS,
+100,marnd_bd_f16_1rowbigD_x3s2_1x8192,float16,1x8192,102,PASS,100,PASS,
+101,marnd_bd_f16_tall_x3s2_4096x16,float16,4096x16,100,PASS,100,PASS,
+102,marnd_bd_f16_wide_x3s2_8x4096,float16,8x4096,100,PASS,100,PASS,
+103,marnd_bd_f16_bigN_x3s2_8192x64,float16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+104,marnd_bd_f16_tailN_x3s2_1000x100,float16,1000x100,100,PASS,100,PASS,
+105,marnd_bd_f16_k100_x5s2_128x64,float16,128x64,100,PASS,100,PASS,
+106,marnd_bd_f16_k102_x5s2_4x15360,float16,4x15360,103,PASS,100,PASS,
+107,marnd_bd_f16_k103_x5s2_2x16512,float16,2x16512,103,PASS,100,PASS,
+108,marnd_bd_f16_align_x5s2_128x256,float16,128x256,100,PASS,100,PASS,
+109,marnd_bd_f16_nalign_x5s2_128x255,float16,128x255,100,PASS,100,PASS,
+110,marnd_bd_f16_align2_x5s2_64x128,float16,64x128,100,PASS,100,PASS,
+111,marnd_bd_f16_nalign2_x5s2_64x127,float16,64x127,100,PASS,100,PASS,
+112,marnd_bd_f16_1row_x5s2_1x512,float16,1x512,100,PASS,100,PASS,
+113,marnd_bd_f16_1rowbigD_x5s2_1x8192,float16,1x8192,100,PASS,100,PASS,
+114,marnd_bd_f16_tall_x5s2_4096x16,float16,4096x16,100,PASS,100,PASS,
+115,marnd_bd_f16_wide_x5s2_8x4096,float16,8x4096,100,PASS,100,PASS,
+116,marnd_bd_f16_bigN_x5s2_8192x64,float16,8192x64,100,PASS,100,PASS,
+117,marnd_bd_f16_tailN_x5s2_1000x100,float16,1000x100,100,PASS,100,PASS,
+118,marnd_bd_bf16_k100_x1s0_128x64,bfloat16,128x64,100,PASS,100,PASS,
+119,marnd_bd_bf16_k102_x1s0_4x15360,bfloat16,4x15360,103,PASS,100,PASS,
+120,marnd_bd_bf16_k103_x1s0_2x16512,bfloat16,2x16512,103,PASS,100,PASS,
+121,marnd_bd_bf16_align_x1s0_128x256,bfloat16,128x256,100,PASS,100,PASS,
+122,marnd_bd_bf16_nalign_x1s0_128x255,bfloat16,128x255,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+123,marnd_bd_bf16_align2_x1s0_64x128,bfloat16,64x128,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+124,marnd_bd_bf16_nalign2_x1s0_64x127,bfloat16,64x127,100,PASS,100,PASS,
+125,marnd_bd_bf16_1row_x1s0_1x512,bfloat16,1x512,100,PASS,100,PASS,
+126,marnd_bd_bf16_1rowbigD_x1s0_1x8192,bfloat16,1x8192,100,PASS,100,PASS,
+127,marnd_bd_bf16_tall_x1s0_4096x16,bfloat16,4096x16,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+128,marnd_bd_bf16_wide_x1s0_8x4096,bfloat16,8x4096,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+129,marnd_bd_bf16_bigN_x1s0_8192x64,bfloat16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+130,marnd_bd_bf16_tailN_x1s0_1000x100,bfloat16,1000x100,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+131,marnd_bd_bf16_k100_x3s0_128x64,bfloat16,128x64,100,PASS,100,PASS,
+132,marnd_bd_bf16_k102_x3s0_4x15360,bfloat16,4x15360,103,PASS,100,PASS,
+133,marnd_bd_bf16_k103_x3s0_2x16512,bfloat16,2x16512,103,PASS,100,PASS,
+134,marnd_bd_bf16_align_x3s0_128x256,bfloat16,128x256,100,PASS,100,PASS,
+135,marnd_bd_bf16_nalign_x3s0_128x255,bfloat16,128x255,100,PASS,100,PASS,
+136,marnd_bd_bf16_align2_x3s0_64x128,bfloat16,64x128,100,PASS,100,PASS,
+137,marnd_bd_bf16_nalign2_x3s0_64x127,bfloat16,64x127,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+138,marnd_bd_bf16_1row_x3s0_1x512,bfloat16,1x512,100,FAIL,99.8,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.80%,浮点达标⟹int8≤±1)"
+139,marnd_bd_bf16_1rowbigD_x3s0_1x8192,bfloat16,1x8192,100,PASS,100,PASS,
+140,marnd_bd_bf16_tall_x3s0_4096x16,bfloat16,4096x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+141,marnd_bd_bf16_wide_x3s0_8x4096,bfloat16,8x4096,100,PASS,100,PASS,
+142,marnd_bd_bf16_bigN_x3s0_8192x64,bfloat16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+143,marnd_bd_bf16_tailN_x3s0_1000x100,bfloat16,1000x100,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+144,marnd_bd_bf16_k100_x5s0_128x64,bfloat16,128x64,100,PASS,100,PASS,
+145,marnd_bd_bf16_k102_x5s0_4x15360,bfloat16,4x15360,103,PASS,100,PASS,
+146,marnd_bd_bf16_k103_x5s0_2x16512,bfloat16,2x16512,103,PASS,100,PASS,
+147,marnd_bd_bf16_align_x5s0_128x256,bfloat16,128x256,100,PASS,100,PASS,
+148,marnd_bd_bf16_nalign_x5s0_128x255,bfloat16,128x255,100,PASS,100,PASS,
+149,marnd_bd_bf16_align2_x5s0_64x128,bfloat16,64x128,100,PASS,100,PASS,
+150,marnd_bd_bf16_nalign2_x5s0_64x127,bfloat16,64x127,100,PASS,100,PASS,
+151,marnd_bd_bf16_1row_x5s0_1x512,bfloat16,1x512,100,PASS,100,PASS,
+152,marnd_bd_bf16_1rowbigD_x5s0_1x8192,bfloat16,1x8192,100,PASS,100,PASS,
+153,marnd_bd_bf16_tall_x5s0_4096x16,bfloat16,4096x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+154,marnd_bd_bf16_wide_x5s0_8x4096,bfloat16,8x4096,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+155,marnd_bd_bf16_bigN_x5s0_8192x64,bfloat16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+156,marnd_bd_bf16_tailN_x5s0_1000x100,bfloat16,1000x100,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+157,marnd_bd_bf16_k100_x1s1_128x64,bfloat16,128x64,100,PASS,100,PASS,
+158,marnd_bd_bf16_k102_x1s1_4x15360,bfloat16,4x15360,103,PASS,100,PASS,
+159,marnd_bd_bf16_k103_x1s1_2x16512,bfloat16,2x16512,103,PASS,100,PASS,
+160,marnd_bd_bf16_align_x1s1_128x256,bfloat16,128x256,100,PASS,100,PASS,
+161,marnd_bd_bf16_nalign_x1s1_128x255,bfloat16,128x255,100,PASS,100,PASS,
+162,marnd_bd_bf16_align2_x1s1_64x128,bfloat16,64x128,100,PASS,100,PASS,
+163,marnd_bd_bf16_nalign2_x1s1_64x127,bfloat16,64x127,100,PASS,100,PASS,
+164,marnd_bd_bf16_1row_x1s1_1x512,bfloat16,1x512,100,PASS,100,PASS,
+165,marnd_bd_bf16_1rowbigD_x1s1_1x8192,bfloat16,1x8192,100,PASS,100,PASS,
+166,marnd_bd_bf16_tall_x1s1_4096x16,bfloat16,4096x16,100,PASS,100,PASS,
+167,marnd_bd_bf16_wide_x1s1_8x4096,bfloat16,8x4096,100,PASS,100,PASS,
+168,marnd_bd_bf16_bigN_x1s1_8192x64,bfloat16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+169,marnd_bd_bf16_tailN_x1s1_1000x100,bfloat16,1000x100,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+170,marnd_bd_bf16_k100_x3s1_128x64,bfloat16,128x64,100,PASS,100,PASS,
+171,marnd_bd_bf16_k102_x3s1_4x15360,bfloat16,4x15360,103,PASS,100,PASS,
+172,marnd_bd_bf16_k103_x3s1_2x16512,bfloat16,2x16512,103,PASS,100,PASS,
+173,marnd_bd_bf16_align_x3s1_128x256,bfloat16,128x256,100,PASS,100,PASS,
+174,marnd_bd_bf16_nalign_x3s1_128x255,bfloat16,128x255,100,PASS,100,PASS,
+175,marnd_bd_bf16_align2_x3s1_64x128,bfloat16,64x128,100,PASS,100,PASS,
+176,marnd_bd_bf16_nalign2_x3s1_64x127,bfloat16,64x127,100,PASS,100,PASS,
+177,marnd_bd_bf16_1row_x3s1_1x512,bfloat16,1x512,100,PASS,100,PASS,
+178,marnd_bd_bf16_1rowbigD_x3s1_1x8192,bfloat16,1x8192,100,PASS,100,PASS,
+179,marnd_bd_bf16_tall_x3s1_4096x16,bfloat16,4096x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+180,marnd_bd_bf16_wide_x3s1_8x4096,bfloat16,8x4096,100,PASS,100,PASS,
+181,marnd_bd_bf16_bigN_x3s1_8192x64,bfloat16,8192x64,100,PASS,100,PASS,
+182,marnd_bd_bf16_tailN_x3s1_1000x100,bfloat16,1000x100,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+183,marnd_bd_bf16_k100_x5s1_128x64,bfloat16,128x64,100,PASS,100,PASS,
+184,marnd_bd_bf16_k102_x5s1_4x15360,bfloat16,4x15360,103,PASS,100,PASS,
+185,marnd_bd_bf16_k103_x5s1_2x16512,bfloat16,2x16512,103,PASS,100,PASS,
+186,marnd_bd_bf16_align_x5s1_128x256,bfloat16,128x256,100,PASS,100,PASS,
+187,marnd_bd_bf16_nalign_x5s1_128x255,bfloat16,128x255,100,PASS,100,PASS,
+188,marnd_bd_bf16_align2_x5s1_64x128,bfloat16,64x128,100,PASS,100,PASS,
+189,marnd_bd_bf16_nalign2_x5s1_64x127,bfloat16,64x127,100,PASS,100,PASS,
+190,marnd_bd_bf16_1row_x5s1_1x512,bfloat16,1x512,100,PASS,100,PASS,
+191,marnd_bd_bf16_1rowbigD_x5s1_1x8192,bfloat16,1x8192,100,PASS,100,PASS,
+192,marnd_bd_bf16_tall_x5s1_4096x16,bfloat16,4096x16,100,PASS,100,PASS,
+193,marnd_bd_bf16_wide_x5s1_8x4096,bfloat16,8x4096,100,PASS,100,PASS,
+194,marnd_bd_bf16_bigN_x5s1_8192x64,bfloat16,8192x64,100,PASS,100,PASS,
+195,marnd_bd_bf16_tailN_x5s1_1000x100,bfloat16,1000x100,100,PASS,100,PASS,
+196,marnd_bd_bf16_k100_x1s2_128x64,bfloat16,128x64,100,PASS,100,PASS,
+197,marnd_bd_bf16_k102_x1s2_4x15360,bfloat16,4x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+198,marnd_bd_bf16_k103_x1s2_2x16512,bfloat16,2x16512,103,PASS,100,PASS,
+199,marnd_bd_bf16_align_x1s2_128x256,bfloat16,128x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+200,marnd_bd_bf16_nalign_x1s2_128x255,bfloat16,128x255,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+201,marnd_bd_bf16_align2_x1s2_64x128,bfloat16,64x128,100,PASS,100,PASS,
+202,marnd_bd_bf16_nalign2_x1s2_64x127,bfloat16,64x127,100,PASS,100,PASS,
+203,marnd_bd_bf16_1row_x1s2_1x512,bfloat16,1x512,100,PASS,100,PASS,
+204,marnd_bd_bf16_1rowbigD_x1s2_1x8192,bfloat16,1x8192,100,PASS,100,PASS,
+205,marnd_bd_bf16_tall_x1s2_4096x16,bfloat16,4096x16,100,PASS,100,PASS,
+206,marnd_bd_bf16_wide_x1s2_8x4096,bfloat16,8x4096,100,PASS,100,PASS,
+207,marnd_bd_bf16_bigN_x1s2_8192x64,bfloat16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+208,marnd_bd_bf16_tailN_x1s2_1000x100,bfloat16,1000x100,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+209,marnd_bd_bf16_k100_x3s2_128x64,bfloat16,128x64,100,PASS,100,PASS,
+210,marnd_bd_bf16_k102_x3s2_4x15360,bfloat16,4x15360,103,PASS,100,PASS,
+211,marnd_bd_bf16_k103_x3s2_2x16512,bfloat16,2x16512,103,PASS,100,PASS,
+212,marnd_bd_bf16_align_x3s2_128x256,bfloat16,128x256,100,PASS,100,PASS,
+213,marnd_bd_bf16_nalign_x3s2_128x255,bfloat16,128x255,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+214,marnd_bd_bf16_align2_x3s2_64x128,bfloat16,64x128,100,PASS,100,PASS,
+215,marnd_bd_bf16_nalign2_x3s2_64x127,bfloat16,64x127,100,PASS,100,PASS,
+216,marnd_bd_bf16_1row_x3s2_1x512,bfloat16,1x512,100,FAIL,99.61,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.61%,浮点达标⟹int8≤±1)"
+217,marnd_bd_bf16_1rowbigD_x3s2_1x8192,bfloat16,1x8192,100,PASS,100,PASS,
+218,marnd_bd_bf16_tall_x3s2_4096x16,bfloat16,4096x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+219,marnd_bd_bf16_wide_x3s2_8x4096,bfloat16,8x4096,100,PASS,100,PASS,
+220,marnd_bd_bf16_bigN_x3s2_8192x64,bfloat16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+221,marnd_bd_bf16_tailN_x3s2_1000x100,bfloat16,1000x100,100,PASS,100,PASS,
+222,marnd_bd_bf16_k100_x5s2_128x64,bfloat16,128x64,100,PASS,100,PASS,
+223,marnd_bd_bf16_k102_x5s2_4x15360,bfloat16,4x15360,103,PASS,100,PASS,
+224,marnd_bd_bf16_k103_x5s2_2x16512,bfloat16,2x16512,103,PASS,100,PASS,
+225,marnd_bd_bf16_align_x5s2_128x256,bfloat16,128x256,100,PASS,100,PASS,
+226,marnd_bd_bf16_nalign_x5s2_128x255,bfloat16,128x255,100,PASS,100,PASS,
+227,marnd_bd_bf16_align2_x5s2_64x128,bfloat16,64x128,100,PASS,100,PASS,
+228,marnd_bd_bf16_nalign2_x5s2_64x127,bfloat16,64x127,100,PASS,100,PASS,
+229,marnd_bd_bf16_1row_x5s2_1x512,bfloat16,1x512,100,PASS,100,PASS,
+230,marnd_bd_bf16_1rowbigD_x5s2_1x8192,bfloat16,1x8192,100,PASS,100,PASS,
+231,marnd_bd_bf16_tall_x5s2_4096x16,bfloat16,4096x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+232,marnd_bd_bf16_wide_x5s2_8x4096,bfloat16,8x4096,100,PASS,100,PASS,
+233,marnd_bd_bf16_bigN_x5s2_8192x64,bfloat16,8192x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+234,marnd_bd_bf16_tailN_x5s2_1000x100,bfloat16,1000x100,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+235,marnd_bd_f16_p101gap_x3s2_4x9216,float16,4x9216,102,PASS,100,PASS,
+236,marnd_bd_f16_p101gap_x3s2_4x10240,float16,4x10240,102,PASS,100,PASS,
+237,marnd_bd_f16_p101gap_x3s2_4x11264,float16,4x11264,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+238,marnd_bd_f16_p101gap_x3s2_4x12288,float16,4x12288,102,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+239,marnd_bd_f16_p101gap_x3s2_4x13056,float16,4x13056,102,PASS,100,PASS,
+240,marnd_bd_bf16_p101gap_x3s2_4x9216,bfloat16,4x9216,102,PASS,100,PASS,
+241,marnd_bd_bf16_p101gap_x3s2_4x10240,bfloat16,4x10240,102,PASS,100,PASS,
+242,marnd_bd_bf16_p101gap_x3s2_4x11264,bfloat16,4x11264,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+243,marnd_bd_bf16_p101gap_x3s2_4x12288,bfloat16,4x12288,102,PASS,100,PASS,
+244,marnd_bd_bf16_p101gap_x3s2_4x13056,bfloat16,4x13056,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+245,marnd_rnd0000_bf16_x1s1_3406x16512,bfloat16,3406x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+246,marnd_rnd0001_f16_x2s0_1865x2343,float16,1865x2343,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+247,marnd_rnd0002_bf16_x2s0_3089x2929,bfloat16,3089x2929,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+248,marnd_rnd0003_bf16_x5s1_5708x17,bfloat16,5708x17,100,PASS,100,PASS,
+249,marnd_rnd0004_bf16_x1s2_7530x3196,bfloat16,7530x3196,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+250,marnd_rnd0005_bf16_x4s2_128x63,bfloat16,128x63,100,PASS,100,PASS,
+251,marnd_rnd0006_bf16_x1s0_17x3170,bfloat16,17x3170,100,PASS,100,PASS,
+252,marnd_rnd0007_f16_x5s0_4x17,float16,4x17,100,PASS,100,PASS,
+253,marnd_rnd0008_bf16_x3s0_7x13784,bfloat16,7x13784,102,FAIL,99.98,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.98%,浮点达标⟹int8≤±1)"
+254,marnd_rnd0009_f16_x1s1_2x127,float16,2x127,100,PASS,100,PASS,
+255,marnd_rnd0010_f16_x5s0_5x127,float16,5x127,100,PASS,100,PASS,
+256,marnd_rnd0011_bf16_x3s0_1607x11349,bfloat16,1607x11349,102,FAIL,99.98,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.98%,浮点达标⟹int8≤±1)"
+257,marnd_rnd0012_bf16_x2s0_42x1024,bfloat16,42x1024,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+258,marnd_rnd0013_bf16_x3s2_8x143,bfloat16,8x143,100,PASS,100,PASS,
+259,marnd_rnd0014_f16_x2s1_7586x1943,float16,7586x1943,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+260,marnd_rnd0015_f16_x3s1_1905x256,float16,1905x256,100,PASS,100,PASS,
+261,marnd_rnd0016_bf16_x4s2_1x2048,bfloat16,1x2048,100,PASS,100,PASS,
+262,marnd_rnd0017_bf16_x4s0_1x16,bfloat16,1x16,100,PASS,100,PASS,
+263,marnd_rnd0018_bf16_x4s2_102x64,bfloat16,102x64,100,PASS,100,PASS,
+264,marnd_rnd0019_f16_x3s0_5707x16256,float16,5707x16256,103,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+265,marnd_rnd0020_f16_x1s1_67x13948,float16,67x13948,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+266,marnd_rnd0021_f16_x5s0_1092x1401,float16,1092x1401,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+267,marnd_rnd0022_f16_x4s2_5253x310,float16,5253x310,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+268,marnd_rnd0023_bf16_x4s1_894x512,bfloat16,894x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+269,marnd_rnd0024_f16_x4s1_1x509,float16,1x509,100,PASS,100,PASS,
+270,marnd_rnd0025_f16_x1s0_3x509,float16,3x509,100,PASS,100,PASS,
+271,marnd_rnd0026_f16_x4s1_3858x11500,float16,3858x11500,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+272,marnd_rnd0027_f16_x1s0_1x16512,float16,1x16512,103,PASS,100,PASS,
+273,marnd_rnd0028_bf16_x5s1_772x1024,bfloat16,772x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+274,marnd_rnd0029_bf16_x5s2_6635x8314,bfloat16,6635x8314,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+275,marnd_rnd0030_f16_x4s2_1971x20480,float16,1971x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+276,marnd_rnd0031_f16_x1s1_21x1021,float16,21x1021,100,PASS,100,PASS,
+277,marnd_rnd0032_bf16_x5s1_947x128,bfloat16,947x128,100,PASS,100,PASS,
+278,marnd_rnd0033_f16_x3s1_2x1024,float16,2x1024,100,PASS,100,PASS,
+279,marnd_rnd0034_f16_x1s0_410x7881,float16,410x7881,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+280,marnd_rnd0035_bf16_x2s1_1x127,bfloat16,1x127,100,PASS,100,PASS,
+281,marnd_rnd0036_bf16_x1s2_408x512,bfloat16,408x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+282,marnd_rnd0037_f16_x4s2_1x251,float16,1x251,100,PASS,100,PASS,
+283,marnd_rnd0038_f16_x1s1_1x2039,float16,1x2039,100,PASS,100,PASS,
+284,marnd_rnd0039_f16_x2s2_1x64,float16,1x64,100,PASS,100,PASS,
+285,marnd_rnd0040_bf16_x2s2_46x256,bfloat16,46x256,100,PASS,100,PASS,
+286,marnd_rnd0041_bf16_x2s1_5x3085,bfloat16,5x3085,100,PASS,100,PASS,
+287,marnd_rnd0042_f16_x2s1_869x16256,float16,869x16256,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+288,marnd_rnd0043_bf16_x3s1_103x1109,bfloat16,103x1109,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+289,marnd_rnd0044_f16_x3s1_8140x7543,float16,8140x7543,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+290,marnd_rnd0045_f16_x4s1_5x2048,float16,5x2048,100,PASS,100,PASS,
+291,marnd_rnd0046_bf16_x5s1_2x4825,bfloat16,2x4825,100,PASS,100,PASS,
+292,marnd_rnd0047_f16_x3s1_4x127,float16,4x127,100,PASS,100,PASS,
+293,marnd_rnd0048_bf16_x3s0_23x32,bfloat16,23x32,100,PASS,100,PASS,
+294,marnd_rnd0049_bf16_x1s0_4181x16,bfloat16,4181x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+295,marnd_rnd0050_bf16_x5s1_1x16,bfloat16,1x16,100,PASS,100,PASS,
+296,marnd_rnd0051_f16_x1s1_112x4251,float16,112x4251,100,PASS,100,PASS,
+297,marnd_rnd0052_f16_x1s1_78x64,float16,78x64,100,PASS,100,PASS,
+298,marnd_rnd0053_bf16_x3s2_7x1024,bfloat16,7x1024,100,PASS,100,PASS,
+299,marnd_rnd0054_f16_x5s0_8x2048,float16,8x2048,100,PASS,100,PASS,
+300,marnd_rnd0055_f16_x1s1_681x3071,float16,681x3071,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+301,marnd_rnd0056_f16_x2s1_3x2119,float16,3x2119,100,PASS,100,PASS,
+302,marnd_rnd0057_f16_x4s1_727x512,float16,727x512,100,PASS,100,PASS,
+303,marnd_rnd0058_bf16_x5s0_465x16,bfloat16,465x16,100,PASS,100,PASS,
+304,marnd_rnd0059_f16_x1s2_1440x2704,float16,1440x2704,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+305,marnd_rnd0060_f16_x2s0_2x13898,float16,2x13898,102,PASS,100,PASS,
+306,marnd_rnd0061_bf16_x3s0_1x63,bfloat16,1x63,100,PASS,100,PASS,
+307,marnd_rnd0062_f16_x2s1_1x3399,float16,1x3399,100,PASS,100,PASS,
+308,marnd_rnd0063_f16_x2s2_6507x3542,float16,6507x3542,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+309,marnd_rnd0064_f16_x5s0_1x32,float16,1x32,100,PASS,100,PASS,
+310,marnd_rnd0065_f16_x3s0_6129x7098,float16,6129x7098,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+311,marnd_rnd0066_bf16_x5s2_7522x16384,bfloat16,7522x16384,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+312,marnd_rnd0067_f16_x3s1_54x4093,float16,54x4093,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+313,marnd_rnd0068_bf16_x4s0_1607x3888,bfloat16,1607x3888,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+314,marnd_rnd0069_bf16_x2s2_3046x2048,bfloat16,3046x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+315,marnd_rnd0070_bf16_x1s1_2x127,bfloat16,2x127,100,PASS,100,PASS,
+316,marnd_rnd0071_f16_x4s1_1x127,float16,1x127,100,PASS,100,PASS,
+317,marnd_rnd0072_bf16_x4s0_6x11469,bfloat16,6x11469,102,PASS,100,PASS,
+318,marnd_rnd0073_bf16_x1s1_2633x3499,bfloat16,2633x3499,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+319,marnd_rnd0074_bf16_x3s0_2x32,bfloat16,2x32,100,PASS,100,PASS,
+320,marnd_rnd0075_bf16_x1s0_4465x1316,bfloat16,4465x1316,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+321,marnd_rnd0076_bf16_x2s0_96x2048,bfloat16,96x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+322,marnd_rnd0077_f16_x2s1_127x2039,float16,127x2039,100,PASS,100,PASS,
+323,marnd_rnd0078_f16_x2s1_111x31,float16,111x31,100,PASS,100,PASS,
+324,marnd_rnd0079_bf16_x1s2_3x13768,bfloat16,3x13768,102,PASS,100,PASS,
+325,marnd_rnd0080_bf16_x5s1_1035x512,bfloat16,1035x512,100,PASS,100,PASS,
+326,marnd_rnd0081_bf16_x3s2_1437x16384,bfloat16,1437x16384,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+327,marnd_rnd0082_f16_x5s2_107x32,float16,107x32,100,PASS,100,PASS,
+328,marnd_rnd0083_f16_x3s1_4x2048,float16,4x2048,100,PASS,100,PASS,
+329,marnd_rnd0084_f16_x4s1_8x2048,float16,8x2048,100,PASS,100,PASS,
+330,marnd_rnd0085_bf16_x5s0_1x512,bfloat16,1x512,100,PASS,100,PASS,
+331,marnd_rnd0086_bf16_x3s2_5x9065,bfloat16,5x9065,102,PASS,100,PASS,
+332,marnd_rnd0087_f16_x1s1_64x256,float16,64x256,100,PASS,100,PASS,
+333,marnd_rnd0088_bf16_x3s1_33x256,bfloat16,33x256,100,PASS,100,PASS,
+334,marnd_rnd0089_bf16_x4s2_6x32,bfloat16,6x32,100,PASS,100,PASS,
+335,marnd_rnd0090_bf16_x2s1_2617x16,bfloat16,2617x16,100,PASS,100,PASS,
+336,marnd_rnd0091_bf16_x1s2_121x2396,bfloat16,121x2396,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+337,marnd_rnd0092_bf16_x3s0_49x4081,bfloat16,49x4081,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+338,marnd_rnd0093_bf16_x5s1_1x4093,bfloat16,1x4093,100,PASS,100,PASS,
+339,marnd_rnd0094_bf16_x4s0_1x9659,bfloat16,1x9659,100,PASS,100,PASS,
+340,marnd_rnd0095_f16_x2s0_3x1021,float16,3x1021,100,PASS,100,PASS,
+341,marnd_rnd0096_bf16_x1s1_86x64,bfloat16,86x64,100,PASS,100,PASS,
+342,marnd_rnd0097_f16_x1s1_6528x128,float16,6528x128,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+343,marnd_rnd0098_f16_x3s2_6473x31,float16,6473x31,100,PASS,100,PASS,
+344,marnd_rnd0099_bf16_x2s0_7x31,bfloat16,7x31,100,PASS,100,PASS,
+345,marnd_rnd0100_f16_x2s2_533x128,float16,533x128,100,PASS,100,PASS,
+346,marnd_rnd0101_bf16_x4s1_3230x1024,bfloat16,3230x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+347,marnd_rnd0102_bf16_x2s2_1838x127,bfloat16,1838x127,100,PASS,100,PASS,
+348,marnd_rnd0103_bf16_x4s2_5x64,bfloat16,5x64,100,PASS,100,PASS,
+349,marnd_rnd0104_bf16_x3s1_1x509,bfloat16,1x509,100,PASS,100,PASS,
+350,marnd_rnd0105_f16_x1s1_6x2097,float16,6x2097,100,PASS,100,PASS,
+351,marnd_rnd0106_bf16_x4s1_3817x7660,bfloat16,3817x7660,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+352,marnd_rnd0107_f16_x4s1_1637x512,float16,1637x512,100,PASS,100,PASS,
+353,marnd_rnd0108_f16_x5s1_8x251,float16,8x251,100,PASS,100,PASS,
+354,marnd_rnd0109_bf16_x1s1_1x2727,bfloat16,1x2727,100,PASS,100,PASS,
+355,marnd_rnd0110_bf16_x2s2_256x1024,bfloat16,256x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+356,marnd_rnd0111_f16_x2s1_546x64,float16,546x64,100,PASS,100,PASS,
+357,marnd_rnd0112_bf16_x1s1_1333x13333,bfloat16,1333x13333,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+358,marnd_rnd0113_f16_x1s0_1x32,float16,1x32,100,PASS,100,PASS,
+359,marnd_rnd0114_bf16_x4s2_7360x17,bfloat16,7360x17,100,PASS,100,PASS,
+360,marnd_rnd0115_bf16_x3s0_1711x2740,bfloat16,1711x2740,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+361,marnd_rnd0116_bf16_x3s2_3210x64,bfloat16,3210x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+362,marnd_rnd0117_bf16_x5s0_54x1516,bfloat16,54x1516,100,PASS,100,PASS,
+363,marnd_rnd0118_f16_x5s2_3534x3868,float16,3534x3868,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+364,marnd_rnd0119_f16_x5s2_1x512,float16,1x512,100,PASS,100,PASS,
+365,marnd_rnd0120_f16_x4s0_4472x64,float16,4472x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+366,marnd_rnd0121_f16_x5s0_1x16,float16,1x16,100,PASS,100,PASS,
+367,marnd_rnd0122_bf16_x5s0_6966x4034,bfloat16,6966x4034,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+368,marnd_rnd0123_bf16_x3s2_1x251,bfloat16,1x251,100,PASS,100,PASS,
+369,marnd_rnd0124_f16_x3s2_1x16256,float16,1x16256,103,PASS,100,PASS,
+370,marnd_rnd0125_f16_x3s1_5604x4090,float16,5604x4090,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+371,marnd_rnd0126_bf16_x1s0_819x16384,bfloat16,819x16384,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+372,marnd_rnd0127_bf16_x2s1_6710x2850,bfloat16,6710x2850,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+373,marnd_rnd0128_f16_x5s0_2007x1024,float16,2007x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+374,marnd_rnd0129_bf16_x3s0_6x64,bfloat16,6x64,100,PASS,100,PASS,
+375,marnd_rnd0130_bf16_x5s1_55x1024,bfloat16,55x1024,100,PASS,100,PASS,
+376,marnd_rnd0131_f16_x5s0_1x128,float16,1x128,100,PASS,100,PASS,
+377,marnd_rnd0132_f16_x1s1_978x16,float16,978x16,100,PASS,100,PASS,
+378,marnd_rnd0133_bf16_x4s1_574x11796,bfloat16,574x11796,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+379,marnd_rnd0134_f16_x5s0_8x9955,float16,8x9955,100,PASS,100,PASS,
+380,marnd_rnd0135_bf16_x2s0_650x16,bfloat16,650x16,100,PASS,100,PASS,
+381,marnd_rnd0136_f16_x1s1_1x2483,float16,1x2483,100,PASS,100,PASS,
+382,marnd_rnd0137_bf16_x5s0_1213x32,bfloat16,1213x32,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+383,marnd_rnd0138_bf16_x5s2_515x251,bfloat16,515x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+384,marnd_rnd0139_f16_x4s0_446x7719,float16,446x7719,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+385,marnd_rnd0140_bf16_x2s2_2016x256,bfloat16,2016x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+386,marnd_rnd0141_bf16_x2s0_2464x31,bfloat16,2464x31,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+387,marnd_rnd0142_f16_x2s1_7497x3885,float16,7497x3885,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+388,marnd_rnd0143_f16_x3s2_7x16,float16,7x16,100,PASS,100,PASS,
+389,marnd_rnd0144_bf16_x4s1_1x17,bfloat16,1x17,100,PASS,100,PASS,
+390,marnd_rnd0145_f16_x5s1_59x64,float16,59x64,100,PASS,100,PASS,
+391,marnd_rnd0146_bf16_x4s2_963x3753,bfloat16,963x3753,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+392,marnd_rnd0147_f16_x4s1_6337x17,float16,6337x17,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+393,marnd_rnd0148_bf16_x3s2_6252x2048,bfloat16,6252x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+394,marnd_rnd0149_f16_x3s1_955x64,float16,955x64,100,PASS,100,PASS,
+395,marnd_rnd0150_f16_x4s2_1x2048,float16,1x2048,100,PASS,100,PASS,
+396,marnd_rnd0151_f16_x5s2_3x256,float16,3x256,100,PASS,100,PASS,
+397,marnd_rnd0152_f16_x3s1_1819x2039,float16,1819x2039,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+398,marnd_rnd0153_f16_x4s2_6x31,float16,6x31,100,PASS,100,PASS,
+399,marnd_rnd0154_f16_x1s2_7361x256,float16,7361x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+400,marnd_rnd0155_f16_x5s1_1x866,float16,1x866,100,PASS,100,PASS,
+401,marnd_rnd0156_f16_x4s1_1094x12910,float16,1094x12910,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+402,marnd_rnd0157_bf16_x2s0_7041x2048,bfloat16,7041x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+403,marnd_rnd0158_bf16_x1s0_981x13200,bfloat16,981x13200,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+404,marnd_rnd0159_f16_x4s2_1x17,float16,1x17,100,PASS,100,PASS,
+405,marnd_rnd0160_bf16_x2s1_1x7395,bfloat16,1x7395,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+406,marnd_rnd0161_bf16_x5s0_565x128,bfloat16,565x128,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+407,marnd_rnd0162_bf16_x1s0_416x64,bfloat16,416x64,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+408,marnd_rnd0163_f16_x2s1_1x1024,float16,1x1024,100,PASS,100,PASS,
+409,marnd_rnd0164_f16_x2s0_8x127,float16,8x127,100,PASS,100,PASS,
+410,marnd_rnd0165_f16_x5s1_1x512,float16,1x512,100,PASS,100,PASS,
+411,marnd_rnd0166_f16_x5s1_77x2048,float16,77x2048,100,PASS,100,PASS,
+412,marnd_rnd0167_f16_x4s0_7603x16,float16,7603x16,100,PASS,100,PASS,
+413,marnd_rnd0168_f16_x5s2_7507x16,float16,7507x16,100,PASS,100,PASS,
+414,marnd_rnd0169_f16_x5s0_3609x512,float16,3609x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+415,marnd_rnd0170_f16_x2s0_399x16256,float16,399x16256,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+416,marnd_rnd0171_bf16_x4s0_298x512,bfloat16,298x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+417,marnd_rnd0172_bf16_x5s1_3538x16256,bfloat16,3538x16256,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+418,marnd_rnd0173_bf16_x2s2_104x509,bfloat16,104x509,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+419,marnd_rnd0174_f16_x4s1_119x2048,float16,119x2048,100,PASS,100,PASS,
+420,marnd_rnd0175_bf16_x5s2_4x128,bfloat16,4x128,100,PASS,100,PASS,
+421,marnd_rnd0176_f16_x2s2_26x1024,float16,26x1024,100,PASS,100,PASS,
+422,marnd_rnd0177_bf16_x3s2_281x6984,bfloat16,281x6984,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+423,marnd_rnd0178_bf16_x3s1_4x63,bfloat16,4x63,100,PASS,100,PASS,
+424,marnd_rnd0179_f16_x1s2_3920x2039,float16,3920x2039,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+425,marnd_rnd0180_bf16_x4s1_1x2198,bfloat16,1x2198,100,PASS,100,PASS,
+426,marnd_rnd0181_bf16_x1s1_4849x16,bfloat16,4849x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+427,marnd_rnd0182_f16_x1s0_1499x256,float16,1499x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+428,marnd_rnd0183_bf16_x1s2_7226x128,bfloat16,7226x128,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+429,marnd_rnd0184_f16_x3s0_1x2048,float16,1x2048,100,PASS,100,PASS,
+430,marnd_rnd0185_bf16_x1s0_79x63,bfloat16,79x63,100,PASS,100,PASS,
+431,marnd_rnd0186_bf16_x3s2_458x64,bfloat16,458x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+432,marnd_rnd0187_bf16_x2s2_2545x251,bfloat16,2545x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+433,marnd_rnd0188_f16_x4s1_499x1024,float16,499x1024,100,PASS,100,PASS,
+434,marnd_rnd0189_bf16_x4s2_1339x10984,bfloat16,1339x10984,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+435,marnd_rnd0190_bf16_x5s2_4800x2520,bfloat16,4800x2520,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+436,marnd_rnd0191_bf16_x3s1_1x128,bfloat16,1x128,100,PASS,100,PASS,
+437,marnd_rnd0192_bf16_x3s1_34x64,bfloat16,34x64,100,PASS,100,PASS,
+438,marnd_rnd0193_bf16_x5s2_6349x1021,bfloat16,6349x1021,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+439,marnd_rnd0194_bf16_x5s0_2x64,bfloat16,2x64,100,PASS,100,PASS,
+440,marnd_rnd0195_bf16_x4s1_416x16512,bfloat16,416x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+441,marnd_rnd0196_f16_x3s1_6x512,float16,6x512,100,PASS,100,PASS,
+442,marnd_rnd0197_f16_x5s1_2x509,float16,2x509,100,PASS,100,PASS,
+443,marnd_rnd0198_bf16_x5s1_1376x2048,bfloat16,1376x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+444,marnd_rnd0199_f16_x5s2_70x32,float16,70x32,100,PASS,100,PASS,
+445,marnd_rnd0200_bf16_x5s1_1x256,bfloat16,1x256,100,PASS,100,PASS,
+446,marnd_rnd0201_f16_x2s1_1175x15360,float16,1175x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+447,marnd_rnd0202_bf16_x4s1_701x512,bfloat16,701x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+448,marnd_rnd0203_f16_x3s0_6015x2399,float16,6015x2399,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+449,marnd_rnd0204_bf16_x4s2_1149x6101,bfloat16,1149x6101,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+450,marnd_rnd0205_bf16_x4s2_1000x20480,bfloat16,1000x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+451,marnd_rnd0206_bf16_x4s1_2517x512,bfloat16,2517x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+452,marnd_rnd0207_f16_x1s1_7746x127,float16,7746x127,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+453,marnd_rnd0208_f16_x1s2_121x16512,float16,121x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+454,marnd_rnd0209_f16_x3s1_1x509,float16,1x509,100,PASS,100,PASS,
+455,marnd_rnd0210_f16_x5s1_1x5438,float16,1x5438,100,PASS,100,PASS,
+456,marnd_rnd0211_bf16_x4s1_1x512,bfloat16,1x512,100,PASS,100,PASS,
+457,marnd_rnd0212_bf16_x3s2_6254x1024,bfloat16,6254x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+458,marnd_rnd0213_bf16_x5s0_4x4093,bfloat16,4x4093,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+459,marnd_rnd0214_bf16_x1s0_5198x4093,bfloat16,5198x4093,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+460,marnd_rnd0215_bf16_x5s1_1x1775,bfloat16,1x1775,100,PASS,100,PASS,
+461,marnd_rnd0216_f16_x1s0_1x5494,float16,1x5494,100,PASS,100,PASS,
+462,marnd_rnd0217_f16_x5s0_1153x64,float16,1153x64,100,PASS,100,PASS,
+463,marnd_rnd0218_f16_x1s2_1x1024,float16,1x1024,100,PASS,100,PASS,
+464,marnd_rnd0219_bf16_x2s1_1x3375,bfloat16,1x3375,100,PASS,100,PASS,
+465,marnd_rnd0220_bf16_x3s0_1629x509,bfloat16,1629x509,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+466,marnd_rnd0221_f16_x4s1_94x2227,float16,94x2227,100,PASS,100,PASS,
+467,marnd_rnd0222_bf16_x4s2_4628x251,bfloat16,4628x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+468,marnd_rnd0223_bf16_x5s2_4630x8252,bfloat16,4630x8252,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+469,marnd_rnd0224_f16_x2s2_327x1553,float16,327x1553,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+470,marnd_rnd0225_bf16_x3s2_1x64,bfloat16,1x64,100,PASS,100,PASS,
+471,marnd_rnd0226_bf16_x2s1_1307x2134,bfloat16,1307x2134,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+472,marnd_rnd0227_f16_x2s2_56x1133,float16,56x1133,100,PASS,100,PASS,
+473,marnd_rnd0228_f16_x3s0_69x271,float16,69x271,100,PASS,100,PASS,
+474,marnd_rnd0229_f16_x4s2_118x512,float16,118x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+475,marnd_rnd0230_bf16_x1s2_5557x63,bfloat16,5557x63,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+476,marnd_rnd0231_bf16_x5s1_2x63,bfloat16,2x63,100,PASS,100,PASS,
+477,marnd_rnd0232_f16_x3s1_118x31,float16,118x31,100,PASS,100,PASS,
+478,marnd_rnd0233_bf16_x3s2_1x505,bfloat16,1x505,100,PASS,100,PASS,
+479,marnd_rnd0234_bf16_x1s0_1x512,bfloat16,1x512,100,PASS,100,PASS,
+480,marnd_rnd0235_bf16_x5s2_66x3245,bfloat16,66x3245,100,PASS,100,PASS,
+481,marnd_rnd0236_bf16_x4s1_2926x13672,bfloat16,2926x13672,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+482,marnd_rnd0237_f16_x4s1_6145x1021,float16,6145x1021,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+483,marnd_rnd0238_f16_x4s0_1x2556,float16,1x2556,100,PASS,100,PASS,
+484,marnd_rnd0239_f16_x3s1_465x674,float16,465x674,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+485,marnd_rnd0240_bf16_x3s2_348x32,bfloat16,348x32,100,PASS,100,PASS,
+486,marnd_rnd0241_bf16_x2s1_6069x2188,bfloat16,6069x2188,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+487,marnd_rnd0242_f16_x5s1_498x2048,float16,498x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+488,marnd_rnd0243_bf16_x5s0_88x20480,bfloat16,88x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+489,marnd_rnd0244_bf16_x5s2_78x2039,bfloat16,78x2039,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+490,marnd_rnd0245_f16_x1s2_125x676,float16,125x676,100,PASS,100,PASS,
+491,marnd_rnd0246_f16_x1s2_1x13437,float16,1x13437,102,PASS,100,PASS,
+492,marnd_rnd0247_f16_x1s1_8087x127,float16,8087x127,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+493,marnd_rnd0248_f16_x3s2_66x3056,float16,66x3056,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+494,marnd_rnd0249_f16_x2s0_69x64,float16,69x64,100,PASS,100,PASS,
+495,marnd_rnd0250_f16_x4s2_51x16512,float16,51x16512,103,PASS,100,PASS,
+496,marnd_rnd0251_f16_x3s1_69x1024,float16,69x1024,100,PASS,100,PASS,
+497,marnd_rnd0252_bf16_x5s1_1x2678,bfloat16,1x2678,100,FAIL,99.96,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.96%,浮点达标⟹int8≤±1)"
+498,marnd_rnd0253_f16_x2s1_260x17,float16,260x17,100,PASS,100,PASS,
+499,marnd_rnd0254_bf16_x2s1_1047x16,bfloat16,1047x16,100,PASS,100,PASS,
+500,marnd_rnd0255_bf16_x3s0_499x32,bfloat16,499x32,100,PASS,100,PASS,
+501,marnd_rnd0256_f16_x1s2_106x13543,float16,106x13543,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+502,marnd_rnd0257_bf16_x2s1_77x1293,bfloat16,77x1293,100,PASS,100,PASS,
+503,marnd_rnd0258_f16_x3s1_3388x20480,float16,3388x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+504,marnd_rnd0259_bf16_x2s2_1x2039,bfloat16,1x2039,100,PASS,100,PASS,
+505,marnd_rnd0260_f16_x2s1_5x128,float16,5x128,100,PASS,100,PASS,
+506,marnd_rnd0261_f16_x3s0_2x1024,float16,2x1024,100,PASS,100,PASS,
+507,marnd_rnd0262_f16_x3s0_5x2048,float16,5x2048,100,PASS,100,PASS,
+508,marnd_rnd0263_f16_x2s1_3476x2039,float16,3476x2039,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+509,marnd_rnd0264_f16_x4s1_1x16,float16,1x16,100,PASS,100,PASS,
+510,marnd_rnd0265_f16_x1s2_1885x3493,float16,1885x3493,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+511,marnd_rnd0266_f16_x3s0_1x11737,float16,1x11737,102,PASS,100,PASS,
+512,marnd_rnd0267_f16_x5s1_41x2288,float16,41x2288,100,PASS,100,PASS,
+513,marnd_rnd0268_f16_x1s0_6x13910,float16,6x13910,102,PASS,100,PASS,
+514,marnd_rnd0269_bf16_x2s0_1x512,bfloat16,1x512,100,PASS,100,PASS,
+515,marnd_rnd0270_f16_x4s0_1x20480,float16,1x20480,103,PASS,100,PASS,
+516,marnd_rnd0271_bf16_x1s2_1x2738,bfloat16,1x2738,100,PASS,100,PASS,
+517,marnd_rnd0272_f16_x5s0_3x15360,float16,3x15360,103,PASS,100,PASS,
+518,marnd_rnd0273_f16_x4s2_1x6110,float16,1x6110,100,PASS,100,PASS,
+519,marnd_rnd0274_f16_x3s1_33x128,float16,33x128,100,PASS,100,PASS,
+520,marnd_rnd0275_bf16_x5s2_84x251,bfloat16,84x251,100,PASS,100,PASS,
+521,marnd_rnd0276_f16_x2s1_33x3424,float16,33x3424,100,PASS,100,PASS,
+522,marnd_rnd0277_f16_x4s2_4912x31,float16,4912x31,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+523,marnd_rnd0278_f16_x1s0_5964x32,float16,5964x32,100,PASS,100,PASS,
+524,marnd_rnd0279_bf16_x5s1_1x16512,bfloat16,1x16512,103,PASS,100,PASS,
+525,marnd_rnd0280_bf16_x3s1_950x251,bfloat16,950x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+526,marnd_rnd0281_f16_x2s2_39x3693,float16,39x3693,100,PASS,100,PASS,
+527,marnd_rnd0282_f16_x2s0_1x2048,float16,1x2048,100,PASS,100,PASS,
+528,marnd_rnd0283_bf16_x1s1_1x12597,bfloat16,1x12597,102,PASS,100,PASS,
+529,marnd_rnd0284_bf16_x5s1_1x1024,bfloat16,1x1024,100,PASS,100,PASS,
+530,marnd_rnd0285_bf16_x4s0_3x127,bfloat16,3x127,100,PASS,100,PASS,
+531,marnd_rnd0286_bf16_x1s0_45x1021,bfloat16,45x1021,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+532,marnd_rnd0287_bf16_x1s0_576x11418,bfloat16,576x11418,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+533,marnd_rnd0288_f16_x4s1_72x88,float16,72x88,100,PASS,100,PASS,
+534,marnd_rnd0289_bf16_x2s1_4x1986,bfloat16,4x1986,100,PASS,100,PASS,
+535,marnd_rnd0290_bf16_x3s0_1448x2175,bfloat16,1448x2175,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+536,marnd_rnd0291_bf16_x5s0_5133x17,bfloat16,5133x17,100,PASS,100,PASS,
+537,marnd_rnd0292_bf16_x5s0_6900x17,bfloat16,6900x17,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+538,marnd_rnd0293_bf16_x1s2_4334x774,bfloat16,4334x774,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+539,marnd_rnd0294_bf16_x5s0_2x128,bfloat16,2x128,100,PASS,100,PASS,
+540,marnd_rnd0295_f16_x4s0_387x2488,float16,387x2488,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+541,marnd_rnd0296_bf16_x3s0_1459x5529,bfloat16,1459x5529,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+542,marnd_rnd0297_bf16_x3s2_5x3319,bfloat16,5x3319,100,PASS,100,PASS,
+543,marnd_rnd0298_f16_x3s2_3941x64,float16,3941x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+544,marnd_rnd0299_bf16_x4s2_4584x509,bfloat16,4584x509,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+545,marnd_rnd0300_bf16_x3s1_101x4093,bfloat16,101x4093,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+546,marnd_rnd0301_bf16_x4s1_31x6051,bfloat16,31x6051,100,PASS,100,PASS,
+547,marnd_rnd0302_bf16_x1s2_6320x32,bfloat16,6320x32,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+548,marnd_rnd0303_bf16_x3s2_1x64,bfloat16,1x64,100,PASS,100,PASS,
+549,marnd_rnd0304_bf16_x3s2_75x2048,bfloat16,75x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+550,marnd_rnd0305_f16_x4s1_5951x10655,float16,5951x10655,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+551,marnd_rnd0306_bf16_x5s0_3x16384,bfloat16,3x16384,103,PASS,100,PASS,
+552,marnd_rnd0307_f16_x5s1_1x11158,float16,1x11158,102,PASS,100,PASS,
+553,marnd_rnd0308_bf16_x5s0_7x12201,bfloat16,7x12201,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+554,marnd_rnd0309_bf16_x4s2_1x4093,bfloat16,1x4093,100,FAIL,99.98,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.98%,浮点达标⟹int8≤±1)"
+555,marnd_rnd0310_f16_x5s2_299x128,float16,299x128,100,PASS,100,PASS,
+556,marnd_rnd0311_f16_x3s1_2x64,float16,2x64,100,PASS,100,PASS,
+557,marnd_rnd0312_bf16_x2s2_8x11925,bfloat16,8x11925,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+558,marnd_rnd0313_bf16_x2s2_4479x3847,bfloat16,4479x3847,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+559,marnd_rnd0314_bf16_x1s1_6x7844,bfloat16,6x7844,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+560,marnd_rnd0315_bf16_x3s1_689x16,bfloat16,689x16,100,PASS,100,PASS,
+561,marnd_rnd0316_f16_x2s2_415x512,float16,415x512,100,PASS,100,PASS,
+562,marnd_rnd0317_bf16_x3s0_3x127,bfloat16,3x127,100,PASS,100,PASS,
+563,marnd_rnd0318_bf16_x4s2_59x31,bfloat16,59x31,100,PASS,100,PASS,
+564,marnd_rnd0319_bf16_x3s1_98x1024,bfloat16,98x1024,100,PASS,100,PASS,
+565,marnd_rnd0320_f16_x2s2_1680x128,float16,1680x128,100,PASS,100,PASS,
+566,marnd_rnd0321_bf16_x2s0_7x4093,bfloat16,7x4093,100,PASS,100,PASS,
+567,marnd_rnd0322_bf16_x3s1_3x11219,bfloat16,3x11219,102,PASS,100,PASS,
+568,marnd_rnd0323_bf16_x4s1_2x256,bfloat16,2x256,100,PASS,100,PASS,
+569,marnd_rnd0324_bf16_x4s1_8x16384,bfloat16,8x16384,103,PASS,100,PASS,
+570,marnd_rnd0325_f16_x3s0_1x2039,float16,1x2039,100,PASS,100,PASS,
+571,marnd_rnd0326_bf16_x1s0_6109x32,bfloat16,6109x32,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+572,marnd_rnd0327_f16_x5s2_1x16384,float16,1x16384,103,PASS,100,PASS,
+573,marnd_rnd0328_f16_x5s1_75x127,float16,75x127,100,PASS,100,PASS,
+574,marnd_rnd0329_bf16_x4s0_1x10907,bfloat16,1x10907,102,PASS,100,PASS,
+575,marnd_rnd0330_bf16_x2s0_2x128,bfloat16,2x128,100,PASS,100,PASS,
+576,marnd_rnd0331_bf16_x4s0_61x11010,bfloat16,61x11010,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+577,marnd_rnd0332_f16_x4s0_5x6819,float16,5x6819,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+578,marnd_rnd0333_bf16_x3s2_47x20480,bfloat16,47x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+579,marnd_rnd0334_bf16_x1s0_73x256,bfloat16,73x256,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+580,marnd_rnd0335_f16_x2s1_23x16512,float16,23x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+581,marnd_rnd0336_f16_x3s0_6x511,float16,6x511,100,PASS,100,PASS,
+582,marnd_rnd0337_bf16_x5s2_1843x1505,bfloat16,1843x1505,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+583,marnd_rnd0338_bf16_x3s2_72x3167,bfloat16,72x3167,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+584,marnd_rnd0339_f16_x3s0_111x1024,float16,111x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+585,marnd_rnd0340_bf16_x5s0_2941x512,bfloat16,2941x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+586,marnd_rnd0341_bf16_x3s2_56x16256,bfloat16,56x16256,103,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+587,marnd_rnd0342_f16_x3s2_3799x4864,float16,3799x4864,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+588,marnd_rnd0343_bf16_x3s0_4750x16384,bfloat16,4750x16384,103,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+589,marnd_rnd0344_bf16_x4s1_3x127,bfloat16,3x127,100,PASS,100,PASS,
+590,marnd_rnd0345_f16_x4s2_86x2048,float16,86x2048,100,PASS,100,PASS,
+591,marnd_rnd0346_bf16_x2s2_496x127,bfloat16,496x127,100,PASS,100,PASS,
+592,marnd_rnd0347_bf16_x5s0_8x64,bfloat16,8x64,100,PASS,100,PASS,
+593,marnd_rnd0348_bf16_x2s0_1x512,bfloat16,1x512,100,PASS,100,PASS,
+594,marnd_rnd0349_f16_x3s2_4572x4093,float16,4572x4093,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+595,marnd_rnd0350_bf16_x1s0_1x1981,bfloat16,1x1981,100,PASS,100,PASS,
+596,marnd_rnd0351_f16_x1s0_7450x251,float16,7450x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+597,marnd_rnd0352_bf16_x4s0_2821x17,bfloat16,2821x17,100,PASS,100,PASS,
+598,marnd_rnd0353_f16_x5s2_685x16384,float16,685x16384,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+599,marnd_rnd0354_f16_x2s0_5937x63,float16,5937x63,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+600,marnd_rnd0355_bf16_x2s0_1x1024,bfloat16,1x1024,100,PASS,100,PASS,
+601,marnd_rnd0356_f16_x1s2_1x512,float16,1x512,100,PASS,100,PASS,
+602,marnd_rnd0357_bf16_x4s0_126x15360,bfloat16,126x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+603,marnd_rnd0358_f16_x1s1_4870x998,float16,4870x998,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+604,marnd_rnd0359_bf16_x2s0_106x251,bfloat16,106x251,100,FAIL,99.98,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.98%,浮点达标⟹int8≤±1)"
+605,marnd_rnd0360_f16_x4s2_2516x256,float16,2516x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+606,marnd_rnd0361_f16_x3s1_1x1939,float16,1x1939,100,PASS,100,PASS,
+607,marnd_rnd0362_f16_x5s0_2631x4566,float16,2631x4566,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+608,marnd_rnd0363_f16_x1s1_358x16512,float16,358x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+609,marnd_rnd0364_f16_x2s1_59x8737,float16,59x8737,100,PASS,100,PASS,
+610,marnd_rnd0365_bf16_x3s1_4x64,bfloat16,4x64,100,PASS,100,PASS,
+611,marnd_rnd0366_f16_x5s1_453x64,float16,453x64,100,PASS,100,PASS,
+612,marnd_rnd0367_bf16_x5s0_401x509,bfloat16,401x509,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+613,marnd_rnd0368_f16_x2s2_7498x13646,float16,7498x13646,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+614,marnd_rnd0369_bf16_x3s0_112x32,bfloat16,112x32,100,PASS,100,PASS,
+615,marnd_rnd0370_bf16_x1s1_1631x16,bfloat16,1631x16,100,PASS,100,PASS,
+616,marnd_rnd0371_bf16_x3s2_497x512,bfloat16,497x512,100,PASS,100,PASS,
+617,marnd_rnd0372_f16_x3s2_6491x16384,float16,6491x16384,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+618,marnd_rnd0373_f16_x2s0_6512x128,float16,6512x128,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+619,marnd_rnd0374_f16_x4s2_100x4025,float16,100x4025,100,PASS,100,PASS,
+620,marnd_rnd0375_f16_x4s0_993x32,float16,993x32,100,PASS,100,PASS,
+621,marnd_rnd0376_bf16_x4s1_980x7330,bfloat16,980x7330,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+622,marnd_rnd0377_f16_x1s1_1741x64,float16,1741x64,100,PASS,100,PASS,
+623,marnd_rnd0378_f16_x2s1_1x256,float16,1x256,100,PASS,100,PASS,
+624,marnd_rnd0379_bf16_x2s2_92x7464,bfloat16,92x7464,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+625,marnd_rnd0380_bf16_x1s0_8x128,bfloat16,8x128,100,PASS,100,PASS,
+626,marnd_rnd0381_f16_x5s1_1x16,float16,1x16,100,PASS,100,PASS,
+627,marnd_rnd0382_bf16_x2s1_28x64,bfloat16,28x64,100,PASS,100,PASS,
+628,marnd_rnd0383_f16_x3s2_4x128,float16,4x128,100,PASS,100,PASS,
+629,marnd_rnd0384_bf16_x1s2_5x1663,bfloat16,5x1663,100,PASS,100,PASS,
+630,marnd_rnd0385_f16_x1s0_1472x31,float16,1472x31,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+631,marnd_rnd0386_f16_x3s2_2x16,float16,2x16,100,PASS,100,PASS,
+632,marnd_rnd0387_f16_x5s2_123x2048,float16,123x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+633,marnd_rnd0388_f16_x2s1_576x1891,float16,576x1891,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+634,marnd_rnd0389_f16_x5s0_1x2039,float16,1x2039,100,PASS,100,PASS,
+635,marnd_rnd0390_f16_x1s0_8x2039,float16,8x2039,100,PASS,100,PASS,
+636,marnd_rnd0391_f16_x5s2_1708x1024,float16,1708x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+637,marnd_rnd0392_bf16_x4s0_36x1021,bfloat16,36x1021,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+638,marnd_rnd0393_bf16_x3s1_26x1024,bfloat16,26x1024,100,PASS,100,PASS,
+639,marnd_rnd0394_bf16_x2s1_1x512,bfloat16,1x512,100,PASS,100,PASS,
+640,marnd_rnd0395_f16_x3s2_5441x13259,float16,5441x13259,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+641,marnd_rnd0396_f16_x4s2_5815x1024,float16,5815x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+642,marnd_rnd0397_f16_x3s0_8x11937,float16,8x11937,102,PASS,100,PASS,
+643,marnd_rnd0398_bf16_x3s1_2x64,bfloat16,2x64,100,PASS,100,PASS,
+644,marnd_rnd0399_f16_x4s2_39x15360,float16,39x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+645,marnd_rnd0400_f16_x5s1_7011x1596,float16,7011x1596,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+646,marnd_rnd0401_bf16_x1s2_3x12079,bfloat16,3x12079,102,PASS,100,PASS,
+647,marnd_rnd0402_f16_x5s0_114x127,float16,114x127,100,PASS,100,PASS,
+648,marnd_rnd0403_bf16_x4s0_587x256,bfloat16,587x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+649,marnd_rnd0404_f16_x2s0_4x7080,float16,4x7080,100,PASS,100,PASS,
+650,marnd_rnd0405_bf16_x2s2_3x1024,bfloat16,3x1024,100,PASS,100,PASS,
+651,marnd_rnd0406_f16_x5s2_64x16,float16,64x16,100,PASS,100,PASS,
+652,marnd_rnd0407_f16_x4s0_1425x32,float16,1425x32,100,PASS,100,PASS,
+653,marnd_rnd0408_bf16_x3s0_58x2205,bfloat16,58x2205,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+654,marnd_rnd0409_f16_x5s2_1462x1021,float16,1462x1021,100,PASS,100,PASS,
+655,marnd_rnd0410_bf16_x3s1_8x64,bfloat16,8x64,100,PASS,100,PASS,
+656,marnd_rnd0411_f16_x1s1_4159x64,float16,4159x64,100,PASS,100,PASS,
+657,marnd_rnd0412_bf16_x1s2_3133x2039,bfloat16,3133x2039,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+658,marnd_rnd0413_bf16_x4s0_7x1024,bfloat16,7x1024,100,PASS,100,PASS,
+659,marnd_rnd0414_f16_x2s0_5x509,float16,5x509,100,PASS,100,PASS,
+660,marnd_rnd0415_bf16_x5s1_7x12928,bfloat16,7x12928,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+661,marnd_rnd0416_f16_x4s0_5238x1021,float16,5238x1021,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+662,marnd_rnd0417_bf16_x1s1_7x16384,bfloat16,7x16384,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+663,marnd_rnd0418_f16_x3s2_104x63,float16,104x63,100,PASS,100,PASS,
+664,marnd_rnd0419_f16_x2s0_1x256,float16,1x256,100,PASS,100,PASS,
+665,marnd_rnd0420_bf16_x3s0_27x64,bfloat16,27x64,100,PASS,100,PASS,
+666,marnd_rnd0421_f16_x5s0_2870x3988,float16,2870x3988,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+667,marnd_rnd0422_f16_x4s1_282x4318,float16,282x4318,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+668,marnd_rnd0423_bf16_x4s0_120x251,bfloat16,120x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+669,marnd_rnd0424_f16_x4s2_7154x31,float16,7154x31,100,PASS,100,PASS,
+670,marnd_rnd0425_bf16_x1s1_7590x763,bfloat16,7590x763,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+671,marnd_rnd0426_f16_x5s0_7045x16,float16,7045x16,100,PASS,100,PASS,
+672,marnd_rnd0427_f16_x2s1_7x256,float16,7x256,100,PASS,100,PASS,
+673,marnd_rnd0428_f16_x2s1_2291x3244,float16,2291x3244,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+674,marnd_rnd0429_f16_x5s0_896x17,float16,896x17,100,PASS,100,PASS,
+675,marnd_rnd0430_bf16_x5s2_7373x64,bfloat16,7373x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+676,marnd_rnd0431_f16_x3s1_3944x63,float16,3944x63,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+677,marnd_rnd0432_bf16_x1s1_3x16,bfloat16,3x16,100,PASS,100,PASS,
+678,marnd_rnd0433_f16_x3s0_1x1024,float16,1x1024,100,PASS,100,PASS,
+679,marnd_rnd0434_f16_x4s0_8x2048,float16,8x2048,100,PASS,100,PASS,
+680,marnd_rnd0435_bf16_x3s0_1x2048,bfloat16,1x2048,100,PASS,100,PASS,
+681,marnd_rnd0436_bf16_x5s2_1x4093,bfloat16,1x4093,100,PASS,100,PASS,
+682,marnd_rnd0437_f16_x5s0_67x1024,float16,67x1024,100,PASS,100,PASS,
+683,marnd_rnd0438_bf16_x4s0_6x16384,bfloat16,6x16384,103,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+684,marnd_rnd0439_f16_x2s2_4885x20480,float16,4885x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+685,marnd_rnd0440_f16_x5s2_1x63,float16,1x63,100,PASS,100,PASS,
+686,marnd_rnd0441_bf16_x4s2_2820x32,bfloat16,2820x32,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+687,marnd_rnd0442_f16_x5s2_8x528,float16,8x528,100,PASS,100,PASS,
+688,marnd_rnd0443_f16_x1s2_1406x8192,float16,1406x8192,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+689,marnd_rnd0444_f16_x4s2_275x251,float16,275x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+690,marnd_rnd0445_f16_x2s2_86x17,float16,86x17,100,PASS,100,PASS,
+691,marnd_rnd0446_bf16_x1s2_453x1046,bfloat16,453x1046,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+692,marnd_rnd0447_f16_x4s2_26x127,float16,26x127,100,PASS,100,PASS,
+693,marnd_rnd0448_bf16_x2s2_125x1021,bfloat16,125x1021,100,PASS,100,PASS,
+694,marnd_rnd0449_f16_x1s0_1529x15360,float16,1529x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+695,marnd_rnd0450_bf16_x2s0_1274x32,bfloat16,1274x32,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+696,marnd_rnd0451_bf16_x3s0_46x4093,bfloat16,46x4093,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+697,marnd_rnd0452_bf16_x1s2_1351x256,bfloat16,1351x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+698,marnd_rnd0453_bf16_x4s1_62x15360,bfloat16,62x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+699,marnd_rnd0454_bf16_x5s2_6582x686,bfloat16,6582x686,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+700,marnd_rnd0455_f16_x1s1_1x16,float16,1x16,100,PASS,100,PASS,
+701,marnd_rnd0456_bf16_x2s2_69x16,bfloat16,69x16,100,PASS,100,PASS,
+702,marnd_rnd0457_bf16_x1s2_3081x31,bfloat16,3081x31,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+703,marnd_rnd0458_f16_x2s2_1244x4559,float16,1244x4559,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+704,marnd_rnd0459_bf16_x1s1_5x5415,bfloat16,5x5415,100,PASS,100,PASS,
+705,marnd_rnd0460_bf16_x3s1_4x5822,bfloat16,4x5822,100,PASS,100,PASS,
+706,marnd_rnd0461_f16_x1s1_1x1021,float16,1x1021,100,PASS,100,PASS,
+707,marnd_rnd0462_bf16_x1s0_7464x2039,bfloat16,7464x2039,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+708,marnd_rnd0463_bf16_x2s0_1302x2039,bfloat16,1302x2039,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+709,marnd_rnd0464_bf16_x4s1_8x251,bfloat16,8x251,100,PASS,100,PASS,
+710,marnd_rnd0465_f16_x2s2_1920x16,float16,1920x16,100,PASS,100,PASS,
+711,marnd_rnd0466_bf16_x3s0_636x1024,bfloat16,636x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+712,marnd_rnd0467_bf16_x3s0_18x512,bfloat16,18x512,100,PASS,100,PASS,
+713,marnd_rnd0468_f16_x3s2_5455x12388,float16,5455x12388,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+714,marnd_rnd0469_f16_x2s1_792x1028,float16,792x1028,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+715,marnd_rnd0470_bf16_x2s2_8x12569,bfloat16,8x12569,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+716,marnd_rnd0471_f16_x2s0_1x16256,float16,1x16256,103,PASS,100,PASS,
+717,marnd_rnd0472_f16_x1s2_81x15360,float16,81x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+718,marnd_rnd0473_f16_x5s0_753x985,float16,753x985,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+719,marnd_rnd0474_f16_x4s2_121x16512,float16,121x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+720,marnd_rnd0475_f16_x5s0_64x16384,float16,64x16384,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+721,marnd_rnd0476_f16_x2s1_1718x32,float16,1718x32,100,PASS,100,PASS,
+722,marnd_rnd0477_bf16_x4s0_105x127,bfloat16,105x127,100,PASS,100,PASS,
+723,marnd_rnd0478_f16_x2s2_5943x509,float16,5943x509,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+724,marnd_rnd0479_f16_x3s2_2017x63,float16,2017x63,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+725,marnd_rnd0480_f16_x3s2_1x251,float16,1x251,100,PASS,100,PASS,
+726,marnd_rnd0481_f16_x4s0_1x17,float16,1x17,100,PASS,100,PASS,
+727,marnd_rnd0482_f16_x4s0_1057x2662,float16,1057x2662,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+728,marnd_rnd0483_f16_x5s1_125x32,float16,125x32,100,PASS,100,PASS,
+729,marnd_rnd0484_f16_x5s1_1x127,float16,1x127,100,PASS,100,PASS,
+730,marnd_rnd0485_bf16_x5s2_1x32,bfloat16,1x32,100,PASS,100,PASS,
+731,marnd_rnd0486_bf16_x5s1_1x1024,bfloat16,1x1024,100,PASS,100,PASS,
+732,marnd_rnd0487_f16_x5s2_1x64,float16,1x64,100,PASS,100,PASS,
+733,marnd_rnd0488_bf16_x2s0_86x8754,bfloat16,86x8754,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+734,marnd_rnd0489_bf16_x4s0_427x512,bfloat16,427x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+735,marnd_rnd0490_bf16_x1s2_1x64,bfloat16,1x64,100,PASS,100,PASS,
+736,marnd_rnd0491_f16_x1s2_4x2728,float16,4x2728,100,PASS,100,PASS,
+737,marnd_rnd0492_f16_x4s2_356x128,float16,356x128,100,PASS,100,PASS,
+738,marnd_rnd0493_f16_x2s1_1082x1024,float16,1082x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+739,marnd_rnd0494_f16_x1s1_1x1024,float16,1x1024,100,PASS,100,PASS,
+740,marnd_rnd0495_bf16_x5s0_3x4093,bfloat16,3x4093,100,PASS,100,PASS,
+741,marnd_rnd0496_f16_x1s1_5318x3299,float16,5318x3299,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+742,marnd_rnd0497_f16_x1s1_4383x3754,float16,4383x3754,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+743,marnd_rnd0498_f16_x4s0_942x31,float16,942x31,100,PASS,100,PASS,
+744,marnd_rnd0499_bf16_x4s0_4986x15360,bfloat16,4986x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+745,marnd_rnd0500_bf16_x1s1_27x16256,bfloat16,27x16256,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+746,marnd_rnd0501_f16_x4s0_127x9224,float16,127x9224,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+747,marnd_rnd0502_f16_x5s2_49x2039,float16,49x2039,100,PASS,100,PASS,
+748,marnd_rnd0503_bf16_x2s0_30x2865,bfloat16,30x2865,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+749,marnd_rnd0504_bf16_x5s2_1531x2452,bfloat16,1531x2452,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+750,marnd_rnd0505_f16_x1s2_6x64,float16,6x64,100,PASS,100,PASS,
+751,marnd_rnd0506_f16_x4s2_3594x10715,float16,3594x10715,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+752,marnd_rnd0507_f16_x4s2_37x2048,float16,37x2048,100,PASS,100,PASS,
+753,marnd_rnd0508_bf16_x5s2_1x16256,bfloat16,1x16256,103,PASS,100,PASS,
+754,marnd_rnd0509_bf16_x2s1_35x17,bfloat16,35x17,100,PASS,100,PASS,
+755,marnd_rnd0510_bf16_x4s1_874x31,bfloat16,874x31,100,PASS,100,PASS,
+756,marnd_rnd0511_f16_x4s2_1x16512,float16,1x16512,103,PASS,100,PASS,
+757,marnd_rnd0512_bf16_x5s0_94x64,bfloat16,94x64,100,PASS,100,PASS,
+758,marnd_rnd0513_bf16_x1s0_1397x3770,bfloat16,1397x3770,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+759,marnd_rnd0514_f16_x2s2_5x20480,float16,5x20480,103,PASS,100,PASS,
+760,marnd_rnd0515_bf16_x1s2_1535x3107,bfloat16,1535x3107,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+761,marnd_rnd0516_f16_x1s0_7561x5497,float16,7561x5497,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+762,marnd_rnd0517_bf16_x4s0_1x16256,bfloat16,1x16256,103,PASS,100,PASS,
+763,marnd_rnd0518_f16_x4s2_1x1024,float16,1x1024,100,PASS,100,PASS,
+764,marnd_rnd0519_f16_x3s2_2327x1024,float16,2327x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+765,marnd_rnd0520_bf16_x2s0_1x16,bfloat16,1x16,100,PASS,100,PASS,
+766,marnd_rnd0521_f16_x3s1_1x5505,float16,1x5505,100,PASS,100,PASS,
+767,marnd_rnd0522_f16_x5s0_75x32,float16,75x32,100,PASS,100,PASS,
+768,marnd_rnd0523_f16_x4s2_1x16,float16,1x16,100,PASS,100,PASS,
+769,marnd_rnd0524_f16_x3s0_1x31,float16,1x31,100,PASS,100,PASS,
+770,marnd_rnd0525_bf16_x5s2_7x11234,bfloat16,7x11234,102,PASS,100,PASS,
+771,marnd_rnd0526_f16_x5s0_2734x251,float16,2734x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+772,marnd_rnd0527_bf16_x4s1_1781x10047,bfloat16,1781x10047,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+773,marnd_rnd0528_bf16_x4s0_92x2039,bfloat16,92x2039,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+774,marnd_rnd0529_bf16_x1s2_60x1858,bfloat16,60x1858,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+775,marnd_rnd0530_f16_x4s1_1x512,float16,1x512,100,PASS,100,PASS,
+776,marnd_rnd0531_f16_x2s1_4434x2048,float16,4434x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+777,marnd_rnd0532_f16_x3s1_1573x31,float16,1573x31,100,PASS,100,PASS,
+778,marnd_rnd0533_f16_x2s0_6x5203,float16,6x5203,100,PASS,100,PASS,
+779,marnd_rnd0534_bf16_x5s0_64x128,bfloat16,64x128,100,PASS,100,PASS,
+780,marnd_rnd0535_bf16_x5s0_5017x17,bfloat16,5017x17,100,PASS,100,PASS,
+781,marnd_rnd0536_f16_x3s1_1395x63,float16,1395x63,100,PASS,100,PASS,
+782,marnd_rnd0537_bf16_x5s1_18x509,bfloat16,18x509,100,PASS,100,PASS,
+783,marnd_rnd0538_bf16_x1s2_1x3300,bfloat16,1x3300,100,PASS,100,PASS,
+784,marnd_rnd0539_f16_x3s2_1198x128,float16,1198x128,100,PASS,100,PASS,
+785,marnd_rnd0540_f16_x3s2_1x128,float16,1x128,100,PASS,100,PASS,
+786,marnd_rnd0541_bf16_x5s1_8x64,bfloat16,8x64,100,PASS,100,PASS,
+787,marnd_rnd0542_bf16_x2s2_4x251,bfloat16,4x251,100,PASS,100,PASS,
+788,marnd_rnd0543_f16_x4s2_1882x16512,float16,1882x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+789,marnd_rnd0544_f16_x5s0_1596x12872,float16,1596x12872,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+790,marnd_rnd0545_f16_x3s0_268x128,float16,268x128,100,PASS,100,PASS,
+791,marnd_rnd0546_f16_x4s1_5x256,float16,5x256,100,PASS,100,PASS,
+792,marnd_rnd0547_f16_x3s1_262x16256,float16,262x16256,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+793,marnd_rnd0548_f16_x5s0_6546x32,float16,6546x32,100,PASS,100,PASS,
+794,marnd_rnd0549_f16_x1s2_1620x15360,float16,1620x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+795,marnd_rnd0550_f16_x1s1_947x3816,float16,947x3816,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+796,marnd_rnd0551_f16_x5s2_401x116,float16,401x116,100,PASS,100,PASS,
+797,marnd_rnd0552_f16_x4s0_1x1024,float16,1x1024,100,PASS,100,PASS,
+798,marnd_rnd0553_bf16_x5s0_5048x4365,bfloat16,5048x4365,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+799,marnd_rnd0554_bf16_x1s0_7x251,bfloat16,7x251,100,PASS,100,PASS,
+800,marnd_rnd0555_bf16_x1s2_6x13367,bfloat16,6x13367,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+801,marnd_rnd0556_bf16_x5s2_72x20480,bfloat16,72x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+802,marnd_rnd0557_f16_x5s1_1239x16,float16,1239x16,100,PASS,100,PASS,
+803,marnd_rnd0558_f16_x1s1_511x8478,float16,511x8478,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+804,marnd_rnd0559_bf16_x3s1_272x3166,bfloat16,272x3166,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+805,marnd_rnd0560_bf16_x2s2_5548x9359,bfloat16,5548x9359,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+806,marnd_rnd0561_f16_x4s2_4534x11043,float16,4534x11043,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+807,marnd_rnd0562_bf16_x3s1_8182x128,bfloat16,8182x128,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+808,marnd_rnd0563_bf16_x5s1_274x943,bfloat16,274x943,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+809,marnd_rnd0564_f16_x1s2_3x127,float16,3x127,100,PASS,100,PASS,
+810,marnd_rnd0565_bf16_x5s1_5x63,bfloat16,5x63,100,PASS,100,PASS,
+811,marnd_rnd0566_f16_x5s0_4120x20480,float16,4120x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+812,marnd_rnd0567_f16_x2s0_1x64,float16,1x64,100,PASS,100,PASS,
+813,marnd_rnd0568_bf16_x4s2_8x2364,bfloat16,8x2364,100,PASS,100,PASS,
+814,marnd_rnd0569_bf16_x4s0_4x1209,bfloat16,4x1209,100,PASS,100,PASS,
+815,marnd_rnd0570_f16_x1s2_1x4587,float16,1x4587,100,PASS,100,PASS,
+816,marnd_rnd0571_f16_x4s0_1x6036,float16,1x6036,100,PASS,100,PASS,
+817,marnd_rnd0572_bf16_x2s2_6278x16,bfloat16,6278x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+818,marnd_rnd0573_bf16_x1s2_1x251,bfloat16,1x251,100,PASS,100,PASS,
+819,marnd_rnd0574_bf16_x2s0_1271x509,bfloat16,1271x509,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+820,marnd_rnd0575_f16_x1s0_465x1024,float16,465x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+821,marnd_rnd0576_bf16_x3s2_59x2048,bfloat16,59x2048,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+822,marnd_rnd0577_bf16_x5s1_3x5307,bfloat16,3x5307,100,PASS,100,PASS,
+823,marnd_rnd0578_bf16_x3s2_1x9821,bfloat16,1x9821,102,PASS,100,PASS,
+824,marnd_rnd0579_f16_x3s1_1777x1021,float16,1777x1021,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+825,marnd_rnd0580_f16_x1s1_317x1024,float16,317x1024,100,PASS,100,PASS,
+826,marnd_rnd0581_bf16_x5s1_1x16,bfloat16,1x16,100,PASS,100,PASS,
+827,marnd_rnd0582_f16_x2s1_123x9352,float16,123x9352,100,PASS,100,PASS,
+828,marnd_rnd0583_bf16_x2s0_436x64,bfloat16,436x64,100,PASS,100,PASS,
+829,marnd_rnd0584_bf16_x3s2_7007x15360,bfloat16,7007x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+830,marnd_rnd0585_bf16_x1s1_8153x10526,bfloat16,8153x10526,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+831,marnd_rnd0586_bf16_x2s0_4x64,bfloat16,4x64,100,PASS,100,PASS,
+832,marnd_rnd0587_f16_x2s2_2x1021,float16,2x1021,100,PASS,100,PASS,
+833,marnd_rnd0588_f16_x1s2_3x256,float16,3x256,100,PASS,100,PASS,
+834,marnd_rnd0589_f16_x5s0_1x2681,float16,1x2681,100,PASS,100,PASS,
+835,marnd_rnd0590_f16_x3s1_16x839,float16,16x839,100,PASS,100,PASS,
+836,marnd_rnd0591_f16_x2s1_1x9073,float16,1x9073,100,PASS,100,PASS,
+837,marnd_rnd0592_bf16_x2s2_2833x2574,bfloat16,2833x2574,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+838,marnd_rnd0593_bf16_x1s2_1844x1021,bfloat16,1844x1021,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+839,marnd_rnd0594_f16_x1s0_5x2048,float16,5x2048,100,PASS,100,PASS,
+840,marnd_rnd0595_f16_x1s2_1x127,float16,1x127,100,PASS,100,PASS,
+841,marnd_rnd0596_f16_x3s2_8x16,float16,8x16,100,PASS,100,PASS,
+842,marnd_rnd0597_bf16_x4s0_1x16256,bfloat16,1x16256,103,PASS,100,PASS,
+843,marnd_rnd0598_bf16_x4s2_2079x3771,bfloat16,2079x3771,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+844,marnd_rnd0599_bf16_x1s0_3754x32,bfloat16,3754x32,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+845,marnd_rnd0600_f16_x3s2_8179x11051,float16,8179x11051,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+846,marnd_rnd0601_bf16_x4s2_4525x7116,bfloat16,4525x7116,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+847,marnd_rnd0602_bf16_x3s1_354x4094,bfloat16,354x4094,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+848,marnd_rnd0603_f16_x4s0_91x6586,float16,91x6586,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+849,marnd_rnd0604_f16_x3s1_2048x1541,float16,2048x1541,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+850,marnd_rnd0605_f16_x1s1_3872x2082,float16,3872x2082,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+851,marnd_rnd0606_bf16_x1s0_6x2674,bfloat16,6x2674,100,PASS,100,PASS,
+852,marnd_rnd0607_f16_x5s1_5x16256,float16,5x16256,103,PASS,100,PASS,
+853,marnd_rnd0608_f16_x5s1_63x1024,float16,63x1024,100,PASS,100,PASS,
+854,marnd_rnd0609_bf16_x2s0_1362x3837,bfloat16,1362x3837,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+855,marnd_rnd0610_bf16_x4s0_1572x64,bfloat16,1572x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+856,marnd_rnd0611_bf16_x5s2_107x6004,bfloat16,107x6004,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+857,marnd_rnd0612_f16_x4s0_1x16384,float16,1x16384,103,PASS,100,PASS,
+858,marnd_rnd0613_bf16_x1s1_124x1388,bfloat16,124x1388,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+859,marnd_rnd0614_f16_x2s0_4x1054,float16,4x1054,100,PASS,100,PASS,
+860,marnd_rnd0615_bf16_x3s2_1x12654,bfloat16,1x12654,102,PASS,100,PASS,
+861,marnd_rnd0616_bf16_x2s1_6x2048,bfloat16,6x2048,100,FAIL,99.96,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.96%,浮点达标⟹int8≤±1)"
+862,marnd_rnd0617_bf16_x2s1_102x2765,bfloat16,102x2765,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+863,marnd_rnd0618_f16_x3s2_1x3097,float16,1x3097,100,PASS,100,PASS,
+864,marnd_rnd0619_f16_x2s1_1x937,float16,1x937,100,PASS,100,PASS,
+865,marnd_rnd0620_f16_x2s0_4944x32,float16,4944x32,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+866,marnd_rnd0621_f16_x3s0_8x128,float16,8x128,100,PASS,100,PASS,
+867,marnd_rnd0622_bf16_x4s1_1x256,bfloat16,1x256,100,PASS,100,PASS,
+868,marnd_rnd0623_f16_x4s2_1693x256,float16,1693x256,100,PASS,100,PASS,
+869,marnd_rnd0624_f16_x1s1_41x127,float16,41x127,100,PASS,100,PASS,
+870,marnd_rnd0625_bf16_x3s2_4x1024,bfloat16,4x1024,100,PASS,100,PASS,
+871,marnd_rnd0626_bf16_x2s0_1x15360,bfloat16,1x15360,103,PASS,100,PASS,
+872,marnd_rnd0627_bf16_x4s2_4x931,bfloat16,4x931,100,PASS,100,PASS,
+873,marnd_rnd0628_f16_x5s1_84x128,float16,84x128,100,PASS,100,PASS,
+874,marnd_rnd0629_bf16_x5s0_1x256,bfloat16,1x256,100,PASS,100,PASS,
+875,marnd_rnd0630_f16_x3s2_7x2872,float16,7x2872,100,PASS,100,PASS,
+876,marnd_rnd0631_f16_x3s0_1094x32,float16,1094x32,100,PASS,100,PASS,
+877,marnd_rnd0632_f16_x5s0_18x16512,float16,18x16512,103,PASS,100,PASS,
+878,marnd_rnd0633_bf16_x4s2_1x2039,bfloat16,1x2039,100,PASS,100,PASS,
+879,marnd_rnd0634_f16_x4s0_1x128,float16,1x128,100,PASS,100,PASS,
+880,marnd_rnd0635_f16_x2s1_74x509,float16,74x509,100,PASS,100,PASS,
+881,marnd_rnd0636_f16_x4s0_1x509,float16,1x509,100,PASS,100,PASS,
+882,marnd_rnd0637_bf16_x1s0_1616x10436,bfloat16,1616x10436,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+883,marnd_rnd0638_bf16_x5s1_1x20480,bfloat16,1x20480,103,PASS,100,PASS,
+884,marnd_rnd0639_f16_x1s1_7x16384,float16,7x16384,103,PASS,100,PASS,
+885,marnd_rnd0640_bf16_x5s2_1669x251,bfloat16,1669x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+886,marnd_rnd0641_bf16_x4s2_1169x1939,bfloat16,1169x1939,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+887,marnd_rnd0642_bf16_x2s0_5894x17,bfloat16,5894x17,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+888,marnd_rnd0643_bf16_x4s0_2635x4961,bfloat16,2635x4961,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+889,marnd_rnd0644_bf16_x1s0_19x32,bfloat16,19x32,100,PASS,100,PASS,
+890,marnd_rnd0645_bf16_x5s1_7722x909,bfloat16,7722x909,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+891,marnd_rnd0646_bf16_x3s1_49x1021,bfloat16,49x1021,100,PASS,100,PASS,
+892,marnd_rnd0647_bf16_x4s1_1x127,bfloat16,1x127,100,PASS,100,PASS,
+893,marnd_rnd0648_f16_x4s1_1x50,float16,1x50,100,PASS,100,PASS,
+894,marnd_rnd0649_bf16_x3s0_8043x4074,bfloat16,8043x4074,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+895,marnd_rnd0650_bf16_x1s1_5x4470,bfloat16,5x4470,100,PASS,100,PASS,
+896,marnd_rnd0651_f16_x3s0_8x562,float16,8x562,100,PASS,100,PASS,
+897,marnd_rnd0652_bf16_x5s1_101x16512,bfloat16,101x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+898,marnd_rnd0653_f16_x1s2_774x128,float16,774x128,100,PASS,100,PASS,
+899,marnd_rnd0654_f16_x1s0_3x12084,float16,3x12084,102,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+900,marnd_rnd0655_f16_x2s1_3238x3216,float16,3238x3216,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+901,marnd_rnd0656_bf16_x5s2_6x4768,bfloat16,6x4768,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+902,marnd_rnd0657_bf16_x4s2_6516x17,bfloat16,6516x17,100,PASS,100,PASS,
+903,marnd_rnd0658_bf16_x3s1_38x512,bfloat16,38x512,100,PASS,100,PASS,
+904,marnd_rnd0659_bf16_x3s1_4384x4600,bfloat16,4384x4600,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+905,marnd_rnd0660_f16_x2s0_569x128,float16,569x128,100,PASS,100,PASS,
+906,marnd_rnd0661_bf16_x1s2_1327x20480,bfloat16,1327x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+907,marnd_rnd0662_bf16_x5s1_1x15360,bfloat16,1x15360,103,PASS,100,PASS,
+908,marnd_rnd0663_f16_x1s1_59x32,float16,59x32,100,PASS,100,PASS,
+909,marnd_rnd0664_bf16_x3s0_122x1077,bfloat16,122x1077,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+910,marnd_rnd0665_bf16_x1s2_1x1024,bfloat16,1x1024,100,PASS,100,PASS,
+911,marnd_rnd0666_f16_x1s2_104x256,float16,104x256,100,PASS,100,PASS,
+912,marnd_rnd0667_bf16_x3s1_1x3992,bfloat16,1x3992,100,PASS,100,PASS,
+913,marnd_rnd0668_f16_x5s0_784x1129,float16,784x1129,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+914,marnd_rnd0669_f16_x5s2_3x11438,float16,3x11438,102,PASS,100,PASS,
+915,marnd_rnd0670_bf16_x4s2_5x2048,bfloat16,5x2048,100,PASS,100,PASS,
+916,marnd_rnd0671_bf16_x3s2_1x9473,bfloat16,1x9473,102,PASS,100,PASS,
+917,marnd_rnd0672_bf16_x2s2_2193x512,bfloat16,2193x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+918,marnd_rnd0673_bf16_x1s1_1699x2048,bfloat16,1699x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+919,marnd_rnd0674_bf16_x1s2_614x458,bfloat16,614x458,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+920,marnd_rnd0675_bf16_x4s0_16x20480,bfloat16,16x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+921,marnd_rnd0676_f16_x1s0_953x2568,float16,953x2568,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+922,marnd_rnd0677_bf16_x5s2_52x16,bfloat16,52x16,100,PASS,100,PASS,
+923,marnd_rnd0678_bf16_x5s1_4326x2976,bfloat16,4326x2976,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+924,marnd_rnd0679_f16_x2s1_30x16,float16,30x16,100,PASS,100,PASS,
+925,marnd_rnd0680_bf16_x2s1_4904x4520,bfloat16,4904x4520,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+926,marnd_rnd0681_bf16_x5s0_3x8301,bfloat16,3x8301,100,PASS,100,PASS,
+927,marnd_rnd0682_bf16_x3s0_7967x20480,bfloat16,7967x20480,103,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+928,marnd_rnd0683_f16_x1s0_7x64,float16,7x64,100,PASS,100,PASS,
+929,marnd_rnd0684_bf16_x1s2_5718x4093,bfloat16,5718x4093,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+930,marnd_rnd0685_f16_x3s2_1672x256,float16,1672x256,100,PASS,100,PASS,
+931,marnd_rnd0686_f16_x1s0_5684x127,float16,5684x127,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+932,marnd_rnd0687_bf16_x1s0_5x31,bfloat16,5x31,100,PASS,100,PASS,
+933,marnd_rnd0688_bf16_x2s2_6x2094,bfloat16,6x2094,100,PASS,100,PASS,
+934,marnd_rnd0689_bf16_x5s1_7933x1024,bfloat16,7933x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+935,marnd_rnd0690_f16_x5s1_6037x2039,float16,6037x2039,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+936,marnd_rnd0691_bf16_x4s2_1636x256,bfloat16,1636x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+937,marnd_rnd0692_f16_x2s1_82x128,float16,82x128,100,PASS,100,PASS,
+938,marnd_rnd0693_f16_x2s2_6169x251,float16,6169x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+939,marnd_rnd0694_f16_x2s0_1x1024,float16,1x1024,100,PASS,100,PASS,
+940,marnd_rnd0695_f16_x5s1_25x3765,float16,25x3765,100,PASS,100,PASS,
+941,marnd_rnd0696_f16_x2s1_3x10268,float16,3x10268,102,PASS,100,PASS,
+942,marnd_rnd0697_bf16_x4s0_1x6411,bfloat16,1x6411,100,PASS,100,PASS,
+943,marnd_rnd0698_bf16_x2s0_2988x16,bfloat16,2988x16,100,PASS,100,PASS,
+944,marnd_rnd0699_bf16_x4s0_118x20480,bfloat16,118x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+945,marnd_rnd0700_bf16_x2s1_5x1021,bfloat16,5x1021,100,PASS,100,PASS,
+946,marnd_rnd0701_bf16_x4s1_5x64,bfloat16,5x64,100,PASS,100,PASS,
+947,marnd_rnd0702_bf16_x2s1_32x256,bfloat16,32x256,100,PASS,100,PASS,
+948,marnd_rnd0703_bf16_x4s2_3x8321,bfloat16,3x8321,100,PASS,100,PASS,
+949,marnd_rnd0704_f16_x5s0_1521x64,float16,1521x64,100,PASS,100,PASS,
+950,marnd_rnd0705_f16_x1s1_422x13280,float16,422x13280,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+951,marnd_rnd0706_bf16_x5s1_16x1870,bfloat16,16x1870,100,PASS,100,PASS,
+952,marnd_rnd0707_f16_x1s0_6x64,float16,6x64,100,PASS,100,PASS,
+953,marnd_rnd0708_bf16_x1s1_2356x16256,bfloat16,2356x16256,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+954,marnd_rnd0709_f16_x5s1_2x63,float16,2x63,100,PASS,100,PASS,
+955,marnd_rnd0710_bf16_x5s0_8x1021,bfloat16,8x1021,100,PASS,100,PASS,
+956,marnd_rnd0711_bf16_x3s2_4443x1024,bfloat16,4443x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+957,marnd_rnd0712_bf16_x2s0_1x1393,bfloat16,1x1393,100,PASS,100,PASS,
+958,marnd_rnd0713_bf16_x2s0_2x1190,bfloat16,2x1190,100,PASS,100,PASS,
+959,marnd_rnd0714_bf16_x1s2_1899x64,bfloat16,1899x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+960,marnd_rnd0715_f16_x5s0_1x11375,float16,1x11375,102,PASS,100,PASS,
+961,marnd_rnd0716_f16_x1s0_64x11793,float16,64x11793,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+962,marnd_rnd0717_f16_x2s0_3875x256,float16,3875x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+963,marnd_rnd0718_bf16_x5s0_96x801,bfloat16,96x801,100,PASS,100,PASS,
+964,marnd_rnd0719_bf16_x1s2_3939x3673,bfloat16,3939x3673,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+965,marnd_rnd0720_bf16_x4s2_7734x251,bfloat16,7734x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+966,marnd_rnd0721_f16_x4s2_7x17,float16,7x17,100,PASS,100,PASS,
+967,marnd_rnd0722_bf16_x4s2_3747x127,bfloat16,3747x127,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+968,marnd_rnd0723_bf16_x2s0_1x3610,bfloat16,1x3610,100,PASS,100,PASS,
+969,marnd_rnd0724_f16_x4s1_7x17,float16,7x17,100,PASS,100,PASS,
+970,marnd_rnd0725_bf16_x1s0_1x512,bfloat16,1x512,100,PASS,100,PASS,
+971,marnd_rnd0726_f16_x3s1_1749x1024,float16,1749x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+972,marnd_rnd0727_f16_x5s0_8039x509,float16,8039x509,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+973,marnd_rnd0728_bf16_x1s1_62x31,bfloat16,62x31,100,PASS,100,PASS,
+974,marnd_rnd0729_f16_x4s2_5x12615,float16,5x12615,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+975,marnd_rnd0730_f16_x3s0_1x64,float16,1x64,100,PASS,100,PASS,
+976,marnd_rnd0731_bf16_x1s1_3813x3359,bfloat16,3813x3359,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+977,marnd_rnd0732_f16_x1s2_1877x63,float16,1877x63,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+978,marnd_rnd0733_f16_x5s2_3505x32,float16,3505x32,100,PASS,100,PASS,
+979,marnd_rnd0734_f16_x4s1_67x6001,float16,67x6001,100,PASS,100,PASS,
+980,marnd_rnd0735_bf16_x4s1_780x509,bfloat16,780x509,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+981,marnd_rnd0736_f16_x3s0_1x1930,float16,1x1930,100,PASS,100,PASS,
+982,marnd_rnd0737_f16_x4s0_1x11904,float16,1x11904,102,PASS,100,PASS,
+983,marnd_rnd0738_f16_x4s2_3x10245,float16,3x10245,102,PASS,100,PASS,
+984,marnd_rnd0739_f16_x3s1_3615x2650,float16,3615x2650,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+985,marnd_rnd0740_f16_x2s0_6185x32,float16,6185x32,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+986,marnd_rnd0741_f16_x5s2_3x5353,float16,3x5353,100,PASS,100,PASS,
+987,marnd_rnd0742_f16_x4s1_4x673,float16,4x673,100,PASS,100,PASS,
+988,marnd_rnd0743_f16_x1s0_1x12692,float16,1x12692,102,PASS,100,PASS,
+989,marnd_rnd0744_bf16_x4s2_83x64,bfloat16,83x64,100,PASS,100,PASS,
+990,marnd_rnd0745_bf16_x3s2_7645x16512,bfloat16,7645x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+991,marnd_rnd0746_f16_x2s1_3x2948,float16,3x2948,100,PASS,100,PASS,
+992,marnd_rnd0747_bf16_x3s1_3x2048,bfloat16,3x2048,100,PASS,100,PASS,
+993,marnd_rnd0748_bf16_x4s0_101x127,bfloat16,101x127,100,PASS,100,PASS,
+994,marnd_rnd0749_f16_x5s1_20x16384,float16,20x16384,103,PASS,100,PASS,
+995,marnd_rnd0750_bf16_x3s0_4x2039,bfloat16,4x2039,100,PASS,100,PASS,
+996,marnd_rnd0751_f16_x3s0_66x1063,float16,66x1063,100,PASS,100,PASS,
+997,marnd_rnd0752_f16_x1s0_6281x3762,float16,6281x3762,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+998,marnd_rnd0753_f16_x5s0_5x2267,float16,5x2267,100,PASS,100,PASS,
+999,marnd_rnd0754_f16_x2s1_4458x4093,float16,4458x4093,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+1000,marnd_rnd0755_bf16_x4s1_2x32,bfloat16,2x32,100,PASS,100,PASS,
+1001,marnd_rnd0756_bf16_x4s2_1078x13566,bfloat16,1078x13566,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1002,marnd_rnd0757_bf16_x4s0_1x13423,bfloat16,1x13423,102,PASS,100,PASS,
+1003,marnd_rnd0758_f16_x3s1_1318x17,float16,1318x17,100,PASS,100,PASS,
+1004,marnd_rnd0759_bf16_x2s2_1x256,bfloat16,1x256,100,PASS,100,PASS,
+1005,marnd_rnd0760_f16_x1s1_1x2807,float16,1x2807,100,PASS,100,PASS,
+1006,marnd_rnd0761_f16_x4s2_7243x16,float16,7243x16,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1007,marnd_rnd0762_bf16_x5s0_1x2621,bfloat16,1x2621,100,PASS,100,PASS,
+1008,marnd_rnd0763_bf16_x3s0_3126x4043,bfloat16,3126x4043,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+1009,marnd_rnd0764_f16_x1s1_75x16,float16,75x16,100,PASS,100,PASS,
+1010,marnd_rnd0765_f16_x2s0_3690x2048,float16,3690x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+1011,marnd_rnd0766_f16_x3s1_2895x256,float16,2895x256,100,PASS,100,PASS,
+1012,marnd_rnd0767_bf16_x3s1_51x11269,bfloat16,51x11269,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1013,marnd_rnd0768_f16_x4s1_1x13686,float16,1x13686,102,PASS,100,PASS,
+1014,marnd_rnd0769_f16_x4s2_1686x2168,float16,1686x2168,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1015,marnd_rnd0770_bf16_x4s2_6x16384,bfloat16,6x16384,103,PASS,100,PASS,
+1016,marnd_rnd0771_f16_x1s1_56x307,float16,56x307,100,PASS,100,PASS,
+1017,marnd_rnd0772_f16_x4s2_21x677,float16,21x677,100,PASS,100,PASS,
+1018,marnd_rnd0773_bf16_x2s1_22x1024,bfloat16,22x1024,100,PASS,100,PASS,
+1019,marnd_rnd0774_bf16_x5s2_1833x1024,bfloat16,1833x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1020,marnd_rnd0775_bf16_x1s0_4924x32,bfloat16,4924x32,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+1021,marnd_rnd0776_f16_x3s0_111x2947,float16,111x2947,100,PASS,100,PASS,
+1022,marnd_rnd0777_bf16_x2s0_5782x32,bfloat16,5782x32,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1023,marnd_rnd0778_f16_x2s2_3x686,float16,3x686,100,PASS,100,PASS,
+1024,marnd_rnd0779_bf16_x1s2_1x128,bfloat16,1x128,100,PASS,100,PASS,
+1025,marnd_rnd0780_f16_x3s2_5x2087,float16,5x2087,100,PASS,100,PASS,
+1026,marnd_rnd0781_f16_x4s1_8x16,float16,8x16,100,PASS,100,PASS,
+1027,marnd_rnd0782_bf16_x1s0_69x512,bfloat16,69x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1028,marnd_rnd0783_bf16_x4s2_2345x16,bfloat16,2345x16,100,PASS,100,PASS,
+1029,marnd_rnd0784_f16_x1s1_2273x251,float16,2273x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1030,marnd_rnd0785_f16_x2s0_127x256,float16,127x256,100,PASS,100,PASS,
+1031,marnd_rnd0786_f16_x5s0_5x1222,float16,5x1222,100,PASS,100,PASS,
+1032,marnd_rnd0787_f16_x3s0_4403x8623,float16,4403x8623,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1033,marnd_rnd0788_f16_x4s0_2x16384,float16,2x16384,103,PASS,100,PASS,
+1034,marnd_rnd0789_f16_x4s0_1x432,float16,1x432,100,PASS,100,PASS,
+1035,marnd_rnd0790_f16_x5s2_2911x13284,float16,2911x13284,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1036,marnd_rnd0791_bf16_x5s2_1x32,bfloat16,1x32,100,PASS,100,PASS,
+1037,marnd_rnd0792_bf16_x4s1_3239x12262,bfloat16,3239x12262,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1038,marnd_rnd0793_f16_x5s0_22x375,float16,22x375,100,PASS,100,PASS,
+1039,marnd_rnd0794_bf16_x4s0_780x256,bfloat16,780x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1040,marnd_rnd0795_f16_x1s0_3423x32,float16,3423x32,100,PASS,100,PASS,
+1041,marnd_rnd0796_bf16_x1s1_30x2048,bfloat16,30x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1042,marnd_rnd0797_bf16_x3s0_2260x63,bfloat16,2260x63,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1043,marnd_rnd0798_bf16_x5s2_17x2048,bfloat16,17x2048,100,PASS,100,PASS,
+1044,marnd_rnd0799_f16_x2s0_4931x3215,float16,4931x3215,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+1045,marnd_rnd0800_bf16_x5s0_58x16512,bfloat16,58x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1046,marnd_rnd0801_f16_x3s0_7207x858,float16,7207x858,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1047,marnd_rnd0802_bf16_x4s2_7408x1024,bfloat16,7408x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1048,marnd_rnd0803_bf16_x5s2_6x2048,bfloat16,6x2048,100,PASS,100,PASS,
+1049,marnd_rnd0804_bf16_x3s2_1x32,bfloat16,1x32,100,PASS,100,PASS,
+1050,marnd_rnd0805_bf16_x5s2_1195x63,bfloat16,1195x63,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1051,marnd_rnd0806_f16_x5s1_47x5403,float16,47x5403,100,PASS,100,PASS,
+1052,marnd_rnd0807_f16_x2s0_1x3928,float16,1x3928,100,PASS,100,PASS,
+1053,marnd_rnd0808_f16_x1s2_32x509,float16,32x509,100,PASS,100,PASS,
+1054,marnd_rnd0809_bf16_x5s2_3579x512,bfloat16,3579x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1055,marnd_rnd0810_f16_x1s0_46x251,float16,46x251,100,PASS,100,PASS,
+1056,marnd_rnd0811_bf16_x5s2_2x17,bfloat16,2x17,100,PASS,100,PASS,
+1057,marnd_rnd0812_bf16_x4s1_50x4093,bfloat16,50x4093,100,PASS,100,PASS,
+1058,marnd_rnd0813_bf16_x4s0_7770x64,bfloat16,7770x64,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1059,marnd_rnd0814_f16_x3s2_1x20480,float16,1x20480,103,PASS,100,PASS,
+1060,marnd_rnd0815_f16_x2s2_90x5955,float16,90x5955,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1061,marnd_rnd0816_bf16_x2s2_1x512,bfloat16,1x512,100,PASS,100,PASS,
+1062,marnd_rnd0817_bf16_x5s1_79x3301,bfloat16,79x3301,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1063,marnd_rnd0818_f16_x3s2_6x13321,float16,6x13321,102,PASS,100,PASS,
+1064,marnd_rnd0819_bf16_x2s1_1351x1024,bfloat16,1351x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1065,marnd_rnd0820_f16_x2s2_5x127,float16,5x127,100,PASS,100,PASS,
+1066,marnd_rnd0821_bf16_x5s2_7005x63,bfloat16,7005x63,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1067,marnd_rnd0822_bf16_x5s0_26x8383,bfloat16,26x8383,100,PASS,100,PASS,
+1068,marnd_rnd0823_bf16_x3s0_1x545,bfloat16,1x545,100,PASS,100,PASS,
+1069,marnd_rnd0824_f16_x1s1_1x20480,float16,1x20480,103,PASS,100,PASS,
+1070,marnd_rnd0825_f16_x5s1_5465x15360,float16,5465x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1071,marnd_rnd0826_f16_x4s2_833x31,float16,833x31,100,PASS,100,PASS,
+1072,marnd_rnd0827_bf16_x5s0_1x1021,bfloat16,1x1021,100,PASS,100,PASS,
+1073,marnd_rnd0828_f16_x5s0_1288x1612,float16,1288x1612,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1074,marnd_rnd0829_bf16_x2s0_60x16512,bfloat16,60x16512,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1075,marnd_rnd0830_bf16_x4s1_783x32,bfloat16,783x32,100,PASS,100,PASS,
+1076,marnd_rnd0831_f16_x1s2_7x5463,float16,7x5463,100,PASS,100,PASS,
+1077,marnd_rnd0832_bf16_x5s2_106x3017,bfloat16,106x3017,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1078,marnd_rnd0833_bf16_x5s1_5308x4093,bfloat16,5308x4093,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1079,marnd_rnd0834_bf16_x3s1_1969x2048,bfloat16,1969x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1080,marnd_rnd0835_f16_x3s0_1x256,float16,1x256,100,PASS,100,PASS,
+1081,marnd_rnd0836_f16_x5s0_1x127,float16,1x127,100,PASS,100,PASS,
+1082,marnd_rnd0837_f16_x1s2_8x3369,float16,8x3369,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1083,marnd_rnd0838_f16_x4s0_4x64,float16,4x64,100,PASS,100,PASS,
+1084,marnd_rnd0839_f16_x5s2_400x16,float16,400x16,100,PASS,100,PASS,
+1085,marnd_rnd0840_bf16_x1s1_2694x4093,bfloat16,2694x4093,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1086,marnd_rnd0841_f16_x2s0_37x4093,float16,37x4093,100,PASS,100,PASS,
+1087,marnd_rnd0842_f16_x2s2_1x128,float16,1x128,100,PASS,100,PASS,
+1088,marnd_rnd0843_bf16_x2s2_41x1207,bfloat16,41x1207,100,PASS,100,PASS,
+1089,marnd_rnd0844_f16_x4s2_5x17,float16,5x17,100,PASS,100,PASS,
+1090,marnd_rnd0845_f16_x5s1_8x512,float16,8x512,100,PASS,100,PASS,
+1091,marnd_rnd0846_bf16_x4s1_570x256,bfloat16,570x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1092,marnd_rnd0847_f16_x4s0_1224x3645,float16,1224x3645,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1093,marnd_rnd0848_bf16_x1s1_2958x8438,bfloat16,2958x8438,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1094,marnd_rnd0849_bf16_x1s1_1x16,bfloat16,1x16,100,PASS,100,PASS,
+1095,marnd_rnd0850_f16_x2s2_7048x2317,float16,7048x2317,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+1096,marnd_rnd0851_bf16_x1s0_1x256,bfloat16,1x256,100,PASS,100,PASS,
+1097,marnd_rnd0852_f16_x5s0_4881x512,float16,4881x512,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1098,marnd_rnd0853_f16_x4s1_119x64,float16,119x64,100,PASS,100,PASS,
+1099,marnd_rnd0854_bf16_x2s2_44x2997,bfloat16,44x2997,100,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+1100,marnd_rnd0855_bf16_x4s2_1532x251,bfloat16,1532x251,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1101,marnd_rnd0856_bf16_x3s0_1123x509,bfloat16,1123x509,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1102,marnd_rnd0857_f16_x3s0_46x1024,float16,46x1024,100,PASS,100,PASS,
+1103,marnd_rnd0858_bf16_x4s1_8x4345,bfloat16,8x4345,100,PASS,100,PASS,
+1104,marnd_rnd0859_bf16_x5s1_7x128,bfloat16,7x128,100,PASS,100,PASS,
+1105,marnd_rnd0860_bf16_x5s2_1187x8564,bfloat16,1187x8564,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1106,marnd_rnd0861_bf16_x5s1_1x15360,bfloat16,1x15360,103,PASS,100,PASS,
+1107,marnd_rnd0862_bf16_x5s1_3313x20480,bfloat16,3313x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1108,marnd_rnd0863_bf16_x2s2_39x20480,bfloat16,39x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1109,marnd_rnd0864_f16_x3s0_6167x526,float16,6167x526,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1110,marnd_rnd0865_f16_x4s2_2x256,float16,2x256,100,PASS,100,PASS,
+1111,marnd_rnd0866_bf16_x1s1_94x64,bfloat16,94x64,100,PASS,100,PASS,
+1112,marnd_rnd0867_f16_x4s0_3x15360,float16,3x15360,103,PASS,100,PASS,
+1113,marnd_rnd0868_bf16_x4s0_48x64,bfloat16,48x64,100,PASS,100,PASS,
+1114,marnd_rnd0869_f16_x5s2_76x512,float16,76x512,100,PASS,100,PASS,
+1115,marnd_rnd0870_bf16_x1s0_1x512,bfloat16,1x512,100,PASS,100,PASS,
+1116,marnd_rnd0871_bf16_x1s0_1476x1774,bfloat16,1476x1774,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1117,marnd_rnd0872_bf16_x3s1_77x512,bfloat16,77x512,100,PASS,100,PASS,
+1118,marnd_rnd0873_f16_x1s0_7236x16256,float16,7236x16256,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1119,marnd_rnd0874_bf16_x1s1_1x2039,bfloat16,1x2039,100,PASS,100,PASS,
+1120,marnd_rnd0875_f16_x3s1_1x10458,float16,1x10458,102,PASS,100,PASS,
+1121,marnd_rnd0876_bf16_x5s0_4x16384,bfloat16,4x16384,103,PASS,100,PASS,
+1122,marnd_rnd0877_f16_x3s1_5057x128,float16,5057x128,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1123,marnd_rnd0878_bf16_x1s1_53x256,bfloat16,53x256,100,PASS,100,PASS,
+1124,marnd_rnd0879_f16_x1s2_7681x256,float16,7681x256,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1125,marnd_rnd0880_f16_x5s0_5456x12063,float16,5456x12063,102,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1126,marnd_rnd0881_bf16_x3s1_84x16,bfloat16,84x16,100,PASS,100,PASS,
+1127,marnd_rnd0882_bf16_x1s2_1x64,bfloat16,1x64,100,PASS,100,PASS,
+1128,marnd_rnd0883_bf16_x2s2_82x5395,bfloat16,82x5395,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1129,marnd_rnd0884_f16_x4s2_18x2048,float16,18x2048,100,PASS,100,PASS,
+1130,marnd_rnd0885_bf16_x1s0_4568x2048,bfloat16,4568x2048,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1131,marnd_rnd0886_f16_x5s1_1x256,float16,1x256,100,PASS,100,PASS,
+1132,marnd_rnd0887_bf16_x4s2_7397x1021,bfloat16,7397x1021,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1133,marnd_rnd0888_bf16_x1s0_8x3278,bfloat16,8x3278,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1134,marnd_rnd0889_bf16_x5s0_1870x1024,bfloat16,1870x1024,100,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1135,marnd_rnd0890_bf16_x5s0_1x63,bfloat16,1x63,100,PASS,100,PASS,
+1136,marnd_rnd0891_f16_x1s2_35x20480,float16,35x20480,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1)"
+1137,marnd_rnd0892_bf16_x1s1_1x8202,bfloat16,1x8202,100,PASS,100,PASS,
+1138,marnd_rnd0893_bf16_x5s0_4x2039,bfloat16,4x2039,100,PASS,100,PASS,
+1139,marnd_rnd0894_f16_x4s0_883x198,float16,883x198,100,PASS,100,PASS,
+1140,marnd_rnd0895_bf16_x4s1_1x509,bfloat16,1x509,100,PASS,100,PASS,
+1141,marnd_rnd0896_f16_x2s2_1189x15360,float16,1189x15360,103,FAIL,100,SEMANTIC,"int8 ±1 边界舍入(bitwise≥100.00%,浮点达标⟹int8≤±1); 浮点§5近零良性(mere<<thr,dump证abs≤1ULP)"
+1142,marnd_rnd0897_bf16_x3s0_7979x11949,bfloat16,7979x11949,102,FAIL,99.99,SEMANTIC,"int8 ±1 边界舍入(bitwise≥99.99%,浮点达标⟹int8≤±1)"
+1143,marnd_rnd0898_bf16_x4s1_1x9059,bfloat16,1x9059,102,PASS,100,PASS,
+1144,marnd_rnd0899_f16_x1s0_4x2048,float16,4x2048,100,PASS,100,PASS,

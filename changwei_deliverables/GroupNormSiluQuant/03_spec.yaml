@@ -1,0 +1,118 @@
+# ============================================================
+# GroupNormSiluQuant — L0 数学约束 spec (A5 / arch35 / Ascend950)
+# 融合:GroupNorm + (可选)SiLU + 静态量化(per-tensor / per-channel) → int8。
+# 量化计算类算子(浮点输入 → int8 输出);精度按量化标准(abs<=1 / 三方 ratio,见 05_test_result)。
+# ============================================================
+schema_version: 1
+
+op:
+  name: group_norm_silu_quant
+  version: "1.0"
+  description: "对 x 按 group 做 GroupNorm 归一化 + 仿射(gamma/beta) + 可选 SiLU,再按 quantScale 静态量化输出 int8;同时输出每 group 的 mean/rstd"
+  category: compute
+  paradigms: [Normalization, Quantization]
+  lifecycle: stable
+  error_codes:
+    - null_input
+    - shape_mismatch
+  platform_constraints:
+    supported_chips: [Ascend950]     # A5;A2(910b/910_93) 由既有实现负责
+    requires_hccl: false
+
+inputs:
+  - name: x
+    role: tensor
+    dtype_set: [bfloat16, float16]   # 与 gamma/beta 同型(A2/A5 均 same-type,无 mix-type)
+    rank_range: [2, 8]               # 含 N,C,H,W 语义;ND
+    layout: ND
+    shape:
+      symbolic: ["N", "C", "...hw"]
+  - name: gamma
+    role: tensor
+    optional: true
+    dtype_set: [bfloat16, float16]   # 与 x 同型;为空默认 1
+    layout: ND
+    shape:
+      symbolic: ["C"]
+  - name: beta
+    role: tensor
+    optional: true
+    dtype_set: [bfloat16, float16]   # 与 x 同型;为空默认 0
+    layout: ND
+    shape:
+      symbolic: ["C"]
+  - name: quant_scale
+    role: tensor
+    dtype_set: [float32]             # 恒 fp32
+    layout: ND
+    shape:
+      symbolic: ["Q"]                # Q ∈ {1(per-tensor), C(per-channel)}
+
+attributes:
+  - name: num_groups
+    dtype: int
+    required: true
+    description: "group 数;C 必须能被 num_groups 整除(shapeD = C/num_groups)"
+  - name: eps
+    dtype: float
+    default: 1.0e-5
+    description: "归一化 epsilon"
+  - name: activate_silu
+    dtype: bool
+    default: true
+    description: "是否做 SiLU 激活"
+
+outputs:
+  - name: y
+    description: "量化输出 int8,同 x 形状"
+    shape_rule_kind: same_as_input
+    shape_rule_description: "y.shape = x.shape"
+    dtype_rule_kind: fixed
+    dtype_rule: "y.dtype = int8"
+    layout: ND
+    aliasing: none
+  - name: mean
+    description: "每 group 均值"
+    shape_rule_kind: derived
+    shape_rule_description: "mean.shape = (N, num_groups)"
+    dtype_rule_kind: same_as_input
+    dtype_rule: "mean.dtype = x.dtype (bf16/fp16)"
+    layout: ND
+    aliasing: none
+  - name: rstd
+    description: "每 group 均方根倒数(1/sqrt(var+eps))"
+    shape_rule_kind: derived
+    shape_rule_description: "rstd.shape = (N, num_groups)"
+    dtype_rule_kind: same_as_input
+    dtype_rule: "rstd.dtype = x.dtype (bf16/fp16)"
+    layout: ND
+    aliasing: none
+
+shape_constraints:
+  symbols: {N: null, C: null, Q: null}
+  global_constraints:
+    - "C % num_groups == 0"
+    - "Q == 1 or Q == C"             # per-tensor 或 per-channel
+    - "rank(x) >= 2"
+  notes:
+    - "x/gamma/beta 三者 dtype 强制一致(bf16 或 fp16);quantScale 恒 fp32;mean/rstd 与 x 同 dtype"
+    - "A2/A5 均仅 same-type,不支持 mix-type(fp32 gamma)"
+
+dtype_policy:
+  promotion: fixed
+  supported_combinations:
+    - {inputs: {x: bfloat16, gamma: bfloat16, beta: bfloat16, quant_scale: float32}, outputs: {y: int8, mean: bfloat16, rstd: bfloat16}}
+    - {inputs: {x: float16,  gamma: float16,  beta: float16,  quant_scale: float32}, outputs: {y: int8, mean: float16,  rstd: float16}}
+
+semantics:
+  formula: |
+    mean = Σx / elemNum;  var = Σ(x-mean)^2 / elemNum  (两遍法,数值稳定)
+    rstd = 1/sqrt(var + eps)
+    x_norm = x * (rstd*gamma[c]) + (-rstd*mean*gamma[c] + beta[c])
+    silu = activate_silu ? x_norm/(1+exp(-x_norm)) : x_norm
+    y[int8] = clip(round(silu / quantScale[c 或 0]), -128, 127)
+  compute_dtype: float32             # 归约/仿射/SiLU 全程 fp32;量化 round 前 fp32
+  reduction: two_pass_variance       # 两遍中心化方差(非 Σx²/N-mean² 一遍法)
+  quant: static                      # 静态量化(scale 为输入,非动态求)
+  int8_tie: "量化边界 ±1 LSB 为正常舍入(round tie),非 bug;精度按 abs<=1 / 三方 ratio 判(见 05_test_result/precision)"
+  determinism: true

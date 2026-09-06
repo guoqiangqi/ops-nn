@@ -1,0 +1,114 @@
+op:
+  name: PoissonNllLoss
+  version: "1.0.0"
+  description: "Computes the Poisson negative log likelihood loss between input and target"
+
+  inputs:
+    - name: input
+      description: "Predicted values (log of rate parameter if log_input=True)"
+      dtype: [float16, float32]
+      format: [ND]
+      shape: "any"
+
+    - name: target
+      description: "Target values (observed counts)"
+      dtype: [float16, float32]
+      format: [ND]
+      shape: "exactly same as input (non-broadcast; A2 entry enforces shape-equal)"
+
+  outputs:
+    - name: output
+      description: "Loss values"
+      dtype: [float16, float32]
+      format: [ND]
+      shape: "same as input if reduction=none, else (1,)"
+
+  attributes:
+    - name: log_input
+      type: bool
+      default: true
+      description: "If True, input is log(rate). If False, input is rate"
+
+    - name: full
+      type: bool
+      default: false
+      description: "Whether to include Stirling approximation term"
+
+    - name: eps
+      type: float
+      default: 1.0e-8
+      description: "Small value to avoid log(0)"
+
+    - name: reduction
+      type: string
+      default: "mean"
+      enum: ["none", "mean", "sum"]
+      description: "Specifies the reduction to apply to the output"
+
+  constraints:
+    - "input and target must have same dtype"
+    - "input and target must have exactly the same shape (non-broadcast; aligns with A2 TBE entry gate operator.eq(shape_input, shape_target), which raises on mismatch. A2 compute-layer tbe.broadcast is dead code under this gate.)"
+    - "eps must not be zero"
+    - "reduction must be one of: none, mean, sum"
+
+  math:
+    formula: |
+      When log_input=True:
+        loss = exp(input) - target * input
+      When log_input=False:
+        loss = input - target * log(input + eps)
+
+      When full=True, add Stirling approximation:
+        stirling = target * log(target) - target + 0.5 * log(2π * target)  (if target > 1)
+        loss = loss + stirling
+
+      Reduction:
+        - none: return element-wise loss
+        - mean: return mean(loss)
+        - sum: return sum(loss)
+
+  precision:
+    float16: "1e-3"
+    float32: "1e-4"
+
+  performance:
+    complexity: "O(n) where n is number of elements"
+    memory: "Input size + intermediate buffers"
+
+  # 说明：本算子的整体支持范围。arch22（910 系）为 A2 既有 TBE 实现（原始支持范围，
+  # 非本次交付；见 canndev op_info_cfg/ai_core/{ascend910,ascend910b,ascend910_93} 均有
+  # [PoissonNllLoss] 条目）。arch35（ascend950）为本次 AscendC 实现（首个 AscendC 版本，
+  # def.cpp 仅 AddConfig ascend950）。转测时请按 impl 字段区分验证入口。
+  platforms:
+    - name: Ascend910
+      arch: arch22
+      impl: TBE
+      status: supported
+      note: "A2 既有 TBE 实现（原始范围，非本次 AscendC 交付）"
+
+    - name: Ascend910B
+      arch: arch22
+      impl: TBE
+      status: supported
+      note: "A2 既有 TBE 实现（原始范围，非本次 AscendC 交付）"
+
+    - name: Ascend910_93
+      arch: arch22
+      impl: TBE
+      status: supported
+      note: "A2 既有 TBE 实现（原始范围，非本次 AscendC 交付）"
+
+    - name: Ascend950
+      arch: arch35
+      impl: AscendC
+      status: supported
+      note: "本次交付：首个 AscendC 实现（def.cpp 仅注册 ascend950）"
+
+  reference:
+    pytorch: "torch.nn.PoissonNLLLoss"
+    url: "https://pytorch.org/docs/stable/generated/torch.nn.PoissonNLLLoss.html"
+
+  version_history:
+    - version: "1.0.0"
+      date: "2026-07-14"
+      changes: "Initial implementation for arch35"

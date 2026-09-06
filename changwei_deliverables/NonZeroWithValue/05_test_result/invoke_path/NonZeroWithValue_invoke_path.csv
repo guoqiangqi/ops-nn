@@ -1,0 +1,79 @@
+﻿项,内容
+支持通路范围,"kernel=✅(见原三档) / geir=✅ / aclnn=❌(aclnn-only 普通 NonZero 才有) / e2e=❌(aten::nonzero 是不同算子);tf=✅(.pb 另验,不在本档)"
+依据,01_requirement.md §3.3(canndev 源码 + torch_npu 二进制逐条核实;与 02/06/07 一致)
+判据,"三输出(value/index/count)全为精确搬运语义(gather+计数,无算术),统一 binary_equal;float value 亦逐位——cross_check 比值 0/0 无意义,三方精度天然不涉及;三方性能由 --xpu-perf 正常产出。注:unsigned 三类(uint16/uint32/uint64,共 13 例)竞品 torch CUDA 无对应 unsigned 算子支持(server 500),属『确实无法跑三方』豁免,三方列 N/A;signed/float 各 dtype 三方性能实测覆盖"
+覆盖与裁剪,geir 65 例:12 类 dtype(A5 新增全类型:fp64/fp32/fp16/int8~uint64/bool)× 2D 多 shape × 稠密/稀疏;含全零(count=0)/全非零/nan+inf 计非零/-0.0 计零边界;DFX:1D 输入(rank<2 GRAPH_FAILED)/transpose=False(AICore 仅支持 true)
+结论,有效通过 65/65(正常 PASS 63 + DFX 正确拒收 2)
+三方精度,cross_check/quant 覆盖 50/65 行
+三方性能,三方性能腿覆盖 50/65 行(device_us 实测;fold=1.444)
+复现方法,python3 -m ttk geir -i non_zero_with_value_geir.csv --plugin <ops-nn>/index/non_zero_with_value/tests/assets/ -b release --xpu-perf --warmup false --pc=4 --seed 42
+
+通路,testcase,dtype,shape,attributes,precision_status,xpu_status,xpu_device_us,npu_perf_us,raw_G/N,folded_G/N,结论
+── 通路 geir｜合并 2 段共 65 例(补丁段覆盖同名行)──
+geir,nzv_001_float32_4x8,float32,"(4, 8)",{'transpose': True},PASS,PASS,59.6,12.246,4.867,7.030,PASS
+geir,nzv_002_float32_16x33,float32,"(16, 33)",{'transpose': True},PASS,PASS,69.4,11.417,6.079,8.780,PASS
+geir,nzv_003_float32_1x1,float32,"(1, 1)",{'transpose': True},PASS,PASS,44.4,6.991,6.351,9.174,PASS
+geir,nzv_004_float32_128x65,float32,"(128, 65)",{'transpose': True},PASS,PASS,76.7,11.842,6.477,9.356,PASS
+geir,nzv_005_float32_2x3,float32,"(2, 3)",{'transpose': True},PASS,PASS,59.9,8.290,7.226,10.437,PASS
+geir,nzv_006_float16_4x8,float16,"(4, 8)",{'transpose': True},PASS,PASS,60.0,12.045,4.981,7.195,PASS
+geir,nzv_007_float16_16x33,float16,"(16, 33)",{'transpose': True},PASS,PASS,69.3,10.279,6.742,9.738,PASS
+geir,nzv_008_float16_1x1,float16,"(1, 1)",{'transpose': True},PASS,PASS,53.1,6.783,7.828,11.308,PASS
+geir,nzv_009_float16_128x65,float16,"(128, 65)",{'transpose': True},PASS,PASS,54.7,10.625,5.148,7.436,PASS
+geir,nzv_010_float16_2x3,float16,"(2, 3)",{'transpose': True},PASS,PASS,56.8,8.156,6.964,10.059,PASS
+geir,nzv_011_float64_4x8,float64,"(4, 8)",{'transpose': True},PASS,PASS,52.3,11.564,4.523,6.533,PASS
+geir,nzv_012_float64_16x33,float64,"(16, 33)",{'transpose': True},PASS,PASS,51.1,9.188,5.562,8.033,PASS
+geir,nzv_013_float64_1x1,float64,"(1, 1)",{'transpose': True},PASS,PASS,59.9,6.996,8.562,12.367,PASS
+geir,nzv_014_float64_128x65,float64,"(128, 65)",{'transpose': True},PASS,PASS,55.1,9.915,5.557,8.027,PASS
+geir,nzv_015_float64_2x3,float64,"(2, 3)",{'transpose': True},PASS,PASS,42.4,8.159,5.197,7.506,PASS
+geir,nzv_016_int8_4x8,int8,"(4, 8)",{'transpose': True},PASS,PASS,60.0,12.339,4.863,7.024,PASS
+geir,nzv_017_int8_16x33,int8,"(16, 33)",{'transpose': True},PASS,PASS,52.3,11.408,4.585,6.622,PASS
+geir,nzv_018_int8_1x1,int8,"(1, 1)",{'transpose': True},PASS,PASS,21.1,6.331,3.333,4.814,PASS
+geir,nzv_019_int8_128x65,int8,"(128, 65)",{'transpose': True},PASS,PASS,62.4,11.254,5.545,8.009,PASS
+geir,nzv_020_int8_2x3,int8,"(2, 3)",{'transpose': True},PASS,PASS,49.9,7.905,6.312,9.118,PASS
+geir,nzv_021_uint8_4x8,uint8,"(4, 8)",{'transpose': True},PASS,PASS,44.8,10.508,4.263,6.158,PASS
+geir,nzv_022_uint8_16x33,uint8,"(16, 33)",{'transpose': True},PASS,PASS,65.8,12.418,5.299,7.654,PASS
+geir,nzv_023_uint8_1x1,uint8,"(1, 1)",{'transpose': True},PASS,PASS,56.7,7.433,7.628,11.018,PASS
+geir,nzv_024_uint8_128x65,uint8,"(128, 65)",{'transpose': True},PASS,PASS,61.0,11.469,5.319,7.683,PASS
+geir,nzv_025_uint8_2x3,uint8,"(2, 3)",{'transpose': True},PASS,PASS,52.7,8.044,6.551,9.463,PASS
+geir,nzv_026_int16_4x8,int16,"(4, 8)",{'transpose': True},PASS,PASS,49.5,10.819,4.575,6.609,PASS
+geir,nzv_027_int16_16x33,int16,"(16, 33)",{'transpose': True},PASS,PASS,54.7,9.834,5.562,8.034,PASS
+geir,nzv_028_int16_1x1,int16,"(1, 1)",{'transpose': True},PASS,PASS,41.5,6.911,6.005,8.674,PASS
+geir,nzv_029_int16_128x65,int16,"(128, 65)",{'transpose': True},PASS,PASS,54.8,10.554,5.192,7.500,PASS
+geir,nzv_030_int16_2x3,int16,"(2, 3)",{'transpose': True},PASS,PASS,47.2,7.863,6.003,8.671,PASS
+geir,nzv_031_uint16_4x8,uint16,"(4, 8)",{'transpose': True},PASS,FAIL,NA,10.114,NA,NA,PASS
+geir,nzv_032_uint16_16x33,uint16,"(16, 33)",{'transpose': True},PASS,FAIL,NA,10.959,NA,NA,PASS
+geir,nzv_033_uint16_1x1,uint16,"(1, 1)",{'transpose': True},PASS,PASS,25.9,6.503,3.983,5.753,PASS
+geir,nzv_034_uint16_128x65,uint16,"(128, 65)",{'transpose': True},PASS,FAIL,NA,10.254,NA,NA,PASS
+geir,nzv_035_uint16_2x3,uint16,"(2, 3)",{'transpose': True},PASS,FAIL,NA,8.070,NA,NA,PASS
+geir,nzv_036_int32_4x8,int32,"(4, 8)",{'transpose': True},PASS,PASS,56.5,11.503,4.912,7.095,PASS
+geir,nzv_037_int32_16x33,int32,"(16, 33)",{'transpose': True},PASS,PASS,57.4,11.663,4.922,7.109,PASS
+geir,nzv_038_int32_1x1,int32,"(1, 1)",{'transpose': True},PASS,PASS,42.7,7.409,5.763,8.325,PASS
+geir,nzv_039_int32_128x65,int32,"(128, 65)",{'transpose': True},PASS,PASS,71.9,11.730,6.130,8.854,PASS
+geir,nzv_040_int32_2x3,int32,"(2, 3)",{'transpose': True},PASS,PASS,59.8,7.713,7.753,11.199,PASS
+geir,nzv_041_uint32_4x8,uint32,"(4, 8)",{'transpose': True},PASS,FAIL,NA,10.921,NA,NA,PASS
+geir,nzv_042_uint32_16x33,uint32,"(16, 33)",{'transpose': True},PASS,FAIL,NA,10.682,NA,NA,PASS
+geir,nzv_043_uint32_1x1,uint32,"(1, 1)",{'transpose': True},PASS,PASS,18.4,6.434,2.860,4.131,PASS
+geir,nzv_044_uint32_128x65,uint32,"(128, 65)",{'transpose': True},PASS,FAIL,NA,11.557,NA,NA,PASS
+geir,nzv_045_uint32_2x3,uint32,"(2, 3)",{'transpose': True},PASS,FAIL,NA,8.180,NA,NA,PASS
+geir,nzv_046_int64_4x8,int64,"(4, 8)",{'transpose': True},PASS,PASS,44.9,10.365,4.332,6.257,PASS
+geir,nzv_047_int64_16x33,int64,"(16, 33)",{'transpose': True},PASS,PASS,55.0,9.334,5.892,8.511,PASS
+geir,nzv_048_int64_1x1,int64,"(1, 1)",{'transpose': True},PASS,PASS,44.7,6.940,6.441,9.304,PASS
+geir,nzv_049_int64_128x65,int64,"(128, 65)",{'transpose': True},PASS,PASS,59.9,9.840,6.087,8.793,PASS
+geir,nzv_050_int64_2x3,int64,"(2, 3)",{'transpose': True},PASS,PASS,60.0,8.042,7.461,10.777,PASS
+geir,nzv_051_uint64_4x8,uint64,"(4, 8)",{'transpose': True},PASS,FAIL,NA,10.512,NA,NA,PASS
+geir,nzv_052_uint64_16x33,uint64,"(16, 33)",{'transpose': True},PASS,FAIL,NA,10.022,NA,NA,PASS
+geir,nzv_053_uint64_1x1,uint64,"(1, 1)",{'transpose': True},PASS,FAIL,NA,6.767,NA,NA,PASS
+geir,nzv_054_uint64_128x65,uint64,"(128, 65)",{'transpose': True},PASS,FAIL,NA,9.933,NA,NA,PASS
+geir,nzv_055_uint64_2x3,uint64,"(2, 3)",{'transpose': True},PASS,FAIL,NA,7.910,NA,NA,PASS
+geir,nzv_056_bool_4x8,bool,"(4, 8)",{'transpose': True},PASS,PASS,61.3,11.631,5.270,7.613,PASS
+geir,nzv_057_bool_16x33,bool,"(16, 33)",{'transpose': True},PASS,PASS,65.1,11.759,5.536,7.997,PASS
+geir,nzv_058_bool_1x1,bool,"(1, 1)",{'transpose': True},PASS,PASS,50.5,7.027,7.187,10.381,PASS
+geir,nzv_059_bool_128x65,bool,"(128, 65)",{'transpose': True},PASS,PASS,60.9,12.043,5.057,7.304,PASS
+geir,nzv_060_bool_2x3,bool,"(2, 3)",{'transpose': True},PASS,PASS,61.5,7.948,7.738,11.177,PASS
+geir,nzv_bd_allzero,float32,"(8, 8)",{'transpose': True},PASS,PASS,17.0,8.685,1.957,2.827,PASS
+geir,nzv_bd_allnz,float32,"(8, 8)",{'transpose': True},PASS,PASS,46.7,10.539,4.431,6.401,PASS
+geir,nzv_bd_naninf,float32,"(4, 4)",{'transpose': True},PASS,PASS,46.8,10.629,4.403,6.360,PASS
+geir,nzv_dfx_rank1,float32,"(16,)",{'transpose': True},"ERROR: GEIR execution failed (rc=255): [TTK-GEIR] RunGraph failed: -1, error: E89999: Inner Error!
+E89999[PID: 1867416] 2026-08-10-01:14:49.206.832 (E89999):  op[op1], Dim num of x should be 2[FUNC:NonZeroWi",NA,NA,NA,NA,NA,PASS(正确拒收:E89999)
+geir,nzv_dfx_transpose_false,float32,"(4, 4)",{'transpose': False},"ERROR: GEIR execution failed (rc=255): [TTK-GEIR] RunGraph failed: -1, error: EZ9999: Inner Error!
+EZ9999[PID: 1867752] 2026-08-10-01:15:05.539.338 (EZ9999):  NonZeroWithValue A5 only supports transpose=true",NA,NA,NA,NA,NA,PASS(正确拒收:EZ9999)

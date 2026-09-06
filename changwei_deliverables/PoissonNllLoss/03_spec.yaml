@@ -1,0 +1,82 @@
+# PoissonNllLoss — L0 spec (A5 / arch35 / Ascend950)
+# 语义:泊松分布负对数似然损失。log_input=True: loss=exp(input_x)-target*input_x;
+#      log_input=False: loss=input_x-target*log(input_x+eps);full=True 加斯特林项;reduction none/mean/sum。
+# 支持面全对齐 A2(canndev tbe/impl/poisson_nll_loss.py + proto nn_norm_ops);接口面亦对齐 A2(同样无 aclnn)。
+
+op:
+  name: poisson_nll_loss
+  optype: PoissonNllLoss                 # REG_OP(PoissonNllLoss);PyTorch torch.nn.PoissonNLLLoss
+  category: loss_reduction
+  paradigms: [ElementWise, Reduction]
+  description: "逐元素泊松 NLL 损失 + reduction none/mean/sum;首个 AscendC(arch35)实现"
+
+inputs:
+  - name: input_x                        # 对齐 def.cpp Input("input_x") 与 proto REG_OP
+    dtype_set: [float16, float32]        # A2 tbe dtype 权威;与 target/loss 同 dtype
+    format: ND
+    shape: "任意 rank(动态 shape/rank 支持);非空"
+  - name: target
+    dtype_set: [float16, float32]
+    format: ND
+    shape: "与 input_x 完全相同(严格非广播,infershape 逐维校验,不等→GRAPH_FAILED)"
+
+attrs:
+  - name: log_input
+    dtype: bool
+    default: true
+    constraint: "true: loss=exp(input_x)-target*input_x; false: loss=input_x-target*log(input_x+eps)"
+  - name: full
+    dtype: bool
+    default: false
+    constraint: "true 额外加斯特林近似项(target>1 时);false 不加"
+  - name: eps
+    dtype: float
+    default: 1.0e-8
+    constraint: "≠0(守护 log_input=false 的 log(input_x+eps);eps==0→tiling GRAPH_FAILED)"
+  - name: reduction
+    dtype: string
+    default: "mean"
+    constraint: "none / mean / sum(tiling strcmp 三分支;非法字符串→GRAPH_FAILED)"
+
+outputs:
+  - name: loss
+    dtype_rule: "= input_x.dtype"
+    format: ND
+    shape_rule: |
+      reduction=none → 与 input_x 相同
+      reduction=mean/sum → 标量
+    data_dependent_shape: false
+
+compute:
+  intermediate_dtype: float32            # fp16 输入内部提升 fp32(exp/log/mul/sub 及归约累加),末位 cast 回 fp16
+  formula: |
+    log_input=True:  loss = exp(input_x) - target*input_x
+    log_input=False: loss = input_x - target*log(input_x + eps)
+    full=True:       stirling = target*log(target) - target + 0.5*log(2π*target)  (target>1) else 0
+                     loss = loss + stirling
+  reduction_fold: "mean 的 1/N(meanCof) 折进标量;sum/mean 两阶段确定性归约,无 atomic,bitwise 可复现"
+
+constraints:
+  - "严格 input_x.shape == target.shape(非广播;A2 入口 operator.eq 硬校验,compute 层 broadcast 为死代码)"
+  - "input_x/target/loss 同 dtype(不支持混合 fp16+fp32)"
+  - "eps ≠ 0"
+  - "reduction ∈ {none, mean, sum}"
+  - "空 tensor(元素总数 0)一律拒绝(totalIdx==0 → GRAPH_FAILED),无可空轴"
+
+precision:
+  method: threshold                      # 计算类(含 exp/log/减法/求和),非 bitwise
+  tol: "float32=1e-4 / float16=1e-3"
+  three_way: "需 GPU(浮点输出):NPU / CPU golden / GPU benchmark;golden 对标 torch PoissonNLLLoss + A2 TBE"
+
+pathways: [ge]                           # 仅 GE(geir),对齐 A2;aclnn_exclude 不生成 aclnn;无 tf/onnx
+
+platforms:                              # 整体支持范围。arch22(910 系)为 A2 既有 TBE(非本次交付);
+                                        # arch35(ascend950)为本次 AscendC 首实现(def 仅 AddConfig ascend950)。
+  - {name: Ascend910,    arch: arch22, impl: TBE,    note: "A2 既有 TBE(原始范围,非本次交付)"}
+  - {name: Ascend910B,   arch: arch22, impl: TBE,    note: "A2 既有 TBE(原始范围,非本次交付)"}
+  - {name: Ascend910_93, arch: arch22, impl: TBE,    note: "A2 既有 TBE(原始范围,非本次交付)"}
+  - {name: Ascend950,    arch: arch35, impl: AscendC, note: "本次交付:首个 AscendC 实现"}
+
+reference:
+  pytorch: "torch.nn.PoissonNLLLoss / torch.nn.functional.poisson_nll_loss"
+  a2_tbe: "canndev ops/built-in/tbe/impl/poisson_nll_loss.py"

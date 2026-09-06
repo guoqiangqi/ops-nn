@@ -1,0 +1,19 @@
+﻿项,内容
+判据,"NonZeroWithValue 新精度 三方比对报告；判定内核 官方 cannbot ops-precision-standard / bitwise_match.py(np.array_equal;value 走 uint32 位比对,nan/-0.0/inf 安全)；三方 Golden=numpy CPU(row-major/coord-major) | NPU=Ascend950PR 部署 binary(TTK dump) | GPU=A100 torch.nonzero+mask gather；方法说明 非计算类(搬移/gather)→ bitwise;只比有效前缀 [0:N](尾部 padding 未定义)。报告层 changwei 自建(§7.2 约定)；四维覆盖 ①正常 ✓  ②低精度type=N/A(仅fp32)  ③inf/nan/极值/近零/-0.0 ✓  ④-1/-2 动态shape ✓；用例数 10；结论 PASS — NPU 与 GPU 均对 golden 逐位一致,且 NPU↔GPU 逐位一致"
+覆盖维度与裁剪理由,待补：需写明 dtype/shape/attr 覆盖面，以及未覆盖项为何「不涉及」
+结论,明细共 10 例；逐例判定见 NonZeroWithValue_new_precision_3way.csv
+复现方法,待补：本阶段未归档复现脚本
+数据来源,raw/ 下工具原始输出：NonZeroWithValue_precision_Overview.csv、precision_3way_detail.csv、precision_detail.csv
+原说明出处,raw/NonZeroWithValue_precision_Overview.csv
+
+testcase,维度,shape,N,npu_N,gpu_N,NPU_vs_golden,GPU_vs_golden,NPU_vs_GPU,verdict
+prec_normal_256x256,①正常,256x256,65536,65536,65536,PASS,PASS,PASS,PASS
+prec_normal_127x129,①正常(非对齐),127x129,16383,16383,16383,PASS,PASS,PASS,PASS
+prec_normal_512x512,①正常,512x512,262144,262144,262144,PASS,PASS,PASS,PASS
+prec_with_inf_256x256,③inf,256x256,65536,65536,65536,PASS,PASS,PASS,PASS
+prec_with_nan_256x256,③nan,256x256,65536,65536,65536,PASS,PASS,PASS,PASS
+prec_extreme_128x128,③极值,128x128,14043,14043,14043,PASS,PASS,PASS,PASS
+prec_near_zero_200x200,③近零,200x200,40000,40000,40000,PASS,PASS,PASS,PASS
+prec_neg_zero_64x64,③-0.0(应判为零),64x64,2730,2730,2730,PASS,PASS,PASS,PASS
+prec_dyn_1x17,④动态shape(1×17细长),1x17,8,8,8,PASS,PASS,PASS,PASS
+prec_dyn_6151x1,④动态shape(6151×1细长),6151x1,3075,3075,3075,PASS,PASS,PASS,PASS

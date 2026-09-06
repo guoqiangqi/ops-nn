@@ -1,0 +1,133 @@
+﻿项,内容
+支持通路范围,"kernel=✅(见原三档) / geir=✅(GE 图+融合 pass) / aclnn=❌ / e2e=❌ / tf=❌(A2 仅 GE 图+融合 pass,A5 对齐不新增)"
+依据,01_requirement.md §3.3(canndev 源码 + torch_npu 二进制逐条核实;与 02/06/07 一致)
+判据,"int8 输出(y1/y2)quant(绝对误差<=1 LSB);浮点输出(x/y fp16/bf16,scale fp32)cross_check L1;三方 GPU-A100 torch 拼接。121/121 PASS。注:mq_dfx_empty 为负向用例(空 tensor),按 step5-verify §5.4 不跑三方,device_us=NA 属预期"
+覆盖与裁剪,"geir 121 例:fp16/bf16 x (N,D) 五形态(4x64/16x128/1x32/64x256/8x8192) x x1 TensorList 长度 1/2/3/5 x smoothNum 0/1/2(smooth_scale 可选输入 None 占位),含空 tensor DFX。TensorList 变参口经 TTK create_dynamic_input_byindex 按 IR 位置挂载后全通"
+结论,有效通过 121/121(正常 PASS 121 + DFX 正确拒收 0)
+三方精度,cross_check/quant 覆盖 121/121 行
+三方性能,三方性能腿覆盖 121/121 行(device_us 实测;fold=1.444)
+复现方法,python3 -m ttk geir -i multi_add_rms_norm_dynamic_quant_geir.csv --plugin <ops-nn>/norm/multi_add_rms_norm_dynamic_quant/tests/assets/ ...(同上 cross_check)
+
+通路,testcase,dtype,shape,attributes,precision_status,xpu_status,xpu_device_us,npu_perf_us,raw_G/N,folded_G/N,结论
+── 通路 geir｜mq_geir_fixed 段:121 例 ──
+geir,mq_001_flo_4x64_k1_sm0,"('float16',)","((4, 64),)",{'epsilon': 1e-06},PASS,PASS,4.5,6.079,0.748,1.081,PASS
+geir,mq_002_flo_4x64_k1_sm1,"('float16',)","((4, 64),)",{'epsilon': 1e-06},PASS,PASS,4.5,5.938,0.766,1.107,PASS
+geir,mq_003_flo_4x64_k1_sm2,"('float16',)","((4, 64),)",{'epsilon': 1e-06},PASS,PASS,4.6,6.714,0.690,0.996,PASS
+geir,mq_004_flo_4x64_k2_sm0,"('float16', 'float16')","((4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.6,6.124,0.751,1.085,PASS
+geir,mq_005_flo_4x64_k2_sm1,"('float16', 'float16')","((4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.5,5.920,0.758,1.096,PASS
+geir,mq_006_flo_4x64_k2_sm2,"('float16', 'float16')","((4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,5.0,6.402,0.775,1.119,PASS
+geir,mq_007_flo_4x64_k3_sm0,"('float16', 'float16', 'float16')","((4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.6,6.341,0.724,1.046,PASS
+geir,mq_008_flo_4x64_k3_sm1,"('float16', 'float16', 'float16')","((4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.6,6.241,0.740,1.069,PASS
+geir,mq_009_flo_4x64_k3_sm2,"('float16', 'float16', 'float16')","((4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,5.0,6.580,0.755,1.091,PASS
+geir,mq_010_flo_4x64_k5_sm0,"('float16', 'float16', 'float16', 'float16', 'float16')","((4, 64), (4, 64), (4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.7,6.511,0.719,1.038,PASS
+geir,mq_011_flo_4x64_k5_sm1,"('float16', 'float16', 'float16', 'float16', 'float16')","((4, 64), (4, 64), (4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.7,6.583,0.720,1.040,PASS
+geir,mq_012_flo_4x64_k5_sm2,"('float16', 'float16', 'float16', 'float16', 'float16')","((4, 64), (4, 64), (4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,5.1,6.820,0.742,1.072,PASS
+geir,mq_013_flo_16x128_k1_sm0,"('float16',)","((16, 128),)",{'epsilon': 1e-06},PASS,PASS,4.8,7.338,0.655,0.947,PASS
+geir,mq_014_flo_16x128_k1_sm1,"('float16',)","((16, 128),)",{'epsilon': 1e-06},PASS,PASS,4.8,7.327,0.662,0.956,PASS
+geir,mq_015_flo_16x128_k1_sm2,"('float16',)","((16, 128),)",{'epsilon': 1e-06},PASS,PASS,5.2,7.596,0.678,0.979,PASS
+geir,mq_016_flo_16x128_k2_sm0,"('float16', 'float16')","((16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.9,7.532,0.645,0.932,PASS
+geir,mq_017_flo_16x128_k2_sm1,"('float16', 'float16')","((16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.5,7.481,0.599,0.865,PASS
+geir,mq_018_flo_16x128_k2_sm2,"('float16', 'float16')","((16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,5.3,8.046,0.659,0.951,PASS
+geir,mq_019_flo_16x128_k3_sm0,"('float16', 'float16', 'float16')","((16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.8,8.993,0.536,0.774,PASS
+geir,mq_020_flo_16x128_k3_sm1,"('float16', 'float16', 'float16')","((16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,5.0,7.462,0.666,0.962,PASS
+geir,mq_021_flo_16x128_k3_sm2,"('float16', 'float16', 'float16')","((16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,5.4,8.448,0.638,0.922,PASS
+geir,mq_022_flo_16x128_k5_sm0,"('float16', 'float16', 'float16', 'float16', 'float16')","((16, 128), (16, 128), (16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.6,7.941,0.582,0.840,PASS
+geir,mq_023_flo_16x128_k5_sm1,"('float16', 'float16', 'float16', 'float16', 'float16')","((16, 128), (16, 128), (16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.9,7.594,0.648,0.936,PASS
+geir,mq_024_flo_16x128_k5_sm2,"('float16', 'float16', 'float16', 'float16', 'float16')","((16, 128), (16, 128), (16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,5.5,7.998,0.691,0.999,PASS
+geir,mq_025_flo_1x32_k1_sm0,"('float16',)","((1, 32),)",{'epsilon': 1e-06},PASS,PASS,4.2,5.737,0.723,1.045,PASS
+geir,mq_026_flo_1x32_k1_sm1,"('float16',)","((1, 32),)",{'epsilon': 1e-06},PASS,PASS,4.2,5.933,0.708,1.023,PASS
+geir,mq_027_flo_1x32_k1_sm2,"('float16',)","((1, 32),)",{'epsilon': 1e-06},PASS,PASS,4.3,6.236,0.685,0.989,PASS
+geir,mq_028_flo_1x32_k2_sm0,"('float16', 'float16')","((1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.2,5.789,0.731,1.055,PASS
+geir,mq_029_flo_1x32_k2_sm1,"('float16', 'float16')","((1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.1,5.870,0.704,1.016,PASS
+geir,mq_030_flo_1x32_k2_sm2,"('float16', 'float16')","((1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.3,6.382,0.675,0.975,PASS
+geir,mq_031_flo_1x32_k3_sm0,"('float16', 'float16', 'float16')","((1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.2,6.165,0.688,0.993,PASS
+geir,mq_032_flo_1x32_k3_sm1,"('float16', 'float16', 'float16')","((1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.3,6.058,0.707,1.021,PASS
+geir,mq_033_flo_1x32_k3_sm2,"('float16', 'float16', 'float16')","((1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.5,6.242,0.718,1.037,PASS
+geir,mq_034_flo_1x32_k5_sm0,"('float16', 'float16', 'float16', 'float16', 'float16')","((1, 32), (1, 32), (1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.2,6.371,0.667,0.964,PASS
+geir,mq_035_flo_1x32_k5_sm1,"('float16', 'float16', 'float16', 'float16', 'float16')","((1, 32), (1, 32), (1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.4,6.449,0.678,0.979,PASS
+geir,mq_036_flo_1x32_k5_sm2,"('float16', 'float16', 'float16', 'float16', 'float16')","((1, 32), (1, 32), (1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.5,6.632,0.671,0.969,PASS
+geir,mq_037_flo_64x256_k1_sm0,"('float16',)","((64, 256),)",{'epsilon': 1e-06},PASS,PASS,5.0,7.556,0.663,0.958,PASS
+geir,mq_038_flo_64x256_k1_sm1,"('float16',)","((64, 256),)",{'epsilon': 1e-06},PASS,PASS,5.2,7.544,0.691,0.998,PASS
+geir,mq_039_flo_64x256_k1_sm2,"('float16',)","((64, 256),)",{'epsilon': 1e-06},PASS,PASS,5.5,8.280,0.663,0.958,PASS
+geir,mq_040_flo_64x256_k2_sm0,"('float16', 'float16')","((64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.0,7.044,0.707,1.021,PASS
+geir,mq_041_flo_64x256_k2_sm1,"('float16', 'float16')","((64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.2,7.604,0.685,0.990,PASS
+geir,mq_042_flo_64x256_k2_sm2,"('float16', 'float16')","((64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.6,7.749,0.725,1.048,PASS
+geir,mq_043_flo_64x256_k3_sm0,"('float16', 'float16', 'float16')","((64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.1,7.450,0.682,0.985,PASS
+geir,mq_044_flo_64x256_k3_sm1,"('float16', 'float16', 'float16')","((64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,7.0,7.648,0.915,1.322,PASS
+geir,mq_045_flo_64x256_k3_sm2,"('float16', 'float16', 'float16')","((64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.7,7.889,0.721,1.042,PASS
+geir,mq_046_flo_64x256_k5_sm0,"('float16', 'float16', 'float16', 'float16', 'float16')","((64, 256), (64, 256), (64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.0,8.217,0.611,0.882,PASS
+geir,mq_047_flo_64x256_k5_sm1,"('float16', 'float16', 'float16', 'float16', 'float16')","((64, 256), (64, 256), (64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.3,8.680,0.607,0.877,PASS
+geir,mq_048_flo_64x256_k5_sm2,"('float16', 'float16', 'float16', 'float16', 'float16')","((64, 256), (64, 256), (64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.4,8.684,0.618,0.893,PASS
+geir,mq_049_flo_8x8192_k1_sm0,"('float16',)","((8, 8192),)",{'epsilon': 1e-06},PASS,PASS,11.9,6.481,1.836,2.652,PASS
+geir,mq_050_flo_8x8192_k1_sm1,"('float16',)","((8, 8192),)",{'epsilon': 1e-06},PASS,PASS,13.2,7.033,1.877,2.711,PASS
+geir,mq_051_flo_8x8192_k1_sm2,"('float16',)","((8, 8192),)",{'epsilon': 1e-06},PASS,PASS,15.9,9.670,1.644,2.375,PASS
+geir,mq_052_flo_8x8192_k2_sm0,"('float16', 'float16')","((8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,11.8,7.770,1.519,2.194,PASS
+geir,mq_053_flo_8x8192_k2_sm1,"('float16', 'float16')","((8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,13.6,7.478,1.819,2.627,PASS
+geir,mq_054_flo_8x8192_k2_sm2,"('float16', 'float16')","((8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,16.7,10.448,1.598,2.309,PASS
+geir,mq_055_flo_8x8192_k3_sm0,"('float16', 'float16', 'float16')","((8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,13.4,7.907,1.695,2.448,PASS
+geir,mq_056_flo_8x8192_k3_sm1,"('float16', 'float16', 'float16')","((8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,14.8,8.448,1.752,2.531,PASS
+geir,mq_057_flo_8x8192_k3_sm2,"('float16', 'float16', 'float16')","((8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,17.8,11.948,1.490,2.152,PASS
+geir,mq_058_flo_8x8192_k5_sm0,"('float16', 'float16', 'float16', 'float16', 'float16')","((8, 8192), (8, 8192), (8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,14.7,10.087,1.457,2.105,PASS
+geir,mq_059_flo_8x8192_k5_sm1,"('float16', 'float16', 'float16', 'float16', 'float16')","((8, 8192), (8, 8192), (8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,16.9,9.842,1.717,2.480,PASS
+geir,mq_060_flo_8x8192_k5_sm2,"('float16', 'float16', 'float16', 'float16', 'float16')","((8, 8192), (8, 8192), (8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,19.0,12.886,1.474,2.130,PASS
+geir,mq_061_bfl_4x64_k1_sm0,"('bfloat16',)","((4, 64),)",{'epsilon': 1e-06},PASS,PASS,4.6,5.890,0.786,1.135,PASS
+geir,mq_062_bfl_4x64_k1_sm1,"('bfloat16',)","((4, 64),)",{'epsilon': 1e-06},PASS,PASS,4.5,6.412,0.706,1.020,PASS
+geir,mq_063_bfl_4x64_k1_sm2,"('bfloat16',)","((4, 64),)",{'epsilon': 1e-06},PASS,PASS,5.0,6.323,0.786,1.135,PASS
+geir,mq_064_bfl_4x64_k2_sm0,"('bfloat16', 'bfloat16')","((4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.6,6.167,0.744,1.075,PASS
+geir,mq_065_bfl_4x64_k2_sm1,"('bfloat16', 'bfloat16')","((4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.8,6.223,0.763,1.103,PASS
+geir,mq_066_bfl_4x64_k2_sm2,"('bfloat16', 'bfloat16')","((4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.9,6.624,0.746,1.077,PASS
+geir,mq_067_bfl_4x64_k3_sm0,"('bfloat16', 'bfloat16', 'bfloat16')","((4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.7,6.352,0.734,1.060,PASS
+geir,mq_068_bfl_4x64_k3_sm1,"('bfloat16', 'bfloat16', 'bfloat16')","((4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.6,6.391,0.721,1.042,PASS
+geir,mq_069_bfl_4x64_k3_sm2,"('bfloat16', 'bfloat16', 'bfloat16')","((4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,5.0,6.620,0.763,1.102,PASS
+geir,mq_070_bfl_4x64_k5_sm0,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((4, 64), (4, 64), (4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.6,6.691,0.693,1.002,PASS
+geir,mq_071_bfl_4x64_k5_sm1,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((4, 64), (4, 64), (4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,4.7,6.635,0.710,1.025,PASS
+geir,mq_072_bfl_4x64_k5_sm2,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((4, 64), (4, 64), (4, 64), (4, 64), (4, 64))",{'epsilon': 1e-06},PASS,PASS,5.1,6.857,0.739,1.068,PASS
+geir,mq_073_bfl_16x128_k1_sm0,"('bfloat16',)","((16, 128),)",{'epsilon': 1e-06},PASS,PASS,4.9,6.834,0.711,1.027,PASS
+geir,mq_074_bfl_16x128_k1_sm1,"('bfloat16',)","((16, 128),)",{'epsilon': 1e-06},PASS,PASS,4.8,7.286,0.659,0.952,PASS
+geir,mq_075_bfl_16x128_k1_sm2,"('bfloat16',)","((16, 128),)",{'epsilon': 1e-06},PASS,PASS,5.1,7.562,0.680,0.982,PASS
+geir,mq_076_bfl_16x128_k2_sm0,"('bfloat16', 'bfloat16')","((16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.8,7.053,0.681,0.983,PASS
+geir,mq_077_bfl_16x128_k2_sm1,"('bfloat16', 'bfloat16')","((16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.4,6.834,0.648,0.936,PASS
+geir,mq_078_bfl_16x128_k2_sm2,"('bfloat16', 'bfloat16')","((16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,5.3,7.407,0.714,1.032,PASS
+geir,mq_079_bfl_16x128_k3_sm0,"('bfloat16', 'bfloat16', 'bfloat16')","((16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.8,7.344,0.656,0.948,PASS
+geir,mq_080_bfl_16x128_k3_sm1,"('bfloat16', 'bfloat16', 'bfloat16')","((16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.6,7.377,0.621,0.897,PASS
+geir,mq_081_bfl_16x128_k3_sm2,"('bfloat16', 'bfloat16', 'bfloat16')","((16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,5.2,7.610,0.687,0.993,PASS
+geir,mq_082_bfl_16x128_k5_sm0,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((16, 128), (16, 128), (16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.8,7.841,0.615,0.888,PASS
+geir,mq_083_bfl_16x128_k5_sm1,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((16, 128), (16, 128), (16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,4.9,8.072,0.612,0.884,PASS
+geir,mq_084_bfl_16x128_k5_sm2,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((16, 128), (16, 128), (16, 128), (16, 128), (16, 128))",{'epsilon': 1e-06},PASS,PASS,5.0,8.064,0.616,0.890,PASS
+geir,mq_085_bfl_1x32_k1_sm0,"('bfloat16',)","((1, 32),)",{'epsilon': 1e-06},PASS,PASS,4.2,6.005,0.693,1.001,PASS
+geir,mq_086_bfl_1x32_k1_sm1,"('bfloat16',)","((1, 32),)",{'epsilon': 1e-06},PASS,PASS,4.2,5.646,0.744,1.075,PASS
+geir,mq_087_bfl_1x32_k1_sm2,"('bfloat16',)","((1, 32),)",{'epsilon': 1e-06},PASS,PASS,4.2,6.110,0.696,1.005,PASS
+geir,mq_088_bfl_1x32_k2_sm0,"('bfloat16', 'bfloat16')","((1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.2,5.706,0.736,1.063,PASS
+geir,mq_089_bfl_1x32_k2_sm1,"('bfloat16', 'bfloat16')","((1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.1,5.803,0.710,1.026,PASS
+geir,mq_090_bfl_1x32_k2_sm2,"('bfloat16', 'bfloat16')","((1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.3,6.239,0.686,0.991,PASS
+geir,mq_091_bfl_1x32_k3_sm0,"('bfloat16', 'bfloat16', 'bfloat16')","((1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.2,5.681,0.745,1.076,PASS
+geir,mq_092_bfl_1x32_k3_sm1,"('bfloat16', 'bfloat16', 'bfloat16')","((1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.2,6.048,0.703,1.015,PASS
+geir,mq_093_bfl_1x32_k3_sm2,"('bfloat16', 'bfloat16', 'bfloat16')","((1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.4,6.612,0.667,0.963,PASS
+geir,mq_094_bfl_1x32_k5_sm0,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((1, 32), (1, 32), (1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.3,6.099,0.703,1.016,PASS
+geir,mq_095_bfl_1x32_k5_sm1,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((1, 32), (1, 32), (1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.4,6.463,0.676,0.977,PASS
+geir,mq_096_bfl_1x32_k5_sm2,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((1, 32), (1, 32), (1, 32), (1, 32), (1, 32))",{'epsilon': 1e-06},PASS,PASS,4.5,6.548,0.680,0.982,PASS
+geir,mq_097_bfl_64x256_k1_sm0,"('bfloat16',)","((64, 256),)",{'epsilon': 1e-06},PASS,PASS,5.0,7.505,0.669,0.966,PASS
+geir,mq_098_bfl_64x256_k1_sm1,"('bfloat16',)","((64, 256),)",{'epsilon': 1e-06},PASS,PASS,5.2,7.392,0.709,1.024,PASS
+geir,mq_099_bfl_64x256_k1_sm2,"('bfloat16',)","((64, 256),)",{'epsilon': 1e-06},PASS,PASS,5.5,7.582,0.725,1.048,PASS
+geir,mq_100_bfl_64x256_k2_sm0,"('bfloat16', 'bfloat16')","((64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.0,7.033,0.711,1.027,PASS
+geir,mq_101_bfl_64x256_k2_sm1,"('bfloat16', 'bfloat16')","((64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.2,7.512,0.699,1.009,PASS
+geir,mq_102_bfl_64x256_k2_sm2,"('bfloat16', 'bfloat16')","((64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.7,7.587,0.750,1.083,PASS
+geir,mq_103_bfl_64x256_k3_sm0,"('bfloat16', 'bfloat16', 'bfloat16')","((64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.1,7.458,0.681,0.984,PASS
+geir,mq_104_bfl_64x256_k3_sm1,"('bfloat16', 'bfloat16', 'bfloat16')","((64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.3,7.823,0.672,0.971,PASS
+geir,mq_105_bfl_64x256_k3_sm2,"('bfloat16', 'bfloat16', 'bfloat16')","((64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.7,7.997,0.717,1.035,PASS
+geir,mq_106_bfl_64x256_k5_sm0,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((64, 256), (64, 256), (64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.1,8.571,0.592,0.854,PASS
+geir,mq_107_bfl_64x256_k5_sm1,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((64, 256), (64, 256), (64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.3,8.358,0.639,0.923,PASS
+geir,mq_108_bfl_64x256_k5_sm2,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((64, 256), (64, 256), (64, 256), (64, 256), (64, 256))",{'epsilon': 1e-06},PASS,PASS,5.7,8.819,0.651,0.940,PASS
+geir,mq_109_bfl_8x8192_k1_sm0,"('bfloat16',)","((8, 8192),)",{'epsilon': 1e-06},PASS,PASS,11.8,6.491,1.818,2.626,PASS
+geir,mq_110_bfl_8x8192_k1_sm1,"('bfloat16',)","((8, 8192),)",{'epsilon': 1e-06},PASS,PASS,13.6,7.028,1.935,2.795,PASS
+geir,mq_111_bfl_8x8192_k1_sm2,"('bfloat16',)","((8, 8192),)",{'epsilon': 1e-06},PASS,PASS,16.3,9.374,1.739,2.512,PASS
+geir,mq_112_bfl_8x8192_k2_sm0,"('bfloat16', 'bfloat16')","((8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,13.2,7.279,1.813,2.619,PASS
+geir,mq_113_bfl_8x8192_k2_sm1,"('bfloat16', 'bfloat16')","((8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,14.5,7.634,1.899,2.744,PASS
+geir,mq_114_bfl_8x8192_k2_sm2,"('bfloat16', 'bfloat16')","((8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,17.1,10.533,1.623,2.345,PASS
+geir,mq_115_bfl_8x8192_k3_sm0,"('bfloat16', 'bfloat16', 'bfloat16')","((8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,14.0,8.057,1.738,2.510,PASS
+geir,mq_116_bfl_8x8192_k3_sm1,"('bfloat16', 'bfloat16', 'bfloat16')","((8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,14.2,8.251,1.721,2.486,PASS
+geir,mq_117_bfl_8x8192_k3_sm2,"('bfloat16', 'bfloat16', 'bfloat16')","((8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,20.1,11.054,1.818,2.627,PASS
+geir,mq_118_bfl_8x8192_k5_sm0,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((8, 8192), (8, 8192), (8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,15.3,9.875,1.549,2.238,PASS
+geir,mq_119_bfl_8x8192_k5_sm1,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((8, 8192), (8, 8192), (8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,17.6,9.915,1.775,2.564,PASS
+geir,mq_120_bfl_8x8192_k5_sm2,"('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')","((8, 8192), (8, 8192), (8, 8192), (8, 8192), (8, 8192))",{'epsilon': 1e-06},PASS,PASS,20.5,13.117,1.563,2.257,PASS
+geir,mq_dfx_empty,"('float16',)","((0, 64),)",{'epsilon': 1e-06},PASS,PASS,NA,2.739,NA,NA,PASS(边界行为:透传/空进空出/语义传播)

@@ -1,0 +1,11 @@
+﻿项,内容
+算子,group_norm_silu_quant(arch35/Ascend950)
+验证日期,2026-08-07
+用例,"199 例(whitebox 提取+网络补充既定 ~200 集:fp16/bf16 各 100,per-tensor/per-channel/silu 均衡);1 例 GPU 编译回退剔除"
+NPU 侧,"TTK kernel --binary=release --dynamic=false(部署 binary, bin_perf_us),2026-08-07 重测(200 例全 PASS)"
+GPU 基线,"A100-PCIE-40GB torch.compile 融合(nsight kernel time,2026-07-14 基线);GPU 硬件/torch 未变,本次复用——NPU 算子代码改动不影响 GPU 数"
+折算,"vector-bound(GroupNorm 归约+silu 含 exp/rsqrt 超越函数;msprof PipeUtilization 实测 aiv_vec 0.68 > mte2/mte3 0.41/0.42),folded=raw×A100/950 矢量算力比=1.444(19.5/13.5 TF FP32)"
+判据,folded G/N 均值≥1.2(等算力下 NPU 不慢于 GPU 竞品);min 单列定性
+结果,"folded G/N:中位 3.543,均值 11.756 ≥1.2 达标;min 0.318;folded≥1.2 占 169/199=84.9%,≥0.5 占 96.5%"
+残留定性,"folded<0.5 共 7 例,全部为 N4+大C+极小hw+num_groups≈C 的多个极小组形态:GPU compiled 融合内核对 tiny-group 批量更高效,NPU 侧有 per-group 开销——已历两轮优化(split_reduce 1140 使 G=1 大归约 0.17→2.36;many_tiny_groups 1150 提速 5-8.8x),当前为已知优化点非功能 bug"
+复现方法,用例 npu_perf.csv 在 /workspace/zl_tmp/ttk_generalization_cases/group_norm_silu_quant/;NPU 运行 /workspace/zl_tmp/gnsq_reverify_20260807/run_perf.sh;G/N 重算 /workspace/zl_tmp/gnsq_reverify_20260807/recompute.py(compiled 融合基线 gnsq_g_over_n_compiled_detail.csv ÷ fresh bin_perf_us × vector fold 1.444);GPU 基线复跑 /workspace/zl_tmp/gnsq_gpu_perf/test_gnsq_perf.py(PROFILE_TORCH_COMPILE=1)

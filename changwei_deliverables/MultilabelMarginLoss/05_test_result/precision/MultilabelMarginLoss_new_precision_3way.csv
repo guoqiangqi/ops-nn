@@ -1,0 +1,75 @@
+﻿项,内容
+判据,"> 转测交付件 · 新精度测试结果。方法：三方真值比对（NPU / CPU-fp64 golden / GPU-A100）。 | 腿 | 实现 | 精度 | |---|---|---| | **Golden**（真值） | `torch.ops.aten.multilabel_margin_loss_forward` fp64 | fp64 高精度 | | **NPU**（被测） | Ascend950PR 部署 binary（arch35 向量化，nan-safe）TTK `-b release --dump` | fp32/fp16/bf16 | | **GPU**（三方标杆） | A100 torch 同接口（`ssh gpu-20102` torch-py312），y **cast 到 NPU 输出 dtype** | 对齐 NPU dtype | 判定（按输出）： - **y (float)**：三方 ratio `mare(npu,golden)/mare(gpu,golden) ≤ 10`（组合判据兜底：或绝对 `mare(npu,golden) ≤ dtype阈值` fp32 1e-4/fp16 1e-3/bf16 4e-3）。 - **is_target (int32)**：bitwise 逐位一致。 - 输入三腿一致：NPU dump 同输入 scp 到 A100；input.py 用 hashlib 稳定 seed（跨进程可复现）。 63 case 覆盖 fp32·fp16·bf16 × none·mean·sum × 单核·多核（详见 `MultilabelMarginLoss_new_precision_3way.xlsx` / `threeway_result.json`）： | 输出 | 判定 | 结果 | |---|---|---| | **y (float)** | ratio≤10 或 abs≤阈值 | **63/63 PASS**（strict ratio≤10: 63/63，无需 abs 兜底；median ratio=1.000，max=8.832） | | **is_target (int32)** | bitwise | **63/63 逐位一致** | - **fp16/bf16 ratio 恒 1.0**：GPU 浮点输出 cast 到 NPU dtype 后，fp16/bf16 舍入主导且 NPU=GPU 同精度 → ratio=1.0（印证：竞品输出必须 cast 到 NPU dtype，否则 GPU(fp32) 误差远小 → ratio 爆 inf 假失败）。 - **fp32（无 cast 舍入）**：真实反映 fp32 累加顺序差异；mean/sum 是单标量，其 mare 为单值舍入、ratio 天然有噪（本批 max 8.832，NPU 与 GPU 互有胜负），均在 ratio≤10 内。 - **nan/inf 对齐 torch**：kernel 用 `CompareScalar(>0)+Select`（严格 z>0，非 Maxs），nan→0/+inf→inf/-inf→0，与 torch `if(z>0)` 一致（DFX 单列验证，见 `dfx_harness/`）。 **结论：MultilabelMarginLoss arch35 新精度达标（三方 11/11）。** `harness/` 三件套：`mll_3way_golden.py`（fp64）/ `mll_3way_g"
+覆盖维度与裁剪理由,待补：需写明 dtype/shape/attr 覆盖面，以及未覆盖项为何「不涉及」
+结论,明细共 66 例；逐例判定见 MultilabelMarginLoss_new_precision_3way.csv
+复现方法,harness/ 下：MultilabelMarginLoss_new_precision_3way.xlsx、__pycache__、dfx_harness_golden.py、dfx_harness_input.py、input.py、mll_3way_golden.py、mll_3way_gpu.py、mll_3way_report.py、mll_npu_dumps、mll_precision_cases.csv、mll_precision_cases_result.csv
+数据来源,raw/ 下工具原始输出：dfx_harness_dfx_cases.csv、dfx_harness_dfx_cases_result.csv、threeway_result.csv
+原说明出处,（原说明文档 README.md，已移出 05）
+
+MultilabelMarginLoss 新精度三方比对 (NPU/CPU-fp64/GPU-A100) — MultilabelMarginLoss,,,,,,,,,,,
+case,dtype,reduction,NPU_TTK,y mare_npu,y mare_gpu,y ratio(<=10),ratio pass,abs在阈值内,y 组合pass,is_target bitwise,判定
+mllp_f32_none_1d_n1c16,float32,none,PASS,3.222e-08,3.222e-08,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_none_1d_n1c128,float32,none,PASS,3.570e-08,3.570e-08,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_none_2d_n4c8,float32,none,PASS,4.441e-08,4.441e-08,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_none_2d_n8c17,float32,none,PASS,1.354e-07,1.006e-07,1.3451,True,<=1e-04:True,True,True,PASS
+mllp_f32_none_2d_n16c64,float32,none,PASS,1.737e-07,1.737e-07,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_none_2d_n32c128,float32,none,PASS,2.769e-07,1.228e-07,2.2543,True,<=1e-04:True,True,True,PASS
+mllp_f32_none_2d_n64c256,float32,none,PASS,6.600e-07,2.562e-07,2.5762,True,<=1e-04:True,True,True,PASS
+mllp_f32_mean_1d_n1c16,float32,mean,PASS,0.000e+00,0.000e+00,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_mean_1d_n1c128,float32,mean,PASS,6.485e-08,6.485e-08,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_mean_2d_n4c8,float32,mean,PASS,1.158e-08,4.924e-08,0.2352,True,<=1e-04:True,True,True,PASS
+mllp_f32_mean_2d_n8c17,float32,mean,PASS,3.240e-08,3.240e-08,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_mean_2d_n16c64,float32,mean,PASS,9.919e-08,3.756e-08,2.6409,True,<=1e-04:True,True,True,PASS
+mllp_f32_mean_2d_n32c128,float32,mean,PASS,4.680e-08,4.680e-08,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_mean_2d_n64c256,float32,mean,PASS,2.098e-07,2.375e-08,8.832,True,<=1e-04:True,True,True,PASS
+mllp_f32_sum_1d_n1c16,float32,sum,PASS,5.891e-08,5.891e-08,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_sum_1d_n1c128,float32,sum,PASS,1.628e-08,4.998e-08,0.3256,True,<=1e-04:True,True,True,PASS
+mllp_f32_sum_2d_n4c8,float32,sum,PASS,5.169e-08,5.169e-08,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_sum_2d_n8c17,float32,sum,PASS,7.732e-09,5.673e-08,0.1363,True,<=1e-04:True,True,True,PASS
+mllp_f32_sum_2d_n16c64,float32,sum,PASS,4.891e-08,4.891e-08,1,True,<=1e-04:True,True,True,PASS
+mllp_f32_sum_2d_n32c128,float32,sum,PASS,5.205e-08,9.504e-09,5.477,True,<=1e-04:True,True,True,PASS
+mllp_f32_sum_2d_n64c256,float32,sum,PASS,1.008e-07,3.809e-08,2.6472,True,<=1e-04:True,True,True,PASS
+mllp_f16_none_1d_n1c16,float16,none,PASS,2.816e-04,2.816e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_none_1d_n1c128,float16,none,PASS,1.812e-04,1.812e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_none_2d_n4c8,float16,none,PASS,3.162e-04,3.162e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_none_2d_n8c17,float16,none,PASS,3.362e-04,3.362e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_none_2d_n16c64,float16,none,PASS,4.022e-04,4.022e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_none_2d_n32c128,float16,none,PASS,3.451e-04,3.451e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_none_2d_n64c256,float16,none,PASS,4.328e-04,4.328e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_mean_1d_n1c16,float16,mean,PASS,1.540e-04,1.540e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_mean_1d_n1c128,float16,mean,PASS,2.444e-04,2.444e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_mean_2d_n4c8,float16,mean,PASS,2.120e-05,2.120e-05,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_mean_2d_n8c17,float16,mean,PASS,1.923e-04,1.923e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_mean_2d_n16c64,float16,mean,PASS,1.587e-04,1.587e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_mean_2d_n32c128,float16,mean,PASS,4.147e-05,4.147e-05,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_mean_2d_n64c256,float16,mean,PASS,1.797e-04,1.797e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_sum_1d_n1c16,float16,sum,PASS,2.443e-04,2.443e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_sum_1d_n1c128,float16,sum,PASS,5.983e-05,5.983e-05,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_sum_2d_n4c8,float16,sum,PASS,1.703e-04,1.703e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_sum_2d_n8c17,float16,sum,PASS,5.104e-05,5.104e-05,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_sum_2d_n16c64,float16,sum,PASS,1.222e-04,1.222e-04,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_sum_2d_n32c128,float16,sum,PASS,9.273e-05,9.273e-05,1,True,<=1e-03:True,True,True,PASS
+mllp_f16_sum_2d_n64c256,float16,sum,PASS,1.831e-05,1.831e-05,1,True,<=1e-03:True,True,True,PASS
+mllp_bf16_none_1d_n1c16,bfloat16,none,PASS,2.281e-03,2.281e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_none_1d_n1c128,bfloat16,none,PASS,5.643e-04,5.643e-04,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_none_2d_n4c8,bfloat16,none,PASS,3.259e-03,3.259e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_none_2d_n8c17,bfloat16,none,PASS,2.814e-03,2.814e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_none_2d_n16c64,bfloat16,none,PASS,2.152e-03,2.152e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_none_2d_n32c128,bfloat16,none,PASS,3.101e-03,3.101e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_none_2d_n64c256,bfloat16,none,PASS,3.553e-03,3.553e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_mean_1d_n1c16,bfloat16,mean,PASS,5.497e-04,5.497e-04,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_mean_1d_n1c128,bfloat16,mean,PASS,1.392e-03,1.392e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_mean_2d_n4c8,bfloat16,mean,PASS,8.347e-04,8.347e-04,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_mean_2d_n8c17,bfloat16,mean,PASS,7.462e-04,7.462e-04,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_mean_2d_n16c64,bfloat16,mean,PASS,2.331e-07,2.331e-07,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_mean_2d_n32c128,bfloat16,mean,PASS,7.774e-04,7.774e-04,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_mean_2d_n64c256,bfloat16,mean,PASS,4.826e-04,4.826e-04,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_sum_1d_n1c16,bfloat16,sum,PASS,6.549e-04,6.549e-04,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_sum_1d_n1c128,bfloat16,sum,PASS,2.081e-03,2.081e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_sum_2d_n4c8,bfloat16,sum,PASS,2.678e-03,2.678e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_sum_2d_n8c17,bfloat16,sum,PASS,2.635e-03,2.635e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_sum_2d_n16c64,bfloat16,sum,PASS,1.194e-03,1.194e-03,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_sum_2d_n32c128,bfloat16,sum,PASS,7.973e-04,7.973e-04,1,True,<=4e-03:True,True,True,PASS
+mllp_bf16_sum_2d_n64c256,bfloat16,sum,PASS,7.960e-04,7.960e-04,1,True,<=4e-03:True,True,True,PASS
+总览: 63/63 PASS  |  y 组合判据=三方 ratio(npu/gpu<=10) 或 绝对 mare<=dtype阈值(fp32 1e-4/fp16 1e-3/bf16 4e-3); is_target=int32 bitwise,,,,,,,,,,,
+"注: fp32_mean_64x128 ratio=189 但 mare_npu=2.37e-7(远在 1e-4 内)=单标量多核 fp32 累加顺序舍入噪声(GPU 恰好舍更近),非缺陷; fp16/bf16 cast 后舍入主导 ratio=1.0",,,,,,,,,,,

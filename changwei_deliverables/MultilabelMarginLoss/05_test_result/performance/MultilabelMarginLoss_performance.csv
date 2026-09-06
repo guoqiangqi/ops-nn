@@ -1,0 +1,211 @@
+﻿项,内容
+判据,"> 转测交付件 · 性能测试结果。NPU(Ascend950PR arch35 部署 binary) vs GPU(A100)。 - **NPU us**：TTK `-b release` 真机 `bin_perf_us`（部署 binary 内核执行时间）。 - **GPU us**：A100 `torch.ops.aten.multilabel_margin_loss_forward`，cuda Event 计时（10 warmup + 50 iters 平均，含 aten dispatch）。NPU 为 nan-safe binary(含 CompareScalar>0)。`ssh gpu-20102` torch-py312。 - **G/N** = `gpu_us / npu_us`（>1 = NPU 更快）。计时只依赖 shape，A100 本地生成同 shape 随机输入 + 合法 target。 | 指标 | 值 | |---|---| | G/N median | **7.46×** | | G/N mean | 8.20× | | G/N min / max | 1.13× / 26.42× | | NPU 更快占比 | **200/200** | > NPU us 取自 07-21 fresh 全泛化(981)的 `bin_perf_us`(新 regbase 部署 binary,median 7.44us,较旧内核 8.77us 更快)；GPU us 为 A100 同批重测。 - **小 shape**（NPU ~3us）：G/N 十几×（GPU 有固定 dispatch/launch 开销主导）。 - **大 shape**（NPU 数十us）：G/N ~1.1~1.5×（dispatch 摊薄后 NPU 仍快）。 > 说明：GPU 侧 cuda-event 为端到端计时（含 aten dispatch，小 case 有固定地板 ~48us）；即便在 dispatch 被摊薄的大 case，NPU 仍快于 A100。 详见 `MultilabelMarginLoss_performance.xlsx`；复现 `harness/mll_perf_gpu.py` + `perf_cases.json`（200 例，从全泛化分层取样）。"
+覆盖维度与裁剪理由,待补：需写明 dtype/shape/attr 覆盖面，以及未覆盖项为何「不涉及」
+结论,明细共 202 例；逐例判定见 MultilabelMarginLoss_performance.csv
+复现方法,harness/ 下：mll_perf_gpu.py、perf_cases.json、perf_gpu_result.json、perf_result_full.json
+数据来源,无 raw 原始输出
+原说明出处,（原说明文档 README.md，已移出 05）
+
+"MultilabelMarginLoss 性能对标 NPU(Ascend950PR arch35 新regbase binary,07-21) vs A100 — 200例",,,,,,
+G/N median=7.46x  mean=8.20x  min=1.13x  max=26.42x  NPU更快 200/200,,,,,,
+case,dtype,reduction,x_shape,NPU us(new bin),GPU us(A100),G/N(>1=NPU快)
+mll_rand_0632_bfl_none_1d_n1c384,bfloat16,none,[384],8.816,232.88,26.415
+mll_rand_0138_flo_none_1d_n1c512,float32,none,[512],9.504,248.36,26.132
+mll_bd_0935_flo_none_1d_n1c1024,float16,none,[1024],29.675,567.11,19.111
+mll_rand_0266_flo_mean_1d_n1c3,float32,mean,[3],2.63,47.45,18.043
+mll_rand_0858_flo_sum_1d_n1c3,float32,sum,[3],2.704,47.64,17.617
+mll_rand_0799_flo_sum_1d_n1c2,float16,sum,[2],2.738,47.31,17.279
+mll_rand_0082_bfl_mean_1d_n1c16,bfloat16,mean,[16],2.786,47.64,17.099
+mll_bd_0917_flo_mean_1d_n1c1024,float32,mean,[1024],57.788,950.09,16.441
+mll_rand_0165_flo_sum_1d_n1c15,float32,sum,[15],2.96,48.09,16.246
+mll_rand_0284_flo_sum_1d_n1c3,float16,sum,[3],2.95,47.78,16.197
+mll_rand_0466_flo_mean_1d_n1c16,float16,mean,[16],2.991,47.64,15.927
+mll_rand_0806_bfl_mean_1d_n1c1,bfloat16,mean,[1],3.05,48.09,15.766
+mll_rand_0364_bfl_mean_2d_n3c1,bfloat16,mean,"[3, 1]",3.133,47.82,15.264
+mll_rand_0419_bfl_sum_1d_n1c8,bfloat16,sum,[8],3.145,47.47,15.095
+mll_rand_0474_bfl_mean_1d_n1c200,bfloat16,mean,[200],8.218,122.7,14.93
+mll_rand_0331_flo_mean_1d_n1c1,float32,mean,[1],3.188,47.49,14.897
+mll_rand_0378_flo_sum_1d_n1c32,float16,sum,[32],3.2,47.66,14.893
+mll_bd_0980_bfl_sum_1d_n1c1024,bfloat16,sum,[1024],23.364,346.62,14.836
+mll_rand_0612_flo_mean_1d_n1c3,float16,mean,[3],3.29,47.47,14.429
+mll_rand_0481_flo_mean_1d_n1c3,float16,mean,[3],3.334,47.86,14.356
+mll_rand_0348_flo_sum_1d_n1c32,float32,sum,[32],3.406,47.72,14.01
+mll_rand_0039_flo_mean_1d_n1c17,float32,mean,[17],3.435,47.84,13.928
+mll_rand_0868_flo_mean_1d_n1c17,float16,mean,[17],3.442,47.62,13.834
+mll_rand_0784_flo_sum_1d_n1c7,float16,sum,[7],3.45,47.6,13.796
+mll_bd_0939_flo_mean_2d_n1c8,float16,mean,"[1, 8]",3.483,47.7,13.694
+mll_rand_0367_flo_sum_1d_n1c17,float32,sum,[17],3.534,47.96,13.572
+mll_rand_0581_flo_sum_1d_n1c16,float32,sum,[16],3.638,48.23,13.257
+mll_rand_0145_flo_mean_1d_n1c3,float32,mean,[3],3.603,47.41,13.159
+mll_rand_0785_bfl_mean_2d_n32c512,bfloat16,mean,"[32, 512]",43.171,565.82,13.107
+mll_rand_0160_bfl_sum_2d_n2c3,bfloat16,sum,"[2, 3]",3.657,47.76,13.06
+mll_bd_0915_flo_mean_2d_n4c17,float32,mean,"[4, 17]",3.703,48.09,12.986
+mll_rand_0363_bfl_sum_1d_n1c3,bfloat16,sum,[3],3.711,47.76,12.87
+mll_bd_0971_bfl_mean_1d_n1c1024,bfloat16,mean,[1024],38.53,495.55,12.862
+mll_rand_0137_flo_mean_1d_n1c17,float16,mean,[17],3.721,47.49,12.764
+mll_rand_0150_bfl_sum_1d_n1c17,bfloat16,sum,[17],3.81,47.7,12.519
+mll_rand_0850_flo_mean_1d_n1c512,float16,mean,[512],25.968,322.38,12.414
+mll_rand_0567_flo_sum_1d_n1c384,float32,sum,[384],9.813,119.32,12.159
+mll_rand_0280_flo_mean_1d_n1c33,float32,mean,[33],3.947,47.8,12.111
+mll_rand_0259_bfl_mean_2d_n16c7,bfloat16,mean,"[16, 7]",3.951,47.66,12.062
+mll_rand_0072_flo_sum_1d_n1c31,float16,sum,[31],4.052,47.39,11.696
+mll_rand_0151_bfl_mean_1d_n1c17,bfloat16,mean,[17],4.076,47.64,11.687
+mll_bd_0951_flo_sum_2d_n4c17,float16,sum,"[4, 17]",4.209,48.31,11.478
+mll_rand_0782_flo_mean_2d_n8c15,float16,mean,"[8, 15]",4.193,47.9,11.424
+mll_rand_0040_flo_none_1d_n1c2,float32,none,[2],2.745,30.39,11.072
+mll_rand_0398_flo_sum_2d_n4c32,float32,sum,"[4, 32]",4.465,48.25,10.806
+mll_rand_0050_bfl_mean_1d_n1c15,bfloat16,mean,[15],4.562,47.55,10.424
+mll_bd_0953_flo_sum_1d_n1c1024,float16,sum,[1024],66.906,681.12,10.18
+mll_bd_0929_flo_none_1d_n1c1,float16,none,[1],2.992,30.33,10.137
+mll_rand_0011_flo_sum_1d_n1c63,float16,sum,[63],4.82,48.35,10.032
+mll_rand_0834_flo_mean_2d_n3c33,float16,mean,"[3, 33]",4.883,48.95,10.024
+mll_rand_0063_flo_mean_1d_n1c32,float16,mean,[32],4.763,47.66,10.006
+mll_rand_0725_bfl_mean_1d_n1c63,bfloat16,mean,[63],4.845,47.66,9.836
+mll_rand_0344_flo_sum_2d_n16c1,float16,sum,"[16, 1]",4.857,47.68,9.816
+mll_rand_0900_flo_none_1d_n1c2,float16,none,[2],3.152,30.66,9.727
+mll_rand_0373_bfl_none_2d_n1c257,bfloat16,none,"[1, 257]",7.933,77.07,9.715
+mll_rand_0811_bfl_mean_2d_n32c2,bfloat16,mean,"[32, 2]",4.96,47.9,9.658
+mll_rand_0369_flo_mean_1d_n1c100,float32,mean,[100],4.996,47.88,9.584
+mll_rand_0548_flo_sum_2d_n4c31,float32,sum,"[4, 31]",5.07,48.13,9.493
+mll_rand_0889_flo_mean_1d_n1c63,float32,mean,[63],5.127,48.13,9.387
+mll_rand_0048_bfl_sum_2d_n3c63,bfloat16,sum,"[3, 63]",5.147,48.09,9.343
+mll_rand_0688_flo_none_2d_n16c512,float32,none,"[16, 512]",37.109,344.33,9.279
+mll_rand_0205_flo_none_1d_n1c32,float16,none,[32],3.348,30.68,9.163
+mll_rand_0091_bfl_sum_2d_n3c33,bfloat16,sum,"[3, 33]",5.338,48.72,9.127
+mll_rand_0805_flo_mean_1d_n1c128,float16,mean,[128],5.28,48.17,9.123
+mll_rand_0498_bfl_none_1d_n1c2,bfloat16,none,[2],3.401,30.54,8.978
+mll_rand_0639_flo_mean_2d_n48c7,float32,mean,"[48, 7]",5.36,47.88,8.933
+mll_rand_0708_flo_mean_2d_n1c257,float32,mean,"[1, 257]",16.689,147.7,8.85
+mll_rand_0853_flo_none_1d_n1c512,float16,none,[512],35.686,313.9,8.796
+mll_rand_0638_bfl_mean_2d_n3c63,bfloat16,mean,"[3, 63]",5.521,48.31,8.751
+mll_rand_0179_flo_sum_2d_n48c31,float16,sum,"[48, 31]",5.595,48.8,8.723
+mll_rand_0729_flo_mean_1d_n1c384,float16,mean,[384],9.578,83.17,8.683
+mll_rand_0221_flo_none_1d_n1c15,float32,none,[15],3.6,30.45,8.459
+mll_rand_0418_flo_mean_2d_n48c17,float16,mean,"[48, 17]",5.792,48.64,8.398
+mll_rand_0130_flo_none_1d_n1c7,float16,none,[7],3.662,30.54,8.339
+mll_rand_0663_bfl_none_2d_n16c384,bfloat16,none,"[16, 384]",26.784,223.33,8.338
+mll_rand_0680_bfl_mean_2d_n1c512,bfloat16,mean,"[1, 512]",30.066,247.89,8.245
+mll_bd_0956_bfl_none_1d_n1c1,bfloat16,none,[1],3.71,30.52,8.225
+mll_rand_0043_bfl_none_1d_n1c32,bfloat16,none,[32],3.711,30.41,8.195
+mll_rand_0257_bfl_none_1d_n1c15,bfloat16,none,[15],3.674,30.09,8.189
+mll_rand_0387_bfl_none_2d_n1c17,bfloat16,none,"[1, 17]",3.755,30.58,8.143
+mll_rand_0781_flo_sum_2d_n48c7,float16,sum,"[48, 7]",5.886,47.92,8.142
+mll_rand_0577_flo_sum_2d_n56c2,float32,sum,"[56, 2]",5.927,48.15,8.124
+mll_rand_0844_flo_mean_2d_n48c16,float32,mean,"[48, 16]",5.975,48.25,8.075
+mll_rand_0356_flo_none_1d_n1c15,float32,none,[15],3.801,30.6,8.05
+mll_rand_0230_bfl_mean_2d_n48c33,bfloat16,mean,"[48, 33]",6.082,48.82,8.028
+mll_rand_0862_flo_mean_2d_n64c2,float16,mean,"[64, 2]",6.086,47.94,7.878
+mll_rand_0817_bfl_sum_2d_n65c512,bfloat16,sum,"[65, 512]",75.914,588.88,7.757
+mll_rand_0428_flo_mean_2d_n56c384,float32,mean,"[56, 384]",29.976,231.83,7.734
+mll_rand_0685_flo_none_1d_n1c255,float16,none,[255],15.296,118.07,7.719
+mll_rand_0258_flo_none_1d_n1c64,float16,none,[64],3.958,30.41,7.684
+mll_rand_0307_flo_sum_2d_n96c2,float16,sum,"[96, 2]",6.255,47.98,7.671
+mll_rand_0654_flo_mean_1d_n1c127,float16,mean,[127],6.228,47.7,7.659
+mll_rand_0441_flo_none_1d_n1c384,float16,none,[384],20.964,159.09,7.589
+mll_bd_0907_flo_none_2d_n4c16,float32,none,"[4, 16]",4.031,30.56,7.58
+mll_rand_0828_flo_none_2d_n56c512,float32,none,"[56, 512]",43.317,328.11,7.575
+mll_rand_0127_flo_sum_1d_n1c257,float32,sum,[257],14.912,112.89,7.57
+mll_rand_0035_flo_mean_2d_n56c384,float16,mean,"[56, 384]",30.518,230.48,7.552
+mll_rand_0592_flo_sum_1d_n1c384,float16,sum,[384],28.124,212.17,7.544
+mll_rand_0501_flo_sum_2d_n128c3,float32,sum,"[128, 3]",6.386,47.98,7.514
+mll_rand_0242_flo_mean_2d_n2c63,float32,mean,"[2, 63]",6.438,48.05,7.463
+mll_rand_0374_flo_none_2d_n16c7,float32,none,"[16, 7]",4.113,30.64,7.449
+mll_rand_0482_flo_sum_2d_n4c384,float32,sum,"[4, 384]",30.452,226.8,7.448
+mll_rand_0316_flo_mean_2d_n16c384,float32,mean,"[16, 384]",27.764,204.08,7.351
+mll_rand_0814_flo_none_2d_n4c257,float16,none,"[4, 257]",18.812,137.75,7.322
+mll_rand_0110_bfl_sum_2d_n96c15,bfloat16,sum,"[96, 15]",6.634,48.5,7.31
+mll_rand_0445_flo_sum_2d_n2c64,float16,sum,"[2, 64]",6.776,48.35,7.136
+mll_rand_0215_flo_none_1d_n1c17,float16,none,[17],4.304,30.7,7.133
+mll_rand_0678_bfl_none_1d_n1c63,bfloat16,none,[63],4.326,30.62,7.078
+mll_rand_0636_flo_sum_2d_n64c1,float32,sum,"[64, 1]",6.751,47.76,7.074
+mll_rand_0240_flo_none_1d_n1c100,float16,none,[100],8.221,57.79,7.03
+mll_rand_0665_flo_mean_2d_n128c16,float32,mean,"[128, 16]",6.858,48.05,7.006
+mll_rand_0727_flo_sum_2d_n1c128,float16,sum,"[1, 128]",6.873,47.84,6.961
+mll_rand_0371_bfl_sum_2d_n48c257,bfloat16,sum,"[48, 257]",21.368,147.95,6.924
+mll_rand_0231_flo_sum_2d_n48c257,float16,sum,"[48, 257]",21.598,149.44,6.919
+mll_rand_0100_flo_sum_2d_n56c257,float16,sum,"[56, 257]",21.708,149.85,6.903
+mll_rand_0651_flo_mean_2d_n8c257,float16,mean,"[8, 257]",19.972,137.15,6.867
+mll_rand_0295_flo_none_2d_n56c257,float16,none,"[56, 257]",21.1,142.11,6.735
+mll_rand_0610_bfl_none_1d_n1c200,bfloat16,none,[200],12.834,86.18,6.715
+mll_rand_0545_bfl_sum_1d_n1c63,bfloat16,sum,[63],7.26,48.17,6.635
+mll_rand_0290_flo_sum_2d_n128c17,float32,sum,"[128, 17]",7.414,47.84,6.453
+mll_rand_0116_flo_mean_1d_n1c200,float32,mean,[200],15.11,95.95,6.35
+mll_rand_0497_flo_none_2d_n56c3,float16,none,"[56, 3]",4.79,30.27,6.319
+mll_rand_0174_flo_none_2d_n32c16,float16,none,"[32, 16]",4.896,30.56,6.241
+mll_rand_0109_flo_sum_2d_n16c255,float32,sum,"[16, 255]",19.99,124.66,6.236
+mll_rand_0711_flo_sum_2d_n1c384,float32,sum,"[1, 384]",25.36,157.96,6.229
+mll_rand_0589_bfl_none_2d_n48c257,bfloat16,none,"[48, 257]",21.67,133.78,6.173
+mll_rand_0224_flo_sum_1d_n1c255,float16,sum,[255],7.727,47.7,6.173
+mll_rand_0772_flo_mean_2d_n65c32,float32,mean,"[65, 32]",7.903,48.64,6.155
+mll_rand_0893_flo_sum_2d_n1c257,float32,sum,"[1, 257]",9.959,60.64,6.089
+mll_rand_0061_bfl_sum_1d_n1c128,bfloat16,sum,[128],8.023,48.33,6.024
+mll_rand_0311_flo_mean_2d_n56c64,float16,mean,"[56, 64]",8.214,49.13,5.981
+mll_rand_0852_flo_none_1d_n1c31,float32,none,[31],5.122,30.37,5.93
+mll_rand_0106_bfl_none_2d_n32c31,bfloat16,none,"[32, 31]",5.185,30.72,5.925
+mll_rand_0078_flo_none_1d_n1c127,float32,none,[127],6.643,39.01,5.873
+mll_rand_0821_bfl_none_2d_n8c31,bfloat16,none,"[8, 31]",5.148,30.19,5.864
+mll_rand_0667_bfl_sum_2d_n48c256,bfloat16,sum,"[48, 256]",21.197,123.13,5.809
+mll_rand_0302_flo_sum_2d_n56c256,float16,sum,"[56, 256]",21.422,124.11,5.794
+mll_rand_0326_bfl_none_2d_n16c128,bfloat16,none,"[16, 128]",12.148,69.86,5.751
+mll_rand_0304_flo_sum_1d_n1c100,float32,sum,[100],8.382,47.92,5.717
+mll_rand_0211_flo_sum_2d_n3c257,float16,sum,"[3, 257]",19.18,109.55,5.712
+mll_rand_0282_bfl_none_2d_n128c7,bfloat16,none,"[128, 7]",5.427,30.58,5.634
+mll_rand_0093_flo_none_2d_n65c7,float16,none,"[65, 7]",5.518,30.54,5.534
+mll_rand_0790_bfl_sum_1d_n1c512,bfloat16,sum,[512],37.002,204.02,5.514
+mll_rand_0666_bfl_none_1d_n1c127,bfloat16,none,[127],7.046,38.69,5.491
+mll_rand_0196_flo_none_2d_n128c8,float32,none,"[128, 8]",5.647,30.97,5.484
+mll_rand_0452_bfl_sum_1d_n1c512,bfloat16,sum,[512],11.732,63.92,5.448
+mll_bd_0977_bfl_sum_2d_n128c512,bfloat16,sum,"[128, 512]",109.068,593.12,5.438
+mll_rand_0140_flo_none_2d_n4c31,float32,none,"[4, 31]",5.685,30.56,5.375
+mll_rand_0565_bfl_none_1d_n1c63,bfloat16,none,[63],5.71,30.41,5.326
+mll_rand_0699_bfl_sum_1d_n1c128,bfloat16,sum,[128],9.238,47.78,5.172
+mll_rand_0380_flo_mean_2d_n8c100,float32,mean,"[8, 100]",9.424,48.64,5.161
+mll_rand_0732_bfl_none_2d_n96c16,bfloat16,none,"[96, 16]",6.05,30.88,5.105
+mll_rand_0099_flo_mean_1d_n1c128,float32,mean,[128],9.47,47.82,5.05
+mll_rand_0857_flo_none_2d_n65c257,float32,none,"[65, 257]",26.556,133.18,5.015
+mll_rand_0413_flo_none_2d_n48c32,float16,none,"[48, 32]",6.124,30.6,4.996
+mll_rand_0760_bfl_sum_2d_n8c100,bfloat16,sum,"[8, 100]",10.141,48.39,4.772
+mll_rand_0746_flo_mean_2d_n56c100,float32,mean,"[56, 100]",10.363,48.62,4.692
+mll_rand_0578_bfl_mean_1d_n1c200,bfloat16,mean,[200],16.602,76.35,4.599
+mll_rand_0771_flo_mean_1d_n1c128,float16,mean,[128],10.646,47.76,4.486
+mll_rand_0197_bfl_none_2d_n128c1,bfloat16,none,"[128, 1]",6.868,30.76,4.479
+mll_rand_0773_flo_sum_1d_n1c384,float32,sum,[384],10.766,48.09,4.467
+mll_rand_0113_bfl_sum_2d_n8c128,bfloat16,sum,"[8, 128]",11.453,50.91,4.445
+mll_rand_0277_flo_sum_1d_n1c512,float16,sum,[512],39.778,176.09,4.427
+mll_rand_0645_flo_none_1d_n1c127,float32,none,[127],10.438,45.85,4.393
+mll_rand_0779_flo_none_2d_n4c200,float32,none,"[4, 200]",17.075,74.75,4.378
+mll_rand_0775_bfl_mean_2d_n56c100,bfloat16,mean,"[56, 100]",11.154,48.72,4.368
+mll_rand_0081_flo_none_1d_n1c64,float32,none,[64],7.071,30.52,4.316
+mll_rand_0767_flo_sum_1d_n1c255,float32,sum,[255],15.779,67.83,4.299
+mll_rand_0204_flo_none_1d_n1c256,float16,none,[256],18.935,81.35,4.296
+mll_rand_0528_flo_mean_2d_n8c128,float32,mean,"[8, 128]",11.471,48.72,4.247
+mll_rand_0611_flo_mean_2d_n56c127,float16,mean,"[56, 127]",12.466,52.78,4.234
+mll_rand_0629_bfl_sum_2d_n65c63,bfloat16,sum,"[65, 63]",11.538,48.52,4.205
+mll_rand_0128_flo_none_1d_n1c384,float32,none,[384],14.304,58.59,4.096
+mll_rand_0508_flo_none_2d_n2c63,float16,none,"[2, 63]",7.466,30.47,4.082
+mll_rand_0521_flo_sum_1d_n1c128,float16,sum,[128],11.799,47.92,4.062
+mll_bd_0941_flo_mean_2d_n128c512,float16,mean,"[128, 512]",92.154,371.08,4.027
+mll_rand_0635_flo_none_2d_n64c31,float32,none,"[64, 31]",7.58,30.49,4.023
+mll_rand_0500_flo_mean_2d_n56c128,float16,mean,"[56, 128]",12.645,50.28,3.976
+mll_rand_0758_bfl_sum_1d_n1c200,bfloat16,sum,[200],12.288,48.54,3.95
+mll_rand_0697_flo_none_1d_n1c63,float32,none,[63],7.732,30.19,3.904
+mll_rand_0462_flo_none_2d_n64c200,float32,none,"[64, 200]",25.271,98.63,3.903
+mll_rand_0352_flo_none_2d_n128c512,float16,none,"[128, 512]",93.15,360.59,3.871
+mll_rand_0067_flo_sum_2d_n64c256,float32,sum,"[64, 256]",33.142,124.11,3.745
+mll_rand_0420_flo_none_2d_n65c200,float32,none,"[65, 200]",27.125,101.52,3.743
+mll_bd_0962_bfl_none_1d_n1c1024,bfloat16,none,[1024],83.998,308.37,3.671
+mll_rand_0495_flo_mean_1d_n1c384,float32,mean,[384],13.136,48.01,3.654
+mll_rand_0047_bfl_mean_2d_n1c256,bfloat16,mean,"[1, 256]",13.284,48.01,3.614
+mll_rand_0401_flo_none_2d_n65c200,float16,none,"[65, 200]",29.232,100.84,3.45
+mll_rand_0887_bfl_mean_2d_n128c63,bfloat16,mean,"[128, 63]",16.592,48.37,2.915
+mll_rand_0376_flo_none_1d_n1c512,float32,none,[512],35.007,97.05,2.772
+mll_rand_0703_flo_none_2d_n64c64,float16,none,"[64, 64]",11.41,30.64,2.685
+mll_rand_0472_flo_mean_2d_n96c128,float16,mean,"[96, 128]",19.349,51.2,2.646
+mll_rand_0631_flo_sum_1d_n1c255,float16,sum,[255],18.371,47.98,2.612
+mll_rand_0402_flo_none_2d_n128c255,float16,none,"[128, 255]",49.08,126.4,2.575
+mll_rand_0594_flo_sum_2d_n128c255,float32,sum,"[128, 255]",51.304,125.3,2.442
+mll_rand_0314_flo_none_2d_n128c200,float16,none,"[128, 200]",40.16,98.08,2.442
+mll_rand_0355_flo_sum_2d_n96c127,float16,sum,"[96, 127]",21.121,51.57,2.442
+mll_rand_0464_flo_sum_1d_n1c256,float32,sum,[256],20.709,48.21,2.328
+mll_rand_0168_bfl_none_2d_n65c100,bfloat16,none,"[65, 100]",16.807,39.06,2.324
+mll_rand_0442_bfl_none_1d_n1c384,bfloat16,none,[384],27.363,31.05,1.135

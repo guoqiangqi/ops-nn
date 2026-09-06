@@ -1,0 +1,67 @@
+﻿项,内容
+支持通路范围,"kernel=✅(结果见 generalization/+precision/+performance/ 档) / geir=✅ / aclnn=❌(A2 侧无 aclnn 接口,ACLNNTYPE aclnn_exclude) / e2e=❌(torch poisson_nll_loss 为 composite 分解,不经本融合算子)"
+依据,01_requirement.md §3.3(canndev 源码 + torch_npu 二进制逐条核实;与 02/06/07 一致)
+判据,"浮点输出(fp16/fp32)一律 cross_check L1(mare≤5/mere≤1.5/rmse≤1.5,NPU 误差相对 A100 竞品判比值,golden 为 fp64 真值)。注:fp32 标量(mean/sum)输出双侧误差均≈fp32 ulp 地板(≪社区 fp32 标准 2^-13=1.22e-4),比值为归约次序逐例抖动(实测 0.6~6.4),个别例超 1.5 属该判据在此形态下方差大于信号,非内核缺陷(证据见明细 log 与 00_check_findings)"
+覆盖与裁剪,geir 53 例:fp16/fp32 双 dtype × 1D~5D × reduction(none/mean/sum) × log_input/full 开关组合;含 log_input=False 负值域 nan 传播边界 + 4 DFX(eps=0/reduction 非法/shape 不等/空 tensor 透传)
+结论,"有效通过 52/53(正常 PASS 49 + DFX 正确拒收 3);比值型 FAIL 1 例(fp32 地板现象,见判据行)"
+三方精度,cross_check/quant 覆盖 50/53 行
+三方性能,三方性能腿覆盖 50/53 行(device_us 实测;fold=1.444)
+复现方法,python3 -m ttk geir -i poisson_nll_loss_geir.csv --plugin <ops-nn>/loss/poisson_nll_loss/tests/assets/ -b release --xpu-perf --warmup false --pc=4 --seed 42(判据由 spec 按 dtype 路由:浮点 cross_check L1;不带 --compare 覆盖)
+
+通路,testcase,dtype,shape,attributes,precision_status,xpu_status,xpu_device_us,npu_perf_us,raw_G/N,folded_G/N,结论
+── 通路 geir｜pnll_geir_full 段:53 例 ──
+geir,pnll_001_flo_32x512_none,float32,"(32, 512)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,40.6,6.597,6.154,8.890,PASS
+geir,pnll_002_flo_32x512_mean,float32,"(32, 512)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,62.1,7.076,8.776,12.677,PASS
+geir,pnll_003_flo_32x512_sum,float32,"(32, 512)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,16.7,6.367,2.623,3.789,PASS
+geir,pnll_004_flo_8x1024_none,float32,"(8, 1024)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,42.5,5.888,7.218,10.426,PASS
+geir,pnll_005_flo_8x1024_mean,float32,"(8, 1024)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",FAIL,PASS,45.0,7.004,6.425,9.280,FAIL(FAIL)
+geir,pnll_006_flo_8x1024_sum,float32,"(8, 1024)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,19.2,6.050,3.174,4.584,PASS
+geir,pnll_007_flo_2x3x64_none,float32,"(2, 3, 64)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,49.6,5.390,9.202,13.292,PASS
+geir,pnll_008_flo_2x3x64_mean,float32,"(2, 3, 64)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,43.8,5.416,8.087,11.681,PASS
+geir,pnll_009_flo_2x3x64_sum,float32,"(2, 3, 64)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,16.6,5.335,3.112,4.494,PASS
+geir,pnll_010_flo_1x7_none,float32,"(1, 7)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,43.2,5.790,7.461,10.777,PASS
+geir,pnll_011_flo_1x7_mean,float32,"(1, 7)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,46.0,5.208,8.833,12.758,PASS
+geir,pnll_012_flo_1x7_sum,float32,"(1, 7)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,16.8,4.948,3.395,4.904,PASS
+geir,pnll_013_flo_4x4x4x4_none,float32,"(4, 4, 4, 4)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,51.4,5.289,9.718,14.038,PASS
+geir,pnll_014_flo_4x4x4x4_mean,float32,"(4, 4, 4, 4)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,54.1,5.638,9.596,13.860,PASS
+geir,pnll_015_flo_4x4x4x4_sum,float32,"(4, 4, 4, 4)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,12.0,5.415,2.216,3.201,PASS
+geir,pnll_016_flo_128x1_none,float32,"(128, 1)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,37.5,5.314,7.057,10.193,PASS
+geir,pnll_017_flo_128x1_mean,float32,"(128, 1)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,40.7,5.090,7.996,11.550,PASS
+geir,pnll_018_flo_128x1_sum,float32,"(128, 1)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,17.1,5.223,3.274,4.729,PASS
+geir,pnll_019_flo_5_none,float32,"(5,)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,52.8,5.283,9.994,14.436,PASS
+geir,pnll_020_flo_5_mean,float32,"(5,)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,43.8,5.090,8.605,12.430,PASS
+geir,pnll_021_flo_5_sum,float32,"(5,)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,13.8,4.574,3.017,4.358,PASS
+geir,pnll_022_flo_2x3x4x5x6_none,float32,"(2, 3, 4, 5, 6)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,41.7,5.740,7.265,10.494,PASS
+geir,pnll_023_flo_2x3x4x5x6_mean,float32,"(2, 3, 4, 5, 6)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,46.5,5.922,7.852,11.342,PASS
+geir,pnll_024_flo_2x3x4x5x6_sum,float32,"(2, 3, 4, 5, 6)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,17.2,5.448,3.157,4.560,PASS
+geir,pnll_025_flo_32x512_none,float16,"(32, 512)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,54.2,6.054,8.953,12.932,PASS
+geir,pnll_026_flo_32x512_mean,float16,"(32, 512)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,47.6,8.002,5.949,8.592,PASS
+geir,pnll_027_flo_32x512_sum,float16,"(32, 512)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,17.1,6.314,2.708,3.912,PASS
+geir,pnll_028_flo_8x1024_none,float16,"(8, 1024)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,39.9,6.077,6.566,9.484,PASS
+geir,pnll_029_flo_8x1024_mean,float16,"(8, 1024)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,52.0,7.263,7.160,10.342,PASS
+geir,pnll_030_flo_8x1024_sum,float16,"(8, 1024)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,14.9,7.053,2.113,3.051,PASS
+geir,pnll_031_flo_2x3x64_none,float16,"(2, 3, 64)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,42.5,5.351,7.942,11.472,PASS
+geir,pnll_032_flo_2x3x64_mean,float16,"(2, 3, 64)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,59.7,5.996,9.957,14.382,PASS
+geir,pnll_033_flo_2x3x64_sum,float16,"(2, 3, 64)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,13.2,5.690,2.320,3.351,PASS
+geir,pnll_034_flo_1x7_none,float16,"(1, 7)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,53.3,5.206,10.238,14.788,PASS
+geir,pnll_035_flo_1x7_mean,float16,"(1, 7)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,53.4,5.589,9.554,13.801,PASS
+geir,pnll_036_flo_1x7_sum,float16,"(1, 7)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,15.9,5.348,2.973,4.294,PASS
+geir,pnll_037_flo_4x4x4x4_none,float16,"(4, 4, 4, 4)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,55.2,5.440,10.147,14.657,PASS
+geir,pnll_038_flo_4x4x4x4_mean,float16,"(4, 4, 4, 4)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,45.2,5.831,7.752,11.197,PASS
+geir,pnll_039_flo_4x4x4x4_sum,float16,"(4, 4, 4, 4)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,12.1,5.603,2.160,3.119,PASS
+geir,pnll_040_flo_128x1_none,float16,"(128, 1)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,43.6,5.811,7.503,10.838,PASS
+geir,pnll_041_flo_128x1_mean,float16,"(128, 1)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,44.5,5.874,7.576,10.943,PASS
+geir,pnll_042_flo_128x1_sum,float16,"(128, 1)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,13.5,5.516,2.447,3.535,PASS
+geir,pnll_043_flo_5_none,float16,"(5,)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,43.6,5.310,8.211,11.860,PASS
+geir,pnll_044_flo_5_mean,float16,"(5,)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,46.4,5.392,8.605,12.430,PASS
+geir,pnll_045_flo_5_sum,float16,"(5,)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,13.2,5.501,2.400,3.466,PASS
+geir,pnll_046_flo_2x3x4x5x6_none,float16,"(2, 3, 4, 5, 6)","{'log_input': False, 'full': True, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,46.1,6.138,7.511,10.849,PASS
+geir,pnll_047_flo_2x3x4x5x6_mean,float16,"(2, 3, 4, 5, 6)","{'log_input': True, 'full': True, 'eps': 1e-08, 'reduction': 'mean'}",PASS,PASS,55.9,6.257,8.934,12.905,PASS
+geir,pnll_048_flo_2x3x4x5x6_sum,float16,"(2, 3, 4, 5, 6)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'sum'}",PASS,PASS,12.5,5.740,2.178,3.146,PASS
+geir,pnll_bd_logf_neg,float32,"(4, 16)","{'log_input': False, 'full': False, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,14.0,5.070,2.761,3.989,PASS
+geir,pnll_dfx_eps0,float32,"(4, 16)","{'log_input': True, 'full': False, 'eps': 0.0, 'reduction': 'mean'}","ERROR: GEIR execution failed (rc=255): [TTK-GEIR] RunGraph failed: -1, error: EZ9999: Inner Error!
+EZ9999[PID: 2004454] 2026-08-10-02:07:25.162.874 (EZ9999):  eps must not be zero[FUNC:RunTiling][FILE:poisso",NA,NA,NA,NA,NA,PASS(正确拒收:EZ9999)
+geir,pnll_dfx_badred,float32,"(4, 16)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'max'}","ERROR: GEIR execution failed (rc=255): [TTK-GEIR] RunGraph failed: -1, error: EZ9999: Inner Error!
+EZ9999[PID: 2004919] 2026-08-10-02:07:40.932.286 (EZ9999):  Parameter reduction expects 'none', 'mean' or 's",NA,NA,NA,NA,NA,PASS(正确拒收:EZ9999)
+geir,pnll_dfx_shpmismatch,float32,"(4, 16)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'mean'}","ERROR: GEIR execution failed (rc=255): [TTK-GEIR] RunGraph failed: -1, error: [PID: 2005369] 2026-08-10-02:07:58.790.768 Unsupported_Operator(EZ3002): Optype [PoissonNllLoss] of Ops kernel [AIcoreEngine] is",NA,NA,NA,NA,NA,PASS(正确拒收:EZ3002)
+geir,pnll_dfx_empty,float32,"(0, 16)","{'log_input': True, 'full': False, 'eps': 1e-08, 'reduction': 'none'}",PASS,PASS,NA,NA,NA,NA,PASS(边界行为:透传/空进空出/语义传播)

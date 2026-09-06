@@ -1,0 +1,10 @@
+﻿项,内容
+算子,group_norm_silu_quant(arch35/Ascend950)
+验证日期,"2026-07-29(07-18 首轮 8 例,本次扩到 34 例并含 storeA6)"
+方法,"三方真值比对:同一输入,NPU(部署 binary,TTK --binary=release --dump)/ CPU-fp64 golden(numpy GroupNorm+SiLU+量化)/ GPU-A100(torch F.group_norm+silu+quant,浮点输出 cast 到 NPU dtype——关键:不 cast 则 GPU fp32 误差远小,ratio 爆 inf 假失败)"
+判据,"y(int8):abs_error≤1 单标杆(quantization_check scenario3,量化算子标准)+ bitwise 统计;mean/rstd:三方 ratio=mare(NPU,golden)/mare(GPU,golden)≤10(NPU 不劣于 GPU 竞品即达标)。为何:量化 int8 输出 ±1 LSB 是舍入边界固有,绝对误差判据比相对误差更贴;mean/rstd 是统计量,用竞品做标尺可排除 golden 建模偏差"
+覆盖与裁剪,"34 例:fp16/bf16 × per-tensor/per-channel × silu on/off × 全 tilingKey(1000/1100/1110/1120/1130/1140/1150)+ 空 tensor(hw=0)4 例 + storeA bf16 6 例 + inf/nan 2 例(见 raw/infnan2_result.csv,IEEE 一致传播 PASS)。-1/-2 动态 shape 经 GEIR infershape 验证(见 07 自验证);inf/nan 注入走 manual 输入"
+结论,34/34 PASS:y abs≤1 全过(最坏 19/2.36M 差 1 LSB=量化边界 tie);mean/rstd ratio 全 1.0(NPU 与 GPU 竞品误差完全同水平)
+storeA 良性定论,"6 例 bf16 (1,C,7) G=C:NPU meanOut 与 A100 GPU 逐位一致(0 差异),曾按 TTK 默认容差冒红的 meanOut 差异=golden(np 精确舍入) vs 真实器件 fp32 累加的 bf16 舍入边界结,非内核不准"
+空 tensor,"hw=0 时三方 mean/rstd 全 NaN(IEEE 一致传播),y 空进空出,良性"
+复现方法,"harness/{gnsq_3way_golden,gnsq_3way_gpu,gnsq_3way_report}.py + gnsq_npu_dumps/(manifest+npz,存 /workspace/zl_tmp/ttk_generalization_cases/group_norm_silu_quant/gnsq_3way_dumps);GPU 腿 ssh gpu-20102 conda torch-trt-py312;选例/dump 脚本 /workspace/zl_tmp/gnsq_reverify_20260729/{select_3way_cases.py,run_3way.sh,prep_3way_dumps.py}"

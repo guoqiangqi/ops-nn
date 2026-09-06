@@ -1,0 +1,15 @@
+项,内容
+算子,group_norm_silu_quant(arch35/Ascend950)
+验证日期,2026-07-31
+代码基线,"ops-nn 分支 fix/op-binary-json-missing;部署 vendor gnsq_verify_nn;内核 .o 与 07-29 那轮逐位相同(仅编译时间戳 8 字节不同,clang/LLD 版本一致),证明本轮与上轮被测内核完全一致"
+运行模式,"TTK kernel --binary=release --dynamic=false --compare close --pc 4(测部署 binary,不在线编译);TTK 版本 55d82ac"
+golden,"tests/assets/golden.py 已改为 torch 张量算子实现(torch.var_mean/rsqrt/addcmul/F.silu/round+clamp),不用 F.group_norm——后者在每通道 1 元素的退化 shape 上报错"
+覆盖,三集合计 2881 例:full868+cover1831+focus182;tilingKey 全覆盖(含空 tensor key 1000)
+结论,2881/2881 按适用精度标准 PASS;memory_oob 2881/2881 PASS
+TTK 原始判定,"2723 PASS / 158 FAIL。158 例全部且仅是输出0(int8 量化 y)被 TTK 判 binary_equal(逐位相等)不通过;输出1/2(mean,rstd)走 isclose 全通过"
+为何 158 例不算缺陷,"TTK 于 2026-07-30 09:53 由 rev 1771b48(05-30) 升级到 55d82ac。老版 comparison.py 选标准时没有整数分支,int8 沿用 --compare close 走 isclose,吃 CSV 的 atol=absolute_precision=1.0,允许 ±1(量化标准);新版 resolve.py:107-108 加了 _is_int_or_bool→binary_equal,且 binary_equal 完全忽略 absolute_precision。同一份内核、同一份用例,07-29 用老 TTK 是 2881/2881 PASS"
+已排除的其他解释,"(1)内核未变:两个 vendor 包 .o 逐位相同,仅差编译时间戳;(2)golden 不是原因:把改前的 numpy golden 装回插件目录跑同一批 158 例,40 例 FAIL(新 torch golden 39 例),旧的反而略差;(3)输入不是原因:拿 07-29 自己的 dump 重算旧 golden,34 例中已有 4 例与当时 NPU 输出不逐位相等,而当时 TTK 报 100.0% PASS"
+内核正确性证据,"三方对比 40 例/5.03 亿个 int8 元素:NPU vs CPU-fp64 差异 372 处、A100 vs CPU-fp64 差异 344 处、NPU vs A100 差异 104 处,三者 |diff|>1 的元素均为 0。全部 372 处差异都位于量化 .5 分界,到分界距离中位 0.23 fp32 ulp、最大 4.37 ulp。全量 158 例/8.84 亿元素:|diff|>1 为 0 个,差 1 的 372 个(0.000042%)"
+新精度(cross_check)判定,"浮点输出按 L2(最严档 mare≤2.0/mere≤1.2/rmse≤1.2)判:meanOut 34/34 PASS、rstdOut 40/40 PASS,三项比值全部=1.00(rstd 在 37140 个元素上 NPU 与 A100 逐位相同,mean 仅 17 处不同)。int8 的 y 不适用比值判据:A100 在 8 个用例上与 fp64 零误差使分母为 0(比值 inf),且 |t-g|/(|g|+1e-7) 在量化后的小整数上放大;TTK 的 cross_check 本身也只支持 fp16/bf16/fp32"
+待测试侧修复,"TTK 新版对整数 dtype 硬路由 binary_equal,使量化算子的 ±1 判据(CSV absolute_precision)失效。TTK 已实现 requant(|diff|>1 才算错,非 fp8 时 ptol=0),但被 _REQUANT_DTYPES 限制在 fp8。建议 resolve.py 让显式指定的标准优先于整数短路(符合其自身 CLI>Spec.tolerance>默认 的设计)。影响面:所有 int8 量化输出的算子"
+复现方法,"用例集/插件:/workspace/zl_tmp/ttk_generalization_cases/group_norm_silu_quant/{ttk_group_norm_silu_quant_cases_full.csv,cover.csv,gnsq_focus_v2.csv};三方腿脚本见 ../precision/harness/"

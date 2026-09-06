@@ -1,0 +1,79 @@
+# InstanceNormGrad 原型规范(与 op_proto REG_OP + op_info_cfg ini 严格一致)
+# 语义: instance-norm 反向; 输入 (dy,x,variance,mean,gamma) → 输出 (pd_x,pd_gamma,pd_beta)
+#       按 (N,C) 逐 instance 在空间维 (D,H,W) 归约; pd_gamma/pd_beta 再对 N 归约保留 C
+# A2 权威: nn_norm_ops.h:1712 (REG_OP) + nn_norm_ops.cc:2533 (infershape)
+#          + tbe/op_info_cfg/ai_core/{ascend910b,ascend910_93}/aic-*-ops-info.ini
+op: InstanceNormGrad
+description: "Instance Normalization 反向; 逐 (N,C) 空间归约求 pd_x, pd_gamma/pd_beta 再对 N 归约; 无属性, eps 硬编码 1e-6"
+
+inputs:
+  - name: dy
+    param_type: REQUIRED
+    dtype: [float16, float32]
+    format: NDHWC            # 5D
+    shape_rule: "= x 的 shape [N,D,H,W,C]"
+    note: "上游梯度"
+  - name: x
+    param_type: REQUIRED
+    dtype: [float16, float32]
+    format: NDHWC            # 5D
+    shape_rule: "[N,D,H,W,C]"
+    note: "前向输入"
+  - name: variance
+    param_type: REQUIRED
+    dtype: [float16, float32]
+    format: NDHWC            # DHW=1
+    shape_rule: "[N,1,1,1,C] (N,C 同 x, 空间=1)"
+    note: "逐 instance 原始方差(非 rstd); kernel 内部算 rstd=(variance+1e-6)^-0.5"
+  - name: mean
+    param_type: REQUIRED
+    dtype: [float16, float32]
+    format: NDHWC            # DHW=1
+    shape_rule: "= variance 的 shape [N,1,1,1,C]"
+    note: "逐 instance 均值"
+  - name: gamma
+    param_type: REQUIRED
+    dtype: [float16, float32]
+    format: NDHWC
+    shape_rule: "逐通道 1-D [C]; impl 内 reshape 为 [1,1,1,1,C]"
+    note: "scale 权重"
+
+outputs:
+  - name: pd_x
+    dtype: [float16, float32]   # 同 x
+    format: NDHWC
+    shape_rule: "= x 的 shape (infershape: SetShape(x))"
+  - name: pd_gamma
+    dtype: [float16, float32]   # 同 gamma
+    format: NDHWC
+    shape_rule: "= gamma 的 shape (infershape: SetShape(gamma))"
+  - name: pd_beta
+    dtype: [float16, float32]   # 同 gamma
+    format: NDHWC
+    shape_rule: "= gamma 的 shape (infershape: SetShape(gamma))"
+
+attrs: []                       # 无任何属性; epsilon 硬编码 1e-6 不暴露
+
+constraints:
+  epsilon: "固定 1e-6, 内部硬编码, 不作输入/属性 (instance_norm_grad.py:111)"
+  dtype: "仅 float16/float32; 无 bf16 (_check_params check_list, py:34); 八个张量 dtype 必须全部相同(A2 单 dtype 变量建全部 placeholder, py:69; ini 两组组合逐位对应=全 fp16 或全 fp32), A5 host InputCheck 逐张量校验"
+  format: "A2 功能仅 NDHWC 5D; REG_OP doc 列 NCHW/NHWC/NCDHW 但 impl 仅 NDHWC 设 reduce/param 轴(其余非功能)"
+  reduce_axis: "[1,2,3] (空间 D,H,W); param_axis=[0,1,2,3] (pd_gamma/pd_beta 再对 N 归约保留 C)"
+  shape_relations:
+    - "shape(dy) == shape(x)"
+    - "shape(variance) == shape(mean); N,C 同 x, DHW=1"
+    - "gamma 逐通道 1-D [C]"
+  a5_extensions: "本文件描述 A2(canndev)权威原型; A5(arch35) 在其之上放宽三处, 详见 01_requirement.md §5 —— format 并列增配 ND(NDHWC 保留), 张量 rank 放宽到 >= 2(首维 N/末维 C/中间维乘积 M), 任一维为 0 的空张量走 tilingKey 500"
+  outputs_always_produced: "pd_x/pd_gamma/pd_beta 三输出恒产出; 无 is_require 开关; infershape 无校验分支, 恒 GRAPH_SUCCESS"
+  numerics: "fp16 输入整体 cast fp32 归约, 输出 cast 回 fp16; rstd=1/sqrt (可 Newton-Raphson 精化)"
+  pathways:
+    ge_graph: "支持 (REG_OP + COMMON_INFER_FUNC_REG + ini)"
+    tf: "支持 (tf_plugin/instance_norm_grad_plugin.cc + tf_scope_fusion_passes/scope_instancenorm_grad_pass)"
+    onnx: "不支持 (onnx_plugin 仅前向 InstanceNormalization)"
+    caffe: "不支持"
+    torch_single_op: "不支持 (libtorch_npu.so 0 引用 aclnnInstanceNormGrad)"
+    torch_graph: "不支持 (无 aclnn 后端 + torch_npu 0 引用)"
+    aclnn: "不支持 (canndev 无 op_api/aclnnInstanceNormGrad)"
+  socs_A2: [ascend910b, ascend910_93]   # 910B / 910C, 本次对齐基线
+  socs_A5: [ascend950]                  # 本次新增, 能力边界对齐 A2 (arch35/DAV_3510)
+  prototype_diff_A5_vs_A2: "无; 只追加 AddConfig(ascend950), 不改 I/O, 不加 bf16/attr, 不碰 A2 config"

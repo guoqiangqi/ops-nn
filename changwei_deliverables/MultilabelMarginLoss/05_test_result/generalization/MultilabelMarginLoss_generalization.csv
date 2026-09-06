@@ -1,0 +1,990 @@
+﻿项,内容
+判据,待补：原始说明未记录判据（阈值/容差及其选取理由）
+覆盖维度与裁剪理由,待补：需写明 dtype/shape/attr 覆盖面，以及未覆盖项为何「不涉及」
+结论,明细共 982 例；逐例判定见 MultilabelMarginLoss_generalization.csv
+复现方法,待补：本阶段未归档复现脚本
+数据来源,无 raw 原始输出
+原说明出处,无
+
+testcase,input_dtypes,attributes(reduction),input_shapes,output_shapes,bin_tiling_key,bin_precision,precision_status,memory_oob_status,bin_perf_us
+mll_rand_0631_flo_sum_1d_n1c255,"('float16', 'int32')",{'reduction': 'sum'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.371
+mll_rand_0495_flo_mean_1d_n1c384,"('float32', 'int32')",{'reduction': 'mean'},"((384,), (384,))","((1,), (384,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,13.136
+mll_rand_0767_flo_sum_1d_n1c255,"('float32', 'int32')",{'reduction': 'sum'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.779
+mll_bd_0974_bfl_sum_1d_n1c1,"('bfloat16', 'int32')",{'reduction': 'sum'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.681
+mll_rand_0861_bfl_mean_1d_n1c7,"('bfloat16', 'int32')",{'reduction': 'mean'},"((7,), (7,))","((1,), (7,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.758
+mll_rand_0078_flo_none_1d_n1c127,"('float32', 'int32')",{'reduction': 'none'},"((127,), (127,))","((1,), (127,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.643
+mll_bd_0956_bfl_none_1d_n1c1,"('bfloat16', 'int32')",{'reduction': 'none'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.71
+mll_rand_0746_flo_mean_2d_n56c100,"('float32', 'int32')",{'reduction': 'mean'},"((56, 100), (56, 100))","((1,), (56, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.363
+mll_rand_0789_bfl_sum_2d_n4c200,"('bfloat16', 'int32')",{'reduction': 'sum'},"((4, 200), (4, 200))","((1,), (4, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.446
+mll_rand_0454_bfl_none_2d_n16c31,"('bfloat16', 'int32')",{'reduction': 'none'},"((16, 31), (16, 31))","((16,), (16, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.403
+mll_rand_0830_flo_mean_1d_n1c33,"('float16', 'int32')",{'reduction': 'mean'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.011
+mll_rand_0693_flo_none_1d_n1c256,"('float16', 'int32')",{'reduction': 'none'},"((256,), (256,))","((1,), (256,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.198
+mll_rand_0801_flo_sum_2d_n65c31,"('float16', 'int32')",{'reduction': 'sum'},"((65, 31), (65, 31))","((1,), (65, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.532
+mll_rand_0783_flo_mean_2d_n48c15,"('float16', 'int32')",{'reduction': 'mean'},"((48, 15), (48, 15))","((1,), (48, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.714
+mll_rand_0689_flo_none_2d_n16c31,"('float16', 'int32')",{'reduction': 'none'},"((16, 31), (16, 31))","((16,), (16, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.776
+mll_rand_0228_flo_none_2d_n16c257,"('float32', 'int32')",{'reduction': 'none'},"((16, 257), (16, 257))","((16,), (16, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.424
+mll_bd_0969_bfl_mean_2d_n4c17,"('bfloat16', 'int32')",{'reduction': 'mean'},"((4, 17), (4, 17))","((1,), (4, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.191
+mll_rand_0737_flo_sum_2d_n65c16,"('float32', 'int32')",{'reduction': 'sum'},"((65, 16), (65, 16))","((1,), (65, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.338
+mll_rand_0769_flo_sum_2d_n1c15,"('float32', 'int32')",{'reduction': 'sum'},"((1, 15), (1, 15))","((1,), (1, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.862
+mll_rand_0335_flo_sum_2d_n3c512,"('float32', 'int32')",{'reduction': 'sum'},"((3, 512), (3, 512))","((1,), (3, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,36.077
+mll_rand_0486_flo_sum_2d_n3c63,"('float32', 'int32')",{'reduction': 'sum'},"((3, 63), (3, 63))","((1,), (3, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.618
+mll_rand_0053_flo_sum_2d_n2c200,"('float32', 'int32')",{'reduction': 'sum'},"((2, 200), (2, 200))","((1,), (2, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.809
+mll_rand_0764_flo_sum_2d_n2c255,"('float32', 'int32')",{'reduction': 'sum'},"((2, 255), (2, 255))","((1,), (2, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.462
+mll_rand_0262_flo_sum_2d_n8c32,"('float32', 'int32')",{'reduction': 'sum'},"((8, 32), (8, 32))","((1,), (8, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.596
+mll_bd_0925_flo_sum_2d_n4c16,"('float32', 'int32')",{'reduction': 'sum'},"((4, 16), (4, 16))","((1,), (4, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.966
+mll_rand_0705_flo_sum_2d_n8c3,"('float32', 'int32')",{'reduction': 'sum'},"((8, 3), (8, 3))","((1,), (8, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.931
+mll_rand_0396_flo_sum_2d_n8c17,"('float32', 'int32')",{'reduction': 'sum'},"((8, 17), (8, 17))","((1,), (8, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.276
+mll_rand_0548_flo_sum_2d_n4c31,"('float32', 'int32')",{'reduction': 'sum'},"((4, 31), (4, 31))","((1,), (4, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.07
+mll_rand_0144_flo_sum_2d_n96c15,"('float32', 'int32')",{'reduction': 'sum'},"((96, 15), (96, 15))","((1,), (96, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.447
+mll_rand_0672_flo_sum_2d_n2c200,"('float32', 'int32')",{'reduction': 'sum'},"((2, 200), (2, 200))","((1,), (2, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.108
+mll_rand_0514_flo_sum_2d_n16c31,"('float32', 'int32')",{'reduction': 'sum'},"((16, 31), (16, 31))","((1,), (16, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.536
+mll_rand_0648_flo_sum_2d_n1c17,"('float32', 'int32')",{'reduction': 'sum'},"((1, 17), (1, 17))","((1,), (1, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.068
+mll_rand_0576_flo_sum_2d_n16c63,"('float32', 'int32')",{'reduction': 'sum'},"((16, 63), (16, 63))","((1,), (16, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.249
+mll_rand_0896_flo_sum_2d_n8c7,"('float32', 'int32')",{'reduction': 'sum'},"((8, 7), (8, 7))","((1,), (8, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.695
+mll_rand_0149_flo_sum_2d_n2c127,"('float32', 'int32')",{'reduction': 'sum'},"((2, 127), (2, 127))","((1,), (2, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.024
+mll_rand_0114_flo_sum_2d_n65c3,"('float32', 'int32')",{'reduction': 'sum'},"((65, 3), (65, 3))","((1,), (65, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.336
+mll_rand_0250_flo_sum_2d_n48c384,"('float32', 'int32')",{'reduction': 'sum'},"((48, 384), (48, 384))","((1,), (48, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.078
+mll_bd_0923_flo_sum_2d_n128c512,"('float32', 'int32')",{'reduction': 'sum'},"((128, 512), (128, 512))","((1,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,98.536
+mll_rand_0139_flo_sum_2d_n32c200,"('float32', 'int32')",{'reduction': 'sum'},"((32, 200), (32, 200))","((1,), (32, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,17.438
+mll_rand_0301_flo_sum_2d_n96c16,"('float32', 'int32')",{'reduction': 'sum'},"((96, 16), (96, 16))","((1,), (96, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.476
+mll_rand_0731_flo_sum_2d_n8c1,"('float32', 'int32')",{'reduction': 'sum'},"((8, 1), (8, 1))","((1,), (8, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.452
+mll_rand_0664_flo_sum_2d_n16c2,"('float32', 'int32')",{'reduction': 'sum'},"((16, 2), (16, 2))","((1,), (16, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.546
+mll_rand_0279_flo_sum_2d_n32c63,"('float32', 'int32')",{'reduction': 'sum'},"((32, 63), (32, 63))","((1,), (32, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.734
+mll_rand_0577_flo_sum_2d_n56c2,"('float32', 'int32')",{'reduction': 'sum'},"((56, 2), (56, 2))","((1,), (56, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.927
+mll_rand_0507_flo_sum_2d_n65c1,"('float32', 'int32')",{'reduction': 'sum'},"((65, 1), (65, 1))","((1,), (65, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.517
+mll_rand_0845_flo_sum_2d_n2c33,"('float32', 'int32')",{'reduction': 'sum'},"((2, 33), (2, 33))","((1,), (2, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.398
+mll_rand_0109_flo_sum_2d_n16c255,"('float32', 'int32')",{'reduction': 'sum'},"((16, 255), (16, 255))","((1,), (16, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.99
+mll_rand_0290_flo_sum_2d_n128c17,"('float32', 'int32')",{'reduction': 'sum'},"((128, 17), (128, 17))","((1,), (128, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.414
+mll_rand_0655_flo_sum_2d_n48c8,"('float32', 'int32')",{'reduction': 'sum'},"((48, 8), (48, 8))","((1,), (48, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.106
+mll_rand_0121_flo_sum_2d_n65c257,"('float32', 'int32')",{'reduction': 'sum'},"((65, 257), (65, 257))","((1,), (65, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,36.714
+mll_rand_0562_flo_sum_2d_n16c7,"('float32', 'int32')",{'reduction': 'sum'},"((16, 7), (16, 7))","((1,), (16, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.66
+mll_rand_0096_flo_sum_2d_n64c16,"('float32', 'int32')",{'reduction': 'sum'},"((64, 16), (64, 16))","((1,), (64, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.591
+mll_bd_0922_flo_sum_2d_n64c256,"('float32', 'int32')",{'reduction': 'sum'},"((64, 256), (64, 256))","((1,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,38.078
+mll_rand_0711_flo_sum_2d_n1c384,"('float32', 'int32')",{'reduction': 'sum'},"((1, 384), (1, 384))","((1,), (1, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,25.36
+mll_rand_0891_flo_sum_2d_n128c33,"('float32', 'int32')",{'reduction': 'sum'},"((128, 33), (128, 33))","((1,), (128, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.176
+mll_bd_0919_flo_sum_2d_n1c1,"('float32', 'int32')",{'reduction': 'sum'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.984
+mll_rand_0683_flo_sum_2d_n32c3,"('float32', 'int32')",{'reduction': 'sum'},"((32, 3), (32, 3))","((1,), (32, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.13
+mll_rand_0398_flo_sum_2d_n4c32,"('float32', 'int32')",{'reduction': 'sum'},"((4, 32), (4, 32))","((1,), (4, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.465
+mll_rand_0492_flo_sum_2d_n16c31,"('float32', 'int32')",{'reduction': 'sum'},"((16, 31), (16, 31))","((1,), (16, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.572
+mll_rand_0381_flo_sum_2d_n48c7,"('float32', 'int32')",{'reduction': 'sum'},"((48, 7), (48, 7))","((1,), (48, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.231
+mll_rand_0607_flo_sum_2d_n96c257,"('float32', 'int32')",{'reduction': 'sum'},"((96, 257), (96, 257))","((1,), (96, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,38.306
+mll_rand_0594_flo_sum_2d_n128c255,"('float32', 'int32')",{'reduction': 'sum'},"((128, 255), (128, 255))","((1,), (128, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,51.304
+mll_rand_0482_flo_sum_2d_n4c384,"('float32', 'int32')",{'reduction': 'sum'},"((4, 384), (4, 384))","((1,), (4, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.452
+mll_rand_0450_flo_sum_2d_n56c2,"('float32', 'int32')",{'reduction': 'sum'},"((56, 2), (56, 2))","((1,), (56, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.825
+mll_rand_0743_flo_sum_2d_n16c128,"('float32', 'int32')",{'reduction': 'sum'},"((16, 128), (16, 128))","((1,), (16, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.674
+mll_rand_0088_flo_sum_2d_n32c255,"('float32', 'int32')",{'reduction': 'sum'},"((32, 255), (32, 255))","((1,), (32, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.28
+mll_rand_0086_flo_sum_2d_n8c63,"('float32', 'int32')",{'reduction': 'sum'},"((8, 63), (8, 63))","((1,), (8, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.042
+mll_bd_0927_flo_sum_2d_n33c65,"('float32', 'int32')",{'reduction': 'sum'},"((33, 65), (33, 65))","((1,), (33, 65))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.114
+mll_rand_0855_flo_sum_2d_n65c255,"('float32', 'int32')",{'reduction': 'sum'},"((65, 255), (65, 255))","((1,), (65, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,37.061
+mll_rand_0067_flo_sum_2d_n64c256,"('float32', 'int32')",{'reduction': 'sum'},"((64, 256), (64, 256))","((1,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,33.142
+mll_rand_0724_flo_sum_2d_n48c255,"('float32', 'int32')",{'reduction': 'sum'},"((48, 255), (48, 255))","((1,), (48, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.643
+mll_rand_0351_flo_sum_2d_n65c256,"('float32', 'int32')",{'reduction': 'sum'},"((65, 256), (65, 256))","((1,), (65, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,27.41
+mll_rand_0510_flo_sum_2d_n56c63,"('float32', 'int32')",{'reduction': 'sum'},"((56, 63), (56, 63))","((1,), (56, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.258
+mll_rand_0308_flo_sum_2d_n128c255,"('float32', 'int32')",{'reduction': 'sum'},"((128, 255), (128, 255))","((1,), (128, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,52.206
+mll_rand_0338_flo_sum_2d_n1c257,"('float32', 'int32')",{'reduction': 'sum'},"((1, 257), (1, 257))","((1,), (1, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.392
+mll_rand_0394_flo_sum_2d_n8c64,"('float32', 'int32')",{'reduction': 'sum'},"((8, 64), (8, 64))","((1,), (8, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.532
+mll_rand_0696_flo_sum_2d_n1c127,"('float32', 'int32')",{'reduction': 'sum'},"((1, 127), (1, 127))","((1,), (1, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.679
+mll_rand_0540_flo_sum_2d_n56c384,"('float32', 'int32')",{'reduction': 'sum'},"((56, 384), (56, 384))","((1,), (56, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.897
+mll_rand_0893_flo_sum_2d_n1c257,"('float32', 'int32')",{'reduction': 'sum'},"((1, 257), (1, 257))","((1,), (1, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.959
+mll_rand_0636_flo_sum_2d_n64c1,"('float32', 'int32')",{'reduction': 'sum'},"((64, 1), (64, 1))","((1,), (64, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.751
+mll_rand_0856_flo_sum_2d_n56c15,"('float32', 'int32')",{'reduction': 'sum'},"((56, 15), (56, 15))","((1,), (56, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.704
+mll_rand_0646_flo_sum_2d_n4c7,"('float32', 'int32')",{'reduction': 'sum'},"((4, 7), (4, 7))","((1,), (4, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.803
+mll_rand_0453_flo_sum_2d_n8c512,"('float32', 'int32')",{'reduction': 'sum'},"((8, 512), (8, 512))","((1,), (8, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,41.436
+mll_bd_0924_flo_sum_2d_n4c17,"('float32', 'int32')",{'reduction': 'sum'},"((4, 17), (4, 17))","((1,), (4, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.73
+mll_rand_0146_flo_sum_2d_n8c256,"('float32', 'int32')",{'reduction': 'sum'},"((8, 256), (8, 256))","((1,), (8, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.939
+mll_rand_0684_flo_sum_2d_n8c31,"('float32', 'int32')",{'reduction': 'sum'},"((8, 31), (8, 31))","((1,), (8, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.692
+mll_rand_0695_flo_sum_2d_n128c512,"('float32', 'int32')",{'reduction': 'sum'},"((128, 512), (128, 512))","((1,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,106.302
+mll_rand_0739_flo_sum_2d_n56c16,"('float32', 'int32')",{'reduction': 'sum'},"((56, 16), (56, 16))","((1,), (56, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.14
+mll_rand_0297_flo_sum_2d_n65c31,"('float32', 'int32')",{'reduction': 'sum'},"((65, 31), (65, 31))","((1,), (65, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.733
+mll_rand_0334_flo_sum_2d_n32c7,"('float32', 'int32')",{'reduction': 'sum'},"((32, 7), (32, 7))","((1,), (32, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.093
+mll_rand_0456_flo_sum_2d_n64c255,"('float32', 'int32')",{'reduction': 'sum'},"((64, 255), (64, 255))","((1,), (64, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,36.097
+mll_rand_0325_flo_sum_2d_n2c7,"('float32', 'int32')",{'reduction': 'sum'},"((2, 7), (2, 7))","((1,), (2, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.31
+mll_bd_0921_flo_sum_2d_n1c8,"('float32', 'int32')",{'reduction': 'sum'},"((1, 8), (1, 8))","((1,), (1, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.92
+mll_rand_0499_flo_sum_2d_n64c8,"('float32', 'int32')",{'reduction': 'sum'},"((64, 8), (64, 8))","((1,), (64, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.644
+mll_rand_0501_flo_sum_2d_n128c3,"('float32', 'int32')",{'reduction': 'sum'},"((128, 3), (128, 3))","((1,), (128, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.386
+mll_rand_0407_flo_sum_2d_n65c17,"('float32', 'int32')",{'reduction': 'sum'},"((65, 17), (65, 17))","((1,), (65, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.294
+mll_rand_0793_flo_sum_2d_n16c1,"('float32', 'int32')",{'reduction': 'sum'},"((16, 1), (16, 1))","((1,), (16, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.155
+mll_rand_0712_flo_sum_2d_n8c31,"('float32', 'int32')",{'reduction': 'sum'},"((8, 31), (8, 31))","((1,), (8, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.262
+mll_rand_0513_bfl_mean_2d_n128c17,"('bfloat16', 'int32')",{'reduction': 'mean'},"((128, 17), (128, 17))","((1,), (128, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.87
+mll_rand_0795_bfl_mean_2d_n16c3,"('bfloat16', 'int32')",{'reduction': 'mean'},"((16, 3), (16, 3))","((1,), (16, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.428
+mll_rand_0075_bfl_mean_2d_n65c17,"('bfloat16', 'int32')",{'reduction': 'mean'},"((65, 17), (65, 17))","((1,), (65, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.942
+mll_bd_0966_bfl_mean_2d_n1c8,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 8), (1, 8))","((1,), (1, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.299
+mll_rand_0642_bfl_mean_2d_n16c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((16, 256), (16, 256))","((1,), (16, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.862
+mll_rand_0392_bfl_mean_2d_n96c512,"('bfloat16', 'int32')",{'reduction': 'mean'},"((96, 512), (96, 512))","((1,), (96, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,74.278
+mll_rand_0583_bfl_mean_2d_n128c16,"('bfloat16', 'int32')",{'reduction': 'mean'},"((128, 16), (128, 16))","((1,), (128, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.778
+mll_rand_0059_bfl_mean_2d_n4c127,"('bfloat16', 'int32')",{'reduction': 'mean'},"((4, 127), (4, 127))","((1,), (4, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.843
+mll_rand_0259_bfl_mean_2d_n16c7,"('bfloat16', 'int32')",{'reduction': 'mean'},"((16, 7), (16, 7))","((1,), (16, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.951
+mll_rand_0370_bfl_mean_2d_n2c16,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 16), (2, 16))","((1,), (2, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.954
+mll_rand_0485_bfl_mean_2d_n8c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((8, 256), (8, 256))","((1,), (8, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.566
+mll_rand_0616_bfl_mean_2d_n2c200,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 200), (2, 200))","((1,), (2, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.749
+mll_rand_0691_bfl_mean_2d_n3c512,"('bfloat16', 'int32')",{'reduction': 'mean'},"((3, 512), (3, 512))","((1,), (3, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,28.92
+mll_rand_0364_bfl_mean_2d_n3c1,"('bfloat16', 'int32')",{'reduction': 'mean'},"((3, 1), (3, 1))","((1,), (3, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.133
+mll_rand_0625_bfl_mean_2d_n1c255,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 255), (1, 255))","((1,), (1, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.994
+mll_rand_0530_bfl_mean_2d_n32c31,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 31), (32, 31))","((1,), (32, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.644
+mll_rand_0443_bfl_mean_2d_n2c2,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 2), (2, 2))","((1,), (2, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.179
+mll_rand_0829_bfl_mean_2d_n4c15,"('bfloat16', 'int32')",{'reduction': 'mean'},"((4, 15), (4, 15))","((1,), (4, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.026
+mll_rand_0183_bfl_mean_2d_n8c255,"('bfloat16', 'int32')",{'reduction': 'mean'},"((8, 255), (8, 255))","((1,), (8, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.91
+mll_rand_0361_bfl_mean_2d_n96c63,"('bfloat16', 'int32')",{'reduction': 'mean'},"((96, 63), (96, 63))","((1,), (96, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.727
+mll_rand_0333_bfl_mean_2d_n3c100,"('bfloat16', 'int32')",{'reduction': 'mean'},"((3, 100), (3, 100))","((1,), (3, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.618
+mll_rand_0598_bfl_mean_2d_n56c255,"('bfloat16', 'int32')",{'reduction': 'mean'},"((56, 255), (56, 255))","((1,), (56, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.191
+mll_rand_0049_bfl_mean_2d_n56c33,"('bfloat16', 'int32')",{'reduction': 'mean'},"((56, 33), (56, 33))","((1,), (56, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.182
+mll_rand_0047_bfl_mean_2d_n1c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 256), (1, 256))","((1,), (1, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,13.284
+mll_rand_0735_bfl_mean_2d_n65c100,"('bfloat16', 'int32')",{'reduction': 'mean'},"((65, 100), (65, 100))","((1,), (65, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,13.594
+mll_rand_0421_bfl_mean_2d_n56c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((56, 256), (56, 256))","((1,), (56, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.573
+mll_rand_0765_bfl_mean_2d_n16c384,"('bfloat16', 'int32')",{'reduction': 'mean'},"((16, 384), (16, 384))","((1,), (16, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.478
+mll_rand_0210_bfl_mean_2d_n2c255,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 255), (2, 255))","((1,), (2, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.028
+mll_rand_0153_bfl_mean_2d_n1c1,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.134
+mll_rand_0531_bfl_mean_2d_n48c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((48, 256), (48, 256))","((1,), (48, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.19
+mll_rand_0104_bfl_mean_2d_n8c127,"('bfloat16', 'int32')",{'reduction': 'mean'},"((8, 127), (8, 127))","((1,), (8, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.444
+mll_rand_0835_bfl_mean_2d_n128c16,"('bfloat16', 'int32')",{'reduction': 'mean'},"((128, 16), (128, 16))","((1,), (128, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.386
+mll_rand_0254_bfl_mean_2d_n48c127,"('bfloat16', 'int32')",{'reduction': 'mean'},"((48, 127), (48, 127))","((1,), (48, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.435
+mll_rand_0811_bfl_mean_2d_n32c2,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 2), (32, 2))","((1,), (32, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.96
+mll_rand_0412_bfl_mean_2d_n96c16,"('bfloat16', 'int32')",{'reduction': 'mean'},"((96, 16), (96, 16))","((1,), (96, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.192
+mll_rand_0023_bfl_mean_2d_n56c16,"('bfloat16', 'int32')",{'reduction': 'mean'},"((56, 16), (56, 16))","((1,), (56, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.549
+mll_rand_0824_bfl_mean_2d_n65c128,"('bfloat16', 'int32')",{'reduction': 'mean'},"((65, 128), (65, 128))","((1,), (65, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.339
+mll_bd_0970_bfl_mean_2d_n4c16,"('bfloat16', 'int32')",{'reduction': 'mean'},"((4, 16), (4, 16))","((1,), (4, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.421
+mll_rand_0161_bfl_mean_2d_n2c255,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 255), (2, 255))","((1,), (2, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,17.53
+mll_rand_0785_bfl_mean_2d_n32c512,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 512), (32, 512))","((1,), (32, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,43.171
+mll_rand_0887_bfl_mean_2d_n128c63,"('bfloat16', 'int32')",{'reduction': 'mean'},"((128, 63), (128, 63))","((1,), (128, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.592
+mll_rand_0656_bfl_mean_2d_n96c127,"('bfloat16', 'int32')",{'reduction': 'mean'},"((96, 127), (96, 127))","((1,), (96, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.32
+mll_rand_0427_bfl_mean_2d_n56c15,"('bfloat16', 'int32')",{'reduction': 'mean'},"((56, 15), (56, 15))","((1,), (56, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.844
+mll_bd_0967_bfl_mean_2d_n64c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((64, 256), (64, 256))","((1,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,34.852
+mll_rand_0535_bfl_mean_2d_n32c200,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 200), (32, 200))","((1,), (32, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.765
+mll_rand_0227_bfl_mean_2d_n32c3,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 3), (32, 3))","((1,), (32, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.381
+mll_rand_0882_bfl_mean_2d_n2c64,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 64), (2, 64))","((1,), (2, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.294
+mll_rand_0163_bfl_mean_2d_n48c33,"('bfloat16', 'int32')",{'reduction': 'mean'},"((48, 33), (48, 33))","((1,), (48, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.39
+mll_rand_0846_bfl_mean_2d_n2c257,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 257), (2, 257))","((1,), (2, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,13.261
+mll_rand_0028_bfl_mean_2d_n65c384,"('bfloat16', 'int32')",{'reduction': 'mean'},"((65, 384), (65, 384))","((1,), (65, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,55.906
+mll_rand_0255_bfl_mean_2d_n128c128,"('bfloat16', 'int32')",{'reduction': 'mean'},"((128, 128), (128, 128))","((1,), (128, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,23.469
+mll_rand_0881_bfl_mean_2d_n2c384,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 384), (2, 384))","((1,), (2, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.3
+mll_rand_0230_bfl_mean_2d_n48c33,"('bfloat16', 'int32')",{'reduction': 'mean'},"((48, 33), (48, 33))","((1,), (48, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.082
+mll_rand_0582_bfl_mean_2d_n4c127,"('bfloat16', 'int32')",{'reduction': 'mean'},"((4, 127), (4, 127))","((1,), (4, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.63
+mll_rand_0397_bfl_mean_2d_n1c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 256), (1, 256))","((1,), (1, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.029
+mll_rand_0707_bfl_mean_2d_n65c8,"('bfloat16', 'int32')",{'reduction': 'mean'},"((65, 8), (65, 8))","((1,), (65, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.56
+mll_rand_0328_bfl_mean_2d_n96c7,"('bfloat16', 'int32')",{'reduction': 'mean'},"((96, 7), (96, 7))","((1,), (96, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.26
+mll_bd_0968_bfl_mean_2d_n128c512,"('bfloat16', 'int32')",{'reduction': 'mean'},"((128, 512), (128, 512))","((1,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,108.918
+mll_rand_0071_bfl_mean_2d_n1c255,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 255), (1, 255))","((1,), (1, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.741
+mll_rand_0747_bfl_mean_2d_n8c3,"('bfloat16', 'int32')",{'reduction': 'mean'},"((8, 3), (8, 3))","((1,), (8, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.958
+mll_rand_0849_bfl_mean_2d_n96c127,"('bfloat16', 'int32')",{'reduction': 'mean'},"((96, 127), (96, 127))","((1,), (96, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.337
+mll_rand_0527_bfl_mean_2d_n1c17,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 17), (1, 17))","((1,), (1, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.77
+mll_rand_0223_bfl_mean_2d_n32c31,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 31), (32, 31))","((1,), (32, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.23
+mll_rand_0522_bfl_mean_2d_n4c257,"('bfloat16', 'int32')",{'reduction': 'mean'},"((4, 257), (4, 257))","((1,), (4, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.292
+mll_rand_0171_bfl_mean_2d_n8c128,"('bfloat16', 'int32')",{'reduction': 'mean'},"((8, 128), (8, 128))","((1,), (8, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.158
+mll_rand_0461_bfl_mean_2d_n56c64,"('bfloat16', 'int32')",{'reduction': 'mean'},"((56, 64), (56, 64))","((1,), (56, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.111
+mll_rand_0111_bfl_mean_2d_n3c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((3, 256), (3, 256))","((1,), (3, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.193
+mll_rand_0541_bfl_mean_2d_n3c31,"('bfloat16', 'int32')",{'reduction': 'mean'},"((3, 31), (3, 31))","((1,), (3, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.194
+mll_rand_0270_bfl_mean_2d_n32c33,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 33), (32, 33))","((1,), (32, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.852
+mll_rand_0880_bfl_mean_2d_n56c200,"('bfloat16', 'int32')",{'reduction': 'mean'},"((56, 200), (56, 200))","((1,), (56, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,17.385
+mll_rand_0164_bfl_mean_2d_n128c200,"('bfloat16', 'int32')",{'reduction': 'mean'},"((128, 200), (128, 200))","((1,), (128, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,36.698
+mll_rand_0759_bfl_mean_2d_n1c2,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 2), (1, 2))","((1,), (1, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.188
+mll_rand_0819_bfl_mean_2d_n128c33,"('bfloat16', 'int32')",{'reduction': 'mean'},"((128, 33), (128, 33))","((1,), (128, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.016
+mll_rand_0303_bfl_mean_2d_n32c1,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 1), (32, 1))","((1,), (32, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.519
+mll_rand_0865_bfl_mean_2d_n2c32,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 32), (2, 32))","((1,), (2, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.85
+mll_rand_0680_bfl_mean_2d_n1c512,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 512), (1, 512))","((1,), (1, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.066
+mll_rand_0368_bfl_mean_2d_n2c1,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 1), (2, 1))","((1,), (2, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.181
+mll_bd_0972_bfl_mean_2d_n33c65,"('bfloat16', 'int32')",{'reduction': 'mean'},"((33, 65), (33, 65))","((1,), (33, 65))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.111
+mll_bd_0964_bfl_mean_2d_n1c1,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.628
+mll_rand_0068_bfl_mean_2d_n4c257,"('bfloat16', 'int32')",{'reduction': 'mean'},"((4, 257), (4, 257))","((1,), (4, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.13
+mll_rand_0754_bfl_mean_2d_n2c128,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 128), (2, 128))","((1,), (2, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.932
+mll_rand_0590_bfl_mean_2d_n2c384,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 384), (2, 384))","((1,), (2, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.67
+mll_rand_0026_bfl_mean_2d_n1c33,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1, 33), (1, 33))","((1,), (1, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.15
+mll_rand_0097_bfl_mean_2d_n4c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((4, 256), (4, 256))","((1,), (4, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.524
+mll_rand_0638_bfl_mean_2d_n3c63,"('bfloat16', 'int32')",{'reduction': 'mean'},"((3, 63), (3, 63))","((1,), (3, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.521
+mll_rand_0775_bfl_mean_2d_n56c100,"('bfloat16', 'int32')",{'reduction': 'mean'},"((56, 100), (56, 100))","((1,), (56, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.154
+mll_rand_0539_bfl_mean_2d_n32c255,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 255), (32, 255))","((1,), (32, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.657
+mll_rand_0587_bfl_mean_2d_n96c512,"('bfloat16', 'int32')",{'reduction': 'mean'},"((96, 512), (96, 512))","((1,), (96, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,81.271
+mll_rand_0600_bfl_mean_2d_n32c7,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 7), (32, 7))","((1,), (32, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.872
+mll_rand_0384_bfl_mean_2d_n128c1,"('bfloat16', 'int32')",{'reduction': 'mean'},"((128, 1), (128, 1))","((1,), (128, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.276
+mll_rand_0836_bfl_mean_2d_n2c17,"('bfloat16', 'int32')",{'reduction': 'mean'},"((2, 17), (2, 17))","((1,), (2, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.63
+mll_rand_0077_bfl_mean_2d_n16c257,"('bfloat16', 'int32')",{'reduction': 'mean'},"((16, 257), (16, 257))","((1,), (16, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.902
+mll_rand_0083_bfl_mean_2d_n96c257,"('bfloat16', 'int32')",{'reduction': 'mean'},"((96, 257), (96, 257))","((1,), (96, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,38.677
+mll_rand_0496_bfl_mean_2d_n32c15,"('bfloat16', 'int32')",{'reduction': 'mean'},"((32, 15), (32, 15))","((1,), (32, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.08
+mll_rand_0029_flo_none_2d_n8c8,"('float32', 'int32')",{'reduction': 'none'},"((8, 8), (8, 8))","((8,), (8, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.343
+mll_rand_0820_flo_none_2d_n8c2,"('float32', 'int32')",{'reduction': 'none'},"((8, 2), (8, 2))","((8,), (8, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.962
+mll_rand_0736_flo_none_2d_n32c32,"('float32', 'int32')",{'reduction': 'none'},"((32, 32), (32, 32))","((32,), (32, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.597
+mll_rand_0828_flo_none_2d_n56c512,"('float32', 'int32')",{'reduction': 'none'},"((56, 512), (56, 512))","((56,), (56, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,43.317
+mll_rand_0467_flo_none_2d_n65c257,"('float32', 'int32')",{'reduction': 'none'},"((65, 257), (65, 257))","((65,), (65, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,35.147
+mll_rand_0184_flo_none_2d_n65c384,"('float32', 'int32')",{'reduction': 'none'},"((65, 384), (65, 384))","((65,), (65, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,56.105
+mll_rand_0504_flo_none_2d_n64c100,"('float32', 'int32')",{'reduction': 'none'},"((64, 100), (64, 100))","((64,), (64, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.39
+mll_rand_0886_flo_none_2d_n3c63,"('float32', 'int32')",{'reduction': 'none'},"((3, 63), (3, 63))","((3,), (3, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.738
+mll_rand_0857_flo_none_2d_n65c257,"('float32', 'int32')",{'reduction': 'none'},"((65, 257), (65, 257))","((65,), (65, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,26.556
+mll_rand_0330_flo_none_2d_n48c2,"('float32', 'int32')",{'reduction': 'none'},"((48, 2), (48, 2))","((48,), (48, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.89
+mll_rand_0409_flo_none_2d_n2c512,"('float32', 'int32')",{'reduction': 'none'},"((2, 512), (2, 512))","((2,), (2, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.298
+mll_rand_0779_flo_none_2d_n4c200,"('float32', 'int32')",{'reduction': 'none'},"((4, 200), (4, 200))","((4,), (4, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,17.075
+mll_rand_0635_flo_none_2d_n64c31,"('float32', 'int32')",{'reduction': 'none'},"((64, 31), (64, 31))","((64,), (64, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.58
+mll_rand_0810_flo_none_2d_n48c63,"('float32', 'int32')",{'reduction': 'none'},"((48, 63), (48, 63))","((48,), (48, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.358
+mll_rand_0176_flo_none_2d_n1c256,"('float32', 'int32')",{'reduction': 'none'},"((1, 256), (1, 256))","((1,), (1, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.483
+mll_rand_0374_flo_none_2d_n16c7,"('float32', 'int32')",{'reduction': 'none'},"((16, 7), (16, 7))","((16,), (16, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.113
+mll_rand_0196_flo_none_2d_n128c8,"('float32', 'int32')",{'reduction': 'none'},"((128, 8), (128, 8))","((128,), (128, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.647
+mll_rand_0436_flo_none_2d_n8c257,"('float32', 'int32')",{'reduction': 'none'},"((8, 257), (8, 257))","((8,), (8, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.191
+mll_rand_0502_flo_none_2d_n128c64,"('float32', 'int32')",{'reduction': 'none'},"((128, 64), (128, 64))","((128,), (128, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.793
+mll_rand_0057_flo_none_2d_n64c255,"('float32', 'int32')",{'reduction': 'none'},"((64, 255), (64, 255))","((64,), (64, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,32.104
+mll_rand_0046_flo_none_2d_n96c16,"('float32', 'int32')",{'reduction': 'none'},"((96, 16), (96, 16))","((96,), (96, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.208
+mll_rand_0014_flo_none_2d_n128c100,"('float32', 'int32')",{'reduction': 'none'},"((128, 100), (128, 100))","((128,), (128, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.17
+mll_rand_0484_flo_none_2d_n32c3,"('float32', 'int32')",{'reduction': 'none'},"((32, 3), (32, 3))","((32,), (32, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.588
+mll_rand_0420_flo_none_2d_n65c200,"('float32', 'int32')",{'reduction': 'none'},"((65, 200), (65, 200))","((65,), (65, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,27.125
+mll_rand_0533_flo_none_2d_n96c2,"('float32', 'int32')",{'reduction': 'none'},"((96, 2), (96, 2))","((96,), (96, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.031
+mll_rand_0030_flo_none_2d_n128c8,"('float32', 'int32')",{'reduction': 'none'},"((128, 8), (128, 8))","((128,), (128, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.829
+mll_rand_0080_flo_none_2d_n8c32,"('float32', 'int32')",{'reduction': 'none'},"((8, 32), (8, 32))","((8,), (8, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.364
+mll_rand_0448_flo_none_2d_n32c64,"('float32', 'int32')",{'reduction': 'none'},"((32, 64), (32, 64))","((32,), (32, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.696
+mll_rand_0606_flo_none_2d_n56c3,"('float32', 'int32')",{'reduction': 'none'},"((56, 3), (56, 3))","((56,), (56, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.535
+mll_rand_0658_flo_none_2d_n1c200,"('float32', 'int32')",{'reduction': 'none'},"((1, 200), (1, 200))","((1,), (1, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.045
+mll_rand_0187_flo_none_2d_n8c33,"('float32', 'int32')",{'reduction': 'none'},"((8, 33), (8, 33))","((8,), (8, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.263
+mll_rand_0345_flo_none_2d_n16c200,"('float32', 'int32')",{'reduction': 'none'},"((16, 200), (16, 200))","((16,), (16, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.248
+mll_rand_0517_flo_none_2d_n8c2,"('float32', 'int32')",{'reduction': 'none'},"((8, 2), (8, 2))","((8,), (8, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.426
+mll_bd_0905_flo_none_2d_n128c512,"('float32', 'int32')",{'reduction': 'none'},"((128, 512), (128, 512))","((128,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,102.952
+mll_rand_0089_flo_none_2d_n64c7,"('float32', 'int32')",{'reduction': 'none'},"((64, 7), (64, 7))","((64,), (64, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.104
+mll_rand_0890_flo_none_2d_n16c16,"('float32', 'int32')",{'reduction': 'none'},"((16, 16), (16, 16))","((16,), (16, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.592
+mll_rand_0415_flo_none_2d_n3c7,"('float32', 'int32')",{'reduction': 'none'},"((3, 7), (3, 7))","((3,), (3, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.062
+mll_rand_0571_flo_none_2d_n65c384,"('float32', 'int32')",{'reduction': 'none'},"((65, 384), (65, 384))","((65,), (65, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,41.95
+mll_rand_0462_flo_none_2d_n64c200,"('float32', 'int32')",{'reduction': 'none'},"((64, 200), (64, 200))","((64,), (64, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,25.271
+mll_rand_0236_flo_none_2d_n48c384,"('float32', 'int32')",{'reduction': 'none'},"((48, 384), (48, 384))","((48,), (48, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.825
+mll_rand_0475_flo_none_2d_n48c17,"('float32', 'int32')",{'reduction': 'none'},"((48, 17), (48, 17))","((48,), (48, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.733
+mll_rand_0141_flo_none_2d_n8c15,"('float32', 'int32')",{'reduction': 'none'},"((8, 15), (8, 15))","((8,), (8, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.045
+mll_rand_0688_flo_none_2d_n16c512,"('float32', 'int32')",{'reduction': 'none'},"((16, 512), (16, 512))","((16,), (16, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,37.109
+mll_rand_0620_flo_none_2d_n128c2,"('float32', 'int32')",{'reduction': 'none'},"((128, 2), (128, 2))","((128,), (128, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.582
+mll_rand_0649_flo_none_2d_n56c31,"('float32', 'int32')",{'reduction': 'none'},"((56, 31), (56, 31))","((56,), (56, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.616
+mll_rand_0203_flo_none_2d_n4c512,"('float32', 'int32')",{'reduction': 'none'},"((4, 512), (4, 512))","((4,), (4, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,36.38
+mll_rand_0837_flo_none_2d_n3c15,"('float32', 'int32')",{'reduction': 'none'},"((3, 15), (3, 15))","((3,), (3, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.942
+mll_rand_0357_flo_none_2d_n65c17,"('float32', 'int32')",{'reduction': 'none'},"((65, 17), (65, 17))","((65,), (65, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.01
+mll_rand_0219_flo_none_2d_n8c64,"('float32', 'int32')",{'reduction': 'none'},"((8, 64), (8, 64))","((8,), (8, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.937
+mll_bd_0906_flo_none_2d_n4c17,"('float32', 'int32')",{'reduction': 'none'},"((4, 17), (4, 17))","((4,), (4, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.924
+mll_rand_0686_flo_none_2d_n2c512,"('float32', 'int32')",{'reduction': 'none'},"((2, 512), (2, 512))","((2,), (2, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,13.382
+mll_rand_0847_flo_none_2d_n32c1,"('float32', 'int32')",{'reduction': 'none'},"((32, 1), (32, 1))","((32,), (32, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.4
+mll_rand_0300_flo_none_2d_n48c128,"('float32', 'int32')",{'reduction': 'none'},"((48, 128), (48, 128))","((48,), (48, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.977
+mll_bd_0904_flo_none_2d_n64c256,"('float32', 'int32')",{'reduction': 'none'},"((64, 256), (64, 256))","((64,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.45
+mll_rand_0389_flo_none_2d_n96c8,"('float32', 'int32')",{'reduction': 'none'},"((96, 8), (96, 8))","((96,), (96, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.262
+mll_rand_0854_flo_none_2d_n64c384,"('float32', 'int32')",{'reduction': 'none'},"((64, 384), (64, 384))","((64,), (64, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,49.79
+mll_rand_0399_flo_none_2d_n32c15,"('float32', 'int32')",{'reduction': 'none'},"((32, 15), (32, 15))","((32,), (32, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.547
+mll_rand_0343_flo_none_2d_n48c1,"('float32', 'int32')",{'reduction': 'none'},"((48, 1), (48, 1))","((48,), (48, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.287
+mll_rand_0434_flo_none_2d_n3c32,"('float32', 'int32')",{'reduction': 'none'},"((3, 32), (3, 32))","((3,), (3, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.302
+mll_rand_0103_flo_none_2d_n3c31,"('float32', 'int32')",{'reduction': 'none'},"((3, 31), (3, 31))","((3,), (3, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.414
+mll_rand_0742_flo_none_2d_n32c32,"('float32', 'int32')",{'reduction': 'none'},"((32, 32), (32, 32))","((32,), (32, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.444
+mll_rand_0524_flo_none_2d_n65c200,"('float32', 'int32')",{'reduction': 'none'},"((65, 200), (65, 200))","((65,), (65, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,27.428
+mll_rand_0285_flo_none_2d_n56c2,"('float32', 'int32')",{'reduction': 'none'},"((56, 2), (56, 2))","((56,), (56, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.134
+mll_rand_0734_flo_none_2d_n32c16,"('float32', 'int32')",{'reduction': 'none'},"((32, 16), (32, 16))","((32,), (32, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.842
+mll_rand_0526_flo_none_2d_n1c7,"('float32', 'int32')",{'reduction': 'none'},"((1, 7), (1, 7))","((1,), (1, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.028
+mll_rand_0644_flo_none_2d_n96c257,"('float32', 'int32')",{'reduction': 'none'},"((96, 257), (96, 257))","((96,), (96, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,37.69
+mll_rand_0487_flo_none_2d_n65c63,"('float32', 'int32')",{'reduction': 'none'},"((65, 63), (65, 63))","((65,), (65, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.346
+mll_rand_0848_flo_none_2d_n128c256,"('float32', 'int32')",{'reduction': 'none'},"((128, 256), (128, 256))","((128,), (128, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,53.89
+mll_rand_0662_flo_none_2d_n64c8,"('float32', 'int32')",{'reduction': 'none'},"((64, 8), (64, 8))","((64,), (64, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.77
+mll_rand_0293_flo_none_2d_n16c63,"('float32', 'int32')",{'reduction': 'none'},"((16, 63), (16, 63))","((16,), (16, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.922
+mll_rand_0251_flo_none_2d_n128c1,"('float32', 'int32')",{'reduction': 'none'},"((128, 1), (128, 1))","((128,), (128, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.498
+mll_rand_0753_flo_none_2d_n4c17,"('float32', 'int32')",{'reduction': 'none'},"((4, 17), (4, 17))","((4,), (4, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.274
+mll_rand_0102_flo_none_2d_n96c1,"('float32', 'int32')",{'reduction': 'none'},"((96, 1), (96, 1))","((96,), (96, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.366
+mll_rand_0601_flo_none_2d_n56c17,"('float32', 'int32')",{'reduction': 'none'},"((56, 17), (56, 17))","((56,), (56, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.47
+mll_rand_0241_flo_none_2d_n64c15,"('float32', 'int32')",{'reduction': 'none'},"((64, 15), (64, 15))","((64,), (64, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.687
+mll_rand_0579_flo_none_2d_n8c3,"('float32', 'int32')",{'reduction': 'none'},"((8, 3), (8, 3))","((8,), (8, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.675
+mll_rand_0744_flo_none_2d_n1c100,"('float32', 'int32')",{'reduction': 'none'},"((1, 100), (1, 100))","((1,), (1, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.639
+mll_rand_0025_flo_none_2d_n16c256,"('float32', 'int32')",{'reduction': 'none'},"((16, 256), (16, 256))","((16,), (16, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.23
+mll_rand_0647_flo_none_2d_n1c256,"('float32', 'int32')",{'reduction': 'none'},"((1, 256), (1, 256))","((1,), (1, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.552
+mll_rand_0722_flo_none_2d_n1c64,"('float32', 'int32')",{'reduction': 'none'},"((1, 64), (1, 64))","((1,), (1, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.267
+mll_bd_0907_flo_none_2d_n4c16,"('float32', 'int32')",{'reduction': 'none'},"((4, 16), (4, 16))","((4,), (4, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.031
+mll_rand_0005_flo_none_2d_n8c63,"('float32', 'int32')",{'reduction': 'none'},"((8, 63), (8, 63))","((8,), (8, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.037
+mll_rand_0272_flo_none_2d_n2c15,"('float32', 'int32')",{'reduction': 'none'},"((2, 15), (2, 15))","((2,), (2, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.784
+mll_rand_0317_flo_none_2d_n48c3,"('float32', 'int32')",{'reduction': 'none'},"((48, 3), (48, 3))","((48,), (48, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.613
+mll_bd_0901_flo_none_2d_n1c1,"('float32', 'int32')",{'reduction': 'none'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.635
+mll_rand_0572_flo_none_2d_n96c257,"('float32', 'int32')",{'reduction': 'none'},"((96, 257), (96, 257))","((96,), (96, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,36.421
+mll_rand_0123_flo_none_2d_n48c128,"('float32', 'int32')",{'reduction': 'none'},"((48, 128), (48, 128))","((48,), (48, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.412
+mll_rand_0365_flo_none_2d_n16c512,"('float32', 'int32')",{'reduction': 'none'},"((16, 512), (16, 512))","((16,), (16, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,41.678
+mll_rand_0866_flo_none_2d_n4c100,"('float32', 'int32')",{'reduction': 'none'},"((4, 100), (4, 100))","((4,), (4, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.768
+mll_bd_0909_flo_none_2d_n33c65,"('float32', 'int32')",{'reduction': 'none'},"((33, 65), (33, 65))","((33,), (33, 65))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.42
+mll_rand_0670_flo_none_2d_n32c63,"('float32', 'int32')",{'reduction': 'none'},"((32, 63), (32, 63))","((32,), (32, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.019
+mll_rand_0140_flo_none_2d_n4c31,"('float32', 'int32')",{'reduction': 'none'},"((4, 31), (4, 31))","((4,), (4, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.685
+mll_rand_0166_flo_none_2d_n56c17,"('float32', 'int32')",{'reduction': 'none'},"((56, 17), (56, 17))","((56,), (56, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.929
+mll_rand_0417_flo_none_2d_n1c200,"('float32', 'int32')",{'reduction': 'none'},"((1, 200), (1, 200))","((1,), (1, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,14.454
+mll_bd_0903_flo_none_2d_n1c8,"('float32', 'int32')",{'reduction': 'none'},"((1, 8), (1, 8))","((1,), (1, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.21
+mll_rand_0506_flo_none_2d_n65c100,"('float32', 'int32')",{'reduction': 'none'},"((65, 100), (65, 100))","((65,), (65, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.446
+mll_rand_0133_flo_none_2d_n3c512,"('float32', 'int32')",{'reduction': 'none'},"((3, 512), (3, 512))","((3,), (3, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,39.766
+mll_rand_0062_flo_none_2d_n4c7,"('float16', 'int32')",{'reduction': 'none'},"((4, 7), (4, 7))","((4,), (4, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.65
+mll_bd_0930_flo_none_2d_n1c8,"('float16', 'int32')",{'reduction': 'none'},"((1, 8), (1, 8))","((1,), (1, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.535
+mll_rand_0497_flo_none_2d_n56c3,"('float16', 'int32')",{'reduction': 'none'},"((56, 3), (56, 3))","((56,), (56, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.79
+mll_rand_0791_flo_none_2d_n64c32,"('float16', 'int32')",{'reduction': 'none'},"((64, 32), (64, 32))","((64,), (64, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.746
+mll_rand_0792_flo_none_2d_n96c512,"('float16', 'int32')",{'reduction': 'none'},"((96, 512), (96, 512))","((96,), (96, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,74.38
+mll_rand_0402_flo_none_2d_n128c255,"('float16', 'int32')",{'reduction': 'none'},"((128, 255), (128, 255))","((128,), (128, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,49.08
+mll_rand_0299_flo_none_2d_n8c2,"('float16', 'int32')",{'reduction': 'none'},"((8, 2), (8, 2))","((8,), (8, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.694
+mll_rand_0634_flo_none_2d_n4c257,"('float16', 'int32')",{'reduction': 'none'},"((4, 257), (4, 257))","((4,), (4, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.987
+mll_rand_0619_flo_none_2d_n56c32,"('float16', 'int32')",{'reduction': 'none'},"((56, 32), (56, 32))","((56,), (56, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.243
+mll_rand_0018_flo_none_2d_n16c31,"('float16', 'int32')",{'reduction': 'none'},"((16, 31), (16, 31))","((16,), (16, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.25
+mll_rand_0812_flo_none_2d_n3c1,"('float16', 'int32')",{'reduction': 'none'},"((3, 1), (3, 1))","((3,), (3, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.124
+mll_rand_0087_flo_none_2d_n32c63,"('float16', 'int32')",{'reduction': 'none'},"((32, 63), (32, 63))","((32,), (32, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.69
+mll_rand_0182_flo_none_2d_n48c2,"('float16', 'int32')",{'reduction': 'none'},"((48, 2), (48, 2))","((48,), (48, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.93
+mll_rand_0703_flo_none_2d_n64c64,"('float16', 'int32')",{'reduction': 'none'},"((64, 64), (64, 64))","((64,), (64, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.41
+mll_rand_0314_flo_none_2d_n128c200,"('float16', 'int32')",{'reduction': 'none'},"((128, 200), (128, 200))","((128,), (128, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,40.16
+mll_rand_0134_flo_none_2d_n64c512,"('float16', 'int32')",{'reduction': 'none'},"((64, 512), (64, 512))","((64,), (64, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,75.103
+mll_rand_0413_flo_none_2d_n48c32,"('float16', 'int32')",{'reduction': 'none'},"((48, 32), (48, 32))","((48,), (48, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.124
+mll_rand_0174_flo_none_2d_n32c16,"('float16', 'int32')",{'reduction': 'none'},"((32, 16), (32, 16))","((32,), (32, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.896
+mll_bd_0931_flo_none_2d_n64c256,"('float16', 'int32')",{'reduction': 'none'},"((64, 256), (64, 256))","((64,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,37.989
+mll_rand_0770_flo_none_2d_n4c33,"('float16', 'int32')",{'reduction': 'none'},"((4, 33), (4, 33))","((4,), (4, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.221
+mll_rand_0463_flo_none_2d_n3c384,"('float16', 'int32')",{'reduction': 'none'},"((3, 384), (3, 384))","((3,), (3, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.704
+mll_rand_0341_flo_none_2d_n96c200,"('float16', 'int32')",{'reduction': 'none'},"((96, 200), (96, 200))","((96,), (96, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.834
+mll_rand_0273_flo_none_2d_n8c128,"('float16', 'int32')",{'reduction': 'none'},"((8, 128), (8, 128))","((8,), (8, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.394
+mll_rand_0677_flo_none_2d_n1c15,"('float16', 'int32')",{'reduction': 'none'},"((1, 15), (1, 15))","((1,), (1, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.043
+mll_rand_0225_flo_none_2d_n48c17,"('float16', 'int32')",{'reduction': 'none'},"((48, 17), (48, 17))","((48,), (48, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.366
+mll_rand_0329_flo_none_2d_n1c2,"('float16', 'int32')",{'reduction': 'none'},"((1, 2), (1, 2))","((1,), (1, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.077
+mll_rand_0897_flo_none_2d_n128c31,"('float16', 'int32')",{'reduction': 'none'},"((128, 31), (128, 31))","((128,), (128, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.825
+mll_rand_0800_flo_none_2d_n3c7,"('float16', 'int32')",{'reduction': 'none'},"((3, 7), (3, 7))","((3,), (3, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.26
+mll_rand_0580_flo_none_2d_n3c8,"('float16', 'int32')",{'reduction': 'none'},"((3, 8), (3, 8))","((3,), (3, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.801
+mll_rand_0003_flo_none_2d_n3c128,"('float16', 'int32')",{'reduction': 'none'},"((3, 128), (3, 128))","((3,), (3, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.576
+mll_rand_0042_flo_none_2d_n64c256,"('float16', 'int32')",{'reduction': 'none'},"((64, 256), (64, 256))","((64,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,31.246
+mll_bd_0932_flo_none_2d_n128c512,"('float16', 'int32')",{'reduction': 'none'},"((128, 512), (128, 512))","((128,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,112.599
+mll_rand_0883_flo_none_2d_n65c255,"('float16', 'int32')",{'reduction': 'none'},"((65, 255), (65, 255))","((65,), (65, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,36.151
+mll_rand_0045_flo_none_2d_n65c63,"('float16', 'int32')",{'reduction': 'none'},"((65, 63), (65, 63))","((65,), (65, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.62
+mll_rand_0604_flo_none_2d_n16c33,"('float16', 'int32')",{'reduction': 'none'},"((16, 33), (16, 33))","((16,), (16, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.688
+mll_rand_0537_flo_none_2d_n64c17,"('float16', 'int32')",{'reduction': 'none'},"((64, 17), (64, 17))","((64,), (64, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.828
+mll_rand_0342_flo_none_2d_n4c2,"('float16', 'int32')",{'reduction': 'none'},"((4, 2), (4, 2))","((4,), (4, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.222
+mll_rand_0552_flo_none_2d_n1c32,"('float16', 'int32')",{'reduction': 'none'},"((1, 32), (1, 32))","((1,), (1, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.931
+mll_rand_0750_flo_none_2d_n56c17,"('float16', 'int32')",{'reduction': 'none'},"((56, 17), (56, 17))","((56,), (56, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.308
+mll_rand_0433_flo_none_2d_n1c15,"('float16', 'int32')",{'reduction': 'none'},"((1, 15), (1, 15))","((1,), (1, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.911
+mll_rand_0212_flo_none_2d_n128c1,"('float16', 'int32')",{'reduction': 'none'},"((128, 1), (128, 1))","((128,), (128, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.031
+mll_bd_0936_flo_none_2d_n33c65,"('float16', 'int32')",{'reduction': 'none'},"((33, 65), (33, 65))","((33,), (33, 65))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.182
+mll_rand_0508_flo_none_2d_n2c63,"('float16', 'int32')",{'reduction': 'none'},"((2, 63), (2, 63))","((2,), (2, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.466
+mll_rand_0352_flo_none_2d_n128c512,"('float16', 'int32')",{'reduction': 'none'},"((128, 512), (128, 512))","((128,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,93.15
+mll_rand_0093_flo_none_2d_n65c7,"('float16', 'int32')",{'reduction': 'none'},"((65, 7), (65, 7))","((65,), (65, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.518
+mll_rand_0468_flo_none_2d_n4c64,"('float16', 'int32')",{'reduction': 'none'},"((4, 64), (4, 64))","((4,), (4, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.015
+mll_rand_0414_flo_none_2d_n3c63,"('float16', 'int32')",{'reduction': 'none'},"((3, 63), (3, 63))","((3,), (3, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.47
+mll_bd_0928_flo_none_2d_n1c1,"('float16', 'int32')",{'reduction': 'none'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.609
+mll_rand_0584_flo_none_2d_n48c200,"('float16', 'int32')",{'reduction': 'none'},"((48, 200), (48, 200))","((48,), (48, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,17.98
+mll_rand_0430_flo_none_2d_n65c63,"('float16', 'int32')",{'reduction': 'none'},"((65, 63), (65, 63))","((65,), (65, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.732
+mll_rand_0295_flo_none_2d_n56c257,"('float16', 'int32')",{'reduction': 'none'},"((56, 257), (56, 257))","((56,), (56, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.1
+mll_rand_0687_flo_none_2d_n16c32,"('float16', 'int32')",{'reduction': 'none'},"((16, 32), (16, 32))","((16,), (16, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.26
+mll_rand_0786_flo_none_2d_n3c512,"('float16', 'int32')",{'reduction': 'none'},"((3, 512), (3, 512))","((3,), (3, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,37.724
+mll_rand_0864_flo_none_2d_n64c3,"('float16', 'int32')",{'reduction': 'none'},"((64, 3), (64, 3))","((64,), (64, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.972
+mll_rand_0550_flo_none_2d_n128c7,"('float16', 'int32')",{'reduction': 'none'},"((128, 7), (128, 7))","((128,), (128, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.528
+mll_rand_0309_flo_none_2d_n4c32,"('float16', 'int32')",{'reduction': 'none'},"((4, 32), (4, 32))","((4,), (4, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.86
+mll_rand_0424_flo_none_2d_n48c16,"('float16', 'int32')",{'reduction': 'none'},"((48, 16), (48, 16))","((48,), (48, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.292
+mll_rand_0388_flo_none_2d_n64c32,"('float16', 'int32')",{'reduction': 'none'},"((64, 32), (64, 32))","((64,), (64, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.244
+mll_rand_0383_flo_none_2d_n2c7,"('float16', 'int32')",{'reduction': 'none'},"((2, 7), (2, 7))","((2,), (2, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.941
+mll_rand_0718_flo_none_2d_n8c100,"('float16', 'int32')",{'reduction': 'none'},"((8, 100), (8, 100))","((8,), (8, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.903
+mll_bd_0934_flo_none_2d_n4c16,"('float16', 'int32')",{'reduction': 'none'},"((4, 16), (4, 16))","((4,), (4, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.238
+mll_rand_0004_flo_none_2d_n65c15,"('float16', 'int32')",{'reduction': 'none'},"((65, 15), (65, 15))","((65,), (65, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.953
+mll_rand_0451_flo_none_2d_n3c127,"('float16', 'int32')",{'reduction': 'none'},"((3, 127), (3, 127))","((3,), (3, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.079
+mll_rand_0169_flo_none_2d_n48c200,"('float16', 'int32')",{'reduction': 'none'},"((48, 200), (48, 200))","((48,), (48, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,17.582
+mll_rand_0814_flo_none_2d_n4c257,"('float16', 'int32')",{'reduction': 'none'},"((4, 257), (4, 257))","((4,), (4, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.812
+mll_rand_0288_flo_none_2d_n96c127,"('float16', 'int32')",{'reduction': 'none'},"((96, 127), (96, 127))","((96,), (96, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.947
+mll_rand_0199_flo_none_2d_n56c2,"('float16', 'int32')",{'reduction': 'none'},"((56, 2), (56, 2))","((56,), (56, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.256
+mll_bd_0933_flo_none_2d_n4c17,"('float16', 'int32')",{'reduction': 'none'},"((4, 17), (4, 17))","((4,), (4, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.375
+mll_rand_0336_flo_none_2d_n2c256,"('float16', 'int32')",{'reduction': 'none'},"((2, 256), (2, 256))","((2,), (2, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.564
+mll_rand_0401_flo_none_2d_n65c200,"('float16', 'int32')",{'reduction': 'none'},"((65, 200), (65, 200))","((65,), (65, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.232
+mll_rand_0054_flo_none_2d_n128c127,"('float16', 'int32')",{'reduction': 'none'},"((128, 127), (128, 127))","((128,), (128, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,25.816
+mll_rand_0596_flo_none_2d_n16c17,"('float16', 'int32')",{'reduction': 'none'},"((16, 17), (16, 17))","((16,), (16, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.205
+mll_rand_0268_flo_none_2d_n128c7,"('float16', 'int32')",{'reduction': 'none'},"((128, 7), (128, 7))","((128,), (128, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.83
+mll_rand_0816_flo_none_2d_n128c200,"('float16', 'int32')",{'reduction': 'none'},"((128, 200), (128, 200))","((128,), (128, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,43.112
+mll_rand_0395_flo_none_2d_n96c3,"('float16', 'int32')",{'reduction': 'none'},"((96, 3), (96, 3))","((96,), (96, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.18
+mll_rand_0745_flo_none_2d_n3c256,"('float16', 'int32')",{'reduction': 'none'},"((3, 256), (3, 256))","((3,), (3, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.474
+mll_rand_0155_flo_none_2d_n3c7,"('float16', 'int32')",{'reduction': 'none'},"((3, 7), (3, 7))","((3,), (3, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.954
+mll_rand_0147_flo_none_2d_n48c1,"('float16', 'int32')",{'reduction': 'none'},"((48, 1), (48, 1))","((48,), (48, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.23
+mll_rand_0653_flo_none_2d_n128c17,"('float16', 'int32')",{'reduction': 'none'},"((128, 17), (128, 17))","((128,), (128, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.418
+mll_rand_0092_flo_none_2d_n65c7,"('float16', 'int32')",{'reduction': 'none'},"((65, 7), (65, 7))","((65,), (65, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.698
+mll_rand_0055_flo_none_2d_n128c8,"('float16', 'int32')",{'reduction': 'none'},"((128, 8), (128, 8))","((128,), (128, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.094
+mll_rand_0888_flo_mean_2d_n1c17,"('float16', 'int32')",{'reduction': 'mean'},"((1, 17), (1, 17))","((1,), (1, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.846
+mll_rand_0035_flo_mean_2d_n56c384,"('float16', 'int32')",{'reduction': 'mean'},"((56, 384), (56, 384))","((1,), (56, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.518
+mll_rand_0851_flo_mean_2d_n56c17,"('float16', 'int32')",{'reduction': 'mean'},"((56, 17), (56, 17))","((1,), (56, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.999
+mll_bd_0940_flo_mean_2d_n64c256,"('float16', 'int32')",{'reduction': 'mean'},"((64, 256), (64, 256))","((1,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,35.585
+mll_rand_0778_flo_mean_2d_n1c17,"('float16', 'int32')",{'reduction': 'mean'},"((1, 17), (1, 17))","((1,), (1, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.269
+mll_rand_0834_flo_mean_2d_n3c33,"('float16', 'int32')",{'reduction': 'mean'},"((3, 33), (3, 33))","((1,), (3, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.883
+mll_rand_0627_flo_mean_2d_n4c200,"('float16', 'int32')",{'reduction': 'mean'},"((4, 200), (4, 200))","((1,), (4, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,13.595
+mll_rand_0515_flo_mean_2d_n4c257,"('float16', 'int32')",{'reduction': 'mean'},"((4, 257), (4, 257))","((1,), (4, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.796
+mll_rand_0410_flo_mean_2d_n48c31,"('float16', 'int32')",{'reduction': 'mean'},"((48, 31), (48, 31))","((1,), (48, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.999
+mll_rand_0570_flo_mean_2d_n32c16,"('float16', 'int32')",{'reduction': 'mean'},"((32, 16), (32, 16))","((1,), (32, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.91
+mll_rand_0019_flo_mean_2d_n3c16,"('float16', 'int32')",{'reduction': 'mean'},"((3, 16), (3, 16))","((1,), (3, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.328
+mll_rand_0350_flo_mean_2d_n65c512,"('float16', 'int32')",{'reduction': 'mean'},"((65, 512), (65, 512))","((1,), (65, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,81.328
+mll_bd_0943_flo_mean_2d_n4c16,"('float16', 'int32')",{'reduction': 'mean'},"((4, 16), (4, 16))","((1,), (4, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.26
+mll_rand_0390_flo_mean_2d_n56c15,"('float16', 'int32')",{'reduction': 'mean'},"((56, 15), (56, 15))","((1,), (56, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.218
+mll_rand_0713_flo_mean_2d_n2c31,"('float16', 'int32')",{'reduction': 'mean'},"((2, 31), (2, 31))","((1,), (2, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.628
+mll_rand_0347_flo_mean_2d_n96c2,"('float16', 'int32')",{'reduction': 'mean'},"((96, 2), (96, 2))","((1,), (96, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.486
+mll_rand_0597_flo_mean_2d_n65c7,"('float16', 'int32')",{'reduction': 'mean'},"((65, 7), (65, 7))","((1,), (65, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.184
+mll_rand_0818_flo_mean_2d_n128c32,"('float16', 'int32')",{'reduction': 'mean'},"((128, 32), (128, 32))","((1,), (128, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.412
+mll_rand_0429_flo_mean_2d_n32c128,"('float16', 'int32')",{'reduction': 'mean'},"((32, 128), (32, 128))","((1,), (32, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.958
+mll_rand_0894_flo_mean_2d_n128c16,"('float16', 'int32')",{'reduction': 'mean'},"((128, 16), (128, 16))","((1,), (128, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.259
+mll_rand_0180_flo_mean_2d_n8c255,"('float16', 'int32')",{'reduction': 'mean'},"((8, 255), (8, 255))","((1,), (8, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.816
+mll_rand_0098_flo_mean_2d_n65c32,"('float16', 'int32')",{'reduction': 'mean'},"((65, 32), (65, 32))","((1,), (65, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.354
+mll_rand_0175_flo_mean_2d_n1c17,"('float16', 'int32')",{'reduction': 'mean'},"((1, 17), (1, 17))","((1,), (1, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.147
+mll_bd_0941_flo_mean_2d_n128c512,"('float16', 'int32')",{'reduction': 'mean'},"((128, 512), (128, 512))","((1,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,92.154
+mll_rand_0700_flo_mean_2d_n128c257,"('float16', 'int32')",{'reduction': 'mean'},"((128, 257), (128, 257))","((1,), (128, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,51.21
+mll_rand_0311_flo_mean_2d_n56c64,"('float16', 'int32')",{'reduction': 'mean'},"((56, 64), (56, 64))","((1,), (56, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.214
+mll_rand_0796_flo_mean_2d_n96c32,"('float16', 'int32')",{'reduction': 'mean'},"((96, 32), (96, 32))","((1,), (96, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.161
+mll_rand_0400_flo_mean_2d_n64c32,"('float16', 'int32')",{'reduction': 'mean'},"((64, 32), (64, 32))","((1,), (64, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.72
+mll_rand_0432_flo_mean_2d_n3c7,"('float16', 'int32')",{'reduction': 'mean'},"((3, 7), (3, 7))","((1,), (3, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.35
+mll_rand_0720_flo_mean_2d_n3c7,"('float16', 'int32')",{'reduction': 'mean'},"((3, 7), (3, 7))","((1,), (3, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.662
+mll_rand_0611_flo_mean_2d_n56c127,"('float16', 'int32')",{'reduction': 'mean'},"((56, 127), (56, 127))","((1,), (56, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.466
+mll_rand_0472_flo_mean_2d_n96c128,"('float16', 'int32')",{'reduction': 'mean'},"((96, 128), (96, 128))","((1,), (96, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.349
+mll_bd_0942_flo_mean_2d_n4c17,"('float16', 'int32')",{'reduction': 'mean'},"((4, 17), (4, 17))","((1,), (4, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.245
+mll_rand_0209_flo_mean_2d_n32c2,"('float16', 'int32')",{'reduction': 'mean'},"((32, 2), (32, 2))","((1,), (32, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.934
+mll_rand_0740_flo_mean_2d_n64c32,"('float16', 'int32')",{'reduction': 'mean'},"((64, 32), (64, 32))","((1,), (64, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.866
+mll_rand_0500_flo_mean_2d_n56c128,"('float16', 'int32')",{'reduction': 'mean'},"((56, 128), (56, 128))","((1,), (56, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.645
+mll_rand_0614_flo_mean_2d_n3c16,"('float16', 'int32')",{'reduction': 'mean'},"((3, 16), (3, 16))","((1,), (3, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.118
+mll_rand_0643_flo_mean_2d_n65c2,"('float16', 'int32')",{'reduction': 'mean'},"((65, 2), (65, 2))","((1,), (65, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.058
+mll_rand_0859_flo_mean_2d_n2c127,"('float16', 'int32')",{'reduction': 'mean'},"((2, 127), (2, 127))","((1,), (2, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.619
+mll_bd_0937_flo_mean_2d_n1c1,"('float16', 'int32')",{'reduction': 'mean'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.144
+mll_bd_0939_flo_mean_2d_n1c8,"('float16', 'int32')",{'reduction': 'mean'},"((1, 8), (1, 8))","((1,), (1, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.483
+mll_rand_0490_flo_mean_2d_n128c31,"('float16', 'int32')",{'reduction': 'mean'},"((128, 31), (128, 31))","((1,), (128, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.92
+mll_rand_0569_flo_mean_2d_n16c200,"('float16', 'int32')",{'reduction': 'mean'},"((16, 200), (16, 200))","((1,), (16, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.856
+mll_rand_0862_flo_mean_2d_n64c2,"('float16', 'int32')",{'reduction': 'mean'},"((64, 2), (64, 2))","((1,), (64, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.086
+mll_rand_0543_flo_mean_2d_n64c32,"('float16', 'int32')",{'reduction': 'mean'},"((64, 32), (64, 32))","((1,), (64, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.471
+mll_rand_0813_flo_mean_2d_n8c127,"('float16', 'int32')",{'reduction': 'mean'},"((8, 127), (8, 127))","((1,), (8, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.4
+mll_bd_0945_flo_mean_2d_n33c65,"('float16', 'int32')",{'reduction': 'mean'},"((33, 65), (33, 65))","((1,), (33, 65))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.684
+mll_rand_0243_flo_mean_2d_n128c32,"('float16', 'int32')",{'reduction': 'mean'},"((128, 32), (128, 32))","((1,), (128, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.159
+mll_rand_0247_flo_mean_2d_n56c257,"('float16', 'int32')",{'reduction': 'mean'},"((56, 257), (56, 257))","((1,), (56, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.648
+mll_rand_0238_flo_mean_2d_n48c200,"('float16', 'int32')",{'reduction': 'mean'},"((48, 200), (48, 200))","((1,), (48, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,17.481
+mll_rand_0651_flo_mean_2d_n8c257,"('float16', 'int32')",{'reduction': 'mean'},"((8, 257), (8, 257))","((1,), (8, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.972
+mll_rand_0002_flo_mean_2d_n48c100,"('float16', 'int32')",{'reduction': 'mean'},"((48, 100), (48, 100))","((1,), (48, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.938
+mll_rand_0094_flo_mean_2d_n32c7,"('float16', 'int32')",{'reduction': 'mean'},"((32, 7), (32, 7))","((1,), (32, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.778
+mll_rand_0418_flo_mean_2d_n48c17,"('float16', 'int32')",{'reduction': 'mean'},"((48, 17), (48, 17))","((1,), (48, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.792
+mll_rand_0782_flo_mean_2d_n8c15,"('float16', 'int32')",{'reduction': 'mean'},"((8, 15), (8, 15))","((1,), (8, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.193
+mll_rand_0283_flo_mean_2d_n8c3,"('float16', 'int32')",{'reduction': 'mean'},"((8, 3), (8, 3))","((1,), (8, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.58
+mll_rand_0568_flo_mean_2d_n64c7,"('float16', 'int32')",{'reduction': 'mean'},"((64, 7), (64, 7))","((1,), (64, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.126
+mll_rand_0312_flo_mean_2d_n48c255,"('float16', 'int32')",{'reduction': 'mean'},"((48, 255), (48, 255))","((1,), (48, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.652
+mll_rand_0036_flo_mean_2d_n8c7,"('float16', 'int32')",{'reduction': 'mean'},"((8, 7), (8, 7))","((1,), (8, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.546
+mll_rand_0156_flo_mean_2d_n4c64,"('float16', 'int32')",{'reduction': 'mean'},"((4, 64), (4, 64))","((1,), (4, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.41
+mll_rand_0682_flo_mean_2d_n8c128,"('float16', 'int32')",{'reduction': 'mean'},"((8, 128), (8, 128))","((1,), (8, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.715
+mll_rand_0033_flo_mean_2d_n16c63,"('float16', 'int32')",{'reduction': 'mean'},"((16, 63), (16, 63))","((1,), (16, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.887
+mll_rand_0794_flo_mean_2d_n56c3,"('float16', 'int32')",{'reduction': 'mean'},"((56, 3), (56, 3))","((1,), (56, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.318
+mll_rand_0190_flo_sum_2d_n16c15,"('float16', 'int32')",{'reduction': 'sum'},"((16, 15), (16, 15))","((1,), (16, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.218
+mll_rand_0315_flo_sum_2d_n32c64,"('float16', 'int32')",{'reduction': 'sum'},"((32, 64), (32, 64))","((1,), (32, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.856
+mll_rand_0839_flo_sum_2d_n64c257,"('float16', 'int32')",{'reduction': 'sum'},"((64, 257), (64, 257))","((1,), (64, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,31.455
+mll_rand_0179_flo_sum_2d_n48c31,"('float16', 'int32')",{'reduction': 'sum'},"((48, 31), (48, 31))","((1,), (48, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.595
+mll_rand_0271_flo_sum_2d_n56c31,"('float16', 'int32')",{'reduction': 'sum'},"((56, 31), (56, 31))","((1,), (56, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.833
+mll_rand_0229_flo_sum_2d_n1c15,"('float16', 'int32')",{'reduction': 'sum'},"((1, 15), (1, 15))","((1,), (1, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.423
+mll_rand_0132_flo_sum_2d_n32c16,"('float16', 'int32')",{'reduction': 'sum'},"((32, 16), (32, 16))","((1,), (32, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.026
+mll_rand_0423_flo_sum_2d_n64c63,"('float16', 'int32')",{'reduction': 'sum'},"((64, 63), (64, 63))","((1,), (64, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.284
+mll_rand_0826_flo_sum_2d_n56c17,"('float16', 'int32')",{'reduction': 'sum'},"((56, 17), (56, 17))","((1,), (56, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.464
+mll_rand_0307_flo_sum_2d_n96c2,"('float16', 'int32')",{'reduction': 'sum'},"((96, 2), (96, 2))","((1,), (96, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.255
+mll_rand_0473_flo_sum_2d_n8c8,"('float16', 'int32')",{'reduction': 'sum'},"((8, 8), (8, 8))","((1,), (8, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.976
+mll_rand_0069_flo_sum_2d_n8c3,"('float16', 'int32')",{'reduction': 'sum'},"((8, 3), (8, 3))","((1,), (8, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.412
+mll_rand_0322_flo_sum_2d_n96c33,"('float16', 'int32')",{'reduction': 'sum'},"((96, 33), (96, 33))","((1,), (96, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.956
+mll_rand_0823_flo_sum_2d_n8c63,"('float16', 'int32')",{'reduction': 'sum'},"((8, 63), (8, 63))","((1,), (8, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.026
+mll_rand_0001_flo_sum_2d_n96c15,"('float16', 'int32')",{'reduction': 'sum'},"((96, 15), (96, 15))","((1,), (96, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.405
+mll_rand_0244_flo_sum_2d_n64c15,"('float16', 'int32')",{'reduction': 'sum'},"((64, 15), (64, 15))","((1,), (64, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.014
+mll_rand_0107_flo_sum_2d_n96c32,"('float16', 'int32')",{'reduction': 'sum'},"((96, 32), (96, 32))","((1,), (96, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.672
+mll_bd_0950_flo_sum_2d_n128c512,"('float16', 'int32')",{'reduction': 'sum'},"((128, 512), (128, 512))","((1,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,106.348
+mll_rand_0446_flo_sum_2d_n3c64,"('float16', 'int32')",{'reduction': 'sum'},"((3, 64), (3, 64))","((1,), (3, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.4
+mll_rand_0220_flo_sum_2d_n96c16,"('float16', 'int32')",{'reduction': 'sum'},"((96, 16), (96, 16))","((1,), (96, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.159
+mll_rand_0189_flo_sum_2d_n4c384,"('float16', 'int32')",{'reduction': 'sum'},"((4, 384), (4, 384))","((1,), (4, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,27.075
+mll_rand_0447_flo_sum_2d_n96c33,"('float16', 'int32')",{'reduction': 'sum'},"((96, 33), (96, 33))","((1,), (96, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.627
+mll_rand_0615_flo_sum_2d_n96c33,"('float16', 'int32')",{'reduction': 'sum'},"((96, 33), (96, 33))","((1,), (96, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.518
+mll_rand_0231_flo_sum_2d_n48c257,"('float16', 'int32')",{'reduction': 'sum'},"((48, 257), (48, 257))","((1,), (48, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.598
+mll_rand_0491_flo_sum_2d_n96c257,"('float16', 'int32')",{'reduction': 'sum'},"((96, 257), (96, 257))","((1,), (96, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,39.624
+mll_rand_0327_flo_sum_2d_n96c257,"('float16', 'int32')",{'reduction': 'sum'},"((96, 257), (96, 257))","((1,), (96, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,38.578
+mll_rand_0379_flo_sum_2d_n16c200,"('float16', 'int32')",{'reduction': 'sum'},"((16, 200), (16, 200))","((1,), (16, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.935
+mll_bd_0952_flo_sum_2d_n4c16,"('float16', 'int32')",{'reduction': 'sum'},"((4, 16), (4, 16))","((1,), (4, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.372
+mll_rand_0438_flo_sum_2d_n65c384,"('float16', 'int32')",{'reduction': 'sum'},"((65, 384), (65, 384))","((1,), (65, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,50.843
+mll_rand_0542_flo_sum_2d_n32c100,"('float16', 'int32')",{'reduction': 'sum'},"((32, 100), (32, 100))","((1,), (32, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.61
+mll_rand_0217_flo_sum_2d_n96c33,"('float16', 'int32')",{'reduction': 'sum'},"((96, 33), (96, 33))","((1,), (96, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.505
+mll_rand_0292_flo_sum_2d_n48c8,"('float16', 'int32')",{'reduction': 'sum'},"((48, 8), (48, 8))","((1,), (48, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.971
+mll_rand_0349_flo_sum_2d_n65c512,"('float16', 'int32')",{'reduction': 'sum'},"((65, 512), (65, 512))","((1,), (65, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,54.067
+mll_rand_0264_flo_sum_2d_n8c257,"('float16', 'int32')",{'reduction': 'sum'},"((8, 257), (8, 257))","((1,), (8, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.094
+mll_rand_0874_flo_sum_2d_n1c33,"('float16', 'int32')",{'reduction': 'sum'},"((1, 33), (1, 33))","((1,), (1, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.855
+mll_bd_0951_flo_sum_2d_n4c17,"('float16', 'int32')",{'reduction': 'sum'},"((4, 17), (4, 17))","((1,), (4, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.209
+mll_rand_0017_flo_sum_2d_n4c128,"('float16', 'int32')",{'reduction': 'sum'},"((4, 128), (4, 128))","((1,), (4, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.901
+mll_rand_0173_flo_sum_2d_n3c100,"('float16', 'int32')",{'reduction': 'sum'},"((3, 100), (3, 100))","((1,), (3, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.595
+mll_rand_0877_flo_sum_2d_n96c384,"('float16', 'int32')",{'reduction': 'sum'},"((96, 384), (96, 384))","((1,), (96, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,52.748
+mll_rand_0013_flo_sum_2d_n65c100,"('float16', 'int32')",{'reduction': 'sum'},"((65, 100), (65, 100))","((1,), (65, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.289
+mll_rand_0100_flo_sum_2d_n56c257,"('float16', 'int32')",{'reduction': 'sum'},"((56, 257), (56, 257))","((1,), (56, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.708
+mll_rand_0885_flo_sum_2d_n56c8,"('float16', 'int32')",{'reduction': 'sum'},"((56, 8), (56, 8))","((1,), (56, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.182
+mll_rand_0692_flo_sum_2d_n16c128,"('float16', 'int32')",{'reduction': 'sum'},"((16, 128), (16, 128))","((1,), (16, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.253
+mll_rand_0727_flo_sum_2d_n1c128,"('float16', 'int32')",{'reduction': 'sum'},"((1, 128), (1, 128))","((1,), (1, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.873
+mll_bd_0948_flo_sum_2d_n1c8,"('float16', 'int32')",{'reduction': 'sum'},"((1, 8), (1, 8))","((1,), (1, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.268
+mll_rand_0525_flo_sum_2d_n96c512,"('float16', 'int32')",{'reduction': 'sum'},"((96, 512), (96, 512))","((1,), (96, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,75.853
+mll_rand_0344_flo_sum_2d_n16c1,"('float16', 'int32')",{'reduction': 'sum'},"((16, 1), (16, 1))","((1,), (16, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.857
+mll_rand_0237_flo_sum_2d_n8c384,"('float16', 'int32')",{'reduction': 'sum'},"((8, 384), (8, 384))","((1,), (8, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,23.003
+mll_rand_0558_flo_sum_2d_n65c512,"('float16', 'int32')",{'reduction': 'sum'},"((65, 512), (65, 512))","((1,), (65, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,72.18
+mll_rand_0310_flo_sum_2d_n3c257,"('float16', 'int32')",{'reduction': 'sum'},"((3, 257), (3, 257))","((1,), (3, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.696
+mll_rand_0445_flo_sum_2d_n2c64,"('float16', 'int32')",{'reduction': 'sum'},"((2, 64), (2, 64))","((1,), (2, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.776
+mll_rand_0318_flo_sum_2d_n8c17,"('float16', 'int32')",{'reduction': 'sum'},"((8, 17), (8, 17))","((1,), (8, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.168
+mll_rand_0781_flo_sum_2d_n48c7,"('float16', 'int32')",{'reduction': 'sum'},"((48, 7), (48, 7))","((1,), (48, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.886
+mll_rand_0324_flo_sum_2d_n56c200,"('float16', 'int32')",{'reduction': 'sum'},"((56, 200), (56, 200))","((1,), (56, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,17.801
+mll_rand_0488_flo_sum_2d_n64c15,"('float16', 'int32')",{'reduction': 'sum'},"((64, 15), (64, 15))","((1,), (64, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.247
+mll_rand_0520_flo_sum_2d_n32c127,"('float16', 'int32')",{'reduction': 'sum'},"((32, 127), (32, 127))","((1,), (32, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.208
+mll_bd_0946_flo_sum_2d_n1c1,"('float16', 'int32')",{'reduction': 'sum'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.611
+mll_rand_0211_flo_sum_2d_n3c257,"('float16', 'int32')",{'reduction': 'sum'},"((3, 257), (3, 257))","((1,), (3, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.18
+mll_rand_0529_flo_sum_2d_n8c200,"('float16', 'int32')",{'reduction': 'sum'},"((8, 200), (8, 200))","((1,), (8, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.604
+mll_rand_0020_flo_sum_2d_n56c32,"('float16', 'int32')",{'reduction': 'sum'},"((56, 32), (56, 32))","((1,), (56, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.942
+mll_rand_0756_flo_sum_2d_n2c256,"('float16', 'int32')",{'reduction': 'sum'},"((2, 256), (2, 256))","((1,), (2, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.248
+mll_rand_0267_flo_sum_2d_n56c255,"('float16', 'int32')",{'reduction': 'sum'},"((56, 255), (56, 255))","((1,), (56, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.103
+mll_bd_0954_flo_sum_2d_n33c65,"('float16', 'int32')",{'reduction': 'sum'},"((33, 65), (33, 65))","((1,), (33, 65))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.111
+mll_rand_0256_flo_sum_2d_n4c512,"('float16', 'int32')",{'reduction': 'sum'},"((4, 512), (4, 512))","((1,), (4, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.745
+mll_rand_0787_flo_sum_2d_n96c16,"('float16', 'int32')",{'reduction': 'sum'},"((96, 16), (96, 16))","((1,), (96, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.731
+mll_rand_0710_flo_sum_2d_n56c31,"('float16', 'int32')",{'reduction': 'sum'},"((56, 31), (56, 31))","((1,), (56, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.494
+mll_rand_0198_flo_sum_2d_n3c2,"('float16', 'int32')",{'reduction': 'sum'},"((3, 2), (3, 2))","((1,), (3, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.131
+mll_rand_0602_flo_sum_2d_n65c256,"('float16', 'int32')",{'reduction': 'sum'},"((65, 256), (65, 256))","((1,), (65, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,33.218
+mll_rand_0873_flo_sum_2d_n32c2,"('float16', 'int32')",{'reduction': 'sum'},"((32, 2), (32, 2))","((1,), (32, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.901
+mll_bd_0949_flo_sum_2d_n64c256,"('float16', 'int32')",{'reduction': 'sum'},"((64, 256), (64, 256))","((1,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,26.201
+mll_rand_0439_flo_sum_2d_n16c63,"('float16', 'int32')",{'reduction': 'sum'},"((16, 63), (16, 63))","((1,), (16, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.542
+mll_rand_0435_flo_sum_2d_n48c17,"('float16', 'int32')",{'reduction': 'sum'},"((48, 17), (48, 17))","((1,), (48, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.24
+mll_rand_0129_flo_sum_2d_n16c33,"('float16', 'int32')",{'reduction': 'sum'},"((16, 33), (16, 33))","((1,), (16, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.582
+mll_rand_0355_flo_sum_2d_n96c127,"('float16', 'int32')",{'reduction': 'sum'},"((96, 127), (96, 127))","((1,), (96, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.121
+mll_rand_0281_flo_sum_2d_n8c384,"('float16', 'int32')",{'reduction': 'sum'},"((8, 384), (8, 384))","((1,), (8, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.87
+mll_rand_0860_flo_sum_2d_n4c15,"('float16', 'int32')",{'reduction': 'sum'},"((4, 15), (4, 15))","((1,), (4, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.61
+mll_rand_0302_flo_sum_2d_n56c256,"('float16', 'int32')",{'reduction': 'sum'},"((56, 256), (56, 256))","((1,), (56, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.422
+mll_rand_0755_flo_sum_2d_n2c257,"('float16', 'int32')",{'reduction': 'sum'},"((2, 257), (2, 257))","((1,), (2, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.747
+mll_rand_0780_flo_sum_2d_n96c33,"('float16', 'int32')",{'reduction': 'sum'},"((96, 33), (96, 33))","((1,), (96, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.288
+mll_rand_0869_flo_sum_2d_n96c255,"('float16', 'int32')",{'reduction': 'sum'},"((96, 255), (96, 255))","((1,), (96, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,36.07
+mll_rand_0618_flo_sum_2d_n96c256,"('float16', 'int32')",{'reduction': 'sum'},"((96, 256), (96, 256))","((1,), (96, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,37.801
+mll_rand_0260_flo_sum_2d_n16c16,"('float16', 'int32')",{'reduction': 'sum'},"((16, 16), (16, 16))","((1,), (16, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.33
+mll_rand_0405_flo_sum_2d_n65c16,"('float16', 'int32')",{'reduction': 'sum'},"((65, 16), (65, 16))","((1,), (65, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.101
+mll_rand_0263_flo_sum_2d_n32c16,"('float16', 'int32')",{'reduction': 'sum'},"((32, 16), (32, 16))","((1,), (32, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.544
+mll_rand_0426_flo_sum_2d_n1c2,"('float16', 'int32')",{'reduction': 'sum'},"((1, 2), (1, 2))","((1,), (1, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.164
+mll_rand_0870_flo_sum_2d_n96c200,"('float16', 'int32')",{'reduction': 'sum'},"((96, 200), (96, 200))","((1,), (96, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.067
+mll_rand_0723_flo_sum_2d_n3c7,"('float16', 'int32')",{'reduction': 'sum'},"((3, 7), (3, 7))","((1,), (3, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.481
+mll_rand_0733_flo_sum_2d_n8c257,"('float16', 'int32')",{'reduction': 'sum'},"((8, 257), (8, 257))","((1,), (8, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.237
+mll_rand_0441_flo_none_1d_n1c384,"('float16', 'int32')",{'reduction': 'none'},"((384,), (384,))","((1,), (384,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.964
+mll_bd_0929_flo_none_1d_n1c1,"('float16', 'int32')",{'reduction': 'none'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.992
+mll_rand_0204_flo_none_1d_n1c256,"('float16', 'int32')",{'reduction': 'none'},"((256,), (256,))","((1,), (256,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.935
+mll_rand_0152_flo_none_1d_n1c7,"('float16', 'int32')",{'reduction': 'none'},"((7,), (7,))","((1,), (7,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.802
+mll_rand_0375_flo_none_1d_n1c8,"('float16', 'int32')",{'reduction': 'none'},"((8,), (8,))","((1,), (8,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.138
+mll_rand_0305_flo_none_1d_n1c2,"('float16', 'int32')",{'reduction': 'none'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.157
+mll_rand_0752_flo_none_1d_n1c33,"('float16', 'int32')",{'reduction': 'none'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.364
+mll_rand_0205_flo_none_1d_n1c32,"('float16', 'int32')",{'reduction': 'none'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.348
+mll_rand_0359_flo_none_1d_n1c200,"('float16', 'int32')",{'reduction': 'none'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,13.601
+mll_rand_0158_flo_none_1d_n1c256,"('float16', 'int32')",{'reduction': 'none'},"((256,), (256,))","((1,), (256,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.14
+mll_bd_0935_flo_none_1d_n1c1024,"('float16', 'int32')",{'reduction': 'none'},"((1024,), (1024,))","((1,), (1024,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.675
+mll_rand_0240_flo_none_1d_n1c100,"('float16', 'int32')",{'reduction': 'none'},"((100,), (100,))","((1,), (100,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.221
+mll_rand_0258_flo_none_1d_n1c64,"('float16', 'int32')",{'reduction': 'none'},"((64,), (64,))","((1,), (64,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.958
+mll_rand_0900_flo_none_1d_n1c2,"('float16', 'int32')",{'reduction': 'none'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.152
+mll_rand_0130_flo_none_1d_n1c7,"('float16', 'int32')",{'reduction': 'none'},"((7,), (7,))","((1,), (7,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.662
+mll_rand_0457_flo_none_1d_n1c32,"('float16', 'int32')",{'reduction': 'none'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.826
+mll_rand_0437_flo_none_1d_n1c512,"('float16', 'int32')",{'reduction': 'none'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.443
+mll_rand_0012_flo_none_1d_n1c2,"('float16', 'int32')",{'reduction': 'none'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.146
+mll_rand_0181_flo_none_1d_n1c2,"('float16', 'int32')",{'reduction': 'none'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.656
+mll_rand_0685_flo_none_1d_n1c255,"('float16', 'int32')",{'reduction': 'none'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.296
+mll_rand_0554_flo_none_1d_n1c1,"('float16', 'int32')",{'reduction': 'none'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.602
+mll_rand_0613_flo_none_1d_n1c127,"('float16', 'int32')",{'reduction': 'none'},"((127,), (127,))","((1,), (127,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.177
+mll_rand_0465_flo_none_1d_n1c257,"('float16', 'int32')",{'reduction': 'none'},"((257,), (257,))","((1,), (257,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.222
+mll_rand_0853_flo_none_1d_n1c512,"('float16', 'int32')",{'reduction': 'none'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,35.686
+mll_rand_0215_flo_none_1d_n1c17,"('float16', 'int32')",{'reduction': 'none'},"((17,), (17,))","((1,), (17,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.304
+mll_rand_0274_flo_mean_1d_n1c2,"('float16', 'int32')",{'reduction': 'mean'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.994
+mll_rand_0408_flo_mean_1d_n1c255,"('float16', 'int32')",{'reduction': 'mean'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.422
+mll_rand_0276_flo_mean_1d_n1c256,"('float16', 'int32')",{'reduction': 'mean'},"((256,), (256,))","((1,), (256,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.909
+mll_bd_0944_flo_mean_1d_n1c1024,"('float16', 'int32')",{'reduction': 'mean'},"((1024,), (1024,))","((1,), (1024,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,94.045
+mll_rand_0868_flo_mean_1d_n1c17,"('float16', 'int32')",{'reduction': 'mean'},"((17,), (17,))","((1,), (17,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.442
+mll_rand_0178_flo_mean_1d_n1c15,"('float16', 'int32')",{'reduction': 'mean'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.405
+mll_rand_0892_flo_mean_1d_n1c16,"('float16', 'int32')",{'reduction': 'mean'},"((16,), (16,))","((1,), (16,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.93
+mll_bd_0938_flo_mean_1d_n1c1,"('float16', 'int32')",{'reduction': 'mean'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.078
+mll_rand_0248_flo_mean_1d_n1c2,"('float16', 'int32')",{'reduction': 'mean'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.014
+mll_rand_0573_flo_mean_1d_n1c255,"('float16', 'int32')",{'reduction': 'mean'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.954
+mll_rand_0466_flo_mean_1d_n1c16,"('float16', 'int32')",{'reduction': 'mean'},"((16,), (16,))","((1,), (16,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.991
+mll_rand_0612_flo_mean_1d_n1c3,"('float16', 'int32')",{'reduction': 'mean'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.29
+mll_rand_0771_flo_mean_1d_n1c128,"('float16', 'int32')",{'reduction': 'mean'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.646
+mll_rand_0063_flo_mean_1d_n1c32,"('float16', 'int32')",{'reduction': 'mean'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.763
+mll_rand_0213_flo_mean_1d_n1c32,"('float16', 'int32')",{'reduction': 'mean'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.008
+mll_rand_0481_flo_mean_1d_n1c3,"('float16', 'int32')",{'reduction': 'mean'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.334
+mll_rand_0306_flo_mean_1d_n1c33,"('float16', 'int32')",{'reduction': 'mean'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.063
+mll_rand_0226_flo_mean_1d_n1c64,"('float16', 'int32')",{'reduction': 'mean'},"((64,), (64,))","((1,), (64,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.627
+mll_rand_0719_flo_mean_1d_n1c127,"('float16', 'int32')",{'reduction': 'mean'},"((127,), (127,))","((1,), (127,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.928
+mll_rand_0729_flo_mean_1d_n1c384,"('float16', 'int32')",{'reduction': 'mean'},"((384,), (384,))","((1,), (384,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.578
+mll_rand_0458_flo_mean_1d_n1c257,"('float16', 'int32')",{'reduction': 'mean'},"((257,), (257,))","((1,), (257,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.1
+mll_rand_0654_flo_mean_1d_n1c127,"('float16', 'int32')",{'reduction': 'mean'},"((127,), (127,))","((1,), (127,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.228
+mll_rand_0137_flo_mean_1d_n1c17,"('float16', 'int32')",{'reduction': 'mean'},"((17,), (17,))","((1,), (17,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.721
+mll_rand_0362_flo_mean_1d_n1c256,"('float16', 'int32')",{'reduction': 'mean'},"((256,), (256,))","((1,), (256,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.348
+mll_rand_0455_flo_mean_1d_n1c3,"('float16', 'int32')",{'reduction': 'mean'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.03
+mll_rand_0805_flo_mean_1d_n1c128,"('float16', 'int32')",{'reduction': 'mean'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.28
+mll_rand_0032_flo_mean_1d_n1c63,"('float16', 'int32')",{'reduction': 'mean'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.538
+mll_rand_0470_flo_mean_1d_n1c16,"('float16', 'int32')",{'reduction': 'mean'},"((16,), (16,))","((1,), (16,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.02
+mll_rand_0850_flo_mean_1d_n1c512,"('float16', 'int32')",{'reduction': 'mean'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,25.968
+mll_rand_0391_bfl_none_2d_n96c128,"('bfloat16', 'int32')",{'reduction': 'none'},"((96, 128), (96, 128))","((96,), (96, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.352
+mll_rand_0878_bfl_none_2d_n48c128,"('bfloat16', 'int32')",{'reduction': 'none'},"((48, 128), (48, 128))","((48,), (48, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.846
+mll_rand_0168_bfl_none_2d_n65c100,"('bfloat16', 'int32')",{'reduction': 'none'},"((65, 100), (65, 100))","((65,), (65, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.807
+mll_rand_0192_bfl_none_2d_n65c8,"('bfloat16', 'int32')",{'reduction': 'none'},"((65, 8), (65, 8))","((65,), (65, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.302
+mll_rand_0803_bfl_none_2d_n32c384,"('bfloat16', 'int32')",{'reduction': 'none'},"((32, 384), (32, 384))","((32,), (32, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.834
+mll_rand_0863_bfl_none_2d_n56c31,"('bfloat16', 'int32')",{'reduction': 'none'},"((56, 31), (56, 31))","((56,), (56, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.634
+mll_bd_0957_bfl_none_2d_n1c8,"('bfloat16', 'int32')",{'reduction': 'none'},"((1, 8), (1, 8))","((1,), (1, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.03
+mll_rand_0044_bfl_none_2d_n16c3,"('bfloat16', 'int32')",{'reduction': 'none'},"((16, 3), (16, 3))","((16,), (16, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.086
+mll_rand_0269_bfl_none_2d_n48c1,"('bfloat16', 'int32')",{'reduction': 'none'},"((48, 1), (48, 1))","((48,), (48, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.662
+mll_rand_0673_bfl_none_2d_n56c1,"('bfloat16', 'int32')",{'reduction': 'none'},"((56, 1), (56, 1))","((56,), (56, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.074
+mll_rand_0202_bfl_none_2d_n65c200,"('bfloat16', 'int32')",{'reduction': 'none'},"((65, 200), (65, 200))","((65,), (65, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,27.327
+mll_rand_0319_bfl_none_2d_n1c256,"('bfloat16', 'int32')",{'reduction': 'none'},"((1, 256), (1, 256))","((1,), (1, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.8
+mll_rand_0085_bfl_none_2d_n48c3,"('bfloat16', 'int32')",{'reduction': 'none'},"((48, 3), (48, 3))","((48,), (48, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.036
+mll_rand_0193_bfl_none_2d_n96c8,"('bfloat16', 'int32')",{'reduction': 'none'},"((96, 8), (96, 8))","((96,), (96, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.921
+mll_rand_0386_bfl_none_2d_n64c255,"('bfloat16', 'int32')",{'reduction': 'none'},"((64, 255), (64, 255))","((64,), (64, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,38.766
+mll_rand_0387_bfl_none_2d_n1c17,"('bfloat16', 'int32')",{'reduction': 'none'},"((1, 17), (1, 17))","((1,), (1, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.755
+mll_rand_0538_bfl_none_2d_n16c17,"('bfloat16', 'int32')",{'reduction': 'none'},"((16, 17), (16, 17))","((16,), (16, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.536
+mll_rand_0815_bfl_none_2d_n128c33,"('bfloat16', 'int32')",{'reduction': 'none'},"((128, 33), (128, 33))","((128,), (128, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.902
+mll_rand_0201_bfl_none_2d_n96c128,"('bfloat16', 'int32')",{'reduction': 'none'},"((96, 128), (96, 128))","((96,), (96, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.352
+mll_rand_0197_bfl_none_2d_n128c1,"('bfloat16', 'int32')",{'reduction': 'none'},"((128, 1), (128, 1))","((128,), (128, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.868
+mll_rand_0339_bfl_none_2d_n32c32,"('bfloat16', 'int32')",{'reduction': 'none'},"((32, 32), (32, 32))","((32,), (32, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.638
+mll_rand_0106_bfl_none_2d_n32c31,"('bfloat16', 'int32')",{'reduction': 'none'},"((32, 31), (32, 31))","((32,), (32, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.185
+mll_rand_0728_bfl_none_2d_n56c100,"('bfloat16', 'int32')",{'reduction': 'none'},"((56, 100), (56, 100))","((56,), (56, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.943
+mll_rand_0084_bfl_none_2d_n65c16,"('bfloat16', 'int32')",{'reduction': 'none'},"((65, 16), (65, 16))","((65,), (65, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.003
+mll_rand_0821_bfl_none_2d_n8c31,"('bfloat16', 'int32')",{'reduction': 'none'},"((8, 31), (8, 31))","((8,), (8, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.148
+mll_rand_0879_bfl_none_2d_n3c8,"('bfloat16', 'int32')",{'reduction': 'none'},"((3, 8), (3, 8))","((3,), (3, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.334
+mll_rand_0245_bfl_none_2d_n64c3,"('bfloat16', 'int32')",{'reduction': 'none'},"((64, 3), (64, 3))","((64,), (64, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.138
+mll_rand_0200_bfl_none_2d_n16c8,"('bfloat16', 'int32')",{'reduction': 'none'},"((16, 8), (16, 8))","((16,), (16, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.964
+mll_rand_0489_bfl_none_2d_n96c257,"('bfloat16', 'int32')",{'reduction': 'none'},"((96, 257), (96, 257))","((96,), (96, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,37.884
+mll_rand_0332_bfl_none_2d_n32c256,"('bfloat16', 'int32')",{'reduction': 'none'},"((32, 256), (32, 256))","((32,), (32, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.217
+mll_rand_0373_bfl_none_2d_n1c257,"('bfloat16', 'int32')",{'reduction': 'none'},"((1, 257), (1, 257))","((1,), (1, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.933
+mll_rand_0016_bfl_none_2d_n128c7,"('bfloat16', 'int32')",{'reduction': 'none'},"((128, 7), (128, 7))","((128,), (128, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.837
+mll_bd_0959_bfl_none_2d_n128c512,"('bfloat16', 'int32')",{'reduction': 'none'},"((128, 512), (128, 512))","((128,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,98.127
+mll_rand_0716_bfl_none_2d_n1c128,"('bfloat16', 'int32')",{'reduction': 'none'},"((1, 128), (1, 128))","((1,), (1, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.464
+mll_bd_0961_bfl_none_2d_n4c16,"('bfloat16', 'int32')",{'reduction': 'none'},"((4, 16), (4, 16))","((4,), (4, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.414
+mll_rand_0117_bfl_none_2d_n128c100,"('bfloat16', 'int32')",{'reduction': 'none'},"((128, 100), (128, 100))","((128,), (128, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.568
+mll_rand_0119_bfl_none_2d_n64c128,"('bfloat16', 'int32')",{'reduction': 'none'},"((64, 128), (64, 128))","((64,), (64, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.249
+mll_rand_0652_bfl_none_2d_n96c32,"('bfloat16', 'int32')",{'reduction': 'none'},"((96, 32), (96, 32))","((96,), (96, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.341
+mll_rand_0589_bfl_none_2d_n48c257,"('bfloat16', 'int32')",{'reduction': 'none'},"((48, 257), (48, 257))","((48,), (48, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.67
+mll_rand_0561_bfl_none_2d_n16c63,"('bfloat16', 'int32')",{'reduction': 'none'},"((16, 63), (16, 63))","((16,), (16, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.917
+mll_rand_0547_bfl_none_2d_n96c17,"('bfloat16', 'int32')",{'reduction': 'none'},"((96, 17), (96, 17))","((96,), (96, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.278
+mll_rand_0291_bfl_none_2d_n3c128,"('bfloat16', 'int32')",{'reduction': 'none'},"((3, 128), (3, 128))","((3,), (3, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.367
+mll_rand_0148_bfl_none_2d_n32c100,"('bfloat16', 'int32')",{'reduction': 'none'},"((32, 100), (32, 100))","((32,), (32, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.46
+mll_rand_0194_bfl_none_2d_n16c17,"('bfloat16', 'int32')",{'reduction': 'none'},"((16, 17), (16, 17))","((16,), (16, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.24
+mll_rand_0186_bfl_none_2d_n2c64,"('bfloat16', 'int32')",{'reduction': 'none'},"((2, 64), (2, 64))","((2,), (2, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.792
+mll_rand_0898_bfl_none_2d_n32c63,"('bfloat16', 'int32')",{'reduction': 'none'},"((32, 63), (32, 63))","((32,), (32, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.426
+mll_rand_0777_bfl_none_2d_n2c7,"('bfloat16', 'int32')",{'reduction': 'none'},"((2, 7), (2, 7))","((2,), (2, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.092
+mll_rand_0425_bfl_none_2d_n128c64,"('bfloat16', 'int32')",{'reduction': 'none'},"((128, 64), (128, 64))","((128,), (128, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,14.849
+mll_rand_0595_bfl_none_2d_n1c64,"('bfloat16', 'int32')",{'reduction': 'none'},"((1, 64), (1, 64))","((1,), (1, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.666
+mll_rand_0282_bfl_none_2d_n128c7,"('bfloat16', 'int32')",{'reduction': 'none'},"((128, 7), (128, 7))","((128,), (128, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.427
+mll_rand_0732_bfl_none_2d_n96c16,"('bfloat16', 'int32')",{'reduction': 'none'},"((96, 16), (96, 16))","((96,), (96, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.05
+mll_bd_0958_bfl_none_2d_n64c256,"('bfloat16', 'int32')",{'reduction': 'none'},"((64, 256), (64, 256))","((64,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.138
+mll_rand_0706_bfl_none_2d_n96c16,"('bfloat16', 'int32')",{'reduction': 'none'},"((96, 16), (96, 16))","((96,), (96, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.184
+mll_bd_0955_bfl_none_2d_n1c1,"('bfloat16', 'int32')",{'reduction': 'none'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.638
+mll_rand_0172_bfl_none_2d_n65c127,"('bfloat16', 'int32')",{'reduction': 'none'},"((65, 127), (65, 127))","((65,), (65, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.994
+mll_rand_0762_bfl_none_2d_n96c384,"('bfloat16', 'int32')",{'reduction': 'none'},"((96, 384), (96, 384))","((96,), (96, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,51.694
+mll_bd_0963_bfl_none_2d_n33c65,"('bfloat16', 'int32')",{'reduction': 'none'},"((33, 65), (33, 65))","((33,), (33, 65))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.141
+mll_rand_0663_bfl_none_2d_n16c384,"('bfloat16', 'int32')",{'reduction': 'none'},"((16, 384), (16, 384))","((16,), (16, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,26.784
+mll_rand_0074_bfl_none_2d_n48c16,"('bfloat16', 'int32')",{'reduction': 'none'},"((48, 16), (48, 16))","((48,), (48, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.446
+mll_rand_0715_bfl_none_2d_n8c257,"('bfloat16', 'int32')",{'reduction': 'none'},"((8, 257), (8, 257))","((8,), (8, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.429
+mll_rand_0261_bfl_none_2d_n16c128,"('bfloat16', 'int32')",{'reduction': 'none'},"((16, 128), (16, 128))","((16,), (16, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.84
+mll_rand_0440_bfl_none_2d_n65c7,"('bfloat16', 'int32')",{'reduction': 'none'},"((65, 7), (65, 7))","((65,), (65, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.652
+mll_bd_0960_bfl_none_2d_n4c17,"('bfloat16', 'int32')",{'reduction': 'none'},"((4, 17), (4, 17))","((4,), (4, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.215
+mll_rand_0469_bfl_none_2d_n4c7,"('bfloat16', 'int32')",{'reduction': 'none'},"((4, 7), (4, 7))","((4,), (4, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.59
+mll_rand_0768_bfl_none_2d_n128c31,"('bfloat16', 'int32')",{'reduction': 'none'},"((128, 31), (128, 31))","((128,), (128, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.14
+mll_rand_0563_bfl_none_2d_n8c16,"('bfloat16', 'int32')",{'reduction': 'none'},"((8, 16), (8, 16))","((8,), (8, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.958
+mll_rand_0833_bfl_none_2d_n64c384,"('bfloat16', 'int32')",{'reduction': 'none'},"((64, 384), (64, 384))","((64,), (64, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,50.453
+mll_rand_0235_bfl_none_2d_n4c100,"('bfloat16', 'int32')",{'reduction': 'none'},"((4, 100), (4, 100))","((4,), (4, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.8
+mll_rand_0326_bfl_none_2d_n16c128,"('bfloat16', 'int32')",{'reduction': 'none'},"((16, 128), (16, 128))","((16,), (16, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.148
+mll_rand_0015_bfl_none_2d_n65c17,"('bfloat16', 'int32')",{'reduction': 'none'},"((65, 17), (65, 17))","((65,), (65, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.908
+mll_rand_0825_bfl_none_2d_n1c63,"('bfloat16', 'int32')",{'reduction': 'none'},"((1, 63), (1, 63))","((1,), (1, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.572
+mll_rand_0393_bfl_sum_2d_n65c3,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 3), (65, 3))","((1,), (65, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.044
+mll_rand_0640_bfl_sum_2d_n1c1,"('bfloat16', 'int32')",{'reduction': 'sum'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.547
+mll_rand_0714_bfl_sum_2d_n2c33,"('bfloat16', 'int32')",{'reduction': 'sum'},"((2, 33), (2, 33))","((1,), (2, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.55
+mll_rand_0112_bfl_sum_2d_n65c8,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 8), (65, 8))","((1,), (65, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.438
+mll_bd_0978_bfl_sum_2d_n4c17,"('bfloat16', 'int32')",{'reduction': 'sum'},"((4, 17), (4, 17))","((1,), (4, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.342
+mll_rand_0546_bfl_sum_2d_n96c17,"('bfloat16', 'int32')",{'reduction': 'sum'},"((96, 17), (96, 17))","((1,), (96, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.546
+mll_rand_0337_bfl_sum_2d_n128c8,"('bfloat16', 'int32')",{'reduction': 'sum'},"((128, 8), (128, 8))","((1,), (128, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.305
+mll_rand_0798_bfl_sum_2d_n4c256,"('bfloat16', 'int32')",{'reduction': 'sum'},"((4, 256), (4, 256))","((1,), (4, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.848
+mll_rand_0641_bfl_sum_2d_n128c33,"('bfloat16', 'int32')",{'reduction': 'sum'},"((128, 33), (128, 33))","((1,), (128, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.375
+mll_rand_0549_bfl_sum_2d_n32c8,"('bfloat16', 'int32')",{'reduction': 'sum'},"((32, 8), (32, 8))","((1,), (32, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.639
+mll_rand_0698_bfl_sum_2d_n64c7,"('bfloat16', 'int32')",{'reduction': 'sum'},"((64, 7), (64, 7))","((1,), (64, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.87
+mll_rand_0195_bfl_sum_2d_n65c63,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 63), (65, 63))","((1,), (65, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.26
+mll_rand_0287_bfl_sum_2d_n64c3,"('bfloat16', 'int32')",{'reduction': 'sum'},"((64, 3), (64, 3))","((1,), (64, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.127
+mll_rand_0296_bfl_sum_2d_n64c16,"('bfloat16', 'int32')",{'reduction': 'sum'},"((64, 16), (64, 16))","((1,), (64, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.258
+mll_rand_0807_bfl_sum_2d_n56c32,"('bfloat16', 'int32')",{'reduction': 'sum'},"((56, 32), (56, 32))","((1,), (56, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.098
+mll_rand_0557_bfl_sum_2d_n4c2,"('bfloat16', 'int32')",{'reduction': 'sum'},"((4, 2), (4, 2))","((1,), (4, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.246
+mll_bd_0981_bfl_sum_2d_n33c65,"('bfloat16', 'int32')",{'reduction': 'sum'},"((33, 65), (33, 65))","((1,), (33, 65))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.084
+mll_rand_0252_bfl_sum_2d_n56c257,"('bfloat16', 'int32')",{'reduction': 'sum'},"((56, 257), (56, 257))","((1,), (56, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.519
+mll_rand_0191_bfl_sum_2d_n8c7,"('bfloat16', 'int32')",{'reduction': 'sum'},"((8, 7), (8, 7))","((1,), (8, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.608
+mll_rand_0629_bfl_sum_2d_n65c63,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 63), (65, 63))","((1,), (65, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.538
+mll_bd_0973_bfl_sum_2d_n1c1,"('bfloat16', 'int32')",{'reduction': 'sum'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.038
+mll_rand_0553_bfl_sum_2d_n4c256,"('bfloat16', 'int32')",{'reduction': 'sum'},"((4, 256), (4, 256))","((1,), (4, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.556
+mll_rand_0113_bfl_sum_2d_n8c128,"('bfloat16', 'int32')",{'reduction': 'sum'},"((8, 128), (8, 128))","((1,), (8, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.453
+mll_rand_0385_bfl_sum_2d_n56c100,"('bfloat16', 'int32')",{'reduction': 'sum'},"((56, 100), (56, 100))","((1,), (56, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.734
+mll_rand_0091_bfl_sum_2d_n3c33,"('bfloat16', 'int32')",{'reduction': 'sum'},"((3, 33), (3, 33))","((1,), (3, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.338
+mll_rand_0748_bfl_sum_2d_n16c384,"('bfloat16', 'int32')",{'reduction': 'sum'},"((16, 384), (16, 384))","((1,), (16, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.391
+mll_rand_0298_bfl_sum_2d_n1c16,"('bfloat16', 'int32')",{'reduction': 'sum'},"((1, 16), (1, 16))","((1,), (1, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.157
+mll_rand_0142_bfl_sum_2d_n96c128,"('bfloat16', 'int32')",{'reduction': 'sum'},"((96, 128), (96, 128))","((1,), (96, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.178
+mll_rand_0503_bfl_sum_2d_n65c32,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 32), (65, 32))","((1,), (65, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.054
+mll_rand_0320_bfl_sum_2d_n3c255,"('bfloat16', 'int32')",{'reduction': 'sum'},"((3, 255), (3, 255))","((1,), (3, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.882
+mll_rand_0621_bfl_sum_2d_n3c64,"('bfloat16', 'int32')",{'reduction': 'sum'},"((3, 64), (3, 64))","((1,), (3, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.866
+mll_rand_0843_bfl_sum_2d_n65c200,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 200), (65, 200))","((1,), (65, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,27.827
+mll_rand_0763_bfl_sum_2d_n16c32,"('bfloat16', 'int32')",{'reduction': 'sum'},"((16, 32), (16, 32))","((1,), (16, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.38
+mll_rand_0122_bfl_sum_2d_n32c127,"('bfloat16', 'int32')",{'reduction': 'sum'},"((32, 127), (32, 127))","((1,), (32, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.134
+mll_rand_0804_bfl_sum_2d_n1c512,"('bfloat16', 'int32')",{'reduction': 'sum'},"((1, 512), (1, 512))","((1,), (1, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,33.067
+mll_rand_0660_bfl_sum_2d_n96c384,"('bfloat16', 'int32')",{'reduction': 'sum'},"((96, 384), (96, 384))","((1,), (96, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,53.566
+mll_rand_0480_bfl_sum_2d_n4c200,"('bfloat16', 'int32')",{'reduction': 'sum'},"((4, 200), (4, 200))","((1,), (4, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.85
+mll_rand_0371_bfl_sum_2d_n48c257,"('bfloat16', 'int32')",{'reduction': 'sum'},"((48, 257), (48, 257))","((1,), (48, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.368
+mll_bd_0977_bfl_sum_2d_n128c512,"('bfloat16', 'int32')",{'reduction': 'sum'},"((128, 512), (128, 512))","((1,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,109.068
+mll_rand_0817_bfl_sum_2d_n65c512,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 512), (65, 512))","((1,), (65, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,75.914
+mll_rand_0630_bfl_sum_2d_n8c8,"('bfloat16', 'int32')",{'reduction': 'sum'},"((8, 8), (8, 8))","((1,), (8, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.552
+mll_rand_0757_bfl_sum_2d_n3c257,"('bfloat16', 'int32')",{'reduction': 'sum'},"((3, 257), (3, 257))","((1,), (3, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.1
+mll_rand_0605_bfl_sum_2d_n32c33,"('bfloat16', 'int32')",{'reduction': 'sum'},"((32, 33), (32, 33))","((1,), (32, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.672
+mll_rand_0717_bfl_sum_2d_n128c16,"('bfloat16', 'int32')",{'reduction': 'sum'},"((128, 16), (128, 16))","((1,), (128, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.937
+mll_rand_0048_bfl_sum_2d_n3c63,"('bfloat16', 'int32')",{'reduction': 'sum'},"((3, 63), (3, 63))","((1,), (3, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.147
+mll_rand_0136_bfl_sum_2d_n2c7,"('bfloat16', 'int32')",{'reduction': 'sum'},"((2, 7), (2, 7))","((1,), (2, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.548
+mll_rand_0065_bfl_sum_2d_n32c32,"('bfloat16', 'int32')",{'reduction': 'sum'},"((32, 32), (32, 32))","((1,), (32, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.375
+mll_rand_0340_bfl_sum_2d_n16c257,"('bfloat16', 'int32')",{'reduction': 'sum'},"((16, 257), (16, 257))","((1,), (16, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.12
+mll_rand_0585_bfl_sum_2d_n2c128,"('bfloat16', 'int32')",{'reduction': 'sum'},"((2, 128), (2, 128))","((1,), (2, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.977
+mll_rand_0802_bfl_sum_2d_n3c100,"('bfloat16', 'int32')",{'reduction': 'sum'},"((3, 100), (3, 100))","((1,), (3, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.628
+mll_rand_0532_bfl_sum_2d_n32c127,"('bfloat16', 'int32')",{'reduction': 'sum'},"((32, 127), (32, 127))","((1,), (32, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.007
+mll_rand_0661_bfl_sum_2d_n128c8,"('bfloat16', 'int32')",{'reduction': 'sum'},"((128, 8), (128, 8))","((1,), (128, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.041
+mll_rand_0052_bfl_sum_2d_n96c384,"('bfloat16', 'int32')",{'reduction': 'sum'},"((96, 384), (96, 384))","((1,), (96, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,56.798
+mll_rand_0459_bfl_sum_2d_n4c128,"('bfloat16', 'int32')",{'reduction': 'sum'},"((4, 128), (4, 128))","((1,), (4, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.598
+mll_rand_0559_bfl_sum_2d_n16c512,"('bfloat16', 'int32')",{'reduction': 'sum'},"((16, 512), (16, 512))","((1,), (16, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,42.024
+mll_rand_0105_bfl_sum_2d_n32c63,"('bfloat16', 'int32')",{'reduction': 'sum'},"((32, 63), (32, 63))","((1,), (32, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.194
+mll_rand_0617_bfl_sum_2d_n8c257,"('bfloat16', 'int32')",{'reduction': 'sum'},"((8, 257), (8, 257))","((1,), (8, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.255
+mll_rand_0160_bfl_sum_2d_n2c3,"('bfloat16', 'int32')",{'reduction': 'sum'},"((2, 3), (2, 3))","((1,), (2, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.657
+mll_rand_0460_bfl_sum_2d_n1c17,"('bfloat16', 'int32')",{'reduction': 'sum'},"((1, 17), (1, 17))","((1,), (1, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.27
+mll_rand_0170_bfl_sum_2d_n48c200,"('bfloat16', 'int32')",{'reduction': 'sum'},"((48, 200), (48, 200))","((1,), (48, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,17.6
+mll_rand_0471_bfl_sum_2d_n1c2,"('bfloat16', 'int32')",{'reduction': 'sum'},"((1, 2), (1, 2))","((1,), (1, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.1
+mll_bd_0976_bfl_sum_2d_n64c256,"('bfloat16', 'int32')",{'reduction': 'sum'},"((64, 256), (64, 256))","((1,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,37.743
+mll_rand_0667_bfl_sum_2d_n48c256,"('bfloat16', 'int32')",{'reduction': 'sum'},"((48, 256), (48, 256))","((1,), (48, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.197
+mll_rand_0120_bfl_sum_2d_n65c64,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 64), (65, 64))","((1,), (65, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.812
+mll_rand_0372_bfl_sum_2d_n65c3,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 3), (65, 3))","((1,), (65, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.971
+mll_rand_0214_bfl_sum_2d_n64c100,"('bfloat16', 'int32')",{'reduction': 'sum'},"((64, 100), (64, 100))","((1,), (64, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.928
+mll_rand_0124_bfl_sum_2d_n65c64,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 64), (65, 64))","((1,), (65, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.82
+mll_rand_0366_bfl_sum_2d_n65c16,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 16), (65, 16))","((1,), (65, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.541
+mll_bd_0975_bfl_sum_2d_n1c8,"('bfloat16', 'int32')",{'reduction': 'sum'},"((1, 8), (1, 8))","((1,), (1, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.24
+mll_rand_0022_bfl_sum_2d_n48c17,"('bfloat16', 'int32')",{'reduction': 'sum'},"((48, 17), (48, 17))","((1,), (48, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.82
+mll_rand_0760_bfl_sum_2d_n8c100,"('bfloat16', 'int32')",{'reduction': 'sum'},"((8, 100), (8, 100))","((1,), (8, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.141
+mll_rand_0536_bfl_sum_2d_n65c64,"('bfloat16', 'int32')",{'reduction': 'sum'},"((65, 64), (65, 64))","((1,), (65, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.804
+mll_rand_0110_bfl_sum_2d_n96c15,"('bfloat16', 'int32')",{'reduction': 'sum'},"((96, 15), (96, 15))","((1,), (96, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.634
+mll_rand_0721_bfl_sum_2d_n8c7,"('bfloat16', 'int32')",{'reduction': 'sum'},"((8, 7), (8, 7))","((1,), (8, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.78
+mll_bd_0979_bfl_sum_2d_n4c16,"('bfloat16', 'int32')",{'reduction': 'sum'},"((4, 16), (4, 16))","((1,), (4, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.139
+mll_rand_0021_bfl_sum_2d_n32c100,"('bfloat16', 'int32')",{'reduction': 'sum'},"((32, 100), (32, 100))","((1,), (32, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.493
+mll_rand_0822_bfl_sum_2d_n48c63,"('bfloat16', 'int32')",{'reduction': 'sum'},"((48, 63), (48, 63))","((1,), (48, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.166
+mll_rand_0253_bfl_sum_2d_n8c2,"('bfloat16', 'int32')",{'reduction': 'sum'},"((8, 2), (8, 2))","((1,), (8, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.617
+mll_rand_0831_bfl_sum_2d_n128c8,"('bfloat16', 'int32')",{'reduction': 'sum'},"((128, 8), (128, 8))","((1,), (128, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.302
+mll_rand_0832_bfl_sum_2d_n16c2,"('bfloat16', 'int32')",{'reduction': 'sum'},"((16, 2), (16, 2))","((1,), (16, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.739
+mll_rand_0493_bfl_sum_2d_n3c33,"('bfloat16', 'int32')",{'reduction': 'sum'},"((3, 33), (3, 33))","((1,), (3, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.04
+mll_rand_0422_bfl_sum_2d_n4c100,"('bfloat16', 'int32')",{'reduction': 'sum'},"((4, 100), (4, 100))","((1,), (4, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.204
+mll_rand_0382_bfl_sum_2d_n16c16,"('bfloat16', 'int32')",{'reduction': 'sum'},"((16, 16), (16, 16))","((1,), (16, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.208
+mll_rand_0681_flo_mean_2d_n96c2,"('float32', 'int32')",{'reduction': 'mean'},"((96, 2), (96, 2))","((1,), (96, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.437
+mll_rand_0431_flo_mean_2d_n2c64,"('float32', 'int32')",{'reduction': 'mean'},"((2, 64), (2, 64))","((1,), (2, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.859
+mll_rand_0316_flo_mean_2d_n16c384,"('float32', 'int32')",{'reduction': 'mean'},"((16, 384), (16, 384))","((1,), (16, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,27.764
+mll_rand_0566_flo_mean_2d_n3c128,"('float32', 'int32')",{'reduction': 'mean'},"((3, 128), (3, 128))","((1,), (3, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.041
+mll_rand_0659_flo_mean_2d_n64c64,"('float32', 'int32')",{'reduction': 'mean'},"((64, 64), (64, 64))","((1,), (64, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.832
+mll_rand_0286_flo_mean_2d_n48c64,"('float32', 'int32')",{'reduction': 'mean'},"((48, 64), (48, 64))","((1,), (48, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.996
+mll_rand_0131_flo_mean_2d_n8c512,"('float32', 'int32')",{'reduction': 'mean'},"((8, 512), (8, 512))","((1,), (8, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,39.315
+mll_rand_0772_flo_mean_2d_n65c32,"('float32', 'int32')",{'reduction': 'mean'},"((65, 32), (65, 32))","((1,), (65, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.903
+mll_rand_0377_flo_mean_2d_n8c100,"('float32', 'int32')",{'reduction': 'mean'},"((8, 100), (8, 100))","((1,), (8, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.694
+mll_rand_0095_flo_mean_2d_n16c127,"('float32', 'int32')",{'reduction': 'mean'},"((16, 127), (16, 127))","((1,), (16, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.444
+mll_rand_0246_flo_mean_2d_n64c63,"('float32', 'int32')",{'reduction': 'mean'},"((64, 63), (64, 63))","((1,), (64, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.99
+mll_rand_0603_flo_mean_2d_n65c100,"('float32', 'int32')",{'reduction': 'mean'},"((65, 100), (65, 100))","((1,), (65, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.918
+mll_rand_0249_flo_mean_2d_n16c33,"('float32', 'int32')",{'reduction': 'mean'},"((16, 33), (16, 33))","((1,), (16, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.767
+mll_rand_0041_flo_mean_2d_n64c33,"('float32', 'int32')",{'reduction': 'mean'},"((64, 33), (64, 33))","((1,), (64, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.244
+mll_rand_0380_flo_mean_2d_n8c100,"('float32', 'int32')",{'reduction': 'mean'},"((8, 100), (8, 100))","((1,), (8, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.424
+mll_bd_0914_flo_mean_2d_n128c512,"('float32', 'int32')",{'reduction': 'mean'},"((128, 512), (128, 512))","((1,), (128, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,96.296
+mll_rand_0403_flo_mean_2d_n4c64,"('float32', 'int32')",{'reduction': 'mean'},"((4, 64), (4, 64))","((1,), (4, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.828
+mll_rand_0118_flo_mean_2d_n1c64,"('float32', 'int32')",{'reduction': 'mean'},"((1, 64), (1, 64))","((1,), (1, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.198
+mll_rand_0177_flo_mean_2d_n128c32,"('float32', 'int32')",{'reduction': 'mean'},"((128, 32), (128, 32))","((1,), (128, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.143
+mll_rand_0519_flo_mean_2d_n65c33,"('float32', 'int32')",{'reduction': 'mean'},"((65, 33), (65, 33))","((1,), (65, 33))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.612
+mll_rand_0741_flo_mean_2d_n48c3,"('float32', 'int32')",{'reduction': 'mean'},"((48, 3), (48, 3))","((1,), (48, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.379
+mll_rand_0528_flo_mean_2d_n8c128,"('float32', 'int32')",{'reduction': 'mean'},"((8, 128), (8, 128))","((1,), (8, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.471
+mll_rand_0115_flo_mean_2d_n16c128,"('float32', 'int32')",{'reduction': 'mean'},"((16, 128), (16, 128))","((1,), (16, 128))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.116
+mll_rand_0428_flo_mean_2d_n56c384,"('float32', 'int32')",{'reduction': 'mean'},"((56, 384), (56, 384))","((1,), (56, 384))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.976
+mll_rand_0808_flo_mean_2d_n128c64,"('float32', 'int32')",{'reduction': 'mean'},"((128, 64), (128, 64))","((1,), (128, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,14.532
+mll_rand_0679_flo_mean_2d_n128c255,"('float32', 'int32')",{'reduction': 'mean'},"((128, 255), (128, 255))","((1,), (128, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,47.93
+mll_rand_0275_flo_mean_2d_n1c1,"('float32', 'int32')",{'reduction': 'mean'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.974
+mll_rand_0494_flo_mean_2d_n16c63,"('float32', 'int32')",{'reduction': 'mean'},"((16, 63), (16, 63))","((1,), (16, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.15
+mll_rand_0354_flo_mean_2d_n1c100,"('float32', 'int32')",{'reduction': 'mean'},"((1, 100), (1, 100))","((1,), (1, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.604
+mll_rand_0154_flo_mean_2d_n4c255,"('float32', 'int32')",{'reduction': 'mean'},"((4, 255), (4, 255))","((1,), (4, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.178
+mll_rand_0242_flo_mean_2d_n2c63,"('float32', 'int32')",{'reduction': 'mean'},"((2, 63), (2, 63))","((1,), (2, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.438
+mll_rand_0034_flo_mean_2d_n1c15,"('float32', 'int32')",{'reduction': 'mean'},"((1, 15), (1, 15))","((1,), (1, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.07
+mll_rand_0844_flo_mean_2d_n48c16,"('float32', 'int32')",{'reduction': 'mean'},"((48, 16), (48, 16))","((1,), (48, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.975
+mll_rand_0135_flo_mean_2d_n128c256,"('float32', 'int32')",{'reduction': 'mean'},"((128, 256), (128, 256))","((1,), (128, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,52.996
+mll_rand_0404_flo_mean_2d_n4c32,"('float32', 'int32')",{'reduction': 'mean'},"((4, 32), (4, 32))","((1,), (4, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.238
+mll_rand_0671_flo_mean_2d_n1c3,"('float32', 'int32')",{'reduction': 'mean'},"((1, 3), (1, 3))","((1,), (1, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.692
+mll_rand_0058_flo_mean_2d_n65c512,"('float32', 'int32')",{'reduction': 'mean'},"((65, 512), (65, 512))","((1,), (65, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,68.674
+mll_rand_0523_flo_mean_2d_n3c255,"('float32', 'int32')",{'reduction': 'mean'},"((3, 255), (3, 255))","((1,), (3, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.398
+mll_rand_0676_flo_mean_2d_n32c256,"('float32', 'int32')",{'reduction': 'mean'},"((32, 256), (32, 256))","((1,), (32, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.852
+mll_bd_0915_flo_mean_2d_n4c17,"('float32', 'int32')",{'reduction': 'mean'},"((4, 17), (4, 17))","((1,), (4, 17))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.703
+mll_bd_0910_flo_mean_2d_n1c1,"('float32', 'int32')",{'reduction': 'mean'},"((1, 1), (1, 1))","((1,), (1, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.45
+mll_bd_0913_flo_mean_2d_n64c256,"('float32', 'int32')",{'reduction': 'mean'},"((64, 256), (64, 256))","((1,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,34.926
+mll_rand_0234_flo_mean_2d_n48c1,"('float32', 'int32')",{'reduction': 'mean'},"((48, 1), (48, 1))","((1,), (48, 1))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.742
+mll_rand_0749_flo_mean_2d_n64c63,"('float32', 'int32')",{'reduction': 'mean'},"((64, 63), (64, 63))","((1,), (64, 63))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.623
+mll_rand_0006_flo_mean_2d_n32c15,"('float32', 'int32')",{'reduction': 'mean'},"((32, 15), (32, 15))","((1,), (32, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.22
+mll_rand_0073_flo_mean_2d_n3c15,"('float32', 'int32')",{'reduction': 'mean'},"((3, 15), (3, 15))","((1,), (3, 15))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.723
+mll_bd_0916_flo_mean_2d_n4c16,"('float32', 'int32')",{'reduction': 'mean'},"((4, 16), (4, 16))","((1,), (4, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.225
+mll_rand_0665_flo_mean_2d_n128c16,"('float32', 'int32')",{'reduction': 'mean'},"((128, 16), (128, 16))","((1,), (128, 16))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.858
+mll_rand_0776_flo_mean_2d_n8c32,"('float32', 'int32')",{'reduction': 'mean'},"((8, 32), (8, 32))","((1,), (8, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.499
+mll_rand_0588_flo_mean_2d_n96c7,"('float32', 'int32')",{'reduction': 'mean'},"((96, 7), (96, 7))","((1,), (96, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.338
+mll_rand_0884_flo_mean_2d_n3c127,"('float32', 'int32')",{'reduction': 'mean'},"((3, 127), (3, 127))","((1,), (3, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.741
+mll_rand_0899_flo_mean_2d_n1c8,"('float32', 'int32')",{'reduction': 'mean'},"((1, 8), (1, 8))","((1,), (1, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.742
+mll_rand_0797_flo_mean_2d_n48c200,"('float32', 'int32')",{'reduction': 'mean'},"((48, 200), (48, 200))","((1,), (48, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,17.684
+mll_rand_0639_flo_mean_2d_n48c7,"('float32', 'int32')",{'reduction': 'mean'},"((48, 7), (48, 7))","((1,), (48, 7))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.36
+mll_rand_0108_flo_mean_2d_n3c512,"('float32', 'int32')",{'reduction': 'mean'},"((3, 512), (3, 512))","((1,), (3, 512))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,30.068
+mll_rand_0564_flo_mean_2d_n8c100,"('float32', 'int32')",{'reduction': 'mean'},"((8, 100), (8, 100))","((1,), (8, 100))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.255
+mll_rand_0622_flo_mean_2d_n96c255,"('float32', 'int32')",{'reduction': 'mean'},"((96, 255), (96, 255))","((1,), (96, 255))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,37.99
+mll_bd_0918_flo_mean_2d_n33c65,"('float32', 'int32')",{'reduction': 'mean'},"((33, 65), (33, 65))","((1,), (33, 65))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.125
+mll_rand_0702_flo_mean_2d_n56c256,"('float32', 'int32')",{'reduction': 'mean'},"((56, 256), (56, 256))","((1,), (56, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,21.448
+mll_rand_0875_flo_mean_2d_n65c64,"('float32', 'int32')",{'reduction': 'mean'},"((65, 64), (65, 64))","((1,), (65, 64))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.504
+mll_rand_0704_flo_mean_2d_n48c31,"('float32', 'int32')",{'reduction': 'mean'},"((48, 31), (48, 31))","((1,), (48, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.351
+mll_rand_0346_flo_mean_2d_n4c200,"('float32', 'int32')",{'reduction': 'mean'},"((4, 200), (4, 200))","((1,), (4, 200))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.702
+mll_rand_0294_flo_mean_2d_n16c256,"('float32', 'int32')",{'reduction': 'mean'},"((16, 256), (16, 256))","((1,), (16, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.238
+mll_rand_0313_flo_mean_2d_n128c127,"('float32', 'int32')",{'reduction': 'mean'},"((128, 127), (128, 127))","((1,), (128, 127))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.037
+mll_rand_0701_flo_mean_2d_n48c31,"('float32', 'int32')",{'reduction': 'mean'},"((48, 31), (48, 31))","((1,), (48, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.165
+mll_rand_0675_flo_mean_2d_n64c256,"('float32', 'int32')",{'reduction': 'mean'},"((64, 256), (64, 256))","((1,), (64, 256))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.78
+mll_rand_0708_flo_mean_2d_n1c257,"('float32', 'int32')",{'reduction': 'mean'},"((1, 257), (1, 257))","((1,), (1, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.689
+mll_rand_0031_flo_mean_2d_n128c31,"('float32', 'int32')",{'reduction': 'mean'},"((128, 31), (128, 31))","((1,), (128, 31))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.785
+mll_bd_0912_flo_mean_2d_n1c8,"('float32', 'int32')",{'reduction': 'mean'},"((1, 8), (1, 8))","((1,), (1, 8))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.428
+mll_rand_0321_flo_mean_2d_n2c3,"('float32', 'int32')",{'reduction': 'mean'},"((2, 3), (2, 3))","((1,), (2, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.268
+mll_rand_0623_flo_mean_2d_n32c257,"('float32', 'int32')",{'reduction': 'mean'},"((32, 257), (32, 257))","((1,), (32, 257))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.664
+mll_rand_0008_flo_mean_2d_n56c32,"('float32', 'int32')",{'reduction': 'mean'},"((56, 32), (56, 32))","((1,), (56, 32))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.062
+mll_rand_0125_flo_mean_2d_n96c2,"('float32', 'int32')",{'reduction': 'mean'},"((96, 2), (96, 2))","((1,), (96, 2))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.107
+mll_rand_0509_flo_mean_2d_n2c3,"('float32', 'int32')",{'reduction': 'mean'},"((2, 3), (2, 3))","((1,), (2, 3))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.266
+mll_rand_0610_bfl_none_1d_n1c200,"('bfloat16', 'int32')",{'reduction': 'none'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.834
+mll_rand_0323_bfl_none_1d_n1c8,"('bfloat16', 'int32')",{'reduction': 'none'},"((8,), (8,))","((1,), (8,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.665
+mll_rand_0479_bfl_none_1d_n1c255,"('bfloat16', 'int32')",{'reduction': 'none'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.542
+mll_rand_0608_bfl_none_1d_n1c33,"('bfloat16', 'int32')",{'reduction': 'none'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.464
+mll_rand_0694_bfl_none_1d_n1c32,"('bfloat16', 'int32')",{'reduction': 'none'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.044
+mll_rand_0632_bfl_none_1d_n1c384,"('bfloat16', 'int32')",{'reduction': 'none'},"((384,), (384,))","((1,), (384,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.816
+mll_rand_0051_bfl_none_1d_n1c127,"('bfloat16', 'int32')",{'reduction': 'none'},"((127,), (127,))","((1,), (127,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.216
+mll_rand_0476_bfl_none_1d_n1c8,"('bfloat16', 'int32')",{'reduction': 'none'},"((8,), (8,))","((1,), (8,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.555
+mll_rand_0233_bfl_none_1d_n1c7,"('bfloat16', 'int32')",{'reduction': 'none'},"((7,), (7,))","((1,), (7,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.787
+mll_rand_0007_bfl_none_1d_n1c200,"('bfloat16', 'int32')",{'reduction': 'none'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.286
+mll_bd_0962_bfl_none_1d_n1c1024,"('bfloat16', 'int32')",{'reduction': 'none'},"((1024,), (1024,))","((1,), (1024,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,83.998
+mll_rand_0162_bfl_none_1d_n1c1,"('bfloat16', 'int32')",{'reduction': 'none'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.208
+mll_rand_0498_bfl_none_1d_n1c2,"('bfloat16', 'int32')",{'reduction': 'none'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.401
+mll_rand_0565_bfl_none_1d_n1c63,"('bfloat16', 'int32')",{'reduction': 'none'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.71
+mll_rand_0188_bfl_none_1d_n1c512,"('bfloat16', 'int32')",{'reduction': 'none'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,42.77
+mll_rand_0278_bfl_none_1d_n1c64,"('bfloat16', 'int32')",{'reduction': 'none'},"((64,), (64,))","((1,), (64,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.058
+mll_rand_0678_bfl_none_1d_n1c63,"('bfloat16', 'int32')",{'reduction': 'none'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.326
+mll_rand_0657_bfl_none_1d_n1c3,"('bfloat16', 'int32')",{'reduction': 'none'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.738
+mll_rand_0257_bfl_none_1d_n1c15,"('bfloat16', 'int32')",{'reduction': 'none'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.674
+mll_rand_0442_bfl_none_1d_n1c384,"('bfloat16', 'int32')",{'reduction': 'none'},"((384,), (384,))","((1,), (384,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,27.363
+mll_rand_0070_bfl_none_1d_n1c255,"('bfloat16', 'int32')",{'reduction': 'none'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.983
+mll_rand_0126_bfl_none_1d_n1c128,"('bfloat16', 'int32')",{'reduction': 'none'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.446
+mll_rand_0043_bfl_none_1d_n1c32,"('bfloat16', 'int32')",{'reduction': 'none'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.711
+mll_rand_0666_bfl_none_1d_n1c127,"('bfloat16', 'int32')",{'reduction': 'none'},"((127,), (127,))","((1,), (127,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.046
+mll_rand_0090_bfl_none_1d_n1c8,"('bfloat16', 'int32')",{'reduction': 'none'},"((8,), (8,))","((1,), (8,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.908
+mll_rand_0628_bfl_none_1d_n1c33,"('bfloat16', 'int32')",{'reduction': 'none'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.93
+mll_rand_0872_flo_none_1d_n1c15,"('float32', 'int32')",{'reduction': 'none'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.762
+mll_rand_0167_flo_none_1d_n1c3,"('float32', 'int32')",{'reduction': 'none'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.098
+mll_rand_0669_flo_none_1d_n1c1,"('float32', 'int32')",{'reduction': 'none'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.372
+mll_rand_0827_flo_none_1d_n1c100,"('float32', 'int32')",{'reduction': 'none'},"((100,), (100,))","((1,), (100,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.49
+mll_rand_0674_flo_none_1d_n1c128,"('float32', 'int32')",{'reduction': 'none'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.971
+mll_bd_0908_flo_none_1d_n1c1024,"('float32', 'int32')",{'reduction': 'none'},"((1024,), (1024,))","((1,), (1024,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,47.488
+mll_rand_0478_flo_none_1d_n1c15,"('float32', 'int32')",{'reduction': 'none'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.364
+mll_rand_0406_flo_none_1d_n1c64,"('float32', 'int32')",{'reduction': 'none'},"((64,), (64,))","((1,), (64,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.914
+mll_rand_0081_flo_none_1d_n1c64,"('float32', 'int32')",{'reduction': 'none'},"((64,), (64,))","((1,), (64,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.071
+mll_rand_0624_flo_none_1d_n1c31,"('float32', 'int32')",{'reduction': 'none'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.098
+mll_rand_0555_flo_none_1d_n1c8,"('float32', 'int32')",{'reduction': 'none'},"((8,), (8,))","((1,), (8,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.762
+mll_rand_0477_flo_none_1d_n1c512,"('float32', 'int32')",{'reduction': 'none'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.802
+mll_rand_0774_flo_none_1d_n1c33,"('float32', 'int32')",{'reduction': 'none'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.22
+mll_rand_0650_flo_none_1d_n1c256,"('float32', 'int32')",{'reduction': 'none'},"((256,), (256,))","((1,), (256,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.349
+mll_rand_0444_flo_none_1d_n1c7,"('float32', 'int32')",{'reduction': 'none'},"((7,), (7,))","((1,), (7,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.556
+mll_rand_0040_flo_none_1d_n1c2,"('float32', 'int32')",{'reduction': 'none'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.745
+mll_rand_0138_flo_none_1d_n1c512,"('float32', 'int32')",{'reduction': 'none'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.504
+mll_rand_0356_flo_none_1d_n1c15,"('float32', 'int32')",{'reduction': 'none'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.801
+mll_rand_0593_flo_none_1d_n1c3,"('float32', 'int32')",{'reduction': 'none'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.612
+mll_rand_0221_flo_none_1d_n1c15,"('float32', 'int32')",{'reduction': 'none'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.6
+mll_rand_0871_flo_none_1d_n1c32,"('float32', 'int32')",{'reduction': 'none'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.178
+mll_rand_0709_flo_none_1d_n1c512,"('float32', 'int32')",{'reduction': 'none'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,29.234
+mll_rand_0216_flo_none_1d_n1c256,"('float32', 'int32')",{'reduction': 'none'},"((256,), (256,))","((1,), (256,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.766
+mll_rand_0060_flo_none_1d_n1c33,"('float32', 'int32')",{'reduction': 'none'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.986
+mll_rand_0265_flo_none_1d_n1c63,"('float32', 'int32')",{'reduction': 'none'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.053
+mll_rand_0128_flo_none_1d_n1c384,"('float32', 'int32')",{'reduction': 'none'},"((384,), (384,))","((1,), (384,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,14.304
+mll_bd_0902_flo_none_1d_n1c1,"('float32', 'int32')",{'reduction': 'none'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.378
+mll_rand_0809_flo_none_1d_n1c33,"('float32', 'int32')",{'reduction': 'none'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.984
+mll_rand_0101_flo_none_1d_n1c17,"('float32', 'int32')",{'reduction': 'none'},"((17,), (17,))","((1,), (17,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.881
+mll_rand_0852_flo_none_1d_n1c31,"('float32', 'int32')",{'reduction': 'none'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.122
+mll_rand_0697_flo_none_1d_n1c63,"('float32', 'int32')",{'reduction': 'none'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.732
+mll_rand_0560_flo_none_1d_n1c2,"('float32', 'int32')",{'reduction': 'none'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.726
+mll_rand_0645_flo_none_1d_n1c127,"('float32', 'int32')",{'reduction': 'none'},"((127,), (127,))","((1,), (127,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.438
+mll_rand_0376_flo_none_1d_n1c512,"('float32', 'int32')",{'reduction': 'none'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,35.007
+mll_rand_0574_flo_none_1d_n1c200,"('float32', 'int32')",{'reduction': 'none'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,13.738
+mll_rand_0157_flo_none_1d_n1c127,"('float32', 'int32')",{'reduction': 'none'},"((127,), (127,))","((1,), (127,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.556
+mll_rand_0066_flo_none_1d_n1c255,"('float32', 'int32')",{'reduction': 'none'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.815
+mll_rand_0151_bfl_mean_1d_n1c17,"('bfloat16', 'int32')",{'reduction': 'mean'},"((17,), (17,))","((1,), (17,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.076
+mll_rand_0483_bfl_mean_1d_n1c128,"('bfloat16', 'int32')",{'reduction': 'mean'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.831
+mll_rand_0082_bfl_mean_1d_n1c16,"('bfloat16', 'int32')",{'reduction': 'mean'},"((16,), (16,))","((1,), (16,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.786
+mll_rand_0575_bfl_mean_1d_n1c200,"('bfloat16', 'int32')",{'reduction': 'mean'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.248
+mll_rand_0838_bfl_mean_1d_n1c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((256,), (256,))","((1,), (256,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.41
+mll_rand_0185_bfl_mean_1d_n1c31,"('bfloat16', 'int32')",{'reduction': 'mean'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.129
+mll_rand_0518_bfl_mean_1d_n1c64,"('bfloat16', 'int32')",{'reduction': 'mean'},"((64,), (64,))","((1,), (64,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.727
+mll_rand_0050_bfl_mean_1d_n1c15,"('bfloat16', 'int32')",{'reduction': 'mean'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.562
+mll_bd_0965_bfl_mean_1d_n1c1,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.074
+mll_rand_0534_bfl_mean_1d_n1c100,"('bfloat16', 'int32')",{'reduction': 'mean'},"((100,), (100,))","((1,), (100,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.067
+mll_rand_0578_bfl_mean_1d_n1c200,"('bfloat16', 'int32')",{'reduction': 'mean'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,16.602
+mll_rand_0289_bfl_mean_1d_n1c33,"('bfloat16', 'int32')",{'reduction': 'mean'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.57
+mll_rand_0076_bfl_mean_1d_n1c17,"('bfloat16', 'int32')",{'reduction': 'mean'},"((17,), (17,))","((1,), (17,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.827
+mll_rand_0511_bfl_mean_1d_n1c100,"('bfloat16', 'int32')",{'reduction': 'mean'},"((100,), (100,))","((1,), (100,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.022
+mll_rand_0474_bfl_mean_1d_n1c200,"('bfloat16', 'int32')",{'reduction': 'mean'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.218
+mll_rand_0841_bfl_mean_1d_n1c255,"('bfloat16', 'int32')",{'reduction': 'mean'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.522
+mll_rand_0806_bfl_mean_1d_n1c1,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.05
+mll_rand_0207_bfl_mean_1d_n1c100,"('bfloat16', 'int32')",{'reduction': 'mean'},"((100,), (100,))","((1,), (100,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.3
+mll_rand_0360_bfl_mean_1d_n1c256,"('bfloat16', 'int32')",{'reduction': 'mean'},"((256,), (256,))","((1,), (256,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.849
+mll_rand_0725_bfl_mean_1d_n1c63,"('bfloat16', 'int32')",{'reduction': 'mean'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.845
+mll_bd_0971_bfl_mean_1d_n1c1024,"('bfloat16', 'int32')",{'reduction': 'mean'},"((1024,), (1024,))","((1,), (1024,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,38.53
+mll_rand_0277_flo_sum_1d_n1c512,"('float16', 'int32')",{'reduction': 'sum'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,39.778
+mll_rand_0516_flo_sum_1d_n1c64,"('float16', 'int32')",{'reduction': 'sum'},"((64,), (64,))","((1,), (64,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.485
+mll_rand_0521_flo_sum_1d_n1c128,"('float16', 'int32')",{'reduction': 'sum'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.799
+mll_rand_0239_flo_sum_1d_n1c31,"('float16', 'int32')",{'reduction': 'sum'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.816
+mll_rand_0143_flo_sum_1d_n1c257,"('float16', 'int32')",{'reduction': 'sum'},"((257,), (257,))","((1,), (257,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,19.362
+mll_rand_0224_flo_sum_1d_n1c255,"('float16', 'int32')",{'reduction': 'sum'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.727
+mll_rand_0222_flo_sum_1d_n1c128,"('float16', 'int32')",{'reduction': 'sum'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.672
+mll_rand_0556_flo_sum_1d_n1c8,"('float16', 'int32')",{'reduction': 'sum'},"((8,), (8,))","((1,), (8,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.378
+mll_rand_0024_flo_sum_1d_n1c31,"('float16', 'int32')",{'reduction': 'sum'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.876
+mll_bd_0947_flo_sum_1d_n1c1,"('float16', 'int32')",{'reduction': 'sum'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.71
+mll_rand_0592_flo_sum_1d_n1c384,"('float16', 'int32')",{'reduction': 'sum'},"((384,), (384,))","((1,), (384,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,28.124
+mll_rand_0011_flo_sum_1d_n1c63,"('float16', 'int32')",{'reduction': 'sum'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.82
+mll_rand_0378_flo_sum_1d_n1c32,"('float16', 'int32')",{'reduction': 'sum'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.2
+mll_rand_0591_flo_sum_1d_n1c384,"('float16', 'int32')",{'reduction': 'sum'},"((384,), (384,))","((1,), (384,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.75
+mll_bd_0953_flo_sum_1d_n1c1024,"('float16', 'int32')",{'reduction': 'sum'},"((1024,), (1024,))","((1,), (1024,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,66.906
+mll_rand_0867_flo_sum_1d_n1c31,"('float16', 'int32')",{'reduction': 'sum'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.143
+mll_rand_0072_flo_sum_1d_n1c31,"('float16', 'int32')",{'reduction': 'sum'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.052
+mll_rand_0218_flo_sum_1d_n1c33,"('float16', 'int32')",{'reduction': 'sum'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.508
+mll_rand_0788_flo_sum_1d_n1c33,"('float16', 'int32')",{'reduction': 'sum'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.02
+mll_rand_0751_flo_sum_1d_n1c32,"('float16', 'int32')",{'reduction': 'sum'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.442
+mll_rand_0284_flo_sum_1d_n1c3,"('float16', 'int32')",{'reduction': 'sum'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.95
+mll_rand_0799_flo_sum_1d_n1c2,"('float16', 'int32')",{'reduction': 'sum'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.738
+mll_rand_0842_flo_sum_1d_n1c2,"('float16', 'int32')",{'reduction': 'sum'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.214
+mll_rand_0784_flo_sum_1d_n1c7,"('float16', 'int32')",{'reduction': 'sum'},"((7,), (7,))","((1,), (7,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.45
+mll_rand_0840_bfl_sum_1d_n1c15,"('bfloat16', 'int32')",{'reduction': 'sum'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.45
+mll_rand_0064_bfl_sum_1d_n1c1,"('bfloat16', 'int32')",{'reduction': 'sum'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.642
+mll_rand_0512_bfl_sum_1d_n1c64,"('bfloat16', 'int32')",{'reduction': 'sum'},"((64,), (64,))","((1,), (64,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.7
+mll_rand_0419_bfl_sum_1d_n1c8,"('bfloat16', 'int32')",{'reduction': 'sum'},"((8,), (8,))","((1,), (8,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.145
+mll_rand_0545_bfl_sum_1d_n1c63,"('bfloat16', 'int32')",{'reduction': 'sum'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,7.26
+mll_rand_0061_bfl_sum_1d_n1c128,"('bfloat16', 'int32')",{'reduction': 'sum'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.023
+mll_rand_0452_bfl_sum_1d_n1c512,"('bfloat16', 'int32')",{'reduction': 'sum'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,11.732
+mll_rand_0699_bfl_sum_1d_n1c128,"('bfloat16', 'int32')",{'reduction': 'sum'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.238
+mll_rand_0586_bfl_sum_1d_n1c33,"('bfloat16', 'int32')",{'reduction': 'sum'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.102
+mll_rand_0790_bfl_sum_1d_n1c512,"('bfloat16', 'int32')",{'reduction': 'sum'},"((512,), (512,))","((1,), (512,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,37.002
+mll_rand_0544_bfl_sum_1d_n1c257,"('bfloat16', 'int32')",{'reduction': 'sum'},"((257,), (257,))","((1,), (257,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,18.952
+mll_bd_0980_bfl_sum_1d_n1c1024,"('bfloat16', 'int32')",{'reduction': 'sum'},"((1024,), (1024,))","((1,), (1024,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,23.364
+mll_rand_0690_bfl_sum_1d_n1c15,"('bfloat16', 'int32')",{'reduction': 'sum'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.509
+mll_rand_0758_bfl_sum_1d_n1c200,"('bfloat16', 'int32')",{'reduction': 'sum'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,12.288
+mll_rand_0363_bfl_sum_1d_n1c3,"('bfloat16', 'int32')",{'reduction': 'sum'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.711
+mll_rand_0150_bfl_sum_1d_n1c17,"('bfloat16', 'int32')",{'reduction': 'sum'},"((17,), (17,))","((1,), (17,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.81
+mll_rand_0730_bfl_sum_1d_n1c33,"('bfloat16', 'int32')",{'reduction': 'sum'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.088
+mll_rand_0581_flo_sum_1d_n1c16,"('float32', 'int32')",{'reduction': 'sum'},"((16,), (16,))","((1,), (16,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.638
+mll_rand_0464_flo_sum_1d_n1c256,"('float32', 'int32')",{'reduction': 'sum'},"((256,), (256,))","((1,), (256,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.709
+mll_rand_0551_flo_sum_1d_n1c200,"('float32', 'int32')",{'reduction': 'sum'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.963
+mll_rand_0348_flo_sum_1d_n1c32,"('float32', 'int32')",{'reduction': 'sum'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.406
+mll_rand_0208_flo_sum_1d_n1c31,"('float32', 'int32')",{'reduction': 'sum'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.625
+mll_rand_0010_flo_sum_1d_n1c32,"('float32', 'int32')",{'reduction': 'sum'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.483
+mll_rand_0876_flo_sum_1d_n1c1,"('float32', 'int32')",{'reduction': 'sum'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.056
+mll_rand_0367_flo_sum_1d_n1c17,"('float32', 'int32')",{'reduction': 'sum'},"((17,), (17,))","((1,), (17,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.534
+mll_rand_0056_flo_sum_1d_n1c64,"('float32', 'int32')",{'reduction': 'sum'},"((64,), (64,))","((1,), (64,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.523
+mll_rand_0304_flo_sum_1d_n1c100,"('float32', 'int32')",{'reduction': 'sum'},"((100,), (100,))","((1,), (100,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,8.382
+mll_rand_0232_flo_sum_1d_n1c128,"('float32', 'int32')",{'reduction': 'sum'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.895
+mll_rand_0738_flo_sum_1d_n1c31,"('float32', 'int32')",{'reduction': 'sum'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.512
+mll_rand_0858_flo_sum_1d_n1c3,"('float32', 'int32')",{'reduction': 'sum'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.704
+mll_rand_0449_flo_sum_1d_n1c15,"('float32', 'int32')",{'reduction': 'sum'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.7
+mll_rand_0353_flo_sum_1d_n1c7,"('float32', 'int32')",{'reduction': 'sum'},"((7,), (7,))","((1,), (7,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.55
+mll_bd_0926_flo_sum_1d_n1c1024,"('float32', 'int32')",{'reduction': 'sum'},"((1024,), (1024,))","((1,), (1024,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,39.13
+mll_rand_0766_flo_sum_1d_n1c1,"('float32', 'int32')",{'reduction': 'sum'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.644
+mll_rand_0358_flo_sum_1d_n1c32,"('float32', 'int32')",{'reduction': 'sum'},"((32,), (32,))","((1,), (32,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.69
+mll_rand_0637_flo_sum_1d_n1c8,"('float32', 'int32')",{'reduction': 'sum'},"((8,), (8,))","((1,), (8,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.417
+mll_bd_0920_flo_sum_1d_n1c1,"('float32', 'int32')",{'reduction': 'sum'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.486
+mll_rand_0626_flo_sum_1d_n1c63,"('float32', 'int32')",{'reduction': 'sum'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.821
+mll_rand_0773_flo_sum_1d_n1c384,"('float32', 'int32')",{'reduction': 'sum'},"((384,), (384,))","((1,), (384,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.766
+mll_rand_0079_flo_sum_1d_n1c63,"('float32', 'int32')",{'reduction': 'sum'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.326
+mll_rand_0206_flo_sum_1d_n1c15,"('float32', 'int32')",{'reduction': 'sum'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.86
+mll_rand_0599_flo_sum_1d_n1c7,"('float32', 'int32')",{'reduction': 'sum'},"((7,), (7,))","((1,), (7,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.638
+mll_rand_0009_flo_sum_1d_n1c255,"('float32', 'int32')",{'reduction': 'sum'},"((255,), (255,))","((1,), (255,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,20.77
+mll_rand_0567_flo_sum_1d_n1c384,"('float32', 'int32')",{'reduction': 'sum'},"((384,), (384,))","((1,), (384,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.813
+mll_rand_0726_flo_sum_1d_n1c200,"('float32', 'int32')",{'reduction': 'sum'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,13.856
+mll_rand_0165_flo_sum_1d_n1c15,"('float32', 'int32')",{'reduction': 'sum'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.96
+mll_rand_0127_flo_sum_1d_n1c257,"('float32', 'int32')",{'reduction': 'sum'},"((257,), (257,))","((1,), (257,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,14.912
+mll_rand_0633_flo_sum_1d_n1c127,"('float32', 'int32')",{'reduction': 'sum'},"((127,), (127,))","((1,), (127,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,10.924
+mll_rand_0027_flo_mean_1d_n1c2,"('float32', 'int32')",{'reduction': 'mean'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.51
+mll_rand_0266_flo_mean_1d_n1c3,"('float32', 'int32')",{'reduction': 'mean'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,2.63
+mll_rand_0609_flo_mean_1d_n1c31,"('float32', 'int32')",{'reduction': 'mean'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.058
+mll_rand_0505_flo_mean_1d_n1c63,"('float32', 'int32')",{'reduction': 'mean'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,6.279
+mll_rand_0889_flo_mean_1d_n1c63,"('float32', 'int32')",{'reduction': 'mean'},"((63,), (63,))","((1,), (63,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,5.127
+mll_rand_0411_flo_mean_1d_n1c31,"('float32', 'int32')",{'reduction': 'mean'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.708
+mll_rand_0895_flo_mean_1d_n1c31,"('float32', 'int32')",{'reduction': 'mean'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.539
+mll_rand_0668_flo_mean_1d_n1c2,"('float32', 'int32')",{'reduction': 'mean'},"((2,), (2,))","((1,), (2,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.233
+mll_rand_0369_flo_mean_1d_n1c100,"('float32', 'int32')",{'reduction': 'mean'},"((100,), (100,))","((1,), (100,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.996
+mll_rand_0159_flo_mean_1d_n1c31,"('float32', 'int32')",{'reduction': 'mean'},"((31,), (31,))","((1,), (31,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.442
+mll_rand_0416_flo_mean_1d_n1c15,"('float32', 'int32')",{'reduction': 'mean'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,4.055
+mll_rand_0331_flo_mean_1d_n1c1,"('float32', 'int32')",{'reduction': 'mean'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.188
+mll_rand_0280_flo_mean_1d_n1c33,"('float32', 'int32')",{'reduction': 'mean'},"((33,), (33,))","((1,), (33,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.947
+mll_rand_0038_flo_mean_1d_n1c16,"('float32', 'int32')",{'reduction': 'mean'},"((16,), (16,))","((1,), (16,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.074
+mll_rand_0145_flo_mean_1d_n1c3,"('float32', 'int32')",{'reduction': 'mean'},"((3,), (3,))","((1,), (3,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.603
+mll_bd_0911_flo_mean_1d_n1c1,"('float32', 'int32')",{'reduction': 'mean'},"((1,), (1,))","((1,), (1,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.086
+mll_rand_0761_flo_mean_1d_n1c7,"('float32', 'int32')",{'reduction': 'mean'},"((7,), (7,))","((1,), (7,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.422
+mll_rand_0099_flo_mean_1d_n1c128,"('float32', 'int32')",{'reduction': 'mean'},"((128,), (128,))","((1,), (128,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,9.47
+mll_rand_0037_flo_mean_1d_n1c15,"('float32', 'int32')",{'reduction': 'mean'},"((15,), (15,))","((1,), (15,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.91
+mll_rand_0039_flo_mean_1d_n1c17,"('float32', 'int32')",{'reduction': 'mean'},"((17,), (17,))","((1,), (17,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,3.435
+mll_rand_0116_flo_mean_1d_n1c200,"('float32', 'int32')",{'reduction': 'mean'},"((200,), (200,))","((1,), (200,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,15.11
+mll_bd_0917_flo_mean_1d_n1c1024,"('float32', 'int32')",{'reduction': 'mean'},"((1024,), (1024,))","((1,), (1024,))",0 (0x0000000000000000),"PASS,100%",PASS,PASS,57.788

@@ -1,0 +1,174 @@
+﻿项,内容
+支持通路范围,"kernel=✅(结果见 generalization/+precision/+performance/ 档) / geir=✅ / aclnn=✅(本次交付:50 valid + 6 DFX,本机判) / e2e=❌(torch_npu 无 group_norm_silu_quant 绑定)"
+依据,01_requirement.md §3.3(canndev 源码 + torch_npu 二进制逐条核实;与 02/06/07 一致)
+判据,"float 输出(meanOut/rstdOut) cross_check L1(mare≤5/mere≤1.5/rmse≤1.5),NPU 误差相对 A100 竞品判比值;int8 输出(yOut) quant/requant 标准 abs_error≤1 即通过——量化 .5 边界必然出现 ±1 LSB tie,内核与 A100 竞品都无法逐位复现某一 fp32 舍入方向,是固有分歧非缺陷(binary_equal 会误判,故按 2.1 quant 标准)"
+覆盖与裁剪,"geir 通路 104 例(bf16/fp16 双 dtype、3/4/5 维、num_groups 多取值、silu 开关、空 tensor;含 gamma/beta 有无可选输入组合与个别重复配置行作性能稳定性采样);明细不含 tilingKey——GEIR 通路 TTK 不产出该字段(kernel 模式才有 dyn_tiling_key),按规范'有就带没有就不带',覆盖度由 generalization/ 档负责;aclnn 独立集 50 例(silu=TRUE——aclnn 只支持,3/4/5 维×双 dtype×pt/mid/pc×per-tensor/channel 量化,与 geir 集 0 重叠)+ 6 DFX(命名 _dfx_,验错误码符合预期,三方免检);e2e/torch 单算子/tf/onnx 不涉及(01 §3.3:torch_npu 无绑定、对齐 A2 无 tf/onnx)"
+结论,"geir 104/104 · aclnn 50/50 valid + 6/6 DFX(正确拒收) PASS(quant/cross_check 标准);10 例 int8 各含少量 1-LSB 边界 tie(binary_equal 计 99.9999%,quant abs≤1 判 PASS);数据源 2026-08-06 15:52 tenant-fix 后干净跑批(0 error/0 卡/0 缺 golden)"
+三方精度,"cross_check(float mean/rstd)+ quant(int8 y)覆盖 104 例全 PASS;含每通道1元素形态,竞品 native_group_norm 正常产出三方真值"
+三方性能,"NPU geir 内核耗时中位 9.719 us vs A100 竞品中位 9.6 us(raw_G/N 中位 1.07);folded(vector fold 1.444,同 performance 档口径)中位 1.54、均值 1.61。注:xpu_device_us=远端 torch 通路耗时,与 performance/ 档 compiled-kernel 基线口径不同,勿直接混比"
+复现方法,"python3 -m ttk geir -i geir_100.csv --plugin <ops-nn>/norm/group_norm_silu_quant/tests/assets/ --xpu-perf --pc=1;三方需远端 A100(ttk.conf.yaml 配 remote.endpoints + SSH 隧道,curl /v1/heartbeat 通了再跑);--pc=1 因并发 worker 各占一个远端租户目录会导致 spec sync 竞争"
+
+通路,testcase,dtype,shape,attributes,precision_status,xpu_status,xpu_device_us,npu_perf_us,raw_G/N,folded_G/N,结论
+── 通路 geir｜104 例：bf16/fp16 × 3/4/5 维 × num_groups 多取值 × silu 开关 × 空 tensor；三方精度(cross_check float + quant int8) + 三方性能 全覆盖 ──
+geir,gnsq_geir_001,bfloat16,"(1, 10240, 512)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,42.6,66.741,0.638,0.922,PASS
+geir,gnsq_geir_002,bfloat16,"(1, 4608, 64)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,17.0,30.659,0.554,0.801,PASS
+geir,gnsq_geir_003,bfloat16,"(1, 640, 33)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,10.2,7.437,1.372,1.981,PASS
+geir,gnsq_geir_004,bfloat16,"(2, 1024, 5)","{'num_groups': 64, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.2,9.097,0.900,1.300,PASS
+geir,gnsq_geir_005,bfloat16,"(2, 24, 3)","{'num_groups': 24, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,7.5,10.717,0.698,1.008,PASS
+geir,gnsq_geir_006,bfloat16,"(2, 384, 32)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,10.4,7.863,1.323,1.910,PASS
+geir,gnsq_geir_007,bfloat16,"(2, 4608, 1024)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': True}","99.9999894036187%,PASS,PASS(int8 quant abs≤1 PASS:量化1-LSB边界tie)",PASS,82.0,92.303,0.888,1.283,PASS
+geir,gnsq_geir_008,bfloat16,"(2, 48, 2)","{'num_groups': 48, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,7.1,8.992,0.788,1.139,PASS
+geir,gnsq_geir_009,bfloat16,"(2, 48, 256)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,14.4,6.943,2.074,2.996,PASS
+geir,gnsq_geir_010,bfloat16,"(2, 512, 256)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,15.8,14.713,1.074,1.551,PASS
+geir,gnsq_geir_011,bfloat16,"(2, 96, 1)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.1,5.706,1.421,2.053,PASS
+geir,gnsq_geir_012,bfloat16,"(3, 384, 127)","{'num_groups': 24, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,12.1,9.133,1.325,1.914,PASS
+geir,gnsq_geir_013,bfloat16,"(3, 96, 2048)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,17.2,10.421,1.651,2.384,PASS
+geir,gnsq_geir_014,bfloat16,"(1, 12, 5, 5)","{'num_groups': 12, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,4.2,6.946,0.605,0.873,PASS
+geir,gnsq_geir_015,bfloat16,"(1, 16, 1, 2048)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,10.5,6.629,1.584,2.288,PASS
+geir,gnsq_geir_016,bfloat16,"(1, 24, 1, 49)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,8.3,5.939,1.398,2.019,PASS
+geir,gnsq_geir_017,bfloat16,"(1, 320, 1, 65536)","{'num_groups': 16, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,190.0,178.665,1.063,1.536,PASS
+geir,gnsq_geir_018,bfloat16,"(1, 5120, 2, 512)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,43.0,7.588,5.667,8.185,PASS
+geir,gnsq_geir_019,bfloat16,"(1, 6144, 1, 128)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,19.4,36.718,0.528,0.763,PASS
+geir,gnsq_geir_020,bfloat16,"(1, 64, 3, 0)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,6.5,4.373,1.493,2.157,PASS
+geir,gnsq_geir_021,bfloat16,"(2, 16, 1, 4096)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,11.5,7.795,1.475,2.131,PASS
+geir,gnsq_geir_022,bfloat16,"(2, 192, 1, 64)","{'num_groups': 6, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,10.0,7.024,1.422,2.054,PASS
+geir,gnsq_geir_023,bfloat16,"(2, 3072, 1, 7)","{'num_groups': 12, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,10.3,11.590,0.889,1.284,PASS
+geir,gnsq_geir_024,bfloat16,"(2, 32, 1, 49)","{'num_groups': 32, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,4.8,8.537,0.563,0.814,PASS
+geir,gnsq_geir_025,bfloat16,"(2, 4096, 7, 1)","{'num_groups': 64, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,9.6,16.825,0.571,0.825,PASS
+geir,gnsq_geir_026,bfloat16,"(2, 4608, 1, 3)","{'num_groups': 1152, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,9.2,17.988,0.509,0.736,PASS
+geir,gnsq_geir_027,bfloat16,"(2, 4608, 1, 512)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,46.4,64.388,0.721,1.041,PASS
+geir,gnsq_geir_028,bfloat16,"(2, 48, 1, 1)","{'num_groups': 48, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,3.8,9.417,0.404,0.583,PASS
+geir,gnsq_geir_029,bfloat16,"(2, 6144, 1, 256)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': True}","99.99996821085611%,PASS,PASS(int8 quant abs≤1 PASS:量化1-LSB边界tie)",PASS,35.8,70.741,0.506,0.731,PASS
+geir,gnsq_geir_030,bfloat16,"(2, 64, 1, 33)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.3,7.695,1.075,1.552,PASS
+geir,gnsq_geir_031,bfloat16,"(2, 64, 1, 33)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.4,6.943,1.207,1.743,PASS
+geir,gnsq_geir_032,bfloat16,"(2, 64, 1, 33)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.4,7.588,1.102,1.591,PASS
+geir,gnsq_geir_033,bfloat16,"(2, 64, 1, 33)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.3,7.695,1.079,1.558,PASS
+geir,gnsq_geir_034,bfloat16,"(2, 64, 1, 33)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.4,7.043,1.194,1.725,PASS
+geir,gnsq_geir_035,bfloat16,"(2, 64, 2, 128)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,10.9,6.527,1.670,2.412,PASS
+geir,gnsq_geir_036,bfloat16,"(2, 640, 1, 33)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,10.7,7.595,1.409,2.035,PASS
+geir,gnsq_geir_037,bfloat16,"(3, 128, 3, 3)","{'num_groups': 16, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,8.1,10.446,0.779,1.126,PASS
+geir,gnsq_geir_038,bfloat16,"(3, 160, 1, 4096)","{'num_groups': 32, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,41.8,13.381,3.124,4.512,PASS
+geir,gnsq_geir_039,bfloat16,"(3, 24, 2, 128)","{'num_groups': 6, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.8,7.502,1.172,1.692,PASS
+geir,gnsq_geir_040,bfloat16,"(3, 256, 1, 256)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,12.1,8.441,1.433,2.071,PASS
+geir,gnsq_geir_041,bfloat16,"(3, 4, 2, 16384)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,16.2,12.257,1.322,1.909,PASS
+geir,gnsq_geir_042,bfloat16,"(3, 6, 7, 1)","{'num_groups': 6, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,7.6,7.782,0.971,1.403,PASS
+geir,gnsq_geir_043,bfloat16,"(3, 96, 1, 32)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,9.5,6.010,1.581,2.283,PASS
+geir,gnsq_geir_044,bfloat16,"(4, 1536, 1, 3)","{'num_groups': 12, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,9.0,10.116,0.888,1.282,PASS
+geir,gnsq_geir_045,bfloat16,"(4, 6, 1, 33)","{'num_groups': 3, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.1,7.061,1.150,1.661,PASS
+geir,gnsq_geir_046,bfloat16,"(4, 64, 2, 1)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,7.7,7.052,1.085,1.567,PASS
+geir,gnsq_geir_047,bfloat16,"(4, 640, 5, 5)","{'num_groups': 16, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,9.7,12.805,0.761,1.099,PASS
+geir,gnsq_geir_048,bfloat16,"(4, 8192, 1, 2)","{'num_groups': 8192, 'eps': 1e-05, 'activate_silu': False}","99.9969482421875%,PASS,PASS(int8 quant abs≤1 PASS:量化1-LSB边界tie)",PASS,8.6,87.787,0.098,0.142,PASS
+geir,gnsq_geir_049,bfloat16,"(8, 12, 1, 2)","{'num_groups': 12, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,7.3,8.847,0.824,1.190,PASS
+geir,gnsq_geir_050,bfloat16,"(8, 96, 1, 17)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,8.6,9.188,0.937,1.354,PASS
+geir,gnsq_geir_051,bfloat16,"(1, 16, 2, 0, 4)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,6.6,4.314,1.523,2.200,PASS
+geir,gnsq_geir_052,bfloat16,"(1, 320, 2, 2, 1024)","{'num_groups': 32, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,24.2,16.646,1.454,2.100,PASS
+geir,gnsq_geir_053,bfloat16,"(1, 4, 2, 2, 16384)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,15.8,15.114,1.045,1.510,PASS
+geir,gnsq_geir_054,bfloat16,"(1, 4128, 2, 2, 64)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,28.3,7.043,4.018,5.804,PASS
+geir,gnsq_geir_055,bfloat16,"(1, 64, 2, 2, 16)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.3,6.310,1.322,1.909,PASS
+geir,gnsq_geir_056,bfloat16,"(1, 8, 2, 2, 4)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,7.7,6.563,1.176,1.699,PASS
+geir,gnsq_geir_057,bfloat16,"(1, 8192, 2, 2, 16)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,16.7,42.883,0.389,0.563,PASS
+geir,gnsq_geir_058,bfloat16,"(2, 10240, 2, 2, 64)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': False}","99.99994277954102%,PASS,PASS(int8 quant abs≤1 PASS:量化1-LSB边界tie)",PASS,43.2,106.018,0.407,0.589,PASS
+geir,gnsq_geir_059,bfloat16,"(2, 48, 2, 2, 2048)","{'num_groups': 6, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,17.8,15.961,1.115,1.611,PASS
+geir,gnsq_geir_060,bfloat16,"(2, 5120, 2, 2, 64)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': True}","99.99984741210938%,PASS,PASS(int8 quant abs≤1 PASS:量化1-LSB边界tie)",PASS,31.6,59.525,0.531,0.767,PASS
+geir,gnsq_geir_061,bfloat16,"(2, 6144, 2, 2, 1)","{'num_groups': 3072, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,8.3,35.624,0.234,0.339,PASS
+geir,gnsq_geir_062,bfloat16,"(2, 768, 2, 2, 64)","{'num_groups': 6, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,16.3,12.985,1.255,1.813,PASS
+geir,gnsq_geir_063,bfloat16,"(3, 48, 2, 2, 4096)","{'num_groups': 48, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,30.0,16.273,1.844,2.663,PASS
+geir,gnsq_geir_064,bfloat16,"(3, 512, 2, 2, 4096)","{'num_groups': 64, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,280.0,102.856,2.722,3.932,PASS
+geir,gnsq_geir_065,float16,"(1, 12288, 5)","{'num_groups': 6144, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,9.2,34.435,0.267,0.386,PASS
+geir,gnsq_geir_066,float16,"(1, 5120, 1024)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': False}","99.99996185302734%,PASS,PASS(int8 quant abs≤1 PASS:量化1-LSB边界tie)",PASS,42.7,49.074,0.870,1.257,PASS
+geir,gnsq_geir_067,float16,"(1, 64, 0)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,6.6,4.813,1.367,1.975,PASS
+geir,gnsq_geir_068,float16,"(1, 64, 3)","{'num_groups': 64, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,7.3,8.912,0.820,1.185,PASS
+geir,gnsq_geir_069,float16,"(1, 8, 1)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,3.8,6.503,0.584,0.844,PASS
+geir,gnsq_geir_070,float16,"(1, 8, 7)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,7.7,6.185,1.237,1.787,PASS
+geir,gnsq_geir_071,float16,"(1, 8192, 2048)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': False}","99.99997615814209%,PASS,PASS(int8 quant abs≤1 PASS:量化1-LSB边界tie)",PASS,111.0,113.147,0.981,1.417,PASS
+geir,gnsq_geir_072,float16,"(2, 12288, 5)","{'num_groups': 3072, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,9.5,37.970,0.250,0.361,PASS
+geir,gnsq_geir_073,float16,"(2, 6, 17)","{'num_groups': 6, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,4.0,6.423,0.631,0.911,PASS
+geir,gnsq_geir_074,float16,"(2, 8, 0)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,6.6,4.328,1.518,2.193,PASS
+geir,gnsq_geir_075,float16,"(2, 8, 32768)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,16.4,12.430,1.319,1.906,PASS
+geir,gnsq_geir_076,float16,"(3, 24, 9)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,8.1,6.292,1.281,1.850,PASS
+geir,gnsq_geir_077,float16,"(3, 384, 8192)","{'num_groups': 32, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,83.3,47.452,1.755,2.536,PASS
+geir,gnsq_geir_078,float16,"(3, 6, 32)","{'num_groups': 6, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,4.2,7.206,0.590,0.852,PASS
+geir,gnsq_geir_079,float16,"(3, 768, 25)","{'num_groups': 16, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,10.5,12.502,0.840,1.213,PASS
+geir,gnsq_geir_080,float16,"(4, 1536, 127)","{'num_groups': 64, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,20.3,10.021,2.026,2.926,PASS
+geir,gnsq_geir_081,float16,"(1, 1024, 1, 32)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,14.9,29.888,0.499,0.720,PASS
+geir,gnsq_geir_082,float16,"(1, 512, 1, 16384)","{'num_groups': 64, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,64.6,40.938,1.578,2.279,PASS
+geir,gnsq_geir_083,float16,"(1, 6144, 1, 1024)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': False}","99.99995231628418%,PASS,PASS(int8 quant abs≤1 PASS:量化1-LSB边界tie)",PASS,49.9,57.418,0.869,1.255,PASS
+geir,gnsq_geir_084,float16,"(1, 8, 7, 7)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,4.8,5.909,0.816,1.178,PASS
+geir,gnsq_geir_085,float16,"(1, 8192, 1, 512)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': False}","99.99997615814209%,PASS,PASS(int8 quant abs≤1 PASS:量化1-LSB边界tie)",PASS,36.7,56.461,0.650,0.939,PASS
+geir,gnsq_geir_086,float16,"(1, 8192, 1, 512)","{'num_groups': 2, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,37.2,55.477,0.671,0.969,PASS
+geir,gnsq_geir_087,float16,"(2, 12, 1, 3)","{'num_groups': 12, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,7.3,7.634,0.954,1.377,PASS
+geir,gnsq_geir_088,float16,"(2, 160, 2, 2048)","{'num_groups': 8, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,21.9,18.975,1.154,1.667,PASS
+geir,gnsq_geir_089,float16,"(2, 32, 2, 1)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,4.8,6.785,0.702,1.013,PASS
+geir,gnsq_geir_090,float16,"(2, 4096, 2, 1)","{'num_groups': 4096, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,7.7,45.196,0.169,0.244,PASS
+geir,gnsq_geir_091,float16,"(2, 4608, 2, 32)","{'num_groups': 1, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,17.5,45.680,0.383,0.553,PASS
+geir,gnsq_geir_092,float16,"(3, 12, 2, 128)","{'num_groups': 6, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.5,6.794,1.254,1.811,PASS
+geir,gnsq_geir_093,float16,"(3, 1536, 2, 1)","{'num_groups': 24, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,8.2,9.195,0.892,1.288,PASS
+geir,gnsq_geir_094,float16,"(3, 24, 1, 2)","{'num_groups': 3, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,7.5,6.712,1.122,1.620,PASS
+geir,gnsq_geir_095,float16,"(3, 256, 1, 65536)","{'num_groups': 16, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,498.0,191.984,2.594,3.747,PASS
+geir,gnsq_geir_096,float16,"(3, 3072, 1, 25)","{'num_groups': 16, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,12.5,20.716,0.603,0.872,PASS
+geir,gnsq_geir_097,float16,"(4, 10240, 2, 2)","{'num_groups': 10240, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,9.4,98.997,0.095,0.138,PASS
+geir,gnsq_geir_098,float16,"(4, 384, 1, 17)","{'num_groups': 24, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,9.3,8.734,1.068,1.543,PASS
+geir,gnsq_geir_099,float16,"(4, 4608, 1, 4)","{'num_groups': 1152, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.8,27.956,0.315,0.455,PASS
+geir,gnsq_geir_100,float16,"(4, 6144, 2, 4)","{'num_groups': 6144, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,5.1,50.164,0.101,0.147,PASS
+geir,gnsq_geir_101,float16,"(8, 3072, 1, 5)","{'num_groups': 12, 'eps': 1e-05, 'activate_silu': True}","100%,PASS,PASS",PASS,11.1,12.045,0.922,1.331,PASS
+geir,gnsq_geir_102,float16,"(1, 64, 2, 2, 16)","{'num_groups': 4, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,8.3,6.187,1.345,1.942,PASS
+geir,gnsq_geir_103,float16,"(2, 320, 2, 2, 8192)","{'num_groups': 16, 'eps': 1e-05, 'activate_silu': False}","100%,PASS,PASS",PASS,133.0,92.310,1.441,2.081,PASS
+geir,gnsq_geir_104,float16,"(8, 6, 2, 2, 64)","{'num_groups': 3, 'eps': 1e-05, 'activate_silu': False}","99.99186197916666%,PASS,PASS(int8 quant abs≤1 PASS:量化1-LSB边界tie)",PASS,8.7,7.378,1.176,1.699,PASS
+"── 通路 aclnn｜50 例(valid)：silu=TRUE × bf16/fp16 × 3/4/5 维 × pt/mid/pc × per-tensor/channel;本地 golden 精度 100%,三方 TTK 暂不支持(仅验连通) ──"
+aclnn,gnsq_aclnn_001,bfloat16,"(2, 256, 17)","{'num_groups': 4, 'group': 4, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_002,bfloat16,"(4, 256, 15)","{'num_groups': 4, 'group': 4, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_003,bfloat16,"(2, 256, 17)","{'num_groups': 256, 'group': 256, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_004,bfloat16,"(4, 256, 15)","{'num_groups': 256, 'group': 256, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_005,bfloat16,"(1, 256, 17)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_006,bfloat16,"(2, 256, 15)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_007,bfloat16,"(2, 320, 1, 17)","{'num_groups': 2, 'group': 2, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_008,bfloat16,"(4, 160, 1, 33)","{'num_groups': 16, 'group': 16, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_009,bfloat16,"(3, 32, 1, 25)","{'num_groups': 32, 'group': 32, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_010,bfloat16,"(3, 48, 7, 7)","{'num_groups': 48, 'group': 48, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_011,bfloat16,"(2, 2048, 1, 7)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_012,bfloat16,"(2, 96, 7, 1)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_013,bfloat16,"(2, 6, 2, 2, 16)","{'num_groups': 3, 'group': 3, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_014,bfloat16,"(2, 1536, 2, 2, 4)","{'num_groups': 32, 'group': 32, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_015,bfloat16,"(1, 8, 2, 2, 4096)","{'num_groups': 8, 'group': 8, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_016,bfloat16,"(4, 5120, 2, 2, 2)","{'num_groups': 5120, 'group': 5120, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_017,bfloat16,"(2, 16, 2, 2, 8192)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_018,bfloat16,"(2, 5120, 2, 2, 256)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_019,float16,"(1, 256, 3)","{'num_groups': 4, 'group': 4, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_020,float16,"(2, 256, 1)","{'num_groups': 4, 'group': 4, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_021,float16,"(1, 256, 3)","{'num_groups': 256, 'group': 256, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_022,float16,"(2, 256, 1)","{'num_groups': 256, 'group': 256, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_023,float16,"(4, 256, 3)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_024,float16,"(1, 256, 1)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_025,float16,"(4, 640, 2, 32)","{'num_groups': 8, 'group': 8, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_026,float16,"(3, 2048, 1, 33)","{'num_groups': 32, 'group': 32, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_027,float16,"(2, 24, 1, 127)","{'num_groups': 24, 'group': 24, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_028,float16,"(2, 8, 3, 11)","{'num_groups': 8, 'group': 8, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_029,float16,"(8, 1536, 2, 32)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_030,float16,"(3, 6, 1, 2)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_031,float16,"(8, 2048, 2, 2, 16)","{'num_groups': 2, 'group': 2, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_032,float16,"(4, 96, 2, 2, 4)","{'num_groups': 3, 'group': 3, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_033,float16,"(4, 4128, 2, 2, 1)","{'num_groups': 4128, 'group': 4128, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_034,float16,"(2, 32, 2, 2, 512)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_035,float16,"(3, 4, 2, 2, 64)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_036,bfloat16,"(1, 256, 128)","{'num_groups': 4, 'group': 4, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_037,bfloat16,"(2, 256, 65)","{'num_groups': 4, 'group': 4, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_038,bfloat16,"(1, 256, 128)","{'num_groups': 256, 'group': 256, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_039,bfloat16,"(2, 256, 65)","{'num_groups': 256, 'group': 256, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_040,bfloat16,"(4, 256, 128)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_041,bfloat16,"(1, 256, 65)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_042,bfloat16,"(1, 192, 1, 33)","{'num_groups': 8, 'group': 8, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_043,bfloat16,"(8, 320, 1, 17)","{'num_groups': 16, 'group': 16, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_044,bfloat16,"(8, 24, 2, 8)","{'num_groups': 24, 'group': 24, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_045,bfloat16,"(2, 48, 5, 5)","{'num_groups': 48, 'group': 48, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_046,bfloat16,"(2, 4, 5, 5)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_047,bfloat16,"(4, 4, 1, 33)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_048,bfloat16,"(3, 1024, 2, 2, 4)","{'num_groups': 64, 'group': 64, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_049,bfloat16,"(1, 8, 2, 2, 2048)","{'num_groups': 4, 'group': 4, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+aclnn,gnsq_aclnn_050,bfloat16,"(1, 64, 2, 2, 8192)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}","100%,100.0%,100.0%",N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),N/A(TTK暂不支持),PASS
+"── 通路 aclnn-DFX｜6 例:错误注入验证正确拒收(errno161002 siluoff / errno561000 badgroup),三方免检 ──"
+aclnn,gnsq_aclnn_dfx_01_siluoff,float16,"(1, 256, 1)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': False, 'activateSilu': False}",DFX:errno161002(Expected activateSilu=TRUE),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),PASS(正确拒收:errno符合预期)
+aclnn,gnsq_aclnn_dfx_02_siluoff,float16,"(4, 256, 3)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': False, 'activateSilu': False}",DFX:errno161002(Expected activateSilu=TRUE),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),PASS(正确拒收:errno符合预期)
+aclnn,gnsq_aclnn_dfx_03_siluoff,bfloat16,"(2, 256, 15)","{'num_groups': 1, 'group': 1, 'eps': 1e-05, 'activate_silu': False, 'activateSilu': False}",DFX:errno161002(Expected activateSilu=TRUE),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),PASS(正确拒收:errno符合预期)
+aclnn,gnsq_aclnn_dfx_04_badgroup,float16,"(1, 256, 1)","{'num_groups': 257, 'group': 257, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}",DFX:errno561000(CheckParams拒非法num_groups),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),PASS(正确拒收:errno符合预期)
+aclnn,gnsq_aclnn_dfx_05_badgroup,float16,"(4, 256, 3)","{'num_groups': 257, 'group': 257, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}",DFX:errno561000(CheckParams拒非法num_groups),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),PASS(正确拒收:errno符合预期)
+aclnn,gnsq_aclnn_dfx_06_badgroup,bfloat16,"(2, 256, 15)","{'num_groups': 257, 'group': 257, 'eps': 1e-05, 'activate_silu': True, 'activateSilu': True}",DFX:errno561000(CheckParams拒非法num_groups),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),N/A(DFX免检),PASS(正确拒收:errno符合预期)

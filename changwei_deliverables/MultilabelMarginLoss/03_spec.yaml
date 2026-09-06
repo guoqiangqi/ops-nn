@@ -1,0 +1,58 @@
+# MultilabelMarginLoss — L0 spec (A5 / arch35 / Ascend950)
+# 语义:多标签间隔损失 loss[n]=(1/C)·Σ_{j∈T}Σ_{i∉T} max(0,1-(x[j]-x[i]));is_target 标记标签位。
+# 支持面全对齐 A2(canndev tbe/impl/multilabel_margin_loss.py + proto nn_norm_ops)。
+
+op:
+  name: multilabel_margin_loss
+  optype: MultilabelMarginLoss          # CANN 官方拼写(label 小写 l);PyTorch 为 MultiLabelMarginLoss
+  category: loss_reduction
+  paradigms: [RowWiseMarginRank, Reduction]
+  description: "逐样本多标签间隔排序损失 + is_target 掩码;reduction none/mean/sum"
+
+inputs:
+  - name: x
+    dtype_set: [float32, float16, bfloat16]   # A2 tbe check_dtype_rule 权威
+    format: ND
+    shape: "[N, C](2D) 或 [C](1D)"
+  - name: target
+    dtype_set: [int32]
+    format: ND
+    shape: "与 x 同 shape(_check_shape 强约束);每行有效标签下标∈[0,C),遇 -1 终止"
+
+attrs:
+  - name: reduction
+    dtype: string
+    default: "mean"
+    constraint: "none / mean / sum(String→int 解析,非 Int)"
+
+outputs:
+  - name: y
+    dtype_rule: "= x.dtype"
+    format: ND
+    shape_rule: |
+      reduction=none 且 x 为 2D[N,C] → [N]
+      reduction=none 且 x 为 1D[C]   → 标量 [1]
+      reduction=mean/sum             → 标量 [1]
+    data_dependent_shape: false
+  - name: is_target
+    dtype: [int32, float32, float16, bfloat16]   # GE 图路径 int32(对齐 A2 IR);aclnn 路径跟随 x(torch is_target==self)
+    format: ND
+    shape_rule: "= target.shape;is_target[..,i]=1 当 i 为该样本标签,否则 0"
+    dtype_note: "掩码值由 target 派生(0/1)。dtype 双约定:GE 图=int32;aclnn=跟随 x(fp32/fp16/bf16)。def 6 combo:x{fp32/fp16/bf16}×is_target{int32 或 =x};kernel 按 self dtype 直接产出,全程零 Cast;单算子级 tiling 亦守护 is_target∈{int32,=x}。见 design_decision_is_target_dtype.md"
+
+compute:
+  intermediate_dtype: float32           # fp16/bf16 中间累加走 fp32(对齐 A2 nframe_float),末位 cast 回 x dtype
+  row_loss: "(1/C)·Σ_{j∈T} ReduceSum_i( relu(1 - x[j] + x[i]) · (1 - is_target[i]) )"
+  reduction_fold: "mean 的 1/N 折进每核 partial;sum-of-partials == 目标聚合值"
+
+constraints:
+  - "严格 x.shape == target.shape"
+  - "C==0 → rowLoss=0;N==0 → mean 不除(除零守卫)"
+  - "target 越界/重复/无 -1 终止:对齐 A2 golden"
+
+precision:
+  method: threshold                     # 计算类(含 relu/减法/求和),非 bitwise
+  tol: "fp32=1e-4 / fp16=1e-3 / bf16=4e-3 双 tol(atol+rtol·|g|)"
+  three_way: "需 GPU(浮点输出):NPU / CPU-fp64 golden / GPU benchmark ratio"
+
+pathways: [ge, aclnn]                    # 对齐 A2;无 tf/onnx

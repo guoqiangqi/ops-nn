@@ -1,0 +1,72 @@
+# MultiAddRmsNormDynamicQuant 原型规范（与 op_host/*_def.cpp + op_graph/*_proto.h 严格一致）
+# 语义: x=Σx1(1~5个)+x2 → y=RmsNorm(x)·gamma → DynamicQuant(0/1/2 个 smooth_scale, 行方向对称量化)
+op: MultiAddRmsNormDynamicQuant
+description: "n×Add(n=0~4) + RmsNorm + DynamicQuant 融合;减少中间张量搬入搬出"
+
+inputs:
+  - name: x1
+    param_type: DYNAMIC          # TensorList, 长度 1~5 (对应 Add 数 0~4)
+    dtype: [float16, bfloat16]
+    format: ND
+    note: "标准化源数据张量列表;各 tensor 同 shape;不支持空 Tensor"
+  - name: x2
+    param_type: REQUIRED
+    dtype: [float16, bfloat16]
+    format: ND
+    note: "不支持空 Tensor"
+  - name: gamma
+    param_type: REQUIRED
+    dtype: [float16, bfloat16]
+    format: ND
+    shape_rule: "= x1 最后一维 D"
+    note: "RmsNorm 权重;不支持空 Tensor"
+  - name: smooth_scale1
+    param_type: OPTIONAL
+    dtype: [float16, bfloat16]
+    format: ND
+    note: "可选;输入则 y1 用 smooth 量化;不支持空 Tensor"
+  - name: smooth_scale2
+    param_type: OPTIONAL
+    dtype: [float16, bfloat16]
+    format: ND
+    note: "可选;与 smooth_scale1 同时输入时 y2/scale2 才有效;不支持空 Tensor"
+
+outputs:
+  - name: y1
+    dtype: [int8]
+    format: ND
+    shape_rule: "= x(=Σx1+x2) 的 shape"
+  - name: y2
+    dtype: [int8]
+    format: ND
+    shape_rule: "= x 的 shape;仅两个 smooth_scale 都输入时有效"
+  - name: x
+    dtype: [float16, bfloat16]     # 同输入
+    format: ND
+    shape_rule: "= Σx1 + x2 的 shape"
+  - name: y
+    dtype: [float16, bfloat16]     # 同输入
+    format: ND
+    shape_rule: "= RmsNorm(x)·gamma 的 shape (= x 的 shape)"
+  - name: scale1
+    dtype: [float32]
+    format: ND
+    shape_rule: "逐行标量 = x 去掉最后一维 (row 方向)"
+  - name: scale2
+    dtype: [float32]
+    format: ND
+    shape_rule: "逐行标量;仅两个 smooth_scale 都输入时有效"
+
+attrs:
+  - name: epsilon
+    type: Float
+    default: 1.0e-6
+    param_type: OPTIONAL
+
+constraints:
+  empty_tensor: "不支持(所有输入非空为前提)"
+  pathways: "GE 图 + 融合 pass (无 aclnn/tf/onnx)"
+  socs_A2: [ascend910b, ascend910_93]
+  socs_A5: [ascend950]            # 本次新增,能力对齐 A2
+  gamma_last_dim: "gamma shape == x1 最后一维 D"
+  quant_branches: "smooth_scale 个数 0/1/2 决定 y2/scale2 是否有效"

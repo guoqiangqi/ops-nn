@@ -1,0 +1,58 @@
+# L2NormalizeGrad 原型规范
+# 严格对齐 A2 权威源:
+#   REG_OP  canndev/ops/built-in/op_proto/inc/nn_batch_norm_ops.h:75-82
+#   infershape  canndev/ops/built-in/op_proto/nn_batch_norm_ops.cc:418-429 (dx = x 的 shape/dtype)
+#   TBE     canndev/ops/built-in/tbe/impl/l2_normalize_grad.py
+#   op_info canndev/ops/built-in/tbe/op_info_cfg/ai_core/ascend910b/aic-ascend910b-ops-info.ini:5793
+# 语义: dx = (dy − y·Σ_dim(y·dy)) / max(sqrt(Σ_dim x²), eps); 沿 dim 轴两次归约(keepdims 广播回)
+op: L2NormalizeGrad
+description: "前向 L2Normalize 的反向算子; (x,y,dy)->dx; 沿 attr dim 轴归约; fp32 累加"
+
+inputs:
+  - name: x
+    param_type: REQUIRED
+    dtype: [float16, float32]     # 无 bf16
+    format: ND                    # ini reshapeType=NC (历史 5HD 语义标记)
+    note: "前向输入; 1D-8D; = y = dy 同形同 dtype (host 强制,否则 raise_err_inputs_shape_not_equal); 不支持空 Tensor"
+  - name: y
+    param_type: REQUIRED
+    dtype: [float16, float32]
+    format: ND
+    shape_rule: "= x"
+    note: "前向输出 (= 归一化后的 x)"
+  - name: dy
+    param_type: REQUIRED
+    dtype: [float16, float32]
+    format: ND
+    shape_rule: "= x"
+    note: "上游梯度"
+
+outputs:
+  - name: dx
+    dtype: [float16, float32]     # 同输入
+    format: ND
+    shape_rule: "= x 的 shape (infershape 取 x 的 shape/dtype)"
+    note: "对 x 的反向梯度"
+
+attrs:
+  - name: dim
+    type: ListInt
+    default: []
+    param_type: REQUIRED
+    note: "归约/归一化轴集（默认[]时按轴1归约）; 负值轴号自动转换为正索引（dim + rank(x)); 归约轴去重排序后须构成连续区间（如[1]、[1,2]），不支持非相邻轴集（如[0,2]）; A2 实证支持 dim=1(NC/NCHW) 与 dim=[1,4](NC1HWC0/5HD); 多轴完整范围待 A2 核实; 归约维度在全形状上呈连续分布（非连续layout无法矢量访问）"
+  - name: eps
+    type: Float
+    default: 1.0e-4               # proto ATTR(eps, Float, 0.0001f); impl 签名默认 1e-12(不自洽,以 proto 为准)
+    param_type: REQUIRED
+    note: "分母下限 max(||x||, eps), 等价 torch clamp_min"
+
+constraints:
+  same_shape_dtype: "x == y == dy 同 shape 同 dtype; dx 同 x"
+  no_bf16: "仅 float16 / float32; A2 check_dtype(('float16','float32'))"
+  reduction: "沿 dim 两次归约 Σ(x²)、Σ(y·dy), keepdims 广播回全形; fp16 路径 fp32 累加再 cast 回"
+  empty_tensor: "不支持"
+  pathways: "仅 GE 图 (GE 梯度图内部反向算子); 无 tf/onnx/caffe 插件, 无 aclnn/torch 单算子"
+  a2_form: "TBE-DSL auto_schedule (非手写 C); arch35 从零手写 AscendC 内核"
+  socs_A2: [ascend910b, ascend910_93]   # + 历史 soc: ascend910/310p/310b/610 等; 无 ascend910_95
+  socs_A5: [ascend950]                   # 本次新增, 能力边界对齐 A2, 无扩展
+  soc_isolation: "不需要 (原型与 A2 完全一致); def 追加 AddConfig('ascend950') 即可, 不碰 A2 共享内核/构建"
