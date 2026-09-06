@@ -1,0 +1,56 @@
+{
+    "op_type": "INTrainingUpdateGradGammaBeta",
+    "op_list": [
+        {
+            "bin_filename": "INTrainingUpdateGradGammaBeta_float32_float32_NDC1HWC0",
+            "inputs": [
+                {
+                    "name": "res_gamma",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "NDC1HWC0",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatFixed"
+                },
+                {
+                    "name": "res_beta",
+                    "index": 1,
+                    "dtype": "float32",
+                    "format": "NDC1HWC0",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatFixed"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "pd_gamma",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "NDC1HWC0",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatFixed"
+                },
+                {
+                    "name": "pd_beta",
+                    "index": 1,
+                    "dtype": "float32",
+                    "format": "NDC1HWC0",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatFixed"
+                }
+            ]
+        }
+    ]
+}
