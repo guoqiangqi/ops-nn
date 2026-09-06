@@ -21,8 +21,11 @@
 
 namespace {
 constexpr uint64_t PER_BLOCK_BASE_SIZE_256 = 256UL;
-// If adjusted baseN loses 128B alignment and K is below this threshold, keep the original base block.
+// If the adjusted baseN is not 128-wide and K is below this byte-scaled threshold, keep the original base block.
 constexpr uint64_t LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD = 2560UL;
+// In the extended load-balance search, a candidate that loses 128-wide N alignment needs enough modeled balance
+// headroom to cover N-path fixed costs and possible L1 pipeline changes that the geometry-only score omits.
+constexpr double UNALIGNED_N_MIN_BALANCE_GAIN = 0.10;
 // Rebalance M/N split when one base dimension is at least twice the other.
 constexpr uint64_t BASEM_BASEN_RATIO = 2UL;
 // Oversized baseK candidates are halved above this supported tiling range.
@@ -101,7 +104,7 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
             return false;
         }
-        OptimizeBaseBlockForLoadBalance();
+        OptimizeBaseBlockForLoadBalance(mode);
     }
     return ValidateBaseBlock();
 }
@@ -110,6 +113,12 @@ const BaseBlockRes& BaseBlockCalculator::GetOutput() const { return baseBlockRes
 
 bool BaseBlockCalculator::ValidateInput() const
 {
+    OP_TILING_CHECK(
+        inputParams_.mSize == 0UL || inputParams_.nSize == 0UL || inputParams_.kSize == 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "Invalid BaseBlockCalculator shape: M(%lu), N(%lu) and K(%lu) should be greater than 0.",
+                              inputParams_.mSize, inputParams_.nSize, inputParams_.kSize),
+        return false);
     OP_TILING_CHECK(
         compileInfo_.aicNum == 0UL || batchCoreCnt_ == 0UL,
         CUBE_INNER_ERR_REPORT(
@@ -318,7 +327,7 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
     }
     switch (compileInfo_.npuArch) {
         case NpuArch::DAV_3510:
-            return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockDefault();
+            return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockDefault(mode);
         case NpuArch::DAV_RESV:
             return AdjustBaseBlockMmadS8S4(oriBlock);
         default:
@@ -328,14 +337,16 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
     }
 }
 
-void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance()
+void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance(BaseBlockMode mode)
 {
-    if (!inputParams_.isMxPerGroup || compileInfo_.npuArch != NpuArch::DAV_3510) {
+    const bool enableLoadBalance = inputParams_.isMxPerGroup || mode == BaseBlockMode::CUBE_BASIC;
+    if (!enableLoadBalance || compileInfo_.npuArch != NpuArch::DAV_3510) {
         return;
     }
     uint64_t roundLimit = GetSingleCoreMaxRound(baseBlockRes_.baseM, baseBlockRes_.baseN);
-    // Rebalance only two- or three-round cases; keep the default block otherwise.
-    if (roundLimit == 1UL || roundLimit > 3UL) {
+    // Both MX and pure Cube can benefit from rebalancing any multi-round core grid.  Candidates must keep the
+    // original round count and beat the current physical block below.
+    if (roundLimit == 1UL) {
         return;
     }
     uint64_t originLastRoundBlockCnt = GetLastRoundBlockCnt(baseBlockRes_.baseM, baseBlockRes_.baseN);
@@ -348,45 +359,58 @@ void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance()
     uint64_t bestBaseM = baseBlockRes_.baseM;
     uint64_t bestBaseN = baseBlockRes_.baseN;
     SearchLoadBalanceBaseBlock(roundLimit, originLastRoundUsedCore, originMemoryComputeScore, bestBaseM, bestBaseN);
-    TryApplyLoadBalanceBase(bestBaseM, bestBaseN);
+    if (ShouldKeepOriginBaseForNAlignment(bestBaseM, bestBaseN, roundLimit)) {
+        return;
+    }
+    ApplyLoadBalanceBase(bestBaseM, bestBaseN);
 }
 
 void BaseBlockCalculator::SearchLoadBalanceBaseBlock(uint64_t roundLimit, uint64_t originLastRoundUsedCore,
                                                      double originMemoryComputeScore, uint64_t& bestBaseM,
                                                      uint64_t& bestBaseN) const
 {
-    double balanceRate = 0.0;
-    double memoryComputeScore = 0.0;
+    // Treat the current physical block as the baseline for every supported template.  A candidate must improve
+    // balance, or improve the memory/compute tie-breaker at equal balance.
+    double balanceRate = GetBalanceRate(baseBlockRes_.baseM, baseBlockRes_.baseN);
+    double memoryComputeScore = originMemoryComputeScore;
     uint64_t baseMAlignNum = inputParams_.transA ?
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype) :
                                  qmmv3_tiling_const::CUBE_BLOCK;
     uint64_t baseNAlignNum = GetBaseNAlignSize(qmmv3_tiling_const::L2_ALIGN_SIZE);
     uint64_t searchBaseM = ops::CeilAlign(baseBlockRes_.baseM, baseMAlignNum);
     uint64_t searchBaseN = ops::CeilAlign(baseBlockRes_.baseN, baseNAlignNum);
-    bool hasCandidate = false;
     for (uint64_t curBaseM = searchBaseM; curBaseM != 0UL; curBaseM = GetNextLoadBalanceBase(curBaseM, baseMAlignNum)) {
         for (uint64_t curBaseN = searchBaseN; curBaseN != 0UL;
              curBaseN = GetNextLoadBalanceBase(curBaseN, baseNAlignNum)) {
-            uint64_t curRound = GetSingleCoreMaxRound(curBaseM, curBaseN);
+            // The kernel uses the real-axis aligned block when an L2-aligned search point exceeds M/N.  Score that
+            // effective block directly so selection and application do not evaluate different geometries.
+            const uint64_t effectiveBaseM = curBaseM > inputParams_.mSize ?
+                                                ops::CeilAlign(inputParams_.mSize, GetBaseMAlignSize()) :
+                                                curBaseM;
+            const uint64_t effectiveBaseN = curBaseN > inputParams_.nSize ?
+                                                ops::CeilAlign(inputParams_.nSize,
+                                                               GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE)) :
+                                                curBaseN;
+            uint64_t curRound = GetSingleCoreMaxRound(effectiveBaseM, effectiveBaseN);
             // Decreasing baseN only increases tile count in this loop, so later candidates will not recover.
             if (curRound > roundLimit) {
                 break;
             }
-            if (ShouldSkipLoadBalanceCandidate(curBaseM, curBaseN, originLastRoundUsedCore, originMemoryComputeScore)) {
+            if (ShouldSkipLoadBalanceCandidate(effectiveBaseM, effectiveBaseN, originLastRoundUsedCore,
+                                               originMemoryComputeScore)) {
                 continue;
             }
-            double curBalanceRate = GetBalanceRate(curBaseM, curBaseN);
-            double curMemoryComputeScore = GetMemoryComputeScore(curBaseM, curBaseN);
+            double curBalanceRate = GetBalanceRate(effectiveBaseM, effectiveBaseN);
+            double curMemoryComputeScore = GetMemoryComputeScore(effectiveBaseM, effectiveBaseN);
             // Pick higher curBalanceRate first; use memory-compute score only as a tie-breaker.
             bool balanceBetter = curBalanceRate > balanceRate + SCORE_COMPARE_EPS;
             bool memoryComputeBetter = IsScoreEqual(curBalanceRate, balanceRate) &&
                                        curMemoryComputeScore + SCORE_COMPARE_EPS < memoryComputeScore;
-            if (!hasCandidate || balanceBetter || memoryComputeBetter) {
-                bestBaseM = curBaseM;
-                bestBaseN = curBaseN;
+            if (balanceBetter || memoryComputeBetter) {
+                bestBaseM = effectiveBaseM;
+                bestBaseN = effectiveBaseN;
                 balanceRate = curBalanceRate;
                 memoryComputeScore = curMemoryComputeScore;
-                hasCandidate = true;
             }
         }
     }
@@ -405,16 +429,32 @@ bool BaseBlockCalculator::ShouldSkipLoadBalanceCandidate(uint64_t curBaseM, uint
     return isOriginBase || lastRoundBlockCntLess || memoryComputeWorseWithoutCoreGain;
 }
 
-void BaseBlockCalculator::TryApplyLoadBalanceBase(uint64_t bestBaseM, uint64_t bestBaseN)
+bool BaseBlockCalculator::ShouldKeepOriginBaseForNAlignment(uint64_t candidateBaseM, uint64_t candidateBaseN,
+                                                            uint64_t roundLimit) const
 {
-    uint64_t baseN128AlignFallbackKThreshold = GetShapeWithDataType(LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD,
-                                                                    inputParams_.aDtype);
-    // For small K, keep the original base if the candidate baseN is not 128-aligned.
-    bool shouldFallbackToOriginBase = bestBaseN % qmmv3_tiling_const::BASIC_BLOCK_SIZE_128 != 0UL &&
-                                      inputParams_.kSize < baseN128AlignFallbackKThreshold;
-    if (shouldFallbackToOriginBase) {
-        return;
+    if (candidateBaseN % qmmv3_tiling_const::BASIC_BLOCK_SIZE_128 == 0UL) {
+        return false;
     }
+    const uint64_t smallKThreshold = GetShapeWithDataType(LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD,
+                                                          inputParams_.aDtype);
+    if (inputParams_.kSize < smallKThreshold) {
+        return true;
+    }
+
+    // In the extended search, a marginal final-wave improvement may not repay losing the original N alignment.
+    const bool losesBaseNAlignment = baseBlockRes_.baseN % qmmv3_tiling_const::BASIC_BLOCK_SIZE_128 == 0UL;
+    // Two- and three-round cases belong to the original search range.  Apply the extra 10% margin only to the
+    // newly opened range beyond three rounds.
+    if (roundLimit <= 3UL || !losesBaseNAlignment) {
+        return false;
+    }
+    const double originBalanceRate = GetBalanceRate(baseBlockRes_.baseM, baseBlockRes_.baseN);
+    const double candidateBalanceRate = GetBalanceRate(candidateBaseM, candidateBaseN);
+    return candidateBalanceRate + SCORE_COMPARE_EPS < originBalanceRate * (1.0 + UNALIGNED_N_MIN_BALANCE_GAIN);
+}
+
+void BaseBlockCalculator::ApplyLoadBalanceBase(uint64_t bestBaseM, uint64_t bestBaseN)
+{
     baseBlockRes_.baseM = bestBaseM;
     baseBlockRes_.baseN = bestBaseN;
     if (baseBlockRes_.baseM > inputParams_.mSize) {
@@ -448,7 +488,7 @@ uint64_t BaseBlockCalculator::GetLastRoundBlockCnt(uint64_t baseM, uint64_t base
     return tailBlockCnt == 0UL ? aicNum : tailBlockCnt;
 }
 
-bool BaseBlockCalculator::AdjustBaseBlockDefault()
+bool BaseBlockCalculator::AdjustBaseBlockDefault(BaseBlockMode mode)
 {
     uint64_t baseMAlignNum = inputParams_.transA ?
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype) :
@@ -509,7 +549,7 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
         mCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
         nCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
     }
-    TrySwapBaseMNForMxFalseTrue(tempBaseM, tempBaseN);
+    TrySwapBaseMNForFalseTrue(tempBaseM, tempBaseN, mode);
     uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
     uint64_t kValueMax = GetShapeWithDataType(compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM,
                                               inputParams_.aDtype) /
@@ -527,11 +567,12 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     return true;
 }
 
-void BaseBlockCalculator::TrySwapBaseMNForMxFalseTrue(uint64_t& baseM, uint64_t& baseN) const
+void BaseBlockCalculator::TrySwapBaseMNForFalseTrue(uint64_t& baseM, uint64_t& baseN, BaseBlockMode mode) const
 {
-    // MX false/true can end up with a narrow unaligned N tile. In single-round cases, try swapping M/N so baseN
-    // becomes 128-aligned without reducing core utilization.
-    if (!inputParams_.isMxPerGroup || inputParams_.transA || !inputParams_.transB ||
+    // MX and pure Cube false/true can end up with an unfavorable M/N orientation. In single-round cases, try the
+    // transposed base shape when it improves the core-grid shape; prefer a 128-aligned N tile when the shapes tie.
+    const bool supportsSwap = inputParams_.isMxPerGroup || mode == BaseBlockMode::CUBE_BASIC;
+    if (!supportsSwap || inputParams_.transA || !inputParams_.transB ||
         baseN % qmmv3_tiling_const::BASIC_BLOCK_SIZE_128 == 0UL) {
         return;
     }

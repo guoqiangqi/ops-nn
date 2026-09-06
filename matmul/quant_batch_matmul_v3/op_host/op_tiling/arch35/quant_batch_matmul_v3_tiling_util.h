@@ -64,7 +64,7 @@ constexpr double ASCEND_950_MAX_L2_BW_TBPS = 5.2;
 // One TB/s transfers 10^6 bytes per microsecond.
 constexpr double BYTES_PER_US_PER_TBPS = 1000.0 * 1000.0;
 constexpr double ASCEND_950_CUBE_FREQ_MHZ = 1650.0;
-constexpr uint64_t MXFP8_CUBE_MACS_PER_CYCLE = 16UL * 32UL * 16UL;
+constexpr uint64_t B8_CUBE_MACS_PER_CYCLE = 16UL * 32UL * 16UL;
 } // namespace qmmv3_tiling_const
 
 struct BasicRunInfoTiling {

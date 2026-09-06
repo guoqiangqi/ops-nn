@@ -74,6 +74,7 @@ public:
     ge::graphStatus PostTiling() override;
 
 protected:
+    virtual bool IsTensorApiEnabled() const { return IsTensorapiCapable(); }
     virtual void ResetTilingData();
     ge::graphStatus CheckContext() override;
     ge::graphStatus CalcUbTiling() override;

@@ -82,7 +82,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ResetTilingData()
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
-    return IsTensorapiCapable() && inputParams_.batchC == 1UL;
+    return IsTensorApiEnabled() && inputParams_.batchC == 1UL;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step,
@@ -109,8 +109,8 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
-    return IsTensorapiCapable() ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-                                  static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+    return IsTensorApiEnabled() ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                   static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
@@ -359,7 +359,7 @@ uint32_t AdaptiveSlidingWindowMXBasicAPITiling::SelectL1BufferNum(const MxL1Esti
 bool AdaptiveSlidingWindowMXBasicAPITiling::CanFitL1BufferNum(const MxL1EstimateParams& params,
                                                               uint32_t l1BufferNum) const
 {
-    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && !IsTensorapiCapable()) {
+    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && !IsTensorApiEnabled()) {
         return false;
     }
     return CalcUsedL1Size(params, l1BufferNum) <= aicoreParams_.l1Size;
@@ -495,7 +495,7 @@ double AdaptiveSlidingWindowMXBasicAPITiling::EstimateMxCubeTimeUs() const
     const double totalCubeMacs = static_cast<double>(batchCount) * static_cast<double>(alignedM) *
                                  static_cast<double>(alignedN) * static_cast<double>(alignedK);
     const double cubeMacsPerCycle = static_cast<double>(
-        GetShapeWithDataType(qmmv3_tiling_const::MXFP8_CUBE_MACS_PER_CYCLE, inputParams_.aDtype));
+        GetShapeWithDataType(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE, inputParams_.aDtype));
     return totalCubeMacs / static_cast<double>(CalUsedCoreNum()) / cubeMacsPerCycle /
            qmmv3_tiling_const::ASCEND_950_CUBE_FREQ_MHZ;
 }
