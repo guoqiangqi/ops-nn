@@ -46,10 +46,10 @@
 ## 当前开发状态
 | 项目 | 状态 |
 |------|------|
-| **当前阶段** | 第一阶段-设计 |
-| **当前子阶段** | 1.2 需求分析（已完成，待 CP1 用户确认） |
+| **当前阶段** | 全流程完成（4.3 收官） |
+| **当前子阶段** | 4.3 开发总结完成 |
 | **当前迭代** | 不适用 |
-| **当前任务** | CP1 需求分析确认 |
+| **当前任务** | 上库（PR 创建待用户决策） |
 
 ## 开发进度跟踪
 
@@ -70,10 +70,10 @@
 | 迭代 1（骨架+P2） | ✅ 已完成 | 2026-09-04 14:30 | 2026-09-04 16:05 | A1-Main+2穿刺+B+A2+汇合+验收全通过；ST 9/9 BINARY_MATCH，UT 25/25 |
 | 迭代 2（全分支+bf16+边界） | ✅ 已完成 | 2026-09-04 16:40 | 2026-09-06 07:50 | 5 穿刺全过（geir_dyn 主Agent接管）；汇合 198/198 BINARY_MATCH；验收独立复跑 0 差异；UT 35/35。关键成果：**GEIR 正式通路=vendor 通道**（build_deploy.sh --pkg + ttk_env_vendor.sh） |
 | └─ 迭代 1..N（双轨道并行） | ⬜ 未开始 | - | - | N = PLAN.md iteration_count，见下方迭代详情 |
-| 第三阶段：验收 | ⬜ 未开始 | - | - | |
-| ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
-| └─ 3.2 性能达标验收 | ⬜ 未开始 | - | - | 可选，根据需求决定 |
-| 第四阶段：上库 | ⬜ 未开始 | - | - | |
+| 第三阶段：验收 | ✅ 已完成 | 2026-09-06 | 2026-09-06 | W+C+3.1 完成，CP3 跳过性能 |
+| ├─ 3.1 最终精度验收 | ✅ 已完成 | 2026-09-06 | 2026-09-06 | 1243 执行项 0 真失败；cp3 PASSED |
+| └─ 3.2 性能达标验收 | ⏭️ 跳过 | - | - | 用户决策：无硬性指标 |
+| 第四阶段：上库 | ✅ 已完成 | 2026-09-06 | 2026-09-06 | 4.1/4.2/CP5/4.3 闭环 |
 | ├─ 4.1 文档与示例 | ⬜ 未开始 | - | - | |
 | ├─ 4.2 代码检视 | ⬜ 未开始 | - | - | |
 | └─ 4.3 开发总结 | ⬜ 未开始 | - | - | |
@@ -235,3 +235,15 @@
 - **CP3 用户确认：跳过 3.2 性能验收（无硬性指标），直接进阶段四**
 - **4.1 ✅**：examples/run.sh + run.log（10 场景全 PASS）；门禁 aclnn 样例项为结构性 N/A（GEIR-only 无 aclnn，同 wave1 偏差性质）
 - 权限链提交 aa...  tag precision-passed 已推 fork
+
+#### 4.2 + CP5 完成（2026-09-06 20:35）
+- 代码检视（ascendc-code-review file-review 工作流，主 Agent 编排）：88 条例（含 design-check S1-S7），FAIL 6 = 5 项同根因 HIGH（GetTilingData 判空）+ 1 LOW（_apt 后缀维持家族先例）；修复 + D8 文档格式 + 全量重验（黑盒 657 十列 0 差异 / 白盒 513 分布一致 / GEIR 10/10 / UT 35/35，binary hash 不变）——判空为纯防御性早退，合法路径行为不变
+- 提交 dac25d669 + tag review-fixed 已推 fork
+
+#### 4.3 开发总结（2026-09-06 20:40，全流程收官）
+- **四阶段全部闭环**：需求设计（CP1/CP1.5/CP2）→ 开发（3 迭代全验收）→ 验收（W 白盒 + C + 3.1 精度 cp3 全绿，CP3 跳过性能）→ 上库（4.1/4.2/CP5/4.3）
+- **最终交付物**：算子代码（op_graph/op_host/op_kernel 8 文件）+ README + GEIR 样例（examples/run.sh 一键 10 场景）+ binary json（3 条 per-dtype）+ 测试资产（TTK CSV 661 行设计池 / golden.py / UT 35 / pytest 513 / ST-GEIR 10）+ 全套文档（REQUIREMENTS/spec.yaml/DESIGN/PLAN/TEST/precision-report）+ 证据链（evidence_index + 黑白盒对账）
+- **开发指标**：黑盒 661 全覆盖（真机 657：652 正常 100% + 4 预期拒绝 + 1 边界；4 报错档 UT 看护）+ 白盒 513/57 全过 + GEIR 18 项 + UT 35 + 穿刺 7 项 = **1243 执行项 0 真失败**
+- **git 链**：11 commits（f9ed1d7f7→dac25d669）+ 8 tags（requirements/spec/design-approved、iter1/2/3-passed、precision-passed、review-fixed），fork 分支 operators/lp_norm_reduce 全量已推
+- **上库待办（用户决策项）**：① fork 远端存在另一条同名 LpNormReduce 实现线（d0777133a，950-03 推送）——两条线处置需用户拍板 ② PR 创建（cann/ops-nn:master ← operators/lp_norm_reduce）③ 线上 CI 由仓库负责人决定（禁止代理评论 compile）
+- **aclnn 文档**：docs/aclnnLpNormReduce.md 为不适用声明（GEIR-only），无需补调用示例；README 调用说明已含 GEIR 样例链接与编译命令
