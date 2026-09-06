@@ -117,7 +117,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align)
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(scaled_masked_softmax_v2, blockDim, x, mask, y, workspace, (uint8_t*)(tilingDatafromBin));
-        // golden 比对: y = softmax(x*scale + mask*(-10000))
+    // golden 比对: y = softmax(x*scale + mask*(-10000))
     {
         string goldPath = path + "/scaled_masked_softmax_v2_data/golden_y.bin";
         std::ifstream goldFile(goldPath, std::ios::binary | std::ios::ate);
@@ -129,7 +129,9 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align)
             uint32_t mismatch = 0;
             const uint8_t* goldPtr = goldBuf.data();
             for (size_t i = 0; i < y_size && i < goldSize; i++) {
-                if (y[i] != goldPtr[i]) { mismatch++; }
+                if (y[i] != goldPtr[i]) {
+                    mismatch++;
+                }
             }
             if (mismatch > 0) {
                 cout << "[FAIL] " << mismatch << "/" << y_size << " bytes mismatch" << endl;
@@ -137,7 +139,7 @@ TEST_F(scaled_masked_softmax_v2_test, test_case_half_align)
             ASSERT_EQ(mismatch, 0u);
         }
     }
-AscendC::GmFree(x);
+    AscendC::GmFree(x);
     AscendC::GmFree(mask);
     AscendC::GmFree(y);
 
