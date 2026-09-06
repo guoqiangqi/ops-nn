@@ -2,6 +2,6 @@
 [PROBE-GEIR] RunGraph success, output count=1
 [PROBE-GEIR] out_dtype=DT_FLOAT16 out_shape=[2] precision matched=2/2 max_abs_err=0.000000 (atol=rtol=1e-3)
 [PROBE-GEIR] result=PASS scenario=2 mode=dynamic
-[W906 07:17:31.897042270 FunctionLoader.cpp:48] Warning: LD_PRELOAD detected, FunctionLoader prefers RTLD_DEFAULT for symbol resolution. (function operator())
+[W906 08:26:33.290530017 FunctionLoader.cpp:48] Warning: LD_PRELOAD detected, FunctionLoader prefers RTLD_DEFAULT for symbol resolution. (function operator())
 /opt/buildtools/python-3.12.9/lib/python3.12/site-packages/torch_npu/dynamo/__init__.py:145: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
   warnings.warn(
