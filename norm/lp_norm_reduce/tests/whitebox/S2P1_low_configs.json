@@ -1,0 +1,114 @@
+[
+  {
+    "network_name": "LLaMA-7B_RMSNorm",
+    "layer_context": "RMSNorm 归一化链 LpNormReduce→LpNormUpdate：沿 hidden 维做 y=Σ|x|² 归约段（p=2, axes=[-1], keepdim=false），开根与缩放由 LpNormUpdate 承担；LLaMA-7B hidden_size=4096，tokens 展平为 2D 输入，bfloat16 混合精度训练",
+    "shapes": {
+      "x_shape": [4096, 4096]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "LLaMA-13B_RMSNorm",
+    "layer_context": "RMSNorm 归约段：p=2, axes=[-1] 归约 hidden 维（LLaMA-13B hidden_size=5120），训练 token 批 2048，bfloat16",
+    "shapes": {
+      "x_shape": [2048, 5120]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "Qwen2-7B_RMSNorm_3D",
+    "layer_context": "RMSNorm 归约段（3D 未展平输入）：p=2, axes=[-1] 归约最后一维 hidden_size=3584，batch=4, seq_len=2048，bfloat16",
+    "shapes": {
+      "x_shape": [4, 2048, 3584]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "BERT_AdamW_clip_grad_embedding",
+    "layer_context": "AdamW clip_grad_norm_（torch._foreach_norm 单参数梯度 L2 范数）：word embedding 梯度全轴归约（p=2, axes=[]），输出 0 维标量范数参与全局范数累加；优化器状态为 float32",
+    "shapes": {
+      "x_shape": [30522, 768]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_AdamW_clip_grad_conv1",
+    "layer_context": "AdamW clip_grad_norm_：conv1 权重梯度 4D 全轴归约（p=2, axes=[]）求单参数 L2 范数，float32 优化器主权重",
+    "shapes": {
+      "x_shape": [64, 3, 7, 7]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "LLaMA-7B_AdamW_foreach_norm_mlp",
+    "layer_context": "torch._foreach_norm（AdamW update 前梯度范数监控）：MLP down_proj 权重梯度 [11008, 4096] 全轴归约（p=2, axes=[]），fp32 master grad",
+    "shapes": {
+      "x_shape": [11008, 4096]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_WeightNorm",
+    "layer_context": "WeightNorm 权重归一化链 LpNormReduce→LpNormUpdate：卷积权重沿输出通道维（dim=0）求 Σ|w|²（p=2, axes=[0], keepdim=true）得到每通道范数，float32",
+    "shapes": {
+      "x_shape": [128, 128, 3, 3]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "SSD_L2Normalization",
+    "layer_context": "SSD L2Normalization 层（conv4_3 特征 scale 前的归约段）：沿 channel 维（axes=[1], p=2, keepdim=true）求 Σ|x|²，输出 [8, 1, 38, 38] 供 LpNormUpdate 开根归一化，float32 检测训练",
+    "shapes": {
+      "x_shape": [8, 512, 38, 38]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "CLIP_contrastive_embedding",
+    "layer_context": "对比学习 embedding L2 归一化链（LpNormReduce→LpNormUpdate）：text encoder 输出 [batch, 512] 沿特征维归约（p=2, axes=[-1], keepdim=true）后归一化算相似度，float16 推理",
+    "shapes": {
+      "x_shape": [256, 512]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "SimCSE_sentence_embedding",
+    "layer_context": "句嵌入 L2 归一化：BERT [CLS] 池化输出 [batch, 768] 沿特征维求范数平方（p=2, axes=[-1]），float32 微调",
+    "shapes": {
+      "x_shape": [32, 768]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "CLIP_ViT-B16_image_embedding",
+    "layer_context": "ViT-B/16 image encoder 输出 token 序列 [batch, 197, 768]（196 patch + 1 CLS）沿最后一维做 L2 归约段（p=2, axes=[-1], keepdim=true），多模态对齐归一化，float16 推理",
+    "shapes": {
+      "x_shape": [64, 197, 768]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "GPT-2_small_weight_decay_monitor",
+    "layer_context": "训练监控：Transformer 注意力权重矩阵 [768, 768] 全轴 Frobenius 范数平方（p=2, axes=[]，等价 ||W||_F²）用于 weight decay 有效强度监控，float32",
+    "shapes": {
+      "x_shape": [768, 768]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "ResNet50_PGD_adv_Linf",
+    "layer_context": "对抗训练 PGD/FGSM 扰动约束监控：输入扰动 δ [batch, 3, 224, 224] 全轴求 L∞ 范数（p=inf，经 INT_MAX=2147483647 映射，axes=[]）→ y=max|δ| 逐样本全局上界监控，float32",
+    "shapes": {
+      "x_shape": [128, 3, 224, 224]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "SparseAutoencoder_L1_reg",
+    "layer_context": "稀疏正则：自编码器隐层激活/权重 [1024, 1024] 全轴求 L1 范数（p=1, axes=[]）→ y=Σ|x|，作为稀疏惩罚项入损失，float32",
+    "shapes": {
+      "x_shape": [1024, 1024]
+    },
+    "dtypes": "float32"
+  }
+]

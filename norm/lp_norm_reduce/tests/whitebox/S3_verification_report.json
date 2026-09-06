@@ -1,0 +1,44 @@
+{
+  "op_name": "lp_norm_reduce",
+  "platform": "npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950PR, core_count=64, ub_size=248",
+  "status": "pass",
+  "scope": "cases_path_key_coverage",
+  "check": "cases_path_key_coverage",
+  "checks_total": 1,
+  "checks_pass": 1,
+  "checks_fail": 0,
+  "checks_warn": 0,
+  "metrics": {
+    "case_count": 42,
+    "dtype_param": "x_dtype",
+    "reachable_path_count": 16,
+    "covered_reachable_path_count": 16,
+    "reachable_path_coverage": "100.00%",
+    "param_def_path_count": 16,
+    "covered_param_def_path_count": 16,
+    "param_def_path_coverage": "100.00%",
+    "expected_tilingkey_count": 7,
+    "covered_tilingkey_count": 7,
+    "tilingkey_coverage": "100.00%",
+    "param_def_entry_count": 21,
+    "covered_param_def_entry_count": 21,
+    "param_def_entry_coverage": "100.00%",
+    "missing_reachable_paths": [],
+    "missing_param_def_paths": [],
+    "unknown_paths": [],
+    "missing_tilingkeys": [],
+    "unknown_tilingkeys": [],
+    "missing_param_def_entries": []
+  },
+  "issues": [],
+  "inputs": {
+    "path_list": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/S2P1_path_list.json",
+    "param_def": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/S2P2_param_def.json",
+    "cases": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/S2P2_cases.json"
+  },
+  "limitations": [
+    "Does not inspect S2P2_gen_cases.py implementation details.",
+    "Does not judge sampling quality or case distribution beyond coverage.",
+    "Does not re-review source code semantics."
+  ]
+}

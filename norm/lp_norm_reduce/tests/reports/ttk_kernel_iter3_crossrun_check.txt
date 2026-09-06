@@ -1,0 +1,3 @@
+iter2 结果 198 行 ∩ iter3 结果 657 行 = 198 条同 case 复跑
+逐例比对 10 个关键列: 全一致（0 差异）
+precision_metrics 逐字节一致（样例前 50）: 49/50，差异首例 ['lp_norm_reduce_L0_fp32_p3_2d_ax1_035']

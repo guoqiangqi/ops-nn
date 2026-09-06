@@ -1,0 +1,49 @@
+# lp_norm_reduce examples GEIR 静/动态双腿执行（迭代三 B 轨道，测试执行侧复跑）
+# 环境: tmp/ttk_env_vendor.sh（vendor 通道）+ g++ 直编样例（examples/test_geir_lp_norm_reduce.cpp）
+# 日期: 2026-09-06 08:34:51
+# 说明: 首次执行因跨会话环境未生效（ASCEND_OPP_PATH 残留系统 CANN 9.1.0 → EZ3003），
+#       同进程显式 source vendor 环境后双_leg 复跑全部通过，证据以本次为准
+
+=== static leg ===
+[EXAMPLE] scenario=axes_empty_keep0_2d mode=static x=[2,3] axes=[] keepdim=false expect_y=[] rule=axes空->全轴归约,keepdim=false->0维标量
+[W906 08:34:56.191061753 FunctionLoader.cpp:48] Warning: LD_PRELOAD detected, FunctionLoader prefers RTLD_DEFAULT for symbol resolution. (function operator())
+/opt/buildtools/python-3.12.9/lib/python3.12/site-packages/torch_npu/dynamo/__init__.py:145: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
+  warnings.warn(
+[EXAMPLE] out_dtype=DT_FLOAT16 out_shape=[] precision matched=1/1 max_abs_err=0.000000 (atol=rtol=1e-3)
+[EXAMPLE] result=PASS scenario=axes_empty_keep0_2d mode=static
+[EXAMPLE] scenario=axes_empty_keep1_2d mode=static x=[2,3] axes=[] keepdim=true expect_y=[1,1] rule=axes空->全轴归约,keepdim=true->全维保留1
+[EXAMPLE] out_dtype=DT_FLOAT16 out_shape=[1,1] precision matched=1/1 max_abs_err=0.000000 (atol=rtol=1e-3)
+[EXAMPLE] result=PASS scenario=axes_empty_keep1_2d mode=static
+[EXAMPLE] scenario=axes_neg1_keep0_2d mode=static x=[2,3] axes=[-1] keepdim=false expect_y=[2] rule=负轴归一-1+rank=1,归约维删除
+[EXAMPLE] out_dtype=DT_FLOAT16 out_shape=[2] precision matched=2/2 max_abs_err=0.000000 (atol=rtol=1e-3)
+[EXAMPLE] result=PASS scenario=axes_neg1_keep0_2d mode=static
+[EXAMPLE] scenario=axes_neg1_keep1_2d mode=static x=[2,3] axes=[-1] keepdim=true expect_y=[2,1] rule=负轴归一+keepdim保留为1
+[EXAMPLE] out_dtype=DT_FLOAT16 out_shape=[2,1] precision matched=2/2 max_abs_err=0.000000 (atol=rtol=1e-3)
+[EXAMPLE] result=PASS scenario=axes_neg1_keep1_2d mode=static
+[EXAMPLE] scenario=axes0_keep1_3d mode=static x=[2,3,4] axes=[0] keepdim=true expect_y=[1,3,4] rule=3D非尾轴[0]归约,keepdim保留
+[EXAMPLE] out_dtype=DT_FLOAT16 out_shape=[1,3,4] precision matched=12/12 max_abs_err=0.000000 (atol=rtol=1e-3)
+[EXAMPLE] result=PASS scenario=axes0_keep1_3d mode=static
+[EXAMPLE] summary mode=static passed=5/5
+static rc=0
+
+=== dynamic leg ===
+[EXAMPLE] scenario=axes_empty_keep0_2d mode=dynamic x=[2,3] axes=[] keepdim=false expect_y=[] rule=axes空->全轴归约,keepdim=false->0维标量
+[W906 08:35:10.413303121 FunctionLoader.cpp:48] Warning: LD_PRELOAD detected, FunctionLoader prefers RTLD_DEFAULT for symbol resolution. (function operator())
+/opt/buildtools/python-3.12.9/lib/python3.12/site-packages/torch_npu/dynamo/__init__.py:145: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
+  warnings.warn(
+[EXAMPLE] out_dtype=DT_FLOAT16 out_shape=[] precision matched=1/1 max_abs_err=0.000000 (atol=rtol=1e-3)
+[EXAMPLE] result=PASS scenario=axes_empty_keep0_2d mode=dynamic
+[EXAMPLE] scenario=axes_empty_keep1_2d mode=dynamic x=[2,3] axes=[] keepdim=true expect_y=[1,1] rule=axes空->全轴归约,keepdim=true->全维保留1
+[EXAMPLE] out_dtype=DT_FLOAT16 out_shape=[1,1] precision matched=1/1 max_abs_err=0.000000 (atol=rtol=1e-3)
+[EXAMPLE] result=PASS scenario=axes_empty_keep1_2d mode=dynamic
+[EXAMPLE] scenario=axes_neg1_keep0_2d mode=dynamic x=[2,3] axes=[-1] keepdim=false expect_y=[2] rule=负轴归一-1+rank=1,归约维删除
+[EXAMPLE] out_dtype=DT_FLOAT16 out_shape=[2] precision matched=2/2 max_abs_err=0.000000 (atol=rtol=1e-3)
+[EXAMPLE] result=PASS scenario=axes_neg1_keep0_2d mode=dynamic
+[EXAMPLE] scenario=axes_neg1_keep1_2d mode=dynamic x=[2,3] axes=[-1] keepdim=true expect_y=[2,1] rule=负轴归一+keepdim保留为1
+[EXAMPLE] out_dtype=DT_FLOAT16 out_shape=[2,1] precision matched=2/2 max_abs_err=0.000000 (atol=rtol=1e-3)
+[EXAMPLE] result=PASS scenario=axes_neg1_keep1_2d mode=dynamic
+[EXAMPLE] scenario=axes0_keep1_3d mode=dynamic x=[2,3,4] axes=[0] keepdim=true expect_y=[1,3,4] rule=3D非尾轴[0]归约,keepdim保留
+[EXAMPLE] out_dtype=DT_FLOAT16 out_shape=[1,3,4] precision matched=12/12 max_abs_err=0.000000 (atol=rtol=1e-3)
+[EXAMPLE] result=PASS scenario=axes0_keep1_3d mode=dynamic
+[EXAMPLE] summary mode=dynamic passed=5/5
+dynamic rc=0

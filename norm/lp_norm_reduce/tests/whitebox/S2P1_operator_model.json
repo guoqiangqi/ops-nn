@@ -1,0 +1,78 @@
+{
+  "op_name": "lp_norm_reduce",
+  "platform": "npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950PR, core_count=64, ub_size=248",
+
+  "inputs": [
+    {
+      "name": "x",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "values": ["float16", "float32", "bfloat16"]
+      },
+      "rank": {
+        "min": 0,
+        "max": 8
+      },
+      "shape": {
+        "constraints": [
+          "rank(x) <= 8（spec.yaml shape_constraints.global_constraints；0 维输入支持）",
+          "支持空 tensor：p 非 ±inf 时空输入走框架 Empty pattern 正常输出；p=±inf（INT_MAX/INT_MIN）时任一归约维长度为 0 或（axes 为空且 totalNum==0）tiling 期报错（lp_norm_reduce_tiling_arch35.cpp:395-415）",
+          "0 维输入 + axes 空 → 输出 0 维标量（tiling/kernel 层 storage shape 按 {1} 处理）",
+          "axes 含 shape=1 维时可能有精度差（canndev 契约原文，契约内已知行为）"
+        ]
+      },
+      "value_domain": null
+    }
+  ],
+
+  "attributes": [
+    {
+      "name": "p",
+      "type": "Int (底层 int64)",
+      "range": "整数；INT_MAX(2147483647)→+inf（y=max|x|）、INT_MIN(-2147483648)→-inf（y=min|x|）、0→非零元素计数、1→Σ|x|、2→Σx²、3→Σ|x|³、其他整数（含负 p 与 ≥4）→Σ|x|^p（Power 路径，含 0 元素时结果为 inf，不报错）",
+      "default": 2,
+      "source": "lp_norm_reduce_def.cpp:42; lp_norm_reduce_tiling_arch35.cpp:59-61,261-275"
+    },
+    {
+      "name": "axes",
+      "type": "ListInt",
+      "range": "每个元素 ∈ [-rank(x), rank(x))，域外 tiling 期报错；负轴按 axis + rank(x) 归一；空列表 {} 或未设置 → 全轴归约；重复轴不影响输出 shape（计算语义按归一+去重后的有效轴集归约）",
+      "default": null,
+      "source": "lp_norm_reduce_def.cpp:43; lp_norm_reduce_tiling_arch35.cpp:336-368"
+    },
+    {
+      "name": "keepdim",
+      "type": "Bool",
+      "range": "true: 归约维保留为长度 1；false: 删除归约维；默认 false",
+      "default": null,
+      "source": "lp_norm_reduce_def.cpp:44; lp_norm_reduce_infershape.cpp:63-68"
+    },
+    {
+      "name": "epsilon",
+      "type": "Float",
+      "range": "float32；reduce 段不参与计算（属性仅为对齐 REG_OP 契约保留，tiling 不读取；开 p 次根与 epsilon 夹紧由下游 LpNormUpdate 承担）",
+      "default": 1e-12,
+      "source": "lp_norm_reduce_def.cpp:45; lp_norm_reduce_tiling_arch35.cpp:383"
+    }
+  ],
+
+  "outputs": [
+    {
+      "name": "y",
+      "param_type": "REQUIRED",
+      "dtype": {
+        "sync_with": "x"
+      },
+      "shape": {
+        "rule": "derived",
+        "expr": "y.shape = reduce_shape(x.shape, axis=(全部轴 if axes 为空 else 归一+去重后的 axes), keepdims=keepdim)：axes 为空 → 全轴归约（keepdim=false 输出 0 维标量，true 所有维保留为 1）；负轴按 axis + rank(x) 归一；keepdim=true 归约维保留为 1，false 删除归约维；重复 axes 不影响输出 shape",
+        "source": "lp_norm_reduce_infershape.cpp:50-75"
+      }
+    }
+  ],
+
+  "torch_npu_api_exposure": {
+    "status": "not_found",
+    "param_gaps": []
+  }
+}

@@ -1,0 +1,208 @@
+{
+  "status": "passed",
+  "op_name": "lp_norm_reduce",
+  "duration_s": 1036.261,
+  "counts": {
+    "low_cases": 57,
+    "high_cases": 513,
+    "low_csv_rows": 57,
+    "high_csv_rows": 513
+  },
+  "steps": {
+    "input_check": {
+      "status": "passed",
+      "required_for_csv": [
+        "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox",
+        "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/S5_cases_low.json",
+        "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/S5_cases_high.json",
+        "/workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_generate_kernel_csv.py",
+        "/workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_validate_csv.py",
+        "/workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_precheck_env.py"
+      ],
+      "optional_for_kernel": [
+        "/workspace/cannbot-debug/LpNormReduce/ops-test-kit"
+      ],
+      "missing_required_for_csv": [],
+      "missing_optional_for_kernel": []
+    },
+    "generate_csv": {
+      "cmd": "python3 /workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_generate_kernel_csv.py --op-name lp_norm_reduce --low-cases /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/S5_cases_low.json --high-cases /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/S5_cases_high.json --low-csv /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_low.csv --high-csv /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_high.csv",
+      "cwd": "/workspace/cannbot-debug/LpNormReduce",
+      "returncode": 0,
+      "duration_s": 0.053,
+      "stdout_tail": "",
+      "stderr_tail": "PASS: wrote 57 low rows to /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_low.csv\nPASS: wrote 513 high rows to /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_high.csv\n",
+      "low_csv_rows": 57,
+      "high_csv_rows": 513,
+      "status": "passed"
+    },
+    "validate_low_csv": {
+      "cmd": "python3 /workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_validate_csv.py /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_low.csv",
+      "cwd": "/workspace/cannbot-debug/LpNormReduce",
+      "returncode": 0,
+      "duration_s": 0.023,
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "passed"
+    },
+    "validate_high_csv": {
+      "cmd": "python3 /workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_validate_csv.py /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_high.csv",
+      "cwd": "/workspace/cannbot-debug/LpNormReduce",
+      "returncode": 0,
+      "duration_s": 0.027,
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "passed"
+    },
+    "precheck": {
+      "cmd": "python3 /workspace/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_precheck_env.py --whitebox-dir /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox --ops-test-kit-path /workspace/cannbot-debug/LpNormReduce/ops-test-kit",
+      "cwd": "/workspace/cannbot-debug/LpNormReduce",
+      "returncode": 0,
+      "duration_s": 0.341,
+      "stdout_tail": "",
+      "stderr_tail": "PASS: TTK environment precheck passed, see /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_precheck_report.json\n",
+      "precheck_status": "passed",
+      "kernel_gate": {
+        "status": "passed",
+        "reason": "passed"
+      },
+      "status": "passed"
+    },
+    "run_low_one": {
+      "cmd": "python3 -m ttk kernel -i /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_low.csv -o /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_low_one_result.csv -t case00001 --pc 1 --seed 42 --golden-mode Disable",
+      "cwd": "/workspace/cannbot-debug/LpNormReduce/ops-test-kit",
+      "returncode": 0,
+      "duration_s": 322.956,
+      "stdout_tail": ", 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1325400064, 0)\nTiling Key: 335554605 (0x000000001400282d)\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: CST_OFF\nCompilation Result: CST_OFF\nBlockDim: 0\nWorkspace Bytes: None\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: BIN_OFF\nCompilation Result: BIN_OFF\nBlockDim: 0\nWorkspace Bytes: None\nTiling Data Parsed Dict: ('BIN_OFF', False)\nTiling Data Parsed Tuple(int32): None\nTiling Key: BIN_OFF (BIN_OFF)\nClear Atomic: False\nSimt UB: 0 Bytes\n////////////////////////////\nGolden Shape: ('SUPPRESSED',)\nGolden Dtype: ('SUPPRESSED',)\nOutput Shape: ((1,),)\nOutput Dtype: ('float16',)\nInput Data Range: ((-5.54, -4.5),)\nPrecision Tolerance: ((0.001, 0.001),)\nMode: ASCEND_ONBOARD\nPID: 3627112\nDevice: 0\n==================================\n=======================================================\n==================================================================== \n2026-09-06 11:40:41,413 [INFO] [3626139 MP MT] [instance_base.py:305]: \n+--------------------------------------------------------------------------------------------------------+\n| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 304s Rev: 43498c4                      |\n+--------------------------------------------------------------------------------------------------------+\n| 6   Ascend950PR_9579 V100 ???C IMPORTANT  | 3627112 case00001        OnDynProfiling       RUNNING  5s  |\n| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |\n| VEC   0  % ???? Mhz                       |                                                            |\n| HBM   5  % 3200 Mhz Bandwidth: 0  %       |                                                            |\n+--------------------------------------------------------------------------------------------------------+ \n2026-09-06 11:40:51,324 [INFO] [3626139 MP MT] [instance_base.py:305]: \n+---------------------------------------------------------------------------------------------------------+\n| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 314s Rev: 43498c4                       |\n+---------------------------------------------------------------------------------------------------------+\n| 6   Ascend950PR_9579 V100 ???C IMPORTANT  | 3627112 case00001        OnDynProfiling       RUNNING  15s  |\n| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                             |\n| VEC   0  % ???? Mhz                       |                                                             |\n| HBM   5  % 3200 Mhz Bandwidth: 0  %       |                                                             |\n+---------------------------------------------------------------------------------------------------------+ \n2026-09-06 11:40:52,594 [INFO] [3627112 case00001 OnReturning] [profiling.py:559]: \n########################\nPerformance result:                Comparison result:                 Memory check:\nDYN_PERF: UNKNOWN                  DYN_GOLD: SUPPRESSED               DYN_MEM: OK,OK                   \nCST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 \nBIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 \nSTATUS: FAIL                       PRECISION_STATUS: PASS\n########################\n \n2026-09-06 11:40:52,604 [INFO] [3626139 MP MT] [instance_base.py:147]: ttk Profiling complete \n2026-09-06 11:40:57,941 [INFO] [3626139 MP MT] [instance_base.py:329]: \n==================== TTK Test Summary ===================\n  Total    : 1\n  PASS     : 1\n  FAIL     : 0\n  SKIP/NA  : 0\n  PassRate : 100.00%  (1/1)\n========================================================= \n",
+      "stderr_tail": "",
+      "testcase_name": "case00001",
+      "inspection": {
+        "status": "passed",
+        "execution_pass": true,
+        "result_csv": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_low_one_result.csv",
+        "expected_testcase": "case00001",
+        "selected_testcase": "case00001",
+        "checks": {
+          "command_returncode": 0,
+          "command_returncode_zero": true,
+          "result_csv_exists": true,
+          "row_count": 1,
+          "row_found": true,
+          "required_fields_present": true,
+          "dyn_precision": "SUPPRESSED",
+          "memory_oob_status": "PASS"
+        },
+        "observed_fields": {
+          "dyn_precision": "SUPPRESSED",
+          "perf_status": "FAIL",
+          "memory_oob_status": "PASS"
+        },
+        "pass_conditions": [
+          "TTK kernel command returncode is 0",
+          "result CSV exists",
+          "target testcase row exists",
+          "required fields exist: testcase_name, dyn_precision, memory_oob_status",
+          "dyn_precision is SUPPRESSED under --golden-mode Disable",
+          "memory_oob_status is PASS or empty"
+        ],
+        "failures": []
+      },
+      "status": "passed"
+    },
+    "run_high_one": {
+      "cmd": "python3 -m ttk kernel -i /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_high.csv -o /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_high_one_result.csv -t case00001 --pc 1 --seed 42 --golden-mode Disable",
+      "cwd": "/workspace/cannbot-debug/LpNormReduce/ops-test-kit",
+      "returncode": 0,
+      "duration_s": 712.854,
+      "stdout_tail": "+\n| 6   Ascend950PR_9579 V100 ???C IMPORTANT  | 3670043 case00001        OnDynCompilation     RUNNING  694s  |\n| AIC   0  % 100  Mhz / 1650 Mhz            |                                                              |\n| VEC   0  % ???? Mhz                       |                                                              |\n| HBM   5  % 3200 Mhz Bandwidth: 0  %       |                                                              |\n+----------------------------------------------------------------------------------------------------------+ \nstart compile Ascend C operator LpNormReduce. kernel name is dyn_op_case00001\n2026-09-06 11:52:43,554 [INFO] [3670043 case00001 OnProfilingPrint] [profiling.py:699]: \n====================================================================\n=======================================================\n==================================\nOp Name: lp_norm_reduce\n//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////\nInput Shape: ((-1,),)\nInput Dtype: ('float16',)\nInput Actual Shape: ((3,),)\nKernel Name: dyn_op_case00001\nCompilation Result: SUCC\nBlockDim: 1\nWorkspace Bytes: (16777216,)\nTiling Data Parsed Dict: (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 57600, 0, 3584, 0, 56, 1, 1, 1051372203, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1325400064, 0)\nTiling Data Parsed Tuple(int32): (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 57600, 0, 3584, 0, 56, 1, 1, 1051372203, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1325400064, 0)\nTiling Key: 335554605 (0x000000001400282d)\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: CST_OFF\nCompilation Result: CST_OFF\nBlockDim: 0\nWorkspace Bytes: None\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: BIN_OFF\nCompilation Result: BIN_OFF\nBlockDim: 0\nWorkspace Bytes: None\nTiling Data Parsed Dict: ('BIN_OFF', False)\nTiling Data Parsed Tuple(int32): None\nTiling Key: BIN_OFF (BIN_OFF)\nClear Atomic: False\nSimt UB: 0 Bytes\n////////////////////////////\nGolden Shape: ('SUPPRESSED',)\nGolden Dtype: ('SUPPRESSED',)\nOutput Shape: ((1,),)\nOutput Dtype: ('float16',)\nInput Data Range: ((-5.54, -4.5),)\nPrecision Tolerance: ((0.001, 0.001),)\nMode: ASCEND_ONBOARD\nPID: 3670043\nDevice: 0\n==================================\n=======================================================\n==================================================================== \n2026-09-06 11:52:45,417 [INFO] [3670043 case00001 OnReturning] [profiling.py:559]: \n########################\nPerformance result:                Comparison result:                 Memory check:\nDYN_PERF: UNKNOWN                  DYN_GOLD: SUPPRESSED               DYN_MEM: OK,OK                   \nCST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 \nBIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 \nSTATUS: FAIL                       PRECISION_STATUS: PASS\n########################\n \n2026-09-06 11:52:45,422 [INFO] [3668853 MP MT] [instance_base.py:147]: ttk Profiling complete \n2026-09-06 11:52:50,729 [INFO] [3668853 MP MT] [instance_base.py:329]: \n==================== TTK Test Summary ===================\n  Total    : 1\n  PASS     : 1\n  FAIL     : 0\n  SKIP/NA  : 0\n  PassRate : 100.00%  (1/1)\n========================================================= \n",
+      "stderr_tail": "",
+      "testcase_name": "case00001",
+      "inspection": {
+        "status": "passed",
+        "execution_pass": true,
+        "result_csv": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_high_one_result.csv",
+        "expected_testcase": "case00001",
+        "selected_testcase": "case00001",
+        "checks": {
+          "command_returncode": 0,
+          "command_returncode_zero": true,
+          "result_csv_exists": true,
+          "row_count": 1,
+          "row_found": true,
+          "required_fields_present": true,
+          "dyn_precision": "SUPPRESSED",
+          "memory_oob_status": "PASS"
+        },
+        "observed_fields": {
+          "dyn_precision": "SUPPRESSED",
+          "perf_status": "FAIL",
+          "memory_oob_status": "PASS"
+        },
+        "pass_conditions": [
+          "TTK kernel command returncode is 0",
+          "result CSV exists",
+          "target testcase row exists",
+          "required fields exist: testcase_name, dyn_precision, memory_oob_status",
+          "dyn_precision is SUPPRESSED under --golden-mode Disable",
+          "memory_oob_status is PASS or empty"
+        ],
+        "failures": []
+      },
+      "status": "passed"
+    }
+  },
+  "outputs": {
+    "low_csv": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_low.csv",
+    "high_csv": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_high.csv",
+    "precheck_report": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_precheck_report.json",
+    "low_result_csv": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_low_one_result.csv",
+    "high_result_csv": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_high_one_result.csv",
+    "module_report": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_module_report.json"
+  },
+  "kernel_gate": {
+    "status": "passed",
+    "reason": "passed"
+  },
+  "acceptance": {
+    "accepted": true,
+    "status": "passed",
+    "reason": "result_csv_accepted",
+    "summary": "TTK module acceptance passed: low/high result CSV inline analysis passed.",
+    "criteria": {
+      "source": "result_csv_inline_analysis",
+      "required_result_fields": [
+        "testcase_name",
+        "dyn_precision",
+        "memory_oob_status"
+      ],
+      "accepted_dyn_precision": [
+        "SUPPRESSED"
+      ],
+      "accepted_memory_oob_status": [
+        "",
+        "PASS"
+      ],
+      "perf_status_required": false
+    },
+    "results": {
+      "low": {
+        "accepted": true,
+        "testcase_name": "case00001",
+        "dyn_precision": "SUPPRESSED",
+        "memory_oob_status": "PASS",
+        "result_csv": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_low_one_result.csv"
+      },
+      "high": {
+        "accepted": true,
+        "testcase_name": "case00001",
+        "dyn_precision": "SUPPRESSED",
+        "memory_oob_status": "PASS",
+        "result_csv": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/whitebox/ttk_lp_norm_reduce_cases_high_one_result.csv"
+      }
+    },
+    "failures": [],
+    "next_action": "none"
+  },
+  "issues": [],
+  "warnings": []
+}

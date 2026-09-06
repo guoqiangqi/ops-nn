@@ -1,0 +1,29 @@
+{
+ "op": "lp_norm_reduce",
+ "generated_at": "2026-09-06",
+ "tiling_keys": [
+  "TemplateNum_0_P0",
+  "TemplateNum_1_P1",
+  "TemplateNum_2_P2",
+  "TemplateNum_3_P3",
+  "TemplateNum_4_P_NINF",
+  "TemplateNum_5_P_INF",
+  "TemplateNum_6_P_OTHER"
+ ],
+ "coverage": {
+  "design_template_num_all_7": true,
+  "cases_per_template": {
+   "0": 54,
+   "1": 54,
+   "2": 54,
+   "3": 54,
+   "4": 54,
+   "5": 63,
+   "6": 54,
+   "none": 126
+  },
+  "executed_cases": 513,
+  "distinct_runtime_tiling_keys": 20,
+  "note": "dtype 不进 tiling key（per-dtype binary 承载）；运行时完整 key = TemplateNum(bit26:30) + atvoss patternID 低 26 位（shape 决定）；黑盒全量集另见 50 个完整 key（tests/reports/ttk_kernel_iter3_result.csv）"
+ }
+}

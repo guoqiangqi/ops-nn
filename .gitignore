@@ -76,3 +76,7 @@ oat_reports/
 log/
 .claude/
 .opencode/
+# 本地全量证据大文件（迁移仓已归档，git 只收裁剪版）
+*.raw.log
+*.full.csv
+norm/lp_norm_reduce/tmp/run_iter3_fullbatch.out

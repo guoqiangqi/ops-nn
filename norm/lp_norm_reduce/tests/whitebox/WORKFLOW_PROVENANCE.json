@@ -1,0 +1,28 @@
+{
+ "skill": "ascendc-whitebox-design",
+ "skill_path": "ops/ascendc-whitebox-design/",
+ "op_name": "lp_norm_reduce",
+ "executed_at": "2026-09-06",
+ "steps": [
+  "step1_input_collection",
+  "step2_source_analysis(P0/P1/P2/P3)",
+  "step3_task_d_gate",
+  "step5_case_mapper",
+  "ttk_module"
+ ],
+ "step4": {
+  "skipped": true,
+  "decision": "skipped",
+  "reason": "用户选择跳过 Step 4 闸门（一次跑完全流程）"
+ },
+ "low_cases": 57,
+ "high_cases": 513,
+ "platform": {
+  "chip_model": "Ascend950PR",
+  "npu_arch": "DAV_3510",
+  "soc_version": "ASCEND950",
+  "core_count": 64,
+  "ub_size_kb": 248
+ },
+ "notes": "S2P0-S5/TTK 模块产物由 ascendc-whitebox-design skill 生成（skill_base=/workspace/.opencode/skills/ascendc-whitebox-design，与 cannbot-skills 同源）；S6 执行层为真机 TTK binary-only 全量执行"
+}
