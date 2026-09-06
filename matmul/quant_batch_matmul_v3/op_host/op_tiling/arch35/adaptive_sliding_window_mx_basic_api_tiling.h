@@ -54,9 +54,9 @@ private:
     uint64_t CalcUsedL1Size(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
     uint64_t CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype, ge::DataType scaleDtype) const;
     bool ShouldKeepAFullLoadByRepeatLoadRatio() const;
-    bool IsMxMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const;
-    double EstimateMxMte2TimeUs(double gmBandwidthTbps, double l2BandwidthTbps) const;
-    double EstimateMxCubeTimeUs() const;
+    bool IsMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const;
+    double EstimateMte2TimeUs(double gmBandwidthTbps, double l2BandwidthTbps) const;
+    double EstimateMacTimeUs() const;
     void UpdateAFullLoadStatus();
     bool CanOpenMultiBufferByL1Estimate(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
     bool IsWithoutBatchTilingData() const;

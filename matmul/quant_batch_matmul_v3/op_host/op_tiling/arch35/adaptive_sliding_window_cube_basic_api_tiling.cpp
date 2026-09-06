@@ -13,6 +13,9 @@
  * \brief
  */
 
+#include <algorithm>
+#include <numeric>
+
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "error_util.h"
@@ -23,6 +26,11 @@
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 
 namespace {
+constexpr uint64_t MIN_REDUCED_STEP_K = 2UL;
+constexpr uint64_t MAX_REDUCED_STEP_K = 8UL;
+// Keep A full-load if repeated A reads exceed this share of estimated non-full-load A/B traffic.
+constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
+
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
                                                static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::CUBE_BASIC_API_ASW;
@@ -53,6 +61,15 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::ResetTilingData()
     if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
     }
+    withoutBatchTilingData_ = DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData();
+    useWithoutBatchTilingData_ = false;
+    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::IsWithoutBatchTilingData() const
+{
+    // return compileInfo_.npuArch == NpuArch::DAV_3510 && IsTensorApiEnabled() && inputParams_.batchC == 1UL;
+    return false;
 }
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
@@ -95,7 +112,11 @@ ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::GetWorkspaceSize()
 
 uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchCoreCnt() const { return inputParams_.batchC; }
 
-const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const { return &tilingData_; }
+const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const
+{
+    return useWithoutBatchTilingData_ ? static_cast<const void*>(&withoutBatchTilingData_) :
+                                        static_cast<const void*>(&tilingData_);
+}
 
 uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetKernelType() const
 {
@@ -112,12 +133,12 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetApiLevel(NpuArch npuArch) c
 {
     switch (npuArch) {
         case NpuArch::DAV_3510: {
-            const bool isTensorapiCapable = IsTensorapiCapable();
-            if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !isTensorapiCapable) {
+            const bool tensorApiEnabled = IsTensorApiEnabled();
+            if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !tensorApiEnabled) {
                 return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
             }
-            return isTensorapiCapable ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-                                        static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+            return tensorApiEnabled ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                      static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
         }
         case NpuArch::DAV_RESV:
             if (inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
@@ -128,6 +149,30 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetApiLevel(NpuArch npuArch) c
         default:
             return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
     }
+}
+
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchMode() const
+{
+    return IsWithoutBatchTilingData() ? static_cast<uint64_t>(BatchMode::WITHOUT_BATCH) :
+                                        static_cast<uint64_t>(BatchMode::WITH_BATCH);
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::CalcBasicBlock()
+{
+    if (compileInfo_.npuArch != NpuArch::DAV_3510) {
+        return AdaptiveSlidingWindowTiling::CalcBasicBlock();
+    }
+    BaseBlockMode mode = compileInfo_.supportMmadS8S4 ? BaseBlockMode::MMAD_S8S4 : BaseBlockMode::CUBE_BASIC;
+    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
+    if (!calculator.Compute(mode)) {
+        return false;
+    }
+    const BaseBlockRes& baseBlockRes = calculator.GetOutput();
+    adaptiveWin_.baseM = baseBlockRes.baseM;
+    adaptiveWin_.baseN = baseBlockRes.baseN;
+    adaptiveWin_.baseK = baseBlockRes.baseK;
+    adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
+    return true;
 }
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CalL1Tiling()
@@ -183,11 +228,35 @@ ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
-    CalculateNBufferNum4Cube();
+    CalculateNBufferNum();
+    if (useWithoutBatchTilingData_) {
+        SetWithoutBatchTilingData();
+    }
     return ge::GRAPH_SUCCESS;
 }
 
-void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4Cube()
+void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum()
+{
+    if (compileInfo_.npuArch != NpuArch::DAV_3510) {
+        CalculateLegacyNBufferNum();
+        return;
+    }
+
+    const uint64_t currentKAL1 = static_cast<uint64_t>(basicTiling_.stepKa) * tilingData_.matmulTiling.baseK;
+    const uint64_t currentKBL1 = static_cast<uint64_t>(basicTiling_.stepKb) * tilingData_.matmulTiling.baseK;
+    const CubeL1PlanInput planInput = {currentKAL1,
+                                       currentKBL1,
+                                       tilingData_.matmulTiling.baseM,
+                                       tilingData_.matmulTiling.baseN,
+                                       tilingData_.matmulTiling.baseK,
+                                       isAFullLoad_};
+    const CubeL1Plan plan = SelectCubeL1Plan(planInput);
+    tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(plan.kAL1);
+    tilingData_.matmulTiling.kBL1 = static_cast<uint32_t>(plan.kBL1);
+    tilingData_.matmulTiling.nBufferNum = static_cast<uint8_t>(plan.l1BufferNum);
+}
+
+void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateLegacyNBufferNum()
 {
     tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * tilingData_.matmulTiling.baseK;
     tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
@@ -234,26 +303,328 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4Cube()
     }
 }
 
+AdaptiveSlidingWindowCubeBasicAPITiling::CubeL1Plan AdaptiveSlidingWindowCubeBasicAPITiling::SelectCubeL1Plan(
+    const CubeL1PlanInput& input) const
+{
+    const uint64_t baseM = input.baseM;
+    const uint64_t baseN = input.baseN;
+    const uint64_t baseK = input.baseK;
+    const bool isAFullLoad = input.isAFullLoad;
+    CubeL1Plan plan = {input.currentKAL1, input.currentKBL1, qmmv3_tiling_const::L1_TWO_BUFFER};
+    AlignTwoBufferKL1(input, plan);
+    // Apply the roofline gate to all non-full multi-buffer candidates, including direct promotion.
+    if (!isAFullLoad &&
+        !IsMte2Bound(qmmv3_tiling_const::ASCEND_950_MAX_HBM_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION,
+                     qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION)) {
+        return plan;
+    }
+    // Both callers supply positive L1 steps and kL1 = stepK * baseK from the successful L1 calculation.
+    const uint64_t currentStepK = isAFullLoad ? plan.kBL1 / baseK : std::min(plan.kAL1, plan.kBL1) / baseK;
+    const CubeL1EstimateParams currentParams = {currentStepK * baseK, baseM, baseN, isAFullLoad};
+    const auto tryPromote = [this, &plan](const CubeL1EstimateParams& params, uint32_t bufferNum) {
+        if (!CanFitL1BufferNum(params, bufferNum)) {
+            return false;
+        }
+        plan = {params.kL1, params.kL1, bufferNum};
+        return true;
+    };
+
+    // Prefer current-step four buffers, reduced-step four buffers, current-step three buffers and finally
+    // reduced-step three buffers. Asymmetric two-buffer plans may still promote directly using the current minimum
+    // step.
+    if (tryPromote(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
+        return plan;
+    }
+    const bool isCurrentTwoBufferNotOverK = currentParams.kL1 * qmmv3_tiling_const::L1_TWO_BUFFER < inputParams_.kSize;
+    // Reduced-step searches keep the K coverage and K-inner alignment guards. The asymmetric promotion guard is
+    // temporarily disabled in the search.
+    const bool canReduceStepK = currentStepK > MIN_REDUCED_STEP_K && isCurrentTwoBufferNotOverK &&
+                                AreKInnerAxesAligned();
+    if (canReduceStepK) {
+        const uint64_t reducedStepK = SelectReducedStepK(plan, baseK, currentParams,
+                                                         qmmv3_tiling_const::L1_FOUR_BUFFER);
+        if (reducedStepK != 0UL) {
+            CubeL1EstimateParams reducedParams = currentParams;
+            reducedParams.kL1 = reducedStepK * baseK;
+            if (tryPromote(reducedParams, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
+                return plan;
+            }
+        }
+    }
+    // Keep the existing three-buffer K coverage restriction.
+    const bool canUseThreeBuffer = isAFullLoad || isCurrentTwoBufferNotOverK;
+    if (canUseThreeBuffer && tryPromote(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
+        return plan;
+    }
+    if (canUseThreeBuffer && canReduceStepK) {
+        const uint64_t reducedStepK = SelectReducedStepK(plan, baseK, currentParams,
+                                                         qmmv3_tiling_const::L1_THREE_BUFFER);
+        if (reducedStepK != 0UL) {
+            CubeL1EstimateParams reducedParams = currentParams;
+            reducedParams.kL1 = reducedStepK * baseK;
+            (void)tryPromote(reducedParams, qmmv3_tiling_const::L1_THREE_BUFFER);
+        }
+    }
+    return plan;
+}
+
+void AdaptiveSlidingWindowCubeBasicAPITiling::AlignTwoBufferKL1(const CubeL1PlanInput& input, CubeL1Plan& plan) const
+{
+    if (inputParams_.transA || !inputParams_.transB || plan.kAL1 != plan.kBL1 ||
+        inputParams_.kSize % qmmv3_tiling_const::BASIC_BLOCK_SIZE_128 != 0UL ||
+        IsKInnerKL1AlignedTo256Bytes(plan.kAL1)) {
+        return;
+    }
+
+    // F-T has K as the inner axis of both operands. Keep the 256-byte alignment valid for both dtypes and preserve
+    // kL1 = stepK * baseK, even when baseK is not a power of two.
+    const uint64_t aKAlign = GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_256, inputParams_.aDtype);
+    const uint64_t bKAlign = GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_256, inputParams_.bDtype);
+    const uint64_t kL1Align = std::lcm(input.baseK, std::max(aKAlign, bKAlign));
+    CubeL1EstimateParams alignedParams = {ops::CeilAlign(plan.kAL1, kL1Align), input.baseM, input.baseN,
+                                          input.isAFullLoad};
+    if (!CanFitL1BufferNum(alignedParams, qmmv3_tiling_const::L1_TWO_BUFFER)) {
+        alignedParams.kL1 = ops::FloorAlign(plan.kAL1, kL1Align);
+    }
+    // A downward adjustment can be zero when the original KL1 is smaller than one alignment unit. In that case
+    // there is no valid aligned two-buffer plan; keep the original positive steps.
+    if (alignedParams.kL1 != 0UL) {
+        plan.kAL1 = alignedParams.kL1;
+        plan.kBL1 = alignedParams.kL1;
+    }
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::ShouldPromoteAsymmetricTwoBuffer(
+    uint64_t currentKAL1, uint64_t currentKBL1, const CubeL1EstimateParams& candidateParams) const
+{
+    // A-full-load only stages B and is not an asymmetric non-full-load traversal.
+    if (candidateParams.isAFullLoad || currentKAL1 == currentKBL1) {
+        return true;
+    }
+
+    // Multi-buffer candidates use the same KL1 for A and B. Check only the minimum contiguous copy width in bytes;
+    // K-inner address alignment and the candidate's 256-byte K alignment are checked separately by the search.
+    const uint64_t candidateK = std::min(inputParams_.kSize, candidateParams.kL1);
+    const uint64_t aInnerAxis = inputParams_.transA ? std::min(inputParams_.mSize, candidateParams.baseM) : candidateK;
+    uint64_t bInnerAxis = inputParams_.transB ? candidateK : std::min(inputParams_.nSize, candidateParams.baseN);
+    // FRACTAL_NZ transfers whole 16 x K0 fractal blocks rather than ND row bursts.
+    if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        bInnerAxis = qmmv3_tiling_const::CUBE_BLOCK *
+                     GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.bDtype);
+    }
+    return GetSizeWithDataType(aInnerAxis, inputParams_.aDtype) >= qmmv3_tiling_const::L2_ALIGN_SIZE &&
+           GetSizeWithDataType(bInnerAxis, inputParams_.bDtype) >= qmmv3_tiling_const::L2_ALIGN_SIZE;
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::AreKInnerAxesAligned() const
+{
+    const uint64_t aKBytes = GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype);
+    const uint64_t bKBytes = GetSizeWithDataType(inputParams_.kSize, inputParams_.bDtype);
+    const bool isAInnerKAligned = inputParams_.transA || aKBytes % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
+    const bool isBInnerKAligned = !inputParams_.transB || bKBytes % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
+    return isAInnerKAligned && isBInnerKAligned;
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::IsKInnerKL1AlignedTo256Bytes(uint64_t kL1) const
+{
+    const uint64_t aKL1Bytes = GetSizeWithDataType(kL1, inputParams_.aDtype);
+    const uint64_t bKL1Bytes = GetSizeWithDataType(kL1, inputParams_.bDtype);
+    const bool isAInnerKAligned = inputParams_.transA || aKL1Bytes % qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 == 0UL;
+    const bool isBInnerKAligned = !inputParams_.transB || bKL1Bytes % qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 == 0UL;
+    return isAInnerKAligned && isBInnerKAligned;
+}
+
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::SelectReducedStepK(const CubeL1Plan& currentPlan, uint64_t baseK,
+                                                                     const CubeL1EstimateParams& currentParams,
+                                                                     uint32_t l1BufferNum) const
+{
+    // SelectCubeL1Plan has already checked the reduced-step eligibility.
+    (void)currentPlan; // Retained for the temporarily disabled asymmetric promotion guard.
+    const uint64_t currentStepK = currentParams.kL1 / baseK;
+    // baseK has already been bounded by the L0A/L0B double-buffer capacity. stepK only groups baseK tiles in L1, so
+    // the L0 max-baseK formula is not a stepK limit. Bound this reduced search by the remaining K tiles, the current
+    // step and the issue-queue search cap instead.
+    const uint64_t kStepCount = ops::CeilDiv(inputParams_.kSize, baseK);
+    const uint64_t maxCandidateStepK = std::min(std::min(currentStepK - 1UL, kStepCount), MAX_REDUCED_STEP_K);
+    if (maxCandidateStepK < MIN_REDUCED_STEP_K) {
+        return 0UL;
+    }
+
+    // Search from large to small. When K is an operand's inner axis, its candidate kL1 must be 256-byte aligned.
+    for (uint64_t stepK = maxCandidateStepK; stepK >= MIN_REDUCED_STEP_K; --stepK) {
+        const uint64_t kL1 = baseK * stepK;
+        CubeL1EstimateParams reducedParams = currentParams;
+        reducedParams.kL1 = kL1;
+        if (IsKInnerKL1AlignedTo256Bytes(kL1) && CanFitL1BufferNum(reducedParams, l1BufferNum)
+            /* && ShouldPromoteAsymmetricTwoBuffer(currentPlan.kAL1, currentPlan.kBL1, reducedParams) */) {
+            return stepK;
+        }
+        if (stepK == MIN_REDUCED_STEP_K) {
+            break;
+        }
+    }
+    return 0UL;
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::CanFitL1BufferNum(const CubeL1EstimateParams& params,
+                                                                uint32_t l1BufferNum) const
+{
+    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && !IsTensorApiEnabled()) {
+        return false;
+    }
+    return CalcUsedL1Size(params, l1BufferNum) <= aicoreParams_.l1Size;
+}
+
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::CalcUsedL1Size(const CubeL1EstimateParams& params,
+                                                                 uint32_t l1BufferNum) const
+{
+    const uint64_t bL1OneBuffer = GetSizeWithDataType(params.baseN * params.kL1, inputParams_.bDtype);
+    // TT passes a scalar scale directly to Fixpipe. TC keeps baseN scale values in each of its two scale slots.
+    const uint64_t scaleL1OneBuffer = inputParams_.isPerChannel ?
+                                          GetSizeWithDataType(params.baseN, inputParams_.scaleDtype) :
+                                          0UL;
+    const uint64_t biasL1OneBuffer = inputParams_.hasBias ? GetSizeWithDataType(params.baseN, inputParams_.biasDtype) :
+                                                            0UL;
+    const uint64_t aL1OneBuffer = params.isAFullLoad ?
+                                      CalcAFullLoadL1Size(params.baseM) :
+                                      GetSizeWithDataType(params.baseM * params.kL1, inputParams_.aDtype);
+    return bL1OneBuffer * l1BufferNum + scaleL1OneBuffer * qmmv3_tiling_const::L1_TWO_BUFFER +
+           biasL1OneBuffer * qmmv3_tiling_const::L1_TWO_BUFFER +
+           (params.isAFullLoad ? aL1OneBuffer : aL1OneBuffer * l1BufferNum);
+}
+
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::CalcAFullLoadL1Size(uint64_t baseM) const
+{
+    if (inputParams_.transA) {
+        return baseM * GetSizeWithDataType(ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::CUBE_BLOCK),
+                                           inputParams_.aDtype);
+    }
+    return baseM * ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype),
+                                  qmmv3_tiling_const::CUBE_REDUCE_BLOCK);
+}
+
+// Use the padded L1 layout as a proxy for full-K data traffic.
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::CalcAFullKLoadSize(uint64_t mSize) const
+{
+    const uint64_t aReduceAlign = GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
+    const uint64_t alignedM = ops::CeilAlign(mSize,
+                                             inputParams_.transA ? aReduceAlign : qmmv3_tiling_const::CUBE_BLOCK);
+    const uint64_t fullKa = ops::CeilAlign(inputParams_.kSize,
+                                           inputParams_.transA ? qmmv3_tiling_const::CUBE_BLOCK : aReduceAlign);
+    return GetSizeWithDataType(alignedM * fullKa, inputParams_.aDtype);
+}
+
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::CalcBFullKLoadSize(uint64_t nSize) const
+{
+    const uint64_t bReduceAlign = GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.bDtype);
+    const uint64_t alignedN = ops::CeilAlign(nSize,
+                                             inputParams_.transB ? qmmv3_tiling_const::CUBE_BLOCK : bReduceAlign);
+    const uint64_t fullKb = ops::CeilAlign(inputParams_.kSize,
+                                           inputParams_.transB ? bReduceAlign : qmmv3_tiling_const::CUBE_BLOCK);
+    return GetSizeWithDataType(alignedN * fullKb, inputParams_.bDtype);
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::ShouldKeepAFullLoadByRepeatLoadRatio() const
+{
+    if (adaptiveWin_.nBlockCnt <= 1UL) {
+        return false;
+    }
+    const double singleRoundABytes = static_cast<double>(CalcAFullKLoadSize(inputParams_.mSize));
+    const double repeatABytes = singleRoundABytes * static_cast<double>(adaptiveWin_.nBlockCnt - 1UL);
+    const double nonFullLoadABytes = singleRoundABytes * static_cast<double>(adaptiveWin_.nBlockCnt);
+    double singleRoundBBytes = static_cast<double>(CalcBFullKLoadSize(inputParams_.nSize));
+    if (inputParams_.isPerChannel) {
+        singleRoundBBytes += static_cast<double>(GetSizeWithDataType(inputParams_.nSize, inputParams_.scaleDtype));
+    }
+    const double nonFullLoadBBytes = singleRoundBBytes * static_cast<double>(adaptiveWin_.mBlockCnt);
+    const double totalLoadBytes = nonFullLoadABytes + nonFullLoadBBytes;
+    return repeatABytes / totalLoadBytes > REPEAT_A_LOAD_RATIO_THRESHOLD;
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::IsMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const
+{
+    return !AreOperandInnerAxesAligned() || EstimateMte2TimeUs(gmBandwidthTbps, l2BandwidthTbps) > EstimateMacTimeUs();
+}
+
+double AdaptiveSlidingWindowCubeBasicAPITiling::EstimateMte2TimeUs(double gmBandwidthTbps, double l2BandwidthTbps) const
+{
+    const double singleRoundABytes = static_cast<double>(CalcAFullKLoadSize(inputParams_.mSize));
+    double singleRoundBBytes = static_cast<double>(CalcBFullKLoadSize(inputParams_.nSize));
+    if (inputParams_.isPerChannel) {
+        singleRoundBBytes += static_cast<double>(GetSizeWithDataType(inputParams_.nSize, inputParams_.scaleDtype));
+    }
+    const double singleRoundBiasBytes = inputParams_.hasBias ? static_cast<double>(GetSizeWithDataType(
+                                                                   inputParams_.nSize, inputParams_.biasDtype)) :
+                                                               0.0;
+    const uint64_t batchCount = std::max<uint64_t>(1UL, inputParams_.batchC);
+    // This estimate is used only for non-full plans, which reload A for every N block.
+    const uint64_t aLoadCount = batchCount * adaptiveWin_.nBlockCnt;
+    const uint64_t bLoadCount = batchCount * adaptiveWin_.mBlockCnt;
+    const uint64_t biasLoadCount = inputParams_.hasBias ? batchCount * adaptiveWin_.mBlockCnt : 0UL;
+    const Mte2LoadEstimate estimate = {singleRoundABytes, singleRoundBBytes, singleRoundBiasBytes,
+                                       aLoadCount,        bLoadCount,        biasLoadCount};
+    return EstimateMte2LoadTimeUs(estimate, gmBandwidthTbps, l2BandwidthTbps);
+}
+
+double AdaptiveSlidingWindowCubeBasicAPITiling::EstimateMacTimeUs() const
+{
+    return EstimateMatmulMacTimeUs(qmmv3_tiling_const::CUBE_REDUCE_BLOCK);
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::CanSelectMultiBufferByL1Plan(bool isAFullLoad, uint64_t baseM,
+                                                                           uint64_t baseN) const
+{
+    const L1TilingMode mode = isAFullLoad ? L1TilingMode::A_L1_FULL_LOAD : L1TilingMode::DEFAULT;
+    L1TilingDataCalculator calculator(inputParams_, compileInfo_, baseM, baseN, adaptiveWin_.baseK);
+    if (!calculator.Compute(mode)) {
+        return false;
+    }
+    const L1TilingData& l1Tiling = calculator.GetOutput();
+    const CubeL1PlanInput planInput = {l1Tiling.stepKa_ * adaptiveWin_.baseK,
+                                       l1Tiling.stepKb_ * adaptiveWin_.baseK,
+                                       baseM,
+                                       baseN,
+                                       adaptiveWin_.baseK,
+                                       isAFullLoad};
+    const CubeL1Plan plan = SelectCubeL1Plan(planInput);
+    return plan.l1BufferNum > qmmv3_tiling_const::L1_TWO_BUFFER;
+}
+
 void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
 {
-    uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
-    uint64_t singleCoreASize = realBaseMSize *
-                               (inputParams_.transA ?
-                                    GetSizeWithDataType(
-                                        ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::CUBE_BLOCK),
-                                        inputParams_.aDtype) :
-                                    ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype),
-                                                   qmmv3_tiling_const::CUBE_REDUCE_BLOCK));
+    const uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
+    const uint64_t singleCoreASize = realBaseMSize *
+                                     (inputParams_.transA ?
+                                          GetSizeWithDataType(
+                                              ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::CUBE_BLOCK),
+                                              inputParams_.aDtype) :
+                                          ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype),
+                                                         qmmv3_tiling_const::CUBE_REDUCE_BLOCK));
+    const bool isAFullLoadCandidate = singleCoreASize <=
+                                          aicoreParams_.l1Size / qmmv3_tiling_const::AFULLLOAD_SINGLE_CORE_A_SCALER &&
+                                      adaptiveWin_.mBlockCnt < qmmv3_tiling_const::WINDOW_LEN &&
+                                      aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
+                                      adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
+    bool selectAFullLoad = isAFullLoadCandidate;
+    if (selectAFullLoad && compileInfo_.npuArch == NpuArch::DAV_3510) {
+        const bool aFullSelectsMultiBuffer = CanSelectMultiBufferByL1Plan(true, realBaseMSize, adaptiveWin_.baseN);
 
-    isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / qmmv3_tiling_const::AFULLLOAD_SINGLE_CORE_A_SCALER &&
-                   adaptiveWin_.mBlockCnt < qmmv3_tiling_const::WINDOW_LEN &&
-                   aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
-                   adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
-    if (isAFullLoad_ && adaptiveWin_.baseM != realBaseMSize) {
-        adaptiveWin_.baseM = realBaseMSize;
-        adaptiveWin_.mBaseTailSplitCnt = 1UL;
-        adaptiveWin_.mTailMain = 0UL;
+        if (!aFullSelectsMultiBuffer) {
+            const bool nonFullSelectsMultiBuffer = CanSelectMultiBufferByL1Plan(false, adaptiveWin_.baseM,
+                                                                                adaptiveWin_.baseN);
+            if (nonFullSelectsMultiBuffer && !ShouldKeepAFullLoadByRepeatLoadRatio()) {
+                selectAFullLoad = false;
+            }
+        }
     }
+    isAFullLoad_ = selectAFullLoad;
+
+    if (!isAFullLoad_ || adaptiveWin_.baseM == realBaseMSize) {
+        return;
+    }
+    adaptiveWin_.baseM = realBaseMSize;
+    adaptiveWin_.mBaseTailSplitCnt = 1UL;
+    adaptiveWin_.mTailMain = 0UL;
 }
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateBFullLoadStatus()
@@ -292,6 +663,11 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::AnalyseFullLoadInfo()
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::SetTilingData()
 {
+    useWithoutBatchTilingData_ = IsWithoutBatchTilingData();
+    tilingDataSize_ = useWithoutBatchTilingData_ ?
+                          sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData) :
+                          sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
     tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
         IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
@@ -318,6 +694,38 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.nBaseTailSplitCnt);
     tilingData_.adaptiveSlidingWin.mTailMain = static_cast<uint32_t>(adaptiveWin_.mTailMain);
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
+
+    if (useWithoutBatchTilingData_) {
+        SetWithoutBatchTilingData();
+    }
+}
+
+void AdaptiveSlidingWindowCubeBasicAPITiling::SetWithoutBatchTilingData()
+{
+    withoutBatchTilingData_.m = static_cast<uint32_t>(inputParams_.mSize);
+    withoutBatchTilingData_.n = static_cast<uint32_t>(inputParams_.nSize);
+    withoutBatchTilingData_.k = static_cast<uint32_t>(inputParams_.kSize);
+    withoutBatchTilingData_.kAL1 = tilingData_.matmulTiling.kAL1;
+    withoutBatchTilingData_.kBL1 = tilingData_.matmulTiling.kBL1;
+    withoutBatchTilingData_.baseM = static_cast<uint16_t>(basicTiling_.baseM);
+    withoutBatchTilingData_.baseN = static_cast<uint16_t>(basicTiling_.baseN);
+    withoutBatchTilingData_.baseK = static_cast<uint16_t>(basicTiling_.baseK);
+    withoutBatchTilingData_.groupSizeM = static_cast<uint16_t>(inputParams_.groupSizeM);
+    withoutBatchTilingData_.groupSizeN = static_cast<uint16_t>(inputParams_.groupSizeN);
+    withoutBatchTilingData_.groupSizeK = static_cast<uint16_t>(inputParams_.groupSizeK);
+    withoutBatchTilingData_.mTailTile = static_cast<uint16_t>(adaptiveWin_.mTailTile);
+    withoutBatchTilingData_.nTailTile = static_cast<uint16_t>(adaptiveWin_.nTailTile);
+    withoutBatchTilingData_.mBaseTailSplitCnt = static_cast<uint16_t>(adaptiveWin_.mBaseTailSplitCnt);
+    withoutBatchTilingData_.nBaseTailSplitCnt = static_cast<uint16_t>(adaptiveWin_.nBaseTailSplitCnt);
+    withoutBatchTilingData_.mTailMain = static_cast<uint16_t>(adaptiveWin_.mTailMain);
+    withoutBatchTilingData_.nTailMain = static_cast<uint16_t>(adaptiveWin_.nTailMain);
+    withoutBatchTilingData_.x1QuantMode = static_cast<uint8_t>(tilingData_.params.x1QuantMode);
+    withoutBatchTilingData_.x2QuantMode = static_cast<uint8_t>(tilingData_.params.x2QuantMode);
+    withoutBatchTilingData_.isBias = tilingData_.matmulTiling.isBias;
+    withoutBatchTilingData_.biasDtype = static_cast<uint8_t>(inputParams_.biasDtype);
+    withoutBatchTilingData_.nBufferNum = tilingData_.matmulTiling.nBufferNum;
+    withoutBatchTilingData_.dbL0C = tilingData_.matmulTiling.dbL0C;
+    withoutBatchTilingData_.weightMustHitL2 = tilingData_.matmulTiling.weightMustHitL2;
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, AdaptiveSlidingWindowCubeBasicAPITiling, supportedNpuArch,
