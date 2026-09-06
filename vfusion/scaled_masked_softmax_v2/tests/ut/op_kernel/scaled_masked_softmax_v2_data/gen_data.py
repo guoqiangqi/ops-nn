@@ -47,3 +47,13 @@ if __name__ == "__main__":
 
     inputs_npu = {"x": x ,"mask": mask}
     write_file(inputs_npu)
+
+    # golden: y = softmax(x * scale + mask * (-10000)), scale=1.0 与 UT tiling 一致
+    scale = 1.0
+    x_f32 = x.astype(np.float32)
+    mask_b = mask.astype(np.bool_)
+    scaled = x_f32 * scale
+    masked = np.where(mask_b, -10000.0, scaled)
+    exp = np.exp(masked - masked.max(axis=-1, keepdims=True))
+    golden = (exp / exp.sum(axis=-1, keepdims=True)).astype(np_dtype)
+    golden.tofile("./golden_y.bin")
