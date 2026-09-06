@@ -1,0 +1,6 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges,precision_tolerances,absolute_precision
+default_all_f16,lp_norm_reduce,"((2, 3, 4),)","('float16',)","('ND',)","((1,),)","('float16',)","('ND',)","{}","((-50, 50, 0),)","((0.001953125, 0.001953125),)",0
+default_p_f16,lp_norm_reduce,"((33, 65),)","('float16',)","('ND',)","((33,),)","('float16',)","('ND',)","{'axes': [1], 'keepdim': False, 'epsilon': 1e-07}","((-50, 50, 0),)","((0.001953125, 0.001953125),)",0
+default_axes_bf16,lp_norm_reduce,"((2, 3, 4),)","('bfloat16',)","('ND',)","((1,),)","('bfloat16',)","('ND',)","{'p': 3, 'keepdim': False, 'epsilon': 1e-12}","((-10, 10, 0),)","((0.015625, 0.015625),)",0
+default_keepdim_f32,lp_norm_reduce,"((32, 65),)","('float32',)","('ND',)","((32,),)","('float32',)","('ND',)","{'p': 1, 'axes': [1], 'epsilon': 1e-12}","((-100, 100, 0),)","((0.0009765625, 0.0000152587890625),)",0
+default_epsilon_f16,lp_norm_reduce,"((8, 64, 8),)","('float16',)","('ND',)","((8, 1, 8),)","('float16',)","('ND',)","{'p': 4, 'axes': [1], 'keepdim': True}","((-2, 2, 0),)","((0.001953125, 0.001953125),)",0
