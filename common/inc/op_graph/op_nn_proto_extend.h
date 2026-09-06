@@ -2971,6 +2971,7 @@ currently supported.
     .OUTPUT(diff_offset, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(BN3DTrainingUpdateGrad)
 
+// clang-format off
     /**
     *@brief Performs update instance normalization. \n
 
@@ -3000,6 +3001,8 @@ currently supported.
     * This operator is a InstanceNorm fusion operator for updating the moving averages for training.
     * This operator is used in conjunction with INTrainingReduceV2.
     */
+#ifndef OPS_PROTO_DEF_INTRAININGUPDATEV2
+#define OPS_PROTO_DEF_INTRAININGUPDATEV2
     REG_OP(INTrainingUpdateV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(sum, TensorType({DT_FLOAT}))
@@ -3014,6 +3017,8 @@ currently supported.
     .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
     .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(INTrainingUpdateV2)
+#endif // OPS_PROTO_DEF_INTRAININGUPDATEV2
+    // clang-format on
 
     /**
     *@brief Performs the backpropagation of InstanceNorm. \n
