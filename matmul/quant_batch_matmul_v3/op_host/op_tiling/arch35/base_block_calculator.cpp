@@ -101,7 +101,7 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
             return false;
         }
-        OptimizeBaseBlockForLoadBalance();
+        OptimizeBaseBlockForLoadBalance(mode);
     }
     return ValidateBaseBlock();
 }
@@ -328,9 +328,10 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
     }
 }
 
-void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance()
+void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance(BaseBlockMode mode)
 {
-    if (!inputParams_.isMxPerGroup || compileInfo_.npuArch != NpuArch::DAV_3510) {
+    const bool enableLoadBalance = inputParams_.isMxPerGroup || mode == BaseBlockMode::CUBE_BASIC;
+    if (!enableLoadBalance || compileInfo_.npuArch != NpuArch::DAV_3510) {
         return;
     }
     uint64_t roundLimit = GetSingleCoreMaxRound(baseBlockRes_.baseM, baseBlockRes_.baseN);
