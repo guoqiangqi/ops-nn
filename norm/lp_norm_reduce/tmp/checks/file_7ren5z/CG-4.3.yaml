@@ -1,0 +1,15 @@
+type: clause
+clause_id: CG-4.3
+clause_title: 函数长度
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 最长 TilingReduce ~40 行、GetAndCheckReduceAxis
+      ~50 行，均在可读范围；无超长函数。
+  negative: []
+  confidence_value: 60%

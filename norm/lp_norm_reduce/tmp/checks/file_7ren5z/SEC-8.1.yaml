@@ -1,0 +1,16 @@
+type: clause
+clause_id: SEC-8.1
+clause_title: 日志级别使用规范
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 OP_LOGE 用于 7 处失败路径（dtype 校验/axes
+      域/空输入±inf/tiling 失败/编译信息获取），均为需上报错误；OP_LOGI 仅 SetTilingData 关键信息（patternID/tilingKey/templateNum/p）；OP_LOGD
+      用于入口/出口调试。级别语义正确。
+  negative: []
+  confidence_value: 60%

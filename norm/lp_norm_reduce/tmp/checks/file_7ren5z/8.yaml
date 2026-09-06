@@ -1,0 +1,5 @@
+type: clause
+clause_id: '8'
+clause_title: atomic累加需src(ub)与dst(gm)清零处理
+category: clause
+status: PASS

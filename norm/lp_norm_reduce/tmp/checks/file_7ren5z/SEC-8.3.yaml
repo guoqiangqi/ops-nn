@@ -1,0 +1,16 @@
+type: clause
+clause_id: SEC-8.3
+clause_title: 日志格式规范（多行宏上下文）
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 OP_CHECK_IF/OP_CHECK_NULL_WITH_CONTEXT
+      多行宏（tiling_arch35.cpp:57-58/74/288/292/327/333/376/400/427-436/450/460/463±10
+      行核过）均为标准两段式（条件, 动作），宏展开后格式串与参数匹配，无格式化漏洞。
+  negative: []
+  confidence_value: 60%

@@ -1,0 +1,15 @@
+type: clause
+clause_id: CG-5.3
+clause_title: 循环边界
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 全部 for 循环边界来自 GetSize()/dim_num/axes.size()，循环体内无边界修改；axes
+      域校验先行（:353-359）。
+  negative: []
+  confidence_value: 60%

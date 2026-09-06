@@ -1,0 +1,39 @@
+type: clause
+clause_id: STYLE-2.3
+clause_title: '`&`、`*` 跟随变量名'
+category: style
+status: FAIL
+severity: 低
+confidence: LOW
+problem_desc: 全部 8 个文件的指针/引用声明统一采用 * 与 & 紧贴类型一侧的写法（如 tiling_arch35.h 第45行 gert::TilingContext*
+  context、第56行 const ReduceOpCompileInfo* compileInfo 与 ReduceOpInputParam& opInput、tiling_arch35.cpp
+  第380行 const int64_t* pPtr、infershape.cpp 第44行 const bool* keepdim、def.cpp 第29行 const
+  char* name），与规则 2.3 要求的「* 与 & 跟随变量名、另外一边留空格」（即 char *c、const std::string &str 写法）相反。属全代码库一致的风格取向，为确定性违反（严重级别低）。
+code_snippet:
+  file_path: norm/lp_norm_reduce/op_host/arch35/lp_norm_reduce_tiling_arch35.h
+  start_line: 43
+  end_line: 59
+  code: "class LpNormReduceTiling {\npublic:\n    explicit LpNormReduceTiling(gert::TilingContext*\
+    \ context) : tilingContext_(context) {};\n    ge::graphStatus RunTiling(const\
+    \ ReduceOpCompileInfo* compileInfo);\n\nprivate:\n    ge::graphStatus SetTilingData();\n\
+    \    ge::graphStatus TilingReduce(const ReduceOpCompileInfo* compileInfo);\n \
+    \   ge::graphStatus GetAndCheckAttrs();\n    ge::graphStatus GetAndCheckReduceAxis();\n\
+    \    ge::graphStatus GetAndCheckDtypes();\n    ge::graphStatus CheckEmptyInputWithInf();\n\
+    \    // 7 分支 Handle（迭代二全分支实装，实例化矩阵照 DESIGN.md §3.2）\n    ge::graphStatus HandleP0(const\
+    \ ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,\n           \
+    \                  ReduceOpTilingData& reduceTiling);\n    ge::graphStatus HandleP1(const\
+    \ ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,\n           \
+    \                  ReduceOpTilingData& reduceTiling);\n"
+  line_verified: false
+evidence:
+  positive:
+  - type: 规范违反
+    score: +40%
+    desc: 风格条例确定性判定（cpp-style 专属方法，不走假设检验）。代码中全部指针/引用声明（tiling_arch35.h 第45/46/50/56-69行、tiling_arch35.cpp
+      第89行起全部 Handle* 定义与第307/335/380行、infershape.cpp 第34/40/42/44行、def.cpp 第29行、tiling_struct.h
+      无、apt.cpp 第54行 GM_ADDR 形参为值传递不涉及）均为 Type* name / Type& name 写法，与规则 2.3 示例 char
+      *c; const std::string &str; 的 Type *name / Type &name 写法相反，全库一致违反。
+  negative: []
+  confidence_value: 40%
+fix_suggestion: 若严格执行本规范，将指针/引用声明统一调整为 * 与 & 跟随变量名的写法（clang-format 的 PointerAlignment
+  设为 Right 后一次性格式化）；若项目组决定沿用紧贴类型惯例，应保持全仓一致并记录为团队级豁免。

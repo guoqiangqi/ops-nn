@@ -1,0 +1,1204 @@
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 513 ET: 4s Rev: 43498c4                      |
+2026-09-06 20:35:25,921 [ERROR] [2672536 case00505 OnBinOpTiling] [dynamic_compilation.py:258]: OPTILING_FAILURE
+RuntimeError: OPTILING_FAILURE:
+[ERROR] OP(2672536,python3):2026-09-06-20:35:25.417.395 [lp_norm_reduce_tiling_arch35.cpp:412][OPS_NN][CheckEmptyInputWithInf][2672536] OpName:[] When the tensor x is empty and p is infinity, we cannot reduce the whole tensor or reduce over an empty dimension.
+[ERROR] OP(2672536,python3):2026-09-06-20:35:25.419.086 [lp_norm_reduce_tiling_arch35.cpp:437][OPS_NN][RunTiling][2672536] OpName:[LpNormReduceTiling] check empty input with p=±inf failed.
+[ERROR] GE(2672536,python3):2026-09-06-20:35:25.419.095 [op_tiling_py.cc:1954]2672536 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op LpNormReduce tiling failed
+[ERROR] GE(2672536,python3):2026-09-06-20:35:25.419.117 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 4 / 513 ET: 14s Rev: 43498c4                     |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 1% 9 / 513 ET: 24s Rev: 43498c4                     |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 2% 15 / 513 ET: 34s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 3% 20 / 513 ET: 44s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 5% 26 / 513 ET: 54s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 6% 31 / 513 ET: 64s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 7% 37 / 513 ET: 74s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 8% 43 / 513 ET: 84s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 9% 48 / 513 ET: 94s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 10% 54 / 513 ET: 104s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 11% 60 / 513 ET: 114s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 12% 65 / 513 ET: 124s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 13% 71 / 513 ET: 134s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 15% 77 / 513 ET: 144s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 15% 82 / 513 ET: 154s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 17% 88 / 513 ET: 164s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 18% 94 / 513 ET: 174s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 19% 99 / 513 ET: 184s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 20% 105 / 513 ET: 194s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 21% 111 / 513 ET: 204s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 22% 116 / 513 ET: 214s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 23% 122 / 513 ET: 224s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 24% 128 / 513 ET: 234s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 25% 133 / 513 ET: 244s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 27% 139 / 513 ET: 254s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 28% 144 / 513 ET: 264s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 29% 150 / 513 ET: 274s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 30% 156 / 513 ET: 284s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 31% 161 / 513 ET: 294s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 32% 167 / 513 ET: 304s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 33% 173 / 513 ET: 314s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 34% 178 / 513 ET: 324s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 35% 184 / 513 ET: 334s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 37% 190 / 513 ET: 344s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 38% 195 / 513 ET: 354s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 39% 201 / 513 ET: 364s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 40% 207 / 513 ET: 374s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 41% 212 / 513 ET: 384s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 42% 218 / 513 ET: 394s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 43% 224 / 513 ET: 404s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 44% 229 / 513 ET: 414s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 45% 235 / 513 ET: 424s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 46% 240 / 513 ET: 434s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 47% 246 / 513 ET: 444s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 49% 252 / 513 ET: 454s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 50% 257 / 513 ET: 464s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 51% 263 / 513 ET: 474s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 52% 269 / 513 ET: 484s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 53% 274 / 513 ET: 494s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 54% 280 / 513 ET: 504s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 55% 285 / 513 ET: 514s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 56% 291 / 513 ET: 524s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 57% 296 / 513 ET: 534s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 58% 302 / 513 ET: 544s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 60% 308 / 513 ET: 554s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 61% 313 / 513 ET: 564s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 62% 319 / 513 ET: 574s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 63% 325 / 513 ET: 584s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 64% 330 / 513 ET: 594s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 65% 336 / 513 ET: 604s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 66% 341 / 513 ET: 614s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 67% 347 / 513 ET: 624s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 68% 353 / 513 ET: 634s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 69% 358 / 513 ET: 644s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 70% 364 / 513 ET: 654s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 72% 370 / 513 ET: 664s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 73% 375 / 513 ET: 674s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 74% 381 / 513 ET: 684s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 75% 386 / 513 ET: 694s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 76% 392 / 513 ET: 704s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 77% 397 / 513 ET: 714s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 78% 403 / 513 ET: 724s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 79% 408 / 513 ET: 734s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 80% 413 / 513 ET: 744s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 81% 418 / 513 ET: 754s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 82% 423 / 513 ET: 764s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 83% 428 / 513 ET: 774s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 84% 433 / 513 ET: 784s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 85% 439 / 513 ET: 794s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 86% 444 / 513 ET: 804s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 87% 449 / 513 ET: 814s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 88% 455 / 513 ET: 824s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 89% 460 / 513 ET: 834s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 90% 465 / 513 ET: 844s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 91% 471 / 513 ET: 854s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 92% 476 / 513 ET: 864s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 93% 481 / 513 ET: 874s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 94% 486 / 513 ET: 884s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 95% 491 / 513 ET: 894s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 96% 496 / 513 ET: 904s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 97% 501 / 513 ET: 914s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: SUPPRESSED               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+2026-09-06 20:50:42,437 [ERROR] [2672536 case00511 OnBinOpTiling] [dynamic_compilation.py:258]: OPTILING_FAILURE
+RuntimeError: OPTILING_FAILURE:
+[ERROR] GE(2672536,python3):2026-09-06-20:35:25.419.117 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:41.936.452 [lp_norm_reduce_tiling_arch35.cpp:412][OPS_NN][CheckEmptyInputWithInf][2672536] OpName:[] When the tensor x is empty and p is infinity, we cannot reduce the whole tensor or reduce over an empty dimension.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:41.936.507 [lp_norm_reduce_tiling_arch35.cpp:437][OPS_NN][RunTiling][2672536] OpName:[LpNormReduceTiling] check empty input with p=±inf failed.
+[ERROR] GE(2672536,python3):2026-09-06-20:50:41.936.522 [op_tiling_py.cc:1954]2672536 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op LpNormReduce tiling failed
+[ERROR] GE(2672536,python3):2026-09-06-20:50:41.936.547 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+2026-09-06 20:50:43,259 [ERROR] [2672536 case00056 OnBinOpTiling] [dynamic_compilation.py:258]: OPTILING_FAILURE
+RuntimeError: OPTILING_FAILURE:
+[ERROR] GE(2672536,python3):2026-09-06-20:50:41.936.547 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:42.757.135 [lp_norm_reduce_tiling_arch35.cpp:412][OPS_NN][CheckEmptyInputWithInf][2672536] OpName:[] When the tensor x is empty and p is infinity, we cannot reduce the whole tensor or reduce over an empty dimension.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:42.757.177 [lp_norm_reduce_tiling_arch35.cpp:437][OPS_NN][RunTiling][2672536] OpName:[LpNormReduceTiling] check empty input with p=±inf failed.
+[ERROR] GE(2672536,python3):2026-09-06-20:50:42.757.185 [op_tiling_py.cc:1954]2672536 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op LpNormReduce tiling failed
+[ERROR] GE(2672536,python3):2026-09-06-20:50:42.757.211 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+2026-09-06 20:50:44,097 [ERROR] [2672536 case00506 OnBinOpTiling] [dynamic_compilation.py:258]: OPTILING_FAILURE
+RuntimeError: OPTILING_FAILURE:
+[ERROR] GE(2672536,python3):2026-09-06-20:50:42.757.211 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:43.595.653 [lp_norm_reduce_tiling_arch35.cpp:412][OPS_NN][CheckEmptyInputWithInf][2672536] OpName:[] When the tensor x is empty and p is infinity, we cannot reduce the whole tensor or reduce over an empty dimension.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:43.595.693 [lp_norm_reduce_tiling_arch35.cpp:437][OPS_NN][RunTiling][2672536] OpName:[LpNormReduceTiling] check empty input with p=±inf failed.
+[ERROR] GE(2672536,python3):2026-09-06-20:50:43.595.705 [op_tiling_py.cc:1954]2672536 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op LpNormReduce tiling failed
+[ERROR] GE(2672536,python3):2026-09-06-20:50:43.595.728 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 99% 508 / 513 ET: 924s Rev: 43498c4                 |
+2026-09-06 20:50:44,916 [ERROR] [2672536 case00512 OnBinOpTiling] [dynamic_compilation.py:258]: OPTILING_FAILURE
+RuntimeError: OPTILING_FAILURE:
+[ERROR] GE(2672536,python3):2026-09-06-20:50:43.595.728 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:44.415.320 [lp_norm_reduce_tiling_arch35.cpp:412][OPS_NN][CheckEmptyInputWithInf][2672536] OpName:[] When the tensor x is empty and p is infinity, we cannot reduce the whole tensor or reduce over an empty dimension.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:44.415.363 [lp_norm_reduce_tiling_arch35.cpp:437][OPS_NN][RunTiling][2672536] OpName:[LpNormReduceTiling] check empty input with p=±inf failed.
+[ERROR] GE(2672536,python3):2026-09-06-20:50:44.415.371 [op_tiling_py.cc:1954]2672536 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op LpNormReduce tiling failed
+[ERROR] GE(2672536,python3):2026-09-06-20:50:44.415.394 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+2026-09-06 20:50:45,731 [ERROR] [2672536 case00508 OnBinOpTiling] [dynamic_compilation.py:258]: OPTILING_FAILURE
+RuntimeError: OPTILING_FAILURE:
+[ERROR] GE(2672536,python3):2026-09-06-20:50:44.415.394 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:45.229.290 [lp_norm_reduce_tiling_arch35.cpp:412][OPS_NN][CheckEmptyInputWithInf][2672536] OpName:[] When the tensor x is empty and p is infinity, we cannot reduce the whole tensor or reduce over an empty dimension.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:45.229.332 [lp_norm_reduce_tiling_arch35.cpp:437][OPS_NN][RunTiling][2672536] OpName:[LpNormReduceTiling] check empty input with p=±inf failed.
+[ERROR] GE(2672536,python3):2026-09-06-20:50:45.229.339 [op_tiling_py.cc:1954]2672536 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op LpNormReduce tiling failed
+[ERROR] GE(2672536,python3):2026-09-06-20:50:45.229.363 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+2026-09-06 20:50:46,568 [ERROR] [2672536 case00507 OnBinOpTiling] [dynamic_compilation.py:258]: OPTILING_FAILURE
+RuntimeError: OPTILING_FAILURE:
+[ERROR] GE(2672536,python3):2026-09-06-20:50:45.229.363 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:46.065.810 [lp_norm_reduce_tiling_arch35.cpp:412][OPS_NN][CheckEmptyInputWithInf][2672536] OpName:[] When the tensor x is empty and p is infinity, we cannot reduce the whole tensor or reduce over an empty dimension.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:46.065.853 [lp_norm_reduce_tiling_arch35.cpp:437][OPS_NN][RunTiling][2672536] OpName:[LpNormReduceTiling] check empty input with p=±inf failed.
+[ERROR] GE(2672536,python3):2026-09-06-20:50:46.065.862 [op_tiling_py.cc:1954]2672536 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op LpNormReduce tiling failed
+[ERROR] GE(2672536,python3):2026-09-06-20:50:46.065.891 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+2026-09-06 20:50:47,438 [ERROR] [2672536 case00510 OnBinOpTiling] [dynamic_compilation.py:258]: OPTILING_FAILURE
+RuntimeError: OPTILING_FAILURE:
+[ERROR] GE(2672536,python3):2026-09-06-20:50:46.065.891 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:46.936.439 [lp_norm_reduce_tiling_arch35.cpp:412][OPS_NN][CheckEmptyInputWithInf][2672536] OpName:[] When the tensor x is empty and p is infinity, we cannot reduce the whole tensor or reduce over an empty dimension.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:46.936.483 [lp_norm_reduce_tiling_arch35.cpp:437][OPS_NN][RunTiling][2672536] OpName:[LpNormReduceTiling] check empty input with p=±inf failed.
+[ERROR] GE(2672536,python3):2026-09-06-20:50:46.936.494 [op_tiling_py.cc:1954]2672536 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op LpNormReduce tiling failed
+[ERROR] GE(2672536,python3):2026-09-06-20:50:46.936.517 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+2026-09-06 20:50:48,265 [ERROR] [2672536 case00509 OnBinOpTiling] [dynamic_compilation.py:258]: OPTILING_FAILURE
+RuntimeError: OPTILING_FAILURE:
+[ERROR] GE(2672536,python3):2026-09-06-20:50:46.936.517 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:47.763.826 [lp_norm_reduce_tiling_arch35.cpp:412][OPS_NN][CheckEmptyInputWithInf][2672536] OpName:[] When the tensor x is empty and p is infinity, we cannot reduce the whole tensor or reduce over an empty dimension.
+[ERROR] OP(2672536,python3):2026-09-06-20:50:47.763.869 [lp_norm_reduce_tiling_arch35.cpp:437][OPS_NN][RunTiling][2672536] OpName:[LpNormReduceTiling] check empty input with p=±inf failed.
+[ERROR] GE(2672536,python3):2026-09-06-20:50:47.763.877 [op_tiling_py.cc:1954]2672536 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op LpNormReduce tiling failed
+[ERROR] GE(2672536,python3):2026-09-06-20:50:47.763.900 [op_tiling_py.cc:2046]2672536 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+==================== TTK Test Summary ===================
+  Total    : 513
+  PASS     : 504
+  FAIL     : 9
+TTK_EXIT:0

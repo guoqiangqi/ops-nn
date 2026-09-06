@@ -423,6 +423,7 @@ ge::graphStatus LpNormReduceTiling::RunTiling(const ReduceOpCompileInfo* compile
         return ge::GRAPH_FAILED;
     }
     tilingData_ = tilingContext_->GetTilingData<LpNormReduceTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tilingData_);
 
     OP_CHECK_IF(GetAndCheckDtypes() != ge::GRAPH_SUCCESS, OP_LOGE("LpNormReduceTiling", "get and check dtypes failed."),
                 return ge::GRAPH_FAILED);

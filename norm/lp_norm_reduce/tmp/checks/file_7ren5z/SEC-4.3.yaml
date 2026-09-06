@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-4.3
+clause_title: 使用恰当的方式处理new操作符的内存分配错误
+category: clause
+status: PASS

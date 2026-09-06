@@ -1,0 +1,15 @@
+type: clause
+clause_id: CG-15.2
+clause_title: 有符号/无符号混用
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 tilingData_->p float 赋值经 static_cast<float>(p_)
+      显式；循环计数 int vs size_t 经显式转换；无隐式比较混用。
+  negative: []
+  confidence_value: 60%

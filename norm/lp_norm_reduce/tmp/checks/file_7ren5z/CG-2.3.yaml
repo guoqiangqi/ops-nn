@@ -1,0 +1,16 @@
+type: clause
+clause_id: CG-2.3
+clause_title: 类型转换显式性
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 全部转换显式：static_cast<float>(p_)(:71)、static_cast<int>(GetSize())(:310/:350)、static_cast<int64_t>(i)(infershape)；仅
+      (ReduceOpTilingData*)&tilingData.reduceTiling 一处 C 风格（CS1-7.4 已核实为同类型恒等转换，框架
+      API 签名所需）。
+  negative: []
+  confidence_value: 60%

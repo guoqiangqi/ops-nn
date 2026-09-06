@@ -1,0 +1,14 @@
+type: clause
+clause_id: CG-14.4
+clause_title: 迭代器/循环变量
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 索引型 for + range-for（reduceAxis_）使用规范；无迭代器失效（无容器修改）。
+  negative: []
+  confidence_value: 60%

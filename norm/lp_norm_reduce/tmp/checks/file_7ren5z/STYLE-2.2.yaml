@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-2.2
+clause_title: 使用空格缩进，每次 4 个空格
+category: style
+status: PASS

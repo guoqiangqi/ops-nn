@@ -1,0 +1,16 @@
+type: clause
+clause_id: TIL-3
+clause_title: Buffer规划
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: '主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 P3/P_OTHER Handle* 前置 GetPowerTmpBufferFactorSize(true,false,false,sizeof(float),reservedNode,reservedSize)（:157/:231），Vec::Power
+      高阶 API tmpBuffer 需求由框架从 UB 切分预留；其余分支无高阶 API 不预留。符合 Design Contract API Constraints
+      #3。'
+  negative: []
+  confidence_value: 60%

@@ -1,0 +1,16 @@
+type: clause
+clause_id: TIL-2
+clause_title: 片上缓存容量
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 TilingPrepare 校验 ubSize > CACHE_BUF_SIZE（:471-475）且非零（:429-432）；UB
+      248KB，Power tmpBuffer 预留 3 节点后预算 37%（probe 实测），框架 MemOptCfg LEVEL_2 统一规划。DESIGN.md
+      §3.10 数值化不等式论证成立。
+  negative: []
+  confidence_value: 60%

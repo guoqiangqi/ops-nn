@@ -1,0 +1,5 @@
+type: clause
+clause_id: '14'
+clause_title: 在支持superKernel场景，调用全核同步API（SyncAll、CrossCoreWaitFlag）时禁止做BlockDim的限制
+category: clause
+status: PASS

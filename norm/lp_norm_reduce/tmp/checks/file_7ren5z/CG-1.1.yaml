@@ -1,0 +1,16 @@
+type: clause
+clause_id: 'CG-1.1'
+clause_title: 头文件包含规范
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+    - type: source_code
+      score: "+60%"
+      desc: >-
+        主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 8 文件 include 均按系统/框架/本地排序，无冗余包含；tiling_arch35.h 相对路径 inclu
+        de "../../op_kernel/..." 与家族一致。
+  negative: []
+  confidence_value: high

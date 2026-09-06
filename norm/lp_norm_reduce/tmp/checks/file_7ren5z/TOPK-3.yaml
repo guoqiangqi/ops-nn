@@ -1,0 +1,17 @@
+type: clause
+clause_id: TOPK-3
+clause_title: 局部变量指针生命周期/野指针
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 op_host：类成员 tilingContext_/tilingData_
+      由框架生命周期保证（Tiling4LpNormReduceFunc 栈对象 LpNormReduceTiling，作用域覆盖整个 tiling 调用）；GetAttrs/GetInputDesc
+      返回框架所有指针仅在本次调用内使用。kernel 侧（apt.cpp）无局部指针保存——ReduceSch op 为栈对象，Init(&pipe,...)
+      后 Process 内使用，tiling/GM_ADDR 为框架传入形参；dag.h 全部类型别名无运行时指针。无悬垂/野指针路径。
+  negative: []
+  confidence_value: 60%

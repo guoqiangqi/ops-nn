@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-3.5
+clause_title: 不用的代码直接删除，不要注释掉
+category: style
+status: PASS

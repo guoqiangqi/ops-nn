@@ -1,0 +1,5 @@
+type: clause
+clause_id: '10'
+clause_title: 通信算子融合需核间同步
+category: clause
+status: PASS

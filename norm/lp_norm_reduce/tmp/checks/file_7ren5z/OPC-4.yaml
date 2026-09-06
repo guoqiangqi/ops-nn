@@ -1,0 +1,22 @@
+type: clause
+clause_id: OPC-4
+clause_title: Kernel文件禁_apt后缀
+category: clause
+status: FAIL
+severity: LOW
+confidence: high
+findings:
+- file: op_kernel/lp_norm_reduce_apt.cpp
+  line: 1
+  desc: Kernel 源文件名带 _apt 后缀，命中条例"Kernel 文件禁 _apt 后缀"。但同仓家族先例 lp_norm_v2/op_kernel/lp_norm_v2_apt.cpp
+    同款命名且 def.cpp ExtendCfgInfo("opFile.value","lp_norm_v2_apt") 强绑定——改名会破坏 binary
+    构建绑定链（opFile.value ↔ 源文件名）。条例与家族先例冲突，如实记录双方证据，判定为风格性偏差（LOW），处置建议：维持家族先例（不改），如需整改应在仓级统一（含
+    lp_norm_v2）同步进行。
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 命中文件名模式；冲突证据：ops-nn/norm/lp_norm_v2/op_kernel/lp_norm_v2_apt.cpp（同款命名+同款
+      ExtendCfgInfo 绑定）。
+  negative: []
+  confidence_value: 60%

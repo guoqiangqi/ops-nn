@@ -1,0 +1,26 @@
+type: clause
+clause_id: RL-6
+clause_title: 指针使用前判空
+category: clause
+status: FAIL
+severity: HIGH
+confidence: high
+findings:
+- file: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp
+  line: 425
+  desc: RunTiling 中 tilingData_ = tilingContext_->GetTilingData<LpNormReduceTilingData>()
+    返回值未判空， 随即 L434/436 等经 OP_CHECK_IF 链最终在 TilingReduce（L266 tilingData_->reduceTiling）解引用。
+    若 TilingData 容量不足（TilingData::CreateCap 预留 4096B，本算子 TilingData ~数千字节， 实际风险低）返回
+    nullptr 将解引用崩溃。同函数其余 6 处 Get*（xDesc/yDesc/xShape/attrs×2/rawTilingData） 均 OP_CHECK_NULL_WITH_CONTEXT
+    判空，仅此处遗漏；家族先例 lp_norm_v2_tiling_arch35.cpp:385 同样未判 （家族共性缺口）。与 TK1#1/TK2#7 报告为同一根因（合并处置）。
+  fix: 在 L425 后追加 OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tilingData_)，与同函数其余 Get*
+    判空风格一致。
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 逐点核实：L287/291/326/332/375/399/450/460/463 九处指针均判空（OP_CHECK_NULL_WITH_CONTEXT）；
+      L74 rawTilingData 判空；唯一缺口 L425 GetTilingData 返回值。Kernel 侧（apt.cpp）GET_TILING_DATA_WITH_STRUCT
+      为框架宏、tiling 形参非空由框架保证（REGISTER_TILING_DEFAULT 链），不适用本条例。 （主 Agent 接管检视，两轮子代理空返回）
+  negative: []
+  confidence_value: 60%

@@ -1,0 +1,15 @@
+type: clause
+clause_id: CG-10.6
+clause_title: sizeof 使用
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 sizeof(float)/sizeof(data) 仅用于
+      GetPowerTmpBufferFactorSize 与防御检查，类型名形式、无 sizeof(指针) 误用。
+  negative: []
+  confidence_value: 60%
