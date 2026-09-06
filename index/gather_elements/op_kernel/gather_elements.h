@@ -627,20 +627,22 @@ private:
         TBuf<TPosition::VECCALC> idxBuf;
         TBuf<TPosition::VECCALC> resBuf;
         TBuf<TPosition::VECCALC> idx32Buf;
-        TBuf<TPosition::VECCALC> rampBuf;
+        LocalTensor<int32_t> rampUb;
         pipe_->InitBuffer(xBuf, xBatchAligned * sizeof(X_T));
         pipe_->InitBuffer(idxBuf, idxBatchAligned * sizeof(INDEX_T));
         pipe_->InitBuffer(resBuf, resBatchAligned * sizeof(X_T));
-        pipe_->InitBuffer(idx32Buf, idx32BatchAligned * 2 * sizeof(int32_t));
-        LocalTensor<int32_t> rampUb;
-        if (!isCut && tilingMode_ != Tiling_MODE_FOR_LAST_AXIS_ALLDATA) {
-            pipe_->InitBuffer(
-                rampBuf, static_cast<uint64_t>(rowsPerTask) * static_cast<uint64_t>(indicesAxis) * sizeof(int32_t));
-            rampUb = rampBuf.Get<int32_t>();
-            const int32_t rampRowStride = static_cast<int32_t>(paramsAxis * static_cast<int64_t>(sizeof(X_T)));
-            for (int64_t r = 0; r < rowsPerTask; r++) {
-                for (int64_t c = 0; c < indicesAxis; c++) {
-                    rampUb.SetValue(r * indicesAxis + c, static_cast<int32_t>(r * rampRowStride));
+        if (useGather || isCut) {
+            pipe_->InitBuffer(idx32Buf, idx32BatchAligned * 2 * sizeof(int32_t));
+            if (!isCut && tilingMode_ != Tiling_MODE_FOR_LAST_AXIS_ALLDATA) {
+                TBuf<TPosition::VECCALC> rampBuf;
+                pipe_->InitBuffer(
+                    rampBuf, static_cast<uint64_t>(rowsPerTask) * static_cast<uint64_t>(indicesAxis) * sizeof(int32_t));
+                rampUb = rampBuf.Get<int32_t>();
+                const int32_t rampRowStride = static_cast<int32_t>(paramsAxis * static_cast<int64_t>(sizeof(X_T)));
+                for (int64_t r = 0; r < rowsPerTask; r++) {
+                    for (int64_t c = 0; c < indicesAxis; c++) {
+                        rampUb.SetValue(r * indicesAxis + c, static_cast<int32_t>(r * rampRowStride));
+                    }
                 }
             }
         }
@@ -654,8 +656,11 @@ private:
 
             auto xUb = xBuf.Get<X_T>();
             auto idxUb = idxBuf.Get<INDEX_T>();
-            auto idx32Ub = idx32Buf.Get<int32_t>();
             auto resUb = resBuf.Get<X_T>();
+            LocalTensor<int32_t> idx32Ub;
+            if (useGather || isCut) {
+                idx32Ub = idx32Buf.Get<int32_t>();
+            }
 
             if (isCut) {
                 ProcessLastAxisCut(xUb, idxUb, idx32Ub, resUb, paramsAxis, indicesAxis, rowBase, rowsThisTask, xAligned,
