@@ -55,6 +55,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingD_8_4_20480)
     memset(shiftGM, 0, shape_shift);
     memset(yGM, 0, shape_y);
 
+    // 已知值输入：x[i]=i%17, scale=0.5, shift=2.0 → 期望 y = 1.5*x + 2
+    {
+        float* xF = reinterpret_cast<float*>(xGM);
+        float* scaleF = reinterpret_cast<float*>(scaleGM);
+        float* shiftF = reinterpret_cast<float*>(shiftGM);
+        size_t nX = shape_x / sizeof(float);
+        size_t nS = shape_scale / sizeof(float);
+        for (size_t i = 0; i < nX; i++) {
+            xF[i] = static_cast<float>(i % 17);
+        }
+        for (size_t i = 0; i < nS; i++) {
+            scaleF[i] = 0.5f;
+            shiftF[i] = 2.0f;
+        }
+    }
+
     ModulateTilingData* tilingData = reinterpret_cast<ModulateTilingData*>(tiling);
     tilingData->inputB = 8;
     tilingData->inputL = 4;
@@ -69,6 +85,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingD_8_4_20480)
 
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(modulate, 2, xGM, scaleGM, shiftGM, yGM, workspace, (uint8_t*)(tilingData));
+
+    // 逐元素校验：y = x * (1 + scale) + shift = 1.5*x + 2
+    {
+        const float* yF = reinterpret_cast<const float*>(yGM);
+        const float* xF = reinterpret_cast<const float*>(xGM);
+        size_t n = shape_y / sizeof(float);
+        for (size_t i = 0; i < n; i++) {
+            float expected = xF[i] * 1.5f + 2.0f;
+            if (yF[i] != expected) {
+                printf("modulate mismatch at %zu: expected %f, got %f
+", i, expected, yF[i]);
+                ASSERT_EQ(yF[i], expected);
+                break;
+            }
+        }
+    }
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
     AscendC::GmFree((void*)xGM);
@@ -100,6 +132,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingB_8_4_20480)
     memset(shiftGM, 0, shape_shift);
     memset(yGM, 0, shape_y);
 
+    // 已知值输入：x[i]=i%17, scale=0.5, shift=2.0 → 期望 y = 1.5*x + 2
+    {
+        float* xF = reinterpret_cast<float*>(xGM);
+        float* scaleF = reinterpret_cast<float*>(scaleGM);
+        float* shiftF = reinterpret_cast<float*>(shiftGM);
+        size_t nX = shape_x / sizeof(float);
+        size_t nS = shape_scale / sizeof(float);
+        for (size_t i = 0; i < nX; i++) {
+            xF[i] = static_cast<float>(i % 17);
+        }
+        for (size_t i = 0; i < nS; i++) {
+            scaleF[i] = 0.5f;
+            shiftF[i] = 2.0f;
+        }
+    }
+
     ModulateTilingData* tilingData = reinterpret_cast<ModulateTilingData*>(tiling);
     tilingData->inputB = 8;
     tilingData->inputL = 4;
@@ -114,6 +162,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingB_8_4_20480)
 
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(modulate, 2, xGM, scaleGM, shiftGM, yGM, workspace, (uint8_t*)(tilingData));
+
+    // 逐元素校验：y = x * (1 + scale) + shift = 1.5*x + 2
+    {
+        const float* yF = reinterpret_cast<const float*>(yGM);
+        const float* xF = reinterpret_cast<const float*>(xGM);
+        size_t n = shape_y / sizeof(float);
+        for (size_t i = 0; i < n; i++) {
+            float expected = xF[i] * 1.5f + 2.0f;
+            if (yF[i] != expected) {
+                printf("modulate mismatch at %zu: expected %f, got %f
+", i, expected, yF[i]);
+                ASSERT_EQ(yF[i], expected);
+                break;
+            }
+        }
+    }
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
     AscendC::GmFree((void*)xGM);
@@ -145,6 +209,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingB_64_4_10)
     memset(shiftGM, 0, shape_shift);
     memset(yGM, 0, shape_y);
 
+    // 已知值输入：x[i]=i%17, scale=0.5, shift=2.0 → 期望 y = 1.5*x + 2
+    {
+        float* xF = reinterpret_cast<float*>(xGM);
+        float* scaleF = reinterpret_cast<float*>(scaleGM);
+        float* shiftF = reinterpret_cast<float*>(shiftGM);
+        size_t nX = shape_x / sizeof(float);
+        size_t nS = shape_scale / sizeof(float);
+        for (size_t i = 0; i < nX; i++) {
+            xF[i] = static_cast<float>(i % 17);
+        }
+        for (size_t i = 0; i < nS; i++) {
+            scaleF[i] = 0.5f;
+            shiftF[i] = 2.0f;
+        }
+    }
+
     ModulateTilingData* tilingData = reinterpret_cast<ModulateTilingData*>(tiling);
     tilingData->inputB = 64;
     tilingData->inputL = 4;
@@ -159,6 +239,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingB_64_4_10)
 
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(modulate, 2, xGM, scaleGM, shiftGM, yGM, workspace, (uint8_t*)(tilingData));
+
+    // 逐元素校验：y = x * (1 + scale) + shift = 1.5*x + 2
+    {
+        const float* yF = reinterpret_cast<const float*>(yGM);
+        const float* xF = reinterpret_cast<const float*>(xGM);
+        size_t n = shape_y / sizeof(float);
+        for (size_t i = 0; i < n; i++) {
+            float expected = xF[i] * 1.5f + 2.0f;
+            if (yF[i] != expected) {
+                printf("modulate mismatch at %zu: expected %f, got %f
+", i, expected, yF[i]);
+                ASSERT_EQ(yF[i], expected);
+                break;
+            }
+        }
+    }
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
     AscendC::GmFree((void*)xGM);
@@ -190,6 +286,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingB_32_8_1024)
     memset(shiftGM, 0, shape_shift);
     memset(yGM, 0, shape_y);
 
+    // 已知值输入：x[i]=i%17, scale=0.5, shift=2.0 → 期望 y = 1.5*x + 2
+    {
+        float* xF = reinterpret_cast<float*>(xGM);
+        float* scaleF = reinterpret_cast<float*>(scaleGM);
+        float* shiftF = reinterpret_cast<float*>(shiftGM);
+        size_t nX = shape_x / sizeof(float);
+        size_t nS = shape_scale / sizeof(float);
+        for (size_t i = 0; i < nX; i++) {
+            xF[i] = static_cast<float>(i % 17);
+        }
+        for (size_t i = 0; i < nS; i++) {
+            scaleF[i] = 0.5f;
+            shiftF[i] = 2.0f;
+        }
+    }
+
     ModulateTilingData* tilingData = reinterpret_cast<ModulateTilingData*>(tiling);
     tilingData->inputB = 32;
     tilingData->inputL = 8;
@@ -204,6 +316,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingB_32_8_1024)
 
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(modulate, 2, xGM, scaleGM, shiftGM, yGM, workspace, (uint8_t*)(tilingData));
+
+    // 逐元素校验：y = x * (1 + scale) + shift = 1.5*x + 2
+    {
+        const float* yF = reinterpret_cast<const float*>(yGM);
+        const float* xF = reinterpret_cast<const float*>(xGM);
+        size_t n = shape_y / sizeof(float);
+        for (size_t i = 0; i < n; i++) {
+            float expected = xF[i] * 1.5f + 2.0f;
+            if (yF[i] != expected) {
+                printf("modulate mismatch at %zu: expected %f, got %f
+", i, expected, yF[i]);
+                ASSERT_EQ(yF[i], expected);
+                break;
+            }
+        }
+    }
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
     AscendC::GmFree((void*)xGM);
@@ -235,6 +363,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingL_32_8_5120)
     memset(shiftGM, 0, shape_shift);
     memset(yGM, 0, shape_y);
 
+    // 已知值输入：x[i]=i%17, scale=0.5, shift=2.0 → 期望 y = 1.5*x + 2
+    {
+        float* xF = reinterpret_cast<float*>(xGM);
+        float* scaleF = reinterpret_cast<float*>(scaleGM);
+        float* shiftF = reinterpret_cast<float*>(shiftGM);
+        size_t nX = shape_x / sizeof(float);
+        size_t nS = shape_scale / sizeof(float);
+        for (size_t i = 0; i < nX; i++) {
+            xF[i] = static_cast<float>(i % 17);
+        }
+        for (size_t i = 0; i < nS; i++) {
+            scaleF[i] = 0.5f;
+            shiftF[i] = 2.0f;
+        }
+    }
+
     ModulateTilingData* tilingData = reinterpret_cast<ModulateTilingData*>(tiling);
     tilingData->inputB = 32;
     tilingData->inputL = 8;
@@ -249,6 +393,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingL_32_8_5120)
 
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(modulate, 2, xGM, scaleGM, shiftGM, yGM, workspace, (uint8_t*)(tilingData));
+
+    // 逐元素校验：y = x * (1 + scale) + shift = 1.5*x + 2
+    {
+        const float* yF = reinterpret_cast<const float*>(yGM);
+        const float* xF = reinterpret_cast<const float*>(xGM);
+        size_t n = shape_y / sizeof(float);
+        for (size_t i = 0; i < n; i++) {
+            float expected = xF[i] * 1.5f + 2.0f;
+            if (yF[i] != expected) {
+                printf("modulate mismatch at %zu: expected %f, got %f
+", i, expected, yF[i]);
+                ASSERT_EQ(yF[i], expected);
+                break;
+            }
+        }
+    }
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
     AscendC::GmFree((void*)xGM);
@@ -280,6 +440,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingL_16_8_1024)
     memset(shiftGM, 0, shape_shift);
     memset(yGM, 0, shape_y);
 
+    // 已知值输入：x[i]=i%17, scale=0.5, shift=2.0 → 期望 y = 1.5*x + 2
+    {
+        float* xF = reinterpret_cast<float*>(xGM);
+        float* scaleF = reinterpret_cast<float*>(scaleGM);
+        float* shiftF = reinterpret_cast<float*>(shiftGM);
+        size_t nX = shape_x / sizeof(float);
+        size_t nS = shape_scale / sizeof(float);
+        for (size_t i = 0; i < nX; i++) {
+            xF[i] = static_cast<float>(i % 17);
+        }
+        for (size_t i = 0; i < nS; i++) {
+            scaleF[i] = 0.5f;
+            shiftF[i] = 2.0f;
+        }
+    }
+
     ModulateTilingData* tilingData = reinterpret_cast<ModulateTilingData*>(tiling);
     tilingData->inputB = 16;
     tilingData->inputL = 8;
@@ -294,6 +470,22 @@ TEST_F(modulate_test, modulate_kernel_test_TilingL_16_8_1024)
 
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(modulate, 2, xGM, scaleGM, shiftGM, yGM, workspace, (uint8_t*)(tilingData));
+
+    // 逐元素校验：y = x * (1 + scale) + shift = 1.5*x + 2
+    {
+        const float* yF = reinterpret_cast<const float*>(yGM);
+        const float* xF = reinterpret_cast<const float*>(xGM);
+        size_t n = shape_y / sizeof(float);
+        for (size_t i = 0; i < n; i++) {
+            float expected = xF[i] * 1.5f + 2.0f;
+            if (yF[i] != expected) {
+                printf("modulate mismatch at %zu: expected %f, got %f
+", i, expected, yF[i]);
+                ASSERT_EQ(yF[i], expected);
+                break;
+            }
+        }
+    }
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
     AscendC::GmFree((void*)xGM);
@@ -323,6 +515,22 @@ TEST_F(modulate_test, modulate_kernel_test_without_scale_16_8_1024)
     memset(shiftGM, 0, shape_shift);
     memset(yGM, 0, shape_y);
 
+    // 已知值输入：x[i]=i%17, scale=0.5, shift=2.0 → 期望 y = 1.5*x + 2
+    {
+        float* xF = reinterpret_cast<float*>(xGM);
+        float* scaleF = reinterpret_cast<float*>(scaleGM);
+        float* shiftF = reinterpret_cast<float*>(shiftGM);
+        size_t nX = shape_x / sizeof(float);
+        size_t nS = shape_scale / sizeof(float);
+        for (size_t i = 0; i < nX; i++) {
+            xF[i] = static_cast<float>(i % 17);
+        }
+        for (size_t i = 0; i < nS; i++) {
+            scaleF[i] = 0.5f;
+            shiftF[i] = 2.0f;
+        }
+    }
+
     ModulateTilingData* tilingData = reinterpret_cast<ModulateTilingData*>(tiling);
     tilingData->inputB = 16;
     tilingData->inputL = 8;
@@ -337,6 +545,22 @@ TEST_F(modulate_test, modulate_kernel_test_without_scale_16_8_1024)
 
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(modulate, 2, xGM, scaleGM, shiftGM, yGM, workspace, (uint8_t*)(tilingData));
+
+    // 逐元素校验：y = x * (1 + scale) + shift = 1.5*x + 2
+    {
+        const float* yF = reinterpret_cast<const float*>(yGM);
+        const float* xF = reinterpret_cast<const float*>(xGM);
+        size_t n = shape_y / sizeof(float);
+        for (size_t i = 0; i < n; i++) {
+            float expected = xF[i] * 1.5f + 2.0f;
+            if (yF[i] != expected) {
+                printf("modulate mismatch at %zu: expected %f, got %f
+", i, expected, yF[i]);
+                ASSERT_EQ(yF[i], expected);
+                break;
+            }
+        }
+    }
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
     AscendC::GmFree((void*)xGM);
@@ -365,6 +589,22 @@ TEST_F(modulate_test, modulate_kernel_test_without_shift_16_8_1024)
     memset(scaleGM, 0, shape_scale);
     memset(yGM, 0, shape_y);
 
+    // 已知值输入：x[i]=i%17, scale=0.5, shift=2.0 → 期望 y = 1.5*x + 2
+    {
+        float* xF = reinterpret_cast<float*>(xGM);
+        float* scaleF = reinterpret_cast<float*>(scaleGM);
+        float* shiftF = reinterpret_cast<float*>(shiftGM);
+        size_t nX = shape_x / sizeof(float);
+        size_t nS = shape_scale / sizeof(float);
+        for (size_t i = 0; i < nX; i++) {
+            xF[i] = static_cast<float>(i % 17);
+        }
+        for (size_t i = 0; i < nS; i++) {
+            scaleF[i] = 0.5f;
+            shiftF[i] = 2.0f;
+        }
+    }
+
     ModulateTilingData* tilingData = reinterpret_cast<ModulateTilingData*>(tiling);
     tilingData->inputB = 16;
     tilingData->inputL = 8;
@@ -379,6 +619,22 @@ TEST_F(modulate_test, modulate_kernel_test_without_shift_16_8_1024)
 
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(modulate, 2, xGM, scaleGM, shiftGM, yGM, workspace, (uint8_t*)(tilingData));
+
+    // 逐元素校验：y = x * (1 + scale) + shift = 1.5*x + 2
+    {
+        const float* yF = reinterpret_cast<const float*>(yGM);
+        const float* xF = reinterpret_cast<const float*>(xGM);
+        size_t n = shape_y / sizeof(float);
+        for (size_t i = 0; i < n; i++) {
+            float expected = xF[i] * 1.5f + 2.0f;
+            if (yF[i] != expected) {
+                printf("modulate mismatch at %zu: expected %f, got %f
+", i, expected, yF[i]);
+                ASSERT_EQ(yF[i], expected);
+                break;
+            }
+        }
+    }
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
     AscendC::GmFree((void*)xGM);
