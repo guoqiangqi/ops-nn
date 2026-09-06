@@ -33,7 +33,6 @@ constexpr uint64_t MX_L0C_PINGPONG_SCALE_KL1_TARGET = 2048UL;
 constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT = 128UL * 1024UL * 1024UL;
 // Keep A full-load if repeated A reads exceed this share of non-full-load GM traffic.
 constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
-constexpr double MTE2_BW_UTILIZATION = 0.9;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
@@ -82,7 +81,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ResetTilingData()
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
-    return IsTensorapiCapable() && inputParams_.batchC == 1UL;
+    return IsTensorApiEnabled() && inputParams_.batchC == 1UL;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step,
@@ -109,7 +108,7 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
-    return IsTensorapiCapable() ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+    return IsTensorApiEnabled() ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
                                   static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
 
@@ -246,11 +245,11 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum()
 
     // A full-load uses the third buffer only for the B-side pipeline. Otherwise, keep the current stepK and enable
     // triple-buffer only when the current double buffer cannot cover K and MTE2 is expected to dominate.
-    const bool canUseCurrentThreeBuffer = isAFullLoad_ ||
-                                          (isCurrentTwoBufferNotOverK &&
-                                           IsMxMte2Bound(
-                                               qmmv3_tiling_const::ASCEND_950_MAX_HBM_BW_TBPS * MTE2_BW_UTILIZATION,
-                                               qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS * MTE2_BW_UTILIZATION));
+    const bool canUseCurrentThreeBuffer = isAFullLoad_ || (isCurrentTwoBufferNotOverK &&
+                                                           IsMte2Bound(qmmv3_tiling_const::ASCEND_950_MAX_HBM_BW_TBPS *
+                                                                           qmmv3_tiling_const::MTE2_BW_UTILIZATION,
+                                                                       qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS *
+                                                                           qmmv3_tiling_const::MTE2_BW_UTILIZATION));
     if (canUseCurrentThreeBuffer && CanFitL1BufferNum(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
         ApplyMultiBufferL1Tiling(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER);
         return;
@@ -348,8 +347,10 @@ uint32_t AdaptiveSlidingWindowMXBasicAPITiling::SelectL1BufferNum(const MxL1Esti
     }
     const bool canUseThreeBuffer = params.isAFullLoad ||
                                    (params.kL1 * qmmv3_tiling_const::L1_TWO_BUFFER < inputParams_.kSize &&
-                                    IsMxMte2Bound(qmmv3_tiling_const::ASCEND_950_MAX_HBM_BW_TBPS * MTE2_BW_UTILIZATION,
-                                                  qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS * MTE2_BW_UTILIZATION));
+                                    IsMte2Bound(qmmv3_tiling_const::ASCEND_950_MAX_HBM_BW_TBPS *
+                                                    qmmv3_tiling_const::MTE2_BW_UTILIZATION,
+                                                qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS *
+                                                    qmmv3_tiling_const::MTE2_BW_UTILIZATION));
     if (canUseThreeBuffer && CanFitL1BufferNum(params, qmmv3_tiling_const::L1_THREE_BUFFER)) {
         return qmmv3_tiling_const::L1_THREE_BUFFER;
     }
@@ -359,7 +360,7 @@ uint32_t AdaptiveSlidingWindowMXBasicAPITiling::SelectL1BufferNum(const MxL1Esti
 bool AdaptiveSlidingWindowMXBasicAPITiling::CanFitL1BufferNum(const MxL1EstimateParams& params,
                                                               uint32_t l1BufferNum) const
 {
-    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && !IsTensorapiCapable()) {
+    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && !IsTensorApiEnabled()) {
         return false;
     }
     return CalcUsedL1Size(params, l1BufferNum) <= aicoreParams_.l1Size;
@@ -435,7 +436,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::ShouldKeepAFullLoadByRepeatLoadRatio
     return repeatABytes / totalLoadBytes > REPEAT_A_LOAD_RATIO_THRESHOLD;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::IsMxMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const
 {
     const uint64_t usedCoreNum = CalUsedCoreNum();
     if (gmBandwidthTbps <= 0.0 || l2BandwidthTbps <= 0.0 || adaptiveWin_.baseM == 0UL || adaptiveWin_.baseN == 0UL ||
@@ -443,22 +444,14 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::IsMxMte2Bound(double gmBandwidthTbps
         return false;
     }
 
-    const uint64_t aInnerAxis = inputParams_.transA ? inputParams_.mSize : inputParams_.kSize;
-    const uint64_t bInnerAxis = inputParams_.transB ? inputParams_.kSize : inputParams_.nSize;
-    const bool isInnerAxisAligned = GetSizeWithDataType(aInnerAxis, inputParams_.aDtype) %
-                                            qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE ==
-                                        0UL &&
-                                    GetSizeWithDataType(bInnerAxis, inputParams_.bDtype) %
-                                            qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE ==
-                                        0UL;
-    if (!isInnerAxisAligned) {
+    if (!AreOperandInnerAxesAligned()) {
         return true;
     }
 
-    return EstimateMxMte2TimeUs(gmBandwidthTbps, l2BandwidthTbps) > EstimateMxCubeTimeUs();
+    return EstimateMte2TimeUs(gmBandwidthTbps, l2BandwidthTbps) > EstimateMacTimeUs();
 }
 
-double AdaptiveSlidingWindowMXBasicAPITiling::EstimateMxMte2TimeUs(double gmBandwidthTbps, double l2BandwidthTbps) const
+double AdaptiveSlidingWindowMXBasicAPITiling::EstimateMte2TimeUs(double gmBandwidthTbps, double l2BandwidthTbps) const
 {
     const double singleRoundABytes = static_cast<double>(
         CalcMxFullKLoadSize(inputParams_.mSize, inputParams_.aDtype, inputParams_.perTokenScaleDtype));
@@ -470,34 +463,18 @@ double AdaptiveSlidingWindowMXBasicAPITiling::EstimateMxMte2TimeUs(double gmBand
     const uint64_t mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
     const uint64_t nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
     const uint64_t batchCount = std::max<uint64_t>(1UL, inputParams_.batchC);
-    const uint64_t aLoadCount = batchCount * (isAFullLoad_ ? 1UL : nBlockCnt);
+    // IsMte2Bound is reached only by a non-full plan, so A is loaded once for every N block.
+    const uint64_t aLoadCount = batchCount * nBlockCnt;
     const uint64_t bLoadCount = batchCount * mBlockCnt;
     const uint64_t biasLoadCount = inputParams_.hasBias ? batchCount * mBlockCnt : 0UL;
-    const uint64_t aGmLoadCount = std::min<uint64_t>(aLoadCount, std::max<uint64_t>(1UL, inputParams_.batchA));
-    const uint64_t bGmLoadCount = std::min<uint64_t>(bLoadCount, std::max<uint64_t>(1UL, inputParams_.batchB));
-    const uint64_t biasGmLoadCount = std::min<uint64_t>(biasLoadCount, std::max<uint64_t>(1UL, inputParams_.batchBias));
-    const double gmLoadBytes = singleRoundABytes * static_cast<double>(aGmLoadCount) +
-                               singleRoundBBytes * static_cast<double>(bGmLoadCount) +
-                               singleRoundBiasBytes * static_cast<double>(biasGmLoadCount);
-    const double l2LoadBytes = singleRoundABytes * static_cast<double>(aLoadCount - aGmLoadCount) +
-                               singleRoundBBytes * static_cast<double>(bLoadCount - bGmLoadCount) +
-                               singleRoundBiasBytes * static_cast<double>(biasLoadCount - biasGmLoadCount);
-    return gmLoadBytes / (gmBandwidthTbps * qmmv3_tiling_const::BYTES_PER_US_PER_TBPS) +
-           l2LoadBytes / (l2BandwidthTbps * qmmv3_tiling_const::BYTES_PER_US_PER_TBPS);
+    const Mte2LoadEstimate estimate = {singleRoundABytes, singleRoundBBytes, singleRoundBiasBytes,
+                                       aLoadCount,        bLoadCount,        biasLoadCount};
+    return EstimateMte2LoadTimeUs(estimate, gmBandwidthTbps, l2BandwidthTbps);
 }
 
-double AdaptiveSlidingWindowMXBasicAPITiling::EstimateMxCubeTimeUs() const
+double AdaptiveSlidingWindowMXBasicAPITiling::EstimateMacTimeUs() const
 {
-    const uint64_t alignedM = ops::CeilAlign(inputParams_.mSize, qmmv3_tiling_const::CUBE_BLOCK);
-    const uint64_t alignedN = ops::CeilAlign(inputParams_.nSize, qmmv3_tiling_const::CUBE_BLOCK);
-    const uint64_t alignedK = ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
-    const uint64_t batchCount = std::max<uint64_t>(1UL, inputParams_.batchC);
-    const double totalCubeMacs = static_cast<double>(batchCount) * static_cast<double>(alignedM) *
-                                 static_cast<double>(alignedN) * static_cast<double>(alignedK);
-    const double cubeMacsPerCycle = static_cast<double>(
-        GetShapeWithDataType(qmmv3_tiling_const::MXFP8_CUBE_MACS_PER_CYCLE, inputParams_.aDtype));
-    return totalCubeMacs / static_cast<double>(CalUsedCoreNum()) / cubeMacsPerCycle /
-           qmmv3_tiling_const::ASCEND_950_CUBE_FREQ_MHZ;
+    return EstimateMatmulMacTimeUs(qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
