@@ -20,7 +20,7 @@
 #include "exe_graph/runtime/shape.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tiling_context.h"
-#include "graph/types.h"
+#include "graph/ge_error_codes.h"
 #include "platform/soc_spec.h"
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
@@ -74,6 +74,16 @@ public:
     ge::graphStatus PostTiling() override;
 
 protected:
+    struct Mte2LoadEstimate {
+        double singleRoundABytes;
+        double singleRoundBBytes;
+        double singleRoundBiasBytes;
+        uint64_t aLoadCount;
+        uint64_t bLoadCount;
+        uint64_t biasLoadCount;
+    };
+
+    virtual bool IsTensorApiEnabled() const { return IsTensorapiCapable(); }
     virtual void ResetTilingData();
     ge::graphStatus CheckContext() override;
     ge::graphStatus CalcUbTiling() override;
@@ -90,6 +100,10 @@ protected:
     void SetBf16Compat();
     virtual void SetTilingData();
     uint32_t CalUsedCoreNum() const;
+    bool AreOperandInnerAxesAligned() const;
+    double EstimateMte2LoadTimeUs(const Mte2LoadEstimate& estimate, double gmBandwidthTbps,
+                                  double l2BandwidthTbps) const;
+    double EstimateMatmulMacTimeUs(uint64_t kAlignSize) const;
     virtual bool CalcBasicBlock();
     virtual void CalcTailBasicBlock();
     virtual void CalcTailBasicBlockAfullLoad();
