@@ -40,6 +40,7 @@ const size_t kMaxInputNum = 2;
 const size_t kBroadCastLabelLen = 3;
 const size_t kEquationPartNum = 2;
 const size_t kEllipsisTailLen = 2;
+const size_t kArrowLen = 2;
 const size_t kMergedFreeDimNum = 2;
 const size_t kDim1D = 1;
 const size_t kDim2D = 2;
@@ -707,13 +708,46 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
         }
     }
 
+    // Check inflated output (repeated labels in output equation are not supported)
+    std::string rhs = equation.substr(arrowPos + kArrowLen);
+    std::set<char> outLabels;
+    for (char label : rhs) {
+        if (!isalpha(label)) {
+            continue;
+        }
+        if (outLabels.count(label) > 0) {
+            OPS_LOG_D(kPassName.c_str(), "Inflated output not supported, equation: %s.", equation.c_str());
+            return false;
+        }
+        outLabels.insert(label);
+    }
+
+    // Check output label count consistency with output dim num
+    TensorDesc outputDesc;
+    if (matchedNode.GetOutputDesc(0, outputDesc) == GRAPH_SUCCESS) {
+        size_t outDimNum = outputDesc.GetShape().GetDimNum();
+        bool outHasEllipsis = rhs.find(kBroadCastLabel) != std::string::npos;
+        if (outHasEllipsis) {
+            if (outLabels.size() > outDimNum) {
+                OPS_LOG_D(kPassName.c_str(), "Output label count %zu > output dim num %zu (ellipsis).",
+                          outLabels.size(), outDimNum);
+                return false;
+            }
+        } else if (outLabels.size() != outDimNum) {
+            OPS_LOG_D(kPassName.c_str(), "Output label count %zu != output dim num %zu.", outLabels.size(), outDimNum);
+            return false;
+        }
+    }
+
     // Check input shapes for overflow and dimension count consistency
+    std::vector<DataType> inputDtypes;
     for (size_t idx = 0; idx < matchedNode.GetInputsSize(); ++idx) {
         TensorDesc inputDesc;
         if (matchedNode.GetInputDesc(idx, inputDesc) != GRAPH_SUCCESS) {
             OPS_LOG_D(kPassName.c_str(), "Failed to get input desc %zu.", idx);
             return false;
         }
+        inputDtypes.emplace_back(inputDesc.GetDataType());
         auto dimNum = inputDesc.GetShape().GetDimNum();
         if (idx < inEquations.size()) {
             const auto& inEq = inEquations[idx];
@@ -747,6 +781,14 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
                 }
                 product *= dim;
             }
+        }
+    }
+
+    // Check input dtype consistency (matmul based decomposition requires same dtype for all inputs)
+    for (size_t idx = 1; idx < inputDtypes.size(); ++idx) {
+        if (inputDtypes[idx] != inputDtypes[0]) {
+            OPS_LOG_D(kPassName.c_str(), "Input %zu dtype mismatch with input 0, equation: %s.", idx, equation.c_str());
+            return false;
         }
     }
 
