@@ -73,6 +73,14 @@ static ge::graphStatus InferShape4AddRmsNormCast(gert::InferShapeContext* contex
         }
     }
 
+    // x1为空tensor时rstd也必须为空tensor(与接口资料约束一致)。当0仅出现在norm维时,
+    // 通用规则会推导出非空rstd(如x1=(4,0), gamma=(0,)推导出(4,1)), 此时使用(0,)作为
+    // rstd的空tensor shape。aclnn接口的输出tensor由调用方传入, 调用方也需遵循相同规则。
+    if (x1Shape->GetShapeSize() == 0 && rstdShape->GetShapeSize() != 0) {
+        rstdShape->SetDimNum(1);
+        rstdShape->SetDim(0, 0);
+    }
+
     OP_LOGD(context, "End to do InferShape4AddRmsNormCast");
     return GRAPH_SUCCESS;
 }
