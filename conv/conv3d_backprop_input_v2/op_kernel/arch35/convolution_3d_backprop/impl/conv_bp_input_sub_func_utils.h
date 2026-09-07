@@ -19,6 +19,7 @@
 #include "../../../../inc/platform.h"
 #include "../../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "../../../../inc/macro.h"
+#include "basic_api/kernel_basic_intf.h"
 
 using AscendC::DivCeil;
 using AscendC::GlobalTensor;
@@ -33,19 +34,20 @@ constexpr uint8_t FLAG_MTE1_ID_2 = 7;
 constexpr uint8_t FLAG_FIXP_ID = 8;
 constexpr uint8_t FLAG_MTE2_VEC_ID = 9;
 // 静态事件ID（硬件限制0-7），编号与l1bank动态分配序号1:1对应；同一方向池内互不重叠
+// 类型必须为event_t：保证SetFlag/WaitFlag重载分派与动态id版本完全一致
 // A1/B1采用双方向同号：MTE1_MTE2(释放)/MTE2_MTE1(就绪)用同一编号
-constexpr uint8_t EVENT_ID_A1_PING = 0;
-constexpr uint8_t EVENT_ID_A1_PONG = 1;
-constexpr uint8_t EVENT_ID_B1_PING = 2;
-constexpr uint8_t EVENT_ID_B1_PONG = 3;
-constexpr uint8_t EVENT_ID_BIAS_L1 = 4; // MTE1_MTE2:bias L1缓冲释放
-constexpr uint8_t EVENT_ID_BIAS_BT = 0; // MTE2_MTE1:bias搬BT自配对
-constexpr uint8_t EVENT_ID_L0C_PING = 0; // FIX_M:释放 / M_FIX:消耗
-constexpr uint8_t EVENT_ID_L0C_PONG = 1;
-constexpr uint8_t EVENT_ID_L0A_PING = 0; // MTE1_M:就绪 / M_MTE1:消耗
-constexpr uint8_t EVENT_ID_L0A_PONG = 1;
-constexpr uint8_t EVENT_ID_BT = 0;     // M_MTE1:BT缓冲（与98a4e4e07动态分配值一致，arch35无框架预占用）
-constexpr uint8_t EVENT_ID_SCALE = 0;  // FIX_MTE2 / MTE2_FIX:scale
+constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(0);
+constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(1);
+constexpr event_t EVENT_ID_B1_PING = static_cast<event_t>(2);
+constexpr event_t EVENT_ID_B1_PONG = static_cast<event_t>(3);
+constexpr event_t EVENT_ID_BIAS_L1 = static_cast<event_t>(4); // MTE1_MTE2:bias L1缓冲释放
+constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(0); // MTE2_MTE1:bias搬BT自配对
+constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(0); // FIX_M:释放 / M_FIX:消耗
+constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(1);
+constexpr event_t EVENT_ID_L0A_PING = static_cast<event_t>(0); // MTE1_M:就绪 / M_MTE1:消耗
+constexpr event_t EVENT_ID_L0A_PONG = static_cast<event_t>(1);
+constexpr event_t EVENT_ID_BT = static_cast<event_t>(0);     // M_MTE1:BT缓冲
+constexpr event_t EVENT_ID_SCALE = static_cast<event_t>(0);  // FIX_MTE2 / MTE2_FIX:scale
 constexpr uint8_t SYNC_MODE = 4;
 constexpr uint8_t CROSS_CORE_FLAG_ID_MAX = 16;
 constexpr uint8_t GROUP_NDDMA_DIM_NUM = 4;
