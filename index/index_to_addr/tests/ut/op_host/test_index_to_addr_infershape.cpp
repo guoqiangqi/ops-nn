@@ -52,8 +52,9 @@ TEST_F(IndexToAddrInfershapeTest, rt2_infershape_uses_block_size)
 
     ASSERT_NE(op_impl, nullptr);
     ASSERT_NE(op_impl->infer_shape, nullptr);
-    ASSERT_EQ(op_impl->infer_shape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(output_shape, gert::Shape({8, 4}));
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(op_impl->infer_shape(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(*context->GetOutputShape(0), gert::Shape({8, 4}));
 }
 
 TEST_F(IndexToAddrInfershapeTest, rt2_inferdatatype_copies_base_addr_dtype)
