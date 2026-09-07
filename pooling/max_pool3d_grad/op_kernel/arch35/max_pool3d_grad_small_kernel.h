@@ -95,20 +95,21 @@ public:
     __aicore__ inline void ProcessNoArgmaxBlock();
 
     // 大 kernel 正向方法
-    __aicore__ inline void ForwardBigKernel(__ubuf__ TYPE_ORIG_X* inputAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr);
-    __aicore__ inline void CalcKernelSize(int64_t highIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx,
-                                           int64_t& curKD, int64_t& curKH, int64_t& curKW,
-                                           int64_t& curInOffset, int64_t& curOriginIndex);
-    __aicore__ inline void NoSplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW,
-                                                 int64_t curInOffset, int64_t curOriginIndex,
-                                                 int64_t bufferOffset, __ubuf__ TYPE_ORIG_X* inputAddr);
-    __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW,
-                                               int64_t curInOffset, int64_t curOriginIndex,
-                                               int64_t bufferOffset, __ubuf__ TYPE_ORIG_X* inputAddr);
+    __aicore__ inline void ForwardBigKernel();
+    __aicore__ inline void InitMergeBufferBigKernel();
+    __aicore__ inline void InitMergeBuffer(int64_t bufferOffset, int64_t initIndex);
+    __aicore__ inline void CopyInMultiRows_3D(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopD);
+    __aicore__ inline void CopyInSingleRow_3D(int64_t offset, int64_t blockLen);
+    __aicore__ inline void CalcKernelSize(int64_t highIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx, int64_t& curKD,
+                                          int64_t& curKH, int64_t& curKW, int64_t& curInOffset,
+                                          int64_t& curOriginIndex);
+    __aicore__ inline void NoSplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset,
+                                                int64_t curOriginIndex, int64_t bufferOffset);
+    __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset,
+                                              int64_t curOriginIndex, int64_t bufferOffset);
     template <bool MERGE, bool SPLITKW>
-    __aicore__ inline void ComputeSingleArgmax(int64_t dataCount, int64_t curKW,
-                                                int64_t curOriginIndex, int64_t bufferOffset,
-                                                __ubuf__ TYPE_ORIG_X* inputAddr);
+    __aicore__ inline void ComputeSingleArgmax(int64_t dataCount, int64_t curKW, int64_t curOriginIndex,
+                                               int64_t bufferOffset);
 
     TPipe& pipe_;
     const Pool3DGradNCDHWTilingData& tilingData_;
@@ -248,6 +249,8 @@ public:
     bool IS_PAD = false;
     bool isBigKernel_ = false;
     int64_t maxCount_ = 0;
+    TBuf<TPosition::VECCALC> maxValBufBigKernel_;
+    constexpr static int64_t MERGE_BUF_ALIGN = 256;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
@@ -282,15 +285,15 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     if (IS_PAD) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
     }
-    
+
     // TBufPool alias: forward/backward 分时复用同一块 UB
     int64_t forwardSize = tilingData_.inputBufferSize * BUFFER_NUM;
     int64_t backwardSize = gradBufferSize_ * BUFFER_NUM + outputBufferSize_ * BUFFER_NUM;
     totalStageBufferSize_ = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-    
+
     pipe_.InitBufPool(forwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_));
     pipe_.InitBufPool(backwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_), forwardBufPool_);
-    
+
     // 大 kernel 专属变量
     isBigKernel_ = tilingData_.isBigKernel;
     if (isBigKernel_) {
@@ -302,6 +305,7 @@ template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::InitForwardStageBuffers()
 {
     forwardBufPool_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.inputBufferSize));
+    forwardBufPool_.InitBuffer(maxValBufBigKernel_, static_cast<uint32_t>(MERGE_BUF_ALIGN));
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -664,15 +668,12 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
             backwardBufPool_.Reset();
             continue;
         }
-        
+
         if (isBigKernel_) {
             // === 大 kernel 正向：逐位置 MaxPool + argmax ===
-            __ubuf__ TYPE_ORIG_X* inputAddr = 
-                (__ubuf__ TYPE_ORIG_X*)forwardBufPool_.AllocBuffer(tilingData_.inputBufferSize);
-            __ubuf__ TYPE_ARGMAX* argmaxAddr = 
-                (__ubuf__ TYPE_ARGMAX*)argmaxBuff_.Get<TYPE_ARGMAX>().GetPhyAddr();
-            
-            ForwardBigKernel(inputAddr, argmaxAddr);
+            InitForwardStageBuffers();
+            InitMergeBufferBigKernel();
+            ForwardBigKernel();
             forwardBufPool_.Reset();
         } else {
             // === 小 kernel 正向：Gather 路径 ===
@@ -681,7 +682,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
             ForwardCompute();
             forwardBufPool_.Reset();
         }
-        
+
         // === Backward: grad → Scatter → output ===
         InitBackwardStageBuffers();
         CopyInBackward();
