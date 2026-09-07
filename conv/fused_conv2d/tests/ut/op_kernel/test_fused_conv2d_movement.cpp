@@ -708,3 +708,283 @@ TEST_F(FusedConv2dMovement, mmad_params_assembly)
         EXPECT_EQ(p.m, 32);
     }
 }
+
+// ===========================================================================
+// 探针 6：int8 通路的**数值**。
+//
+// 这是 fp16 通路做不到的事。CPU 仿真里 f162s32 根本不存在，所以 fp16 的 mmad 被
+// 整条跳过；而 int8 的 mad(int32*, int8*, int8*, ...) 有实现，两条 backfill 对
+// int8 还都是**数学上精确**的：
+//   mad 的 backfill 丢掉 fixShiftVal —— int8 走通用分支，它本来就是 0；
+//   copy_cbuf_to_bt 的 backfill 用 convControl = 0 —— bias 是 int32，dst/src
+//   同型，本来选的就是 0（kernel_operator_data_copy_intf_impl.h:465）。
+//
+// 所以下面这些结论对真机同样成立，不是"仿真里凑巧对"。
+//
+// 这里不用 geometry 的 dtype 别名（那被 DTYPE_X 宏定死成 fp16 了），而是直接用
+// 显式的 int8_t/int32_t 驱动那些**模板**包装 —— 同一个 UT 二进制里就能验 int8。
+//
+// 三件事，都是 fp16 通路至今没验证过的：
+//   1. cmatrixInitVal 到底清不清零 L0C
+//   2. cmatrixSource = 1 时 bias 有没有真的从 BT 进 L0C   <- a50e136a 那个 bug
+//   3. 标量 REQ8 的缩放语义，以及新写的 NCHW 出口
+// ===========================================================================
+namespace {
+constexpr int Q_M = 32;  // 探测用的 M（16 对齐）
+constexpr int Q_K = 32;  // = int8 的 C0，一个 fractal
+constexpr int Q_N = 32;  // 输出通道
+constexpr int Q_L0C_ELEMS = ((Q_N + 15) / 16) * Q_M * 16;
+} // namespace
+
+extern "C" __global__ __aicore__ void fc2d_probe_int8(GM_ADDR aIn, GM_ADDR bIn, GM_ADDR biasIn, GM_ADDR out)
+{
+    TPipe pipe;
+    GlobalTensor<int8_t> ag;
+    ag.SetGlobalBuffer((__gm__ int8_t*)aIn);
+    GlobalTensor<int8_t> bg;
+    bg.SetGlobalBuffer((__gm__ int8_t*)bIn);
+    GlobalTensor<int32_t> biasg;
+    biasg.SetGlobalBuffer((__gm__ int32_t*)biasIn);
+    GlobalTensor<int32_t> og;
+    og.SetGlobalBuffer((__gm__ int32_t*)out);
+
+    LocalTensor<int8_t> l0a = TensorAt<TPosition::A2, int8_t>(K::L0A_S0_ADDR, Q_M * Q_K);
+    LocalTensor<int8_t> l0b = TensorAt<TPosition::B2, int8_t>(K::L0B_ADDR, Q_K * Q_N);
+    LocalTensor<int32_t> l0c = TensorAt<TPosition::CO1, int32_t>(K::L0C_ADDR, Q_L0C_ELEMS);
+    LocalTensor<int32_t> biasL1 = TensorAt<TPosition::A1, int32_t>(K::MID_L1_ADDR, Q_N);
+    DBuff<int32_t, TPosition::C2> bt;
+    bt.InitAt(K::BT_S0_ADDR, K::BT_SLOT_ELEMS);
+
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)l0a.GetPhyAddr(), (const void*)ag.GetPhyAddr(0), (size_t)Q_M * Q_K);
+    std::memcpy((void*)l0b.GetPhyAddr(), (const void*)bg.GetPhyAddr(0), (size_t)Q_K * Q_N);
+    std::memcpy((void*)biasL1.GetPhyAddr(), (const void*)biasg.GetPhyAddr(0), (size_t)Q_N * sizeof(int32_t));
+    std::memset((void*)l0c.GetPhyAddr(), 0x5A, (size_t)Q_L0C_ELEMS * sizeof(int32_t)); // 脏底：清零了才看得出来
+#endif
+    PipeBarrier<PIPE_ALL>();
+
+    // (1) cmatrixInitVal = true 必须把 L0C 清零后再累加
+    MMAD(l0c, l0a, l0b, (uint16_t)Q_M, (uint16_t)Q_K, (uint16_t)Q_N, /*cmatrixInitVal*/true);
+    PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)og.GetPhyAddr(0), (const void*)l0c.GetPhyAddr(), (size_t)Q_L0C_ELEMS * sizeof(int32_t));
+#endif
+
+    // (2) cmatrixInitVal = false 必须在原值上继续累加 -> 应当变成 2 倍
+    MMAD(l0c, l0a, l0b, (uint16_t)Q_M, (uint16_t)Q_K, (uint16_t)Q_N, /*cmatrixInitVal*/false);
+    PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)og.GetPhyAddr(Q_L0C_ELEMS), (const void*)l0c.GetPhyAddr(),
+                (size_t)Q_L0C_ELEMS * sizeof(int32_t));
+#endif
+
+    // (3) MMAD_BIAS：C 取自 BT，结果应当是 bias + A*B（一次，不是累加在上面）
+    L1_TO_BT(bt.get(0), biasL1, Q_N, 0);
+    PipeBarrier<PIPE_ALL>();
+    MMAD_BIAS(l0c, l0a, l0b, bt.get(0), (uint16_t)Q_M, (uint16_t)Q_K, (uint16_t)Q_N);
+    PipeBarrier<PIPE_ALL>();
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)og.GetPhyAddr(2 * Q_L0C_ELEMS), (const void*)l0c.GetPhyAddr(),
+                (size_t)Q_L0C_ELEMS * sizeof(int32_t));
+#endif
+}
+
+TEST_F(FusedConv2dMovement, int8_mmad_and_bias_semantics)
+{
+    std::vector<int8_t> ah((size_t)Q_M * Q_K), bh((size_t)Q_K * Q_N);
+    std::vector<int32_t> bias((size_t)Q_N);
+    for (size_t i = 0; i < ah.size(); ++i) ah[i] = (int8_t)((int)(i * 7 % 61) - 30);
+    for (size_t i = 0; i < bh.size(); ++i) bh[i] = (int8_t)((int)(i * 11 % 53) - 26);
+    for (int i = 0; i < Q_N; ++i) bias[i] = (i + 1) * 1000 - 16000;
+
+    // 逻辑矩阵取值（期望值从这里算）。
+    auto aAt = [&](int m, int k) { return (int)ah[(size_t)m * Q_K + k]; };
+    auto bAt = [&](int k, int n) { return (int)bh[(size_t)k * Q_N + n]; };
+
+    // 送进 L0A / L0B 的必须是 **fractal 排布**，不是行主序。int8 下一个 fractal
+    // 是 512 字节 = 16 x 32：
+    //   L0A  [k1][m1][16 m0][32 k0]
+    //   L0B  [k1][n1][16 n0][32 k0]
+    // 上一版这里直接把行主序 memcpy 进去，于是期望值和设备算的对不上 —— 但那次
+    // 的第 (3) 条和第 (1) 条**内部是自洽的**（got3 - got1 == bias），已经说明
+    // bias 从 BT 进 L0C 这条路是通的，对不上的只是我这边的排布假设。
+    const int MFRAC = (Q_M + 15) / 16;
+    std::vector<int8_t> aFrac((size_t)Q_M * Q_K, 0), bFrac((size_t)Q_K * Q_N, 0);
+    for (int m = 0; m < Q_M; ++m) {
+        for (int k = 0; k < Q_K; ++k) {
+            const size_t off = (size_t)(k / 32) * MFRAC * 512 + (size_t)(m / 16) * 512 + (size_t)(m % 16) * 32 + (k % 32);
+            aFrac[off] = ah[(size_t)m * Q_K + k];
+        }
+    }
+    for (int k = 0; k < Q_K; ++k) {
+        for (int n = 0; n < Q_N; ++n) {
+            const size_t off = (size_t)(k / 32) * ((Q_N + 15) / 16) * 512 + (size_t)(n / 16) * 512 +
+                               (size_t)(n % 16) * 32 + (k % 32);
+            bFrac[off] = bh[(size_t)k * Q_N + n];
+        }
+    }
+
+    uint8_t* aBuf = (uint8_t*)AscendC::GmAlloc(ah.size());
+    uint8_t* bBuf = (uint8_t*)AscendC::GmAlloc(bh.size());
+    uint8_t* biasBuf = (uint8_t*)AscendC::GmAlloc(bias.size() * sizeof(int32_t));
+    uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc((size_t)3 * Q_L0C_ELEMS * sizeof(int32_t));
+    ASSERT_NE(oBuf, nullptr);
+    std::memcpy(aBuf, aFrac.data(), aFrac.size());
+    std::memcpy(bBuf, bFrac.data(), bFrac.size());
+    std::memcpy(biasBuf, bias.data(), bias.size() * sizeof(int32_t));
+    std::memset(oBuf, 0x7F, (size_t)3 * Q_L0C_ELEMS * sizeof(int32_t));
+
+    ICPU_RUN_KF(fc2d_probe_int8, 1, aBuf, bBuf, biasBuf, oBuf);
+
+    const int32_t* out = (const int32_t*)oBuf;
+    // L0C 的排布是 NZ [n1][m][16]
+    auto l0cAt = [&](const int32_t* base, int m, int n) {
+        return base[(size_t)(n / 16) * Q_M * 16 + (size_t)m * 16 + (n % 16)];
+    };
+    long bad1 = 0, bad2 = 0, bad3 = 0;
+    long first1 = -1, first3 = -1;
+    for (int m = 0; m < Q_M; ++m) {
+        for (int n = 0; n < Q_N; ++n) {
+            int64_t acc = 0;
+            for (int k = 0; k < Q_K; ++k) acc += (int64_t)aAt(m, k) * bAt(k, n);
+            const int32_t g1 = l0cAt(out, m, n);
+            const int32_t g2 = l0cAt(out + Q_L0C_ELEMS, m, n);
+            const int32_t g3 = l0cAt(out + 2 * Q_L0C_ELEMS, m, n);
+            if (g1 != (int32_t)acc) { if (first1 < 0) first1 = m * Q_N + n; ++bad1; }
+            if (g2 != (int32_t)(2 * acc)) ++bad2;
+            if (g3 != (int32_t)(acc + bias[n])) { if (first3 < 0) first3 = m * Q_N + n; ++bad3; }
+        }
+    }
+    std::printf("[int8] (1) cmatrixInitVal=1 清零后累加: 不符 %ld / %d", bad1, Q_M * Q_N);
+    if (first1 >= 0) {
+        const int m = (int)first1 / Q_N, n = (int)first1 % Q_N;
+        int64_t acc = 0;
+        for (int k = 0; k < Q_K; ++k) acc += (int64_t)aAt(m, k) * bAt(k, n);
+        std::printf("   首个 m%d n%d: got %d want %lld", m, n, l0cAt(out, m, n), (long long)acc);
+    }
+    std::printf("\n[int8] (2) cmatrixInitVal=0 继续累加（应为 2 倍）: 不符 %ld / %d\n", bad2, Q_M * Q_N);
+    std::printf("[int8] (3) MMAD_BIAS：C 取自 BT（应为 bias + A*B）: 不符 %ld / %d", bad3, Q_M * Q_N);
+    if (first3 >= 0) {
+        const int m = (int)first3 / Q_N, n = (int)first3 % Q_N;
+        int64_t acc = 0;
+        for (int k = 0; k < Q_K; ++k) acc += (int64_t)aAt(m, k) * bAt(k, n);
+        std::printf("   首个 m%d n%d: got %d want %lld", m, n, l0cAt(out + 2 * Q_L0C_ELEMS, m, n),
+                    (long long)(acc + bias[n]));
+    }
+    std::printf("\n");
+
+    AscendC::GmFree(aBuf);
+    AscendC::GmFree(bBuf);
+    AscendC::GmFree(biasBuf);
+    AscendC::GmFree(oBuf);
+    EXPECT_EQ(bad1, 0) << "cmatrixInitVal = 1 没有把 L0C 清零";
+    EXPECT_EQ(bad2, 0) << "cmatrixInitVal = 0 没有在原值上累加";
+    EXPECT_EQ(bad3, 0) << "MMAD_BIAS 的 bias 没有从 BT 进 L0C —— 这正是 a50e136a 那个 bug 的形态";
+}
+
+// ===========================================================================
+// 探针 7：int8 通路的出口 —— 标量 REQ8 + NCHW 排布。
+//
+// 验两件事：
+//   缩放语义   out = saturate_int8( round( acc * scale ) )，scale 由 deqScalar
+//              （一个 float 的位型）给，fixShiftVal 传 0
+//   排布       COLUMN_MAJOR 写出来是 dst[c][pos]，也就是 NCHW —— 这是新写的
+//              L0C2GM_NZ2DN_REQ8，和 fp16 通路取齐，没有沿用旧版的 NHWC
+//
+// scale 取 1/64，acc 全部取 64 的整数倍，这样结果精确、不受舍入方向影响；
+// 另有一组刻意不整除的，用来看饱和和舍入，但不作硬判据。
+// ===========================================================================
+namespace {
+constexpr int R_M = 64;
+constexpr int R_N = 32;
+constexpr int R_PLANE = 256; // 每个通道的平面大小（> R_M，剩下的应保持哨兵不变）
+constexpr int R_L0C_ELEMS = ((R_N + 15) / 16) * R_M * 16;
+} // namespace
+
+extern "C" __global__ __aicore__ void fc2d_probe_req8(GM_ADDR accIn, GM_ADDR out, GM_ADDR scaleBits)
+{
+    TPipe pipe;
+    GlobalTensor<int32_t> ag;
+    ag.SetGlobalBuffer((__gm__ int32_t*)accIn);
+    GlobalTensor<int8_t> og;
+    og.SetGlobalBuffer((__gm__ int8_t*)out);
+    GlobalTensor<uint32_t> sg;
+    sg.SetGlobalBuffer((__gm__ uint32_t*)scaleBits);
+
+    LocalTensor<int32_t> l0c = TensorAt<TPosition::CO1, int32_t>(K::L0C_ADDR, R_L0C_ELEMS);
+    uint64_t deqScalar = 0;
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+    std::memcpy((void*)l0c.GetPhyAddr(), (const void*)ag.GetPhyAddr(0), (size_t)R_L0C_ELEMS * sizeof(int32_t));
+    deqScalar = (uint64_t)(*(const __gm__ uint32_t*)sg.GetPhyAddr(0));
+#endif
+    PipeBarrier<PIPE_ALL>();
+    L0C2GM_NZ2DN_REQ8(og, l0c, R_M, R_N, R_PLANE, R_M, deqScalar, /*reluEn*/false);
+    PipeBarrier<PIPE_ALL>();
+}
+
+TEST_F(FusedConv2dMovement, int8_req8_scale_and_nchw)
+{
+    const float scale = 1.0f / 64.0f;
+    uint32_t scaleBits = 0;
+    std::memcpy(&scaleBits, &scale, sizeof(scaleBits));
+
+    std::vector<int32_t> acc((size_t)R_L0C_ELEMS, 0);
+    // L0C 是 NZ [n1][m][16]
+    auto accSet = [&](int m, int n, int32_t v) {
+        acc[(size_t)(n / 16) * R_M * 16 + (size_t)m * 16 + (n % 16)] = v;
+    };
+    auto want = [&](int m, int n) -> int {
+        // 前一半取 64 的整数倍 -> 精确；后一半刻意不整除，只观察不判死
+        const int q = (m * R_N + n) % 251 - 125;
+        return (m < R_M / 2) ? q * 64 : q * 64 + 17;
+    };
+    for (int m = 0; m < R_M; ++m) {
+        for (int n = 0; n < R_N; ++n) accSet(m, n, want(m, n));
+    }
+
+    uint8_t* aBuf = (uint8_t*)AscendC::GmAlloc((size_t)R_L0C_ELEMS * sizeof(int32_t));
+    uint8_t* oBuf = (uint8_t*)AscendC::GmAlloc((size_t)R_N * R_PLANE);
+    uint8_t* sBuf = (uint8_t*)AscendC::GmAlloc(sizeof(uint32_t));
+    ASSERT_NE(oBuf, nullptr);
+    std::memcpy(aBuf, acc.data(), (size_t)R_L0C_ELEMS * sizeof(int32_t));
+    std::memcpy(sBuf, &scaleBits, sizeof(scaleBits));
+    std::memset(oBuf, 0x7F, (size_t)R_N * R_PLANE);
+
+    ICPU_RUN_KF(fc2d_probe_req8, 1, aBuf, oBuf, sBuf);
+
+    const int8_t* out = (const int8_t*)oBuf;
+    long badExact = 0, firstBad = -1, touchedBeyond = 0;
+    long roundOff = 0;
+    for (int c = 0; c < R_N; ++c) {
+        for (int m = 0; m < R_M; ++m) {
+            const int a = want(m, c);
+            int ref = a / 64; // 前一半精确
+            if (ref > 127) ref = 127;
+            if (ref < -128) ref = -128;
+            const int got = (int)out[(size_t)c * R_PLANE + m];
+            if (m < R_M / 2) {
+                if (got != ref) { if (firstBad < 0) firstBad = c * R_PLANE + m; ++badExact; }
+            } else if (got != ref) {
+                ++roundOff; // 不整除的那一半，只统计
+            }
+        }
+        // 平面里 m >= R_M 的部分不该被碰过
+        for (int i = R_M; i < R_PLANE; ++i) {
+            if ((uint8_t)out[(size_t)c * R_PLANE + i] != 0x7F) ++touchedBeyond;
+        }
+    }
+    std::printf("[int8] REQ8 缩放 scale=1/64，精确的那一半: 不符 %ld / %d", badExact, R_N * R_M / 2);
+    if (firstBad >= 0) {
+        const int c = (int)(firstBad / R_PLANE), m = (int)(firstBad % R_PLANE);
+        std::printf("   首个 c%d m%d: got %d want %d", c, m, (int)out[firstBad], want(m, c) / 64);
+    }
+    std::printf("\n[int8] REQ8 排布 NCHW：平面内 m >= %d 的位置被写过 %ld 个（应为 0）\n", R_M, touchedBeyond);
+    std::printf("[int8] 不整除的那一半与截断模型不同的有 %ld / %d 个（只观察，舍入方向未判定）\n",
+                roundOff, R_N * R_M / 2);
+
+    AscendC::GmFree(aBuf);
+    AscendC::GmFree(oBuf);
+    AscendC::GmFree(sBuf);
+    EXPECT_EQ(badExact, 0) << "REQ8 的缩放语义和 out = acc * scale 对不上";
+    EXPECT_EQ(touchedBeyond, 0) << "COLUMN_MAJOR 的通道行距不对 —— 写出界了，排布不是 NCHW";
+}
