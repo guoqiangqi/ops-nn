@@ -19,6 +19,7 @@
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output_arch35.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
+#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h"
 
 using namespace AscendC;
 
@@ -42,6 +43,21 @@ template <uint8_t loadB2Condition, uint8_t kernelSplitMode, uint8_t groupConvMod
 __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
                                                       GM_ADDR offset_w, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
 {
+    GET_TILING_DATA(tilingData, tiling);
+#if defined(__DAV_310R6__)
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+#endif
+
+    if constexpr (Conv3DPolyphaseContract::IsNoUserWorkspaceSelector(
+                      loadB2Condition, kernelSplitMode, groupConvMode, isBasicBlockTiling, loadB1Condition)) {
+        Conv3dDxOneDimWTilePolyphase op;
+        op.Init(filter, x, y, tilingData, bias, nullptr);
+        op.Process();
+        return;
+    }
+
     if (workSpace == nullptr) {
         return;
     }
@@ -50,45 +66,25 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
     if (usrWsp == nullptr) {
         return;
     }
-    GET_TILING_DATA(tilingData, tiling);
-#if defined(__DAV_310R6__)
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-#endif
-
-    // The embedded W-tile policies own the complete InnerProduct prelude.
-    // Keep one OswBlock type/instance for every route, while preserving the
-    // existing common prelude for ordinary Osw, small-kernel and split-kernel
-    // tuples.
-    static_assert(loadB1Condition != Conv3DInnerProductWTileContract::kOneDimLoadB1 || isBasicBlockTiling,
-                  "embedded b1=5 tuples must use basic-block tiling");
-    static_assert(loadB1Condition != Conv3DInnerProductWTileContract::kP9LoadB1 || isBasicBlockTiling,
-                  "embedded b1=5 tuples must use basic-block tiling");
-    static_assert(loadB1Condition != Conv3DInnerProductWTileContract::kOneDimLoadB1 ||
-                      Conv3DInnerProductWTileContract::IsEmbeddedSelectorTuple(
+    static_assert(loadB2Condition == Conv3DPolyphaseContract::kLoadB2 ||
+                      loadB1Condition != Conv3DInnerProductWTileContract::kOneDimLoadB1 || isBasicBlockTiling,
+                  "1D W tile 必须使用 basic-block tiling");
+    static_assert(loadB2Condition == Conv3DPolyphaseContract::kLoadB2 ||
+                      loadB1Condition != Conv3DInnerProductWTileContract::kOneDimLoadB1 ||
+                      Conv3DInnerProductWTileContract::IsOneDimSelectorTuple(
                           loadB2Condition, kernelSplitMode, groupConvMode, isBasicBlockTiling, loadB1Condition),
-                  "unknown b1=5 selector tuple cannot enter OswBlock");
-    static_assert(loadB1Condition != Conv3DInnerProductWTileContract::kP9LoadB1 ||
-                      Conv3DInnerProductWTileContract::IsEmbeddedSelectorTuple(
-                          loadB2Condition, kernelSplitMode, groupConvMode, isBasicBlockTiling, loadB1Condition),
-                  "unknown b1=5 selector tuple cannot enter OswBlock");
-    using TransposeOswBlock =
-        Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
-                         loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition>;
-    if constexpr (!TransposeOswBlock::kOwnsInnerProductPrelude) {
-        if (tilingData.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
-            Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
-            opInitOutput.Init(y, tilingData);
-            opInitOutput.Process(y);
-            opInitOutput.Destroy();
-        }
+                  "未知 b1=5 selector 不能进入 RowC");
+    if (tilingData.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
+        Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
+        opInitOutput.Init(y, tilingData);
+        opInitOutput.Process(y);
+        opInitOutput.Destroy();
+    }
 
-        if ASCEND_IS_AIV {
-            if (tilingData.enableVecTrans) {
-                // VecTranspose
-                CONV3D_DX_OP_VECTRANSPOSE(DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER>);
-            }
+    if ASCEND_IS_AIV {
+        if (tilingData.enableVecTrans) {
+            // 权重前置转置。
+            CONV3D_DX_OP_VECTRANSPOSE(DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER>);
         }
     }
 

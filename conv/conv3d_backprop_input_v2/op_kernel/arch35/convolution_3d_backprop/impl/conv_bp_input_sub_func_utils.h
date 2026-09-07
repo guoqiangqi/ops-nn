@@ -19,6 +19,7 @@
 #include "../../../../inc/platform.h"
 #include "../../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "../../../../inc/macro.h"
+#include "../../conv3d_backprop_input_v2/conv3d_dx_inner_product_w_tile_contract.h"
 
 using AscendC::DivCeil;
 using AscendC::GlobalTensor;
@@ -63,6 +64,23 @@ static __aicore__ inline uint32_t AlignDown(uint32_t a, uint32_t rnd) { return (
 static __aicore__ inline uint32_t AlignUpByDtype(uint32_t a, uint32_t dtypeBit)
 {
     return ((a + ((1 << dtypeBit) - 1)) >> dtypeBit) << dtypeBit;
+}
+
+template <class Intf>
+static __aicore__ inline bool UseLocalizedOneDimRowCA1(Intf* self)
+{
+    if constexpr (!Intf::conv3dConfig.enableLocalizedOneDimRowCA1 ||
+                  Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL ||
+                  Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1 ||
+                  Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY ||
+                  Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE ||
+                  Intf::conv3dConfig.enableC04Flag) {
+        return false;
+    }
+    const auto* tiling = self->ctx.tiling_;
+    return tiling->di == 1U && tiling->hi == 1U && tiling->dout == 1U && tiling->ho == 1U &&
+           tiling->dk == 1U && tiling->hk == 1U && tiling->singleCoreDin == 1U &&
+           tiling->singleCoreM != 0U;
 }
 
 template <class Intf>

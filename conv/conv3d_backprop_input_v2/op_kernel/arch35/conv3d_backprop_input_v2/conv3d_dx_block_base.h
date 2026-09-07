@@ -64,7 +64,7 @@ template <typename filterType, int filterFormat, typename dedyType, int dedyForm
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
           uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scale0Type = uint64_t,
           int scale0Format = FORMAT_MAX, typename y1Type = yType, typename scale1Type = scale0Type,
-          int scale1Format = scale0Format>
+          int scale1Format = scale0Format, bool enableLocalizedOneDimRowCA1 = false>
 class Conv3dDxBase {
 protected:
     static constexpr Convolution3DBackprop::CubeFormat filterCubeFormat = GetFormat(filterFormat);
@@ -80,7 +80,8 @@ protected:
     using biasDxType = Convolution3DBackprop::ConvType<TPosition::GM, biasCubeFormat, biasType>;
     using scale0DxType = Convolution3DBackprop::ConvType<TPosition::GM, GetScaleFormat(scale0Format), scale0Type>;
     using scale1DxType = Convolution3DBackprop::ConvType<TPosition::GM, GetScaleFormat(scale1Format), scale1Type>;
-    static constexpr Conv3dConfig conv3dConfig = {b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag};
+    static constexpr Conv3dConfig conv3dConfig = {
+        b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, enableLocalizedOneDimRowCA1};
     Convolution3DBackprop::Conv3DBackpropInput<filterDxType, inputSizeDxType, dedyDxType, yDxType, biasDxType,
                                                scale0DxType, conv3dConfig, y1DxType, scale1DxType>
         dedx_;

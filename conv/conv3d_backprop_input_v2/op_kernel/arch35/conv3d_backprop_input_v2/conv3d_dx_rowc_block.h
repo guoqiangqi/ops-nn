@@ -18,7 +18,6 @@
 #include "conv3d_dx_block_base.h"
 #include "../../../inc/macro.h"
 #include "conv3d_dx_inner_product_w_tile_contract.h"
-#include "conv3d_dx_inner_product_w_tile.h"
 
 namespace AscendC {
 constexpr uint8_t LOOP_DNM = 1;
@@ -27,15 +26,8 @@ constexpr uint8_t LOOP_MDN = 3;
 static constexpr uint8_t SYNC_MODE2 = 2;
 static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
 constexpr int BLOCK_CUBE_ALIGN_BITS = 4;
-
-// The embedded InnerProduct policies own their complete initialization and
-// processing pipeline.  Keep the public OswBlock type and entry point shared
-// with the regular path, but do not carry the regular block's large runtime
-// state in an embedded launch.  In particular, this avoids constructing a
-// Conv3dDxBase object whose members are never initialized/used by the
-// embedded policy and which can change the generated kernel entry layout.
-class Conv3dDxOswEmbeddedBase {
-};
+static_assert(Conv3DInnerProductWTileContract::kOneDimRowCLoadB1 == TPL_GM_TO_L1,
+              "1D W tile 必须归一化为普通 RowC load-B1 路径");
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
@@ -43,161 +35,104 @@ template <typename filterType, int filterFormat, typename dedyType, int dedyForm
           int scale0Format = FORMAT_MAX, typename y1Type = yType, typename scale1Type = scale0Type,
           int scale1Format = scale0Format>
 class Conv3dDxOswBlock
-    : public std::conditional<
-          Conv3DInnerProductWTileContract::IsEmbeddedSelectorTuple(
-              b2Condition, kernelSplitMode, groupMode, true, b1Condition),
-          Conv3dDxOswEmbeddedBase,
-          Conv3dDxBase<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
-                       b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scale0Type, scale0Format,
-                       y1Type, scale1Type, scale1Format>>::type {
+    : public Conv3dDxBase<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
+                          b2Condition, kernelSplitMode, groupMode,
+                          Conv3DInnerProductWTileContract::NormalizeRowCLoadB1(
+                              b2Condition, kernelSplitMode, groupMode, true, b1Condition),
+                          enableC04Flag, scale0Type, scale0Format, y1Type, scale1Type, scale1Format,
+                          Conv3DInnerProductWTileContract::IsOneDimSelectorTuple(
+                              b2Condition, kernelSplitMode, groupMode, true, b1Condition)> {
 private:
-    // OswBlock has no isBasicBlockTiling template parameter.  The two
-    // embedded paths are therefore identified only by the neutral contract
-    // tuple shared by the selector and the host planner.  The selector
-    // statically restricts both tuples to isBasicBlockTiling=true.
-    static constexpr bool kEmbeddedOneDimWTile =
-        Conv3DInnerProductWTileContract::IsEmbeddedSelectorTuple(
-            b2Condition, kernelSplitMode, groupMode, true, b1Condition) &&
-        b2Condition == Conv3DInnerProductWTileContract::kOneDimLoadB2;
-    static constexpr bool kEmbeddedPolyphase =
-        Conv3DInnerProductWTileContract::IsEmbeddedSelectorTuple(
-            b2Condition, kernelSplitMode, groupMode, true, b1Condition) &&
-        b2Condition == Conv3DInnerProductWTileContract::kP9LoadB2;
-
-    using EmbeddedOneDimPolicy =
-        InnerProductWTileDetail::Conv3dDxInnerProductWTile1DPolicy<filterType, filterFormat, dedyType, dedyFormat,
-                                                                  yType, yFormat>;
-    using EmbeddedPolyphasePolicy = InnerProductWTileDetail::Conv3dDxInnerProductWTileP9Policy;
-    // Keep only the policy selected by the tuple in the OswBlock object.  The
-    // previous dual-member layout made every embedded launch carry both large
-    // policy states through the device entry even though one branch is
-    // compile-time dead; the old P9 facade carried only its selected policy.
-    using EmbeddedPolicy = typename std::conditional<kEmbeddedOneDimWTile, EmbeddedOneDimPolicy,
-                                                     EmbeddedPolyphasePolicy>::type;
+    static constexpr uint8_t kEffectiveB1Condition =
+        Conv3DInnerProductWTileContract::NormalizeRowCLoadB1(
+            b2Condition, kernelSplitMode, groupMode, true, b1Condition);
 
 public:
-    // The Transpose entry uses this trait to omit its common init-output and
-    // vec-transpose prelude.  The embedded policy owns that work as part of
-    // the same OswBlock instance; all other tuples retain the old prelude.
-    static constexpr bool kOwnsInnerProductPrelude = kEmbeddedOneDimWTile || kEmbeddedPolyphase;
-
     __aicore__ inline Conv3dDxOswBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
                                 const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr,
                                 GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
     {
-        if constexpr (kEmbeddedOneDimWTile || kEmbeddedPolyphase) {
-            InitEmbeddedInnerProduct(filter, dedy, y, workSpace, tilingData, bias);
-            return;
-        } else {
-            InitTilingData(tilingData);
+        InitTilingData(tilingData);
 
-            if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
-                if ASCEND_IS_AIV_SHOULD_RETURN {
-                    return;
-                }
-            }
-
-            if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+        if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
+            if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
-
-            if (!this->enableVecTrans_) {
-                this->filterGm_.SetGlobalBuffer((__gm__ filterType*)filter);
-            } else {
-                this->filterGm_.SetGlobalBuffer((__gm__ filterType*)workSpace);
-                // 开启前置transpose同时使用累加轴特性需要分段使用
-                if (this->useUbAccumForSplitK_) {
-                    workSpace += static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->dk * this->tiling_->hk *
-                                 this->tiling_->wk *
-                                 (((this->tiling_->cinG + BLOCK_CUBE - 1) >> BLOCK_CUBE_ALIGN_BITS)
-                                  << BLOCK_CUBE_ALIGN_BITS) *
-                                 sizeof(filterType); // 4 : 2的4次方
-                }
-            }
-            this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
-            this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
-            if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                this->scale0Gm_.SetGlobalBuffer((__gm__ scale0Type*)scale0);
-            }
-#ifdef DTYPE_Y1
-            if (tilingData.dualOutput != 0 && y1 != nullptr) {
-                this->y1Gm_.SetGlobalBuffer((__gm__ y1Type*)y1);
-                this->hasSecondOutput_ = true;
-            }
-#endif
-#ifdef DTYPE_Y1
-            if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (scale1 != nullptr) {
-                    this->scale1Gm_.SetGlobalBuffer((__gm__ scale1Type*)scale1);
-                }
-            }
-#endif
-
-            if (unlikely(bias != nullptr)) {
-                this->hasBias_ = true;
-                this->biasGm_.SetGlobalBuffer((__gm__ biasType*)bias);
-            }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
-            InitMixCoreBuffer(workSpace);
-#endif
-#ifdef DTYPE_Y1
-            this->dedx_.Init(tilingData, this->hasBias_, this->hasSecondOutput_);
-#else
-            this->dedx_.Init(tilingData, this->hasBias_);
-#endif
         }
+
+        if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+            return;
+        }
+
+        if (!this->enableVecTrans_) {
+            this->filterGm_.SetGlobalBuffer((__gm__ filterType*)filter);
+        } else {
+            this->filterGm_.SetGlobalBuffer((__gm__ filterType*)workSpace);
+            // 前置转置与累加轴共用 workspace 时分段存放。
+            if (this->useUbAccumForSplitK_) {
+                workSpace += static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->dk * this->tiling_->hk *
+                             this->tiling_->wk *
+                             (((this->tiling_->cinG + BLOCK_CUBE - 1) >> BLOCK_CUBE_ALIGN_BITS)
+                              << BLOCK_CUBE_ALIGN_BITS) *
+                             sizeof(filterType);
+            }
+        }
+        this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
+        this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
+        if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            this->scale0Gm_.SetGlobalBuffer((__gm__ scale0Type*)scale0);
+        }
+#ifdef DTYPE_Y1
+        if (tilingData.dualOutput != 0 && y1 != nullptr) {
+            this->y1Gm_.SetGlobalBuffer((__gm__ y1Type*)y1);
+            this->hasSecondOutput_ = true;
+        }
+#endif
+#ifdef DTYPE_Y1
+        if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (scale1 != nullptr) {
+                this->scale1Gm_.SetGlobalBuffer((__gm__ scale1Type*)scale1);
+            }
+        }
+#endif
+
+        if (unlikely(bias != nullptr)) {
+            this->hasBias_ = true;
+            this->biasGm_.SetGlobalBuffer((__gm__ biasType*)bias);
+        }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
+        InitMixCoreBuffer(workSpace);
+#endif
+#ifdef DTYPE_Y1
+        this->dedx_.Init(tilingData, this->hasBias_, this->hasSecondOutput_);
+#else
+        this->dedx_.Init(tilingData, this->hasBias_);
+#endif
     }
 
     __aicore__ inline void Process()
     {
-        if constexpr (kEmbeddedOneDimWTile || kEmbeddedPolyphase) {
-            ProcessEmbeddedInnerProduct();
-            return;
-        } else {
-            if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
-                if ASCEND_IS_AIV_SHOULD_RETURN {
-                    return;
-                }
-            }
-
-            if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+        if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
+            if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
-
-            if (GetAicBlockIdx() >= this->usedCoreNum_) {
-                ProcessForUnUsedCore();
-                return;
-            }
-
-            CalBasicBlock();
-            this->dedx_.End();
         }
+
+        if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+            return;
+        }
+
+        if (GetAicBlockIdx() >= this->usedCoreNum_) {
+            ProcessForUnUsedCore();
+            return;
+        }
+
+        CalBasicBlock();
+        this->dedx_.End();
     }
 
 protected:
-    __aicore__ inline void InitEmbeddedInnerProduct(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                                    const Conv3DBackpropInputArch35TilingData& tilingData,
-                                                    GM_ADDR bias)
-    {
-        if constexpr (kEmbeddedOneDimWTile) {
-            embeddedPolicy_.Init(filter, dedy, y, workSpace, tilingData, bias);
-        } else {
-            embeddedPolicy_.Init(filter, dedy, y, tilingData, bias, workSpace);
-        }
-    }
-
-    __aicore__ inline void ProcessEmbeddedInnerProduct()
-    {
-        if constexpr (kEmbeddedOneDimWTile) {
-            embeddedPolicy_.Process();
-        } else {
-            embeddedPolicy_.Process();
-        }
-    }
-
-    EmbeddedPolicy embeddedPolicy_;
-
     uint8_t loopDirect_ = LOOP_DMN;
     uint64_t mCnt_ = 0;
     uint64_t mCoreTail_ = 0;
@@ -251,9 +186,9 @@ protected:
         this->nGroupCoreTail_ = tailN % this->singleShapeN_;
 
         uint64_t k = static_cast<uint64_t>(tiling->cout) * tiling->hk * tiling->wk;
-        if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+        if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK) {
             k = static_cast<uint64_t>(tiling->cout) * tiling->wk;
-        } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+        } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             k = static_cast<uint64_t>(tiling->cout);
         }
         // enlarge场景，cout可能无法被group整除，因此需要计算最后一组实际参与计算的k
@@ -355,29 +290,29 @@ protected:
         const auto* tiling = this->tiling_;
         this->singleShapeM_ = tiling->singleCoreM;
         if (unlikely(tiling->group > 1)) {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * tiling->hk * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG);
             }
         } else {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * tiling->hk * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout);
             }
         }
         // 开启 split cout 同时 split Hk 或 split HkWk 时 Cout 置为 1
         if (tiling->enableSplitK) {
-            if constexpr (b1Condition == TPL_GM_TO_L1) {
+            if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->hk * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+            } else if constexpr (kEffectiveB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment);
             }
         }

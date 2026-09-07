@@ -31,9 +31,8 @@ namespace Conv {
 
 bool Conv3DDXV2FullLoadTiling::IsCapable()
 {
-    // Exact fast Transpose plans are owned by priority 101.  This is a
-    // side-effect-free yield and leaves non-fast cases on the old path.
-    if (Conv3DDXV2InnerProductTiling::IsEmbeddedFastPathClaimed()) {
+    // 规范 1D 计划可生成时让给优先级 101。
+    if (Conv3DDXV2InnerProductTiling::ShouldDeferToOneDimWTile()) {
         return false;
     }
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&

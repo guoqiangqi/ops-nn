@@ -27,6 +27,17 @@ using AscendC::LocalTensor;
 using AscendC::Nd2NzParams;
 
 namespace Convolution3DBackpropFunc {
+template <class Intf>
+static __aicore__ inline bool DeriveLocalizedOneDimRowCA1Window(
+    Intf* self, Conv3DInnerProductWTileContract::OneDimRowCA1Window& window)
+{
+    return UseLocalizedOneDimRowCA1<Intf>(self) &&
+           Conv3DInnerProductWTileContract::DeriveOneDimRowCA1Window(
+               self->ctx.curMStartIdx_, self->ctx.tiling_->singleCoreM, self->ctx.tiling_->wo,
+               self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadLeft,
+               self->ctx.tiling_->woExpand, self->ctx.tiling_->kwDilation, window);
+}
+
 // 设置fmatrix参数
 template <class Intf>
 static __aicore__ inline void CalcSetFmatrixParams(Intf* self, uint32_t fmapH, uint32_t fmapW)
@@ -285,7 +296,7 @@ static __aicore__ inline void CalcOutToA1DstAddr(Intf* self, const uint32_t stri
 template <class Intf, class src0_T>
 static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf* self, Dn2NzParams& dn2NzParams,
                                                       uint64_t& out2A1DstAddrOffset, uint32_t& curCoutIdx,
-                                                      uint32_t kIdx)
+                                                      uint32_t kIdx, uint64_t& woOffset)
 {
     uint32_t strideH = self->ctx.tiling_->strideH;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
@@ -295,6 +306,36 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf* self, Dn2NzParams& d
     uint32_t curHoSize = self->ctx.curHoSize_;
     uint32_t curCoutSize = 0;
     CalcCurCoutSizeA1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
+    if (UseLocalizedOneDimRowCA1<Intf>(self)) {
+        Conv3DInnerProductWTileContract::OneDimRowCA1Window window;
+        const bool valid = DeriveLocalizedOneDimRowCA1Window<Intf>(self, window);
+#ifdef __CCE_KT_TEST__
+        ascendc_assert(valid, "invalid localized RowC A1 window");
+#endif
+        dn2NzParams.dnNum = 0;
+        if (!valid) {
+            return;
+        }
+        CalcSetFmatrixParams(self, 1U, static_cast<uint32_t>(window.localWidth));
+        self->ctx.load3d_.padList[0] = 0;
+        self->ctx.load3d_.padList[1] = 0;
+        if (window.sourceCount == 0U) {
+            return;
+        }
+        dn2NzParams.dnNum = 1;
+        dn2NzParams.nValue = static_cast<uint16_t>(window.sourceCount);
+        dn2NzParams.dValue = curCoutSize;
+        dn2NzParams.srcDnMatrixStride = self->ctx.tiling_->wo;
+        dn2NzParams.srcDValue = self->ctx.doHoWo_;
+        dn2NzParams.dstNzC0Stride = static_cast<uint16_t>(window.localWidth);
+        dn2NzParams.dstNzNStride = self->ctx.tiling_->strideW;
+        dn2NzParams.dstNzMatrixStride =
+            static_cast<uint32_t>(window.localWidth << self->ctx.tiling_->c0BitsA);
+        out2A1DstAddrOffset = window.destinationStart << self->ctx.tiling_->c0BitsA;
+        woOffset = window.sourceStart;
+        self->ctx.realWoSize_ = static_cast<uint32_t>(window.sourceCount);
+        return;
+    }
     uint32_t loadToA1HLoop = 0;
     uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
     bool resetWoExpand = self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0;
@@ -340,7 +381,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf* self, Dn2NzParams& d
 template <class Intf, class src0_T>
 static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf* self, Nd2NzParams& nd2NzParams,
                                                       uint64_t& out2A1DstAddrOffset, uint32_t& curCoutIdx,
-                                                      uint64_t kIdx)
+                                                      uint64_t kIdx, uint64_t& woOffset)
 {
     uint32_t curHoSize = self->ctx.curHoSize_;
     uint32_t curCoutSize = 0;
@@ -349,6 +390,40 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf* self, Nd2NzParams& n
         strideH = 1;
     }
     CalcCurCoutSizeA1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
+    if (UseLocalizedOneDimRowCA1<Intf>(self)) {
+        Conv3DInnerProductWTileContract::OneDimRowCA1Window window;
+        uint64_t sourceOffset = 0U;
+        const bool valid = DeriveLocalizedOneDimRowCA1Window<Intf>(self, window) &&
+                           Conv3DDxSafeMath::TryMulU64(
+                               window.sourceStart, self->ctx.tiling_->cout, sourceOffset);
+#ifdef __CCE_KT_TEST__
+        ascendc_assert(valid, "invalid localized RowC A1 window");
+#endif
+        nd2NzParams.ndNum = 0;
+        if (!valid) {
+            return;
+        }
+        CalcSetFmatrixParams(self, 1U, static_cast<uint32_t>(window.localWidth));
+        self->ctx.load3d_.padList[0] = 0;
+        self->ctx.load3d_.padList[1] = 0;
+        if (window.sourceCount == 0U) {
+            return;
+        }
+        nd2NzParams.ndNum = 1;
+        nd2NzParams.nValue = static_cast<uint16_t>(window.sourceCount);
+        nd2NzParams.dValue = curCoutSize;
+        nd2NzParams.srcNdMatrixStride =
+            static_cast<uint64_t>(self->ctx.tiling_->wo) * self->ctx.tiling_->cout;
+        nd2NzParams.srcDValue = self->ctx.tiling_->cout;
+        nd2NzParams.dstNzC0Stride = static_cast<uint16_t>(window.localWidth);
+        nd2NzParams.dstNzNStride = self->ctx.tiling_->strideW;
+        nd2NzParams.dstNzMatrixStride =
+            static_cast<uint32_t>(window.localWidth << self->ctx.tiling_->c0BitsA);
+        out2A1DstAddrOffset = window.destinationStart << self->ctx.tiling_->c0BitsA;
+        woOffset = sourceOffset;
+        self->ctx.realWoSize_ = static_cast<uint32_t>(window.sourceCount);
+        return;
+    }
     uint32_t loadToA1HLoop = 0;
     uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
     uint32_t woStart = 0;
@@ -423,10 +498,11 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             strideH = 1;
         }
-        if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
+        if (UseLocalizedOneDimRowCA1<Intf>(self) || unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
             InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
         }
-        CalcLoadToA1Dn2NzParams<Intf, typename Intf::SrcAT>(self, dn2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
+        CalcLoadToA1Dn2NzParams<Intf, typename Intf::SrcAT>(self, dn2NzParams, out2A1DstAddrOffset,
+                                                           curCoutIdx, kIdx, woOffset);
         if (strideH > 1) {
             curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
             // 换算回放大前的相对Ho坐标（以单核HoStartIdx为原点, 用当前Ho的坐标（均是放大前的坐标）,
@@ -435,12 +511,15 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
         }
     }
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-        woOffset += (self->ctx.curWoLeftIdx_ <= 0 ? 0 : DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW));
-    } else if (self->ctx.tiling_->backpropPadLeft < 0) {
-        // HW-split 已按 subPadLeft 处理，避免重复叠加全局左偏移。
-        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-            woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW);
+    if (!UseLocalizedOneDimRowCA1<Intf>(self)) {
+        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+            woOffset +=
+                (self->ctx.curWoLeftIdx_ <= 0 ? 0 : DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW));
+        } else if (self->ctx.tiling_->backpropPadLeft < 0) {
+            // HW-split 已按 subPadLeft 处理，避免重复叠加全局左偏移。
+            if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
+                woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW);
+            }
         }
     }
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_;
@@ -463,6 +542,7 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
     uint64_t out2A1DstAddrOffset = 0;
     uint64_t coOffset = 0;
     uint64_t hoOffset = 0;
+    uint64_t woOffset = 0;
     // GM的绝对地址已经在API外部计算，这里采用绝对坐标时，需要去除起始坐标
     int64_t curHoStartOffset = self->ctx.curHoStartIdx_ < 0 ? 0 : self->ctx.curHoStartIdx_;
     int64_t curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : (self->ctx.curHoIdx_ - curHoStartOffset);
@@ -475,7 +555,7 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             strideH = 1;
         }
-        if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
+        if (UseLocalizedOneDimRowCA1<Intf>(self) || unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
             InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
         }
         uint32_t curCoutIdx = 0;
@@ -483,7 +563,8 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
             curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
             curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
         }
-        CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(self, nd2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
+        CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(self, nd2NzParams, out2A1DstAddrOffset,
+                                                           curCoutIdx, kIdx, woOffset);
         coOffset = curCoutIdx;
         if (strideH > 1) {
             curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
@@ -493,14 +574,15 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
         }
     }
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo * self->ctx.tiling_->cout;
-    uint64_t woOffset = 0;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-        woOffset = (self->ctx.curWoLeftIdx_ <= 0 ?
-                        0 :
-                        DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW) * self->ctx.tiling_->cout);
-    } else if (self->ctx.tiling_->backpropPadLeft < 0) {
-        woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) *
-                    self->ctx.tiling_->cout;
+    if (!UseLocalizedOneDimRowCA1<Intf>(self)) {
+        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+            woOffset = (self->ctx.curWoLeftIdx_ <= 0 ?
+                            0 :
+                            DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW) * self->ctx.tiling_->cout);
+        } else if (self->ctx.tiling_->backpropPadLeft < 0) {
+            woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) *
+                        self->ctx.tiling_->cout;
+        }
     }
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_ * self->ctx.tiling_->cout;
     uint64_t out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;

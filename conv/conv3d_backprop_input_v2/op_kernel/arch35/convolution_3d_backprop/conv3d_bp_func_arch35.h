@@ -341,6 +341,35 @@ __aicore__ inline void InitParams(Intf* self)
 template <class Intf>
 __aicore__ inline void CalcMatrixByteSize(Intf* self, uint32_t& aMatrixByteSize, uint32_t& bMatrixByteSize)
 {
+    if (UseLocalizedOneDimRowCA1<Intf>(self)) {
+        Conv3DInnerProductWTileContract::OneDimRowCResourceFields fields;
+        fields.singleCoreM = self->ctx.tiling_->singleCoreM;
+        fields.singleCoreCin = self->ctx.tiling_->singleCoreCin;
+        fields.baseM = self->ctx.tiling_->baseM;
+        fields.baseN = self->ctx.tiling_->baseN;
+        fields.baseK = self->ctx.tiling_->baseK;
+        fields.effectiveKernelWidth = self->ctx.tiling_->kwDilation;
+        fields.a1Channels = self->ctx.channelSize_;
+        fields.aElementBytes = sizeof(typename Intf::SrcAT);
+        fields.bElementBytes = sizeof(typename Intf::SrcBT);
+        fields.biasElementBytes = sizeof(typename Intf::BiasT);
+        fields.l0cElementBytes = sizeof(typename Intf::L0cT);
+        fields.al1Pbuffer = self->ctx.tiling_->al1Pbuffer;
+        fields.bl1Pbuffer = self->ctx.tiling_->bl1Pbuffer;
+        fields.cl0Pbuffer = self->ctx.tiling_->cl0Pbuffer;
+        fields.hasBias = self->ctx.hasBias_;
+        fields.isBiasFullLoad = self->ctx.tiling_->isBiasFullLoad != 0U;
+        Conv3DInnerProductWTileContract::OneDimRowCResourceUsage usage;
+        constexpr uint64_t uint32Max = static_cast<uint64_t>(~static_cast<uint32_t>(0U));
+        const bool valid = Conv3DInnerProductWTileContract::DeriveOneDimRowCResourceUsage(fields, usage) &&
+                           usage.a1Bytes <= uint32Max && usage.b1Bytes <= uint32Max;
+#ifdef __CCE_KT_TEST__
+        ascendc_assert(valid, "invalid localized RowC buffer size");
+#endif
+        aMatrixByteSize = valid ? static_cast<uint32_t>(usage.a1Bytes) : 0U;
+        bMatrixByteSize = valid ? static_cast<uint32_t>(usage.b1Bytes) : 0U;
+        return;
+    }
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         uint32_t hoSize = CalFmapHMaxForKernelSplit(self, self->ctx.tiling_->baseM);
         hoSize = self->ctx.tiling_->ho < hoSize ? self->ctx.tiling_->ho : hoSize;
@@ -586,6 +615,13 @@ static __aicore__ inline void Compute(Intf* self)
 template <class Intf>
 static __aicore__ inline void UpdateCurHoSize(Intf* self)
 {
+    if (UseLocalizedOneDimRowCA1<Intf>(self)) {
+        self->ctx.load3d_.mStartPt =
+            static_cast<uint16_t>(self->ctx.curMIdx_ * self->ctx.tiling_->baseM);
+        self->ctx.curHoIdx_ = 0;
+        self->ctx.curHoSize_ = 1U;
+        return;
+    }
     // 要从当前核hoStartIdx开始算，普通场景可以跨行，要从GM起点开始计算
     uint32_t curWi = self->ctx.tiling_->wi;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
