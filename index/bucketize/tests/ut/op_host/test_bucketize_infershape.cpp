@@ -33,8 +33,7 @@ void SetUpPlatformInfo()
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
-auto BuildContext(gert::Shape* inputShape, gert::Shape* outputShape, int64_t outputDtype,
-                  ge::DataType inputDtype = ge::DT_FLOAT)
+auto BuildShapeContext(gert::Shape* inputShape, gert::Shape* outputShape)
 {
     return gert::InferShapeContextFaker()
         .NodeIoNum(1, 1)
@@ -42,9 +41,9 @@ auto BuildContext(gert::Shape* inputShape, gert::Shape* outputShape, int64_t out
         .InputShapes({inputShape})
         .OutputShapes({outputShape})
         .NodeAttrs({{"boundaries", AnyValue::CreateFrom<std::vector<float>>({1.0F, 3.0F, 5.0F})},
-                    {"dtype", AnyValue::CreateFrom<int64_t>(outputDtype)},
+                    {"dtype", AnyValue::CreateFrom<int64_t>(ge::DT_INT32)},
                     {"right", AnyValue::CreateFrom<bool>(false)}})
-        .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
         .Build();
 }
@@ -64,6 +63,38 @@ auto BuildDataTypeContext(int64_t outputDtype)
         .Build();
 }
 
+void RunInferShapeCase(gert::Shape inputShape)
+{
+    gert::Shape outputShape = {};
+    auto holder = BuildShapeContext(&inputShape, &outputShape);
+
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("Bucketize");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(opImpl->infer_shape(context), ge::GRAPH_SUCCESS);
+
+    const auto* inferredShape = context->GetOutputShape(0);
+    ASSERT_NE(inferredShape, nullptr);
+    EXPECT_EQ(*inferredShape, inputShape);
+}
+
+void RunInferDataTypeCase(int64_t outputDtype)
+{
+    auto holder = BuildDataTypeContext(outputDtype);
+
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("Bucketize");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_datatype, nullptr);
+
+    auto* context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(opImpl->infer_datatype(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), static_cast<ge::DataType>(outputDtype));
+}
+
 } // namespace
 
 class BucketizeInfershapeTest : public testing::Test {
@@ -71,51 +102,20 @@ protected:
     static void SetUpTestCase() { SetUpPlatformInfo(); }
 };
 
-TEST_F(BucketizeInfershapeTest, InfersShapePreservesStaticAndDynamicDimensions)
+TEST_F(BucketizeInfershapeTest, TensorShape) { RunInferShapeCase({2, 3, 4}); }
+
+TEST_F(BucketizeInfershapeTest, ScalarShape) { RunInferShapeCase({}); }
+
+TEST_F(BucketizeInfershapeTest, EmptyShape) { RunInferShapeCase({0, 4}); }
+
+TEST_F(BucketizeInfershapeTest, UnknownRank) { RunInferShapeCase({-2}); }
+
+TEST_F(BucketizeInfershapeTest, UnknownDim) { RunInferShapeCase({-1, 4}); }
+
+TEST_F(BucketizeInfershapeTest, InferDataType)
 {
-    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("Bucketize");
-    ASSERT_NE(opImpl, nullptr);
-    ASSERT_NE(opImpl->infer_shape, nullptr);
-
-    gert::Shape inputShape = {2, -1, 4};
-    gert::Shape outputShape = {};
-    auto holder = BuildContext(&inputShape, &outputShape, ge::DT_INT32);
-
-    auto context = holder.GetContext<gert::InferShapeContext>();
-    ASSERT_NE(context, nullptr);
-    ASSERT_EQ(opImpl->infer_shape(context), ge::GRAPH_SUCCESS);
-
-    const auto* inferredOutputShape = context->GetOutputShape(0);
-    ASSERT_NE(inferredOutputShape, nullptr);
-    EXPECT_EQ(*inferredOutputShape, inputShape);
-}
-
-TEST_F(BucketizeInfershapeTest, InferDataTypeReturnsInt32)
-{
-    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("Bucketize");
-    ASSERT_NE(opImpl, nullptr);
-    ASSERT_NE(opImpl->infer_datatype, nullptr);
-
-    auto holder = BuildDataTypeContext(ge::DT_INT32);
-
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_NE(context, nullptr);
-    ASSERT_EQ(opImpl->infer_datatype(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_INT32);
-}
-
-TEST_F(BucketizeInfershapeTest, InferDataTypeReturnsInt64)
-{
-    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("Bucketize");
-    ASSERT_NE(opImpl, nullptr);
-    ASSERT_NE(opImpl->infer_datatype, nullptr);
-
-    auto holder = BuildDataTypeContext(ge::DT_INT64);
-
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_NE(context, nullptr);
-    ASSERT_EQ(opImpl->infer_datatype(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_INT64);
+    RunInferDataTypeCase(ge::DT_INT32);
+    RunInferDataTypeCase(ge::DT_INT64);
 }
 
 TEST_F(BucketizeInfershapeTest, InferDataTypeRejectsNullContext)
