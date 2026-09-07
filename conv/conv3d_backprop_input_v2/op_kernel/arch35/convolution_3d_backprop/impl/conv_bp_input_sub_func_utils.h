@@ -41,12 +41,15 @@ constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(1);
 constexpr event_t EVENT_ID_B1_PING = static_cast<event_t>(2);
 constexpr event_t EVENT_ID_B1_PONG = static_cast<event_t>(3);
 constexpr event_t EVENT_ID_BIAS_L1 = static_cast<event_t>(4); // MTE1_MTE2:bias L1缓冲释放
-constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(0); // MTE2_MTE1:bias搬BT自配对
+// 前序session结论：固定ID下 biasBt=0 与 A1-ready(双池借用0) 共享 MTE2_MTE1 事件0 会引发精度错误，
+// MTE2_MTE1 池 0-3 已被 A1/B1 双池借用占用，BT 自配对必须用 4+
+constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(4); // MTE2_MTE1:bias搬BT自配对
 constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(0); // FIX_M:释放 / M_FIX:消耗
 constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(1);
 constexpr event_t EVENT_ID_L0A_PING = static_cast<event_t>(0); // MTE1_M:就绪 / M_MTE1:消耗
 constexpr event_t EVENT_ID_L0A_PONG = static_cast<event_t>(1);
-constexpr event_t EVENT_ID_BT = static_cast<event_t>(0);     // M_MTE1:BT缓冲
+// 前序session结论：M_MTE1 事件0 由 L0A-ping 持续 Set 提供 BT 信号源属侥幸可用，独立分配避免纠缠
+constexpr event_t EVENT_ID_BT = static_cast<event_t>(2);     // M_MTE1:BT缓冲专用（L0A占用0/1）
 constexpr event_t EVENT_ID_SCALE = static_cast<event_t>(0);  // FIX_MTE2 / MTE2_FIX:scale
 constexpr uint8_t SYNC_MODE = 4;
 constexpr uint8_t CROSS_CORE_FLAG_ID_MAX = 16;
