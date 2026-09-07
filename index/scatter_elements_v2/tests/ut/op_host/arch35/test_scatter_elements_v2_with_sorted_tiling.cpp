@@ -48,6 +48,8 @@ struct WithSortedTilingResult {
     uint32_t blockDim = 0;
     size_t workspaceSize = 0;
     uint64_t indicesTotalNum = 0;
+    int64_t baseS = 0;
+    int64_t baseA = 0;
     uint64_t keySize = 0;
     uint64_t permSize = 0;
     int32_t shapeMode = -1;
@@ -172,6 +174,8 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
         // [40] numTileData|tileCount, [41] activeCores|tmpUbSize, [42] isSingleCore|padding(4B)
         // [43] wsLinearIdxOff, [44] wsSortedOff, [45] wsPermOff, [46] wsSrcPosOff
         // 注：int16/uint32 字段与共享 8 字节字的相邻字段按小端字节序打包，读取时以 8 字节槽为定位单位。
+        result.baseS = p64[31];
+        result.baseA = p64[32];
         result.indicesTotalNum = static_cast<uint64_t>(p64[35]);
         result.keySize = static_cast<uint64_t>(p64[36]);
         result.permSize = static_cast<uint64_t>(p64[37]);
@@ -213,10 +217,10 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_subset)
     EXPECT_GT(r.blockDim, 1U);
     EXPECT_GT(r.workspaceSize, 0UL);
     EXPECT_EQ(r.indicesTotalNum, 100000UL);
-    EXPECT_EQ(r.keySize, 4UL); // 100000 <= INT32_MAX -> keySize=4
+    EXPECT_EQ(r.keySize, 4UL); // 100000 <= UINT32_MAX -> keySize=4
     EXPECT_EQ(r.shapeMode, 1); // 130000 != 100000 -> SUBSET
     EXPECT_EQ(r.dimNormalized, 0);
-    EXPECT_EQ(r.permSize, 4UL);       // N=100000 int32 安全 -> countMode=0 -> permSize=4
+    EXPECT_EQ(r.permSize, 4UL);       // N=100000 可由 uint32 表示 -> permSize=4
     EXPECT_GT(r.sortUsedCoreNum, 0U); // 排序模板用核数由 SortLib coreNumNeed 给出
     EXPECT_GT(r.wsSrcPosOff, 0UL);    // shapeMode=1(SUBSET) 时有 srcPos 段
 }
@@ -285,13 +289,8 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_index64)
 //   - ComputeShape：axisSame=0（末维 data(16384)!=indices(8192)），combAxis=max(0, 8)=8
 //     >= rank 而不触达合并分支 -> rank 保持 8（不再是 rank=1 的扁化 1D）
 //   - CombineIndicesAxis：preAxis_=1，midAxis_=8192，afterAxis_=1
-//     aSplitDim = max(pre, after) = 1
-//     indicesTypeSize_=4（int32），baseS_ = min(mid=8192, BASE_S_MAX/indicesTypeSize_=256/4=64) = 64，
-//     isPatternASA=false -> tmpSize=baseS_=64
-//     -> indicesNormBlockData_ = max(CeilDiv(1, usedCoreNum_=64)=1, UB_MIN_FACTOR/indicesTypeSize_/tmpSize=1024/4/64=4)
-//     = 4
-//     -> indicesUsedCoreNum_ = CeilDiv(1, 4) = 1
-//   - 准入：uint8 且 rank_=8 <= 8，none+uint8 在 isDetermType 白名单 -> isDeterministic_=1
+//     aSplitDim = max(pre, after) = 1；局部 baseS/baseA 由实际 UB 容量计算。
+//   - 准入：uint8 且 rank_=8 <= 8，none 支持局部确定性模板。
 //   - 按 index-count 切核：normBlockDataNew = max(CeilDiv(8192, totalCoreNum_=64)=128, 1024) = 1024
 //     idxNumCoreNum = CeilDiv(8192, 1024) = 8 > aAxisCoreNum(1) -> isSortDeterm_ = true
 //     -> key 前缀 +1000000 = 2xxxxxx
@@ -311,6 +310,54 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_uint8_dim8_none)
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.tilingKey, 2000001UL); // UINT8 + NONE + IDX32 + WS 前缀（rank=8）
     EXPECT_GT(r.indicesTotalNum, 0UL);
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_none_all_legal_dtypes)
+{
+    const std::vector<std::pair<ge::DataType, uint64_t>> cases = {
+        {ge::DT_FLOAT, 2000004UL},  {ge::DT_FLOAT16, 2000002UL}, {ge::DT_BF16, 2000002UL}, {ge::DT_INT64, 2000008UL},
+        {ge::DT_INT32, 2000004UL},  {ge::DT_INT16, 2000002UL},   {ge::DT_INT8, 2000001UL}, {ge::DT_UINT8, 2000001UL},
+        {ge::DT_DOUBLE, 2000008UL}, {ge::DT_BOOL, 2000001UL},
+    };
+    for (const auto& [dtype, expectedKey] : cases) {
+        SCOPED_TRACE(static_cast<int32_t>(dtype));
+        gert::StorageShape dataShape = {{16384}, {16384}};
+        gert::StorageShape indicesShape = {{8192}, {8192}};
+        gert::StorageShape updatesShape = {{8192}, {8192}};
+        WithSortedTilingResult result;
+        RunWithSortedTilingCase(dtype, ge::DT_INT32, dtype, dataShape, indicesShape, updatesShape, 0, "none", 1,
+                                result);
+        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.tilingKey, expectedKey);
+    }
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_local_deterministic_base_a_is_at_least_32_bytes)
+{
+    gert::StorageShape dataShape = {{10}, {10}};
+    gert::StorageShape indicesShape = {{10}, {10}};
+    gert::StorageShape updatesShape = {{10}, {10}};
+    WithSortedTilingResult result;
+    RunWithSortedTilingCase(ge::DT_INT8, ge::DT_INT64, ge::DT_INT8, dataShape, indicesShape, updatesShape, 0, "none", 1,
+                            result);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, 1001001UL);
+    EXPECT_EQ(result.baseS, 10);
+    EXPECT_GE(result.baseA * static_cast<int64_t>(sizeof(int64_t)), 32);
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_force_global_when_local_base_s_cannot_cover_scatter_axis)
+{
+    // outerAxis=200 makes the original 50x production admission fail, while midAxis=8192
+    // cannot fit in one local tile when baseA must occupy at least 32 bytes.
+    gert::StorageShape dataShape = {{200, 8192}, {200, 8192}};
+    gert::StorageShape indicesShape = {{200, 8192}, {200, 8192}};
+    gert::StorageShape updatesShape = {{200, 8192}, {200, 8192}};
+    WithSortedTilingResult result;
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, dataShape, indicesShape, updatesShape, 1, "none",
+                            1, result);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, 2000004UL);
 }
 
 TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_not_deterministic)

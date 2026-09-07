@@ -250,6 +250,9 @@ __aicore__ inline void WithSortedProcess(AscendC::TPipe* pipe, GM_ADDR var, GM_A
         return;
     }
 
+    // ScatterElementsV2 is inplace; var and output alias. The ACLNN wrapper handles out-of-place copies.
+#if 0
+
     // === Stage-0: data(var) -> y(output) 全量拷贝（非 inplace 基数） ===
     // 拷贝队列为满 UB 分配，需 pipe.Reset() 释放后再进入 Phase 1 的小幅参数缓冲。
     {
@@ -260,6 +263,7 @@ __aicore__ inline void WithSortedProcess(AscendC::TPipe* pipe, GM_ADDR var, GM_A
     }
     // 拷贝末尾 MTE3 写 y 后，各核段互不重叠但可能被别核 Phase3 读，故需全核同步；
     SyncAll();
+#endif
 
     int32_t rank = td->rank;
     int32_t dimNormalized = td->sortTiling.dimNormalized;
@@ -379,7 +383,7 @@ public:
         const int32_t countMode = tilingData_->sortTiling.countMode;                     // 0=uint32, 1=int64 计数
         const int32_t shapeMode = tilingData_->sortTiling.shapeMode;                     // 0=SAME, 1=SUBSET
         const int32_t keySize = static_cast<int32_t>(tilingData_->sortTiling.keySize);   // 2/4/8
-        const int32_t permSize = static_cast<int32_t>(tilingData_->sortTiling.permSize); // 4=int32, 8=int64
+        const int32_t permSize = static_cast<int32_t>(tilingData_->sortTiling.permSize); // 4=uint32, 8=int64
 
         // 按 countMode × shapeMode × keySize × permSize 组合 dispatch（编译期实例化，避免运行时 SIMT 分支开销）
         if (countMode == 0) { // uint32_t 计数
@@ -401,11 +405,11 @@ private:
     template <bool IsSubset, typename CountT>
     __aicore__ inline void DispatchKey(int32_t keySize, int32_t permSize)
     {
-        // keySize = sortTiling.keySize（2=int16, 4=int32, 8=int64）
+        // keySize = sortTiling.keySize（2=int16, 4=uint32, 8=int64）
         if (keySize == 2) {
             DispatchPerm<int16_t, IsSubset, CountT>(permSize);
         } else if (keySize == 4) {
-            DispatchPerm<int32_t, IsSubset, CountT>(permSize);
+            DispatchPerm<uint32_t, IsSubset, CountT>(permSize);
         } else {
             DispatchPerm<int64_t, IsSubset, CountT>(permSize);
         }
@@ -414,10 +418,10 @@ private:
     template <typename KeyT, bool IsSubset, typename CountT>
     __aicore__ inline void DispatchPerm(int32_t permSize)
     {
-        // permSize = sortTiling.permSize（4=int32, 8=int64，host 按 countMode 决定）
+        // permSize = sortTiling.permSize（4=uint32, 8=int64，与 CountT 独立选型）
         if (permSize == 4) {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, KeyT, int32_t, ReduMode>(pipe_, var_, indices_, updates_, y_,
-                                                                                   userWorkspace_, tilingData_);
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, KeyT, uint32_t, ReduMode>(pipe_, var_, indices_, updates_, y_,
+                                                                                    userWorkspace_, tilingData_);
         } else {
             WithSortedProcess<T, IDX_T, CountT, IsSubset, KeyT, int64_t, ReduMode>(pipe_, var_, indices_, updates_, y_,
                                                                                    userWorkspace_, tilingData_);

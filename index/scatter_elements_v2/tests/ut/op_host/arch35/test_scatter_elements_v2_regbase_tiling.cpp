@@ -130,7 +130,7 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype,
                       .NodeInputTd(1, indices_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, updates_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, data_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .DeterministicInfo(reinterpret_cast<int32_t*>(deterministic))
+                      .DeterministicInfo(deterministic)
                       .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
                                   {"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)}})
                       .TilingData(param.get())
@@ -177,7 +177,8 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int8_int64_dim1_determ)
     gert::StorageShape shape1 = {{10}, {10}};
     gert::StorageShape shape2 = {{10}, {10}};
     gert::StorageShape shape3 = {{10}, {10}};
-    string expectTilingData = "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 65536 10 10 10 1 10 1 1 12 1 10 1 1 1 0 0 0 0 "
+    string expectTilingData = "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 212352 10 10 10 1 10 1 1 12 1 10 4 1 "
+                              "7421703487489 0 0 0 0 "
                               "0 0 0 0 0 0 0 0 ";
     uint64_t tilingKeyValue = 1001001;
 
@@ -255,8 +256,8 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_float_int64_dim5_determ)
     gert::StorageShape shape1 = {{10, 2, 18, 26, 5}, {10, 2, 18, 26, 5}};
     gert::StorageShape shape2 = {{10, 2, 18, 26, 5}, {10, 2, 18, 26, 5}};
     gert::StorageShape shape3 = {{10, 2, 18, 26, 5}, {10, 2, 18, 26, 5}};
-    string expectTilingData = "4680 1 1 1 1 1 1 4680 1 1 1 1 1 1 4680 1 1 1 1 1 1 16384 46800 46800 46800 1 10 4680 64 "
-                              "74 18 10 74 1 2 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "4680 1 1 1 1 1 1 4680 1 1 1 1 1 1 4680 1 1 1 1 1 1 53088 46800 46800 46800 1 10 4680 64 "
+                              "74 18 10 74 1 64871186038786 0 0 0 0 0 0 0 0 0 0 0 0 ";
     uint64_t tilingKeyValue = 1001100;
 
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape1, shape2, shape3, 0, "add", tilingKeyValue,
@@ -282,8 +283,9 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int16_int32_dim6_determ)
     gert::StorageShape shape2 = {{2, 2, 8, 9, 5, 3}, {2, 2, 8, 9, 5, 3}};
     gert::StorageShape shape3 = {{2, 2, 8, 19, 5, 3}, {2, 2, 8, 19, 5, 3}};
     string expectTilingData = "3840 1920 240 15 1 1 1 2160 1080 135 15 1 1 1 4560 2280 285 15 1 1 1 8192 4320 7680 "
-                              "9120 4 8 135 9 15 15 8 60 0 131077 0 0 0 0 0 0 0 0 0 0 0 0 ";
-    uint64_t tilingKeyValue = 1000106;
+                              "9120 4 8 135 0 0 0 1 1 0 131077 4320 2 4 4294967296 4294967298 4294971616 "
+                              "243404386598913 1 0 8704 17408 34688 ";
+    uint64_t tilingKeyValue = 2000106;
 
     ExecuteTestCase(ge::DT_INT16, ge::DT_INT32, ge::DT_INT16, shape1, shape2, shape3, 2, "add", tilingKeyValue,
                     expectTilingData, 1);
