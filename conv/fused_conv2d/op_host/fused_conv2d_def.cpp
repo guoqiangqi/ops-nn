@@ -53,6 +53,14 @@ namespace ops {
 // 声明成 FORMAT_NCHW / FORMAT_FRACTAL_Z 会让框架有机会插入布局变换，而 kernel
 // 依赖的正是这个确切排布 —— 变换一插进来就全错。维度写全（不再拍平成二维）
 // 是为了让 shape 校验能逐维对，也是调用方要的形状。
+// 两条通路，按 dtype 组合选（DataType 列表按**位置**配对：第 0 位一组，第 1 位
+// 一组），构建为每个组合各出一个二进制：
+//
+//   组合 0  全 fp16 定点   x/filter/y fp16   bias fp16    缩放由 fixed_shift 完成
+//   组合 1  int8 量化      x/filter/y int8   bias int32   缩放由 quant_scale 完成
+//
+// 两条的输入列表完全一样（5 个，bias 可选），只有 dtype 和用到的属性不同。
+// kernel 侧靠 DTYPE_X 等宏在编译期分派，见 arch35/fused_conv2d_geometry.h。
 class FusedConv2d : public OpDef {
 public:
     explicit FusedConv2d(const char* name) : OpDef(name)
@@ -60,16 +68,16 @@ public:
         // [1, 32, 288, 112] fp16，NCHW 字节序
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT16, ge::DT_INT8})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         // [1] fp32。q = round_half_even(x * scale_x)，对称量化，无 zero-point。
                 // [9, 4, 16, 32] int8 —— [64, 32, 3, 3] 的 FRACTAL_Z
         this->Input("filter1")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT16, ge::DT_INT8})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         // bias1，**可选**。经 BT（C2）表进 L0C 当累加初值 —— 加在累加器的量纲上，
         // 落在反缩放和 conv1 的 relu 之前，顺序正好是 conv + bias -> relu。
         //
@@ -77,24 +85,24 @@ public:
         // 不碰 BT。两条路的区别只在累加初值从哪来，别的完全一样。
         this->Input("bias1")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT16, ge::DT_INT32})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         // [64] uint64，conv1 的 int32 -> int8 逐通道重量化表（VREQ8）
                 // [18, 6, 16, 32] int8 —— [96, 64, 3, 3] 的 FRACTAL_Z
         this->Input("filter2")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT16, ge::DT_INT8})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         // [96] int32。和 bias1 走同一条路:经 BT（C2）表进 L0C 当累加初值。于是
         // conv2 的收尾没有任何向量指令 —— 反量化、relu、NCHW 排布全由 fixpipe
         // 随路做掉。
         this->Input("bias2")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT16, ge::DT_INT32})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         // 定点定标 S。每层一个，范围 [0, 58]（A16W16），这里融了两层所以有两个。
         //
         // 语义（已从 CANN 源码确证，不是推测）：累加器里存的是
@@ -141,9 +149,9 @@ public:
 
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT16, ge::DT_INT8})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
