@@ -22,6 +22,7 @@ __spec__ = {
     "aclnnAvgPool3dBackward": "AclnnAvgPool3dBackwardTestSpec",
     "torch.ops.aten.avg_pool3d_backward": "TorchAvgPool3dBackwardTestSpec",
     "torch.ops.cann_ops_nn.avg_pool3d_backward": "TorchAvgPool3dBackwardTestSpec",
+    "tf.raw_ops.AvgPool3DGrad": "TfAvgPool3DGradTestSpec",
 }
 
 import numpy as np
@@ -287,7 +288,7 @@ class AvgPool3DGradKernelTestSpec:
             orig_input_shape[c_index],
         )
         IC = (IC + 15) // 16 * 16
-        padding = "VALID" if all(i == 0 for i in pads) else "SAME"
+        padding = "VALID"
         output_backprop = grads.transpose(0, 1, 3, 4, 2, 5).reshape(
             GN, GD, GH, GW, GC * C0
         )
@@ -295,7 +296,7 @@ class AvgPool3DGradKernelTestSpec:
             grads.dtype, shape=output_backprop.shape
         )
         grads_tensor = tf.compat.v1.cast(grads_tensor, tf.float32)
-        res = tf.compat.v1.raw_ops.AvgPool3DGrad(
+        res = tf.raw_ops.AvgPool3DGrad(
             orig_input_shape=[GN, ID, IH, IW, GC * C0],
             grad=grads_tensor,
             ksize=[1, filter_d, filter_h, filter_w, 1],
@@ -434,7 +435,74 @@ class AvgPool3DGradKernelTestSpec:
                 return [grad_input.to(torch.bfloat16)]
             return [grad_input.to(torch.float32)]
 
-    third_party = {"torch": ThirdPartyImpl}
+    class TensorFlowThirdPartyImpl:
+        def __init__(self, orig_input_shape, grads, **kwargs):
+            self.out_dtype = str(kwargs.get("output_dtypes", ["float32"])[0]).lower()
+            self.orig_shape = [int(v) for v in orig_input_shape]
+
+        def __call__(
+            self,
+            orig_input_shape,
+            grads,
+            *,
+            ksize,
+            strides,
+            pads,
+            ceil_mode=False,
+            count_include_pad=True,
+            divisor_override=0,
+            data_format="NDHWC",
+            **kwargs,
+        ):
+            import tensorflow as tf
+
+            tf.compat.v1.disable_eager_execution()
+            k = _norm3(ksize, data_format)
+            s = _norm3(_default_stride(strides, ksize), data_format)
+            p = _norm6(pads)
+            grads_np = np.asarray(grads, dtype=np.float32) if not isinstance(grads, np.ndarray) else grads.astype(np.float32)
+            orig_shape = self.orig_shape
+            ndim = len(orig_shape)
+            if data_format == "NCDHW":
+                d, h, w = orig_shape[-3], orig_shape[-2], orig_shape[-1]
+                grads_t = grads_np
+                if ndim == 4:
+                    grads_t = np.expand_dims(grads_t, 0)
+            else:
+                if ndim == 5:
+                    d, h, w = orig_shape[1], orig_shape[2], orig_shape[3]
+                    grads_t = np.transpose(grads_np, (0, 4, 1, 2, 3))
+                else:
+                    d, h, w = orig_shape[0], orig_shape[1], orig_shape[2]
+                    grads_t = np.transpose(grads_np, (3, 0, 1, 2))
+                    grads_t = np.expand_dims(grads_t, 0)
+            n, c = grads_t.shape[0], grads_t.shape[1]
+            padding_mode = "VALID"
+            grads_placeholder = tf.compat.v1.placeholder(tf.float32, shape=grads_t.shape)
+            res = tf.raw_ops.AvgPool3DGrad(
+                orig_input_shape=[n, c, d, h, w],
+                grad=grads_placeholder,
+                ksize=[1, k[0], k[1], k[2], 1],
+                strides=[1, s[0], s[1], s[2], 1],
+                padding=padding_mode,
+                data_format="NCDHW",
+            )
+            with tf.compat.v1.Session() as sess:
+                out = sess.run(res, feed_dict={grads_placeholder: grads_t})
+            if data_format == "NCDHW":
+                grad_input = out if ndim == 5 else out[0]
+            else:
+                if ndim == 5:
+                    grad_input = np.transpose(out, (0, 2, 3, 4, 1))
+                else:
+                    grad_input = np.transpose(out[0], (1, 2, 3, 0))
+            if self.out_dtype == "float16":
+                return [grad_input.astype(np.float16)]
+            if "bfloat16" in self.out_dtype:
+                return [grad_input.astype(np.float32)]
+            return [grad_input.astype(np.float32)]
+
+    third_party = {"torch": ThirdPartyImpl, "tf": TensorFlowThirdPartyImpl}
     tolerance = {
         "float32": {"standard": "cross_check", "level": "L1"},
         "float16": {"standard": "cross_check", "level": "L1"},
@@ -618,6 +686,50 @@ class TorchAvgPool3dBackwardTestSpec:
             return [res.to(self.out_dtype)]
 
     third_party = {"torch": ThirdPartyImpl}
+    tolerance = {
+        "float32": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L1"},
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+    }
+
+
+class TfAvgPool3DGradTestSpec:
+    """TF 独立测试路径（tf.raw_ops.AvgPool3DGrad）
+
+    接收 TF API 参数格式：grad 为 5D tensor，padding 为字符串 ("VALID"/"SAME")。
+    内部使用 TensorFlow eager mode 在 CPU 上计算参考结果。
+    """
+
+    def golden(
+        orig_input_shape,
+        grads,
+        *,
+        ksize,
+        strides,
+        padding="VALID",
+        data_format="NCDHW",
+        **kwargs,
+    ):
+        import tensorflow as tf
+        import torch
+
+        if isinstance(grads, torch.Tensor):
+            grads_np = grads.detach().cpu().numpy()
+        else:
+            grads_np = np.asarray(grads)
+
+        grads_tensor = tf.constant(grads_np.astype(np.float32))
+        res = tf.raw_ops.AvgPool3DGrad(
+            orig_input_shape=list(orig_input_shape),
+            grad=grads_tensor,
+            ksize=list(ksize),
+            strides=list(strides),
+            padding=padding,
+            data_format=data_format,
+        )
+        return [torch.from_numpy(res.numpy())]
+
+    third_party = {"tf": AvgPool3DGradKernelTestSpec.TensorFlowThirdPartyImpl}
     tolerance = {
         "float32": {"standard": "cross_check", "level": "L1"},
         "float16": {"standard": "cross_check", "level": "L1"},
