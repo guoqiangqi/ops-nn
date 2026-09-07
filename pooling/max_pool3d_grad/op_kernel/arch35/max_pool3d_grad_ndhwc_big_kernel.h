@@ -785,8 +785,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
-    DumpTensor<float>(yLocal, 107, 64);
-    DumpTensor<int32_t>(helpBuf_.Get<int32_t>(), 104, 160);
+    DumpTensor<float>(yLocal, 107, 512);
     PipeBarrier<PIPE_ALL>();
     if constexpr (std::negation<std::is_same<T, float>>::value) {
         Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calCount);
@@ -906,18 +905,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         // accumulate: Gather + Add + Scatter into y tile
                         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                         __ubuf__ float* yTileAddr = yAddr + nIdx * yTilePerN_;
-                        Reg::DataCopyGather(accReg, yTileAddr, (Reg::RegTensor<uint32_t>&)offReg, maskF32);
-                        if constexpr (std::is_same<T, float>::value) {
-                            Reg::Add(accReg, accReg, gReg, maskF32);
-                        } else {
-                            Reg::Add(accReg, accReg, gF32Reg, maskF32);
-                        }
+                        Reg::Duplicate(accReg, 7.0f, maskF32);
                         Reg::DataCopyScatter(yTileAddr, accReg, (Reg::RegTensor<uint32_t>&)offReg, maskF32);
-                        __ubuf__ int32_t* dbgAddr = (__ubuf__ int32_t*)helpBuf_.Get<int32_t>().GetPhyAddr();
-                        Reg::StoreAlign<int32_t>(dbgAddr, laneIdxReg, maskI32);
-                        Reg::StoreAlign<int32_t>(dbgAddr + 32, cLaneReg, maskI32);
-                        Reg::StoreAlign<int32_t>(dbgAddr + 64, amReg, maskI32);
-                        Reg::StoreAlign<int32_t>(dbgAddr + 96, offReg, maskI32);
                     }
                 }
             }
