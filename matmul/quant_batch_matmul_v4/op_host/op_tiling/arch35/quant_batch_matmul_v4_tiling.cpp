@@ -799,7 +799,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape*
 bool QuantBatchMatmulV4TilingBase::AnalyzeYScaleOffsetShape(const gert::StorageShape* yScaleShape,
                                                             const gert::StorageShape* yOffsetShape) const
 {
-    OP_TILING_CHECK(!IsNotEmptyShape(yScaleShape) && IsNotEmptyShape(yOffsetShape),
+    OP_TILING_CHECK(!IsNotEmptyShape(yScaleShape) && yOffsetShape != nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "yOffset", "non-null",
                                                           "yOffset must be null when yScale is null"),
                     return false);
