@@ -20,6 +20,6 @@ namespace domi {
 REGISTER_CUSTOM_OP("LayerNorm")
     .FrameworkType(TENSORFLOW)
     .OriginOpType(std::vector<ge::AscendString>{"LayerNorm", "FusedLayerNorm"})
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
+    .ParseParamsFn(AutoMappingFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

@@ -19,6 +19,6 @@ namespace domi {
 REGISTER_CUSTOM_OP("BNTrainingReduceGrad")
     .FrameworkType(TENSORFLOW)
     .OriginOpType("BNTrainingReduceGrad")
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
+    .ParseParamsFn(AutoMappingFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
