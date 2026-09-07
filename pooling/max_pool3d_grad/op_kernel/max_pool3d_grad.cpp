@@ -13,8 +13,7 @@
 #include "arch35/max_pool3d_grad_small_kernel_impl_scatter.h"
 #include "arch35/max_pool3d_grad_small_kernel_impl_gather.h"
 #include "arch35/max_pool3d_grad_ncdhw_impl_big_kernel.h"
-#include "arch35/max_pool3d_grad_ndhwc_impl_scatter.h"
-#include "arch35/max_pool3d_grad_ndhwc_impl_gather.h"
+#include "arch35/max_pool3d_grad_ndhwc_big_kernel.h"
 #include "arch35/max_pool3d_grad_simt_kernel.h"
 
 constexpr int64_t NCDHW = 0;
@@ -41,7 +40,7 @@ __global__ __aicore__ void max_pool3d_grad(GM_ADDR orig_x, GM_ADDR orig_y, GM_AD
         op.Process();
     } else if (IS_SIMT == 0 && IS_CHANNEL_LAST == 1 && INDEX_DTYPE == TPL_INT32) {
         GET_TILING_DATA_WITH_STRUCT(Pool3DGradNDHWCTilingData, tilingData, tiling);
-        MaxPool3DGradNDHWCNameSpace::MaxPool3DGradNDHWCSmallKernel<DTYPE_ORIG_X, int32_t, IS_CHECK_RANGE> op;
+        MaxPool3DGradNDHWCNameSpace::MaxPool3DGradNDHWCBigKernel<DTYPE_ORIG_X, int32_t, IS_CHECK_RANGE> op;
         op.Init(orig_x, orig_y, grads, y, tilingData);
         op.Process();
     } else if constexpr (IS_SIMT == 1 && INDEX_DTYPE == TPL_INT32 && IS_CHANNEL_LAST == 0 && USE_INT64_INDEX == 0) {

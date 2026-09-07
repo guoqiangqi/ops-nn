@@ -1,0 +1,166 @@
+# MaxPool3dGrad NDHWC BigKernel 代码复查清单
+
+> 第二轮复查日期：2026-09-07（kernel 逐行 + tiling 交叉核对）
+> 复查范围：`op_kernel/arch35/max_pool3d_grad_ndhwc_big_kernel.h`（918 行）、`op_host/arch35/max_pool3d_grad_ndhwc_big_kernel_tiling.{h,cpp}`、`pool_grad_common/op_host/arch35/pool3d_grad_ndhwc_small_kernel_tiling.cpp`（共享公式）
+> 用途：修改前待办清单，按序处理后勾选
+
+## 1. 复查总结论
+
+第一轮 4 个 P0 已修复 3.5 个（P0-2 / P0-3 / P0-4 ✓，P1-1 被新 PStart/PEnd 语义彻底解决）。第二轮新发现 **2 个 P0**（P0-5 / P0-6），第三轮处理（09-07 下午）已全部核实并修复，另核实 **P0-1 在 commit 3396a756c 已修**（本文档写于该提交前，状态过期），并新发现 **P0-7：NDHWC small 模板会接收 big 模板拒收的 shape，但统一类里小 kernel 路径已删、分发上这些 key 仍路由到大 kernel 类** → 小 tiling 喂大 kernel，P0-1 的溢出以另一形态复活。已改为无条件拒收回落 SIMT。
+
+第四轮（同日晚）：以库内已上线池化算子为参照逐条交叉验证 MicroAPI 用法，新发现并修复 **P0-8：前向暂存布局为 [w][cDim_] 紧凑排布，扫描用 LoadAlign 读 w*cDim_ 任意偏移**——C 非 16(fp16)/8(fp32) 倍数时地址非 32B 对齐。参照 max_pool_v3_nhwc_big_kernel 的成熟写法改为按位对齐暂存（[w][cAligned]），扫描改三参 LoadAlign + AddrReg(w, cAligned)。同时确认尾部整寄存器越界读落在 UB_RESERVED_SIZE(5120B) 保留区内且被 mask 屏蔽，无害（v3 同机制：预算先扣 vRegSize）。
+
+与设计文档（`max_pool3d_grad_ndhwc_bigkernel_design.md`）的关系：实际实现为"循环内融合"路线（argmax 留 UB 直通 scatter，无 workspace、无 SyncAll），优于文档的两阶段方案；以本文为准。
+
+## 2. 已修复确认（本轮验证通过，勿回退）
+
+| 原编号 | 内容 | 位置 | 验证要点 |
+|---|---|---|---|
+| P0-2 | cOutputAligned_ 赋值 | kernel :298-299 | 按 ubBlock 对齐，与 host `CeilAlign(cOutputInner, block)` 同口径 |
+| P0-3 | rebase 公式 | kernel :866-894 | cLaneReg 先存通道（:870）；d·yPlaneD / h·yPlaneHw / w·cAligned 三乘法齐全，`+cLane` 收尾 |
+| P0-4 | 绕过 SearchBestTiling | tiling :114-143 | 大模板自实现 DoOpTiling：整 DHWC per tile、outers=1、nOutputOuter=nX、isCheckRange=0 |
+| P1-1 | pad>0 尾窗丢失 | kernel :334-353 | PStart/PEnd 改为"覆盖输入区间的窗口范围"语义（数学已验算，含 k=1、负数截断、pad 全窗外排除）；argmax 恒 ∈ [0,dX) ⊆ tile，无需 clip |
+| P2-1 | hwPlane gate 的 cAligned | tiling :106-111 | 改用 inputData.cX |
+
+本轮同时核对无误的项：CalcKernelSize 窗口裁剪；CopyInGrad / BackwardCompute / CopyOut 三处的 UB 布局（[d][h][w][cAligned]）与 GM 偏移口径一致；gather 偏移按元素计、u16 打包前提成立（gradBuf ≤ 65535 元素 ↔ MAX_INPUT_ELEMENTS）；in-place cast（fp32→fp16 同 buffer）安全；窗口必装得下 UB（inputBufferSize = kv·cAligned）。
+
+## 3. P0 —— 必修（当前跑不对）
+
+### P0-5【已修 ✓】concW>1 时批内散射竞争，丢梯度
+
+- **位置**：kernel :818-821（concW 计算）、:896-904（批内 Gather+Add+Scatter）
+- **机理**：一个 batch 打包 `concW = vlT1_/C` 个相邻 W 窗口。overlap（k>s，即门控放行的唯一场景）下相邻 W 窗口共享重叠区，**两个窗口对同一通道的 argmax 落在同一输入位置是常态**。同 (argmax, channel) 的两条 lane 在**同一条 DataCopyScatter 指令内**写同一地址——无序竞争，后写覆盖先写，丢一份 grad。
+- **辨析**：跨 batch 的累加依赖 LocalMemBar（:896）+ RMW，是安全的；**只有批内重复偏移不安全**。
+- **修法**：phase-1 一行修复——`isOverlap 时强制 concW = 1`（kernel :800 处）。性能损失留到 phase-2 再做批内去重/按目标位置分桶。
+- **自测锚点**：k=2/s=1、C=32（concW=4）、构造相邻两窗 argmax 重合的输入，比对 golden。
+
+### P0-6【已修 ✓】块调度数学错误
+
+- **位置**：tiling :135-138（host 公式）+ kernel :226（每核循环次数）
+- **机理**：`normalCoreProcessNum = totalBlocks / coreNum_` 向下取整：
+  - `nX < 40`：normal=0 → usedCoreNum=tail，但每核循环次数 = normal = 0 → **什么都不算，输出全空**；
+  - `nX=65`：normal=1、used=40 → 仅处理 tile 0~39，**tile 40~64 无人处理**。
+- **修法**：host 改标准公式
+  ```cpp
+  split.normalCoreProcessNum = Ops::Base::CeilDiv(totalBlocks, coreNum_);
+  split.usedCoreNum = Ops::Base::CeilDiv(totalBlocks, split.normalCoreProcessNum);
+  split.tailCoreProcessNum = totalBlocks - split.normalCoreProcessNum * (split.usedCoreNum - 1);
+  ```
+  kernel Init（:226）改
+  ```cpp
+  curCoreProcessNum_ = (blockIdx_ == tilingData_.base.usedCoreNum - 1) ? tilingData_.base.tailCoreProcessNum
+                                                                       : tilingData_.base.normalCoreProcessNum;
+  ```
+- **自测锚点**：nX=1（单核）、nX=39、nX=41、nX=65 各验证 BlockDim 与块覆盖数（totalTiles = Σ每核处理数）。
+
+### P0-1【已修 ✓·3396a756c，本文档该节状态过期】argmaxBufferSize 少乘 C → UB 越界写
+
+- **位置**：`pool3d_grad_ndhwc_small_kernel_tiling.cpp:44-45`（共享 `DoBufferCalculate`，本轮未改动；big 模板 DoOpTiling :134 照常调用）
+- **机理**：公式无 C 因子；kernel 每窗口写 C 个 argmax（ForwardBigKernel :476-478 + ComputeSingleArgmax :751），BackwardCompute 按 `窗口·cCnt+通道` 读（:859-865）。整 tile 下需要 `窗口数·cX·indexBytes`，实际只分配 `dX·hX·wX·indexBytes` → **最多 128 倍溢出**。
+- **修法**：共享函数 big 分支（或 big 模板在 :134 后覆写）：
+  ```cpp
+  splitData.argmaxBufferSize = splitData.nOutputInner * winD * winH * winW *
+                               inputData->cX * baseData.indexBytes;
+  // winD/H/W = PEnd−PStart 同口径的窗口数（pad=0 时 ≈ dGrad·hGrad·wGrad）
+  ```
+- **注意**：改后 `totalBufferSize` 的 UB 校验自动变严 ✓；IsMeetUBSize 的 fp16 分支还有 `gradBufferSize ≤ 65535·bytes` 约束，argmax 建议加同款上限检查。
+
+## 4. P1 —— 健壮性
+
+### P0-8【第四轮新发现·已修 ✓】前向暂存紧凑布局 + LoadAlign 任意偏移
+
+- **位置**：kernel CopyInMultiRows_3D / CopyInSingleRow_3D / ComputeSingleArgmax 扫描
+- **机理**：暂存为 [w][cDim_] 紧凑（仅行尾补齐），扫描 `LoadAlign(xReg, base + w*cDim_ + c0)`。库内所有已上线 kernel（v3/bigc/NCDHW 大 kernel）的 LoadAlign 地址全部块对齐；任意元素偏移一律用 Reg::Gather 或对齐暂存。C%16≠0(fp16) 时前向读错位。
+- **修法**：对齐 max_pool_v3_nhwc_big_kernel.h:198-229（按位分块拷贝）与 :405-408（三参 LoadAlign+AddrReg）：CopyIn 改 blocks=curKW(C 通道块, srcStride=0, 默认 PaddingMode 逐块落对齐槽位) + loop1=curKH + loop2=curD；扫描行距改 curKW*cAlignedC，`CreateAddrReg<T>(w, cAlignedC)` + 三参 LoadAlign。host 预算 inputBufferSize=kv*cAligned 本就按此布局设计，无需改动。
+- **验证**：UT 增 C=40 fp16 用例（cAligned=48），28/28 通过；全 dtype 二进制编译通过。
+
+### P1-2【已修 ✓·采用比报告建议更简的方案】argmax = -1 哨兵无防护 → 负偏移写穿 UB
+
+- **位置**：kernel :869-894（rebase 与散射，无 am≥0 检查）
+- **机理**：窗口全为 `-inf` 时 GT/NE 都不命中，argmax 停在初值 -1（ForwardBigKernel :458-460）；rebase 后 `relReg = -1`，散射偏移为负 → **写到 y tile 之前的 UB**。扫描范围内的窗口必非全 pad（PStart/PEnd 已排除），但 -inf 是合法输入。
+- **修法**：gather argmax 后 `Compare<LT>(negMask, amReg, zeroReg)`，将 negMask 取反并入 scatter/gather 的 mask（或对 am 做 `Max(am, 0)` + 对应 grad 置 0 的等价处理）。
+
+## 5. P2 —— 卫生问题（第三轮已逐条核实均为真，除 #1 外统一推迟到 golden 验证后清理，见 §7 顺序）
+
+| # | 位置 | 问题 | 处理 |
+|---|---|---|---|
+| 1 | tiling :66-67, :140-141 | `std::printf("[DBG]...")` 调试残留 | **owner 明确要求保留**，不删 |
+| 2 | kernel :180-193 | 14 个从 NCDHW 抄来未用的 pad 偏移成员（dInputActualPad_ 等） | 删除 |
+| 3 | kernel :119, :231 | helpBuf_（5120B）从未使用 | 删除 |
+| 4 | kernel :115, :223 | argmaxGm_ 绑 origY 全程未用（orig_y 数学上不需要） | 删除 |
+| 5 | kernel :353-358 | Forward() 内 argmaxAddr 死变量 | 删除 |
+| 6 | kernel :53-57 | GATHER_* 四常量未用 | 删除 |
+| 7 | kernel :326-327 | isPad_ 赋值后未用 | 删除 |
+| 8 | kernel :602-658 | SplitKernelProcess 三级切窗阶梯不可达（窗口必装得下 UB） | 本期保留可接受，加注释说明；或删 |
+| 9 | kernel :44-46, :204-205, :445 | 重复 include | 去重 |
+| 10 | kernel :133, :61 | loopNum_、MERGE_BUF_ALIGN 未用 | 删除 |
+| 11 | 模板参数 | IS_CHECK_RANGE 收了未用 | 评估去留 |
+| 12 | tiling :83-88 | IsCapable 设 split 与 DoOpTiling 重复 | 删（DoOpTiling 是权威） |
+| 13 | kernel :873-881 | inHwReg/inWReg 重复 Duplicate 同值 | 顺手清 |
+| 14 | kernel :328-329 | vlT1_/vlT2_ 硬编码 256B 向量字长 | 换平台接口 |
+
+## 6. Tiling UT 复查（tests/ut/op_host/arch35/test_max_pool3d_grad_ndhwc_big_tiling.cpp）
+
+框架用法正确（compile info 类型 / IO 数 / 形状顺序 / attr / key 公式 ✓）。必改项：
+
+| # | 问题 | 处理 |
+|---|---|---|
+| 1 | 两用例 shape 过不了 UB 门控（outBuf=512KB >> availableUb=191488）→ 落 SIMT → key 断言失败 | 换可行 shape（见下） |
+| 2 | N=1 用例当前必失败 = P0-6 所致 | 修完 P0-6 后补回 N=1 小 shape 用例 |
+| 3 | `[DBG-UT]` 打印 + GetTilingTemplates 枚举段（:99-108） | 删除 |
+| 4 | SetPlatformRes("version",...) 两次调用后者覆盖（:96-97） | 合并 |
+| 5 | case2 用 "SAME"（pad≠0）——pad 语义已被新 PStart/PEnd 支持，可保留，但补一条 pad=0 对照 | 保留+补 |
+| 6 | 缺负用例：non-overlap(k=s=2)、C>128、kv<128、kv≥4096 → 期望 SIMT key | 补 4 条 |
+| 7 | CMakeLists GLOB 是否递归收录 arch35/ | 编译验证 |
+
+**P0-6 修复后的可行用例（含 N=1）：**
+
+```cpp
+// 用例 A（单核路径, P0-6 修复后）: N=1
+xShape={1,4,4,4,32}, yShape={1,1,1,1,32}, ksize={1,4,4,4,1}, strides={1,1,1,1,1}, "CALCULATED", pads=0
+// 用例 B（多核均分）: N=64
+xShape={64,4,4,4,32}, yShape={64,1,1,1,32}, 同上 attr   // 64 块 → 32 核, 断言全成立
+// 用例 C（P0-5 锚点用 kernel 侧 golden 验证, 非 tiling UT）
+```
+
+## 7. 验证计划（按序执行）
+
+1. 修 P0-5 → P0-6 → P0-1 → P1-2（都是小改）
+2. UT 用例 A/B 过 tiling 断言
+3. CPU 仿真 golden：N=1, C=1 与 C=32（concW 路径）、k=2/s=1 pad=0；argmax 区 DumpTensor 核对"每窗口 C 个值连续"布局
+4. P0-5 锚点：构造相邻窗 argmax 重合的输入，确认无丢梯度
+5. 回归 4 条拒绝路径（UT 负用例 6）
+6. 全绿后清理第 5 节 P2 → 提交评审
+
+## 8. 修改记录
+
+| 日期 | 修改项 | 状态 |
+|---|---|---|
+| 09-07 | P0-2 / P0-3 / P0-4 / P1-1 / P2-1 | ✅ 已修并验证 |
+| 09-07 | P0-1 argmaxBufferSize ×C | ✅ 3396a756c 已修（含 grad 覆盖口径修正），本文档第二轮状态过期 |
+| 09-07 下午 | P0-5 concW=1（kernel 侧按 k>s 判定 overlap） | ✅ 已修 |
+| 09-07 下午 | P0-6 块调度 CeilDiv 方案（host+kernel 两侧，kernel 增尾核处理） | ✅ 已修，UT 增覆盖断言 normal·(used-1)+tail==nX |
+| 09-07 下午 | P1-2 argmax≥0 防护 | ✅ 已修：argmax 缓冲初值 -1→0；idxReg 初值 -1→curOriginIndex（全 -inf 窗口 argmax=窗口首元素，与 PyTorch 首次出现语义一致，优于报告的 mask/钳位方案） |
+| 09-07 下午 | P0-7【新发现】NDHWC small 模板接收 big 拒收的 shape（如 kv<128），其 key 分发到只剩大 kernel 路径的统一类，小 tiling 喂大 kernel | ✅ 已修：small IsCapable 无条件拒收回落 SIMT（负例 UT 验证 kv<128 → SIMT key） |
+| 09-07 晚 | P0-8【第四轮新发现】前向紧凑暂存 + LoadAlign 任意偏移（C 非块倍数时读错位） | ✅ 已修：对齐 v3 按位对齐暂存 + 三参 LoadAlign，UT 增 C=40 用例 |
+| | P2 2-14 | ☐ 已核实为真，推迟到 golden 后（#1 debug 日志按 owner 要求保留） |
+| 09-07 下午 | UT 必改 1-7（第 6 节） | ✅ 1 过期已修 / 2 ✅ 覆盖断言+N=64 / 3 按要求保留 / 4 ✅ 合并 / 5 已满足 / 6 ✅ 补 4 条负例 / 7 编译已验证 |
+| | 验证计划 3-5（golden / 回归） | ☐ 无仿真器，待硬件环境 |
+
+### API 交叉验证结论（第四轮，对照库内已上线算子）
+
+| 假设 | 参照（已上线） | 结论 |
+|---|---|---|
+| u16 Cast+Pack→Gather→UnPack→Cast（fp16 gather） | max_pool_grad_with_argmax_base_common.h:117-126 | 逐字符一致 ✓ |
+| Reg::Div 逐 lane 整除 / Arange 分解 lane | max_pool_grad_with_argmax_nhwc_kernel_common.h:38,193-207 | 同款 ✓ |
+| UpdateMask 按 T 元素计数, V_REG_SIZE=256 | bigc kernel computeSizeT2 / v3 repeatElm | 同口径 ✓ |
+| Compare<T> mask → Select int32（跨 dtype） | pool_big_kernel_utils.h:146-148 | 同款 ✓ |
+| 三参 LoadAlign + AddrReg 块对齐偏移 | max_pool_v3_nhwc_big_kernel.h:405-408 | 修复后同款 ✓ |
+| DataCopyPad 逐块对齐暂存 + loop1/loop2 嵌套 | v3 CopyInMultiRows / nhwc_kernel_common.h:476-482 | 修复后同款 ✓ |
+| 尾部整寄存器越界读 | v3 ubAvailable 扣 vRegSize + outUbSize+vRegSize | 我方 UB_RESERVED_SIZE=5120B 覆盖，mask 屏蔽 ✓ |
+
+### 遗留风险（待 golden 验证）
+
+- 端到端数值正确性（无硬件/仿真器，所有验证为静态推理 + UT 结构断言 + 库内模式比对）
+- NaN 输入下 argmax 取最后出现位置（PyTorch 为首次出现），继承自 NCDHW 实现的既有口径
+- 建议 golden 覆盖：C=33/C=40/C=64/C=128/C=200 × fp16/fp32 × pad=0/SAME
