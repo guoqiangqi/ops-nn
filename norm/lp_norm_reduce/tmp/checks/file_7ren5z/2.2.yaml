@@ -1,0 +1,5 @@
+type: clause
+clause_id: '2.2'
+clause_title: 禁止通过对指针变量进行sizeof操作来获取数组大小
+category: clause
+status: PASS

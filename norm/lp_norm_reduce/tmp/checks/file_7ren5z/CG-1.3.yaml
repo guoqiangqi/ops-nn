@@ -1,0 +1,15 @@
+type: clause
+clause_id: CG-1.3
+clause_title: 命名空间使用
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 op 侧 namespace optiling/ops/LpNormReduce
+      与家族一致；无 using namespace 滥用（kernel 侧 using 均限定于文件作用域且为家族先例）。
+  negative: []
+  confidence_value: 60%

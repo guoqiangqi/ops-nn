@@ -1,0 +1,17 @@
+type: clause
+clause_id: PREC-3
+clause_title: FP16中间精度保护
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 求和类分支（P0/P1/P2/P3/P_OTHER）FP16/BF16
+      一律升 FP32 累加（Dag<half,float,half> 实例化，dag.h Cast<float> 前置），仅最终 Cast<OutT,...,CAST_RINT>
+      降精度；P_INF/P_NINF FP16 不升精度（max/min 无累加误差，V2 GetPromoteType 先例）。P0 计数 bf16>256
+      舍入为 dtype 固有，README/TEST.md 已 caveat 且 ST 实测覆盖。
+  negative: []
+  confidence_value: 60%

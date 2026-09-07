@@ -1,0 +1,18 @@
+type: clause
+clause_id: OPC-3
+clause_title: REG_OP须实现InferDataType
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 InferDataType4LpNormReduce 实现于
+      op_graph/lp_norm_reduce_graph_infer.cpp:26-32，经 IMPL_OP(LpNormReduce).InferDataType
+      注册；def.cpp OpDef 与 graph_infer 的 IMPL_OP 同名绑定（与 lp_norm_update/l2_normalize
+      家族结构一致，本仓 InferDataType 统一放 op_graph 层）。真机 GEIR 动态图 10/10 显式断言 InferDataType
+      输出（iter3 验证）。
+  negative: []
+  confidence_value: 60%

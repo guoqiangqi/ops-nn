@@ -1,0 +1,139 @@
+{
+  "tiling_keys": [0, 1, 2, 3, 4, 5, 6],
+  "_dtype_adjust": {},
+  "groups": [
+    {
+      "id": "p_inf",
+      "mode": "P_INF — p_ == 2147483647（INT_MAX→+inf 映射）：y = max|x|，TemplateNum=5",
+      "constraint_note": "p_ 恒为 2147483647（退化维度：group 级条件 p_==INT_MAX 映射 +inf，max 归约，取值不随 path/dtype 变化）。dtype 覆盖 {float16, bfloat16, float32} 三条独立实例化分支，key 同为 5（升精度差异由 per-dtype binary 承载，dtype 不进 key）。axesEmpty_ ∈ {true,false}：true=axes 空/缺省→全轴归约；false=axes 非空→部分归约（每轴值 ∈ [-rank, rank)，负轴归一后去重）。红线：p_ 为 ±inf 映射时，任一归约维长度为 0、或 axesEmpty_ 为 true 且输入元素总数为 0 → tiling 期报错，本 group 用例禁止空归约域。epsilon/keepdim tiling 不读取（下游注入默认值）。无 op 级 shape 维度，shape/rank 覆盖由 Step 5 按 rank ∈ [0,8] 组装。",
+      "group_dims": {
+        "p_": {"value": 2147483647}
+      },
+      "per_dtype": {
+        "float16": [
+          {"path": "T1K1", "key": 5, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "float32": [
+          {"path": "T1K3", "key": 5, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "bfloat16": [
+          {"path": "T1K2", "key": 5, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ]
+      }
+    },
+    {
+      "id": "p_ninf",
+      "mode": "P_NINF — p_ == -2147483648（INT_MIN→-inf 映射）：y = min|x|，TemplateNum=4",
+      "constraint_note": "p_ 恒为 -2147483648（退化维度：group 级条件 p_==INT_MIN 映射 -inf，min 归约，取值不随 path/dtype 变化）。dtype 覆盖 {float16, bfloat16, float32} 三条独立实例化分支，key 同为 4（升精度差异由 per-dtype binary 承载，dtype 不进 key）。axesEmpty_ ∈ {true,false}：true=axes 空/缺省→全轴归约；false=axes 非空→部分归约（每轴值 ∈ [-rank, rank)，负轴归一后去重）。红线：p_ 为 ±inf 映射时，任一归约维长度为 0、或 axesEmpty_ 为 true 且输入元素总数为 0 → tiling 期报错，本 group 用例禁止空归约域。epsilon/keepdim tiling 不读取（下游注入默认值）。无 op 级 shape 维度，shape/rank 覆盖由 Step 5 按 rank ∈ [0,8] 组装。",
+      "group_dims": {
+        "p_": {"value": -2147483648}
+      },
+      "per_dtype": {
+        "float16": [
+          {"path": "T2K1", "key": 4, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "float32": [
+          {"path": "T2K3", "key": 4, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "bfloat16": [
+          {"path": "T2K2", "key": 4, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ]
+      }
+    },
+    {
+      "id": "p0",
+      "mode": "P0 — p_ == 0：y = 非零元素计数 Σ(x≠0)，TemplateNum=0",
+      "constraint_note": "p_ 恒为 0（退化维度：非零元素计数语义，取值不随 path/dtype 变化）。dtype：float16 与 bfloat16 共用路径 T3K1（key=0，2 字节实例化等价），float32 独立路径 T3K2（key=0）。axesEmpty_ ∈ {true,false}：true=axes 空/缺省→全轴归约；false=axes 非空→部分归约（每轴值 ∈ [-rank, rank)，负轴归一后去重）。空 tensor 合法（求和单位元 0，框架 Empty pattern）。epsilon/keepdim tiling 不读取（下游注入默认值）。无 op 级 shape 维度，shape/rank 覆盖由 Step 5 按 rank ∈ [0,8] 组装。",
+      "group_dims": {
+        "p_": {"value": 0}
+      },
+      "per_dtype": {
+        "float16": [
+          {"path": "T3K1", "key": 0, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "float32": [
+          {"path": "T3K2", "key": 0, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "bfloat16": [
+          {"path": "T3K1", "key": 0, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ]
+      }
+    },
+    {
+      "id": "p1",
+      "mode": "P1 — p_ == 1：y = Σ|x|，TemplateNum=1",
+      "constraint_note": "p_ 恒为 1（退化维度：L1 求和语义，取值不随 path/dtype 变化）。dtype：float16 与 bfloat16 共用路径 T4K1（key=1，2 字节实例化等价），float32 独立路径 T4K2（key=1）。axesEmpty_ ∈ {true,false}：true=axes 空/缺省→全轴归约；false=axes 非空→部分归约（每轴值 ∈ [-rank, rank)，负轴归一后去重）。空 tensor 合法（求和单位元 0）。epsilon/keepdim tiling 不读取（下游注入默认值）。无 op 级 shape 维度，shape/rank 覆盖由 Step 5 按 rank ∈ [0,8] 组装。",
+      "group_dims": {
+        "p_": {"value": 1}
+      },
+      "per_dtype": {
+        "float16": [
+          {"path": "T4K1", "key": 1, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "float32": [
+          {"path": "T4K2", "key": 1, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "bfloat16": [
+          {"path": "T4K1", "key": 1, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ]
+      }
+    },
+    {
+      "id": "p2",
+      "mode": "P2 — p_ == 2（属性缺省默认值）：y = Σx²，TemplateNum=2",
+      "constraint_note": "p_ 恒为 2（退化维度：L2 求和语义；属性 p 未设置时缺省值亦为 2，同落本 group）。dtype：float16 与 bfloat16 共用路径 T5K1（key=2，2 字节实例化等价），float32 独立路径 T5K2（key=2）。axesEmpty_ ∈ {true,false}：true=axes 空/缺省→全轴归约；false=axes 非空→部分归约（每轴值 ∈ [-rank, rank)，负轴归一后去重）。空 tensor 合法（求和单位元 0）。epsilon/keepdim tiling 不读取（下游注入默认值）。无 op 级 shape 维度，shape/rank 覆盖由 Step 5 按 rank ∈ [0,8] 组装。",
+      "group_dims": {
+        "p_": {"value": 2}
+      },
+      "per_dtype": {
+        "float16": [
+          {"path": "T5K1", "key": 2, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "float32": [
+          {"path": "T5K2", "key": 2, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "bfloat16": [
+          {"path": "T5K1", "key": 2, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ]
+      }
+    },
+    {
+      "id": "p3",
+      "mode": "P3 — p_ == 3：y = Σ|x|³，TemplateNum=3",
+      "constraint_note": "p_ 恒为 3（退化维度：立方求和语义，取值不随 path/dtype 变化；tiling 侧按契约预留 Power tmpBuffer 预算，不影响分支选择）。dtype：float16 与 bfloat16 共用路径 T6K1（key=3，2 字节实例化等价），float32 独立路径 T6K2（key=3）。axesEmpty_ ∈ {true,false}：true=axes 空/缺省→全轴归约；false=axes 非空→部分归约（每轴值 ∈ [-rank, rank)，负轴归一后去重）。空 tensor 合法（求和单位元 0）。epsilon/keepdim tiling 不读取（下游注入默认值）。无 op 级 shape 维度，shape/rank 覆盖由 Step 5 按 rank ∈ [0,8] 组装。",
+      "group_dims": {
+        "p_": {"value": 3}
+      },
+      "per_dtype": {
+        "float16": [
+          {"path": "T6K1", "key": 3, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "float32": [
+          {"path": "T6K2", "key": 3, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "bfloat16": [
+          {"path": "T6K1", "key": 3, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ]
+      }
+    },
+    {
+      "id": "p_other",
+      "mode": "P_OTHER — p_ ∉ {-2147483648, 0, 1, 2, 3, 2147483647}（负 p 与 ≥4）：y = Σ|x|^p，Power 路径，TemplateNum=6",
+      "constraint_note": "p_ ∈ {-3,-2,-1,4,5,6,8,16,32,64}（离散取值：P_OTHER 域 = 整数 ∉ {-2147483648,0,1,2,3,2147483647}，含负 p 与 ≥4 两个不连通子域，池内两子域均覆盖；指数经 tiling data 下发由 Power 计算）。dtype：float16 与 bfloat16 共用路径 T7K1（key=6，2 字节实例化等价），float32 独立路径 T7K2（key=6；tiling 侧按契约预留 Power tmpBuffer 预算，不影响分支选择）。axesEmpty_ ∈ {true,false}：true=axes 空/缺省→全轴归约；false=axes 非空→部分归约（每轴值 ∈ [-rank, rank)，负轴归一后去重）。空 tensor 合法（输出 0）；p_ < 0 且数据含 0 元素时结果为 inf（数学正确行为，非报错）。epsilon/keepdim tiling 不读取（下游注入默认值）。无 op 级 shape 维度，shape/rank 覆盖由 Step 5 按 rank ∈ [0,8] 组装。",
+      "group_dims": {
+        "p_": {"values": [-3, -2, -1, 4, 5, 6, 8, 16, 32, 64]}
+      },
+      "per_dtype": {
+        "float16": [
+          {"path": "T7K1", "key": 6, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "float32": [
+          {"path": "T7K2", "key": 6, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ],
+        "bfloat16": [
+          {"path": "T7K1", "key": 6, "dims": {"axesEmpty_": {"values": [true, false]}}}
+        ]
+      }
+    }
+  ]
+}

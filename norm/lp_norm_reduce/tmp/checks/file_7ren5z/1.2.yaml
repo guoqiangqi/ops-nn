@@ -1,0 +1,48 @@
+type: clause
+clause_id: '1.2'
+clause_title: 保证内存安全
+category: clause
+status: FAIL
+confidence: HIGH
+problem_desc: RunTiling（lp_norm_reduce_tiling_arch35.cpp:425）经 tilingContext_->GetTilingData<LpNormReduceTilingData>()
+  获取 tilingData_ 后未判空，随后在 TilingReduce（:262-274，Handle* 实参 tilingData_->reduceTiling）与
+  SetTilingData（:71 tilingData_->p）直接解引用。exe_graph 框架 API 契约（tiling_context.h GetTilingData
+  文档）明确失败时返回空指针，存在两条空返回路径——GetRawTilingData() 为空、capacity 小于 sizeof(T)（版本偏差/tiling
+  注册尺寸不匹配场景）。一旦为空，Host 侧 tiling 回调空指针崩溃而非返回 GRAPH_FAILED。SetTilingData 内 :73-74 对
+  GetRawTilingData() 的判空位于首次解引用（:71）之后且针对另一变量，不能构成有效防护。
+code_snippet:
+  file_path: norm/lp_norm_reduce/op_host/arch35/lp_norm_reduce_tiling_arch35.cpp
+  start_line: 67
+  end_line: 85
+  code: "ge::graphStatus LpNormReduceTiling::SetTilingData()\n{\n    OP_LOGD(tilingContext_->GetNodeName(),\
+    \ \"Enter SetTilingData\");\n\n    tilingData_->p = static_cast<float>(p_);\n\n\
+    \    auto rawTilingData = tilingContext_->GetRawTilingData();\n    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_,\
+    \ rawTilingData);\n    uint64_t tilingKey;\n    GEN_REDUCE_TILING_KEY(tilingKey,\
+    \ key_.reduceTiling, key_.templateNum);\n    OP_LOGI(tilingContext_->GetNodeName(),\n\
+    \            \"patternID: %u, loopARCount: %u, loopInnerARCount: %u, batchInvariant:\
+    \ %d, \"\n            \"Tiling Key is: %lu, templateNum is: %u, p: %ld\",\n  \
+    \          key_.reduceTiling.patternID, key_.reduceTiling.loopARCount, key_.reduceTiling.loopInnerARCount,\n\
+    \            key_.reduceTiling.batchInvariant, tilingKey, key_.templateNum, p_);\n\
+    \n    tilingContext_->SetTilingKey(tilingKey);\n    return ge::GRAPH_SUCCESS;\n\
+    }\n"
+  line_verified: false
+evidence:
+  positive:
+  - type: 规范违反
+    score: +40%
+    desc: 条例明列解引用空指针为须防内存错误；tilingData_ 按框架 API 契约可为空（exe_graph tiling_context.h GetTilingData
+      注释失败时返回空指针，含 capacity < sizeof(T) 与 raw buffer 为空两条空路径），却在 cpp:71/:262-274 无判空解引用。
+  - type: 上下文防御缺失
+    score: +30%
+    desc: RunTiling→TilingReduce→Handle*→SetTilingData 全调用链无 tilingData_ 判空；cpp:73-74
+      的 OP_CHECK_NULL 针对 GetRawTilingData() 新取的另一变量，且位于首次解引用(:71)之后（TilingReduce :262-274
+      更早），按校验有效性规则不计防护。
+  - type: 数据流风险
+    score: +15%
+    desc: tilingData_ 为外部输入指针，取值路径不受本算子控制；版本偏差（旧 binary 注册 maxTilingSize 小于新结构体 sizeof）时必为
+      nullptr，直接触发 Host 崩溃。
+  negative: []
+  confidence_value: 85%
+fix_suggestion: 在 RunTiling 中 GetTilingData 赋值后立即增加 OP_CHECK_NULL_WITH_CONTEXT(tilingContext_,
+  tilingData_)（与同文件其他外部指针判空及同仓 lp_loss tiling 先例一致），把 capacity 不足/raw buffer 缺失等异常场景从
+  Host 崩溃转为带日志的 GRAPH_FAILED 返回。

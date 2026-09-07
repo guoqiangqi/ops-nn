@@ -1,0 +1,58 @@
+type: clause
+clause_id: '7'
+clause_title: 融合规则/InferShape/Tiling外部输入校验
+category: clause
+status: FAIL
+confidence: HIGH
+problem_desc: Tiling 外部输入指针 tilingData_ 未做 nullptr 校验即解引用。RunTiling 第 425 行经 tilingContext_->GetTilingData<LpNormReduceTilingData>()
+  获取后无任何判空，首个解引用发生在 TilingReduce 内 :262-274（tilingData_->reduceTiling 作为实参传给 Handle*），SetTilingData
+  :71 还会写 tilingData_->p。框架 API 契约（exe_graph/runtime/tiling_context.h:390-405）明确注释"失败时返回空指针"，存在两条失败路径：raw
+  tiling data 为 nullptr，或 tiling_data->GetCapacity() < sizeof(T)。:73-74 的 rawTilingData
+  判空既晚于 :71 的首次写入，也无法覆盖 capacity 不足路径，对 :262-274 的解引用更无保护。同仓先例（norm/batch_norm3_d/batch_norm3d_tiling_full_reduce_arch35.cpp:150-151、activation/bnll:72-73、clipped_swiglu:105-106）均在
+  GetTilingData 后紧接 OP_CHECK_NULL_WITH_CONTEXT 判空，本算子偏离仓内惯例。违反条例校验内容"指针是否为 nullptr"。
+code_snippet:
+  file_path: ops-nn/norm/lp_norm_reduce/op_host/arch35/lp_norm_reduce_tiling_arch35.cpp
+  start_line: 419
+  end_line: 443
+  code: "ge::graphStatus LpNormReduceTiling::RunTiling(const ReduceOpCompileInfo*\
+    \ compileInfo)\n{\n    if (tilingContext_ == nullptr) {\n        OP_LOGE(\"LpNormReduceTiling\"\
+    , \"tilingContext_ is nullptr.\");\n        return ge::GRAPH_FAILED;\n    }\n\
+    \    tilingData_ = tilingContext_->GetTilingData<LpNormReduceTilingData>();\n\n\
+    \    OP_CHECK_IF(GetAndCheckDtypes() != ge::GRAPH_SUCCESS, OP_LOGE(\"LpNormReduceTiling\"\
+    , \"get and check dtypes failed.\"),\n                return ge::GRAPH_FAILED);\n\
+    \n    OP_CHECK_IF(GetAndCheckReduceAxis() != ge::GRAPH_SUCCESS,\n            \
+    \    OP_LOGE(\"LpNormReduceTiling\", \"get and check reduce axis failed.\"), return\
+    \ ge::GRAPH_FAILED);\n\n    OP_CHECK_IF(GetAndCheckAttrs() != ge::GRAPH_SUCCESS,\
+    \ OP_LOGE(\"LpNormReduceTiling\", \"get and check attr failed.\"),\n         \
+    \       return ge::GRAPH_FAILED);\n\n    OP_CHECK_IF(CheckEmptyInputWithInf()\
+    \ != ge::GRAPH_SUCCESS,\n                OP_LOGE(\"LpNormReduceTiling\", \"check\
+    \ empty input with p=±inf failed.\"), return ge::GRAPH_FAILED);\n\n    OP_CHECK_IF(TilingReduce(compileInfo)\
+    \ != ge::GRAPH_SUCCESS,\n                OP_LOGE(tilingContext_->GetNodeName(),\
+    \ \"do tilingData_ failed for reduce\"), return ge::GRAPH_FAILED);\n\n    return\
+    \ SetTilingData();\n}\n"
+  line_verified: true
+evidence:
+  positive:
+  - type: 规范违反
+    score: +40%
+    desc: 条例
+  - type: 上下文防御缺失
+    score: +30%
+    desc: 作用域内无可生效防御。唯一相关检查 :73-74（OP_CHECK_NULL_WITH_CONTEXT(rawTilingData)）位于 SetTilingData
+      内，晚于 :71 的 tilingData_->p 写入；且 TilingReduce（:439 调用，内含 :262-274 解引用）先于 SetTilingData（:442）执行，该检查对首个解引用路径完全无保护，也不覆盖
+      capacity < sizeof(T) 失败路径。
+  - type: 领域关联
+    score: +10%
+    desc: 代码位于 Tiling 主流程（RunTiling），直接命中条例领域（Tiling 外部输入校验-指针判空）。
+  negative:
+  - type: 防御存在
+    score: -0%
+    desc: 候选防御 :73-74 OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, rawTilingData) 经校验有效性验证判定无效（得分
+      0）：该检查在 SetTilingData 内执行，而首次解引用发生在更早的 TilingReduce（:439→:262-274）；SetTilingData
+      内部也是 :71 先写 tilingData_->p、:74 才检查，属"先解引用后判空"；且 GetTilingData 因 capacity < sizeof(T)
+      返回 nullptr 时 rawTilingData 非空，检查无法拦截。
+  confidence_value: 80%
+fix_suggestion: 在 :425 获取 tilingData_ 后立即判空，对齐同仓先例（batch_norm3d_tiling_full_reduce_arch35.cpp:151）：tilingData_
+  = tilingContext_->GetTilingData<LpNormReduceTilingData>(); OP_CHECK_NULL_WITH_CONTEXT(tilingContext_,
+  tilingData_); 同时将 SetTilingData 中 :71 的 tilingData_->p 写入移到 :73-74 rawTilingData
+  判空之后（或删冗余检查），消除"先写后查"顺序缺陷。

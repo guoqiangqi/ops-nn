@@ -1,0 +1,5 @@
+type: clause
+clause_id: TOPK-11
+clause_title: 宏定义中临时变量命名不能和外部变量冲突
+category: clause
+status: PASS

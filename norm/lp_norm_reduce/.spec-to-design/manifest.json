@@ -1,0 +1,128 @@
+{
+  "op_name": "lp_norm_reduce",
+  "spec": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/docs/spec.yaml",
+  "requirements": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/docs/REQUIREMENTS.md",
+  "template": "/workspace/cannbot-skills/plugins-official/ops-registry-invoke/skills/spec-to-design/templates/DESIGN.md.templ",
+  "plan_template": "/workspace/cannbot-skills/plugins-official/ops-registry-invoke/skills/spec-to-design/templates/PLAN.md.templ",
+  "suggested_design_output": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/docs/DESIGN.md",
+  "suggested_plan_output": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/docs/PLAN.md",
+  "bundles": [
+    {
+      "file": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/.spec-to-design/bundles/01-overview-contract.md",
+      "sections": [
+        "修订记录",
+        "1. 概述"
+      ],
+      "spec_blocks": [
+        "op",
+        "inputs",
+        "attributes",
+        "outputs",
+        "reduction",
+        "dtype_policy",
+        "broadcast",
+        "math_semantics",
+        "numerical_tolerance",
+        "boundary_conditions",
+        "extreme_inputs",
+        "determinism"
+      ],
+      "phase": "design"
+    },
+    {
+      "file": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/.spec-to-design/bundles/02-architecture.md",
+      "sections": [
+        "2. 架构设计"
+      ],
+      "spec_blocks": [
+        "op",
+        "inputs",
+        "attributes",
+        "outputs",
+        "reduction",
+        "shape_constraints",
+        "dtype_policy",
+        "broadcast"
+      ],
+      "phase": "design"
+    },
+    {
+      "file": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/.spec-to-design/bundles/03-implementation.md",
+      "sections": [
+        "3. 实现方案"
+      ],
+      "spec_blocks": [
+        "op",
+        "inputs",
+        "attributes",
+        "outputs",
+        "reduction",
+        "shape_constraints",
+        "dtype_policy",
+        "broadcast",
+        "math_semantics",
+        "numerical_stability"
+      ],
+      "phase": "design"
+    },
+    {
+      "file": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/.spec-to-design/bundles/04-quality-plan.md",
+      "sections": [
+        "4. 性能优化",
+        "5. 风险评估",
+        "6. 交付件清单",
+        "7. 迭代规划",
+        "8. Design Contract"
+      ],
+      "spec_blocks": [
+        "op",
+        "inputs",
+        "attributes",
+        "outputs",
+        "dtype_policy",
+        "broadcast",
+        "math_semantics",
+        "numerical_stability",
+        "numerical_tolerance",
+        "boundary_conditions",
+        "extreme_inputs",
+        "determinism"
+      ],
+      "phase": "design"
+    },
+    {
+      "file": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/.spec-to-design/bundles/05-plan.md",
+      "output": "/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/docs/PLAN.md",
+      "spec_blocks": [
+        "op",
+        "inputs",
+        "attributes",
+        "outputs",
+        "reduction",
+        "shape_constraints",
+        "dtype_policy",
+        "broadcast",
+        "math_semantics",
+        "numerical_tolerance",
+        "boundary_conditions",
+        "extreme_inputs",
+        "determinism"
+      ],
+      "phase": "plan"
+    }
+  ],
+  "paradigm_trace": {
+    "category": "Reduction",
+    "category_refs": [],
+    "declared": [
+      "Reduction"
+    ],
+    "matched": {
+      "Reduction": [
+        "/workspace/cannbot-skills/ops/ascendc-tiling-design/references/reduction/patterns.md"
+      ]
+    },
+    "unmatched": [],
+    "fallback_used": false
+  }
+}

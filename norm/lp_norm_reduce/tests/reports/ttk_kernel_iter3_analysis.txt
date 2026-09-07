@@ -1,0 +1,65 @@
+结果集: 657 条 | 用例集: 661（启用 657 / 禁用 4）
+
+[1] 总体: {'PASS': 653, 'FAIL': 4}；启用 657，出结果 657
+    - L2 预期契约拒绝行（FAIL=预期证据）: 5 条
+        lp_norm_reduce_L2_exproerr_fp16_p2_2d_ax1_008: precision=FAIL bin_compile=BINARY_MATCH_FAILURE bin_gold=BINARY_MATCH_FAILURE
+        lp_norm_reduce_L2_exproerr_fp16_p2_2d_ax1_009: precision=PASS bin_compile=BINARY_MATCH bin_gold=PASS
+        lp_norm_reduce_L2_exproerr_fp16_p2_9d_full_007: precision=FAIL bin_compile=BINARY_MATCH bin_gold=INVALID_TILING
+        lp_norm_reduce_L2_exproerr_fp64_p2_2d_ax1_006: precision=FAIL bin_compile=BINARY_MATCH_FAILURE bin_gold=BINARY_MATCH_FAILURE
+        lp_norm_reduce_L2_exproerr_int32_p2_2d_ax1_005: precision=FAIL bin_compile=BINARY_MATCH_FAILURE bin_gold=BINARY_MATCH_FAILURE
+    - 正常功能行（L0+L1 全量）: {'PASS': 652}，通过率 652/652 = 100.00%
+
+[2] dtype × 分支矩阵（L0+L1 全量口径）:
+    分支          fp16    fp32    bf16      合计   FAIL
+    P_INF         41      18      18      77      0
+    P_NINF        22      11      19      52      0
+    P0            27      22      11      60      0
+    P1            31      20      24      75      0
+    P2            45      39      36     120      0
+    P3            25      20      25      70      0
+    P_OTHER       78      63      57     198      0
+    合计           269     193     190     652
+
+[3] spec 边界/极端锚定族（TEST.md §7，b8c 全 6 组 + epsilon + vinf）:
+    b1            3 例，FAIL 0
+    b2            3 例，FAIL 0
+    b3            3 例，FAIL 0
+    b6            3 例，FAIL 0
+    b8            3 例，FAIL 0
+    b8c           6 例，FAIL 0
+    b9            3 例，FAIL 0
+    b10           3 例，FAIL 0
+    b11           3 例，FAIL 0
+    b12           4 例，FAIL 0
+    b13           3 例，FAIL 0
+    b14           4 例，FAIL 0
+    b15           4 例，FAIL 0
+    b16           4 例，FAIL 0
+    b17           3 例，FAIL 0
+    e1            4 例，FAIL 0
+    e2            4 例，FAIL 0
+    e3            3 例，FAIL 0
+    e4            2 例，FAIL 0
+    e5            3 例，FAIL 0
+    epsilon变体    12 例，FAIL 0
+    vinf±inf必现    4 例，FAIL 0
+
+[4] 规模/路径分布:
+    常规                  618 例，FAIL 4
+    多核100x100            12 例，FAIL 0
+    大A多核128x512          11 例，FAIL 0
+    大R分载64K              11 例，FAIL 0
+    group分载1M             4 例，FAIL 0
+    group两阶段16M           1 例，FAIL 0
+
+[5] bin_compile_s: {'BINARY_MATCH': 654, 'BINARY_MATCH_FAILURE': 3}（BINARY_MATCH=真实命中部署 .o）
+    memory_oob_status: {'PASS': 657}
+
+[6] 失败明细（4 条）与分诊:
+    [预期契约拒绝] lp_norm_reduce_L2_exproerr_int32_p2_2d_ax1_005: bin_compile=BINARY_MATCH_FAILURE → 契约域外被拒，符合 TEST.md §6.3 预期
+    [预期契约拒绝] lp_norm_reduce_L2_exproerr_fp64_p2_2d_ax1_006: bin_compile=BINARY_MATCH_FAILURE → 契约域外被拒，符合 TEST.md §6.3 预期
+    [预期契约拒绝] lp_norm_reduce_L2_exproerr_fp16_p2_9d_full_007: bin_compile=BINARY_MATCH → 契约域外被拒，符合 TEST.md §6.3 预期
+    [预期契约拒绝] lp_norm_reduce_L2_exproerr_fp16_p2_2d_ax1_008: bin_compile=BINARY_MATCH_FAILURE → 契约域外被拒，符合 TEST.md §6.3 预期
+    → 无真失败（全部 FAIL 均为 L2 预期契约拒绝行）
+
+结论: 真失败 0 条 / 预期契约拒绝 4 条

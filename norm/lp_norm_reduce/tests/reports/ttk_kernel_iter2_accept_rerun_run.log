@@ -1,0 +1,1987 @@
+# [证据裁剪说明] 本文件为入库版：仅保留用例执行/判定/汇总/错误行（滤除每例环境转储与进度条）；
+# 全量原始日志（含逐例完整环境字段）保留于本地 ttk_kernel_iter2_accept_rerun_run.log.raw.log 与迁移归档，未入库（体积原因）。
+2026-09-06 07:36:50,426 [INFO] [3095442 lp_norm_reduce_L1_bf16_p3_1d2_full_b16_572 OnGenGolden] [custom_plugin_manager.py:124]: Loaded custom golden: kernel.lp_norm_reduce from /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/assets/golden.py
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Key: DYN_OFF (DYN_OFF)
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+==================== TTK Test Summary ===================
+  Total    : 198
+  PASS     : 198
+  FAIL     : 0

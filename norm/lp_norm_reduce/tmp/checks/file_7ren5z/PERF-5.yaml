@@ -1,0 +1,15 @@
+type: clause
+clause_id: PERF-5
+clause_title: 单次搬运量
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 算子无手写搬运——Vec::CopyIn/CopyOut 由
+      atvoss 框架按 ubFactorR 切分（reduce_sch.h），单块 ≤ UB 预算；tiling 侧无搬运参数可调。框架保证。
+  negative: []
+  confidence_value: 60%

@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-2.6
+clause_title: 表达式换行运算符放行末
+category: style
+status: PASS

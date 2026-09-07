@@ -1,0 +1,35 @@
+{
+  "operator": "lp_norm_reduce",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "scan_baseline": {
+    "total_files": 1,
+    "valid_files": 1,
+    "excluded_files": 0
+  },
+  "entries": [
+    {
+      "file": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp",
+      "priority": "P0",
+      "registrations": [
+        {
+          "macro": "IMPL_OP_OPTILING",
+          "op_name": "LpNormReduce",
+          "entry_type": "function",
+          "entry_function": "Tiling4LpNormReduceFunc",
+          "entry_file": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp",
+          "entry_line": 445,
+          "entry_in_p0": true,
+          "hop": 0
+        }
+      ],
+      "key_setting": "SetTilingKey",
+      "platform_branches": []
+    }
+  ],
+  "p1_files": [],
+  "p1_file_reasons": {},
+  "excluded": []
+}

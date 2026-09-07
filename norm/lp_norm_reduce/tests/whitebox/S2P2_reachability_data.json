@@ -1,0 +1,21 @@
+{
+  "groups": ["p_inf", "p_ninf", "p0", "p1", "p2", "p3", "p_other"],
+  "paths": [
+    {"id": "T1K1", "reachability": "reachable", "group": "p_inf"},
+    {"id": "T1K2", "reachability": "reachable", "group": "p_inf"},
+    {"id": "T1K3", "reachability": "reachable", "group": "p_inf"},
+    {"id": "T2K1", "reachability": "reachable", "group": "p_ninf"},
+    {"id": "T2K2", "reachability": "reachable", "group": "p_ninf"},
+    {"id": "T2K3", "reachability": "reachable", "group": "p_ninf"},
+    {"id": "T3K1", "reachability": "reachable", "group": "p0"},
+    {"id": "T3K2", "reachability": "reachable", "group": "p0"},
+    {"id": "T4K1", "reachability": "reachable", "group": "p1"},
+    {"id": "T4K2", "reachability": "reachable", "group": "p1"},
+    {"id": "T5K1", "reachability": "reachable", "group": "p2"},
+    {"id": "T5K2", "reachability": "reachable", "group": "p2"},
+    {"id": "T6K1", "reachability": "reachable", "group": "p3"},
+    {"id": "T6K2", "reachability": "reachable", "group": "p3"},
+    {"id": "T7K1", "reachability": "reachable", "group": "p_other"},
+    {"id": "T7K2", "reachability": "reachable", "group": "p_other"}
+  ]
+}

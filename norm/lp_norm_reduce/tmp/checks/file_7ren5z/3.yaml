@@ -1,0 +1,5 @@
+type: clause
+clause_id: '3'
+clause_title: 确保有符号整数运算不溢出
+category: clause
+status: PASS

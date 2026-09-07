@@ -1,0 +1,18 @@
+type: clause
+clause_id: RL-5
+clause_title: 禁用未初始化变量
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 核实路径：op_host/arch35/lp_norm_reduce_tiling_arch35.h L72-79 全部成员声明处初始化 （xDtype_=DT_FLOAT
+      / tilingContext_=nullptr / tilingData_=nullptr / p_=2 / axesEmpty_=true / templateNum_=0）；
+      LpNormReduceTilingData（tiling_struct.h）字段带默认值（reduceTiling 框架构造 / p=0.0f）； Kernel
+      侧 tilingData 经 GET_TILING_DATA_WITH_STRUCT 框架宏取值，local val 由分支内初始化（apt.cpp:58-60）
+      后传入 Process；DAG 常量均 constexpr。无未初始化读取路径。（主 Agent 接管检视，两轮子代理空返回）
+  negative: []
+  confidence_value: 60%

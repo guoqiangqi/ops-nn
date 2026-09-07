@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-2.3
+clause_title: 确保字符串存储有足够的空间容纳字符数据和null结束符
+category: clause
+status: PASS

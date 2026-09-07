@@ -1,0 +1,1451 @@
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 657 ET: 4s Rev: 43498c4                      |
+2026-09-06 08:47:12,213 [ERROR] [3269912 lp_norm_reduce_L2_exproerr_fp16_p2_2d_ax1_008 OnBinCompilation] [dynamic_compilation.py:107]: Binary kernel match failed.
+BIN_PERF: BINARY_MATCH_FAILURE     BIN_GOLD: BINARY_MATCH_FAILURE     BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+2026-09-06 08:47:13,139 [ERROR] [3269912 lp_norm_reduce_L2_exproerr_fp16_p2_9d_full_007 OnBinOpTiling] [dynamic_compilation.py:258]: OPTILING_FAILURE
+    raise RuntimeError(
+RuntimeError: OPTILING_FAILURE:
+[ERROR] OP(3269912,python3):2026-09-06-08:47:12.637.092 [reduce_tiling.cpp:185][OPS_BASE][GetInputParam][3269912] OpName:[LpNormReduce:] ReduceOpTmpl get input shape failed
+[ERROR] OP(3269912,python3):2026-09-06-08:47:12.637.099 [lp_norm_reduce_tiling_arch35.cpp:254][OPS_NN][TilingReduce][3269912] OpName:[] ReduceOp get x input failed
+[ERROR] OP(3269912,python3):2026-09-06-08:47:12.637.103 [lp_norm_reduce_tiling_arch35.cpp:440][OPS_NN][RunTiling][3269912] OpName:[] do tilingData_ failed for reduce
+[ERROR] GE(3269912,python3):2026-09-06-08:47:12.637.109 [op_tiling_py.cc:1954]3269912 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op LpNormReduce tiling failed
+[ERROR] GE(3269912,python3):2026-09-06-08:47:12.637.131 [op_tiling_py.cc:2046]3269912 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+2026-09-06 08:47:13,230 [INFO] [3269912 lp_norm_reduce_L2_exproerr_fp16_p2_9d_full_007 OnGenGolden] [custom_plugin_manager.py:124]: Loaded custom golden: kernel.lp_norm_reduce from /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/assets/golden.py
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+2026-09-06 08:47:13,377 [ERROR] [3269912 lp_norm_reduce_L2_exproerr_fp64_p2_2d_ax1_006 OnBinCompilation] [dynamic_compilation.py:107]: Binary kernel match failed.
+BIN_PERF: BINARY_MATCH_FAILURE     BIN_GOLD: BINARY_MATCH_FAILURE     BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+2026-09-06 08:47:13,528 [ERROR] [3269912 lp_norm_reduce_L2_exproerr_int32_p2_2d_ax1_005 OnBinCompilation] [dynamic_compilation.py:107]: Binary kernel match failed.
+BIN_PERF: BINARY_MATCH_FAILURE     BIN_GOLD: BINARY_MATCH_FAILURE     BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 1% 7 / 657 ET: 14s Rev: 43498c4                     |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 1% 13 / 657 ET: 24s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 2% 18 / 657 ET: 34s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 3% 24 / 657 ET: 44s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 4% 30 / 657 ET: 54s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 5% 35 / 657 ET: 64s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 6% 41 / 657 ET: 74s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 7% 47 / 657 ET: 84s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 7% 52 / 657 ET: 94s Rev: 43498c4                    |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 8% 58 / 657 ET: 104s Rev: 43498c4                   |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 9% 64 / 657 ET: 114s Rev: 43498c4                   |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 10% 70 / 657 ET: 124s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 11% 75 / 657 ET: 134s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 12% 81 / 657 ET: 144s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 13% 87 / 657 ET: 154s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 14% 92 / 657 ET: 164s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 14% 98 / 657 ET: 174s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 15% 104 / 657 ET: 184s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 16% 109 / 657 ET: 194s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 17% 115 / 657 ET: 204s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 18% 121 / 657 ET: 214s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 19% 127 / 657 ET: 224s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 20% 132 / 657 ET: 234s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 21% 138 / 657 ET: 244s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 21% 144 / 657 ET: 254s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 22% 150 / 657 ET: 264s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 23% 155 / 657 ET: 274s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 24% 161 / 657 ET: 284s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 25% 167 / 657 ET: 294s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 26% 172 / 657 ET: 304s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 27% 178 / 657 ET: 314s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 28% 184 / 657 ET: 324s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 28% 190 / 657 ET: 334s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 29% 195 / 657 ET: 344s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 30% 201 / 657 ET: 354s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 31% 207 / 657 ET: 364s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 32% 212 / 657 ET: 374s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 33% 218 / 657 ET: 384s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 34% 224 / 657 ET: 394s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 35% 230 / 657 ET: 404s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 35% 235 / 657 ET: 414s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 36% 241 / 657 ET: 424s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 37% 247 / 657 ET: 434s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 38% 253 / 657 ET: 444s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 39% 259 / 657 ET: 454s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 40% 265 / 657 ET: 464s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 41% 270 / 657 ET: 474s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 42% 276 / 657 ET: 484s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 42% 282 / 657 ET: 494s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 43% 288 / 657 ET: 504s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 44% 293 / 657 ET: 514s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 45% 299 / 657 ET: 524s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 46% 305 / 657 ET: 534s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 47% 310 / 657 ET: 544s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 48% 316 / 657 ET: 554s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 49% 322 / 657 ET: 564s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 49% 328 / 657 ET: 574s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 50% 334 / 657 ET: 584s Rev: 43498c4                  |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 51% 339 / 657 ET: 594s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 52% 345 / 657 ET: 604s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: 100%                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 53% 351 / 657 ET: 614s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 54% 356 / 657 ET: 624s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 55% 362 / 657 ET: 634s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 56% 368 / 657 ET: 644s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 56% 374 / 657 ET: 654s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 57% 379 / 657 ET: 664s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 58% 385 / 657 ET: 674s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 59% 391 / 657 ET: 684s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 60% 397 / 657 ET: 694s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 61% 402 / 657 ET: 704s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 62% 408 / 657 ET: 714s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 63% 414 / 657 ET: 724s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 63% 419 / 657 ET: 734s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 64% 425 / 657 ET: 744s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 65% 431 / 657 ET: 754s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 66% 437 / 657 ET: 764s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 67% 442 / 657 ET: 774s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 68% 448 / 657 ET: 784s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 69% 454 / 657 ET: 794s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 70% 460 / 657 ET: 804s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 70% 466 / 657 ET: 814s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 71% 471 / 657 ET: 824s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 72% 477 / 657 ET: 834s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 73% 483 / 657 ET: 844s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 74% 489 / 657 ET: 854s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 75% 495 / 657 ET: 864s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 76% 500 / 657 ET: 874s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 77% 506 / 657 ET: 884s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 77% 512 / 657 ET: 894s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 78% 518 / 657 ET: 904s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 79% 523 / 657 ET: 914s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 80% 529 / 657 ET: 924s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 81% 534 / 657 ET: 934s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 82% 539 / 657 ET: 944s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 82% 544 / 657 ET: 954s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 83% 548 / 657 ET: 964s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 84% 553 / 657 ET: 974s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 84% 558 / 657 ET: 984s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 85% 563 / 657 ET: 994s Rev: 43498c4                 |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 86% 568 / 657 ET: 1004s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 87% 573 / 657 ET: 1014s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 87% 578 / 657 ET: 1024s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 88% 583 / 657 ET: 1034s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 89% 588 / 657 ET: 1044s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 90% 593 / 657 ET: 1054s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 91% 598 / 657 ET: 1064s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 91% 603 / 657 ET: 1074s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 92% 608 / 657 ET: 1084s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 93% 613 / 657 ET: 1094s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 94% 618 / 657 ET: 1104s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 94% 623 / 657 ET: 1114s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 95% 628 / 657 ET: 1124s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 96% 633 / 657 ET: 1134s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 97% 638 / 657 ET: 1144s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 97% 643 / 657 ET: 1154s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 98% 648 / 657 ET: 1164s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 99% 653 / 657 ET: 1174s Rev: 43498c4                |
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+==================== TTK Test Summary ===================
+  Total    : 657
+  PASS     : 653
+  FAIL     : 4
+  SKIP/NA  : 0
+  PassRate : 99.39%  (653/657)

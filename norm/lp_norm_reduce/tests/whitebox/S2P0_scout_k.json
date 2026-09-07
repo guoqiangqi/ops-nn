@@ -1,0 +1,98 @@
+{
+  "operator": "lp_norm_reduce",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "scan_baseline": {
+    "total_files": 1,
+    "valid_files": 1,
+    "excluded_files": 0
+  },
+  "entries": [
+    {
+      "file": "op_kernel/lp_norm_reduce_apt.cpp",
+      "dispatch_type": "C_constexpr",
+      "entry_mechanism": "if constexpr 模板分派，7 个分支",
+      "entry_functions": [
+        {
+          "name": "lp_norm_reduce",
+          "line": 54,
+          "is_template": true
+        }
+      ],
+      "keys": [
+        {
+          "value": 0,
+          "line": 63,
+          "active": true,
+          "source": "C_constexpr_template_param",
+          "kernel_class": "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP0Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+        },
+        {
+          "value": 1,
+          "line": 68,
+          "active": true,
+          "source": "C_constexpr_template_param",
+          "kernel_class": "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP1Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+        },
+        {
+          "value": 2,
+          "line": 73,
+          "active": true,
+          "source": "C_constexpr_template_param",
+          "kernel_class": "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP2Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+        },
+        {
+          "value": 3,
+          "line": 78,
+          "active": true,
+          "source": "C_constexpr_template_param",
+          "kernel_class": "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP3Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+        },
+        {
+          "value": 4,
+          "line": 83,
+          "active": true,
+          "source": "C_constexpr_template_param",
+          "kernel_class": "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePNInfDag<DTYPE_X, GetPromoteType<DTYPE_X>::T, DTYPE_Y>::OpDag>"
+        },
+        {
+          "value": 5,
+          "line": 90,
+          "active": true,
+          "source": "C_constexpr_template_param",
+          "kernel_class": "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePInfDag<DTYPE_X, GetPromoteType<DTYPE_X>::T, DTYPE_Y>::OpDag>"
+        },
+        {
+          "value": 6,
+          "line": 97,
+          "active": true,
+          "source": "C_constexpr_template_param",
+          "kernel_class": "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePOtherDag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+        }
+      ],
+      "active_key_count": 7,
+      "total_key_count": 7
+    }
+  ],
+  "excluded": [],
+  "cross_validation": {
+    "extracted_count": 7,
+    "grep_count": 7,
+    "match": true
+  },
+  "correction": {
+    "date": "2026-09-06",
+    "phase": "Phase 1 Task A",
+    "reason": "scout_k.py 的 .cpp 启发式扫描（TILING_KEY_IS / TILING_KEY_VAR / REGISTER_TILING 模式）不覆盖 atvoss ReduceSch 框架的 ASCENDC_TPL 模板参数 if constexpr 分派形态，原输出 0 key。kernel 入口 lp_norm_reduce_apt.cpp:53-54 为 template <REDUCE_TPL_PARAM, uint32_t TemplateNum> 模板函数，L63-103 按 TemplateNum if constexpr 分派 7 个分支（原 entry_functions.is_template=false 一并修正为 true）。",
+    "key_value_semantics": "key 值 = TemplateNum 分量（op 侧 tiling 唯一控制的 TilingKey 选择子，取值 0..6，op_kernel/arch35/lp_norm_reduce_dag.h:35-41）。完整运行时 TilingKey = 框架 pattern 低 26 位（IsContiguous/BatchInvariant/PatternID/LoopARCount/LoopInnerARCount，见 op_kernel/arch35/lp_norm_reduce_tiling_key.h:16-21）| TemplateNum<<26。运行时实测验证（tests/reports/ttk_kernel_iter3_result.csv bin_tiling_key）：p=0→0x1(TN=0)、p=1→0x4000001(TN=1)、p=2→0x800282d(TN=2)、p=3→0xc002991(TN=3)、p=INT_MIN→0x10002991(TN=4)、p=INT_MAX→0x14002991(TN=5)、p=4/-1/-2→0x1800xxxx(TN=6)；dtype 不进 key（同 p 同 shape 跨 dtype key 一致，UT tiling_key_dtype_independent）。",
+    "evidence": [
+      "op_kernel/lp_norm_reduce_apt.cpp:53-54 template <REDUCE_TPL_PARAM, uint32_t TemplateNum> 模板入口",
+      "op_kernel/lp_norm_reduce_apt.cpp:63-103 if constexpr (TemplateNum == TEMPLATE_*) 7 分支",
+      "op_kernel/arch35/lp_norm_reduce_dag.h:35-41 TEMPLATE_P0=0 ... TEMPLATE_P_OTHER=6",
+      "op_kernel/arch35/lp_norm_reduce_tiling_key.h:16-21 TilingKey 组成注释 + :31-32 ASCENDC_TPL_ARGS_DECL(TemplateNum, 4bit, range 0..6)",
+      "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:76 GEN_REDUCE_TILING_KEY(tilingKey, key_.reduceTiling, key_.templateNum)"
+    ]
+  }
+}

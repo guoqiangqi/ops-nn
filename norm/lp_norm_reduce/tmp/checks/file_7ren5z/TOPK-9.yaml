@@ -1,0 +1,5 @@
+type: clause
+clause_id: TOPK-9
+clause_title: 可整数计算时不允许转浮点数计算
+category: clause
+status: PASS

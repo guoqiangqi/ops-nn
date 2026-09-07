@@ -1,0 +1,56 @@
+================================================================
+lp_norm_reduce 迭代一 TTK CSV 验证证据（tests/ttk/ttk_kernel_lp_norm_reduce.csv）
+日期: 2026-09-04 14:53:13  环境: ops-test-kit(add_ops_onto_master 分支)
+================================================================
+
+[1] ttk list —— 用例解析列表（TTK 官方入口，9 条全部解析）
+----
+2026-09-04 14:53:13,563 [DEBUG] [1998939 TestcaseManager TestcasePreParsing] [testcase_manager.py:347]: Processed 9 raw testcases
+lp_norm_reduce_L1_fp16_p2_1d_full_001
+lp_norm_reduce_L1_fp16_p2_1d8_full_015
+lp_norm_reduce_L1_fp16_p2_2d_full_b11_069
+lp_norm_reduce_L1_fp32_p2_2d_full_b11_074
+lp_norm_reduce_L1_fp32_p2_3d_full_250
+lp_norm_reduce_L1_fp16_p2_6d_full_474
+lp_norm_reduce_L1_fp32_p2_8d_full_502
+lp_norm_reduce_L1_fp16_p2_2d_axneg_b9_118
+lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122
+
+Total: 9 case(s)
+
+[2] ttk kernel --validate —— 9 total 全部完成解析；SOC_NOT_SUPPORT 为本机
+    CANN 未安装 lp_norm_reduce 算子包所致（对照: 已上库家族算子 lp_norm_update
+    的 ttk CSV 在本机同样 300/300 SOC_NOT_SUPPORT，证明该门禁是环境态而非格式错)
+----
+2026-09-04 14:53:14,196 [INFO] [1999225 MP MT] [instance_base.py:371]: Case number: 9
+2026-09-04 14:53:14,196 [INFO] [1999225 MP MT] [instance_base.py:387]: Validate Complete: 9 total, 0 valid, 9 invalid
+2026-09-04 14:53:14,196 [INFO] [1999225 MP MT] [instance_base.py:391]:   SOC_NOT_SUPPORT: 9
+---- 对照组（家族先例 lp_norm_update ttk CSV）----
+2026-09-04 14:53:14,888 [INFO] [1999505 MP MT] [instance_base.py:371]: Case number: 300
+2026-09-04 14:53:14,888 [INFO] [1999505 MP MT] [instance_base.py:387]: Validate Complete: 300 total, 0 valid, 300 invalid
+2026-09-04 14:53:14,888 [INFO] [1999505 MP MT] [instance_base.py:391]:   SOC_NOT_SUPPORT: 300
+
+[3] 字段级解析逐行核对（TTK field_parser 官方解析器，绕过 ops-info SOC 门禁）
+    覆盖: 13 列格式 / shape 元组（含 0 维 ((),)）/ dtype / 属性域 / 容差 /
+    input_data_ranges / 输出 shape 与 reduce_shape 规则独立复算（C-MAN-002）
+----
+  OK lp_norm_reduce_L1_fp16_p2_1d_full_001: in=((4,),) float16 attrs={} -> out=((),) tol=(0.001, 0.001) rng=((-100, 100),)
+  OK lp_norm_reduce_L1_fp16_p2_1d8_full_015: in=((8,),) float16 attrs={} -> out=((),) tol=(0.001, 0.001) rng=((-100, 100),)
+  OK lp_norm_reduce_L1_fp16_p2_2d_full_b11_069: in=((2, 3),) float16 attrs={} -> out=((),) tol=(0.001, 0.001) rng=((-100, 100),)
+  OK lp_norm_reduce_L1_fp32_p2_2d_full_b11_074: in=((2, 3),) float32 attrs={} -> out=((),) tol=(0.0001, 0.0001) rng=((-100, 100),)
+  OK lp_norm_reduce_L1_fp32_p2_3d_full_250: in=((2, 2, 2),) float32 attrs={} -> out=((),) tol=(0.0001, 0.0001) rng=((-100, 100),)
+  OK lp_norm_reduce_L1_fp16_p2_6d_full_474: in=((2, 2, 2, 2, 2, 2),) float16 attrs={} -> out=((),) tol=(0.001, 0.001) rng=((-100, 100),)
+  OK lp_norm_reduce_L1_fp32_p2_8d_full_502: in=((2, 2, 2, 2, 2, 2, 2, 2),) float32 attrs={} -> out=((),) tol=(0.0001, 0.0001) rng=((-100, 100),)
+  OK lp_norm_reduce_L1_fp16_p2_2d_axneg_b9_118: in=((2, 3),) float16 attrs={'axes': [-1]} -> out=((2,),) tol=(0.001, 0.001) rng=((-100, 100),)
+  OK lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122: in=((2, 3),) float32 attrs={'axes': [-1]} -> out=((2,),) tol=(0.0001, 0.0001) rng=((-100, 100),)
+字段级核对全部通过: 9/9 行（含 0 维输出 ((),) 解析支持确认 —— TEST.md §12.4 联调确认点①已闭环）
+
+结论:
+- CSV 13 列格式与家族先例 norm/lp_norm_update/tests/ttk 一致（另加 remark 列，
+  TTK 公共字段原生支持，TEST.md §1 约定），9 条用例全部可被 TTK 解析（ttk list
+  + field_parser 双重验证）。
+- 0 维输出 shape ((),) 在 TTK kernel CSV 解析层支持（shapelike_stc_nested 空
+  元组分支 + numpy.ones(()) 输出分配），TEST.md §12.4 联调确认点①闭环。
+- SOC_NOT_SUPPORT 为本机未部署算子包的环境态（lp_norm_update 对照组同样全量
+  SOC_NOT_SUPPORT），非 CSV 格式问题；NPU 实测在汇合验证阶段（A1-Main 编译
+  安装后）执行。

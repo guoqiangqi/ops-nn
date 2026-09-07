@@ -1,0 +1,5 @@
+type: clause
+clause_id: '5'
+clause_title: 属性获取类型需与ir原型一致
+category: clause
+status: PASS

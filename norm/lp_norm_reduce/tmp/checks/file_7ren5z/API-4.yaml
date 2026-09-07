@@ -1,0 +1,5 @@
+type: clause
+clause_id: API-4
+clause_title: Compare API 256字节对齐要求
+category: clause
+status: PASS

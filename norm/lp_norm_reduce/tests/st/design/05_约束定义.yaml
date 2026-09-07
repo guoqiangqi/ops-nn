@@ -1,0 +1,165 @@
+# ============================================================
+# lp_norm_reduce 测试设计 - 05 约束定义
+# 隐式约束由 generate_implicit_constraints.py 生成（10 条），
+# 手工约束（C-MAN-001~005）依据 spec.yaml 补充：
+#   - y.dtype 恒等于 x.dtype（dtype_rule）
+#   - y.shape = reduce_shape(x.shape, axes 有效轴集, keepdim)（shape_rule）
+#   - axes 契约域 [-rank(x), rank(x))（machine_constraint）
+#   - 空 Tensor × p=±inf → 报错（error_codes: attribute_value_out_of_range）
+# 注：IMPLICIT-SHAPE-y（y.dimensions → 随机 y.shape）不适用于归约算子，
+#     已由 C-MAN-002/C-MAN-003 的 reduce 语义链替换。
+# ============================================================
+metadata:
+  operator: "lp_norm_reduce"
+  version: "1.0"
+  description: "lp_norm_reduce 算子约束关系定义（y = Σ|x|^p 归约段，仅 GEIR 图模式）"
+
+# 因子节点定义
+factors:
+  # ── 输入 Tensor x ──
+  x.exist: {type: exist, param: x, io_type: input}
+  x.dtype: {type: dtype, param: x, io_type: input}
+  x.format: {type: format, param: x, io_type: input}
+  x.dimensions: {type: dimensions, param: x, io_type: input}
+  x.shape: {type: shape, param: x, io_type: input}
+  x.value_range: {type: value_range, param: x, io_type: input}
+
+  # ── 属性 p（Int，7 分支枚举）──
+  p.exist: {type: exist, param: p, io_type: input}
+  p.dtype: {type: dtype, param: p, io_type: input}
+  p.value: {type: value, param: p, io_type: input}
+
+  # ── 属性 axes（ListInt）──
+  axes.exist: {type: exist, param: axes, io_type: input}
+  axes.dtype: {type: dtype, param: axes, io_type: input}
+  axes.length_ranges: {type: length_ranges, param: axes, io_type: input}
+  axes.length: {type: length, param: axes, io_type: input}
+  axes.value_range: {type: value_range, param: axes, io_type: input}
+  axes.value: {type: value, param: axes, io_type: input}
+
+  # ── 属性 keepdim（Bool）──
+  keepdim.exist: {type: exist, param: keepdim, io_type: input}
+  keepdim.dtype: {type: dtype, param: keepdim, io_type: input}
+  keepdim.value_range: {type: value_range, param: keepdim, io_type: input}
+  keepdim.value: {type: value, param: keepdim, io_type: input}
+
+  # ── 属性 epsilon（Float，不参与计算）──
+  epsilon.exist: {type: exist, param: epsilon, io_type: input}
+  epsilon.dtype: {type: dtype, param: epsilon, io_type: input}
+  epsilon.value_range: {type: value_range, param: epsilon, io_type: input}
+  epsilon.value: {type: value, param: epsilon, io_type: input}
+
+  # ── 输出 Tensor y ──
+  y.exist: {type: exist, param: y, io_type: output}
+  y.dtype: {type: dtype, param: y, io_type: output}
+  y.format: {type: format, param: y, io_type: output}
+  y.dimensions: {type: dimensions, param: y, io_type: output}
+  y.shape: {type: shape, param: y, io_type: output}
+
+constraints:
+  # ══════════ 隐式约束（generate_implicit_constraints.py 生成）══════════
+  - id: "IMPLICIT-SHAPE-x"
+    type: calculate
+    sources: [x.dimensions]
+    target: "x.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成x.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-x"
+    type: calculate
+    sources: [x.dtype]
+    target: "x.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择x.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-axes"
+    type: calculate
+    sources: [axes.dtype]
+    target: "axes.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择axes.value_range"
+    implicit: True
+  - id: "IMPLICIT-LENGTH-axes"
+    type: calculate
+    sources: [axes.length_ranges]
+    target: "axes.length"
+    expression: "derive_length_from_length_ranges(sources[0])"
+    description: "根据length_ranges生成axes.length"
+    implicit: True
+  - id: "IMPLICIT-VALUE-LIST-axes"
+    type: calculate
+    sources: [axes.length, axes.value_range]
+    target: "axes.value"
+    expression: "derive_array_value_from_length_and_value_range(sources[0], sources[1])"
+    description: "根据length和value_range生成axes.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-keepdim"
+    type: calculate
+    sources: [keepdim.dtype]
+    target: "keepdim.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择keepdim.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-keepdim"
+    type: calculate
+    sources: [keepdim.value_range]
+    target: "keepdim.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成keepdim.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-epsilon"
+    type: calculate
+    sources: [epsilon.dtype]
+    target: "epsilon.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择epsilon.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-epsilon"
+    type: calculate
+    sources: [epsilon.value_range]
+    target: "epsilon.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成epsilon.value"
+    implicit: True
+
+  # ══════════ 手工约束（依据 spec.yaml）══════════
+  - id: "C-MAN-001"
+    type: calculate
+    sources: ["x.dtype"]
+    target: "y.dtype"
+    expression: "sources[0]"
+    description: "输出 dtype 恒等于输入（spec outputs[].dtype_rule: y.dtype = x.dtype；V1 契约无 V2 的 x=FP16→y=FP32 组合，REQUIREMENTS §8.1.3 契约红线）"
+
+  - id: "C-MAN-002"
+    type: calculate
+    sources: ["x.shape", "axes.value", "keepdim.value"]
+    target: "y.shape"
+    expression: "(lambda sh, ax, kd: (lambda r: [d for i, d in enumerate(sh) if i not in r] if not kd else [1 if i in r else d for i, d in enumerate(sh)])(set(a % len(sh) for a in ax) if ax else set(range(len(sh)))))(sources[0], sources[1], sources[2])"
+    description: "y.shape = reduce_shape(x.shape, axis=有效归约轴集, keepdims=keepdim)（spec outputs[].shape_rule，与 canndev LpNormReduceInfer 一致）：axes 为空 → 全轴归约（keepdim=false 输出 0 维标量，true 所有维保留 1）；负轴按 a%rank 归一；重复 axes 归一去重（[-1,1] 同轴异写归一后亦去重）；keepdim=true 归约维保留 1、false 删除。0 维输入 + axes 空 → 输出 0 维标量"
+
+  - id: "C-MAN-003"
+    type: calculate
+    sources: ["y.shape"]
+    target: "y.dimensions"
+    expression: "len(sources[0])"
+    description: "输出维度数 = len(y.shape)（由 C-MAN-002 推导结果决定，keepdim=false 时归约维被删除）"
+
+  - id: "C-MAN-004"
+    type: calculate
+    sources: ["x.shape", "axes.value"]
+    target: "axes.value"
+    expression: "[a for a in sources[1] if -len(sources[0]) <= a < len(sources[0])]"
+    description: "axes 契约域投影：axes ∈ [-rank(x), rank(x))（spec attributes.axes machine_constraint: list_of_int_in_range_relative_to_rank）；域外行为未定义（不作异常断言）。测试因子值构造（07）保证 axes 元素落在当前 shape 的 [-rank, rank) 内"
+
+  - id: "C-MAN-005"
+    type: conditional
+    condition:
+      factor: "p.value"
+      expression: "p == 2147483647 或 p == -2147483648（±inf 映射），且任一归约维长度为 0 或（axes 为空且输入总元素数为 0）"
+    then:
+      target: "y.exist"
+      effect: "报错 attribute_value_out_of_range（tiling 期 OP_LOGE + GRAPH_FAILED，不产出 y；spec op.error_codes + boundary_conditions 空 Tensor×±inf 3 case，与 torch 行为一致）"
+    else:
+      target: "y.shape"
+      effect: "正常执行：求和类分支（P0/P1/P2/P3/P_OTHER）空输入输出 0（sum 单位元）；非归约维为 0 输出空 Tensor（outSize==0 不写）"
+    description: "空 Tensor × p=±inf 报错边界（REQUIREMENTS §8.1.7 契约原文：max/min 无单位元；issue_20260904 决议 Option 2：报错域收窄为任一归约维长度为 0 或（axes 为空且输入总元素数为 0），totalNum==0 但归约维非空（如 (0,4)×[-1]）属正常输出空 Tensor 域，不报错）；L2 异常用例锚定"

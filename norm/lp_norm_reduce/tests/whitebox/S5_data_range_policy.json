@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "mode": "per_input_cyclic",
+  "inputs": {
+    "x": {
+      "participates": true,
+      "supported": ["zero", "extreme", "negative", "tiny_pos", "all_ones", "near_zero", "with_inf", "with_nan"]
+    }
+  }
+}

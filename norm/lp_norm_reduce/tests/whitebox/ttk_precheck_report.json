@@ -1,0 +1,35 @@
+{
+  "status": "passed",
+  "checks": {
+    "ops_test_kit_path": {
+      "status": "passed",
+      "detail": "/workspace/cannbot-debug/LpNormReduce/ops-test-kit"
+    },
+    "ttk_kernel_current_env": {
+      "status": "passed",
+      "mode": "current_env",
+      "command": {
+        "cmd": "python3 -m ttk kernel --help",
+        "cwd": "/workspace/cannbot-debug/LpNormReduce/ops-test-kit",
+        "returncode": 0,
+        "stdout_tail": "",
+        "stderr_tail": ""
+      }
+    },
+    "cann_env": {
+      "status": "passed",
+      "mode": "current_env",
+      "detail": "python3 -m ttk kernel --help succeeded in current environment"
+    }
+  },
+  "env": {
+    "ASCEND_HOME_PATH": "/workspace/cannbot-debug/LpNormReduce/Ascend/cann-9.2.0",
+    "ASCEND_TOOLKIT_HOME": "/workspace/cannbot-debug/LpNormReduce/Ascend/cann-9.2.0",
+    "ASCEND_OPP_PATH": "/workspace/cannbot-debug/LpNormReduce/Ascend/cann-9.2.0/opp",
+    "ASCEND_AICPU_PATH": "/workspace/cannbot-debug/LpNormReduce/Ascend/cann-9.2.0"
+  },
+  "kernel_gate": {
+    "status": "passed",
+    "reason": "passed"
+  }
+}

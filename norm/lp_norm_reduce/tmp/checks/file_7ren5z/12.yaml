@@ -1,0 +1,5 @@
+type: clause
+clause_id: '12'
+clause_title: dlopen管理的so禁用thread_local
+category: clause
+status: PASS

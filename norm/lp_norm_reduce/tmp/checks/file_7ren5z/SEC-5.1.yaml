@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-5.1
+clause_title: 使用社区提供的安全函数库的安全函数，禁止使用内存操作类危险函数
+category: clause
+status: PASS

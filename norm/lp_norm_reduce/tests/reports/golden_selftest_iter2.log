@@ -1,0 +1,177 @@
+================================================================
+lp_norm_reduce golden 迭代二批次自测证据（tests/assets/golden_selftest_iter2.py）
+日期: 2026-09-04 16:59:11  环境: python3/numpy-1.26.4/ml_dtypes(bf16)
+对象: tests/ttk/ttk_kernel_lp_norm_reduce.csv 迭代二批次（189 启用行对应的新增分支×dtype 组合）
+断言来源: spec.yaml boundary_conditions/extreme_inputs machine_check 期望值 + all_same 解析解
+================================================================
+
+[PASS] I2-M_fp16_pinf_ax1
+[PASS] I2-M_fp16_pninf_ax1
+[PASS] I2-M_fp16_p0_ax1
+[PASS] I2-M_fp16_p1_ax1
+[PASS] I2-M_fp16_p2_ax1
+[PASS] I2-M_fp16_p3_ax1
+[PASS] I2-M_fp16_pm1_ax1
+[PASS] I2-M_fp16_p4_ax1
+[PASS] I2-M_fp32_pinf_ax1
+[PASS] I2-M_fp32_pninf_ax1
+[PASS] I2-M_fp32_p0_ax1
+[PASS] I2-M_fp32_p1_ax1
+[PASS] I2-M_fp32_p2_ax1
+[PASS] I2-M_fp32_p3_ax1
+[PASS] I2-M_fp32_pm1_ax1
+[PASS] I2-M_fp32_p4_ax1
+[PASS] I2-M_bf16_pinf_ax1
+[PASS] I2-M_bf16_pninf_ax1
+[PASS] I2-M_bf16_p0_ax1
+[PASS] I2-M_bf16_p1_ax1
+[PASS] I2-M_bf16_p2_ax1
+[PASS] I2-M_bf16_p3_ax1
+[PASS] I2-M_bf16_pm1_ax1
+[PASS] I2-M_bf16_p4_ax1
+[PASS] I2-F_fp16_pinf_full
+[PASS] I2-F_fp16_pninf_full
+[PASS] I2-F_fp16_p0_full
+[PASS] I2-F_fp16_p1_full
+[PASS] I2-F_fp16_p2_full
+[PASS] I2-F_fp16_p3_full
+[PASS] I2-F_fp16_pm1_full
+[PASS] I2-F_fp16_p4_full
+[PASS] I2-F_fp32_pinf_full
+[PASS] I2-F_fp32_pninf_full
+[PASS] I2-F_fp32_p0_full
+[PASS] I2-F_fp32_p1_full
+[PASS] I2-F_fp32_p2_full
+[PASS] I2-F_fp32_p3_full
+[PASS] I2-F_fp32_pm1_full
+[PASS] I2-F_fp32_p4_full
+[PASS] I2-F_bf16_pinf_full
+[PASS] I2-F_bf16_pninf_full
+[PASS] I2-F_bf16_p0_full
+[PASS] I2-F_bf16_p1_full
+[PASS] I2-F_bf16_p2_full
+[PASS] I2-F_bf16_p3_full
+[PASS] I2-F_bf16_pm1_full
+[PASS] I2-F_bf16_p4_full
+[PASS] I2-K_fp16_ax1_kd
+[PASS] I2-K_fp16_full_kd_pinf
+[PASS] I2-K_fp32_ax1_kd
+[PASS] I2-K_fp32_full_kd_pinf
+[PASS] I2-K_bf16_ax1_kd
+[PASS] I2-K_bf16_full_kd_pinf
+[PASS] I2-N_fp16_pinf_axneg
+[PASS] I2-N_fp16_pninf_axneg
+[PASS] I2-N_fp16_p0_axneg
+[PASS] I2-N_fp16_p1_axneg
+[PASS] I2-N_fp16_p2_axneg
+[PASS] I2-N_fp16_p3_axneg
+[PASS] I2-N_fp16_pm1_axneg
+[PASS] I2-N_fp16_p4_axneg
+[PASS] I2-N_fp32_pinf_axneg
+[PASS] I2-N_fp32_pninf_axneg
+[PASS] I2-N_fp32_p0_axneg
+[PASS] I2-N_fp32_p1_axneg
+[PASS] I2-N_fp32_p2_axneg
+[PASS] I2-N_fp32_p3_axneg
+[PASS] I2-N_fp32_pm1_axneg
+[PASS] I2-N_fp32_p4_axneg
+[PASS] I2-N_bf16_pinf_axneg
+[PASS] I2-N_bf16_pninf_axneg
+[PASS] I2-N_bf16_p0_axneg
+[PASS] I2-N_bf16_p1_axneg
+[PASS] I2-N_bf16_p2_axneg
+[PASS] I2-N_bf16_p3_axneg
+[PASS] I2-N_bf16_pm1_axneg
+[PASS] I2-N_bf16_p4_axneg
+[PASS] I2-A0_fp16_ax0
+[PASS] I2-A0_fp32_ax0
+[PASS] I2-A0_bf16_ax0
+[PASS] I2-D_fp16_dup[-1, 1]
+[PASS] I2-D_fp16_dup[1, 1]
+[PASS] I2-D_fp32_dup[-1, 1]
+[PASS] I2-D_fp32_dup[1, 1]
+[PASS] I2-D_bf16_dup[-1, 1]
+[PASS] I2-D_bf16_dup[1, 1]
+[PASS] I2-E_fp16_b3_empty_full_p2
+[PASS] I2-E_fp16_b3_empty_full_p0
+[PASS] I2-E_fp16_b3_empty_full_p1
+[PASS] I2-E_fp16_b3_empty_full_p3
+[PASS] I2-E_fp16_b3_empty_full_p4
+[PASS] I2-E_fp16_b3_empty_full_pm1
+[PASS] I2-E_fp16_b6_emptyred_p2
+[PASS] I2-E_fp16_b8_emptybatch_p2
+[PASS] I2-E_fp16_b8c_emptybatch_inf
+[PASS] I2-E_fp32_b3_empty_full_p2
+[PASS] I2-E_fp32_b3_empty_full_p0
+[PASS] I2-E_fp32_b3_empty_full_p1
+[PASS] I2-E_fp32_b3_empty_full_p3
+[PASS] I2-E_fp32_b3_empty_full_p4
+[PASS] I2-E_fp32_b3_empty_full_pm1
+[PASS] I2-E_fp32_b6_emptyred_p2
+[PASS] I2-E_fp32_b8_emptybatch_p2
+[PASS] I2-E_fp32_b8c_emptybatch_inf
+[PASS] I2-E_bf16_b3_empty_full_p2
+[PASS] I2-E_bf16_b3_empty_full_p0
+[PASS] I2-E_bf16_b3_empty_full_p1
+[PASS] I2-E_bf16_b3_empty_full_p3
+[PASS] I2-E_bf16_b3_empty_full_p4
+[PASS] I2-E_bf16_b3_empty_full_pm1
+[PASS] I2-E_bf16_b6_emptyred_p2
+[PASS] I2-E_bf16_b8_emptybatch_p2
+[PASS] I2-E_bf16_b8c_emptybatch_inf
+[PASS] I2-V_fp16_b12
+[PASS] I2-V_fp16_b13
+[PASS] I2-V_fp16_b14
+[PASS] I2-V_fp16_b15
+[PASS] I2-V_fp16_b16
+[PASS] I2-V_fp16_b17
+[PASS] I2-V_fp32_b12
+[PASS] I2-V_fp32_b13
+[PASS] I2-V_fp32_b14
+[PASS] I2-V_fp32_b15
+[PASS] I2-V_fp32_b16
+[PASS] I2-V_fp32_b17
+[PASS] I2-V_bf16_b12
+[PASS] I2-V_bf16_b13
+[PASS] I2-V_bf16_b14
+[PASS] I2-V_bf16_b15
+[PASS] I2-V_bf16_b16
+[PASS] I2-V_bf16_b17
+[PASS] I2-X_fp16_e1_nan
+[PASS] I2-X_fp16_e2_allzero
+[PASS] I2-X_fp16_e3_negp_zero
+[PASS] I2-X_fp32_e1_nan
+[PASS] I2-X_fp32_e2_allzero
+[PASS] I2-X_fp32_e3_negp_zero
+[PASS] I2-X_bf16_e1_nan
+[PASS] I2-X_bf16_e2_allzero
+[PASS] I2-X_bf16_e3_negp_zero
+[PASS] I2-X_fp16_e4_overflow
+[PASS] I2-0d_fp16_b2_p2
+[PASS] I2-0d_fp16_pinf
+[PASS] I2-0d_fp16_pninf_abs
+[PASS] I2-0d_fp16_p0
+[PASS] I2-0d_fp32_b2_p2
+[PASS] I2-0d_fp32_pinf
+[PASS] I2-0d_fp32_pninf_abs
+[PASS] I2-0d_fp32_p0
+[PASS] I2-0d_bf16_b2_p2
+[PASS] I2-0d_bf16_pinf
+[PASS] I2-0d_bf16_pninf_abs
+[PASS] I2-0d_bf16_p0
+[PASS] I2-ERR_b4_empty_full_pinf  (raised ValueError: lp_norm_reduce golden: cannot reduce the whole empty tensor (totalNum==0) when p is ±inf (p=2147483647, shape=(0, 4)))
+[PASS] I2-ERR_b5_empty_full_pninf  (raised ValueError: lp_norm_reduce golden: cannot reduce the whole empty tensor (totalNum==0) when p is ±inf (p=-2147483648, shape=(0, 4)))
+[PASS] I2-ERR_b7_emptyred_pinf  (raised ValueError: lp_norm_reduce golden: cannot reduce over empty dimension(s) [1] when p is ±inf (p=2147483647, shape=(2, 0, 3)))
+[PASS] I2-ERR_b7x_emptyred_pninf  (raised ValueError: lp_norm_reduce golden: cannot reduce over empty dimension(s) [1] when p is ±inf (p=-2147483648, shape=(2, 0, 3)))
+
+========================================================================
+lp_norm_reduce golden 迭代二批次自测汇总: PASS=158 FAIL=0 TOTAL=158
+========================================================================
+
+----------------------------------------------------------------
+回归: 迭代一 golden_selftest.py（golden.py 未修改，无回归验证）
+----------------------------------------------------------------
+
+========================================================================
+lp_norm_reduce golden 自测汇总: PASS=50 FAIL=0 TOTAL=50
+========================================================================

@@ -1,0 +1,338 @@
+[
+  {
+    "_group": "p_inf",
+    "x_dtype": "float16",
+    "path": "T1K1",
+    "key": 5,
+    "axesEmpty_": false,
+    "p_": 2147483647
+  },
+  {
+    "_group": "p_inf",
+    "x_dtype": "float16",
+    "path": "T1K1",
+    "key": 5,
+    "axesEmpty_": true,
+    "p_": 2147483647
+  },
+  {
+    "_group": "p_inf",
+    "x_dtype": "float32",
+    "path": "T1K3",
+    "key": 5,
+    "axesEmpty_": false,
+    "p_": 2147483647
+  },
+  {
+    "_group": "p_inf",
+    "x_dtype": "float32",
+    "path": "T1K3",
+    "key": 5,
+    "axesEmpty_": true,
+    "p_": 2147483647
+  },
+  {
+    "_group": "p_inf",
+    "x_dtype": "bfloat16",
+    "path": "T1K2",
+    "key": 5,
+    "axesEmpty_": false,
+    "p_": 2147483647
+  },
+  {
+    "_group": "p_inf",
+    "x_dtype": "bfloat16",
+    "path": "T1K2",
+    "key": 5,
+    "axesEmpty_": true,
+    "p_": 2147483647
+  },
+  {
+    "_group": "p_ninf",
+    "x_dtype": "float16",
+    "path": "T2K1",
+    "key": 4,
+    "axesEmpty_": false,
+    "p_": -2147483648
+  },
+  {
+    "_group": "p_ninf",
+    "x_dtype": "float16",
+    "path": "T2K1",
+    "key": 4,
+    "axesEmpty_": true,
+    "p_": -2147483648
+  },
+  {
+    "_group": "p_ninf",
+    "x_dtype": "float32",
+    "path": "T2K3",
+    "key": 4,
+    "axesEmpty_": false,
+    "p_": -2147483648
+  },
+  {
+    "_group": "p_ninf",
+    "x_dtype": "float32",
+    "path": "T2K3",
+    "key": 4,
+    "axesEmpty_": true,
+    "p_": -2147483648
+  },
+  {
+    "_group": "p_ninf",
+    "x_dtype": "bfloat16",
+    "path": "T2K2",
+    "key": 4,
+    "axesEmpty_": false,
+    "p_": -2147483648
+  },
+  {
+    "_group": "p_ninf",
+    "x_dtype": "bfloat16",
+    "path": "T2K2",
+    "key": 4,
+    "axesEmpty_": true,
+    "p_": -2147483648
+  },
+  {
+    "_group": "p0",
+    "x_dtype": "float16",
+    "path": "T3K1",
+    "key": 0,
+    "axesEmpty_": false,
+    "p_": 0
+  },
+  {
+    "_group": "p0",
+    "x_dtype": "float16",
+    "path": "T3K1",
+    "key": 0,
+    "axesEmpty_": true,
+    "p_": 0
+  },
+  {
+    "_group": "p0",
+    "x_dtype": "float32",
+    "path": "T3K2",
+    "key": 0,
+    "axesEmpty_": false,
+    "p_": 0
+  },
+  {
+    "_group": "p0",
+    "x_dtype": "float32",
+    "path": "T3K2",
+    "key": 0,
+    "axesEmpty_": true,
+    "p_": 0
+  },
+  {
+    "_group": "p0",
+    "x_dtype": "bfloat16",
+    "path": "T3K1",
+    "key": 0,
+    "axesEmpty_": false,
+    "p_": 0
+  },
+  {
+    "_group": "p0",
+    "x_dtype": "bfloat16",
+    "path": "T3K1",
+    "key": 0,
+    "axesEmpty_": true,
+    "p_": 0
+  },
+  {
+    "_group": "p1",
+    "x_dtype": "float16",
+    "path": "T4K1",
+    "key": 1,
+    "axesEmpty_": false,
+    "p_": 1
+  },
+  {
+    "_group": "p1",
+    "x_dtype": "float16",
+    "path": "T4K1",
+    "key": 1,
+    "axesEmpty_": true,
+    "p_": 1
+  },
+  {
+    "_group": "p1",
+    "x_dtype": "float32",
+    "path": "T4K2",
+    "key": 1,
+    "axesEmpty_": false,
+    "p_": 1
+  },
+  {
+    "_group": "p1",
+    "x_dtype": "float32",
+    "path": "T4K2",
+    "key": 1,
+    "axesEmpty_": true,
+    "p_": 1
+  },
+  {
+    "_group": "p1",
+    "x_dtype": "bfloat16",
+    "path": "T4K1",
+    "key": 1,
+    "axesEmpty_": false,
+    "p_": 1
+  },
+  {
+    "_group": "p1",
+    "x_dtype": "bfloat16",
+    "path": "T4K1",
+    "key": 1,
+    "axesEmpty_": true,
+    "p_": 1
+  },
+  {
+    "_group": "p2",
+    "x_dtype": "float16",
+    "path": "T5K1",
+    "key": 2,
+    "axesEmpty_": false,
+    "p_": 2
+  },
+  {
+    "_group": "p2",
+    "x_dtype": "float16",
+    "path": "T5K1",
+    "key": 2,
+    "axesEmpty_": true,
+    "p_": 2
+  },
+  {
+    "_group": "p2",
+    "x_dtype": "float32",
+    "path": "T5K2",
+    "key": 2,
+    "axesEmpty_": false,
+    "p_": 2
+  },
+  {
+    "_group": "p2",
+    "x_dtype": "float32",
+    "path": "T5K2",
+    "key": 2,
+    "axesEmpty_": true,
+    "p_": 2
+  },
+  {
+    "_group": "p2",
+    "x_dtype": "bfloat16",
+    "path": "T5K1",
+    "key": 2,
+    "axesEmpty_": false,
+    "p_": 2
+  },
+  {
+    "_group": "p2",
+    "x_dtype": "bfloat16",
+    "path": "T5K1",
+    "key": 2,
+    "axesEmpty_": true,
+    "p_": 2
+  },
+  {
+    "_group": "p3",
+    "x_dtype": "float16",
+    "path": "T6K1",
+    "key": 3,
+    "axesEmpty_": false,
+    "p_": 3
+  },
+  {
+    "_group": "p3",
+    "x_dtype": "float16",
+    "path": "T6K1",
+    "key": 3,
+    "axesEmpty_": true,
+    "p_": 3
+  },
+  {
+    "_group": "p3",
+    "x_dtype": "float32",
+    "path": "T6K2",
+    "key": 3,
+    "axesEmpty_": false,
+    "p_": 3
+  },
+  {
+    "_group": "p3",
+    "x_dtype": "float32",
+    "path": "T6K2",
+    "key": 3,
+    "axesEmpty_": true,
+    "p_": 3
+  },
+  {
+    "_group": "p3",
+    "x_dtype": "bfloat16",
+    "path": "T6K1",
+    "key": 3,
+    "axesEmpty_": false,
+    "p_": 3
+  },
+  {
+    "_group": "p3",
+    "x_dtype": "bfloat16",
+    "path": "T6K1",
+    "key": 3,
+    "axesEmpty_": true,
+    "p_": 3
+  },
+  {
+    "_group": "p_other",
+    "x_dtype": "float16",
+    "path": "T7K1",
+    "key": 6,
+    "axesEmpty_": false,
+    "p_": 8
+  },
+  {
+    "_group": "p_other",
+    "x_dtype": "float16",
+    "path": "T7K1",
+    "key": 6,
+    "axesEmpty_": true,
+    "p_": 32
+  },
+  {
+    "_group": "p_other",
+    "x_dtype": "float32",
+    "path": "T7K2",
+    "key": 6,
+    "axesEmpty_": false,
+    "p_": -3
+  },
+  {
+    "_group": "p_other",
+    "x_dtype": "float32",
+    "path": "T7K2",
+    "key": 6,
+    "axesEmpty_": true,
+    "p_": 64
+  },
+  {
+    "_group": "p_other",
+    "x_dtype": "bfloat16",
+    "path": "T7K1",
+    "key": 6,
+    "axesEmpty_": false,
+    "p_": 5
+  },
+  {
+    "_group": "p_other",
+    "x_dtype": "bfloat16",
+    "path": "T7K1",
+    "key": 6,
+    "axesEmpty_": true,
+    "p_": -2
+  }
+]
