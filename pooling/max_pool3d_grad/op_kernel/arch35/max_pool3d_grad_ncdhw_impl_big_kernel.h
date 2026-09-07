@@ -17,8 +17,15 @@
 #define MAX_POOL3D_GRAD_NCDHW_IMPL_BIG_KERNEL_H
 
 #include "max_pool3d_grad_small_kernel.h"
+#include "../../pool_3d_common/op_kernel/arch35/pool_big_kernel_utils.h"
 
 namespace MaxPool3DSmallKernelNameSpace {
+using PoolBigKernelUtils::CalcRealIndex;
+using PoolBigKernelUtils::DuplicateNegInf;
+using PoolBigKernelUtils::LoadOneElement;
+using PoolBigKernelUtils::LoadOneTensor;
+using PoolBigKernelUtils::ReduceMaxWithIndex;
+using PoolBigKernelUtils::StoreOneElement;
 
 // ==================== ForwardBigKernel ====================
 
