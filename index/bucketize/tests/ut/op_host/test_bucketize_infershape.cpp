@@ -20,16 +20,19 @@
 #include "platform/platform_info.h"
 
 namespace {
+constexpr int kAiCoreCnt = 64;
+constexpr const char* kSocVersion = "Ascend950";
+    
 using AnyValue = Ops::NN::AnyValue;
 
 void SetUpPlatformInfo()
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optionalInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.soc_info.ai_core_cnt = kAiCoreCnt;
+    platformInfo.str_info.short_soc_version = "kSocVersion";
+    optionalInfo.soc_version = "kSocVersion";
+    fe::PlatformInfoManager::Instance().platform_info_map_["kSocVersion"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
