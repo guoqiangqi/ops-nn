@@ -710,22 +710,25 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         __VEC_SCOPE__
         {
             uint32_t maskCount = static_cast<uint32_t>(vc);
-            Reg::MaskReg mask = Reg::UpdateMask<T>(maskCount);
-            Reg::RegTensor<T> xReg, maxReg;
+            Reg::MaskReg maskF32 = Reg::UpdateMask<float>(maskCount);
+            Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+            Reg::RegTensor<T> xReg;
+            Reg::RegTensor<float> xF32Reg, maxF32Reg;
             Reg::RegTensor<int32_t> idxReg, candReg;
             Reg::MaskReg gtMask, neMask, updMask;
-            Reg::Duplicate(maxReg, AscendC::NumericLimits<T>::NegativeInfinity(), mask);
-            Reg::Duplicate(idxReg, static_cast<int32_t>(curOriginIndex), mask);
+            Reg::Duplicate(maxF32Reg, AscendC::NumericLimits<float>::NegativeInfinity(), maskF32);
+            Reg::Duplicate(idxReg, static_cast<int32_t>(curOriginIndex), maskF32);
             for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
                 for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
                     for (uint16_t w = 0; w < static_cast<uint16_t>(curKW); w++) {
                         auto srcAddr = xLocalAddr + d * planeStride + h * rowStride + c0;
                         Reg::AddrReg offset = Reg::CreateAddrReg<T>(w, static_cast<uint32_t>(cAlignedC));
                         Reg::LoadAlign(xReg, srcAddr, offset);
-                        Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, mask);
-                        Reg::Compare<T, CMPMODE::NE>(neMask, xReg, xReg, mask);
-                        Reg::MaskOr(updMask, gtMask, neMask, mask);
-                        Reg::Select(maxReg, xReg, maxReg, updMask);
+                        Reg::Cast<float, T, ndhwcCastTraitValueToFloat>(xF32Reg, xReg, maskAllU32);
+                        Reg::Compare<float, CMPMODE::GT>(gtMask, xF32Reg, maxF32Reg, maskF32);
+                        Reg::Compare<float, CMPMODE::NE>(neMask, xF32Reg, xF32Reg, maskF32);
+                        Reg::MaskOr(updMask, gtMask, neMask, maskF32);
+                        Reg::Select(maxF32Reg, xF32Reg, maxF32Reg, updMask);
                         Reg::Duplicate(candReg,
                                        static_cast<int32_t>(curOriginIndex +
                                                             d * tilingData_.base.hOutput * tilingData_.base.wOutput +
@@ -743,14 +746,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                 Reg::LoadUnAlignPre(ul0, lastIdxSrc);
                 Reg::LoadUnAlign(lastIdxReg, ul0, lastIdxSrc, 1);
                 Reg::RegTensor<float> lastValReg;
-                Reg::RegTensor<float> maxF32Reg;
                 Reg::LoadAlign(lastValReg, maxValAddr + c0);
-                Reg::Cast<float, T, ndhwcCastTraitValueToFloat>(maxF32Reg, maxReg, mask);
                 Reg::MaskReg selReg;
-                Reg::Compare<float, CMPMODE::GT>(selReg, maxF32Reg, lastValReg, mask);
+                Reg::Compare<float, CMPMODE::GT>(selReg, maxF32Reg, lastValReg, maskF32);
                 Reg::Select(idxReg, idxReg, lastIdxReg, selReg);
                 Reg::Select(maxF32Reg, maxF32Reg, lastValReg, selReg);
-                Reg::StoreAlign(maxValAddr + c0, maxF32Reg, mask);
+                Reg::StoreAlign(maxValAddr + c0, maxF32Reg, maskF32);
             }
             __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)(argmaxAddr + argmaxOffset + c0);
             Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, static_cast<uint32_t>(vc));
@@ -784,6 +785,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
+    DumpTensor<float>(yLocal, 107, 64);
+    DumpTensor<int32_t>(helpBuf_.Get<int32_t>(), 104, 160);
     PipeBarrier<PIPE_ALL>();
     if constexpr (std::negation<std::is_same<T, float>>::value) {
         Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calCount);
@@ -832,6 +835,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         uint32_t maskCount = mk;
                         Reg::MaskReg mask = Reg::UpdateMask<T>(maskCount);
                         Reg::MaskReg maskI32 = Reg::UpdateMask<int32_t>(maskCount);
+                        Reg::MaskReg maskF32 = Reg::UpdateMask<float>(maskCount);
+                        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
                         Reg::RegTensor<int32_t> amReg, relReg, dTmp, hTmp, remReg, tmpReg, offReg;
                         Reg::RegTensor<int32_t> segReg, segIncReg, constReg;
                         Reg::RegTensor<int32_t> laneIdxReg;
@@ -856,13 +861,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                             Reg::DataCopyGather(gReg, gradBaseAddr, (Reg::RegTensor<uint32_t>&)offReg, mask);
                         } else {
                             Reg::RegTensor<uint16_t> offU16Reg;
-                            Reg::MaskReg allMaskU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
                             Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(offU16Reg, (Reg::RegTensor<uint32_t>&)offReg,
-                                                                           allMaskU32);
+                                                                           maskAllU32);
                             Reg::Pack(offU16Reg, (Reg::RegTensor<int32_t>&)offU16Reg);
                             Reg::DataCopyGather(gReg, gradBaseAddr, offU16Reg, mask);
                             Reg::UnPack((Reg::RegTensor<uint32_t>&)gReg, (Reg::RegTensor<uint16_t>&)gReg);
-                            Reg::Cast<float, T, ndhwcCastTraitValueToFloat>(gF32Reg, gReg, mask);
+                            Reg::Cast<float, T, ndhwcCastTraitValueToFloat>(gF32Reg, gReg, maskAllU32);
                         }
                         // gather argmax: packed layout window * cDim + channel
                         Reg::Muls(offReg, segReg, static_cast<int32_t>(cCnt), maskI32);
@@ -902,13 +906,18 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         // accumulate: Gather + Add + Scatter into y tile
                         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                         __ubuf__ float* yTileAddr = yAddr + nIdx * yTilePerN_;
-                        Reg::DataCopyGather(accReg, yTileAddr, (Reg::RegTensor<uint32_t>&)offReg, mask);
+                        Reg::DataCopyGather(accReg, yTileAddr, (Reg::RegTensor<uint32_t>&)offReg, maskF32);
                         if constexpr (std::is_same<T, float>::value) {
-                            Reg::Add(accReg, accReg, gReg, mask);
+                            Reg::Add(accReg, accReg, gReg, maskF32);
                         } else {
-                            Reg::Add(accReg, accReg, gF32Reg, mask);
+                            Reg::Add(accReg, accReg, gF32Reg, maskF32);
                         }
-                        Reg::DataCopyScatter(yTileAddr, accReg, (Reg::RegTensor<uint32_t>&)offReg, mask);
+                        Reg::DataCopyScatter(yTileAddr, accReg, (Reg::RegTensor<uint32_t>&)offReg, maskF32);
+                        __ubuf__ int32_t* dbgAddr = (__ubuf__ int32_t*)helpBuf_.Get<int32_t>().GetPhyAddr();
+                        Reg::StoreAlign<int32_t>(dbgAddr, laneIdxReg, maskI32);
+                        Reg::StoreAlign<int32_t>(dbgAddr + 32, cLaneReg, maskI32);
+                        Reg::StoreAlign<int32_t>(dbgAddr + 64, amReg, maskI32);
+                        Reg::StoreAlign<int32_t>(dbgAddr + 96, offReg, maskI32);
                     }
                 }
             }
