@@ -123,6 +123,7 @@ bool TensorContiguousProcess(const aclTensor*& contiguousTensor, bool& transpose
     if (transposeFlag) {
         contiguousTensor = executor->CreateView(contiguousTensor, SwapLastTwoDimValue(contiguousTensor->GetViewShape()),
                                                 contiguousTensor->GetViewOffset());
+        CHECK_RET(contiguousTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
         transpose = !transpose;
     } else {
         contiguousTensor = l0op::Contiguous(contiguousTensor, executor);
@@ -156,6 +157,7 @@ aclTensor* ConvertTensorToInt4(const aclTensor* input, aclOpExecutor* executor)
     auto viewShape = input->GetViewShape();
     viewShape[viewShape.GetDimNum() - 1] = viewShape[viewShape.GetDimNum() - 1] * INT4_NUMS_IN_INT32;
     auto inputTemp = executor->CreateView(input, viewShape, input->GetViewOffset());
+    CHECK_RET(inputTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
     inputTemp->SetDataType(DataType::DT_INT4);
     OP_LOGD("The conversion from int32 to int4 is completed.");
     return inputTemp;
