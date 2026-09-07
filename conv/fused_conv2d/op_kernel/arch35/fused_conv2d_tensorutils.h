@@ -1035,6 +1035,22 @@ constexpr FixpipeConfig CFG_COLUMN_MAJOR_PLAIN = {CO2Layout::COLUMN_MAJOR, false
 // 也就是实际缩放 = deqScalar * 2^-shiftVal。这里传 shiftVal = 0，缩放完全由
 // 属性给的那个 float 决定，语义最直白。
 // ---------------------------------------------------------------------------
+// REQ8 的 deqScalar 不是裸 float，是带位域的。编码在 L0C2L1_VREQ8 那段注释里
+// （5102 上逐位实测）：
+//     [31:13]  scale 的 fp32 位型，低 13 位尾数被丢弃
+//     [45:37]  9 位有符号偏移，加在**取整之后**的整数上
+//     [46]     1 = 有符号饱和到 [-128,127]；0 = 无符号饱和到 [0,255]
+//
+// **bit 46 硬件不从目的类型推。** 传 int8_t 目的却忘了置它，负数会全部变成 0，
+// 不报任何错 —— 在板上长得像"relu 没关掉"。实测过：1024 个点里 520 个负数被
+// 清零，正好等于负数的个数。所以这一位由包装替调用方设，调用方只管给 scale。
+template <typename T>
+__aicore__ inline uint64_t PackReq8Scalar(uint64_t scaleFloatBits)
+{
+    constexpr uint64_t SIGNED_SAT_BIT = 1ULL << 46;
+    return (scaleFloatBits & 0xFFFFFFFFULL) | (std::is_signed<T>::value ? SIGNED_SAT_BIT : 0ULL);
+}
+
 template <typename T, typename T2>
 __aicore__ inline void L0C2L1_REQ8(LocalTensor<T> dst, LocalTensor<T2> src, int m, int n, int dst_M, int nz_M,
                                    uint64_t deqScalar, bool reluEn = false, uint8_t unitFlag = 0)
@@ -1050,7 +1066,7 @@ __aicore__ inline void L0C2L1_REQ8(LocalTensor<T> dst, LocalTensor<T2> src, int 
     // NZ 目的的行距以 C0 为单位；int8 的 C0 是 32。
     p.dstStride = (uint32_t)((dst_M + 15) / 16 * 16 * (32 / (int)sizeof(T)));
     p.quantPre = QuantMode_t::REQ8;
-    p.deqScalar = deqScalar;
+    p.deqScalar = PackReq8Scalar<T>(deqScalar);
     p.fixShiftVal = 0;
     p.preReluMode = ReluMode::NO_RELU;
     p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
@@ -1078,7 +1094,7 @@ __aicore__ inline void L0C2GM_NZ2DN_REQ8(GlobalTensor<T> dst, LocalTensor<T2> sr
     p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
     p.dstStride = (uint32_t)N;
     p.quantPre = QuantMode_t::REQ8;
-    p.deqScalar = deqScalar;
+    p.deqScalar = PackReq8Scalar<T>(deqScalar);
     p.fixShiftVal = 0;
     p.preReluMode = ReluMode::NO_RELU;
     p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
