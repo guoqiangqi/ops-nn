@@ -45,8 +45,7 @@ public:
                                 OUTPUT(y));
             aclRet = ut.TestGetWorkspaceSize(&workspace_size);
         }
-        // EXPECT_EQ(aclRet, expectRet);
-        // ut.TestPrecision();
+        EXPECT_EQ(aclRet, expectRet);
     }
 };
 
