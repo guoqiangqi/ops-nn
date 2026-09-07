@@ -59,5 +59,6 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
     // 两个定点定标由 tiling 从算子属性搬过来 —— kernel 侧零开销。
     FusedConv2d::FusedConv2dKernel(x, filter1, bias1, filter2, bias2, y, tilingData.chunksPerCore,
                                    tilingData.chunkTotal, (uint8_t)tilingData.fixedShift1,
-                                   (uint8_t)tilingData.fixedShift2);
+                                   (uint8_t)tilingData.fixedShift2, tilingData.hasBias1 != 0,
+                                   tilingData.hasBias2 != 0, tilingData.relu1 != 0, tilingData.relu2 != 0);
 }

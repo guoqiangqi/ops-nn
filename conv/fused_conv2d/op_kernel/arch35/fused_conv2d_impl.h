@@ -95,7 +95,8 @@ __aicore__ inline void MmadBarrier()
 
 __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR w2_, GM_ADDR b2_,
                                          GM_ADDR y_, uint32_t chunksPerCore, uint32_t chunkTotal,
-                                         uint8_t fixedShift1, uint8_t fixedShift2)
+                                         uint8_t fixedShift1, uint8_t fixedShift2, bool hasBias1, bool hasBias2,
+                                         bool relu1, bool relu2)
 {
     TPipe pipe;
     (void)pipe; // 不再需要 UB，留着只是因为框架要求 kernel 里有一个
@@ -182,16 +183,26 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     GM2L1(w1l1, w1, 1, W1_L1_ELEMS * (int)sizeof(WtT) / 32, 0, 0);
     // 256 B，正好 8 个 32 B 块，不需要字节粒度的 DataCopyPad。
     // fp16 bias：64*2 = 128 B = 4 块，96*2 = 192 B = 6 块，都整除 32。
-    GM2L1(b1l1, b1, 1, COUT1 * (int)sizeof(BiasT) / 32, 0, 0);
-    GM2L1(b2l1, b2, 1, COUT2 * (int)sizeof(BiasT) / 32, 0, 0);
+    // bias 是可选的。不带 bias 时这两条搬运和下面的 L1->BT 都不发 —— 累加初值
+    // 改由 mmad 的 cmatrixInitVal 清零提供（见下面 g == 0 那一支）。
+    if (hasBias1) {
+        GM2L1(b1l1, b1, 1, COUT1 * (int)sizeof(BiasT) / 32, 0, 0);
+    }
+    if (hasBias2) {
+        GM2L1(b2l1, b2, 1, COUT2 * (int)sizeof(BiasT) / 32, 0, 0);
+    }
     l1Ready0.set();
     l1Ready0.wait();
 
     l0Free0.wait();
     // bias 必须和乘积摆在同一个二进制小数点上 —— 传补值，和 fixpipe 一致。
     // 这一条写反了不报错，只是 bias 加错量级（conv_instr_impl.h:115 的形式）。
-    L1_TO_BT(bt.get(0), b1l1, COUT1, fixShiftOut1);
-    L1_TO_BT(bt.get(1), b2l1, COUT2, fixShiftOut2);
+    if (hasBias1) {
+        L1_TO_BT(bt.get(0), b1l1, COUT1, fixShiftOut1);
+    }
+    if (hasBias2) {
+        L1_TO_BT(bt.get(1), b2l1, COUT2, fixShiftOut2);
+    }
     l0Ready0.set();
     l0Ready0.wait();
 
@@ -317,9 +328,19 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 l0Ready1.set();
                 l0Ready1.wait();
                 if (g == 0) {
-                    // 每个子块都要自己的 bias 初始化:它们是各自独立的一次累加。
+                    // 每个子块的第一条 mmad 负责给 L0C 定初值 —— 它们是各自独立的
+                    // 一次累加，不能沿用上一个子块的残留。两条路：
+                    //   带 bias  cmatrixSource = 1（C 取自 BT） + cmatrixInitVal = 0
+                    //   不带     cmatrixSource = 0（C 取自 L0C） + cmatrixInitVal = 1（清零）
+                    // 对照 conv/common/op_kernel/arch35/conv_iterate_impl.h:356 / :359。
+                    // 漏掉任何一支都不报错，只是从上一个子块的残留上继续累加。
                     fixFree.wait();
-                    MMAD_BIAS(l0c, l0a.get(sl), l0b[k0 * COUT1], bt.get(0), mCt, TILE_K1, COUT1, fixShiftIn1);
+                    if (hasBias1) {
+                        MMAD_BIAS(l0c, l0a.get(sl), l0b[k0 * COUT1], bt.get(0), mCt, TILE_K1, COUT1, fixShiftIn1);
+                    } else {
+                        MMAD(l0c, l0a.get(sl), l0b[k0 * COUT1], mCt, TILE_K1, COUT1, /*cmatrixInitVal*/true,
+                             fixShiftIn1);
+                    }
                 } else {
                     MMAD(l0c, l0a.get(sl), l0b[k0 * COUT1], mCt, TILE_K1, COUT1, false, fixShiftIn1);
                 }
@@ -334,7 +355,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 定点场景配的是标量 DEQF16，不是逐通道的 VDEQF16（conv_instr_impl.h:328
             // 的 isFixedPoint 分支）。逐通道的缩放折进 fp16 权重即可，不花代价。
             // 出来的 [COUT1/16][m][16] 正好是 conv2 的 img2col 要的 NC1HWC0。
-            L0C2L1_DEQF16(mid[CONV1_TILE_ROW0[ct] * WO1 * C0], l0c, mCt, COUT1, M1, mCt, fixShiftOut1, true);
+            L0C2L1_DEQF16(mid[CONV1_TILE_ROW0[ct] * WO1 * C0], l0c, mCt, COUT1, M1, mCt, fixShiftOut1, relu1);
             fixFree.set();
         }
         } // rep1
@@ -377,7 +398,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 // bias2 经 BT 的槽 1 进 L0C 当累加初值 —— 和 conv1 同构。整个 K
                 // 只能初始化一次，所以条件是 hc == 0 && t == 0，不是 t == 0。
                 fixFree.wait();
-                MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * COUT2], bt.get(1), mQ, TILE_K2, COUT2, fixShiftIn2);
+                if (hasBias2) {
+                    MMAD_BIAS(l0c, l0a.get(sl), l0b[kLocal * COUT2], bt.get(1), mQ, TILE_K2, COUT2, fixShiftIn2);
+                } else {
+                    MMAD(l0c, l0a.get(sl), l0b[kLocal * COUT2], mQ, TILE_K2, COUT2, /*cmatrixInitVal*/true,
+                         fixShiftIn2);
+                }
             } else {
                 MMAD(l0c, l0a.get(sl), l0b[kLocal * COUT2], mQ, TILE_K2, COUT2, false, fixShiftIn2);
             }
@@ -392,7 +418,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             fixReady.set();
             fixReady.wait();
             L0C2GM_NZ2DN_DEQF16(y[(HB * chunk + CONV2_TILE_ROW0[q]) * WO2], l0c, mQ, COUT2, HO2 * WO2, mQ,
-                                fixShiftOut2, true);
+                                fixShiftOut2, relu2);
             fixFree.set();
         }
         } // rep2

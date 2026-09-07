@@ -55,6 +55,10 @@ struct FusedConv2dTilingData {
     uint32_t blockDim = 0;
     uint32_t fixedShift1 = 0; // 定点定标：mmad 用原值，fixpipe/BT 用 58-它
     uint32_t fixedShift2 = 0;
+    uint32_t hasBias1 = 0; // bias 可选：0 = 不带，首条 mmad 用 cmatrixInitVal 清零
+    uint32_t hasBias2 = 0;
+    uint32_t relu1 = 0; // fixpipe 的 reluEn
+    uint32_t relu2 = 0;
 };
 
 #pragma pack()

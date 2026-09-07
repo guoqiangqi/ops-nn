@@ -110,14 +110,16 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // deqScalar 恒为 FLOAT_ONE_FIXED_POINT，缩放全由 fixShiftVal 完成。
     const gert::StorageShape* xShape = context->GetInputShape(0);
     const gert::StorageShape* f1Shape = context->GetInputShape(1);
-    const gert::StorageShape* b1Shape = context->GetInputShape(2);
+    // bias 是可选输入：缺省时 GetOptionalInputShape 返回 nullptr。
+    const gert::StorageShape* b1Shape = context->GetOptionalInputShape(2);
     const gert::StorageShape* f2Shape = context->GetInputShape(3);
-    const gert::StorageShape* b2Shape = context->GetInputShape(4);
+    const gert::StorageShape* b2Shape = context->GetOptionalInputShape(4);
     const gert::StorageShape* yShape = context->GetOutputShape(0);
-    if (xShape == nullptr || f1Shape == nullptr || b1Shape == nullptr || f2Shape == nullptr ||
-        b2Shape == nullptr || yShape == nullptr) {
+    if (xShape == nullptr || f1Shape == nullptr || f2Shape == nullptr || yShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
+    const bool hasBias1 = (b1Shape != nullptr);
+    const bool hasBias2 = (b2Shape != nullptr);
 
     // 两个定点定标属性。越界就拒绝，不夹紧 —— 夹紧只会让结果差一个 2 的幂而不
     // 报错。照 CANN conv2d_v2 的 CheckFixedShiftValueLegal 同样处理。
@@ -133,6 +135,11 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     if (*fs1 < 0 || *fs1 > FIX_SHIFT_LEN_A16W16 || *fs2 < 0 || *fs2 > FIX_SHIFT_LEN_A16W16) {
         return ge::GRAPH_FAILED;
     }
+    // relu 是可选属性，缺省视为开。GetBool 在属性没给时返回 nullptr。
+    const bool* r1 = attrs->GetAttrNum() > 2 ? attrs->GetBool(2) : nullptr;
+    const bool* r2 = attrs->GetAttrNum() > 3 ? attrs->GetBool(3) : nullptr;
+    const bool relu1 = (r1 == nullptr) ? true : *r1;
+    const bool relu2 = (r2 == nullptr) ? true : *r2;
 
     auto dimOr = [](const gert::StorageShape* s, size_t i) -> int64_t {
         return i < s->GetStorageShape().GetDimNum() ? s->GetStorageShape().GetDim(i) : -1;
@@ -149,7 +156,7 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
               dimOr(f1Shape, 2) == 16 && dimOr(f1Shape, 3) == C0 &&
               nDims(f2Shape) == 4 && dimOr(f2Shape, 0) == FZ2_K && dimOr(f2Shape, 1) == FZ2_N &&
               dimOr(f2Shape, 2) == 16 && dimOr(f2Shape, 3) == C0 &&
-              dimOr(b1Shape, 0) == COUT1 && dimOr(b2Shape, 0) == COUT2 &&
+              (!hasBias1 || dimOr(b1Shape, 0) == COUT1) && (!hasBias2 || dimOr(b2Shape, 0) == COUT2) &&
               nDims(yShape) == 4 && dimOr(yShape, 0) == 1 && dimOr(yShape, 1) == COUT2 &&
               dimOr(yShape, 2) == HO2 && dimOr(yShape, 3) == WO2;
     if (!ok) {
@@ -176,6 +183,10 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     tilingData.set_chunkTotal(static_cast<uint32_t>(NCHUNK));
     tilingData.set_chunksPerCore(chunksPerCore);
     tilingData.set_blockDim(blockDim);
+    tilingData.set_hasBias1(hasBias1 ? 1U : 0U);
+    tilingData.set_hasBias2(hasBias2 ? 1U : 0U);
+    tilingData.set_relu1(relu1 ? 1U : 0U);
+    tilingData.set_relu2(relu2 ? 1U : 0U);
 
     context->SetBlockDim(blockDim);
     context->SetTilingKey(0);

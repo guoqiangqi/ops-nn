@@ -158,9 +158,13 @@ struct TilingBlob {
     uint32_t blockDim;
     uint32_t fixedShift1; // 定点定标，来自算子属性
     uint32_t fixedShift2;
+    uint32_t hasBias1; // bias 是可选输入：0 = 没传，kernel 用 cmatrixInitVal 清零 L0C
+    uint32_t hasBias2;
+    uint32_t relu1; // fixpipe 的 reluEn，来自可选属性，缺省为开
+    uint32_t relu2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 12 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 16 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -297,6 +301,11 @@ TEST_F(FusedConv2dTiling, accepts_the_supported_shape)
     EXPECT_EQ(r.data.blockDim, AIC_NUM_5102);
     EXPECT_EQ(r.blockDim, AIC_NUM_5102);
     EXPECT_GE(r.data.chunksPerCore * r.data.blockDim, r.data.chunkTotal);
+    // 默认用例传了两个 bias，没传 relu 属性（可选，缺省为开）。
+    EXPECT_EQ(r.data.hasBias1, 1U);
+    EXPECT_EQ(r.data.hasBias2, 1U);
+    EXPECT_EQ(r.data.relu1, 1U) << "relu 属性缺省必须视为开";
+    EXPECT_EQ(r.data.relu2, 1U);
     EXPECT_EQ(r.data.cin, static_cast<uint32_t>(CI));
     EXPECT_EQ(r.data.hin, static_cast<uint32_t>(HI));
     EXPECT_EQ(r.data.win, static_cast<uint32_t>(WI));
