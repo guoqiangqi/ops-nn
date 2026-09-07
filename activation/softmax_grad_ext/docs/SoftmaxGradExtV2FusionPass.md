@@ -2,7 +2,7 @@
 
 ## 融合模式
 
-该融合将符合下图左侧图结构的Mul、ReduceSumD、Sub这些小算子，融合成下图右侧的SoftmaxGradExt算子。
+该融合将符合下图左侧图结构的Mul、ReduceSum、Sub这些小算子，融合成下图右侧的SoftmaxGradExt算子。
 
 **场景一**
 ![](../../../docs/zh/figures/SoftmaxGradExtV2FusionPass_1.png)
@@ -21,12 +21,12 @@
 - 输入约束：
   - Mul\_1节点的输入与Sub节点的第一个输入共用input0。
   - Mul\_1节点的输入与Mul\_2节点的输入共用input1。
-  - ReduceSumD的axis参数必须为-1，keep\_dims参数必须为True。
+  - ReduceSum的axis参数必须为-1或最后一维，keep\_dims参数默认为True。
 
 - 数据格式和shape约束：
-  - input0、input1的shape必须是4D\~8D。
-  - input0和input1的shape最后两位必须是16，且数据格式为NZ。
-  - input2的类型必须是scalar。
+  - input0、input1的shape必须是2D\~6D。
+  - input0和input1的数据格式为ND。
+  - input2可以是scalar，也可以是与input0相同shape的张量。
 
 - 不支持动态shape场景。
 - 数据类型约束：
