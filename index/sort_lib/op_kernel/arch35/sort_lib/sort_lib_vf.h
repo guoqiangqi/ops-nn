@@ -765,7 +765,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_DIM_NUM) __aicore__
     void CopyOutGm(CountT tileDataStart, uint32_t cureTileSize, uint64_t outputXUnsortedAxisOffset,
                    uint64_t exclRoundOffset, __ubuf__ uint16_t* blockExclusiveSumAddr,
                    __gm__ volatile CountT* exclusiveBinsGmAddr, __ubuf__ CountT* blockDataInGlobalPosAddr,
-                   __ubuf__ uint32_t* sortedIndexLocalAddr, __ubuf__ CountT* xInputIndexLocalAddr,
+                   __ubuf__ uint32_t* sortedIndexLocalAddr, __ubuf__ IdxT* xInputIndexLocalAddr,
                    __ubuf__ uint8_t* sortedValueLocalAddr, __ubuf__ ValT* xInputValueLocalAddr,
                    __ubuf__ CountT* blockHistFlagAddr, __ubuf__ uint16_t* blockHistAddr,
                    __gm__ volatile IdxT* indexDoubleBufferGmAddr, __gm__ volatile ValT* inputXDoubleBufferAddr)
@@ -786,15 +786,15 @@ __simt_vf__ LAUNCH_BOUND(THREAD_DIM_NUM) __aicore__
     asc_syncthreads();
     for (int i = threadIdx.x; i < cureTileSize; i += THREAD_DIM_NUM) {
         CountT localDataIndex = static_cast<CountT>(sortedIndexLocalAddr[i]);
-        CountT dataInitIndex = 0;
+        IdxT dataInitIndex = 0;
         if constexpr (propagateIndex) {
             dataInitIndex = xInputIndexLocalAddr[localDataIndex];
         } else {
-            dataInitIndex = tileDataStart + localDataIndex;
+            dataInitIndex = static_cast<IdxT>(tileDataStart + localDataIndex);
         }
         CountT dataFinalGlobalPos = blockDataInGlobalPosAddr[sortedValueLocalAddr[i]] + i;
         inputXDoubleBufferAddr[dataFinalGlobalPos + outputXUnsortedAxisOffset] = xInputValueLocalAddr[localDataIndex];
-        indexDoubleBufferGmAddr[dataFinalGlobalPos + outputXUnsortedAxisOffset] = static_cast<IdxT>(dataInitIndex);
+        indexDoubleBufferGmAddr[dataFinalGlobalPos + outputXUnsortedAxisOffset] = dataInitIndex;
     }
 }
 

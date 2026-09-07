@@ -33,7 +33,7 @@ constexpr int16_t TILING_ARRAY_LEN = 7;
 BEGIN_TILING_DATA_DEF(ScatterElementsV2SortTilingData)
 TILING_DATA_FIELD_DEF(int64_t, indicesTotalNum);  // 索引总数 N（排序模板切核依据）
 TILING_DATA_FIELD_DEF(int64_t, keySize);          // Sort key 字节宽 2/4/8
-TILING_DATA_FIELD_DEF(int64_t, permSize);         // Sort perm(索引) 字节宽 4=int32 / 8=int64
+TILING_DATA_FIELD_DEF(int64_t, permSize);         // Sort perm(索引) 字节宽 4=uint32 / 8=int64
 TILING_DATA_FIELD_DEF(int32_t, countMode);        // 0=uint32, 1=int64 计数（SortInvoke CountT 运行时 dispatch）
 TILING_DATA_FIELD_DEF(int32_t, shapeMode);        // 0=SAME, 1=SUBSET
 TILING_DATA_FIELD_DEF(int32_t, dimNormalized);    // 归一化 scatter 轴
@@ -103,9 +103,9 @@ protected:
     void GetCastTypeSize();
     void CombineIndicesAxis();
     uint32_t GetMaxSortTmpBuf(int64_t sortDim);
-    int64_t CalBestBaseSize(int64_t baseXoStart, int64_t baseXoEnd);
-    // 排序模板准入：dtype 白名单 + 索引轴主导 + 整型/浮点各自的形状条件 + index-count 切核收益
-    // aAxisCoreNum：DoOpTiling 先行算出的实际 A 轴切核核数 indicesUsedCoreNum_
+    int64_t GetSortTileBufferSize(int64_t sortDim, uint32_t* sortSharedBufSize = nullptr);
+    bool CanFitSortDim(int64_t sortDim, uint32_t* sortSharedBufSize = nullptr);
+    int64_t FindMaxBaseSize(int64_t baseSizeStart, int64_t baseSizeEnd, int64_t fixedFactor);
     bool IsSortTemplateAdmitted(int64_t aAxisCoreNum) const;
     bool IsSortAdmittedInt() const;
     bool IsSortAdmittedFloat(int64_t aAxisCoreNum) const;
@@ -113,7 +113,9 @@ protected:
 private:
     int16_t dim_ = 0;
     int16_t rank_ = 1;
+    int64_t platformUbSize_ = 0;
     int64_t ubSize_ = 0;
+    int64_t globalSortLocalMemorySize_ = 0;
     int64_t totalCoreNum_ = 0;
     int64_t usedCoreNum_ = 0;
     int64_t loopLength_ = 0;
@@ -121,8 +123,8 @@ private:
     int64_t dataAxis_ = 1;
     int64_t updatesAxis_ = 1;
     int64_t castTypeSize_ = 0;
-    int64_t isDeterministic_ = 0;     // 原确定性模板语义开关（add 且 dtype∈SCAT_ELE_ADD_DETERM_DTYPE）
-    int64_t isSortDeterministic_ = 0; // 排序模板 dtype 资格（add 且 ∈SORT_DETERM / none 且 int），
+    int64_t isDeterministic_ = 0;     // 局部确定性模板准入（none，或 add 且为浮点类型）
+    int64_t isSortDeterministic_ = 0; // 排序模板 dtype/reduction 资格
 
     int64_t preAxis_ = 1;
     int64_t midAxis_ = 1;
@@ -148,7 +150,7 @@ private:
     std::vector<uint64_t> indicesShapeVec_;    // 原始 indices 各维大小
     std::vector<uint64_t> updatesShapeVec_;    // 原始 updates 各维大小
     int64_t keySize_ = 0;                      // Sort key 字节宽 2/4/8
-    int64_t permSize_ = 4;                     // Sort perm 字节宽 4=int32 / 8=int64
+    int64_t permSize_ = 4;                     // Sort perm 字节宽 4=uint32 / 8=int64
     int64_t sortUsedCoreNum_ = 0;              // 排序模板实际用核数（SortLib coreNumNeed）
     int64_t multiSortWsBytes_ = 0;             // SortLib workspaceBytes（单核=0）
     uint64_t wsLinearIdxOff_ = 0;
