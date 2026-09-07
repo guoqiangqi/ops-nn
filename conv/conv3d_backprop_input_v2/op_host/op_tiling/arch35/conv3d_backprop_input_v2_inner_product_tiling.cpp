@@ -21,6 +21,8 @@
 #include <numeric>
 #include <log/log.h>
 #include <util/math_util.h>
+#include <utils/extern_math_util.h>
+#include <op_common/op_host/util/platform_util.h>
 #include <graph/utils/type_utils.h>
 #include <register/op_impl_registry.h>
 #include "op_host/tiling_templates_registry.h"
@@ -48,7 +50,7 @@ constexpr uint32_t USE_UB_SIZE = 32 * 1024;
 constexpr uint32_t F8_C0_BITS = 5;
 constexpr uint32_t F16_C0_BITS = 4;
 constexpr uint32_t F32_C0_BITS = 3;
-constexpr uint32_t BIT8_DATA_SIZE = 1; // for hif8 and fp8
+constexpr uint32_t BIT8_DATA_SIZE = 1; // hif8 与 fp8 的字节数
 constexpr uint64_t MAX_UINT16 = 65535;
 const int32_t kInputSizeDim = 1;
 const int32_t kConv3DbpDim = 5;
@@ -59,8 +61,7 @@ constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
 
-// Embedded W-axis fast-path constants.  They are intentionally local to this
-// translation unit so no additional selector or template ABI is introduced.
+// W 轴快速路径仅复用现有 selector，不新增 ABI。
 constexpr uint8_t ENABLE_1D_W_TILE = 5;
 constexpr uint8_t REVERSE_ONLY = 2;
 constexpr uint8_t NO_SPLIT_KERNEL = 0;
@@ -69,35 +70,20 @@ constexpr uint64_t N0 = 16;
 constexpr uint64_t MAX_BASE_M = 256;
 constexpr uint64_t MAX_BASE_N = 1024;
 constexpr uint64_t A1_BUFFER_COUNT = 2;
-constexpr uint64_t L1_SAFETY_BYTES = 16 * 1024;
-constexpr uint64_t BLOCK_BYTES = 32;
-constexpr uint64_t L0_AB_ALIGN_BYTES = 512;
-constexpr uint64_t L0_C_ALIGN_BYTES = 1024;
-constexpr uint64_t BIAS_L1_ALIGN_BYTES = 64;
-constexpr uint64_t BT_BUFFER_BYTES = 4 * 1024;
 constexpr uint64_t MMAD_FIELD_MAX = 4095;
 constexpr uint64_t UINT16_MAX_VALUE = std::numeric_limits<uint16_t>::max();
 constexpr uint64_t UINT8_MAX_VALUE = std::numeric_limits<uint8_t>::max();
 
-uint64_t FastPathCeilDiv(uint64_t value, uint64_t divisor)
-{
-    return divisor == 0 ? 0 : value / divisor + static_cast<uint64_t>(value % divisor != 0);
-}
-
-uint64_t FastPathAlignUp(uint64_t value, uint64_t alignment)
-{
-    return alignment == 0 ? 0 : FastPathCeilDiv(value, alignment) * alignment;
-}
-
-uint64_t FastPathFloorAlign(uint64_t value, uint64_t alignment)
-{
-    return alignment == 0 ? 0 : value / alignment * alignment;
-}
 } // namespace
 
 namespace Ops {
 namespace NN {
 namespace Conv {
+
+bool IsOneDimRowCResourceValid(
+    const OneDimNormalizedInput& input, const OneDimPlatformSnapshot& platform,
+    const InnerProductOneDimPlan& plan,
+    Conv3DInnerProductWTileContract::OneDimRowCResourceUsage* derivedUsage = nullptr);
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
@@ -106,8 +92,10 @@ void Conv3DDXV2InnerProductTiling::Reset()
     hasBiasFlag_ = false;
     hasDualOutput_ = false;
     selectedPath_ = InnerProductPath::NORMAL;
-    cachedPolyphasePlan_ = {};
     cachedOneDimPlan_ = {};
+    oneDimInput_ = {};
+    oneDimPlatform_ = {};
+    oneDimSnapshotValid_ = false;
     isGetTilingFromRepo = false;
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
@@ -301,7 +289,12 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     if (IsSocVersionFuse(context_)) {
         SetFuseTilingRunInfo();
     }
-    blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
+    if (platformInfo_.data_block_size == 0U || runInfo_.b_dtype_bytes == 0U ||
+        platformInfo_.data_block_size % runInfo_.b_dtype_bytes != 0U) {
+        CUBE_INNER_ERR_REPORT(opName_, "Failed to derive block elements from platform data block size.");
+        return ge::GRAPH_FAILED;
+    }
+    blockSize_ = platformInfo_.data_block_size / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;
     dtypeByteL0b_ = runInfo_.b_dtype_bytes;
     dtypeByteL0c_ = runInfo_.c_dtype_bytes;
@@ -378,11 +371,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment()
         hkWk = static_cast<uint32_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
     }
 
-    // CoutThreshold: 每个K段能容纳的Cout数量 -> CoutThreshold = FloorAlign(65536 / HkWk, k0)
+    // 按 HkWk 计算每段 Cout。
     uint32_t coutThreshold = (hkWk >= kValueThreshold) ? runInfo_.dedy_cout_g :
                                                          std::max(Ops::Base::FloorDiv(kValueThreshold, hkWk), ONE_U32);
     coutThreshold = std::max(Ops::Base::FloorAlign(coutThreshold, tilingRunInfo_.k0), ONE_U32);
-    // CoutSegmentCount: Cout方向的分段数量 -> CoutSegmentCount = ceil(Cout / CoutThreshold)
+    // 计算 Cout 分段数。
     uint32_t coutSegmentCount = std::max(Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedy_cout_g), coutThreshold),
                                          ONE_U32);
 
@@ -395,15 +388,23 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
 {
     OP_TILING_CHECK(context_ == nullptr, CUBE_INNER_ERR_REPORT(this->opName_, "context is null"),
                     return ge::GRAPH_FAILED);
+    const auto* compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
     fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    OP_TILING_CHECK(compileInfo == nullptr, CUBE_INNER_ERR_REPORT(this->opName_, "compileInfo is null"),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(this->opName_, "platformInfoPtr is null"),
                     return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, platformInfo_.l0_ab_size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, platformInfo_.l0_c_size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, platformInfo_.l1_size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, platformInfo_.ub_size);
+    platformInfo_.l0_a_size = compileInfo->l0a_size;
+    platformInfo_.l0_b_size = compileInfo->l0b_size;
+    platformInfo_.l0_ab_size = std::min(platformInfo_.l0_a_size, platformInfo_.l0_b_size);
+    platformInfo_.l0_c_size = compileInfo->l0c_size;
+    platformInfo_.l1_size = compileInfo->l1_size;
+    platformInfo_.ub_size = compileInfo->ub_size;
+    platformInfo_.bt_size = compileInfo->bt_size;
+    platformInfo_.data_block_size = Ops::Base::GetUbBlockSize(context_);
+    platformInfo_.vector_reg_size = ascendcPlatform.GetVecRegLen();
 
     OP_LOGD(opName_, "L0ab size:%d, L0c size:%d, L1 size:%d, UB size:%d", platformInfo_.l0_ab_size,
             platformInfo_.l0_c_size, platformInfo_.l1_size, platformInfo_.ub_size);
@@ -621,17 +622,24 @@ void Conv3DDXV2InnerProductTiling::SetGroupConvMode(optiling::Conv3DBackpropInpu
 
 uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
 {
+    if (context_ == nullptr) {
+        return 0U;
+    }
     auto platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "platformInfoPtr is null"),
-                return ge::GRAPH_FAILED);
+                return 0U);
+    const auto* compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    if (compileInfo == nullptr || compileInfo->core_num == 0U) {
+        return 0U;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
     uint64_t aivCoreCount = ascendcPlatform.GetCoreNumAiv();
-    uint64_t aicCoreCount = static_cast<uint64_t>(context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num);
-    if (aicCoreCount && (aivCoreCount >= aicCoreCount)) {
-        return aivCoreCount / aicCoreCount;
+    uint64_t aicCoreCount = ascendcPlatform.GetCoreNumAic();
+    if (aicCoreCount == 0U || aicCoreCount != compileInfo->core_num || aivCoreCount < aicCoreCount) {
+        return 0U;
     }
-    return 2; // v100, v120 C:V=1:2
+    return aivCoreCount / aicCoreCount;
 }
 
 bool Conv3DDXV2InnerProductTiling::NeedVectorCore()
@@ -684,7 +692,8 @@ bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
         return false;
     }
 
-    int64_t c04HalfUbSize = (platformInfo_.ub_size - VECTOR_REG_WIDTH - (VECTOR_REG_WIDTH >> 3) - ONE_BLOCK_SIZE) >> 1;
+    int64_t c04HalfUbSize = (platformInfo_.ub_size - platformInfo_.vector_reg_size -
+                             (platformInfo_.vector_reg_size >> 3) - platformInfo_.data_block_size) >> 1;
     int64_t minNdUbSize = static_cast<int64_t>(C04_COUT_SIZE) * BLOCK_CUBE * runInfo_.kernel_d * runInfo_.kernel_h *
                           runInfo_.kernel_w * dtypeByteL0b_;
     int64_t minNzUbSize = Ops::Base::CeilAlign(
@@ -708,21 +717,13 @@ bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
 bool Conv3DDXV2InnerProductTiling::IsCapable()
 {
     selectedPath_ = InnerProductPath::NORMAL;
-    cachedPolyphasePlan_ = {};
     cachedOneDimPlan_ = {};
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;
     }
 
-    // Fast paths must be claimed before consulting the knowledge repository.
-    // The complete plan is cached here; the later serialization hook never
-    // searches again and therefore cannot turn a successful claim into a
-    // GRAPH_FAILED fallback.
-    if (IsPolyphaseCapable()) {
-        selectedPath_ = InnerProductPath::POLYPHASE;
-        return true;
-    }
+    // 能力判断只求解一次，序列化复用缓存方案。
     if (IsOneDimCapable()) {
         selectedPath_ = InnerProductPath::ONE_DIM_W;
         return true;
@@ -737,9 +738,7 @@ bool Conv3DDXV2InnerProductTiling::IsCapable()
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoOpTiling()
 {
-    // Embedded paths are fully planned in IsCapable(); there is no second
-    // search in this hook.  Normal InnerProduct has historically been a
-    // no-op here and keeps that behavior.
+    // 1D 已在 IsCapable 求解，此处不重复搜索；普通路径保持空操作。
     return ge::GRAPH_SUCCESS;
 }
 
@@ -766,7 +765,13 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTrans16bitPlus(const CoreTilingParams
     uint64_t cntCoutCin1 = static_cast<uint64_t>(runInfo_.dedy_cout) *
                            Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin),
                                               static_cast<uint64_t>(tilingRunInfo_.n0));
-    uint64_t vecLoopTime = Ops::Base::CeilDiv(cntCoutCin1, static_cast<uint64_t>(coreNum_) * GetCVRation());
+    const uint64_t cvRatio = GetCVRation();
+    uint64_t vectorCores = 0U;
+    if (coreNum_ <= 0 || cvRatio == 0U ||
+        ge::MulOverflow(static_cast<uint64_t>(coreNum_), cvRatio, vectorCores) || vectorCores == 0U) {
+        return false;
+    }
+    uint64_t vecLoopTime = Ops::Base::CeilDiv(cntCoutCin1, vectorCores);
     bool isVecLoopTimeSatisfy = vecLoopTime <= 1U; // 此时前置transpose的开销基本被scalar掩盖
     if (!isVecLoopTimeSatisfy && !(Ops::Base::CeilDiv(filterCubeLoadRepeats, cubeTotalCnt) > 1) &&
         !(l0Params.baseM * NUM_FIVE <=
@@ -907,7 +912,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
                                                        const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     optiling::Conv3DBackpropInputArch35TilingData& dxt = tilingData_;
-    // singleCore
+    // 单核切分。
     dxt.set_singleCoreBatch(1);
     dxt.set_singleCoreGroup(1);
     dxt.set_singleCoreDin(coreParams.singleCoreDin);
@@ -959,7 +964,12 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
         uint64_t cntCoutCin1 = static_cast<uint64_t>(runInfo_.dedy_cout) *
                                Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin),
                                                   static_cast<uint64_t>(tilingRunInfo_.n0));
-        uint64_t tmpCnt = Ops::Base::CeilDiv(cntCoutCin1, GetCVRation()); // v100, v120 C:V=1:2
+        const uint64_t cvRatio = GetCVRation();
+        if (cvRatio == 0U) {
+            tilingData_.set_coreNum(0U);
+            return;
+        }
+        uint64_t tmpCnt = Ops::Base::CeilDiv(cntCoutCin1, cvRatio);
         totalCnt = std::max(totalCnt, tmpCnt); // vector需要的aiCoreNum和cube需要的aiCoreNum不一定一样，取大值
     }
     tilingData_.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
@@ -1184,9 +1194,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable inneProduct tiling");
-    if (selectedPath_ == InnerProductPath::POLYPHASE) {
-        return DoPolyphaseLibApiTiling();
-    }
     if (selectedPath_ == InnerProductPath::ONE_DIM_W) {
         return DoOneDimLibApiTiling();
     }
@@ -1241,49 +1248,82 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 {
-    if (selectedPath_ == InnerProductPath::POLYPHASE) {
-        return GetPolyphaseWorkspaceSize();
-    }
-    if (selectedPath_ == InnerProductPath::ONE_DIM_W) {
-        size_t* workspaces = context_->GetWorkspaceSizes(1);
-        if (workspaces == nullptr) {
-            return ge::GRAPH_FAILED;
-        }
-        workspaces[0] = static_cast<size_t>(WORKSIZE);
-        return ge::GRAPH_SUCCESS;
-    }
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    // 框架预留16M
-    workspaces[0] = static_cast<size_t>(WORKSIZE);
-    // 前置transpose暂时与 kernel拆分、splitK 互斥
+    uint64_t systemWorkspaceBytes = 0U;
+    uint64_t userWorkspaceBytes = 0U;
+    if (selectedPath_ == InnerProductPath::ONE_DIM_W) {
+        if (!oneDimSnapshotValid_) {
+            return ge::GRAPH_FAILED;
+        }
+        Conv3DInnerProductWTileContract::OneDimRowCResourceUsage usage;
+        if (!IsOneDimRowCResourceValid(oneDimInput_, oneDimPlatform_, cachedOneDimPlan_, &usage)) {
+            return ge::GRAPH_FAILED;
+        }
+        systemWorkspaceBytes = oneDimPlatform_.workspaceBytes;
+        userWorkspaceBytes = usage.userWorkspaceBytes;
+    } else {
+        auto* platformInfo = context_->GetPlatformInfo();
+        OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+        const platform_ascendc::PlatformAscendC platform(platformInfo);
+        const uint32_t rawWorkspaceBytes = platform.GetLibApiWorkSpaceSize();
+        if (!TryNormalizeSystemWorkspaceBytes(rawWorkspaceBytes, systemWorkspaceBytes)) {
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // 前置转置与 split-K 互斥。
     if (tilingRunInfo_.enableVecTransFlag) {
-        uint64_t usrSpaceSizeForVecTrans = static_cast<uint64_t>(runInfo_.dedy_cout) * runInfo_.kernel_d *
-                                           runInfo_.kernel_h * runInfo_.kernel_w *
-                                           Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin),
-                                                                static_cast<uint64_t>(tilingRunInfo_.n0)) *
-                                           dtypeByteL0b_; // n0即Cin0
-        workspaces[0] += usrSpaceSizeForVecTrans;
+        if (tilingRunInfo_.n0 == 0U) {
+            return ge::GRAPH_FAILED;
+        }
+        const uint64_t alignedCin = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin),
+                                                         static_cast<uint64_t>(tilingRunInfo_.n0));
+        uint64_t vecTransposeBytes = 0U;
+        if (alignedCin == std::numeric_limits<uint64_t>::max() ||
+            ge::MulOverflow(static_cast<uint64_t>(runInfo_.dedy_cout),
+                            static_cast<uint64_t>(runInfo_.kernel_d), vecTransposeBytes) ||
+            ge::MulOverflow(vecTransposeBytes, static_cast<uint64_t>(runInfo_.kernel_h), vecTransposeBytes) ||
+            ge::MulOverflow(vecTransposeBytes, static_cast<uint64_t>(runInfo_.kernel_w), vecTransposeBytes) ||
+            ge::MulOverflow(vecTransposeBytes, alignedCin, vecTransposeBytes) ||
+            ge::MulOverflow(vecTransposeBytes, static_cast<uint64_t>(dtypeByteL0b_), vecTransposeBytes) ||
+            ge::AddOverflow(userWorkspaceBytes, vecTransposeBytes, userWorkspaceBytes)) {
+            return ge::GRAPH_FAILED;
+        }
         OP_LOGD(opName_, "Enable vector transpose weight matrix before cube, usrSpaceSize = %ld",
-                usrSpaceSizeForVecTrans);
+                vecTransposeBytes);
     }
 
-    // splitK非fp32场景需要额外workspace存储fp32中间结果
-    // workspace: singleCoreDin * singleCoreCin * singleCoreM * sizeof(float)
-    // 每个AICore block独立slice, 故需要乘以AICore数量
+    // split-K 的每个 AIC 独占一段 FP32 累加区。
     if (tilingRunInfo_.enableSplitK && tilingRunInfo_.useUbAccumForSplitK) {
-        uint64_t singleCoreDin = static_cast<uint64_t>(SINGLE_CORE_DIN_SIZE);
-        uint64_t singleCoreCin = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin),
-                                                      static_cast<uint64_t>(tilingRunInfo_.n0));
-        uint64_t singleCoreM = Ops::Base::CeilAlign(
-            static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w),
-            static_cast<uint64_t>(tilingRunInfo_.m0));
-        uint64_t singleCoreUsrSpaceSize = singleCoreDin * singleCoreCin * singleCoreM * sizeof(float);
-        uint64_t usrSpaceSizeForSplitK = tilingData_.get_coreNum() * singleCoreUsrSpaceSize;
-        workspaces[0] += usrSpaceSizeForSplitK;
-        OP_LOGD(opName_, "SplitK non-fp32 workspace size = %ld", usrSpaceSizeForSplitK);
+        uint64_t spatialM = 0U;
+        if (tilingRunInfo_.n0 == 0U || tilingRunInfo_.m0 == 0U ||
+            ge::MulOverflow(static_cast<uint64_t>(runInfo_.dedx_h),
+                            static_cast<uint64_t>(runInfo_.dedx_w), spatialM)) {
+            return ge::GRAPH_FAILED;
+        }
+        const uint64_t singleCoreCin = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin),
+                                                            static_cast<uint64_t>(tilingRunInfo_.n0));
+        const uint64_t singleCoreM = Ops::Base::CeilAlign(spatialM, static_cast<uint64_t>(tilingRunInfo_.m0));
+        uint64_t splitKBytes = 0U;
+        if (singleCoreCin == std::numeric_limits<uint64_t>::max() ||
+            singleCoreM == std::numeric_limits<uint64_t>::max() ||
+            ge::MulOverflow(static_cast<uint64_t>(SINGLE_CORE_DIN_SIZE), singleCoreCin, splitKBytes) ||
+            ge::MulOverflow(splitKBytes, singleCoreM, splitKBytes) ||
+            ge::MulOverflow(splitKBytes, static_cast<uint64_t>(sizeof(float)), splitKBytes) ||
+            ge::MulOverflow(splitKBytes, static_cast<uint64_t>(tilingData_.get_coreNum()), splitKBytes) ||
+            ge::AddOverflow(userWorkspaceBytes, splitKBytes, userWorkspaceBytes)) {
+            return ge::GRAPH_FAILED;
+        }
+        OP_LOGD(opName_, "SplitK non-fp32 workspace size = %ld", splitKBytes);
     }
 
+    uint64_t totalWorkspaceBytes = 0U;
+    if (ge::AddOverflow(systemWorkspaceBytes, userWorkspaceBytes, totalWorkspaceBytes) ||
+        totalWorkspaceBytes > std::numeric_limits<size_t>::max()) {
+        return ge::GRAPH_FAILED;
+    }
+    workspaces[0] = static_cast<size_t>(totalWorkspaceBytes);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -1310,11 +1350,12 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
     uint32_t dstStride = tilingData_.get_baseM() / blockSize_; // 为load3d的dstStride做截断保护
     OP_TILING_CHECK(dstStride > MAX_UINT16, CUBE_INNER_ERR_REPORT(opName_, "dstStride > MAX_UINT16"),
                     return ge::GRAPH_FAILED);
-    context_->SetBlockDim(tilingData_.get_coreNum());
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
-    // kernel使用CrossCoreSetFlag接口的模式0，建议开启batchmode模式，使算子独占全部所需核资源，否则多流场景可能导致死锁
-    context_->SetScheduleMode(1);
+    if (context_->SetSimdNumBlocks(static_cast<uint32_t>(tilingData_.get_coreNum())) != ge::GRAPH_SUCCESS ||
+        context_->SetScheduleMode(1) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -1496,7 +1537,7 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateOptimalBaseK(uint32_t baseM, uin
                                                              const L0TilingParams& l0Params,
                                                              const TilingRunInfo& tilingRunInfo)
 {
-    // only support al0Pbuffer == bl0Pbuffer = 2
+    // 仅支持 al0Pbuffer == bl0Pbuffer == 2。
     uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
     uint32_t maxBaseK = std::max(l0abMaxNum / std::max(baseM, baseN) / tilingRunInfo_.k0, ONE_U32) * tilingRunInfo_.k0;
     maxBaseK = std::min(static_cast<uint64_t>(maxBaseK), tilingRunInfo.kValue);
@@ -1614,16 +1655,16 @@ bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params
                                      ge::GetSizeByDataType(ge::DT_INT32) :
                                      ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t biasSize = l0Params.baseN * dtypeByteBtBuffer;
-    if (biasSize > BT_BUFFER_SIZE) {
+    if (biasSize > platformInfo_.bt_size) {
         l1Params.isBiasFullLoad = 0U;
-        OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: false", biasSize, BT_BUFFER_SIZE);
+        OP_LOGD(opName_, "biasSize: %lu, btSize: %lu, isBiasFullLoad: false", biasSize, platformInfo_.bt_size);
         if (hasBiasFlag_ && context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
             OP_LOGE(opName_, "bias size exceeds BT buffer limit, not support");
             return false;
         }
     } else {
         l1Params.isBiasFullLoad = 1U;
-        OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: true", biasSize, BT_BUFFER_SIZE);
+        OP_LOGD(opName_, "biasSize: %lu, btSize: %lu, isBiasFullLoad: true", biasSize, platformInfo_.bt_size);
     }
     return true;
 }
@@ -1980,7 +2021,7 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfo(CoreTilingParams& coreParam
 
 void Conv3DDXV2InnerProductTiling::SetRunInfoTiling(optiling::Conv3DBackpropInputArch35TilingData& dxt)
 {
-    // shape
+    // 形状字段。
     SetRunBaseShapeInfoTiling(dxt);
     dxt.set_enlarge(runInfo_.enlarge);
     dxt.set_group(runInfo_.real_g);
@@ -2266,822 +2307,314 @@ void Conv3DDXV2InnerProductTiling::PrintTilingSummary()
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2InnerProductTiling, 101);
 
-namespace InnerProductFastPathDetail {
-
-constexpr uint64_t kN0 = 16U;
-constexpr uint64_t kL1Safety = 16U * 1024U;
-constexpr uint64_t kBlock = 32U;
-constexpr uint64_t kL0Align = 512U;
-constexpr uint64_t kL0CAlign = 1024U;
-constexpr uint64_t kBiasAlign = 64U;
-constexpr uint64_t kMmadMax = 4095U;
-constexpr uint64_t kVectorRegBytes = 256U;
-constexpr uint64_t kConfiguredCoreLimit = 28U;
-constexpr uint64_t kWorkspaceAlign = 512U;
-
-struct PolyphasePlatformInfo {
-    uint32_t aicoreNum = 0U;
-    uint64_t l1Bytes = 0U;
-    uint64_t l0ABytes = 0U;
-    uint64_t l0BBytes = 0U;
-    uint64_t l0CBytes = 0U;
-    uint64_t ubBytes = 0U;
-    uint64_t btBytes = 0U;
-    uint64_t vectorRegBytes = 0U;
-};
-
-struct PolyphaseInput {
-    uint32_t batch = 0U;
-    uint32_t xChannels = 0U;
-    uint32_t xD = 0U;
-    uint32_t xH = 0U;
-    uint32_t xW = 0U;
-    uint32_t filterOutChannels = 0U;
-    uint32_t filterInChannelsPerGroup = 0U;
-    uint32_t kernelD = 0U;
-    uint32_t kernelH = 0U;
-    uint32_t kernelW = 0U;
-    uint32_t yChannels = 0U;
-    uint32_t yD = 0U;
-    uint32_t yH = 0U;
-    uint32_t yW = 0U;
-    uint32_t groups = 0U;
-    uint32_t strideD = 0U;
-    uint32_t strideH = 0U;
-    uint32_t strideW = 0U;
-    uint32_t padFront = 0U;
-    uint32_t padBack = 0U;
-    uint32_t padUp = 0U;
-    uint32_t padDown = 0U;
-    uint32_t padLeft = 0U;
-    uint32_t padRight = 0U;
-    uint32_t dilationD = 0U;
-    uint32_t dilationH = 0U;
-    uint32_t dilationW = 0U;
-    uint32_t outputPaddingD = 0U;
-    uint32_t outputPaddingH = 0U;
-    uint32_t outputPaddingW = 0U;
-    uint32_t aicoreNum = 0U;
-    bool hasBias = false;
-    PolyphasePlatformInfo platform{};
-};
-
-using PolyphasePlan = Ops::NN::Conv::InnerProductPolyphasePlan;
-
-constexpr uint8_t kPolyphaseAllPhaseB1 = Conv3DInnerProductWTileContract::kAllPhaseB1;
-constexpr uint8_t kPolyphaseOnePhaseB1 = Conv3DInnerProductWTileContract::kOnePhaseB1;
-constexpr uint8_t kPolyphaseAbiVersion = Conv3DInnerProductWTileContract::kAbiVersion;
-constexpr uint8_t kPolyphaseBranchPreserve = Conv3DInnerProductWTileContract::kBranchS2Preserve;
-constexpr uint8_t kPolyphaseBranchDenseNzIngress = Conv3DInnerProductWTileContract::kBranchDenseNzIngress;
-constexpr uint8_t kPolyphasePostBias = Conv3DInnerProductWTileContract::kPostBias;
-constexpr uint64_t kPolyphaseVectorBf16 = kVectorRegBytes / sizeof(uint16_t);
-
-bool Add(uint64_t a, uint64_t b, uint64_t& out)
+template <typename ShapeT>
+bool CopyOneDimShape(const ShapeT& source, OneDimShapeSnapshot& target)
 {
-    if (a > std::numeric_limits<uint64_t>::max() - b) {
+    target = {};
+    const size_t rank = source.GetDimNum();
+    if (rank > 5U) {
         return false;
     }
-    out = a + b;
+    target.rank = static_cast<uint32_t>(rank);
+    for (size_t i = 0U; i < rank; ++i) {
+        target.dims[i] = source.GetDim(i);
+    }
     return true;
 }
 
-bool Add(std::initializer_list<uint64_t> values, uint64_t& out)
+bool MatchesOneDimShape(const OneDimShapeSnapshot& shape,
+                        std::initializer_list<int64_t> expected)
 {
-    out = 0U;
-    for (const uint64_t value : values) {
-        if (!Add(out, value, out)) {
+    if (shape.rank != expected.size()) {
+        return false;
+    }
+    size_t index = 0U;
+    for (const int64_t dimension : expected) {
+        if (shape.dims[index++] != dimension) {
             return false;
         }
     }
     return true;
 }
 
-bool Mul(uint64_t a, uint64_t b, uint64_t& out)
+bool MatchesOneDimIoShape(const OneDimShapeSnapshot& shape, ge::Format format,
+                          int64_t batch, int64_t channels, int64_t width)
 {
-    if (a != 0U && b > std::numeric_limits<uint64_t>::max() / a) {
+    return (format == ge::FORMAT_NCDHW && MatchesOneDimShape(shape, {batch, channels, 1, 1, width})) ||
+           (format == ge::FORMAT_NDHWC && MatchesOneDimShape(shape, {batch, 1, 1, width, channels}));
+}
+
+bool MatchesOneDimFilterShape(const OneDimShapeSnapshot& shape, ge::Format format,
+                              int64_t xChannels, int64_t yChannelsPerGroup, int64_t kernelWidth)
+{
+    if (format == ge::FORMAT_NCDHW) {
+        return MatchesOneDimShape(shape, {xChannels, yChannelsPerGroup, 1, 1, kernelWidth});
+    }
+    if (format == ge::FORMAT_NDHWC) {
+        return MatchesOneDimShape(shape, {xChannels, 1, 1, kernelWidth, yChannelsPerGroup});
+    }
+    if (format == ge::FORMAT_DHWCN) {
+        return MatchesOneDimShape(shape, {1, 1, kernelWidth, yChannelsPerGroup, xChannels});
+    }
+    return format == ge::FORMAT_NCHW &&
+           MatchesOneDimShape(shape, {yChannelsPerGroup, xChannels, 1, kernelWidth});
+}
+
+bool HasContiguousOneDimLayout(const OneDimNormalizedInput& input, bool dense)
+{
+    const auto& run = input.runInfo;
+    if (run.groups <= 0 || input.xStorageFormat != input.yStorageFormat ||
+        (input.xStorageFormat != ge::FORMAT_NCDHW && input.xStorageFormat != ge::FORMAT_NDHWC) ||
+        (input.filterStorageFormat != ge::FORMAT_NCDHW &&
+         input.filterStorageFormat != ge::FORMAT_NDHWC &&
+         input.filterStorageFormat != ge::FORMAT_DHWCN) ||
+        (dense && (input.xStorageFormat != ge::FORMAT_NCDHW ||
+                   input.filterStorageFormat != ge::FORMAT_NCDHW ||
+                   input.yStorageFormat != ge::FORMAT_NCDHW))) {
         return false;
     }
-    out = a * b;
-    return true;
+    const int64_t yChannelsPerGroup = run.dedx_cin / run.groups;
+    return MatchesOneDimIoShape(input.xStorageShape, input.xStorageFormat,
+                                run.batch_n, run.dedy_cout, run.dedy_w) &&
+           MatchesOneDimFilterShape(input.filterStorageShape, input.filterStorageFormat,
+                                    run.dedy_cout, yChannelsPerGroup, run.kernel_w) &&
+           MatchesOneDimIoShape(input.yStorageShape, input.yStorageFormat,
+                                run.batch_n, run.dedx_cin, run.dedx_w) &&
+           MatchesOneDimIoShape(input.xOriginShape, input.xOriginFormat,
+                                run.batch_n, run.dedy_cout, run.dedy_w) &&
+           MatchesOneDimFilterShape(input.filterOriginShape, input.filterOriginFormat,
+                                    run.dedy_cout, yChannelsPerGroup, run.kernel_w) &&
+           MatchesOneDimIoShape(input.yOriginShape, input.yOriginFormat,
+                                run.batch_n, run.dedx_cin, run.dedx_w);
 }
 
-bool Mul(std::initializer_list<uint64_t> values, uint64_t& out)
+bool HasSupportedOneDimContract(const OneDimNormalizedInput& input)
 {
-    out = 1U;
-    for (const uint64_t value : values) {
-        if (!Mul(out, value, out)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-uint64_t CeilDiv(uint64_t value, uint64_t divisor)
-{
-    return divisor == 0U ? 0U : value / divisor + static_cast<uint64_t>(value % divisor != 0U);
-}
-
-bool Align(uint64_t value, uint64_t alignment, uint64_t& out)
-{
-    if (alignment == 0U) {
-        return false;
-    }
-    const uint64_t remainder = value % alignment;
-    if (remainder == 0U) {
-        out = value;
-        return true;
-    }
-    return Add(value, alignment - remainder, out);
-}
-
-uint64_t FloorAlign(uint64_t value, uint64_t alignment)
-{
-    return alignment == 0U ? 0U : value / alignment * alignment;
-}
-
-bool ToU32(uint64_t value, uint32_t& out)
-{
-    if (value > std::numeric_limits<uint32_t>::max()) {
-        return false;
-    }
-    out = static_cast<uint32_t>(value);
-    return true;
-}
-
-bool ValidatePlatformInfo(const PolyphasePlatformInfo& platform)
-{
-    return platform.aicoreNum > 0U && platform.aicoreNum <= kConfiguredCoreLimit &&
-           platform.l1Bytes > kL1Safety && platform.l0ABytes >= kL0Align &&
-           platform.l0BBytes >= kL0Align && platform.l0CBytes >= kL0CAlign &&
-           platform.ubBytes >= kBlock && platform.btBytes >= kBiasAlign &&
-           platform.vectorRegBytes == kVectorRegBytes;
-}
-
-bool CheckedOutputChannels(uint64_t filterInChannelsPerGroup, uint64_t groups, uint32_t& outputChannels)
-{
-    uint64_t product = 0U;
-    outputChannels = 0U;
-    return filterInChannelsPerGroup != 0U && groups != 0U &&
-           Mul(filterInChannelsPerGroup, groups, product) && ToU32(product, outputChannels) &&
-           outputChannels != 0U;
-}
-
-bool CheckedOutputWidth(uint64_t xWidth, uint64_t strideWidth, uint64_t kernelWidth,
-                        uint32_t& outputWidth)
-{
-    uint64_t expanded = 0U;
-    outputWidth = 0U;
-    return xWidth != 0U && strideWidth != 0U && kernelWidth != 0U &&
-           Mul(xWidth - 1U, strideWidth, expanded) && Add(expanded, kernelWidth, expanded) &&
-           ToU32(expanded, outputWidth) && outputWidth != 0U;
-}
-
-bool ValidateInput(const PolyphaseInput& in)
-{
-    if (in.batch != 1U || in.xChannels == 0U || in.xD != 1U || in.xH != 1U || in.xW == 0U ||
-        in.filterOutChannels == 0U || in.filterInChannelsPerGroup == 0U || in.kernelD != 1U ||
-        in.kernelH != 1U || in.kernelW == 0U || in.kernelW > 255U || in.yChannels == 0U ||
-        in.yD != 1U || in.yH != 1U || in.yW == 0U || in.groups == 0U || in.aicoreNum == 0U ||
-        in.aicoreNum > kConfiguredCoreLimit || in.aicoreNum > in.platform.aicoreNum ||
-        in.strideD != 1U || in.strideH != 1U || in.strideW == 0U || in.strideW > 63U ||
-        in.padFront != 0U || in.padBack != 0U || in.padUp != 0U || in.padDown != 0U ||
-        in.padLeft != 0U || in.padRight != 0U || in.dilationD != 1U || in.dilationH != 1U ||
-        in.dilationW != 1U || in.outputPaddingD != 0U || in.outputPaddingH != 0U ||
-        in.outputPaddingW != 0U || !ValidatePlatformInfo(in.platform)) {
-        return false;
-    }
-    uint32_t channels = 0U;
-    uint32_t width = 0U;
-    return in.xChannels == in.filterOutChannels && in.xChannels % in.groups == 0U &&
-           CheckedOutputChannels(in.filterInChannelsPerGroup, in.groups, channels) &&
-           channels == in.yChannels &&
-           CheckedOutputWidth(in.xW, in.strideW, in.kernelW, width) && width == in.yW;
-}
-
-bool IsPolyphaseContract(const PolyphaseInput& in)
-{
-    if (in.batch != 1U || in.kernelW <= 1U || in.strideW < 2U || in.strideW > 5U ||
-        in.kernelW % in.strideW != 0U || in.groups == 0U || in.yChannels == 0U) {
-        return false;
-    }
-    const bool denseBias = in.hasBias && in.groups == 1U;
-    const bool depthwiseNoBias = !in.hasBias && in.groups == in.xChannels &&
-                                 in.groups == in.yChannels;
-    if (!denseBias && !depthwiseNoBias) {
-        return false;
-    }
-    const uint64_t q = in.kernelW / in.strideW;
-    uint64_t j = 0U;
-    uint64_t expectedWidth = 0U;
-    return q != 0U && Add(in.xW, q - 1U, j) && Mul(j, in.strideW, expectedWidth) &&
-           expectedWidth == in.yW;
-}
-
-bool IsDenseNzIngressVfShape(const PolyphaseInput& in)
-{
-    const uint64_t q = in.strideW == 0U ? 0U : in.kernelW / in.strideW;
-    return in.hasBias && in.groups == 1U && (in.strideW == 2U || in.strideW == 3U) && q == 2U &&
-           in.xChannels % kN0 == 0U && in.xChannels <= 384U;
-}
-
-bool PolyphaseAiv0Bytes(uint64_t stride, uint64_t mAlign, bool postBias,
-                        bool sharedBiasScratch, uint64_t ubBytes, uint64_t& bytes)
-{
-    bytes = 0U;
-    uint64_t slotElements = 0U;
-    uint64_t rowStride = 0U;
-    uint64_t rowAlign = 0U;
-    uint64_t indexElements = 0U;
-    uint64_t bankElements = 0U;
-    uint64_t byteCount = 0U;
-    if (!Mul(kN0, mAlign, slotElements) || !Mul(stride, mAlign, rowStride)) {
-        return false;
-    }
-    if (sharedBiasScratch && stride == 2U) {
-        rowAlign = rowStride;
-    } else if (!Align(rowStride, kPolyphaseVectorBf16, rowAlign)) {
-        return false;
-    }
-    indexElements = stride == 2U ? 0U : rowAlign;
-    if (postBias) {
-        uint64_t sourceBytes = 0U;
-        uint64_t castBytes = 0U;
-        uint64_t transformBytes = 0U;
-        uint64_t indexBytes = 0U;
-        if (!Mul({stride, slotElements, sizeof(float)}, sourceBytes) ||
-            !Mul({kN0, rowAlign, sizeof(uint16_t)}, transformBytes)) {
-            return false;
-        }
-        if (!sharedBiasScratch) {
-            uint64_t indexBothBytes = 0U;
-            if (!Mul({stride, slotElements, sizeof(uint16_t)}, castBytes) ||
-                !Mul(indexElements, sizeof(uint16_t), indexBytes) ||
-                !Add({sourceBytes, castBytes, transformBytes}, bankElements) ||
-                !Align(bankElements, kBlock, bankElements) || !Mul(bankElements, 2U, byteCount) ||
-                !Mul(indexBytes, 2U, indexBothBytes) || !Add(byteCount, indexBothBytes, byteCount)) {
-                return false;
-            }
-        } else {
-            uint64_t scratchBytes = 0U;
-            uint64_t indexScratchElements = 0U;
-            if (!Align(rowAlign, 64U, indexScratchElements) ||
-                !Mul(indexScratchElements, sizeof(uint32_t), indexBytes) ||
-                !Add({sourceBytes, transformBytes}, bankElements) ||
-                !Align(bankElements, kBlock, bankElements) || !Mul(bankElements, 2U, byteCount) ||
-                !Add(kBiasAlign, indexBytes, scratchBytes) ||
-                !Align(scratchBytes, kBlock, scratchBytes) || !Add(byteCount, scratchBytes, byteCount)) {
-                return false;
-            }
-        }
-    } else {
-        if (!Mul(stride, slotElements, bankElements) || !Mul(kN0, rowAlign, rowStride) ||
-            !Add({bankElements, rowStride, indexElements}, bankElements) ||
-            !Mul({bankElements, sizeof(uint16_t), 2U}, byteCount)) {
-            return false;
-        }
-    }
-    if (byteCount > ubBytes) {
-        return false;
-    }
-    bytes = byteCount;
-    return true;
-}
-
-bool SolvePolyphasePlan(const PolyphaseInput& in, uint32_t cores, PolyphasePlan& plan)
-{
-    plan = {};
-    const bool depthwise = !in.hasBias && in.groups == in.xChannels &&
-                           in.groups == in.yChannels;
-    const uint64_t stride = in.strideW;
-    const uint64_t q = in.kernelW / stride;
-    uint64_t j = 0U;
-    uint64_t alignedCout = 0U;
-    uint64_t kCompact = 0U;
-    uint64_t phaseB1Bytes = 0U;
-    uint64_t aiv1Bytes = 0U;
-    uint64_t nDim = 0U;
-    uint64_t biasRaw = 0U;
-    uint64_t biasBytes = 0U;
-    uint64_t qBlock = 0U;
-    if (!Add(in.xW, q - 1U, j) || !Mul(q, kN0, qBlock) ||
-        !Align(depthwise ? kN0 : in.xChannels, kN0, alignedCout) ||
-        !Mul(alignedCout, q, kCompact) ||
-        !Mul({kN0, kCompact, sizeof(uint16_t)}, phaseB1Bytes) ||
-        !Add({phaseB1Bytes, phaseB1Bytes, kVectorRegBytes}, aiv1Bytes) ||
-        !Mul(in.hasBias ? kN0 : 0U, sizeof(float), biasRaw) ||
-        !Align(biasRaw, kBiasAlign, biasBytes) || q == 0U || qBlock == 0U || kCompact == 0U ||
-        kCompact > kMmadMax || kCompact > std::numeric_limits<uint16_t>::max() ||
-        alignedCout / kN0 > std::numeric_limits<uint8_t>::max() ||
-        aiv1Bytes > in.platform.ubBytes || biasBytes > in.platform.btBytes) {
-        return false;
-    }
-    nDim = CeilDiv(depthwise ? in.groups : in.yChannels, kN0);
-    if (nDim == 0U) {
-        return false;
-    }
-
-    bool found = false;
-    std::array<uint64_t, 12> bestScore{};
-    constexpr std::array<uint64_t, 16> kBaseMCandidates = {
-        256U, 240U, 224U, 208U, 192U, 176U, 160U, 144U,
-        128U, 112U, 96U, 80U, 64U, 48U, 32U, 16U};
-    constexpr std::array<uint8_t, 2> kModes = {kPolyphaseAllPhaseB1, kPolyphaseOnePhaseB1};
-    for (const uint8_t mode : kModes) {
-        uint64_t residentB1Bytes = 0U;
-        const uint64_t b1Banks = mode == kPolyphaseAllPhaseB1 ? stride : 1U;
-        if (!Mul({2U, phaseB1Bytes, b1Banks}, residentB1Bytes)) {
-            continue;
-        }
-        for (const uint64_t baseM : kBaseMCandidates) {
-            uint64_t denomA = 0U;
-            uint64_t denomB = 0U;
-            if (!Mul({2U, baseM, sizeof(uint16_t)}, denomA) ||
-                !Mul({2U, kN0, sizeof(uint16_t)}, denomB) || denomA == 0U || denomB == 0U) {
-                continue;
-            }
-            const uint64_t maxBaseKByA = FloorAlign(in.platform.l0ABytes / denomA, qBlock);
-            const uint64_t maxBaseKByB = FloorAlign(in.platform.l0BBytes / denomB, qBlock);
-            const uint64_t maxBaseK = std::min({kCompact, maxBaseKByA, maxBaseKByB, kMmadMax});
-            if (maxBaseK < qBlock) {
-                continue;
-            }
-            for (uint64_t baseK = qBlock; baseK <= maxBaseK; baseK += qBlock) {
-                uint64_t l0aRaw = 0U;
-                uint64_t l0bRaw = 0U;
-                uint64_t l0aBytes = 0U;
-                uint64_t l0bBytes = 0U;
-                uint64_t l0cRaw = 0U;
-                uint64_t l0cBytes = 0U;
-                if (!Mul({baseM, baseK, sizeof(uint16_t)}, l0aRaw) ||
-                    !Mul({kN0, baseK, sizeof(uint16_t)}, l0bRaw) ||
-                    !Mul({baseM, kN0, sizeof(float)}, l0cRaw) ||
-                    !Align(l0aRaw, kL0Align, l0aBytes) || !Align(l0bRaw, kL0Align, l0bBytes) ||
-                    !Align(l0cRaw, kL0CAlign, l0cBytes) || !Mul(l0aBytes, 2U, l0aBytes) ||
-                    !Mul(l0bBytes, 2U, l0bBytes) || l0aBytes > in.platform.l0ABytes ||
-                    l0bBytes > in.platform.l0BBytes || l0cBytes > in.platform.l0CBytes) {
-                    continue;
-                }
-                uint64_t maxStripe = 0U;
-                if (!Align(j, baseM, maxStripe)) {
-                    continue;
-                }
-                for (uint64_t stripe = baseM; stripe <= maxStripe; stripe += baseM) {
-                    uint64_t stripeAlign = 0U;
-                    uint64_t a1W = 0U;
-                    uint64_t a1Raw = 0U;
-                    uint64_t a1Bytes = 0U;
-                    uint64_t l1Bytes = 0U;
-                    uint64_t outputM = 0U;
-                    uint64_t aiv0Bytes = 0U;
-                    if (!Align(stripe, kN0, stripeAlign) || !Add(stripeAlign, q - 1U, a1W) ||
-                        !Mul({alignedCout, a1W, sizeof(uint16_t)}, a1Raw) ||
-                        !Align(a1Raw, kBlock, a1Bytes) ||
-                        !Add({a1Bytes, residentB1Bytes, biasBytes, kL1Safety}, l1Bytes) ||
-                        !Mul(1U, mode == kPolyphaseAllPhaseB1 ? baseM : stripeAlign, outputM) ||
-                        !PolyphaseAiv0Bytes(stride, outputM, in.hasBias,
-                                             IsDenseNzIngressVfShape(in), in.platform.ubBytes, aiv0Bytes) ||
-                        a1W > std::numeric_limits<uint16_t>::max() || l1Bytes > in.platform.l1Bytes) {
-                        continue;
-                    }
-                    uint64_t rowAlign = 0U;
-                    uint64_t rowStride = 0U;
-                    uint64_t maxGatherIndex = 0U;
-                    if (!Mul(stride, outputM, rowStride) ||
-                        !Align(rowStride, kPolyphaseVectorBf16, rowAlign) ||
-                        !Mul(stride, kN0, maxGatherIndex) || !Mul(maxGatherIndex, outputM, maxGatherIndex) ||
-                        (!IsDenseNzIngressVfShape(in) &&
-                         (rowAlign > std::numeric_limits<uint16_t>::max() ||
-                          maxGatherIndex > std::numeric_limits<uint16_t>::max())) ||
-                        (IsDenseNzIngressVfShape(in) &&
-                         maxGatherIndex > std::numeric_limits<uint32_t>::max())) {
-                        continue;
-                    }
-                    const uint64_t mDim = CeilDiv(j, stripe);
-                    uint64_t workItems = 0U;
-                    if (!Mul(nDim, mDim, workItems) || workItems == 0U ||
-                        workItems > std::numeric_limits<uint32_t>::max()) {
-                        continue;
-                    }
-                    const uint64_t usedCoreNum = std::min<uint64_t>(workItems, cores);
-                    if (usedCoreNum == 0U) {
-                        continue;
-                    }
-                    const uint64_t waves = CeilDiv(workItems, cores);
-                    uint64_t waveSlots = 0U;
-                    uint64_t underfill = 0U;
-                    if (!Mul(waves, cores, waveSlots) || waveSlots < workItems) {
-                        continue;
-                    }
-                    underfill = waveSlots - workItems;
-                    uint64_t filterFactor = 0U;
-                    uint64_t filterTransformBytes = 0U;
-                    if (!Mul(depthwise ? kN0 : in.xChannels, q, filterFactor) ||
-                        !Mul({workItems, stride, filterFactor, sizeof(uint16_t)}, filterTransformBytes)) {
-                        continue;
-                    }
-                    uint64_t aBytes = 0U;
-                    uint64_t overlapBytes = 0U;
-                    if (!Mul({workItems, alignedCout, stripe + q - 1U, sizeof(uint16_t)}, aBytes) ||
-                        !Mul({workItems, alignedCout, q - 1U, sizeof(uint16_t)}, overlapBytes)) {
-                        continue;
-                    }
-                    const uint64_t nTail = nDim * kN0 - (depthwise ? in.groups : in.yChannels);
-                    const uint64_t jTail = mDim * stripe - j;
-                    const uint64_t kSteps = CeilDiv(kCompact, baseK);
-                    uint64_t innerTiles = 0U;
-                    uint64_t innerOps = 0U;
-                    uint64_t trafficOps = 0U;
-                    if (!Mul(workItems, CeilDiv(stripe, baseM), innerTiles) ||
-                        !Mul({innerTiles, stride, kSteps}, innerOps) ||
-                        !Mul(innerTiles, stride, trafficOps)) {
-                        continue;
-                    }
-                    const std::array<uint64_t, 12> score = depthwise
-                        ? std::array<uint64_t, 12>{
-                              waves, underfill, innerOps, trafficOps, filterTransformBytes,
-                              aBytes, overlapBytes, nTail, jTail,
-                              static_cast<uint64_t>(mode == kPolyphaseOnePhaseB1),
-                              std::numeric_limits<uint64_t>::max() - baseK,
-                              std::numeric_limits<uint64_t>::max() - baseM}
-                        : std::array<uint64_t, 12>{
-                              waves, underfill, filterTransformBytes, aBytes, overlapBytes,
-                              nTail, jTail, innerOps, trafficOps,
-                              static_cast<uint64_t>(mode == kPolyphaseOnePhaseB1),
-                              std::numeric_limits<uint64_t>::max() - baseK,
-                              std::numeric_limits<uint64_t>::max() - baseM};
-                    if (!found || score < bestScore) {
-                        found = true;
-                        bestScore = score;
-                        plan.baseM = baseM;
-                        plan.baseK = baseK;
-                        plan.singleCoreM = stripe;
-                        plan.nDim = nDim;
-                        plan.mDim = mDim;
-                        plan.workItems = workItems;
-                        plan.usedCoreNum = usedCoreNum;
-                        plan.kCompact = kCompact;
-                        plan.residencyMode = mode;
-                        plan.depthwise = depthwise;
-                    }
-                }
-            }
-        }
-    }
-    return found;
-}
-
-bool BuildInput(const Ops::NN::Conv::Conv3dBpInputV2RunInfo& runInfo, bool hasBias,
-                const PolyphasePlatformInfo& platform, PolyphaseInput& in)
-{
-    in = {};
-    if (runInfo.batch_n <= 0 || runInfo.groups <= 0 || runInfo.dedx_cin <= 0 ||
-        runInfo.dedy_cout <= 0 || runInfo.dedx_cin % runInfo.groups != 0 ||
-        runInfo.dedy_cout % runInfo.groups != 0 || runInfo.dedx_d <= 0 || runInfo.dedx_h <= 0 ||
-        runInfo.dedx_w <= 0 || runInfo.dedy_d <= 0 || runInfo.dedy_h <= 0 || runInfo.dedy_w <= 0 ||
-        runInfo.kernel_d <= 0 || runInfo.kernel_h <= 0 || runInfo.kernel_w <= 0 ||
-        runInfo.stride_d <= 0 || runInfo.stride_h <= 0 || runInfo.stride_w <= 0 ||
-        runInfo.dilation_d <= 0 || runInfo.dilation_h <= 0 || runInfo.dilation_w <= 0 ||
-        runInfo.pad_h != 0 || runInfo.pad_t != 0) {
-        return false;
-    }
-    in.batch = static_cast<uint32_t>(runInfo.batch_n);
-    // SetRunInfoToV2 names transpose's input tensor dedy and output tensor
-    // dedx.  The direct Round6 input uses x=dedy and y=dedx.
-    in.xChannels = static_cast<uint32_t>(runInfo.dedy_cout);
-    in.xD = static_cast<uint32_t>(runInfo.dedy_d);
-    in.xH = static_cast<uint32_t>(runInfo.dedy_h);
-    in.xW = static_cast<uint32_t>(runInfo.dedy_w);
-    in.filterOutChannels = in.xChannels;
-    in.filterInChannelsPerGroup = static_cast<uint32_t>(runInfo.dedx_cin / runInfo.groups);
-    in.kernelD = static_cast<uint32_t>(runInfo.kernel_d);
-    in.kernelH = static_cast<uint32_t>(runInfo.kernel_h);
-    in.kernelW = static_cast<uint32_t>(runInfo.kernel_w);
-    in.yChannels = static_cast<uint32_t>(runInfo.dedx_cin);
-    in.yD = static_cast<uint32_t>(runInfo.dedx_d);
-    in.yH = static_cast<uint32_t>(runInfo.dedx_h);
-    in.yW = static_cast<uint32_t>(runInfo.dedx_w);
-    in.groups = static_cast<uint32_t>(runInfo.groups);
-    in.strideD = static_cast<uint32_t>(runInfo.stride_d);
-    in.strideH = static_cast<uint32_t>(runInfo.stride_h);
-    in.strideW = static_cast<uint32_t>(runInfo.stride_w);
-    in.padFront = 0U;
-    in.padBack = 0U;
-    in.padUp = static_cast<uint32_t>(runInfo.pad_u);
-    in.padDown = static_cast<uint32_t>(runInfo.pad_d);
-    in.padLeft = static_cast<uint32_t>(runInfo.pad_l);
-    in.padRight = static_cast<uint32_t>(runInfo.pad_r);
-    in.dilationD = static_cast<uint32_t>(runInfo.dilation_d);
-    in.dilationH = static_cast<uint32_t>(runInfo.dilation_h);
-    in.dilationW = static_cast<uint32_t>(runInfo.dilation_w);
-    in.aicoreNum = platform.aicoreNum;
-    in.hasBias = hasBias;
-    in.platform = platform;
-    return true;
-}
-
-bool BuildPlatform(const Ops::NN::Conv::Conv3DBackpropV2CompileInfo* compileInfo,
-                   const Ops::NN::Conv::PlatformInfo& native, int32_t coreNum,
-                   PolyphasePlatformInfo& platform)
-{
-    platform = {};
-    if (compileInfo == nullptr || coreNum <= 0) {
-        return false;
-    }
-    platform.aicoreNum = static_cast<uint32_t>(std::min<int32_t>(coreNum, static_cast<int32_t>(kConfiguredCoreLimit)));
-    platform.l1Bytes = native.l1_size;
-    platform.l0ABytes = native.l0_ab_size;
-    platform.l0BBytes = native.l0_ab_size;
-    platform.l0CBytes = native.l0_c_size;
-    platform.ubBytes = native.ub_size;
-    platform.btBytes = compileInfo->bt_size;
-    platform.vectorRegBytes = kVectorRegBytes;
-    return ValidatePlatformInfo(platform);
-}
-
-bool ApplyPolyphase(const PolyphaseInput& in, const PolyphasePlan& plan,
-                    optiling::Conv3DBackpropInputArch35TilingData& dxt)
-{
-    uint32_t used = 0U;
-    uint32_t mDim = 0U;
-    uint32_t nDim = 0U;
-    uint32_t baseM = 0U;
-    uint32_t baseK = 0U;
-    if (!ToU32(plan.usedCoreNum, used) || !ToU32(plan.mDim, mDim) ||
-        !ToU32(plan.nDim, nDim) || !ToU32(plan.baseM, baseM) || !ToU32(plan.baseK, baseK) ||
-        used == 0U || mDim == 0U || nDim == 0U || baseM == 0U || baseK == 0U) {
-        return false;
-    }
-    const uint32_t q = static_cast<uint32_t>(in.kernelW / in.strideW);
-    const uint32_t cinG = in.yChannels / in.groups;
-    const uint32_t coutG = in.xChannels / in.groups;
-    const uint64_t kSegment = CeilDiv(plan.kCompact, plan.baseK);
-    const uint64_t kSegmentTail = plan.kCompact - (kSegment - 1U) * plan.baseK;
-    if (kSegment == 0U || kSegmentTail == 0U || plan.kCompact == 0U) {
-        return false;
-    }
-
-    dxt.set_batchDim(1U);
-    dxt.set_groupDim(1U);
-    dxt.set_mDim(mDim);
-    dxt.set_kDim(1U);
-    dxt.set_nDim(nDim);
-    dxt.set_dDim(1U);
-    dxt.set_coreNum(used);
-    dxt.set_al0Pbuffer(2U);
-    dxt.set_bl0Pbuffer(2U);
-    dxt.set_cl0Pbuffer(1U);
-    dxt.set_al1Pbuffer(1U);
-    dxt.set_bl1Pbuffer(2U);
-    dxt.set_iterateOrder(1U);
-    dxt.set_c0(16U);
-    dxt.set_c0BitsA(4U);
-    dxt.set_c0BitsB(4U);
-    dxt.set_enlarge(plan.depthwise ? 16U : 1U);
-    dxt.set_hf32Flag(0U);
-    dxt.set_initOutputFlag(0U);
-    dxt.set_isBiasFullLoad(in.hasBias ? 1U : 0U);
-    dxt.set_enableVecTrans(1U);
-    dxt.set_enableFullLoad(plan.residencyMode);
-    dxt.set_quantMode0(0U);
-    dxt.set_quantMode1(0U);
-    dxt.set_batch(in.batch);
-    dxt.set_cin(in.yChannels);
-    dxt.set_cout(in.xChannels);
-    dxt.set_cinG(cinG);
-    dxt.set_coutG(coutG);
-    dxt.set_cin1(static_cast<uint32_t>(CeilDiv(in.yChannels, kN0)));
-    dxt.set_cout1(static_cast<uint32_t>(CeilDiv(in.xChannels, kN0)));
-    dxt.set_cin1G(static_cast<uint32_t>(CeilDiv(cinG, kN0)));
-    dxt.set_cout1G(static_cast<uint32_t>(CeilDiv(coutG, kN0)));
-    dxt.set_dout(1U);
-    dxt.set_ho(1U);
-    dxt.set_wo(in.xW);
-    dxt.set_di(1U);
-    dxt.set_hi(1U);
-    dxt.set_wi(in.yW);
-    dxt.set_dk(1U);
-    dxt.set_hk(1U);
-    dxt.set_wk(in.kernelW);
-    dxt.set_group(in.groups);
-    dxt.set_oriGroup(in.groups);
-    dxt.set_strideD(1U);
-    dxt.set_strideH(1U);
-    dxt.set_strideW(in.strideW);
-    dxt.set_padFront(0U);
-    dxt.set_padBack(0U);
-    dxt.set_padUp(0U);
-    dxt.set_padDown(0U);
-    dxt.set_padLeft(0U);
-    dxt.set_padRight(0U);
-    dxt.set_backpropPadTail(0);
-    dxt.set_backpropPadUp(0);
-    dxt.set_backpropPadDown(0);
-    // The native backprop-padding ABI carries the effective kernel halo, not
-    // the compact phase count.  Keep this at Kw-1 to match the frozen
-    // Populate() prefix; kwDilation below is the separate compact-q field.
-    dxt.set_backpropPadLeft(static_cast<int32_t>(in.kernelW - 1U));
-    dxt.set_backpropPadRight(static_cast<int32_t>(in.kernelW - 1U));
-    dxt.set_dilationD(1U);
-    dxt.set_dilationH(1U);
-    dxt.set_dilationW(1U);
-    dxt.set_singleCoreGroup(plan.depthwise ? 16U : 1U);
-    dxt.set_singleCoreCout(plan.depthwise ? 16U : in.xChannels);
-    dxt.set_singleCoreCin(16U);
-    dxt.set_singleCoreDin(1U);
-    dxt.set_baseM(baseM);
-    dxt.set_baseK(baseK);
-    dxt.set_baseN(16U);
-    dxt.set_stepKa(q);
-    dxt.set_stepKb(in.strideW);
-    dxt.set_singleIterateDk(1U);
-    dxt.set_singleCoreBatch(1U);
-    dxt.set_singleCoreM(plan.singleCoreM);
-    dxt.set_enRelu0(0U);
-    dxt.set_enRelu1(0U);
-    dxt.set_kSegment(kSegment);
-    dxt.set_kSegmentTail(kSegmentTail);
-    dxt.set_kValueSegment(plan.kCompact);
-    dxt.set_enableSplitK(false);
-    dxt.set_useUbAccumForSplitK(false);
-    dxt.set_offsetX(0);
-    dxt.set_kSCoutFullLoad(0U);
-    dxt.set_kSUseWorkSpace(0U);
-    dxt.set_khDilation(1U);
-    dxt.set_kwDilation(q);
-    dxt.set_hoExpand(1U);
-    dxt.set_woExpand(in.xW);
-    dxt.set_dkHkWk(q);
-    dxt.set_hkWk(q);
-    dxt.set_fixedShiftVal(0U);
-
-    uint8_t reserved[8] = {};
-    reserved[0] = kPolyphaseAbiVersion;
-    reserved[1] = IsDenseNzIngressVfShape(in) ? kPolyphaseBranchDenseNzIngress : kPolyphaseBranchPreserve;
-    reserved[2] = 2U;
-    reserved[3] = in.hasBias ? kPolyphasePostBias : 0U;
-    dxt.set_reserved(reserved);
-    return true;
-}
-
-bool BuildPlannerInput(const Ops::NN::Conv::Conv3dBpInputV2RunInfo& runInfo,
-                       bool hasBias, const PolyphasePlatformInfo& platform,
-                       PolyphaseInput& input)
-{
-    return BuildInput(runInfo, hasBias, platform, input) && ValidateInput(input) &&
-           IsPolyphaseContract(input);
-}
-
-} // namespace InnerProductFastPathDetail
-
-
-bool Conv3DDXV2InnerProductTiling::HasSupportedOneDimContract() const
-{
-    const auto* xDesc = context_->GetInputDesc(TRANSPOSE_X_INDEX);
-    const auto* filterDesc = context_->GetInputDesc(TRANSPOSE_FILTER_INDEX);
-    const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
-    if (xDesc == nullptr || filterDesc == nullptr || yDesc == nullptr) {
-        return false;
-    }
-    const ge::DataType xDtype = xDesc->GetDataType();
-    const ge::DataType filterDtype = filterDesc->GetDataType();
-    const ge::DataType yDtype = yDesc->GetDataType();
-    const bool isFp32 = xDtype == ge::DT_FLOAT;
-    const bool isFp16 = xDtype == ge::DT_FLOAT16;
-    const bool isBf16 = xDtype == ge::DT_BF16;
-    const bool isHiFloat8 = xDtype == ge::DT_HIFLOAT8;
-    const bool isFloat8E4M3 = xDtype == ge::DT_FLOAT8_E4M3FN;
-    if (xDtype != filterDtype || xDtype != yDtype ||
+    const auto& run = input.runInfo;
+    const bool isFp32 = input.xDtype == ge::DT_FLOAT;
+    const bool isFp16 = input.xDtype == ge::DT_FLOAT16;
+    const bool isBf16 = input.xDtype == ge::DT_BF16;
+    const bool isHiFloat8 = input.xDtype == ge::DT_HIFLOAT8;
+    const bool isFloat8E4M3 = input.xDtype == ge::DT_FLOAT8_E4M3FN;
+    if (input.xDtype != input.filterDtype || input.xDtype != input.yDtype ||
         !(isFp32 || isFp16 || isBf16 || isHiFloat8 || isFloat8E4M3)) {
         return false;
     }
 
-    // 本模板没有切换 Cube HF32 模式，开启 HF32 的 FP32 用例继续交给通用模板处理。
-    if (isFp32 && runInfo_.hf32_flag) {
+    if (isFp32 && run.hf32_flag) {
         return false;
     }
 
-    const bool isNcdhwIo = runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.yFormat == ge::FORMAT_NCDHW;
-    const bool isNdhwcIo = runInfo_.outBackpropFormat == ge::FORMAT_NDHWC && runInfo_.yFormat == ge::FORMAT_NDHWC;
-    const bool isSupportedFilterFormat = runInfo_.filterFormat == ge::FORMAT_NCDHW ||
-                                         runInfo_.filterFormat == ge::FORMAT_NDHWC ||
-                                         runInfo_.filterFormat == ge::FORMAT_DHWCN;
+    const bool isNcdhwIo = input.xStorageFormat == ge::FORMAT_NCDHW &&
+                           input.yStorageFormat == ge::FORMAT_NCDHW;
+    const bool isNdhwcIo = input.xStorageFormat == ge::FORMAT_NDHWC &&
+                           input.yStorageFormat == ge::FORMAT_NDHWC;
+    const bool isSupportedFilterFormat = input.filterStorageFormat == ge::FORMAT_NCDHW ||
+                                         input.filterStorageFormat == ge::FORMAT_NDHWC ||
+                                         input.filterStorageFormat == ge::FORMAT_DHWCN;
     if ((!isNcdhwIo && !isNdhwcIo) || !isSupportedFilterFormat) {
         return false;
     }
 
-    // 当前 Ascend 950 二进制只为 8 bit 浮点提供 NCDHW 组合，禁止选择未生成的格式实例。
-    if ((isHiFloat8 || isFloat8E4M3) && (!isNcdhwIo || runInfo_.filterFormat != ge::FORMAT_NCDHW)) {
+    if ((isHiFloat8 || isFloat8E4M3) && (!isNcdhwIo || input.filterStorageFormat != ge::FORMAT_NCDHW)) {
         return false;
     }
-    if (isNdhwcIo && runInfo_.groups != 1) {
+    if (isNdhwcIo && run.groups != 1) {
         return false;
     }
-    if (runInfo_.quantMode0 != static_cast<uint8_t>(QuantMode::NO_QUANT) ||
-        runInfo_.quantMode1 != static_cast<uint8_t>(QuantMode::NO_QUANT) || runInfo_.offsetX != 0) {
+    if (run.quantMode0 != static_cast<uint8_t>(QuantMode::NO_QUANT) ||
+        run.quantMode1 != static_cast<uint8_t>(QuantMode::NO_QUANT) || run.offsetX != 0 ||
+        input.blockElements == 0U || input.l0AElementBytes == 0U || input.l0BElementBytes == 0U) {
         return false;
     }
-    return HasLegacyContract() || HasDenseFullKBiasContract();
+    return true;
 }
 
-bool Conv3DDXV2InnerProductTiling::HasLegacyContract() const
+bool HasLegacyContract(const OneDimNormalizedInput& input)
 {
-    // 既有分支只处理 group/no-bias 小通道场景，其准入范围保持不变。
-    if (hasBiasFlag_) {
+    const auto& run = input.runInfo;
+    if (input.hasBias) {
         return false;
     }
-    if (runInfo_.batch_n <= 0 || runInfo_.groups <= 0 || runInfo_.real_g != runInfo_.groups ||
-        runInfo_.enlarge != 1 || groupConvMode_ != TILING_GROUP_MODE_ORIGIN) {
+    if (run.batch_n <= 0 || run.groups <= 0 || run.real_g != run.groups ||
+        run.enlarge != 1 || input.groupMode != TILING_GROUP_MODE_ORIGIN) {
         return false;
     }
-    if (runInfo_.dedx_d != 1 || runInfo_.dedx_h != 1 || runInfo_.dedy_d != 1 || runInfo_.dedy_h != 1 ||
-        runInfo_.kernel_d != 1 || runInfo_.kernel_h != 1 || runInfo_.stride_d != 1 || runInfo_.stride_h != 1 ||
-        runInfo_.dilation_d != 1 || runInfo_.dilation_h != 1 || runInfo_.pad_h != 0 || runInfo_.pad_t != 0 ||
-        runInfo_.pad_u != 0 || runInfo_.pad_d != 0) {
+    if (run.dedx_d != 1 || run.dedx_h != 1 || run.dedy_d != 1 || run.dedy_h != 1 ||
+        run.kernel_d != 1 || run.kernel_h != 1 || run.stride_d != 1 || run.stride_h != 1 ||
+        run.dilation_d != 1 || run.dilation_h != 1 || run.pad_h != 0 || run.pad_t != 0 ||
+        run.pad_u != 0 || run.pad_d != 0) {
         return false;
     }
-    if (runInfo_.dedx_w <= 0 || runInfo_.dedy_w <= 0 || runInfo_.kernel_w <= 1 || runInfo_.stride_w <= 0 ||
-        runInfo_.dilation_w <= 0 || runInfo_.dedx_cin_g <= 0 || runInfo_.dedy_cout_g <= 0 ||
-        runInfo_.dedx_cin_g > static_cast<int32_t>(N0) || runInfo_.dedy_cout_g > blockSize_) {
+    if (run.dedx_w <= 0 || run.dedy_w <= 0 || run.kernel_w <= 1 || run.stride_w <= 0 ||
+        run.dilation_w <= 0 || run.dedx_cin_g <= 0 || run.dedy_cout_g <= 0 ||
+        run.dedx_cin_g > static_cast<int32_t>(N0) ||
+        run.dedy_cout_g > static_cast<int32_t>(input.blockElements)) {
         return false;
     }
-    if (blockSize_ != 8 && blockSize_ != 16 && blockSize_ != 32) {
+    if (input.blockElements != 8U && input.blockElements != 16U && input.blockElements != 32U) {
         return false;
     }
-    if (runInfo_.kernel_w > static_cast<int32_t>(UINT8_MAX_VALUE) ||
-        runInfo_.dilation_w > static_cast<int32_t>(UINT8_MAX_VALUE) ||
-        runInfo_.stride_w > static_cast<int32_t>(UINT16_MAX_VALUE) ||
-        runInfo_.dedy_w > static_cast<int32_t>(UINT16_MAX_VALUE)) {
+    if (run.kernel_w > static_cast<int32_t>(UINT8_MAX_VALUE) ||
+        run.dilation_w > static_cast<int32_t>(UINT8_MAX_VALUE) ||
+        run.stride_w > static_cast<int32_t>(UINT16_MAX_VALUE) ||
+        run.dedy_w > static_cast<int32_t>(UINT16_MAX_VALUE)) {
         return false;
     }
 
-    const int64_t effectiveW = static_cast<int64_t>(runInfo_.kernel_w - 1) * runInfo_.dilation_w + 1;
-    const int64_t expectedWi = static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + effectiveW -
-                               runInfo_.pad_l - runInfo_.pad_r;
-    return expectedWi == runInfo_.dedx_w;
+    const int64_t effectiveW = static_cast<int64_t>(run.kernel_w - 1) * run.dilation_w + 1;
+    const int64_t expectedWi = static_cast<int64_t>(run.dedy_w - 1) * run.stride_w + effectiveW -
+                               run.pad_l - run.pad_r;
+    return expectedWi == run.dedx_w && HasContiguousOneDimLayout(input, false);
 }
 
-bool Conv3DDXV2InnerProductTiling::HasDenseFullKBiasContract() const
+bool HasDenseFullKBiasContract(const OneDimNormalizedInput& input)
 {
-    // 新分支严格限定为 BF16、NCDHW、group=1、FP32 bias 的一维反卷积，其他组合回退原模板链。
-    const auto* xDesc = context_->GetInputDesc(TRANSPOSE_X_INDEX);
-    const auto* filterDesc = context_->GetInputDesc(TRANSPOSE_FILTER_INDEX);
-    const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
-    const auto* biasDesc = context_->GetOptionalInputDesc(BAIS_INDEX);
-    if (!hasBiasFlag_ || xDesc == nullptr || filterDesc == nullptr || yDesc == nullptr || biasDesc == nullptr ||
-        xDesc->GetDataType() != ge::DT_BF16 || filterDesc->GetDataType() != ge::DT_BF16 ||
-        yDesc->GetDataType() != ge::DT_BF16 || biasDesc->GetDataType() != ge::DT_FLOAT ||
-        runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.filterFormat != ge::FORMAT_NCDHW ||
-        runInfo_.yFormat != ge::FORMAT_NCDHW) {
+    const auto& run = input.runInfo;
+    if (!input.hasBias || input.xDtype != ge::DT_BF16 || input.filterDtype != ge::DT_BF16 ||
+        input.yDtype != ge::DT_BF16 || input.biasDtype != ge::DT_FLOAT ||
+        input.xStorageFormat != ge::FORMAT_NCDHW ||
+        input.filterStorageFormat != ge::FORMAT_NCDHW ||
+        input.yStorageFormat != ge::FORMAT_NCDHW) {
         return false;
     }
-    if (runInfo_.batch_n <= 0 || runInfo_.groups != 1 || runInfo_.real_g != 1 || runInfo_.enlarge != 1 ||
-        groupConvMode_ != TILING_GROUP_MODE_ORIGIN || runInfo_.dedx_cin_g != runInfo_.dedx_cin ||
-        runInfo_.dedy_cout_g != runInfo_.dedy_cout) {
+    if (run.batch_n <= 0 || run.groups != 1 || run.real_g != 1 || run.enlarge != 1 ||
+        input.groupMode != TILING_GROUP_MODE_ORIGIN || run.dedx_cin_g != run.dedx_cin ||
+        run.dedy_cout_g != run.dedy_cout) {
         return false;
     }
-    if (runInfo_.dedx_d != 1 || runInfo_.dedx_h != 1 || runInfo_.dedy_d != 1 || runInfo_.dedy_h != 1 ||
-        runInfo_.kernel_d != 1 || runInfo_.kernel_h != 1 || runInfo_.stride_d != 1 || runInfo_.stride_h != 1 ||
-        runInfo_.dilation_d != 1 || runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1 || runInfo_.pad_h != 0 ||
-        runInfo_.pad_t != 0 || runInfo_.pad_u != 0 || runInfo_.pad_d != 0 || runInfo_.pad_l != 0 ||
-        runInfo_.pad_r != 0) {
+    if (run.dedx_d != 1 || run.dedx_h != 1 || run.dedy_d != 1 || run.dedy_h != 1 ||
+        run.kernel_d != 1 || run.kernel_h != 1 || run.stride_d != 1 || run.stride_h != 1 ||
+        run.dilation_d != 1 || run.dilation_h != 1 || run.dilation_w != 1 || run.pad_h != 0 ||
+        run.pad_t != 0 || run.pad_u != 0 || run.pad_d != 0 || run.pad_l != 0 || run.pad_r != 0) {
         return false;
     }
-    if (runInfo_.dedx_w <= 0 || runInfo_.dedy_w <= 0 || runInfo_.kernel_w <= 1 ||
-        runInfo_.kernel_w > static_cast<int32_t>(UINT8_MAX_VALUE) || runInfo_.stride_w <= 0 ||
-        runInfo_.stride_w > static_cast<int32_t>(UINT16_MAX_VALUE) || runInfo_.dedx_cin <= 0 ||
-        runInfo_.dedy_cout <= 0 || blockSize_ != 16) {
+    if (run.dedx_w <= 0 || run.dedy_w <= 0 || run.kernel_w <= 1 ||
+        run.kernel_w > static_cast<int32_t>(UINT8_MAX_VALUE) || run.stride_w <= 0 ||
+        run.stride_w > static_cast<int32_t>(UINT16_MAX_VALUE) || run.dedx_cin <= 0 ||
+        run.dedy_cout <= 0 || input.blockElements != 16U) {
         return false;
     }
 
-    const auto* biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
-    if (biasShape == nullptr || biasShape->GetStorageShape().GetShapeSize() != runInfo_.dedx_cin) {
+    if (input.biasElements != static_cast<uint64_t>(run.dedx_cin)) {
         return false;
     }
-    const int64_t expectedWi = static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + runInfo_.kernel_w;
-    return expectedWi == runInfo_.dedx_w;
+    const int64_t expectedWi = static_cast<int64_t>(run.dedy_w - 1) * run.stride_w + run.kernel_w;
+    return expectedWi == run.dedx_w && HasContiguousOneDimLayout(input, true);
 }
 
-bool Conv3DDXV2InnerProductTiling::SolveDenseFullKPlan(InnerProductDenseFullKPlan& plan) const
+bool TryDeriveOneDimRowCResourceUsage(
+    const OneDimNormalizedInput& input, const InnerProductOneDimPlan& plan,
+    Conv3DInnerProductWTileContract::OneDimRowCResourceUsage& usage)
+{
+    const auto& run = input.runInfo;
+    if (plan.mode == InnerProductOneDimMode::NONE || plan.baseM == 0U || plan.baseN == 0U ||
+        plan.baseK == 0U || plan.singleCoreM == 0U || plan.a1Pbuffer == 0U || run.kernel_w <= 0 ||
+        run.dilation_w <= 0 || input.l0AElementBytes == 0U || input.l0BElementBytes == 0U) {
+        return false;
+    }
+    uint64_t effectiveKernelWidth = 0U;
+    uint64_t effectiveKernelWidthMinusOne = 0U;
+    if (ge::MulOverflow(static_cast<uint64_t>(run.kernel_w - 1),
+                        static_cast<uint64_t>(run.dilation_w), effectiveKernelWidthMinusOne) ||
+        ge::AddOverflow(effectiveKernelWidthMinusOne, 1U, effectiveKernelWidth)) {
+        return false;
+    }
+
+    uint64_t a1Channels = 0U;
+    bool hasBias = false;
+    bool isBiasFullLoad = false;
+    uint8_t cl0Pbuffer = DB_OFF;
+    if (plan.mode == InnerProductOneDimMode::LEGACY) {
+        if (input.hasBias || input.blockElements == 0U) {
+            return false;
+        }
+        a1Channels = Ops::Base::CeilAlign(static_cast<uint64_t>(run.dedy_cout_g),
+                                          static_cast<uint64_t>(input.blockElements));
+    } else if (plan.mode == InnerProductOneDimMode::DENSE_FULL_K) {
+        if (!input.hasBias) {
+            return false;
+        }
+        a1Channels = Ops::Base::CeilAlign(static_cast<uint64_t>(run.dedy_cout), N0);
+        hasBias = true;
+        isBiasFullLoad = true;
+        cl0Pbuffer = DB_ON;
+    } else {
+        return false;
+    }
+    if (a1Channels == std::numeric_limits<uint64_t>::max()) {
+        return false;
+    }
+
+    Conv3DInnerProductWTileContract::OneDimRowCResourceFields fields;
+    fields.singleCoreM = plan.singleCoreM;
+    fields.singleCoreCin = plan.baseN;
+    fields.baseM = plan.baseM;
+    fields.baseN = plan.baseN;
+    fields.baseK = plan.baseK;
+    fields.effectiveKernelWidth = effectiveKernelWidth;
+    fields.a1Channels = a1Channels;
+    fields.aElementBytes = input.l0AElementBytes;
+    fields.bElementBytes = input.l0BElementBytes;
+    fields.biasElementBytes = sizeof(float);
+    fields.l0cElementBytes = sizeof(float);
+    fields.al1Pbuffer = plan.a1Pbuffer;
+    fields.bl1Pbuffer = DB_OFF;
+    fields.cl0Pbuffer = cl0Pbuffer;
+    fields.hasBias = hasBias;
+    fields.isBiasFullLoad = isBiasFullLoad;
+    return Conv3DInnerProductWTileContract::DeriveOneDimRowCResourceUsage(fields, usage);
+}
+
+bool IsOneDimRowCResourceValid(
+    const OneDimNormalizedInput& input, const OneDimPlatformSnapshot& platform,
+    const InnerProductOneDimPlan& plan,
+    Conv3DInnerProductWTileContract::OneDimRowCResourceUsage* derivedUsage)
+{
+    Conv3DInnerProductWTileContract::OneDimRowCResourceUsage usage;
+    if (platform.dataBlockBytes == 0U || platform.l1Bytes == 0U || platform.l0ABytes == 0U ||
+        platform.l0BBytes == 0U || platform.l0CBytes == 0U ||
+        !TryDeriveOneDimRowCResourceUsage(input, plan, usage)) {
+        return false;
+    }
+    constexpr uint64_t uint32Max = std::numeric_limits<uint32_t>::max();
+    if (usage.localA1Width > UINT16_MAX_VALUE || usage.a1Bytes > uint32Max || usage.b1Bytes > uint32Max ||
+        usage.a1Bytes / platform.dataBlockBytes > UINT16_MAX_VALUE ||
+        usage.b1Bytes / platform.dataBlockBytes > UINT16_MAX_VALUE || usage.l1Bytes > platform.l1Bytes ||
+        usage.l0AActiveBytes > platform.l0ABytes || usage.l0BActiveBytes > platform.l0BBytes ||
+        usage.l0CActiveBytes > platform.l0CBytes || usage.biasBtBytes > platform.btBytes) {
+        return false;
+    }
+    if (derivedUsage != nullptr) {
+        *derivedUsage = usage;
+    }
+    return true;
+}
+
+bool SolveDenseFullKPlan(const OneDimNormalizedInput& input,
+                         const OneDimPlatformSnapshot& platform,
+                         InnerProductOneDimPlan& plan)
 {
     plan = {};
-    // The embedded branch must make the core limit part of the search domain.
-    // Applying the cap only while serializing would allow the search to select
-    // a different wave/tail shape than the launched tiling.
-    const uint64_t fastCoreNum =
-        std::min<uint64_t>(static_cast<uint64_t>(std::max(coreNum_, 1)), InnerProductFastPathDetail::kConfiguredCoreLimit);
-    if (fastCoreNum == 0U) {
+    plan.mode = InnerProductOneDimMode::DENSE_FULL_K;
+    const auto& run = input.runInfo;
+    const uint64_t dataBlockBytes = platform.dataBlockBytes;
+    if (dataBlockBytes == 0U || platform.compileAicNum == 0U ||
+        platform.aicNum != platform.compileAicNum || platform.l1Bytes == 0U ||
+        platform.l0ABytes == 0U || platform.l0BBytes == 0U || platform.l0CBytes == 0U ||
+        platform.btBytes == 0U) {
         return false;
     }
-    const uint64_t cin = static_cast<uint64_t>(runInfo_.dedx_cin);
-    const uint64_t cout = static_cast<uint64_t>(runInfo_.dedy_cout);
-    const uint64_t outputW = static_cast<uint64_t>(runInfo_.dedx_w);
-    const uint64_t kernelW = static_cast<uint64_t>(runInfo_.kernel_w);
-    uint64_t fullCout = 0;
+    const uint64_t fastCoreNum = platform.compileAicNum;
+    const uint64_t cin = static_cast<uint64_t>(run.dedx_cin);
+    const uint64_t cout = static_cast<uint64_t>(run.dedy_cout);
+    const uint64_t outputW = static_cast<uint64_t>(run.dedx_w);
+    const uint64_t kernelW = static_cast<uint64_t>(run.kernel_w);
+    uint64_t fullCout = Ops::Base::CeilAlign(cout, N0);
     uint64_t fullK = 0;
-    uint64_t maxOutputW = 0;
-    if (!InnerProductFastPathDetail::Align(cout, N0, fullCout) ||
-        !InnerProductFastPathDetail::Mul(fullCout, kernelW, fullK) ||
-        !InnerProductFastPathDetail::Align(outputW, M0, maxOutputW)) {
+    const uint64_t maxOutputW = Ops::Base::CeilAlign(outputW, M0);
+    if (fullCout == std::numeric_limits<uint64_t>::max() ||
+        maxOutputW == std::numeric_limits<uint64_t>::max() || ge::MulOverflow(fullCout, kernelW, fullK)) {
         return false;
     }
     // K 维由完整 Cout 与 Wk 展平得到；FullK 全程不再切分，避免 split-K workspace 和二次归并。
@@ -3089,8 +2622,8 @@ bool Conv3DDXV2InnerProductTiling::SolveDenseFullKPlan(InnerProductDenseFullKPla
         return false;
     }
 
-    uint64_t maxInputC = 0;
-    if (!InnerProductFastPathDetail::Align(cin, N0, maxInputC)) {
+    const uint64_t maxInputC = Ops::Base::CeilAlign(cin, N0);
+    if (maxInputC == std::numeric_limits<uint64_t>::max()) {
         return false;
     }
     const uint64_t maxM = std::min(MAX_BASE_M, maxOutputW);
@@ -3100,129 +2633,77 @@ bool Conv3DDXV2InnerProductTiling::SolveDenseFullKPlan(InnerProductDenseFullKPla
     // 在 L1/L0/BT 和 MMAD 字段约束内枚举 N、M、Wtile，优先减少波次和核间尾块浪费。
     for (uint64_t baseN = N0; baseN <= maxN; baseN += N0) {
         uint64_t kernelBaseN = 0;
-        if (!InnerProductFastPathDetail::Mul(kernelW, baseN, kernelBaseN) || kernelBaseN > UINT16_MAX_VALUE) {
+        if (ge::MulOverflow(kernelW, baseN, kernelBaseN) || kernelBaseN > UINT16_MAX_VALUE) {
             break;
         }
-        const uint64_t nCnt = FastPathCeilDiv(cin, baseN);
-        uint64_t b1RawBytes = 0;
-        uint64_t b1Bytes = 0;
-        uint64_t l0bRawBytes = 0;
-        uint64_t l0bBytes = 0;
-        uint64_t biasRawBytes = 0;
-        uint64_t biasL1Bytes = 0;
-        if (!InnerProductFastPathDetail::Mul({fullK, baseN, dtypeByteL0b_}, b1RawBytes) ||
-            !InnerProductFastPathDetail::Align(b1RawBytes, BLOCK_BYTES, b1Bytes) ||
-            !InnerProductFastPathDetail::Mul({fullK, baseN, dtypeByteL0b_}, l0bRawBytes) ||
-            !InnerProductFastPathDetail::Align(l0bRawBytes, L0_AB_ALIGN_BYTES, l0bBytes) ||
-            !InnerProductFastPathDetail::Mul(baseN, sizeof(float), biasRawBytes) ||
-            !InnerProductFastPathDetail::Align(biasRawBytes, BIAS_L1_ALIGN_BYTES, biasL1Bytes)) {
-            continue;
-        }
-        if (l0bBytes > platformInfo_.l0_ab_size || biasL1Bytes > BT_BUFFER_BYTES) {
-            continue;
-        }
+        const uint64_t nCnt = Ops::Base::CeilDiv(cin, baseN);
         for (uint64_t baseM = M0; baseM <= maxM; baseM += M0) {
-            uint64_t l0aRawBytes = 0;
-            uint64_t l0aBytes = 0;
-            uint64_t l0cRawBytes = 0;
-            uint64_t l0cBankBytes = 0;
-            uint64_t doubleL0cBytes = 0;
-            if (!InnerProductFastPathDetail::Mul({baseM, fullK, dtypeByteL0a_}, l0aRawBytes) ||
-                !InnerProductFastPathDetail::Align(l0aRawBytes, L0_AB_ALIGN_BYTES, l0aBytes) ||
-                !InnerProductFastPathDetail::Mul({baseM, baseN, sizeof(float)}, l0cRawBytes) ||
-                !InnerProductFastPathDetail::Align(l0cRawBytes, L0_C_ALIGN_BYTES, l0cBankBytes) ||
-                !InnerProductFastPathDetail::Mul(2U, l0cBankBytes, doubleL0cBytes)) {
+            if (baseM > MMAD_FIELD_MAX || baseN > MMAD_FIELD_MAX) {
                 continue;
             }
-            if (baseM > MMAD_FIELD_MAX || baseN > MMAD_FIELD_MAX || l0aBytes > platformInfo_.l0_ab_size ||
-                doubleL0cBytes > platformInfo_.l0_c_size) {
-                continue;
-            }
-            uint64_t maxW = 0;
-            if (!InnerProductFastPathDetail::Align(outputW, baseM, maxW)) {
+            const uint64_t maxW = Ops::Base::CeilAlign(outputW, baseM);
+            if (maxW == std::numeric_limits<uint64_t>::max()) {
                 continue;
             }
             for (uint64_t wL1Tile = baseM; wL1Tile <= maxW; wL1Tile += baseM) {
                 uint64_t localA1W = 0;
-                if (!InnerProductFastPathDetail::Add(wL1Tile, kernelW - 1U, localA1W)) {
+                if (ge::AddOverflow(wL1Tile, kernelW - 1U, localA1W)) {
                     break;
                 }
                 if (localA1W > UINT16_MAX_VALUE) {
                     break;
                 }
-                const uint64_t wCnt = FastPathCeilDiv(outputW, wL1Tile);
+                const uint64_t wCnt = Ops::Base::CeilDiv(outputW, wL1Tile);
                 uint64_t workItems = 0;
-                if (!InnerProductFastPathDetail::Mul({static_cast<uint64_t>(runInfo_.batch_n), nCnt, wCnt},
-                                                     workItems) ||
+                if (ge::MulOverflow(static_cast<uint64_t>(run.batch_n), nCnt, workItems) ||
+                    ge::MulOverflow(workItems, wCnt, workItems) ||
                     workItems == 0 || workItems > std::numeric_limits<uint32_t>::max()) {
                     continue;
                 }
-                uint64_t a1RawBytes = 0;
-                uint64_t a1Bytes = 0;
-                if (!InnerProductFastPathDetail::Mul({localA1W, fullCout, dtypeByteL0a_}, a1RawBytes) ||
-                    !InnerProductFastPathDetail::Align(a1RawBytes, BLOCK_BYTES, a1Bytes)) {
-                    continue;
-                }
-                uint8_t a1Pbuffer = 1;
-                uint64_t a1B1Bytes = 0;
-                uint64_t singleBufferBiasOffset = 0;
-                uint64_t singleBufferEnd = 0;
-                if (!InnerProductFastPathDetail::Add(a1Bytes, b1Bytes, a1B1Bytes) ||
-                    !InnerProductFastPathDetail::Align(a1B1Bytes, BIAS_L1_ALIGN_BYTES, singleBufferBiasOffset) ||
-                    !InnerProductFastPathDetail::Add({singleBufferBiasOffset, biasL1Bytes, L1_SAFETY_BYTES},
-                                                     singleBufferEnd) ||
-                    singleBufferEnd > platformInfo_.l1_size) {
+
+                InnerProductOneDimPlan candidate;
+                candidate.mode = InnerProductOneDimMode::DENSE_FULL_K;
+                candidate.baseM = baseM;
+                candidate.baseN = baseN;
+                candidate.baseK = fullK;
+                candidate.singleCoreM = wL1Tile;
+                candidate.coreNum = std::min(workItems, fastCoreNum);
+                candidate.a1Pbuffer = DB_OFF;
+                Conv3DInnerProductWTileContract::OneDimRowCResourceUsage usage;
+                if (!IsOneDimRowCResourceValid(input, platform, candidate, &usage)) {
                     continue;
                 }
                 // 只有任务数超过一波且 L1 容量允许时才启用双 A1，避免无收益的容量占用。
                 if (workItems > fastCoreNum) {
-                    uint64_t doubleA1Bytes = 0;
-                    uint64_t doubleA1B1Bytes = 0;
-                    uint64_t doubleBufferBiasOffset = 0;
-                    uint64_t doubleBufferEnd = 0;
-                    if (InnerProductFastPathDetail::Mul(2U, a1Bytes, doubleA1Bytes) &&
-                        InnerProductFastPathDetail::Add(doubleA1Bytes, b1Bytes, doubleA1B1Bytes) &&
-                        InnerProductFastPathDetail::Align(doubleA1B1Bytes, BIAS_L1_ALIGN_BYTES,
-                                                          doubleBufferBiasOffset) &&
-                        InnerProductFastPathDetail::Add(
-                            {doubleBufferBiasOffset, biasL1Bytes, L1_SAFETY_BYTES}, doubleBufferEnd) &&
-                        doubleBufferEnd <= platformInfo_.l1_size) {
-                        a1Pbuffer = static_cast<uint8_t>(A1_BUFFER_COUNT);
+                    InnerProductOneDimPlan doubleBuffered = candidate;
+                    doubleBuffered.a1Pbuffer = DB_ON;
+                    Conv3DInnerProductWTileContract::OneDimRowCResourceUsage doubleBufferedUsage;
+                    if (IsOneDimRowCResourceValid(input, platform, doubleBuffered, &doubleBufferedUsage)) {
+                        candidate = doubleBuffered;
+                        usage = doubleBufferedUsage;
                     }
                 }
 
-                const uint64_t usedCoreNum = std::min(workItems, fastCoreNum);
-                const uint64_t waves = FastPathCeilDiv(workItems, fastCoreNum);
+                const uint64_t waves = Ops::Base::CeilDiv(workItems, fastCoreNum);
                 const uint64_t tailWaste = waves * fastCoreNum - workItems;
                 uint64_t innerCount = 0;
                 uint64_t a1B1Sum = 0;
                 uint64_t repeatedBytes = 0;
                 uint64_t volume = 0;
-                if (!InnerProductFastPathDetail::Mul(workItems, FastPathCeilDiv(wL1Tile, baseM), innerCount) ||
-                    !InnerProductFastPathDetail::Add(a1Bytes, b1Bytes, a1B1Sum) ||
-                    !InnerProductFastPathDetail::Mul(workItems, a1B1Sum, repeatedBytes) ||
-                    !InnerProductFastPathDetail::Mul(wL1Tile, baseN, volume) ||
-                    a1Bytes / BLOCK_BYTES > UINT16_MAX_VALUE || b1Bytes / BLOCK_BYTES > UINT16_MAX_VALUE) {
+                if (ge::MulOverflow(workItems, Ops::Base::CeilDiv(wL1Tile, baseM), innerCount) ||
+                    ge::AddOverflow(usage.a1Bytes, usage.b1Bytes, a1B1Sum) ||
+                    ge::MulOverflow(workItems, a1B1Sum, repeatedBytes) ||
+                    ge::MulOverflow(wL1Tile, baseN, volume)) {
                     continue;
                 }
                 const std::array<uint64_t, 7> score = {
-                    waves, tailWaste, innerCount, repeatedBytes, static_cast<uint64_t>(2 - a1Pbuffer),
+                    waves, tailWaste, innerCount, repeatedBytes,
+                    A1_BUFFER_COUNT - candidate.a1Pbuffer,
                     std::numeric_limits<uint64_t>::max() - volume, workItems};
                 if (!found || score < bestScore) {
                     found = true;
                     bestScore = score;
-                    plan.baseM = baseM;
-                    plan.baseN = baseN;
-                    plan.wL1Tile = wL1Tile;
-                    plan.workItems = workItems;
-                    plan.usedCoreNum = usedCoreNum;
-                    plan.a1Bytes = a1Bytes;
-                    plan.b1Bytes = b1Bytes;
-                    plan.l0aBytes = l0aBytes;
-                    plan.l0bBytes = l0bBytes;
-                    plan.l0cBankBytes = l0cBankBytes;
-                    plan.biasL1Bytes = biasL1Bytes;
-                    plan.a1Pbuffer = a1Pbuffer;
+                    plan = candidate;
                 }
             }
         }
@@ -3230,15 +2711,24 @@ bool Conv3DDXV2InnerProductTiling::SolveDenseFullKPlan(InnerProductDenseFullKPla
     return found;
 }
 
-ge::graphStatus Conv3DDXV2InnerProductTiling::SetDenseFullKTiling(const InnerProductDenseFullKPlan& plan)
+ge::graphStatus Conv3DDXV2InnerProductTiling::SetDenseFullKTiling(const InnerProductOneDimPlan& plan)
 {
-    // 与既有 1D W-tile 共用 tiling key/ABI，通过 isBiasFullLoad 和资源字段区分 dense FullK 子分支。
-    const uint64_t alignedCout = FastPathAlignUp(static_cast<uint64_t>(runInfo_.dedy_cout), N0);
-    const uint64_t fullK = alignedCout * static_cast<uint64_t>(runInfo_.kernel_w);
+    const uint64_t alignedCout = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout), N0);
+    uint64_t fullK = 0U;
+    if (plan.mode != InnerProductOneDimMode::DENSE_FULL_K || plan.baseM == 0U || plan.baseN == 0U ||
+        plan.singleCoreM == 0U || plan.coreNum == 0U || !oneDimSnapshotValid_ ||
+        alignedCout == std::numeric_limits<uint64_t>::max() ||
+        ge::MulOverflow(alignedCout, static_cast<uint64_t>(runInfo_.kernel_w), fullK) ||
+        plan.baseK != fullK || coreNum_ <= 0 ||
+        static_cast<uint32_t>(coreNum_) != oneDimPlatform_.compileAicNum ||
+        plan.coreNum > oneDimPlatform_.compileAicNum ||
+        !IsOneDimRowCResourceValid(oneDimInput_, oneDimPlatform_, plan)) {
+        return ge::GRAPH_FAILED;
+    }
 
     CoreTilingParams coreParams;
     coreParams.singleCoreDin = 1;
-    coreParams.singleCoreM = plan.wL1Tile;
+    coreParams.singleCoreM = plan.singleCoreM;
     coreParams.singleCoreCout = static_cast<uint32_t>(runInfo_.dedy_cout);
     coreParams.singleCoreCin = static_cast<uint32_t>(plan.baseN);
 
@@ -3270,19 +2760,15 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::SetDenseFullKTiling(const InnerPro
     kernelSplitMode_ = NO_SPLIT_KERNEL;
     groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
 
-    coreNum_ = std::min<int32_t>(std::max(coreNum_, 1), static_cast<int32_t>(InnerProductFastPathDetail::kConfiguredCoreLimit));
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
     tilingData_.set_initOutputFlag(0);
     tilingData_.set_isBiasFullLoad(1);
-    if (tilingData_.get_coreNum() != plan.usedCoreNum) {
+    if (tilingData_.get_coreNum() != plan.coreNum) {
         return ge::GRAPH_FAILED;
     }
 
-    OP_LOGD(opName_,
-            "Enable dense FullK 1D W tile: Wtile=%lu, baseM=%lu, baseN=%lu, fullK=%lu, workItems=%lu, "
-            "coreNum=%lu, A1=%lu x %u, B1=%lu, biasL1=%lu, L0A=%lu, L0B=%lu, L0C=%lu x 2",
-            plan.wL1Tile, plan.baseM, plan.baseN, fullK, plan.workItems, plan.usedCoreNum, plan.a1Bytes,
-            plan.a1Pbuffer, plan.b1Bytes, plan.biasL1Bytes, plan.l0aBytes, plan.l0bBytes, plan.l0cBankBytes);
+    OP_LOGD(opName_, "Enable dense FullK 1D W tile: Wtile=%lu, baseM=%lu, baseN=%lu, fullK=%lu, coreNum=%lu",
+            plan.singleCoreM, plan.baseM, plan.baseN, plan.baseK, plan.coreNum);
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
@@ -3290,58 +2776,50 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::SetDenseFullKTiling(const InnerPro
 
 
 
-bool Conv3DDXV2InnerProductTiling::BuildOneDimPlan(InnerProductOneDimPlan& plan) const
+bool SolveLegacyOneDimPlan(const OneDimNormalizedInput& input,
+                           const OneDimPlatformSnapshot& platform,
+                           InnerProductOneDimPlan& plan)
 {
     plan = {};
-    // The shared InnerProduct owner is also registered for BPIv2.  Embedded
-    // selectors belong exclusively to the existing Conv3DTransposeV2
-    // priority-101 adapter; BPIv2 must retain its original knowledge-tiling
-    // route and key space.
-    if (opType_ != optiling::OpTypeV2::kConv3DTransposeV2) {
+    const auto& run = input.runInfo;
+    const uint64_t dataBlockBytes = platform.dataBlockBytes;
+    if (dataBlockBytes == 0U || platform.compileAicNum == 0U ||
+        platform.aicNum != platform.compileAicNum || platform.l1Bytes == 0U ||
+        platform.l0ABytes == 0U || platform.l0BBytes == 0U || platform.l0CBytes == 0U) {
         return false;
-    }
-    const auto* compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    if (compileInfo == nullptr || compileInfo->npuArch != NpuArch::DAV_3510 || !HasSupportedOneDimContract()) {
-        return false;
-    }
-    if (HasDenseFullKBiasContract()) {
-        plan.denseFullK = true;
-        return SolveDenseFullKPlan(plan.dense);
     }
 
-    // Keep all products in the capability probe checked.  The normal parser
-    // rejects most malformed dimensions, but a selector shadow can be called
-    // with a partially populated context; an unchecked intermediate here
-    // could wrap and accidentally claim the fast selector.
-    uint64_t alignedCin = 0;
-    uint64_t alignedCout = 0;
-    uint64_t alignedOutputW = 0;
+    uint64_t alignedCin = Ops::Base::CeilAlign(static_cast<uint64_t>(run.dedx_cin_g), N0);
+    uint64_t alignedCout = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(run.dedy_cout_g), static_cast<uint64_t>(input.blockElements));
+    uint64_t alignedOutputW = Ops::Base::CeilAlign(static_cast<uint64_t>(run.dedx_w), M0);
     uint64_t effectiveWMinusOne = 0;
     uint64_t effectiveW = 0;
-    if (!InnerProductFastPathDetail::Align(static_cast<uint64_t>(runInfo_.dedx_cin_g), N0, alignedCin) ||
-        !InnerProductFastPathDetail::Align(static_cast<uint64_t>(runInfo_.dedy_cout_g),
-                                           static_cast<uint64_t>(blockSize_), alignedCout) ||
-        !InnerProductFastPathDetail::Mul(static_cast<uint64_t>(runInfo_.kernel_w - 1),
-                                         static_cast<uint64_t>(runInfo_.dilation_w), effectiveWMinusOne) ||
-        !InnerProductFastPathDetail::Add(effectiveWMinusOne, 1U, effectiveW) ||
-        !InnerProductFastPathDetail::Align(static_cast<uint64_t>(runInfo_.dedx_w), M0, alignedOutputW)) {
+    if (alignedCin == std::numeric_limits<uint64_t>::max() ||
+        alignedCout == std::numeric_limits<uint64_t>::max() ||
+        alignedOutputW == std::numeric_limits<uint64_t>::max() ||
+        ge::MulOverflow(static_cast<uint64_t>(run.kernel_w - 1),
+                        static_cast<uint64_t>(run.dilation_w), effectiveWMinusOne) ||
+        ge::AddOverflow(effectiveWMinusOne, 1U, effectiveW)) {
         return false;
     }
 
     uint64_t wholeA1W = 0;
     uint64_t wholeA1Bytes = 0;
     uint64_t fullB1Bytes = 0;
-    if (!InnerProductFastPathDetail::Add(alignedOutputW, effectiveWMinusOne, wholeA1W) ||
-        !InnerProductFastPathDetail::Mul({wholeA1W, alignedCout, dtypeByteL0a_}, wholeA1Bytes) ||
-        !InnerProductFastPathDetail::Mul(
-            {alignedCin, alignedCout, static_cast<uint64_t>(runInfo_.kernel_w), dtypeByteL0b_}, fullB1Bytes)) {
+    if (ge::AddOverflow(alignedOutputW, effectiveWMinusOne, wholeA1W) ||
+        ge::MulOverflow(wholeA1W, alignedCout, wholeA1Bytes) ||
+        ge::MulOverflow(wholeA1Bytes, input.l0AElementBytes, wholeA1Bytes) ||
+        ge::MulOverflow(alignedCin, alignedCout, fullB1Bytes) ||
+        ge::MulOverflow(fullB1Bytes, static_cast<uint64_t>(run.kernel_w), fullB1Bytes) ||
+        ge::MulOverflow(fullB1Bytes, input.l0BElementBytes, fullB1Bytes)) {
         return false;
     }
     uint64_t residentBytes = 0;
-    if (!InnerProductFastPathDetail::Add({wholeA1Bytes, fullB1Bytes, L1_SAFETY_BYTES}, residentBytes)) {
+    if (ge::AddOverflow(wholeA1Bytes, fullB1Bytes, residentBytes)) {
         return false;
     }
-    if (residentBytes <= platformInfo_.l1_size) {
+    if (residentBytes <= platform.l1Bytes) {
         return false;
     }
 
@@ -3349,144 +2827,258 @@ bool Conv3DDXV2InnerProductTiling::BuildOneDimPlan(InnerProductOneDimPlan& plan)
     uint64_t b1Bytes = 0;
     uint64_t l0bBytes = 0;
     uint64_t kernelCin = 0;
-    if (!InnerProductFastPathDetail::Mul(alignedCout, static_cast<uint64_t>(runInfo_.kernel_w), fullK) ||
-        !InnerProductFastPathDetail::Mul({alignedCin, fullK, dtypeByteL0b_}, b1Bytes) ||
-        !InnerProductFastPathDetail::Mul({alignedCin, fullK, dtypeByteL0b_}, l0bBytes) ||
-        !InnerProductFastPathDetail::Mul(static_cast<uint64_t>(runInfo_.kernel_w), alignedCin, kernelCin) ||
-        fullK == 0 || fullK > UINT16_MAX_VALUE || l0bBytes > platformInfo_.l0_ab_size ||
+    if (ge::MulOverflow(alignedCout, static_cast<uint64_t>(run.kernel_w), fullK) ||
+        ge::MulOverflow(alignedCin, fullK, b1Bytes) ||
+        ge::MulOverflow(b1Bytes, input.l0BElementBytes, b1Bytes) ||
+        ge::MulOverflow(alignedCin, fullK, l0bBytes) ||
+        ge::MulOverflow(l0bBytes, input.l0BElementBytes, l0bBytes) ||
+        ge::MulOverflow(static_cast<uint64_t>(run.kernel_w), alignedCin, kernelCin) ||
+        fullK == 0 || fullK > UINT16_MAX_VALUE || l0bBytes > platform.l0BBytes ||
         kernelCin > UINT16_MAX_VALUE) {
         return false;
     }
 
     uint64_t l0aPerM = 0;
     uint64_t l0cPerM = 0;
-    if (!InnerProductFastPathDetail::Mul(fullK, dtypeByteL0a_, l0aPerM) ||
-        !InnerProductFastPathDetail::Mul(alignedCin, sizeof(float), l0cPerM) || l0aPerM == 0 || l0cPerM == 0) {
+    if (ge::MulOverflow(fullK, input.l0AElementBytes, l0aPerM) ||
+        ge::MulOverflow(alignedCin, sizeof(float), l0cPerM) || l0aPerM == 0 || l0cPerM == 0) {
         return false;
     }
-    const uint64_t maxMByL0A = platformInfo_.l0_ab_size / l0aPerM;
-    const uint64_t maxMByL0C = platformInfo_.l0_c_size / l0cPerM;
-    const uint64_t baseM = FastPathFloorAlign(
-        std::min({MAX_BASE_M, static_cast<uint64_t>(runInfo_.dedx_w), maxMByL0A, maxMByL0C, UINT16_MAX_VALUE}), M0);
+    const uint64_t maxMByL0A = platform.l0ABytes / l0aPerM;
+    const uint64_t maxMByL0C = platform.l0CBytes / l0cPerM;
+    const uint64_t baseM = Ops::Base::FloorAlign(
+        std::min({MAX_BASE_M, static_cast<uint64_t>(run.dedx_w), maxMByL0A, maxMByL0C, UINT16_MAX_VALUE}), M0);
     uint64_t baseL0aBytes = 0;
     uint64_t baseL0cBytes = 0;
-    if (!InnerProductFastPathDetail::Mul({baseM, fullK, dtypeByteL0a_}, baseL0aBytes) ||
-        !InnerProductFastPathDetail::Mul({baseM, alignedCin, sizeof(float)}, baseL0cBytes) || baseM < M0 ||
-        baseL0aBytes > platformInfo_.l0_ab_size || baseL0cBytes > platformInfo_.l0_c_size) {
+    if (ge::MulOverflow(baseM, fullK, baseL0aBytes) ||
+        ge::MulOverflow(baseL0aBytes, input.l0AElementBytes, baseL0aBytes) ||
+        ge::MulOverflow(baseM, alignedCin, baseL0cBytes) ||
+        ge::MulOverflow(baseL0cBytes, sizeof(float), baseL0cBytes) || baseM < M0 ||
+        baseL0aBytes > platform.l0ABytes || baseL0cBytes > platform.l0CBytes) {
         return false;
     }
 
     uint64_t spatialBytes = 0;
-    uint64_t l1WithoutA1 = 0;
-    if (!InnerProductFastPathDetail::Mul(alignedCout, dtypeByteL0a_, spatialBytes) || spatialBytes == 0 ||
-        !InnerProductFastPathDetail::Add(fullB1Bytes, L1_SAFETY_BYTES, l1WithoutA1) ||
-        platformInfo_.l1_size <= l1WithoutA1 || effectiveW == 0) {
+    uint64_t l1WithoutA1 = fullB1Bytes;
+    if (ge::MulOverflow(alignedCout, input.l0AElementBytes, spatialBytes) || spatialBytes == 0 ||
+        platform.l1Bytes <= l1WithoutA1 || effectiveW == 0) {
         return false;
     }
     uint64_t a1SlotBytes = 0;
-    if (!InnerProductFastPathDetail::Mul(A1_BUFFER_COUNT, spatialBytes, a1SlotBytes) || a1SlotBytes == 0 ||
+    if (ge::MulOverflow(A1_BUFFER_COUNT, spatialBytes, a1SlotBytes) || a1SlotBytes == 0 ||
         effectiveW <= effectiveWMinusOne || effectiveW > UINT16_MAX_VALUE) {
         return false;
     }
-    const uint64_t a1SpatialCapacity =
-        (platformInfo_.l1_size - fullB1Bytes - L1_SAFETY_BYTES) / a1SlotBytes;
+    const uint64_t a1SpatialCapacity = (platform.l1Bytes - fullB1Bytes) / a1SlotBytes;
     if (a1SpatialCapacity <= effectiveWMinusOne) {
         return false;
     }
     const uint64_t maxWByA1Field = UINT16_MAX_VALUE - (effectiveW - 1);
-    const uint64_t maxWTile = FastPathFloorAlign(
+    const uint64_t maxWTile = Ops::Base::FloorAlign(
         std::min(a1SpatialCapacity - (effectiveW - 1), maxWByA1Field), baseM);
     if (maxWTile < baseM) {
         return false;
     }
-    const uint64_t minimumTileCount = FastPathCeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), maxWTile);
+    const uint64_t minimumTileCount = Ops::Base::CeilDiv(static_cast<uint64_t>(run.dedx_w), maxWTile);
     uint64_t batchGroup = 0;
-    if (!InnerProductFastPathDetail::Mul(static_cast<uint64_t>(runInfo_.batch_n),
-                                         static_cast<uint64_t>(runInfo_.real_g), batchGroup)) {
+    if (ge::MulOverflow(static_cast<uint64_t>(run.batch_n),
+                        static_cast<uint64_t>(run.real_g), batchGroup)) {
         return false;
     }
-    const uint64_t fastCoreNum = std::min<uint64_t>(static_cast<uint64_t>(std::max(coreNum_, 1)), 28U);
-    if (batchGroup == 0 || fastCoreNum == 0) {
+    if (batchGroup == 0) {
         return false;
     }
-    const uint64_t tileCountForCores = FastPathCeilDiv(fastCoreNum, batchGroup);
-    const uint64_t maximumUsefulTileCount = FastPathCeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), baseM);
+    const uint64_t fastCoreNum = platform.compileAicNum;
+    const uint64_t tileCountForCores = Ops::Base::CeilDiv(fastCoreNum, batchGroup);
+    const uint64_t maximumUsefulTileCount = Ops::Base::CeilDiv(static_cast<uint64_t>(run.dedx_w), baseM);
     const uint64_t targetTileCount = std::min(maximumUsefulTileCount, std::max(minimumTileCount, tileCountForCores));
     if (targetTileCount == 0) {
         return false;
     }
-    const uint64_t balancedW = FastPathCeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), targetTileCount);
-    uint64_t wL1Tile = 0;
-    if (!InnerProductFastPathDetail::Align(balancedW, baseM, wL1Tile)) {
+    const uint64_t balancedW = Ops::Base::CeilDiv(static_cast<uint64_t>(run.dedx_w), targetTileCount);
+    const uint64_t wL1Tile = Ops::Base::CeilAlign(balancedW, baseM);
+    if (wL1Tile == std::numeric_limits<uint64_t>::max()) {
         return false;
     }
-    const uint64_t wTileCount = FastPathCeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), wL1Tile);
+    const uint64_t wTileCount = Ops::Base::CeilDiv(static_cast<uint64_t>(run.dedx_w), wL1Tile);
     uint64_t a1W = 0;
     uint64_t a1Bytes = 0;
     uint64_t workItems = 0;
-    if (!InnerProductFastPathDetail::Add(wL1Tile, effectiveWMinusOne, a1W) ||
-        !InnerProductFastPathDetail::Mul({a1W, alignedCout, dtypeByteL0a_}, a1Bytes) ||
-        !InnerProductFastPathDetail::Mul({batchGroup, wTileCount}, workItems)) {
+    if (ge::AddOverflow(wL1Tile, effectiveWMinusOne, a1W) ||
+        ge::MulOverflow(a1W, alignedCout, a1Bytes) ||
+        ge::MulOverflow(a1Bytes, input.l0AElementBytes, a1Bytes) ||
+        ge::MulOverflow(batchGroup, wTileCount, workItems)) {
         return false;
     }
     const uint64_t usedCoreNum = std::min(workItems, fastCoreNum);
     uint64_t doubleA1Bytes = 0;
     uint64_t l1FastBytes = 0;
-    if (!InnerProductFastPathDetail::Mul(A1_BUFFER_COUNT, a1Bytes, doubleA1Bytes) ||
-        !InnerProductFastPathDetail::Add(doubleA1Bytes, b1Bytes, l1FastBytes) || wL1Tile > UINT16_MAX_VALUE ||
+    if (ge::MulOverflow(A1_BUFFER_COUNT, a1Bytes, doubleA1Bytes) ||
+        ge::AddOverflow(doubleA1Bytes, b1Bytes, l1FastBytes) || wL1Tile > UINT16_MAX_VALUE ||
         a1W > UINT16_MAX_VALUE || usedCoreNum == 0 || workItems > std::numeric_limits<uint32_t>::max() ||
-        a1Bytes / BLOCK_BYTES > UINT16_MAX_VALUE || b1Bytes / BLOCK_BYTES > UINT16_MAX_VALUE ||
-        l1FastBytes > platformInfo_.l1_size || baseL0aBytes > platformInfo_.l0_ab_size ||
-        l0bBytes > platformInfo_.l0_ab_size || baseL0cBytes > platformInfo_.l0_c_size) {
+        a1Bytes / dataBlockBytes > UINT16_MAX_VALUE || b1Bytes / dataBlockBytes > UINT16_MAX_VALUE ||
+        l1FastBytes > platform.l1Bytes || baseL0aBytes > platform.l0ABytes ||
+        l0bBytes > platform.l0BBytes || baseL0cBytes > platform.l0CBytes) {
         return false;
     }
-    plan.alignedCin = alignedCin;
-    plan.alignedCout = alignedCout;
-    plan.effectiveW = effectiveW;
-    plan.fullK = fullK;
-    plan.baseM = baseM;
-    plan.wL1Tile = wL1Tile;
-    plan.wTileCount = wTileCount;
-    plan.a1Bytes = a1Bytes;
-    plan.l0aBytes = baseL0aBytes;
-    plan.l0bBytes = l0bBytes;
-    plan.l0cBytes = baseL0cBytes;
-    plan.b1Bytes = b1Bytes;
-    plan.workItems = workItems;
-    plan.usedCoreNum = usedCoreNum;
+    InnerProductOneDimPlan candidate;
+    candidate.mode = InnerProductOneDimMode::LEGACY;
+    candidate.baseM = baseM;
+    candidate.baseN = alignedCin;
+    candidate.baseK = fullK;
+    candidate.singleCoreM = wL1Tile;
+    candidate.coreNum = usedCoreNum;
+    candidate.a1Pbuffer = DB_ON;
+    if (!IsOneDimRowCResourceValid(input, platform, candidate)) {
+        return false;
+    }
+    plan = candidate;
+    return true;
+}
+
+bool TryBuildOneDimPlan(const OneDimNormalizedInput& input,
+                        const OneDimPlatformSnapshot& platform,
+                        InnerProductOneDimPlan& plan)
+{
+    plan = {};
+    if (input.opType != optiling::OpTypeV2::kConv3DTransposeV2 ||
+        platform.npuArch != NpuArch::DAV_3510 || platform.compileAicNum == 0U ||
+        platform.aicNum != platform.compileAicNum || !HasSupportedOneDimContract(input)) {
+        return false;
+    }
+    if (HasDenseFullKBiasContract(input)) {
+        return SolveDenseFullKPlan(input, platform, plan);
+    }
+    if (HasLegacyContract(input)) {
+        return SolveLegacyOneDimPlan(input, platform, plan);
+    }
+    return false;
+}
+
+bool ShouldDeferToOneDimWTile(const OneDimNormalizedInput& input,
+                              const OneDimPlatformSnapshot& platform)
+{
+    InnerProductOneDimPlan plan{};
+    return TryBuildOneDimPlan(input, platform, plan);
+}
+
+bool Conv3DDXV2InnerProductTiling::NormalizeOneDimSnapshots()
+{
+    if (oneDimSnapshotValid_) {
+        return true;
+    }
+    if (context_ == nullptr) {
+        return false;
+    }
+    const auto* compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    auto* rawPlatformInfo = context_->GetPlatformInfo();
+    const auto* xDesc = context_->GetInputDesc(TRANSPOSE_X_INDEX);
+    const auto* filterDesc = context_->GetInputDesc(TRANSPOSE_FILTER_INDEX);
+    const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
+    const auto* xShape = context_->GetInputShape(TRANSPOSE_X_INDEX);
+    const auto* filterShape = context_->GetInputShape(TRANSPOSE_FILTER_INDEX);
+    const auto* yShape = context_->GetOutputShape(Y_INDEX);
+    if (compileInfo == nullptr || rawPlatformInfo == nullptr || xDesc == nullptr || filterDesc == nullptr ||
+        yDesc == nullptr || xShape == nullptr || filterShape == nullptr || yShape == nullptr) {
+        return false;
+    }
+
+    OneDimNormalizedInput input{};
+    input.opType = opType_;
+    input.runInfo = runInfo_;
+    input.xDtype = xDesc->GetDataType();
+    input.filterDtype = filterDesc->GetDataType();
+    input.yDtype = yDesc->GetDataType();
+    input.xStorageFormat = xDesc->GetStorageFormat();
+    input.filterStorageFormat = filterDesc->GetStorageFormat();
+    input.yStorageFormat = yDesc->GetStorageFormat();
+    input.xOriginFormat = xDesc->GetOriginFormat();
+    input.filterOriginFormat = filterDesc->GetOriginFormat();
+    input.yOriginFormat = yDesc->GetOriginFormat();
+    input.groupMode = groupConvMode_;
+    input.hasBias = hasBiasFlag_;
+    input.l0AElementBytes = runInfo_.a_dtype_bytes;
+    input.l0BElementBytes = runInfo_.b_dtype_bytes;
+    if (!CopyOneDimShape(xShape->GetStorageShape(), input.xStorageShape) ||
+        !CopyOneDimShape(filterShape->GetStorageShape(), input.filterStorageShape) ||
+        !CopyOneDimShape(yShape->GetStorageShape(), input.yStorageShape) ||
+        !CopyOneDimShape(xShape->GetOriginShape(), input.xOriginShape) ||
+        !CopyOneDimShape(filterShape->GetOriginShape(), input.filterOriginShape) ||
+        !CopyOneDimShape(yShape->GetOriginShape(), input.yOriginShape)) {
+        return false;
+    }
+    if (input.hasBias) {
+        const auto* biasDesc = context_->GetOptionalInputDesc(BAIS_INDEX);
+        const auto* biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
+        if (biasDesc == nullptr || biasShape == nullptr || biasShape->GetStorageShape().GetShapeSize() <= 0) {
+            return false;
+        }
+        input.biasDtype = biasDesc->GetDataType();
+        input.biasElements = static_cast<uint64_t>(biasShape->GetStorageShape().GetShapeSize());
+    }
+
+    OneDimPlatformSnapshot platform{};
+    const platform_ascendc::PlatformAscendC ascendcPlatform(rawPlatformInfo);
+    platform.npuArch = compileInfo->npuArch;
+    platform.compileAicNum = compileInfo->core_num;
+    platform.aicNum = ascendcPlatform.GetCoreNumAic();
+    platform.aivNum = ascendcPlatform.GetCoreNumAiv();
+    platform.l1Bytes = compileInfo->l1_size;
+    platform.l0ABytes = compileInfo->l0a_size;
+    platform.l0BBytes = compileInfo->l0b_size;
+    platform.l0CBytes = compileInfo->l0c_size;
+    platform.ubBytes = compileInfo->ub_size;
+    platform.btBytes = compileInfo->bt_size;
+    platform.dataBlockBytes = Ops::Base::GetUbBlockSize(context_);
+    platform.vectorRegBytes = ascendcPlatform.GetVecRegLen();
+    const uint32_t rawWorkspaceBytes = ascendcPlatform.GetLibApiWorkSpaceSize();
+    if (!TryNormalizeSystemWorkspaceBytes(rawWorkspaceBytes, platform.workspaceBytes)) {
+        return false;
+    }
+    if (input.l0AElementBytes != 0U && platform.dataBlockBytes % input.l0AElementBytes == 0U &&
+        platform.dataBlockBytes / input.l0AElementBytes <= std::numeric_limits<uint32_t>::max()) {
+        input.blockElements = static_cast<uint32_t>(platform.dataBlockBytes / input.l0AElementBytes);
+    }
+
+    oneDimInput_ = input;
+    oneDimPlatform_ = platform;
+    oneDimSnapshotValid_ = true;
     return true;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsOneDimCapable()
 {
-    return BuildOneDimPlan(cachedOneDimPlan_);
+    return NormalizeOneDimSnapshots() &&
+           TryBuildOneDimPlan(oneDimInput_, oneDimPlatform_, cachedOneDimPlan_);
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::SetLegacyTiling(const InnerProductOneDimPlan& plan)
 {
-    if (plan.baseM == 0 || plan.fullK == 0 || plan.wL1Tile == 0 || plan.usedCoreNum == 0) {
+    if (plan.mode != InnerProductOneDimMode::LEGACY || plan.baseM == 0U || plan.baseN == 0U ||
+        plan.baseK == 0U || plan.singleCoreM == 0U || plan.coreNum == 0U ||
+        !oneDimSnapshotValid_ || coreNum_ <= 0 ||
+        static_cast<uint32_t>(coreNum_) != oneDimPlatform_.compileAicNum ||
+        plan.coreNum > oneDimPlatform_.compileAicNum ||
+        !IsOneDimRowCResourceValid(oneDimInput_, oneDimPlatform_, plan)) {
         return ge::GRAPH_FAILED;
     }
-    // The fast search is capped before launch; SetTilingData() uses coreNum_
-    // for the same partition calculation, so apply the identical cap here.
-    coreNum_ = std::min<int32_t>(std::max(coreNum_, 1), 28);
     CoreTilingParams coreParams;
     coreParams.singleCoreDin = 1;
-    coreParams.singleCoreM = plan.wL1Tile;
+    coreParams.singleCoreM = plan.singleCoreM;
     coreParams.singleCoreCout = static_cast<uint32_t>(runInfo_.dedy_cout_g);
-    coreParams.singleCoreCin = plan.alignedCin;
+    coreParams.singleCoreCin = plan.baseN;
 
     L0TilingParams l0Params;
     l0Params.al0Pbuffer = DB_OFF;
     l0Params.bl0Pbuffer = DB_OFF;
     l0Params.cl0Pbuffer = DB_OFF;
     l0Params.baseM = static_cast<uint32_t>(plan.baseM);
-    l0Params.baseK = static_cast<uint32_t>(plan.fullK);
-    l0Params.baseN = static_cast<uint32_t>(plan.alignedCin);
-    l0Params.singleCoreCin = static_cast<uint32_t>(plan.alignedCin);
+    l0Params.baseK = static_cast<uint32_t>(plan.baseK);
+    l0Params.baseN = static_cast<uint32_t>(plan.baseN);
+    l0Params.singleCoreCin = static_cast<uint32_t>(plan.baseN);
 
     L1TilingParams l1Params;
-    l1Params.al1Pbuffer = static_cast<uint8_t>(A1_BUFFER_COUNT);
+    l1Params.al1Pbuffer = plan.a1Pbuffer;
     l1Params.bl1Pbuffer = DB_OFF;
     l1Params.stepKa = 1;
     l1Params.stepKb = 1;
@@ -3506,124 +3098,27 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::SetLegacyTiling(const InnerProduct
 
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
     tilingData_.set_initOutputFlag(0);
-    if (tilingData_.get_coreNum() != plan.usedCoreNum) {
+    if (tilingData_.get_coreNum() != plan.coreNum) {
         return ge::GRAPH_FAILED;
     }
-    OP_LOGD(opName_,
-            "Enable 1D W tile: Wtile=%lu, tileCount=%lu, halo=%lu, baseM=%lu, fullK=%lu, workItems=%lu, "
-            "coreNum=%lu, A1=%lu, B1=%lu, L0A=%lu, L0B=%lu, L0C=%lu",
-            plan.wL1Tile, plan.wTileCount, plan.effectiveW - 1, plan.baseM, plan.fullK, plan.workItems,
-            plan.usedCoreNum, plan.a1Bytes, plan.b1Bytes, plan.l0aBytes, plan.l0bBytes, plan.l0cBytes);
+    OP_LOGD(opName_, "Enable 1D W tile: Wtile=%lu, baseM=%lu, fullK=%lu, coreNum=%lu",
+            plan.singleCoreM, plan.baseM, plan.baseK, plan.coreNum);
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoOneDimLibApiTiling()
 {
-    if (cachedOneDimPlan_.denseFullK) {
-        return SetDenseFullKTiling(cachedOneDimPlan_.dense);
+    if (cachedOneDimPlan_.mode == InnerProductOneDimMode::DENSE_FULL_K) {
+        return SetDenseFullKTiling(cachedOneDimPlan_);
     }
     return SetLegacyTiling(cachedOneDimPlan_);
 }
 
-bool Conv3DDXV2InnerProductTiling::BuildPolyphasePlan(InnerProductPolyphasePlan& plan) const
+bool Conv3DDXV2InnerProductTiling::ShouldDeferToOneDimWTile()
 {
-    plan = {};
-    if (opType_ != optiling::OpTypeV2::kConv3DTransposeV2) {
-        return false;
-    }
-    const auto* compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    if (compileInfo == nullptr || compileInfo->npuArch != NpuArch::DAV_3510) {
-        return false;
-    }
-    const auto* xDesc = context_->GetInputDesc(TRANSPOSE_X_INDEX);
-    const auto* filterDesc = context_->GetInputDesc(TRANSPOSE_FILTER_INDEX);
-    const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
-    if (xDesc == nullptr || filterDesc == nullptr || yDesc == nullptr ||
-        xDesc->GetDataType() != ge::DT_BF16 || filterDesc->GetDataType() != ge::DT_BF16 ||
-        yDesc->GetDataType() != ge::DT_BF16 || runInfo_.outBackpropFormat != ge::FORMAT_NCDHW ||
-        runInfo_.filterFormat != ge::FORMAT_NCDHW || runInfo_.yFormat != ge::FORMAT_NCDHW ||
-        runInfo_.quantMode0 != static_cast<uint8_t>(QuantMode::NO_QUANT) ||
-        runInfo_.quantMode1 != static_cast<uint8_t>(QuantMode::NO_QUANT) || runInfo_.offsetX != 0 ||
-        runInfo_.enRelu0 != 0 || runInfo_.enRelu1 != 0 || runInfo_.hf32_flag != 0) {
-        return false;
-    }
-    const auto* biasDesc = context_->GetOptionalInputDesc(BAIS_INDEX);
-    if (hasBiasFlag_ && (biasDesc == nullptr || biasDesc->GetDataType() != ge::DT_FLOAT)) {
-        return false;
-    }
-    if (hasBiasFlag_) {
-        const auto* biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
-        if (biasShape == nullptr ||
-            biasShape->GetStorageShape().GetShapeSize() != static_cast<int64_t>(runInfo_.dedx_cin)) {
-            return false;
-        }
-    }
-    InnerProductFastPathDetail::PolyphasePlatformInfo platform{};
-    if (!InnerProductFastPathDetail::BuildPlatform(compileInfo, platformInfo_, coreNum_, platform)) {
-        return false;
-    }
-    InnerProductFastPathDetail::PolyphaseInput input{};
-    if (!InnerProductFastPathDetail::BuildPlannerInput(runInfo_, hasBiasFlag_, platform, input)) {
-        return false;
-    }
-    InnerProductFastPathDetail::PolyphasePlan solved{};
-    if (!InnerProductFastPathDetail::SolvePolyphasePlan(input, platform.aicoreNum, solved)) {
-        return false;
-    }
-    plan = solved;
-    return true;
-}
-
-bool Conv3DDXV2InnerProductTiling::IsPolyphaseCapable()
-{
-    return BuildPolyphasePlan(cachedPolyphasePlan_);
-}
-
-ge::graphStatus Conv3DDXV2InnerProductTiling::DoPolyphaseLibApiTiling()
-{
-    const auto* compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    InnerProductFastPathDetail::PolyphasePlatformInfo platform{};
-    InnerProductFastPathDetail::PolyphaseInput input{};
-    if (!InnerProductFastPathDetail::BuildPlatform(compileInfo, platformInfo_, coreNum_, platform) ||
-        !InnerProductFastPathDetail::BuildPlannerInput(runInfo_, hasBiasFlag_, platform, input) ||
-        !InnerProductFastPathDetail::ApplyPolyphase(input, cachedPolyphasePlan_, tilingData_)) {
-        return ge::GRAPH_PARAM_INVALID;
-    }
-    loadB2Condition_ = Conv3DInnerProductWTileContract::kLoadB2;
-    kernelSplitMode_ = Conv3DInnerProductWTileContract::kKernelSplit;
-    groupConvMode_ = Conv3DInnerProductWTileContract::kGroupMode;
-    loadB1Condition_ = Conv3DInnerProductWTileContract::kLoadB1;
-    tilingRunInfo_.enableVecTransFlag = true;
-    tilingRunInfo_.enableFullLoadTiling =
-        cachedPolyphasePlan_.residencyMode == Conv3DInnerProductWTileContract::kAllPhaseB1;
-    tilingRunInfo_.enableSplitKernelFlag = false;
-    tilingRunInfo_.enableSplitK = false;
-    tilingRunInfo_.useUbAccumForSplitK = false;
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus Conv3DDXV2InnerProductTiling::GetPolyphaseWorkspaceSize()
-{
-    size_t* workspaces = context_->GetWorkspaceSizes(1);
-    if (workspaces == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    workspaces[0] = 512U;
-    return ge::GRAPH_SUCCESS;
-}
-
-bool Conv3DDXV2InnerProductTiling::IsEmbeddedFastPathClaimed() const
-{
-    if (opType_ != optiling::OpTypeV2::kConv3DTransposeV2) {
-        return false;
-    }
-    InnerProductPolyphasePlan polyphase{};
-    if (BuildPolyphasePlan(polyphase)) {
-        return true;
-    }
-    InnerProductOneDimPlan oneDim{};
-    return BuildOneDimPlan(oneDim);
+    return NormalizeOneDimSnapshots() &&
+           Ops::NN::Conv::ShouldDeferToOneDimWTile(oneDimInput_, oneDimPlatform_);
 }
 
 } // namespace Conv

@@ -16,13 +16,13 @@
 #define CONV3D_TRANSPOSE_V2_ARCH35_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
-// The host build keeps the repository's conv/ hierarchy, while the Ascend C
-// source-copy build flattens each operator below its own source directory.
-// Resolve the one shared contract in both layouts without duplicating it.
+// 兼容保留 conv 层级和展开算子目录的两种源码布局，不复制合同。
 #if __has_include("../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_inner_product_w_tile_contract.h")
 #include "../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_inner_product_w_tile_contract.h"
+#include "../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase_contract.h"
 #else
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_inner_product_w_tile_contract.h"
+#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase_contract.h"
 #endif
 
 #define TPL_NO_TRANSPOSE_NO_REVERSE 0
@@ -43,17 +43,13 @@
 #define TPL_GM_TO_L1_NO_HK_WK 3
 #define TPL_SMALL_KERNEL 4
 #define TPL_1D_W_TILE CONV3D_DX_INNER_PRODUCT_W_TILE_1D_LOAD_B1
-#define TPL_POLYPHASE CONV3D_DX_INNER_PRODUCT_W_TILE_P9_LOAD_B2
+#define TPL_POLYPHASE CONV3D_DX_POLYPHASE_LOAD_B2
 
-// The OswBlock intentionally does not carry isBasicBlockTiling in its
-// template signature.  Keep the selector-side contract explicit: both
-// embedded tuples (b1=5) are basic-block tuples, and no non-basic embedded
-// tuple may be added without changing the routing design first.
+// OswBlock 模板未携带 isBasicBlockTiling，因此在 selector 侧固化 b1=5 合同。
 static_assert(Conv3DInnerProductWTileContract::kOneDimLoadB1 == 5U &&
-                  Conv3DInnerProductWTileContract::kP9LoadB1 == 5U &&
                   Conv3DInnerProductWTileContract::kOneDimIsBasic &&
-                  Conv3DInnerProductWTileContract::kP9IsBasic,
-              "embedded b1=5 tuples must be isBasicBlockTiling=true");
+                  Conv3DPolyphaseContract::kLoadB1 == 5U && Conv3DPolyphaseContract::kIsBasic,
+              "b1=5 selector 必须使用 basic-block tiling");
 
 // 模板参数
 ASCENDC_TPL_ARGS_DECL(Conv3dTransposeV2Arch35,
