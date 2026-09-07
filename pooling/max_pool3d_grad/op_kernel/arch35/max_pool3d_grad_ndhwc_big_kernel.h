@@ -934,11 +934,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     uint32_t mk = static_cast<uint32_t>(conc * cCnt);
                     int64_t amBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ * cCnt +
                                      wBase * cCnt;
-                    __ubuf__ INDEX_T* amBaseAddr = argmaxAddr + amBase;
                     int64_t gradBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ *
                                            cOutputAligned_ +
                                        wBase * cOutputAligned_;
-                    __ubuf__ T* gradBaseAddr = gradAddr + gradBase;
                     __ubuf__ float* yTileAddr = yAddr + nIdx * yTilePerN_;
                     __VEC_SCOPE__
                     {
@@ -947,6 +945,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         Reg::RegTensor<int32_t> baseReg, constReg;
                         Reg::RegTensor<T> gReg;
                         Reg::RegTensor<float> gF32Reg, accReg;
+                        Reg::MaskReg mask = Reg::UpdateMask<T>(mk);
                         Reg::MaskReg maskI32 = Reg::UpdateMask<int32_t>(mk);
                         Reg::MaskReg maskF32 = Reg::UpdateMask<float>(mk);
                         Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
@@ -957,9 +956,23 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         Reg::Sub(cLaneReg, laneIdxReg, segIncReg, maskI32);
                         Reg::Muls(amOffReg, segReg, static_cast<int32_t>(cCnt), maskI32);
                         Reg::Add(amOffReg, amOffReg, cLaneReg, maskI32);
-                        Reg::DataCopyGather(amReg, amBaseAddr, (Reg::RegTensor<uint32_t>&)amOffReg, maskI32);
-                        Reg::LoadAlign(gReg, gradBaseAddr);
-                        Reg::Cast<float, T, ndhwcCastTraitValueToFloat>(gF32Reg, gReg, maskAllU32);
+                        Reg::Adds(amOffReg, amOffReg, static_cast<int32_t>(amBase), maskI32);
+                        Reg::DataCopyGather(amReg, argmaxAddr, (Reg::RegTensor<uint32_t>&)amOffReg, maskI32);
+                        Reg::RegTensor<int32_t> gradOffReg;
+                        Reg::Muls(gradOffReg, segReg, static_cast<int32_t>(cOutputAligned_), maskI32);
+                        Reg::Add(gradOffReg, gradOffReg, cLaneReg, maskI32);
+                        Reg::Adds(gradOffReg, gradOffReg, static_cast<int32_t>(gradBase), maskI32);
+                        if constexpr (std::is_same<T, float>::value) {
+                            Reg::DataCopyGather(gReg, gradAddr, (Reg::RegTensor<uint32_t>&)gradOffReg, maskI32);
+                        } else {
+                            Reg::RegTensor<uint16_t> offU16Reg;
+                            Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(
+                                offU16Reg, (Reg::RegTensor<uint32_t>&)gradOffReg, maskAllU32);
+                            Reg::Pack(offU16Reg, (Reg::RegTensor<int32_t>&)offU16Reg);
+                            Reg::DataCopyGather(gReg, gradAddr, offU16Reg, mask);
+                            Reg::UnPack((Reg::RegTensor<uint32_t>&)gReg, (Reg::RegTensor<uint16_t>&)gReg);
+                            Reg::Cast<float, T, ndhwcCastTraitValueToFloat>(gF32Reg, gReg, maskAllU32);
+                        }
                         Reg::Duplicate(baseReg, static_cast<int32_t>(flatBase), maskI32);
                         Reg::Sub(relReg, amReg, baseReg, maskI32);
                         Reg::Duplicate(constReg, static_cast<int32_t>(inHw), maskI32);
