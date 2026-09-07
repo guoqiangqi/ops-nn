@@ -1141,6 +1141,23 @@ static bool CheckN2HTransposeAttrCriteria(int64_t wi, int64_t cin)
     return true;
 }
 
+static bool IsN2HTransposeDtype(DataType dataType)
+{
+    return dataType == DataType::DT_FLOAT16 || dataType == DataType::DT_BF16 || dataType == DataType::DT_FLOAT;
+}
+
+static bool CheckN2HTransposeDtypeAvailable(const aclTensor* input, const aclTensor* weight)
+{
+    const auto inputDtype = input->GetDataType();
+    const auto weightDtype = weight->GetDataType();
+    if (inputDtype != weightDtype || !IsN2HTransposeDtype(inputDtype) || !IsN2HTransposeDtype(weightDtype)) {
+        OP_LOGD("[N2H] only FP16, BF16 and FP32 are supported, but inputDtype=%d, weightDtype=%d.",
+                static_cast<int>(inputDtype), static_cast<int>(weightDtype));
+        return false;
+    }
+    return true;
+}
+
 static bool CheckN2HTransposeNativeAttrAvailable(const aclTensor* input, const aclTensor* weight)
 {
     auto inputShape = input->GetStorageShape();
@@ -1180,7 +1197,7 @@ static bool CheckN2HTransposeNativeAttrAvailable(const aclTensor* input, const a
 }
 
 static bool CheckN2HNoHkWkL1Probe(const aclTensor* input, const aclTensor* weight, const aclIntArray* stride5,
-                                    const aclIntArray* outputPadding5)
+                                  const aclIntArray* outputPadding5)
 {
     if (stride5 == nullptr || outputPadding5 == nullptr || stride5->Size() != conv3dDimNum ||
         outputPadding5->Size() != conv3dDimNum) {
@@ -1231,8 +1248,7 @@ static bool CheckN2HNoHkWkL1Probe(const aclTensor* input, const aclTensor* weigh
     const bool enabled = requiredL1 <= availableL1;
     OP_LOGD("[N2H] no-HkWk L1 probe %s: required=%lu, available=%lu, N=%lld, Wi=%lld, "
             "Wk=%lld, strideW=%lld, outputPaddingW=%lld",
-            enabled ? "passed" : "rejected", requiredL1, availableL1, batch, wi,
-            wk, strideW, outputPaddingW);
+            enabled ? "passed" : "rejected", requiredL1, availableL1, batch, wi, wk, strideW, outputPaddingW);
     return enabled;
 }
 
@@ -1245,6 +1261,10 @@ bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, ac
     }
     // check stride, padding and dilation
     if (!CheckN2HTransposeAttrAvailable(stride5, dilation5, pad5)) {
+        return false;
+    }
+    // check dtype
+    if (!CheckN2HTransposeDtypeAvailable(input, weight)) {
         return false;
     }
     // check N, D, H, W, C and access criteria

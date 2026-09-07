@@ -49,8 +49,8 @@ public:
 };
 
 namespace {
-uint64_t CalcN2HNoHkWkRequiredL1(int64_t batch, int64_t wi, int64_t wk, int64_t strideW,
-                                 int64_t outputPaddingW, uint64_t inputBytes = 2, uint64_t weightBytes = 2)
+uint64_t CalcN2HNoHkWkRequiredL1(int64_t batch, int64_t wi, int64_t wk, int64_t strideW, int64_t outputPaddingW,
+                                 uint64_t inputBytes = 2, uint64_t weightBytes = 2)
 {
     constexpr uint64_t baseM = 1024;
     constexpr uint64_t baseN = 16;
@@ -161,17 +161,16 @@ TEST_F(convolution_n2h_l1_test, cur_ho_divisibility_branches_match_tiler)
         uint64_t expectedRequiredL1;
     };
     const vector<ProbeCase> cases = {
-        {30, 3, 1, 0, 32256},    // Wo=32, Wo divides 1024.
-        {64, 1, 32, 31, 66048},  // Wo=2048, 1024 divides Wo.
-        {32, 3, 1, 0, 34304},    // Wo=34, neither divides the other.
+        {30, 3, 1, 0, 32256},   // Wo=32, Wo divides 1024.
+        {64, 1, 32, 31, 66048}, // Wo=2048, 1024 divides Wo.
+        {32, 3, 1, 0, 34304},   // Wo=34, neither divides the other.
     };
     for (const auto& probeCase : cases) {
-        const uint64_t requiredL1 = CalcN2HNoHkWkRequiredL1(
-            1500, probeCase.wi, probeCase.wk, probeCase.strideW, probeCase.outputPaddingW);
+        const uint64_t requiredL1 = CalcN2HNoHkWkRequiredL1(1500, probeCase.wi, probeCase.wk, probeCase.strideW,
+                                                            probeCase.outputPaddingW);
         ASSERT_EQ(requiredL1, probeCase.expectedRequiredL1);
         SetPlatformL1Size(requiredL1);
-        EXPECT_TRUE(RunN2HGate(1500, probeCase.wi, probeCase.wk, probeCase.strideW,
-                               probeCase.outputPaddingW));
+        EXPECT_TRUE(RunN2HGate(1500, probeCase.wi, probeCase.wk, probeCase.strideW, probeCase.outputPaddingW));
     }
 }
 
