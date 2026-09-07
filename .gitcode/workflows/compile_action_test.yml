@@ -53,9 +53,10 @@ jobs:
             unset NB_RDECO_TOOL_PATH
             unset NB_RDECO_ENABLE
             export BOOSTER=NextCache
+            export NB_UNLOAD_CMD_PATTERN=cpack:conv2d_v2_binary_high_performance.json
             env|grep NB
             env|grep XCACHE
-            export JOB_NUM=16
+            export JOB_NUM=64
             ls -al "${WORKSPACE}"/third_party || true
             BuildAccelerate bash .gitcode/scripts/compile.sh
             ls -al "${WORKSPACE}"/third_party || true
