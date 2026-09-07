@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_fused_matmul.h"
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -343,7 +344,11 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
 
 static bool HasNonDefaultScale(const aclScalar* scaleOptional)
 {
-    return scaleOptional != nullptr && scaleOptional->ToFloat() != FUSED_MATMUL_DEFAULT_SCALE_VALUE;
+    if (scaleOptional == nullptr) {
+        return false;
+    }
+    constexpr float SCALE_CHECK_EPSILON = 1e-6F;
+    return std::fabs(scaleOptional->ToFloat() - FUSED_MATMUL_DEFAULT_SCALE_VALUE) > SCALE_CHECK_EPSILON;
 }
 
 static bool CheckScaleParam(const aclScalar* scaleOptional, const char* name)
