@@ -14,6 +14,7 @@
  */
 
 #define K_MAX_SHAPE_DIM 0
+#include "extend_conv_transpose_arch35_tiling_key.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output_arch35.h"
@@ -72,17 +73,17 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
 #endif
 
     constexpr bool isSmallKernel = kernelSplitMode == TPL_NO_SPLIT_KERNEL && isBasicBlockTiling == true &&
-                                   loadB1Condition == TPL_SMALL_KERNEL;
+                                   (loadB1Condition == TPL_SMALL_KERNEL || loadB1Condition == TPL_SMALL_KERNEL_CLS2);
     if constexpr (isSmallKernel) {
         // enlarge场景中API不支持8bit
-        if constexpr (groupConvMode == TPL_GROUP_MODE_ENLARGE &&
-                      !IsSameType<DTYPE_FILTER, half>::value && !IsSameType<DTYPE_FILTER, float>::value) {
+        if constexpr (groupConvMode == TPL_GROUP_MODE_ENLARGE && !IsSameType<DTYPE_FILTER, half>::value &&
+                      !IsSameType<DTYPE_FILTER, float>::value) {
             return;
         } else {
             EXTEND_CONV_TRANSPOSE_RUN_OP(
                 Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS,
-                                    FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false,
-                                    DTYPE_SCALE, FORMAT_SCALE>);
+                                    FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition,
+                                    false, DTYPE_SCALE, FORMAT_SCALE>);
         }
     } else if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y,

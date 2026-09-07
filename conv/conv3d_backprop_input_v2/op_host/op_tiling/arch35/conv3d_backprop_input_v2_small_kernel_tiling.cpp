@@ -26,6 +26,7 @@
 
 namespace {
 constexpr uint8_t ENABLE_SMALL_KERNEL = 4;
+constexpr uint8_t ENABLE_SMALL_KERNEL_CLS2 = 5;
 constexpr uint8_t REVERSE_ONLY = 2;
 constexpr uint8_t NO_SPLIT_KERNEL = 0;
 constexpr int32_t SMALL_KERNEL_CORE_NUM = 8;
@@ -64,6 +65,30 @@ bool Conv3DDXV2SmallKernelTiling::IsCapable()
         isGetTilingFromRepo = true;
     }
     return true;
+}
+
+ge::graphStatus Conv3DDXV2SmallKernelTiling::GetWorkspaceSize()
+{
+    // 基础 16M + vecTrans/splitK 由 InnerProduct 基类统一计算。
+    if (Conv3DDXV2InnerProductTiling::GetWorkspaceSize() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if ((tilingData_.get_smallKernelFlags() & 0x4U) == 0U) {
+        return ge::GRAPH_SUCCESS;
+    }
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    size_t cls2Bytes = 0;
+    if (!CalcCls2WorkspaceBytes(cls2Bytes)) {
+        // GetWorkspaceSize runs before the framework freezes the tiling key.  A defensive arithmetic
+        // failure therefore restores the complete saved key4 tiling rather than publishing a partial key5.
+        OP_LOGW(opName_, "cls2 workspace arithmetic rejected; restore key4 tiling");
+        RestoreCls2FallbackTiling();
+        return ge::GRAPH_SUCCESS;
+    }
+    workspaces[0] += cls2Bytes;
+    OP_LOGD(opName_, "cls2 interleave workspace = %zu", cls2Bytes);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
@@ -925,6 +950,388 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelResidentB0Flag(bool enabled)
     tilingData_.set_smallKernelFlags(enabled ? static_cast<uint8_t>(0x1U) : static_cast<uint8_t>(0U));
 }
 
+void Conv3DDXV2SmallKernelTiling::SetSmallKernelClassSplit2Flag(bool enabled)
+{
+    // smallKernelFlags 的 bit2 描述 cls2（small-kernel-split）模式：
+    // s==k==2、pad 全 0、group=1、D 维为 1、非量化、wo 16 对齐时 AIC 走 4 相位并行
+    // slot 路径直写 workspace，AIV interleave(+bias) 组装 y。workspace 契约见 GetWorkspaceSize。
+    uint8_t flags = tilingData_.get_smallKernelFlags();
+    flags = enabled ? static_cast<uint8_t>(flags | 0x4U) : static_cast<uint8_t>(flags & ~0x4U);
+    tilingData_.set_smallKernelFlags(flags);
+}
+
+bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelClassSplit2Enable() const
+{
+    const bool isConv3DBackpropInputV2 = opType_ == optiling::OpTypeV2::kConv3DBackpropInputV2;
+    const bool isConv3DTransposeV2 = opType_ == optiling::OpTypeV2::kConv3DTransposeV2;
+    const bool isExtendConvTranspose = opType_ == optiling::OpTypeV2::kExtendConvTranspose;
+    if ((!isConv3DBackpropInputV2 && !isConv3DTransposeV2 && !isExtendConvTranspose) || context_ == nullptr) {
+        return false;
+    }
+    const size_t xIndex = isConv3DBackpropInputV2 ? OUTPUT_BP_INDEX : TRANSPOSE_X_INDEX;
+    const size_t filterIndex = isConv3DBackpropInputV2 ? FILTER_INDEX : TRANSPOSE_FILTER_INDEX;
+    const auto xDesc = context_->GetInputDesc(xIndex);
+    const auto filterDesc = context_->GetInputDesc(filterIndex);
+    const auto yDesc = context_->GetOutputDesc(Y_INDEX);
+    if (xDesc == nullptr || filterDesc == nullptr || yDesc == nullptr || xDesc->GetDataType() != ge::DT_FLOAT16 ||
+        filterDesc->GetDataType() != ge::DT_FLOAT16 || yDesc->GetDataType() != ge::DT_FLOAT16) {
+        return false;
+    }
+    if (hasBiasFlag_) {
+        const auto biasDesc = context_->GetOptionalInputDesc(BAIS_INDEX);
+        if (biasDesc == nullptr || biasDesc->GetDataType() != ge::DT_FLOAT) {
+            return false;
+        }
+    }
+    const auto attrs = context_->GetAttrs();
+    if (attrs == nullptr) {
+        return false;
+    }
+    if (!isExtendConvTranspose) {
+        const size_t enableHf32Index = isConv3DBackpropInputV2 ? ENABLE_HF32_INDEX : TRANSPOSE_ENABLE_HF32_INDEX;
+        const auto enableHf32 = attrs->GetAttrPointer<bool>(enableHf32Index);
+        if (enableHf32 == nullptr || *enableHf32) {
+            return false;
+        }
+    } else {
+        const auto fusionMode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
+        if (fusionMode == nullptr || *fusionMode != 0) {
+            return false;
+        }
+    }
+
+    return runInfo_.groups == 1 && runInfo_.dedx_d == 1 && runInfo_.dedy_d == 1 && runInfo_.kernel_d == 1 &&
+           runInfo_.stride_d == 1 && runInfo_.stride_h == 2 && runInfo_.stride_w == 2 && runInfo_.kernel_h == 2 &&
+           runInfo_.kernel_w == 2 && runInfo_.dilation_d == 1 && runInfo_.dilation_h == 1 && runInfo_.dilation_w == 1 &&
+           runInfo_.pad_h == 0 && runInfo_.pad_t == 0 && runInfo_.pad_u == 0 && runInfo_.pad_d == 0 &&
+           runInfo_.pad_l == 0 && runInfo_.pad_r == 0 && runInfo_.dedx_h == runInfo_.dedy_h * 2 &&
+           runInfo_.dedx_w == runInfo_.dedy_w * 2 && runInfo_.dedy_w > 0 && (runInfo_.dedy_w % 16 == 0) &&
+           runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.filterFormat == ge::FORMAT_NDHWC &&
+           runInfo_.yFormat == ge::FORMAT_NCDHW && !tilingRunInfo_.enableVecTransFlag && runInfo_.hf32_flag == 0 &&
+           runInfo_.quantMode0 == static_cast<uint8_t>(QuantMode::NO_QUANT) &&
+           runInfo_.quantMode1 == static_cast<uint8_t>(QuantMode::NO_QUANT) && CheckCls2OutputPadding();
+}
+
+bool Conv3DDXV2SmallKernelTiling::CheckCls2OutputPadding() const
+{
+    if (opType_ == optiling::OpTypeV2::kConv3DBackpropInputV2) {
+        return true;
+    }
+    const auto attrs = context_ == nullptr ? nullptr : context_->GetAttrs();
+    if (attrs == nullptr) {
+        return false;
+    }
+    const auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(OUTPUT_PADDING_INDEX);
+    if (outputPadding == nullptr || outputPadding->GetData() == nullptr || outputPadding->GetSize() != 5) {
+        return false;
+    }
+    const auto values = static_cast<const int64_t*>(outputPadding->GetData());
+    for (size_t index = 0; index < outputPadding->GetSize(); ++index) {
+        if (values[index] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool Conv3DDXV2SmallKernelTiling::CalcCls2WorkspaceBytesForShape(uint64_t batch, uint64_t cin, uint64_t ho, uint64_t wo,
+                                                                 uint64_t c0, size_t& workspaceBytes)
+{
+    workspaceBytes = 0;
+    if (batch == 0 || cin == 0 || ho == 0 || wo == 0 || c0 == 0) {
+        return false;
+    }
+    // ws[slot][n][m'']：4 相位 × batch × cinAlign × (ho*wo) 个 fp16，头部留 128 元素 guard，尾对齐 32B。
+    const uint64_t mTotal = ho * wo;
+    const uint64_t cinAlign = (cin + c0 - 1) / c0 * c0;
+    const uint64_t logicalBytes = (128 + 4 * batch * cinAlign * mTotal) * sizeof(uint16_t);
+    workspaceBytes = static_cast<size_t>((logicalBytes + 31) / 32 * 32);
+    return true;
+}
+
+bool Conv3DDXV2SmallKernelTiling::CalcCls2L0cSlotLayout(uint64_t baseM, uint64_t baseN, uint64_t l0cBytes,
+                                                        uint32_t& slotElems, uint32_t& slotBytes)
+{
+    slotElems = 0;
+    slotBytes = 0;
+    if (baseM == 0 || baseN == 0 || l0cBytes == 0) {
+        return false;
+    }
+    const uint64_t slotElems64 = baseM * baseN;
+    const uint64_t slotBytes64 = slotElems64 * sizeof(float);
+    if (4 * slotBytes64 > l0cBytes) {
+        return false;
+    }
+    slotElems = static_cast<uint32_t>(slotElems64);
+    slotBytes = static_cast<uint32_t>(slotBytes64);
+    return true;
+}
+
+bool Conv3DDXV2SmallKernelTiling::CalcCls2WorkspaceBytes(size_t& workspaceBytes)
+{
+    if (runInfo_.batch_n <= 0 || runInfo_.dedx_cin <= 0 || runInfo_.dedy_h <= 0 || runInfo_.dedy_w <= 0) {
+        workspaceBytes = 0;
+        return false;
+    }
+    return CalcCls2WorkspaceBytesForShape(
+        static_cast<uint64_t>(runInfo_.batch_n), static_cast<uint64_t>(runInfo_.dedx_cin),
+        static_cast<uint64_t>(runInfo_.dedy_h), static_cast<uint64_t>(runInfo_.dedy_w),
+        static_cast<uint64_t>(tilingRunInfo_.n0), workspaceBytes);
+}
+
+bool Conv3DDXV2SmallKernelTiling::BuildCls2TilingCandidate(Cls2TilingCandidate& candidate, const char*& reason)
+{
+    candidate = {};
+    const uint64_t c0 = tilingData_.get_c0();
+    const uint64_t wo = runInfo_.dedy_w > 0 ? static_cast<uint64_t>(runInfo_.dedy_w) : 0;
+    if (c0 != 16 || wo == 0 || tilingData_.get_coreNum() == 0 || tilingData_.get_baseM() == 0) {
+        reason = "cls2_candidate_shape";
+        return false;
+    }
+    const uint64_t mTotal = static_cast<uint64_t>(runInfo_.dedy_h) * wo;
+    const uint64_t cinAlign = (static_cast<uint64_t>(runInfo_.dedx_cin) + c0 - 1) / c0 * c0;
+    const uint64_t coutAlign = (static_cast<uint64_t>(runInfo_.dedy_cout) + c0 - 1) / c0 * c0;
+    if (mTotal == 0 || cinAlign == 0 || coutAlign == 0) {
+        reason = "cls2_candidate_shape";
+        return false;
+    }
+    // N/M 域上限：B0 每 N 占 4 相位×16(K)×2B；C2/BT 容量；LoadData/Mmad 单块对齐上限 4080。
+    const uint64_t l0BankBytes = platformInfo_.l0_ab_size / 2;
+    const uint64_t maxNByB0 = l0BankBytes / (4 * 16 * sizeof(uint16_t)) / 16 * 16;
+    const uint64_t maxNByC2 = BT_BUFFER_SIZE / sizeof(float) / 16 * 16;
+    const uint64_t maxBaseN = std::min({cinAlign, maxNByB0, maxNByC2, 4080UL}) / 16 * 16;
+    const uint64_t maxMByA0 = l0BankBytes / (16 * sizeof(uint16_t)) / 16 * 16;
+    uint64_t bestScore = UINT64_MAX;
+    uint64_t bestBaseM = 0;
+    uint64_t bestBaseN = 0;
+    for (uint64_t baseN = 16; baseN <= maxBaseN; baseN += 16) {
+        const uint64_t l0cDenominator = 4 * sizeof(float) * baseN;
+        const uint64_t maxMByL0C = platformInfo_.l0_c_size / l0cDenominator / 16 * 16;
+        // baseM 上限 256：L0A 单 bank 的 A0 canvas 物理上限。
+        const uint64_t baseM = std::min({static_cast<uint64_t>(tilingData_.get_baseM()), 256UL, maxMByL0C, maxMByA0,
+                                         4080UL}) /
+                               16 * 16;
+        if (baseM < 16) {
+            continue;
+        }
+        const uint64_t score = Ops::Base::CeilDiv(mTotal, baseM) * Ops::Base::CeilDiv(cinAlign, baseN);
+        if (score < bestScore || (score == bestScore && baseM > bestBaseM) ||
+            (score == bestScore && baseM == bestBaseM && baseN < bestBaseN)) {
+            bestScore = score;
+            bestBaseM = baseM;
+            bestBaseN = baseN;
+        }
+    }
+    if (bestBaseM == 0 || bestBaseN == 0) {
+        reason = "cls2_candidate_mn";
+        return false;
+    }
+
+    uint64_t rows = Ops::Base::CeilDiv(Ops::Base::CeilDiv(mTotal, tilingData_.get_coreNum()), wo);
+    {
+        const uint64_t nCntCls2 = Ops::Base::CeilDiv(cinAlign, bestBaseN);
+        const uint64_t rowsMax = Ops::Base::CeilDiv(mTotal, wo);
+        for (uint64_t r = rowsMax; r > rows; --r) {
+            const uint64_t tasks = static_cast<uint64_t>(runInfo_.batch_n) * Ops::Base::CeilDiv(mTotal, r * wo) *
+                                   nCntCls2;
+            if (tasks >= static_cast<uint64_t>(tilingData_.get_coreNum())) {
+                rows = r;
+                break;
+            }
+        }
+    }
+    // DN2NZ srcStride 上限 16384、LoadData3D 单块 M 上限 4095。
+    rows = std::min(rows, 16384 / wo);
+    rows = std::min(rows, 4095UL);
+    const uint64_t b1Bytes = 4 * coutAlign * bestBaseN * sizeof(uint16_t);
+    uint64_t biasBytes = 0;
+    if (hasBiasFlag_) {
+        biasBytes = (bestBaseN * sizeof(float) + BYTE_64 - 1) / BYTE_64 * BYTE_64;
+    }
+    while (rows > 0) {
+        const uint64_t a1Bytes = rows * wo * coutAlign * sizeof(uint16_t);
+        if (a1Bytes + b1Bytes + biasBytes <= platformInfo_.l1_size) {
+            break;
+        }
+        --rows;
+    }
+    if (rows == 0) {
+        reason = "cls2_candidate_l1";
+        return false;
+    }
+
+    const uint64_t singleCoreM = rows * wo;
+    const uint64_t taskCount = static_cast<uint64_t>(runInfo_.batch_n) * Ops::Base::CeilDiv(mTotal, singleCoreM) *
+                               Ops::Base::CeilDiv(cinAlign, bestBaseN);
+    if (taskCount == 0) {
+        reason = "cls2_candidate_tasks";
+        return false;
+    }
+
+    // AIV interleave UB 预算扣留一个向量寄存器（256B）。
+    const uint64_t ubAvailable = platformInfo_.ub_size > VECTOR_REG_WIDTH ? platformInfo_.ub_size - VECTOR_REG_WIDTH :
+                                                                            0;
+    const uint64_t vfLen = VECTOR_REG_WIDTH / sizeof(uint16_t);
+    const uint64_t maxPaddedElems = ubAvailable / (4 * sizeof(uint16_t)) / vfLen * vfLen;
+    const uint64_t vecRows = std::min(rows, maxPaddedElems / wo);
+    size_t workspaceBytes = 0;
+    if (vecRows == 0 || !CalcCls2WorkspaceBytes(workspaceBytes)) {
+        reason = vecRows == 0 ? "cls2_candidate_ub" : "cls2_candidate_workspace";
+        return false;
+    }
+
+    candidate.rows = rows;
+    candidate.singleCoreM = singleCoreM;
+    candidate.coreNum = std::min(static_cast<uint64_t>(tilingData_.get_coreNum()), taskCount);
+    candidate.workspaceBytes = static_cast<uint64_t>(workspaceBytes);
+    candidate.baseM = static_cast<uint32_t>(bestBaseM);
+    candidate.baseN = static_cast<uint32_t>(bestBaseN);
+    candidate.singleCoreCin = static_cast<uint32_t>(bestBaseN);
+    candidate.vecRows = static_cast<uint32_t>(vecRows);
+    return true;
+}
+
+bool Conv3DDXV2SmallKernelTiling::CheckCls2PostTilingContract(const Cls2TilingCandidate& candidate, const char*& reason)
+{
+    const uint64_t c0 = tilingData_.get_c0();
+    const uint64_t wo = static_cast<uint64_t>(runInfo_.dedy_w);
+    const uint64_t mTotal = static_cast<uint64_t>(runInfo_.dedy_h) * wo;
+    const uint64_t cinAlign = (static_cast<uint64_t>(runInfo_.dedx_cin) + c0 - 1) / c0 * c0;
+    const uint64_t coutAlign = (static_cast<uint64_t>(runInfo_.dedy_cout) + c0 - 1) / c0 * c0;
+    const uint64_t doHoWo = static_cast<uint64_t>(runInfo_.dedy_d) * mTotal;
+    const uint64_t rowsWo = candidate.rows * wo;
+    // kernel 侧 cs2MTotal_/cs2Scm_ 等标量按 uint32 镜像下发，超界必须回退 key4。
+    if (candidate.rows == 0 || wo == 0 || coutAlign == 0 || doHoWo == 0 || mTotal > UINT32_MAX ||
+        candidate.singleCoreM != rowsWo || candidate.singleCoreM > UINT32_MAX || candidate.coreNum == 0 ||
+        candidate.coreNum > tilingData_.get_coreNum()) {
+        reason = "cls2_contract_dn2nz";
+        return false;
+    }
+
+    // baseM/baseN 已 16 对齐，A/B bank、B tap 与 C slot 的 512B/1024B 边界随之自动满足。
+    if (candidate.baseM < 16 || candidate.baseN < 16 || candidate.singleCoreCin != candidate.baseN ||
+        candidate.baseM % 16 != 0 || candidate.baseN % 16 != 0 || c0 != 16 || candidate.vecRows == 0 ||
+        candidate.vecRows > candidate.rows) {
+        reason = "cls2_contract_cube_fields";
+        return false;
+    }
+    const uint64_t nCnt = Ops::Base::CeilDiv(cinAlign, static_cast<uint64_t>(candidate.baseN));
+    const uint64_t lastNStart = (nCnt - 1) * candidate.baseN;
+    if (nCnt == 0 || lastNStart % 16 != 0 || lastNStart >= cinAlign) {
+        reason = "cls2_contract_n_start";
+        return false;
+    }
+    const uint64_t lastCurN = std::min(static_cast<uint64_t>(candidate.baseN),
+                                       static_cast<uint64_t>(runInfo_.dedx_cin) > lastNStart ?
+                                           static_cast<uint64_t>(runInfo_.dedx_cin) - lastNStart :
+                                           0);
+    const uint64_t lastComputeN = (lastCurN + 15) / 16 * 16;
+    if (lastCurN == 0 || lastComputeN > candidate.baseN || lastNStart + lastComputeN > cinAlign) {
+        reason = "cls2_contract_n_tail";
+        return false;
+    }
+
+    // 片上内存容量复验（candidate 构造已按同一容量枚举，此处验证 Apply 后的组合）。
+    const uint64_t a1Bytes = rowsWo * coutAlign * sizeof(uint16_t);
+    const uint64_t b1Bytes = 4 * coutAlign * candidate.baseN * sizeof(uint16_t);
+    const uint64_t a0Bytes = candidate.baseM * c0 * sizeof(uint16_t);
+    const uint64_t b0BankBytes = 4 * c0 * candidate.baseN * sizeof(uint16_t);
+    uint32_t cSlotElems = 0;
+    uint32_t cSlotBytes = 0;
+    const uint64_t l0BankBytes = platformInfo_.l0_ab_size / 2;
+    if (!CalcCls2L0cSlotLayout(candidate.baseM, candidate.baseN, platformInfo_.l0_c_size, cSlotElems, cSlotBytes)) {
+        reason = "cls2_contract_buffer_overflow";
+        return false;
+    }
+    uint64_t biasBytes = 0;
+    if (hasBiasFlag_) {
+        biasBytes = (candidate.baseN * sizeof(float) + BYTE_64 - 1) / BYTE_64 * BYTE_64;
+    }
+    if (a1Bytes + b1Bytes + biasBytes > platformInfo_.l1_size || a0Bytes > l0BankBytes || b0BankBytes > l0BankBytes ||
+        4 * static_cast<uint64_t>(cSlotBytes) > platformInfo_.l0_c_size || biasBytes > BT_BUFFER_SIZE) {
+        reason = "cls2_contract_buffers";
+        return false;
+    }
+
+    // AIV interleave UB 预算：输入/输出两相位流共 4×paddedL 个 fp16，扣留一个向量寄存器。
+    const uint64_t vfLen = VECTOR_REG_WIDTH / sizeof(uint16_t);
+    const uint64_t ubAvailable = platformInfo_.ub_size > VECTOR_REG_WIDTH ? platformInfo_.ub_size - VECTOR_REG_WIDTH :
+                                                                            0;
+    const uint64_t paddedElems = (candidate.vecRows * wo + vfLen - 1) / vfLen * vfLen;
+    if (4 * sizeof(uint16_t) * paddedElems > ubAvailable) {
+        reason = "cls2_contract_ub";
+        return false;
+    }
+
+    // Workspace 与 GetWorkspaceSize 同口径复算；slot/batch/channel 跨步需 32B 对齐（wo%16==0 已保证）。
+    size_t workspaceBytes = 0;
+    const uint64_t payloadElems = 4 * static_cast<uint64_t>(runInfo_.batch_n) * cinAlign * mTotal;
+    const uint64_t mStrideBytes = mTotal * sizeof(uint16_t);
+    const uint64_t channelStrideBytes = cinAlign * mTotal * sizeof(uint16_t);
+    if (!CalcCls2WorkspaceBytes(workspaceBytes) || candidate.workspaceBytes != workspaceBytes ||
+        128 + payloadElems > candidate.workspaceBytes / sizeof(uint16_t) || mStrideBytes % 32 != 0 ||
+        channelStrideBytes % 32 != 0) {
+        reason = "cls2_contract_workspace";
+        return false;
+    }
+    reason = "none";
+    return true;
+}
+
+void Conv3DDXV2SmallKernelTiling::SaveCls2FallbackTiling()
+{
+    cls2FallbackTiling_.coreNum = tilingData_.get_coreNum();
+    cls2FallbackTiling_.singleCoreM = tilingData_.get_singleCoreM();
+    cls2FallbackTiling_.baseM = tilingData_.get_baseM();
+    cls2FallbackTiling_.baseN = tilingData_.get_baseN();
+    cls2FallbackTiling_.singleCoreCin = tilingData_.get_singleCoreCin();
+    cls2FallbackTiling_.al0Pbuffer = tilingData_.get_al0Pbuffer();
+    cls2FallbackTiling_.bl0Pbuffer = tilingData_.get_bl0Pbuffer();
+    cls2FallbackTiling_.cl0Pbuffer = tilingData_.get_cl0Pbuffer();
+    cls2FallbackTiling_.al1Pbuffer = tilingData_.get_al1Pbuffer();
+    cls2FallbackTiling_.bl1Pbuffer = tilingData_.get_bl1Pbuffer();
+    cls2FallbackTiling_.smallKernelFlags = tilingData_.get_smallKernelFlags();
+    cls2FallbackTiling_.loadB1Condition = loadB1Condition_;
+    cls2FallbackTiling_.valid = true;
+}
+
+void Conv3DDXV2SmallKernelTiling::RestoreCls2FallbackTiling()
+{
+    if (!cls2FallbackTiling_.valid) {
+        SetSmallKernelClassSplit2Flag(false);
+        loadB1Condition_ = ENABLE_SMALL_KERNEL;
+        return;
+    }
+    tilingData_.set_coreNum(cls2FallbackTiling_.coreNum);
+    tilingData_.set_singleCoreM(cls2FallbackTiling_.singleCoreM);
+    tilingData_.set_baseM(cls2FallbackTiling_.baseM);
+    tilingData_.set_baseN(cls2FallbackTiling_.baseN);
+    tilingData_.set_singleCoreCin(cls2FallbackTiling_.singleCoreCin);
+    tilingData_.set_al0Pbuffer(cls2FallbackTiling_.al0Pbuffer);
+    tilingData_.set_bl0Pbuffer(cls2FallbackTiling_.bl0Pbuffer);
+    tilingData_.set_cl0Pbuffer(cls2FallbackTiling_.cl0Pbuffer);
+    tilingData_.set_al1Pbuffer(cls2FallbackTiling_.al1Pbuffer);
+    tilingData_.set_bl1Pbuffer(cls2FallbackTiling_.bl1Pbuffer);
+    tilingData_.set_smallKernelFlags(static_cast<uint8_t>(cls2FallbackTiling_.smallKernelFlags & ~0x4U));
+    loadB1Condition_ = cls2FallbackTiling_.loadB1Condition == ENABLE_SMALL_KERNEL_CLS2 ?
+                           ENABLE_SMALL_KERNEL :
+                           cls2FallbackTiling_.loadB1Condition;
+}
+
+void Conv3DDXV2SmallKernelTiling::ApplyCls2TilingCandidate(const Cls2TilingCandidate& candidate)
+{
+    tilingData_.set_coreNum(candidate.coreNum);
+    tilingData_.set_singleCoreM(candidate.singleCoreM);
+    tilingData_.set_baseM(candidate.baseM);
+    tilingData_.set_baseN(candidate.baseN);
+    tilingData_.set_singleCoreCin(candidate.singleCoreCin);
+    tilingData_.set_al0Pbuffer(DB_ON);
+    tilingData_.set_bl0Pbuffer(DB_ON);
+    tilingData_.set_cl0Pbuffer(DB_OFF);
+    tilingData_.set_al1Pbuffer(DB_OFF);
+    tilingData_.set_bl1Pbuffer(DB_OFF);
+}
+
 void Conv3DDXV2SmallKernelTiling::SetSmallKernelB1ResidentFlag(bool enabled)
 {
     // smallKernelFlags 的 bit1 描述本轮 B1 L1 驻留模式（叠加在 bit0 之上）。
@@ -1110,6 +1517,35 @@ bool Conv3DDXV2SmallKernelTiling::ApplySmallKernelMpackPostTiling(SmallKernelMpa
         }
     }
     LogSmallKernelMpackResult(origin, "accepted", residentReason, bestScore, residentScore);
+    // cls2 开关统一在 post-pack 汇合点落位（repo/computed 两条来源共用；形状谓词不满足时清除）。
+    // cls2 走独立 tiling key（loadB1Condition=TPL_SMALL_KERNEL_CLS2）：TBE 按新 key 编译含
+    // cls2 代码的 .o，非 cls2 key 的 .o 经 if constexpr 完全裁剪 cls2 代码——同 key 双路径
+    // 共存会触发 bisheng 编译布局敏感 bug（P1e case 17 死锁/全错三态）。
+    SetSmallKernelClassSplit2Flag(false);
+    loadB1Condition_ = ENABLE_SMALL_KERNEL;
+    bool cls2Enable = false;
+    const char* cls2Reason = "predicate";
+    if (CheckSmallKernelClassSplit2Enable()) {
+        Cls2TilingCandidate cls2Candidate;
+        if (BuildCls2TilingCandidate(cls2Candidate, cls2Reason) &&
+            CheckCls2PostTilingContract(cls2Candidate, cls2Reason)) {
+            // Save the fully legal generic/key4 state before applying any key5-only field.  This is
+            // also used by the final checked workspace addition, which executes before key generation.
+            SaveCls2FallbackTiling();
+            ApplyCls2TilingCandidate(cls2Candidate);
+            cls2Enable = true;
+        }
+    }
+    SetSmallKernelClassSplit2Flag(cls2Enable);
+    if (cls2Enable) {
+        loadB1Condition_ = ENABLE_SMALL_KERNEL_CLS2;
+        OP_LOGD(opName_, "cls2 post-tiling contract accepted: rows=%lu scm=%lu baseM=%u baseN=%u core=%lu",
+                static_cast<unsigned long>(tilingData_.get_singleCoreM() / tilingData_.get_wo()),
+                static_cast<unsigned long>(tilingData_.get_singleCoreM()), tilingData_.get_baseM(),
+                tilingData_.get_baseN(), static_cast<unsigned long>(tilingData_.get_coreNum()));
+    } else {
+        OP_LOGD(opName_, "cls2 post-tiling contract rejected: reason=%s; keep key4", cls2Reason);
+    }
     return true;
 }
 
