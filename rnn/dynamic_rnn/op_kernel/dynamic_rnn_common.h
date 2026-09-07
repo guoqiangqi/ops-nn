@@ -18,13 +18,8 @@
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
 
-// 高精度GEMM：A5(3510/5102/3003/3113) 系 fp32 cube 的 L0C 累加噪声显著大于 A2，
-// 且 matmul 库仅暴露 SetHF32（只会更差），无更高精度累加开关；
-// 故在该系列架构的 FP32 路径可把输入 x@Wih 与隐藏 h@Whh 的累加改为向量单元完成（可分别开关，
-// 便于定位各阶段影响）；其他架构与 fp16 路径保持原 cube 实现。
-// 默认 A5 侧仅输入 GEMM 走高精度向量路径（Kahan）：可修复 502 类（输入 GEMM 主导）用例且无新增
-// 回归；隐藏 GEMM 的高精度搬移在 sel200 全量回归中对 17 个 fp32 用例产生灾难性误差（ratio 1e4~1e6，
-// 2026-09-07 实测），暂不可用，待修复后另行评估是否默认开启。
+// A5(3510/5102/3003/3113) 系 fp32 路径的 cube L0C 累加噪声大，改用向量单元 Kahan 补偿累加；
+// 默认仅输入 GEMM(x@Wih) 走高精度路径（修复 502 类精度失败），隐藏 GEMM(h@Whh) 高精度曾引入回归，保持关闭。
 #if defined(__NPU_ARCH__) && \
     (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
 #define DYNAMIC_RNN_HIACC_GEMM_INPUT 1

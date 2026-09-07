@@ -45,9 +45,8 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessInputMM()
 }
 
 #if DYNAMIC_RNN_HIACC_GEMM
-// 高精度输入GEMM：把 fp32 输入 x@Wih(+bias) 的累加从 cube L0C 搬到向量单元，
-// 每个乘积一次舍入后使用 Kahan 补偿求和，把累加误差压到 ~1ulp 量级，规避 A5 cube fp32 累加噪声。
-// 写入布局与原 cube 输出完全一致（workspace[t] 行优先 [batch x 4H]，门按 gateOrder 列排列）。
+// 高精度输入 GEMM：x@Wih(+bias) 改由向量单元 Kahan 补偿累加，误差 ~1ulp；
+// 输出布局与 cube 路径一致（workspace[t] 行优先 [batch x 4H]，门按 gateOrder 排列）。
 template <typename T>
 __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessInputMMHighAcc()
 {
@@ -167,8 +166,8 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessHiddenMM(int64_t tIdx)
 }
 
 #if DYNAMIC_RNN_HIACC_GEMM
-// 高精度隐藏GEMM：对每个时间步计算 workspace[t] += h[t-1] @ Whh，累加在向量单元按 Kahan 补偿进行，
-// 累加完成后读回 input GEMM 已写入的 workspace 值并做单次舍入合并，使喂给向量激活阶段的 gate 输入达到 ~1ulp 精度。
+// 高精度隐藏 GEMM：workspace[t] += h[t-1] @ Whh 在向量单元按 Kahan 补偿累加，
+// 完成后与 input GEMM 已写入的 workspace 值单次舍入合并。
 template <typename T>
 __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessHiddenMMHighAcc(int64_t tIdx)
 {
