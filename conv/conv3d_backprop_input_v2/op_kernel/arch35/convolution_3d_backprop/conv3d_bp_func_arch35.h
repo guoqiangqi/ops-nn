@@ -530,10 +530,15 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         InitScaleTque(self, curOffset);
     }
 
-    // group/C04模式下AIV侧GroupTransdataWeight也依赖ping/pong flag，双核必须同起点
-    self->ctx.a1PingPongFlag_ = 1;
-    self->ctx.b1PingPongFlag_ = 1;
+    // 与l1bank一致：非group/C04场景仅在AIC初始化ping/pong flag；
+    // group/C04模式下AIV侧GroupTransdataWeight也依赖该flag，需双核同起点
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE || Intf::conv3dConfig.enableC04Flag) {
+        self->ctx.a1PingPongFlag_ = 1;
+        self->ctx.b1PingPongFlag_ = 1;
+    }
     if ASCEND_IS_AIC_SCALAR {
+        self->ctx.a1PingPongFlag_ = 1;
+        self->ctx.b1PingPongFlag_ = 1;
         if (a1DoubleBuf) {
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PONG);
