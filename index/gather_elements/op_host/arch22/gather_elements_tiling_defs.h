@@ -8,11 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file gather_elements_v2_tiling_defs.h
+ * \file gather_elements_tiling_defs.h
  * \brief
  */
-#ifndef GATHER_ELEMENTS_V2_TILING_DEFS_H
-#define GATHER_ELEMENTS_V2_TILING_DEFS_H
+#ifndef GATHER_ELEMENTS_TILING_DEFS_H
+#define GATHER_ELEMENTS_TILING_DEFS_H
 #include "register/tilingdata_base.h"
 
 namespace optiling {
@@ -116,4 +116,4 @@ END_TILING_DATA_DEF
 REGISTER_TILING_DATA_CLASS(GeV2TilingDataForGatherElements, GatherElementsV2TilingData)
 
 } // namespace optiling
-#endif // GATHER_ELEMENTS_V2_TILING_DEFS_H
+#endif // GATHER_ELEMENTS_TILING_DEFS_H
