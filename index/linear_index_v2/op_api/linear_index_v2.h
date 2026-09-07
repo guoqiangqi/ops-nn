@@ -18,6 +18,8 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
+// The caller must ensure valueSize[i] > 0 and indicesList[i] is in
+// [-valueSize[i], valueSize[i]). On A2/A3, the linear result must fit INT32.
 const aclTensor* LinearIndexV2(const aclTensorList* indicesList, const aclTensor* stride, const aclTensor* valueSize,
                                aclOpExecutor* executor);
 }

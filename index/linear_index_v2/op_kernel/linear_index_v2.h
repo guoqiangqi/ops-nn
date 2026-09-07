@@ -143,30 +143,23 @@ private:
         uint32_t dataNum = formerFlag ? formerDataNum_ : tailDataNum_;
         int32_t stride = strideLocal.GetValue(0);
         int32_t size = valueSizeLocal.GetValue(0);
-        float sizeDiv = size == 0 ? 1 : 1.0f / size;
+        LocalTensor<int> remainLocal = remainQue_.AllocTensor<int>();
         if constexpr (IS_CAST_INT) {
-            LocalTensor<float> remainLocal = remainQue_.AllocTensor<float>();
-            Cast<float, T>(remainLocal, indexLocal, RoundMode::CAST_RINT, dataNum);
-            Muls(remainLocal, remainLocal, sizeDiv, dataNum);
-            Cast<int, float>(indexOutLocal, remainLocal, RoundMode::CAST_FLOOR, dataNum);
-            Muls(indexOutLocal, indexOutLocal, size, dataNum);
-            remainQue_.FreeTensor<float>(remainLocal);
-
-            LocalTensor<int> castLocal = remainQue_.AllocTensor<int>();
-            Cast<int, T>(castLocal, indexLocal, RoundMode::CAST_NONE, dataNum);
-            Sub(indexOutLocal, castLocal, indexOutLocal, dataNum);
-            Muls(indexOutLocal, indexOutLocal, stride, dataNum);
-            remainQue_.FreeTensor<int>(castLocal);
+            Cast<int, T>(indexOutLocal, indexLocal, RoundMode::CAST_NONE, dataNum);
         } else {
-            LocalTensor<float> remainLocal = remainQue_.AllocTensor<float>();
-            Cast<float, T>(remainLocal, indexLocal, RoundMode::CAST_NONE, dataNum);
-            Muls(remainLocal, remainLocal, sizeDiv, dataNum);
-            Cast<int, float>(indexOutLocal, remainLocal, RoundMode::CAST_FLOOR, dataNum);
-            Muls(indexOutLocal, indexOutLocal, size, dataNum);
-            Sub(indexOutLocal, indexLocal, indexOutLocal, dataNum);
-            Muls(indexOutLocal, indexOutLocal, stride, dataNum);
-            remainQue_.FreeTensor<float>(remainLocal);
+            Adds(indexOutLocal, indexLocal, 0, dataNum);
         }
+        PipeBarrier<PIPE_V>();
+        // Valid indices are in [-size, size). Normalize negative indices entirely
+        // in integer arithmetic; float conversion can round size - 1 up to size.
+        ShiftRight(remainLocal, indexOutLocal, 31, dataNum);
+        PipeBarrier<PIPE_V>();
+        Muls(remainLocal, remainLocal, size, dataNum);
+        PipeBarrier<PIPE_V>();
+        Sub(indexOutLocal, indexOutLocal, remainLocal, dataNum);
+        PipeBarrier<PIPE_V>();
+        Muls(indexOutLocal, indexOutLocal, stride, dataNum);
+        remainQue_.FreeTensor<int>(remainLocal);
         indexInQue_.FreeTensor<T>(indexLocal);
         strideQue_.FreeTensor<int>(strideLocal);
         valueSizeQue_.FreeTensor<int>(valueSizeLocal);
