@@ -25,7 +25,7 @@
 
 ## 功能说明
 
-- 接口功能：根据索引indices将输入self对应坐标的数据与输入values进行替换或累加。
+- 接口功能：根据索引 indices 将输入 self 对应坐标的数据与输入 values 进行替换或累加。
 - 计算公式：
 
   - accumulate = False:
@@ -42,7 +42,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnIndexPutImplGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnIndexPutImpl”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnIndexPutImplGetWorkspaceSize”接口获取入参并根据计算流程计算所需 workspace 大小，再调用“aclnnIndexPutImpl”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnIndexPutImplGetWorkspaceSize(
@@ -86,14 +86,14 @@ aclnnStatus aclnnIndexPutImpl(
         <th>数据类型</th>
         <th>数据格式</th>
         <th>维度(shape)</th>
-        <th>非连续Tensor</th>
+        <th>非连续 Tensor</th>
       </tr></thead>
     <tbody>
       <tr>
         <td>selfRef</td>
         <td>输入</td>
-        <td>公式中的self。</td>
-        <td>数据类型和values一致。</td>
+        <td>公式中的 self。</td>
+        <td>数据类型和 values 一致。</td>
         <td>FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL、BFLOAT16</td>
         <td>ND</td>
         <td>1-8</td>
@@ -102,8 +102,8 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>indices</td>
         <td>输入</td>
-        <td>公式中的indices。</td>
-        <td>indices中Tensor个数不能超过selfRef的维度数（最大8维）。当数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致</td>
+        <td>公式中的 indices。</td>
+        <td>indices 中 Tensor 个数不能超过 selfRef 的维度数（最大 8 维）。当数据类型为 BOOL 时，各 Tensor 作为掩码输入，按顺序依次对应 selfRef 的维度，每个掩码 Tensor 的各维度大小必须与 selfRef 中对应位置的维度大小完全一致</td>
         <td>INT32、INT64、BOOL</td>
         <td>ND</td>
         <td>1-8</td>
@@ -112,18 +112,18 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>values</td>
         <td>输入</td>
-        <td>公式中的values。</td>
+        <td>公式中的 values。</td>
         <td> - </td>
-        <td>和selfRef一致</td>
+        <td>和 selfRef 一致</td>
         <td>ND</td>
-        <td>维度数 = indices广播后维度数 + (selfRef维度数 - indices个数)</td>
+        <td>维度数 = indices 广播后维度数 + (selfRef 维度数 - indices 个数)</td>
         <td>√</td>
       </tr>
       <tr>
         <td>accumulate</td>
         <td>输入</td>
-        <td>累加或更新的操作类型标志位，Host侧的布尔值。</td>
-        <td><ul><li>accumulate为True时为累加；</li><li>accumulate为False时为更新。</li></ul></td>
+        <td>累加或更新的操作类型标志位，Host 侧的布尔值。</td>
+        <td><ul><li>accumulate 为 True 时为累加；</li><li>accumulate 为 False 时为更新。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -132,8 +132,8 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>unsafe</td>
         <td>输入</td>
-        <td>检查索引是否在有效范围内标志位。</td>
-        <td><ul><li>unsafe为True时，索引越界会直接报错退出执行；</li><li>当unsafe为False时，如果出现了索引越界，就可能出现运行时异常。</li></ul></td>
+        <td>是否跳过索引越界检查的标志位。</td>
+        <td><ul><li>unsafe 为 True 时，不检查索引是否越界；</li><li>unsafe 为 False 时，检查索引是否越界。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -142,7 +142,7 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>workspaceSize</td>
         <td>输出</td>
-        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>返回需要在 Device 侧申请的 workspace 大小。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -152,7 +152,7 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>executor</td>
         <td>输出</td>
-        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>返回 op 执行器，包含了算子计算流程。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -162,15 +162,15 @@ aclnnStatus aclnnIndexPutImpl(
     </tbody></table>
 
     <!-- npu="910" id7 -->
-    - <term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
+    - <term>Atlas 训练系列产品</term>：数据类型不支持 BFLOAT16。
     <!-- end id7 -->
     <!-- npu="950" id8 -->
-    - <term>Ascend 950PR/Ascend 950DT</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
+    - <term>Ascend 950PR/Ascend 950DT</term>：当 accumulate 为 False，且 indices 有重复索引值的时候，结果不保序。
     <!-- end id8 -->
 
 * **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn 返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
@@ -188,24 +188,24 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的selfRef、indices、values是空指针时。</td>
+      <td>传入的 selfRef、indices、values 是空指针时。</td>
       </tr>
       <tr>
       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="6">161002</td>
-      <td>selfRef、values、indices的数据类型不在支持的范围之内。</td>
+      <td>selfRef、values、indices 的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
-      <td>selfRef和values数据类型不同。</td>
+      <td>selfRef 和 values 数据类型不同。</td>
       </tr>
       <tr>
-      <td>selfRef维度数超过8维。</td>
+      <td>selfRef 维度数超过 8 维。</td>
       </tr>
       <tr>
-      <td>indices中Tensor个数超过selfRef维度数。</td>
+      <td>indices 中 Tensor 个数超过 selfRef 维度数。</td>
       </tr>
       <tr>
-      <td>indices中BOOL类型索引（掩码）的shape与selfRef对应维度不一致时。</td>
+      <td>indices 中 BOOL 类型索引（掩码）的 shape 与 selfRef 对应维度不一致时。</td>
       </tr>
     </tbody>
     </table>
@@ -228,52 +228,52 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
       <td>workspace</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。</td>
+      <td>在 Device 侧申请的 workspace 内存地址。</td>
       </tr>
       <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnIndexPutImplGetWorkspaceSize获取。</td>
+      <td>在 Device 侧申请的 workspace 大小，由第一段接口 aclnnIndexPutImplGetWorkspaceSize 获取。</td>
       </tr>
       <tr>
       <td>executor</td>
       <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
+      <td>op 执行器，包含了算子计算流程。</td>
       </tr>
       <tr>
       <td>stream</td>
       <td>输入</td>
-      <td>指定执行任务的Stream。</td>
+      <td>指定执行任务的 Stream。</td>
       </tr>
       </tbody>
     </table>
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn 返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
-  - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnIndexPutImpl 默认非确定性实现，支持通过 aclrtCtxSetSysParamOpt 开启确定性。
 
-- 输入参数selfRef, indices, values一般有以下约束：
-  - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
-  - 当indices数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致。例如selfRef的shape为(3,4,5)，indices包含两个BOOL类型的Tensor，则第一个掩码的shape必须为(3,)，第二个掩码的shape必须为(4,)。
-  - values的维度需满足以下公式或广播后满足以下公式：
+- 输入参数 selfRef、indices、values 一般有以下约束：
+  - indices 中的 Tensor 个数不能超过 selfRef 的维度（最大 8 维）。
+  - 当 indices 数据类型为 BOOL 时，各 Tensor 作为掩码输入，按顺序依次对应 selfRef 的维度，每个掩码 Tensor 的各维度大小必须与 selfRef 中对应位置的维度大小完全一致。例如 selfRef 的 shape 为 (3,4,5)，indices 包含两个 BOOL 类型的 Tensor，则第一个掩码的 shape 必须为 (3,)，第二个掩码的 shape 必须为 (4,)。
+  - values 的维度需满足以下公式或广播后满足以下公式：
       - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
-      - 其意义是values前一半维度需要与indices中的Tensor维度相同（indices中的Tensor会广播成相同shape），后一半维度需要与selfRef维度扣除indices中Tensor个数后相同。
+      - 其意义是 values 前一半维度需要与 indices 中的 Tensor 维度相同（indices 中的 Tensor 会广播成相同 shape），后一半维度需要与 selfRef 维度扣除 indices 中 Tensor 个数后相同。
 
-- 非连续Tensor支持：
-  - selfRef、indices、values均支持非连续Tensor（即strides不满足连续存储条件的Tensor）。
+- 非连续 Tensor 支持：
+  - selfRef、indices、values 均支持非连续 Tensor（即 strides 不满足连续存储条件的 Tensor）。
   - 非连续场景有以下限制条件：
-      - selfRef、indices、values的维度数均不超过4维。
-      - 当accumulate为True且数据类型为FLOAT16/BFLOAT16/INT8/UINT8时，非连续优化不生效（走高精度路径）。
+      - selfRef、indices、values 的维度数均不超过 4 维。
+      - 当 accumulate 为 True 且数据类型为 FLOAT16/BFLOAT16/INT8/UINT8 时，非连续优化不生效（走高精度路径）。
 
 - 索引元素数量限制：
-  - 一般情况下，单个index Tensor的元素数量不超过60,000,000。
-  - 高维场景有更严格的限制：5维不超过54,247,424；6维不超过48,611,328；7维不超过44,384,256；8维不超过40,861,696。
-  - 使用IndexPutWithSortV2优化路径时，索引取值范围不超过16,777,216，self尾轴元素数不超过2,147,483,647。
+  - 一般情况下，单个 index Tensor 的元素数量不超过 60,000,000。
+  - 高维场景有更严格的限制：5 维不超过 54,247,424；6 维不超过 48,611,328；7 维不超过 44,384,256；8 维不超过 40,861,696。
+  - 使用 IndexPutWithSortV2 优化路径时，索引取值范围不超过 16,777,216，self 尾轴元素数不超过 2,147,483,647。
 
 ## 调用示例
 
@@ -320,33 +320,33 @@ template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                  aclDataType dataType, aclTensor** tensor) {
   auto size = GetShapeSize(shape) * sizeof(T);
-  // 调用aclrtMalloc申请Device侧内存
+  // 调用 aclrtMalloc 申请 Device 侧内存
   auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-  // 调用aclrtMemcpy将Host侧数据拷贝到Device侧内存上
+  // 调用 aclrtMemcpy 将 Host 侧数据拷贝到 Device 侧内存上
   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-  // 计算连续tensor的strides
+  // 计算连续 tensor 的 strides
   std::vector<int64_t> strides(shape.size(), 1);
   for (int64_t i = shape.size() - 2; i >= 0; i--) {
     strides[i] = shape[i + 1] * strides[i + 1];
   }
-  // 调用aclCreateTensor接口创建aclTensor
+  // 调用 aclCreateTensor 接口创建 aclTensor
   *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                            shape.data(), shape.size(), *deviceAddr);
   return 0;
 }
 
 int main() {
-  // 1.（固定写法）device/stream初始化,参考acl API手册
-  // 根据自己的实际device填写deviceId
+  // 1.（固定写法）device/stream 初始化,参考 acl API 手册
+  // 根据自己的实际 device 填写 deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
-  // check根据自己的需要处理
+  // check 根据自己的需要处理
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-  // 2. 构造输入与输出，需要根据API的接口自定义构造
+  // 2. 构造输入与输出，需要根据 API 的接口自定义构造
   std::vector<int64_t> selfShape = {3, 4};
   std::vector<int64_t> indexShape = {1};
   std::vector<int64_t> valueShape = {1};
@@ -362,10 +362,10 @@ int main() {
   std::vector<float> valueHostData = {1};
   std::vector<int64_t> indexOneHostData = {0};
   std::vector<int64_t> indexTwoHostData = {2};
-  // 创建self aclTensor
+  // 创建 self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建index aclTensor
+  // 创建 index aclTensor
   ret = CreateAclTensor(indexOneHostData, indexShape, &indexOneDeviceAddr, aclDataType::ACL_INT64, &indexOne);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(indexTwoHostData, indexShape, &indexTwoDeviceAddr, aclDataType::ACL_INT64, &indexTwo);
@@ -379,26 +379,26 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
 
-  // aclnnIndexPutImpl接口调用示例
-  // 3.调用CANN算子库API，需要修改为具体的算子接口
-  // 调用aclnnIndexPutImpl第一段接口
+  // aclnnIndexPutImpl 接口调用示例
+  // 3. 调用 CANN 算子库 API，需要修改为具体的算子接口
+  // 调用 aclnnIndexPutImpl 第一段接口
   ret = aclnnIndexPutImplGetWorkspaceSize(self, indexTensorList, value, true, false, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplGetWorkspaceSizefailed. ERROR: %d\n", ret); return ret);
-  // 根据第一段接口计算出的workspaceSize申请device内存
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  // 根据第一段接口计算出的 workspaceSize 申请 device 内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  // 调用aclnnIndexPutImpl第二段接口
+  // 调用 aclnnIndexPutImpl 第二段接口
   ret = aclnnIndexPutImpl(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplfailed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImpl failed. ERROR: %d\n", ret); return ret);
 
   // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
+  // 5. 获取输出的值，将 Device 侧内存上的结果拷贝至 Host 侧，需要根据具体 API 的接口定义修改
   auto size = GetShapeSize(selfShape);
   std::vector<float> resultData(size, 0);
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), selfDeviceAddr, size * sizeof(float),
@@ -408,12 +408,12 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. 释放aclTensor，需要根据具体API的接口定义修改
+  // 6. 释放 aclTensor，需要根据具体 API 的接口定义修改
   aclDestroyTensor(self);
   aclDestroyTensorList(indexTensorList);
   aclDestroyTensor(value);
 
-  // 7.释放device资源，需要根据具体API的接口定义修改
+  // 7. 释放 device 资源，需要根据具体 API 的接口定义修改
   aclrtFree(selfDeviceAddr);
   aclrtFree(indexOneDeviceAddr);
   aclrtFree(indexTwoDeviceAddr);
