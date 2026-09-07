@@ -93,7 +93,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>
           数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。
         </td>
-        <td>FLOAT8_E4M3FN</td>
+        <td>FLOAT8_E4M3FN、FLOAT4_E2M1</td>
         <td>ND</td>
         <td>3</td>
         <td>√</td>
@@ -108,7 +108,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
             <li>x2的k维度需要与x1的K维度大小相等。</li>
         </ul>
         </td>
-        <td>FLOAT8_E4M3FN</td>
+        <td>FLOAT8_E4M3FN、FLOAT4_E2M1</td>
         <td>NZ</td>
         <td>5</td>
         <td>√</td>
@@ -352,6 +352,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
 - <term>Ascend 950PR/Ascend 950DT</term>：
   - x1只支持3维, x2只支持昇腾私有格式，调用此接口之前，必须完成x2从ND到昇腾私有格式的转换。
   - K仅支持64的倍数。groupSize的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
+  - x1/x2输入支持FLOAT8_E4M3FN、FLOAT4_E2M1数据类型，x1Scale/x2Scale仅支持FLOAT8_E8M0类型。
   - groupSize相关约束：
     - 仅在MX量化场景中生效。
     - 传入的groupSize内部会按如下公式分解得到groupSizeM、groupSizeN、groupSizeK，当其中有1个或多个为0，会根据x1/x2/x1Scale/x2Scale输入shape重新设置groupSizeM、groupSizeN、groupSizeK用于计算。原理：假设groupSizeM=0，表示M方向量化分组值由接口推断，推断公式为groupSizeM = M / scaleM（需保证M能被scaleM整除），其中M与x1 shape中的M一致，scaleM与x1Scale shape中的M一致。
