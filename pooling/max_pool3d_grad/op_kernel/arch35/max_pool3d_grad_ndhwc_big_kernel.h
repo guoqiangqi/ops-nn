@@ -711,12 +711,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         __VEC_SCOPE__
         {
             uint32_t maskCount = static_cast<uint32_t>(vc);
-            Reg::MaskReg maskT = Reg::UpdateMask<T>(maskCount);
+            Reg::MaskReg maskI32Fwd = Reg::UpdateMask<int32_t>(maskCount);
             Reg::RegTensor<T> xReg, maxReg;
             Reg::RegTensor<int32_t> idxReg, candReg;
             Reg::MaskReg gtMask, neMask, updMask;
-            Reg::Duplicate(maxReg, AscendC::NumericLimits<T>::NegativeInfinity(), maskT);
-            Reg::MaskReg maskI32Fwd = Reg::UpdateMask<int32_t>(maskCount);
+            Reg::Duplicate(maxReg, AscendC::NumericLimits<T>::NegativeInfinity(), maskI32Fwd);
             Reg::Duplicate(idxReg, static_cast<int32_t>(curOriginIndex), maskI32Fwd);
             for (uint16_t d = 0; d < static_cast<uint16_t>(curKD); d++) {
                 for (uint16_t h = 0; h < static_cast<uint16_t>(curKH); h++) {
@@ -724,9 +723,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         auto srcAddr = xLocalAddr + d * planeStride + h * rowStride + c0;
                         Reg::AddrReg offset = Reg::CreateAddrReg<T>(w, static_cast<uint32_t>(cAlignedC));
                         Reg::LoadAlign(xReg, srcAddr, offset);
-                        Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, maskT);
-                        Reg::Compare<T, CMPMODE::NE>(neMask, xReg, xReg, maskT);
-                        Reg::MaskOr(updMask, gtMask, neMask, maskT);
+                        Reg::Compare<T, CMPMODE::GT>(gtMask, xReg, maxReg, maskI32Fwd);
+                        Reg::Compare<T, CMPMODE::NE>(neMask, xReg, xReg, maskI32Fwd);
+                        Reg::MaskOr(updMask, gtMask, neMask, maskI32Fwd);
                         Reg::Select(maxReg, xReg, maxReg, updMask);
                         Reg::Duplicate(candReg,
                                        static_cast<int32_t>(curOriginIndex +
@@ -747,10 +746,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                 Reg::RegTensor<T> lastValRegT;
                 Reg::LoadAlign(lastValRegT, (__ubuf__ T*)maxValAddr + c0);
                 Reg::MaskReg selReg;
-                Reg::Compare<T, CMPMODE::GT>(selReg, maxReg, lastValRegT, maskT);
+                Reg::Compare<T, CMPMODE::GT>(selReg, maxReg, lastValRegT, maskI32Fwd);
                 Reg::Select(idxReg, idxReg, lastIdxReg, selReg);
                 Reg::Select(maxReg, maxReg, lastValRegT, selReg);
-                Reg::StoreAlign((__ubuf__ T*)maxValAddr + c0, maxReg, maskT);
+                Reg::StoreAlign((__ubuf__ T*)maxValAddr + c0, maxReg, maskI32Fwd);
             }
             __ubuf__ uint32_t* idxDst = (__ubuf__ uint32_t*)(argmaxAddr + argmaxOffset + c0);
             Reg::StoreUnAlign<uint32_t>(idxDst, idxStoreU32, u0, static_cast<uint32_t>(vc));
