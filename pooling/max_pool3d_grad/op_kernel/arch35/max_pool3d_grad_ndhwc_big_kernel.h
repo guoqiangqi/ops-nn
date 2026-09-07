@@ -95,6 +95,8 @@ private:
     __aicore__ inline void BackwardScatter();
     __aicore__ inline void CopyInGrad();
     __aicore__ inline void BackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
+    __aicore__ inline void GradientAccNdhwc(__ubuf__ float* yAddr, Reg::RegTensor<float>& gradReg,
+                                            Reg::RegTensor<int32_t>& scatterIndexReg, Reg::MaskReg& pregRes);
     __aicore__ inline void CopyOut();
 
     // 辅助方法
@@ -801,6 +803,17 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 // escalating the W concurrency until one register is filled.
 
 template <typename T, typename INDEX_T, uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::GradientAccNdhwc(
+    __ubuf__ float* yAddr, Reg::RegTensor<float>& gradReg, Reg::RegTensor<int32_t>& scatterIndexReg,
+    Reg::MaskReg& pregRes)
+{
+    Reg::RegTensor<float> scatterAccResReg;
+    Reg::DataCopyGather(scatterAccResReg, yAddr, (Reg::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
+    Reg::Add(scatterAccResReg, scatterAccResReg, gradReg, pregRes);
+    Reg::DataCopyScatter(yAddr, scatterAccResReg, (Reg::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
+}
+
+template <typename T, typename INDEX_T, uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::BackwardCompute(
     __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
@@ -813,15 +826,15 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         concW32 = 1;
     }
     int64_t concW = concW32;
-    int64_t yPlaneHw = wOutputActual_ * cOutputAligned_;
-    int64_t yPlaneD = hOutputActual_ * yPlaneHw;
-    int64_t inHw = tilingData_.base.hOutput * tilingData_.base.wOutput;
-    int64_t inW = tilingData_.base.wOutput;
-    int64_t flatBase = (dAxisIndex_ * dOutputActual_) * inHw + (hAxisIndex_ * hOutputActual_) * inW +
-                       wAxisIndex_ * wOutputActual_;
-    int32_t yTilePerN_ = static_cast<int32_t>(static_cast<uint32_t>(tilingData_.base.outputBufferSize) /
-                                              static_cast<uint32_t>(sizeof(float)) /
-                                              static_cast<uint32_t>(nOutputActual_));
+    int32_t yPlaneHw = static_cast<int32_t>(wOutputActual_ * cOutputAligned_);
+    int32_t yPlaneD = static_cast<int32_t>(hOutputActual_ * yPlaneHw);
+    int32_t inHw = static_cast<int32_t>(tilingData_.base.hOutput * tilingData_.base.wOutput);
+    int32_t inW = static_cast<int32_t>(tilingData_.base.wOutput);
+    int32_t flatBase = static_cast<int32_t>((dAxisIndex_ * dOutputActual_) * inHw +
+                                            (hAxisIndex_ * hOutputActual_) * inW + wAxisIndex_ * wOutputActual_);
+    int32_t yTilePerN = static_cast<int32_t>(static_cast<uint32_t>(tilingData_.base.outputBufferSize) /
+                                             static_cast<uint32_t>(sizeof(float)) /
+                                             static_cast<uint32_t>(nOutputActual_));
 
     for (int32_t nIdx = 0; nIdx < static_cast<int32_t>(nOutputActual_); nIdx++) {
         for (int32_t dIdx = 0; dIdx < static_cast<int32_t>(dArgmaxActual_); dIdx++) {
@@ -830,95 +843,73 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     int32_t conc = static_cast<int32_t>(wArgmaxActual_ - wBase < concW ? wArgmaxActual_ - wBase :
                                                                                          concW);
                     uint32_t mk = static_cast<uint32_t>(conc * cCnt);
+                    int32_t gradBase = static_cast<int32_t>(((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) *
+                                                                wArgmaxActual_ * cOutputAligned_ +
+                                                            wBase * cOutputAligned_);
+                    int32_t amBase = static_cast<int32_t>(((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) *
+                                                              wArgmaxActual_ * cCnt +
+                                                          wBase * cCnt);
+                    __ubuf__ float* yTileAddr = yAddr + nIdx * yTilePerN;
                     __VEC_SCOPE__
                     {
-                        uint32_t maskCount = mk;
-                        Reg::MaskReg mask = Reg::UpdateMask<T>(maskCount);
-                        Reg::MaskReg maskI32 = Reg::UpdateMask<int32_t>(maskCount);
-                        Reg::MaskReg maskF32 = Reg::UpdateMask<float>(maskCount);
-                        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-                        Reg::RegTensor<int32_t> amReg, relReg, dTmp, hTmp, remReg, tmpReg, offReg;
-                        Reg::RegTensor<int32_t> segReg, segIncReg, constReg;
-                        Reg::RegTensor<int32_t> laneIdxReg;
-                        Reg::RegTensor<T> gReg;
-                        Reg::RegTensor<float> gF32Reg, accReg;
-                        // lane -> (window index in batch, channel) decomposition
+                        Reg::RegTensor<computeType> gradReg;
+                        Reg::RegTensor<int32_t> argmaxReg;
+                        Reg::RegTensor<int32_t> relReg, dTmpReg, hTmpReg, remReg, tmpReg;
+                        Reg::RegTensor<int32_t> offReg;
+                        Reg::RegTensor<int32_t> segReg, segIncReg, laneIdxReg, cCntReg, cLaneReg;
+                        uint32_t maskT1 = mk;
+                        Reg::MaskReg pregT1 = Reg::UpdateMask<T>(maskT1);
+                        uint32_t maskI32 = mk;
+                        Reg::MaskReg pregI32 = Reg::UpdateMask<int32_t>(maskI32);
+                        uint32_t maskF32 = mk;
+                        Reg::MaskReg pregF32 = Reg::UpdateMask<float>(maskF32);
+                        Reg::MaskReg allMaskU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
                         Reg::Arange(laneIdxReg, 0);
-                        Reg::RegTensor<int32_t> cCntReg;
-                        Reg::Duplicate(cCntReg, static_cast<int32_t>(cCnt), maskI32);
-                        Reg::Div(segReg, laneIdxReg, cCntReg, maskI32);
-                        Reg::Muls(segIncReg, segReg, static_cast<int32_t>(cCnt), maskI32);
-                        Reg::RegTensor<int32_t> cLaneReg;
-                        Reg::Sub(cLaneReg, laneIdxReg, segIncReg, maskI32);
-                        // gather grads: grad tile offset = window * cAligned + channel
-                        Reg::Muls(offReg, segReg, static_cast<int32_t>(cOutputAligned_), maskI32);
-                        Reg::Add(offReg, offReg, cLaneReg, maskI32);
-                        int64_t gradBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ *
-                                               cOutputAligned_ +
-                                           wBase * cOutputAligned_;
-                        __ubuf__ T* gradBaseAddr = gradAddr + gradBase;
-                        if constexpr (std::is_same<T, float>::value) {
-                            Reg::DataCopyGather(gReg, gradBaseAddr, (Reg::RegTensor<uint32_t>&)offReg, mask);
+                        Reg::Duplicate(cCntReg, static_cast<int32_t>(cCnt), pregI32);
+                        Reg::Div(segReg, laneIdxReg, cCntReg, pregI32);
+                        Reg::Muls(segIncReg, segReg, static_cast<int32_t>(cCnt), pregI32);
+                        Reg::Sub(cLaneReg, laneIdxReg, segIncReg, pregI32);
+                        if constexpr (std::negation<std::is_same<T, float>>::value) {
+                            Reg::RegTensor<T> gradRegT1;
+                            Reg::RegTensor<int32_t> gradOffReg;
+                            Reg::RegTensor<uint16_t> gradOffU16;
+                            Reg::Muls(gradOffReg, segReg, static_cast<int32_t>(cOutputAligned_), pregI32);
+                            Reg::Add(gradOffReg, gradOffReg, cLaneReg, pregI32);
+                            Reg::Adds(gradOffReg, gradOffReg, gradBase, pregI32);
+                            Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(
+                                gradOffU16, (Reg::RegTensor<uint32_t>&)gradOffReg, allMaskU32);
+                            Reg::Pack(gradOffU16, (Reg::RegTensor<int32_t>&)gradOffU16);
+                            Reg::DataCopyGather(gradRegT1, gradAddr, gradOffU16, pregT1);
+                            Reg::UnPack((Reg::RegTensor<uint32_t>&)gradRegT1, (Reg::RegTensor<uint16_t>&)gradRegT1);
+                            Reg::Cast<computeType, T, ndhwcCastTraitValueToFloat>(gradReg, gradRegT1, allMaskU32);
                         } else {
-                            Reg::RegTensor<uint16_t> offU16Reg;
-                            Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(offU16Reg, (Reg::RegTensor<uint32_t>&)offReg,
-                                                                           maskAllU32);
-                            Reg::Pack(offU16Reg, (Reg::RegTensor<int32_t>&)offU16Reg);
-                            Reg::DataCopyGather(gReg, gradBaseAddr, offU16Reg, mask);
-                            Reg::UnPack((Reg::RegTensor<uint32_t>&)gReg, (Reg::RegTensor<uint16_t>&)gReg);
-                            Reg::Cast<float, T, ndhwcCastTraitValueToFloat>(gF32Reg, gReg, maskAllU32);
+                            Reg::Muls(offReg, segReg, static_cast<int32_t>(cOutputAligned_), pregI32);
+                            Reg::Add(offReg, offReg, cLaneReg, pregI32);
+                            Reg::Adds(offReg, offReg, gradBase, pregI32);
+                            Reg::DataCopyGather(gradReg, gradAddr, (Reg::RegTensor<uint32_t>&)offReg, pregT1);
                         }
-                        // gather argmax: packed layout window * cDim + channel
-                        Reg::Muls(offReg, segReg, static_cast<int32_t>(cCnt), maskI32);
-                        Reg::Add(offReg, offReg, cLaneReg, maskI32);
-                        int64_t amBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ *
-                                             cCnt +
-                                         wBase * cCnt;
-                        __ubuf__ INDEX_T* amBaseAddr = argmaxAddr + amBase;
-                        Reg::DataCopyGather(amReg, amBaseAddr, (Reg::RegTensor<uint32_t>&)offReg, mask);
-                        // rebase argmax to y-tile offset: d*yPlaneD + h*yPlaneHw + w*cAligned + cLane
-                        Reg::RegTensor<int32_t> baseReg, inHwReg, inWReg, yDReg, yHReg;
-                        Reg::Duplicate(baseReg, static_cast<int32_t>(flatBase), maskI32);
-                        Reg::Sub(relReg, amReg, baseReg, maskI32);
-                        Reg::RegTensor<int32_t> inHwDivReg;
-                        Reg::Duplicate(inHwDivReg, static_cast<int32_t>(inHw), maskI32);
-                        Reg::Div(dTmp, relReg, inHwDivReg, maskI32);
-                        Reg::Duplicate(inHwReg, static_cast<int32_t>(inHw), maskI32);
-                        Reg::Mul(tmpReg, dTmp, inHwReg, maskI32);
-                        Reg::Sub(remReg, relReg, tmpReg, maskI32);
-                        Reg::RegTensor<int32_t> inWDivReg;
-                        Reg::Duplicate(inWDivReg, static_cast<int32_t>(inW), maskI32);
-                        Reg::Div(hTmp, remReg, inWDivReg, maskI32);
-                        Reg::Duplicate(inWReg, static_cast<int32_t>(inW), maskI32);
-                        Reg::Mul(tmpReg, hTmp, inWReg, maskI32);
-                        Reg::Sub(remReg, remReg, tmpReg, maskI32);
-                        Reg::Duplicate(yDReg, static_cast<int32_t>(yPlaneD), maskI32);
-                        Reg::Mul(tmpReg, dTmp, yDReg, maskI32);
-                        Reg::Duplicate(yHReg, static_cast<int32_t>(yPlaneHw), maskI32);
-                        Reg::RegTensor<int32_t> hOffReg;
-                        Reg::Mul(hOffReg, hTmp, yHReg, maskI32);
-                        Reg::RegTensor<int32_t> cAlignReg;
-                        Reg::Duplicate(cAlignReg, static_cast<int32_t>(cOutputAligned_), maskI32);
-                        Reg::Mul(offReg, remReg, cAlignReg, maskI32);
-                        Reg::Add(offReg, offReg, hOffReg, maskI32);
-                        Reg::Add(offReg, offReg, tmpReg, maskI32);
-                        Reg::Add(offReg, offReg, cLaneReg, maskI32);
-                        // accumulate: Gather + Add + Scatter into y tile
-                        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-                        __ubuf__ float* yTileAddr = yAddr + nIdx * yTilePerN_;
-                        Reg::DataCopyGather(accReg, yTileAddr, (Reg::RegTensor<uint32_t>&)offReg, maskF32);
-                        if constexpr (std::is_same<T, float>::value) {
-                            Reg::Add(accReg, accReg, gReg, maskF32);
-                        } else {
-                            Reg::Add(accReg, accReg, gF32Reg, maskF32);
-                        }
-                        Reg::DataCopyScatter(yTileAddr, accReg, (Reg::RegTensor<uint32_t>&)offReg, maskF32);
-                        __ubuf__ int32_t* dbgAddr = (__ubuf__ int32_t*)helpBuf_.Get<int32_t>().GetPhyAddr();
-                        Reg::StoreAlign<int32_t>(dbgAddr, laneIdxReg, maskI32);
-                        Reg::StoreAlign<int32_t>(dbgAddr + 32, cLaneReg, maskI32);
-                        Reg::StoreAlign<int32_t>(dbgAddr + 64, amReg, maskI32);
-                        Reg::StoreAlign<int32_t>(dbgAddr + 96, offReg, maskI32);
+                        Reg::Muls(offReg, segReg, static_cast<int32_t>(cCnt), pregI32);
+                        Reg::Add(offReg, offReg, cLaneReg, pregI32);
+                        Reg::Adds(offReg, offReg, amBase, pregI32);
+                        Reg::DataCopyGather(argmaxReg, argmaxAddr, (Reg::RegTensor<uint32_t>&)offReg, pregI32);
+                        Reg::Adds(relReg, argmaxReg, -flatBase, pregI32);
+                        Reg::Duplicate(tmpReg, inHw, pregI32);
+                        Reg::Div(dTmpReg, relReg, tmpReg, pregI32);
+                        Reg::Muls(tmpReg, dTmpReg, inHw, pregI32);
+                        Reg::Sub(remReg, relReg, tmpReg, pregI32);
+                        Reg::Duplicate(tmpReg, inW, pregI32);
+                        Reg::Div(hTmpReg, remReg, tmpReg, pregI32);
+                        Reg::Muls(tmpReg, hTmpReg, inW, pregI32);
+                        Reg::Sub(remReg, remReg, tmpReg, pregI32);
+                        Reg::Muls(tmpReg, dTmpReg, yPlaneD, pregI32);
+                        Reg::Muls(hTmpReg, hTmpReg, yPlaneHw, pregI32);
+                        Reg::Muls(remReg, remReg, static_cast<int32_t>(cOutputAligned_), pregI32);
+                        Reg::Add(offReg, remReg, hTmpReg, pregI32);
+                        Reg::Add(offReg, offReg, tmpReg, pregI32);
+                        Reg::Add(offReg, offReg, cLaneReg, pregI32);
+                        GradientAccNdhwc(yTileAddr, gradReg, offReg, pregF32);
                     }
+                    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                 }
             }
         }
