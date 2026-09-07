@@ -857,22 +857,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         Reg::Sub(cLaneReg, laneIdxReg, segIncReg, pregI32);
                         if constexpr (std::negation<std::is_same<T, float>>::value) {
                             Reg::RegTensor<T> gradRegT1;
-                            Reg::RegTensor<int32_t> gradOffReg;
-                            Reg::RegTensor<uint16_t> gradOffU16;
-                            Reg::Muls(gradOffReg, segReg, static_cast<int32_t>(cOutputAligned_), pregI32);
-                            Reg::Add(gradOffReg, gradOffReg, cLaneReg, pregI32);
-                            Reg::Adds(gradOffReg, gradOffReg, gradBase, pregI32);
-                            Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(
-                                gradOffU16, (Reg::RegTensor<uint32_t>&)gradOffReg, allMaskU32);
-                            Reg::Pack(gradOffU16, (Reg::RegTensor<int32_t>&)gradOffU16);
-                            Reg::DataCopyGather(gradRegT1, gradAddr, gradOffU16, pregT1);
+                            Reg::DataCopy(gradRegT1, gradAddr + gradBase);
                             Reg::UnPack((Reg::RegTensor<uint32_t>&)gradRegT1, (Reg::RegTensor<uint16_t>&)gradRegT1);
                             Reg::Cast<computeType, T, ndhwcCastTraitValueToFloat>(gradReg, gradRegT1, allMaskU32);
                         } else {
-                            Reg::Muls(offReg, segReg, static_cast<int32_t>(cOutputAligned_), pregI32);
-                            Reg::Add(offReg, offReg, cLaneReg, pregI32);
-                            Reg::Adds(offReg, offReg, gradBase, pregI32);
-                            Reg::DataCopyGather(gradReg, gradAddr, (Reg::RegTensor<uint32_t>&)offReg, pregT1);
+                            Reg::DataCopy(gradReg, gradAddr + gradBase);
                         }
                         Reg::Muls(offReg, segReg, static_cast<int32_t>(cCnt), pregI32);
                         Reg::Add(offReg, offReg, cLaneReg, pregI32);
