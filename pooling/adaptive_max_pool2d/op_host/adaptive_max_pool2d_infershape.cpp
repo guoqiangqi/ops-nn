@@ -41,6 +41,9 @@ constexpr const char* kOpName = "AdaptiveMaxPool2d";
 namespace ops {
 static ge::graphStatus InferShape4AdaptiveMaxPool2d(gert::InferShapeContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     const gert::Shape* x_shape = context->GetInputShape(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
     gert::Shape* y_shape = context->GetOutputShape(Y_INDEX);
@@ -105,16 +108,7 @@ static ge::graphStatus InferDtype4AdaptiveMaxPool2d(gert::InferDataTypeContext* 
                              platform_info, optional_info) == ge::GRAPH_SUCCESS) &&
                         (platform_info.str_info.short_soc_version == "Ascend950");
     if (!is_ascend950) {
-        // A2/A3: ignore argmax_dtype attribute, replicate canndev infershape1.0 logic which infers from the current
-        // argmax TensorDesc dtype (DT_UNDEFINED -> INT32, DT_FLOAT -> INT64, otherwise keep).
-        const gert::CompileTimeTensorDesc* argmax_td = context->GetOutputDesc(INDEX_OUT_ARGMAX);
-        OP_CHECK_NULL_WITH_CONTEXT(context, argmax_td);
-        ge::DataType out1_dtype = argmax_td->GetDataType();
-        if (out1_dtype == ge::DT_UNDEFINED) {
-            context->SetOutputDataType(INDEX_OUT_ARGMAX, ge::DT_INT32);
-        } else if (out1_dtype == ge::DT_FLOAT) {
-            context->SetOutputDataType(INDEX_OUT_ARGMAX, ge::DT_INT64);
-        }
+        context->SetOutputDataType(INDEX_OUT_ARGMAX, ge::DT_INT64);
         return ge::GRAPH_SUCCESS;
     }
 
