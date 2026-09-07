@@ -126,9 +126,6 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
     if dtype_name == FP32_STR and enable_hf32:
         out = simulate_hf32_precision(out, short_soc_version)
 
-    if is_npu_dtype:
-        out = out.view(np.uint8)
-
     return out
 
 
