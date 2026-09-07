@@ -37,6 +37,6 @@ REGISTER_CUSTOM_OP("DynamicRNNV2")
 REGISTER_CUSTOM_OP("DynamicRNNV2")
     .FrameworkType(TENSORFLOW)
     .OriginOpType("DynamicRnnv2WithSeqlength")
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
+    .ParseParamsFn(AutoMappingFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

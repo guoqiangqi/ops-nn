@@ -83,14 +83,8 @@ static Status DynamicRNNParserParams(const std::vector<ge::Operator>& inside_nod
 REGISTER_CUSTOM_OP("DynamicRNN")
     .FrameworkType(TENSORFLOW)
     .OriginOpType("DynamicRNN")
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
+    .ParseParamsFn(AutoMappingFn)
     .FusionParseParamsFn(DynamicRNNParserParams)
     .ImplyType(ImplyType::TVM);
 
-// 来自 dynamic_rnn_tf_plugin.cc：DynamicRnn（保持原独立注册语义，不附加融合解析）
-REGISTER_CUSTOM_OP("DynamicRNN")
-    .FrameworkType(TENSORFLOW)
-    .OriginOpType("DynamicRnn")
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
-    .ImplyType(ImplyType::TVM);
 } // namespace domi
