@@ -346,10 +346,10 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_local_deterministic_base_a_is_at_
     EXPECT_GE(result.baseA * static_cast<int64_t>(sizeof(int64_t)), 32);
 }
 
-TEST_F(ScatterElementsV2WithSortedTiling, test_force_global_when_local_base_s_cannot_cover_scatter_axis)
+TEST_F(ScatterElementsV2WithSortedTiling, test_keep_local_when_base_s_cannot_cover_and_sort_admission_fails)
 {
-    // outerAxis=200 makes the original 50x production admission fail, while midAxis=8192
-    // cannot fit in one local tile when baseA must occupy at least 32 bytes.
+    // outerAxis=200 makes the 50x production admission fail, while midAxis=8192 cannot fit in one local tile
+    // when baseA must occupy at least 32 bytes. baseS coverage alone must not force the global sort template.
     gert::StorageShape dataShape = {{200, 8192}, {200, 8192}};
     gert::StorageShape indicesShape = {{200, 8192}, {200, 8192}};
     gert::StorageShape updatesShape = {{200, 8192}, {200, 8192}};
@@ -357,7 +357,9 @@ TEST_F(ScatterElementsV2WithSortedTiling, test_force_global_when_local_base_s_ca
     RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, dataShape, indicesShape, updatesShape, 1, "none",
                             1, result);
     EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, 2000004UL);
+    EXPECT_EQ(result.tilingKey, 1000004UL);
+    EXPECT_LT(result.baseS, 8192);
+    EXPECT_GE(result.baseA * static_cast<int64_t>(sizeof(int32_t)), 32);
 }
 
 TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_not_deterministic)

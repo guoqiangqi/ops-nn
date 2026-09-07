@@ -161,9 +161,7 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     }
 
     // 全局排序模板 dtype/reduction 资格：none 支持所有合法 dtype，add 支持
-    // FP16/FP32/BF16 + int8/int16/int32。实际选择仍由 DoOpTiling 中的生产准入决定；
-    // 当局部模板在 baseA 至少 32B 的约束下无法让 baseS 覆盖完整 scatter 轴时，
-    // 在该资格范围内强制尝试全局排序。
+    // FP16/FP32/BF16 + int8/int16/int32。实际选择仍由 DoOpTiling 中的生产准入决定。
     bool isSortDetermDtype = (reduction_ == REDUCTION_NONE) ||
                              (reduction_ == REDUCTION_ADD &&
                               SCAT_ELE_SORT_DETERM_DTYPE.find(dtype_) != SCAT_ELE_SORT_DETERM_DTYPE.end());
@@ -559,7 +557,6 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
     }
 
     // === 局部确定性模板：先在 baseA 至少占 32B 的约束下最大化 baseS。===
-    bool localCanCoverFullS = false;
     int64_t localADim = 0;
     int64_t minBaseA = 0;
     int64_t maxSortDim = 0;
@@ -570,8 +567,6 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         maxSortDim = ubSize_ / sortElementSize;
         int64_t maxBaseS = maxSortDim / minBaseA;
         baseS_ = FindMaxBaseSize(1, std::min(midAxis_, maxBaseS), minBaseA);
-        localCanCoverFullS = baseS_ >= midAxis_;
-
         if (baseS_ > 0) {
             int64_t aSplitDim = afterAxis_;
             if (preAxis_ > afterAxis_) {
@@ -602,10 +597,8 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         }
     }
 
-    // 没有局部确定性实现，或 32B baseA 约束下 baseS 无法覆盖完整 scatter 轴时，
-    // 在 dtype/reduction 支持范围内强制尝试全局排序；其余案例沿用生产准入条件。
-    bool shouldUseGlobalSort = isSortDeterministic_ && (!isDeterministic_ || !localCanCoverFullS ||
-                                                        IsSortTemplateAdmitted(indicesUsedCoreNum_));
+    // 全局排序仅沿用生产准入条件；局部 baseS 是否覆盖完整 scatter 轴不改变模板路由。
+    bool shouldUseGlobalSort = isSortDeterministic_ && IsSortTemplateAdmitted(indicesUsedCoreNum_);
     if (shouldUseGlobalSort) {
         isSortDeterm_ = true;
         const int64_t globalSortUbSize = platformUbSize_ - STATIC_UB_ESTIMATE;
