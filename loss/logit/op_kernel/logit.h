@@ -302,7 +302,8 @@ private:
     AscendC::LocalTensor<T> xLocal;
     AscendC::LocalTensor<float> outLocal;
 
-    AscendC::GlobalTensor<T> inputGm, AscendC::GlobalTensor<float> outGm;
+    AscendC::GlobalTensor<T> inputGm;
+    AscendC::GlobalTensor<float> outGm;
     uint64_t coreDataNum = 0;
     uint64_t tileNum = 0;
     uint64_t tileDataNum = 0;
@@ -426,32 +427,6 @@ __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
     PipeBarrier<PIPE_V>();
     AscendC::Ln(outLocal, tmp0Local, this->processDataNum);
     PipeBarrier<PIPE_V>();
-
-    /*
-    if constexpr (std::is_same_v<T, int16_t>) {
-        AscendC::Cast(outLocal, tmp1Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
-    } else if constexpr (std::is_same_v<T, int8_t>) {
-        AscendC::Cast(tmp2Local, tmp1Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Cast(outLocal, tmp2Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
-    } else if constexpr (std::is_same_v<T, uint8_t>) {
-        AscendC::Cast(tmp0Local.ReinterpretCast<int32_t>(), tmp1Local, AscendC::RoundMode::CAST_TRUNC,
-                      this->processDataNum);
-        PipeBarrier<PIPE_V>();
-        AscendC::ShiftLeft(tmp1Local.ReinterpretCast<uint32_t>(), tmp0Local.ReinterpretCast<uint32_t>(),
-                           static_cast<uint32_t>(24), this->processDataNum);
-
-        PipeBarrier<PIPE_V>();
-        AscendC::ShiftRight(tmp0Local.ReinterpretCast<uint32_t>(), tmp1Local.ReinterpretCast<uint32_t>(),
-                            static_cast<uint32_t>(24), this->processDataNum);
-        PipeBarrier<PIPE_V>();
-        AscendC::Cast(tmp1Local, tmp0Local.ReinterpretCast<int32_t>(), AscendC::RoundMode::CAST_NONE,
-                      this->processDataNum);
-        PipeBarrier<PIPE_V>();
-        AscendC::Cast(tmp2Local, tmp1Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        PipeBarrier<PIPE_V>();
-        AscendC::Cast(outLocal, tmp2Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
-    }
-    */
 
     outQueueY.EnQue<float>(outLocal);
     inQueueX.FreeTensor(xLocal);
