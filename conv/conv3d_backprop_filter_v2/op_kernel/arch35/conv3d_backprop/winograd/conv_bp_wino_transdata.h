@@ -44,7 +44,7 @@ public:
     }
 
     __aicore__ inline void TransData2NC1HWC0(__gm__ T* in, __gm__ T* out, uint32_t n, uint32_t c, uint32_t h,
-                                             uint32_t w, bool disableInputL2Cache)
+                                             uint32_t w, bool disableInputL2Cache, uint32_t srcD = 1, uint32_t dIdx = 0)
     {
         GlobalTensor<T> src, dst;
         src.SetGlobalBuffer(in);
@@ -62,6 +62,7 @@ public:
         const uint32_t cBlockCnt = Ops::Base::CeilDiv(c, blockC);
         const uint32_t hwBlockCnt = Ops::Base::CeilDiv(hw, blockHW);
         const uint32_t totalTasks = cBlockCnt * hwBlockCnt * n;
+        const uint32_t srcDStride = srcD * hw;
 
         for (uint32_t i = AicCoreId(); i < totalTasks; i += coreNum) {
             uint32_t hwBlockIdx = i % hwBlockCnt;
@@ -78,8 +79,7 @@ public:
             LocalTensor<T> ub(TPosition::VECIN, pingPongFlag_ * UB_HALF_BYTES, UB_HALF_BYTES);
 
             if ASCEND_IS_AIC {
-                // dn2nz拷贝进l1没法直接考出去，得传到ub
-                CopyInDN2NZ2UB(src, l1, ub, c, hw, nIdx, cIdx, hwIdx, cLen, hwLen);
+                CopyInDN2NZ2UB(src, l1, ub, c, hw, nIdx, cIdx, hwIdx, cLen, hwLen, srcDStride, dIdx);
             }
             if ASCEND_IS_AIV {
                 CopyOutInAiv(dst, ub, c, hw, nIdx, cIdx, hwIdx, cLen, hwLen);
@@ -135,7 +135,8 @@ private:
 
     __aicore__ inline void CopyInDN2NZ2UB(const GlobalTensor<T>& src, const LocalTensor<T>& l1,
                                           const LocalTensor<T>& ub, uint32_t c, uint32_t hw, uint32_t nIdx,
-                                          uint32_t cIdx, uint32_t hwIdx, uint32_t cLen, uint32_t hwLen)
+                                          uint32_t cIdx, uint32_t hwIdx, uint32_t cLen, uint32_t hwLen,
+                                          uint32_t srcDStride = 0, uint32_t dIdx = 0)
     {
         const TEventID mte12mte2 = mte12mte2_[pingPongFlag_];
         const TEventID mte22mte1 = mte22mte1_[pingPongFlag_];
@@ -146,12 +147,13 @@ private:
         dn2nz.dnNum = 1;
         dn2nz.dValue = cLen;
         dn2nz.nValue = hwLen;
-        dn2nz.srcDValue = hw;
+        dn2nz.srcDValue = (srcDStride > 0) ? srcDStride : hw;
         dn2nz.dstNzC0Stride = hwLen;
         dn2nz.dstNzNStride = 1;
 
-        uint64_t gmOffset = static_cast<uint64_t>(nIdx) * c * hw + static_cast<uint64_t>(cIdx) * hw +
-                            static_cast<uint64_t>(hwIdx);
+        uint64_t gmOffset = static_cast<uint64_t>(nIdx) * c * ((srcDStride > 0) ? srcDStride : hw) +
+                            static_cast<uint64_t>(cIdx) * ((srcDStride > 0) ? srcDStride : hw) +
+                            static_cast<uint64_t>(dIdx) * hw + static_cast<uint64_t>(hwIdx);
 
         DataCopy(l1, src[gmOffset], dn2nz);
 
