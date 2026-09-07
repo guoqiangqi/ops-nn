@@ -50,7 +50,10 @@ __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_
  * \brief Promote half/bf16 to float32 for precision
  */
 template <typename T>
-__simt_callee__ inline float PromoteToFloat(T val);
+__simt_callee__ inline float PromoteToFloat(T val)
+{
+    return static_cast<float>(val);
+}
 
 template <>
 __simt_callee__ inline float PromoteToFloat<half>(half val)
@@ -71,10 +74,42 @@ __simt_callee__ inline float PromoteToFloat<float>(float val)
 }
 
 /**
- * \brief Cast float32 back to half/bf16
+ * \brief Cast float32 back to the output type
  */
 template <typename T>
-__simt_callee__ inline T CastFromFloat(float val);
+__simt_callee__ inline T CastFromFloat(float val)
+{
+    // Match arch22 CAST_RINT: round to nearest even and saturate when the
+    // floating-point result cannot be represented by the destination integer.
+    float rounded = rintf(val);
+    if (isnan(rounded)) {
+        return static_cast<T>(0);
+    }
+
+    if constexpr (std::is_same_v<T, int8_t>) {
+        if (rounded > 127.0f) {
+            return static_cast<int8_t>(127);
+        }
+        if (rounded < -128.0f) {
+            return static_cast<int8_t>(-128);
+        }
+    } else if constexpr (std::is_same_v<T, uint8_t>) {
+        if (rounded > 255.0f) {
+            return static_cast<uint8_t>(255);
+        }
+        if (rounded < 0.0f) {
+            return static_cast<uint8_t>(0);
+        }
+    } else if constexpr (std::is_same_v<T, int16_t>) {
+        if (rounded > 32767.0f) {
+            return static_cast<int16_t>(32767);
+        }
+        if (rounded < -32768.0f) {
+            return static_cast<int16_t>(-32768);
+        }
+    }
+    return static_cast<T>(rounded);
+}
 
 template <>
 __simt_callee__ inline half CastFromFloat<half>(float val)
