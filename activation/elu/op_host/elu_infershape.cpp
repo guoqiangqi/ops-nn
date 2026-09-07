@@ -27,7 +27,7 @@ static ge::graphStatus InferShapeAndType4Elu(ge::Operator& op)
     outputDesc.SetShape(inputDesc.GetShape());
     outputDesc.SetOriginShape(inputDesc.GetOriginShape());
     outputDesc.SetDataType(inputDesc.GetDataType());
-    return op.UpdateOutputDesc(0, outputDesc);
+    return op.UpdateOutputDesc(0U, outputDesc);
 }
 
 COMMON_INFER_FUNC_REG(Elu, InferShapeAndType4Elu);

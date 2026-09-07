@@ -68,7 +68,7 @@ static ge::graphStatus InferShapeAndTypeForGatherV2(ge::Operator& op)
         outputDesc.SetShape(ge::Shape(ge::UNKNOWN_RANK));
         outputDesc.SetOriginShape(ge::Shape(ge::UNKNOWN_RANK));
         outputDesc.SetDataType(xDesc.GetDataType());
-        return op.UpdateOutputDesc(0, outputDesc);
+        return op.UpdateOutputDesc(0U, outputDesc);
     }
     if (xDims.empty()) {
         xDims.push_back(1);
@@ -106,7 +106,7 @@ static ge::graphStatus InferShapeAndTypeForGatherV2(ge::Operator& op)
     outputDesc.SetShape(ge::Shape(outputDims));
     outputDesc.SetOriginShape(ge::Shape(outputDims));
     outputDesc.SetDataType(xDesc.GetDataType());
-    return op.UpdateOutputDesc(0, outputDesc);
+    return op.UpdateOutputDesc(0U, outputDesc);
 }
 
 COMMON_INFER_FUNC_REG(GatherV2, InferShapeAndTypeForGatherV2);

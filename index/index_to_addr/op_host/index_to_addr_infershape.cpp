@@ -17,6 +17,7 @@
 #include "graph/operator_reg.h"
 #include "register/op_impl_registry.h"
 
+using namespace ge;
 namespace ops {
 namespace {
 constexpr size_t kAttrBlockSizeIdx = 1U;
@@ -37,7 +38,7 @@ static ge::graphStatus InferShapeAndTypeForIndexToAddr(ge::Operator& op)
     outputDesc.SetShape(ge::Shape(outputDims));
     outputDesc.SetOriginShape(ge::Shape(outputDims));
     outputDesc.SetDataType(inputDesc.GetDataType());
-    return op.UpdateOutputDesc(0, outputDesc);
+    return op.UpdateOutputDesc(0U, outputDesc);
 }
 
 COMMON_INFER_FUNC_REG(IndexToAddr, InferShapeAndTypeForIndexToAddr);
