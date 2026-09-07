@@ -1,0 +1,60 @@
+type: clause
+clause_id: '1'
+clause_title: 必须校验函数返回值
+category: clause
+status: FAIL
+confidence: HIGH
+problem_desc: RunTiling 中 GetTilingData 返回值未校验即解引用。gert 框架 API 契约（exe_graph/runtime/tiling_context.h:385-400）明确
+  GetTilingData<T>() "失败时返回空指针"，实现含两条 nullptr 路径（raw tiling data 为空；编译结果指定的 tiling
+  buffer 容量 < sizeof(T)）。tiling_arch35.cpp:425 赋值 tilingData_ 后无判空，随后在 TilingReduce（:262-274，`tilingData_->reduceTiling`
+  以引用传给 Handle*/Tiling4ReduceOp 写入切分结果）和 SetTilingData（:71，`tilingData_->p = ...`
+  写入）两处解引用，命中条例"未校验函数返回值导致空指针解引用"的错误模式（与错误示例 GetAttrPointer 未判空解引用同构）。
+code_snippet:
+  file_path: /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/op_host/arch35/lp_norm_reduce_tiling_arch35.cpp
+  start_line: 419
+  end_line: 443
+  code: "ge::graphStatus LpNormReduceTiling::RunTiling(const ReduceOpCompileInfo*\
+    \ compileInfo)\n{\n    if (tilingContext_ == nullptr) {\n        OP_LOGE(\"LpNormReduceTiling\"\
+    , \"tilingContext_ is nullptr.\");\n        return ge::GRAPH_FAILED;\n    }\n\
+    \    tilingData_ = tilingContext_->GetTilingData<LpNormReduceTilingData>();\n\n\
+    \    OP_CHECK_IF(GetAndCheckDtypes() != ge::GRAPH_SUCCESS, OP_LOGE(\"LpNormReduceTiling\"\
+    , \"get and check dtypes failed.\"),\n                return ge::GRAPH_FAILED);\n\
+    \n    OP_CHECK_IF(GetAndCheckReduceAxis() != ge::GRAPH_SUCCESS,\n            \
+    \    OP_LOGE(\"LpNormReduceTiling\", \"get and check reduce axis failed.\"), return\
+    \ ge::GRAPH_FAILED);\n\n    OP_CHECK_IF(GetAndCheckAttrs() != ge::GRAPH_SUCCESS,\
+    \ OP_LOGE(\"LpNormReduceTiling\", \"get and check attr failed.\"),\n         \
+    \       return ge::GRAPH_FAILED);\n\n    OP_CHECK_IF(CheckEmptyInputWithInf()\
+    \ != ge::GRAPH_SUCCESS,\n                OP_LOGE(\"LpNormReduceTiling\", \"check\
+    \ empty input with p=±inf failed.\"), return ge::GRAPH_FAILED);\n\n    OP_CHECK_IF(TilingReduce(compileInfo)\
+    \ != ge::GRAPH_SUCCESS,\n                OP_LOGE(tilingContext_->GetNodeName(),\
+    \ \"do tilingData_ failed for reduce\"), return ge::GRAPH_FAILED);\n\n    return\
+    \ SetTilingData();\n}\n"
+  line_verified: true
+evidence:
+  positive:
+  - type: 规范违反
+    score: 40%
+    desc: tiling_context.h:385-400 GetTilingData API 契约 "@return tiling data指针，失败时返回空指针"（:392-394
+      raw data 为空返 nullptr；:395-397 容量不足返 nullptr）。tiling_arch35.cpp:425 返回值未校验，:71
+      与 :262-274 直接解引用，与条例错误示例（指针返回值未判空直接解引用）模式一致。
+  - type: 上下文防御缺失
+    score: 30%
+    desc: 作用域内（RunTiling/TilingReduce/SetTilingData）无 tilingData_ 判空。:73-74 的 OP_CHECK_NULL_WITH_CONTEXT(tilingContext_,
+      rawTilingData) 判空对象是 rawTilingData（后续从未使用），且位于首次解引用（:262，TilingReduce 在 SetTilingData
+      之前执行）之后，校验变量与风险变量 tilingData_ 不同一，不构成有效防御。
+  - type: 数据流风险
+    score: 15%
+    desc: tilingData_ 是否为空取决于编译结果指定的 tiling buffer 容量（tiling_context.h:395 GetCapacity()
+      < sizeof(T) 分支），异常部署/binary 与宿主包不匹配场景下路径不可控，本代码无法保证非空。
+  negative:
+  - type: 上游校验
+    score: 0%
+    desc: 无有效负向证据。apt.cpp:56 REGISTER_TILING_DEFAULT(optiling::LpNormReduceTilingData)
+      为类型注册而非运行时校验语句，找不到针对 tilingData_ 的判空校验代码；同仓 lp_norm_v2_tiling_arch35.cpp:385、renorm_tiling_arch35.cpp:360
+      同样未判空属先例复刻（非防御代码），且 euclidean_norm_tiling_arch35.cpp:799 存在 OP_CHECK_NULL_WITH_CONTEXT(context,
+      td) 判空先例，证明该检查在本仓可行。
+  confidence_value: 85%
+fix_suggestion: 在 tiling_arch35.cpp:425 赋值后补判空：`OP_CHECK_NULL_WITH_CONTEXT(tilingContext_,
+  tilingData_);`（对齐同仓 euclidean_norm_tiling_arch35.cpp:799 先例），使 tiling buffer 获取失败在
+  tiling 期显式返回 GRAPH_FAILED 并输出日志，避免 :71/:262-274 空指针解引用导致的未定义行为。可顺带将 SetTilingData
+  中 :73-74 对未使用 rawTilingData 的判空移除或改为先行校验，避免"检查了未用指针、漏了在用指针"的误导性防御。

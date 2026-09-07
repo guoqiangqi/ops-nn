@@ -1,0 +1,5 @@
+type: clause
+clause_id: API-9
+clause_title: Cast RoundMode 正确性
+category: clause
+status: PASS

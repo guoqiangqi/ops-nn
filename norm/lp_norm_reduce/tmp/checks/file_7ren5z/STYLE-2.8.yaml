@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-2.8
+clause_title: 多个变量定义不允许写在一行
+category: style
+status: PASS

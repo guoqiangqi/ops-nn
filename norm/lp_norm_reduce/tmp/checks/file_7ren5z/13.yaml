@@ -1,0 +1,5 @@
+type: clause
+clause_id: '13'
+clause_title: 在使用SyncAll的场景，需要使用SetScheduleMode设置BATCH_MODE_SCHEDULE
+category: clause
+status: PASS

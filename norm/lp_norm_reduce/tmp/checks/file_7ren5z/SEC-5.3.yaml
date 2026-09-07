@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-5.3
+clause_title: 必须检查安全函数返回值，并进行正确的处理
+category: clause
+status: PASS

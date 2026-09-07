@@ -1,0 +1,587 @@
+2026-09-04 16:02:57,560 [DEBUG] [2368122 MainProcess MainThread] [loader.py:157]: Loading config: /root/.config/ttk/ttk.conf.yaml
+2026-09-04 16:02:57,562 [INFO] [2368122 MP MT] [bridge.py:392]: Command: ttk op -i /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/ttk/ttk_kernel_lp_norm_reduce.csv
+2026-09-04 16:02:57,562 [INFO] [2368122 MP MT] [instance_base.py:119]: TTK Profiling Start!
+2026-09-04 16:02:57,562 [INFO] [2368122 MP MT] [instance_base.py:120]: Mode: ASCEND_ONBOARD
+2026-09-04 16:02:57,568 [INFO] [2368122 MP MT] [instance_base.py:123]: Device Platform: Ascend950PR_9579
+2026-09-04 16:02:57,569 [INFO] [2368122 MP MT] [instance_base.py:130]: Device Count: 1
+2026-09-04 16:02:57,569 [INFO] [2368122 MP MT] [instance_base.py:362]: Preparing testcases ...
+2026-09-04 16:02:57,569 [INFO] [2368122 MP MT] [instance_base.py:364]: Reading testcase file /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/ttk/ttk_kernel_lp_norm_reduce.csv ...
+2026-09-04 16:02:57,569 [INFO] [2368122 MP MT] [instance_base.py:429]: Input testcase file is not a valid zip file, switch to normal csv mode...
+2026-09-04 16:02:57,569 [INFO] [2368122 MP MT] [instance_base.py:709]: Reading testcases from /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/ttk/ttk_kernel_lp_norm_reduce.csv ...
+2026-09-04 16:02:57,573 [INFO] [2368122 TestcaseManager lp_norm_reduce_L1_fp16_p2_1d_full_001] [op_info_keeper.py:331]: Loading custom op info from: /workspace/cannbot-debug/LpNormReduce/ops-nn/build/custom_opp/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json
+2026-09-04 16:02:57,631 [INFO] [2368122 MP MT] [instance_base.py:368]: Checking testcase name...
+2026-09-04 16:02:57,631 [INFO] [2368122 MP MT] [instance_base.py:371]: Case number: 9
+2026-09-04 16:02:57,645 [INFO] [2368122 MP MT] [heartbeat_manager.py:86]: Heartbeat subprocess started: pid=2368424, health_path=/workspace/cannbot-debug/LpNormReduce/ops-test-kit/.ttk/xpu_health_ffaa57e41393.json
+2026-09-04 16:02:57,646 [INFO] [2368424 HB MT] [heartbeat.py:50]: HB started: tenant=ffaa57e41393 health_path=/workspace/cannbot-debug/LpNormReduce/ops-test-kit/.ttk/xpu_health_ffaa57e41393.json n_endpoints=1 tls=False
+2026-09-04 16:02:58,995 [INFO] [2368122 MP MT] [object.py:137]: Launching knowledge base Server process
+2026-09-04 16:02:59,023 [INFO] [2368122 MP MT] [object.py:142]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ...
+2026-09-04 16:02:59,148 [DEBUG] [2368499 KBS MainThread] [loader.py:157]: Loading config: /root/.config/ttk/ttk.conf.yaml
+2026-09-04 16:03:00,024 [INFO] [2368122 MP MT] [object.py:142]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ...
+2026-09-04 16:03:00,789 [INFO] [2368499 KBS MT] [knowledge_base.py:34]: KnowledgeBaseInterface init success.
+2026-09-04 16:03:01,024 [INFO] [2368122 MP MT] [object.py:142]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ...
+2026-09-04 16:03:02,025 [INFO] [2368122 MP MT] [object.py:149]: Knowledge base Server Pid: 2368499
+2026-09-04 16:03:02,025 [INFO] [2368122 MP MT] [instance_base.py:445]: Initialize output csv file...
+2026-09-04 16:03:02,047 [INFO] [2368122 MP MT] [instance_base.py:168]: Process per device: 1
+2026-09-04 16:03:02,048 [INFO] [2368122 MP MT] [instance_base.py:170]: Preparing Task Executors...
+2026-09-04 16:03:02,161 [DEBUG] [2368803 D0P0 MainThread] [loader.py:157]: Loading config: /root/.config/ttk/ttk.conf.yaml
+2026-09-04 16:03:02,416 [INFO] [2368122 MP MT] [instance_base.py:305]:
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 9 ET: 4s Rev: 43498c4                        |
++--------------------------------------------------------------------------------------------------------+
+| 6   Ascend950PR_9579 V100 ???C IMPORTANT  | 2368803 D0P0             UNKNOWN              IDLE     0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+
+2026-09-04 16:03:03,184 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122 OnBinCompilation] [op_info_keeper.py:331]: Loading custom op info from: /workspace/cannbot-debug/LpNormReduce/ops-nn/build/custom_opp/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json
+2026-09-04 16:03:03,240 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122 OnBinCompilation] [binary_kernel_match.py:299]: simplified_key is LpNormReduce/d=0,p=0/0,2/0,2 Explain:LpNormReduce/determination=0,impl_mode=/float32,ND/float32,ND
+2026-09-04 16:03:03,889 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122 OnGenInput] [custom_plugin_manager.py:57]: CustomPluginManager initialized with plugin_path: (PosixPath('/workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/assets/golden.py'),)
+2026-09-04 16:03:03,889 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122 OnGenInput] [custom_plugin_manager.py:92]: Scanning custom input for type: kernel
+2026-09-04 16:03:03,890 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122 OnGenInput] [custom_plugin_manager.py:98]: Scanned 0 custom input.kernel functions
+2026-09-04 16:03:03,891 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122 OnGenGolden] [custom_plugin_manager.py:92]: Scanning custom golden for type: kernel
+2026-09-04 16:03:03,892 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122 OnGenGolden] [custom_plugin_manager.py:98]: Scanned 1 custom golden.kernel functions
+2026-09-04 16:03:03,892 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122 OnGenGolden] [custom_plugin_manager.py:124]: Loaded custom golden: kernel.lp_norm_reduce from /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/tests/assets/golden.py
+2026-09-04 16:03:03,977 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122 OnProfilingPrint] [profiling.py:699]:
+====================================================================
+=======================================================
+==================================
+Op Name: lp_norm_reduce
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((2, 3),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: LpNormReduce_8dc2c84d5fb811f910cf96ff9f7bd40a_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2, 0, 55808, 0, 6912, 0, 56, 1, 1, 1051372203, 2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2, 0, 55808, 0, 6912, 0, 56, 1, 1, 1051372203, 2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Key: 134228013 (0x000000000800282d)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2,),)
+Golden Dtype: ('float32',)
+Output Shape: ((2,),)
+Output Dtype: ('float32',)
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 2368803
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-09-04 16:03:06,945 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_axneg_b9_122 OnReturning] [profiling.py:559]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+
+2026-09-04 16:03:07,010 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_2d_axneg_b9_118 OnBinCompilation] [binary_kernel_match.py:299]: simplified_key is LpNormReduce/d=0,p=0/1,2/1,2 Explain:LpNormReduce/determination=0,impl_mode=/float16,ND/float16,ND
+2026-09-04 16:03:07,686 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_2d_axneg_b9_118 OnProfilingPrint] [profiling.py:699]:
+====================================================================
+=======================================================
+==================================
+Op Name: lp_norm_reduce
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((2, 3),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: LpNormReduce_5d9db20e89b37b3abc9847ff4450ce3d_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2, 0, 28672, 0, 3584, 0, 56, 1, 1, 1051372203, 2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2, 0, 28672, 0, 3584, 0, 56, 1, 1, 1051372203, 2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Key: 134228013 (0x000000000800282d)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2,),)
+Golden Dtype: ('float16',)
+Output Shape: ((2,),)
+Output Dtype: ('float16',)
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2368803
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-09-04 16:03:09,190 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_2d_axneg_b9_118 OnReturning] [profiling.py:559]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+
+2026-09-04 16:03:09,251 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_8d_full_502 OnBinCompilation] [binary_kernel_match.py:299]: simplified_key is LpNormReduce/d=0,p=0/0,2/0,2 Explain:LpNormReduce/determination=0,impl_mode=/float32,ND/float32,ND
+2026-09-04 16:03:09,942 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_8d_full_502 OnProfilingPrint] [profiling.py:699]:
+====================================================================
+=======================================================
+==================================
+Op Name: lp_norm_reduce
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1, -1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((2, 2, 2, 2, 2, 2, 2, 2),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: LpNormReduce_8dc2c84d5fb811f910cf96ff9f7bd40a_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 59136, 0, 512, 0, 56, 1, 0, 998244352, 1, 0, 256, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 256, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 256, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 256, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 59136, 0, 512, 0, 56, 1, 0, 998244352, 1, 0, 256, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 256, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 256, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 256, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Key: 134228013 (0x000000000800282d)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1,),)
+Golden Dtype: ('float32',)
+Output Shape: ((),)
+Output Dtype: ('float32',)
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 2368803
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-09-04 16:03:11,240 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_8d_full_502 OnReturning] [profiling.py:559]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+
+2026-09-04 16:03:11,314 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_6d_full_474 OnBinCompilation] [binary_kernel_match.py:299]: simplified_key is LpNormReduce/d=0,p=0/1,2/1,2 Explain:LpNormReduce/determination=0,impl_mode=/float16,ND/float16,ND
+2026-09-04 16:03:11,959 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_6d_full_474 OnProfilingPrint] [profiling.py:699]:
+====================================================================
+=======================================================
+==================================
+Op Name: lp_norm_reduce
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1, -1),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((2, 2, 2, 2, 2, 2),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: LpNormReduce_5d9db20e89b37b3abc9847ff4450ce3d_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 29440, 0, 768, 0, 56, 1, 0, 1015021568, 1, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 29440, 0, 768, 0, 56, 1, 0, 1015021568, 1, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Key: 134228013 (0x000000000800282d)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1,),)
+Golden Dtype: ('float16',)
+Output Shape: ((),)
+Output Dtype: ('float16',)
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2368803
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-09-04 16:03:12,342 [INFO] [2368122 MP MT] [instance_base.py:305]:
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 33% 3 / 9 ET: 14s Rev: 43498c4                      |
++--------------------------------------------------------------------------------------------------------+
+| 6   Ascend950PR_9579 V100 ???C IMPORTANT  | 2368803 6_p2_6d_full_474 OnBinProfiling       RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+
+2026-09-04 16:03:13,268 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_6d_full_474 OnReturning] [profiling.py:559]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+
+2026-09-04 16:03:13,873 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_3d_full_250 OnProfilingPrint] [profiling.py:699]:
+====================================================================
+=======================================================
+==================================
+Op Name: lp_norm_reduce
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((2, 2, 2),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: LpNormReduce_8dc2c84d5fb811f910cf96ff9f7bd40a_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 55808, 0, 6912, 0, 56, 1, 0, 1040187392, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 55808, 0, 6912, 0, 56, 1, 0, 1040187392, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Key: 134228013 (0x000000000800282d)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1,),)
+Golden Dtype: ('float32',)
+Output Shape: ((),)
+Output Dtype: ('float32',)
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 2368803
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-09-04 16:03:15,325 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_3d_full_250 OnReturning] [profiling.py:559]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+
+2026-09-04 16:03:16,039 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_full_b11_074 OnProfilingPrint] [profiling.py:699]:
+====================================================================
+=======================================================
+==================================
+Op Name: lp_norm_reduce
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((2, 3),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: LpNormReduce_8dc2c84d5fb811f910cf96ff9f7bd40a_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 55808, 0, 6912, 0, 56, 1, 1, 1042983595, 1, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 55808, 0, 6912, 0, 56, 1, 1, 1042983595, 1, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Key: 134228013 (0x000000000800282d)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1,),)
+Golden Dtype: ('float32',)
+Output Shape: ((),)
+Output Dtype: ('float32',)
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 2368803
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-09-04 16:03:17,450 [INFO] [2368803 lp_norm_reduce_L1_fp32_p2_2d_full_b11_074 OnReturning] [profiling.py:559]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+
+2026-09-04 16:03:18,063 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_2d_full_b11_069 OnProfilingPrint] [profiling.py:699]:
+====================================================================
+=======================================================
+==================================
+Op Name: lp_norm_reduce
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((2, 3),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: LpNormReduce_5d9db20e89b37b3abc9847ff4450ce3d_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 28672, 0, 3584, 0, 56, 1, 1, 1042983595, 1, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 28672, 0, 3584, 0, 56, 1, 1, 1042983595, 1, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Key: 134228013 (0x000000000800282d)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1,),)
+Golden Dtype: ('float16',)
+Output Shape: ((),)
+Output Dtype: ('float16',)
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2368803
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-09-04 16:03:19,242 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_2d_full_b11_069 OnReturning] [profiling.py:559]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+
+2026-09-04 16:03:19,885 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_1d_full_001 OnProfilingPrint] [profiling.py:699]:
+====================================================================
+=======================================================
+==================================
+Op Name: lp_norm_reduce
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((4,),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: LpNormReduce_5d9db20e89b37b3abc9847ff4450ce3d_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 28672, 0, 3584, 0, 56, 1, 1, 1048576000, 1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 28672, 0, 3584, 0, 56, 1, 1, 1048576000, 1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Key: 134228013 (0x000000000800282d)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1,),)
+Golden Dtype: ('float16',)
+Output Shape: ((),)
+Output Dtype: ('float16',)
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2368803
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-09-04 16:03:21,245 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_1d_full_001 OnReturning] [profiling.py:559]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+
+2026-09-04 16:03:21,880 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_1d8_full_015 OnProfilingPrint] [profiling.py:699]:
+====================================================================
+=======================================================
+==================================
+Op Name: lp_norm_reduce
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((8,),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: LpNormReduce_5d9db20e89b37b3abc9847ff4450ce3d_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 28672, 0, 3584, 0, 56, 1, 1, 1040187392, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Data Parsed Tuple(int32): (1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 28672, 0, 3584, 0, 56, 1, 1, 1040187392, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1073741824, 0)
+Tiling Key: 134228013 (0x000000000800282d)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1,),)
+Golden Dtype: ('float16',)
+Output Shape: ((),)
+Output Dtype: ('float16',)
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2368803
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-09-04 16:03:22,341 [INFO] [2368122 MP MT] [instance_base.py:305]:
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 88% 8 / 9 ET: 24s Rev: 43498c4                      |
++--------------------------------------------------------------------------------------------------------+
+| 6   Ascend950PR_9579 V100 ???C IMPORTANT  | 2368803 _p2_1d8_full_015 OnBinProfiling       RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+
+2026-09-04 16:03:23,401 [INFO] [2368803 lp_norm_reduce_L1_fp16_p2_1d8_full_015 OnReturning] [profiling.py:559]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: UNKNOWN                  BIN_GOLD: PASS                     BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: PASS
+########################
+
+2026-09-04 16:03:23,411 [INFO] [2368122 MP MT] [instance_base.py:147]: ttk Profiling complete
+2026-09-04 16:03:23,435 [INFO] [2368122 MP MT] [heartbeat_manager.py:158]: tenant ffaa57e41393 deleted on 127.0.0.1:9099
+2026-09-04 16:03:28,723 [INFO] [2368122 MP MT] [instance_base.py:329]:
+==================== TTK Test Summary ===================
+  Total    : 9
+  PASS     : 9
+  FAIL     : 0
+  SKIP/NA  : 0
+  PassRate : 100.00%  (9/9)
+=========================================================

@@ -1,0 +1,16 @@
+type: clause
+clause_id: SEC-8.2
+clause_title: 错误日志包含足够定位信息
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 全部 OP_LOGE 携带 tilingContext_->GetNodeName()
+      首参 + 具体原因（如 axes 实际值 getAxesVector、dtype 名 ToString、报错域双条件明示 canndev 契约原文），OP_LOGE_FOR_INVALID_DTYPE/INVALID_VALUE_WITH_REASON
+      带规范错误码语义。定位信息充分。
+  negative: []
+  confidence_value: 60%

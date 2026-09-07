@@ -1,0 +1,283 @@
+type: design
+strategies:
+- id: S1
+  name: 架构匹配
+  verdict: ✅
+  design_desc: 技术路线为 atvoss ReduceSch 归约模板框架（lp_norm_v2 同款）纯 Vector DAG 声明式，不得另起手写
+    kernel 分支；平台隔离红线：OpDef 仅 AddConfig(ascend950)、架构相关代码仅放 arch35/ 子目录无 base kernel；TilingKey
+    分发一律用模板参数 ASCENDC_TPL_ARGS_DECL/ASCENDC_TPL_SEL，禁用废弃宏 TILING_KEY_IS/BEGIN_TILING_DATA_DEF；kernel
+    文件名与 ExtendCfgInfo(opFile.value, lp_norm_reduce_apt) 一一对应；无 aclnn 仅 GEIR 图模式（DESIGN.md
+    §3.1/§8 Programming Model）
+  impl_desc: apt.cpp 以 ReduceSch<REDUCE_TPL_VALUE, {Branch}Dag>::OpDag> 声明式驱动 7 分支（lp_norm_reduce_apt.cpp:63-103）；def.cpp:53
+    仅 AddConfig(ascend950) 一项配置；dag/tiling_key/tiling_struct/tiling 实现全部位于 arch35/
+    子目录（无 base kernel）；tiling_key.h:31-65 用 ASCENDC_TPL_ARGS_DECL/ASCENDC_TPL_SEL
+    声明 TemplateNum 4bit RANGE 0..6；grep 证实全文无 TILING_KEY_IS/BEGIN_TILING_DATA_DEF；def.cpp:52
+    ExtendCfgInfo(opFile.value, lp_norm_reduce_apt) 与 op_kernel/lp_norm_reduce_apt.cpp
+    一一对应；无 op_api 目录。TilingKey 写回为 GEN_REDUCE_TILING_KEY + SetTilingKey 直接调用（tiling_arch35.cpp:76/83），与
+    V2 家族先例（lp_norm_v2_tiling_arch35.cpp:77/84）逐字同款，与 ASCENDC_TPL_SEL_PARAM（取 key
+    + SetTilingKey 封装）语义等价，未触碰禁用废弃宏红线
+- id: S2
+  name: 分支覆盖
+  verdict: ✅
+  design_desc: 7 分支 TemplateNum（P0/P1/P2/P3/P_NINF/P_INF/P_OTHER 编号 0..6 照抄 V2）kernel
+    if constexpr 分派 + tiling 侧 p 整数分派 7 路；dtype 实例化矩阵：求和类 FP16/BF16→Dag<half,float,half>、FP32→Dag<float,float,float>，P_INF/P_NINF
+    三路 FP16→<half,half,half>、BF16→<half,float,half>、FP32→<float,float,float>；Empty
+    填充 val 三元（P_NINF=INFINITY 其余 0.0f）；axes 空→全轴、负轴归一+std::set 去重、域外报错；空输入×±inf 报错域收窄为任一归约维长度==0
+    或（axes 为空且 totalNum==0）且 p=INT_MAX/INT_MIN（issue_20260904 决议 Option 2）；非归约维空×±inf
+    不报错输出空 Tensor；InferShape axes 空/负轴/keepdim 分支；batchInvariant=GetDeterministicLevel()==3（DESIGN.md
+    §3.2/§3.4/§3.5）
+  impl_desc: kernel 7 分支 if constexpr 全实装（apt.cpp:63-103）；tiling p 分派 7 路全（tiling_arch35.cpp:261-275）；实例化矩阵逐
+    Handle 核对一致（求和类两路 :93/115/137/159/235，INF/NINF 三路 :179-192/206-218）；val 三元（apt.cpp:62）；axes
+    空全轴（:336-344）、负轴归一+set 去重（:347-368）、域外报错（:353-359）；CheckEmptyInputWithInf（:388-417）报错域=hasEmptyReduceDim||(axesEmpty_&&totalNum==0)
+    且 p=±inf，与决议口径逐字一致，非归约维空（[0,4]×[-1]）不在报错域正常通过；InferShape 三分支（infershape.cpp:50-69）；batchInvariant（:251）。无设计缺失分支、无设计外多余分支（dtype
+    域校验/平台参数校验均有设计 §3.4/§8.1.4 依据）
+- id: S3
+  name: API清单
+  verdict: ✅
+  design_desc: API Constraints：#1 p 属性读取用 attrs->GetInt()（返回 int64_t）禁止 int32 punning；#2
+    空输入±inf 报错在 tiling 期显式检查（OP_LOGE+GRAPH_FAILED）；#3 P3/P_OTHER 分支 tiling 期必须调 GetPowerTmpBufferFactorSize(true,false,false,sizeof(float),opInput.reservedNode,opInput.reservedSize)
+    预留 Power tmpBuffer；#4 只允许使用 DESIGN_PREP §3 验证记录内 39 项 API；#5 Vec::Maxs 不使用。DAG
+    原语集合=CopyIn/Cast/Abs/Mul/Power/Compare/Select/Duplicate/ReduceSumOp/ReduceMaxOp/ReduceMinOp/CopyOut/MAKE_CONST，Host
+    侧 GetInputParam 带 ReduceTilingKey& 重载/Tiling4ReduceOp/GEN_REDUCE_TILING_KEY/EnsureNotScalar/GetCoreNumAiv/GetCoreMemSize
+    等动态获取（DESIGN.md §3.6/§3.7）
+  impl_desc: GetInt 返回 const int64_t* 直接与 2147483647LL/-2147483648LL 比较（tiling_arch35.cpp:380-381，grep
+    证实无 GetAttrPointer<int> int32 punning）；空输入检查 OP_LOGE+GRAPH_FAILED（:411-415）；GetPowerTmpBufferFactorSize
+    六参与设计逐字一致，落在 HandleP3（:157）与 HandlePOther（:231），P0-P2/P_INF/P_NINF 无预留（与设计一致）；实现
+    API 均在 39 项验证清单或通用日志宏范围内（api_prestudy 确认无日落 API）；grep 证实 Vec::Maxs 零出现；dag.h 原语集合与设计清单一一对应，RoundMode/CMPMODE/SELMODE
+    枚举值与 CANN 枚举实测一致（CAST_MODE_NONE=0/CAST_MODE_RINT=1/COMPARE_MODE_EQ=2/SEL_MODE_TENSOR_SCALAR=1，dag.h:43-48）；GetInputParam
+    带 key 重载（:253）、平台参数全动态获取（:465-491）
+- id: S4
+  name: 数据流追踪
+  verdict: ✅
+  design_desc: GM x → Host tiling（读 shape/dtype/属性 → axes 归一去重 → 空输入±inf 检查 → GetInputParam+Tiling4ReduceOp
+    多核/UB 切分 → 写 tiling data{ReduceOpTilingData+p}+SetTilingKey）→ Device（GET_TILING_DATA_WITH_STRUCT
+    → ReduceSch 按 DAG：CopyIn(GM→UB) → Cast 升精度 → 逐 p 分支数学 → ReduceSum/Max/Min → Cast(RINT)
+    回原 dtype → CopyOut(UB→GM y)）；输出 dtype 恒同输入（DESIGN.md §2.3/§3.8）
+  impl_desc: RunTiling 编排 GetAndCheckDtypes→GetAndCheckReduceAxis→GetAndCheckAttrs→CheckEmptyInputWithInf→TilingReduce（GetInputParam:253
+    + p 分派 Handle*→Tiling4ReduceOp）→SetTilingData（:71 写 p、:76/83 生成并写回 TilingKey），与设计
+    §3.4 步骤 1-11 一一对应；kernel 侧 7 分支数据流与设计 §3.5/§3.8 各模板数据流表逐支一致（dag.h:54-192，P0/P1/P2/P3/P_INF/P_NINF/P_OTHER
+    的 CopyIn→Cast→计算→Reduce→Cast(RINT)→CopyOut 链逐节点吻合）；输出 dtype 恒等校验（:295-298）
+- id: S5
+  name: 参数语义
+  verdict: ✅
+  design_desc: tiling data 仅 {ReduceOpTilingData reduceTiling; float p}（相对 V2 删 recp/epsilon）；p
+    经 tilingData.p 下发仅 P_OTHER 分支经 SetVar<float,VAR_INDEX_1> 消费；TemplateNum 0..6 编号照抄
+    V2；属性默认值 p Int(2)/axes ListInt({})/keepdim Bool(false)/epsilon Float(1e-12f)；P_POS_INF/P_NEG_INF
+    哨兵 INT_MAX/INT_MIN；batchInvariant 编码进 TilingKey；epsilon/keepdim tiling 不读取（DESIGN.md
+    §3.2/§3.3/§3.4）
+  impl_desc: tiling_struct.h:27-30 两字段结构与设计逐字一致（reduceTiling 首成员 + float p）；SetTilingData
+    写 p（tiling_arch35.cpp:71）+ apt.cpp:100 仅 P_OTHER SetVar<float,VAR_INDEX_1>(tilingData.p)（P0-P3/P_INF/P_NINF
+    无 SetVar，与设计 §3.5 步骤 4 一致）；TEMPLATE_P0..P_OTHER=0..6（dag.h:35-41）；def.cpp:42-45
+    属性默认值一致；P_POS_INF=2147483647LL/P_NEG_INF=-2147483648LL/P_DEFAULT=2（tiling_arch35.cpp:59-61）；GetAndCheckAttrs
+    不读 epsilon/keepdim（:383-384 注释与代码一致）；TilingKey 组成=框架 5 参数+TemplateNum 4bit（tiling_key.h）
+- id: S6
+  name: 伪代码映射
+  verdict: ✅
+  design_desc: kernel 主流程 6 步：GET_TILING_DATA_WITH_STRUCT → 按 TemplateNum 编译期选定 DAG
+    构造 ReduceSch（入参 &tilingData.reduceTiling）→ sch.Init → SetVar（仅 P_OTHER）→ Empty
+    填充值 val → sch.Process(val)；Host 侧流程 11 步（§3.4）；7 分支 DAG 计算链表（§3.5：P0=Compare(EQ
+    0)+Duplicate(0)+Select(0,1)、P2=Mul(x,x)、P3=Abs+Mul+Mul、P_INF/NINF=Abs+ReduceMax/Min、P_OTHER=Abs+Power(Var
+    p)，全部删 Sqrt/Power-recp/Maxs 尾节点）
+  impl_desc: apt.cpp:56-103 六步全落地（REGISTER_TILING_DEFAULT:56、GET_TILING_DATA_WITH_STRUCT:57、TPipe:58、val:62、7
+    分支 DAG 构造+Init+Process:64-102、SetVar:100）；SetVar→Init→Process 调用序与 V2 先例及设计 §3.7
+    SetVar 条目备注（SetVar→Init→Process 同序）一致；Host 11 步全部映射（§3.4 步骤 1-11 ↔ RunTiling+TilingReduce+Handle*+SetTilingData）；7
+    分支 DAG 计算链逐节点与 §3.5 表一致，P_INF/P_NINF 的 Cast1 用 CAST_MODE_RINT 与设计（沿用 V2 Cast<OutT,PromoteT,1>）一致
+- id: S7
+  name: 约束合规
+  verdict: ✅
+  design_desc: Design Contract 全量约束：Compute Chain 功能红线不开 p 次根不夹 epsilon、设计红线禁用 ChechReduceAxisIsOne→P1
+    捷径、p 整数分派、axes 语义归一去重；Precision Strategy 输出 dtype 恒等于输入、FP16/FP32/BF16 三 dtype
+    必支持（BF16 红线）、promote 规则 half→half、bfloat16_t→float、float→float（±inf 分支 FP16 不升精度）、确定性
+    batchInvariant；Memory Strategy UB 容量与核数动态获取禁止写死、kernel Buffer 模型由框架、workspace
+    框架 16MB 无新增、P3/P_OTHER Power tmpBuffer 预留必须落实（DESIGN.md §8）
+  impl_desc: DAG 全文无 Sqrt/Maxs/Power(recp) 尾节点（dag.h:54-192 逐分支验证）；无 ChechReduceAxisIsOne
+    捷径（grep 证实仅 tiling_arch35.cpp:28-29 注释声明红线）；p 整数分派（:261-275）；GetPromoteType 特化
+    half→half/bfloat16_t→float/float→float（apt.cpp:34-51）；输出 dtype 恒等校验（:295-298）+
+    dtype 域三 dtype 校验（:300-303）+ def.cpp:33/38 dtype 集合一致；GetCoreNumAiv（:465）/GetCoreMemSize(UB)（:472）/GetCacheLineSize/GetUbBlockSize/GetVRegSize（:479/485/491）全动态获取零硬编码；Power
+    tmpBuffer 预留落实（:157/231）；workspace 无显式设置由框架统一申请（符合设计算子 tiling 不显式设置）
+- id: D8
+  name: 文档格式
+  verdict: ❌
+  design_desc: ''
+  impl_desc: ''
+design_mapping:
+- element: 编程模型 atvoss ReduceSch 框架
+  source: DESIGN.md §3.1/§8 Programming Model
+  design_desc: 复用 atvoss ReduceSch 归约模板框架（lp_norm_v2 同款），不得另起手写 kernel 分支
+  impl_location: op_kernel/lp_norm_reduce_apt.cpp:63-103
+  status: ✅
+- element: 平台隔离仅 ascend950
+  source: DESIGN.md §8 Programming Model
+  design_desc: OpDef 仅 AddConfig(ascend950)；kernel/tiling 代码仅放 arch35/ 子目录，无 base
+    kernel
+  impl_location: op_host/lp_norm_reduce_def.cpp:53
+  status: ✅
+- element: TilingKey 模板参数机制与废弃宏禁用
+  source: DESIGN.md §8 Programming Model
+  design_desc: TilingKey 分发用 ASCENDC_TPL_ARGS_DECL/ASCENDC_TPL_SEL + host 侧取 key 并
+    SetTilingKey；禁用 TILING_KEY_IS/BEGIN_TILING_DATA_DEF
+  impl_location: op_kernel/arch35/lp_norm_reduce_tiling_key.h:31-65
+  status: ✅
+- element: kernel 文件名与 ExtendCfgInfo 绑定
+  source: DESIGN.md §8 Programming Model
+  design_desc: ExtendCfgInfo(opFile.value, lp_norm_reduce_apt) 与 kernel 源文件一一对应
+  impl_location: op_host/lp_norm_reduce_def.cpp:52
+  status: ✅
+- element: 7 分支 DAG = V2 删尾节点前缀子集
+  source: DESIGN.md §8 Compute Chain
+  design_desc: 各分支 DAG = V2 对应分支删 Sqrt/Power-recp/Maxs 尾节点，编号 0..6 照抄 V2
+  impl_location: op_kernel/arch35/lp_norm_reduce_dag.h:54-192
+  status: ✅
+- element: 不开根不夹 epsilon 功能红线
+  source: DESIGN.md §8 Compute Chain
+  design_desc: 输出即 Σ|x|^p，无开 p 次根、无 epsilon 夹紧
+  impl_location: op_kernel/arch35/lp_norm_reduce_dag.h:67-68
+  status: ✅
+- element: 禁用 ChechReduceAxisIsOne→P1 捷径
+  source: DESIGN.md §8 Compute Chain
+  design_desc: 该捷径依赖结果开 1/p 根，V1 输出 Σ|x|^p 不等于 |x|，照抄会算错，明确不做
+  impl_location: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:28-29
+  status: ✅
+- element: p 整数比较分派
+  source: DESIGN.md §8 Compute Chain
+  design_desc: p 等于 INT_MAX 映射 P_INF、INT_MIN 映射 P_NINF、0/1/2/3 映射 P0/P1/P2/P3、其他含负
+    p 映射 P_OTHER
+  impl_location: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:261-275
+  status: ✅
+- element: tiling data 仅 reduceTiling+float p
+  source: DESIGN.md §8 Compute Chain
+  design_desc: 相对 V2 删去 recp/epsilon 字段
+  impl_location: op_kernel/arch35/lp_norm_reduce_tiling_struct.h:27-30
+  status: ✅
+- element: axes 空全轴/负轴归一/去重
+  source: DESIGN.md §8 Compute Chain
+  design_desc: 空映射全轴归约；负轴 axis+rank 归一；计算语义按归一+去重消费（std::set 先例）
+  impl_location: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:336-368
+  status: ✅
+- element: p 属性 GetInt 规范读取
+  source: DESIGN.md §8 API Constraints
+  design_desc: attrs->GetInt() 返回 int64_t，禁止 int32 punning
+  impl_location: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:380-381
+  status: ✅
+- element: 空输入±inf tiling 期报错（决议口径）
+  source: DESIGN.md §8 API Constraints
+  design_desc: p 为 ±inf 且（任一归约维长度==0 或（axes 空且 totalNum==0））时报 OP_LOGE+GRAPH_FAILED；非归约维空且归约维非空不报错
+  impl_location: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:388-417
+  status: ✅
+- element: P3/P_OTHER Power tmpBuffer 预留
+  source: DESIGN.md §8 API Constraints
+  design_desc: P3/P_OTHER 分支 tiling 期必须调 GetPowerTmpBufferFactorSize(true,false,false,sizeof(float),reservedNode,reservedSize)
+  impl_location: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:157
+  status: ✅
+- element: Vec::Maxs 不使用
+  source: DESIGN.md §8 API Constraints
+  design_desc: epsilon 夹紧是 LpNormUpdate 职责，DAG 无此节点
+  impl_location: op_kernel/arch35/lp_norm_reduce_dag.h:54-192
+  status: ✅
+- element: promote 规则（±inf 分支 FP16 不升精度）
+  source: DESIGN.md §8 Precision Strategy
+  design_desc: FP16/BF16 升 FP32 计算累加最终 RINT 回原 dtype；promote 照 V2 GetPromoteType（half
+    映射 half、bfloat16_t 映射 float、float 映射 float）
+  impl_location: op_kernel/lp_norm_reduce_apt.cpp:34-51
+  status: ✅
+- element: 输出 dtype 恒等于输入
+  source: DESIGN.md §8 Precision Strategy
+  design_desc: 契约红线，无 V2 的 x 为 FP16 而 y 为 FP32 组合
+  impl_location: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:295-298
+  status: ✅
+- element: 三 dtype 支持面（BF16 红线）
+  source: DESIGN.md §8 Precision Strategy
+  design_desc: FP16/FP32/BF16 三种必须支持，不窄于 canndev 公开契约
+  impl_location: op_host/lp_norm_reduce_def.cpp:33
+  status: ✅
+- element: 确定性 batchInvariant
+  source: DESIGN.md §8 Precision Strategy
+  design_desc: 确定性 level==3 时 batchInvariant 置 1（V2 先例）
+  impl_location: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:251
+  status: ✅
+- element: UB/核数动态获取禁写死
+  source: DESIGN.md §8 Memory Strategy
+  design_desc: UB 经 GetCoreMemSize(UB)、核数经 GetCoreNumAiv() 动态获取，禁止写死
+  impl_location: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:465-477
+  status: ✅
+- element: tiling 侧 dtype 实例化矩阵
+  source: DESIGN.md §3.2
+  design_desc: 求和类 FP16/BF16 用 Dag(half,float,half)（BF16 结构等价）、FP32 用 Dag(float,float,float)；P_INF/P_NINF
+    FP16 不升精度 Dag(half,half,half)、BF16 用 Dag(half,float,half)
+  impl_location: op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:93-243
+  status: ✅
+- element: Empty 路径填充值
+  source: DESIGN.md §3.5 步骤 5
+  design_desc: val 为三元式：TemplateNum 等于 TEMPLATE_P_NINF 时取 INFINITY，否则取 0.0f（sum 单位元；NINF
+    的 INFINITY 仅为死路径兜底）
+  impl_location: op_kernel/lp_norm_reduce_apt.cpp:62
+  status: ✅
+- element: SetVar 仅 P_OTHER
+  source: DESIGN.md §3.5 步骤 4
+  design_desc: 仅 P_OTHER 调 SetVar<float,VAR_INDEX_1>(tilingData.p)；其余分支无 SetVar（相对
+    V2 删除全部 SetVar epsilon）
+  impl_location: op_kernel/lp_norm_reduce_apt.cpp:100
+  status: ✅
+- element: InferShape 规则（canndev LpNormReduceInfer 一致）
+  source: DESIGN.md §2.1
+  design_desc: axes 空映射全轴（keepdim=false 为 0 维标量、true 为全 1）；负轴归一；keepdim 保留/删除；重复 axes
+    不影响 shape
+  impl_location: op_host/lp_norm_reduce_infershape.cpp:34-78
+  status: ✅
+- element: 属性默认值对齐 REG_OP 契约
+  source: DESIGN.md §2.1
+  design_desc: p 为 Int(2)、axes 为 ListInt 空列表、keepdim 为 Bool(false)、epsilon 为 Float(1e-12f)；epsilon
+    在 reduce 段不参与计算 tiling 不读取
+  impl_location: op_host/lp_norm_reduce_def.cpp:42-45
+  status: ✅
+deviations: []
+doc_violations:
+- doc_name: DESIGN.md
+  violation_location: DESIGN.md:293
+  desc: D1 数字与单位之间加空格（253952 B 与 248 KB），数字后空格再接单位 B/KB
+  fix_suggestion: 删除数字与单位间空格，改为 253952B（248KB）
+- doc_name: DESIGN.md
+  violation_location: DESIGN.md:819
+  desc: D1 数字与单位之间加空格（21299 B），且与同行的 20.8KB 写法混用不一致
+  fix_suggestion: 统一改为 21299B
+- doc_name: DESIGN.md
+  violation_location: DESIGN.md:75
+  desc: D1 中文与英文之间加空格（复用 ops-nn 同仓），该问题全文系统性存在（中文+空格+英文模式 400 余处）
+  fix_suggestion: 全文批量删除中英文间空格，如改为复用ops-nn同仓
+- doc_name: DESIGN.md
+  violation_location: DESIGN.md:534-539
+  desc: D2 列表项末尾标点不一致，kernel 主流程有序列表项 1-5 以分号结尾、项 6 以句号结尾，分号句号混用
+  fix_suggestion: 统一列表项末尾标点（全部改为句号或全部改为分号）
+- doc_name: DESIGN_PREP.md
+  violation_location: DESIGN_PREP.md:166
+  desc: D1 数字与单位之间加空格（253952 B 与 248 KB），第 167 行 32 B、第 168 行 256 B 同款问题
+  fix_suggestion: 改为 253952B（248KB）、32B、256B
+- doc_name: DESIGN_PREP.md
+  violation_location: DESIGN_PREP.md:30
+  desc: D3 中文语境使用半角双引号引用（结果开 1/p 根一语），第 19/98/147/156 行同款半角引号
+  fix_suggestion: 中文语句内引号改为全角双引号
+- doc_name: REQUIREMENTS.md
+  violation_location: REQUIREMENTS.md:114
+  desc: D3 中文语句行尾使用半角冒号（负 p 决策说明标题行以半角冒号收尾），应为全角冒号
+  fix_suggestion: 行尾半角冒号改为全角冒号
+- doc_name: REQUIREMENTS.md
+  violation_location: REQUIREMENTS.md:13
+  desc: D1 中文与英文之间加空格（在 canndev 已有），全文系统性存在（80 余处）
+  fix_suggestion: 删除中英文间空格
+- doc_name: PLAN.md
+  violation_location: PLAN.md:103
+  desc: D1 中文与英文之间加空格（主线在 P2 分支），全文系统性存在（36 处）
+  fix_suggestion: 删除中英文间空格
+- doc_name: TEST.md
+  violation_location: TEST.md:8
+  desc: D3 中文语境使用半角双引号（正常返回空 Tensor 一语），第 9 行同款
+  fix_suggestion: 中文语句内引号改为全角双引号
+- doc_name: TEST.md
+  violation_location: TEST.md:17
+  desc: D1 中文与英文之间加空格（不开 p 次根、不夹 epsilon），全文系统性存在（123 处）
+  fix_suggestion: 删除中英文间空格
+- doc_name: aclnnLpNormReduce.md
+  violation_location: aclnnLpNormReduce.md:11
+  desc: D1 中文与英文之间加空格（本算子无 aclnn 公开接口）
+  fix_suggestion: 删除中英文间空格
+group_name: design

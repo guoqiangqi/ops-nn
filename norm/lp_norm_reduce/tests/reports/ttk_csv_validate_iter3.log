@@ -1,0 +1,42 @@
+================================================================
+lp_norm_reduce 迭代三 TTK CSV 全量验证证据（tests/ttk/ttk_kernel_lp_norm_reduce.csv，661 行）
+日期: 2026-09-06 07:56:49  环境: ops-test-kit(TTK v3.0.0) + tmp/ttk_env_vendor.sh（vendor 正式通路）
+================================================================
+
+[1] ttk list —— 官方解析入口
+----
+2026-09-06 07:56:50,078 [DEBUG] [3127348 TestcaseManager TestcasePreParsing] [testcase_manager.py:347]: Processed 661 raw testcases
+2026-09-06 07:56:50,080 [DEBUG] [3127348 TestcaseManager lp_norm_reduce_L1_bf16_p2_2d_axdup_e5_588] [testcase_manager.py:199]: Testcase lp_norm_reduce_L2_exproerr_fp16_pinf_empty2d_full_b4_001 skipped bcz it's disabled
+2026-09-06 07:56:50,080 [DEBUG] [3127348 TestcaseManager lp_norm_reduce_L1_bf16_p2_2d_axdup_e5_588] [testcase_manager.py:199]: Testcase lp_norm_reduce_L2_exproerr_fp16_pninf_empty2d_full_b5_002 skipped bcz it's disabled
+2026-09-06 07:56:50,080 [DEBUG] [3127348 TestcaseManager lp_norm_reduce_L1_bf16_p2_2d_axdup_e5_588] [testcase_manager.py:199]: Testcase lp_norm_reduce_L2_exproerr_fp16_pinf_emptyred3d_ax1_b7_003 skipped bcz it's disabled
+2026-09-06 07:56:50,080 [DEBUG] [3127348 TestcaseManager lp_norm_reduce_L1_bf16_p2_2d_axdup_e5_588] [testcase_manager.py:199]: Testcase lp_norm_reduce_L2_exproerr_fp16_pninf_emptyred3d_ax1_b7x_004 skipped bcz it's disabled
+Total: 657 case(s)
+
+[2] ttk kernel --validate —— 全量字段格式校验（vendor 通路，含 SOC 门禁）
+----
+2026-09-06 07:56:50,425 [INFO] [3127621 MP MT] [instance_base.py:429]: Input testcase file is not a valid zip file, switch to normal csv mode...
+2026-09-06 07:56:50,682 [INFO] [3127621 MP MT] [instance_base.py:371]: Case number: 657
+2026-09-06 07:56:50,682 [INFO] [3127621 MP MT] [instance_base.py:387]: Validate Complete: 657 total, 657 valid, 0 invalid
+2026-09-06 07:56:50,682 [INFO] [3127621 MP MT] [instance_base.py:402]: All testcases passed validation
+
+[3] 字段级+语义级解析逐行核对（设计池↔执行集一一对应 + C-MAN 契约复算）
+----
+3.1 列格式: 661 行全部 14 列解析（csv.DictReader 无溢出列）: OK
+3.2 执行集重名: 无；总行数 661 = L0 46 + L1 606 + L2 9
+    L0: 池 46 ↔ 执行集命中 46，缺 0（一一对应 OK）
+    L1: 池 606 ↔ 执行集命中 606，缺 0（一一对应 OK）
+    L2: 池 9 ↔ 执行集命中 9，缺 0（一一对应 OK）
+3.3 is_enabled: 启用(空=True) 657 / 禁用(False) 4
+    禁用行: ['lp_norm_reduce_L2_exproerr_fp16_pinf_empty2d_full_b4_001', 'lp_norm_reduce_L2_exproerr_fp16_pninf_empty2d_full_b5_002', 'lp_norm_reduce_L2_exproerr_fp16_pinf_emptyred3d_ax1_b7_003', 'lp_norm_reduce_L2_exproerr_fp16_pninf_emptyred3d_ax1_b7x_004']
+3.4 C-MAN-002 输出shape 复算: 655 行核对，不符 1（[('lp_norm_reduce_L2_exproerr_fp16_p2_2d_ax1_009', (2, 3), [1], None, (3,), (2,))]）
+3.5 C-MAN-001 y.dtype=x.dtype: 不符 0（OK；L2#8 为预期违反锚定行，豁免）
+3.6 容差矩阵（启用-非预期报错行）:
+    ('bfloat16',) tol=((0.005,0.005),): 190 行
+    ('float16',) tol=((0.001,0.001),): 269 行
+    ('float32',) tol=((0.0001,0.0001),): 193 行
+    不符: 0（OK）
+3.7 0维输入 ((),) 行: 16；特殊数据范围行: ((2.0,2.0,),)=10, ((2.5,2.5,),)=7, ((1.5,1.5,),)=4, ((60000.0,60000.0,),)=2, ((-2.5,-2.5,),)=4, ((-100,100,nan,),)=4, ((0,0,),)=7, ((-100,100,inf,-inf,),)=4
+
+[4] 对账结论: 设计池 661（L0 46 + L1 606 + L2 9）↔ 执行集 661 一一对应，
+    启用 657（含 L2 #5-#9 预期契约拒绝证据行 5）+ 禁用 4（L2 #1-#4 报错档，
+    UT 看护依据见 remark: arch35 tiling UT GRAPH_FAILED 断言，tests/reports/ut_rerun_iter2_acceptance.log 35/35）

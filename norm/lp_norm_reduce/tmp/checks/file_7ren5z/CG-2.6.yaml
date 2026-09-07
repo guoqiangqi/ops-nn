@@ -1,0 +1,16 @@
+type: clause
+clause_id: CG-2.6
+clause_title: 魔法数字
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 全部具名：P_POS_INF/P_NEG_INF/P_DEFAULT/BATCH_INVARIANT_LEVEL/EMPTY_SHAPE_DIM_NUM_ONE
+      constexpr（tiling_arch35.cpp:47-56）；dag.h TEMPLATE_P*/CAST_MODE_*/COMPARE_MODE_*/VAR_INDEX_*
+      constexpr（:29-43）。
+  negative: []
+  confidence_value: 60%

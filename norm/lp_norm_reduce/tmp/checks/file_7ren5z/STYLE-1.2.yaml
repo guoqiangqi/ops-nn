@@ -1,0 +1,32 @@
+type: clause
+clause_id: STYLE-1.2
+clause_title: 函数命名使用大驼峰风格
+category: style
+status: FAIL
+severity: 中
+confidence: MED
+problem_desc: tiling_arch35.cpp 第307行静态辅助函数 getAxesVector 为小驼峰命名，违反函数命名大驼峰（UpperCamelCase）规则。该函数为普通静态工具函数（axes
+  日志格式化），无框架命名契约约束；同文件其余函数（SetTilingData、HandleP0~HandlePOther、TilingReduce、GetAndCheckDtypes、RunTiling
+  等）均为大驼峰，仅此一处不一致。kernel 入口 lp_norm_reduce（apt.cpp 第54行）为框架契约命名（与 ExtendCfgInfo 及
+  ASCENDC_TPL_SEL 绑定，ops 仓算子入口惯例为小写），不计违规。
+code_snippet:
+  file_path: norm/lp_norm_reduce/op_host/arch35/lp_norm_reduce_tiling_arch35.cpp
+  start_line: 307
+  end_line: 322
+  code: "static std::string getAxesVector(const gert::TypedContinuousVector<int64_t>*\
+    \ axisListPtr)\n{\n    std::vector<int64_t> axes;\n    for (int i = 0; i < static_cast<int>(axisListPtr->GetSize());\
+    \ i++) {\n        axes.push_back(axisListPtr->GetData()[i]);\n    }\n    std::string\
+    \ res = \"[\";\n    for (size_t i = 0; i < axes.size(); ++i) {\n        if (i\
+    \ != 0) {\n            res += \", \";\n        }\n        res += std::to_string(axes[i]);\n\
+    \    }\n    res += \"]\";\n    return res;\n}\n"
+  line_verified: false
+evidence:
+  positive:
+  - type: 规范违反
+    score: +40%
+    desc: 风格条例确定性判定（cpp-style 专属方法，不走假设检验）。tiling_arch35.cpp 第307行函数定义 static std::string
+      getAxesVector(...) 为小驼峰，直接违反规则 1.2「函数命名统一使用大驼峰风格」；同文件 15 个函数均为大驼峰，仅此一处违反。
+  negative: []
+  confidence_value: 40%
+fix_suggestion: 将 getAxesVector 重命名为大驼峰 GetAxesVector，并同步修改唯一调用点 tiling_arch35.cpp
+  第355行。

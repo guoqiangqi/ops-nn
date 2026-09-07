@@ -1,0 +1,164 @@
+x:
+  type: aclTensor
+  factors:
+    x.exist:
+    - true
+    x.format:
+    - ND
+    x.dimensions:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    x.dtype:
+    - float16
+    - float32
+    - bfloat16
+    x.value_range_float16:
+    - - -100
+      - 100
+    - - 2.5
+      - 2.5
+    - - 1.5
+      - 1.5
+    - - -2.5
+      - -2.5
+    - - 2.0
+      - 2.0
+    - - 0
+      - 0
+    - - -100
+      - 100
+      - "nan"
+    - - -100
+      - 100
+      - "inf"
+      - "-inf"
+    - - 60000.0
+      - 60000.0
+    x.value_range_float32:
+    - - -100
+      - 100
+    - - 2.5
+      - 2.5
+    - - 1.5
+      - 1.5
+    - - -2.5
+      - -2.5
+    - - 2.0
+      - 2.0
+    - - 0
+      - 0
+    - - -100
+      - 100
+      - "nan"
+    - - -100
+      - 100
+      - "inf"
+      - "-inf"
+    x.value_range_bfloat16:
+    - - -100
+      - 100
+    - - 2.5
+      - 2.5
+    - - 1.5
+      - 1.5
+    - - -2.5
+      - -2.5
+    - - 2.0
+      - 2.0
+    - - 0
+      - 0
+    - - -100
+      - 100
+      - "nan"
+    - - -100
+      - 100
+      - "inf"
+      - "-inf"
+p:
+  type: int64_t
+  factors:
+    p.exist:
+    - true
+    p.dtype:
+    - int64
+    p.value:
+    - 2147483647
+    - -2147483648
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - -1
+    - -2
+axes:
+  type: aclIntArray
+  factors:
+    axes.exist:
+    - true
+    axes.length_ranges:
+    - - 0
+      - 8
+    axes.dtype:
+    - int64
+    axes.value_range_int64:
+    - - -8
+      - 7
+keepdim:
+  type: bool
+  factors:
+    keepdim.exist:
+    - true
+    keepdim.dtype:
+    - bool
+    keepdim.value_range_bool:
+    - - 0
+      - 1
+    - - 0
+      - 0
+    - - 1
+      - 1
+epsilon:
+  type: float
+  factors:
+    epsilon.exist:
+    - true
+    epsilon.dtype:
+    - float32
+    epsilon.value_range_float32:
+    - - 1.0e-12
+      - 1.0e-12
+    - - 0
+      - 0
+    - - 1.0e-07
+      - 1.0e-07
+    - - 1
+      - 1
+y:
+  type: aclTensor
+  factors:
+    y.exist:
+    - true
+    y.format:
+    - ND
+    y.dimensions:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    y.dtype:
+    - float16
+    - float32
+    - bfloat16

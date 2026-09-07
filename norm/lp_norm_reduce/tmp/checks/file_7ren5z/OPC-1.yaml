@@ -1,0 +1,17 @@
+type: clause
+clause_id: OPC-1
+clause_title: TPL_ARGS_DECL禁含dtype
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 tiling_key.h:31-32 ASCENDC_TPL_ARGS_DECL(LpNormReduce,
+      REDUCE_TPL_KEY_DECL_BATCH_INVARIANT(), ASCENDC_TPL_UINT_DECL(TemplateNum, 4bit,
+      RANGE, 1, 0, 6))——仅 TemplateNum 一个 uint 参数，无 dtype 维度；dtype 由 per-dtype binary（def.cpp
+      ExtendCfgInfo + 3 条 x≡y binary json）承载，与 V2 家族一致。
+  negative: []
+  confidence_value: 60%

@@ -1,0 +1,7 @@
+[PROBE-GEIR] scenario=3 name=axes_neg1_keep1_2d mode=dynamic x=[2,3] axes=[-1] keepdim=true expect_y=[2,1] rule=负轴归一+keepdim保留为1
+[PROBE-GEIR] RunGraph success, output count=1
+[PROBE-GEIR] out_dtype=DT_FLOAT16 out_shape=[2,1] precision matched=2/2 max_abs_err=0.000000 (atol=rtol=1e-3)
+[PROBE-GEIR] result=PASS scenario=3 mode=dynamic
+[W906 08:26:55.553715928 FunctionLoader.cpp:48] Warning: LD_PRELOAD detected, FunctionLoader prefers RTLD_DEFAULT for symbol resolution. (function operator())
+/opt/buildtools/python-3.12.9/lib/python3.12/site-packages/torch_npu/dynamo/__init__.py:145: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
+  warnings.warn(

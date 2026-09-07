@@ -1,0 +1,5 @@
+type: clause
+clause_id: SEC-7.1
+clause_title: 禁止从空指针创建std::string
+category: clause
+status: PASS

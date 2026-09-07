@@ -1,0 +1,33 @@
+type: clause
+clause_id: STYLE-3.3
+clause_title: 禁止使用 TODO/TBD/FIXME 及开发阶段注释
+category: style
+status: FAIL
+severity: 中
+confidence: MED
+problem_desc: 交付代码残留开发阶段（迭代）过程注释。apt.cpp 第20-22行「迭代一：tiling 侧仅分派 P2……其余分支 tiling 分派由迭代二补齐」为迭代阶段划分标记且含未完成事项语义（TODO
+  等价物），而迭代二实际已落地（tiling_arch35.h 第16-22行、tiling_arch35.cpp 第31-38行的「迭代二：全 7 分支 Handle*
+  实装完成……」），该注释已过时。机器核查确认无 TODO/TBD/FIXME 字面标记；「迭代一/迭代二」属规则 3.3 禁止的开发阶段过程性标记（同「阶段一/Phase
+  2」类），应移除或转为对当前实现的客观描述。
+code_snippet:
+  file_path: norm/lp_norm_reduce/op_kernel/lp_norm_reduce_apt.cpp
+  start_line: 12
+  end_line: 23
+  code: "/* !\n * \\file lp_norm_reduce_apt.cpp\n * \\brief lp_norm_reduce kernel（7\
+    \ 分支 TemplateNum dispatch）\n *\n * 与 op_host/lp_norm_reduce_def.cpp 的 ExtendCfgInfo(\"\
+    opFile.value\",\n * \"lp_norm_reduce_apt\") 一一对应：构建系统按该名定位 kernel 源文件并按\n * binary\
+    \ dtype 注入 DTYPE_X/DTYPE_Y 宏（x dtype ≡ y dtype，per-dtype binary）。\n *\n * 迭代一：tiling\
+    \ 侧仅分派 P2（TemplateNum=2 主路径）；7 分支 dispatch 骨架与\n * dag.h 全部 7 个 DAG 结构体已写全（编译期模板，不影响运行），其余分支\
+    \ tiling\n * 分派由迭代二补齐。\n */\n"
+  line_verified: false
+evidence:
+  positive:
+  - type: 规范违反
+    score: +40%
+    desc: 风格条例确定性判定（cpp-style 专属方法，不走假设检验）。三处开发阶段标记残留。apt.cpp 第20-22行「迭代一：……其余分支 tiling
+      分派由迭代二补齐」（阶段标记+未完成事项语义，且与现状矛盾）；tiling_arch35.h 第16-22行「迭代二：全 7 分支 Handle*……实装完成……均已落地（迭代一）」；tiling_arch35.cpp
+      第31-38行「迭代二：全 7 分支 Handle* 实装完成……」。均为开发过程阶段划分注释，命中规则 3.3「开发阶段注释……应移除」。
+  negative: []
+  confidence_value: 40%
+fix_suggestion: 删除三处「迭代一/迭代二」过程性段落（apt.cpp、tiling_arch35.h、tiling_arch35.cpp 文件头注释）；其中有信息量的内容（DAG
+  实例化矩阵、DESIGN.md §3.2 引用）改写为对当前实现的客观说明，「由迭代二补齐」等未完成事项表述直接删除。

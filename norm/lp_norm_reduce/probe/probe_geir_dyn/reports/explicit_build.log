@@ -1,0 +1,4 @@
+In file included from /workspace/cannbot-debug/LpNormReduce/ops-nn/norm/lp_norm_reduce/probe/probe_geir_dyn/src/test_geir_lp_norm_reduce_dyn.cpp:54:
+/workspace/cannbot-debug/LpNormReduce/Ascend/cann-9.2.0/x86_64-linux/include/graph/ge_error_codes.h:15:122: note: ‘#pragma message: Warning: ge_error_codes.h is deprecated and will be removed after 2027-06. Include "graph/error_codes.h" instead.’
+   15 |     "Warning: ge_error_codes.h is deprecated and will be removed after 2027-06. Include \"graph/error_codes.h\" instead.")
+      |                                                                                                                          ^

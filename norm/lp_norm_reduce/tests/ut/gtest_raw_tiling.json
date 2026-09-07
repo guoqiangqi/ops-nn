@@ -1,0 +1,122 @@
+{
+  "tests": 10,
+  "failures": 0,
+  "disabled": 0,
+  "errors": 0,
+  "timestamp": "2026-09-05T10:12:03Z",
+  "time": "0.207s",
+  "name": "AllTests",
+  "testsuites": [
+    {
+      "name": "LpNormReduceTilingArch35Test",
+      "tests": 10,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "timestamp": "2026-09-05T10:12:03Z",
+      "time": "0.207s",
+      "testsuite": [
+        {
+          "name": "tiling_dispatch_matrix_and_key_groups",
+          "file": "\/workspace\/cannbot-debug\/LpNormReduce\/ops-nn\/norm\/lp_norm_reduce\/tests\/ut\/op_host\/arch35\/test_lp_norm_reduce_tiling_arch35.cpp",
+          "line": 159,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-09-05T10:12:03Z",
+          "time": "0.202s",
+          "classname": "LpNormReduceTilingArch35Test"
+        },
+        {
+          "name": "tiling_dispatch_all_dtypes_success",
+          "file": "\/workspace\/cannbot-debug\/LpNormReduce\/ops-nn\/norm\/lp_norm_reduce\/tests\/ut\/op_host\/arch35\/test_lp_norm_reduce_tiling_arch35.cpp",
+          "line": 183,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-09-05T10:12:03Z",
+          "time": "0s",
+          "classname": "LpNormReduceTilingArch35Test"
+        },
+        {
+          "name": "tiling_key_dtype_independent",
+          "file": "\/workspace\/cannbot-debug\/LpNormReduce\/ops-nn\/norm\/lp_norm_reduce\/tests\/ut\/op_host\/arch35\/test_lp_norm_reduce_tiling_arch35.cpp",
+          "line": 197,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-09-05T10:12:03Z",
+          "time": "0s",
+          "classname": "LpNormReduceTilingArch35Test"
+        },
+        {
+          "name": "tiling_empty_input_inf_error_domain",
+          "file": "\/workspace\/cannbot-debug\/LpNormReduce\/ops-nn\/norm\/lp_norm_reduce\/tests\/ut\/op_host\/arch35\/test_lp_norm_reduce_tiling_arch35.cpp",
+          "line": 212,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-09-05T10:12:03Z",
+          "time": "0.003s",
+          "classname": "LpNormReduceTilingArch35Test"
+        },
+        {
+          "name": "tiling_empty_input_option2_non_error_domain",
+          "file": "\/workspace\/cannbot-debug\/LpNormReduce\/ops-nn\/norm\/lp_norm_reduce\/tests\/ut\/op_host\/arch35\/test_lp_norm_reduce_tiling_arch35.cpp",
+          "line": 229,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-09-05T10:12:03Z",
+          "time": "0s",
+          "classname": "LpNormReduceTilingArch35Test"
+        },
+        {
+          "name": "tiling_repeated_axes_dedup",
+          "file": "\/workspace\/cannbot-debug\/LpNormReduce\/ops-nn\/norm\/lp_norm_reduce\/tests\/ut\/op_host\/arch35\/test_lp_norm_reduce_tiling_arch35.cpp",
+          "line": 243,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-09-05T10:12:03Z",
+          "time": "0s",
+          "classname": "LpNormReduceTilingArch35Test"
+        },
+        {
+          "name": "tiling_axes_out_of_range",
+          "file": "\/workspace\/cannbot-debug\/LpNormReduce\/ops-nn\/norm\/lp_norm_reduce\/tests\/ut\/op_host\/arch35\/test_lp_norm_reduce_tiling_arch35.cpp",
+          "line": 256,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-09-05T10:12:03Z",
+          "time": "0s",
+          "classname": "LpNormReduceTilingArch35Test"
+        },
+        {
+          "name": "tiling_dtype_mismatch_rejected",
+          "file": "\/workspace\/cannbot-debug\/LpNormReduce\/ops-nn\/norm\/lp_norm_reduce\/tests\/ut\/op_host\/arch35\/test_lp_norm_reduce_tiling_arch35.cpp",
+          "line": 264,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-09-05T10:12:03Z",
+          "time": "0s",
+          "classname": "LpNormReduceTilingArch35Test"
+        },
+        {
+          "name": "tiling_batch_invariant_deterministic_level",
+          "file": "\/workspace\/cannbot-debug\/LpNormReduce\/ops-nn\/norm\/lp_norm_reduce\/tests\/ut\/op_host\/arch35\/test_lp_norm_reduce_tiling_arch35.cpp",
+          "line": 279,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-09-05T10:12:03Z",
+          "time": "0s",
+          "classname": "LpNormReduceTilingArch35Test"
+        },
+        {
+          "name": "tiling_p_boundary_int_max_min",
+          "file": "\/workspace\/cannbot-debug\/LpNormReduce\/ops-nn\/norm\/lp_norm_reduce\/tests\/ut\/op_host\/arch35\/test_lp_norm_reduce_tiling_arch35.cpp",
+          "line": 289,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-09-05T10:12:03Z",
+          "time": "0s",
+          "classname": "LpNormReduceTilingArch35Test"
+        }
+      ]
+    }
+  ]
+}

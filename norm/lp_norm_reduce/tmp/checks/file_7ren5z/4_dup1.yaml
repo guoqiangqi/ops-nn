@@ -1,0 +1,5 @@
+type: clause
+clause_id: '4'
+clause_title: 属性从context获取，禁止CompileInfo传递
+category: clause
+status: PASS

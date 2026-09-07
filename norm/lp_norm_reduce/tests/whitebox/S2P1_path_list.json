@@ -1,0 +1,899 @@
+{
+  "paths": [
+    {
+      "id": "T1K1",
+      "tiling_key": 5,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 2147483647
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "float16"
+        }
+      ],
+      "name": "path_T1K1_key5",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:179 -> op_kernel/lp_norm_reduce_apt.cpp:90",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePInfDag<DTYPE_X, half, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p_inf"
+    },
+    {
+      "id": "T1K2",
+      "tiling_key": 5,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 2147483647
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "bfloat16"
+        }
+      ],
+      "name": "path_T1K2_key5",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:184 -> op_kernel/lp_norm_reduce_apt.cpp:90",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePInfDag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p_inf"
+    },
+    {
+      "id": "T1K3",
+      "tiling_key": 5,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 2147483647
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "float32"
+        }
+      ],
+      "name": "path_T1K3_key5",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:188 -> op_kernel/lp_norm_reduce_apt.cpp:90",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePInfDag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p_inf"
+    },
+    {
+      "id": "T2K1",
+      "tiling_key": 4,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": -2147483648
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "float16"
+        }
+      ],
+      "name": "path_T2K1_key4",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:206 -> op_kernel/lp_norm_reduce_apt.cpp:83",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePNInfDag<DTYPE_X, half, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p_ninf"
+    },
+    {
+      "id": "T2K2",
+      "tiling_key": 4,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": -2147483648
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "bfloat16"
+        }
+      ],
+      "name": "path_T2K2_key4",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:211 -> op_kernel/lp_norm_reduce_apt.cpp:83",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePNInfDag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p_ninf"
+    },
+    {
+      "id": "T2K3",
+      "tiling_key": 4,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": -2147483648
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "float32"
+        }
+      ],
+      "name": "path_T2K3_key4",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:215 -> op_kernel/lp_norm_reduce_apt.cpp:83",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePNInfDag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p_ninf"
+    },
+    {
+      "id": "T3K1",
+      "tiling_key": 0,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "var": "xDtype_",
+          "op": "in",
+          "value": [
+            "float16",
+            "bfloat16"
+          ]
+        }
+      ],
+      "name": "path_T3K1_key0",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:115 -> op_kernel/lp_norm_reduce_apt.cpp:63",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP0Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p0"
+    },
+    {
+      "id": "T3K2",
+      "tiling_key": 0,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 0
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "float32"
+        }
+      ],
+      "name": "path_T3K2_key0",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:123 -> op_kernel/lp_norm_reduce_apt.cpp:63",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP0Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p0"
+    },
+    {
+      "id": "T4K1",
+      "tiling_key": 1,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 1
+        },
+        {
+          "var": "xDtype_",
+          "op": "in",
+          "value": [
+            "float16",
+            "bfloat16"
+          ]
+        }
+      ],
+      "name": "path_T4K1_key1",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:137 -> op_kernel/lp_norm_reduce_apt.cpp:68",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP1Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p1"
+    },
+    {
+      "id": "T4K2",
+      "tiling_key": 1,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 1
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "float32"
+        }
+      ],
+      "name": "path_T4K2_key1",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:141 -> op_kernel/lp_norm_reduce_apt.cpp:68",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP1Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p1"
+    },
+    {
+      "id": "T5K1",
+      "tiling_key": 2,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 2
+        },
+        {
+          "var": "xDtype_",
+          "op": "in",
+          "value": [
+            "float16",
+            "bfloat16"
+          ]
+        }
+      ],
+      "name": "path_T5K1_key2",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:93 -> op_kernel/lp_norm_reduce_apt.cpp:73",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP2Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p2"
+    },
+    {
+      "id": "T5K2",
+      "tiling_key": 2,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 2
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "float32"
+        }
+      ],
+      "name": "path_T5K2_key2",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:101 -> op_kernel/lp_norm_reduce_apt.cpp:73",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP2Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p2"
+    },
+    {
+      "id": "T6K1",
+      "tiling_key": 3,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 3
+        },
+        {
+          "var": "xDtype_",
+          "op": "in",
+          "value": [
+            "float16",
+            "bfloat16"
+          ]
+        }
+      ],
+      "name": "path_T6K1_key3",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:159 -> op_kernel/lp_norm_reduce_apt.cpp:78",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP3Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p3"
+    },
+    {
+      "id": "T6K2",
+      "tiling_key": 3,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "==",
+          "value": 3
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "float32"
+        }
+      ],
+      "name": "path_T6K2_key3",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:163 -> op_kernel/lp_norm_reduce_apt.cpp:78",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReduceP3Dag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p3"
+    },
+    {
+      "id": "T7K1",
+      "tiling_key": 6,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "not_in",
+          "value": [
+            -2147483648,
+            0,
+            1,
+            2,
+            3,
+            2147483647
+          ]
+        },
+        {
+          "var": "xDtype_",
+          "op": "in",
+          "value": [
+            "float16",
+            "bfloat16"
+          ]
+        }
+      ],
+      "name": "path_T7K1_key6",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:235 -> op_kernel/lp_norm_reduce_apt.cpp:97",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePOtherDag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p_other"
+    },
+    {
+      "id": "T7K2",
+      "tiling_key": 6,
+      "conditions": [
+        {
+          "var": "p_",
+          "op": "not_in",
+          "value": [
+            -2147483648,
+            0,
+            1,
+            2,
+            3,
+            2147483647
+          ]
+        },
+        {
+          "var": "xDtype_",
+          "op": "==",
+          "value": "float32"
+        }
+      ],
+      "name": "path_T7K2_key6",
+      "source": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:239 -> op_kernel/lp_norm_reduce_apt.cpp:97",
+      "key_instructions": [
+        "ReduceSch<REDUCE_TPL_VALUE, LpNormReduce::LpNormReducePOtherDag<DTYPE_X, float, DTYPE_Y>::OpDag>"
+      ],
+      "input_variables": [
+        "p_",
+        "xDtype_",
+        "axesEmpty_"
+      ],
+      "caller_options": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "internal_variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous"
+      ],
+      "reachability": "reachable",
+      "group": "p_other"
+    }
+  ],
+  "source_constraints": [
+    {
+      "id": "C1",
+      "source_expr": "OP_CHECK_IF(xDtype_ != yDtype,",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:295",
+      "variables": [
+        "xDtype_"
+      ],
+      "semantics": "y dtype 必须与 x dtype 一致，否则报错（契约红线：无 V2 的 x=FP16→y=FP32 组合）。"
+    },
+    {
+      "id": "C2",
+      "source_expr": "OP_CHECK_IF(xDtype_ != ge::DT_FLOAT && xDtype_ != ge::DT_FLOAT16 && xDtype_ != ge::DT_BF16,",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:300",
+      "variables": [
+        "xDtype_"
+      ],
+      "semantics": "x dtype 白名单 {DT_FLOAT, DT_FLOAT16, DT_BF16}，其余报错；各 Handle* 内 dtype if/else 的 else 分支据此等价于 float32。"
+    },
+    {
+      "id": "C3",
+      "source_expr": "p_ = (pPtr == nullptr) ? P_DEFAULT : *pPtr;",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:381",
+      "variables": [
+        "p_"
+      ],
+      "semantics": "p 属性读取；p 缺省（pPtr==nullptr）时 P_DEFAULT=2（L61）→ 落 P2 分支（T5）。"
+    },
+    {
+      "id": "C4",
+      "source_expr": "static constexpr int64_t P_POS_INF = 2147483647LL;  // INT_MAX → +inf",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:59",
+      "variables": [
+        "p_"
+      ],
+      "semantics": "±inf 经整数映射传入：P_POS_INF=INT_MAX=2147483647（本行）、P_NEG_INF=INT_MIN=-2147483648（L60）、P_DEFAULT=2（L61）；p 为 Int 属性底层 int64，直接整数比较分派（L258-259 注释）。"
+    },
+    {
+      "id": "C5",
+      "source_expr": "if (dim < -xShapeDimNum || dim >= xShapeDimNum) {",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:353",
+      "variables": [
+        "dim",
+        "xShapeDimNum"
+      ],
+      "semantics": "axes 值域约束：每个 axis ∈ [-rank(x), rank(x))（负轴先归一 L361），域外报错；0 维输入经 EnsureNotScalar 按 storage shape {1} 处理（L328-330）。"
+    },
+    {
+      "id": "C6",
+      "source_expr": "if (axisListPtr == nullptr || axisListPtr->GetSize() == 0) {",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:336",
+      "variables": [
+        "axisListPtr"
+      ],
+      "semantics": "axes 属性为空/缺省 → axesEmpty_=true，reduceAxis_ 填全部轴（全轴归约，L339-342）；axes 非空经负轴归一 + std::set 去重（L349-368）。"
+    },
+    {
+      "id": "C7",
+      "source_expr": "if (p_ != P_POS_INF && p_ != P_NEG_INF) {",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:395",
+      "variables": [
+        "p_"
+      ],
+      "semantics": "空输入 ±inf 检查（CheckEmptyInputWithInf）仅对 p=INT_MAX/INT_MIN 生效，其余 p 直接返回成功。"
+    },
+    {
+      "id": "C8",
+      "source_expr": "OP_CHECK_IF(hasEmptyReduceDim || (axesEmpty_ && totalNum == 0),",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:411",
+      "variables": [
+        "hasEmptyReduceDim",
+        "axesEmpty_",
+        "totalNum"
+      ],
+      "semantics": "p=±inf 且（任一归约维长 0 或 axes 空且 totalNum==0）→ tiling 期报错（max/min 无单位元，更早失败，issue_20260904 决议）；非归约维空且归约维非空（如 [0,4]×axes=[-1]）不报错，正常输出空 Tensor（框架 Empty pattern，outSize==0 不写）。"
+    },
+    {
+      "id": "C9",
+      "source_expr": "key_.reduceTiling.batchInvariant = tilingContext_->GetDeterministicLevel() == BATCH_INVARIANT_LEVEL;",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:251",
+      "variables": [
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "semantics": "确定性执行 level==3（BATCH_INVARIANT_LEVEL=3，L65）时 batchInvariant=1，进 TilingKey bit[1]；caller_option，正交于 7 分支。"
+    },
+    {
+      "id": "C10",
+      "source_expr": "GEN_REDUCE_TILING_KEY(tilingKey, key_.reduceTiling, key_.templateNum);",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:76",
+      "variables": [
+        "key_.reduceTiling",
+        "key_.templateNum"
+      ],
+      "semantics": "TilingKey 组装点（框架宏，atvoss reduce_tiling.h:503 展开为 GET_TPL_TILING_KEY(isContiguous, batchInvariant, patternID, loopARCount, loopInnerARCount, templateNum)）；L83 SetTilingKey 下发。运行时 key = pattern 低 26 位 | TemplateNum<<26（实测见 C16）。"
+    },
+    {
+      "id": "C11",
+      "source_expr": "key_.templateNum = templateNum_;",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:280",
+      "variables": [
+        "key_.templateNum"
+      ],
+      "semantics": "Handle* 内赋值的 TEMPLATE_* 编码（templateNum_）传递进 TilingKey 的 TemplateNum 分量。"
+    },
+    {
+      "id": "C12",
+      "source_expr": "if (p_ == P_POS_INF) {",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:261",
+      "variables": [
+        "p_"
+      ],
+      "semantics": "p 整数分派链（L261-275，TilingReduce 内）：p_==P_POS_INF→HandlePInf（L262）、p_==P_NEG_INF→HandlePNinf（L264）、p_==0→HandleP0（L266）、p_==1→HandleP1（L268）、p_==2→HandleP2（L270）、p_==3→HandleP3（L272）、else→HandlePOther（L274，注释 L223「其他整数（≥4 及负 p）」；else 域 = p_ ∉ {INT_MIN,0,1,2,3,INT_MAX}，即 T7 的 not_in 条件来源）。"
+    },
+    {
+      "id": "C13",
+      "source_expr": "constexpr uint32_t TEMPLATE_P0 = 0;      // p == 0：非零元素计数\nconstexpr uint32_t TEMPLATE_P1 = 1;      // p == 1：Σ|x|\nconstexpr uint32_t TEMPLATE_P2 = 2;      // p == 2：Σx²（默认）\nconstexpr uint32_t TEMPLATE_P3 = 3;      // p == 3：Σ|x|³\nconstexpr uint32_t TEMPLATE_P_NINF = 4;  // p == INT_MIN：min|x|\nconstexpr uint32_t TEMPLATE_P_INF = 5;   // p == INT_MAX：max|x|\nconstexpr uint32_t TEMPLATE_P_OTHER = 6; // 其他整数（≥4 及负 p）：Σ|x|^p",
+      "source_location": "op_kernel/arch35/lp_norm_reduce_dag.h:35",
+      "variables": [
+        "key_.templateNum"
+      ],
+      "semantics": "TemplateNum 7 分支编码 0..6（P0/P1/P2/P3/P_NINF/P_INF/P_OTHER，编号照抄 V2）；tiling 侧 templateNum_ 赋值（L92/L114/L136/L158/L178/L205/L232）与 kernel 侧 if constexpr 分派（L63/68/73/78/83/90/97）均用此常量；与运行时实测 key 高 4 位（bit[26:30)）一一对应。"
+    },
+    {
+      "id": "C14",
+      "source_expr": "#define LP_NORM_REDUCE_BIT_WIDTH 4",
+      "source_location": "op_kernel/arch35/lp_norm_reduce_tiling_key.h:26",
+      "variables": [
+        "key_.templateNum"
+      ],
+      "semantics": "TemplateNum key 分量位宽 4bit（取值域 0..6）。"
+    },
+    {
+      "id": "C15",
+      "source_expr": "ASCENDC_TPL_ARGS_DECL(LpNormReduce, REDUCE_TPL_KEY_DECL_BATCH_INVARIANT(),\n                      ASCENDC_TPL_UINT_DECL(TemplateNum, LP_NORM_REDUCE_BIT_WIDTH, ASCENDC_TPL_UI_RANGE, 1, 0, 6));",
+      "source_location": "op_kernel/arch35/lp_norm_reduce_tiling_key.h:31",
+      "variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.loopARCount",
+        "key_.reduceTiling.loopInnerARCount",
+        "key_.reduceTiling.isContiguous",
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "semantics": "TilingKey 声明：框架 REDUCE_TPL_KEY_DECL_BATCH_INVARIANT() 五分量（IsContiguous/BatchInvariant/PatternID/LoopARCount/LoopInnerARCount，atvoss reduce_tiling_key_decl_batch_invariant.h）+ op 自有 TemplateNum（4bit，range 0..6）；ASCENDC_TPL_SEL（L34-65）枚举框架 pattern 变体 × TemplateNum 的模板实例化全集。"
+    },
+    {
+      "id": "C16",
+      "source_expr": " *   IsContiguous(1bit) / BatchInvariant(1bit，确定性 level==3 时为 1) /\n *   PatternID(8bit，框架 DoReduceTiling 决定) / LoopARCount(8bit) / LoopInnerARCount(8bit)\n *   + TemplateNum(4bit，0..6：P0/P1/P2/P3/P_NINF/P_INF/P_OTHER，编号照抄 V2)\n * dtype 不进 TilingKey，由 per-dtype binary 在 binary 匹配阶段完成分派",
+      "source_location": "op_kernel/arch35/lp_norm_reduce_tiling_key.h:16",
+      "variables": [
+        "key_.templateNum",
+        "key_.reduceTiling.patternID",
+        "key_.reduceTiling.batchInvariant"
+      ],
+      "semantics": "TilingKey 组成（算子自有头文件注释，逐字抄录 L16-20）：TemplateNum 占 bit[26:30)（前五分量 1+1+8+8+8=26bit）；dtype 不进 key（per-dtype binary 分派，UT tiling_key_dtype_independent 验证）。运行时实测（tests/reports/ttk_kernel_iter3_result.csv bin_tiling_key）：p=0→0x1(TN0)、p=1→0x4000001(TN1)、p=2→0x800282d(TN2)、p=3→0xc002991(TN3)、p=INT_MIN→0x10002991(TN4)、p=INT_MAX→0x14002991(TN5)、p=4/-1/-2→0x1800xxxx(TN6)。本 path_config 的 tiling_key 字段 = TemplateNum 分量（op 侧唯一静态可定的 key 选择子；完整运行时 key 还含框架 pattern 低 26 位，随 shape 变化，Task D 处理）。"
+    },
+    {
+      "id": "C17",
+      "source_expr": "template <REDUCE_TPL_PARAM, uint32_t TemplateNum>\n__global__ __aicore__ void lp_norm_reduce(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)",
+      "source_location": "op_kernel/lp_norm_reduce_apt.cpp:53",
+      "variables": [
+        "key_.templateNum"
+      ],
+      "semantics": "kernel 模板入口：if constexpr (TemplateNum == TEMPLATE_*) 7 分支分派（L63-103）；DTYPE_X/DTYPE_Y 为构建期按 binary dtype 注入的宏（per-dtype binary，x dtype ≡ y dtype）。"
+    },
+    {
+      "id": "C18",
+      "source_expr": "float val = (TemplateNum == TEMPLATE_P_NINF) ? INFINITY : 0.0f;",
+      "source_location": "op_kernel/lp_norm_reduce_apt.cpp:62",
+      "variables": [
+        "key_.templateNum"
+      ],
+      "semantics": "Empty 路径填充值：sum 类（P0/P1/P2/P3/P_OTHER）填 0（sum 单位元、非零计数空集为 0），P_NINF 填 +INFINITY（min 空集单位元；报错域空输入已在 tiling 期拦截，非归约维空场景 outSize==0 框架不写输出，仅为死路径兜底）。"
+    },
+    {
+      "id": "C19",
+      "source_expr": "template <>\nstruct GetPromoteType<half> {\n    using T = half;\n};",
+      "source_location": "op_kernel/lp_norm_reduce_apt.cpp:38",
+      "variables": [
+        "xDtype_"
+      ],
+      "semantics": "P_INF/P_NINF 分支升精度规则（kernel 侧二次 dtype 分派，L84/L91 promoteDtype = GetPromoteType<DTYPE_X>::T）：half→half（max/min 无累加误差，不升精度）、bfloat16_t→float（L43-46）、float→float（L48-51）；P0/P1/P2/P3/P_OTHER 恒 float（kernel L64/69/74/79/98）。"
+    },
+    {
+      "id": "C20",
+      "source_expr": "op.template SetVar<float, VAR_INDEX_1>(tilingData.p);",
+      "source_location": "op_kernel/lp_norm_reduce_apt.cpp:100",
+      "variables": [
+        "p_"
+      ],
+      "semantics": "P_OTHER 分支独有：Power 指数经 tilingData.p 下发（tiling L71 tilingData_->p = p_），kernel 侧 SetVar 消费；其余 6 分支不读 tilingData.p。"
+    },
+    {
+      "id": "C21",
+      "source_expr": "AscendC::GetPowerTmpBufferFactorSize(true, false, false, sizeof(float), opInput.reservedNode, opInput.reservedSize);",
+      "source_location": "op_host/arch35/lp_norm_reduce_tiling_arch35.cpp:157",
+      "variables": [
+        "opInput.reservedNode",
+        "opInput.reservedSize"
+      ],
+      "semantics": "P3（本行）与 P_OTHER（L231 同款调用）预留 Power tmpBuffer（Design Contract API Constraints #3，V2 先例）：框架据此从 UB 切分中预留 tmpBuffer，影响 tile factor 预算；不影响分支选择。"
+    }
+  ],
+  "completeness_checklist": {
+    "api_variants": {
+      "status": "na",
+      "evidence": [
+        "registry invoke 单一形态（IMPL_OP_OPTILING(LpNormReduce) 单入口 Tiling4LpNormReduceFunc，tiling L445/L504-506）；无 inplace/outplace、Tensor/Scalar 变体；kernel 单模板入口（C17）。"
+      ]
+    },
+    "format_variants": {
+      "status": "na",
+      "evidence": [
+        "tiling/kernel 无 format 分支：ND 连续布局，0 维经 EnsureNotScalar 按 storage shape {1} 处理（tiling L328）；框架按 storage shape 归约。"
+      ]
+    },
+    "mode_variants": {
+      "status": "covered",
+      "evidence": [
+        "p 整数分派 7 分支（TemplateNum 0..6，C12/C13）× dtype 3 值（tiling 侧 FP16||BF16 合并实例化分支 + FP32；P_INF/P_NINF 为三路显式分支，C19）= 16 条路径全声明（T1K1..T7K2）；确定性 level（batchInvariant，C9）为正交 caller_option，不产生独立 op 分支；运行时 7 组 key 互异已经 UT tiling_dispatch_matrix_and_key_groups 验证。"
+      ]
+    },
+    "quant_variants": {
+      "status": "na",
+      "evidence": [
+        "仅 FP16/BF16/FP32（C2 白名单），无量化 dtype。"
+      ]
+    },
+    "optional_input_combos": {
+      "status": "covered",
+      "evidence": [
+        "无可选输入 tensor（x/y 均 required）；属性 p 缺省→P_DEFAULT=2 落 T5（C3）；axes 空/缺省→全轴归约（C6）、axes 非空→负轴归一+去重部分归约（C5）——两者均不改 7 分支划分（axes 语义进框架 pattern 选择，patternID 分量 C15/C16）；epsilon/keepdim tiling 不读取（L383-384 注释）。"
+      ]
+    },
+    "tiling_analysis": {
+      "status": "delegated",
+      "evidence": [
+        "op 侧完整分析：RunTiling 链（GetAndCheckDtypes/GetAndCheckReduceAxis/GetAndCheckAttrs/CheckEmptyInputWithInf → TilingReduce p 分派 → SetTilingKey）16 路径 + 21 条约束（C1-C21）；tile factor 与 reduce pattern 选择委托 atvoss ReduceSch 框架（Tiling4ReduceOp/GetInputParam，tiling L98-104/L253，框架范围外，source_scope 修正记录 #3）：patternID/loopARCount/loopInnerARCount/isContiguous 等 TilingKey 低 26 位分量由框架按 shape 决定（C15/C16），不参与 op 级路径划分。"
+      ]
+    },
+    "dispatch_coverage": {
+      "status": "covered",
+      "evidence": [
+        "scout_k active keys: 7, declared: 7, orphan: 0 (all as dead paths), tiling_no_kernel: []"
+      ]
+    }
+  },
+  "op_name": "lp_norm_reduce",
+  "platform": "npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950PR, core_count=64, ub_size=248",
+  "groups": [
+    "p_inf",
+    "p_ninf",
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p_other"
+  ]
+}

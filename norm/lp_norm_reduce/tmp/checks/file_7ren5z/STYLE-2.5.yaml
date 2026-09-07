@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-2.5
+clause_title: for/while 循环必须使用大括号
+category: style
+status: PASS

@@ -1,0 +1,5 @@
+type: clause
+clause_id: '1.1'
+clause_title: 保证静态类型安全
+category: clause
+status: PASS

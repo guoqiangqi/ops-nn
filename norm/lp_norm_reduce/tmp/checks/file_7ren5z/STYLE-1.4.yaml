@@ -1,0 +1,5 @@
+type: clause
+clause_id: STYLE-1.4
+clause_title: 变量命名采用小驼峰风格
+category: style
+status: PASS

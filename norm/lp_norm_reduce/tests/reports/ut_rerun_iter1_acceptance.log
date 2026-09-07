@@ -1,0 +1,58 @@
+[==========] Running 25 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 25 tests from LpNormReduceInfershapeTest
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_false
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_false (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_true
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_keepdim_true (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_rank0_scalar
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_rank0_scalar (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_max_rank8
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_max_rank8 (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_empty_tensor
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_axes_empty_empty_tensor (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_last_dim
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_last_dim (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_first_dim
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_first_dim (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_equivalent_positive
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_equivalent_positive (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_all_dims
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_all_dims (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_3d
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_3d (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_min_boundary_rank8
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_min_boundary_rank8 (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_mixed_with_positive
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_neg_axis_mixed_with_positive (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_false_single_axis
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_false_single_axis (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_true_single_axis
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_true_single_axis (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_multi_axes
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_multi_axes (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_contiguous_axes
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_keepdim_contiguous_axes (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_repeated_axes
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_repeated_axes (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_repeated_axes_neg_alias
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_repeated_axes_neg_alias (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_reduce_axis_size_1
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_reduce_axis_size_1 (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_reduced_dim_zero
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_reduced_dim_zero (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_non_reduced_dim_zero
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_non_reduced_dim_zero (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_dynamic_dim
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_shape_dynamic_dim (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_fp16
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_fp16 (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_fp32
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_fp32 (0 ms)
+[ RUN      ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_bf16
+[       OK ] LpNormReduceInfershapeTest.lp_norm_reduce_infer_datatype_bf16 (0 ms)
+[----------] 25 tests from LpNormReduceInfershapeTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 25 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 25 tests.

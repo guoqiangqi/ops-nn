@@ -1,0 +1,8 @@
+=== iter1 联调验证 UT 回归重跑（2026-09-04）===
+命令: tests/ut/build/op_host/test_lp_norm_reduce_infershape
+
+[==========] Running 25 tests from 1 test suite.
+[==========] 25 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 25 tests.
+
+结论: 25/25 PASSED，与 tests/ut/test-report.json 一致（status=passed）

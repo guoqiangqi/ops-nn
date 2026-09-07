@@ -1,0 +1,15 @@
+type: clause
+clause_id: CG-2.2
+clause_title: const 正确性
+category: clause
+status: PASS
+confidence: high
+findings: []
+evidence:
+  positive:
+  - type: source_code
+    score: +60%
+    desc: 主 Agent 接管检视（子代理多轮空返回）；事实均经源码/框架头/家族先例核实。 GetAndCheck* 系列成员函数未标 const（家族同款：读
+      tilingContext_ 上下文指针），无逻辑错误；常量均 constexpr/const 正确标注。
+  negative: []
+  confidence_value: 60%

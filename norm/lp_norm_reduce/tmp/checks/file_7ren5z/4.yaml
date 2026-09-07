@@ -1,0 +1,5 @@
+type: clause
+clause_id: '4'
+clause_title: 确保无符号整数运算不回绕
+category: clause
+status: PASS

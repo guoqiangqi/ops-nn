@@ -1,0 +1,54 @@
+type: clause
+clause_id: '3.1'
+clause_title: 外部输入数据需要做合法性校验
+category: clause
+status: FAIL
+confidence: HIGH
+problem_desc: tilingData_ 来源于外部框架接口 tilingContext_->GetTilingData<LpNormReduceTilingData>()（lp_norm_reduce_tiling_arch35.cpp:425），该
+  API 文档契约明确失败时返回空指针（raw tiling buffer 缺失或 capacity 小于 sizeof(T)），但获取后未经任何判空即在下述位置使用——TilingReduce
+  传参 tilingData_->reduceTiling（:262-274）、SetTilingData 写 tilingData_->p（:71）。本文件对同类外部指针均逐一判空（xDesc
+  :288、yDesc :292、attrs :333/:376、xShape :327/:400、compileInfo :450/:460、platformInfo
+  :463、tilingContext_ :421、rawTilingData :74），唯独 tilingData_ 缺失；同仓 atvoss 家族先例 lp_loss
+  tiling 在 GetTilingData 之后立即 OP_CHECK_NULL_WITH_CONTEXT 判空，表明该防御为家族既有实践。其余外部输入（dtype
+  域/一致性 :295-303、axes 域 :353-359、空输入×±inf :411-415、平台信息非零 :466-495、InferShape 各指针
+  :37-45）校验完整。
+code_snippet:
+  file_path: norm/lp_norm_reduce/op_host/arch35/lp_norm_reduce_tiling_arch35.cpp
+  start_line: 419
+  end_line: 442
+  code: "ge::graphStatus LpNormReduceTiling::RunTiling(const ReduceOpCompileInfo*\
+    \ compileInfo)\n{\n    if (tilingContext_ == nullptr) {\n        OP_LOGE(\"LpNormReduceTiling\"\
+    , \"tilingContext_ is nullptr.\");\n        return ge::GRAPH_FAILED;\n    }\n\
+    \    tilingData_ = tilingContext_->GetTilingData<LpNormReduceTilingData>();\n\n\
+    \    OP_CHECK_IF(GetAndCheckDtypes() != ge::GRAPH_SUCCESS, OP_LOGE(\"LpNormReduceTiling\"\
+    , \"get and check dtypes failed.\"),\n                return ge::GRAPH_FAILED);\n\
+    \n    OP_CHECK_IF(GetAndCheckReduceAxis() != ge::GRAPH_SUCCESS,\n            \
+    \    OP_LOGE(\"LpNormReduceTiling\", \"get and check reduce axis failed.\"), return\
+    \ ge::GRAPH_FAILED);\n\n    OP_CHECK_IF(GetAndCheckAttrs() != ge::GRAPH_SUCCESS,\
+    \ OP_LOGE(\"LpNormReduceTiling\", \"get and check attr failed.\"),\n         \
+    \       return ge::GRAPH_FAILED);\n\n    OP_CHECK_IF(CheckEmptyInputWithInf()\
+    \ != ge::GRAPH_SUCCESS,\n                OP_LOGE(\"LpNormReduceTiling\", \"check\
+    \ empty input with p=±inf failed.\"), return ge::GRAPH_FAILED);\n\n    OP_CHECK_IF(TilingReduce(compileInfo)\
+    \ != ge::GRAPH_SUCCESS,\n                OP_LOGE(tilingContext_->GetNodeName(),\
+    \ \"do tilingData_ failed for reduce\"), return ge::GRAPH_FAILED);\n\n    return\
+    \ SetTilingData();\n}\n"
+  line_verified: false
+evidence:
+  positive:
+  - type: 规范违反
+    score: +40%
+    desc: 条例要求外部传入指针需要判空后使用；tilingData_ 为 gert TilingContext 外部输入（GetTilingData 契约失败时返回空指针），cpp:425
+      获取后在 :71 与 :262-274 使用前无判空。
+  - type: 上下文防御缺失
+    score: +30%
+    desc: 本文件作用域内对 tilingData_ 无任何判空（对比 xDesc/yDesc/attrs/xShape/compileInfo/platformInfo/tilingContext_/rawTilingData
+      均已判空）；唯一相关检查（:73-74）变量不同且时序在解引用之后，按校验有效性规则无效。
+  - type: 数据流风险
+    score: +15%
+    desc: GetTilingData 返回值取决于框架侧 tiling buffer 分配与 capacity 注册，本算子代码不可控；异常路径返回 nullptr
+      将被直接解引用。
+  negative: []
+  confidence_value: 85%
+fix_suggestion: 在 RunTiling 中 GetTilingData 赋值后立即增加 OP_CHECK_NULL_WITH_CONTEXT(tilingContext_,
+  tilingData_)（与同文件其他外部指针判空及 lp_loss tiling 先例一致），把异常场景从 Host 崩溃转为带日志的 GRAPH_FAILED
+  返回。
