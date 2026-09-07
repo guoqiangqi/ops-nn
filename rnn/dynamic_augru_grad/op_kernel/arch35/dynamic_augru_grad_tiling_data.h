@@ -48,6 +48,20 @@ struct DynamicAUGRUGradTilingData {
     int64_t hTile = 0;   // 向量阶段单tile列数（hidden方向，取值不超过H）
     int64_t ubLength = 0; // 单个fp32 UB缓冲的元素容量
 
+    /* 单tile流水开关：fp32且每核batch行数<=bTile且H<=hTile（单tile）时置1。
+       kernel侧BPTT循环改为：dgateMM异步IterateAll -> 本核MTE2预取下一时间步
+       9个非递归操作数 -> WaitIterateAll，装载等待移入MM执行窗口。
+       模拟器UT不支持异步KFC，UT固定为0走同步路径 */
+    int64_t enablePipeline = 0;
+
+    /* db归约内联开关：BPTT循环内把dGi/dGh各槽列和累加进每核UB累加器
+       （2×3HPad fp32），收尾仅对各核partial[blockDim,3H]小表做列归约，
+       替代重读全量dGi/dGh（h1024量级省37.7MB读与数千次同步对）。
+       启用条件：UB余量（扣15缓冲与dw_att行累加后）装得下两个累加器；
+       累加顺序变化按容差制验收 */
+    int64_t enableDbInline = 0;
+
+
     /* db_input/db_hidden按列归约的切分 */
     int64_t nReduceCnt = 0;
     int64_t singleCoreReduceN = 0;

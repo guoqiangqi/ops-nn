@@ -13,13 +13,14 @@
  * \brief DynamicAUGRUGrad kernel实现（ascend950/arch35 regbase范式）
  *
  * AUGRU反向BPTT，单kernel按时间步倒序执行（语义对齐canndev AUGRUHiddenGradCell）：
- *   1. 向量阶段：grad_h_t = mask[t] * dhPrevWs + dy[t]。mask为融合的RnnGenMaskV2功能：
+ *   1. 向量阶段：grad_h_t = mask[t] * (dhPrevWs + dhFromH) + dy[t]（上一步的dhFromH
+ *      折叠进本步装载相加，无独立累加段）。mask为融合的RnnGenMaskV2功能：
  *      seq_mask[t,b] = (t < seq_length[b]) ? 1 : 0，通过GM标量读seq_length在线生成，
  *      不物化[T,B,H]掩码张量；随后计算各门梯度并写出dGi/dGh/hPrev/dhFromH；
- *   2. cube阶段：dhPrevWs = dGh[t] @ w_hidden^T（matmul）；
- *   3. 向量阶段：dhPrevWs += grad_h_t * update_att[t]。
- * 循环结束后：dh_prev输出、dw_input/dw_hidden/dx三个matmul、db_input/db_hidden列归约、
- * dw_att逐行归约（向量阶段内完成）。
+ *   2. cube阶段：dhPrevWs = dGh[t] @ w_hidden^T（matmul）。
+ * 循环结束后：dh_prev输出（mm(0)+dhFromH(0)收尾一次累加）、dw_input/dw_hidden/dx
+ * 三个matmul、db_input/db_hidden列归约、dw_att逐行归约（向量阶段内完成）。
+ * dGi/dGh/hPrev的槽尾pad列在循环前一次性清零（循环内写出仅覆盖有效列，pad区全程保持0）。
  *
  * 分层结构（regbase三层模型）：
  * - kernel外壳：TPipe/GlobalTensor/TBuf，Init/Process，BPTT循环与cube matmul编排；
@@ -132,6 +133,10 @@ public:
         // BPTT循环内不变量：H分块数与核内batch行划分，一次性预计算
         hTiles_ = Ceil(H_, hTile_);
         coreValid_ = GetCoreRows(coreMStart_, coreMCnt_);
+        // 单tile流水（tiling使能且kernel复核：单hTile且每核行数装满单bTile）。
+        // 复核用全局量（B/blockDim），保证各核判定一致，避免混合模式
+        pipeline_ = (tilingData->enablePipeline == 1) && (hTiles_ == 1) &&
+                    (bTile_ >= Ceil(B_, static_cast<int64_t>(GetBlockNum())));
 
         xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(x), tb_ * I_);
         wInputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(weightInput), I_ * threeH_);
@@ -215,6 +220,15 @@ public:
             }
             dxFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dx), tb_ * I_);
         }
+        // db内联partial表（与host侧workspace计算严格一致，置于末尾）：
+        // dbPartialGi[blockDim,3H] + dbPartialGh[blockDim,3H]
+        dbInline_ = (tilingData->enableDbInline == 1);
+        if (dbInline_) {
+            int64_t dbRows = static_cast<int64_t>(GetBlockNum());
+            dbPartialGiGm_.SetGlobalBuffer(ws + off, dbRows * threeH_);
+            off += dbRows * threeH_;
+            dbPartialGhGm_.SetGlobalBuffer(ws + off, dbRows * threeH_);
+        }
 
         CalcMMOffsets();
 
@@ -236,6 +250,13 @@ public:
         pipe.InitBuffer(vbRowAcc_, MAX_ROW_ACC * FP32_BYTES);
         pipe.InitBuffer(vbRowSum_, MAX_ROW_ACC * FP32_BYTES);
         pipe.InitBuffer(vbReduceTmp_, REDUCE_TMP_ROWS * B32_REPEAT_ELEMS * FP32_BYTES);
+        if (dbInline_) {
+            // db内联累加器：[3槽×HPad]×2（dGi/dGh），UB余量由host侧条件保证
+            pipe.InitBuffer(vbDbGi_, GATE_NUM * hPad_ * FP32_BYTES);
+            pipe.InitBuffer(vbDbGh_, GATE_NUM * hPad_ * FP32_BYTES);
+            ubDbGi_ = vbDbGi_.Get<float>();
+            ubDbGh_ = vbDbGh_.Get<float>();
+        }
         if constexpr (sizeof(DTYPE) == 2) {
             pipe.InitBuffer(stagingInQueue_, 1, ubLength_ * static_cast<int64_t>(sizeof(DTYPE)));
             pipe.InitBuffer(stagingOutQueue_, 1, ubLength_ * static_cast<int64_t>(sizeof(DTYPE)));
@@ -292,6 +313,13 @@ public:
     __aicore__ inline void Process()
     {
         ZeroKPadRows();
+        ZeroSlotPadColumns();
+        if (dbInline_) {
+            ZeroDbPartials();
+            Duplicate(ubDbGi_, 0.0f, static_cast<int32_t>(GATE_NUM * hPad_));
+            Duplicate(ubDbGh_, 0.0f, static_cast<int32_t>(GATE_NUM * hPad_));
+            PipeBarrier<PIPE_V>();
+        }
         if (needWsCopy_) {
             // fp16或H非对齐：先做权重/输入副本的fp32化+pad（cube路径统一fp32/padded）
             CastInputToFp32();
@@ -306,16 +334,30 @@ public:
 
         InitDhPrev();
         for (int64_t t = T_ - 1; t >= 0; t--) {
-            ProcessVector(t);
+            // 流水模式下除首步外，操作数已在上一时间步MM窗口预取
+            ProcessVector(t, pipeline_ && t < T_ - 1);
             SyncAll();
-            ProcessDgateMM(t);
+            if (pipeline_) {
+                ProcessDgateMMPipeline(t);
+            } else {
+                ProcessDgateMM(t);
+            }
             SyncAll();
-            AccumulateDhPrev(t);
         }
+        // dhFromH折叠后循环内不再累加：收尾一次性写出dh_prev = mm(0) + dhFromH(0)
+        FinalStoreDhPrev();
         // bias归约先于尾MM（向量读dGi/dGh，避开cube读后的潜在一致性问题）
         SyncAll();
-        ProcessBiasReduce(dGiGm_, dbInputGm_);
-        ProcessBiasReduce(dGhGm_, dbHiddenGm_);
+        if (dbInline_) {
+            // db内联：各核partial落盘 -> 跨核可见 -> 小表列归约（替代全量重读dGi/dGh）
+            FinalDbPartial();
+            SyncAll();
+            FinalDbReduce(dbPartialGiGm_, dbInputGm_);
+            FinalDbReduce(dbPartialGhGm_, dbHiddenGm_);
+        } else {
+            ProcessBiasReduce(dGiGm_, dbInputGm_);
+            ProcessBiasReduce(dGhGm_, dbHiddenGm_);
+        }
         ProcessDwInputMM();
         ProcessDwHiddenMM();
         ProcessDxMM();
@@ -716,8 +758,8 @@ private:
         t.tailN = param.N - (t.nLoop - 1) * param.singleCoreN;
     }
 
-    __aicore__ inline void ApplyMMTail(matmul::Matmul<MMAtype, MMAtypeTrans, MMAtype, MMBiasType>& mm,
-                                       TCubeTiling& param, MMTail& t)
+    template <typename MMT>
+    __aicore__ inline void ApplyMMTail(MMT& mm, TCubeTiling& param, MMTail& t)
     {
         if (t.nIdx == t.nLoop - 1 && t.mIdx == t.mLoop - 1) {
             mm.SetTail(t.tailM, t.tailN);
@@ -931,42 +973,109 @@ private:
         }
     }
 
-    // pad区清零：dGi/dGh行内三槽尾[H,HPad)、hPrev行尾[H,HPad)
-    // （每(t,b)行执行一次；pad列恒0保证dw_input/dx/dw_hidden的matmul无贡献）
-    __aicore__ inline void ZeroPadRows(int64_t t, int64_t bStart, int64_t bRows)
+    // db内联：partial表[2*blockDim,3H]按核分片清零（无行核的partial恒0）
+    __aicore__ inline void ZeroDbPartials()
+    {
+        int64_t total = 2 * static_cast<int64_t>(GetBlockNum()) * threeH_;
+        int64_t blockNum = GetBlockNum();
+        for (int64_t start = static_cast<int64_t>(GetBlockIdx()) * ubLength_; start < total;
+             start += blockNum * ubLength_) {
+            int64_t cnt = Min(ubLength_, total - start);
+            int64_t cntAligned = Ceil(cnt, FP32_ALIGN) * FP32_ALIGN;
+            Duplicate(ubTmp2_, 0.0f, static_cast<int32_t>(cntAligned));
+            PipeBarrier<PIPE_V>();
+            CopyOutTileF(dbPartialGiGm_, ubTmp2_, start, 1, cnt, cnt, cntAligned);
+        }
+    }
+
+    // db内联：src块[rows,len]逐行列入累加器（列和；V内按序执行，无冒险）
+    __aicore__ inline void DbAccumulate(LocalTensor<float>& acc, LocalTensor<float>& src, int64_t accOff,
+                                        int64_t rows, int64_t len)
+    {
+        for (int64_t r = 0; r < rows; r++) {
+            Add(acc[accOff], acc[accOff], src[r * len], static_cast<int32_t>(len));
+        }
+    }
+
+    // db内联：每核累加器[3槽×HPad] -> partial行[3H]紧凑（逐槽拷，跳过槽尾pad；
+    // 无行核partial已在ZeroDbPartials清零）
+    __aicore__ inline void FinalDbPartial()
+    {
+        if (!coreValid_) {
+            return;
+        }
+        int64_t rowGi = static_cast<int64_t>(GetBlockIdx()) * threeH_;
+        int64_t rowGh = rowGi; // 两表基址不同（各自SetGlobalBuffer），行内偏移一致
+        for (int64_t slot = 0; slot < GATE_NUM; slot++) {
+            LocalTensor<float> srcGi = ubDbGi_[slot * hPad_];
+            LocalTensor<float> srcGh = ubDbGh_[slot * hPad_];
+            CopyOutTileF(dbPartialGiGm_, srcGi, rowGi + slot * H_, 1, H_, H_, H_);
+            CopyOutTileF(dbPartialGhGm_, srcGh, rowGh + slot * H_, 1, H_, H_, H_);
+        }
+    }
+
+    // db内联收尾：各核partial[blockDim,3H]列归约 -> dst[3H]（紧凑无pad，列块切核）
+    __aicore__ inline void FinalDbReduce(GlobalTensor<float>& srcGm, GlobalTensor<DTYPE>& dstGm)
+    {
+        int64_t rows = static_cast<int64_t>(GetBlockNum());
+        int64_t cols = threeH_;
+        int64_t blockDim = GetBlockNum();
+        int64_t reduceChunk = tiling_->singleCoreReduceN;
+        int64_t blockCnt = Ceil(cols, reduceChunk);
+        for (int64_t blk = GetBlockIdx(); blk < blockCnt; blk += blockDim) {
+            int64_t nStart = blk * reduceChunk;
+            int64_t nCnt = Min(reduceChunk, cols - nStart);
+            if (nCnt <= 0) {
+                continue;
+            }
+            for (int64_t cStart = 0; cStart < nCnt; cStart += ubLength_) {
+                int64_t cCnt = Min(ubLength_, nCnt - cStart);
+                int64_t cAligned = Ceil(cCnt, FP32_ALIGN) * FP32_ALIGN;
+                int64_t colOff = nStart + cStart;
+                Duplicate(ubTmp_, 0.0f, static_cast<int32_t>(cAligned));
+                PipeBarrier<PIPE_V>();
+                int64_t maxRows = ubLength_ / cAligned;
+                for (int64_t r0 = 0; r0 < rows; r0 += maxRows) {
+                    int64_t rCnt = Min(maxRows, rows - r0);
+                    CopyInTileF(srcGm, ubTmp2_, r0 * cols + colOff, rCnt, cCnt, cols, cAligned);
+                    for (int64_t rr = 0; rr < rCnt; rr++) {
+                        Add(ubTmp_, ubTmp_, ubTmp2_[rr * cAligned], static_cast<int32_t>(cAligned));
+                    }
+                }
+                CopyOutTile(dstGm, ubTmp_, colOff, 1, cCnt, cCnt, cAligned);
+            }
+        }
+    }
+
+    // 槽尾pad列一次性前置清零：dGi/dGh每行三槽尾[H,HPad)、hPrev行尾[H,HPad)。    // BPTT循环内对上述缓冲的写出恒以len=hLen只覆盖[0,H)有效列，pad列写入0后
+    // 全程保持（matmul的N/K维pad区恒0无贡献）；原逐时间步ZeroPadRows等价前移，
+    // 消除T*B*7次跨步微拷贝与同步
+    __aicore__ inline void ZeroSlotPadColumns()
     {
         if (!padH_) {
             return;
         }
         int64_t hTail = hPad_ - H_;
-        int64_t rowsPerUb = ubLength_ / hPad_;
-        int32_t zeroLen = static_cast<int32_t>(Min(hTail, ubLength_));
-        int64_t rows = bRows;
-        while (rows > 0) {
-            int64_t cnt = Min(rows, Min(rowsPerUb, bTile_));
-            if (cnt <= 0) {
-                cnt = 1;
-            }
-            Duplicate(ubTmp2_, 0.0f, zeroLen);
+        int64_t tailAligned = Ceil(hTail, FP32_ALIGN) * FP32_ALIGN;
+        int64_t maxRows = ubLength_ / tailAligned;
+        int64_t perCore = Ceil(tb_, GetBlockNum());
+        int64_t rowStart = GetBlockIdx() * perCore;
+        int64_t rowCnt = Min(perCore, tb_ - rowStart);
+        for (int64_t r0 = 0; r0 < rowCnt; r0 += maxRows) {
+            int64_t cnt = Min(maxRows, rowCnt - r0);
+            Duplicate(ubTmp2_, 0.0f, static_cast<int32_t>(cnt * tailAligned));
             PipeBarrier<PIPE_V>();
-            int64_t rowBase = t * B_ + bStart;
-            for (int64_t r = 0; r < cnt; r++) {
-                int64_t row = rowBase + r;
-                int64_t rowOff = row * threeHPad_;
-                // dGi/dGh三槽尾 + hPrev行尾（每次清一行尾，借用ubTmp2_头部）
-                for (int64_t slot = 0; slot < 3; slot++) {
-                    int64_t slotOff = rowOff + slot * hPad_ + H_;
-                    CopyOutTileF(dGiGm_, ubTmp2_, slotOff, 1, hTail, hTail, hTail);
-                    CopyOutTileF(dGhGm_, ubTmp2_, slotOff, 1, hTail, hTail, hTail);
-                }
-                CopyOutTileF(hPrevGm_, ubTmp2_, row * hPad_ + H_, 1, hTail, hTail, hTail);
+            for (int64_t slot = 0; slot < GATE_NUM; slot++) {
+                CopyOutTileF(dGiGm_, ubTmp2_, (rowStart + r0) * threeHPad_ + slot * hPad_ + H_, cnt, hTail,
+                             threeHPad_, tailAligned);
+                CopyOutTileF(dGhGm_, ubTmp2_, (rowStart + r0) * threeHPad_ + slot * hPad_ + H_, cnt, hTail,
+                             threeHPad_, tailAligned);
             }
-            bStart += cnt;
-            rows -= cnt;
+            CopyOutTileF(hPrevGm_, ubTmp2_, (rowStart + r0) * hPad_ + H_, cnt, hTail, hPad_, tailAligned);
         }
     }
 
-    __aicore__ inline void ProcessVector(int64_t t)
+    __aicore__ inline void ProcessVector(int64_t t, bool prefetched)
     {
         if (!coreValid_) {
             return;
@@ -978,12 +1087,10 @@ private:
             Duplicate(ubRowAcc_, 0.0f, static_cast<int32_t>(bRows));
             PipeBarrier<PIPE_V>();
             for (int64_t ht = 0; ht < hTiles_; ht++) {
-                ProcessVectorHTile(t, mStart + bOff, bRows, ht);
+                ProcessVectorHTile(t, mStart + bOff, bRows, ht, prefetched);
             }
             StoreDwAtt(t, mStart + bOff, bRows);
         }
-        // pad区清零（每个核负责的行，逐批执行）
-        ZeroPadRows(t, mStart, mCnt);
     }
 
     // VF计算体（regbase范式核心）：门梯度全链寄存器驻留计算。
@@ -1085,7 +1192,7 @@ private:
         }
     }
 
-    __aicore__ inline void ProcessVectorHTile(int64_t t, int64_t bStart, int64_t bRows, int64_t ht)
+    __aicore__ inline void ProcessVectorHTile(int64_t t, int64_t bStart, int64_t bRows, int64_t ht, bool prefetched)
     {
         int64_t hOff = ht * hTile_;
         int64_t hLen = Min(hTile_, H_ - hOff);
@@ -1096,11 +1203,24 @@ private:
         int64_t giRowOff = (t * B_ + bStart) * threeHPad_ + hOff; // dGi/dGh行距3HPad
         int64_t giSlotStride = hPad_;                              // 槽位偏移HPad
         int64_t bhOff = bStart * H_ + hOff;
+        // dhFromH折叠：t<T-1时装载上一步的dhFromH并与dhPrevWs(=上一步mm结果)相加，
+        // 等价于原独立累加段的mask*(mm+dhFromH)+dy，省去每步一段GM读写与同步
+        const bool loadFromH = (t < T_ - 1);
 
         // 1. 装载操作数到UB（fp32批量MTE2 / fp16队列暂存转换）
-        if constexpr (sizeof(DTYPE) == 2) {
+        if (prefetched) {
+            // 单tile流水：9个非递归操作数已在上一时间步MM窗口MTE2预取（同队列FIFO，
+            // 先于本装载）；ubTmp_的上一轮V读已在VF收尾SyncVtoM3排空且无MTE3读者，
+            // 可直接发递归装载（dhPrevWs值在本步MM后才就绪，不可预取）；
+            // 尾部SyncM2toV等待预取+递归装载全部完成
+            CopyInTileFRaw(dhPrevWsGm_, ubTmp_, bStart * hPad_ + hOff, bRows, hLen, hPad_, hAligned);
+            SyncM2toV();
+        } else if constexpr (sizeof(DTYPE) == 2) {
             CopyInTile(dyGm_, ubGradH_, tbhOff, bRows, hLen, H_, hAligned);
             CopyInTileF(dhPrevWsGm_, ubTmp_, bStart * hPad_ + hOff, bRows, hLen, hPad_, hAligned);
+            if (loadFromH) {
+                CopyInTileF(dhFromHGm_, ubFromH_, bhOff, bRows, hLen, H_, hAligned);
+            }
             CopyInTile(updateGm_, ubUpdate_, tbhOff, bRows, hLen, H_, hAligned);
             CopyInTile(uAttGm_, ubUAtt_, tbhOff, bRows, hLen, H_, hAligned);
             CopyInTile(attGm_, ubAtt_, tbhOff, bRows, hLen, H_, hAligned);
@@ -1117,6 +1237,9 @@ private:
             SyncVtoM2Wait();
             CopyInTileFRaw(dyGm_, ubGradH_, tbhOff, bRows, hLen, H_, hAligned);
             CopyInTileFRaw(dhPrevWsGm_, ubTmp_, bStart * hPad_ + hOff, bRows, hLen, hPad_, hAligned);
+            if (loadFromH) {
+                CopyInTileFRaw(dhFromHGm_, ubFromH_, bhOff, bRows, hLen, H_, hAligned);
+            }
             CopyInTileFRaw(updateGm_, ubUpdate_, tbhOff, bRows, hLen, H_, hAligned);
             CopyInTileFRaw(uAttGm_, ubUAtt_, tbhOff, bRows, hLen, H_, hAligned);
             CopyInTileFRaw(attGm_, ubAtt_, tbhOff, bRows, hLen, H_, hAligned);
@@ -1131,7 +1254,14 @@ private:
             SyncM2toV();
         }
 
-        // 2. 融合掩码（RnnGenMaskV2语义）：mask[t,b]行级施加于dhPrevWs
+        // 1.5 dhFromH折叠：dhPrevWs += dhFromH（上一步结果；VF输出缓冲ubFromH_
+        // 先读后写，V内按序执行无冒险）
+        if (loadFromH) {
+            Add(ubTmp_, ubTmp_, ubFromH_, static_cast<int32_t>(bRows * hAligned));
+            PipeBarrier<PIPE_V>();
+        }
+
+        // 2. 融合掩码（RnnGenMaskV2语义）：mask[t,b]行级施加于dhPrevWs+dhFromH
         if (tiling_->isSeqLength == 1) {
             for (int64_t r = 0; r < bRows; r++) {
                 int64_t b = bStart + r;
@@ -1158,6 +1288,18 @@ private:
         CopyOutTileFRaw(dGiGm_, ubDz_, giRowOff + zSlot_ * giSlotStride, bRows, hLen, threeHPad_, hAligned);
         CopyOutTileFRaw(dGhGm_, ubDz_, giRowOff + zSlot_ * giSlotStride, bRows, hLen, threeHPad_, hAligned);
         SyncM3toV();
+
+        // 4.5 db内联累加：4个门梯度结果缓冲按块列入UB累加器（槽内列偏移；
+        // gap列恒0无贡献；块内hOff+hAligned<=hPad不越槽）。V内按序执行，
+        // 读的是本步VF刚写出的缓冲
+        if (dbInline_) {
+            DbAccumulate(ubDbGi_, ubDz_, zSlot_ * hPad_ + hOff, bRows, hAligned);
+            DbAccumulate(ubDbGh_, ubDz_, zSlot_ * hPad_ + hOff, bRows, hAligned);
+            DbAccumulate(ubDbGi_, ubTmp3_, rSlot_ * hPad_ + hOff, bRows, hAligned);
+            DbAccumulate(ubDbGh_, ubTmp3_, rSlot_ * hPad_ + hOff, bRows, hAligned);
+            DbAccumulate(ubDbGi_, ubDNT_, 2 * hPad_ + hOff, bRows, hAligned);
+            DbAccumulate(ubDbGh_, ubTmp2_, 2 * hPad_ + hOff, bRows, hAligned);
+        }
 
         // 5. dw_att行归约累加（wa已在VF内取负；gap列恒0无需清零）
         ReduceRows(ubRowSum_, ubWa_, bRows, hAligned);
@@ -1195,8 +1337,62 @@ private:
         dgateMM.IterateAll(dhPrevWsGm_[dgateOff_.cOffset], false);
     }
 
-    // dhPrevWs += dhFromH；t==0时合并StoreDhPrev（直接写dh_prev输出，省一轮GM读）
-    __aicore__ inline void AccumulateDhPrev(int64_t t)
+    // 单tile流水版dgateMM：异步IterateAll后在等待窗口内预取下一时间步操作数，
+    // 装载等待从串行链移入MM执行窗口。waitIterateAll必须显式传true（否则cube
+    // master不置完成标志，WaitIterateAll真机永挂）
+    __aicore__ inline void ProcessDgateMMPipeline(int64_t t)
+    {
+        if (GetBlockIdx() < dgateMMTiling_.usedCoreNum) {
+            dgateMM.SetTensorA(dGhGm_[t * B_ * threeHPad_ + dgateOff_.aOffset], false);
+            ApplyMMTail(dgateMM, dgateMMTiling_, dgateTail_);
+            dgateMM.IterateAll<false>(dhPrevWsGm_[dgateOff_.cOffset], 0, false, true);
+        }
+        if (t > 0) {
+            PrefetchOperands(t - 1);
+        }
+        if (GetBlockIdx() < dgateMMTiling_.usedCoreNum) {
+            dgateMM.WaitIterateAll();
+        }
+    }
+
+    // 预取下一时间步tNext的9个非递归操作数到UB（不含递归的dhPrevWs——其值在本步
+    // MM完成后才就绪；ubTmp_保留给VF内的递归装载）。
+    // 调用点缓冲安全：本核V/MTE3均已排空（VF批量写出与StoreDwAtt均以SyncM3toV
+    // 收尾、VF读经SyncVtoM3排空），上一批MTE2已由上一步装载的SyncM2toV等待，
+    // 9个操作数缓冲可被MTE2覆写；dhFromH(tNext+1)在本步VF已写出且MTE3完成（GM
+    // 可见）；预取MTE2的完成由下一步VF装载尾部的SyncM2toV等待
+    __aicore__ inline void PrefetchOperands(int64_t tNext)
+    {
+        // 流水仅fp32（host侧enablePipeline门控）；fp16实例化下编译为空，
+        // 保证模板双重实例化通过
+        if constexpr (sizeof(DTYPE) == 4) {
+            if (!coreValid_) {
+                return;
+            }
+            int64_t bRows = coreMCnt_;
+            int64_t hLen = Min(hTile_, H_);
+            int64_t hAligned = Ceil(hLen, FP32_ALIGN) * FP32_ALIGN;
+            int64_t tbhOff = tNext * B_ * H_ + coreMStart_ * H_;
+            int64_t bhOff = coreMStart_ * H_;
+            CopyInTileFRaw(dyGm_, ubGradH_, tbhOff, bRows, hLen, H_, hAligned);
+            CopyInTileFRaw(dhFromHGm_, ubFromH_, bhOff, bRows, hLen, H_, hAligned);
+            CopyInTileFRaw(updateGm_, ubUpdate_, tbhOff, bRows, hLen, H_, hAligned);
+            CopyInTileFRaw(uAttGm_, ubUAtt_, tbhOff, bRows, hLen, H_, hAligned);
+            CopyInTileFRaw(attGm_, ubAtt_, tbhOff, bRows, hLen, H_, hAligned);
+            CopyInTileFRaw(resetGm_, ubReset_, tbhOff, bRows, hLen, H_, hAligned);
+            CopyInTileFRaw(newGm_, ubNew_, tbhOff, bRows, hLen, H_, hAligned);
+            CopyInTileFRaw(hiddenNewGm_, ubHN_, tbhOff, bRows, hLen, H_, hAligned);
+            if (tNext == 0) {
+                CopyInTileFRaw(initHGm_, ubHPrev_, bhOff, bRows, hLen, H_, hAligned);
+            } else {
+                CopyInTileFRaw(hGm_, ubHPrev_, (tNext - 1) * B_ * H_ + bhOff, bRows, hLen, H_, hAligned);
+            }
+        }
+    }
+
+    // 收尾：dh_prev输出 = mm(0) + dhFromH(0)（dhFromH折叠进各步装载后，
+    // 循环内dhPrevWs恒为mm原始结果，仅此处做一次最终累加并写出）
+    __aicore__ inline void FinalStoreDhPrev()
     {
         if (!coreValid_) {
             return;
@@ -1205,21 +1401,16 @@ private:
         int64_t mCnt = coreMCnt_;
         for (int64_t bOff = 0; bOff < mCnt; bOff += bTile_) {
             int64_t bRows = Min(bTile_, mCnt - bOff);
-            int64_t row = mStart + bOff;
             for (int64_t ht = 0; ht < hTiles_; ht++) {
                 int64_t hOff = ht * hTile_;
                 int64_t hLen = Min(hTile_, H_ - hOff);
                 int64_t hAligned = Ceil(hLen, FP32_ALIGN) * FP32_ALIGN;
-                int64_t off = row * hPad_ + hOff;
-                int64_t offH = row * H_ + hOff;
+                int64_t off = (mStart + bOff) * hPad_ + hOff;
+                int64_t offH = (mStart + bOff) * H_ + hOff;
                 CopyInTileF(dhPrevWsGm_, ubTmp_, off, bRows, hLen, hPad_, hAligned);
                 CopyInTileF(dhFromHGm_, ubTmp2_, offH, bRows, hLen, H_, hAligned);
                 Add(ubTmp3_, ubTmp_, ubTmp2_, static_cast<int32_t>(bRows * hAligned));
-                if (t == 0) {
-                    CopyOutTile(dhPrevGm_, ubTmp3_, offH, bRows, hLen, H_, hAligned);
-                } else {
-                    CopyOutTileF(dhPrevWsGm_, ubTmp3_, off, bRows, hLen, hPad_, hAligned);
-                }
+                CopyOutTile(dhPrevGm_, ubTmp3_, offH, bRows, hLen, H_, hAligned);
             }
         }
     }
@@ -1382,6 +1573,8 @@ private:
     GlobalTensor<float> dwInputFp32Gm_;
     GlobalTensor<float> dwHiddenFp32Gm_;
     GlobalTensor<float> dxFp32Gm_;
+    GlobalTensor<float> dbPartialGiGm_;
+    GlobalTensor<float> dbPartialGhGm_;
 
     TBuf<TPosition::VECCALC> vbGradH_;
     TBuf<TPosition::VECCALC> vbHPrev_;
@@ -1401,6 +1594,8 @@ private:
     TBuf<TPosition::VECCALC> vbRowAcc_;
     TBuf<TPosition::VECCALC> vbRowSum_;
     TBuf<TPosition::VECCALC> vbReduceTmp_;
+    TBuf<TPosition::VECCALC> vbDbGi_;
+    TBuf<TPosition::VECCALC> vbDbGh_;
     // fp16暂存走TQue：队列框架保证MTE2/MTE3/V跨流水staging复用安全（真机必需）
     TQue<QuePosition::VECIN, 1> stagingInQueue_;
     TQue<QuePosition::VECOUT, 1> stagingOutQueue_;
@@ -1423,6 +1618,8 @@ private:
     LocalTensor<float> ubRowAcc_;
     LocalTensor<float> ubRowSum_;
     LocalTensor<float> ubReduceTmp_;
+    LocalTensor<float> ubDbGi_;
+    LocalTensor<float> ubDbGh_;
 
     const DynamicAUGRUGradTilingData* tiling_ = nullptr;
     int64_t T_ = 0;
@@ -1445,6 +1642,8 @@ private:
     int64_t coreMStart_ = 0;
     int64_t coreMCnt_ = 0;
     int64_t hTiles_ = 0;
+    bool pipeline_ = false;
+    bool dbInline_ = false;
 
     TCubeTiling dgateMMTiling_;
     TCubeTiling dwInputMMTiling_;

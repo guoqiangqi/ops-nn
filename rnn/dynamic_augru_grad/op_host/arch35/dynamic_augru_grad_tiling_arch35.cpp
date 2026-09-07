@@ -312,6 +312,15 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     tiling->bTile = bTile;
     tiling->hTile = hTile;
     tiling->ubLength = ubLength;
+    // 单tile流水：fp32（预取走fp32裸搬运路径）且每核batch行数装满单bTile、
+    // H装满单hTile时启用；否则保持同步路径（多tile循环与预取缓冲生命周期冲突）
+    tiling->enablePipeline = (dataType == ge::DT_FLOAT) && (bTile >= CeilDiv(bSize, aicCoreNum)) &&
+                             (hTile >= hSize);
+    // db归约内联：UB余量（扣15个向量缓冲与dw_att行累加）装得下两个[3HPad]fp32
+    // 累加器时启用；大H放不下则kernel退回收尾全量重读路径
+    int64_t dbInlineBytes = 2 * GATE_NUM * hPad * FP32_BYTES;
+    int64_t dbRemainBytes = ubBudget - NUM_VEC_BUFFERS * ubLength * FP32_BYTES - bTile * (FP32_BYTES + 2);
+    tiling->enableDbInline = (dbRemainBytes >= dbInlineBytes) ? 1 : 0;
 
     // bias归约切分：对[TS, 3H]沿TS求和得[3H]，按列切核
     int64_t threeH = GATE_NUM * hSize;
@@ -352,6 +361,10 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     } else if (needPad) {
         // fp32+H非对齐：dw_hidden/dw_input的C行距3HPad>3H，需中转（dx行距=I可直写）
         userWsFloats += hPad * threeHPad + iSize * threeHPad;
+    }
+    if (tiling->enableDbInline == 1) {
+        // db内联partial表：dbPartialGi/blockDim,3H] + dbPartialGh/blockDim,3H]
+        userWsFloats += 2 * aicCoreNum * threeH;
     }
     int64_t userWsBytes = userWsFloats * FP32_BYTES;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
