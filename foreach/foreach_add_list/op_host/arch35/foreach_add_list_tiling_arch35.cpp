@@ -21,14 +21,19 @@ struct ForeachAddListCompileInfo {};
 
 static bool IsForeachAddListDtype(ge::DataType dtype)
 {
-    return ForeachFlatRegbaseValidation::IsFloatFamily(dtype) || dtype == ge::DT_INT32;
+    return ForeachFlatRegbaseValidation::IsFloatFamily(dtype) || dtype == ge::DT_INT32 || dtype == ge::DT_INT16 ||
+           dtype == ge::DT_INT8 || dtype == ge::DT_UINT8;
 }
 
-// alpha scalar tensor dtype follows DtypeScalarToTensor2: fp16->fp16, fp32->fp32, int32->int32, bf16->fp32
+// alpha scalar tensor dtype follows DtypeScalarToTensor2:
+// fp16->fp16, fp32->fp32, int32->int32, bf16->fp32, int16/int8/uint8->int32
 static ge::DataType GetExpectedAlphaDtype(ge::DataType dtype)
 {
     if (dtype == ge::DT_BF16) {
         return ge::DT_FLOAT;
+    }
+    if (dtype == ge::DT_INT16 || dtype == ge::DT_INT8 || dtype == ge::DT_UINT8) {
+        return ge::DT_INT32;
     }
     return dtype;
 }

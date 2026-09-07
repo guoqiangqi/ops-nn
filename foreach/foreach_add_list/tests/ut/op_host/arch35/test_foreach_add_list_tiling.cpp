@@ -90,3 +90,9 @@ TEST_F(ForeachAddListTilingArch35, test_tiling_float32_arch35) { DoCase({32, 4},
 TEST_F(ForeachAddListTilingArch35, test_tiling_int32_arch35) { DoCase({32, 4}, ge::DT_INT32, ge::DT_INT32, 0); }
 
 TEST_F(ForeachAddListTilingArch35, test_tiling_bfloat16_arch35) { DoCase({32, 4}, ge::DT_BF16, ge::DT_FLOAT, 0); }
+
+TEST_F(ForeachAddListTilingArch35, test_tiling_int16_arch35) { DoCase({32, 4}, ge::DT_INT16, ge::DT_INT32, 0); }
+
+TEST_F(ForeachAddListTilingArch35, test_tiling_int8_arch35) { DoCase({32, 4}, ge::DT_INT8, ge::DT_INT32, 0); }
+
+TEST_F(ForeachAddListTilingArch35, test_tiling_uint8_arch35) { DoCase({32, 4}, ge::DT_UINT8, ge::DT_INT32, 0); }
