@@ -794,6 +794,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
+    PipeBarrier<PIPE_ALL>();
     DumpTensor<float>(yLocal, 107, 504);
     PipeBarrier<PIPE_ALL>();
     if constexpr (std::negation<std::is_same<T, float>>::value) {
