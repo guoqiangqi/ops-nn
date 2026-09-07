@@ -33,7 +33,9 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
     int64_t cAligned = Ops::Base::CeilAlign(splitData.cOutputInner, baseData.maxDataNumInOneBlock);
     
     int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-    bool useBigKernel = (inputData->cX <= baseData.vRegSize / 2 && kernelVolume >= BIG_KERNEL_THRESHOLD);
+    // 大 kernel 条件：kv>=128 且非大C（cX*dataSize <= vRegSize/2，与 kernel 侧 isBigC_ 精确互斥）
+    bool useBigKernel = (inputData->cX * baseData.inputBytes <= baseData.vRegSize / 2 &&
+                         kernelVolume >= BIG_KERNEL_THRESHOLD);
     
     if (useBigKernel) {
         splitData.inputBufferSize = kernelVolume * cAligned * baseData.inputBytes;
@@ -137,7 +139,9 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->cOutputOuter = splitData.cOutputOuter;
     
     int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-    isBigKernel = (inputData->cX <= baseData.vRegSize / 2 && kernelVolume >= BIG_KERNEL_THRESHOLD) ? 1 : 0;
+    // 与 DoBufferCalculate 的 useBigKernel 条件保持一致（非大C 且 kv>=128）
+    isBigKernel = (inputData->cX * baseData.inputBytes <= baseData.vRegSize / 2 &&
+                   kernelVolume >= BIG_KERNEL_THRESHOLD) ? 1 : 0;
     tilingData->isBigKernel = isBigKernel;
 }
 

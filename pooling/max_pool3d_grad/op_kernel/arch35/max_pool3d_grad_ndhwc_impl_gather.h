@@ -48,10 +48,20 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     cDim_ = tilingData_.cDim;
     curCoreProcessNum_ = tilingData_.base.normalCoreProcessNum;
     isBigKernel_ = tilingData_.isBigKernel;
+    isPad_ = (tilingData_.base.padD != 0 || tilingData_.base.padH != 0 || tilingData_.base.padW != 0 ||
+              tilingData_.base.padDBack != 0 || tilingData_.base.padHBack != 0 || tilingData_.base.padWBack != 0);
+
+    // 大C 条件：C*dataSize > vl/2（一个 W 位置的通道数据超过半个 VReg）→ LoadAlign 路径
+    // 与 tiling 侧 isBigKernel 条件（kv>=128 && cX*inputBytes <= vRegSize/2）精确互斥
+    isBigC_ = (cDim_ * static_cast<int64_t>(sizeof(T)) > V_REG_SIZE / 2);
 
     // 1. 持久化 buffer（跨 forward/backward）
     pipe_.InitBuffer(argmaxBuff_, tilingData_.base.argmaxBufferSize);
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
+    if (isPad_) {
+        // pad 场景：物化 padded tile（-inf 填充）的 calc buffer（tiling 已预算 inputBufferSize）
+        pipe_.InitBuffer(inputCalcBuff_, tilingData_.base.inputBufferSize);
+    }
 
     // 2. TBufPool alias: forward/backward 分时复用同一块 UB
     int64_t mergeBufSize = 0;
@@ -171,9 +181,7 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     // C 轴偏移
     cAxisGradOffset_ = cAxisIndex_ * tilingData_.cOutputInner;
 
-    // 辅助变量
-    isPad_ = (tilingData_.base.padD != 0 || tilingData_.base.padH != 0 || tilingData_.base.padW != 0 ||
-              tilingData_.base.padDBack != 0 || tilingData_.base.padHBack != 0 || tilingData_.base.padWBack != 0);
+    // 辅助变量（isPad_ 已在 Init 计算，loop 不变）
     vlT2_ = platform::GetVRegSize() / sizeof(INDEX_T);
     argmaxBufferSize_ = tilingData_.base.argmaxBufferSize;
 }
@@ -786,9 +794,6 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     int64_t ubBlockSize = platform::GetUbBlockSize();
     cAligned_ = ops::CeilAlign(C, static_cast<int64_t>(ubBlockSize / sizeof(T)));
 
-    // 大C阈值：C*dtypeSize >= 64 走 LoadAlign（对齐 pool3d NOT_GATHER_THRESHOLD）
-    isBigC_ = (C * static_cast<int64_t>(sizeof(T)) >= NOT_GATHER_THRESHOLD) && (isBigKernel_ == 0);
-
     // GM 步长（完整 C 布局）
     inputStrideW_ = cDim_;
     inputStrideH_ = tilingData_.base.wOutput * cDim_;
@@ -809,7 +814,41 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
                                        wInputActualPad_ * cAligned_);
     hBaseStep_ = static_cast<uint32_t>(tilingData_.base.hStride * wInputActualPad_ * cAligned_);
 
-    // GM 偏移（镜像 NCDHW 结构 ×C）
+    // pad 场景：计算 6 向 padding 偏移与有效（NoPad）extent
+    // padded extent 覆盖输入坐标 [ws, ws + padExtent)，ws = tileOutStart*stride - pad（可负）
+    // 有效区 = padded extent 与 [0, dim) 的交集；各轴起点已由 PStart clamp 到 max(0, ws)
+    if (isPad_) {
+        int64_t lRelBound = wArgmaxActualStart_ * tilingData_.base.wStride - tilingData_.base.padW;
+        int64_t rRelBound = lRelBound + wInputActualPad_ - tilingData_.base.wOutput;
+        leftOffsetToInputLeft_ = lRelBound >= 0 ? 0 : -lRelBound;
+        rightOffsetToInputRight_ = rRelBound > 0 ? rRelBound : 0;
+
+        int64_t tRelBound = hArgmaxActualStart_ * tilingData_.base.hStride - tilingData_.base.padH;
+        int64_t downRelBound = tRelBound + hInputActualPad_ - tilingData_.base.hOutput;
+        topOffsetToInputTop_ = tRelBound >= 0 ? 0 : -tRelBound;
+        downOffsetToInputDown_ = downRelBound > 0 ? downRelBound : 0;
+
+        int64_t fRelBound = dArgmaxActualStart_ * tilingData_.base.dStride - tilingData_.base.padD;
+        int64_t backRelBound = fRelBound + dInputActualPad_ - tilingData_.base.dOutput;
+        frontOffsetToInputFront_ = fRelBound >= 0 ? 0 : -fRelBound;
+        backOffsetToInputBack_ = backRelBound > 0 ? backRelBound : 0;
+
+        dInputActualNoPad_ = dInputActualPad_ - frontOffsetToInputFront_ - backOffsetToInputBack_;
+        hInputActualNoPad_ = hInputActualPad_ - topOffsetToInputTop_ - downOffsetToInputDown_;
+        wInputActualNoPad_ = wInputActualPad_ - leftOffsetToInputLeft_ - rightOffsetToInputRight_;
+    } else {
+        leftOffsetToInputLeft_ = 0;
+        rightOffsetToInputRight_ = 0;
+        topOffsetToInputTop_ = 0;
+        downOffsetToInputDown_ = 0;
+        frontOffsetToInputFront_ = 0;
+        backOffsetToInputBack_ = 0;
+        dInputActualNoPad_ = dInputActualPad_;
+        hInputActualNoPad_ = hInputActualPad_;
+        wInputActualNoPad_ = wInputActualPad_;
+    }
+
+    // GM 偏移（镜像 NCDHW 结构 ×C）；起点已由 PStart clamp，pad 时天然指向有效区
     forwardInputOffset_ = nAxisIndex_ * tilingData_.base.highAxisInner *
                           tilingData_.base.dOutput * tilingData_.base.hOutput *
                           tilingData_.base.wOutput * cDim_
@@ -826,28 +865,31 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
     int64_t C = cOutputActual_;
-    int64_t ubBlockSize = platform::GetUbBlockSize();
-    // UB 行宽 = wPad * cAligned（per-W 32B 取整）
-    int64_t rowElt = wInputActualPad_ * cAligned_;
+    // pad：只读有效区（NoPad extent）；GM 起点已由 PStart clamp 指向有效区首位置
+    // UB 行宽 = wNoPad * cAligned（per-W 32B 取整），pad 时由 CopyValidToCalcVf 物化进 padded calc buffer
+    int64_t wLoad = isPad_ ? wInputActualNoPad_ : wInputActualPad_;
+    int64_t hLoad = isPad_ ? hInputActualNoPad_ : hInputActualPad_;
+    int64_t dLoad = isPad_ ? dInputActualNoPad_ : dInputActualPad_;
+    int64_t rowElt = wLoad * cAligned_;
 
     for (int64_t n = 0; n < nOutputActual_; n++) {
         int64_t nGmOffset = forwardInputOffset_ + n * tilingData_.base.dOutput * inputStrideD_;
-        int64_t nUbElt = n * dInputActualPad_ * hInputActualPad_ * rowElt;
+        int64_t nUbElt = n * dLoad * hLoad * rowElt;
 
         DataCopyExtParams copyParam;
-        copyParam.blockCount = static_cast<uint16_t>(wInputActualPad_);
+        copyParam.blockCount = static_cast<uint16_t>(wLoad);
         copyParam.blockLen = static_cast<uint32_t>(C * sizeof(T));
         copyParam.srcStride = static_cast<uint32_t>((cDim_ - C) * sizeof(T));
         copyParam.dstStride = 0;
         copyParam.rsv = 0;
 
         LoopModeParams loopParam;
-        loopParam.loop1Size = static_cast<uint16_t>(hInputActualPad_);
-        loopParam.loop2Size = static_cast<uint16_t>(dInputActualPad_);
+        loopParam.loop1Size = static_cast<uint16_t>(hLoad);
+        loopParam.loop2Size = static_cast<uint16_t>(dLoad);
         loopParam.loop1SrcStride = static_cast<uint32_t>(inputStrideH_ * sizeof(T));
         loopParam.loop2SrcStride = static_cast<uint32_t>(inputStrideD_ * sizeof(T));
         loopParam.loop1DstStride = static_cast<uint32_t>(rowElt * sizeof(T));
-        loopParam.loop2DstStride = static_cast<uint32_t>(hInputActualPad_ * rowElt * sizeof(T));
+        loopParam.loop2DstStride = static_cast<uint32_t>(hLoad * rowElt * sizeof(T));
 
         SetLoopModePara(loopParam, DataCopyMVType::OUT_TO_UB);
         DataCopyPadExtParams<T> padExtParams = {false, 0, 0, 0};
@@ -863,6 +905,31 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     xForwardAddr_ = (__ubuf__ T*)xLocal.GetPhyAddr();
 
+    // pad：物化 padded tile（全填 -inf + 有效区行拷贝），gather/BigC 改读 calc buffer
+    // padded 布局与 gather 索引一致：[n][dPad][hPad][wPad][cAligned]，位置 0 = 输入坐标 ws（可负 → padding）
+    if (isPad_) {
+        LocalTensor<T> calcLocal = inputCalcBuff_.Get<T>();
+        __ubuf__ T* calcAddr = (__ubuf__ T*)calcLocal.GetPhyAddr();
+        int64_t calcTotalElems = nOutputActual_ * dInputActualPad_ * hInputActualPad_ *
+                                 wInputActualPad_ * cAligned_;
+        uint32_t vl = static_cast<uint32_t>(V_REG_SIZE / sizeof(T));
+        DupCalcNegInfVf(calcAddr, calcTotalElems, vl);
+        CopyValidToCalcVf(calcAddr, xForwardAddr_,
+                          static_cast<uint32_t>(nOutputActual_),
+                          static_cast<uint32_t>(dInputActualNoPad_),
+                          static_cast<uint32_t>(hInputActualNoPad_),
+                          static_cast<uint32_t>(wInputActualNoPad_ * cAligned_),
+                          static_cast<uint32_t>(dInputActualPad_),
+                          static_cast<uint32_t>(hInputActualPad_),
+                          static_cast<uint32_t>(wInputActualPad_ * cAligned_),
+                          static_cast<uint32_t>(leftOffsetToInputLeft_ * cAligned_),
+                          static_cast<uint32_t>(frontOffsetToInputFront_),
+                          static_cast<uint32_t>(topOffsetToInputTop_),
+                          vl);
+        PipeBarrier<PIPE_ALL>();
+        xForwardAddr_ = calcAddr;
+    }
+
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
     Duplicate(argmaxLocal, INDEX_T(-1), argmaxBufferSize_ / sizeof(INDEX_T));
     PipeBarrier<PIPE_ALL>();
@@ -874,6 +941,74 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     }
 
     inputQue_.FreeTensor(xLocal);
+}
+
+// ==================== pad 物化（-inf 填充 + 有效区行拷贝） ====================
+//
+// pad 场景：ForwardCopyIn 只读有效区（NoPad extent，布局 [n][dNoPad][hNoPad][wNoPad*cAligned]），
+// 本组 VF 将其物化进 padded calc buffer（[n][dPad][hPad][wPad][cAligned]），
+// padding 区域填 -inf 使其永不赢得 max（对齐 NCDHW DupAndCopyToCalcBuffer 与 pool3d CopyAndPad 思路）。
+// 物化后 gather 索引/argmax 坐标逻辑不变（相对 padded tile 起点，负坐标由 ComposeAndStoreArgmax clamp）。
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::DupCalcNegInfVf(
+    __ubuf__ T* calcAddr, uint64_t totalElems, uint32_t vl)
+{
+    Reg::RegTensor<T> v0;
+    PoolUtils::Compute::DuplicateNegInfRegVF<T>(v0);
+    uint32_t loop = static_cast<uint32_t>(totalElems / vl);
+    uint32_t tail = static_cast<uint32_t>(totalElems - loop * vl);
+    Reg::MaskReg allMask = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+    for (uint32_t i = 0; i < loop; i++) {
+        Reg::StoreAlign(calcAddr, v0, allMask);
+        calcAddr += vl;
+    }
+    if (tail > 0) {
+        Reg::MaskReg tailMask = Reg::UpdateMask<T>(tail);
+        Reg::StoreAlign(calcAddr, v0, tailMask);
+    }
+}
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::CopyValidToCalcVf(
+    __ubuf__ T* calcAddr, __ubuf__ T* srcAddr,
+    uint32_t nActual, uint32_t dNoPad, uint32_t hNoPad, uint32_t wNoPadRowElems,
+    uint32_t dPad, uint32_t hPad, uint32_t wPadRowElems,
+    uint32_t leftElems, uint32_t front, uint32_t top, uint32_t vl)
+{
+    // 与前置 -inf 填充之间的 store→store 序（同 CopyPad::CopyAndPad）
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
+
+    uint32_t srcN = dNoPad * hNoPad * wNoPadRowElems;
+    uint32_t srcD = hNoPad * wNoPadRowElems;
+    uint32_t srcH = wNoPadRowElems;
+    uint32_t dstN = dPad * hPad * wPadRowElems;
+    uint32_t dstD = hPad * wPadRowElems;
+    uint32_t dstH = wPadRowElems;
+
+    // 有效行元素数 = wNoPad * cAligned（32B 对齐），整块行内连续；尾段用 UnAlign 存储兜底
+    uint16_t loopCols = static_cast<uint16_t>(wNoPadRowElems / vl);
+    uint16_t tailCols = static_cast<uint16_t>(wNoPadRowElems - loopCols * vl);
+
+    Reg::RegTensor<T> v0;
+    Reg::UnalignReg u0;
+
+    for (uint32_t n = 0; n < nActual; n++) {
+        for (uint32_t d = 0; d < dNoPad; d++) {
+            for (uint32_t h = 0; h < hNoPad; h++) {
+                __ubuf__ T* srcCur = srcAddr + n * srcN + d * srcD + h * srcH;
+                __ubuf__ T* dstCur = calcAddr + n * dstN + (d + front) * dstD +
+                                     (h + top) * dstH + leftElems;
+                for (uint16_t k = 0; k < loopCols; k++) {
+                    Reg::DataCopy<T, Reg::PostLiteral::POST_MODE_UPDATE>(v0, srcCur, vl);
+                    Reg::DataCopyUnAlign(dstCur, v0, u0, vl);
+                }
+                Reg::DataCopy<T, Reg::PostLiteral::POST_MODE_UPDATE>(v0, srcCur, vl);
+                Reg::DataCopyUnAlign(dstCur, v0, u0, tailCols);
+                Reg::DataCopyUnAlignPost(dstCur, u0, 0);
+            }
+        }
+    }
 }
 
 // ==================== 大C LoadAlign 路径 ====================

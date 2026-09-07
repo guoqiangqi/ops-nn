@@ -34,7 +34,6 @@ constexpr int64_t GATHER_MULTI_BATCH = 3;
 // Buffer 常量
 constexpr int32_t BUFFER_NUM = 2;
 constexpr int32_t MERGE_BUF_ALIGN = 32;
-constexpr int64_t NOT_GATHER_THRESHOLD = 64;
 constexpr int64_t DOUBLE_HEAD = 2;
 constexpr int32_t HELP_BUFFER = 5120;
 
@@ -207,6 +206,14 @@ private:
     __aicore__ inline void DebugPrintScalar(int64_t loopNum);
     __aicore__ inline void DebugPrintArgmax(int64_t loopNum);
 
+    // pad 物化：-inf 填充 + 有效区行拷贝进 padded calc buffer
+    __simd_vf__ inline void DupCalcNegInfVf(__ubuf__ T* calcAddr, uint64_t totalElems, uint32_t vl);
+    __simd_vf__ inline void CopyValidToCalcVf(
+        __ubuf__ T* calcAddr, __ubuf__ T* srcAddr,
+        uint32_t nActual, uint32_t dNoPad, uint32_t hNoPad, uint32_t wNoPadRowElems,
+        uint32_t dPad, uint32_t hPad, uint32_t wPadRowElems,
+        uint32_t leftElems, uint32_t front, uint32_t top, uint32_t vl);
+
     // Tiling 数据
     Pool3DGradNDHWCTilingData tilingData_;
     
@@ -224,6 +231,8 @@ private:
     TBuf<QuePosition::VECCALC> helpBuf_;
     // 大 kernel MERGE 缓冲：per-c 跨块最大值（T 域），仅 isBigKernel_ 时分配
     TBuf<TPosition::VECCALC> maxValBuf_;
+    // pad 物化缓冲：padded tile（-inf 填充 + 有效区行拷贝），仅 isPad_ 时分配
+    TBuf<TPosition::VECCALC> inputCalcBuff_;
     
     // TBufPool alias: forward/backward 分时复用同一块 UB
     TBufPool<TPosition::VECCALC> forwardBufPool_;

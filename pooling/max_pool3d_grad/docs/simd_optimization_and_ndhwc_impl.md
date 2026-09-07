@@ -1212,10 +1212,10 @@ private:
 
 ```cpp
 void ForwardScalarCompute() {
-    // 1. 计算 C 对齐（tile C，非完整 C；大C 阈值判定同处完成）
+    // 1. 计算 C 对齐（tile C，非完整 C）
+    //    大C 判定已移至 Init()：isBigC_ = (cDim_ * sizeof(T) > V_REG_SIZE / 2)
     int64_t ubBlockSize = platform::GetUbBlockSize();
     cAligned_ = CeilAlign(cOutputActual_, ubBlockSize / sizeof(T));
-    isBigC_ = (cOutputActual_ * sizeof(T) >= NOT_GATHER_THRESHOLD) && !isBigKernel_;
     
     // 2. 计算输入步长（含 C）
     inputStrideW_ = cDim_;                              // W 步长 = C
@@ -1662,15 +1662,69 @@ __aicore__ SingleRowGather / MultiRowGather / MultiDepGather / MultiNcGather
 
 **大C LoadAlign 路径**（`BigCCompute`，参照 `MaxPoolSingleChannel` + 2D BigC argmax）：
 
-- 阈值：`cOutputActual * sizeof(T) >= 64`（对齐 pool3d `NOT_GATHER_THRESHOLD`，fp32 C≥16 / fp16 C≥32），kernel 侧运行时计算 `isBigC_`
-- 分发顺序：`isBigKernel_ → ForwardBigKernel`；否则 `isBigC_ → BigCCompute`；否则 Gather 级联
+- **进入条件（最终版）**：`cDim * dataSize > V_REG_SIZE / 2`（一个 W 位置的通道数据超过半个 VReg；fp32 C>32 / fp16 C>64，等值归 kernel-size 分支）。kernel 侧 `Init()` 一次判定：`isBigC_ = (cDim_ * sizeof(T) > V_REG_SIZE / 2)`
+- **分发顺序**：`cDim*dataSize > vl/2 → BigCCompute`（最高优先级）；否则 `kv >= 128 → ForwardBigKernel`；否则 Gather 级联。tiling 侧 `isBigKernel = (kv>=128 && cX*inputBytes <= vRegSize/2)` 与大C条件**精确互斥**，保证 buffer 公式与实际路径一致（大C 时用 tile buffer 公式，非大C 大 kernel 用 kernel 窗口 buffer 公式）
 - 核心：每个空间位置独立，C 按 `repeatElem` 分块（`cLoop = C/vl, tail = C - cLoop*vl`，tail 无条件执行），`CreateAddrReg(dIdx, depStride, hIdx, rowStride, wIdx, colStride) + LoadAlign`
 - argmax：一个 VReg = 同一空间位置的 vl 个通道，候选值相同 → `Duplicate(curDHWIndex)`，per-lane Compare/Select 产出各通道的 argmax；按块写 `argmaxAddr + pos*C + m*vl`
 
 **已知待办**（后续工作项）：
-- pad 路径（DupAndCopyToCalcBuffer 等价物 + GM 边界处理）
+- ~~pad 路径（DupAndCopyToCalcBuffer 等价物 + GM 边界处理）~~ → 已实现，见 §4.2.9
 - stride>1 时 GM 偏移与 NCDHW `PStart×stride` 约定的一致性验证（ST 仲裁）
 - 反向 Scatter（复用 `GradientAcc/FilterMask/IndexConvNdhwc`）
+
+##### 4.2.9 pad 处理设计（已实现）
+
+**与参照算子的关系**：思路与 maxpool3d（正向 pool3d NDHWC）一致——"有效区加载 + UB 物化 padded tile（-inf 填充）+ gather 读 padded buffer"；实现采用 NCDHW grad 同款手写行拷贝（`DupAndCopyToCalcBuffer` 模式）而非 pool3d 的 `CopyPad::CopyAndPad` scatter 机制——因为本实现的加载布局（per-W cAligned）与目标 padded 布局的**行内均连续**（`wNoPad*cAligned` 行拷贝即可），无需 scatter 索引机制。
+
+**为什么必须物化 -inf（仅靠坐标 clamp 不够）**：pad 时窗口会覆盖 padding 区，若不物化，gather 读到的是邻接 tile 的有效数据/垃圾值，可能**错误赢得 max** → argmax 指向非法坐标。物化 -inf 后 padding 永不参与比较，argmax 必然指向真实输入位置。
+
+**实现结构**（全部遵循 §4.2.4 无 VEC_SCOPE 约定）：
+
+```
+Init()
+  └── isPad_ 判定（自 tilingData_ pad 六元组）+ inputCalcBuff_ 分配（inputBufferSize，tiling 已预算）
+        （ForwardBigKernel 路径无 pad 额外需求：逐窗口 CopyInWindow 天然按有效区裁剪）
+
+ForwardScalarCompute()
+  └── pad 块（镜像 NCDHW IS_PAD 块）：
+      lRelBound = wArgmaxStart*sW - padW（padded extent 起点的输入坐标，可负）
+      rRelBound = lRelBound + wInputActualPad - wOutput
+      leftOffsetToInputLeft = max(0, -lRelBound)          // 左侧 pad 数
+      rightOffsetToInputRight = max(0, rRelBound)          // 右侧越界数
+      top/down/front/back 同理（H/D 轴）
+      d/h/wInputActualNoPad = Pad extent - 前后 pad 数      // 有效 extent
+      （GM 起点 = PStart clamp 结果，pad 时天然指向有效区首位置，无需额外修正）
+
+ForwardCopyIn()
+  └── pad 分支：extents 全部换用 NoPad（blockCount=wNoPad、loop1=hNoPad、loop2=dNoPad），
+      per-W cAligned 布局不变 → inputQue_ 内为 [n][dNoPad][hNoPad][wNoPad*cAligned] 有效数据
+
+Forward()
+  └── isPad_ 时物化（DeQue 后）：
+      ① DupCalcNegInfVf(calcAddr, totalElems, vl)        // __simd_vf__：calc buffer 全填 -inf
+      ② CopyValidToCalcVf(calcAddr, srcAddr, ...)        // __simd_vf__：LocalMemBar(Store→Store) 后，
+      │                                                    逐 (n,d,h) 行拷贝 wNoPad*cAligned 连续元素
+      │                                                    → dst 偏移 (d+front, h+top, left*cAligned)
+      ③ PipeBarrier<PIPE_ALL>()                          // copy 与后续 gather（store→load）同步
+      └── xForwardAddr_ = calcAddr                        // gather/BigC 统一改读 calc buffer
+
+ComposeAndStoreArgmax（已有，不变）
+  └── isPad 时 argmax D/H/W 坐标 clamp ≥ 0：padded 区为 -inf 永不赢，
+      赢得 max 的坐标必为真实输入位置；clamp 兜底负坐标（窗位 < 0 的初始候选）
+```
+
+**关键一致性说明**：
+- padded calc buffer 布局 `[n][dPad][hPad][wPad][cAligned]` 与 gather 索引（`wBaseStep = sW*cAligned` 等）**完全一致**，位置 0 对应输入坐标 `ws = tileOutStart*s - pad`（可负）→ 负坐标区域即 -inf padding，坐标体系无需任何改动
+- calc buffer 尺寸 = inputBufferSize（Pad extent 口径），tiling `totalBufferSize += inputBufferSize` 已预算
+- 大C 路径（BigCCompute）同样受益：`xForwardAddr_` 切换对两条路径透明
+- ForwardBigKernel 不受影响：逐窗口 CopyInWindow 天然按有效区裁剪（CalcKernelSize clip），无需物化
+
+**新增 VF**：
+
+| 函数 | 修饰 | 功能 |
+|------|------|------|
+| `DupCalcNegInfVf(calcAddr, totalElems, vl)` | `__simd_vf__` | calc buffer 全填 -inf（`DuplicateNegInfRegVF` + `StoreAlign` 循环 + masked tail） |
+| `CopyValidToCalcVf(calcAddr, srcAddr, n, dNoPad, hNoPad, wNoPadRowElems, dPad, hPad, wPadRowElems, leftElems, front, top, vl)` | `__simd_vf__` | 前置 `LocalMemBar<Store,Store>`；逐 (n,d,h) 行：`DataCopy<POST>` 载入 + `DataCopyUnAlign` 存入（行内连续，NCDHW `CopyToCalcBuffer` 同款模式），dst 行偏移含 `(d+front, h+top, leftElems)` |
 
 ##### 4.2.8 参考算子实现摘录
 
@@ -2094,7 +2148,7 @@ MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 
 #### 5.1 设计思路
 
-- 大C 场景下 C 维度连续内存足够长（`C * dtypeSize >= 64`），不需要 Gather 索引优化
+- 大C 进入条件：`cDim * dataSize > V_REG_SIZE / 2`（fp32 C>32 / fp16 C>64，等值归 kernel-size 分支），不需要 Gather 索引优化
 - 按 C 维度分块，每次加载 `repeatElm = V_REG_SIZE / sizeof(T)` 个通道到向量寄存器
 - 对每个空间位置 (n, d, h, w)，在 C 分块内做 MaxPool 前向计算并记录 argmax
 - 参考两个现有实现：
