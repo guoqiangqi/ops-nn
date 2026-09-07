@@ -139,9 +139,9 @@ static ge::graphStatus Tiling4ForeachZeroInplaceTiling(gert::TilingContext* cont
 {
     // Keep the existing A2/A3 behavior unchanged. Regbase platforms (e.g. Ascend 950) accept ND only,
     // as declared by the OpDef.
-    OP_CHECK_IF(Ops::NN::OpTiling::IsRegbaseSocVersion(context) &&
-                    CheckForeachZeroInplaceFormat(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "CheckForeachZeroInplaceFormat failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        Ops::NN::OpTiling::IsRegbaseSocVersion(context) && CheckForeachZeroInplaceFormat(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "CheckForeachZeroInplaceFormat failed."), return ge::GRAPH_FAILED);
     ForeachCommonTiling tilingObject(context);
     if (tilingObject.Init(ZERO_OP_CODE, ForeachInputType::TYPE_TENSORS, ForeachReturnType::TYPE_INPLACE) !=
         ge::GRAPH_SUCCESS) {
