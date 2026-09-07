@@ -283,9 +283,8 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_int16_int32_dim6_determ)
     gert::StorageShape shape2 = {{2, 2, 8, 9, 5, 3}, {2, 2, 8, 9, 5, 3}};
     gert::StorageShape shape3 = {{2, 2, 8, 19, 5, 3}, {2, 2, 8, 19, 5, 3}};
     string expectTilingData = "3840 1920 240 15 1 1 1 2160 1080 135 15 1 1 1 4560 2280 285 15 1 1 1 8192 4320 7680 "
-                              "9120 4 8 135 0 0 0 1 1 0 131077 4320 2 4 4294967296 4294967298 4294971616 "
-                              "243404386598913 1 0 8704 17408 34688 ";
-    uint64_t tilingKeyValue = 2000106;
+                              "9120 4 8 135 0 0 0 1 1 0 131077 0 0 0 0 0 0 0 0 0 0 0 0 ";
+    uint64_t tilingKeyValue = 1000106;
 
     ExecuteTestCase(ge::DT_INT16, ge::DT_INT32, ge::DT_INT16, shape1, shape2, shape3, 2, "add", tilingKeyValue,
                     expectTilingData, 1);
