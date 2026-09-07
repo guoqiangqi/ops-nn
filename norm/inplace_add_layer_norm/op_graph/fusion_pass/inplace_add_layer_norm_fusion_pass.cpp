@@ -16,8 +16,6 @@
  */
 #include "inplace_add_layer_norm_fusion_pass.h"
 
-#include <dlfcn.h>
-
 #include <cstdlib>
 #include <set>
 #include <string>
@@ -33,17 +31,6 @@
 
 namespace ops {
 namespace {
-// GetOptionValue @since 9.0.0，按 D4 走 dlsym。
-const char* const kGetOptionValueSymbol = "_ZNK2ge17CustomPassContext14GetOptionValueERKNS_12AscendStringERS1_";
-using GetOptionValueFn = graphStatus (*)(const void*, const AscendString&, AscendString&);
-
-// GE 库以 RTLD_GLOBAL 加载，故查全局符号表；
-GetOptionValueFn ResolveGetOptionValue()
-{
-    static GetOptionValueFn fn = reinterpret_cast<GetOptionValueFn>(dlsym(RTLD_DEFAULT, kGetOptionValueSymbol));
-    return fn;
-}
-
 const std::string kPassName = "ZInplaceAddLayerNormFusionPass";
 
 const char* const kAddLayerNormType = "AddLayerNorm";
@@ -101,22 +88,17 @@ enum class SceneCheckResult {
 // 守卫 G1：训练场景不做原地改写；读不到 option 则返回 API_UNAVAILABLE 保持静默。
 SceneCheckResult CheckScene(CustomPassContext& passContext)
 {
-    // 运行期check
+    // D4 兼容 (方案 C): GetOptionValue 出生 9.0.0，旧运行时弱符号为 NULL。
+    // 无法获取版本或版本 < 9.0.0 时均降级为 API_UNAVAILABLE，避免调用 NULL 弱符号。
     int32_t runtimeVersion = 0;
     char geCompilerName[] = "ge_compiler";
     (void)aclsysGetVersionNum(geCompilerName, &runtimeVersion);
-    if (runtimeVersion > 0 && runtimeVersion < kMinGeCompilerVersion) {
-        return SceneCheckResult::API_UNAVAILABLE;
-    }
-
-    // 符号可达性
-    const GetOptionValueFn getOptionValue = ResolveGetOptionValue();
-    if (getOptionValue == nullptr) {
+    if (runtimeVersion < kMinGeCompilerVersion) {
         return SceneCheckResult::API_UNAVAILABLE;
     }
 
     AscendString value;
-    if (getOptionValue(&passContext, AscendString(kOptionGraphRunMode), value) != GRAPH_SUCCESS) {
+    if (passContext.GetOptionValue(AscendString(kOptionGraphRunMode), value) != GRAPH_SUCCESS) {
         OPS_LOG_D(kPassName.c_str(), "Option %s is not set, treat as inference scene.", kOptionGraphRunMode);
         return SceneCheckResult::INFERENCE;
     }

@@ -874,7 +874,11 @@ static ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::G
         return ge::GRAPH_NOT_CHANGED;
     }
 
-    passContext.SetPassName(ge::AscendString(kFusedOpType));
+    // D4 兼容: SetPassName 出生 9.0.0，运行时版本守卫避免旧运行时调用 NULL 弱符号。
+    int32_t version = 0;
+    if (aclsysGetVersionNum("ge-compiler", &version) == ACL_SUCCESS && version >= 90000000) {
+        passContext.SetPassName(ge::AscendString(kFusedOpType));
+    }
 #if GE_COMPILER_VERSION_NUM >= 90100000
     auto replaceStatus = ge::fusion::SubgraphRewriter::Replace(*boundary, std::move(*replacement), passContext);
 #else
