@@ -89,8 +89,6 @@ __aicore__ inline void InvokeBlazeB8Kernel(GM_ADDR x, GM_ADDR weight, GM_ADDR an
     mmadParams.l1TileShape = Te::MakeShape(baseM, baseN, stepKa * baseK, stepKb * baseK);
     mmadParams.l0TileShape = Te::MakeShape(baseM, baseN, baseK);
     mmadParams.hasBias = static_cast<bool>(tilingDataIn.hasBias);
-    mmadParams.aPreloadSize = tilingDataIn.aPreloadSize;
-    mmadParams.aElementCount = static_cast<uint64_t>(tilingDataIn.mSize) * tilingDataIn.kSize;
     mmadParams.kSize = tilingDataIn.kSize;
 
     typename Kernel::PrologueParams prologueParams{};
@@ -110,7 +108,13 @@ __aicore__ inline void InvokeBlazeB8Kernel(GM_ADDR x, GM_ADDR weight, GM_ADDR an
     schedulerParams.cubeNumBlocksM = tilingDataIn.cubeNumBlocksM;
     schedulerParams.cubeNumBlocksN = tilingDataIn.cubeNumBlocksN;
 
-    typename Kernel::Params params{problemShape, mmadParams, prologueParams, schedulerParams};
+    typename Kernel::Params params{};
+    params.problemShape = problemShape;
+    params.mmadParams = mmadParams;
+    params.aPreloadSize = tilingDataIn.aPreloadSize;
+    params.aElementCount = static_cast<uint64_t>(tilingDataIn.mSize) * tilingDataIn.kSize;
+    params.prologueParams = prologueParams;
+    params.schedulerParams = schedulerParams;
 
     (void)quantScale;
     (void)quantOffset;
