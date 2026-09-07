@@ -49,7 +49,9 @@ constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(1);
 constexpr event_t EVENT_ID_L0A_PING = static_cast<event_t>(0); // MTE1_M:就绪 / M_MTE1:消耗
 constexpr event_t EVENT_ID_L0A_PONG = static_cast<event_t>(1);
 // 前序session结论：M_MTE1 事件0 由 L0A-ping 持续 Set 提供 BT 信号源属侥幸可用，独立分配避免纠缠
-constexpr event_t EVENT_ID_BT = static_cast<event_t>(2);     // M_MTE1:BT缓冲专用（L0A占用0/1）
+// 框架TPipe::Init(__NPU_ARCH__==5102路径)预占用M_MTE1 0/1/2并置位（0/1=matmul macro, 2=load Bias），
+// 动态版btEventId_=Alloc<M_MTE1>()=3，静态必须一致避免duplicate SET_FLAG
+constexpr event_t EVENT_ID_BT = static_cast<event_t>(3);     // M_MTE1:BT缓冲
 constexpr event_t EVENT_ID_SCALE = static_cast<event_t>(0);  // FIX_MTE2 / MTE2_FIX:scale
 constexpr uint8_t SYNC_MODE = 4;
 constexpr uint8_t CROSS_CORE_FLAG_ID_MAX = 16;
