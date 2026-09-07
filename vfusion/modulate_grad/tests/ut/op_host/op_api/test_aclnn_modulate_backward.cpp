@@ -41,8 +41,8 @@ TEST_F(l2_modulate_backward_test, ascend910B_case_0)
                         OUTPUT(grad_input_desc, grad_scale_desc, grad_shift_desc));
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
-    //     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    //     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 // // checkNotNull
 // TEST_F(l2_modulate_backward_test, ascend910B_case_1) {
