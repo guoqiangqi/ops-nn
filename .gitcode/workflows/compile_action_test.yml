@@ -56,7 +56,7 @@ jobs:
             export NB_UNLOAD_CMD_PATTERN=cpack:build/binary/ascend950/bin/ascend950
             env|grep NB
             env|grep XCACHE
-            export JOB_NUM=64
+            export JOB_NUM=128
             ls -al "${WORKSPACE}"/third_party || true
             BuildAccelerate bash .gitcode/scripts/compile.sh
             ls -al "${WORKSPACE}"/third_party || true
