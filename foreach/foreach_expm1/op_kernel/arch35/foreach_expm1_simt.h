@@ -36,6 +36,42 @@ using namespace AscendC;
 constexpr uint32_t THREAD_NUM = 1024;
 
 /**
+ * \brief Round and saturate a float32 value to the destination integer type
+ */
+template <typename T>
+__simt_callee__ inline T SaturatingCastFromFloat(float val)
+{
+    float rounded = rintf(val);
+    if (isnan(rounded)) {
+        return static_cast<T>(0);
+    }
+
+    if constexpr (std::is_same_v<T, int8_t>) {
+        if (rounded > 127.0f) {
+            return static_cast<int8_t>(127);
+        }
+        if (rounded < -128.0f) {
+            return static_cast<int8_t>(-128);
+        }
+    } else if constexpr (std::is_same_v<T, uint8_t>) {
+        if (rounded > 255.0f) {
+            return static_cast<uint8_t>(255);
+        }
+        if (rounded < 0.0f) {
+            return static_cast<uint8_t>(0);
+        }
+    } else if constexpr (std::is_same_v<T, int16_t>) {
+        if (rounded > 32767.0f) {
+            return static_cast<int16_t>(32767);
+        }
+        if (rounded < -32768.0f) {
+            return static_cast<int16_t>(-32768);
+        }
+    }
+    return static_cast<T>(rounded);
+}
+
+/**
  * \brief Get the GM address of the idx-th tensor in a TensorList
  */
 template <typename T>
@@ -57,6 +93,9 @@ __simt_callee__ inline T ComputeExpm1(T x)
     // Generic path: cast to float, compute expm1f, cast back
     float xFloat = static_cast<float>(x);
     float resultFloat = expm1f(xFloat);
+    if constexpr (std::is_integral_v<T>) {
+        return SaturatingCastFromFloat<T>(resultFloat);
+    }
     return static_cast<T>(resultFloat);
 }
 
