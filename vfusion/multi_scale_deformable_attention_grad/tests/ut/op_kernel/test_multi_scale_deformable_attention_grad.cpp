@@ -153,8 +153,8 @@ TEST_F(multi_scale_deformable_attention_grad_test, test_case_fp32)
             }
             cout << "[INFO] " << spec.name << ": " << elemNum << " elems, mismatch=" << mismatch
                  << ", maxAbsErr=" << maxAbsErr << endl;
-            ASSERT_EQ(mismatch, size_t(0)) << spec.name << " has " << mismatch << "/" << elemNum
-                                           << " elements out of tolerance";
+            ASSERT_EQ(mismatch, size_t(0))
+                << spec.name << " has " << mismatch << "/" << elemNum << " elements out of tolerance";
         }
     }
 
