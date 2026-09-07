@@ -184,9 +184,8 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessHiddenMMHighAcc(int64_t tI
 
     const int64_t rowStart = coreIdx * this->vectorCoreM;
     const int64_t rowNum = (coreIdx == this->vectorCoreNum - 1) ? this->vectorTailM : this->vectorCoreM;
-    const int64_t timeBase = (this->tiling->direction == 1) ?
-                                 (this->tiling->timeStep - 1 - tIdx) * this->allCellSize :
-                                 tIdx * this->allCellSize;
+    const int64_t timeBase = (this->tiling->direction == 1) ? (this->tiling->timeStep - 1 - tIdx) * this->allCellSize :
+                                                              tIdx * this->allCellSize;
 
     LocalTensor<float> hiaccLocal = this->hiaccBuf.template Get<float>(0);
     LocalTensor<float> accBuf = hiaccLocal;

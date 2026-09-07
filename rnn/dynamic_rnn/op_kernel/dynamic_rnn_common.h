@@ -25,7 +25,8 @@
 // 默认 A5 侧仅输入 GEMM 走高精度向量路径（Kahan）：可修复 502 类（输入 GEMM 主导）用例且无新增
 // 回归；隐藏 GEMM 的高精度搬移在 sel200 全量回归中对 17 个 fp32 用例产生灾难性误差（ratio 1e4~1e6，
 // 2026-09-07 实测），暂不可用，待修复后另行评估是否默认开启。
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+#if defined(__NPU_ARCH__) && \
+    (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
 #define DYNAMIC_RNN_HIACC_GEMM_INPUT 1
 #define DYNAMIC_RNN_HIACC_GEMM_HIDDEN 0
 #else
@@ -49,8 +50,8 @@
 #define DYNAMIC_RNN_HIACC_REVK_HIDDEN 0
 #endif
 
-constexpr int64_t HIACC_MM_CHUNK = 1024;  // 高精度GEMM 单次列分块大小(fp32元素)
-constexpr int64_t HIACC_MM_BUF_NUM = 5;   // acc/corr/wl/t2/tmp 共5块缓冲
+constexpr int64_t HIACC_MM_CHUNK = 1024; // 高精度GEMM 单次列分块大小(fp32元素)
+constexpr int64_t HIACC_MM_BUF_NUM = 5;  // acc/corr/wl/t2/tmp 共5块缓冲
 
 constexpr int64_t LSTM_GATE_SIZE = 4;
 constexpr int64_t DEFAULT_QUEUE_BUFFE_SIZE = 2;
