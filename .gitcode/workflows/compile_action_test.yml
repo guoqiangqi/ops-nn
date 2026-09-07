@@ -53,7 +53,6 @@ jobs:
             unset NB_RDECO_TOOL_PATH
             unset NB_RDECO_ENABLE
             export BOOSTER=NextCache
-            export NB_UNLOAD_CMD_PATTERN=cpack:build/binary/ascend950/bin/ascend950
             env|grep NB
             env|grep XCACHE
             export JOB_NUM=128
