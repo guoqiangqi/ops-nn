@@ -120,8 +120,18 @@ public:
         // 注：CANN 的 conv2d_v2 tiling 侧读同名属性（ATTR_FIXED_SHIFT_VALUE_INDEX），
         // 但它的 conv2d_v2_def.cpp 只声明了 8 个属性、并不含 fixed_shift，所以那条
         // 路径在当前版本上跑不通，不能当作可直接复用的先例。
-        this->Attr("fixed_shift1").AttrType(REQUIRED).Int();
-        this->Attr("fixed_shift2").AttrType(REQUIRED).Int();
+        // **只有 fp16 定点通路用这两个。** int8 通路的缩放走 quant_scale，
+        // 所以这里是 OPTIONAL —— 否则 int8 的调用方要被迫传两个对它毫无意义的值。
+        //
+        // 缺省 42 不是随手挑的：它是厂商在 5102 上的工作点
+        //   matmul/common/cmct/block/block_mmad_pingpong_without_que.h:144
+        //       #if __NPU_ARCH__ == 5102
+        //           uint8_t shiftValue_{42};
+        // 对应 F = 58 - 42 = 16，另有三处独立佐证（见下面的语义说明）。所以对
+        // fp16 通路来说这是个**合理缺省**，不是陷阱 —— 漏传会得到厂商的默认工作
+        // 点，而不是一个必然错的值。
+        this->Attr("fixed_shift1").AttrType(OPTIONAL).Int(42);
+        this->Attr("fixed_shift2").AttrType(OPTIONAL).Int(42);
         // 两层各自的 ReLU 开关，默认开。ReLU 由 fixpipe 随路做（reluEn），关掉它
         // 不省也不费一条指令 —— 只是不做钳位。
         //
@@ -144,6 +154,16 @@ public:
         //
         // tiling 会把这个 float 打包成 deqScalar 的位型下发，调用方给真实的
         // scale 就行，不用自己拼 uint64。
+        // **注意这两个和 fixed_shift 不一样：1.0 是个不安全的缺省。**
+        //
+        // fixed_shift 的缺省 42 是厂商工作点，漏传只是回到默认档；而量化 scale
+        // 没有通用的安全值 —— int8 通路的累加器量级在 1e6~1e7，scale = 1.0 会让
+        // 每个点都饱和到 ±127，输出是一片 127。这里给 1.0 只是因为 OpDef 要求
+        // OPTIONAL 属性必须有缺省。
+        //
+        // 调用方必须按自己数据的动态范围标定（harness 的 golden 按 127/峰值 自动
+        // 算）。漏传的表征很好认：输出大面积贴在 ±127 上，run 脚本会把饱和比例
+        // 单独报出来。
         this->Attr("quant_scale1").AttrType(OPTIONAL).Float(1.0f);
         this->Attr("quant_scale2").AttrType(OPTIONAL).Float(1.0f);
 

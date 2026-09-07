@@ -146,15 +146,20 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // 两个定点定标属性。越界就拒绝，不夹紧 —— 夹紧只会让结果差一个 2 的幂而不
     // 报错。照 CANN conv2d_v2 的 CheckFixedShiftValueLegal 同样处理。
     auto attrs = context->GetAttrs();
-    if (attrs == nullptr || attrs->GetAttrNum() < 2) {
+    // 属性对象本身必须在，但**不能**再要求「至少 2 个」—— 六个属性现在全是
+    // OPTIONAL，一个都不传是合法的（int8 通路不用 fixed_shift，fp16 通路不用
+    // quant_scale）。下面每个都按 GetAttrNum() 判在不在，缺省值各自处理。
+    if (attrs == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    const int64_t* fs1 = attrs->GetInt(0);
-    const int64_t* fs2 = attrs->GetInt(1);
-    if (fs1 == nullptr || fs2 == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    if (*fs1 < 0 || *fs1 > FIX_SHIFT_LEN_A16W16 || *fs2 < 0 || *fs2 > FIX_SHIFT_LEN_A16W16) {
+    // fixed_shift 是可选的（int8 通路不用它），缺省取厂商工作点 42。
+    // 给了就必须在范围内 —— 越界拒绝，不夹紧：夹紧只会让结果差一个 2 的幂而不
+    // 报错，照 CANN conv2d_v2 的 CheckFixedShiftValueLegal 同样处理。
+    const int64_t* fs1p = attrs->GetAttrNum() > 0 ? attrs->GetInt(0) : nullptr;
+    const int64_t* fs2p = attrs->GetAttrNum() > 1 ? attrs->GetInt(1) : nullptr;
+    const int64_t fs1v = (fs1p == nullptr) ? 42 : *fs1p;
+    const int64_t fs2v = (fs2p == nullptr) ? 42 : *fs2p;
+    if (fs1v < 0 || fs1v > FIX_SHIFT_LEN_A16W16 || fs2v < 0 || fs2v > FIX_SHIFT_LEN_A16W16) {
         return ge::GRAPH_FAILED;
     }
     // relu 是可选属性，缺省视为开。GetBool 在属性没给时返回 nullptr。
@@ -204,8 +209,8 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     blockDim = static_cast<uint32_t>((NCHUNK + chunksPerCore - 1) / chunksPerCore);
 
     FusedConv2dTilingData tilingData;
-    tilingData.set_fixedShift1(static_cast<uint32_t>(*fs1));
-    tilingData.set_fixedShift2(static_cast<uint32_t>(*fs2));
+    tilingData.set_fixedShift1(static_cast<uint32_t>(fs1v));
+    tilingData.set_fixedShift2(static_cast<uint32_t>(fs2v));
     tilingData.set_cin(static_cast<uint32_t>(CI));
     tilingData.set_hin(static_cast<uint32_t>(HI));
     tilingData.set_win(static_cast<uint32_t>(WI));

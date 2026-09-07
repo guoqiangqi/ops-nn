@@ -48,6 +48,7 @@
 #include <iostream>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 // 和 kernel / host tiling 同一份形状常量，见该文件顶部的事故记录。
@@ -183,7 +184,8 @@ struct TilingResult {
 TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector<int64_t>& f1Dims,
                        const std::vector<int64_t>& f2Dims, const std::vector<int64_t>& yDims,
                        int64_t bias1Len = COUT1, int64_t bias2Len = COUT2, int64_t shift1 = SHIFT1_OK,
-                       int64_t shift2 = SHIFT2_OK, const char* npuArch = "5102")
+                       int64_t shift2 = SHIFT2_OK, const char* npuArch = "5102",
+                       bool withShiftAttrs = true)
 {
     TilingResult out;
 
@@ -241,8 +243,13 @@ TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"fixed_shift1", Ops::NN::AnyValue::CreateFrom<int64_t>(shift1)},
-                                  {"fixed_shift2", Ops::NN::AnyValue::CreateFrom<int64_t>(shift2)}})
+                      .NodeAttrs(withShiftAttrs
+                                     ? std::vector<std::pair<std::string, Ops::NN::AnyValue>>{
+                                           {"fixed_shift1", Ops::NN::AnyValue::CreateFrom<int64_t>(shift1)},
+                                           {"fixed_shift2", Ops::NN::AnyValue::CreateFrom<int64_t>(shift2)}}
+                                     // fixed_shift 是 OPTIONAL（int8 通路不用它），
+                                     // 一个都不传时 tiling 必须回落到厂商工作点。
+                                     : std::vector<std::pair<std::string, Ops::NN::AnyValue>>{})
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(tilingDataPtr.get())
                       .Workspace(wsSize)
@@ -304,6 +311,9 @@ TEST_F(FusedConv2dTiling, accepts_the_supported_shape)
     EXPECT_EQ(r.blockDim, AIC_NUM_5102);
     EXPECT_GE(r.data.chunksPerCore * r.data.blockDim, r.data.chunkTotal);
     // 默认用例传了两个 bias，没传 relu 属性（可选，缺省为开）。
+    // fixed_shift 现在是 OPTIONAL（int8 通路不用），传了必须仍然被采纳。
+    EXPECT_EQ(r.data.fixedShift1, static_cast<uint32_t>(SHIFT1_OK));
+    EXPECT_EQ(r.data.fixedShift2, static_cast<uint32_t>(SHIFT2_OK));
     EXPECT_EQ(r.data.hasBias1, 1U);
     EXPECT_EQ(r.data.hasBias2, 1U);
     EXPECT_EQ(r.data.relu1, 1U) << "relu 属性缺省必须视为开";
@@ -367,6 +377,21 @@ TEST_F(FusedConv2dTiling, rejects_short_bias_table)
 {
     EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1 / 2, COUT2).status, ge::GRAPH_FAILED);
     EXPECT_EQ(RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT1).status, ge::GRAPH_FAILED);
+}
+
+// fixed_shift 现在是 OPTIONAL —— int8 量化通路不用它，不该逼那条的调用方传两个
+// 无意义的值。一个都不传时必须回落到**厂商工作点 42**，而不是 0。
+//
+// 这条差别很要命：缺省 0 会让累加器定标变成 2^(58-0) = 2^58，每个非零点都撑爆
+// int32；而 42 对应 F = 16，是 CANN 自己的 matmul 在 5102 上用的值
+// （matmul/common/cmct/block/block_mmad_pingpong_without_que.h:144）。
+TEST_F(FusedConv2dTiling, fixed_shift_is_optional_and_defaults_to_42)
+{
+    auto r = RunTiling(X_DIMS, F1_DIMS, F2_DIMS, Y_DIMS, COUT1, COUT2, SHIFT1_OK, SHIFT2_OK, "5102",
+                       /*withShiftAttrs*/false);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS) << "fixed_shift 是可选的，一个都不传必须能过";
+    EXPECT_EQ(r.data.fixedShift1, 42U) << "缺省必须是厂商工作点 42（F = 58-42 = 16），不是 0";
+    EXPECT_EQ(r.data.fixedShift2, 42U);
 }
 
 // 定点定标越界必须**拒绝**，不能夹紧。夹紧的话结果会差一个 2 的幂而不报任何错，
