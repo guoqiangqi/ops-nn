@@ -22,6 +22,10 @@
 #include "log/log.h"
 #include "platform/platform_info.h"
 
+namespace ge {
+REG_OP(Constant).OUTPUT(y, TensorType::ALL()).ATTR(value, Tensor, Tensor()).OP_END_FACTORY_REG(Constant)
+}
+
 class GatherV2InfershapeTest : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "GatherV2InfershapeTest SetUp" << std::endl; }
