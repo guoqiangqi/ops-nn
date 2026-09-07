@@ -320,6 +320,28 @@ TEST_F(SoftmaxGradExtFusionPassTest, v2_variant0_success)
     ExpectFused(built.graph, -1, true, DT_FLOAT16, dims);
 }
 
+// 1D 输入触发融合: 融合规则与 SoftmaxGradExt tiling 均无 2D 下限校验, 1D 融合成功
+TEST_F(SoftmaxGradExtFusionPassTest, v2_1d_input_success)
+{
+    vector<int64_t> dims{128};
+    auto built = BuildSoftmaxGradGraph(DT_FLOAT, dims, -1, true, 0);
+    CustomPassContext ctx;
+    SoftmaxGradExtV2FusionPass pass;
+    EXPECT_EQ(pass.Run(built.graph, ctx), SUCCESS);
+    ExpectFused(built.graph, -1, true, DT_FLOAT, dims);
+}
+
+// keep_dims=false 触发融合: 融合规则透传 keep_dims 属性, 无 true 校验
+TEST_F(SoftmaxGradExtFusionPassTest, v2_keepdims_false_success)
+{
+    vector<int64_t> dims{4, 128};
+    auto built = BuildSoftmaxGradGraph(DT_FLOAT, dims, -1, false, 0);
+    CustomPassContext ctx;
+    SoftmaxGradExtV2FusionPass pass;
+    EXPECT_EQ(pass.Run(built.graph, ctx), SUCCESS);
+    ExpectFused(built.graph, -1, false, DT_FLOAT, dims);
+}
+
 TEST_F(SoftmaxGradExtFusionPassTest, v2_variant1_success)
 {
     vector<int64_t> dims{1, 64, 256};
