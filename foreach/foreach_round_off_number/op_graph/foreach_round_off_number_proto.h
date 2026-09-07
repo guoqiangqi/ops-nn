@@ -27,9 +27,9 @@ namespace ge {
  * @li y: A tensor list which store the tensors whose value are produced by round off
  */
 REG_OP(ForeachRoundOffNumber)
-    .DYNAMIC_INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .DYNAMIC_INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT16}))
     .INPUT(roundMode, TensorType({DT_INT8}))
-    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT16}))
     .OP_END_FACTORY_REG(ForeachRoundOffNumber)
 } // namespace ge
 #endif // OPS_OP_PROTO_INC_FOREACH_SIGN_H_
