@@ -65,27 +65,34 @@
 
 - x1的输入为\[B2,B1,1,K\]，x2的输入为\[1,B1,K,N\]或者\[1,B1,N,K\]，对应的BatchMatMul的属性为adj\_x1=false，adj\_x2=false/true。
 - 输入x1、x2与输出out（输入与输出要对应）支持的数据类型：FLOAT32。
-- 该融合规则不支持开启HFLOAT32。
-- 仅支持静态图模式。
-- 不支持bias输入。
   <!-- npu="910b" id9 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：输入需要满足B1\*K<65536。
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持开启HF32。
   <!-- end id9 -->
 
   <!-- npu="A3" id10 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：输入需要满足B1\*K<65536。
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持开启HF32。
   <!-- end id10 -->
+
+- 仅支持静态图模式。
+- 不支持bias输入。
+  <!-- npu="910b" id11 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：输入需要满足B1\*K<65536。
+  <!-- end id11 -->
+
+  <!-- npu="A3" id12 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：输入需要满足B1\*K<65536。
+  <!-- end id12 -->
 
 ## 支持的型号
 
-<!-- npu="910b" id11 -->
+<!-- npu="910b" id13 -->
 Atlas A2 训练系列产品/Atlas A2 推理系列产品
-<!-- end id11 -->
-
-<!-- npu="A3" id12 -->
-Atlas A3 训练系列产品/Atlas A3 推理系列产品
-<!-- end id12 -->
-
-<!-- npu="950" id13 -->
-Ascend 950PR/Ascend 950DT
 <!-- end id13 -->
+
+<!-- npu="A3" id14 -->
+Atlas A3 训练系列产品/Atlas A3 推理系列产品
+<!-- end id14 -->
+
+<!-- npu="950" id15 -->
+Ascend 950PR/Ascend 950DT
+<!-- end id15 -->
