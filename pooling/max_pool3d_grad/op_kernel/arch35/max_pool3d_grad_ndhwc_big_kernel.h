@@ -570,7 +570,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     PipeBarrier<PIPE_ALL>();
-    DumpTensor<T>(xLocal, 101, 256);
+    DumpTensor<T>(xLocal, 101, 8192);
     inputQue_.template EnQue<T>(xLocal);
 }
 
