@@ -14,6 +14,7 @@
  */
 #ifndef LINEAR_INDEX_H
 #define LINEAR_INDEX_H
+#include <limits>
 #include "kernel_operator.h"
 #define IS_CAST_INT (isSame<T, int64_t>::value)
 using namespace AscendC;
@@ -30,7 +31,7 @@ template <typename Tp>
 struct isSame<Tp, Tp> : public true_type {};
 
 constexpr uint32_t BUFFER_NUM = 1;
-constexpr int INT32_OFFSET = 31;
+constexpr int32_t INT32_SIGN_BIT = std::numeric_limits<int32_t>::digits;
 
 template <typename T, const uint32_t MODE>
 class KernelLinearIndex {
@@ -75,15 +76,11 @@ public:
         indices32Local = calcIndices32Buf.Get<int>();
         indicesTemp = calcIndicesBuf.Get<int>();
 
-        if constexpr (MODE == 1) {
+        if constexpr (MODE == COMBINE_DIM0_MODE || MODE == COMBINE_DIM1_MODE) {
             pipe->InitBuffer(arangeBuffer, indicesAlign * sizeof(float));
             pipe->InitBuffer(arangeIntBuffer, indicesAlign * sizeof(int));
             arangeLocal = arangeBuffer.Get<float>();
             arangeIntLocal = arangeIntBuffer.Get<int>();
-        }
-        if constexpr (MODE == 2) {
-            pipe->InitBuffer(arangeBuffer, indicesAlign * sizeof(float));
-            arangeLocal = arangeBuffer.Get<float>();
         }
 
         padParams = {false, 0, 0, 0};
@@ -92,9 +89,16 @@ public:
 
     __aicore__ inline void Process()
     {
+        if constexpr (MODE == COMBINE_DIM0_MODE || MODE == COMBINE_DIM1_MODE) {
+            InitCombinedIndex(static_cast<int>(eachCount * coreId));
+        }
         for (size_t i = 0; i < currentLoop; ++i) {
             uint64_t indicesOffset = eachCount * coreId + i * currentEach;
-            int offset = static_cast<int>(indicesOffset);
+            if constexpr (MODE == COMBINE_DIM0_MODE || MODE == COMBINE_DIM1_MODE) {
+                if (i != 0) {
+                    AdvanceCombinedIndex();
+                }
+            }
             currentNum = currentEach;
             if (i == currentLoop - 1) {
                 currentNum = currentTail;
@@ -119,8 +123,8 @@ public:
                 PipeBarrier<PIPE_V>();
             }
             // 以下代码用于负数索引转正数
-            // 左移31位，负数索引结果为-1，正数索引结果为0
-            ShiftRight(indicesTemp, indices32Local, INT32_OFFSET, static_cast<int>(indicesAlign));
+            // 右移符号位，负数索引结果为-1，非负数索引结果为0
+            ShiftRight(indicesTemp, indices32Local, INT32_SIGN_BIT, static_cast<int>(indicesAlign));
             PipeBarrier<PIPE_V>();
             // 乘以边界值
             Muls(indicesTemp, indicesTemp, static_cast<int>(target), static_cast<int>(indicesAlign));
@@ -128,38 +132,17 @@ public:
             // 负数索引加上边界值
             Sub(indices32Local, indices32Local, indicesTemp, static_cast<int>(indicesAlign));
 
-            // 以下代码用于合轴
-            if constexpr (MODE == 1) { // 二维dim = 0 场景
-                // 构造一个{indicesOffset, indicesOffset+1, indicesOffset+2, ……}的tensor
-                ArithProgression(arangeLocal, static_cast<float>(offset), static_cast<float>(1), indicesAlign);
+            if constexpr (MODE == COMBINE_DIM0_MODE || MODE == COMBINE_DIM1_MODE) {
                 PipeBarrier<PIPE_V>();
-                Cast(arangeIntLocal, arangeLocal, RoundMode::CAST_FLOOR, indicesAlign);
-                // 计算除以indicesStride的余数
-                Muls(arangeLocal, arangeLocal, 1 / static_cast<float>(indicesStride), indicesAlign);
-                PipeBarrier<PIPE_V>();
-                Cast(indicesTemp, arangeLocal, RoundMode::CAST_FLOOR, indicesAlign);
-                PipeBarrier<PIPE_V>();
-                Muls(indicesTemp, indicesTemp, static_cast<int>(indicesStride), indicesAlign);
-                PipeBarrier<PIPE_V>();
-                Sub(indicesTemp, arangeIntLocal, indicesTemp, indicesAlign);
-                // indices32Local = indices32Local * selfStride + 余数
-                Muls(indices32Local, indices32Local, selfStride, indicesAlign);
-                PipeBarrier<PIPE_V>();
-                Add(indices32Local, indices32Local, indicesTemp, indicesAlign);
-            }
-            if constexpr (MODE == 2) { // 二维dim = 1 场景
-                // 构造一个{indicesOffset, indicesOffset+1, indicesOffset+2, ……}的tensor
-                ArithProgression(arangeLocal, static_cast<float>(offset), static_cast<float>(1), indicesAlign);
-                PipeBarrier<PIPE_V>();
-                // 计算除以indicesStride的商
-                Muls(arangeLocal, arangeLocal, 1 / static_cast<float>(indicesStride), indicesAlign);
-                PipeBarrier<PIPE_V>();
-                Cast(indicesTemp, arangeLocal, RoundMode::CAST_FLOOR, indicesAlign);
-                PipeBarrier<PIPE_V>();
-                // indices32Local = indices32Local  + selfStride * 商
-                Muls(indicesTemp, indicesTemp, selfStride, indicesAlign);
-                PipeBarrier<PIPE_V>();
-                Add(indices32Local, indicesTemp, indices32Local, indicesAlign);
+                if constexpr (MODE == COMBINE_DIM0_MODE) {
+                    Muls(indices32Local, indices32Local, selfStride, indicesAlign);
+                    PipeBarrier<PIPE_V>();
+                    Add(indices32Local, indices32Local, arangeIntLocal, indicesAlign);
+                } else {
+                    Muls(indicesTemp, arangeLocal.ReinterpretCast<int>(), selfStride, indicesAlign);
+                    PipeBarrier<PIPE_V>();
+                    Add(indices32Local, indices32Local, indicesTemp, indicesAlign);
+                }
             }
             int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -173,15 +156,102 @@ public:
     }
 
 private:
+    static constexpr uint32_t COMBINE_DIM0_MODE = 1;
+    static constexpr uint32_t COMBINE_DIM1_MODE = 2;
+
+    __aicore__ inline void InitCombinedIndex(int offset)
+    {
+        // Generate and correct the first tile only. Subsequent tiles advance the
+        // integer quotient/remainder, without reusing UB through scalar writes.
+        quotientStep = static_cast<int>(currentEach) / indicesStride;
+        remainderStep = static_cast<int>(currentEach) % indicesStride;
+        ArithProgression(arangeLocal, static_cast<float>(offset), 1.0f, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        Cast(arangeIntLocal, arangeLocal, RoundMode::CAST_FLOOR, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        Muls(arangeLocal, arangeLocal, 1.0f / static_cast<float>(indicesStride), indicesAlign);
+        PipeBarrier<PIPE_V>();
+        Cast(indicesTemp, arangeLocal, RoundMode::CAST_FLOOR, indicesAlign);
+        PipeBarrier<PIPE_V>();
+
+        // Positions are below 2^24, but the reciprocal can still round the quotient
+        // up or down by one. Correct it using the exact integer remainder.
+        auto scratch = arangeLocal.ReinterpretCast<int>();
+        Muls(scratch, indicesTemp, indicesStride, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        Sub(arangeIntLocal, arangeIntLocal, scratch, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        ShiftRight(scratch, arangeIntLocal, INT32_SIGN_BIT, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        Add(indicesTemp, indicesTemp, scratch, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        Muls(scratch, scratch, indicesStride, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        Sub(arangeIntLocal, arangeIntLocal, scratch, indicesAlign);
+        PipeBarrier<PIPE_V>();
+
+        // The remainder is now nonnegative. Subtract the divisor if r >= divisor.
+        Adds(scratch, arangeIntLocal, -indicesStride, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        ShiftRight(scratch, scratch, INT32_SIGN_BIT, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        Adds(scratch, scratch, 1, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        if constexpr (MODE == COMBINE_DIM1_MODE) {
+            Add(indicesTemp, indicesTemp, scratch, indicesAlign);
+            PipeBarrier<PIPE_V>();
+        }
+        Muls(scratch, scratch, indicesStride, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        Sub(arangeIntLocal, arangeIntLocal, scratch, indicesAlign);
+        PipeBarrier<PIPE_V>();
+        if constexpr (MODE == COMBINE_DIM1_MODE) {
+            Adds(scratch, indicesTemp, 0, indicesAlign);
+            PipeBarrier<PIPE_V>();
+        }
+    }
+
+    __aicore__ inline void AdvanceCombinedIndex()
+    {
+        auto quotient = arangeLocal.ReinterpretCast<int>();
+        if (remainderStep != 0) {
+            // With 0 <= r < divisor, r + step % divisor needs at most one wrap.
+            Adds(arangeIntLocal, arangeIntLocal, remainderStep - indicesStride, indicesAlign);
+            if constexpr (MODE == COMBINE_DIM1_MODE) {
+                Adds(quotient, quotient, quotientStep + 1, indicesAlign);
+            }
+            PipeBarrier<PIPE_V>();
+            ShiftRight(indicesTemp, arangeIntLocal, INT32_SIGN_BIT, indicesAlign);
+            PipeBarrier<PIPE_V>();
+            if constexpr (MODE == COMBINE_DIM1_MODE) {
+                Add(quotient, quotient, indicesTemp, indicesAlign);
+                PipeBarrier<PIPE_V>();
+            }
+            Muls(indicesTemp, indicesTemp, indicesStride, indicesAlign);
+            PipeBarrier<PIPE_V>();
+            Sub(arangeIntLocal, arangeIntLocal, indicesTemp, indicesAlign);
+            PipeBarrier<PIPE_V>();
+        } else if constexpr (MODE == COMBINE_DIM1_MODE) {
+            Adds(quotient, quotient, quotientStep, indicesAlign);
+            PipeBarrier<PIPE_V>();
+        }
+    }
+
     TPipe* pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueIndics;
-    TBuf<QuePosition::VECCALC> calcIndices32Buf, calcIndicesBuf, arangeBuffer, arangeIntBuffer;
+    TBuf<QuePosition::VECCALC> calcIndices32Buf;
+    TBuf<QuePosition::VECCALC> calcIndicesBuf;
+    TBuf<QuePosition::VECCALC> arangeBuffer;
+    TBuf<QuePosition::VECCALC> arangeIntBuffer;
     GlobalTensor<T> indicesGm;
     GlobalTensor<int> outputGm;
     LocalTensor<T> indicesLocal;
-    LocalTensor<int> indices32Local, indicesTemp, arangeIntLocal;
+    LocalTensor<int> indices32Local;
+    LocalTensor<int> indicesTemp;
+    LocalTensor<int> arangeIntLocal;
     LocalTensor<float> arangeLocal;
-    DataCopyExtParams indicesExtParams, outExtParams;
+    DataCopyExtParams indicesExtParams;
+    DataCopyExtParams outExtParams;
     DataCopyPadExtParams<T> tPadParams;
     DataCopyPadExtParams<uint32_t> padParams;
     uint32_t coreId;
@@ -203,6 +273,8 @@ private:
     uint64_t target;
     int selfStride;
     int indicesStride;
+    int quotientStep;
+    int remainderStep;
     uint32_t dataAlign = 32;
 };
 

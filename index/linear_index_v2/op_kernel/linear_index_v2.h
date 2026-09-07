@@ -14,6 +14,7 @@
  */
 #ifndef LINEAR_INDEX_V2_H
 #define LINEAR_INDEX_V2_H
+#include <limits>
 #include "kernel_operator.h"
 #define IS_CAST_INT (isSame<T, int64_t>::value)
 using namespace AscendC;
@@ -62,6 +63,12 @@ public:
     }
 
 private:
+    static constexpr int32_t INT32_SIGN_BIT = std::numeric_limits<int32_t>::digits;
+    static constexpr int32_t FP32_FRACTION_BITS = std::numeric_limits<float>::digits - 1;
+    static constexpr int32_t FP32_HALF_INTEGER_LIMIT = int32_t{1} << FP32_FRACTION_BITS;
+    static constexpr float INDEX_CENTER_OFFSET = 0.5f;
+    static constexpr float INT32_MAGNITUDE_LIMIT = -static_cast<float>(std::numeric_limits<int32_t>::min());
+
     __aicore__ inline void InitParams(const LinearIndexV2TilingData& tiling, GM_ADDR indexList)
     {
         indexList_ = indexList;
@@ -134,6 +141,106 @@ private:
         strideQue_.EnQue<int>(strideLocal);
     }
 
+    __aicore__ inline void CastIndex(const LocalTensor<int>& output, const LocalTensor<T>& input, uint32_t count)
+    {
+        if constexpr (IS_CAST_INT) {
+            Cast<int, T>(output, input, RoundMode::CAST_NONE, count);
+        } else {
+            Adds(output, input, 0, count);
+        }
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void NormalizeIndex(const LocalTensor<int>& output, const LocalTensor<T>& input,
+                                          const LocalTensor<int>& scratch, int32_t size, uint32_t count)
+    {
+        CastIndex(output, input, count);
+        ShiftRight(scratch, output, INT32_SIGN_BIT, count);
+        PipeBarrier<PIPE_V>();
+        Muls(scratch, scratch, size, count);
+        PipeBarrier<PIPE_V>();
+        Sub(output, output, scratch, count);
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline bool CanNormalizeIndex(const LocalTensor<T>& input, const LocalTensor<int>& output,
+                                             const LocalTensor<int>& scratch, int32_t size, uint32_t count)
+    {
+        if (size < 0) {
+            return false;
+        }
+        auto floatScratch = scratch.ReinterpretCast<float>();
+        auto reduceWork = output.ReinterpretCast<float>();
+        if constexpr (IS_CAST_INT) {
+            Cast<float, T>(floatScratch, input, RoundMode::CAST_RINT, count);
+        } else {
+            Cast<float, T>(floatScratch, input, RoundMode::CAST_NONE, count);
+        }
+        PipeBarrier<PIPE_V>();
+        if (size <= FP32_HALF_INTEGER_LIMIT) {
+            Adds(floatScratch, floatScratch, INDEX_CENTER_OFFSET, count);
+            PipeBarrier<PIPE_V>();
+        }
+        Abs(floatScratch, floatScratch, count);
+        PipeBarrier<PIPE_V>();
+        ReduceMax(floatScratch, floatScratch, reduceWork, count, false);
+        const auto eventVToS = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventVToS);
+        WaitFlag<HardEvent::V_S>(eventVToS);
+        const float maxAbs = floatScratch.GetValue(0);
+        bool canNormalize = size <= FP32_HALF_INTEGER_LIMIT ? maxAbs < static_cast<float>(size) :
+                                                              maxAbs <= static_cast<float>(size);
+        if constexpr (IS_CAST_INT) {
+            canNormalize = canNormalize && maxAbs < INT32_MAGNITUDE_LIMIT;
+        }
+        const auto eventSToV = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+        SetFlag<HardEvent::S_V>(eventSToV);
+        WaitFlag<HardEvent::S_V>(eventSToV);
+        return canNormalize;
+    }
+
+    __aicore__ inline void CorrectBoundary(const LocalTensor<int>& output, const LocalTensor<int>& scratch,
+                                           int32_t size, uint32_t count)
+    {
+        ShiftRight(scratch, output, INT32_SIGN_BIT, count);
+        PipeBarrier<PIPE_V>();
+        Muls(scratch, scratch, size, count);
+        PipeBarrier<PIPE_V>();
+        Sub(output, output, scratch, count);
+        PipeBarrier<PIPE_V>();
+        Adds(scratch, output, -size, count);
+        PipeBarrier<PIPE_V>();
+        ShiftRight(scratch, scratch, INT32_SIGN_BIT, count);
+        PipeBarrier<PIPE_V>();
+        Adds(scratch, scratch, 1, count);
+        PipeBarrier<PIPE_V>();
+        Muls(scratch, scratch, size, count);
+        PipeBarrier<PIPE_V>();
+        Sub(output, output, scratch, count);
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void ComputeRemainder(const LocalTensor<int>& output, const LocalTensor<T>& input, int32_t size,
+                                            uint32_t count)
+    {
+        const auto eventMte2ToS = GetTPipePtr()->FetchEventID(HardEvent::MTE2_S);
+        SetFlag<HardEvent::MTE2_S>(eventMte2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventMte2ToS);
+        const auto eventVToS = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventVToS);
+        WaitFlag<HardEvent::V_S>(eventVToS);
+        for (uint32_t i = 0; i < count; ++i) {
+            int64_t remainder = static_cast<int64_t>(input.GetValue(i)) % static_cast<int64_t>(size);
+            if (remainder != 0 && ((remainder < 0) != (size < 0))) {
+                remainder += size;
+            }
+            output.SetValue(i, static_cast<int32_t>(remainder));
+        }
+        const auto eventSToV = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+        SetFlag<HardEvent::S_V>(eventSToV);
+        WaitFlag<HardEvent::S_V>(eventSToV);
+    }
+
     __aicore__ inline void Compute(const bool formerFlag)
     {
         LocalTensor<int> indexOutLocal = indexOutQue_.AllocTensor<int>();
@@ -143,30 +250,24 @@ private:
         uint32_t dataNum = formerFlag ? formerDataNum_ : tailDataNum_;
         int32_t stride = strideLocal.GetValue(0);
         int32_t size = valueSizeLocal.GetValue(0);
-        float sizeDiv = size == 0 ? 1 : 1.0f / size;
-        if constexpr (IS_CAST_INT) {
-            LocalTensor<float> remainLocal = remainQue_.AllocTensor<float>();
-            Cast<float, T>(remainLocal, indexLocal, RoundMode::CAST_RINT, dataNum);
-            Muls(remainLocal, remainLocal, sizeDiv, dataNum);
-            Cast<int, float>(indexOutLocal, remainLocal, RoundMode::CAST_FLOOR, dataNum);
-            Muls(indexOutLocal, indexOutLocal, size, dataNum);
-            remainQue_.FreeTensor<float>(remainLocal);
-
-            LocalTensor<int> castLocal = remainQue_.AllocTensor<int>();
-            Cast<int, T>(castLocal, indexLocal, RoundMode::CAST_NONE, dataNum);
-            Sub(indexOutLocal, castLocal, indexOutLocal, dataNum);
-            Muls(indexOutLocal, indexOutLocal, stride, dataNum);
-            remainQue_.FreeTensor<int>(castLocal);
+        LocalTensor<int> remainLocal = remainQue_.AllocTensor<int>();
+        if (size == 0) {
+            CastIndex(indexOutLocal, indexLocal, dataNum);
+        } else if (size == 1 || size == -1) {
+            Duplicate(indexOutLocal, 0, dataNum);
+            PipeBarrier<PIPE_V>();
+        } else if (dataNum == 1) {
+            ComputeRemainder(indexOutLocal, indexLocal, size, dataNum);
+        } else if (CanNormalizeIndex(indexLocal, indexOutLocal, remainLocal, size, dataNum)) {
+            NormalizeIndex(indexOutLocal, indexLocal, remainLocal, size, dataNum);
+            if (size > FP32_HALF_INTEGER_LIMIT) {
+                CorrectBoundary(indexOutLocal, remainLocal, size, dataNum);
+            }
         } else {
-            LocalTensor<float> remainLocal = remainQue_.AllocTensor<float>();
-            Cast<float, T>(remainLocal, indexLocal, RoundMode::CAST_NONE, dataNum);
-            Muls(remainLocal, remainLocal, sizeDiv, dataNum);
-            Cast<int, float>(indexOutLocal, remainLocal, RoundMode::CAST_FLOOR, dataNum);
-            Muls(indexOutLocal, indexOutLocal, size, dataNum);
-            Sub(indexOutLocal, indexLocal, indexOutLocal, dataNum);
-            Muls(indexOutLocal, indexOutLocal, stride, dataNum);
-            remainQue_.FreeTensor<float>(remainLocal);
+            ComputeRemainder(indexOutLocal, indexLocal, size, dataNum);
         }
+        Muls(indexOutLocal, indexOutLocal, stride, dataNum);
+        remainQue_.FreeTensor<int>(remainLocal);
         indexInQue_.FreeTensor<T>(indexLocal);
         strideQue_.FreeTensor<int>(strideLocal);
         valueSizeQue_.FreeTensor<int>(valueSizeLocal);
@@ -191,7 +292,7 @@ private:
         // 获取tensorList中tensor的首地址
         __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(indexListPtr);
         uint64_t tensorPtrOffset = *dataAddr;
-        __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+        __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset / sizeof(uint64_t));
         return reinterpret_cast<__gm__ T*>(*(tensorPtr + offset));
     }
 
