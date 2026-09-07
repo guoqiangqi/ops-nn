@@ -14,6 +14,7 @@
  */
 
 #include "log/log.h"
+#include "graph/operator_reg.h"
 #include "register/op_impl_registry.h"
 
 namespace ops {
@@ -22,6 +23,24 @@ constexpr size_t kAttrBlockSizeIdx = 1U;
 constexpr size_t kBlockSizeDimNum = 2U;
 constexpr size_t kOutputColNum = 4U;
 } // namespace
+
+static ge::graphStatus InferShapeAndTypeForIndexToAddr(ge::Operator& op)
+{
+    std::vector<int64_t> blockSize;
+    if (op.GetAttr("block_size", blockSize) != ge::GRAPH_SUCCESS || blockSize.size() != kBlockSizeDimNum) {
+        return ge::GRAPH_FAILED;
+    }
+
+    const ge::TensorDesc inputDesc = op.GetInputDesc(0);
+    ge::TensorDesc outputDesc = op.GetOutputDesc(0);
+    const std::vector<int64_t> outputDims = {blockSize[0], static_cast<int64_t>(kOutputColNum)};
+    outputDesc.SetShape(ge::Shape(outputDims));
+    outputDesc.SetOriginShape(ge::Shape(outputDims));
+    outputDesc.SetDataType(inputDesc.GetDataType());
+    return op.UpdateOutputDesc(0, outputDesc);
+}
+
+COMMON_INFER_FUNC_REG(IndexToAddr, InferShapeAndTypeForIndexToAddr);
 
 static ge::graphStatus InferShapeForIndexToAddr(gert::InferShapeContext* context)
 {
