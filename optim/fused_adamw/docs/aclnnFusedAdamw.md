@@ -313,7 +313,7 @@ aclnnStatus aclnnFusedAdamw(
       <td>paramsRef、grads、expAvgsRef、expAvgSqsRef、maxExpAvgSqsRef的数据类型不在支持的范围内时。</td>
       </tr>
       <tr>
-      <td>paramsRef、grads、expAvgsRef、expAvgSqsRef、maxExpAvgSqsRef的数据格式不在支持的范围内时。</td>
+      <td>paramsRef、grads、expAvgsRef、expAvgSqsRef、maxExpAvgSqsRef的数据类型不同时。</td>
       </tr>
       <tr>
       <td>grads、expAvgsRef、expAvgSqsRef和paramsRef的shape不一致时。</td>
@@ -381,7 +381,7 @@ aclnnStatus aclnnFusedAdamw(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include "acl/acl.h"
 #include "aclnnop/aclnn_fused_adamw.h"
 #include <iostream>

@@ -3529,6 +3529,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/centralization/README.md">centralization</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算输入张量在指定轴上的均值，并从输入对应元素中逐元素减去，输出与输入保持相同的shape和数据类型。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/deep_norm/README.md">deep_norm</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4717,6 +4727,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>正向最大池化MaxPoolGradWithArgmaxV3的反向梯度。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/max_pool_grad/README.md">max_pool_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>正向最大池化的反向传播，将梯度回填到每个窗口最大值的坐标处，相同坐标处累加。</td>
   </tr>
   <tr>
     <td>pooling</td>
