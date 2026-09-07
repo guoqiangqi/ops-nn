@@ -409,6 +409,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     DataCopyPad<T>(gLocal, gradGm_[gmOff], extParams, padExtParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     PipeBarrier<PIPE_ALL>();
+    DumpTensor<T>(gLocal, 103, 16);
     gradQue_.template EnQue<T>(gLocal);
 }
 
@@ -568,6 +569,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     PipeBarrier<PIPE_ALL>();
+    DumpTensor<T>(xLocal, 101, 256);
     inputQue_.template EnQue<T>(xLocal);
 }
 
@@ -755,6 +757,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
             Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
         }
     }
+    DumpTensor<INDEX_T>(argmaxLocal[static_cast<uint32_t>(argmaxOffset)], 102, 16);
     PipeBarrier<PIPE_ALL>();
     inputQue_.template FreeTensor<T>(xLocal);
 }
@@ -840,10 +843,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         Reg::Duplicate(cCntReg, static_cast<int32_t>(cCnt), maskI32);
                         Reg::Div(segReg, laneIdxReg, cCntReg, maskI32);
                         Reg::Muls(segIncReg, segReg, static_cast<int32_t>(cCnt), maskI32);
-                        Reg::Sub(relReg, laneIdxReg, segIncReg, maskI32);
+                        Reg::RegTensor<int32_t> cLaneReg;
+                        Reg::Sub(cLaneReg, laneIdxReg, segIncReg, maskI32);
                         // gather grads: grad tile offset = window * cAligned + channel
                         Reg::Muls(offReg, segReg, static_cast<int32_t>(cOutputAligned_), maskI32);
-                        Reg::Add(offReg, offReg, relReg, maskI32);
+                        Reg::Add(offReg, offReg, cLaneReg, maskI32);
                         int64_t gradBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ *
                                                cOutputAligned_ +
                                            wBase * cOutputAligned_;
@@ -862,17 +866,15 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         }
                         // gather argmax: packed layout window * cDim + channel
                         Reg::Muls(offReg, segReg, static_cast<int32_t>(cCnt), maskI32);
-                        Reg::Add(offReg, offReg, relReg, maskI32);
+                        Reg::Add(offReg, offReg, cLaneReg, maskI32);
                         int64_t amBase = ((nIdx * dArgmaxActual_ + dIdx) * hArgmaxActual_ + hIdx) * wArgmaxActual_ *
                                              cCnt +
                                          wBase * cCnt;
                         __ubuf__ INDEX_T* amBaseAddr = argmaxAddr + amBase;
                         Reg::DataCopyGather(amReg, amBaseAddr, (Reg::RegTensor<uint32_t>&)offReg, mask);
                         // rebase argmax to y-tile offset: d*yPlaneD + h*yPlaneHw + w*cAligned + cLane
-                        Reg::RegTensor<int32_t> cLaneReg;
                         Reg::RegTensor<int32_t> baseReg, inHwReg, inWReg, yDReg, yHReg;
                         Reg::Duplicate(baseReg, static_cast<int32_t>(flatBase), maskI32);
-                        Reg::Move(cLaneReg, relReg, maskI32);
                         Reg::Sub(relReg, amReg, baseReg, maskI32);
                         Reg::RegTensor<int32_t> inHwDivReg;
                         Reg::Duplicate(inHwDivReg, static_cast<int32_t>(inHw), maskI32);
