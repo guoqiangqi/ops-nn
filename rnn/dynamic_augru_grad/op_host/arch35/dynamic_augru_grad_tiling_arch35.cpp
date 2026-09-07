@@ -89,13 +89,22 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
     int64_t hPad = CeilDiv(hSize, static_cast<int64_t>(16)) * 16;
     int64_t threeH = GATE_NUM * hPad;
     int64_t tbPad = CeilDiv(tb, static_cast<int64_t>(16)) * 16;
+    // L1统一限制128KB：auto（-1）时mmlib静态构建产物在M/N/K大维组合下会选出
+    // scK达3072、shareL1=344064量级的分块参数组合，静态微码消费该类组合片上地址
+    // 越界（EZ9999 aicore 263，多AIC核同pc崩溃；同形状动态编译正常，缺陷单已提交
+    // mmlib）。实测触发不限于单一matmul：dxMM在tb>=1024、I>=512、3H>=3072类触发，
+    // dwInputMM/dwHiddenMM在K=tb>=8192且M、N均大时同样触发，故4个MM统一限制。
+    // 限L1后库选出的分块组合真机验证安全（缺陷形状类用例与边界探针全PASS），
+    // mmlib修复后可恢复auto
+    constexpr int32_t MM_L1_SIZE = 128 * 1024;
 
     auto setCommon = [&](matmul_tiling::MultiCoreMatmulTiling& mm, int64_t m, int64_t n, int64_t k) {
         OP_CHECK_IF(mm.SetDim(aicCoreNum) == -1, OP_LOGE(context, "matmul SetDim fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.SetOrgShape(m, n, k) == -1, OP_LOGE(context, "matmul SetOrgShape fail."),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(mm.SetShape(m, n, k) == -1, OP_LOGE(context, "matmul SetShape fail."), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(mm.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE) == -1,
+        OP_CHECK_IF(mm.SetShape(m, n, k) == -1, OP_LOGE(context, "matmul SetShape fail."),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(mm.SetBufferSpace(MM_L1_SIZE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE) == -1,
                     OP_LOGE(context, "matmul SetBufferSpace fail."), return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     };
