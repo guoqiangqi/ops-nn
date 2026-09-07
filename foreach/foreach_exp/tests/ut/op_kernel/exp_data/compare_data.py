@@ -26,10 +26,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     elif d_type == "float32":
         precision = 1 / 10000
     elif d_type in ["int16", "int8", "uint8"]:
-        np_dtype = (
-            np.int16 if d_type == "int16" else np.int8 if d_type == "int8" else np.uint8
-        )
-        precision = 0
+        # PyTorch/arch22 semantics promote integral inputs to float32 outputs.
+        np_dtype = np.float32
+        precision = 1 / 10000
     else:
         precision = 1 / 10
 

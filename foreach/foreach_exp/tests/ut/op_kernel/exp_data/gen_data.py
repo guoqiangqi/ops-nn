@@ -46,12 +46,12 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             tmp_input = np.random.rand(*shape) * 2 - 1
 
         if d_type in ["int16", "int8", "uint8"]:
-            tmp_golden = np.round(np.exp(tmp_input)).astype(np_type)
+            tmp_golden = np.exp(tmp_input.astype(np.float64)).astype(np.float32)
         else:
             tmp_golden = np.exp(tmp_input).astype(np_type)
 
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_exp_{index}.bin")
-        tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_exp_{index}.bin")
+        tmp_golden.tofile(f"{d_type}_golden_t_foreach_exp_{index}.bin")
 
 
 if __name__ == "__main__":
