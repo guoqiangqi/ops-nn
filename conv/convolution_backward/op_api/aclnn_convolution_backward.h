@@ -29,7 +29,7 @@ extern "C" {
  * @param [in] weight: npu, 卷积权重。
  * device侧的aclTensor，支持非连续的Tensor，要求和gradOutput、input满足卷积输入输出shape的推导关系。
  * @param [in] biasSizes: npu，卷积正向过程中偏差(bias)的shape。
- * aclIntArray。
+ * aclIntArray，在outputMask[2]为True时不能为空指针。
  * @param [in] stride: 反向传播过程中卷积核在输入上移动的步长。
  * aclIntArray，数组长度为weight维度减2，数值必须大于0。
  * @param [in] padding: 反向传播过程中对于输入填充。

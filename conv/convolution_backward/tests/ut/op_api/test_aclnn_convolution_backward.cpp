@@ -332,6 +332,16 @@ TEST_F(convolution_backward_test, test_ConvBackward_nullptr_error)
     workspace_size = 0;
     aclRet = ut3.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+
+    // 防御性负向用例:outputMask[2]为true时，biasSizes为空指针应被参数校验拦截(非空tensor主路径)
+    auto ut4 = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, nullptr, stride_desc, padding_desc,
+              dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+        OUTPUT(gradInput, gradWeight, gradBias));
+    workspace_size = 0;
+    aclRet = ut4.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
 // test in ascend910B
@@ -2252,7 +2262,8 @@ TEST_F(convolution_backward_test, ascend910B2_test_empty_tensor_biasSizes_nullpt
         delete executor;
     }
 
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    // biasSizes空指针统一在CheckNotNull中拦截，返回ACLNN_ERR_PARAM_NULLPTR
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
 TEST_F(convolution_backward_test, ascend910B2_test_gradOutput_empty_tensor_error)
