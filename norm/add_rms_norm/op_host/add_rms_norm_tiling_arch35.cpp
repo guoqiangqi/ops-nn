@@ -48,8 +48,15 @@ constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
 constexpr uint32_t NUM_2 = 2;
 constexpr uint32_t NDDMA_BETTER_STAGE = 512;
+// Trans 相对 RFullLoad 的收益沿 A 非单调。小 A 区以旧模板每核行数表达；大 A 区以
+// Trans 每核处理的 FP32 VL 数表达，使边界随核数和向量长度缩放。
+constexpr uint32_t TRANS_SMALL_MAX_ROWS_PER_CORE = 3;
+constexpr uint32_t TRANS_LARGE_MIN_VL_PER_CORE = 8;
 // 性能策略：限制参与全核 SyncAll 的 blockDim，数值来自本模板的 A/B 测试，不是硬件对齐参数。
 constexpr uint32_t MAX_SPLIT_AR_BLOCK_DIM = 16;
+// SplitAR 的固定同步开销需要足够长的 R 才能摊薄。下界基于向量长度缩放；18 倍由
+// A=1..8、FP16/BF16/FP32、Add/Inplace 三轮固定数据 A/B 的最差点确定。
+constexpr uint32_t SPLIT_AR_MIN_R_FACTOR = 18;
 constexpr uint32_t AR_CACHE_LEVEL_COUNT = std::numeric_limits<uint64_t>::digits;
 
 const std::map<ge::DataType, uint32_t> dTypeByteMap = {
@@ -61,13 +68,34 @@ const std::map<ge::DataType, uint32_t> dTypeByteMap = {
 bool IsSplitARPreferred(uint64_t numRow, uint64_t numCol, uint64_t binaryAddElementMaxLen)
 {
     // 每行至少分到两个 R 分块；R 边界由向量长度推导，避免绑定某颗芯片的固定值。
-    return numRow > 0UL && numRow <= MAX_SPLIT_AR_BLOCK_DIM / NUM_2 && numCol >= binaryAddElementMaxLen * NUM_2;
+    return numRow > 0UL && numRow <= MAX_SPLIT_AR_BLOCK_DIM / NUM_2 &&
+           numCol >= binaryAddElementMaxLen * SPLIT_AR_MIN_R_FACTOR;
 }
 
 template <typename T>
 auto CeilDiv(T x, T y) -> T
 {
     return y == 0 ? x : x / y + static_cast<T>(x % y != 0);
+}
+
+bool IsTransposePreferred(uint64_t numRow, uint64_t numCol, uint32_t numCore, uint32_t curElementByte,
+                          uint64_t ubBlockSize, uint64_t vlfp32)
+{
+    if (numRow == 0 || numCol == 0 || numCore == 0 || curElementByte == 0 || vlfp32 == 0) {
+        return false;
+    }
+    uint64_t aTileAlign = ubBlockSize / sizeof(uint16_t);
+    uint64_t maxR = ubBlockSize / curElementByte;
+    if (aTileAlign == 0 || maxR == 0 || numRow < aTileAlign || numCol > maxR) {
+        return false;
+    }
+
+    uint64_t rFullLoadRowsPerCore = CeilDiv(numRow, static_cast<uint64_t>(numCore));
+    bool smallA = rFullLoadRowsPerCore <= TRANS_SMALL_MAX_ROWS_PER_CORE;
+    // 连续两次整除避免 numCore*vlfp32 的中间乘法溢出；语义等价于
+    // numRow >= numCore * vlfp32 * TRANS_LARGE_MIN_VL_PER_CORE。
+    bool largeA = numRow / numCore / vlfp32 >= TRANS_LARGE_MIN_VL_PER_CORE;
+    return smallA || largeA;
 }
 
 uint64_t GetBinAddQuotient(uint64_t reduceLen)
@@ -178,8 +206,8 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
         return ge::GRAPH_FAILED;
     }
 
-    // A 只决定核数和每核循环数，不再作为模板准入边界。先以两个 FP32 VL 行/核扩核，
-    // A 较大时再由 UB 上限将每核数据分成多个 tile。
+    // 进入本模板后，A 只决定核数和每核循环数；性能准入已由
+    // IsTransposePreferred 完成。先以两个 FP32 VL 行/核扩核，A 较大时再由 UB 上限分 tile。
     uint64_t targetRowsPerCore = vlfp32 * NUM_2;
     uint32_t usedCoreNum = static_cast<uint32_t>(
         std::min(CeilDiv(numRow, targetRowsPerCore), static_cast<uint64_t>(numCore)));
@@ -483,9 +511,8 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
             }
         }
     }
-    // 转置模板只限制短 R 轴；A 轴由 TilingTranspose 自适应分核和 UB 循环。
-    uint64_t transMaxR = ubBlockSize / sizeof(uint16_t);
-    if (!enableBatchInvariant && numRow > 0 && numCol <= transMaxR) {
+    // 仅将三轮 A/B 已证明稳定收益的短 R、小 A/大 A 区间交给转置模板。
+    if (!enableBatchInvariant && IsTransposePreferred(numRow, numCol, numCore, curElementByte, ubBlockSize, vlfp32)) {
         if (TilingTranspose(context, numRow, numCol, numCore, ubSize, curElementByte, ubBlockSize, vlfp32, *epsilon,
                             avgFactor) == ge::GRAPH_SUCCESS) {
             return ge::GRAPH_SUCCESS;

@@ -1491,13 +1491,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_001)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
 {
-    // 多核切 reduce：numRow=1 < numCore=64, R=32769 进入硬件派生边界，且尾核折叠点与满核不同。
-    gert::StorageShape input_shape_x1 = {{1, 32769}, {1, 32769}};
-    gert::StorageShape input_shape_x2 = {{1, 32769}, {1, 32769}};
-    gert::StorageShape gamma_shape = {{32769}, {32769}};
-    gert::StorageShape out_shape_y = {{1, 32769}, {1, 32769}};
+    // 多核切 reduce：numRow=1 < numCore=64，R=18*binaryAddElementMaxLen+1 进入性能边界。
+    gert::StorageShape input_shape_x1 = {{1, 294913}, {1, 294913}};
+    gert::StorageShape input_shape_x2 = {{1, 294913}, {1, 294913}};
+    gert::StorageShape gamma_shape = {{294913}, {294913}};
+    gert::StorageShape out_shape_y = {{1, 294913}, {1, 294913}};
     gert::StorageShape rstd_shape = {{1, 1}, {1, 1}};
-    gert::StorageShape out_shape_x = {{1, 32769}, {1, 32769}};
+    gert::StorageShape out_shape_x = {{1, 294913}, {1, 294913}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -1578,10 +1578,10 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
     const auto* splitARTiling = reinterpret_cast<const SplitARTilingDataForTest*>(
         tiling_context->GetRawTilingData()->GetData());
     ASSERT_NE(splitARTiling, nullptr);
-    EXPECT_EQ(splitARTiling->rBlockFactor, 2064);
-    EXPECT_EQ(splitARTiling->tailR, 1809);
-    EXPECT_EQ(splitARTiling->ubFactor, 2064);
-    EXPECT_EQ(splitARTiling->binAddQuotient, 2048);
+    EXPECT_EQ(splitARTiling->rBlockFactor, 18448);
+    EXPECT_EQ(splitARTiling->tailR, 18193);
+    EXPECT_EQ(splitARTiling->ubFactor, 8192);
+    EXPECT_EQ(splitARTiling->binAddQuotient, 4096);
     EXPECT_EQ(splitARTiling->blockTailBinAddQuotient, 2048);
     EXPECT_EQ(splitARTiling->tailBinAddQuotient, 1024);
 }
@@ -1677,13 +1677,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_batch_invariant)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_fp32)
 {
-    // fp32 R=16走转置模板: 期望 key=4000
-    gert::StorageShape input_shape_x1 = {{64, 16}, {64, 16}};
-    gert::StorageShape input_shape_x2 = {{64, 16}, {64, 16}};
-    gert::StorageShape gamma_shape = {{16}, {16}};
-    gert::StorageShape out_shape_y = {{64, 16}, {64, 16}};
+    // FP32 每行不超过一个 UB block，R=8 走转置模板。
+    gert::StorageShape input_shape_x1 = {{64, 8}, {64, 8}};
+    gert::StorageShape input_shape_x2 = {{64, 8}, {64, 8}};
+    gert::StorageShape gamma_shape = {{8}, {8}};
+    gert::StorageShape out_shape_y = {{64, 8}, {64, 8}};
     gert::StorageShape rstd_shape = {{64, 1}, {64, 1}};
-    gert::StorageShape out_shape_x = {{64, 16}, {64, 16}};
+    gert::StorageShape out_shape_x = {{64, 8}, {64, 8}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -1759,7 +1759,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_fp32)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    // fp32 R=16走转置(4000)
+    // FP32 R=8 走转置(4000)。
     ASSERT_EQ(tiling_key, 4000);
 }
 
@@ -2115,13 +2115,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_fp32)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_bf16)
 {
-    // SplitAR bf16: numRow=2 < numCore=64, R=32768 进入硬件派生边界, 期望 key=3000
-    gert::StorageShape input_shape_x1 = {{2, 32768}, {2, 32768}};
-    gert::StorageShape input_shape_x2 = {{2, 32768}, {2, 32768}};
-    gert::StorageShape gamma_shape = {{32768}, {32768}};
-    gert::StorageShape out_shape_y = {{2, 32768}, {2, 32768}};
+    // SplitAR bf16: numRow=2 < numCore=64，R=18*binaryAddElementMaxLen，期望 key=3000。
+    gert::StorageShape input_shape_x1 = {{2, 294912}, {2, 294912}};
+    gert::StorageShape input_shape_x2 = {{2, 294912}, {2, 294912}};
+    gert::StorageShape gamma_shape = {{294912}, {294912}};
+    gert::StorageShape out_shape_y = {{2, 294912}, {2, 294912}};
     gert::StorageShape rstd_shape = {{2, 1}, {2, 1}};
-    gert::StorageShape out_shape_x = {{2, 32768}, {2, 32768}};
+    gert::StorageShape out_shape_x = {{2, 294912}, {2, 294912}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -2292,31 +2292,37 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
 {
     using BoundaryCase = std::tuple<const char*, ge::DataType, uint64_t, uint64_t, uint64_t>;
     const std::vector<BoundaryCase> cases = {
-        // Trans: A 不再限制准入，仅要 0<R<=16 就由转置模板自适应分核/分 tile。
-        {"trans_fp16_a1", ge::DT_FLOAT16, 1, 16, 4000},
-        {"trans_fp16_old_lower", ge::DT_FLOAT16, 7, 16, 4000},
-        {"trans_fp16_old_upper", ge::DT_FLOAT16, 169, 16, 4000},
+        // Trans: 每行不超过一个 UB block；小 A 与大 A 收益区由核数/VL 缩放。
+        {"trans_fp16_a_below", ge::DT_FLOAT16, 15, 16, 1000},
+        {"trans_fp16_a_min", ge::DT_FLOAT16, 16, 16, 4000},
+        {"trans_fp16_small_upper", ge::DT_FLOAT16, 168, 16, 4000},
+        {"trans_fp16_middle_lower", ge::DT_FLOAT16, 169, 16, 1000},
+        {"trans_fp16_large_before", ge::DT_FLOAT16, 28671, 16, 1000},
+        {"trans_fp16_large_at", ge::DT_FLOAT16, 28672, 16, 4000},
         {"trans_fp16_multi_tile", ge::DT_FLOAT16, 100000, 16, 4000},
-        {"trans_bf16_a1", ge::DT_BF16, 1, 8, 4000},
+        {"trans_fp16_r_out", ge::DT_FLOAT16, 168, 17, 1000},
         {"trans_bf16_multi_tile", ge::DT_BF16, 100000, 8, 4000},
-        {"trans_fp32_a1", ge::DT_FLOAT, 1, 1, 4000},
-        {"trans_fp32_old_upper", ge::DT_FLOAT, 113, 16, 4000},
-        {"trans_fp32_multi_tile", ge::DT_FLOAT, 100000, 16, 4000},
+        {"trans_fp32_a_min", ge::DT_FLOAT, 16, 8, 4000},
+        {"trans_fp32_small_upper", ge::DT_FLOAT, 168, 8, 4000},
+        {"trans_fp32_middle_lower", ge::DT_FLOAT, 169, 8, 1000},
+        {"trans_fp32_r_out", ge::DT_FLOAT, 168, 9, 1000},
+        {"trans_fp32_large_at", ge::DT_FLOAT, 28672, 8, 4000},
+        {"trans_fp32_multi_tile", ge::DT_FLOAT, 100000, 8, 4000},
 
-        // SplitAR: R 下界仍由硬件向量长度推导，A<=8；UB 循环后 A<=8 的大 R 不再因整段无法全载而回退。
-        {"split_fp16_r_out", ge::DT_FLOAT16, 1, 32767, 2000},
-        {"split_fp16_r_in_a1", ge::DT_FLOAT16, 1, 32768, 3000},
-        {"split_fp16_r_in_a5", ge::DT_FLOAT16, 5, 32768, 3000},
-        {"split_fp16_r_in_a8", ge::DT_FLOAT16, 8, 32768, 3000},
+        // SplitAR: 统一下界为 18*binaryAddElementMaxLen，A<=8；R 无固定上限。
+        {"split_fp16_r_out", ge::DT_FLOAT16, 1, 294911, 2000},
+        {"split_fp16_r_in_a1", ge::DT_FLOAT16, 1, 294912, 3000},
+        {"split_fp16_r_in_a5", ge::DT_FLOAT16, 5, 294912, 3000},
+        {"split_fp16_r_in_a8", ge::DT_FLOAT16, 8, 294912, 3000},
         {"split_fp16_large_r", ge::DT_FLOAT16, 1, 1048577, 3000},
-        {"split_fp16_a_out", ge::DT_FLOAT16, 9, 32768, 2000},
-        {"split_bf16_r_out", ge::DT_BF16, 1, 32767, 2000},
-        {"split_bf16_r_in_a1", ge::DT_BF16, 1, 32768, 3000},
-        {"split_bf16_r_in_a8", ge::DT_BF16, 8, 32768, 3000},
+        {"split_fp16_a_out", ge::DT_FLOAT16, 9, 294912, 2000},
+        {"split_bf16_r_out", ge::DT_BF16, 1, 294911, 2000},
+        {"split_bf16_r_in_a1", ge::DT_BF16, 1, 294912, 3000},
+        {"split_bf16_r_in_a8", ge::DT_BF16, 8, 294912, 3000},
         {"split_bf16_large_r", ge::DT_BF16, 3, 1048577, 3000},
-        {"split_fp32_r_out", ge::DT_FLOAT, 1, 32767, 2000},
-        {"split_fp32_r_in_a1", ge::DT_FLOAT, 1, 32768, 3000},
-        {"split_fp32_r_in_a8", ge::DT_FLOAT, 8, 32768, 3000},
+        {"split_fp32_r_out", ge::DT_FLOAT, 1, 294911, 2000},
+        {"split_fp32_r_in_a1", ge::DT_FLOAT, 1, 294912, 3000},
+        {"split_fp32_r_in_a8", ge::DT_FLOAT, 8, 294912, 3000},
         {"split_fp32_large_r", ge::DT_FLOAT, 5, 1048577, 3000},
     };
 
