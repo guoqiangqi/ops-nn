@@ -29,6 +29,15 @@ $$
 
 `l2_shrinkage=0`时`gs=grad`，退化为FTRL V1行为。`out_accumulation = accumulation_new`（使用原始`grad`，非`gs`）。
 
+### 数值实现说明
+
+- FLOAT 输入的 `accumulation_new` 使用融合乘加计算 `accumulation + grad * grad`，减少一次 FLOAT 中间舍入；FLOAT16、BFLOAT16 路径仍按原有顺序升为 FLOAT 后计算。
+- 幂值接近时，直接计算 `accumulation_new^(-lr_power) - accumulation^(-lr_power)` 会损失有效位。Kernel 根据 `lr_power` 和相对变化区间，在直接幂差、相对幂差、三阶二项式以及立方差分解之间选择数值更稳定的路径；`lr_power=-3` 的分母幂值使用 DOUBLE_FLOAT 精度模式的 `Power`。
+- FLOAT 输入默认按 TensorFlow 的 `(delta_pow * var) / lr` 顺序更新 `linear`；`lr_power=-0.75` 保留 `(delta_pow / lr) * var`，FLOAT16、BFLOAT16 保留原有计算顺序。
+- 上述调整只改变中间数值计算顺序，不改变算子接口、支持的数据类型、输出定义或 Tiling 方案。
+
+两方精度使用 TensorFlow CPU 作为 Golden：FLOAT16/BFLOAT16 输入升至 FLOAT32 完成中间计算后回降，FLOAT 输入保持 FLOAT32。2026-09-07 在固定 200 条用例、`seed=123`、`stat_rel_err` L1 下实测 179/200 PASS（BFLOAT16 56/59、FLOAT16 55/60、FLOAT 68/81）；`accumulation_new` 200/200 PASS，失败仅涉及 `var_new` 或 `linear_new`。该结果不与三方 `cross_check` 混写。
+
 ## 参数说明
 
 <table style="table-layout: fixed; width: 1576px">
