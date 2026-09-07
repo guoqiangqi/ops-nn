@@ -372,7 +372,7 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
 
 template <typename T>
 void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& origin_format,
-                   const bool isCnhwSemantics)
+                   const bool isCnhwSemantics, const int64_t oriGroups)
 {
     // caller already checked buffer size
     if (origin_format == ge::FORMAT_NDHWC) {
@@ -395,9 +395,10 @@ void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& 
         ncdhw_shape.w = origin_shape[2];     // 2: W
     } else if (origin_format == ge::FORMAT_NCHW) {
         if (isCnhwSemantics) {
-            // A16W8 Direct FZ：前置 TransData 已完成组内 C/N 转置，origin shape 为 [C, N, H, W]。
-            ncdhw_shape.batch = origin_shape[1]; // 1: N
-            ncdhw_shape.c = origin_shape[0];     // 0: C
+            // A16W8 Direct FZ：前置 TransData 已完成组内 C/N 转置，origin shape 为 [C_total, N_per_group, H, W]，
+            // 恢复全局语义：batch 为 Cout 总数，c 为每组的 Cin。
+            ncdhw_shape.batch = origin_shape[1] * oriGroups; // 1: N(每组)
+            ncdhw_shape.c = origin_shape[0] / oriGroups;     // 0: C(总数)
         } else {
             // ExtendConvTranspose Direct FZ 的 filter origin shape 为 [N, C, H, W]。
             ncdhw_shape.batch = origin_shape[0]; // 0: N
@@ -734,7 +735,7 @@ static bool CalShapeInfoFromDesc(const gert::TilingContext* context, size_t filt
     Shape filter_shape_ncdhw;
     Shape y_shape_ncdhw;
     GetNCDHWShape(out_backprop_ori_shape, out_backprop_shape_ncdhw, out_backprop_ori_format);
-    GetNCDHWShape(filter_ori_shape, filter_shape_ncdhw, filter_ori_format, isA16W8);
+    GetNCDHWShape(filter_ori_shape, filter_shape_ncdhw, filter_ori_format, isA16W8, runInfoV2.groups);
     GetNCDHWShape(y_ori_shape, y_shape_ncdhw, y_ori_format);
 
     OP_CHECK_IF(!UpdateShapeParams(context, runInfoV2, out_backprop_shape_ncdhw, filter_shape_ncdhw, y_shape_ncdhw,

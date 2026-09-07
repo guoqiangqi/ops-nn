@@ -1129,7 +1129,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      ge::DT_INT8,
      ge::DT_FLOAT16,
      {5},
-     {16, 64, 1, 1},
+     {32, 32, 1, 1},
      {2, 1, 16, 32},
      {1, 64, 1, 5, 5},
      {1, 64, 1, 5, 5},
