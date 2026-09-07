@@ -18,6 +18,7 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cstring>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "../../../op_kernel/arch35/ascend_anti_quant.cpp"
@@ -72,10 +73,39 @@ TEST_F(ascend_anti_quant_test, test_case_no_sqrt_mode)
 
     ICPU_SET_TILING_KEY(0);
 
+    // 已知值输入：x[i] = i%256 - 128，期望 y = half((x + 1.0f) * 0.5f)（各值在 half 域均精确可表示）
+    {
+        int8_t* xI8 = reinterpret_cast<int8_t*>(x);
+        for (int64_t i = 0; i < elemNum; i++) {
+            xI8[i] = static_cast<int8_t>((i % 256) - 128);
+        }
+    }
+    memset(y, 0xA5, outputYSize);
+
     auto kernel_lambda = [](GM_ADDR x, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) {
         ::ascend_anti_quant<0>(x, y, workSpace, tiling);
     };
     ICPU_RUN_KF(kernel_lambda, blockDim, x, y, workSpace, tiling);
+
+    // 逐元素位级校验：kernel 公式 y = TOut((x + offset) * scale)，fp32 中间量 + CAST_RINT 转 half
+    {
+        const int8_t* xI8 = reinterpret_cast<const int8_t*>(x);
+        const uint16_t* yBits = reinterpret_cast<const uint16_t*>(y);
+        uint32_t mismatch = 0;
+        for (int64_t i = 0; i < elemNum; i++) {
+            float expected = (static_cast<float>(xI8[i]) + 1.0f) * 0.5f;
+            uint16_t expectedBits;
+            half expectedHalf = half(expected);
+            memcpy(&expectedBits, &expectedHalf, sizeof(expectedBits));
+            if (yBits[i] != expectedBits) {
+                mismatch++;
+            }
+        }
+        if (mismatch > 0) {
+            cout << "[FAIL] test_case_no_sqrt_mode: " << mismatch << "/" << elemNum << " elements mismatch" << endl;
+        }
+        ASSERT_EQ(mismatch, 0u);
+    }
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -107,10 +137,39 @@ TEST_F(ascend_anti_quant_test, test_case_sqrt_mode)
 
     ICPU_SET_TILING_KEY(1);
 
+    // 已知值输入：x[i] = i%256 - 128，期望 y = half((x + 0.0f) * 2.0f * 2.0f)（x*4 在 half 域均精确可表示）
+    {
+        int8_t* xI8 = reinterpret_cast<int8_t*>(x);
+        for (int64_t i = 0; i < elemNum; i++) {
+            xI8[i] = static_cast<int8_t>((i % 256) - 128);
+        }
+    }
+    memset(y, 0xA5, outputYSize);
+
     auto kernel_lambda = [](GM_ADDR x, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) {
         ::ascend_anti_quant<1>(x, y, workSpace, tiling);
     };
     ICPU_RUN_KF(kernel_lambda, blockDim, x, y, workSpace, tiling);
+
+    // 逐元素位级校验：sqrt 模式 y = TOut((x + offset) * scale * scale)，第二次 * scale 在 kernel 内完成
+    {
+        const int8_t* xI8 = reinterpret_cast<const int8_t*>(x);
+        const uint16_t* yBits = reinterpret_cast<const uint16_t*>(y);
+        uint32_t mismatch = 0;
+        for (int64_t i = 0; i < elemNum; i++) {
+            float expected = (static_cast<float>(xI8[i]) + 0.0f) * 2.0f * 2.0f;
+            uint16_t expectedBits;
+            half expectedHalf = half(expected);
+            memcpy(&expectedBits, &expectedHalf, sizeof(expectedBits));
+            if (yBits[i] != expectedBits) {
+                mismatch++;
+            }
+        }
+        if (mismatch > 0) {
+            cout << "[FAIL] test_case_sqrt_mode: " << mismatch << "/" << elemNum << " elements mismatch" << endl;
+        }
+        ASSERT_EQ(mismatch, 0u);
+    }
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
