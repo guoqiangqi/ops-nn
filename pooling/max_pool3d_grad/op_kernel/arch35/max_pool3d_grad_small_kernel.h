@@ -20,21 +20,14 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "../pool_grad_common/arch35/pool3d_grad_struct_common.h"
-#include "../pool_3d_common/op_kernel/arch35/pool_big_kernel_utils.h"
 
 namespace MaxPool3DSmallKernelNameSpace {
 using namespace AscendC;
 using namespace Pool3DGradNameSpace;
-using PoolBigKernelUtils::CalcRealIndex;
-using PoolBigKernelUtils::DuplicateNegInf;
-using PoolBigKernelUtils::LoadOneElement;
-using PoolBigKernelUtils::LoadOneTensor;
-using PoolBigKernelUtils::ReduceMaxWithIndex;
-using PoolBigKernelUtils::StoreOneElement;
 
-constexpr int32_t BK_MERGE_BUF_ALIGN = 32;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
+constexpr int32_t BK_MERGE_BUF_ALIGN = 32;
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 class Pool3DGradSmallKernel {
