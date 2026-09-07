@@ -418,7 +418,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     DataCopyPad<T>(gLocal, gradGm_[gmOff], extParams, padExtParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     PipeBarrier<PIPE_ALL>();
-    DumpTensor<T>(gLocal, 103, 16);
     gradQue_.template EnQue<T>(gLocal);
 }
 
@@ -578,7 +577,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     PipeBarrier<PIPE_ALL>();
-    DumpTensor<T>(xLocal, 101, 256);
     inputQue_.template EnQue<T>(xLocal);
 }
 
@@ -767,7 +765,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
             Reg::StoreUnAlignPost<uint32_t>(idxDst, u0, 0);
         }
     }
-    DumpTensor<INDEX_T>(argmaxLocal[static_cast<uint32_t>(argmaxOffset)], 102, 16);
     PipeBarrier<PIPE_ALL>();
     inputQue_.template FreeTensor<T>(xLocal);
 }
@@ -795,7 +792,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     BackwardCompute(yAddr, gradAddr, argmaxAddr);
 
     PipeBarrier<PIPE_ALL>();
-    DumpTensor<float>(yLocal, 107, 504);
     PipeBarrier<PIPE_ALL>();
     if constexpr (std::negation<std::is_same<T, float>>::value) {
         Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calCount);
@@ -916,22 +912,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                                               static_cast<uint32_t>(sizeof(float)) /
                                               static_cast<uint32_t>(nOutputActual_));
 
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<int32_t> pAmReg, pLaneReg, pZeroReg;
-        Reg::RegTensor<float> pValReg, pAccReg;
-        uint32_t pCount = static_cast<uint32_t>(cCnt);
-        Reg::MaskReg pMaskI32 = Reg::UpdateMask<int32_t>(pCount);
-        Reg::MaskReg pMaskF32 = Reg::UpdateMask<float>(pCount);
-        Reg::Arange(pLaneReg, 0);
-        Reg::Duplicate(pZeroReg, 0, pMaskI32);
-        Reg::DataCopyGather(pAmReg, argmaxAddr, (Reg::RegTensor<uint32_t>&)pLaneReg, pMaskI32);
-        Reg::Duplicate(pValReg, 77.0f, pMaskF32);
-        Reg::DataCopyGather(pAccReg, yAddr, (Reg::RegTensor<uint32_t>&)pLaneReg, pMaskF32);
-        Reg::Add(pAccReg, pAccReg, pValReg, pMaskF32);
-        Reg::DataCopyScatter(yAddr, pAccReg, (Reg::RegTensor<uint32_t>&)pLaneReg, pMaskF32);
-    }
-    PipeBarrier<PIPE_ALL>();
     for (int32_t nIdx = 0; nIdx < static_cast<int32_t>(nOutputActual_); nIdx++) {
         for (int32_t dIdx = 0; dIdx < static_cast<int32_t>(dArgmaxActual_); dIdx++) {
             for (int32_t hIdx = 0; hIdx < static_cast<int32_t>(hArgmaxActual_); hIdx++) {
