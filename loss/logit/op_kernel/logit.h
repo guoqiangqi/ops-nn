@@ -267,8 +267,6 @@ __aicore__ inline void LogitND<T>::CastAndCopyOut(int64_t outputOffset, int64_t 
 
 } // namespace Logit
 
-//////////////////////////////////
-
 // 增加int16 int8 uint8的logit实现
 namespace NsLogit {
 
@@ -289,26 +287,22 @@ private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
     __aicore__ inline void Compute(int32_t progress);
-    //__aicore__ inline void CastOne(int32_t progress);
-    //__aicore__ inline void ComputeTwo(int32_t progress);
-    //__aicore__ inline void CastThree(int32_t progress);
 
 private:
     AscendC::TPipe pipe;
     AscendC::TQue<AscendC::TPosition::VECIN, DOUBLE_BUFFER_NUM> inQueueX;
     AscendC::TQue<AscendC::TPosition::VECOUT, DOUBLE_BUFFER_NUM> outQueueY;
-    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue0, tmpQueue1, tmpQueue2, tmpQueueMask1, tmpQueueMask2,
-        tmpQueueMask3;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue0, tmpQueue2, tmpQueueMask1, tmpQueueMask2, tmpQueueMask3;
     AscendC::LocalTensor<uint8_t> mask1Local;
     AscendC::LocalTensor<uint8_t> mask2Local;
     AscendC::LocalTensor<uint8_t> mask3Local;
     AscendC::LocalTensor<float> tmp0Local;
-    AscendC::LocalTensor<float> tmp1Local;
+    // AscendC::LocalTensor<float> tmp1Local;
     AscendC::LocalTensor<half> tmp2Local;
     AscendC::LocalTensor<T> xLocal;
-    AscendC::LocalTensor<T> outLocal;
+    AscendC::LocalTensor<float> outLocal;
 
-    AscendC::GlobalTensor<T> inputGm, outGm;
+    AscendC::GlobalTensor<T> inputGm, AscendC::GlobalTensor<float> outGm;
     uint64_t coreDataNum = 0;
     uint64_t tileNum = 0;
     uint64_t tileDataNum = 0;
@@ -345,17 +339,17 @@ __aicore__ inline void KernelLogit<T>::Init(GM_ADDR input, GM_ADDR output, GM_AD
                              (coreId - tilingData->tailBlockNum);
     }
     inputGm.SetGlobalBuffer((__gm__ T*)input + globalBufferIndex, this->coreDataNum);
-    outGm.SetGlobalBuffer((__gm__ T*)output + globalBufferIndex, this->coreDataNum);
+    outGm.SetGlobalBuffer((__gm__ float*)output + globalBufferIndex, this->coreDataNum);
 
     pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(T));
-    pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(float));
 
     pipe.InitBuffer(tmpQueueMask1, this->tileDataNum * sizeof(uint8_t));
     pipe.InitBuffer(tmpQueueMask2, this->tileDataNum * sizeof(uint8_t));
     pipe.InitBuffer(tmpQueueMask3, this->tileDataNum * sizeof(uint8_t));
 
     pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
-    pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
+    // pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
 
     if constexpr (std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
         pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(half));
@@ -375,7 +369,7 @@ __aicore__ inline void KernelLogit<T>::CopyIn(int32_t progress)
 template <typename T>
 __aicore__ inline void KernelLogit<T>::CopyOut(int32_t progress)
 {
-    AscendC::LocalTensor<T> outLocal = outQueueY.DeQue<T>();
+    AscendC::LocalTensor<float> outLocal = outQueueY.DeQue<float>();
     AscendC::DataCopy(outGm[progress * this->tileDataNum], outLocal, this->processDataNum);
     outQueueY.FreeTensor(outLocal);
 }
@@ -386,10 +380,10 @@ __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
     AscendC::LocalTensor<uint8_t> mask2Local = tmpQueueMask2.AllocTensor<uint8_t>();
     AscendC::LocalTensor<uint8_t> mask3Local = tmpQueueMask3.AllocTensor<uint8_t>();
     AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
-    AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
+    // AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
 
     AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
-    AscendC::LocalTensor<T> outLocal = outQueueY.AllocTensor<T>();
+    AscendC::LocalTensor<float> outLocal = outQueueY.AllocTensor<float>();
     if constexpr (std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
         tmp2Local = tmpQueue2.AllocTensor<half>();
     }
@@ -407,14 +401,13 @@ __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
 
     AscendC::Compare(mask1Local, tmp0Local, tmp0Local, CMPMODE::EQ, this->processDataNum);
     PipeBarrier<PIPE_V>();
+    AscendC::Duplicate(outLocal, static_cast<float>(eps), this->processDataNum);
     PipeBarrier<PIPE_V>();
-    AscendC::Duplicate(tmp1Local, static_cast<float>(eps), this->processDataNum);
+    AscendC::Compare(mask2Local, tmp0Local, outLocal, CMPMODE::GE, this->processDataNum);
     PipeBarrier<PIPE_V>();
-    AscendC::Compare(mask2Local, tmp0Local, tmp1Local, CMPMODE::GE, this->processDataNum);
+    AscendC::Duplicate(outLocal, static_cast<float>(hi), this->processDataNum);
     PipeBarrier<PIPE_V>();
-    AscendC::Duplicate(tmp1Local, static_cast<float>(hi), this->processDataNum);
-    PipeBarrier<PIPE_V>();
-    AscendC::Compare(mask3Local, tmp0Local, tmp1Local, CMPMODE::LE, this->processDataNum);
+    AscendC::Compare(mask3Local, tmp0Local, outLocal, CMPMODE::LE, this->processDataNum);
     PipeBarrier<PIPE_V>();
     AscendC::Select(tmp0Local, mask3Local, tmp0Local, (float)hi, SELMODE::VSEL_TENSOR_SCALAR_MODE,
                     this->processDataNum);
@@ -425,15 +418,16 @@ __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
     AscendC::Select(tmp0Local, mask1Local, tmp0Local, (float)nanValue, SELMODE::VSEL_TENSOR_SCALAR_MODE,
                     this->processDataNum);
     PipeBarrier<PIPE_V>();
-    AscendC::Muls(tmp1Local, tmp0Local, float(-1.0), this->processDataNum);
+    AscendC::Muls(outLocal, tmp0Local, float(-1.0), this->processDataNum);
     PipeBarrier<PIPE_V>();
-    AscendC::Adds(tmp1Local, tmp1Local, float(1.0), this->processDataNum);
+    AscendC::Adds(outLocal, outLocal, float(1.0), this->processDataNum);
     PipeBarrier<PIPE_V>();
-    AscendC::Div(tmp0Local, tmp0Local, tmp1Local, this->processDataNum);
+    AscendC::Div(tmp0Local, tmp0Local, outLocal, this->processDataNum);
     PipeBarrier<PIPE_V>();
-    AscendC::Ln(tmp1Local, tmp0Local, this->processDataNum);
+    AscendC::Ln(outLocal, tmp0Local, this->processDataNum);
     PipeBarrier<PIPE_V>();
 
+    /*
     if constexpr (std::is_same_v<T, int16_t>) {
         AscendC::Cast(outLocal, tmp1Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
     } else if constexpr (std::is_same_v<T, int8_t>) {
@@ -445,6 +439,8 @@ __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
         PipeBarrier<PIPE_V>();
         AscendC::ShiftLeft(tmp1Local.ReinterpretCast<uint32_t>(), tmp0Local.ReinterpretCast<uint32_t>(),
                            static_cast<uint32_t>(24), this->processDataNum);
+
+        PipeBarrier<PIPE_V>();
         AscendC::ShiftRight(tmp0Local.ReinterpretCast<uint32_t>(), tmp1Local.ReinterpretCast<uint32_t>(),
                             static_cast<uint32_t>(24), this->processDataNum);
         PipeBarrier<PIPE_V>();
@@ -455,8 +451,9 @@ __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
         PipeBarrier<PIPE_V>();
         AscendC::Cast(outLocal, tmp2Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
     }
+    */
 
-    outQueueY.EnQue<T>(outLocal);
+    outQueueY.EnQue<float>(outLocal);
     inQueueX.FreeTensor(xLocal);
 }
 
