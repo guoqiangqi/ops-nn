@@ -846,8 +846,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         Reg::MaskReg zMask = Reg::UpdateMask<float>(zCount);
                         Reg::Duplicate(zeroReg, 0.0f, zMask);
                     }
-
-                    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                 }
             }
         }
