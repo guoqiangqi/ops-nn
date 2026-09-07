@@ -918,11 +918,18 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 
     __VEC_SCOPE__
     {
-        uint32_t probeCount = 64;
-        Reg::RegTensor<float> probeReg;
-        Reg::MaskReg probeMask = Reg::UpdateMask<float>(probeCount);
-        Reg::Duplicate(probeReg, 88.0f, probeMask);
-        Reg::StoreAlign<float>(yAddr, probeReg, probeMask);
+        Reg::RegTensor<int32_t> pAmReg, pLaneReg, pZeroReg;
+        Reg::RegTensor<float> pValReg, pAccReg;
+        uint32_t pCount = static_cast<uint32_t>(cCnt);
+        Reg::MaskReg pMaskI32 = Reg::UpdateMask<int32_t>(pCount);
+        Reg::MaskReg pMaskF32 = Reg::UpdateMask<float>(pCount);
+        Reg::Arange(pLaneReg, 0);
+        Reg::Duplicate(pZeroReg, 0, pMaskI32);
+        Reg::DataCopyGather(pAmReg, argmaxAddr, (Reg::RegTensor<uint32_t>&)pLaneReg, pMaskI32);
+        Reg::Duplicate(pValReg, 77.0f, pMaskF32);
+        Reg::DataCopyGather(pAccReg, yAddr, (Reg::RegTensor<uint32_t>&)pLaneReg, pMaskF32);
+        Reg::Add(pAccReg, pAccReg, pValReg, pMaskF32);
+        Reg::DataCopyScatter(yAddr, pAccReg, (Reg::RegTensor<uint32_t>&)pLaneReg, pMaskF32);
     }
     PipeBarrier<PIPE_ALL>();
     for (int32_t nIdx = 0; nIdx < static_cast<int32_t>(nOutputActual_); nIdx++) {
