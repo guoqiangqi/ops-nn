@@ -164,3 +164,56 @@ xShape={64,4,4,4,32}, yShape={64,1,1,1,32}, 同上 attr   // 64 块 → 32 核, 
 - 端到端数值正确性（无硬件/仿真器，所有验证为静态推理 + UT 结构断言 + 库内模式比对）
 - NaN 输入下 argmax 取最后出现位置（PyTorch 为首次出现），继承自 NCDHW 实现的既有口径
 - 建议 golden 覆盖：C=33/C=40/C=64/C=128/C=200 × fp16/fp32 × pad=0/SAME
+
+## 9. 第五轮复查（2026-09-07）——DataCopyPad 模式语义验证 + 新发现 P0-9
+
+> 本节自带完整证据链（文件:行号），供其他 AI / 评审者独立复核。
+
+### 9.1 第三轮 P0-7 被推翻：P0-8 修复正确 ✓
+
+第三轮曾质疑"`CopyInMultiRows_3D` 的 `dstStride=0` 与 Compute 按 `w·cAlignedC` 寻址不一致"。本轮用库内生产代码定死 API 语义后**收回该质疑**：
+
+**API 语义结论（经生产用例交叉证实）：**
+- **默认 PaddingMode(Normal)**：每个 block 落到**下一个 32B 对齐槽位**（块长非 32B 倍数时自动补齐到块对齐），`dstStride` 在其上追加 32B 倍数的额外间隔。本算子场景下 `(cAligned−cDim)·sizeof/32` 恒为 0（fp16 最大 gap 30B、fp32 28B，均 < 32B），dstStride 实际恒 0
+- **PaddingMode::Compact**：块**紧凑**排布（无对齐间隙），槽 w 位于 `w·blockLenElems`
+
+**生产证据：**
+| 结论 | 参照（已上线，可直接打开核对） |
+|---|---|
+| Normal + dstStride=0 → 逐 W 槽 32B 对齐 | `max_pool_v3/op_kernel/arch35/max_pool_v3_nhwc_big_kernel.h:220-224`（blockCount=kW、blockLen=channel、dstStride=0、默认模式），其 compute :419-420 按 `CreateAddrReg(j, channelAlign_)` 读 |
+| Compact → 紧凑槽位 | 同文件 :231-249 `CopyInMultiRowsContiguous` 用 Compact 暂存，对应 gather compute :452/:478 按 `channelStride = channel·repeatElm`（紧凑）读——Compact 与紧凑偏移**成对出现** |
+
+据此：`CopyInMultiRows_3D`（默认模式 + dstStride=0）与 `ComputeSingleArgmax`（AddrReg 按 cAlignedC）**配套一致**，与 v3 大 C 路径逐项同款。第三轮 P0-7 不成立。
+
+### 9.2【第五轮新发现】P0-9：CopyInGrad 用 Compact，但 gather 偏移按对齐槽位算 → C 非 32 对齐时 grads 读错位
+
+- **位置**：kernel `CopyInGrad`（:407）`DataCopyPad<T, PaddingMode::Compact>` + `BackwardCompute` grads gather（:845-849）
+- **机理**：Compact → grads 槽位紧凑，槽 w 在 `w·cDim_`；但 gather 偏移 = `seg·cOutputAligned_ + channel`（gradBase 同）。C 非 32B 对齐时（fp16 C=40：槽在 `w·80B`、读在 `w·96B`）**读错位**。C=16/32/64/128 对齐时两者相等，现有 UT 全部测不出（且 UT 是 tiling 层的，kernel 未执行——见"遗留风险"）
+- **库内规律**：Compact 只与"紧凑偏移的 Gather compute"成对使用（v3 小 C 路径）；"对齐槽位暂存 + 对齐偏移 gather"一律用默认模式——见 `pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_nhwc_kernel_common.h:489-507`（grads/argmax 暂存：默认 DataCopyPad + gap dstStride，正是本文档第四轮引用的参照文件）
+- **修法**：删去 `CopyInGrad` 的显式 `PaddingMode::Compact` 模板参数，改用默认 Normal——一行改动，与生产参照完全对齐；dstStride 公式可保留（恒 0，无害）
+- **验证要求**：修后必须补 **kernel 执行级**（CPU 仿真）C=40 用例——tiling UT 无法发现本类问题
+
+### 9.3 给复核 AI 的断言清单（如与库内代码不符请指出）
+
+1. `DataCopyPad` 默认模板参数为 `PaddingMode::Normal`（头文件声明：`kernel_operator_data_copy_intf.h`，见 CANN 9.1.0 aarch64 include；枚举 `enum class PaddingMode { Normal=0, Compact }`）
+2. Normal 模式逐块对齐落槽、Compact 紧凑排布——依据 9.1 表中 v3 两分支的 staging/compute 配对关系（这是用"上线算子在非对齐 C 下数值正确"反推的，非官方文档原文；如官方文档另有明文，以文档为准）
+3. `CopyInGrad` 当前为 Compact，且 `BackwardCompute` 偏移按 `cOutputAligned_`——两者配对错误
+4. P1-3（cover 公式 `dGradCover=(dOutputInner−1)/dStride+1` 在 pad>0 且 2p>k−1 时小于真实输出数，反例 dX=20,k=6,s=2,p=3：真实 11 vs cover 10）**截至本轮仍未修**，op 侧 `DoBufferCalculate` 与 big tiling `splitData2HwPlaneBytes` 两处都需改为 `inputData->dGrad/hGrad/wGrad`
+5. P2 状态：owner 要求保留 tiling 内 printf（§5 #1）；其余死代码未清
+
+### 9.4 本轮待办更新（第五轮已全部处理，2026-09-07 14:30）
+
+| 项 | 状态 |
+|---|---|
+| P0-9 CopyInGrad Compact → 默认 Normal | ✅ 已修（删显式模板参数，一行） |
+| P1-3 cover ×2 处换 inputData->dGrad/hGrad/wGrad | ✅ 已修（DoBufferCalculate big 分支 + splitData2HwPlaneBytes）；实为 P0 级：pad≥s+1 时 cover 低估 → argmaxBufferSize 不足 → UB 溢出 |
+| P0-10【第六轮新发现·P0-8 引入】CopyInMultiRows_3D loop1SrcStride 误用间隙语义 | ✅ 已修：loop-mode stride 是迭代起点间距（v3:212 用整行 wInDim·C 反推），h 行 stride 由 (wOutput−curKW)·C 改回 wOutput·C；k<wX 且 hIdx≥1 时旧值读错位 |
+| UT | ✅ 增 pad=3/s=2 用例（断言 argmaxBufferSize==dGrad³·C·4，旧公式 8192≠16000 可测出）；29/29 通过，全 dtype 二进制编译通过 |
+| C=40 kernel 执行级仿真用例（CPU golden，非 tiling UT） | ☐ 无仿真器 |
+| P2 清理（§5 #2-#14） | ☐（上轮遗留） |
+
+### 9.5 第六轮补充证据（P0-9/P0-10/P1-3 的实现层定案）
+
+- **Normal/Compact 语义**（dav_3510/kernel_operator_data_copy_impl.h:71-78）：Normal 每块落 32B 对齐槽（dst advance = AlignUp(dstStride·32B + burst, 32B)）；Compact 紧凑排布（advance = burst）且 dstStride 被忽略 → CopyInGrad 的 (cAligned−cDim)·sizeof/32 恒 0 补偿在 Compact 下无效，P0-9 成立；默认模板参数确为 Normal（kernel_operator_data_copy_intf.h:364）
+- **loop-mode stride 语义**：ext.srcStride 为块后间隙（GM→UB advance = srcStride + burst，同文件 :67），loop1/2Stride 为迭代起点间距——v3 CopyInMultiRows:212 loop1SrcStride=wInDim·C（整行）+ 块=curkW 相邻，反推唯一自洽解释；P0-10 据此定案
+- **CopyOut 核对无恙**：默认 Normal 的 UB 侧块距自动对齐到 cAligned（DivCeil(burst,32)·32），与 [w][cAligned] 暂存一致；ext.dstStride=(wOutput−wActual)·C 在 big 全平面 tile 下恒 0
