@@ -30,15 +30,15 @@ STB_WEAK = 2
 def weaken_dynsym(so_path, symbol_names):
     from elftools.elf.elffile import ELFFile
 
-    with open(so_path, 'r+b') as f:
+    with open(so_path, "r+b") as f:
         elf = ELFFile(f)
-        dynsym = elf.get_section_by_name('.dynsym')
+        dynsym = elf.get_section_by_name(".dynsym")
         if dynsym is None:
             print(f"ERROR: .dynsym section not found in {so_path}")
             return False
 
-        dynsym_offset = dynsym.header['sh_offset']
-        dynsym_entsize = dynsym.header['sh_entsize']
+        dynsym_offset = dynsym.header["sh_offset"]
+        dynsym_entsize = dynsym.header["sh_entsize"]
         dynsym_num = dynsym.num_symbols()
 
         # st_info 在 Elf32_Sym 和 Elf64_Sym 中的偏移不同
@@ -62,7 +62,7 @@ def weaken_dynsym(so_path, symbol_names):
                 f.seek(info_offset)
                 old_info_byte = f.read(1)[0]
                 old_bind = old_info_byte >> 4
-                old_type = old_info_byte & 0xf
+                old_type = old_info_byte & 0xF
                 new_bind = STB_WEAK
                 new_info_byte = (new_bind << 4) | old_type
 
@@ -70,10 +70,12 @@ def weaken_dynsym(so_path, symbol_names):
                 f.seek(info_offset)
                 f.write(bytes([new_info_byte]))
 
-                bind_names = {0: 'LOCAL', 1: 'GLOBAL', 2: 'WEAK'}
+                bind_names = {0: "LOCAL", 1: "GLOBAL", 2: "WEAK"}
                 print(f"  [{i}] {name}")
                 print(f"      st_info: 0x{old_info_byte:02x} -> 0x{new_info_byte:02x}")
-                print(f"      bind: {bind_names.get(old_bind, '?')} -> {bind_names.get(new_bind, '?')}")
+                print(
+                    f"      bind: {bind_names.get(old_bind, '?')} -> {bind_names.get(new_bind, '?')}"
+                )
                 modified += 1
 
         if modified == 0:
@@ -81,7 +83,7 @@ def weaken_dynsym(so_path, symbol_names):
             print("  All undefined symbols:")
             for i in range(dynsym_num):
                 sym = dynsym.get_symbol(i)
-                if sym['st_shndx'] == 'SHN_UNDEF' and sym.name:
+                if sym["st_shndx"] == "SHN_UNDEF" and sym.name:
                     print(f"    [{i}] {sym.name}")
             return False
 
@@ -89,7 +91,7 @@ def weaken_dynsym(so_path, symbol_names):
         return True
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     if len(sys.argv) < 3:
         print(f"Usage: {sys.argv[0]} <so_file> <symbol_name> [<symbol_name> ...]")
         sys.exit(1)
@@ -103,7 +105,9 @@ if __name__ == '__main__':
     try:
         import elftools  # noqa: F401
     except ImportError:
-        print("ERROR: pyelftools is not installed. Run `pip3 install pyelftools` to enable dynsym weakening.")
+        print(
+            "ERROR: pyelftools is not installed. Run `pip3 install pyelftools` to enable dynsym weakening."
+        )
         sys.exit(2)
 
     ok = weaken_dynsym(so_path, symbol_names)
