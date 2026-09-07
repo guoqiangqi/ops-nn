@@ -40,7 +40,7 @@ protected:
 
 static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& yShape, gert::StorageShape& dxShape,
                              std::vector<std::pair<std::string, Ops::NN::AnyValue>>& attrList, ge::DataType dataType,
-                             uint64_t expectTilingKey, bool expectBig = true)
+                             uint64_t expectTilingKey, bool expectBig = true, int64_t expectArgmaxBytes = -1)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -112,6 +112,9 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
     EXPECT_EQ(tilingData->base.wOutputInner, static_cast<int64_t>(xShape.GetStorageShape().GetDim(3)));
     EXPECT_EQ(tilingData->cDim, static_cast<int64_t>(xShape.GetStorageShape().GetDim(4)));
     EXPECT_EQ(tilingData->isBigKernel, 1);
+    if (expectArgmaxBytes >= 0) {
+        EXPECT_EQ(tilingData->base.argmaxBufferSize, expectArgmaxBytes);
+    }
     const int64_t nX = static_cast<int64_t>(xShape.GetStorageShape().GetDim(0));
     EXPECT_GE(tilingData->base.normalCoreProcessNum, 1);
     EXPECT_EQ(tilingData->base.normalCoreProcessNum * (tilingData->base.usedCoreNum - 1) +
@@ -165,6 +168,17 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_unaligned_c40_fp16)
     gert::StorageShape dxShape = {{1, 6, 6, 6, 40}, {1, 6, 6, 6, 40}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0));
+}
+
+TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_pad3_stride2_fp16)
+{
+    gert::StorageShape xShape = {{1, 8, 8, 8, 32}, {1, 8, 8, 8, 32}};
+    gert::StorageShape yShape = {{1, 5, 5, 5, 32}, {1, 5, 5, 5, 32}};
+    gert::StorageShape dxShape = {{1, 8, 8, 8, 32}, {1, 8, 8, 8, 32}};
+    auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 2, 2, 2, 1}, "CALCULATED", {3, 3, 3, 3, 3, 3});
+    int64_t expectArgmaxBytes = 5 * 5 * 5 * 32 * 4;
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 0, 0), true,
+                     expectArgmaxBytes);
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, reject_non_overlap_falls_to_simt)

@@ -406,7 +406,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                      hArgmaxActualStart_) *
                         tilingData_.base.wArgmax * cDim_ +
                     wArgmaxActualStart_ * cDim_ + cAxisGradOffset_;
-    DataCopyPad<T, AscendC::PaddingMode::Compact>(gLocal, gradGm_[gmOff], extParams, padExtParams);
+    DataCopyPad<T>(gLocal, gradGm_[gmOff], extParams, padExtParams);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     PipeBarrier<PIPE_ALL>();
     gradQue_.template EnQue<T>(gLocal);
@@ -559,7 +559,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     LoopModeParams loopParams;
     loopParams.loop2Size = static_cast<uint32_t>(loopD);
     loopParams.loop1Size = static_cast<uint32_t>(blockCount);
-    loopParams.loop1SrcStride = static_cast<uint32_t>((tilingData_.base.wOutput - blockLen) * cDim_ * sizeof(T));
+    loopParams.loop1SrcStride = static_cast<uint32_t>(tilingData_.base.wOutput * cDim_ * sizeof(T));
     loopParams.loop1DstStride = static_cast<uint32_t>(blockLen * cAlignedC * sizeof(T));
     loopParams.loop2SrcStride = static_cast<uint32_t>(tilingData_.base.hOutput * tilingData_.base.wOutput * cDim_ *
                                                       sizeof(T));

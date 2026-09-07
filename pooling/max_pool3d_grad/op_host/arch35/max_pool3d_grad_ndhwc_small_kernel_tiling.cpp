@@ -36,16 +36,13 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
     bool useBigKernel = (inputData->cX <= baseData.vRegSize / 2 && kernelVolume >= BIG_KERNEL_THRESHOLD);
 
     if (useBigKernel) {
-        int64_t dGradCover = (splitData.dOutputInner - 1) / inputData->dStride + 1;
-        int64_t hGradCover = (splitData.hOutputInner - 1) / inputData->hStride + 1;
-        int64_t wGradCover = (splitData.wOutputInner - 1) / inputData->wStride + 1;
         splitData.inputBufferSize = kernelVolume * cAligned * baseData.inputBytes;
-        splitData.gradBufferSize = splitData.nOutputInner * dGradCover * hGradCover * wGradCover * cAligned *
-                                   baseData.inputBytes;
+        splitData.gradBufferSize = splitData.nOutputInner * inputData->dGrad * inputData->hGrad * inputData->wGrad *
+                                   cAligned * baseData.inputBytes;
         splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner * splitData.hOutputInner *
                                      splitData.wOutputInner * cAligned * FLOAT32_SIZE;
-        splitData.argmaxBufferSize = splitData.nOutputInner * dGradCover * hGradCover * wGradCover * inputData->cX *
-                                     baseData.indexBytes;
+        splitData.argmaxBufferSize = splitData.nOutputInner * inputData->dGrad * inputData->hGrad * inputData->wGrad *
+                                     inputData->cX * baseData.indexBytes;
 
         int64_t mergeFloats = cAligned > 64 ? cAligned : 64;
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + mergeFloats * FLOAT32_SIZE;

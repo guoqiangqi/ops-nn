@@ -103,11 +103,10 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
 
 int64_t MaxPool3DGradNDHWCBigKernelTiling::splitData2HwPlaneBytes(const Pool3DGradNDHWCSplitInfo& split) const
 {
-    int64_t dGrad = (split.dOutputInner - 1) / inputData.dStride + 1;
-    int64_t hGrad = (split.hOutputInner - 1) / inputData.hStride + 1;
-    int64_t wGrad = (split.wOutputInner - 1) / inputData.wStride + 1;
-    int64_t gradBytes = dGrad * hGrad * wGrad * inputData.cX * ndhwcBase->GetBaseData().inputBytes;
-    int64_t indexBytes = dGrad * hGrad * wGrad * inputData.cX * ndhwcBase->GetBaseData().indexBytes;
+    int64_t gradBytes = inputData.dGrad * inputData.hGrad * inputData.wGrad * inputData.cX *
+                        ndhwcBase->GetBaseData().inputBytes;
+    int64_t indexBytes = inputData.dGrad * inputData.hGrad * inputData.wGrad * inputData.cX *
+                         ndhwcBase->GetBaseData().indexBytes;
     return gradBytes + indexBytes;
 }
 
