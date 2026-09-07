@@ -916,6 +916,15 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                                               static_cast<uint32_t>(sizeof(float)) /
                                               static_cast<uint32_t>(nOutputActual_));
 
+    __VEC_SCOPE__
+    {
+        uint32_t probeCount = 64;
+        Reg::RegTensor<float> probeReg;
+        Reg::MaskReg probeMask = Reg::UpdateMask<float>(probeCount);
+        Reg::Duplicate(probeReg, 88.0f, probeMask);
+        Reg::StoreAlign<float>(yAddr, probeReg, probeMask);
+    }
+    PipeBarrier<PIPE_ALL>();
     for (int32_t nIdx = 0; nIdx < static_cast<int32_t>(nOutputActual_); nIdx++) {
         for (int32_t dIdx = 0; dIdx < static_cast<int32_t>(dArgmaxActual_); dIdx++) {
             for (int32_t hIdx = 0; hIdx < static_cast<int32_t>(hArgmaxActual_); hIdx++) {
