@@ -15,7 +15,6 @@
 - Reshape节点无法拆分MatMul节点输出的尾轴。
 - MatMul的输出维度为2，且不支持空Tensor。
 - Reshape的输出dtype须与BiasAdd/Add的输出dtype一致。
-- BiasAdd/Add的shape为MatMul节点输出的尾轴。
 - 仅支持静态图模式。
 
 ## 支持的型号
