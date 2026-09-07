@@ -172,15 +172,48 @@ __aicore__ constexpr TileTable MakeTiles(int total, int maxRows, int gran)
 // dtypes of the pipeline.
 // ---------------------------------------------------------------------------
 
-using XT = half;       // GM 输入，NCHW fp16
-using FmT = half;      // L1 里的 fmap，NC1HWC0 fp16（MTE2 的 Dn2Nz 直接排好）
-using WtT = half;      // 权重，FRACTAL_Z fp16，GM->L1 原样拷
-using AccT = int32_t;  // L0C —— 定点累加器
-using MidT = half;     // 融合的中间结果，留在 L1，NC1HWC0 fp16
-using BiasT = half;    // 两个 bias 都是 fp16，经 BT(C2) 进 L0C
-using OutT = half;     // GM 输出，NCHW fp16
+// dtype 由构建按 binary.json 里的组合定义成**类型名**（conv2d_v2.cpp:104 就是
+// 这个写法）。可选输入缺省时对应的宏根本不定义，所以要判 defined 而不是判值。
+// 缺省回落到 fp16，这样单独编这个头（比如 UT 的搬运探针）不用额外传宏。
+#ifndef DTYPE_X
+#define DTYPE_X half
+#endif
+#ifndef DTYPE_FILTER1
+#define DTYPE_FILTER1 DTYPE_X
+#endif
+#ifndef DTYPE_Y
+#define DTYPE_Y DTYPE_X
+#endif
+
+using XT = DTYPE_X;          // GM 输入，NCHW
+using FmT = XT;              // L1 里的 fmap，NC1HWC0（MTE2 的 Dn2Nz 直接排好）
+using WtT = DTYPE_FILTER1;   // 权重，FRACTAL_Z，GM->L1 原样拷
+using AccT = int32_t;        // L0C —— 5102 的 cube 只有整型累加器
+using MidT = XT;             // 融合的中间结果，留在 L1，和输入同宽
+using OutT = DTYPE_Y;        // GM 输出，NCHW
+
+// 自带的两个小 traits。**不要**改用 AscendC 的 IsSameType 或 Std::conditional：
+// 设备端（ccec）有它们，而 kernel UT 用的是普通 g++，那边看不到 —— device 编过
+// 而 UT 编不过，白跑一轮。这两个没有任何依赖，两个编译器都成立。
+namespace geom_detail {
+template <typename A, typename B> struct SameT { static constexpr bool value = false; };
+template <typename A> struct SameT<A, A> { static constexpr bool value = true; };
+template <bool C, typename T, typename F> struct Choose { using type = T; };
+template <typename T, typename F> struct Choose<false, T, F> { using type = F; };
+} // namespace geom_detail
+
+// 两条通路只在三处分岔：bias 的宽度、mmad 的定标、出口的量化模式。
+constexpr bool IS_FP16 = geom_detail::SameT<XT, half>::value;
+static_assert(IS_FP16 || geom_detail::SameT<XT, int8_t>::value,
+    "只支持两条通路：全 fp16 定点，或全 int8 量化");
+static_assert(geom_detail::SameT<WtT, XT>::value, "权重和输入必须同类型");
+
+// bias：fp16 通路是 half（经 BT 时由 MTE1 转成 int32），int8 通路本来就是 int32。
+using BiasT = typename geom_detail::Choose<IS_FP16, half, int32_t>::type;
 using Bias1T = BiasT;  // 保留旧名，减少调用点改动
 using Bias2T = BiasT;
+// int8 通路的逐通道重量化表（VREQ8 / VDEQF16 的打包项）。fp16 通路不用。
+using ScaleT = uint64_t;
 
 // ---------------------------------------------------------------------------
 // 定点通路的配置量。fixedShiftValue 决定 fp16 操作数转成定点后二进制小数点的
@@ -214,9 +247,6 @@ using Bias2T = BiasT;
 using FusedConv2dShape::CI;
 using FusedConv2dShape::HI;
 using FusedConv2dShape::WI;
-using FusedConv2dShape::C0;
-using FusedConv2dShape::C1;
-using FusedConv2dShape::MID_C1;
 using FusedConv2dShape::COUT1;
 using FusedConv2dShape::STRIDE1;
 using FusedConv2dShape::HO1;
@@ -233,11 +263,15 @@ using FusedConv2dShape::FIX_SHIFT_LEN_A16W16;
 // 共用头不能引用 half（它要被 host 编译器编），所以 C0 在那边是写死的
 // 32/ELEM_BYTES。这条断言把它和本文件真正的 dtype 钉在一起：换 dtype 忘了改
 // 共用头，这里就编不过。
-static_assert(C0 == 32 / (int)sizeof(FmT), "共用头里的 C0 和 FmT 的实际宽度对不上");
-static_assert(FusedConv2dShape::ELEM_BYTES == (int)sizeof(FmT), "共用头里的 ELEM_BYTES 和 FmT 对不上");
-
-constexpr int K1 = C1 * KH * KW * C0;     // 288
-constexpr int K2 = MID_C1 * KH * KW * C0; // 576
+// 随 dtype 变的那一套，从共用头的 Fmt<> 取 —— host 的 tiling 用同一套公式按运行时
+// dtype 校验 filter 的 shape 和 L1 占用，两边不可能分家。
+using FMT = FusedConv2dShape::Fmt<(int)sizeof(FmT)>;
+constexpr int C0 = FMT::C0;
+constexpr int C1 = FMT::C1;
+constexpr int MID_C1 = FMT::MID_C1;
+constexpr int K1 = FMT::K1;  // 288，两条通路相同
+constexpr int K2 = FMT::K2;  // 576，两条通路相同
+static_assert(C0 == 32 / (int)sizeof(FmT), "C0 和 FmT 的实际宽度对不上");
 
 // ---------------------------------------------------------------------------
 // The band schedule.
@@ -380,7 +414,15 @@ constexpr int TILES2 = K2 / TILE_K2;              // 12
 // fp16 的 w2 整套是 96*576*2 = 110,592 B，装不进 64 KB 的 L0B（上一版 int8 时
 // 55,296 B 是装得下的）。所以 conv2 的 L0B 按 K 切两半，每半 96*288*2 = 55,296 B，
 // 中间重灌一次。w1 是 64*288*2 = 36,864 B，仍然一次装完。
-constexpr int L0B2_CHUNKS = 2;
+// conv2 的整套权重装不装得进 L0B，取决于 dtype：
+//   fp16  96*576*2 = 110,592 B > 64 KB  -> 按 K 折两半，每个 M 子块重灌两次
+//   int8  96*576*1 =  55,296 B <= 64 KB -> 一次装下，不用折
+// 折半的代价是每 chunk 多出 (M 子块数 - 1) * 55,296 B 的 MTE1。
+// L0B_BYTES 在下面才定义（这里还在分块表那一段），所以先用硬件常量，
+// 等它定义了再 static_assert 钉住两者一致。
+constexpr int L0B_BANK_BYTES = 64 * 1024;
+constexpr int L0B2_FULL_BYTES = geom_detail::Ceil16(COUT2) * K2 * (int)sizeof(WtT);
+constexpr int L0B2_CHUNKS = (L0B2_FULL_BYTES > L0B_BANK_BYTES) ? 2 : 1;
 constexpr int L0B2_CHUNK_K = K2 / L0B2_CHUNKS;          // 288
 constexpr int TILES2_PER_CHUNK = L0B2_CHUNK_K / TILE_K2; // 6
 
@@ -395,6 +437,7 @@ constexpr int A_LAST = HO1 - MID_ROWS; // 251
 constexpr int L1_BYTES = FC2D_L1_KB * 1024;
 constexpr int L0A_BYTES = 64 * 1024;
 constexpr int L0B_BYTES = 64 * 1024;
+static_assert(L0B_BYTES == L0B_BANK_BYTES, "L0B2_CHUNKS 是用 L0B_BANK_BYTES 推的，两者必须相等");
 constexpr int L0C_BYTES = 256 * 1024;
 constexpr int BT_BYTES = 4 * 1024;
 constexpr int UB_BYTES = 253952;

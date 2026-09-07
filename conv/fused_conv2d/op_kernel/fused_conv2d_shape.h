@@ -40,19 +40,53 @@ constexpr int KH = 3;
 constexpr int KW = 3;
 constexpr int PAD = 1;
 
-// ---- C0 -------------------------------------------------------------------
-// 全 fp16，所以 C0 = 32 字节 / 2 = 16。写成字面量而不是 sizeof(FmT)，是因为这个
-// 头不能引用 half。geometry.h 那边有 static_assert 钉住两者一致。
-constexpr int ELEM_BYTES = 2;
-constexpr int C0 = 32 / ELEM_BYTES; // 16
-constexpr int C1 = CI / C0;         // 2
-constexpr int MID_C1 = COUT1 / C0;  // 4
+// ---- 随 dtype 变的量 -------------------------------------------------------
+// 这个算子支持两条通路，元素宽度不同，下面这些量跟着变：
+//
+//              fp16 定点 (EB=2)      int8 量化 (EB=1)
+//   C0              16                    32
+//   C1 = CI/C0       2                     1
+//   MID_C1           4                     2
+//   filter1 FZ  [18,4,16,16]          [9,4,16,32]
+//   filter2 FZ  [36,6,16,16]          [18,6,16,32]
+//   K1 / K2      288 / 576             288 / 576      <- 和 dtype 无关，C0 与 C1 互补
+//
+// 参数化而不是各写一份：host 的 tiling 要按**运行时**的输入 dtype 校验 filter
+// 的 shape 和 L1 占用，kernel 按**编译期**的 DTYPE_X 选，两边必须是同一套公式。
+// 这个头不能引用 half / int8_t（host 也要编它），所以以字节宽度为参数。
+template <int EB>
+struct Fmt {
+    static constexpr int ELEM_BYTES = EB;
+    static constexpr int C0 = 32 / EB;
+    static constexpr int C1 = CI / C0;
+    static constexpr int MID_C1 = COUT1 / C0;
+    // FRACTAL_Z 的四个维度（tiling 用它校验 filter 的 shape）
+    static constexpr int FZ1_K = C1 * KH * KW;
+    static constexpr int FZ1_N = (COUT1 + 15) / 16;
+    static constexpr int FZ2_K = MID_C1 * KH * KW;
+    static constexpr int FZ2_N = (COUT2 + 15) / 16;
+    // 矩阵乘的 K。两条通路相同 —— C0 翻倍而 C1 减半，正好抵消。
+    static constexpr int K1 = C1 * KH * KW * C0;
+    static constexpr int K2 = MID_C1 * KH * KW * C0;
 
-// ---- FRACTAL_Z 的四个维度（tiling 用它校验 filter 的 shape）---------------
-constexpr int FZ1_K = C1 * KH * KW;     // 18
-constexpr int FZ1_N = (COUT1 + 15) / 16; // 4
-constexpr int FZ2_K = MID_C1 * KH * KW;  // 36
-constexpr int FZ2_N = (COUT2 + 15) / 16; // 6
+    static_assert(32 % EB == 0, "C0 必须整除 32 字节");
+    static_assert(CI % C0 == 0, "Cin 必须是 C0 的整数倍");
+    static_assert(COUT1 % C0 == 0, "conv1 的输出通道数必须是 C0 的整数倍");
+};
+using FmtF16 = Fmt<2>;
+using FmtS8 = Fmt<1>;
+static_assert(FmtF16::K1 == FmtS8::K1 && FmtF16::K2 == FmtS8::K2, "两条通路的 K 应当相同");
+
+// 旧名字保留为 fp16 那一套的别名 —— 现存调用点（geometry.h 的 fp16 实例、
+// tiling 的 fp16 分支、UT）不用改。int8 那条显式写 FmtS8::。
+constexpr int ELEM_BYTES = FmtF16::ELEM_BYTES;
+constexpr int C0 = FmtF16::C0;
+constexpr int C1 = FmtF16::C1;
+constexpr int MID_C1 = FmtF16::MID_C1;
+constexpr int FZ1_K = FmtF16::FZ1_K;
+constexpr int FZ1_N = FmtF16::FZ1_N;
+constexpr int FZ2_K = FmtF16::FZ2_K;
+constexpr int FZ2_N = FmtF16::FZ2_N;
 
 // ---- 分带 -----------------------------------------------------------------
 // HB = 一个 chunk 产出多少行 conv2 输出。它同时决定 kernel 的 L1 占用和 tiling
@@ -97,21 +131,33 @@ constexpr int NCHUNK = HO2 / HB; // 24
 // 放在共用头里，是因为 host 和 kernel 都要它：kernel 拿它排地址，host 的 tiling
 // 拿它和平台报的 L1 实际大小对，对不上就在 tiling 阶段拒掉，而不是上板报 MTE。
 // HB 那次就是同一个量在两边各写一份、然后分家 —— 不再重复那个错误。
+// 这三个只跟 HB 走，和 dtype 无关。
 namespace l1detail {
 constexpr int MID_ROWS = STRIDE2 * (HB - 1) + KH;
 constexpr int XROWS = STRIDE1 * (MID_ROWS - 1) + KH;
 constexpr int M1 = MID_ROWS * WO1;
-constexpr int K1 = C1 * KH * KW * C0;
-constexpr int K2 = MID_C1 * KH * KW * C0;
 } // namespace l1detail
 
 // 两个 bias 段各补齐到 512，保住后面段的 512 对齐。
 constexpr int B_L1_PAD = 512;
-constexpr int FM_L1_BYTES = l1detail::XROWS * WI * CI * ELEM_BYTES;
-constexpr int MID_L1_BYTES = l1detail::M1 * COUT1 * ELEM_BYTES;
-constexpr int W1_L1_BYTES = COUT1 * l1detail::K1 * ELEM_BYTES;
-constexpr int W2_L1_BYTES = COUT2 * l1detail::K2 * ELEM_BYTES;
-constexpr int L1_USED_BYTES = FM_L1_BYTES + MID_L1_BYTES + W1_L1_BYTES + W2_L1_BYTES + 2 * B_L1_PAD;
+
+// 各段的 L1 字节数，以元素宽度为参数。host 按运行时 dtype 调，kernel 按编译期
+// dtype 调 —— 同一套公式，不会再出现两边各算一份然后分家的情况。
+constexpr int FmL1Bytes(int eb) { return l1detail::XROWS * WI * CI * eb; }
+constexpr int MidL1Bytes(int eb) { return l1detail::M1 * COUT1 * eb; }
+constexpr int W1L1Bytes(int eb) { return COUT1 * (Fmt<2>::K1) * eb; }
+constexpr int W2L1Bytes(int eb) { return COUT2 * (Fmt<2>::K2) * eb; }
+constexpr int L1UsedBytes(int eb)
+{
+    return FmL1Bytes(eb) + MidL1Bytes(eb) + W1L1Bytes(eb) + W2L1Bytes(eb) + 2 * B_L1_PAD;
+}
+
+// fp16 那一套的别名，保留给现存调用点。
+constexpr int FM_L1_BYTES = FmL1Bytes(ELEM_BYTES);
+constexpr int MID_L1_BYTES = MidL1Bytes(ELEM_BYTES);
+constexpr int W1_L1_BYTES = W1L1Bytes(ELEM_BYTES);
+constexpr int W2_L1_BYTES = W2L1Bytes(ELEM_BYTES);
+constexpr int L1_USED_BYTES = L1UsedBytes(ELEM_BYTES);
 
 constexpr int FIX_SHIFT_LEN_A16W16 = 58;
 
