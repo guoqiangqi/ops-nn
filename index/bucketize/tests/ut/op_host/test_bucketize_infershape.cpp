@@ -81,8 +81,13 @@ TEST_F(BucketizeInfershapeTest, InfersShapePreservesStaticAndDynamicDimensions)
     gert::Shape outputShape = {};
     auto holder = BuildContext(&inputShape, &outputShape, ge::DT_INT32);
 
-    ASSERT_EQ(opImpl->infer_shape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outputShape, inputShape);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(opImpl->infer_shape(context), ge::GRAPH_SUCCESS);
+
+    const auto* inferredOutputShape = context->GetOutputShape(0);
+    ASSERT_NE(inferredOutputShape, nullptr);
+    EXPECT_EQ(*inferredOutputShape, inputShape);
 }
 
 TEST_F(BucketizeInfershapeTest, InferDataTypeReturnsInt32)
