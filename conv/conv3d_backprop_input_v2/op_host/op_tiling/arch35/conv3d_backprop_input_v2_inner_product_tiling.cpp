@@ -2092,7 +2092,6 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
 {
     optiling::Conv3DBackpropInputArch35TilingData& tiling = tilingData_;
     std::stringstream ss;
-    // 删除shape stride dilation 相关打印 pads下移
     ss << " coreNum: " << tilingData_.get_coreNum() << " al0Pbuffer: " << static_cast<uint32_t>(tiling.get_al0Pbuffer())
        << " bl0Pbuffer: " << static_cast<uint32_t>(tiling.get_bl0Pbuffer())
        << " cl0Pbuffer: " << static_cast<uint32_t>(tiling.get_cl0Pbuffer())

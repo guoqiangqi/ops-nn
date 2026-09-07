@@ -83,6 +83,7 @@ struct ExtendConvTransposeTilingTestParam {
     uint64_t tiling_key;
     std::string tiling_data;
     std::string tiling_data_in_repo;
+    bool verify_tiling_data = true;
 };
 
 class ExtendConvTransposeTilingRunTime : public testing::TestWithParam<ExtendConvTransposeTilingTestParam> {
@@ -322,7 +323,9 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     std::cout << "transpose>>>>>>>>>>>>>>>>>>" << tiling_data_result << std::endl;
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
-    ASSERT_EQ(tiling_data_result, param.tiling_data);
+    if (param.verify_tiling_data) {
+        ASSERT_EQ(tiling_data_result, param.tiling_data);
+    }
 }
 
 const string COMPILE_INFO_STR_FUSE = R"({"_pattern": "Extend_conv_transpose", "tiling_type": "binary",
@@ -533,6 +536,89 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      150994946,
      "1 1 1 1 1 1 8 2 2 1 2 1 1 16 4 4 1 0 0 1 0 0 2 1 1 256 1 256 16 1 16 1 1 36 64 1 72 128 1 2 2 1 1 1 2 2 0 0 0 0 "
      "0 0 0 1 1 1 1 1 1 1 1 256 16 1 576 16 16 1 1 1 1 576 0 0 0 0 0 0 0 0 0 2 2 71 127 4 4 42 "},
+
+    // ExtendConvTranspose shares the cls2 Host template with Conv3DTransposeV2, but has no
+    // enable_hf32 attribute.  This no-bias/no-scale case verifies that its fusion_mode=0
+    // contract publishes exactly the same reachable key5.
+    {"net_ndhwc_fp16_cls2_key5_no_bias_no_scale",
+     "SOC_L1_1024",
+     "SOC_L1_1024",
+     COMPILE_INFO_STR_FUSE,
+     ge::DT_FLOAT16,
+     ge::DT_FLOAT16,
+     ge::DT_FLOAT16,
+     {5},
+     {128, 1, 2, 2, 2},
+     {128, 1, 2, 2, 2},
+     {1, 128, 1, 72, 160},
+     {1, 128, 1, 72, 160},
+     {1, 2, 1, 144, 320},
+     {1, 2, 1, 144, 320},
+     {},
+     {},
+     ge::FORMAT_ND,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     {1, 1, 1, 2, 2},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     true,
+     true,
+     8,
+     184549378,
+     "",
+     "",
+     false},
+
+    {"net_ndhwc_fp16_cls2_fusion_fallback",
+     "SOC_L1_1024",
+     "SOC_L1_1024",
+     COMPILE_INFO_STR_FUSE,
+     ge::DT_FLOAT16,
+     ge::DT_FLOAT16,
+     ge::DT_FLOAT16,
+     {5},
+     {128, 1, 2, 2, 2},
+     {128, 1, 2, 2, 2},
+     {1, 128, 1, 72, 160},
+     {1, 128, 1, 72, 160},
+     {1, 2, 1, 144, 320},
+     {1, 2, 1, 144, 320},
+     {},
+     {},
+     ge::FORMAT_ND,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     {1, 1, 1, 2, 2},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     1,
+     true,
+     true,
+     8,
+     150994946,
+     "",
+     "",
+     false},
 
     {"net_ndhwc_int8_2_fp16_stride_4",
      "SOC_L1_1024",
