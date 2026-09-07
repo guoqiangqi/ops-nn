@@ -70,10 +70,13 @@ public:
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
-        // [64] int32。经 BT（C2）表进 L0C 当累加初值 —— 也就是加在累加器的量纲上，
-        // 落在重量化和 conv1 的 relu 之前，顺序正好是 conv + bias -> relu。
+        // bias1，**可选**。经 BT（C2）表进 L0C 当累加初值 —— 加在累加器的量纲上，
+        // 落在反缩放和 conv1 的 relu 之前，顺序正好是 conv + bias -> relu。
+        //
+        // 不传时 kernel 走另一条：首条 mmad 用 cmatrixInitVal = 1 把 L0C 清零，
+        // 不碰 BT。两条路的区别只在累加初值从哪来，别的完全一样。
         this->Input("bias1")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
@@ -88,7 +91,7 @@ public:
         // conv2 的收尾没有任何向量指令 —— 反量化、relu、NCHW 排布全由 fixpipe
         // 随路做掉。
         this->Input("bias2")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
@@ -111,6 +114,14 @@ public:
         // 路径在当前版本上跑不通，不能当作可直接复用的先例。
         this->Attr("fixed_shift1").AttrType(REQUIRED).Int();
         this->Attr("fixed_shift2").AttrType(REQUIRED).Int();
+        // 两层各自的 ReLU 开关，默认开。ReLU 由 fixpipe 随路做（reluEn），关掉它
+        // 不省也不费一条指令 —— 只是不做钳位。
+        //
+        // 注意 relu 关掉之后负数会原样出来，而开着时 fixpipe 出的是 **-0**
+        // （0x8000）而不是 +0。golden 必须照做，否则逐位比对会在所有负数位置上
+        // 报错，而数值上 -0 == +0，极难察觉。
+        this->Attr("relu1").AttrType(OPTIONAL).Bool(true);
+        this->Attr("relu2").AttrType(OPTIONAL).Bool(true);
 
         this->Output("y")
             .ParamType(REQUIRED)

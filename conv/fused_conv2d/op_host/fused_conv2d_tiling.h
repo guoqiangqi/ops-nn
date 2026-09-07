@@ -41,6 +41,11 @@ TILING_DATA_FIELD_DEF(uint32_t, blockDim);
 // 和 L1->BT（三个方向不一样，写反了不报错只是数值差一个 2 的幂）。
 TILING_DATA_FIELD_DEF(uint32_t, fixedShift1);
 TILING_DATA_FIELD_DEF(uint32_t, fixedShift2);
+// bias 是可选输入；relu 是可选属性。都按 0/1 下发，kernel 侧转成 bool。
+TILING_DATA_FIELD_DEF(uint32_t, hasBias1);
+TILING_DATA_FIELD_DEF(uint32_t, hasBias2);
+TILING_DATA_FIELD_DEF(uint32_t, relu1);
+TILING_DATA_FIELD_DEF(uint32_t, relu2);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(FusedConv2d, FusedConv2dTilingData)

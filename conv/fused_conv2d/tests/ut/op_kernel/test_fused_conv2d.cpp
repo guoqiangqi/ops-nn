@@ -66,7 +66,8 @@ static_assert(K::C0 == G::C0, "C0 对不上 —— FRACTAL_Z 的排布会整个�
 static_assert(std::is_same<K::FmT, half>::value && std::is_same<K::WtT, half>::value,
               "这一版是全 fp16 定点，不该再有 int8 张量");
 
-void FillTiling(FusedConv2dTilingData* td, uint32_t shift1, uint32_t shift2)
+void FillTiling(FusedConv2dTilingData* td, uint32_t shift1, uint32_t shift2, bool hasBias = false,
+                bool relu = true)
 {
     td->cin = K::CI;
     td->hin = K::HI;
@@ -80,6 +81,11 @@ void FillTiling(FusedConv2dTilingData* td, uint32_t shift1, uint32_t shift2)
     td->blockDim = BLOCK_DIM;
     td->fixedShift1 = shift1;
     td->fixedShift2 = shift2;
+    // FP16 通路默认**不带 bias**：首条 mmad 用 cmatrixInitVal 清零 L0C。
+    td->hasBias1 = hasBias ? 1U : 0U;
+    td->hasBias2 = hasBias ? 1U : 0U;
+    td->relu1 = relu ? 1U : 0U;
+    td->relu2 = relu ? 1U : 0U;
 }
 
 } // namespace
