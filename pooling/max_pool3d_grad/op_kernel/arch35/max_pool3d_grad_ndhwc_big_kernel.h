@@ -840,53 +840,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                     __ubuf__ float* yTileAddr = yAddr + nIdx * yTilePerN;
                     __VEC_SCOPE__
                     {
-                        Reg::RegTensor<computeType> gradReg;
-                        Reg::RegTensor<int32_t> argmaxReg;
-                        Reg::RegTensor<int32_t> relReg, dTmpReg, hTmpReg, remReg, tmpReg;
-                        Reg::RegTensor<int32_t> offReg;
-                        Reg::RegTensor<int32_t> segReg, segIncReg, laneIdxReg, cCntReg, cLaneReg;
-                        uint32_t maskT1 = mk;
-                        Reg::MaskReg pregT1 = Reg::UpdateMask<T>(maskT1);
-                        uint32_t maskI32 = mk;
-                        Reg::MaskReg pregI32 = Reg::UpdateMask<int32_t>(maskI32);
-                        Reg::MaskReg allMaskU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-                        Reg::Arange(laneIdxReg, 0);
-                        Reg::Duplicate(cCntReg, static_cast<int32_t>(cCnt), pregI32);
-                        Reg::Div(segReg, laneIdxReg, cCntReg, pregI32);
-                        Reg::Muls(segIncReg, segReg, static_cast<int32_t>(cCnt), pregI32);
-                        Reg::Sub(cLaneReg, laneIdxReg, segIncReg, pregI32);
-                        if constexpr (std::negation<std::is_same<T, float>>::value) {
-                            Reg::RegTensor<T> gradRegT1;
-                            Reg::DataCopy(gradRegT1, gradAddr + gradBase);
-                            Reg::UnPack((Reg::RegTensor<uint32_t>&)gradRegT1, (Reg::RegTensor<uint16_t>&)gradRegT1);
-                            Reg::Cast<computeType, T, ndhwcCastTraitValueToFloat>(gradReg, gradRegT1, allMaskU32);
-                        } else {
-                            Reg::DataCopy(gradReg, gradAddr + gradBase);
-                        }
-                        Reg::Muls(offReg, segReg, static_cast<int32_t>(cCnt), pregI32);
-                        Reg::Add(offReg, offReg, cLaneReg, pregI32);
-                        Reg::Adds(offReg, offReg, amBase, pregI32);
-                        Reg::DataCopyGather(argmaxReg, argmaxAddr, (Reg::RegTensor<uint32_t>&)offReg, pregI32);
-                        Reg::Adds(relReg, argmaxReg, -flatBase, pregI32);
-                        Reg::Duplicate(tmpReg, inHw, pregI32);
-                        Reg::Div(dTmpReg, relReg, tmpReg, pregI32);
-                        Reg::Muls(tmpReg, dTmpReg, inHw, pregI32);
-                        Reg::Sub(remReg, relReg, tmpReg, pregI32);
-                        Reg::Duplicate(tmpReg, inW, pregI32);
-                        Reg::Div(hTmpReg, remReg, tmpReg, pregI32);
-                        Reg::Muls(tmpReg, hTmpReg, inW, pregI32);
-                        Reg::Sub(remReg, remReg, tmpReg, pregI32);
-                        Reg::Muls(tmpReg, dTmpReg, yPlaneD, pregI32);
-                        Reg::Muls(hTmpReg, hTmpReg, yPlaneHw, pregI32);
-                        Reg::Muls(remReg, remReg, static_cast<int32_t>(cOutputAligned_), pregI32);
-                        Reg::Add(offReg, remReg, hTmpReg, pregI32);
-                        Reg::Add(offReg, offReg, tmpReg, pregI32);
-                        Reg::Add(offReg, offReg, cLaneReg, pregI32);
-                        Reg::RegTensor<float> scatterAccResReg;
-                        Reg::DataCopyGather(scatterAccResReg, yTileAddr, (Reg::RegTensor<uint32_t>&)offReg, pregI32);
-                        Reg::Add(scatterAccResReg, scatterAccResReg, gradReg, pregI32);
-                        Reg::DataCopyScatter(yTileAddr, scatterAccResReg, (Reg::RegTensor<uint32_t>&)offReg, pregI32);
+                        // bisect: all vector ops disabled
+                        Reg::RegTensor<float> zeroReg;
+                        uint32_t zCount = 16;
+                        Reg::MaskReg zMask = Reg::UpdateMask<float>(zCount);
+                        Reg::Duplicate(zeroReg, 0.0f, zMask);
                     }
+
                     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                 }
             }
