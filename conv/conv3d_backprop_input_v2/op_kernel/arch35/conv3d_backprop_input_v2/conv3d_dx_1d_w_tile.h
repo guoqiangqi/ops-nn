@@ -18,6 +18,7 @@
 
 namespace AscendC {
 
+// legacy 与 dense FullK 子分支共用事件编号；不同流水方向使用独立 HardEvent 类型隔离。
 constexpr event_t ONE_DIM_W_TILE_L1_READY_EVENT = static_cast<event_t>(0);
 constexpr event_t ONE_DIM_W_TILE_L1_FREE_EVENT = static_cast<event_t>(1);
 constexpr event_t ONE_DIM_W_TILE_L0_READY_EVENT = static_cast<event_t>(2);
@@ -47,12 +48,14 @@ struct OneDimWTileGeometry {
     uint32_t nAlign = 0;
 };
 
+// dense FullK 任务按 (batch, N tile, W tile) 唯一切分，输出区间互不重叠。
 struct OneDimWTileDenseWorkCoord {
     uint32_t batch = 0;
     uint32_t nIdx = 0;
     uint32_t wIdx = 0;
 };
 
+// 单个 dense work item 的有效区间和尾块信息。
 struct OneDimWTileDenseGeometry {
     uint64_t wStart = 0;
     uint32_t curW = 0;
@@ -114,6 +117,7 @@ private:
                                              SUPPORTED_FILTER_FORMAT &&
                                              (!(HIF8_DTYPE || FP8_DTYPE) ||
                                               (NCDHW_IO && filterFormat == FORMAT_NCDHW));
+    // dense FullK 仅在编译期生成 BF16/NCDHW 实例，其他 dtype/format 不进入该分支。
     static constexpr bool DENSE_FULLK_KERNEL = BF16_DTYPE && NCDHW_IO && filterFormat == FORMAT_NCDHW;
 
     const Conv3DBackpropInputArch35TilingData* tiling_ = nullptr;
@@ -158,6 +162,7 @@ private:
 
     __aicore__ inline bool ValidateDenseFullKContract() const
     {
+        // Kernel 再次校验 host 写入的资源与几何字段，异常 tiling 直接拒绝执行，避免越界。
         if constexpr (!DENSE_FULLK_KERNEL) {
             return false;
         }
@@ -190,6 +195,7 @@ private:
 
         if constexpr (DENSE_FULLK_KERNEL) {
             if (ValidateDenseFullKContract()) {
+                // dense+bias 使用 FullK/W/N 切分；legacy group/no-bias 仍走下方原实现。
                 ProcessDenseFullK(blockIdx, usedCoreNum);
                 return;
             }
@@ -274,6 +280,7 @@ private:
         geometry.nAlign = AlignUp16(geometry.curN);
         geometry.curCout = tiling_->cout;
         geometry.curCoutAlign = GetDenseAlignedCout();
+        // backpropPadLeft=Wk-1，把输出 W tile 映射到插零后的 out_backprop 平面；相邻 tile 只重复读取 halo。
         geometry.planeStart =
             static_cast<int64_t>(geometry.wStart) - static_cast<int64_t>(tiling_->backpropPadLeft);
     }
@@ -314,6 +321,7 @@ private:
     __aicore__ inline void LoadDenseFilterToB1(const OneDimWTileDenseGeometry& geometry,
                                                LocalTensor<filterType>& b1) const
     {
+        // 从 NCDHW filter 的当前 Cin 区间直接搬成 B1 NZ 布局，K 维保持 [Cout, Wk] 完整展开。
         const uint64_t srcOffset = static_cast<uint64_t>(geometry.nStart) * tiling_->wk;
         Dn2NzParams params;
         params.dnNum = static_cast<uint16_t>(geometry.curN);
@@ -379,6 +387,7 @@ private:
     __aicore__ inline void LoadDenseB1ToB2(const OneDimWTileDenseGeometry& geometry,
                                            LocalTensor<filterType>& b1, LocalTensor<filterType>& b2) const
     {
+        // B1→B2 搬运时按 Wk 逆序，得到反向输入 MMAD 所需的卷积核顺序。
         const uint32_t blockBaseN = geometry.nAlign / 16U;
         const uint32_t blockSize = tiling_->c0 * 16U;
         const uint32_t coutBlocks = geometry.curCoutAlign / tiling_->c0;
@@ -414,6 +423,7 @@ private:
         params.m = static_cast<uint16_t>(geometry.mAlign);
         params.n = static_cast<uint16_t>(geometry.nAlign);
         params.k = static_cast<uint16_t>(tiling_->baseK);
+        // 四操作数 Mmad 以 BT 中的 bias 初始化 C0；FullK 仅执行一次，不存在后续 K 累加。
         params.cmatrixInitVal = false;
         params.cmatrixSource = true;
         Mmad(c0, a2, b2, biasBT, params);
@@ -459,6 +469,7 @@ private:
         WaitFlag<HardEvent::MTE1_MTE2>(a1Event);
         WaitFlag<HardEvent::MTE1_MTE2>(ONE_DIM_W_TILE_DENSE_B_EVENT);
         ZeroL1Tensor(a1);
+        // 完整 N/Cout 块会被 Dn2Nz 全覆盖，跳过 B1 清零；只有尾块才清零补齐无效区域。
         if (geometry.curN != geometry.nAlign || geometry.curCout != geometry.curCoutAlign) {
             ZeroL1Tensor(b1);
         }
@@ -472,6 +483,7 @@ private:
         WaitFlag<HardEvent::MTE2_MTE1>(ONE_DIM_W_TILE_DENSE_B_EVENT);
 
         WaitFlag<HardEvent::M_MTE1>(ONE_DIM_W_TILE_DENSE_B_EVENT);
+        // B2 与 biasBT 在 inner-M 循环外只装载一次，供同一 W tile 的所有 M 子块复用。
         LoadDenseB1ToB2(geometry, b1, b2);
         LoadDenseBiasToBT(geometry, biasL1, biasBT);
         SetFlag<HardEvent::MTE1_MTE2>(ONE_DIM_W_TILE_DENSE_B_EVENT);
@@ -482,6 +494,7 @@ private:
             geometry.innerMStart = inner * tiling_->baseM;
             geometry.curM = MinU32(tiling_->baseM, geometry.curW - geometry.innerMStart);
             geometry.mAlign = AlignUp16(geometry.curM);
+            // 两个 C0 bank 交替计算和 Fixpipe，避免相邻 inner-M 串行等待同一 C0。
             const event_t c0Event = static_cast<event_t>(inner & 1U);
             LocalTensor<dedyType> a2(TPosition::A2, 0, tiling_->baseM * tiling_->baseK);
             LocalTensor<L0cT> c0(TPosition::CO1, (inner & 1U) * c0BankBytes,
@@ -508,6 +521,7 @@ private:
 
     __aicore__ inline void ProcessDenseFullK(uint64_t blockIdx, uint64_t usedCoreNum) const
     {
+        // 初始化 A1/B1、L0A/B2 和双 C0 的可写状态，末尾逐项 drain，保证跨 work 不提前覆写。
         for (uint32_t bank = 0; bank < tiling_->al1Pbuffer; ++bank) {
             SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(bank));
         }
@@ -520,6 +534,7 @@ private:
         const uint64_t wTileCount = CeilDivU64(tiling_->wi, tiling_->singleCoreM);
         const uint64_t nTileCount = CeilDivU64(tiling_->cin, tiling_->baseN);
         const uint64_t workItems = static_cast<uint64_t>(tiling_->batch) * nTileCount * wTileCount;
+        // block-stride 分配保证每个 work item 恰好执行一次，并允许任务数超过物理 AIC 数。
         uint64_t rounds = workItems / usedCoreNum;
         const uint64_t tailCount = workItems - rounds * usedCoreNum;
         if (blockIdx < tailCount) {
