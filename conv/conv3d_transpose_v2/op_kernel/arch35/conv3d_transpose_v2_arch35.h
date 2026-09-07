@@ -73,11 +73,11 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
     }
 
     constexpr bool isSmallKernel = kernelSplitMode == TPL_NO_SPLIT_KERNEL && isBasicBlockTiling == true &&
-                                   loadB1Condition == TPL_SMALL_KERNEL;
+                                   (loadB1Condition == TPL_SMALL_KERNEL || loadB1Condition == TPL_SMALL_KERNEL_CLS2);
     if constexpr (isSmallKernel) {
         // enlarge场景中API不支持8bit
-        if constexpr (groupConvMode == TPL_GROUP_MODE_ENLARGE &&
-                      !IsSameType<DTYPE_FILTER, half>::value && !IsSameType<DTYPE_FILTER, float>::value) {
+        if constexpr (groupConvMode == TPL_GROUP_MODE_ENLARGE && !IsSameType<DTYPE_FILTER, half>::value &&
+                      !IsSameType<DTYPE_FILTER, float>::value) {
             return;
         } else {
             CONV3D_DX_TRANSPOSE_RUN_OP(

@@ -46,21 +46,21 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
     }
 
     if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL && isBasicBlockTiling &&
-                  loadB1Condition == TPL_SMALL_KERNEL) {
+                  (loadB1Condition == TPL_SMALL_KERNEL || loadB1Condition == TPL_SMALL_KERNEL_CLS2)) {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
 #endif
         // The group-enlarge vector path uses FP16/FP32 Gather specializations. Binary compilation
         // still instantiates every dtype and tiling-key combination, although host tiling does not
         // select this path for FP8/HiFloat8 (or other unsupported types).
-        if constexpr (groupConvMode == TPL_GROUP_MODE_ENLARGE &&
-                      !IsSameType<DTYPE_FILTER, half>::value && !IsSameType<DTYPE_FILTER, float>::value) {
+        if constexpr (groupConvMode == TPL_GROUP_MODE_ENLARGE && !IsSameType<DTYPE_FILTER, half>::value &&
+                      !IsSameType<DTYPE_FILTER, float>::value) {
             return;
         } else {
             CONV3D_DX_INPUT_RUN_OP(
                 Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y,
-                                    FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode,
-                                    groupConvMode, loadB1Condition>);
+                                    FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode,
+                                    loadB1Condition>);
         }
         return;
     }

@@ -247,6 +247,60 @@ def parse_dhw_attrs(vals, data_format):
         return val, val, val
 
 
+def _fp16_golden(x, filter, bias, kwargs, strides, pads, dilations, groups, data_format,
+                 output_padding, fusion_mode):
+    """FP16 non-quantized path (cls2 / Direct FZG cases).
+
+    For a Direct FZG case, ops-test-kit replaces only the Golden-side physical filter
+    with its ``manual_input_logical_binaries`` companion, so ``filter`` here is the
+    logical 5-D NCDHW tensor even though the device receives a 4-D FRACTAL_Z tensor.
+    """
+    import torch
+
+    if data_format != NCDHW_FORMAT:
+        raise ValueError("the FP16 Golden currently supports only NCDHW")
+    if x.ndim != 5 or filter.ndim != 5:
+        raise ValueError(f"FP16 x and logical filter must be 5-D, got {x.shape} and {filter.shape}")
+
+    stride_d, stride_h, stride_w = parse_dhw_attrs(strides, data_format)
+    dilation_d, dilation_h, dilation_w = parse_dhw_attrs(dilations, data_format)
+    out_pad_d, out_pad_h, out_pad_w = parse_dhw_attrs(output_padding, data_format)
+    pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right = parse_pads(pads)
+
+    x_tensor = torch.from_numpy(np.asarray(x, dtype=np.float32))
+    filter_tensor = torch.from_numpy(np.asarray(filter, dtype=np.float32))
+    bias_tensor = None if bias is None else torch.from_numpy(np.asarray(bias, dtype=np.float32))
+    out = torch.nn.functional.conv_transpose3d(
+        x_tensor,
+        filter_tensor,
+        bias=bias_tensor,
+        stride=(stride_d, stride_h, stride_w),
+        padding=(min(pad_d_front, pad_d_back), min(pad_top, pad_bottom), min(pad_left, pad_right)),
+        output_padding=(out_pad_d, out_pad_h, out_pad_w),
+        groups=int(groups),
+        dilation=(dilation_d, dilation_h, dilation_w),
+    ).numpy()
+    crop = (max(0, pad_d_front - pad_d_back), max(0, pad_d_back - pad_d_front),
+            max(0, pad_top - pad_bottom), max(0, pad_bottom - pad_top),
+            max(0, pad_left - pad_right), max(0, pad_right - pad_left))
+    if any(crop):
+        _, _, d, h, w = out.shape
+        out = out[:, :,
+                  crop[0]:d - crop[1],
+                  crop[2]:h - crop[3],
+                  crop[4]:w - crop[5]]
+    if int(fusion_mode) == 1:
+        out = np.maximum(out, 0)
+    elif int(fusion_mode) != 0:
+        raise ValueError(f"unsupported fusion_mode {fusion_mode}")
+    output_dtype = kwargs.get("output_dtypes", ("float16",))[0]
+    if output_dtype == "float16":
+        return np.clip(out, -65504, 65504).astype(np.float16)
+    if output_dtype in ("float", "float32"):
+        return out.astype(np.float32)
+    raise ValueError(f"unsupported output dtype {output_dtype}")
+
+
 def extend_conv_transpose_golden(
     input_size,
     x,
@@ -278,6 +332,13 @@ def extend_conv_transpose_golden(
         input_dtypes, output_dtypes.
     """
     import torch
+
+    # FP16 non-quantized cases (cls2 / Direct FZG): plain float conv_transpose3d,
+    # no fixpipe dequant coefficient applies.
+    input_dtypes = kwargs.get("input_dtypes", None)
+    if input_dtypes is not None and "float16" in [str(d).lower() for d in input_dtypes[1:3]]:
+        return _fp16_golden(x, filter, bias, kwargs, strides, pads, dilations, groups,
+                            data_format, output_padding, fusion_mode)
 
     input_formats = kwargs.get(
         "input_formats", [NCDHW_FORMAT, NCDHW_FORMAT, NCDHW_FORMAT]

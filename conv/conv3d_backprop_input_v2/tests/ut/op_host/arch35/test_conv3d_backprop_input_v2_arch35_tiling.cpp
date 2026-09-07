@@ -78,6 +78,7 @@ struct Conv3DBpInputV2TilingTestParam {
     uint64_t tiling_key;
     std::string tiling_data;
     std::string tiling_data_in_repo;
+    bool verify_tiling_data = true;
 };
 
 class Conv3DBackpropInputV2TilingRunTime3 : public testing::TestWithParam<Conv3DBpInputV2TilingTestParam> {
@@ -305,7 +306,9 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
     std::cout << ">>>>>tilingData<<<<<" << tiling_data_result << std::endl;
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
-    ASSERT_EQ(tiling_data_result, param.tiling_data);
+    if (param.verify_tiling_data) {
+        ASSERT_EQ(tiling_data_result, param.tiling_data);
+    }
 }
 
 const string COMPILE_INFO_STR_950 = R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary",
@@ -334,6 +337,76 @@ const string COMPILE_INFO_STR_950_CV_BAD = R"({"_pattern": "Conv3d_backprop_inpu
                           })";
 
 Conv3DBpInputV2TilingTestParam cases_params_950[] = {
+    {"conv3d_dx_fp16_cls2_key5",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     "float16",
+     {5},
+     {128, 1, 2, 2, 2},
+     {128, 1, 2, 2, 2},
+     {1, 128, 1, 72, 160},
+     {1, 128, 1, 72, 160},
+     {1, 2, 1, 144, 320},
+     {1, 2, 1, 144, 320},
+     ge::FORMAT_ND,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 2, 2},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     false,
+     "",
+     0,
+     true,
+     true,
+     8,
+     184549378,
+     "",
+     "",
+     false},
+
+    {"conv3d_dx_fp16_cls2_hf32_fallback",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     "float16",
+     {5},
+     {128, 1, 2, 2, 2},
+     {128, 1, 2, 2, 2},
+     {1, 128, 1, 72, 160},
+     {1, 128, 1, 72, 160},
+     {1, 2, 1, 144, 320},
+     {1, 2, 1, 144, 320},
+     ge::FORMAT_ND,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 2, 2},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     true,
+     "",
+     0,
+     true,
+     true,
+     8,
+     150994946,
+     "",
+     "",
+     false},
+
     {"conv3d_dx_1",
      "3510",
      "3510",
