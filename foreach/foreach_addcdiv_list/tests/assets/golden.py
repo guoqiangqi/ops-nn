@@ -166,18 +166,20 @@ class ForeachAddcdivListKernelSpec:
 __spec__ = {
     "foreach_addcdiv_list": "ForeachAddcdivListKernelSpec",
     "aclnnForeachAddcdivList": "ForeachAddcdivListAclnnSpec",
+    "torch._foreach_addcdiv": "ForeachAddcdivListTorchSpec",
 }
 
 
 def _tp_one(t):
-    """aclnn 通路: 框架传入的已是设备侧 torch.Tensor, 不经 numpy。"""
+    """Golden 始终在 CPU 计算，不使用被测 NPU 生成参考结果。"""
     t = t if isinstance(t, torch.Tensor) else torch.as_tensor(t)
+    t = t.detach().cpu()
     return t.to(torch.float32) if t.dtype in (torch.float16, torch.bfloat16) else t
 
 
 def _tp_scalars(v):
     if isinstance(v, torch.Tensor):
-        return [float(x) for x in v.reshape(-1)]
+        return [float(x) for x in v.detach().cpu().reshape(-1)]
     return [float(x) for x in v]
 
 
@@ -216,8 +218,11 @@ class ForeachAddcdivListAclnnSpec:
     tolerance = _TOL_KERNEL
 
 
-# 通路交付情况
-# 已注册: kernel + GEIR(复用 kernel spec) + aclnn
-# 未在 __spec__ 中注册:
-# e2e / TensorFlow / ONNX / 融合 pass: 均未交付——算子目录下无 framework/ 插件、
-# 无 graph pass, 也未发现 torch_npu eager/aten 绑定到该 aclnn 接口。
+class ForeachAddcdivListTorchSpec:
+    """E2E Tensor/ScalarList overload: 无 ACLNN out 参数，返回 TensorList。"""
+
+    @staticmethod
+    def golden(self, tensor1, tensor2, scalars, **kwargs):
+        return ForeachAddcdivListAclnnSpec.golden(
+            self, tensor1, tensor2, scalars, **kwargs
+        )
