@@ -77,7 +77,7 @@ TEST_F(EluProtoTest, elu_infershape_diff_test)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(output_shape_0, input_shape_0);
+    EXPECT_EQ(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0), input_shape_0);
 }
 
 TEST_F(EluProtoTest, elu_infershape_same_test)
@@ -105,5 +105,5 @@ TEST_F(EluProtoTest, elu_infershape_same_test)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(output_shape_0, input_shape_0);
+    EXPECT_EQ(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0), input_shape_0);
 }
