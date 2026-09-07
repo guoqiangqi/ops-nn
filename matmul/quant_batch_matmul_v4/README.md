@@ -253,3 +253,7 @@
   | 调用方式   | 样例代码           | 说明                                         |
   | ---------------- | --------------------------- | --------------------------------------------------- |
   | aclnn接口  | [test_aclnn_quant_matmul_v5](examples/arch35/test_aclnn_quant_matmul_v5_f8f4_nd.cpp) | 通过<br>[aclnnQuantMatmulV5](docs/aclnnQuantMatmulV5.md)<br>等方式调用QuantBatchMatmulV4算子。 |
+
+## 图融合规则
+
+- [QuantBatchMatmulV4ToV3FusionPass](docs/QuantBatchMatmulV4ToV3FusionPass.md)
