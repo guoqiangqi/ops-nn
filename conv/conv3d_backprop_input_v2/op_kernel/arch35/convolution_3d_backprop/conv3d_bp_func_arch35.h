@@ -594,12 +594,12 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf* self)
     if ASCEND_IS_AIC_SCALAR {
         // 全载场景，如果Tensor已经被载入了，进行释放
         if (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_ && !self->ctx.isLoadB1_) {
-            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
+            SetFlag<HardEvent::MTE1_MTE2>(GetB1EventIdByFlag<Intf>(self, self->ctx.b1PingPongFlag_));
             self->ctx.isLoadB1_ = true;
         }
 
         if (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_ && !self->ctx.isLoadA1_) {
-            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1EventId_);
+            SetFlag<HardEvent::MTE1_MTE2>(GetA1EventIdByFlag<Intf>(self, self->ctx.a1PingPongFlag_));
             self->ctx.isLoadA1_ = true;
         }
     }
@@ -643,26 +643,28 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
 }
 
 template <class Intf>
-static __aicore__ inline void ComputeStart(Intf* self, LocalTensor<typename Intf::L0cT>& l0c)
+static __aicore__ inline event_t ComputeStart(Intf* self, LocalTensor<typename Intf::L0cT>& l0c)
 {
+    event_t l0cEventId = GetL0cEventIdByFlag<Intf>(self, self->ctx.l0cPingPongFlag_);
     if ASCEND_IS_AIC_SCALAR {
         InitMmadParams<Intf>(self);
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
-        self->ctx.curL0cEventId_ = GetL0cEventIdByFlag<Intf>(self, self->ctx.l0cPingPongFlag_);
-        WaitFlag<HardEvent::FIX_M>(self->ctx.curL0cEventId_);
+        WaitFlag<HardEvent::FIX_M>(l0cEventId);
         l0c = (self->ctx.l0cPingPongFlag_ == 0) ? self->ctx.l0cPong_.template Get<typename Intf::L0cT>()
                                                  : self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
     }
 
     CrossCoreSetHead<Intf>(self);
+    return l0cEventId;
 }
 
 template <class Intf>
-static __aicore__ inline void ComputeEnd(Intf* self, LocalTensor<typename Intf::L0cT>& l0c, uint8_t l0PingPongFlag)
+static __aicore__ inline void ComputeEnd(Intf* self, LocalTensor<typename Intf::L0cT>& l0c, uint8_t l0PingPongFlag,
+                                         event_t l0cEventId)
 {
     if ASCEND_IS_AIC_SCALAR {
-        SetFlag<HardEvent::M_FIX>(self->ctx.curL0cEventId_);
+        SetFlag<HardEvent::M_FIX>(l0cEventId);
     }
 
     self->ctx.l0PingPongFlag_ = l0PingPongFlag;
@@ -680,13 +682,13 @@ static __aicore__ inline void NoNeedComputeHandle(Intf* self)
     LocalTensor<typename Intf::SrcAT> l0a;
     LocalTensor<typename Intf::SrcBT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
-    ComputeStart<Intf>(self, l0c);
+    event_t l0cEventId = ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     // 有bias场景 加bias再退出
     ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
     self->ctx.needComputeFlag_ = true;
     FreeFullLoadL1Tensor<Intf>(self);
-    ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
+    ComputeEnd<Intf>(self, l0c, l0PingPongFlag, l0cEventId);
 }
 
 template <class Intf, bool hasBias>
@@ -700,14 +702,14 @@ static __aicore__ inline void Compute(Intf* self)
     LocalTensor<typename Intf::SrcAT> l0a;
     LocalTensor<typename Intf::SrcBT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
-    ComputeStart<Intf>(self, l0c);
+    event_t l0cEventId = ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
         ComputeForNoTilingHWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
     } else {
         ComputeForTilingHkWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
     }
-    ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
+    ComputeEnd<Intf>(self, l0c, l0PingPongFlag, l0cEventId);
 }
 
 template <class Intf>

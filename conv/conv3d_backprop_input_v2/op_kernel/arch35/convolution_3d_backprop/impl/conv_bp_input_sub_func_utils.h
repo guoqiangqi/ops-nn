@@ -34,14 +34,15 @@ constexpr uint8_t FLAG_MTE1_ID_2 = 7;
 constexpr uint8_t FLAG_FIXP_ID = 8;
 constexpr uint8_t FLAG_MTE2_VEC_ID = 9;
 // 各方向事件池内 ID 互不重复；M_MTE1 的 0/1/2 由框架预留
-constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(0);
-constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(1);
-constexpr event_t EVENT_ID_B1_PING = static_cast<event_t>(2);
-constexpr event_t EVENT_ID_B1_PONG = static_cast<event_t>(3);
+// ping/pong 编号满足 id==flag（B1 为 B1_PONG+flag），事件选择无需分支
+constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(1);
+constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(0);
+constexpr event_t EVENT_ID_B1_PING = static_cast<event_t>(3);
+constexpr event_t EVENT_ID_B1_PONG = static_cast<event_t>(2);
 constexpr event_t EVENT_ID_BIAS_L1 = static_cast<event_t>(4); // MTE1_MTE2
 constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(4); // MTE2_MTE1
-constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(0); // FIX_M / M_FIX
-constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(1);
+constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(1); // FIX_M / M_FIX
+constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(0);
 constexpr event_t EVENT_ID_L0A_PING = static_cast<event_t>(0); // MTE1_M / M_MTE1
 constexpr event_t EVENT_ID_L0A_PONG = static_cast<event_t>(1);
 constexpr event_t EVENT_ID_BT = static_cast<event_t>(3);     // M_MTE1

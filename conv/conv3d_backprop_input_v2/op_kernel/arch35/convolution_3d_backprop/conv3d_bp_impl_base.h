@@ -84,9 +84,6 @@ public:
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, biasBTTBuf_, TPosition::C2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0bBuf_, TPosition::B2);
-        DEFINE_STUCT_FIELD(event_t, curA1EventId_);
-        DEFINE_STUCT_FIELD(event_t, curB1EventId_);
-        DEFINE_STUCT_FIELD(event_t, curL0cEventId_);
         DEFINE_STUCT_FIELD(uint8_t, a1PingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, b1PingPongFlag_);
         DEFINE_STUCT_FIELD(uint32_t, aMatrixByteSize_);
