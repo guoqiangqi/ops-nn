@@ -1669,8 +1669,8 @@ __aicore__ SingleRowGather / MultiRowGather / MultiDepGather / MultiNcGather
 
 **已知待办**（后续工作项）：
 - ~~pad 路径（DupAndCopyToCalcBuffer 等价物 + GM 边界处理）~~ → 已实现，见 §4.2.9
-- stride>1 时 GM 偏移与 NCDHW `PStart×stride` 约定的一致性验证（ST 仲裁）
-- 反向 Scatter（复用 `GradientAcc/FilterMask/IndexConvNdhwc`）
+- ~~stride>1 时 GM 偏移与 NCDHW `PStart×stride` 约定的一致性验证（ST 仲裁）~~ → 审查确认为确定性错误（非验证问题）：PStart/PEnd 语义被替换，仅 `stride==1 && pad==0` 正确，见 §4.2.10
+- 反向 Scatter（复用 `GradientAcc/FilterMask/IndexConvNdhwc`；实现前置条件：§4.2.10 方案 A 的重算区间口径）
 
 ##### 4.2.9 pad 处理设计（已实现）
 
@@ -1970,6 +1970,152 @@ if (repeatElm >= DOUBLE * hOutputActual_ * wOutputActual_ * cInput_) {
 ```
 
 本算子 `ForwardComputeTile` 的四级级联即此模式加 D 维度扩展（`>=2*ndhwc → MultiNc / >=2*dhwc → MultiDep / >=2*hwc → MultiRow / else SingleRow`）。
+
+##### 4.2.10 正向实现审查结论与正向 pool3d 参照对照（stride/pad 修正方案）
+
+> 状态：**方案 A 已实施**（代码已合入，见下方实施记录）。核心结论：原实现仅在 `stride==1 && pad==0` 时正确；
+> dilation 已由 tiling `IsCapable` 限制为 1，不受影响。本节记录根因、正向 pool3d（`pool_3d_common`）
+> 对应模板的正确写法与修复方案，作为 stride/pad 修正与反向 Scatter 实现的依据。
+>
+> **实施记录**：参照 2D `max_pool_grad_nchw_backward_base.h` 模式重构——新增
+> `max_pool3d_grad_ndhwc_impl_scatter.h` 中的 `MaxPool3DGradNDHWCBackwardBase` 反向基类
+> （唯一 ScalarCompute + NCDHW 版 PStart/PEnd + CopyInGrad/CopyOut/ProcessNoArgmaxBlock/Backward 骨架，
+> 四级 Scatter VF 保持 TODO）；`MaxPool3DGradNDHWCSmallKernel`（gather/BigC）与
+> `MaxPool3DGradNDHWCBigKernel`（原 impl_big_kernel 迁出）均继承之；循环/缓冲/argmax 布局全量切换到
+> 重算数 N' 口径，锚点 = `o0*s - pad`，GM 起点 = `max(0, o0*s - pad)`；tiling `inputBufferSize` 改期望口径、
+> `argmax/gradBufferSize` 改重算数口径；入口按 `isBigKernel` 分派两类。kernel 侧 bisheng 编译通过；
+> tiling UT（缓冲口径/pad isCheckRange/bigKernel 分派）通过。
+
+**一、问题清单**
+
+**P1（Critical）PStart/PEnd 语义被替换，origin / GM 偏移 / pad 六向偏移错误**
+
+tiling 切分空间是 orig_x 坐标（本算子输出 = 前向输入）：`pool_grad_common/op_host/arch35/pool3d_grad_ncdhw_small_kernel_tiling.cpp:231-233`
+（`wOutputOuter = CeilDiv(wX, wOutputInner)`，NDHWC 共用基类同款），tile 为 orig_x 区间 `[x0, x0+N)`。
+
+NCDHW 参考约定（design A，自洽）：
+
+- `PStart/PEnd`（`max_pool3d_grad_small_kernel_scatter.h:157-170`）：orig_x 坐标 → **前向输出序号区间** `[o0, o1)`
+  （窗口与 tile 的 y 区间相交的所有输出）。`dArgmax=dGrad`（前向输出维）作 PEnd 的 pooledSize 与此配套。
+- gather 循环跑**重算数** `dArgmaxActual_ = o1 - o0`（`max_pool3d_grad_small_kernel_impl_gather.h:184-185` 等）；
+  UB 输入 extent `(重算数-1)*s + k`。
+- origin = `o0*s - pad`（unclamped，`max_pool3d_grad_small_kernel_impl_gather.h:176-178`）。
+- GM 读起点 = `max(0, o0*s - pad)`，pad 时有 **-pad 补偿块**（`max_pool3d_grad_small_kernel.h:533-539`）。
+- scatter 用 `FilterMask3D`/`IS_CHECK_RANGE` 把 argmax ∉ `[x0, x_last]` 的贡献 mask 掉。
+
+NDHWC 现状（错误）：移植时把 PStart/PEnd 换成了 `max_pool_grad_with_argmax_base_common.h` 的"输出→输入 clamp"
+公式（`ndhwc_impl_gather.h:773-786`：`max(0, idx*s - pad)` / `min(idx*s - pad + 1, dGrad)`），返回的是
+**clamped 输入坐标**；但所有使用点仍按"返回值是输出序号 o0"再乘一次 stride：
+
+| 使用点 | 位置 | 错误 |
+|---|---|---|
+| dOrigin/hOrigin/wOrigin ×4 套 | `ndhwc_impl_gather.h:512-514, 583-585, 653-655, 724-726` | `Start*s - pad`，Start 已是输入坐标 → 二次乘 stride |
+| forwardInputOffset_ | `ndhwc_impl_gather.h:852-860` | 应为 `Start*plane`，实为 `Start*s*plane` |
+| pad 六向 lRelBound 等 | `ndhwc_impl_gather.h:821-834` | 同上二次变换 |
+| GM -pad 补偿 | **缺失**（无 NCDHW `small_kernel.h:533-539` 等价块） | pad>0 时 GM 起点偏差 pad |
+
+验证样例：
+
+| 场景 | 期望 origin（=`x0*s - pad`） | 现代码 | 结果 |
+|---|---|---|---|
+| s=2, pad=0, x0=3 | 6 | `max(0,6)*2-0 = 12` | 错 |
+| s=1, pad=1, x0=2 | 1 | `max(0,1)*1-1 = 0` | 错 |
+| s=1, pad=0 | x0 | x0 | ✓ |
+
+**P2（Critical）s>1 时 UB 越界**：kernel 输入 tile 宽 `(N-1)*s + k`（`ndhwc_impl_gather.h:803-808`），
+tiling 分配按 `CeilDiv(N+k-1, s)`（`max_pool3d_grad_ndhwc_small_kernel_tiling.cpp:29-31`）。s=2,N=8,k=2 时
+需 16 只分 5 → `inputQue_`/`inputCalcBuff_` 越界读写。s=1 时两口径恰好相等（N+k-1），故未暴露。
+
+**P3（High）scatter 设计洞（design B 无法本地 scatter）**：gather 把 tile 索引直接当前向输出索引用
+（循环跑 `*OutputActual_`，argmax buffer 按 tile 尺寸 sizing，`max_pool3d_grad_ndhwc_small_kernel_tiling.cpp:46-47`）。
+- s=1 且 k>1：tile 末尾输出的 argmax 落在 `[x0+N, x0+N+k-2)` ∈ 相邻 tile 的 y 区间——mask 掉则丢贡献，跨 tile 写则竞态；
+- s>1：还会重算不存在的输出（`>= wGrad` 的输出，循环无 clamp）。
+结论：**必须回到 design A**（重算区间 = `[PStart(x0), PEnd(x_last))`，缓冲按重算数 sizing，scatter mask），
+这正是 NCDHW 采用该约定的原因。
+
+**P4（Medium）`IS_CHECK_RANGE` 模板参数全程未消费**：tiling key 携带该位（`ndhwc tiling GetTilingKey`），
+kernel 无 FilterMask 等价逻辑 → design A 的越界 mask 依赖它，当前是死位。
+
+**P5（Low）**：`CopyValidToCalcVf` 尾段按 `vl` 读取但只存 `tailCols`，末行可能越出 UB 分配 ≤ vl-1 元素
+（只读不写，建议尾行改 masked load，`ndhwc_impl_gather.h:1002-1008`）；`loop2SrcStride = inputStrideD_*sizeof(T)`
+cast uint32 在总元素接近 2^31 时可溢出（`:890`，NCDHW 同款，风险低）；死代码清理项：`ProcessWNDHWCKernel`
+的 `hOffset` 恒 0、`wInputActualAlignedPad_ = wInputActualPad_`、`helpBuf_`、`argmaxGm_`（origY）绑定未用。
+
+**二、正向 pool3d 对应部分怎么写（参照模板）**
+
+位置：`pooling/pool_3d_common/op_kernel/arch35/`（`pool_3d_ndhwc_small_kernel.h`、`pool_3d_ndhwc_small_kernel_pad.h`、
+`pool_3d_ndhwc_big_channel.h`、`pool_3d_ndhwc_big_channel_pad.h`）；tiling：
+`pool_3d_common/op_host/arch35/pool_3d_small_kernel_ndhwc_tiling.cpp`。
+
+正向的 tile 就是**前向输出空间**区间 `[tileOutStart, tileOutStart+N)`，每个输出恰好处理一次（forward 无 scatter
+问题，grad 需在此之上叠加 §四 的重算区间转换）：
+
+```cpp
+// pad 变体（pool_3d_ndhwc_small_kernel_pad.h:296-331）
+expectColStart = wIdx * sW * outUbFactorW;                       // 输出 tile 起点 × stride，一步到位
+wLower = max(expectColStart - lPad, 0);                          // GM 有效区起点（只 clamp 一次）
+wUpper = min(expectColStart + (cols-1)*sW + effectiveKw - lPad, wInDim);
+colStart(UB 放置偏移) = expectColStart >= lPad ? 0 : lPad - expectColStart;  // = max(0, -windowStart)
+→ CopyPad::CopyAndPad<DEFAULT_MODE_NEG_INF>                      // maxpool 填 -inf（avgpool 填 0）
+
+// 非 pad（pool_3d_ndhwc_small_kernel.h:184-200）：窗口天然不越界，直接
+colStart = wIdx * sW * outUbFactorW;                             // 作 GM 起点，无 PStart/clamp
+inCols   = (cols-1)*sW + effectiveKw;                            // 期望 extent（unclamped）
+```
+
+**核心不变量：UB padded tile 位置 0 ↔ 输入坐标 `tileOutStart*s - pad`（unclamped 锚点）；
+clamp 只发生在 GM 读取（`wLower`）与 UB 放置偏移（`colStart`）两处，锚点本身永不二次变换。**
+
+BigC（`pool_3d_ndhwc_big_channel.h`）：
+
+- `C*dtypeSize >= 64B`（`NOT_GATHER_THRESHOLD=64`）走 LoadAlign；同款期望 extent（`:129-133`）
+- **dilation 折进 stride，窗口内不再乘**（`:226-228`）：`colStride = alignC*dW`、`rowStride = inCols*alignC*dH`、
+  `depStride = inRows*inCols*alignC*dD`，`MaxPoolSingleChannel` 内 `CreateAddrReg(dIdx, depStride, ...)` 直接步进
+- `cLoop + tail 无条件执行`（`:251-270`）；pad 版本（`_big_channel_pad.h:292-327`）同一套
+  `expect*Start / wLower / colStart` 锚点逻辑
+
+Tiling（`pool_3d_small_kernel_ndhwc_tiling.cpp`）：
+
+- **inUbSize 按期望口径**，kernel 与 tiling 一致（`DoBlockTiling:239-241`：`inCols = (outUbFactorW-1)*sW + effK`；
+  非切分轴保守取 `max(expect, inDim + pads)`，`:252-255`）
+- `IsCapable` 拒绝 `stride >= 2*effectiveK` 的离散场景（`:83-88`，回落大 kernel/SIMT）
+- `ceilMode` 且无 pad 但窗口越界 → `isPadding_=true` 转 pad 路径（`:106-115`）
+
+**三、逐项修复映射（grad ← 正向公式，以 o0 为"重算 tile 起点"）**
+
+| 项 | 正向写法 | grad 现状 | 修复 |
+|---|---|---|---|
+| GM 起点（无 pad） | `tileOutStart*s` | `Start*s*plane`（Start 已是输入坐标，二次乘） | `o0*s*plane` |
+| GM 起点（pad） | `max(0, tileOutStart*s - pad)` | 无 -pad 补偿块 | NCDHW `small_kernel.h:533-539` 等价补偿块 |
+| UB 锚点 / argmax origin | `tileOutStart*s - pad`（unclamped） | `PStart(x0)*s - pad`（二次变换） | `wOrigin = o0*s - pad`；现有 `leftOffset=max(0,-windowStart)` 等六向量由锚点直接推出 |
+| 输入 extent | kernel 与 tiling 一致 `(N-1)*s+k` | kernel ✓，tiling 用 `CeilDiv(N+k-1,s)` | tiling 改期望口径（保守 `max(expect, inDim+pads)`） |
+| BigC 步长 | dilation 折进 stride | 同 ✓ | 不改；`curOutD/H/W` 绝对坐标改为 `o0 + d` |
+| -inf 物化 | `CopyAndPad<NEG_INF>` scatter | 手写 `DupCalcNegInfVf`+`CopyValidToCalcVf` 等价 ✓ | 保留，仅修锚点 |
+| stride 离散场景 | IsCapable 拒 `stride >= 2*effK` | 无限制 | 建议加同款 guard |
+
+**四、grad 特有部分（正向没有，需与 NCDHW grad 对齐）**
+
+1. **重算区间来源**：正向 tile 即输出区间，无需转换；grad 的 y 所有权在 orig_x 区间 `[x0, x_last)`，
+   重算输出区间 `[o0, o1)` 必须由 **NCDHW 版 PStart/PEnd**（`max_pool3d_grad_small_kernel_scatter.h:157-170`）
+   算出。拿到 o0/o1 之后，"o0 当作 tileOutStart"，§二/§三 的正向公式原样套用。
+2. **scatter 越界 mask**：重算区间 ⊇ y 区间，需 `IS_CHECK_RANGE` + `FilterMask3D`（NCDHW 模式），
+   bounds = `[x0, x_last)`。这也是 argmax/grad buffer 必须按**重算数**（而非 tile 数）sizing 的原因——
+   对齐 NCDHW tiling（`max_pool3d_grad_small_kernel_tiling.cpp:50-51` 的 `dInputInner/hInputInner/wInputInner` 口径）。
+
+**五、修复方案**
+
+**方案 A（对齐 NCDHW design A，推荐）**：
+
+1. kernel：换回 NCDHW 版 PStart/PEnd；四级 Gather 级联与循环改跑重算数（`dArgmaxActual_` 等，NCDHW
+   `dOutputReal_ = dArgmaxActual_` 同款）；origin = `o0*s - pad`；GM 起点补 -pad 补偿块；BigC `curOut*` 改 `o0 + d`。
+2. tiling：`inputBufferSize` 改期望口径；argmax/grad buffer 改重算数口径；新增 `isCheckRange` 判定（窗口跨界时置 1）。
+3. scatter：实现 `FilterMask3D`（bounds = `[x0, x_last)`）后按 §6 计划落地。
+   改动面 = forward + tiling + scatter，是 scatter 可本地实现的前提。
+
+**方案 B（最小止血，非终点）**：`IsCapable` 先加 `stride==1 && pad==0` 限制（dilation 已限 1），design-B 公式
+修正为直接用 `xAxisIndex_*OutputInner*s - pad`；s>1/pad>0 场景回落 SIMT。注意：**design B 在 k>1 时仍有
+tile 边界 scatter 洞（P3）**，故方案 B 只保证 forward 在受限场景正确，反向 Scatter 仍需方案 A 的重算区间
+口径才能实现。
 
 #### 4.3 代码结构
 

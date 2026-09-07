@@ -43,8 +43,9 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
                                    wInputInner * cAligned * baseData.inputBytes;
         splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner *
                                      splitData.hOutputInner * splitData.wOutputInner * cAligned * FLOAT32_SIZE;
-        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * splitData.dOutputInner *
-                                     splitData.hOutputInner * splitData.wOutputInner * baseData.indexBytes;
+        // argmax dense [n][d'][h'][w'][C]，d'/h'/w' 为重算数（NCDHW PStart/PEnd 区间），上界 dInputInner 等
+        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner *
+                                     hInputInner * wInputInner * baseData.indexBytes;
 
         int64_t mergeBufSize = std::max(MERGE_BUF_ALIGN, cAligned * baseData.inputBytes);
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + mergeBufSize;
@@ -53,21 +54,31 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
         int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
         splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
     } else {
-        splitData.inputBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
-                                    wInputInner * cAligned * baseData.inputBytes;
+        // inputBufferSize：期望（unclamped）口径，上界 (N + (k-1)*dil*2)，覆盖重算数 N' 的 (N'-1)*s + effK
+        // （镜像 NCDHW max_pool3d_grad_small_kernel_tiling.cpp 同款公式）
+        int64_t dInExpect = splitData.dOutputInner +
+                            (inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation * DOUBLE_BUFFER;
+        int64_t hInExpect = splitData.hOutputInner +
+                            (inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation * DOUBLE_BUFFER;
+        int64_t wInExpect = splitData.wOutputInner +
+                            (inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation * DOUBLE_BUFFER;
+        splitData.inputBufferSize = splitData.nOutputInner * dInExpect * hInExpect *
+                                    wInExpect * cAligned * baseData.inputBytes;
+        // grad 按重算区间加载：[n][d'][h'][w'][cAligned]
         splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
                                    wInputInner * cAligned * baseData.inputBytes;
         splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner *
                                      splitData.hOutputInner * splitData.wOutputInner * cAligned * FLOAT32_SIZE;
-        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * splitData.dOutputInner *
-                                     splitData.hOutputInner * splitData.wOutputInner * baseData.indexBytes;
-        
+        // argmax dense [n][d'][h'][w'][C]，重算数口径
+        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner *
+                                     hInputInner * wInputInner * baseData.indexBytes;
+
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
-        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + 
+        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER +
                                splitData.outputBufferSize * DOUBLE_BUFFER;
         int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
         splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
-        
+
         if (baseData.isPad) {
             splitData.totalBufferSize += splitData.inputBufferSize;
         }
@@ -78,7 +89,9 @@ bool MaxPool3DGradNDHWCTilingImpl::IsMeetUBSize()
 {
     DoBufferCalculate();
     if (baseData.inputBytes == FLOAT16_SIZE) {
+        // fp16 gather 索引 uint16：input（正向 gather）与 grad（反向 scatter）均不得超 65535 元素
         return splitData.totalBufferSize <= baseData.availableUb &&
+               splitData.inputBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes &&
                splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
     }
     return splitData.totalBufferSize <= baseData.availableUb;

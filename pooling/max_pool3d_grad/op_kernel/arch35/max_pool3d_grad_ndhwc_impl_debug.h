@@ -63,11 +63,11 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
                      (long long)tilingData_.base.wStride, (long long)cAligned_);
 
     NDHWC_DBG_PRINTF("[SCALAR][b%d][loop%lld] padIn(d=%lld,h=%lld,w=%lld) step(nc=%lld,d=%lld,h=%lld)"
-                     " flag(bigK=%lld,bigC=%d,pad=%d) vlT2=%lld argmaxBytes=%lld\n",
+                     " flag(bigC=%d,pad=%d) vlT2=%lld argmaxBytes=%lld\n",
                      (int32_t)blockIdx_, (long long)loopNum,
                      (long long)dInputActualPad_, (long long)hInputActualPad_, (long long)wInputActualPad_,
                      (long long)ncBaseStep_, (long long)dBaseStep_, (long long)hBaseStep_,
-                     (long long)isBigKernel_, (int32_t)isBigC_, (int32_t)isPad_,
+                     (int32_t)isBigC_, (int32_t)isPad_,
                      (long long)vlT2_, (long long)argmaxBufferSize_);
 }
 
@@ -80,12 +80,12 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 {
     PipeBarrier<PIPE_ALL>();   // 向量 store 对标量读可见
 
-    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
+    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
 
     int64_t C = cOutputActual_;
-    int64_t wc = wOutputActual_ * C;
-    int64_t hwc = hOutputActual_ * wc;
-    int64_t dhwc = dOutputActual_ * hwc;
+    int64_t wc = wArgmaxActual_ * C;
+    int64_t hwc = hArgmaxActual_ * wc;
+    int64_t dhwc = dArgmaxActual_ * hwc;
     int64_t actualCount = nOutputActual_ * dhwc;
 
     int64_t hIn = tilingData_.base.hOutput;
@@ -105,9 +105,10 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 
         int64_t outN = nAxisIndex_ * tilingData_.base.highAxisInner + nIdx;
         int64_t outC = cAxisIndex_ * tilingData_.cOutputInner + cIdx;
-        int64_t outD = dAxisIndex_ * tilingData_.base.dOutputInner + dIdx;
-        int64_t outH = hAxisIndex_ * tilingData_.base.hOutputInner + hIdx;
-        int64_t outW = wAxisIndex_ * tilingData_.base.wOutputInner + wIdx;
+        // argmax dense 布局按重算数 [n][d'][h'][w'][C]，全局输出坐标 = o0 + 局部序号
+        int64_t outD = dArgmaxActualStart_ + dIdx;
+        int64_t outH = hArgmaxActualStart_ + hIdx;
+        int64_t outW = wArgmaxActualStart_ + wIdx;
 
         if (val < 0) {
             NDHWC_DBG_PRINTF("[ARGMAX][b%d][loop%lld][i=%lld] out(n=%lld,c=%lld,d=%lld,h=%lld,w=%lld)"

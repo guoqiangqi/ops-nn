@@ -9,10 +9,11 @@
  */
 
 /*!
- * \file max_pool3d_grad_ndhwc_impl_big_kernel.h
- * \brief NDHWC Big Kernel 正向实现（逐输出位置 MaxPool + argmax）
+ * \file max_pool3d_grad_ndhwc_big_kernel.h
+ * \brief NDHWC Big Kernel 正向实现（逐输出位置 MaxPool + argmax，继承 backward base）
  *
- * 一次处理一个输出空间位置 (n, dOut, hOut, wOut) 的完整 kernel 窗口（含全部 C 通道）：
+ * 一次处理一个重算输出位置 (n, dOut, hOut, wOut) 的完整 kernel 窗口（含全部 C 通道）：
+ *  - 重算区间 [o0, o1) 由基类 ScalarCompute 的 NCDHW PStart/PEnd 给出（重算数 N'）
  *  - CopyInWindow: UB 布局 [curKD][curKH][curKW][cAligned]，每行 = W×C 连续（C 对齐填充）
  *  - ComputeSingleArgmaxVF: lane = C 通道向量化，行循环 = kD*kH*kW 个窗口位置，
  *    per-lane 跟踪 D/H/W 坐标；argmax 为输入空间 DHW 线性索引（不含 C），
@@ -24,29 +25,166 @@
  * __aicore__ 函数只做编排（循环 / 队列 / 指针 / 标量）。
  */
 
-#ifndef MAX_POOL3D_GRAD_NDHWC_IMPL_BIG_KERNEL_H
-#define MAX_POOL3D_GRAD_NDHWC_IMPL_BIG_KERNEL_H
+#ifndef MAX_POOL3D_GRAD_NDHWC_BIG_KERNEL_H
+#define MAX_POOL3D_GRAD_NDHWC_BIG_KERNEL_H
 
-#include "max_pool3d_grad_ndhwc_small_kernel.h"
+#include "max_pool3d_grad_ndhwc_impl_scatter.h"
 
 namespace MaxPool3DGradNDHWCNameSpace {
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+class MaxPool3DGradNDHWCBigKernel : public MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE> {
+    using Base = MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>;
+
+public:
+    __aicore__ inline MaxPool3DGradNDHWCBigKernel() {}
+
+    __aicore__ inline void Init(GM_ADDR origX, GM_ADDR origY, GM_ADDR grad, GM_ADDR y,
+                                const Pool3DGradNDHWCTilingData& tilingData);
+    __aicore__ inline void Process();
+
+    // 引入基类 protected 成员（dependent base 需显式引入后方可无限定访问）
+    using Base::tilingData_;
+    using Base::blockIdx_;
+    using Base::curCoreProcessNum_;
+    using Base::nAxisIndex_;
+    using Base::nOutputActual_;
+    using Base::cOutputActual_;
+    using Base::dArgmaxActual_;
+    using Base::hArgmaxActual_;
+    using Base::wArgmaxActual_;
+    using Base::dArgmaxActualStart_;
+    using Base::hArgmaxActualStart_;
+    using Base::wArgmaxActualStart_;
+    using Base::cAxisGradOffset_;
+    using Base::cAligned_;
+    using Base::cDim_;
+    using Base::vlT2_;
+    using Base::argmaxBufferSize_;
+    using Base::argmaxBuff_;
+    using Base::helpBuf_;
+    using Base::gradGm_;
+    using Base::yGm_;
+    using Base::gradQue_;
+    using Base::outputQue_;
+    using Base::BLOCK_SIZE;
+    using Base::V_REG_SIZE;
+
+private:
+    // 大 kernel 正向方法
+    __aicore__ inline void ForwardBigKernel();
+    __aicore__ inline void CalcKernelSize(int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx,
+                                          int64_t& curKD, int64_t& curKH, int64_t& curKW,
+                                          int64_t& curInOffset, int64_t& curOriginIndex);
+    __aicore__ inline void NoSplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW,
+                                                int64_t curInOffset, int64_t curOriginIndex,
+                                                int64_t argmaxOffset);
+    __aicore__ inline void CopyInWindow(int64_t curInOffset, int64_t curKD, int64_t curKH, int64_t curKW);
+    __aicore__ inline void InitMergeBuffer(int64_t argmaxOffset, int64_t curOriginIndex);
+    __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW,
+                                              int64_t curInOffset, int64_t curOriginIndex,
+                                              int64_t argmaxOffset);
+    template <bool MERGE>
+    __aicore__ inline void ComputeSingleArgmax(int64_t curKD, int64_t curKH, int64_t curKW,
+                                               int64_t curInOffset, int64_t curOriginIndex,
+                                               int64_t argmaxOffset);
+    // 大 kernel 向量体（VF 纯参数，不访问成员）
+    __simd_vf__ inline void InitMergeBufferVF(
+        __ubuf__ T* maxValAddr, __ubuf__ INDEX_T* argmaxAddr, uint32_t C, int32_t curOriginIndex);
+    __simd_vf__ inline void ComputeSingleArgmaxVF(
+        __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, __ubuf__ T* maxValAddr,
+        uint16_t kd, uint16_t kh, uint16_t kw, uint16_t cAligned, uint32_t C,
+        int32_t od, int32_t oh, int32_t ow,
+        int32_t dDil, int32_t hDil, int32_t wDil,
+        int32_t hwIn, int32_t wIn, uint32_t doMerge);
+
+    TPipe pipe_;
+    GlobalTensor<T> xGm_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
+    // MERGE 缓冲：per-c 跨块最大值（T 域）
+    TBuf<TPosition::VECCALC> maxValBuf_;
+    int64_t maxCount_ = 0;
+};
+
+// ==================== Init / Process ====================
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::Init(
+    GM_ADDR origX, GM_ADDR origY, GM_ADDR grad, GM_ADDR y,
+    const Pool3DGradNDHWCTilingData& tilingData)
+{
+    (void)origY;
+    Base::ParseTilingData(tilingData);
+
+    Base::blockIdx_ = GetBlockIdx();
+    if (Base::blockIdx_ >= tilingData_.base.usedCoreNum) {
+        return;
+    }
+    Base::curCoreProcessNum_ = (Base::blockIdx_ + 1 == tilingData_.base.usedCoreNum) ?
+                               tilingData_.base.tailCoreProcessNum : tilingData_.base.normalCoreProcessNum;
+
+    xGm_.SetGlobalBuffer((__gm__ T*)origX);
+    Base::gradGm_.SetGlobalBuffer((__gm__ T*)grad);
+    Base::yGm_.SetGlobalBuffer((__gm__ T*)y);
+
+    // 单窗口 input buffer（inputBufferSize = kernelVolume * cAligned）
+    pipe_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
+    // MERGE 缓冲：per-c 跨块最大值（T 域），仅窗口超限时使用
+    int64_t blockElems = BLOCK_SIZE / sizeof(T);
+    int64_t cAlignedMax = (tilingData_.cOutputInner + blockElems - 1) / blockElems * blockElems;
+    int64_t mergeBufSize = (cAlignedMax * static_cast<int64_t>(sizeof(T)) > MERGE_BUF_ALIGN)
+                               ? cAlignedMax * static_cast<int64_t>(sizeof(T))
+                               : static_cast<int64_t>(MERGE_BUF_ALIGN);
+    pipe_.InitBuffer(maxValBuf_, static_cast<uint32_t>(mergeBufSize));
+
+    pipe_.InitBuffer(Base::argmaxBuff_, tilingData_.base.argmaxBufferSize);
+    pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER);
+    pipe_.InitBuffer(Base::gradQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.gradBufferSize));
+    pipe_.InitBuffer(Base::outputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.outputBufferSize));
+
+    maxCount_ = tilingData_.base.inputBufferSize / sizeof(T);
+}
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::Process()
+{
+    if (Base::blockIdx_ >= tilingData_.base.usedCoreNum) {
+        return;
+    }
+
+    for (int64_t loopNum = 0; loopNum < Base::curCoreProcessNum_; ++loopNum) {
+        Base::ScalarCompute(loopNum);
+
+        // 重算区间为空：该 tile 的 y 位置无覆盖输出窗口，直接清零
+        if (dArgmaxActual_ == 0 || hArgmaxActual_ == 0 || wArgmaxActual_ == 0) {
+            Base::ProcessNoArgmaxBlock();
+            continue;
+        }
+
+        ForwardBigKernel();
+
+        Base::CopyInGrad();
+        Base::Backward();
+        Base::CopyOut();
+    }
+}
 
 // ==================== ForwardBigKernel ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ForwardBigKernel()
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ForwardBigKernel()
 {
-    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
+    LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
     Duplicate(argmaxLocal, INDEX_T(-1), argmaxBufferSize_ / sizeof(INDEX_T));
     PipeBarrier<PIPE_ALL>();
 
-    const int64_t tileHW = hOutputActual_ * wOutputActual_;
-    const int64_t tileDHW = dOutputActual_ * tileHW;
+    const int64_t tileHW = hArgmaxActual_ * wArgmaxActual_;
+    const int64_t tileDHW = dArgmaxActual_ * tileHW;
 
     for (int64_t n = 0; n < nOutputActual_; ++n) {
-        for (int64_t dIdx = 0; dIdx < dOutputActual_; ++dIdx) {
-            for (int64_t hIdx = 0; hIdx < hOutputActual_; ++hIdx) {
-                for (int64_t wIdx = 0; wIdx < wOutputActual_; ++wIdx) {
+        for (int64_t dIdx = 0; dIdx < dArgmaxActual_; ++dIdx) {
+            for (int64_t hIdx = 0; hIdx < hArgmaxActual_; ++hIdx) {
+                for (int64_t wIdx = 0; wIdx < wArgmaxActual_; ++wIdx) {
                     int64_t curKD = 0;
                     int64_t curKH = 0;
                     int64_t curKW = 0;
@@ -57,8 +195,9 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
                         continue;
                     }
 
-                    // argmax dense [n][d][h][w][C] 的 pos 平面偏移
-                    const int64_t argmaxOffset = n * tileDHW + dIdx * tileHW + hIdx * wOutputActual_ + wIdx;
+                    // argmax dense [n][d'][h'][w'][C] 的 pos 平面偏移（d'/h'/w' 为重算数）
+                    const int64_t argmaxOffset = n * tileDHW + dIdx * tileHW +
+                                                 hIdx * wArgmaxActual_ + wIdx;
 
                     // 窗口占用（含 C 对齐填充）不超过单窗口缓冲则整窗处理
                     if (curKD * curKH * curKW * cAligned_ <= maxCount_) {
@@ -76,7 +215,7 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 // ==================== CalcKernelSize ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::CalcKernelSize(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::CalcKernelSize(
     int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx,
     int64_t& curKD, int64_t& curKH, int64_t& curKW,
     int64_t& curInOffset, int64_t& curOriginIndex)
@@ -87,9 +226,10 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     const int64_t wIn = tilingData_.base.wOutput;
 
     const int64_t nAbs = nAxisIndex_ * tilingData_.base.highAxisInner + nIdx;
-    const int64_t doAbs = dAxisIndex_ * tilingData_.base.dOutputInner + dIdx;
-    const int64_t hoAbs = hAxisIndex_ * tilingData_.base.hOutputInner + hIdx;
-    const int64_t woAbs = wAxisIndex_ * tilingData_.base.wOutputInner + wIdx;
+    // 重算输出的绝对坐标（前向输出空间）
+    const int64_t doAbs = dArgmaxActualStart_ + dIdx;
+    const int64_t hoAbs = hArgmaxActualStart_ + hIdx;
+    const int64_t woAbs = wArgmaxActualStart_ + wIdx;
 
     // 窗口起点（回退前向 pad），裁剪到输入边界
     int64_t od = doAbs * tilingData_.base.dStride - tilingData_.base.padD;
@@ -135,11 +275,13 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 // ==================== CopyInWindow ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::CopyInWindow(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::CopyInWindow(
     int64_t curInOffset, int64_t curKD, int64_t curKH, int64_t curKW)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
     const int64_t C = cOutputActual_;
+    const int64_t strideH = tilingData_.base.wOutput * cDim_;
+    const int64_t strideD = tilingData_.base.hOutput * strideH;
 
     // W 方向连续段 = C 元素；GM 中相邻 W 位置间隔 cDim_（仅 tile 的 C 切片有效）
     DataCopyExtParams copyParam;
@@ -152,10 +294,10 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     // UB 布局 [curKD][curKH][curKW][cAligned]
     LoopModeParams loopParam;
     loopParam.loop1Size = static_cast<uint16_t>(curKH);
-    loopParam.loop1SrcStride = static_cast<uint32_t>(inputStrideH_ * sizeof(T));
+    loopParam.loop1SrcStride = static_cast<uint32_t>(strideH * sizeof(T));
     loopParam.loop1DstStride = static_cast<uint32_t>(curKW * cAligned_ * sizeof(T));
     loopParam.loop2Size = static_cast<uint16_t>(curKD);
-    loopParam.loop2SrcStride = static_cast<uint32_t>(inputStrideD_ * sizeof(T));
+    loopParam.loop2SrcStride = static_cast<uint32_t>(strideD * sizeof(T));
     loopParam.loop2DstStride = static_cast<uint32_t>(curKH * curKW * cAligned_ * sizeof(T));
 
     SetLoopModePara(loopParam, DataCopyMVType::OUT_TO_UB);
@@ -168,7 +310,7 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 // ==================== NoSplitKernelProcess ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::NoSplitKernelProcess(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::NoSplitKernelProcess(
     int64_t curKD, int64_t curKH, int64_t curKW,
     int64_t curInOffset, int64_t curOriginIndex,
     int64_t argmaxOffset)
@@ -180,7 +322,7 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 // ==================== SplitKernelProcess ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::SplitKernelProcess(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::SplitKernelProcess(
     int64_t curKD, int64_t curKH, int64_t curKW,
     int64_t curInOffset, int64_t curOriginIndex,
     int64_t argmaxOffset)
@@ -251,7 +393,7 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 // ==================== InitMergeBuffer ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::InitMergeBufferVF(
+__simd_vf__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::InitMergeBufferVF(
     __ubuf__ T* maxValAddr, __ubuf__ INDEX_T* argmaxAddr, uint32_t C, int32_t curOriginIndex)
 {
     Reg::RegTensor<T> negReg;
@@ -266,11 +408,11 @@ __simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::InitMergeBuffer(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::InitMergeBuffer(
     int64_t argmaxOffset, int64_t curOriginIndex)
 {
     __ubuf__ T* maxValAddr = (__ubuf__ T*)maxValBuf_.Get<T>().GetPhyAddr();
-    __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.Get<INDEX_T>().GetPhyAddr() +
+    __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.template Get<INDEX_T>().GetPhyAddr() +
                                    argmaxOffset * cOutputActual_;
     InitMergeBufferVF(maxValAddr, argmaxAddr, static_cast<uint32_t>(cOutputActual_),
                       static_cast<int32_t>(curOriginIndex));
@@ -280,7 +422,7 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 // ==================== ComputeSingleArgmax ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ComputeSingleArgmaxVF(
+__simd_vf__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ComputeSingleArgmaxVF(
     __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, __ubuf__ T* maxValAddr,
     uint16_t kd, uint16_t kh, uint16_t kw, uint16_t cAligned, uint32_t C,
     int32_t od, int32_t oh, int32_t ow,
@@ -369,13 +511,13 @@ __simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 template <bool MERGE>
-__aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::ComputeSingleArgmax(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ComputeSingleArgmax(
     int64_t curKD, int64_t curKH, int64_t curKW,
     int64_t curInOffset, int64_t curOriginIndex, int64_t argmaxOffset)
 {
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     __ubuf__ T* xAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.Get<INDEX_T>().GetPhyAddr() +
+    __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.template Get<INDEX_T>().GetPhyAddr() +
                                    argmaxOffset * cOutputActual_;
     __ubuf__ T* maxValAddr = (__ubuf__ T*)maxValBuf_.Get<T>().GetPhyAddr();
     (void)curInOffset;
@@ -405,4 +547,4 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 
 } // namespace MaxPool3DGradNDHWCNameSpace
 
-#endif // MAX_POOL3D_GRAD_NDHWC_IMPL_BIG_KERNEL_H
+#endif // MAX_POOL3D_GRAD_NDHWC_BIG_KERNEL_H
