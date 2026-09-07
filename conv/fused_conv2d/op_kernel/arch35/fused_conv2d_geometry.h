@@ -534,7 +534,9 @@ constexpr int L1_USED_BYTES = FM_L1_ELEMS * (int)sizeof(FmT) + MID_L1_ELEMS * (i
                               2 * B_L1_PAD;
 // host 的 tiling 拿共用头那份去和平台报的 L1 大小对；两份必须永远相等，否则
 // tiling 放行的几何和 kernel 实际排的地址就是两回事。
-static_assert(L1_USED_BYTES == FusedConv2dShape::L1_USED_BYTES,
+// 和共用头**同一 dtype** 的那一份比。FusedConv2dShape::L1_USED_BYTES 是 fp16 的
+// 别名，int8 构建下当然不等 —— 要比的是 L1UsedBytes(sizeof(FmT))。
+static_assert(L1_USED_BYTES == FusedConv2dShape::L1UsedBytes((int)sizeof(FmT)),
     "geometry vs shared-header L1 footprint disagree: "
     "the host-side check would no longer guard the kernel address table");
 
@@ -571,7 +573,13 @@ constexpr int Y_GM_ELEMS = COUT2 * HO2 * WO2;       //   774,144 half
 // ---------------------------------------------------------------------------
 static_assert(C0 == 32 / (int)sizeof(FmT), "C0 must be 32 bytes' worth of feature-map elements");
 static_assert(CI % C0 == 0, "Cin must be a whole number of C0s");
-static_assert(C1 == 2, "fp16 下 Cin=32 是两条 NC1HWC0 strip；img2col 靠 l1H 当 strip 间距");
+// 这里原本写死 C1 == 2（"fp16 下 Cin=32 是两条 strip"）。真正的约束不是 C1 的
+// 具体值，而是 **Dn2Nz 写 strip 的间距和 img2col 读 strip 的间距必须一致**：
+//   Dn2Nz    dstNzC0Stride = positions = xRows*WI   -> strip 间距 xRows*WI*C0
+//   img2col  l1H = xRows, l1W = WI                  -> strip 间距 xRows*WI*C0
+// 这是构造上成立的，与 C1 无关。搬运探针也实测过 C1=2（conv1）和 C1=4（conv2）
+// 都对得上（test_fused_conv2d_movement.cpp）。int8 通路的 C1 = 1，更简单。
+static_assert(C1 >= 1 && CI == C1 * C0, "C1 和 Cin/C0 对不上");
 static_assert(COUT1 % C0 == 0, "the fused intermediate's Cin must be a whole number of C0s");
 
 // ---- shape self-consistency ----

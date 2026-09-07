@@ -85,6 +85,25 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
+    // 走哪条通路由 x 的 dtype 决定。两条通路的 C0 不同（fp16 16 / int8 32），
+    // 于是 FRACTAL_Z 的四个维度和 L1 占用都不一样 —— 下面的校验必须跟着走，
+    // 不能再用共用头里那套 fp16 的别名。
+    const auto* xDesc = context->GetInputDesc(0);
+    if (xDesc == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const ge::DataType xDtype = xDesc->GetDataType();
+    if (xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_INT8) {
+        return ge::GRAPH_FAILED;
+    }
+    const bool isFp16 = (xDtype == ge::DT_FLOAT16);
+    const int elemBytes = isFp16 ? 2 : 1;
+    const int64_t c0 = isFp16 ? FusedConv2dShape::FmtF16::C0 : FusedConv2dShape::FmtS8::C0;
+    const int64_t fz1k = isFp16 ? FusedConv2dShape::FmtF16::FZ1_K : FusedConv2dShape::FmtS8::FZ1_K;
+    const int64_t fz1n = isFp16 ? FusedConv2dShape::FmtF16::FZ1_N : FusedConv2dShape::FmtS8::FZ1_N;
+    const int64_t fz2k = isFp16 ? FusedConv2dShape::FmtF16::FZ2_K : FusedConv2dShape::FmtS8::FZ2_K;
+    const int64_t fz2n = isFp16 ? FusedConv2dShape::FmtF16::FZ2_N : FusedConv2dShape::FmtS8::FZ2_N;
+
     // L1 装不装得下，在这里问平台，不要假定。
     //
     // 这个算子把 fm / mid / w1 / w2 / bias 全常驻 L1，地址表是编译期排死的
@@ -94,7 +113,8 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // 现在在 tiling 阶段就拒掉，并把两个数都打出来。
     uint64_t l1Size = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size);
-    if (l1Size != 0 && static_cast<uint64_t>(FusedConv2dShape::L1_USED_BYTES) > l1Size) {
+    const int l1Used = FusedConv2dShape::L1UsedBytes(elemBytes);
+    if (l1Size != 0 && static_cast<uint64_t>(l1Used) > l1Size) {
         OP_LOGE(context->GetNodeName(),
             "fused_conv2d: L1 fits not. HB=%d needs %d bytes "
             "(fm %d + mid %d + w1 %d + w2 %d + bias %d), platform L1 is only %lu bytes. "
@@ -121,6 +141,7 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     }
     const bool hasBias1 = (b1Shape != nullptr);
     const bool hasBias2 = (b2Shape != nullptr);
+
 
     // 两个定点定标属性。越界就拒绝，不夹紧 —— 夹紧只会让结果差一个 2 的幂而不
     // 报错。照 CANN conv2d_v2 的 CheckFixedShiftValueLegal 同样处理。
@@ -164,10 +185,10 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // 是唯一不会自行暴露的 shape 错误，因为 kernel 无论如何都搬固定的字节数。
     bool ok = nDims(xShape) == 4 && dimOr(xShape, 0) == 1 && dimOr(xShape, 1) == CI && dimOr(xShape, 2) == HI &&
               dimOr(xShape, 3) == WI &&
-              nDims(f1Shape) == 4 && dimOr(f1Shape, 0) == FZ1_K && dimOr(f1Shape, 1) == FZ1_N &&
-              dimOr(f1Shape, 2) == 16 && dimOr(f1Shape, 3) == C0 &&
-              nDims(f2Shape) == 4 && dimOr(f2Shape, 0) == FZ2_K && dimOr(f2Shape, 1) == FZ2_N &&
-              dimOr(f2Shape, 2) == 16 && dimOr(f2Shape, 3) == C0 &&
+              nDims(f1Shape) == 4 && dimOr(f1Shape, 0) == fz1k && dimOr(f1Shape, 1) == fz1n &&
+              dimOr(f1Shape, 2) == 16 && dimOr(f1Shape, 3) == c0 &&
+              nDims(f2Shape) == 4 && dimOr(f2Shape, 0) == fz2k && dimOr(f2Shape, 1) == fz2n &&
+              dimOr(f2Shape, 2) == 16 && dimOr(f2Shape, 3) == c0 &&
               (!hasBias1 || dimOr(b1Shape, 0) == COUT1) && (!hasBias2 || dimOr(b2Shape, 0) == COUT2) &&
               nDims(yShape) == 4 && dimOr(yShape, 0) == 1 && dimOr(yShape, 1) == COUT2 &&
               dimOr(yShape, 2) == HO2 && dimOr(yShape, 3) == WO2;
