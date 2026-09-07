@@ -147,7 +147,7 @@ public:
 
                     LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
                     Mul(mulReg0, xReg, rstdReg, maskReg);
-                    // Fuse the projection multiply and subtraction: dy * gamma + (x * rstd) * (-mean).
+                    // 融合投影项的乘法与减法，减少中间结果舍入。
                     AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
                     Mul(dxReg, mulReg2, rstdReg, maskReg);
                     if constexpr (IsSameType<T_X, float>::value) {

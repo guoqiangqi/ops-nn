@@ -272,8 +272,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CalcTilingDataDx()
     usedCoreNumDx_ = Ops::Base::CeilDiv(rows_, blockFactorDx_);
     if (cols_ > DX_UB_FACTOR) {
         tilingKey_ += DX_SPLIT_KEY;
-        // Split-D pairs [0, bodyPart_) with [bodyPart_, cols_). Select the largest power of two
-        // smaller than cols_ so that the first range is not shorter than the second range.
+        // bodyPart_ 取小于 cols_ 的最大二次幂，确保 Split-D 前半段覆盖完整。
         bodyPart_ = 1;
         while (bodyPart_ < Ops::Base::CeilDiv(cols_, TWO)) {
             bodyPart_ *= TWO;
