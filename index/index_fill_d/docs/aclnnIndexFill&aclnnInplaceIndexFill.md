@@ -24,7 +24,7 @@
 ## 功能说明
 
 - 接口功能：沿输入self的给定轴dim，将index指定位置的值使用value进行替换，计算结果是确定的。
-- 示例：输入 self 为：
+- 示例：输入self为：
 
       [[1, 2, 3],
 
@@ -132,7 +132,7 @@
         <td>dim</td>
         <td>输入</td>
         <td>指定了self将要填充的维度。</td>
-        <td>当self为1-8维时，dim 的取值范围在[-self.dim(), self.dim())，当self为0维时，dim 的取值范围在[-1, 1)。</td>
+        <td>当self为1-8维时，dim的取值范围在[-self.dim(), self.dim())，当self为0维时，dim的取值范围在[-1, 1)。</td>
         <td>int64</td>
         <td>-</td>
         <td>-</td>
@@ -265,7 +265,7 @@
       <tr>
       <td>executor</td>
       <td>输入</td>
-      <td>op 执行器，包含了算子计算流程。</td>
+      <td>op执行器，包含了算子计算流程。</td>
       </tr>
       <tr>
       <td>stream</td>
