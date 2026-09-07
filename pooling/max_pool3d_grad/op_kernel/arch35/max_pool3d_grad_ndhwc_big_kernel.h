@@ -905,8 +905,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         // accumulate: Gather + Add + Scatter into y tile
                         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                         __ubuf__ float* yTileAddr = yAddr + nIdx * yTilePerN_;
-                        Reg::Duplicate(accReg, 7.0f, maskF32);
-                        Reg::DataCopyScatter(yTileAddr, accReg, (Reg::RegTensor<uint32_t>&)offReg, maskF32);
+                        Reg::DataCopyGather(accReg, yTileAddr, (Reg::RegTensor<uint32_t>&)amReg, maskF32);
+                        if constexpr (std::is_same<T, float>::value) {
+                            Reg::Add(accReg, accReg, gReg, maskF32);
+                        } else {
+                            Reg::Add(accReg, accReg, gF32Reg, maskF32);
+                        }
+                        Reg::DataCopyScatter(yTileAddr, accReg, (Reg::RegTensor<uint32_t>&)amReg, maskF32);
                     }
                 }
             }
