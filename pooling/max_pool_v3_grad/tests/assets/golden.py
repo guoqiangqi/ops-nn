@@ -10,12 +10,29 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-"""MaxPoolV3Grad golden based on TensorFlow MaxPoolGrad."""
+"""MaxPoolV3Grad golden.
+
+Mirrors the shared MaxPoolGrad SIMT kernel
+(pooling/pool_grad_common/op_kernel/arch35/max_pool_grad_simt.h):
+
+  maxVal = -inf; maxIdx = hStart * W + wStart
+  for h, w in window (row-major, window clipped to the real input):
+      if val > maxVal or isnan(val):
+          maxIdx, maxVal = h * W + w, val
+  out_grad[maxIdx] += grad[window]
+
+NaN therefore propagates: a NaN always wins the comparison, so a window that
+contains NaN routes its gradient to the *last* NaN in scan order.  Ties between
+non-NaN values are resolved first-wins because the comparison is strict.
+orig_output is unused, exactly as in the kernel, which recomputes the argmax
+from orig_input.
+"""
 
 __spec__ = {"max_pool_v3_grad": "MaxPoolV3GradKernelSpec"}
 
 import ast
-import tensorflow as tf
+
+import numpy as np
 
 
 _MISSING = object()
@@ -48,15 +65,10 @@ def _attr(params, name, default=_MISSING):
 
 
 def _tensor(value):
-    try:
-        return tf.convert_to_tensor(value)
-    except (TypeError, ValueError, tf.errors.OpError):
-        dtype = getattr(value, "dtype", None)
-        if str(getattr(dtype, "name", dtype)).lower() == "bfloat16" and hasattr(
-            value, "tolist"
-        ):
-            return tf.convert_to_tensor(value.tolist(), dtype=tf.bfloat16)
-        raise
+    array = np.asarray(value)
+    if array.dtype == np.object_ and hasattr(value, "tolist"):
+        array = np.asarray(value.tolist())
+    return array
 
 
 def _spatial(value, data_format):
@@ -79,8 +91,8 @@ def _pads(value):
 
 
 def _pool_params(input_nhwc, output_nhwc, params, data_format):
-    input_h, input_w = input_nhwc.shape.as_list()[1:3]
-    output_h, output_w = output_nhwc.shape.as_list()[1:3]
+    input_h, input_w = input_nhwc.shape[1:3]
+    output_h, output_w = output_nhwc.shape[1:3]
     kernel_h, kernel_w = _spatial(_attr(params, "ksize"), data_format)
     stride_h, stride_w = _spatial(_attr(params, "strides"), data_format)
     mode = str(_attr(params, "padding_mode", "CALCULATED")).upper()
@@ -97,155 +109,90 @@ def _pool_params(input_nhwc, output_nhwc, params, data_format):
     return kernel_h, kernel_w, stride_h, stride_w, pad_top, pad_left, output_h, output_w
 
 
-def _encode(orig_input, orig_output):
-    if orig_input.dtype.is_floating:
-        input_data, output_data = (
-            tf.cast(orig_input, tf.float32),
-            tf.cast(orig_output, tf.float32),
-        )
-        input_valid, output_valid = (
-            ~tf.math.is_nan(input_data),
-            ~tf.math.is_nan(output_data),
-        )
-        has_special = tf.reduce_any(
-            ~input_valid | (tf.math.is_inf(input_data) & (input_data < 0))
-        )
-        if not bool(has_special.numpy()):
-            output_data = tf.where(
-                output_valid, output_data, tf.zeros_like(output_data)
-            )
-            return (
-                input_data,
-                output_data,
-                input_valid,
-                output_valid,
-                tf.constant(float("-inf")),
-                True,
-            )
-        valid_values, compute_dtype = (
-            tf.boolean_mask(input_data, input_valid),
-            tf.float32,
-        )
-    else:
-        input_data, output_data = (
-            tf.cast(orig_input, tf.int64),
-            tf.cast(orig_output, tf.int64),
-        )
-        input_valid, output_valid = (
-            tf.ones_like(input_data, tf.bool),
-            tf.ones_like(output_data, tf.bool),
-        )
-        min_value = int(tf.reduce_min(input_data).numpy())
-        if min_value > -9223372036854775808:
-            return (
-                input_data,
-                output_data,
-                input_valid,
-                output_valid,
-                tf.constant(min_value - 1, tf.int64),
-                True,
-            )
-        valid_values, compute_dtype = tf.reshape(input_data, [-1]), tf.int64
-
-    if int(tf.size(valid_values).numpy()) == 0:
-        return (
-            input_data,
-            output_data,
-            input_valid,
-            output_valid,
-            tf.cast(0, compute_dtype),
-            False,
-        )
-
-    unique_values = tf.unique(tf.sort(tf.reshape(valid_values, [-1]))).y
-
-    def rank(data, valid):
-        data = tf.where(valid, data, tf.zeros_like(data))
-        value = (
-            tf.searchsorted(
-                unique_values, tf.reshape(data, [-1]), side="left", out_type=tf.int64
-            )
-            + 1
-        )
-        value = tf.cast(tf.reshape(value, tf.shape(data)), compute_dtype)
-        return tf.where(valid, value, tf.zeros_like(value))
-
-    return (
-        rank(input_data, input_valid),
-        rank(output_data, output_valid),
-        input_valid,
-        output_valid,
-        tf.cast(0, compute_dtype),
-        True,
-    )
+def _compute_dtypes(dtype):
+    """Return (compare dtype, accumulate dtype, lowest compare value, is float)."""
+    if np.issubdtype(dtype, np.floating) or dtype.kind == "V":
+        # float16/float32 widen exactly to float32, so comparisons are unchanged.
+        # bfloat16 arrives as an ml_dtypes extension type and widens exactly too.
+        return np.float32, np.float32, np.float32(-np.inf), True
+    if np.issubdtype(dtype, np.unsignedinteger):
+        return np.uint64, np.uint64, np.uint64(0), False
+    return np.int64, np.int64, np.int64(np.iinfo(np.int64).min), False
 
 
-def _tf_max_pool_grad(orig_input, orig_output, grad, pool_params):
+def _as_compute(array, compute_dtype):
+    try:
+        return array.astype(compute_dtype)
+    except TypeError:
+        return np.asarray(array.tolist(), dtype=compute_dtype)
+
+
+def _max_pool_grad_reference(orig_input, grad, pool_params):
     kernel_h, kernel_w, stride_h, stride_w, pad_top, pad_left, output_h, output_w = (
         pool_params
     )
-    batch, input_h, input_w, channels = orig_input.shape.as_list()
+    batch, input_h, input_w, channels = orig_input.shape
     if 0 in (batch, input_h, input_w, channels, output_h, output_w):
-        return tf.zeros_like(orig_input)
+        return np.zeros_like(orig_input)
 
-    target_h, target_w = (
-        (output_h - 1) * stride_h + kernel_h,
-        (output_w - 1) * stride_w + kernel_w,
-    )
-    if pad_top >= target_h or pad_left >= target_w:
-        return tf.zeros_like(orig_input)
-    keep_h, keep_w = min(input_h, target_h - pad_top), min(input_w, target_w - pad_left)
-    if keep_h <= 0 or keep_w <= 0:
-        return tf.zeros_like(orig_input)
+    compute_dtype, accum_dtype, lowest, is_float = _compute_dtypes(orig_input.dtype)
+    values = _as_compute(orig_input, compute_dtype)
 
-    input_data, _, input_valid, _, pad_value, has_valid = _encode(
-        orig_input, orig_output
-    )
-    if not has_valid:
-        return tf.zeros_like(orig_input)
+    rows = np.arange(output_h)
+    cols = np.arange(output_w)
+    h_start = np.maximum(rows * stride_h - pad_top, 0)
+    h_end = np.minimum(rows * stride_h - pad_top + kernel_h, input_h)
+    w_start = np.maximum(cols * stride_w - pad_left, 0)
+    w_end = np.minimum(cols * stride_w - pad_left + kernel_w, input_w)
 
-    size = [batch, keep_h, keep_w, channels]
-    input_data = tf.slice(input_data, [0, 0, 0, 0], size)
-    input_valid = tf.slice(input_valid, [0, 0, 0, 0], size)
-    pad_bottom, pad_right = target_h - pad_top - keep_h, target_w - pad_left - keep_w
-    paddings = [[0, 0], [pad_top, pad_bottom], [pad_left, pad_right], [0, 0]]
-    input_data = tf.pad(input_data, paddings, constant_values=pad_value)
-    input_valid = tf.pad(input_valid, paddings, constant_values=False)
+    # Windows that lie entirely outside the real input never write a gradient.
+    window_ok = (h_start < h_end)[:, None] & (w_start < w_end)[None, :]
 
-    valid_window = (
-        tf.nn.max_pool2d(
-            tf.cast(input_valid, tf.float32),
-            [1, kernel_h, kernel_w, 1],
-            [1, stride_h, stride_w, 1],
-            "VALID",
-            data_format="NHWC",
-        )
-        > 0
+    shape = (batch, output_h, output_w, channels)
+    best_val = np.full(shape, lowest, dtype=compute_dtype)
+    init_idx = (
+        np.clip(h_start, 0, input_h - 1)[:, None] * input_w
+        + np.clip(w_start, 0, input_w - 1)[None, :]
     )
-    output_data = tf.nn.max_pool2d(
-        input_data,
-        [1, kernel_h, kernel_w, 1],
-        [1, stride_h, stride_w, 1],
-        "VALID",
-        data_format="NHWC",
+    best_idx = (
+        np.broadcast_to(init_idx[None, :, :, None], shape).astype(np.int64).copy()
     )
-    grad_data = tf.cast(grad, input_data.dtype)
-    grad_data = tf.where(valid_window, grad_data, tf.zeros_like(grad_data))
-    padded_grad = tf.raw_ops.MaxPoolGrad(
-        orig_input=input_data,
-        orig_output=output_data,
-        grad=grad_data,
-        ksize=[1, kernel_h, kernel_w, 1],
-        strides=[1, stride_h, stride_w, 1],
-        padding="VALID",
-        explicit_paddings=[],
-        data_format="NHWC",
+
+    for offset_h in range(kernel_h):
+        row = h_start + offset_h
+        row_ok = row < h_end
+        row_clipped = np.clip(row, 0, input_h - 1)
+        plane = values[:, row_clipped]
+        for offset_w in range(kernel_w):
+            col = w_start + offset_w
+            col_ok = col < w_end
+            col_clipped = np.clip(col, 0, input_w - 1)
+            window = plane[:, :, col_clipped]
+
+            better = window > best_val
+            if is_float:
+                better |= np.isnan(window)
+            take = better & (row_ok[:, None] & col_ok[None, :])[None, :, :, None]
+
+            flat = (row_clipped[:, None] * input_w + col_clipped[None, :])[
+                None, :, :, None
+            ]
+            best_idx = np.where(take, flat, best_idx)
+            best_val = np.where(take, window, best_val)
+
+    result = np.zeros(batch * input_h * input_w * channels, dtype=accum_dtype)
+    selected = np.broadcast_to(window_ok[None, :, :, None], shape)
+    batch_axis = np.arange(batch)[:, None, None, None]
+    channel_axis = np.arange(channels)[None, None, None, :]
+    linear = (batch_axis * (input_h * input_w) + best_idx) * channels + channel_axis
+    np.add.at(
+        result,
+        linear[selected],
+        _as_compute(grad, accum_dtype)[selected],
     )
-    result = tf.slice(padded_grad, [0, pad_top, pad_left, 0], size)
-    result = tf.pad(
-        result, [[0, 0], [0, input_h - keep_h], [0, input_w - keep_w], [0, 0]]
-    )
-    return tf.cast(result, orig_input.dtype)
+
+    result = result.reshape(batch, input_h, input_w, channels)
+    return result.astype(orig_input.dtype, copy=False)
 
 
 def _golden(orig_input, orig_output, grad, params):
@@ -257,20 +204,20 @@ def _golden(orig_input, orig_output, grad, params):
     data_format = str(_attr(params, "data_format", "NCHW")).upper()
     if data_format == "NCHW":
         input_nhwc, output_nhwc, grad_nhwc = (
-            tf.transpose(input_tensor, [0, 2, 3, 1]),
-            tf.transpose(output_tensor, [0, 2, 3, 1]),
-            tf.transpose(grad_tensor, [0, 2, 3, 1]),
+            np.transpose(input_tensor, [0, 2, 3, 1]),
+            np.transpose(output_tensor, [0, 2, 3, 1]),
+            np.transpose(grad_tensor, [0, 2, 3, 1]),
         )
     else:
         input_nhwc, output_nhwc, grad_nhwc = input_tensor, output_tensor, grad_tensor
-    if 0 in input_nhwc.shape.as_list():
-        return tf.zeros_like(input_tensor).numpy()
+    if 0 in input_nhwc.shape:
+        return np.zeros_like(input_tensor)
 
     pool_params = _pool_params(input_nhwc, output_nhwc, params, data_format)
-    result = _tf_max_pool_grad(input_nhwc, output_nhwc, grad_nhwc, pool_params)
+    result = _max_pool_grad_reference(input_nhwc, grad_nhwc, pool_params)
     if data_format == "NCHW":
-        result = tf.transpose(result, [0, 3, 1, 2])
-    return tf.cast(result, input_tensor.dtype).numpy()
+        result = np.transpose(result, [0, 3, 1, 2])
+    return np.ascontiguousarray(result).astype(input_tensor.dtype, copy=False)
 
 
 class MaxPoolV3GradKernelSpec:
