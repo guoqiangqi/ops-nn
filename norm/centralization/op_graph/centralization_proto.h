@@ -32,8 +32,6 @@ namespace ge {
  * @par Outputs:
  * y: A tensor with the same shape and type as x.
 
- * @par Third-party framework compatibility:
- * Custom operator.
  */
 #ifndef OPS_PROTO_DEF_CENTRALIZATION
 #define OPS_PROTO_DEF_CENTRALIZATION
