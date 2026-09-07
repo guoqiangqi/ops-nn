@@ -122,6 +122,22 @@ public:
         // 报错，而数值上 -0 == +0，极难察觉。
         this->Attr("relu1").AttrType(OPTIONAL).Bool(true);
         this->Attr("relu2").AttrType(OPTIONAL).Bool(true);
+        // int8 量化通路的**标量**重量化系数（per-tensor）。每层一个。
+        //
+        //     out_int8 = saturate_int8( round( acc_int32 * quant_scale ) )
+        //
+        // 只有 int8 通路用它；fp16 定点通路的缩放全由 fixed_shift 完成，fixpipe
+        // 在 DEQF16 模式下根本不看 deqScalar。
+        //
+        // 走属性而不是输入张量：标量不需要 L1 缓冲，也不需要 GM->L1 搬运，int8
+        // 通路的输入列表因此和 fp16 通路完全一样。conv2d_v2 两种都支持，由 tiling
+        // 的 quantMode 选（conv/common/op_kernel/arch35/conv_instr_impl.h:336）；
+        // 逐通道那条要多两张 uint64 的表，等标量这条跑通了再加也不迟。
+        //
+        // tiling 会把这个 float 打包成 deqScalar 的位型下发，调用方给真实的
+        // scale 就行，不用自己拼 uint64。
+        this->Attr("quant_scale1").AttrType(OPTIONAL).Float(1.0f);
+        this->Attr("quant_scale2").AttrType(OPTIONAL).Float(1.0f);
 
         this->Output("y")
             .ParamType(REQUIRED)

@@ -162,9 +162,11 @@ struct TilingBlob {
     uint32_t hasBias2;
     uint32_t relu1; // fixpipe 的 reluEn，来自可选属性，缺省为开
     uint32_t relu2;
+    uint32_t quantScale1; // int8 通路的标量重量化系数（float 的位型）
+    uint32_t quantScale2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 16 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 18 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;

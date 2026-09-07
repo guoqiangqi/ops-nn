@@ -46,6 +46,10 @@ TILING_DATA_FIELD_DEF(uint32_t, hasBias1);
 TILING_DATA_FIELD_DEF(uint32_t, hasBias2);
 TILING_DATA_FIELD_DEF(uint32_t, relu1);
 TILING_DATA_FIELD_DEF(uint32_t, relu2);
+// int8 量化通路的标量重量化系数（一个 float 的位型）。fp16 通路不用 —— 那边的
+// 缩放全由 fixedShift 完成，fixpipe 在 DEQF16 模式下根本不看 deqScalar。
+TILING_DATA_FIELD_DEF(uint32_t, quantScale1);
+TILING_DATA_FIELD_DEF(uint32_t, quantScale2);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(FusedConv2d, FusedConv2dTilingData)
