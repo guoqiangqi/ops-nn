@@ -13,6 +13,7 @@
  * \brief tiling + shape inference for the fused conv1+conv2 operator
  */
 
+#include <cstring>
 #include "../fused_conv2d_tiling.h"
 
 // **和 kernel 共用同一份形状常量。**这里绝不再写一份同名的 —— 上一次各写一份
@@ -140,6 +141,17 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const bool* r2 = attrs->GetAttrNum() > 3 ? attrs->GetBool(3) : nullptr;
     const bool relu1 = (r1 == nullptr) ? true : *r1;
     const bool relu2 = (r2 == nullptr) ? true : *r2;
+    // int8 通路的标量重量化系数。属性给的是真实的 float，这里打包成 deqScalar
+    // 的位型（低 32 位就是那个 float 的位型）。缺省 1.0。
+    const float* qs1 = attrs->GetAttrNum() > 4 ? attrs->GetFloat(4) : nullptr;
+    const float* qs2 = attrs->GetAttrNum() > 5 ? attrs->GetFloat(5) : nullptr;
+    auto packFloat = [](const float* v) -> uint32_t {
+        const float f = (v == nullptr) ? 1.0f : *v;
+        uint32_t bits = 0;
+        static_assert(sizeof(bits) == sizeof(f), "float 和 uint32 必须同宽");
+        std::memcpy(&bits, &f, sizeof(bits));
+        return bits;
+    };
 
     auto dimOr = [](const gert::StorageShape* s, size_t i) -> int64_t {
         return i < s->GetStorageShape().GetDimNum() ? s->GetStorageShape().GetDim(i) : -1;
@@ -187,6 +199,8 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     tilingData.set_hasBias2(hasBias2 ? 1U : 0U);
     tilingData.set_relu1(relu1 ? 1U : 0U);
     tilingData.set_relu2(relu2 ? 1U : 0U);
+    tilingData.set_quantScale1(packFloat(qs1));
+    tilingData.set_quantScale2(packFloat(qs2));
 
     context->SetBlockDim(blockDim);
     context->SetTilingKey(0);

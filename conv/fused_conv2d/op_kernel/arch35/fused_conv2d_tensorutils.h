@@ -1018,6 +1018,79 @@ constexpr uint64_t FIXED_POINT_ONE = 1065353216ULL;
 // 否则 fixShiftVal 不会被送进硬件，出来的数会差一个 2 的幂。
 constexpr FixpipeConfig CFG_NZ_FIXED = {CO2Layout::NZ, false, true};
 constexpr FixpipeConfig CFG_COLUMN_MAJOR_FIXED = {CO2Layout::COLUMN_MAJOR, false, true};
+// int8 通路用的两个：不带 enableFixVal（那是 fp16 定点专用的第三个字段）。
+constexpr FixpipeConfig CFG_NZ_PLAIN = {CO2Layout::NZ, false};
+constexpr FixpipeConfig CFG_COLUMN_MAJOR_PLAIN = {CO2Layout::COLUMN_MAJOR, false};
+
+// ---------------------------------------------------------------------------
+// int8 量化通路的出口：标量 REQ8（per-tensor 重量化）。
+//
+// 为什么是标量而不是逐通道：conv2d_v2 两种都支持，由 tiling 的 quantMode 选
+// （conv/common/op_kernel/arch35/conv_instr_impl.h:336）。标量这条不需要 L1 里
+// 的表、不需要 GM->L1 搬运，deqScalar 直接由算子属性给，一个输入都不用加。
+//
+// deqScalar 的位型就是一个 float 的位型（低 32 位）。fixpipe 在 REQ8 模式下还会
+// 按 fixShiftVal 调它的指数（dav_m510/kernel_operator_fixpipe_impl.h:91）：
+//     newBits = (原指数 - shiftVal) & 0xFF
+// 也就是实际缩放 = deqScalar * 2^-shiftVal。这里传 shiftVal = 0，缩放完全由
+// 属性给的那个 float 决定，语义最直白。
+// ---------------------------------------------------------------------------
+template <typename T, typename T2>
+__aicore__ inline void L0C2L1_REQ8(LocalTensor<T> dst, LocalTensor<T2> src, int m, int n, int dst_M, int nz_M,
+                                   uint64_t deqScalar, bool reluEn = false, uint8_t unitFlag = 0)
+{
+    static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
+        "L0C2L1_REQ8: REQ8 是 int32 -> 8 位的重量化，L1 目的必须是 int8_t/uint8_t");
+    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
+        "L0C2L1_REQ8: L0C 源必须是 int32 累加器");
+    FixpipeParamsArch3510<CO2Layout::NZ> p;
+    p.nSize = (uint16_t)n;
+    p.mSize = (uint16_t)m;
+    p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
+    // NZ 目的的行距以 C0 为单位；int8 的 C0 是 32。
+    p.dstStride = (uint32_t)((dst_M + 15) / 16 * 16 * (32 / (int)sizeof(T)));
+    p.quantPre = QuantMode_t::REQ8;
+    p.deqScalar = deqScalar;
+    p.fixShiftVal = 0;
+    p.preReluMode = ReluMode::NO_RELU;
+    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
+    p.reluEn = reluEn;
+    p.unitFlag = unitFlag;
+    p.isChannelSplit = false;
+    Fixpipe<T, T2, CFG_NZ_PLAIN>(dst, src, p);
+}
+
+// L0C -> GM，COLUMN_MAJOR，也就是 dst[n][m] = [通道, 位置] = **NCHW**。
+//
+// 现成的 L0C2GM_NZ2ND_VREQ8 走的是 ROW_MAJOR（NHWC），那是旧 int8 版的排布。
+// 这里刻意和 fp16 通路取齐：一个算子的输出排布随 dtype 变，调用方迟早踩坑。
+template <typename T, typename T2>
+__aicore__ inline void L0C2GM_NZ2DN_REQ8(GlobalTensor<T> dst, LocalTensor<T2> src, int m, int n, int N, int nz_M,
+                                         uint64_t deqScalar, bool reluEn = false, uint8_t unitFlag = 0)
+{
+    static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
+        "L0C2GM_NZ2DN_REQ8: REQ8 的 GM 目的必须是 int8_t/uint8_t");
+    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
+        "L0C2GM_NZ2DN_REQ8: L0C 源必须是 int32 累加器");
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> p;
+    p.nSize = (uint16_t)n;
+    p.mSize = (uint16_t)m;
+    p.srcStride = (uint16_t)((nz_M + 15) / 16 * 16);
+    p.dstStride = (uint32_t)N;
+    p.quantPre = QuantMode_t::REQ8;
+    p.deqScalar = deqScalar;
+    p.fixShiftVal = 0;
+    p.preReluMode = ReluMode::NO_RELU;
+    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
+    p.reluEn = reluEn;
+    p.unitFlag = unitFlag;
+    p.isChannelSplit = false;
+    p.params.dnNum = 1;
+    p.params.srcNzMatrixStride = 0;
+    p.params.dstDnMatrixStride = 0;
+    p.params.srcNzC0Stride = 1;
+    Fixpipe<T, T2, CFG_COLUMN_MAJOR_PLAIN>(dst, src, p);
+}
 
 
 // GM 的 NCHW -> L1 的 NC1HWC0，MTE2 随路重排，不碰向量单元。

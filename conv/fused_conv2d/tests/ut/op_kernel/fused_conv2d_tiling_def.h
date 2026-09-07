@@ -59,6 +59,8 @@ struct FusedConv2dTilingData {
     uint32_t hasBias2 = 0;
     uint32_t relu1 = 0; // fixpipe 的 reluEn
     uint32_t relu2 = 0;
+    uint32_t quantScale1 = 0; // int8 通路的标量重量化系数（float 的位型）
+    uint32_t quantScale2 = 0;
 };
 
 #pragma pack()

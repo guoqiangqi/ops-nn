@@ -96,7 +96,7 @@ __aicore__ inline void MmadBarrier()
 __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR w2_, GM_ADDR b2_,
                                          GM_ADDR y_, uint32_t chunksPerCore, uint32_t chunkTotal,
                                          uint8_t fixedShift1, uint8_t fixedShift2, bool hasBias1, bool hasBias2,
-                                         bool relu1, bool relu2)
+                                         bool relu1, bool relu2, uint64_t quantScale1, uint64_t quantScale2)
 {
     TPipe pipe;
     (void)pipe; // 不再需要 UB，留着只是因为框架要求 kernel 里有一个
@@ -141,6 +141,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 写反了不报错，只是数值差一个 2 的幂 —— 这是这一版最容易静默出错的地方。
     const uint8_t fixShiftIn1 = fixedShift1;
     const uint8_t fixShiftIn2 = fixedShift2;
+    // 下面两个补值只有 fp16 定点通路用得上。int8 通路的缩放走 REQ8 的 deqScalar，
+    // 而 int8 的 mmad（s8s8->s32）根本不看 fixShiftVal —— MmadCal 的通用分支把它
+    // 写死成 0，所以传下去也是无害的。
     const uint8_t fixShiftOut1 = (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)fixedShift1);
     const uint8_t fixShiftOut2 = (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)fixedShift2);
 
@@ -355,7 +358,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 定点场景配的是标量 DEQF16，不是逐通道的 VDEQF16（conv_instr_impl.h:328
             // 的 isFixedPoint 分支）。逐通道的缩放折进 fp16 权重即可，不花代价。
             // 出来的 [COUT1/16][m][16] 正好是 conv2 的 img2col 要的 NC1HWC0。
-            L0C2L1_DEQF16(mid[CONV1_TILE_ROW0[ct] * WO1 * C0], l0c, mCt, COUT1, M1, mCt, fixShiftOut1, relu1);
+            // 融合点。两条通路只在量化模式上分岔，寻址和 relu 完全一样。
+            //   fp16  DEQF16，反缩放由 fixShiftVal 完成（deqScalar 被硬件忽略）
+            //   int8  REQ8，标量重量化，缩放由属性给的 deqScalar 决定
+            if constexpr (IS_FP16) {
+                L0C2L1_DEQF16(mid[CONV1_TILE_ROW0[ct] * WO1 * C0], l0c, mCt, COUT1, M1, mCt, fixShiftOut1, relu1);
+            } else {
+                L0C2L1_REQ8(mid[CONV1_TILE_ROW0[ct] * WO1 * C0], l0c, mCt, COUT1, M1, mCt, quantScale1, relu1);
+            }
             fixFree.set();
         }
         } // rep1
@@ -417,8 +427,15 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 之后随路做 relu。于是 conv2 的收尾没有任何向量指令。
             fixReady.set();
             fixReady.wait();
-            L0C2GM_NZ2DN_DEQF16(y[(HB * chunk + CONV2_TILE_ROW0[q]) * WO2], l0c, mQ, COUT2, HO2 * WO2, mQ,
-                                fixShiftOut2, relu2);
+            // 两条通路都写 NCHW（COLUMN_MAJOR）。int8 那条特意没有沿用旧版的
+            // ROW_MAJOR/NHWC —— 一个算子的输出排布随 dtype 变，调用方迟早踩坑。
+            if constexpr (IS_FP16) {
+                L0C2GM_NZ2DN_DEQF16(y[(HB * chunk + CONV2_TILE_ROW0[q]) * WO2], l0c, mQ, COUT2, HO2 * WO2, mQ,
+                                    fixShiftOut2, relu2);
+            } else {
+                L0C2GM_NZ2DN_REQ8(y[(HB * chunk + CONV2_TILE_ROW0[q]) * WO2], l0c, mQ, COUT2, HO2 * WO2, mQ,
+                                  quantScale2, relu2);
+            }
             fixFree.set();
         }
         } // rep2

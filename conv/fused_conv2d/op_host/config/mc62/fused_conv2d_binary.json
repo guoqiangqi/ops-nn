@@ -18,8 +18,10 @@
       "attrs": [
         { "name": "fixed_shift1", "dtype": "int", "value": null },
         { "name": "fixed_shift2", "dtype": "int", "value": null },
-        { "name": "relu1", "dtype": "bool", "value": null },
-        { "name": "relu2", "dtype": "bool", "value": null }
+        { "name": "relu1", "dtype": "bool", "value": true },
+        { "name": "relu2", "dtype": "bool", "value": true },
+        { "name": "quant_scale1", "dtype": "float", "value": 1.0 },
+        { "name": "quant_scale2", "dtype": "float", "value": 1.0 }
       ]
     }
   ]
