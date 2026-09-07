@@ -217,3 +217,95 @@ xShape={64,4,4,4,32}, yShape={64,1,1,1,32}, 同上 attr   // 64 块 → 32 核, 
 - **Normal/Compact 语义**（dav_3510/kernel_operator_data_copy_impl.h:71-78）：Normal 每块落 32B 对齐槽（dst advance = AlignUp(dstStride·32B + burst, 32B)）；Compact 紧凑排布（advance = burst）且 dstStride 被忽略 → CopyInGrad 的 (cAligned−cDim)·sizeof/32 恒 0 补偿在 Compact 下无效，P0-9 成立；默认模板参数确为 Normal（kernel_operator_data_copy_intf.h:364）
 - **loop-mode stride 语义**：ext.srcStride 为块后间隙（GM→UB advance = srcStride + burst，同文件 :67），loop1/2Stride 为迭代起点间距——v3 CopyInMultiRows:212 loop1SrcStride=wInDim·C（整行）+ 块=curkW 相邻，反推唯一自洽解释；P0-10 据此定案
 - **CopyOut 核对无恙**：默认 Normal 的 UB 侧块距自动对齐到 cAligned（DivCeil(burst,32)·32），与 [w][cAligned] 暂存一致；ext.dstStride=(wOutput−wActual)·C 在 big 全平面 tile 下恒 0
+
+## 10. 第六轮（2026-09-07）——ST 现场首次失败：偏移塌缩指纹 + Reg::Move 嫌疑
+
+> 用例：max_pool3d_grad_1，x=(4,8,8,8,16)，k=8/s=7 VALID，fp16，key=513 ✓，BlockDim=4 ✓
+> 结果：DYN_GOLD = 99.79248046875%，68 个 diff，**STATUS: FAIL**
+> 本节证据链完整，供其他 AI 独立复核。
+
+### 10.1 排除 stale build（一度误判，已纠正）
+
+- 第一次 ST：tiling data 中 `argmaxBufferSize=512` = 旧公式 `(dX−1)/s+1=2/维 → 2³·16·4`，当时判断为旧二进制
+- 重编译重装后第二次 ST：`gradBufferSize=32, argmaxBufferSize=64` = 新公式 `inputData->dGrad(=1)·cX·indexBytes` ✓ → **P1-3 修复已生效，stale 排除**
+- 关键事实：两次运行的**输入数据不同**（第一次 grads/x/y 全 (-1,1)；第二次 x/y (-100,100)、grads (-1,1)），diff 数**完全相同（68）** → 确定性结构 bug，与数据无关
+
+### 10.2 失败指纹（核心证据）
+
+输出 32768 元素，68 diff = 4×17，**每个 N 严格"16 缺 + 1 多"**：
+- 16 缺 = 该 N 唯一输出位的全部 16 个 channel 的 grads 都不在 golden 的 argmax 位置（golden argmax 位置散布于 w=0..20 等，非聚集）
+- 1 多 = 写在各 N tile 的**第一个元素**（flat idx 0 / 8192 / 16384 / 24576，即 tile 内偏移恰好为 0）
+- 只剩 1 个幸存值 → 16 条 lane 写同一地址发生批内竞争（DataCopyScatter 重复偏移无序覆盖）
+
+**逻辑推导**：所有 lane 的散射偏移 `w·cAligned + h·yPlaneHw + d·yPlaneD + cLane` 塌缩为 0，要求同时满足：
+1. 前向 argmax = 窗口原点 (0,0,0) 对所有 channel（否则 d/h/w 项会散开）
+2. 后向 cLane = 0 对所有 lane（否则通道项会散开）
+
+**旁证（排除"部分正确"）**：缺失数恰为 16/N —— 若有任何 grad 落对，缺失数 < 16。golden 中 channel 4/8 的 argmax 恰好 = 原点（golden 在 idx 4/8 期望非零）——若仅前向坏而 cLane 正常，这两 channel 会碰巧写对、diff 应为 ~28/N 而非 17/N。故 **cLane 必然也塌缩**。
+注意：输出大部分为 0，"什么都不写"也能得 99.80% —— 99.79% 无意义，实际散射 0/64 正确。
+
+### 10.3 头号嫌疑：`Reg::Move(cLaneReg, relReg, maskI32)`（kernel BackwardCompute :875 附近）
+
+- **旁证**：已核对全部生产参照（`max_pool_v3_nhwc_big_kernel.h`、`max_pool_grad_with_argmax_nhwc_kernel_common.h`、NCDHW small kernel）——**无一处使用 `Reg::Move`**；它是 backward 中唯一的"非生产原语"
+- **假说**：若 Move 为广播/scalar 语义（将 relReg[0]=lane0 的通道号 0 拷给全部 lane）→ cLane 恒 0，与指纹吻合
+- **修改建议（无条件执行，消掉嫌疑）**：
+  ```cpp
+  // 原：
+  Reg::Sub(relReg, laneIdxReg, segIncReg, maskI32);   // rel = lane % cCnt = 通道号
+  // （grads gather、argmax gather 使用 relReg）
+  Reg::Move(cLaneReg, relReg, maskI32);               // ← 嫌疑
+  Reg::Sub(relReg, amReg, baseReg, maskI32);          // relReg 被覆盖
+  // 改为：
+  Reg::Sub(cLaneReg, laneIdxReg, segIncReg, maskI32); // 通道号直接进 cLaneReg
+  // （两次 gather 改用 cLaneReg）
+  Reg::Sub(relReg, amReg, baseReg, maskI32);          // relReg 只服务于 am 分解
+  ```
+
+### 10.4 次级嫌疑与二分实验
+
+| # | 实验 | 判读 |
+|---|---|---|
+| 1 | `Forward()` 末尾 `DumpTensor(argmaxBuff_.Get<INDEX_T>(), "argmax", ...)`，看 N=0 前 16 值 | 互不相同且在 [0,512)、与 torch indices 一致 → 前向 ✓，bug 在 BackwardCompute；全 0（原点）→ 前向扫描/staged 数据问题 |
+| 2 | 把 `laneIdxReg` 经 DataCopyScatter 写入 scratch UB 后 Dump | 全 0 → `Reg::Arange`/`Reg::Div` 链塌缩；0..15 ✓ → 排除 |
+| 3 | 检查 staged 窗口数据（前向 CopyIn 后） | 若所有 (d,h,w) 位置同值 → LoadAlign/AddrReg 链或 CopyIn 布局问题（会使 argmax=原点） |
+
+次级嫌疑排序：`Reg::Arange` 是否真产生 0..mk-1（v3 同款用法且上线，概率低）→ 前向 `CreateAddrReg`+三参 `LoadAlign`（第四轮已对齐 v3 :405-408，概率低）→ `Reg::Move`（无生产先例，概率最高）。
+
+### 10.5 给复核 AI 的断言清单
+
+1. 68 diff = 4 N × (1 多 + 16 缺)，"1 多"位于各 N tile 偏移 0 —— 依据两次不同随机数据下 diff 数相同，判定为确定性偏移塌缩
+2. 由"缺失恰为 16/N"及 golden 中 channel 4/8 argmax=原点的事实，推出 cLane 与前向 argmax **同时**塌缩；若你认为单靠 cLane 塌缩或单靠 argmax 塌缩也能产生 17/N 的指纹，请给出反例推导
+3. `Reg::Move` 在库内生产 pooling kernel 中无使用先例（可 grep `ops-nn/pooling/**/op_kernel` 验证）——若你在库内找到 Move 的生产用法及其语义文档，请修正 10.3 的假说
+4. 重编译已确认生效（buffer 32/64），排除 stale；如你认为仍有构建链路问题（如 kernel 二进制与 host 不同步），请指出验证方法
+5. 当前最大开放问题：**前向 argmax 是否正确**——10.4 实验 1 的 DumpTensor 是下一步最快路径；若你能从代码静态推导出前向必错/必对，请给出推理
+
+### 10.6 待办
+
+| 项 | 状态 |
+|---|---|
+| Reg::Move 消除（10.3 改法） | ☐ |
+| DumpTensor argmax 二分（10.4 实验 1） | ☐ |
+| laneIdx 链验证（10.4 实验 2，视需要） | ☐ |
+| 修复后重跑 case 1 + 补 C=40/pad 用例 | ☐ |
+
+
+## 11. 库内模式对照表（方法论资产：改任何环节前先查此表，库里有就不许自创）
+
+> 教训：P0-11(mask dtype)、P0-13(u16 Pack 破坏源/LoadAlign) 的答案全部在库内已有算子里躺着，
+> 自创写法累计消耗了 6 轮真机调试。此后原则：**要实现啥功能，先去库里找同型实现直接抄，抄不到才设计**。
+
+| 环节 | 库内参照（已上线，可直接打开核对） | 本 kernel 位置 |
+|---|---|---|
+| 前向窗口扫描读连续通道 | `max_pool_v3_nhwc_big_kernel.h:419-420`（srcAddr+CreateAddrReg+LoadAlign） | ComputeSingleArgmax |
+| 前向逐元素取max | v3 用 `Reg::Max(res, vd0, res, p0)`；带 argmax 的 fill-vl 归约用 `pool_big_kernel_utils.h ReduceMaxWithIndex` | Compare/Select 链（真机已验证，如再出问题改抄 ReduceMaxWithIndex） |
+| fp16→fp32 域转换 | `ReduceMaxWithIndex` 全程 fp32 域；Cast 用 allMaskU32（`base_common.h:126`） | 同款 ✓ |
+| argmax 写回 UB | `utils.h CalcRealIndex/DuplicateNegInf` 的 StoreUnAlign+Post 两段式 | 同款 ✓ |
+| 反向 lane 分解 | `nhwc_kernel_common.h:193-207 GenInitial3DIndices`（Arange→Div→Muls→Sub） | 同款 ✓ |
+| 反向 gather argmax | `base_common.h:131-133 GetContinuousInput`（int32 dst + u32 index + UpdateMask<int32_t>） | 同款 ✓ |
+| 反向读连续 grad 行 | **v3 `ComputeSingleNorm` 的 LoadAlign 整读**（连续通道勿走 gather） | 同款 ✓（P0-13 教训：u16 Cast/Pack/UnPack gather 链会破坏跨序列存活的寄存器） |
+| 重分解 am→y偏移 | `nhwc_kernel_common.h IndexConvNhwc`（Div/Muls/Sub 链，输入全 int32+maskI32） | 同款 ✓ |
+| gather+Add+scatter 累加 | `base_common.h:101-108 GradientAcc`（float 全 b32 mask：UpdateMask<int32_t> 同编码） | 同款 ✓ |
+| fp16 任意偏移 gather（非连续时） | `base_common.h:117-126`（u16 Pack 三件套，**且 index 寄存器必须计算后立即消费**） | phase-2 恢复 concW>1 时抄 |
+| DataCopyPad 按位对齐暂存 | v3 `CopyInMultiRows`（blocks=C通道块+loop1=H+loop2=D，默认 Normal 模式） | 同款 ✓ |
+| 尾部整寄存器越界 | v3 `ubAvailable 扣 vRegSize`；本算子 UB_RESERVED_SIZE=5120B 覆盖 | 已核 ✓ |
+| dump/调试 | DumpTensor（`kernel_operator_dump_tensor_intf.h`），不可置于循环内（hoist 限制） | 探针 101/102/103/107 |
