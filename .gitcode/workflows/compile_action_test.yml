@@ -53,7 +53,7 @@ jobs:
             unset NB_RDECO_TOOL_PATH
             unset NB_RDECO_ENABLE
             export BOOSTER=NextCache
-            export NB_UNLOAD_CMD_PATTERN=cpack:conv2d_v2_binary_high_performance.json:conv3d_backprop_input_v2_binary_high_performance.json
+            export NB_UNLOAD_CMD_PATTERN=cpack:build/binary/ascend950/bin/ascend950
             env|grep NB
             env|grep XCACHE
             export JOB_NUM=64
@@ -65,6 +65,7 @@ jobs:
           AC_DIS_IMAGE: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1003
           #AC_REP_CMD: /tmp/codearts/nextbuild/NextBuild /tmp/codearts/nextbuild/NextCache
           #BuildAccelerate bash .gitcode/scripts/compile.sh
+          #export NB_UNLOAD_CMD_PATTERN=cpack:conv2d_v2_binary_high_performance.json:conv3d_backprop_input_v2_binary_high_performance.json
     if: "${{ default() }}"
     runs-on: [self-hosted, arch=x64, spec=xlarge]
     #timeout-minutes: 1200
