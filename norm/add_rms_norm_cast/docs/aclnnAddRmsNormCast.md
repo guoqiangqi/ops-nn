@@ -156,7 +156,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中`Rms(x)`的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>需要与入参`x1`的数据格式保持一致。</li><li>维度数与入参`x1`保持一致，其中不需要norm的维度（`x1`的维度减去`gamma`的维度后的前几维）与`x1`对应维度保持一致，需要norm的维度（与`gamma`维度数相同的后几维）均为1。`rstdOut` shape与`x1` shape、`gamma` shape关系举例：若`x1` shape为(2,3,4,8)，`gamma` shape为(8)，则`rstdOut` shape为(2,3,4,1)；若`x1` shape为(2,3,4,8)，`gamma` shape为(4,8)，则`rstdOut` shape为(2,3,1,1)。</li><li>当输入`x1`为空tensor时，`rstdOut`也必须为空tensor。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>需要与入参`x1`的数据格式保持一致。</li><li>当输入`x1`为非空Tensor时，维度数与入参`x1`保持一致，其中不需要norm的维度（`x1`的维度减去`gamma`的维度后的前几维）与`x1`对应维度保持一致，需要norm的维度（与`gamma`维度数相同的后几维）均为1。`rstdOut` shape与`x1` shape、`gamma` shape关系举例：若`x1` shape为(2,3,4,8)，`gamma` shape为(8)，则`rstdOut` shape为(2,3,4,1)；若`x1` shape为(2,3,4,8)，`gamma` shape为(4,8)，则`rstdOut` shape为(2,3,1,1)。</li><li>当输入`x1`为空Tensor时，`rstdOut`也必须为空Tensor。若按前述规则推导的`rstdOut`已为空，则保持该shape，例如`x1` shape为(0,512)、`gamma` shape为(512)时，`rstdOut` shape为(0,1)；若推导结果非空，则调用方应将`rstdOut`构造为shape (0)，例如`x1` shape为(4,0)、`gamma` shape为(0)时，前述规则会推导出(4,1)，此时应使用shape (0)。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -275,6 +275,11 @@ aclnnStatus aclnnAddRmsNormCast(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+- 空 Tensor 场景说明：
+  - 当输入`x1`为空 Tensor（shape中任意一维为0）时，调用方需要按照参数说明构造空的`rstdOut`，从而保证所有输出均为空 Tensor。aclnn执行框架检测到所有输出均为空后不执行计算，直接返回成功。
+  - aclnn接口的输出Tensor由调用方预先构造，接口不会修改输出shape。仅输入`x1`为空不足以触发跳过；如果存在非空输出，仍会进入tiling并返回失败。
+  - 非aclnn调用路径（如图模式）若将空 Tensor 下发到tiling，会被tiling校验拦截；本接口不承诺这些路径具备与aclnn相同的空 Tensor 快速返回行为。
 
 - 维度的边界说明：
 

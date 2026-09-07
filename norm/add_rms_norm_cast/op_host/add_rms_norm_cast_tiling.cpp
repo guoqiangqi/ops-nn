@@ -116,23 +116,9 @@ static bool CheckDimMaxMin(const gert::TilingContext* context, size_t x1DimNum, 
 
 static bool CheckX1X2YShapes(const gert::TilingContext* context, const gert::StorageShape* x1_shape,
                              const gert::StorageShape* x2_shape, const gert::StorageShape* y1_shape,
-                             const gert::StorageShape* y2_shape, const gert::StorageShape* x_shape,
-                             const gert::StorageShape* rstd_shape, size_t x1DimNum, bool rstdEmpty)
+                             const gert::StorageShape* y2_shape, const gert::StorageShape* x_shape, size_t x1DimNum)
 {
     for (uint32_t i = 0; i < x1DimNum; i++) {
-        if (x1_shape->GetStorageShape().GetDim(i) == 0) {
-            if (!rstdEmpty) {
-                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-                    context->GetNodeName(), "x1 and rstd",
-                    ("0 and " + std::to_string(rstd_shape->GetStorageShape().GetShapeSize())).c_str(),
-                    "When x1 shape size is 0, rstd shape size should be 0 too");
-                return false;
-            }
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
-                                                  Ops::Base::ToString(x1_shape->GetStorageShape()).c_str(),
-                                                  "x1 can not be empty tensor");
-            return false;
-        }
         OP_CHECK_IF(x2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x2 and x1",
                                                            (Ops::Base::ToString(x2_shape->GetStorageShape()) + " and " +
@@ -165,9 +151,16 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
     const gert::StorageShape* y2_shape = context->GetOutputShape(OUTPUT_Y2_INDEX);
     const gert::StorageShape* rstd_shape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
     const gert::StorageShape* x_shape = context->GetOutputShape(OUTPUT_X_INDEX);
-    // check rstd/gamma shape
-    bool rstdEmpty = false;
+    // aclnn会在所有输出均为空时跳过tiling。空tensor若到达此处, 当前tiling/kernel流程无法安全处理,
+    // 因此直接兜底拦截；无需继续校验rstd是否为空, 因为该校验不会改变最终返回结果。
+    if (x1_shape->GetStorageShape().GetShapeSize() == 0) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
+                                              Ops::Base::ToString(x1_shape->GetStorageShape()).c_str(),
+                                              "x1 can not be an empty tensor in the tiling path");
+        return false;
+    }
 
+    // check rstd/gamma shape
     for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
         OP_CHECK_IF(rstd_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd and x1",
@@ -178,9 +171,6 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
                                                             std::to_string(x1DimNum - gammaDimNum) + " dim of x1")
                                                                .c_str()),
                     return false);
-        if (rstd_shape->GetStorageShape().GetDim(i) == 0) {
-            rstdEmpty = true;
-        }
     }
 
     for (uint32_t i = 0; i < gammaDimNum; i++) {
@@ -195,7 +185,7 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
                     .c_str()),
             return false);
     }
-    if (!CheckX1X2YShapes(context, x1_shape, x2_shape, y1_shape, y2_shape, x_shape, rstd_shape, x1DimNum, rstdEmpty)) {
+    if (!CheckX1X2YShapes(context, x1_shape, x2_shape, y1_shape, y2_shape, x_shape, x1DimNum)) {
         return false;
     }
     return true;
