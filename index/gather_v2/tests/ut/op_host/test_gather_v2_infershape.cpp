@@ -34,7 +34,7 @@ TEST_F(GatherV2InfershapeTest, gather_v2_rt1_infershape_uses_const_axis)
     op.UpdateInputDesc("x", create_desc({2, 3, 4}, ge::DT_FLOAT16));
     op.UpdateInputDesc("indices", create_desc({5, 6}, ge::DT_INT32));
     const int64_t axis = 1;
-    ge::TensorDesc axis_desc(ge::Shape({}), ge::FORMAT_ND, ge::DT_INT64);
+    ge::TensorDesc axis_desc(ge::Shape(std::vector<int64_t>{}), ge::FORMAT_ND, ge::DT_INT64);
     ge::Tensor axis_tensor(axis_desc, reinterpret_cast<const uint8_t*>(&axis), sizeof(axis));
     ge::Operator axis_const("axis", "Const");
     axis_const.SetAttr("value", axis_tensor);
@@ -67,8 +67,9 @@ TEST_F(GatherV2InfershapeTest, gather_v2_rt2_infershape_uses_const_axis)
     gert::Shape input_indices_shape = {5, 6};
     gert::Shape input_axis_shape = {};
     gert::Shape output_shape = {};
-    gert::Tensor axis_tensor({input_axis_shape, input_axis_shape}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kOnHost,
-                             ge::DT_INT64, &axis);
+    gert::StorageShape axis_storage_shape = {{}, {}};
+    gert::StorageFormat axis_storage_format(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType());
+    gert::Tensor axis_tensor(axis_storage_shape, axis_storage_format, gert::kOnHost, ge::DT_INT64, &axis);
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(3, 1)
