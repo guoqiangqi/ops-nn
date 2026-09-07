@@ -59,6 +59,15 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      *   b           : [4H]     same dtype, ND
      *   7 outputs   : [T,B,H]  same dtype, ND
      * seq_len_max must satisfy 0 <= seq_len_max <= T (TF parity). */
+    /* Dense-contiguous format family: TF/ATC's format-assign stage labels 3D
+     * tensors NCHW by a rank heuristic even for dense row-major data (and even
+     * when the plugin forced ND -- it runs after parsing). These labels are
+     * axis NAMING only; storage is contiguous, which is all the kernel assumes.
+     * Genuinely non-dense storage (fractal NZ/ZN/C0xx) stays refused. */
+    auto denseFmt = [](ge::Format f) {
+        return f == ge::FORMAT_ND || f == ge::FORMAT_NCHW || f == ge::FORMAT_NHWC ||
+               f == ge::FORMAT_NCDHW || f == ge::FORMAT_NDHWC;
+    };
     {
         const auto* d0 = context->GetInputDesc(0);
         const auto* d1 = context->GetInputDesc(1);
@@ -87,8 +96,14 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
             if (d->GetDataType() != DT) {
                 BLSTM_REFUSE("all fp operands must share x's dtype");
             }
-            if (d->GetFormat().GetStorageFormat() != ge::FORMAT_ND) {
-                BLSTM_REFUSE("only ND format is supported");
+            const bool rankSmall = (i == 0) || (i >= 5);   /* seq/wci/wcf/wco/b: rank <= 1 */
+            const bool fmtOk = rankSmall
+                ? (d->GetFormat().GetStorageFormat() == ge::FORMAT_ND)
+                : denseFmt(d->GetFormat().GetStorageFormat());
+            if (!fmtOk) {
+                fprintf(stderr, "[BlockLstm tiling] diag: input %u format=%d (non-dense)\n",
+                        i, (int)d->GetFormat().GetStorageFormat());
+                BLSTM_REFUSE("only dense-contiguous formats (ND/NCHW/NHWC) are supported");
             }
             const auto dims = s->GetStorageShape();
             const uint32_t r = dims.GetDimNum();
@@ -106,6 +121,25 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                 }
             }
         }
+        /* ⚠ ZERO EXTENTS: a zero-sized dim (measured: H=0 via cs_prev [B, 0]) sails
+         * through every SHAPE-vs-shape consistency check below (all shapes agree on
+         * the 0) and the op then "runs" empty outputs that trivially match golden's.
+         * Refuse on the parsed extents AND on any zero dim of any input. */
+        if (iT <= 0 || iB <= 0 || iI <= 0 || iH <= 0) {
+            BLSTM_REFUSE("zero extents are not supported");
+        }
+        for (uint32_t zi = 0; zi < 9; ++zi) {
+            const auto* zs = context->GetInputShape(zi);
+            if (zs == nullptr) {
+                continue;
+            }
+            const auto& zd = zs->GetStorageShape();
+            for (uint32_t dd = 0; dd < zd.GetDimNum(); ++dd) {
+                if (zd.GetDim(dd) <= 0) {
+                    BLSTM_REFUSE("zero extents are not supported");
+                }
+            }
+        }
         for (uint32_t o = 0; o < 7; ++o) {
             const auto* od = context->GetOutputDesc(o);
             const auto* os = context->GetOutputShape(o);
@@ -115,8 +149,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
             if (od->GetDataType() != DT) {
                 BLSTM_REFUSE("outputs must share x's dtype");
             }
-            if (od->GetFormat().GetStorageFormat() != ge::FORMAT_ND) {
-                BLSTM_REFUSE("only ND format is supported (output)");
+            if (!denseFmt(od->GetFormat().GetStorageFormat())) {
+                BLSTM_REFUSE("only dense-contiguous formats (ND/NCHW/NHWC) are supported (output)");
             }
             if (os->GetStorageShape().GetDimNum() != 3 ||
                 os->GetStorageShape().GetDim(0) != iT ||
@@ -329,7 +363,14 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (!td->bDirect) { off += (size_t)fwd::GATES * padH * dtypeSize; }
     td->offIgates = off; off += (size_t)T * B * fwd::GATES * padH * 4;
     td->offHAll   = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
-    td->offCAll   = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
+    /* ⚠ cAll carry plane is ALWAYS fp32 (fp16 case included): the cell state is
+     * stored/reloaded once per timestep on the VECTOR side only, and a fp16
+     * round-trip there injects 2x 2^-11 relative error per step that compounds
+     * into cs/co/h (measured: fp16 T=3 h-plane mere 4.01 vs third-party 1.79 --
+     * ratio 2.24 over the 2.0 line; the cube never reads cAll so an fp32 plane
+     * costs only workspace, not a mixed-dtype mmad). The scatter casts once at
+     * the output boundary, identical to today's final quantization. */
+    td->offCAll   = off; off += (size_t)(T + 1) * B * padH * 4;
     td->offStore  = off; off += (size_t)T * B * fwd::GATES * padH * dtypeSize;
     td->offCo     = off; off += (size_t)(T + 1) * B * padH * dtypeSize;
 

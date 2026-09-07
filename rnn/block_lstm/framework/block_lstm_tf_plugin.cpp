@@ -25,6 +25,25 @@
 
 namespace domi {
 
+/* TF tensors are dense row-major and carry no format concept; the TF parser may
+ * leave the mapped descs in a non-ND storage format, which the BlockLstm tiling
+ * (v1.2 schema validation) refuses. Force every desc to ND here. */
+static void ForceNdDescs(ge::Operator& dst)
+{
+    for (uint32_t i = 0; i < dst.GetInputsSize(); ++i) {
+        ge::TensorDesc d = dst.GetInputDesc(i);
+        d.SetFormat(ge::FORMAT_ND);
+        d.SetOriginFormat(ge::FORMAT_ND);
+        (void)dst.UpdateInputDesc(i, d);
+    }
+    for (uint32_t i = 0; i < dst.GetOutputsSize(); ++i) {
+        ge::TensorDesc d = dst.GetOutputDesc(i);
+        d.SetFormat(ge::FORMAT_ND);
+        d.SetOriginFormat(ge::FORMAT_ND);
+        (void)dst.UpdateOutputDesc(i, d);
+    }
+}
+
 static Status ParseParamsBlockLstm(const ge::Operator& src, ge::Operator& dst)
 {
     if (AutoMappingByOpFn(src, dst) != SUCCESS) {
@@ -39,6 +58,7 @@ static Status ParseParamsBlockLstm(const ge::Operator& src, ge::Operator& dst)
         (void)dst.SetAttr("gate_order", ge::AscendString("ifco"));
     }
 
+    ForceNdDescs(dst);
     return SUCCESS;
 }
 

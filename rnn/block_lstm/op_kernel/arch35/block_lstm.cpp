@@ -42,7 +42,7 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
 template <typename T>
 __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                      AscendC::GlobalTensor<T> hAllGM,
-                                     AscendC::GlobalTensor<T> cAllGM,
+                                     AscendC::GlobalTensor<float> cAllGM,
                                      AscendC::GlobalTensor<T> storeGM,
                                      AscendC::GlobalTensor<T> coAllGM,
                                      AscendC::GlobalTensor<T> outI, AscendC::GlobalTensor<T> outCs,
@@ -298,7 +298,7 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
 template <typename T>
 __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                      AscendC::GlobalTensor<T> hAllGM,
-                                     AscendC::GlobalTensor<T> cAllGM,
+                                     AscendC::GlobalTensor<float> cAllGM,
                                      AscendC::GlobalTensor<T> storeGM,
                                      AscendC::GlobalTensor<T> coAllGM,
                                      AscendC::GlobalTensor<T> outI, AscendC::GlobalTensor<T> outCs,
@@ -351,7 +351,9 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
              * address went 2KB past the wall). Chunk rows so the stage stays under
              * ~160KB whatever the shape. */
             const uint32_t rowsMax2 = (L.plane / L.hid > 0) ? (L.plane / L.hid) : 1;
-            const uint32_t capRows = ((160 * 1024) / 4) / hid;
+            /* fp16 cs staging carries BOTH a T plane and a float widen plane
+             * (esz + 4 bytes per element); fp32 only the float plane. */
+            const uint32_t capRows = ((160 * 1024) / (esz + 4)) / hid;
             const uint32_t chunkRows = (capRows < rowsMax2) ? capRows : rowsMax2;
             AscendC::LocalTensor<T> stage(AscendC::TPosition::VECCALC, 0,
                                           (chunkRows > 0) ? chunkRows * hid : hid);
@@ -375,24 +377,42 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                 }
             }
             for (uint32_t p = 0; p < 3; ++p) {
-                AscendC::GlobalTensor<T> srcP =
-                    (p == 0) ? cAllGM : ((p == 1) ? hAllGM : coAllGM);
                 AscendC::GlobalTensor<T> dstP =
                     (p == 0) ? outCs : ((p == 1) ? outH : outCo);
                 for (uint32_t base = rBeg2; base < rEnd2; base += chunkRows) {
                     const uint32_t cnt = (base + chunkRows < rEnd2) ? chunkRows : (rEnd2 - base);
-                    AscendC::DataCopyParams ps;
-                    ps.blockCount = (uint16_t)cnt;
-                    ps.blockLen = (uint16_t)(hidReal * esz / AscendC::ONE_BLK_SIZE);
-                    ps.srcStride = 0;
-                    ps.dstStride = 0;
-                    AscendC::DataCopy(stage, srcP[(base + L.mAll) * hid], ps);
-                    AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::DataCopyParams po;
                     po.blockCount = (uint16_t)cnt;
                     po.blockLen = (uint16_t)(hidReal * esz / AscendC::ONE_BLK_SIZE);
                     po.srcStride = 0;
                     po.dstStride = 0;
+                    if (p == 0) {
+                        /* cs: the cAll source plane is ALWAYS fp32. fp32 outputs copy
+                         * straight; fp16 outputs widen through a float staging placed
+                         * right after the T staging (chunk budget above covers both). */
+                        AscendC::DataCopyParams psF;
+                        psF.blockCount = (uint16_t)cnt;
+                        psF.blockLen = (uint16_t)(hid * 4 / AscendC::ONE_BLK_SIZE);
+                        psF.srcStride = 0;
+                        psF.dstStride = 0;
+                        if constexpr (sizeof(T) == 2) {
+                            AscendC::LocalTensor<float> stageF(
+                                AscendC::TPosition::VECCALC,
+                                chunkRows * hid * sizeof(T), chunkRows * hid);
+                            AscendC::DataCopy(stageF, cAllGM[(base + L.mAll) * hid], psF);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                            AscendC::Cast(stage, stageF, AscendC::RoundMode::CAST_RINT,
+                                          cnt * hid);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        } else {
+                            AscendC::DataCopy(stage, cAllGM[(base + L.mAll) * hid], psF);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        }
+                    } else {
+                        AscendC::GlobalTensor<T> srcP = (p == 1) ? hAllGM : coAllGM;
+                        AscendC::DataCopy(stage, srcP[(base + L.mAll) * hid], po);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
                     AscendC::DataCopy(dstP[base * hidReal], stage, po);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
@@ -426,8 +446,19 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
             }
             const uint32_t slot = (t + 1) * L.mAll + rowInB;
             if (live) {
-                AscendC::DataCopy(buf, cAllGM[slot * hid], hid);
-                AscendC::PipeBarrier<PIPE_ALL>();
+                /* cAll is fp32: fp16 outputs widen through a float row staging
+                 * placed just past buf (buf holds L.plane T-elements). */
+                if constexpr (sizeof(T) == 2) {
+                    AscendC::LocalTensor<float> bufF(
+                        AscendC::TPosition::VECCALC, L.plane * sizeof(T), hid);
+                    AscendC::DataCopy(bufF, cAllGM[slot * hid], hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(buf, bufF, AscendC::RoundMode::CAST_RINT, hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                } else {
+                    AscendC::DataCopy(buf, cAllGM[slot * hid], hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
             } else {
                 AscendC::Duplicate<T>(buf, static_cast<T>(0), hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
@@ -470,11 +501,11 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
         for (uint32_t plane = 0; plane < 8; ++plane) {
             AscendC::GlobalTensor<T> src;
             AscendC::GlobalTensor<T> dst;
+            const bool srcIsF32 = (plane == 4);   /* cAll: ALWAYS-fp32 plane */
             if (plane < 4) {
                 src = storeGM;
                 dst = gate[plane];
             } else if (plane == 4) {
-                src = cAllGM;
                 dst = outCs;
             } else if (plane == 5) {
                 src = hAllGM;
@@ -502,7 +533,10 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                                ? (wsRow * fwd::GATES * hid + plane * hid +
                                                   coffE + i)
                                                : (wsRow * hid + coffE + i);
-                    const T v = live ? src.GetValue(wsOff) : static_cast<T>(0);
+                    const T v = live
+                                   ? (srcIsF32 ? static_cast<T>(cAllGM.GetValue(wsOff))
+                                               : src.GetValue(wsOff))
+                                   : static_cast<T>(0);
                     buf.SetValue(done / esz + i, v);
                 }
                 done += take;
@@ -553,7 +587,8 @@ __aicore__ inline void block_lstm_impl(
     __gm__ uint8_t* ws = (__gm__ uint8_t*)workspace;
 
     AscendC::GlobalTensor<T> xGM, wGM, bGM;
-    AscendC::GlobalTensor<T> h0GM, c0GM, hAllGM, cAllGM, storeGM;
+    AscendC::GlobalTensor<T> h0GM, c0GM, hAllGM, storeGM;
+    AscendC::GlobalTensor<float> cAllGM;   /* ALWAYS-fp32 carry plane */
     AscendC::GlobalTensor<float> igGM;
     AscendC::GlobalTensor<T> wciGM, wcfGM, wcoGM;
     AscendC::GlobalTensor<T> oI, oCs, oF, oO, oCi, oCo, oH;
@@ -564,7 +599,7 @@ __aicore__ inline void block_lstm_impl(
     c0GM.SetGlobalBuffer((__gm__ T*)cs_prev);
     igGM.SetGlobalBuffer((__gm__ float*)(ws + tdp.offIgates));
     hAllGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHAll));
-    cAllGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offCAll));
+    cAllGM.SetGlobalBuffer((__gm__ float*)(ws + tdp.offCAll));
     storeGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offStore));
     wciGM.SetGlobalBuffer((__gm__ T*)wci);
     wcfGM.SetGlobalBuffer((__gm__ T*)wcf);

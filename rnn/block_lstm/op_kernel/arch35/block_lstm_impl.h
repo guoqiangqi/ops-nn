@@ -1210,21 +1210,31 @@ __aicore__ inline void LstmGatesFull(const AscendC::LocalTensor<T>& gi,
                                      const AscendC::LocalTensor<T>& t1,
                                      const AscendC::LocalTensor<T>& t2,
                                      const AscendC::LocalTensor<T>& t3,
-                                     const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
+                                     const AscendC::LocalTensor<uint8_t>& msk, uint32_t n,
+                                     uint32_t rows = 1)
 {
+    const uint32_t nRow = (rows > 0) ? (n / rows) : n;
     if (forgetBias != 0.0f) {
         AscendC::Adds(gf, gf, forgetBias, n);
         AscendC::PipeBarrier<PIPE_ALL>();
     }
     if (usePeephole) {
-        AscendC::Mul(t1, wciUB, cc, n);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Add(gi, gi, t1, n);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Mul(t1, wcfUB, cc, n);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Add(gf, gf, t1, n);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        /* ⚠ peep weights are ONE [nRow] vector; the gate/state operands are
+         * [rows, nRow] planes. AscendC::Mul is PURE ELEMENTWISE (no broadcast,
+         * kernel_operator_vec_binary_intf.h) -- a flat Mul over the whole span
+         * both reads wciUB past its slot (UB overrun, measured AIC_ERROR at
+         * B=241 peep) and applies row r's column j the weight of row 0's column
+         * r*nRow+j. Multiply ROW BY ROW: wci[j] * cc[r][j]. */
+        for (uint32_t r = 0; r < rows; ++r) {
+            AscendC::Mul(t1[r * nRow], wciUB, cc[r * nRow], nRow);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::Add(gi[r * nRow], gi[r * nRow], t1[r * nRow], nRow);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::Mul(t1[r * nRow], wcfUB, cc[r * nRow], nRow);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::Add(gf[r * nRow], gf[r * nRow], t1[r * nRow], nRow);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
     }
     SigmoidVec(gi, t1, t2, n);
     SigmoidVec(gf, t1, t2, n);
@@ -1244,10 +1254,12 @@ __aicore__ inline void LstmGatesFull(const AscendC::LocalTensor<T>& gi,
         AscendC::PipeBarrier<PIPE_ALL>();
     }
     if (usePeephole) {
-        AscendC::Mul(t1, wcoUB, cc, n);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Add(go, go, t1, n);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        for (uint32_t r = 0; r < rows; ++r) {
+            AscendC::Mul(t1[r * nRow], wcoUB, cc[r * nRow], nRow);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::Add(go[r * nRow], go[r * nRow], t1[r * nRow], nRow);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
     }
     SigmoidVec(go, t1, t2, n);
     TanhVec(co, cc, t1, t2, t3, msk, n);
@@ -1720,7 +1732,8 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                                   AscendC::GlobalTensor<T> coAllGM,
                                   AscendC::GlobalTensor<T> h0GM,
                                   AscendC::GlobalTensor<T> c0GM, AscendC::GlobalTensor<T> hAllGM,
-                                  AscendC::GlobalTensor<T> cAllGM, AscendC::GlobalTensor<T> storeGM,
+                                  AscendC::GlobalTensor<float> cAllGM,
+                                  AscendC::GlobalTensor<T> storeGM,
                                   AscendC::GlobalTensor<T> coGM, uint32_t wantCo, const Layout& L,
                                   AscendC::GlobalTensor<T> wciGM, AscendC::GlobalTensor<T> wcfGM,
                                   AscendC::GlobalTensor<T> wcoGM,
@@ -1926,9 +1939,8 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::DataCopy(hAllGM[rowOff], tBufT, work);
         AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Cast(tBufT, cc, AscendC::RoundMode::CAST_RINT, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::DataCopy(cAllGM[rowOff], tBufT, work);
+        /* cAll is an ALWAYS-fp32 plane: the fp32 cell state lands unquantised. */
+        AscendC::DataCopy(cAllGM[rowOff], cc, work);
         AscendC::PipeBarrier<PIPE_ALL>();
         /* SPLIT-A feedback: hi capture to blocks [0, hid/c0), then lo = h - hi captured to
          * blocks [hid/c0, 2*hid/c0). The cube sums both Mmads -> fp32-grade precision. */
@@ -1994,7 +2006,8 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
         AscendC::PipeBarrier<PIPE_ALL>();
 
         vh::LstmGatesFull(gi, gf, gg, go, cc, hh, co, wciUB, wcfUB, wcoUB,
-                          forgetBias, cellClip, usePeephole, t1, t2, t3, msk, work);
+                          forgetBias, cellClip, usePeephole, t1, t2, t3, msk, work,
+                          stripe.count);
         AscendC::PipeBarrier<PIPE_ALL>();
 
         if constexpr (sizeof(T) == 2) {
@@ -2002,9 +2015,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::DataCopy(hAllGM[oOff], tBufT, work);
             AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::Cast(tBufT, cc, AscendC::RoundMode::CAST_RINT, work);
-            AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::DataCopy(cAllGM[oOff], tBufT, work);
+            AscendC::DataCopy(cAllGM[oOff], cc, work);
             AscendC::PipeBarrier<PIPE_ALL>();
             StoreGateX<T>(gi, tBufT, storeGM, sOff, stripe.count, L.hid, work, 0);
             StoreGateX<T>(gf, tBufT, storeGM, sOff, stripe.count, L.hid, work, 1);
@@ -2122,6 +2133,25 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
          * A-side GM reads are chunk-relative and live HERE now that the cube reads
          * GM; the L1-feedback era kept this offset on the AIV side). */
         const uint32_t chunkBase = blockBase + ck * L.m;
+        /* ⚠ TAIL-CHUNK CLAMP: mBlk need not be a multiple of the row chunk (the
+         * picker halves mBlk: 241 -> 120+120+1). An unclamped last chunk reads
+         * rows PAST this cluster's own mBlk block -- for the LAST cluster that is
+         * past B itself (measured at B=4097/mBlk=241/chunk=120: rows [4336,4456)
+         * read against B=4097 -> AIC_ERROR), and for middle clusters it
+         * double-processes the NEXT cluster's rows. Clamp every m that flows into
+         * the tile copy / split / mmad / drain; the NZ dst pitch stays L.m (the
+         * allocation), only the LIVE row count shrinks.
+         * ⚠ mWork BORROWS A ROW when the tail chunk is a single row: a 1-row
+         * Nd2Nz fractal copy is not a validated configuration (measured at
+         * B=241/chunk 120+120+1: the tail row's gates come out garbage under real
+         * weights while the all-zero probe stays clean), so the cube works
+         * CeilAlign(mChunk, 2) rows and the VECTOR's stripe still stores only
+         * mChunk. The borrowed row's product lands in the other subcore's drain
+         * half, which nobody reads; its A-side GM read stays inside the tensor
+         * (the worst case crosses into the next hAll slot's row 0, which the
+         * [T+1, B, padH] plane always owns). */
+        const uint32_t mChunk = (ck + 1 < nChunks) ? L.m : (mBlk - ck * L.m);
+        const uint32_t mWork = (mChunk < 2) ? 2 : mChunk;
         /* Chunk-entry wait: consumes THIS chunk's seed signal (the AIVs store h_0/c_0
          * to their WS slots before raising it). Waits per chunk: this one plus
          * (steps*nSlabs - 1) round preambles = steps*nSlabs, matching the AIVs' seed +
@@ -2151,7 +2181,7 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
                  * h_t written by the AIVs' round-t stores). */
                 ch::CopyInNd2Nz<T>(a1,
                                    hAllGM[((size_t)t * L.mAll + chunkBase) * L.hid + k0],
-                                   L.m, k, L.hid, L.m);
+                                   mWork, k, L.hid, mWork);
                 /* B tile: w_hh rows [k0, k0+k) (the K/hidden axis -- ⚠ the base MUST
                  * carry k0: this multi-kb read was never green before the v1.2
                  * rewrite (the old guard refused every kBlocks > 1 shape) and its
@@ -2170,7 +2200,17 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
                                           k, n, GATES * L.hid, k);
                 }
                 sh::WaitMte2ToMte1();
-                ch::SplitA<T>(a2, a1, L.m, k);
+                /* ⚠ SplitA MUST take mWork -- the SAME m the CopyIn used as dstM
+                 * and the mmad will use. SplitA derives its A1 fractal srcStride
+                 * from the m it is given, and the mmad derives its L0A read pitch
+                 * from ITS m: any mismatch between the three reads the tile at the
+                 * wrong fractal pitch and the mmad consumes a fresh/stale mix
+                 * (measured B=241 chunk 120+120+1: the 1-row tail's gates came out
+                 * as h_0-blended garbage, decoded analytically with constant w).
+                 * Full chunks have mWork == L.m, which is why only ragged tails
+                 * ever showed it. The A1/A2 allocations are sized for L.m rows, so
+                 * a compact [mWork, k] tile always fits. */
+                ch::SplitA<T>(a2, a1, mWork, k);
                 sh::WaitMte1ToM();
                 for (uint32_t g = 0; g < GATES; ++g) {
                     AscendC::LocalTensor<T> b1g(AscendC::TPosition::B1, L.bOffG[g], L.bElems);
@@ -2178,9 +2218,9 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
                     sh::WaitMte1ToM();
                     #define SLAB_CG(g) AscendC::LocalTensor<float>(AscendC::TPosition::CO1, cOff[g], cElems)
                     if (kb == 0) {
-                        ch::MmadPlain(SLAB_CG(g), a2, b2, L.m, n, k);
+                        ch::MmadPlain(SLAB_CG(g), a2, b2, mWork, n, k);
                     } else {
-                        ch::MmadAccum(SLAB_CG(g), a2, b2, L.m, n, k);
+                        ch::MmadAccum(SLAB_CG(g), a2, b2, mWork, n, k);
                     }
                     #undef SLAB_CG
                     AscendC::PipeBarrier<PIPE_ALL>();
@@ -2192,7 +2232,7 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
             for (uint32_t g = 0; g < GATES; ++g) {
                 AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, cOff[g], cElems);
                 AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.cub[g], L.slab);
-                ch::DrainToF32(cUB, c, L.m, n, SPLIT);
+                ch::DrainToF32(cUB, c, mWork, n, SPLIT);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
             sh::CubeSignalVec();
@@ -2215,7 +2255,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                       AscendC::GlobalTensor<T> h0GM,
                                       AscendC::GlobalTensor<T> c0GM,
                                       AscendC::GlobalTensor<T> hAllGM,
-                                      AscendC::GlobalTensor<T> cAllGM,
+                                      AscendC::GlobalTensor<float> cAllGM,
                                       AscendC::GlobalTensor<T> storeGM,
                                       AscendC::GlobalTensor<T> coGM, uint32_t wantCo,
                                       const SlabLayout& L, uint32_t mBlk,
@@ -2251,35 +2291,50 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
     const bool oddH = !odda::RowsAligned(hidReal, sizeof(T));
     (void)oddH;
 
-    /* A subcore owning no rows still rides EVERY round (V2C barrier). Same per-chunk
-     * accounting as the main branch: seed signal every chunk. */
-    if (stripe.count == 0) {
-        for (uint32_t ck = 0; ck < nChunks; ++ck) {
-            sh::VecSignalCube();
-            for (uint32_t t = 0; t < L.steps; ++t) {
-                for (uint32_t ns = 0; ns < nSlabs; ++ns) {
-                    sh::VecWaitCube();
-                    if (t != L.steps - 1 || ns != nSlabs - 1) {
-                        sh::VecSignalCube();
-                    }
-                }
-            }
-        }
-        return;
-    }
-
     for (uint32_t ck = 0; ck < nChunks; ++ck) {
     /* Every chunk is a full independent recurrence over its own rows: seeds, all t
      * steps, all slabs, and its own seed-signal / round-signal sequence. The chunk's
-     * first global row is chunkBase; stripe stays chunk-relative (L.m rows). */
+     * first global row is chunkBase.
+     * ⚠ TAIL-CHUNK STRIPE: mBlk need not divide the row chunk (the picker halves
+     * mBlk: 241 -> 120+120+1). The stripe is PER-CHUNK now -- an unclamped one made
+     * every subcore work L.m rows of the last chunk too, reading/writing rows past
+     * the cluster's mBlk block (measured at B=4097: last cluster ran [4336,4456)
+     * against B=4097 -> AIC_ERROR, and mid clusters double-processed the next
+     * cluster's rows). A subcore whose per-chunk count is 0 rides that chunk's
+     * rounds -- the V2C barrier must be served regardless. */
     const uint32_t chunkBase = blockBase + ck * L.m;
+    const uint32_t mChunk = (ck + 1 < nChunks) ? L.m : (mBlk - ck * L.m);
+    const ch::RowStripe stripe = ch::DrainStripe(mChunk, fwd::SPLIT,
+                                                 AscendC::GetSubBlockIdx());
+    if (stripe.count == 0) {
+        sh::VecSignalCube();
+        for (uint32_t t = 0; t < L.steps; ++t) {
+            for (uint32_t ns = 0; ns < nSlabs; ++ns) {
+                sh::VecWaitCube();
+                if (t != L.steps - 1 || ns != nSlabs - 1) {
+                    sh::VecSignalCube();
+                }
+            }
+        }
+        continue;
+    }
 
     /* SEEDS (v1.2): h_0 / c_0 go STRAIGHT to their WS slot-0 column windows -- the
      * cube reads h_0 from GM now, and the c carry reloads per round, so nothing needs
      * a full-width or multi-slab UB image. Each slab's window: nr REAL columns from
      * the h_prev/cs_prev tensors, byte-granular on both ends (odd H), padded tail. */
     {
-        const uint32_t hTensEnd = (uint32_t)((size_t)L.m * hidReal * sizeof(T));
+        /* ⚠ hTensEnd must span the WHOLE [B, H] tensors: the seed row bases below are
+         * GLOBAL (chunkBase + ...), so a per-chunk extent (the old L.m * hidReal, a
+         * copy-paste slip from the resident loop's L.mAll) makes every chunk but the
+         * first clamp its ReadRowUnaligned to "already past end" and seed c_prev (and
+         * h_prev) as ZERO in the odd tail-slab window -- measured: cs's last REAL
+         * column (col 1024 of H=1025) wrong on 875/1025 rows, |err| = f*cs_prev,
+         * analytic-probe-provable with w=b=x=0. Only the odd tail slab rides
+         * ReadRowUnaligned (earlier slabs' windows are 32B-aligned DataCopyPad, which
+         * carries no clamp), which is why the damage was invisible on aligned shapes
+         * and on small B (single chunk). */
+        const uint32_t hTensEnd = (uint32_t)((size_t)L.mAll * hidReal * sizeof(T));
         const uint32_t rowOff = (chunkBase + stripe.base) * L.hid;
         AscendC::Duplicate<float>(ccS, 0.0f, L.slab);
         AscendC::Duplicate<float>(hh, 0.0f, L.slab);
@@ -2287,6 +2342,13 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
         for (uint32_t ns = 0; ns < nSlabs; ++ns) {
             const uint32_t n0 = ns * L.hSlab;
             const uint32_t nr = (n0 + L.hSlab <= hidReal) ? L.hSlab : (hidReal - n0);
+            /* ⚠ PADDED store width: the cube's feedback A-tile reads the FULL [0, padH)
+             * K extent of hAll slot 0 and the wPad rows are zero, so a slot-0 pad column
+             * left UNWRITTEN multiplies leftover WS garbage into NaN*0=NaN for the WHOLE
+             * row (measured: 12 full rows NaN at B=1025/H=1025, the row set varying per
+             * run -- a garbage-content race, not a logic error). The seed stores must
+             * cover [n0, n0+n), zero-filling the tail beyond nr. */
+            const uint32_t n = (n0 + L.hSlab <= L.hid) ? L.hSlab : (L.hid - n0);
             if (nr <= 0) {
                 break;
             }
@@ -2314,9 +2376,13 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                                                               static_cast<T>(0)));
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
+                    for (uint32_t e = nr; e < n; ++e) {
+                        tBufT.SetValue(e, static_cast<T>(0));
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::DataCopyExtParams ps;
                     ps.blockCount = 1;
-                    ps.blockLen = nr * sizeof(T);
+                    ps.blockLen = n * sizeof(T);
                     ps.srcStride = 0;
                     ps.dstStride = 0;
                     AscendC::DataCopyPad(hAllGM[rowOff + r * L.hid + n0], tBufT, ps);
@@ -2333,7 +2399,18 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                                                               static_cast<T>(0)));
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
-                    AscendC::DataCopyPad(cAllGM[rowOff + r * L.hid + n0], tBufT, ps);
+                    for (uint32_t e = nr; e < n; ++e) {
+                        tBufT.SetValue(e, static_cast<T>(0));
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(ccS, tBufT, AscendC::RoundMode::CAST_NONE, n);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::DataCopyExtParams psC;
+                    psC.blockCount = 1;
+                    psC.blockLen = n * 4;
+                    psC.srcStride = 0;
+                    psC.dstStride = 0;
+                    AscendC::DataCopyPad(cAllGM[rowOff + r * L.hid + n0], ccS, psC);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 } else {
                     if (oddN) {
@@ -2348,9 +2425,16 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                                                               static_cast<T>(0)));
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
+                    /* fp32: hh/ccS were zeroed at chunk entry, but EARLIER slabs' row
+                     * staging re-dirtied [nr, n) -- re-zero the tail per row so the
+                     * padded store ships finite zeros, not stale slab data. */
+                    for (uint32_t e = nr; e < n; ++e) {
+                        hh.SetValue(e, static_cast<T>(0));
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::DataCopyExtParams ps;
                     ps.blockCount = 1;
-                    ps.blockLen = nr * sizeof(T);
+                    ps.blockLen = n * sizeof(T);
                     ps.srcStride = 0;
                     ps.dstStride = 0;
                     AscendC::DataCopyPad(hAllGM[rowOff + r * L.hid + n0], hh, ps);
@@ -2367,7 +2451,16 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                                                               static_cast<T>(0)));
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
-                    AscendC::DataCopyPad(cAllGM[rowOff + r * L.hid + n0], ccS, ps);
+                    for (uint32_t e = nr; e < n; ++e) {
+                        ccS.SetValue(e, static_cast<T>(0));
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::DataCopyExtParams psC;
+                    psC.blockCount = 1;
+                    psC.blockLen = n * 4;
+                    psC.srcStride = 0;
+                    psC.dstStride = 0;
+                    AscendC::DataCopyPad(cAllGM[rowOff + r * L.hid + n0], ccS, psC);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
             }
@@ -2405,22 +2498,34 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
              * from the grad kernel -- the multi-slab UB array is gone. fp16 stages
              * through tBufT (T-typed) and widens once; fp32 lands directly. */
             {
-                AscendC::DataCopyParams pcIn;
-                pcIn.blockCount = (uint16_t)stripe.count;
-                pcIn.blockLen = (uint16_t)(n * sizeof(T) / AscendC::ONE_BLK_SIZE);
-                pcIn.srcStride = (uint16_t)((L.hid - n) * sizeof(T) /
-                                            AscendC::ONE_BLK_SIZE);
-                pcIn.dstStride = (uint16_t)((L.hSlab - n) * sizeof(T) /
-                                           AscendC::ONE_BLK_SIZE);
-                if constexpr (sizeof(T) == 2) {
-                    AscendC::DataCopy(tBufT, cAllGM[(size_t)iOff + n0], pcIn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Cast(ccS, tBufT, AscendC::RoundMode::CAST_NONE, work);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                } else {
+                /* ⚠ FULL vs PARTIAL slab: the block-units copy only works while
+                 * n*sizeof(T) is a whole 32B block. The fp16 tail slab of an odd H
+                 * (n = 8) gives 16/32 = 0 BLOCKS -- an empty load, leaving ccS stale
+                 * and corrupting cs's last real column (measured B=2049/H=2049 fp16:
+                 * only col 2048 of cs wrong on ~100 rows, i/f/o/ci/co clean). The
+                 * partial slab goes per-row with byte-granular DataCopyPad, the seed
+                 * store's own pattern; full slabs keep the strided copy. */
+                if (n == L.hSlab) {
+                    /* cAll is an ALWAYS-fp32 plane: plain fp32 strided read. */
+                    AscendC::DataCopyParams pcIn;
+                    pcIn.blockCount = (uint16_t)stripe.count;
+                    pcIn.blockLen = (uint16_t)(n * 4 / AscendC::ONE_BLK_SIZE);
+                    pcIn.srcStride = (uint16_t)((L.hid - n) * 4 /
+                                                AscendC::ONE_BLK_SIZE);
                     pcIn.dstStride = 0;
                     AscendC::DataCopy(ccS, cAllGM[(size_t)iOff + n0], pcIn);
                     AscendC::PipeBarrier<PIPE_ALL>();
+                } else {
+                    AscendC::DataCopyExtParams pr;
+                    pr.blockCount = 1;
+                    pr.blockLen = n * 4;
+                    pr.srcStride = 0;
+                    pr.dstStride = 0;
+                    for (uint32_t r = 0; r < stripe.count; ++r) {
+                        AscendC::DataCopyPad(ccS[r * n], cAllGM[(size_t)iOff + n0 + r * L.hid], pr,
+                                             AscendC::DataCopyPadExtParams<float>());
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
                 }
             }
 
@@ -2438,6 +2543,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                 AscendC::DataCopy(gg, u2, work);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
+
 
             /* x-side igates for THIS slab: the [n0, n0+n) columns of each gate row, laid
              * out plane-major (one [count, n] plane per gate) so the epilogue's Add is a
@@ -2534,7 +2640,8 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
              * t4 is free here (xg[3] consumed by the Adds above; LstmGatesFull's
              * own scratch is t1/t2/t3/msk). */
             vh::LstmGatesFull(gi, gf, gg, go, ccS, t4, co, wciUB, wcfUB, wcoUB,
-                              forgetBias, cellClip, usePeephole, t1, t2, t3, msk, work);
+                              forgetBias, cellClip, usePeephole, t1, t2, t3, msk, work,
+                              stripe.count);
             AscendC::PipeBarrier<PIPE_ALL>();
 
             /* outputs: the h/c slabs go STRAIGHT to their WS column windows (slot
@@ -2545,27 +2652,72 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
              * this loop re-read them from GM (the grad kernel's carry pattern). */
             {
                 {
-                    AscendC::DataCopyParams pc;
-                    pc.blockCount = (uint16_t)stripe.count;
-                    pc.blockLen = (uint16_t)(n * sizeof(T) / AscendC::ONE_BLK_SIZE);
-                    pc.srcStride = (uint16_t)((L.hSlab - n) * sizeof(T) /
-                                              AscendC::ONE_BLK_SIZE);
-                    pc.dstStride = (uint16_t)((L.hid - n) * sizeof(T) /
-                                              AscendC::ONE_BLK_SIZE);
-                    if constexpr (sizeof(T) == 2) {
-                        AscendC::Cast(tBufT, t4, AscendC::RoundMode::CAST_RINT, work);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        AscendC::DataCopy(hAllGM[oOff + n0], tBufT, pc);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        AscendC::Cast(tBufT, ccS, AscendC::RoundMode::CAST_RINT, work);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        AscendC::DataCopy(cAllGM[oOff + n0], tBufT, pc);
+                    /* FULL slabs: the original strided copy (n == hSlab, so the
+                     * (hSlab - n) source gap is 0 and the packed/pitch question is
+                     * moot). PARTIAL (tail) slab of an odd H: the epilogue chain is
+                     * PACKED [count, n] (drain dstStride=n, reload/x-side dstStride=0,
+                     * LstmGatesFull over the contiguous work span), so a pitch-hSlab
+                     * source gap gathers stale UB rows into hAll/cAll (measured:
+                     * only col 1024 of H=1025 wrong, saturated values) -- and a
+                     * zero-gap multi-block copy with blockLen==1 hung the MTE
+                     * outright (measured: G1 B=1025/H=1025 AIC spin, kernel never
+                     * completes). Per-row byte-granular DataCopyPad, the exact
+                     * pattern the gate stores below already use. */
+                    if (n == L.hSlab) {
+                        AscendC::DataCopyParams pc;
+                        pc.blockCount = (uint16_t)stripe.count;
+                        pc.blockLen = (uint16_t)(n * sizeof(T) / AscendC::ONE_BLK_SIZE);
+                        pc.srcStride = 0;
+                        pc.dstStride = (uint16_t)((L.hid - n) * sizeof(T) /
+                                                  AscendC::ONE_BLK_SIZE);
+                        if constexpr (sizeof(T) == 2) {
+                            AscendC::Cast(tBufT, t4, AscendC::RoundMode::CAST_RINT, work);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                            AscendC::DataCopy(hAllGM[oOff + n0], tBufT, pc);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        } else {
+                            AscendC::DataCopy(hAllGM[oOff + n0], t4, pc);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        }
+                        AscendC::DataCopyParams pcC;
+                        pcC.blockCount = (uint16_t)stripe.count;
+                        pcC.blockLen = (uint16_t)(n * 4 / AscendC::ONE_BLK_SIZE);
+                        pcC.srcStride = 0;
+                        pcC.dstStride = (uint16_t)((L.hid - n) * 4 /
+                                                   AscendC::ONE_BLK_SIZE);
+                        AscendC::DataCopy(cAllGM[oOff + n0], ccS, pcC);
                         AscendC::PipeBarrier<PIPE_ALL>();
                     } else {
-                        AscendC::DataCopy(hAllGM[oOff + n0], t4, pc);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        AscendC::DataCopy(cAllGM[oOff + n0], ccS, pc);
-                        AscendC::PipeBarrier<PIPE_ALL>();
+                        if constexpr (sizeof(T) == 2) {
+                            AscendC::Cast(tBufT, t4, AscendC::RoundMode::CAST_RINT, work);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        }
+                        AscendC::DataCopyExtParams ps;
+                        ps.blockCount = 1;
+                        ps.blockLen = n * sizeof(T);
+                        ps.srcStride = 0;
+                        ps.dstStride = 0;
+                        for (uint32_t r = 0; r < stripe.count; ++r) {
+                            if constexpr (sizeof(T) == 2) {
+                                AscendC::DataCopyPad(hAllGM[oOff + n0 + r * L.hid],
+                                                     tBufT[r * n], ps);
+                                AscendC::PipeBarrier<PIPE_ALL>();
+                            } else {
+                                AscendC::DataCopyPad(hAllGM[oOff + n0 + r * L.hid],
+                                                     t4[r * n], ps);
+                                AscendC::PipeBarrier<PIPE_ALL>();
+                            }
+                        }
+                        AscendC::DataCopyExtParams psC;
+                        psC.blockCount = 1;
+                        psC.blockLen = n * 4;
+                        psC.srcStride = 0;
+                        psC.dstStride = 0;
+                        for (uint32_t r = 0; r < stripe.count; ++r) {
+                            AscendC::DataCopyPad(cAllGM[oOff + n0 + r * L.hid],
+                                                 ccS[r * n], psC);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        }
                     }
                 }
                 /* store slab: column-slice writes into the [rows, GATES*hid] store
@@ -2606,20 +2758,44 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
             if (wantCo != 0) {
-                /* strided column-slice store, same rule as cAll above */
-                AscendC::DataCopyParams po2;
-                po2.blockCount = (uint16_t)stripe.count;
-                po2.blockLen = (uint16_t)(n * sizeof(T) / AscendC::ONE_BLK_SIZE);
-                po2.srcStride = (uint16_t)((L.hSlab - n) * sizeof(T) /
-                                           AscendC::ONE_BLK_SIZE);
-                po2.dstStride = (uint16_t)((L.hid - n) * sizeof(T) /
-                                           AscendC::ONE_BLK_SIZE);
-                if constexpr (sizeof(T) == 2) {
-                    AscendC::Cast(tBufT, co, AscendC::RoundMode::CAST_RINT, L.slab);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::DataCopy(coAllGM[oOff + ns * L.hSlab], tBufT, po2);
+                /* co: same full/partial split as the hAll/cAll store above -- full
+                 * slabs keep the strided copy, the odd-H tail slab goes per-row
+                 * (packed source + blockLen==1 strided copy is both wrong-data and
+                 * an MTE hang, see the hAll/cAll note). */
+                if (n == L.hSlab) {
+                    AscendC::DataCopyParams po2;
+                    po2.blockCount = (uint16_t)stripe.count;
+                    po2.blockLen = (uint16_t)(n * sizeof(T) / AscendC::ONE_BLK_SIZE);
+                    po2.srcStride = 0;
+                    po2.dstStride = (uint16_t)((L.hid - n) * sizeof(T) /
+                                               AscendC::ONE_BLK_SIZE);
+                    if constexpr (sizeof(T) == 2) {
+                        AscendC::Cast(tBufT, co, AscendC::RoundMode::CAST_RINT, L.slab);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::DataCopy(coAllGM[oOff + ns * L.hSlab], tBufT, po2);
+                    } else {
+                        AscendC::DataCopy(coAllGM[oOff + ns * L.hSlab], co, po2);
+                    }
                 } else {
-                    AscendC::DataCopy(coAllGM[oOff + ns * L.hSlab], co, po2);
+                    if constexpr (sizeof(T) == 2) {
+                        AscendC::Cast(tBufT, co, AscendC::RoundMode::CAST_RINT, work);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                    AscendC::DataCopyExtParams ps2;
+                    ps2.blockCount = 1;
+                    ps2.blockLen = n * sizeof(T);
+                    ps2.srcStride = 0;
+                    ps2.dstStride = 0;
+                    for (uint32_t r = 0; r < stripe.count; ++r) {
+                        if constexpr (sizeof(T) == 2) {
+                            AscendC::DataCopyPad(
+                                coAllGM[oOff + ns * L.hSlab + r * L.hid], tBufT[r * n], ps2);
+                        } else {
+                            AscendC::DataCopyPad(
+                                coAllGM[oOff + ns * L.hSlab + r * L.hid], co[r * n], ps2);
+                        }
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
@@ -3038,8 +3214,19 @@ __aicore__ inline void CubeProjectWaves(AscendC::GlobalTensor<T> xGM,
                     sh::WaitMToMte1();
                     sh::WaitMte1ToMte2();
                     ch::CopyInNd2Nz<T>(a1, xGM[(size_t)(t * batch + gmRow0) * L.inSize + k0],
-                                       m, k, L.inSize, L.mWave);
+                                       m, k, L.inSize, m);   /* dstM = m: the A1 tile is
+                                       written at the LIVE row count's pitch so SplitA(m)
+                                       reads it back consistently; the L1 allocation stays
+                                       sized for the full mWave tile, a compact [m, k]
+                                       copy always fits. */
                     sh::WaitMte2ToMte1();
+                    /* ⚠ SplitA keeps the SAME m the CopyInNd2Nz used as dstM (the live
+                     * row count): SplitA derives its L1 srcStride from the m it is given
+                     * (srcStride = CeilDiv(m, 16)), so dstM and SplitA's m MUST agree or
+                     * the fractals are read at the wrong pitch and the mmad consumes
+                     * stale A1 content (measured B=2049/mWave=128/last wave m=43: exactly
+                     * that wave's rows came out as one stale row's data broadcast; a tail
+                     * with m in (112,128] hides it because CeilDiv(m,16) still = 8). */
                     ch::SplitA<T>(a2, a1, m, k);
                     {   /* per-gate body (loop header folded into the outer g) */
                     /* B block: w rows [k0, k0+k), columns [g*hid + n0, +n).
@@ -3149,9 +3336,15 @@ __aicore__ inline void VectorProjectWaves(AscendC::GlobalTensor<float> igGM,
                         AscendC::LocalTensor<float> cubG(
                             AscendC::TPosition::VECOUT, L.cubOff[0],
                             ch::DrainRowsMax(L.mWave, fwd::SPLIT) * L.nTile);
+                        /* ⚠ src pitch is the drain's ACTUAL row pitch `n`, never the
+                         * allocated nTile: DrainToF32 lands [m, n] PACKED (dstStride=n),
+                         * so a partial last n-slab (odd H) read at pitch nTile gathers
+                         * stale rows -- measured at H=1025/nTile=64: only each gate's
+                         * last REAL column (col 1024) came out garbage on every gate.
+                         * Full slabs have n == nTile and are unchanged. */
                         AscendC::DataCopy(
                             igGM[((size_t)t * batch + gr) * gw + g * L.hid + n0],
-                            cubG[i * L.nTile], n);
+                            cubG[i * n], n);
                     }
                     AscendC::PipeBarrier<PIPE_ALL>();
                     last = (t == steps - 1) && (r0 + L.mWave >= mBlk) &&
