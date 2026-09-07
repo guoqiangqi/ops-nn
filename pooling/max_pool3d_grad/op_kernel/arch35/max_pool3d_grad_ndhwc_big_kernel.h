@@ -95,8 +95,7 @@ private:
     __aicore__ inline void BackwardScatter();
     __aicore__ inline void CopyInGrad();
     __aicore__ inline void BackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
-    __aicore__ inline void GradientAccNdhwc(__ubuf__ float* yAddr, Reg::RegTensor<float>& gradReg,
-                                            Reg::RegTensor<int32_t>& scatterIndexReg, Reg::MaskReg& pregRes);
+
     __aicore__ inline void CopyOut();
 
     // 辅助方法
@@ -803,17 +802,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 // escalating the W concurrency until one register is filled.
 
 template <typename T, typename INDEX_T, uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::GradientAccNdhwc(
-    __ubuf__ float* yAddr, Reg::RegTensor<float>& gradReg, Reg::RegTensor<int32_t>& scatterIndexReg,
-    Reg::MaskReg& pregRes)
-{
-    Reg::RegTensor<float> scatterAccResReg;
-    Reg::DataCopyGather(scatterAccResReg, yAddr, (Reg::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
-    Reg::Add(scatterAccResReg, scatterAccResReg, gradReg, pregRes);
-    Reg::DataCopyScatter(yAddr, scatterAccResReg, (Reg::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
-}
-
-template <typename T, typename INDEX_T, uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::BackwardCompute(
     __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
@@ -861,8 +849,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         Reg::MaskReg pregT1 = Reg::UpdateMask<T>(maskT1);
                         uint32_t maskI32 = mk;
                         Reg::MaskReg pregI32 = Reg::UpdateMask<int32_t>(maskI32);
-                        uint32_t maskF32 = mk;
-                        Reg::MaskReg pregF32 = Reg::UpdateMask<float>(maskF32);
                         Reg::MaskReg allMaskU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
                         Reg::Arange(laneIdxReg, 0);
                         Reg::Duplicate(cCntReg, static_cast<int32_t>(cCnt), pregI32);
@@ -907,7 +893,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
                         Reg::Add(offReg, remReg, hTmpReg, pregI32);
                         Reg::Add(offReg, offReg, tmpReg, pregI32);
                         Reg::Add(offReg, offReg, cLaneReg, pregI32);
-                        GradientAccNdhwc(yTileAddr, gradReg, offReg, pregF32);
+                        Reg::RegTensor<float> scatterAccResReg;
+                        Reg::DataCopyGather(scatterAccResReg, yTileAddr, (Reg::RegTensor<uint32_t>&)offReg, pregI32);
+                        Reg::Add(scatterAccResReg, scatterAccResReg, gradReg, pregI32);
+                        Reg::DataCopyScatter(yTileAddr, scatterAccResReg, (Reg::RegTensor<uint32_t>&)offReg, pregI32);
                     }
                     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                 }
