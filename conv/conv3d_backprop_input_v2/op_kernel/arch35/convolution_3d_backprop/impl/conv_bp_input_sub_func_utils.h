@@ -33,25 +33,19 @@ constexpr uint8_t FLAG_MTE1_ID_1 = 6;
 constexpr uint8_t FLAG_MTE1_ID_2 = 7;
 constexpr uint8_t FLAG_FIXP_ID = 8;
 constexpr uint8_t FLAG_MTE2_VEC_ID = 9;
-// 静态事件ID（硬件限制0-7），编号与l1bank动态分配序号1:1对应；同一方向池内互不重叠
-// 类型必须为event_t：保证SetFlag/WaitFlag重载分派与动态id版本完全一致
-// A1/B1采用双方向同号：MTE1_MTE2(释放)/MTE2_MTE1(就绪)用同一编号
+// 各方向事件池内 ID 互不重复；M_MTE1 的 0/1/2 由框架预留
 constexpr event_t EVENT_ID_A1_PING = static_cast<event_t>(0);
 constexpr event_t EVENT_ID_A1_PONG = static_cast<event_t>(1);
 constexpr event_t EVENT_ID_B1_PING = static_cast<event_t>(2);
 constexpr event_t EVENT_ID_B1_PONG = static_cast<event_t>(3);
-constexpr event_t EVENT_ID_BIAS_L1 = static_cast<event_t>(4); // MTE1_MTE2:bias L1缓冲释放
-// 前序session结论：固定ID下 biasBt=0 与 A1-ready(双池借用0) 共享 MTE2_MTE1 事件0 会引发精度错误，
-// MTE2_MTE1 池 0-3 已被 A1/B1 双池借用占用，BT 自配对必须用 4+
-constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(4); // MTE2_MTE1:bias搬BT自配对
-constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(0); // FIX_M:释放 / M_FIX:消耗
+constexpr event_t EVENT_ID_BIAS_L1 = static_cast<event_t>(4); // MTE1_MTE2
+constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(4); // MTE2_MTE1
+constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(0); // FIX_M / M_FIX
 constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(1);
-constexpr event_t EVENT_ID_L0A_PING = static_cast<event_t>(0); // MTE1_M:就绪 / M_MTE1:消耗
+constexpr event_t EVENT_ID_L0A_PING = static_cast<event_t>(0); // MTE1_M / M_MTE1
 constexpr event_t EVENT_ID_L0A_PONG = static_cast<event_t>(1);
-// 框架TPipe::Init(__NPU_ARCH__==5102路径)预占用M_MTE1 0/1/2并置位（0/1=matmul macro, 2=load Bias），
-// 动态版btEventId_=Alloc<M_MTE1>()=3，静态必须一致避免duplicate SET_FLAG
-constexpr event_t EVENT_ID_BT = static_cast<event_t>(3);     // M_MTE1:BT缓冲
-constexpr event_t EVENT_ID_SCALE = static_cast<event_t>(0);  // FIX_MTE2 / MTE2_FIX:scale
+constexpr event_t EVENT_ID_BT = static_cast<event_t>(3);     // M_MTE1
+constexpr event_t EVENT_ID_SCALE = static_cast<event_t>(0);  // FIX_MTE2 / MTE2_FIX
 constexpr uint8_t SYNC_MODE = 4;
 constexpr uint8_t CROSS_CORE_FLAG_ID_MAX = 16;
 constexpr uint8_t GROUP_NDDMA_DIM_NUM = 4;
