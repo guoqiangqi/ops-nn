@@ -98,7 +98,8 @@ TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_fp32_uint8_tanh_static_round_sca
                         OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet,
+              ACLNN_ERR_PARAM_INVALID); // roundMode=round + dstType=UINT8：CheckRoundMode 仅 hifloat8 允许 round/hybrid
 }
 
 TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_fp32_E5M2_none_dynamic_rint_scale)
