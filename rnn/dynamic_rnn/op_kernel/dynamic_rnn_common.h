@@ -18,6 +18,40 @@
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
 
+// 高精度GEMM：A5(3510/5102/3003/3113) 系 fp32 cube 的 L0C 累加噪声显著大于 A2，
+// 且 matmul 库仅暴露 SetHF32（只会更差），无更高精度累加开关；
+// 故在该系列架构的 FP32 路径可把输入 x@Wih 与隐藏 h@Whh 的累加改为向量单元完成（可分别开关，
+// 便于定位各阶段影响）；其他架构与 fp16 路径保持原 cube 实现。
+// 默认 A5 侧仅输入 GEMM 走高精度向量路径（Kahan）：可修复 502 类（输入 GEMM 主导）用例且无新增
+// 回归；隐藏 GEMM 的高精度搬移在 sel200 全量回归中对 17 个 fp32 用例产生灾难性误差（ratio 1e4~1e6，
+// 2026-09-07 实测），暂不可用，待修复后另行评估是否默认开启。
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+#define DYNAMIC_RNN_HIACC_GEMM_INPUT 1
+#define DYNAMIC_RNN_HIACC_GEMM_HIDDEN 0
+#else
+#define DYNAMIC_RNN_HIACC_GEMM_INPUT 0
+#define DYNAMIC_RNN_HIACC_GEMM_HIDDEN 0
+#endif
+#define DYNAMIC_RNN_HIACC_GEMM (DYNAMIC_RNN_HIACC_GEMM_INPUT || DYNAMIC_RNN_HIACC_GEMM_HIDDEN)
+
+// 累加策略：0=Kahan 补偿累加（默认；绝对精度 ~1ulp，A5 双标杆最稳，502 实测通过，普通顺序累加会
+// 让 502 类重新越界）；1=普通顺序 fp32 累加（与 A2/GPU 舍入行为更接近，仅用于对比舍入次序差异）
+#ifndef DYNAMIC_RNN_HIACC_PLAIN
+#define DYNAMIC_RNN_HIACC_PLAIN 0
+#endif
+
+// 累加次序：输入 GEMM(x@Wih) 与隐藏 GEMM(h@Whh) 各自独立选择累加方向。
+// 0=沿 K 正序累加（默认，双标杆全量统计最稳）；1=沿 K 逆序累加（仅用于对比舍入次序差异）。
+#ifndef DYNAMIC_RNN_HIACC_REVK_INPUT
+#define DYNAMIC_RNN_HIACC_REVK_INPUT 0
+#endif
+#ifndef DYNAMIC_RNN_HIACC_REVK_HIDDEN
+#define DYNAMIC_RNN_HIACC_REVK_HIDDEN 0
+#endif
+
+constexpr int64_t HIACC_MM_CHUNK = 1024;  // 高精度GEMM 单次列分块大小(fp32元素)
+constexpr int64_t HIACC_MM_BUF_NUM = 5;   // acc/corr/wl/t2/tmp 共5块缓冲
+
 constexpr int64_t LSTM_GATE_SIZE = 4;
 constexpr int64_t DEFAULT_QUEUE_BUFFE_SIZE = 2;
 constexpr int64_t SIZE_256 = 256;
@@ -196,6 +230,7 @@ public:
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> qidVecIn2;
     AscendC::TQue<AscendC::QuePosition::VECOUT, 1> qidVecOut;
     AscendC::TBuf<AscendC::TPosition::VECCALC> calcBuf;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> hiaccBuf;
 
     // LocalTensor
     AscendC::LocalTensor<float> ubLocal1, ubLocal2, ubLocal3, ubLocal4;
@@ -251,6 +286,7 @@ public:
     int64_t calcM;
     int64_t calcN;
     int64_t coreCalcM;
+    int64_t hiaccCch;
 };
 
 template <typename T>
@@ -428,6 +464,17 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitQue()
     this->pipe.InitBuffer(this->qidVecIn, 1, this->baseVector * sizeof(float));
     this->pipe.InitBuffer(this->qidVecOut, 1, this->baseVector * sizeof(T));
     this->pipe.InitBuffer(this->calcBuf, 4 * this->baseVector * sizeof(float));
+    if constexpr (std::is_same<T, float>::value) {
+#if DYNAMIC_RNN_HIACC_GEMM
+        int64_t hiaccCchTmp = this->Ceil(this->tiling->hiddenSize * LSTM_GATE_SIZE, this->calBlockSize) *
+                              this->calBlockSize;
+        if (hiaccCchTmp > HIACC_MM_CHUNK) {
+            hiaccCchTmp = HIACC_MM_CHUNK;
+        }
+        this->hiaccCch = hiaccCchTmp;
+        this->pipe.InitBuffer(this->hiaccBuf, HIACC_MM_BUF_NUM * hiaccCchTmp * sizeof(float));
+#endif
+    }
     if constexpr (!std::is_same<T, float>::value) {
         this->pipe.InitBuffer(this->qidCIn, 1, this->baseVector * sizeof(T));
         this->pipe.InitBuffer(this->qidVecIn2, 1, this->baseVector * sizeof(float));
