@@ -115,7 +115,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>threshold（aclScalar*）</td>
       <td>输入</td>
       <td>表示阈值，公式中的输入threshold。</td>
-      <td>数据类型计算时转换为self的数据类型。</td>
+      <td>数据类型可与self不同，计算时会转换为self的数据类型。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -125,7 +125,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>value（aclScalar*）</td>
       <td>输入</td>
       <td>表示输入self的元素小于阈值时的返回值，公式中的输入value。</td>
-      <td>数据类型计算时转换为self的数据类型。</td>
+      <td>数据类型可与self不同，计算时会转换为self的数据类型。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
       <td>-</td>
       <td>-</td>
