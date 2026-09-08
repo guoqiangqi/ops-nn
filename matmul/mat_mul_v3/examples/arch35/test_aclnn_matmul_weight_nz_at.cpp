@@ -184,18 +184,18 @@ int AclnnMatmulWeightNZTest(int32_t deviceId, aclrtStream& stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> selfShape = {16, 32};
-    std::vector<int64_t> mat2Shape = {32, 16};
-    std::vector<int64_t> outShape = {16, 16};
+    std::vector<int64_t> selfShape = {16, 512};
+    std::vector<int64_t> mat2Shape = {16, 32, 16, 16}; // mat2为NZ格式，各维表示[n1, k1, k0, n0]
+    std::vector<int64_t> outShape = {16, 256};
     void* selfDeviceAddr = nullptr;
     void* mat2DeviceAddr = nullptr;
     void* outDeviceAddr = nullptr;
     aclTensor* self = nullptr;
     aclTensor* mat2 = nullptr;
     aclTensor* out = nullptr;
-    std::vector<uint16_t> selfHostData(512, 0b0011111110000000); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> mat2HostData(512, 0b0011111110000000); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> outHostData(256, 0);
+    std::vector<uint16_t> selfHostData(8192, 0b0011111110000000); // float16 的 1.0 用 0x3C00 表示
+    std::vector<uint16_t> mat2HostData(131072, 0b0011111110000000); // float16 的 1.0 用 0x3C00 表示
+    std::vector<uint16_t> outHostData(4096, 0);
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_BF16, &self);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> selfTensorPtr(self, aclDestroyTensor);
