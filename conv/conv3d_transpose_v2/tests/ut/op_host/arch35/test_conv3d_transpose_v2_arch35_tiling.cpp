@@ -362,6 +362,12 @@ struct Cls2HostContractTestParam {
     bool enableHf32 = false;
     bool withBias = false;
     bool expectKey5 = true;
+    bool expectKey4DbResident = false;
+    bool expectSmallKernelExit = false;
+    bool expectLargerTileCapacityReject = false;
+    bool expectGroupNormalSmallKernel = false;
+    bool expectCls2FullN = false;
+    bool expectCls2TaskSlack = false;
     ge::graphStatus expectedTilingStatus = ge::GRAPH_SUCCESS;
     size_t expectedWorkspace = 0;
 };
@@ -374,6 +380,41 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
         shape.MutableStorageShape().AppendDim(dim);
     }
     return shape;
+}
+
+template <typename T>
+static T ReadTilingField(const uint8_t* serialized, size_t offset)
+{
+    return *reinterpret_cast<const T*>(serialized + offset);
+}
+
+static uint64_t CalcPreferredL1BytesForTest(const Cls2HostContractTestParam& param, const uint8_t* serialized,
+                                            const optiling::Conv3DBackpropInputArch35TilingData& layout,
+                                            uint64_t singleCoreM)
+{
+    const uint64_t c0 = ReadTilingField<uint8_t>(serialized, layout.c0_offset_);
+    const uint64_t cin = ReadTilingField<uint32_t>(serialized, layout.cin_offset_);
+    const uint64_t cout = ReadTilingField<uint32_t>(serialized, layout.cout_offset_);
+    const uint64_t singleCoreCin = ReadTilingField<uint32_t>(serialized, layout.singleCoreCin_offset_);
+    const uint64_t hk = ReadTilingField<uint32_t>(serialized, layout.hk_offset_);
+    const uint64_t wk = ReadTilingField<uint32_t>(serialized, layout.wk_offset_);
+    const uint64_t wi = ReadTilingField<uint32_t>(serialized, layout.wi_offset_);
+    const uint64_t ho = ReadTilingField<uint32_t>(serialized, layout.ho_offset_);
+    const uint64_t wo = ReadTilingField<uint32_t>(serialized, layout.wo_offset_);
+    const uint64_t strideH = ReadTilingField<uint32_t>(serialized, layout.strideH_offset_);
+    const uint64_t strideW = ReadTilingField<uint32_t>(serialized, layout.strideW_offset_);
+    const uint64_t dilationH = ReadTilingField<uint32_t>(serialized, layout.dilationH_offset_);
+    const uint64_t coutAlign = (cout + c0 - 1) / c0 * c0;
+    const uint64_t nCnt = (cin + singleCoreCin - 1) / singleCoreCin;
+    const uint64_t hoExpand = (ho - 1) * strideH + 1;
+    const uint64_t woExpand = (wo - 1) * strideW + 1;
+    const uint64_t localHo = std::min((singleCoreM + wi - 1) / wi + (hk - 1) * dilationH, hoExpand);
+    const uint64_t a1Bytes = localHo * woExpand * coutAlign * ge::GetSizeByDataType(param.xDtype);
+    const uint64_t b1Bytes = hk * wk * coutAlign * singleCoreCin * nCnt * ge::GetSizeByDataType(param.filterDtype);
+    const uint64_t biasBytes = param.withBias ?
+                                   (singleCoreCin * ge::GetSizeByDataType(param.biasDtype) + 63) / 64 * 64 :
+                                   0;
+    return 2 * a1Bytes + b1Bytes + biasBytes;
 }
 
 static void CheckCls2HostContractCase(const Cls2HostContractTestParam& param)
@@ -457,15 +498,78 @@ static void CheckCls2HostContractCase(const Cls2HostContractTestParam& param)
         return;
     }
 
+    constexpr uint64_t smallKernelKey = 150994946ULL;
     constexpr uint64_t cls2Key = 184549378ULL;
+    constexpr uint64_t platformL1Bytes = 512UL * 1024UL;
     const auto key = context->GetOutputPointer<uint64_t>(0);
+    const auto blockDim = context->GetOutputPointer<uint32_t>(1);
     ASSERT_NE(key, nullptr);
+    ASSERT_NE(blockDim, nullptr);
     optiling::Conv3DBackpropInputArch35TilingData serializedLayout;
     const auto serialized = static_cast<const uint8_t*>(context->GetRawTilingData()->GetData());
     ASSERT_LT(serializedLayout.smallKernelFlags_offset_, serializedLayout.GetDataSize());
     const bool bit2 = (serialized[serializedLayout.smallKernelFlags_offset_] & 0x4U) != 0U;
     EXPECT_EQ(*key == cls2Key, param.expectKey5);
     EXPECT_EQ(bit2, param.expectKey5);
+    if (param.expectSmallKernelExit) {
+        EXPECT_NE(*key, smallKernelKey);
+        EXPECT_NE(*key, cls2Key);
+    }
+    if (param.expectKey5 || param.expectKey4DbResident) {
+        EXPECT_EQ(*blockDim, 8U);
+        EXPECT_EQ(*reinterpret_cast<const uint64_t*>(serialized + serializedLayout.coreNum_offset_), 8U);
+    }
+    if (param.expectCls2FullN || param.expectCls2TaskSlack) {
+        ASSERT_TRUE(param.expectKey5);
+        const uint64_t cin = ReadTilingField<uint32_t>(serialized, serializedLayout.cin_offset_);
+        const uint64_t singleCoreCin = ReadTilingField<uint32_t>(serialized, serializedLayout.singleCoreCin_offset_);
+        if (param.expectCls2FullN) {
+            EXPECT_GE(singleCoreCin, cin);
+        }
+        if (param.expectCls2TaskSlack) {
+            const uint64_t singleCoreM = ReadTilingField<uint64_t>(serialized, serializedLayout.singleCoreM_offset_);
+            ASSERT_NE(singleCoreM, 0U);
+            ASSERT_NE(singleCoreCin, 0U);
+            const uint64_t spatial = static_cast<uint64_t>(param.xShape[3]) * param.xShape[4];
+            const uint64_t taskCount = static_cast<uint64_t>(param.xShape[0]) *
+                                       ((spatial + singleCoreM - 1) / singleCoreM) *
+                                       ((cin + singleCoreCin - 1) / singleCoreCin);
+            EXPECT_GT(taskCount, ReadTilingField<uint64_t>(serialized, serializedLayout.coreNum_offset_));
+        }
+    }
+    if (param.expectKey4DbResident) {
+        EXPECT_EQ(*key, smallKernelKey);
+        EXPECT_EQ(serialized[serializedLayout.al0Pbuffer_offset_], 2U);
+        EXPECT_EQ(serialized[serializedLayout.bl0Pbuffer_offset_], 2U);
+        EXPECT_EQ(serialized[serializedLayout.al1Pbuffer_offset_], 2U);
+        const uint64_t cin = ReadTilingField<uint32_t>(serialized, serializedLayout.cin_offset_);
+        const uint64_t singleCoreCin = ReadTilingField<uint32_t>(serialized, serializedLayout.singleCoreCin_offset_);
+        const uint8_t expectedFlags = cin > singleCoreCin ? 0x2U : 0U;
+        EXPECT_EQ(serialized[serializedLayout.smallKernelFlags_offset_] & 0x7U, expectedFlags);
+        const uint64_t singleCoreM = ReadTilingField<uint64_t>(serialized, serializedLayout.singleCoreM_offset_);
+        EXPECT_LE(CalcPreferredL1BytesForTest(param, serialized, serializedLayout, singleCoreM), platformL1Bytes);
+        if (param.expectLargerTileCapacityReject) {
+            const uint64_t baseM = ReadTilingField<uint32_t>(serialized, serializedLayout.baseM_offset_);
+            const uint64_t hw = static_cast<uint64_t>(
+                                    ReadTilingField<uint32_t>(serialized, serializedLayout.hi_offset_)) *
+                                ReadTilingField<uint32_t>(serialized, serializedLayout.wi_offset_);
+            uint64_t largerM = singleCoreM + baseM;
+            while (largerM <= hw &&
+                   CalcPreferredL1BytesForTest(param, serialized, serializedLayout, largerM) <= platformL1Bytes) {
+                largerM += baseM;
+            }
+            ASSERT_LE(largerM, hw);
+            EXPECT_GT(CalcPreferredL1BytesForTest(param, serialized, serializedLayout, largerM), platformL1Bytes);
+        }
+    }
+    if (param.expectGroupNormalSmallKernel) {
+        EXPECT_EQ(serialized[serializedLayout.al0Pbuffer_offset_], 1U);
+        EXPECT_EQ(serialized[serializedLayout.bl0Pbuffer_offset_], 1U);
+        EXPECT_EQ(serialized[serializedLayout.cl0Pbuffer_offset_], 1U);
+        EXPECT_EQ(serialized[serializedLayout.al1Pbuffer_offset_], 2U);
+        EXPECT_EQ(serialized[serializedLayout.bl1Pbuffer_offset_], 1U);
+        EXPECT_EQ(serialized[serializedLayout.smallKernelFlags_offset_] & 0x7U, 0U);
+    }
     if (param.expectedWorkspace != 0) {
         EXPECT_EQ(context->GetWorkspaceSizes(1)[0], param.expectedWorkspace);
     }
@@ -475,6 +579,7 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_fp16_key_bias_and_workspace_contrac
 {
     Cls2HostContractTestParam noBias;
     noBias.caseName = "case75_fp16_no_bias";
+    noBias.expectCls2FullN = true;
     // 16 MiB base + align32((128 guard + 4*1*ceil16(2)*72*160) * sizeof(fp16)).
     noBias.expectedWorkspace = 18252032;
     CheckCls2HostContractCase(noBias);
@@ -483,6 +588,83 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_fp16_key_bias_and_workspace_contrac
     fp32Bias.caseName = "case75_fp32_bias";
     fp32Bias.withBias = true;
     CheckCls2HostContractCase(fp32Bias);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, small_kernel_key4_non_group_keeps_db_and_b1_resident)
+{
+    Cls2HostContractTestParam key4Db;
+    key4Db.caseName = "key4_non_group_db_b1_resident";
+    key4Db.xShape = {1, 128, 1, 16, 16};
+    key4Db.filterShape = {128, 1, 2, 2, 256};
+    key4Db.yShape = {1, 256, 1, 32, 32};
+    key4Db.enableHf32 = true;
+    key4Db.expectKey5 = false;
+    key4Db.expectKey4DbResident = true;
+    CheckCls2HostContractCase(key4Db);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, small_kernel_key4_selects_a_capacity_legal_smaller_tile)
+{
+    Cls2HostContractTestParam smallerTile;
+    smallerTile.caseName = "preferred_buffers_require_smaller_tile";
+    smallerTile.xShape = {1, 256, 1, 16, 16};
+    smallerTile.filterShape = {256, 1, 2, 2, 192};
+    smallerTile.yShape = {1, 192, 1, 32, 32};
+    smallerTile.enableHf32 = true;
+    smallerTile.expectKey5 = false;
+    smallerTile.expectKey4DbResident = true;
+    smallerTile.expectLargerTileCapacityReject = true;
+    CheckCls2HostContractCase(smallerTile);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, small_kernel_exits_when_preferred_b1_cannot_fit)
+{
+    Cls2HostContractTestParam noPreferredCandidate;
+    noPreferredCandidate.caseName = "preferred_b1_exceeds_platform_l1";
+    noPreferredCandidate.xShape = {12, 512, 1, 4, 8};
+    noPreferredCandidate.filterShape = {512, 1, 4, 4, 64};
+    noPreferredCandidate.yShape = {12, 64, 1, 16, 32};
+    noPreferredCandidate.strides = {1, 1, 1, 4, 4};
+    noPreferredCandidate.enableHf32 = true;
+    noPreferredCandidate.expectKey5 = false;
+    noPreferredCandidate.expectSmallKernelExit = true;
+    CheckCls2HostContractCase(noPreferredCandidate);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_cost_fallback_preserves_key4_preferred_buffers)
+{
+    Cls2HostContractTestParam key4Preferred;
+    key4Preferred.caseName = "cls2_workspace_transfer_not_preferred";
+    key4Preferred.xShape = {1, 128, 1, 40, 32};
+    key4Preferred.filterShape = {128, 1, 2, 2, 128};
+    key4Preferred.yShape = {1, 128, 1, 80, 64};
+    key4Preferred.expectKey5 = false;
+    key4Preferred.expectKey4DbResident = true;
+    CheckCls2HostContractCase(key4Preferred);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_n_split_without_task_slack_exits_to_general)
+{
+    Cls2HostContractTestParam noTaskSlack;
+    noTaskSlack.caseName = "n_split_without_task_slack";
+    noTaskSlack.xShape = {1, 128, 1, 30, 48};
+    noTaskSlack.filterShape = {128, 1, 2, 2, 128};
+    noTaskSlack.yShape = {1, 128, 1, 60, 96};
+    noTaskSlack.expectKey5 = false;
+    noTaskSlack.expectSmallKernelExit = true;
+    CheckCls2HostContractCase(noTaskSlack);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_full_n_with_task_slack_remains_key5)
+{
+    Cls2HostContractTestParam taskSlack;
+    taskSlack.caseName = "full_n_with_task_slack";
+    taskSlack.xShape = {12, 256, 1, 8, 16};
+    taskSlack.filterShape = {256, 1, 2, 2, 64};
+    taskSlack.yShape = {12, 64, 1, 16, 32};
+    taskSlack.expectCls2FullN = true;
+    taskSlack.expectCls2TaskSlack = true;
+    CheckCls2HostContractCase(taskSlack);
 }
 
 TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_dtype_and_bias_gate_fallback)
@@ -516,7 +698,7 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_geometry_format_and_attr_gate_fallb
     std::vector<Cls2HostContractTestParam> cases;
     Cls2HostContractTestParam nonAlignedW;
     nonAlignedW.caseName = "wo_not_16_aligned";
-    nonAlignedW.xShape = {1, 64, 1, 72, 159};
+    nonAlignedW.xShape = {1, 128, 1, 72, 159};
     nonAlignedW.yShape = {1, 2, 1, 144, 318};
     cases.push_back(nonAlignedW);
 
@@ -534,7 +716,7 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_geometry_format_and_attr_gate_fallb
 
     Cls2HostContractTestParam kernel;
     kernel.caseName = "kernel_h";
-    kernel.filterShape = {64, 1, 3, 2, 2};
+    kernel.filterShape = {128, 1, 3, 2, 2};
     kernel.yShape = {1, 2, 1, 145, 320};
     cases.push_back(kernel);
 
@@ -546,19 +728,22 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_geometry_format_and_attr_gate_fallb
 
     Cls2HostContractTestParam group;
     group.caseName = "group";
-    group.groups = 2;
-    group.filterShape = {64, 1, 2, 2, 1};
+    group.xShape = {1, 64, 1, 32, 60};
+    group.filterShape = {64, 1, 2, 2, 32};
+    group.yShape = {1, 128, 1, 64, 120};
+    group.groups = 4;
+    group.expectGroupNormalSmallKernel = true;
     cases.push_back(group);
 
     Cls2HostContractTestParam filterFormat;
     filterFormat.caseName = "filter_format_ncdhw";
     filterFormat.filterFormat = ge::FORMAT_NCDHW;
-    filterFormat.filterShape = {64, 2, 1, 2, 2};
+    filterFormat.filterShape = {128, 2, 1, 2, 2};
     cases.push_back(filterFormat);
 
     Cls2HostContractTestParam depth;
     depth.caseName = "depth_not_one";
-    depth.xShape = {1, 64, 2, 72, 160};
+    depth.xShape = {1, 128, 2, 72, 160};
     depth.yShape = {1, 2, 2, 144, 320};
     cases.push_back(depth);
 
@@ -627,7 +812,8 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, cls2_api_boundary_and_checked_workspace_
     size_t workspaceBytes = 0;
     EXPECT_FALSE(Ops::NN::Conv::Conv3DDXV2SmallKernelTiling::CalcCls2WorkspaceBytesForShape(
         std::numeric_limits<uint64_t>::max(), std::numeric_limits<uint64_t>::max(),
-        std::numeric_limits<uint64_t>::max(), std::numeric_limits<uint64_t>::max(), 16, workspaceBytes));
+        std::numeric_limits<uint64_t>::max(), std::numeric_limits<uint64_t>::max(), 16, sizeof(uint16_t),
+        workspaceBytes));
     EXPECT_EQ(workspaceBytes, 0);
 }
 
