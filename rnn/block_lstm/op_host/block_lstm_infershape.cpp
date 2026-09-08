@@ -13,7 +13,32 @@ static ge::graphStatus InferShape4BlockLstm(gert::InferShapeContext* context)
 {
     const gert::Shape* x = context->GetInputShape(1);
     const gert::Shape* csPrev = context->GetInputShape(2);
-    if (x == nullptr || csPrev == nullptr || x->GetDimNum() != 3 || csPrev->GetDimNum() != 2) {
+    if (x == nullptr || csPrev == nullptr) {
+        return GRAPH_FAILED;
+    }
+    const size_t xr = x->GetDimNum();
+    const size_t cr = csPrev->GetDimNum();
+    /* Unknown-rank inputs (dynamic -2, TF parity): the output rank is an op
+     * contract ([T, B, H], always 3), so even an unknown-rank input yields a
+     * rank-3 answer with unknown dims -- GE re-invokes InferShape after the
+     * runtime shape binding fills the real values. An underdetermined shape
+     * is NOT a graph error (mirrors TF); only a KNOWN wrong rank is. */
+    const bool xUnknownRank = (xr == 0U) || (xr == 1U && x->GetDim(0) == -2);
+    const bool csUnknownRank = (cr == 0U) || (cr == 1U && csPrev->GetDim(0) == -2);
+    if (xUnknownRank || csUnknownRank) {
+        for (size_t k = 0; k < 7; ++k) {
+            gert::Shape* out = context->GetOutputShape(k);
+            if (out == nullptr) {
+                return GRAPH_FAILED;
+            }
+            out->SetDimNum(3);
+            out->SetDim(0, -1);
+            out->SetDim(1, -1);
+            out->SetDim(2, -1);
+        }
+        return GRAPH_SUCCESS;
+    }
+    if (xr != 3 || cr != 2) {
         return GRAPH_FAILED;
     }
     for (size_t k = 0; k < 7; ++k) {
