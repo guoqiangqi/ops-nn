@@ -103,16 +103,34 @@ bash build.sh -u --ophost --ops=single_layer_lstm --soc=ascend950
 | 回落：`H=256`（超出 L0B 上界） | 静默回落 `DynamicRNN`，**不是报错** |
 | 精度：8 个形状，`I` 16--1024、`H` 32--256、`T` 2--32 | 0.4x--1.2x（对主机顺序 fp32 累加），跨分派边界无台阶 |
 | `train=0` 与 `train=1` | 结果逐位相同，都走 `SingleLayerLstm` |
+| 多层 `L` = 1 / 2 / 3 | `SingleLayerLstm` 分别被下发 1 / 2 / 3 次（`op_statistic` 的 `Count` 逐一对上），精度 0.7x--1.1x |
+| `batchFirst = true`，`L` = 1 / 2 | 同样每层一次，精度 0.6x--1.2x |
 
-对 `DynamicRNN` 的性能对照（沿 `T` 1.37--1.42x、沿 `H` 1.18--1.41x）测于本算子接入
-`aclnnLSTM` 之前，用的是同一份 kernel 与同机编译的 `DynamicRNN`；接入后 aclnn 侧更省一点
-（复用 `PrepareWeightTrans`，`ConcatD` 从 3 次降到 1 次），但那组比值没有在新路径上重测。
+### 性能对照
+
+两侧都经由 `aclnnLSTM`，只换装的包：一个把分派强制关掉（一律走 `DynamicRNN`），一个是本
+算子。**因此两侧的辅助算子完全相同**（同一份 `PrepareWeightTrans` / `PrepareBias` / `Slice`），
+比值是 kernel 对 kernel 的。每轮 = `GetWorkspaceSize` + 执行 + 同步，预热后 20 轮均值。
+
+| 形状 | `DynamicRNN` | `SingleLayerLstm` | 比值 |
+| :-- | --: | --: | --: |
+| `T`=16 (B=32 I=64 H=64) | 128.8 us | 90.3 us | 1.43x |
+| `T`=64 | 419.6 us | 296.1 us | 1.42x |
+| `T`=128 | 807.5 us | 580.1 us | 1.39x |
+| `T`=256 | 1575.9 us | 1109.1 us | 1.42x |
+| `H`=32 (T=64 B=32 I=64) | 356.8 us | 260.8 us | 1.37x |
+| `H`=64 | 420.2 us | 296.1 us | 1.42x |
+| `H`=128 | 550.4 us | 462.6 us | 1.19x |
+| `L`=2 (T=64 B=32 I=64 H=64) | 849.9 us | 603.1 us | 1.41x |
+
+比值对 `T` 不敏感（1.39--1.43x），对 `H` 敏感：`H=128` 已贴着 L0B 上界，收窄到 1.19x。
+优势最大的区间恰好也是支持的区间。多层按层线性叠加，比值不变。
 
 未执行：
 
 - **CPU 仿真器上的 kernel 相 B 与相 C 用例。** 仿真器在执行分段 tanh 的 `Compares` / `Select` 对时，在其自身的谓词寄存器模型（`AscendC::PregCompute` → `PemRvecTop::SimdPvStep`）内发生段错误。两个接口都没有报告契约违规，且该对是承载数值正确性的（devkit 默认 tanh 在近零区有约 1.67e7 ULP 的抵消误差），因此不会为迁就工具而改写 kernel。对应用例以 `DISABLED_` 保留在 `tests/ut/op_kernel/test_single_layer_lstm.cpp` 中。相 B / 相 C 的数值正确性目前由上面那组真机精度结果承担，而不是由仿真器承担。
-- **多层（`numLayers > 1`）与 `batchFirst` 的真机验证。** 探针只跑了单层、`batchFirst=false`。这两条走的是 `aclnnLSTM` 自己的层循环与转置，不经过本算子，但没有实测过。
-- **性能对照在接入 `aclnnLSTM` 之后的重测**，见上。
+- **变长序列（PackedSequence）与 `dropout`。** 这两条不在本算子的分派窗口内，`aclnnLSTM` 会把它们交给 `DynamicRNN`；本 MR 未改变它们的行为，也未回归验证。
+- **`Ascend950DT`。** 只在 `Ascend950PR_9579` 上验过，DT 属族级声明。
 
 ### op_api 层用例的缺口
 
