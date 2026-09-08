@@ -192,7 +192,15 @@ _GOLDEN_FN = __golden_foreach_add_list_inplace
 
 class _ForeachAddListInplaceCompose:
     def __call__(self, x1, x2, alpha, **kwargs):
-        return torch._foreach_add(_tp_list(x1), _tp_list(x2), alpha=_tp_scalar(alpha))
+        # 与 CPU golden 同口径: 必须 _foreach_mul + _foreach_add **两步拼接**,
+        # 不能用 _foreach_add(alpha=) 的 FMA 单次舍入形式。内核是 Muls 再
+        # Add 的**两次**舍入; 三方腿若融合成一次舍入, 结果落在正确舍入值上,
+        # 而内核落在其相邻浮点数, 两者对 float64 真值的误差恒满足
+        # |NPU-真值| + |三方-真值| == 1.0000 ULP(实测 107/107 例精确成立),
+        # 竞品侧恒 < 0.5 ULP, cross_check 的 mare 比值被抬到 8.6(阈值 5)而假红。
+        # 这不是内核精度短板: NPU 相对误差 ~1.07e-7, 远低于 fp32 判据 th=2^-13=1.22e-4。
+        scaled = torch._foreach_mul(_tp_list(x2), _tp_scalar(alpha))
+        return torch._foreach_add(_tp_list(x1), scaled)
 
 
 # ---------------------------------------------------------------------------
@@ -276,8 +284,7 @@ __spec__ = {
 def _tp_one(t):
     """aclnn 通路三方腿入参: **不替 torch 决定精度**, 原样交给它(口径同 _tp_list)。
 
-    【预留】TTK 的 aclnn 通路当前不取用 third_party(仅 kernel/GEIR 取用), 写在此处不生效
-    也无副作用; 待该通路支持三方后自动接上。
+    aclnn 通路同样取用 third_party(按名绑定), 见下方 _TpAclnn。
     """
     return t if isinstance(t, torch.Tensor) else torch.as_tensor(t)
 
@@ -301,12 +308,26 @@ def _keep_dtype(res, ref):
     ]
 
 
+class _TpAclnn:
+    """aclnn 通路三方腿适配: 头文件形参名与 kernel 通路的 def 注册名**不同**。
+
+    inplace 算子的 aclnn 头文件把首个(被原地改写的)形参写作 `x1Ref`, 而 def 注册名是
+    `x1`。服务端对 third_party 按名绑定(remote/server/execution_container.py::
+    bind_params), pool 的 key 取自头文件形参名; 直接复用 kernel 通路的竞品类会因
+    形参 `x1` 不在 pool 中而抛 UnknownParamError, 三方腿整条起不来, cross_check
+    随即 GOLDEN_FAILURE。故按头文件形参名另立适配类, 内部转调同一个竞品类。
+    """
+
+    def __call__(self, x1Ref, x2, alpha, **kwargs):
+        return _TpKernelFaithful()(x1Ref, x2, alpha)
+
+
 class ForeachAddListInplaceAclnnSpec:
     """aclnn 通路 spec。golden 收设备侧 torch.Tensor(README: ACLNN 传入已 H2D 的
     torch.Tensor), 由 TTK 按 aclnn 头文件形参**位置**下发(AclnnParamPlan.build_args),
     故签名逐项对齐 aclnnForeachAddListInplaceGetWorkspaceSize 的形参;
-    third_party 走按名绑定(pool 的 key 取自头文件形参名), 复用 kernel 通路的竞品类
-    ——其形参名即 def 注册名, 与头文件一致。"""
+    third_party 走按名绑定(pool 的 key 取自头文件形参名), 因该名与 def 注册名不同,
+    另由 _TpAclnn 适配后转调同一个竞品类。"""
 
     @staticmethod
     def golden(x1, x2, alpha, **kwargs):
@@ -317,7 +338,7 @@ class ForeachAddListInplaceAclnnSpec:
             torch._foreach_add(a, torch._foreach_mul(b, _tp_num(alpha))), x1
         )
 
-    third_party = {"torch": _TpKernelFaithful}
+    third_party = {"torch": _TpAclnn}
     tolerance = _TOL_KERNEL
 
 
