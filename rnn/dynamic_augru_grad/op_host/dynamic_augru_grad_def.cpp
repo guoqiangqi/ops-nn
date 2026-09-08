@@ -10,7 +10,7 @@
 
 /*!
  * \file dynamic_augru_grad_def.cpp
- * \brief DynamicAUGRUGrad算子定义：AUGRU反向（BPTT），融合seq_length掩码生成（RnnGenMaskV2功能）
+ * \brief DynamicAUGRUGrad算子定义：AUGRU反向（BPTT），融合seq_length掩码生成
  */
 
 #include "register/op_def_registry.h"
@@ -44,7 +44,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        // y为前向输出占位输入（与canndev对齐，本实现不参与数值计算）
+        // y为前向输出占位输入，不参与数值计算
         this->Input("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
@@ -111,7 +111,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        // mask为dropout预留占位输入（与canndev对齐，本实现不参与数值计算）
+        // mask为dropout预留占位输入，不参与数值计算
         this->Input("mask")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_UINT8, ge::DT_UINT8})
@@ -153,7 +153,7 @@ public:
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        // 属性与canndev DynamicAUGRUGrad一一对齐（当前仅UNIDIRECTIONAL/单层语义生效）
+        // 属性（当前仅UNIDIRECTIONAL/单层语义生效）
         this->Attr("direction").AttrType(OPTIONAL).String("UNIDIRECTIONAL");
         this->Attr("cell_depth").AttrType(OPTIONAL).Int(1);
         this->Attr("keep_prob").AttrType(OPTIONAL).Float(-1.0);

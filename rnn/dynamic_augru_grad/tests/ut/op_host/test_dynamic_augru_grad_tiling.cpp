@@ -249,7 +249,7 @@ TEST_F(DynamicAUGRUGradTilingTest, tiling_fp16_workspace)
     EXPECT_GE(ret.workspaceSize, static_cast<size_t>(expectWs));
 }
 
-// H非16对齐（canndev对齐pass等价能力）：tiling成功，hPad=32
+// H非16对齐：tiling成功，hPad=32
 TEST_F(DynamicAUGRUGradTilingTest, tiling_hidden_unaligned_hpad)
 {
     AugruTilingResult ret;

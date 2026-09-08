@@ -157,7 +157,7 @@ static void InitTiling(uint8_t* tilingBuf, int64_t t, int64_t b, int64_t iSize, 
     tiling->singleCoreReduceNTail = threeH - (blocks - 1) * 8;
 }
 
-// CPU golden：完整AUGRU反向BPTT（与canndev AUGRUHiddenGradCell公式一致）
+// CPU golden：完整AUGRU反向BPTT
 struct GoldenInputs {
     vector<float> x;        // [T,B,I]
     vector<float> wInput;   // [I,3H]
@@ -557,7 +557,7 @@ TEST_F(DynamicAUGRUGradKernelTest, test_npu_repro_block32)
     RunKernelCase<float>(6, 4, 16, 32, true, 0, 32, 2e-2, 2e-2);
 }
 
-// H非16对齐：padded布局路径（canndev对齐pass等价能力）。
+// H非16对齐：padded布局路径
 // 说明：手工matmul tiling难以满足lib内部L0A/L0B布局约束（baseN/baseK需
 // 与M/N/K精确匹配），非对齐组合的完整验证走NPU标杆（真实host tiling）：
 // fp32_h20_unaligned / fp32_h52_seq / fp16_h20_unaligned 三个用例。

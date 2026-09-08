@@ -20,10 +20,9 @@
 
 namespace ge {
 /**
-* @brief: 带注意力机制的GRU（AUGRU）反向算子（对应canndev同名算子），并融合了
-* RnnGenMaskV2的掩码生成功能：输入seq_length后，kernel内部按
-* seq_mask[t, b, :] = (t < seq_length[b]) ? 1 : 0在线生成掩码并作用于梯度回传，
-* 无需外部再接独立的掩码生成算子。
+* @brief: 带注意力机制的GRU（AUGRU）反向算子，并融合了seq_length掩码生成：
+* 传入seq_length后，kernel内部按 seq_mask[t, b, :] = (t < seq_length[b]) ? 1 : 0
+* 在线生成掩码并作用于梯度回传，无需外部再接独立的掩码生成算子。
 
 * @par Inputs:
 * @li x: 3D Tensor [T, B, I]，前向输入序列。
@@ -42,7 +41,7 @@ namespace ge {
 * @li hidden_new: 3D Tensor [T, B, H]，新门隐状态侧预激活值。
 * @li seq_length: 1D Tensor [B]（可选），INT32，每个batch的实际序列长度；
 * 缺省时不做动态掩码（等价于全1掩码）。
-* @li mask: 任意形状（可选），UINT8，dropout预留占位（与canndev对齐，不参与数值计算）。
+* @li mask: 任意形状（可选），UINT8，dropout预留占位（不参与数值计算）。
 
 * @par Outputs:
 * @li dw_input: 2D Tensor [I, 3H]。
@@ -53,7 +52,7 @@ namespace ge {
 * @li dh_prev: 2D Tensor [B, H]。
 * @li dw_att: 2D Tensor [T, B]。
 
-* @par Attributes（与canndev对齐，当前实现仅支持默认值语义）:
+* @par Attributes（当前实现仅支持默认值语义）:
 * @li direction: String，默认"UNIDIRECTIONAL"。
 * @li cell_depth: Int，默认1。
 * @li keep_prob: Float，默认-1.0。

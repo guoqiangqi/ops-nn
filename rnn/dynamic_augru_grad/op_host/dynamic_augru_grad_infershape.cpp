@@ -111,9 +111,8 @@ static ge::graphStatus InferShapeDynamicAUGRUGrad(gert::InferShapeContext* conte
     }
 
     // seq_length可选：[B]；mask可选：占位不校验shape。
-    // 可选输入shape必须用GetOptionalInputShape读取：未实例化（未连接）时返回
-    // nullptr；用GetInputShape在动态图运行时推理中会得到未初始化的垃圾shape
-    // 指针（dimNum为乱值），导致无seq用例被误判shape违例
+    // 可选输入shape必须用GetOptionalInputShape读取：未连接时返回nullptr，
+    // 用GetInputShape会得到未初始化的垃圾shape指针，导致无seq用例被误判
     const gert::Shape* seqLenShape = context->GetOptionalInputShape(IDX_14);
     if (seqLenShape != nullptr && !seqLenShape->IsScalar()) {
         OP_CHECK_IF(seqLenShape->GetDimNum() != 1 || seqLenShape->GetDim(IDX_0) != b,

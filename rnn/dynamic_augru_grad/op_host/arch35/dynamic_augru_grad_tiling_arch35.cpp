@@ -35,17 +35,16 @@ namespace {
 constexpr int64_t GATE_NUM = 3;
 constexpr int64_t FP32_BYTES = 4;
 constexpr int64_t FP32_ALIGN = 8; // fp32向量32B块对齐元素数
-/* 向量阶段fp32 UB缓冲个数（VF操作数9：dy/dhp/update/uAtt/att/reset/new/hn/hPrev
- * + VF结果6：fromH/dnt/dGhN/dr/dz/wa），合计15 */
+/* 向量阶段fp32 UB缓冲个数（VF操作数9 + VF结果6），合计15 */
 constexpr int64_t NUM_VEC_BUFFERS = 15;
 constexpr int64_t UB_RESERVE_BYTES = 16384;  // TPipe元数据与matmul预留UB
 /* 辅助缓冲字节：rowAcc(512*4)+rowSum(512*4)+rowAccHalf(512*2)+reduceTmp(64*64*4) */
 constexpr int64_t AUX_BUF_BYTES = 21504;
-constexpr int64_t MAX_UB_LENGTH = 2048;      // 单缓冲元素上限（真机UB占用需留冗余）
+constexpr int64_t MAX_UB_LENGTH = 2048;      // 单缓冲元素上限
 constexpr int64_t DEFAULT_BUFFER_SPACE = -1; // matmul L1/L0缓冲由lib自动分配
 constexpr int64_t REDUCE_N_LIMIT = 128;      // bias归约单核列数上限（启发式）
 
-/* 输入索引（与canndev一致：x/wi/wh/att/y/init_h/h/dy/dh/update/update_att/reset/new/hidden_new/seq_length/mask） */
+/* 输入索引：x/wi/wh/att/y/init_h/h/dy/dh/update/update_att/reset/new/hidden_new/seq_length/mask */
 constexpr int64_t IDX_X = 0;
 constexpr int64_t IDX_WI = 1;
 constexpr int64_t IDX_WH = 2;
@@ -82,20 +81,16 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                                         int64_t tSize, int64_t bSize, int64_t hSize, int64_t iSize,
                                         int64_t aicCoreNum)
 {
-    // cube路径统一fp32（fp16在kernel边界做Cast），matmul tiling恒按DT_FLOAT
-    // matmul使用padded维：K=3*HPad、dw_hidden的A列距=HPad、C行距=3*HPad
+    // cube路径统一fp32（fp16在kernel边界做Cast），matmul tiling恒按DT_FLOAT，
+    // 使用padded维：K=3*HPad、dw_hidden的A列距=HPad、C行距=3*HPad
     auto mmDataType = matmul_tiling::DataType::DT_FLOAT;
     int64_t tb = tSize * bSize;
     int64_t hPad = CeilDiv(hSize, static_cast<int64_t>(16)) * 16;
     int64_t threeH = GATE_NUM * hPad;
     int64_t tbPad = CeilDiv(tb, static_cast<int64_t>(16)) * 16;
-    // L1统一限制128KB：auto（-1）时mmlib静态构建产物在M/N/K大维组合下会选出
-    // scK达3072、shareL1=344064量级的分块参数组合，静态微码消费该类组合片上地址
-    // 越界（EZ9999 aicore 263，多AIC核同pc崩溃；同形状动态编译正常，缺陷单已提交
-    // mmlib）。实测触发不限于单一matmul：dxMM在tb>=1024、I>=512、3H>=3072类触发，
-    // dwInputMM/dwHiddenMM在K=tb>=8192且M、N均大时同样触发，故4个MM统一限制。
-    // 限L1后库选出的分块组合真机验证安全（缺陷形状类用例与边界探针全PASS），
-    // mmlib修复后可恢复auto
+    // L1统一限制128KB：auto（-1）时mmlib静态构建产物在大M/N/K组合下会选出
+    // 片上地址越界的分块参数（EZ9999 aicore 263，缺陷单已提交mmlib），限L1后
+    // 真机验证安全，mmlib修复后可恢复auto
     constexpr int32_t MM_L1_SIZE = 128 * 1024;
 
     auto setCommon = [&](matmul_tiling::MultiCoreMatmulTiling& mm, int64_t m, int64_t n, int64_t k) {
@@ -124,7 +119,7 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                     return ge::GRAPH_FAILED);
     }
     // MM2: dw_input = x^T @ dgate_x, M=I, N=3HPad, K=tbPad（A转置；K按16对齐
-    // 规避mmlib在K非16倍时选baseK>K引发的装载异常，pad行恒0无贡献）
+    // 规避mmlib选baseK>K的装载异常，pad行恒0无贡献）
     {
         matmul_tiling::MultiCoreMatmulTiling mm;
         OP_CHECK_IF(mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true) == -1,
@@ -210,8 +205,7 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     auto inputDesc = context->GetInputDesc(IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
-    // H任意（canndev对齐pass等价能力）：workspace按HPad=Ceil(H,16)*16 padded布局，
-    // dGi/dGh行距3*HPad、hPrev行距HPad，槽位偏移与matmul K行距均16对齐，pad列恒0
+    // H任意：workspace按HPad=Ceil(H,16)*16 padded布局，pad区恒0
     int64_t hPad = CeilDiv(hSize, static_cast<int64_t>(16)) * 16;
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
     OP_CHECK_IF(supportedDtype.count(dataType) == 0, OP_LOGE(context, "invalid dtype of x"), return ge::GRAPH_FAILED);
@@ -226,8 +220,8 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    // 属性顺序与canndev一致：direction(0) cell_depth(1) keep_prob(2) cell_clip(3) num_proj(4)
-    //                       time_major(5) gate_order(6) reset_after(7)
+    // 属性索引：direction(0) cell_depth(1) keep_prob(2) cell_clip(3) num_proj(4)
+    //           time_major(5) gate_order(6) reset_after(7)
     const char* directionStr = attrs->GetStr(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, directionStr);
     OP_CHECK_IF(strcmp(directionStr, "UNIDIRECTIONAL") != 0,
@@ -255,13 +249,13 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     const bool* timeMajorPtr = attrs->GetAttrPointer<bool>(5);
     OP_CHECK_NULL_WITH_CONTEXT(context, timeMajorPtr);
     OP_CHECK_IF(*timeMajorPtr != true, OP_LOGE(context, "time_major should be true."), return ge::GRAPH_FAILED);
-    // 数学硬编码reset_after语义（dr公式按reset后门梯度推导），False走reset_before
-    // 公式应得不同结果——静默接受会产生错误数值，与time_major同为显式拒绝项
+    // reset_after数学上硬编码为reset后语义（False走reset_before公式应得不同结果，
+    // 静默接受会产生错误数值），显式拒绝
     const bool* resetAfterPtr = attrs->GetAttrPointer<bool>(7);
     OP_CHECK_NULL_WITH_CONTEXT(context, resetAfterPtr);
     OP_CHECK_IF(*resetAfterPtr != true, OP_LOGE(context, "reset_after should be true."), return ge::GRAPH_FAILED);
 
-    // seq_length可选输入：非空（dimNum>0）时使能融合掩码生成
+    // seq_length可选输入：非空（dimNum>0）时使能在线掩码生成
     int64_t isSeqLength = 0;
     auto seqLenShapePtr = context->GetOptionalInputShape(IDX_SEQ_LEN);
     auto seqLenDescPtr = context->GetOptionalInputDesc(IDX_SEQ_LEN);
@@ -289,13 +283,12 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetMatmulTilings(context, tiling, tSize, bSize, hSize, iSize, aicCoreNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetMatmulTilings failed."), return ge::GRAPH_FAILED);
 
-    // 向量分块：13个fp32缓冲 + dw_att行累加小缓冲（bTile*(4+2)字节）
+    // 向量分块：15个fp32缓冲 + dw_att行累加小缓冲（bTile*(4+2)字节）
     int64_t ubBudget = static_cast<int64_t>(ubSize) - UB_RESERVE_BYTES;
     OP_CHECK_IF(ubBudget <= static_cast<int64_t>(FP32_ALIGN * NUM_VEC_BUFFERS * FP32_BYTES),
                 OP_LOGE(context, "ub size is too small."), return ge::GRAPH_FAILED);
     int64_t ubLength = std::min(MAX_UB_LENGTH, ubBudget / (NUM_VEC_BUFFERS * FP32_BYTES));
-    // fp16暂存区起始地址按32B对齐（fp16偏移ubLength个元素=2*ubLength字节），向下对齐到16；
-    // 同时向下对齐到64元素（VF全宽装载按256B寄存器宽读，缓冲需覆盖块上取整）
+    // 向下对齐到64元素：fp16暂存区起始地址32B对齐 + VF全宽装载块上取整
     ubLength = FloorDiv(ubLength, static_cast<int64_t>(64)) * 64;
     OP_CHECK_IF(ubLength < 16, OP_LOGE(context, "ub size is too small."), return ge::GRAPH_FAILED);
     int64_t hAligned = CeilDiv(hSize, FP32_ALIGN) * FP32_ALIGN;
@@ -317,18 +310,12 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     tiling->bTile = bTile;
     tiling->hTile = hTile;
     tiling->ubLength = ubLength;
-    // 单tile流水：fp32（预取走fp32裸搬运路径）且每核batch行数装满单bTile、
-    // H装满单hTile时启用；否则保持同步路径（多tile循环与预取缓冲生命周期冲突）
+    // 单tile流水：fp32且每核batch行数装满单bTile、H装满单hTile时启用
+    // （多tile循环与预取缓冲生命周期冲突，保持同步路径）
     tiling->enablePipeline = (dataType == ge::DT_FLOAT) && (bTile >= CeilDiv(bSize, aicCoreNum)) &&
                              (hTile >= hSize);
-    // db归约内联：UB余量（扣15个向量缓冲与dw_att行累加）装得下两个[3HPad]fp32
-    // 累加器时启用；大H放不下则kernel退回收尾全量重读路径
-    // db内联累加器UB占用须显式扣除全部辅助缓冲（AUX_BUF_BYTES=rowAcc/rowSum/
-    // rowAccHalf/reduceTmp共21504B）+fp16 staging双队列(2*ubLength*2B)。原条件
-    // 只扣15个向量缓冲，在UB=256KB档H∈(4160,5104)区间会高估可用余量~24KB导致
-    // InitBuffer越界（现有点位恰在区间外，属未触发的鲁棒性缺陷）。收紧后ON/OFF
-    // 边界从hPad≈5112前移到≈4260（fp16≈3920），现有302例无一翻转（hPad点位
-    // 4096之后直接是6144，均为OFF侧不变）
+    // db归约内联：UB余量（扣15个向量缓冲、dw_att行累加、辅助缓冲与fp16暂存队列）
+    // 装得下两个[3HPad]fp32累加器时启用；大H放不下则退回收尾全量重读路径
     int64_t dbInlineBytes = 2 * GATE_NUM * hPad * FP32_BYTES;
     int64_t dbRemainBytes = ubBudget - NUM_VEC_BUFFERS * ubLength * FP32_BYTES - bTile * (FP32_BYTES + 2) -
                             AUX_BUF_BYTES;
@@ -349,36 +336,31 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     tiling->singleCoreReduceN = perCore * baseReduceN;
     tiling->singleCoreReduceNTail = threeH - (nReduceCnt - 1) * tiling->singleCoreReduceN;
 
-    // workspace(fp32, padded布局，与kernel侧Init的分区严格一致)：dGh[tbPad,3HPad]
-    // +dGi[tbPad,3HPad]+hPrev[tbPad,HPad]+dhPrev[B,HPad]+dhFromH[B,H]
-    // +wHiddenFp32[HPad,3HPad]+wInputFp32[I,3HPad]+xFp32[TS,I]
-    // +dwInputFp32[I,3HPad]+dwHiddenFp32[HPad,3HPad]+dxFp32[TS,I]
-    // （fp32对齐模式wInput/x/dwInput/dx直接别名原始张量不占workspace，仅fp16与非对齐需副本；
-    //   注意padded分区行距/行数必须按HPad计，按紧凑3H/H计会导致workspace不足，
-    //   kernel写出越界破坏相邻GM内存——真机表现为db/dx等输出被随机改写）
+    // workspace(fp32, padded布局，与kernel侧Init的分区严格一致)：dGh/dGi[tbPad,3HPad]
+    // hPrev[tbPad,HPad] dhPrevWs[B,HPad] dhFromH[B,H]
+    // + (fp16/padH)权重padded副本 + (fp16)xFp32 + 输出padded中转区
+    // （fp32对齐模式wInput/x/dwInput/dx直接别名原始张量不占workspace；
+    //   padded分区行距/行数必须按HPad计，按紧凑3H/H计会导致workspace不足）
     int64_t tb = tSize * bSize;
     bool needPad = (hPad != hSize);
     bool needCast = (dataType == ge::DT_FLOAT16);
-    // dGh/dGi/hPrev按tbPad=Ceil(tb,16)行分配（K维防越界pad行清零）
-    // dhPrevWs[B,HPad]（dgateMM的C按N=HPad写）+ dhFromH[B,H]
     int64_t tbPad = CeilDiv(tb, static_cast<int64_t>(16)) * 16;
     int64_t threeHPad = GATE_NUM * hPad;
     int64_t userWsFloats = 2 * tbPad * threeHPad + tbPad * hPad + bSize * hPad + bSize * hSize;
     // 权重副本[wHidden: HPad行,3HPad]/[wInput: I行,3HPad]：fp16（cast）或
-    // H非对齐（K行距3H!=3HPad）时需要；wHidden含尾行[H,HPad)整行零
+    // H非对齐（行距3H!=3HPad）时需要
     if (needCast || needPad) {
         userWsFloats += hPad * threeHPad + iSize * threeHPad;
     }
     if (needCast) {
-        // fp16：x/dw_input/dw_hidden/dx的fp32中转（dw_hidden的C按M=HPad行、
-        // dw_input/dw_hidden的C行距均为3HPad）
+        // fp16：x/dw_input/dw_hidden/dx的fp32中转
         userWsFloats += tb * iSize + iSize * threeHPad + hPad * threeHPad + tb * iSize;
     } else if (needPad) {
-        // fp32+H非对齐：dw_hidden/dw_input的C行距3HPad>3H，需中转（dx行距=I可直写）
+        // fp32+H非对齐：dw_hidden/dw_input的C行距3HPad>3H需中转（dx行距=I可直写）
         userWsFloats += hPad * threeHPad + iSize * threeHPad;
     }
     if (tiling->enableDbInline == 1) {
-        // db内联partial表：dbPartialGi/blockDim,3H] + dbPartialGh/blockDim,3H]
+        // db内联partial表：dbPartialGi/Gh[blockDim,3H]
         userWsFloats += 2 * aicCoreNum * threeH;
     }
     int64_t userWsBytes = userWsFloats * FP32_BYTES;
