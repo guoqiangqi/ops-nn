@@ -385,13 +385,6 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
 ge::graphStatus RotateQuantAptTiling::ValidateScaleShape(const gert::Shape& mxscaleShape, const gert::Shape& scaleShape)
 {
     // kernel按扁平偏移写scale输出，仅要求总元素数一致，允许调用方传入扁平等总量的view（如一维[M*CeilDiv(N,64)*2]）
-    for (size_t i = 0; i < scaleShape.GetDimNum(); i++) {
-        OP_CHECK_IF(
-            scaleShape.GetDim(i) < 0,
-            OP_LOGD(inputParams_.opName, "Scale output dim[%zu] is %ld, dynamic unknown dim, skip element size check.",
-                    i, scaleShape.GetDim(i)),
-            return ge::GRAPH_SUCCESS); // 动态shape未知维度，无法校验，放行
-    }
     OP_CHECK_IF(
         mxscaleShape.GetShapeSize() != scaleShape.GetShapeSize(),
         OP_LOGE(inputParams_.opName,
