@@ -23,6 +23,7 @@
 #include "block_scheduler_utils.h"
 #include "lib/matmul/matmul.h"
 #include "lib/matmul/tiling.h"
+#include "c_api/asc_simd.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -112,6 +113,7 @@ private:
     __aicore__ inline void CopyInB2(uint64_t nBL1Offset, uint64_t kBL1Offset, uint64_t kOffset, bool isTailBL1);
     __aicore__ inline void MmadBase(uint64_t kOffset);
     __aicore__ inline void UpdatePertileMmParam();
+    __aicore__ inline void ThrottleFixpipeGroup();
     __aicore__ inline void WaitForVector(uint16_t crossPingPongID)
     {
         AscendC::CrossCoreWaitFlag<QBMM_AIC_SYNC_AIV_MODE, PIPE_FIX>(QBMM_AIC_SYNC_AIV_FLAG + crossPingPongID);
@@ -141,6 +143,18 @@ public:
     AscendC::LocalTensor<CType> cL0Pong_;
 
 private:
+    // Experimental pacing for the reported 16K cubed workload. Set the period to 0 to disable.
+    static constexpr int64_t FIXPIPE_THROTTLE_SHAPE = 16384;
+    static constexpr uint32_t FIXPIPE_THROTTLE_GROUP_SIZE = 8;
+    // Minimum group start-to-start interval, NOT an additional delay after each group.
+    // System timer ticks: 2000 is 2 us on Ascend 950PR/950DT; calibrate on the target device.
+    static constexpr uint64_t FIXPIPE_THROTTLE_PERIOD_TICKS = 5000;
+    static_assert(FIXPIPE_THROTTLE_GROUP_SIZE > 0, "Fixpipe throttle group size must be positive");
+
+    bool fixpipeThrottleEnabled_{false};
+    bool hasFixpipeGroupStart_{false};
+    uint32_t fixpipeGroupRemaining_{0};
+    uint64_t fixpipeGroupStartTicks_{0};
     TupleShape problemShape_;
     TupleShape actualSingleShape_;
     PertileMmParam mmParams_;
@@ -229,6 +243,12 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
 {
     problemShape_ = problemShape;
     matmulParam_.UpdateProblemParams(problemShape_);
+    fixpipeThrottleEnabled_ = Get<MNK_M>(problemShape_) == FIXPIPE_THROTTLE_SHAPE &&
+                              Get<MNK_N>(problemShape_) == FIXPIPE_THROTTLE_SHAPE &&
+                              Get<MNK_K>(problemShape_) == FIXPIPE_THROTTLE_SHAPE;
+    hasFixpipeGroupStart_ = false;
+    fixpipeGroupRemaining_ = 0;
+    fixpipeGroupStartTicks_ = 0;
 }
 
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
@@ -358,11 +378,38 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
 }
 
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
+__aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::ThrottleFixpipeGroup()
+{
+    if constexpr (FIXPIPE_THROTTLE_PERIOD_TICKS > 0) {
+        if ASCEND_IS_AIC {
+            if (!fixpipeThrottleEnabled_) {
+                return;
+            }
+            if (fixpipeGroupRemaining_ == 0) {
+                uint64_t nowTicks = static_cast<uint64_t>(asc_get_system_cycle());
+                if (hasFixpipeGroupStart_) {
+                    while (nowTicks - fixpipeGroupStartTicks_ < FIXPIPE_THROTTLE_PERIOD_TICKS) {
+                        nowTicks = static_cast<uint64_t>(asc_get_system_cycle());
+                    }
+                }
+                // Start a fresh window after stalls; never catch up by issuing overdue groups in a burst.
+                fixpipeGroupStartTicks_ = nowTicks;
+                hasFixpipeGroupStart_ = true;
+                fixpipeGroupRemaining_ = FIXPIPE_THROTTLE_GROUP_SIZE;
+            }
+            --fixpipeGroupRemaining_;
+            // This paces scalar issue only. Previously issued Fixpipe work may still be executing.
+        }
+    }
+}
+
+QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::AicBaseMadProcess(
     uint64_t kInner, uint64_t kAL1Offset, bool isTailAL1, uint64_t kBL1Offset, bool isTailBL1)
 {
     for (uint64_t kb = kInner;
          kb < AscendC::Std::min(kInner + minKL1_, static_cast<uint64_t>(Get<MNK_K>(problemShape_))); kb += baseK_) {
+        ThrottleFixpipeGroup();
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPongID_ + QBMM_CUBE_SYNC_MTE1_FLAG);
         CopyInA2(0, kAL1Offset, kb, isTailAL1);
         CopyInB2(0, kBL1Offset, kb, isTailBL1);
