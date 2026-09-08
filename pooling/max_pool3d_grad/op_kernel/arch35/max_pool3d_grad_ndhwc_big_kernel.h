@@ -249,7 +249,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         isWholeTileResident_ = (tilingData_.base.inputBufferSize == wholeTileBytes) ? 1 : 0;
     }
     int64_t forwardBufNum = isWholeTileResident_ ? 1 : BUFFER_NUM;
-    int64_t forwardSize = tilingData_.base.inputBufferSize * forwardBufNum;
+    int64_t mergeFloats = cDim_ > MERGE_BUF_MIN_FLOATS ? cDim_ : MERGE_BUF_MIN_FLOATS;
+    // forward 阶段实际占用 = 输入缓冲 + merge 缓冲（两者都从池里分，须计入池容量）
+    int64_t forwardSize = tilingData_.base.inputBufferSize * forwardBufNum + mergeFloats * sizeof(float);
     int64_t backwardSize = tilingData_.base.gradBufferSize * BUFFER_NUM +
                            tilingData_.base.outputBufferSize * BUFFER_NUM;
     totalStageBufferSize_ = (forwardSize > backwardSize) ? forwardSize : backwardSize;
