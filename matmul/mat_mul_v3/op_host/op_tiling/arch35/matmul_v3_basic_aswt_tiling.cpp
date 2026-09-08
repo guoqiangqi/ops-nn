@@ -58,6 +58,12 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
         OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
         return false;
     }
+    // FP32 && K >= 512不支持全载
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
+    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    if (isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_fULLLOAD_SPLIT_K_THRESHOLD)) {
+        return false;
+    }
     // 不支持搬运量无减少
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
@@ -92,6 +98,12 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     // 不支持CubeBound
     if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
         OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
+        return false;
+    }
+    // FP32 && K >= 512不支持全载
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
+    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    if (isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_fULLLOAD_SPLIT_K_THRESHOLD)) {
         return false;
     }
     // 不支持搬运量无减少
