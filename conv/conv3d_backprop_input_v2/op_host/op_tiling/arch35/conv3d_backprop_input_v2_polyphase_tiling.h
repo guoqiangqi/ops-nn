@@ -33,18 +33,23 @@ struct PolyphaseNormalizedInput {
     ge::DataType xDtype = ge::DT_UNDEFINED;
     ge::DataType filterDtype = ge::DT_UNDEFINED;
     ge::DataType yDtype = ge::DT_UNDEFINED;
+    ge::DataType biasDtype = ge::DT_UNDEFINED;
     ge::Format xStorageFormat = ge::FORMAT_RESERVED;
     ge::Format filterStorageFormat = ge::FORMAT_RESERVED;
     ge::Format yStorageFormat = ge::FORMAT_RESERVED;
+    ge::Format biasStorageFormat = ge::FORMAT_RESERVED;
     ge::Format xOriginFormat = ge::FORMAT_RESERVED;
     ge::Format filterOriginFormat = ge::FORMAT_RESERVED;
     ge::Format yOriginFormat = ge::FORMAT_RESERVED;
+    ge::Format biasOriginFormat = ge::FORMAT_RESERVED;
     PolyphaseShapeSnapshot xStorageShape{};
     PolyphaseShapeSnapshot filterStorageShape{};
     PolyphaseShapeSnapshot yStorageShape{};
     PolyphaseShapeSnapshot xOriginShape{};
     PolyphaseShapeSnapshot filterOriginShape{};
     PolyphaseShapeSnapshot yOriginShape{};
+    PolyphaseShapeSnapshot biasStorageShape{};
+    PolyphaseShapeSnapshot biasOriginShape{};
     int64_t outputPadding[5] = {};
     int64_t offsetX = 0;
     bool hasBias = false;
@@ -75,6 +80,9 @@ struct PolyphasePlan {
     uint32_t mDim = 0U;
     uint32_t coreNum = 0U;
     uint8_t residencyMode = 0U;
+    uint8_t branch = 0U;
+    uint8_t layoutVersion = 0U;
+    Conv3DPolyphaseContract::PolyphaseMemoryLayout memoryLayout{};
 };
 
 struct PolyphaseSearchStats {

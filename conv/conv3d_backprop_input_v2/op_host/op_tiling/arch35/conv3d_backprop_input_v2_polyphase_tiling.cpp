@@ -42,6 +42,7 @@ using Ops::NN::Conv::PolyphaseSearchStats;
 using Ops::NN::Conv::PolyphaseShapeSnapshot;
 
 struct PolyphaseSearchDomain {
+    uint8_t branch = 0U;
     uint64_t batch = 0U;
     uint64_t groups = 0U;
     uint64_t xWidth = 0U;
@@ -52,6 +53,7 @@ struct PolyphaseSearchDomain {
     uint64_t kCompact = 0U;
     uint64_t kStep = 0U;
     uint64_t nDim = 0U;
+    uint64_t outputTiles = 0U;
     uint64_t phaseB1Bytes = 0U;
     uint64_t availableGroups = 0U;
 };
@@ -117,11 +119,19 @@ bool BuildSearchDomain(const PolyphaseNormalizedInput& input, const PolyphasePla
     const auto& run = input.runInfo;
     if (run.batch_n <= 0 || run.dedy_cout <= 0 || run.dedx_cin <= 0 || run.groups <= 0 ||
         run.dedy_w <= 0 || run.dedx_w <= 0 || run.kernel_w <= 0 || run.stride_w <= 0 ||
-        input.hasBias || run.groups != run.dedy_cout || run.groups != run.dedx_cin ||
         !Conv3DPolyphaseContract::IsSupportedStride(run.stride_w) ||
         run.kernel_w % run.stride_w != 0) {
         return false;
     }
+    const bool depthwise = !input.hasBias && run.groups == run.dedy_cout && run.groups == run.dedx_cin;
+    const bool dense = input.hasBias && run.groups == 1 && run.dedy_cout % Conv3DPolyphaseContract::kBaseN == 0 &&
+                       (run.stride_w == 2 || run.stride_w == 3) &&
+                       run.kernel_w / run.stride_w == 2;
+    if (!depthwise && !dense) {
+        return false;
+    }
+    domain.branch = dense ? Conv3DPolyphaseContract::kBranchDenseNzIngress :
+                            Conv3DPolyphaseContract::kBranchS2Preserve;
     domain.batch = static_cast<uint64_t>(run.batch_n);
     domain.groups = static_cast<uint64_t>(run.groups);
     domain.xWidth = static_cast<uint64_t>(run.dedy_w);
@@ -130,7 +140,8 @@ bool BuildSearchDomain(const PolyphaseNormalizedInput& input, const PolyphasePla
     if (domain.q == 0U || ge::AddOverflow(domain.xWidth, domain.q - 1U, domain.j)) {
         return false;
     }
-    domain.alignedCout = Conv3DPolyphaseContract::kBaseN;
+    domain.alignedCout = dense ? static_cast<uint64_t>(run.dedy_cout) :
+                                 Conv3DPolyphaseContract::kBaseN;
     if (ge::MulOverflow(domain.alignedCout, domain.q, domain.kCompact) ||
         ge::MulOverflow(domain.q, static_cast<uint64_t>(Conv3DPolyphaseContract::kBaseN), domain.kStep) ||
         ge::MulOverflow(static_cast<uint64_t>(Conv3DPolyphaseContract::kBaseN), domain.kCompact,
@@ -138,7 +149,8 @@ bool BuildSearchDomain(const PolyphaseNormalizedInput& input, const PolyphasePla
         ge::MulOverflow(domain.phaseB1Bytes, kBf16Bytes, domain.phaseB1Bytes)) {
         return false;
     }
-    domain.nDim = Ops::Base::CeilDiv(domain.groups,
+    domain.outputTiles = dense ? static_cast<uint64_t>(run.dedx_cin) : domain.groups;
+    domain.nDim = Ops::Base::CeilDiv(domain.outputTiles,
                                      static_cast<uint64_t>(Conv3DPolyphaseContract::kBaseN));
     domain.availableGroups = std::min<uint64_t>(
         std::min<uint64_t>(platform.compileAicNum, platform.aicNum),
@@ -186,10 +198,40 @@ bool DeriveAiv0Need(const PolyphaseSearchDomain& domain, const PolyphasePlatform
     uint64_t elements = 0U;
     uint64_t bank = 0U;
     if (ge::MulOverflow(domain.stride, slot, phase) ||
-        ge::MulOverflow(static_cast<uint64_t>(Conv3DPolyphaseContract::kBaseN), storedRow, transformed) ||
-        ge::AddOverflow(phase, transformed, elements) ||
-        ge::AddOverflow(elements, domain.stride == 2U ? 0U : storedRow, elements) ||
-        ge::MulOverflow(elements, kBf16Bytes, bank)) {
+        ge::MulOverflow(static_cast<uint64_t>(Conv3DPolyphaseContract::kBaseN), storedRow, transformed)) {
+        return false;
+    }
+    if (domain.branch == Conv3DPolyphaseContract::kBranchDenseNzIngress) {
+        uint64_t sourceBytes = 0U;
+        uint64_t phaseBytes = 0U;
+        uint64_t outputBytes = 0U;
+        uint64_t biasBytes = 0U;
+        uint64_t indexBytes = 0U;
+        if (ge::MulOverflow(phase, kL0cBytes, sourceBytes) ||
+            ge::MulOverflow(phase, kBf16Bytes, phaseBytes) ||
+            ge::MulOverflow(transformed, kBf16Bytes, outputBytes) ||
+            ge::MulOverflow(static_cast<uint64_t>(Conv3DPolyphaseContract::kBaseN), kL0cBytes, biasBytes) ||
+            ge::MulOverflow(domain.stride == 2U ? 0U : storedRow, kBf16Bytes, indexBytes)) {
+            return false;
+        }
+        sourceBytes = Ops::Base::CeilAlign(sourceBytes, platform.dataBlockBytes);
+        phaseBytes = Ops::Base::CeilAlign(phaseBytes, platform.dataBlockBytes);
+        outputBytes = Ops::Base::CeilAlign(outputBytes, platform.dataBlockBytes);
+        biasBytes = Ops::Base::CeilAlign(biasBytes, platform.dataBlockBytes);
+        indexBytes = Ops::Base::CeilAlign(indexBytes, platform.dataBlockBytes);
+        if (sourceBytes == std::numeric_limits<uint64_t>::max() ||
+            phaseBytes == std::numeric_limits<uint64_t>::max() ||
+            outputBytes == std::numeric_limits<uint64_t>::max() ||
+            biasBytes == std::numeric_limits<uint64_t>::max() ||
+            indexBytes == std::numeric_limits<uint64_t>::max() ||
+            ge::AddOverflow(sourceBytes, phaseBytes, bank) ||
+            ge::AddOverflow(bank, outputBytes, bank) || ge::AddOverflow(bank, biasBytes, bank) ||
+            ge::AddOverflow(bank, indexBytes, bank)) {
+            return false;
+        }
+    } else if (ge::AddOverflow(phase, transformed, elements) ||
+               ge::AddOverflow(elements, domain.stride == 2U ? 0U : storedRow, elements) ||
+               ge::MulOverflow(elements, kBf16Bytes, bank)) {
         return false;
     }
     bank = Ops::Base::CeilAlign(bank, platform.dataBlockBytes);
@@ -244,7 +286,8 @@ bool CandidateFits(const PolyphaseSearchDomain& domain, const PolyphasePlatformS
         return false;
     }
 
-    const uint64_t l0K = baseK;
+    const uint64_t l0K = domain.branch == Conv3DPolyphaseContract::kBranchDenseNzIngress ?
+                             baseK / domain.q : baseK;
     uint64_t l0ABank = 0U;
     uint64_t l0BBank = 0U;
     uint64_t l0CBank = 0U;
@@ -347,8 +390,10 @@ bool SolvePolyphasePlanImpl(const PolyphaseNormalizedInput& input,
     }
 
     uint64_t aiv1Need = 0U;
-    if (ge::MulOverflow(domain.phaseB1Bytes, 2U, aiv1Need) ||
-        ge::AddOverflow(aiv1Need, platform.vectorRegBytes, aiv1Need)) {
+    if (domain.branch == Conv3DPolyphaseContract::kBranchDenseNzIngress) {
+        aiv1Need = domain.phaseB1Bytes;
+    } else if (ge::MulOverflow(domain.phaseB1Bytes, 2U, aiv1Need) ||
+               ge::AddOverflow(aiv1Need, platform.vectorRegBytes, aiv1Need)) {
         return false;
     }
     if (aiv1Need > platform.ubBytes) {
@@ -364,6 +409,10 @@ bool SolvePolyphasePlanImpl(const PolyphaseNormalizedInput& input,
     bool found = false;
     std::array<uint64_t, 12> bestScore{};
     for (const uint8_t mode : kResidencyModes) {
+        if (domain.branch == Conv3DPolyphaseContract::kBranchDenseNzIngress &&
+            mode != Conv3DPolyphaseContract::kAllPhaseB1) {
+            continue;
+        }
         for (const uint64_t baseM : kBaseMCandidates) {
             const uint64_t shapeEnd = Ops::Base::CeilAlign(domain.j, baseM);
             if (shapeEnd == std::numeric_limits<uint64_t>::max() || domain.q - 1U >
@@ -448,7 +497,7 @@ bool SolvePolyphasePlanImpl(const PolyphaseNormalizedInput& input,
                         continue;
                     }
                     const uint64_t nTail = domain.nDim * Conv3DPolyphaseContract::kBaseN -
-                                           domain.groups;
+                                           domain.outputTiles;
                     const uint64_t jTail = mDim * stripe - domain.j;
                     const uint64_t modePenalty = mode == Conv3DPolyphaseContract::kOnePhaseB1 ? 1U : 0U;
                     const std::array<uint64_t, 12> score = {
@@ -466,6 +515,10 @@ bool SolvePolyphasePlanImpl(const PolyphaseNormalizedInput& input,
                         plan.mDim = static_cast<uint32_t>(mDim);
                         plan.coreNum = static_cast<uint32_t>(usedGroups);
                         plan.residencyMode = mode;
+                        plan.branch = domain.branch;
+                        plan.layoutVersion = domain.branch == Conv3DPolyphaseContract::kBranchDenseNzIngress ?
+                            Conv3DPolyphaseContract::kBankLocalEpilogueLayoutVersion :
+                            Conv3DPolyphaseContract::kNoBiasLayoutVersion;
                     }
                 }
                 if (baseK > domain.kCompact - domain.kStep) {
@@ -480,7 +533,16 @@ bool SolvePolyphasePlanImpl(const PolyphaseNormalizedInput& input,
          stats->linearCandidates > stats->linearCandidateLimit)) {
         return false;
     }
-    return found;
+    if (!found) {
+        return false;
+    }
+    Conv3DPolyphaseContract::PolyphaseCapacitySnapshot capacity{
+        platform.l1Bytes, platform.l0ABytes, platform.l0BBytes, platform.l0CBytes,
+        platform.ubBytes, platform.dataBlockBytes, platform.vectorRegBytes};
+    const Conv3DPolyphaseContract::PolyphaseLayoutInput layoutInput{
+        plan.branch, static_cast<uint32_t>(domain.stride), static_cast<uint32_t>(domain.q),
+        domain.alignedCout, plan.baseM, plan.baseK, plan.singleCoreM, plan.residencyMode};
+    return Conv3DPolyphaseContract::TryDeriveMemoryLayout(layoutInput, capacity, plan.memoryLayout);
 }
 
 bool HasRepresentableGmAccess(const PolyphaseNormalizedInput& input, const PolyphasePlan* plan)
@@ -512,7 +574,7 @@ bool HasRepresentableGmAccess(const PolyphaseNormalizedInput& input, const Polyp
     Conv3DPolyphaseContract::PolyphaseGmAccessProof gmAccess;
     if (!Conv3DPolyphaseContract::TryProvePolyphaseGmAccess(
             batch, xChannels, yChannels, groups, xWidth, yWidth, kernelWidth,
-            kBf16Bytes, kBf16Bytes, kBf16Bytes, gmAccess)) {
+            kBf16Bytes, kBf16Bytes, kBf16Bytes, input.hasBias, sizeof(float), gmAccess)) {
         return false;
     }
 
@@ -556,8 +618,7 @@ bool HasRepresentableGmAccess(const PolyphaseNormalizedInput& input, const Polyp
 bool HasPolyphaseContract(const PolyphaseNormalizedInput& input, const PolyphasePlatformSnapshot& platform)
 {
     const auto& run = input.runInfo;
-    // P9 只接收无 bias depthwise。
-    if (input.hasBias || input.xDtype != ge::DT_BF16 || input.filterDtype != ge::DT_BF16 ||
+    if (input.xDtype != ge::DT_BF16 || input.filterDtype != ge::DT_BF16 ||
         input.yDtype != ge::DT_BF16 ||
         input.xStorageFormat != ge::FORMAT_NCDHW || input.filterStorageFormat != ge::FORMAT_NCDHW ||
         input.yStorageFormat != ge::FORMAT_NCDHW || run.batch_n <= 0 || run.groups <= 0 ||
@@ -593,8 +654,23 @@ bool HasPolyphaseContract(const PolyphaseNormalizedInput& input, const Polyphase
         input.xOriginFormat != input.yOriginFormat) {
         return false;
     }
-    const bool depthwiseNoBias = run.groups == run.dedy_cout && run.groups == run.dedx_cin;
-    if (!depthwiseNoBias) {
+    const bool depthwiseNoBias = !input.hasBias && run.groups == run.dedy_cout &&
+                                 run.groups == run.dedx_cin;
+    const bool denseBias = input.hasBias && run.groups == 1 &&
+                           run.dedy_cout % Conv3DPolyphaseContract::kBaseN == 0 &&
+                           (run.stride_w == 2 || run.stride_w == 3) &&
+                           run.kernel_w / run.stride_w == 2;
+    if (!depthwiseNoBias && !denseBias) {
+        return false;
+    }
+    if (denseBias &&
+        (input.biasDtype != ge::DT_FLOAT || input.biasStorageFormat != ge::FORMAT_ND ||
+         input.biasOriginFormat != ge::FORMAT_ND || input.biasStorageShape.rank != 1U ||
+         input.biasOriginShape.rank != 1U || input.biasStorageShape.dims[0] != run.dedx_cin ||
+         input.biasOriginShape.dims[0] != run.dedx_cin ||
+         input.xOriginFormat != ge::FORMAT_NCDHW ||
+         input.filterOriginFormat != ge::FORMAT_NCDHW ||
+         input.yOriginFormat != ge::FORMAT_NCDHW)) {
         return false;
     }
     uint64_t j = 0U;
@@ -614,15 +690,24 @@ bool Serialize(const PolyphaseNormalizedInput& input, const PolyphasePlan& plan,
         run.kernel_w <= 0 || run.kernel_w % run.stride_w != 0 ||
         (plan.residencyMode != Conv3DPolyphaseContract::kAllPhaseB1 &&
          plan.residencyMode != Conv3DPolyphaseContract::kOnePhaseB1) ||
-        input.hasBias || run.groups != run.dedy_cout || run.groups != run.dedx_cin ||
+        !Conv3DPolyphaseContract::IsSupportedBranch(plan.branch) ||
         plan.baseM % Conv3DPolyphaseContract::kBaseN != 0U ||
         plan.singleCoreM % plan.baseM != 0U || !HasRepresentableGmAccess(input, &plan)) {
+        return false;
+    }
+    const bool dense = plan.branch == Conv3DPolyphaseContract::kBranchDenseNzIngress;
+    if ((dense && (!input.hasBias || run.groups != 1 ||
+                   plan.residencyMode != Conv3DPolyphaseContract::kAllPhaseB1 ||
+                   plan.layoutVersion != Conv3DPolyphaseContract::kBankLocalEpilogueLayoutVersion)) ||
+        (!dense && (input.hasBias || run.groups != run.dedy_cout || run.groups != run.dedx_cin ||
+                    plan.layoutVersion != Conv3DPolyphaseContract::kNoBiasLayoutVersion))) {
         return false;
     }
     const uint32_t q = static_cast<uint32_t>(run.kernel_w / run.stride_w);
     const uint32_t cinG = static_cast<uint32_t>(run.dedx_cin / run.groups);
     const uint32_t coutG = static_cast<uint32_t>(run.dedy_cout / run.groups);
-    constexpr uint64_t alignedCout = Conv3DPolyphaseContract::kBaseN;
+    const uint64_t alignedCout = dense ? static_cast<uint64_t>(run.dedy_cout) :
+                                        Conv3DPolyphaseContract::kBaseN;
     uint64_t kCompact = 0U;
     uint64_t kSegment = 0U;
     uint64_t kSegmentTail = 0U;
@@ -631,7 +716,8 @@ bool Serialize(const PolyphaseNormalizedInput& input, const PolyphasePlan& plan,
     uint64_t nDimNumerator = 0U;
     uint64_t mDimNumerator = 0U;
     uint64_t workItems = 0U;
-    const uint64_t outputTiles = static_cast<uint64_t>(run.groups);
+    const uint64_t outputTiles = dense ? static_cast<uint64_t>(run.dedx_cin) :
+                                        static_cast<uint64_t>(run.groups);
     if (q == 0U || alignedCout > Conv3DPolyphaseContract::kUint32Max ||
         ge::MulOverflow(alignedCout, q, kCompact) ||
         kCompact == 0U || kCompact > Conv3DPolyphaseContract::kUint32Max ||
@@ -668,10 +754,10 @@ bool Serialize(const PolyphaseNormalizedInput& input, const PolyphasePlan& plan,
     data.set_c0(Conv3DPolyphaseContract::kBaseN);
     data.set_c0BitsA(kC0Bits);
     data.set_c0BitsB(kC0Bits);
-    data.set_enlarge(Conv3DPolyphaseContract::kBaseN);
+    data.set_enlarge(dense ? 1U : Conv3DPolyphaseContract::kBaseN);
     data.set_hf32Flag(0U);
     data.set_initOutputFlag(0U);
-    data.set_isBiasFullLoad(0U);
+    data.set_isBiasFullLoad(dense ? 1U : 0U);
     data.set_enableVecTrans(1U);
     data.set_enableFullLoad(plan.residencyMode);
     data.set_quantMode0(0U);
@@ -717,8 +803,8 @@ bool Serialize(const PolyphaseNormalizedInput& input, const PolyphasePlan& plan,
     data.set_dilationD(1U);
     data.set_dilationH(1U);
     data.set_dilationW(1U);
-    data.set_singleCoreGroup(Conv3DPolyphaseContract::kBaseN);
-    data.set_singleCoreCout(Conv3DPolyphaseContract::kBaseN);
+    data.set_singleCoreGroup(dense ? 1U : Conv3DPolyphaseContract::kBaseN);
+    data.set_singleCoreCout(static_cast<uint32_t>(alignedCout));
     data.set_singleCoreCin(Conv3DPolyphaseContract::kBaseN);
     data.set_singleCoreDin(1U);
     data.set_baseM(plan.baseM);
@@ -751,9 +837,10 @@ bool Serialize(const PolyphaseNormalizedInput& input, const PolyphasePlan& plan,
     uint8_t reserved[5] = {};
     reserved[Conv3DPolyphaseContract::kReservedAbiIndex] = Conv3DPolyphaseContract::kAbiVersion;
     reserved[Conv3DPolyphaseContract::kReservedBranchIndex] =
-        Conv3DPolyphaseContract::kBranchS2Preserve;
+        plan.branch;
     reserved[Conv3DPolyphaseContract::kReservedB1PbufferIndex] = Conv3DPolyphaseContract::kB1Pbuffer;
-    reserved[Conv3DPolyphaseContract::kReservedPostBiasIndex] = 0U;
+    reserved[Conv3DPolyphaseContract::kReservedPostBiasIndex] = dense ? Conv3DPolyphaseContract::kPostBias : 0U;
+    reserved[Conv3DPolyphaseContract::kReservedLayoutVersionIndex] = plan.layoutVersion;
     data.set_reserved(reserved);
     return true;
 }
@@ -842,9 +929,14 @@ ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::GetShapeAttrsInfo()
         auto* biasDesc = context_->GetOptionalInputDesc(kBiasIndex);
         const int64_t biasElements = biasShape->GetStorageShape().GetShapeSize();
         if (biasDesc == nullptr || biasElements <= 0 ||
-            biasShape->GetStorageShape().GetDimNum() > kTensorRank) {
+            biasShape->GetStorageShape().GetDimNum() > kTensorRank ||
+            !CopyShape(biasShape->GetStorageShape(), normalizedInput_.biasStorageShape) ||
+            !CopyShape(biasShape->GetOriginShape(), normalizedInput_.biasOriginShape)) {
             return ge::GRAPH_FAILED;
         }
+        normalizedInput_.biasDtype = biasDesc->GetDataType();
+        normalizedInput_.biasStorageFormat = biasDesc->GetStorageFormat();
+        normalizedInput_.biasOriginFormat = biasDesc->GetOriginFormat();
     }
     auto* offsetWShape = context_->GetOptionalInputShape(kOffsetWIndex);
     normalizedInput_.hasOffsetW = offsetWShape != nullptr && offsetWShape->GetStorageShape().GetShapeSize() != 0;

@@ -74,7 +74,27 @@
  *
  *   X 批偏移 = b * Cx * Wo，Y 批偏移 = b * Cy * Wi。
  *   F 跨 batch 共享；每个任务独占输出，不使用原子写和跨核归约。
- *   当前 P9 只接收无 bias depthwise；其余输入由 Host 回退公共模板。
+ * Dense-NZ + post-bias 数据线
+ *
+ *   GM Filter ND [Cx,Cy,Kw]
+ *          | AIV1：按 phase/tap 直接 DN->NZ，不落 raw UB
+ *          v
+ *   L1 B1 [phase][tap][Cx/16][Cy/16][16][16]
+ *          | AIC：tap 物理序递增，tap 内 channel 递增
+ *   GM X -> L1 A1 -> L0A/L0B -> MMAD(FP32) -> L0C
+ *                                               |
+ *                                      Fixpipe NoQuant
+ *                                               v
+ *   GM Bias FP32 -> bank-local UB bias -----> UB phase FP32
+ *                                               | AIV0：逐 N 广播加 bias
+ *                                               v
+ *                                       UB phase BF16
+ *                                               | 交织/裁边
+ *                                               v
+ *                                           GM Y BF16
+ *
+ * branch1 沿用无 bias depthwise；branch4 只增加上述 Dense-NZ ingress 和
+ * bank-local post-bias，不创建独立 MMAD/Fixpipe/跨核同步协议。
  */
 #ifndef CONV3D_DX_POLYPHASE_IMPL_H
 #define CONV3D_DX_POLYPHASE_IMPL_H
@@ -92,8 +112,10 @@ constexpr uint8_t POLYPHASE_ALL_PHASE_B1 = Conv3DPolyphaseContract::kAllPhaseB1;
 constexpr uint8_t POLYPHASE_ONE_PHASE_B1 = Conv3DPolyphaseContract::kOnePhaseB1;
 constexpr uint8_t POLYPHASE_ABI_V2 = Conv3DPolyphaseContract::kAbiVersion;
 constexpr uint8_t POLYPHASE_BRANCH_S2_PRESERVE = Conv3DPolyphaseContract::kBranchS2Preserve;
+constexpr uint8_t POLYPHASE_BRANCH_DENSE_NZ = Conv3DPolyphaseContract::kBranchDenseNzIngress;
 constexpr uint32_t POLYPHASE_C0 = 16;
 constexpr uint32_t POLYPHASE_VECTOR_BF16 = Ops::Base::GetVRegSize() / sizeof(bfloat16_t);
+constexpr uint32_t POLYPHASE_VECTOR_FP32 = Ops::Base::GetVRegSize() / sizeof(float);
 constexpr uint32_t POLYPHASE_DATA_BLOCK_BYTES = Ops::Base::GetUbBlockSize();
 constexpr NdDmaConfig POLYPHASE_NDDMA_CONFIG = {false};
 constexpr FixpipeConfig POLYPHASE_COLUMN_MAJOR_UB = {CO2Layout::COLUMN_MAJOR, true};
@@ -193,6 +215,36 @@ __simd_vf__ inline void GatherPhaseMajorToW(
     }
 }
 
+constexpr Reg::CastTrait POLYPHASE_CAST_FP32_TO_BF16 = {
+    Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+    RoundMode::CAST_RINT};
+
+/** bank 内完成 FP32 bias 广播相加与 BF16 转换。 */
+__simd_vf__ inline void PolyphaseAddBiasCast(
+    __ubuf__ float* source, __ubuf__ float* bias, __ubuf__ bfloat16_t* destination,
+    uint16_t stride, uint16_t nCount, uint16_t mAlign)
+{
+    Reg::RegTensor<float> sourceReg;
+    Reg::RegTensor<float> biasReg;
+    Reg::RegTensor<float> sumReg;
+    Reg::RegTensor<bfloat16_t> outputReg;
+    for (uint16_t phase = 0U; phase < stride; ++phase) {
+        for (uint16_t n = 0U; n < nCount; ++n) {
+            uint32_t remaining = mAlign;
+            const uint32_t row = (static_cast<uint32_t>(phase) * POLYPHASE_C0 + n) * mAlign;
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(biasReg, bias + n);
+            for (uint32_t offset = 0U; offset < mAlign; offset += POLYPHASE_VECTOR_FP32) {
+                Reg::MaskReg mask = Reg::UpdateMask<float>(remaining);
+                Reg::LoadAlign(sourceReg, source + row + offset);
+                Reg::Add(sumReg, sourceReg, biasReg, mask);
+                Reg::Cast<bfloat16_t, float, POLYPHASE_CAST_FP32_TO_BF16>(outputReg, sumReg, mask);
+                Reg::StoreAlign<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>(
+                    destination + row + offset, outputReg, mask);
+            }
+        }
+    }
+}
+
 class Conv3dDxOneDimWTilePolyphase {
 public:
     using T = bfloat16_t;
@@ -205,15 +257,19 @@ public:
                                 GM_ADDR bias = nullptr, GM_ADDR workspace = nullptr)
     {
         tiling_ = &tilingData;
-        initValid_ = Conv3DPolyphaseContract::IsNoBiasLaunch(
+        initValid_ = Conv3DPolyphaseContract::IsSupportedLaunch(
             bias == nullptr, tilingData.reserved[0], tilingData.reserved[1],
-            tilingData.reserved[3], tilingData.isBiasFullLoad);
+            tilingData.reserved[3], tilingData.isBiasFullLoad,
+            tilingData.reserved[Conv3DPolyphaseContract::kReservedLayoutVersionIndex]);
         if (!initValid_) {
             return;
         }
         filterGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(filter));
         dedyGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dedy));
         yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(y));
+        if (bias != nullptr) {
+            biasGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(bias));
+        }
         (void)workspace;
     }
 
@@ -253,7 +309,9 @@ private:
     GlobalTensor<T> filterGm_;
     GlobalTensor<T> dedyGm_;
     GlobalTensor<T> yGm_;
+    GlobalTensor<float> biasGm_;
     Conv3DPolyphaseContract::PolyphaseGmAccessProof gmAccess_;
+    Conv3DPolyphaseContract::PolyphaseMemoryLayout memoryLayout_;
     bool initValid_ = false;
 
     __aicore__ inline static uint32_t MinU32(uint32_t left, uint32_t right)
@@ -273,7 +331,13 @@ private:
 
     __aicore__ inline uint32_t GetAlignedCout() const
     {
-        return POLYPHASE_C0;
+        return IsDenseNzIngress() ? tiling_->cout : POLYPHASE_C0;
+    }
+
+    __aicore__ inline bool IsDenseNzIngress() const
+    {
+        return tiling_->reserved[Conv3DPolyphaseContract::kReservedBranchIndex] ==
+               POLYPHASE_BRANCH_DENSE_NZ;
     }
 
     __aicore__ inline uint32_t GetKCompact() const
@@ -290,21 +354,17 @@ private:
 
     __aicore__ inline uint32_t GetA1Elements() const
     {
-        const uint32_t residentM =
-            Ops::Base::CeilAlign<uint32_t>(static_cast<uint32_t>(tiling_->singleCoreM), POLYPHASE_C0);
-        return GetAlignedCout() * (residentM + GetQ() - 1U);
+        return static_cast<uint32_t>(memoryLayout_.a1Bytes / sizeof(T));
     }
 
     __aicore__ inline uint32_t GetB1OffsetBytes() const
     {
-        return Ops::Base::CeilAlign<uint32_t>(
-            GetA1Elements() * static_cast<uint32_t>(sizeof(T)), POLYPHASE_DATA_BLOCK_BYTES);
+        return static_cast<uint32_t>(memoryLayout_.b1OffsetBytes);
     }
 
     __aicore__ inline uint32_t GetB1BankElements() const
     {
-        return GetPhaseB1Elements() *
-               (tiling_->enableFullLoad == POLYPHASE_ALL_PHASE_B1 ? GetStride() : 1U);
+        return static_cast<uint32_t>(memoryLayout_.b1BankBytes / sizeof(T));
     }
 
     __aicore__ inline uint64_t GetWorkItems() const
@@ -378,12 +438,17 @@ private:
         }
         const uint32_t q = GetQ();
         const uint32_t stride = GetStride();
-        const uint32_t alignedCout = GetAlignedCout();
         const uint32_t kCompact = GetKCompact();
-        if (tiling_->reserved[0] != POLYPHASE_ABI_V2 ||
-            tiling_->reserved[1] != POLYPHASE_BRANCH_S2_PRESERVE ||
-            tiling_->reserved[3] != 0U ||
-            tiling_->enableVecTrans != 1U ||
+        const bool dense = IsDenseNzIngress();
+        const bool depthwiseShape = !dense && tiling_->group == tiling_->cin &&
+                                    tiling_->group == tiling_->cout &&
+                                    tiling_->enlarge == POLYPHASE_C0 &&
+                                    tiling_->isBiasFullLoad == 0U;
+        const bool denseShape = dense && tiling_->group == 1U && tiling_->cout % POLYPHASE_C0 == 0U &&
+                                tiling_->enlarge == 1U && tiling_->isBiasFullLoad == 1U &&
+                                q == 2U && (stride == 2U || stride == 3U) &&
+                                tiling_->enableFullLoad == POLYPHASE_ALL_PHASE_B1;
+        if ((!depthwiseShape && !denseShape) || tiling_->enableVecTrans != 1U ||
             (tiling_->enableFullLoad != POLYPHASE_ALL_PHASE_B1 &&
              tiling_->enableFullLoad != POLYPHASE_ONE_PHASE_B1) ||
             tiling_->batch == 0U || tiling_->cin == 0U || tiling_->cout == 0U || tiling_->group == 0U ||
@@ -395,20 +460,27 @@ private:
             tiling_->dilationH != 1U || tiling_->dilationW != 1U || tiling_->padFront != 0U ||
             tiling_->padBack != 0U || tiling_->padUp != 0U || tiling_->padDown != 0U ||
             tiling_->padLeft != 0U || tiling_->padRight != 0U ||
-            !Conv3DPolyphaseContract::IsSupportedStride(stride) || q == 0U || alignedCout == 0U ||
+            !Conv3DPolyphaseContract::IsSupportedStride(stride) || q == 0U || GetAlignedCout() == 0U ||
             kCompact == 0U || tiling_->baseM == 0U || (tiling_->baseM & 15U) != 0U ||
             tiling_->baseM > tiling_->singleCoreM ||
             tiling_->baseK == 0U || tiling_->singleCoreM == 0U ||
             tiling_->singleCoreM > Conv3DPolyphaseContract::kUint32Max ||
             tiling_->coreNum == 0U || tiling_->coreNum > Conv3DPolyphaseContract::kUint32Max ||
-            tiling_->mDim == 0U || tiling_->nDim == 0U) {
+            tiling_->mDim == 0U || tiling_->nDim == 0U ||
+            tiling_->reserved[Conv3DPolyphaseContract::kReservedB1PbufferIndex] !=
+                Conv3DPolyphaseContract::kB1Pbuffer ||
+            tiling_->bl1Pbuffer != Conv3DPolyphaseContract::kB1Pbuffer ||
+            tiling_->al0Pbuffer != Conv3DPolyphaseContract::kL0Pbuffer ||
+            tiling_->bl0Pbuffer != Conv3DPolyphaseContract::kL0Pbuffer ||
+            tiling_->cl0Pbuffer != Conv3DPolyphaseContract::kL0CSingleBuffer ||
+            tiling_->enableSplitK || tiling_->useUbAccumForSplitK || tiling_->kSUseWorkSpace != 0U) {
             return false;
         }
 
         if (!Conv3DPolyphaseContract::TryProvePolyphaseGmAccess(
                 tiling_->batch, tiling_->cout, tiling_->cin, tiling_->group,
                 tiling_->wo, tiling_->wi, tiling_->wk, sizeof(T), sizeof(T),
-                sizeof(T), gmAccess_)) {
+                sizeof(T), dense, sizeof(float), gmAccess_)) {
             return false;
         }
 
@@ -417,28 +489,12 @@ private:
         uint64_t wiPrefix = 0U;
         uint64_t expectedWi = 0U;
         uint64_t qC0 = 0U;
-        uint64_t expectedKCompact = 0U;
         uint64_t expectedSegments = 0U;
         uint64_t expectedTail = 0U;
         uint64_t j = 0U;
-        uint64_t stripeAlign = 0U;
         uint64_t nDimNumerator = 0U;
         uint64_t mDimNumerator = 0U;
         uint64_t workItems = 0U;
-        uint64_t a1Width = 0U;
-        uint64_t a1Elements = 0U;
-        uint64_t a1Bytes = 0U;
-        uint64_t b1Offset = 0U;
-        uint64_t phaseB1Elements = 0U;
-        uint64_t residentB1Elements = 0U;
-        uint64_t l0AElements = 0U;
-        uint64_t l0BElements = 0U;
-        uint64_t l0CElements = 0U;
-        uint64_t outputSlot = 0U;
-        uint64_t outputRow = 0U;
-        uint64_t outputRowAlign = 0U;
-        uint64_t outputSource = 0U;
-        uint64_t outputTransform = 0U;
         uint64_t lastBundleStart = 0U;
         uint64_t lastInnerStart = 0U;
         uint64_t signedWindowWidth = 0U;
@@ -451,8 +507,6 @@ private:
             expectedWi != tiling_->wi ||
             !Conv3DDxSafeMath::TryMulU64(q, POLYPHASE_C0, qC0) || qC0 == 0U ||
             tiling_->baseK % qC0 != 0U ||
-            !Conv3DDxSafeMath::TryMulU64(alignedCout, q, expectedKCompact) ||
-            expectedKCompact != kCompact ||
             !Conv3DDxSafeMath::TryAddU64(
                 kCompact / tiling_->baseK, static_cast<uint64_t>(kCompact % tiling_->baseK != 0U),
                 expectedSegments) || expectedSegments != tiling_->kSegment ||
@@ -461,10 +515,8 @@ private:
             expectedTail != tiling_->kSegmentTail ||
             !Conv3DDxSafeMath::TryAddU64(tiling_->wo, q - 1U, j) ||
             j > Conv3DPolyphaseContract::kUint32Max ||
-            !Conv3DDxSafeMath::TryCeilAlignU64(tiling_->singleCoreM, POLYPHASE_C0, stripeAlign) ||
-            stripeAlign != tiling_->singleCoreM ||
-            stripeAlign > Conv3DPolyphaseContract::kUint16Max ||
-            !Conv3DDxSafeMath::TryAddU64(tiling_->cin, tiling_->baseN - 1U, nDimNumerator) ||
+            !Conv3DDxSafeMath::TryAddU64(
+                dense ? tiling_->cin : tiling_->group, tiling_->baseN - 1U, nDimNumerator) ||
             nDimNumerator / tiling_->baseN != tiling_->nDim ||
             !Conv3DDxSafeMath::TryAddU64(j, tiling_->singleCoreM - 1U, mDimNumerator) ||
             mDimNumerator / tiling_->singleCoreM != tiling_->mDim ||
@@ -472,34 +524,8 @@ private:
                 tiling_->batch, tiling_->nDim, tiling_->mDim, workItems) ||
             tiling_->coreNum > workItems || tiling_->baseM > Conv3DPolyphaseContract::kUint16Max ||
             tiling_->baseK > Conv3DPolyphaseContract::kMmadKFieldMax ||
-            alignedCout > Conv3DPolyphaseContract::kUint16Max || POLYPHASE_VECTOR_BF16 == 0U ||
-            !Conv3DDxSafeMath::TryAddU64(tiling_->singleCoreM, q - 1U, a1Width) ||
-            a1Width > Conv3DPolyphaseContract::kLoadDataA1WFieldMax ||
-            !Conv3DDxSafeMath::TryMulU64(alignedCout, a1Width, a1Elements) ||
-            !Conv3DDxSafeMath::TryMulU64(a1Elements, sizeof(T), a1Bytes) ||
-            !Conv3DDxSafeMath::TryCeilAlignU64(
-                a1Bytes, POLYPHASE_DATA_BLOCK_BYTES, b1Offset) ||
-            !Conv3DDxSafeMath::TryMulU64(
-                Conv3DPolyphaseContract::kBaseN, kCompact, phaseB1Elements) ||
-            !Conv3DDxSafeMath::TryMulU64(
-                phaseB1Elements,
-                tiling_->enableFullLoad == POLYPHASE_ALL_PHASE_B1 ? stride : 1U,
-                residentB1Elements) ||
-            !Conv3DDxSafeMath::TryMulU64(tiling_->baseM, tiling_->baseK, l0AElements) ||
-            !Conv3DDxSafeMath::TryMulU64(tiling_->baseN, tiling_->baseK, l0BElements) ||
-            !Conv3DDxSafeMath::TryMulU64(tiling_->baseM, tiling_->baseN, l0CElements) ||
-            !Conv3DDxSafeMath::TryMulU64(tiling_->baseN, stripeAlign, outputSlot) ||
-            !Conv3DDxSafeMath::TryMulU64(stride, stripeAlign, outputRow)) {
-            return false;
-        }
-        if (stride == 2U) {
-            outputRowAlign = outputRow;
-        } else if (!Conv3DDxSafeMath::TryCeilAlignU64(
-                       outputRow, POLYPHASE_VECTOR_BF16, outputRowAlign)) {
-            return false;
-        }
-        if (!Conv3DDxSafeMath::TryMulU64(stride, outputSlot, outputSource) ||
-            !Conv3DDxSafeMath::TryMulU64(tiling_->baseN, outputRowAlign, outputTransform) ||
+            GetAlignedCout() > Conv3DPolyphaseContract::kUint16Max ||
+            POLYPHASE_VECTOR_BF16 == 0U || POLYPHASE_VECTOR_FP32 == 0U ||
             tiling_->singleCoreM % tiling_->baseM != 0U ||
             !Conv3DDxSafeMath::TryMulU64(
                 tiling_->mDim - 1U, tiling_->singleCoreM, lastBundleStart) ||
@@ -507,29 +533,33 @@ private:
                 lastBundleStart, tiling_->singleCoreM - tiling_->baseM, lastInnerStart) ||
             !Conv3DDxSafeMath::TryAddU64(tiling_->baseM, q - 1U, signedWindowWidth) ||
             !Conv3DPolyphaseContract::TrySignedWindow(
-                lastInnerStart, q - 1U, signedWindowWidth, signedWindowStart, signedWindowEnd) ||
-            a1Elements > Conv3DPolyphaseContract::kUint32Max ||
-            b1Offset > Conv3DPolyphaseContract::kUint32Max ||
-            phaseB1Elements > Conv3DPolyphaseContract::kUint32Max ||
-            residentB1Elements > Conv3DPolyphaseContract::kUint32Max ||
-            l0AElements > Conv3DPolyphaseContract::kUint32Max ||
-            l0BElements > Conv3DPolyphaseContract::kUint32Max ||
-            l0CElements > Conv3DPolyphaseContract::kUint32Max ||
-            outputSource > Conv3DPolyphaseContract::kUint32Max ||
-            outputTransform > Conv3DPolyphaseContract::kUint32Max) {
+                lastInnerStart, q - 1U, signedWindowWidth, signedWindowStart, signedWindowEnd)) {
             return false;
         }
 
-        const bool depthwiseShape = tiling_->group == tiling_->cin &&
-                                    tiling_->group == tiling_->cout &&
-                                    tiling_->enlarge == POLYPHASE_C0 &&
-                                    tiling_->isBiasFullLoad == 0U;
-        const bool preserveFields = tiling_->baseN == Conv3DPolyphaseContract::kBaseN &&
-                                    tiling_->bl1Pbuffer == Conv3DPolyphaseContract::kB1Pbuffer &&
-                                    tiling_->reserved[2] == Conv3DPolyphaseContract::kB1Pbuffer;
-        return depthwiseShape && preserveFields &&
-               tiling_->al0Pbuffer == 2U && tiling_->bl0Pbuffer == 2U && tiling_->cl0Pbuffer == 1U &&
-               !tiling_->enableSplitK && !tiling_->useUbAccumForSplitK && tiling_->kSUseWorkSpace == 0U;
+        Conv3DPolyphaseContract::PolyphaseCapacitySnapshot capacity;
+        capacity.l1Bytes = TOTAL_L1_SIZE;
+        capacity.l0ABytes = TOTAL_L0A_SIZE;
+        capacity.l0BBytes = TOTAL_L0B_SIZE;
+        capacity.l0CBytes = TOTAL_L0C_SIZE;
+        capacity.ubBytes = TOTAL_UB_SIZE;
+        capacity.dataBlockBytes = POLYPHASE_DATA_BLOCK_BYTES;
+        capacity.vectorRegBytes = Ops::Base::GetVRegSize();
+        Conv3DPolyphaseContract::PolyphaseLayoutInput layoutInput;
+        layoutInput.branch = tiling_->reserved[Conv3DPolyphaseContract::kReservedBranchIndex];
+        layoutInput.stride = stride;
+        layoutInput.q = q;
+        layoutInput.xChannels = tiling_->cout;
+        layoutInput.baseM = tiling_->baseM;
+        layoutInput.baseK = tiling_->baseK;
+        layoutInput.singleCoreM = tiling_->singleCoreM;
+        layoutInput.residencyMode = tiling_->enableFullLoad;
+        return Conv3DPolyphaseContract::TryDeriveMemoryLayout(layoutInput, capacity, memoryLayout_) &&
+               memoryLayout_.kCompact == kCompact &&
+               memoryLayout_.a1Bytes <= Conv3DPolyphaseContract::kUint32Max &&
+               memoryLayout_.b1OffsetBytes <= Conv3DPolyphaseContract::kUint32Max &&
+               memoryLayout_.b1BankBytes <= Conv3DPolyphaseContract::kUint32Max &&
+               memoryLayout_.outputBankPitchBytes <= Conv3DPolyphaseContract::kUint32Max;
     }
 
     template <typename DataType>
@@ -559,17 +589,19 @@ private:
         if (validStart <= validEnd) {
             const uint32_t srcCols = static_cast<uint32_t>(validEnd - validStart + 1);
             const uint32_t dstCol = static_cast<uint32_t>(validStart - geometry.xStart);
+            const uint32_t channelStart = IsDenseNzIngress() ? 0U : geometry.nStart;
+            const uint32_t channelCount = IsDenseNzIngress() ? tiling_->cout : geometry.curN;
             uint64_t srcOffset = 0U;
             if (!Conv3DPolyphaseContract::TryNcdhwElementRange(
-                    geometry.batchIdx, geometry.nStart, static_cast<uint64_t>(validStart),
-                    geometry.curN, srcCols, tiling_->batch, tiling_->cout, tiling_->wo,
+                    geometry.batchIdx, channelStart, static_cast<uint64_t>(validStart),
+                    channelCount, srcCols, tiling_->batch, tiling_->cout, tiling_->wo,
                     gmAccess_.x.batchStrideElements, gmAccess_.x.elementCount, srcOffset)) {
                 return;
             }
             Dn2NzParams params;
             params.dnNum = 1;
             params.nValue = static_cast<uint16_t>(srcCols);
-            params.dValue = geometry.curN;
+            params.dValue = channelCount;
             params.srcDnMatrixStride = tiling_->wo;
             params.srcDValue = tiling_->wo;
             params.dstNzMatrixStride = geometry.localA1W * POLYPHASE_C0;
@@ -635,6 +667,128 @@ private:
             params.kStartPosition = static_cast<uint16_t>((firstCoutBlock + block) * q);
             LoadData(b2[block * q * nFracCur * POLYPHASE_C0 * POLYPHASE_C0], b1, params);
         }
+    }
+
+    __aicore__ inline void LoadA1ToA2Tap(
+        const PolyphaseWorkGeometry& geometry, uint32_t innerStart, uint32_t mAlign,
+        uint32_t channelOffset, uint32_t curK, uint32_t tap,
+        LocalTensor<T>& a1, LocalTensor<T>& a2) const
+    {
+        LoadData3DParamsV2<T> params;
+        params.filterH = 1;
+        params.filterW = 1;
+        params.filterSizeH = false;
+        params.filterSizeW = false;
+        params.dilationFilterH = 1;
+        params.dilationFilterW = 1;
+        params.channelSize = static_cast<uint16_t>(GetAlignedCout());
+        params.l1H = 1;
+        params.l1W = static_cast<uint16_t>(geometry.localA1W);
+        params.padList[0] = 0;
+        params.padList[1] = 0;
+        params.padList[2] = 0;
+        params.padList[3] = 255;
+        params.strideH = 1;
+        params.strideW = 1;
+        params.mStartPt = static_cast<uint16_t>(innerStart + tap);
+        params.mExtension = static_cast<uint16_t>(mAlign);
+        params.kStartPt = static_cast<uint16_t>(channelOffset);
+        params.kExtension = static_cast<uint16_t>(curK);
+        params.enTranspose = false;
+        params.enSmallK = false;
+        params.fMatrixCtrl = false;
+        LoadDataRepeatParamWithStride repeat;
+        repeat.repeatStride = 0;
+        repeat.repeatTime = 1;
+        repeat.repeatMode = 0;
+        repeat.dstStride = static_cast<uint16_t>(Ops::Base::CeilDiv<uint64_t>(mAlign, POLYPHASE_C0));
+        SetLoadDataRepeatWithStride(repeat);
+        LoadDataWithStride(a2, a1, params);
+    }
+
+    __aicore__ inline void LoadB1ToB2Tap(
+        uint32_t channelOffset, uint32_t curK, uint32_t curN, uint32_t tap,
+        LocalTensor<T>& b1, LocalTensor<T>& b2) const
+    {
+        const uint32_t channelBlocks = curK / POLYPHASE_C0;
+        const uint32_t inputBlocks = GetAlignedCout() / POLYPHASE_C0;
+        const uint32_t nFracPitch = tiling_->baseN / POLYPHASE_C0;
+        const uint32_t nFracCur = static_cast<uint32_t>(
+            Ops::Base::CeilDiv<uint64_t>(curN, POLYPHASE_C0));
+        const uint32_t tapOffset = tap * inputBlocks * POLYPHASE_C0 * POLYPHASE_C0;
+        LoadData2DParamsV2 params;
+        params.ifTranspose = false;
+        params.srcStride = static_cast<uint16_t>(nFracPitch);
+        params.mStep = static_cast<uint16_t>(nFracCur);
+        params.dstStride = static_cast<uint16_t>(nFracCur);
+        params.mStartPosition = 0;
+        params.kStep = 1;
+        for (uint32_t block = 0U; block < channelBlocks; ++block) {
+            params.kStartPosition = static_cast<uint16_t>(channelOffset / POLYPHASE_C0 + block);
+            LoadData(b2[block * nFracCur * POLYPHASE_C0 * POLYPHASE_C0],
+                     b1[tapOffset], params);
+        }
+    }
+
+    __aicore__ inline void ComputeDensePhaseTile(
+        const PolyphaseWorkGeometry& geometry, uint32_t innerStart, uint32_t curM,
+        uint32_t outputStride, LocalTensor<T>& a1, LocalTensor<T>& b1,
+        LocalTensor<float>& phaseOut) const
+    {
+        const uint32_t mAlign = Ops::Base::CeilAlign<uint32_t>(curM, POLYPHASE_C0);
+        const uint32_t channelTile = static_cast<uint32_t>(memoryLayout_.channelTile);
+        const uint32_t a2BankElements = tiling_->baseM * channelTile;
+        const uint32_t b2BankElements = tiling_->baseN * channelTile;
+        LocalTensor<L0cT> c0(TPosition::CO1, 0, tiling_->baseM * tiling_->baseN);
+        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+        bool firstK = true;
+        uint32_t ordinal = 0U;
+        // B1 的 tap 轴逆序，倒序读取即可保持物理 tap 的升序累加。
+        for (uint32_t tapDown = GetQ(); tapDown > 0U; --tapDown) {
+            const uint32_t tap = tapDown - 1U;
+            for (uint32_t channel = 0U; channel < GetAlignedCout();
+                 channel += channelTile, ++ordinal) {
+                const uint32_t curK = MinU32(channelTile, GetAlignedCout() - channel);
+                const uint32_t bank = ordinal & 1U;
+                const event_t event = static_cast<event_t>(bank);
+                LocalTensor<T> a2(TPosition::A2, bank * a2BankElements * sizeof(T), a2BankElements);
+                LocalTensor<T> b2(TPosition::B2, bank * b2BankElements * sizeof(T), b2BankElements);
+                WaitFlag<HardEvent::M_MTE1>(event);
+                LoadA1ToA2Tap(geometry, innerStart, mAlign, channel, curK, tap, a1, a2);
+                LoadB1ToB2Tap(channel, curK, geometry.curN, tap, b1, b2);
+                SetFlag<HardEvent::MTE1_M>(event);
+                WaitFlag<HardEvent::MTE1_M>(event);
+                MmadParams mm;
+                mm.m = static_cast<uint16_t>(mAlign);
+                mm.n = static_cast<uint16_t>(POLYPHASE_C0);
+                mm.k = static_cast<uint16_t>(curK);
+                mm.cmatrixInitVal = firstK;
+                mm.cmatrixSource = false;
+                mm.isBias = false;
+                Mmad(c0, a2, b2, mm);
+                PipeBarrier<PIPE_M>();
+                firstK = false;
+                SetFlag<HardEvent::M_MTE1>(event);
+            }
+        }
+        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+        SetFlag<HardEvent::M_FIX>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::M_FIX>(static_cast<event_t>(0));
+        FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> fix;
+        fix.params.dnNum = 1;
+        fix.params.srcNzMatrixStride = 0;
+        fix.params.dstDnMatrixStride = 0;
+        fix.params.srcNzC0Stride = 1;
+        fix.mSize = static_cast<uint16_t>(mAlign);
+        fix.nSize = static_cast<uint16_t>(POLYPHASE_C0);
+        fix.srcStride = static_cast<uint16_t>(mAlign);
+        fix.dstStride = static_cast<uint16_t>(outputStride);
+        fix.quantPre = QuantMode_t::NoQuant;
+        Fixpipe<float, L0cT, POLYPHASE_COLUMN_MAJOR_UB>(phaseOut, c0, fix);
+        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
     }
 
     __aicore__ inline void ComputePhaseTile(const PolyphaseWorkGeometry& geometry, uint32_t innerStart,
@@ -704,6 +858,14 @@ private:
     {
         const uint32_t slotElements = tiling_->baseN * mAlign;
         const uint32_t bankBytes = GetOutputBankBytes(mAlign);
+        if (IsDenseNzIngress()) {
+            const uint32_t offsetBytes = outputBank * bankBytes +
+                static_cast<uint32_t>(memoryLayout_.sourceOffsetBytes) +
+                phase * slotElements * sizeof(float);
+            LocalTensor<float> phaseOut(TPosition::VECIN, offsetBytes, slotElements);
+            ComputeDensePhaseTile(geometry, innerStart, curM, outputStride, a1, b1, phaseOut);
+            return;
+        }
         const uint32_t phaseBytes = slotElements * sizeof(T);
         const uint32_t offsetBytes = outputBank * bankBytes + phase * phaseBytes +
                                      outputInnerOffset * sizeof(T);
@@ -884,13 +1046,79 @@ private:
         WaitFlag<HardEvent::MTE3_V>(event);
     }
 
+    __aicore__ inline void PackDenseFilterPhaseDirectNz(
+        const PolyphaseWorkGeometry& geometry, uint32_t phase, uint32_t bOffsetBytes) const
+    {
+        const uint32_t q = GetQ();
+        const uint32_t nFracPitch = tiling_->baseN / POLYPHASE_C0;
+        const uint32_t fullNBlocks = geometry.curN / POLYPHASE_C0;
+        const uint32_t nTail = geometry.curN % POLYPHASE_C0;
+        const uint32_t coutBlocks = tiling_->cout / POLYPHASE_C0;
+        LocalTensor<T> nz(TPosition::VECIN, 0, GetPhaseB1Elements());
+        Duplicate<T>(nz, static_cast<T>(0), GetPhaseB1Elements());
+        const event_t event = static_cast<event_t>(0);
+        SetFlag<HardEvent::V_MTE2>(event);
+        WaitFlag<HardEvent::V_MTE2>(event);
+        for (uint32_t h = 0U; h < q; ++h) {
+            const uint32_t originalTap = phase + GetStride() * (q - 1U - h);
+            const uint32_t hDstOffset =
+                h * coutBlocks * nFracPitch * POLYPHASE_C0 * POLYPHASE_C0;
+            if (fullNBlocks != 0U) {
+                NdDmaParams<T, 4> params;
+                params.constantValue = static_cast<T>(0);
+                params.loopInfo.loopSize[0] = POLYPHASE_C0;
+                params.loopInfo.loopSrcStride[0] = static_cast<uint64_t>(tiling_->cin) * tiling_->wk;
+                params.loopInfo.loopDstStride[0] = 1;
+                params.loopInfo.loopSize[1] = POLYPHASE_C0;
+                params.loopInfo.loopSrcStride[1] = tiling_->wk;
+                params.loopInfo.loopDstStride[1] = POLYPHASE_C0;
+                params.loopInfo.loopSize[2] = fullNBlocks;
+                params.loopInfo.loopSrcStride[2] = static_cast<uint64_t>(POLYPHASE_C0) * tiling_->wk;
+                params.loopInfo.loopDstStride[2] = POLYPHASE_C0 * POLYPHASE_C0;
+                params.loopInfo.loopSize[3] = coutBlocks;
+                params.loopInfo.loopSrcStride[3] =
+                    static_cast<uint64_t>(POLYPHASE_C0) * tiling_->cin * tiling_->wk;
+                params.loopInfo.loopDstStride[3] = nFracPitch * POLYPHASE_C0 * POLYPHASE_C0;
+                const uint64_t srcOffset = static_cast<uint64_t>(geometry.nStart) * tiling_->wk + originalTap;
+                DataCopy<T, 4, POLYPHASE_NDDMA_CONFIG>(nz[hDstOffset], filterGm_[srcOffset], params);
+            }
+            if (nTail != 0U) {
+                NdDmaParams<T, 3> tail;
+                tail.constantValue = static_cast<T>(0);
+                tail.loopInfo.loopSize[0] = POLYPHASE_C0;
+                tail.loopInfo.loopSrcStride[0] = static_cast<uint64_t>(tiling_->cin) * tiling_->wk;
+                tail.loopInfo.loopDstStride[0] = 1;
+                tail.loopInfo.loopSize[1] = nTail;
+                tail.loopInfo.loopSrcStride[1] = tiling_->wk;
+                tail.loopInfo.loopDstStride[1] = POLYPHASE_C0;
+                tail.loopInfo.loopSize[2] = coutBlocks;
+                tail.loopInfo.loopSrcStride[2] =
+                    static_cast<uint64_t>(POLYPHASE_C0) * tiling_->cin * tiling_->wk;
+                tail.loopInfo.loopDstStride[2] = nFracPitch * POLYPHASE_C0 * POLYPHASE_C0;
+                const uint64_t srcOffset = static_cast<uint64_t>(
+                    geometry.nStart + fullNBlocks * POLYPHASE_C0) * tiling_->wk + originalTap;
+                const uint32_t dstOffset = hDstOffset +
+                    fullNBlocks * POLYPHASE_C0 * POLYPHASE_C0;
+                DataCopy<T, 3, POLYPHASE_NDDMA_CONFIG>(nz[dstOffset], filterGm_[srcOffset], tail);
+            }
+        }
+        SetFlag<HardEvent::MTE2_MTE3>(event);
+        WaitFlag<HardEvent::MTE2_MTE3>(event);
+        LocalTensor<T> b1(TPosition::B1, bOffsetBytes, GetPhaseB1Elements());
+        DataCopy(b1, nz, GetPhaseB1Elements());
+        SetFlag<HardEvent::MTE3_V>(event);
+        WaitFlag<HardEvent::MTE3_V>(event);
+    }
+
     __aicore__ inline void ProcessAiv1(uint64_t blockIdx) const
     {
         const uint64_t rounds = GetRounds(blockIdx);
         uint64_t basic = blockIdx;
-        LocalTensor<uint16_t> index(TPosition::VECIN, 2U * GetPhaseB1Elements() * sizeof(T),
-                                    POLYPHASE_VECTOR_BF16);
-        SetFilterGatherIndex(index);
+        if (!IsDenseNzIngress()) {
+            LocalTensor<uint16_t> index(TPosition::VECIN, 2U * GetPhaseB1Elements() * sizeof(T),
+                                        POLYPHASE_VECTOR_BF16);
+            SetFilterGatherIndex(index);
+        }
         NdDmaDci();
         uint32_t phaseOrdinal = 0;
         for (uint64_t round = 0; round < rounds; ++round, basic += tiling_->coreNum) {
@@ -906,7 +1134,11 @@ private:
                 for (uint32_t phase = 0; phase < GetStride(); ++phase) {
                     const uint32_t bOffset = GetB1OffsetBytes() +
                         (bank * GetB1BankElements() + phase * GetPhaseB1Elements()) * sizeof(T);
-                    PackFilterPhase(geometry, phase, bOffset);
+                    if (IsDenseNzIngress()) {
+                        PackDenseFilterPhaseDirectNz(geometry, phase, bOffset);
+                    } else {
+                        PackFilterPhase(geometry, phase, bOffset);
+                    }
                 }
                 CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
             } else {
@@ -942,13 +1174,17 @@ private:
     __aicore__ inline uint32_t GetOutputSourceOffsetBytes(uint32_t mAlign,
                                                           uint32_t outputBank) const
     {
-        return outputBank * GetOutputBankBytes(mAlign);
+        return outputBank * GetOutputBankBytes(mAlign) +
+               (IsDenseNzIngress() ? static_cast<uint32_t>(memoryLayout_.phaseBf16OffsetBytes) : 0U);
     }
 
     __aicore__ inline uint32_t GetOutputTransformOffsetBytes(uint32_t mAlign,
                                                               uint32_t outputBank) const
     {
         const uint32_t bankBase = outputBank * GetOutputBankBytes(mAlign);
+        if (IsDenseNzIngress()) {
+            return bankBase + static_cast<uint32_t>(memoryLayout_.outputOffsetBytes);
+        }
         const uint32_t phaseBytes = GetStride() * tiling_->baseN * mAlign * sizeof(T);
         return bankBase + phaseBytes;
     }
@@ -957,13 +1193,44 @@ private:
                                                            uint32_t outputBank) const
     {
         const uint32_t outputRowAlign = GetOutputRowAlign(mAlign);
+        if (IsDenseNzIngress()) {
+            return outputBank * GetOutputBankBytes(mAlign) +
+                   static_cast<uint32_t>(memoryLayout_.indexOffsetBytes);
+        }
         return GetOutputTransformOffsetBytes(mAlign, outputBank) +
                tiling_->baseN * outputRowAlign * sizeof(T);
     }
 
     __aicore__ inline uint32_t GetOutputBankBytes(uint32_t mAlign) const
     {
-        return GetOutputBankElements(mAlign) * sizeof(T);
+        return IsDenseNzIngress() ? static_cast<uint32_t>(memoryLayout_.outputBankPitchBytes) :
+                                    GetOutputBankElements(mAlign) * sizeof(T);
+    }
+
+    __aicore__ inline void LoadBiasToBank(
+        const PolyphaseWorkGeometry& geometry, uint32_t outputBank, uint32_t mAlign) const
+    {
+        const uint32_t bankBase = outputBank * GetOutputBankBytes(mAlign);
+        const uint32_t biasOffset = bankBase + static_cast<uint32_t>(memoryLayout_.biasOffsetBytes);
+        const uint32_t biasElements = static_cast<uint32_t>(memoryLayout_.biasBytes / sizeof(float));
+        LocalTensor<float> bias(TPosition::VECIN, biasOffset, biasElements);
+        Duplicate<float>(bias, 0.0F, biasElements);
+        event_t event = static_cast<event_t>(0);
+        SetFlag<HardEvent::V_MTE2>(event);
+        WaitFlag<HardEvent::V_MTE2>(event);
+        DataCopyExtParams copy;
+        copy.blockCount = 1U;
+        copy.blockLen = geometry.curN * sizeof(float);
+        copy.srcStride = 0U;
+        copy.dstStride = 0U;
+        const uint32_t blockElements = POLYPHASE_DATA_BLOCK_BYTES / sizeof(float);
+        const uint8_t rightPadding = static_cast<uint8_t>(
+            (blockElements - geometry.curN % blockElements) % blockElements);
+        DataCopyPadExtParams<float> pad{true, 0U, rightPadding, 0.0F};
+        DataCopyPad<float>(bias, biasGm_[geometry.nStart], copy, pad);
+        event = static_cast<event_t>(0);
+        SetFlag<HardEvent::MTE2_V>(event);
+        WaitFlag<HardEvent::MTE2_V>(event);
     }
 
     __aicore__ inline void SetOutputGatherIndex(LocalTensor<uint16_t>& index, uint32_t mAlign,
@@ -981,10 +1248,32 @@ private:
     }
 
     __aicore__ inline void TransformAndStore(const PolyphaseWorkGeometry& geometry, uint32_t innerStart,
-                                             uint32_t curM, uint32_t mAlign, uint32_t outputBank) const
+                                             uint32_t curM, uint32_t mAlign, uint32_t outputBank,
+                                             bool loadBias) const
     {
         const uint32_t slotElements = tiling_->baseN * mAlign;
         const uint32_t outputRowAlign = GetOutputRowAlign(mAlign);
+        if (IsDenseNzIngress()) {
+            const uint32_t bankBase = outputBank * GetOutputBankBytes(mAlign);
+            LocalTensor<float> source(
+                TPosition::VECIN, bankBase + static_cast<uint32_t>(memoryLayout_.sourceOffsetBytes),
+                GetStride() * slotElements);
+            LocalTensor<float> bias(
+                TPosition::VECIN, bankBase + static_cast<uint32_t>(memoryLayout_.biasOffsetBytes),
+                POLYPHASE_C0);
+            LocalTensor<T> phase(
+                TPosition::VECIN, bankBase + static_cast<uint32_t>(memoryLayout_.phaseBf16OffsetBytes),
+                GetStride() * slotElements);
+            if (loadBias) {
+                LoadBiasToBank(geometry, outputBank, mAlign);
+            }
+            PolyphaseAddBiasCast(
+                reinterpret_cast<__ubuf__ float*>(source.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ float*>(bias.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ T*>(phase.GetPhyAddr()),
+                static_cast<uint16_t>(GetStride()), static_cast<uint16_t>(geometry.curN),
+                static_cast<uint16_t>(mAlign));
+        }
         const uint32_t dstOffsetBytes = GetOutputTransformOffsetBytes(mAlign, outputBank);
         LocalTensor<T> dst(TPosition::VECIN, dstOffsetBytes, tiling_->baseN * outputRowAlign);
         const uint32_t srcOffsetBytes = GetOutputSourceOffsetBytes(mAlign, outputBank);
@@ -1030,18 +1319,36 @@ private:
         SetFlag<HardEvent::V_MTE3>(event);
         WaitFlag<HardEvent::V_MTE3>(event);
         const uint32_t validW = GetStride() * curM;
+        uint64_t outputPosition = 0U;
+        if (!Conv3DDxSafeMath::TryAddU64(geometry.uStart, innerStart, outputPosition) ||
+            !Conv3DDxSafeMath::TryMulU64(GetStride(), outputPosition, outputPosition)) {
+            return;
+        }
+        if (IsDenseNzIngress()) {
+            DataCopyExtParams copy;
+            copy.blockCount = 1U;
+            copy.blockLen = validW * sizeof(T);
+            copy.srcStride = 0U;
+            copy.dstStride = 0U;
+            for (uint32_t n = 0U; n < geometry.curN; ++n) {
+                uint64_t gmOffset = 0U;
+                if (!Conv3DPolyphaseContract::TryNcdhwElementRange(
+                        geometry.batchIdx, geometry.nStart + n, outputPosition, 1U, validW,
+                        tiling_->batch, tiling_->cin, tiling_->wi, gmAccess_.y.batchStrideElements,
+                        gmAccess_.y.elementCount, gmOffset)) {
+                    return;
+                }
+                DataCopyPad<T>(yGm_[gmOffset], dst[n * outputRowAlign], copy);
+            }
+            return;
+        }
         DataCopyExtParams copy;
         copy.blockCount = static_cast<uint16_t>(geometry.curN);
         copy.blockLen = validW * sizeof(T);
-        // UB 侧 srcStride 以 32B dataBlock 为单位，而 GM 侧
-        // dstStride 以 Byte 为单位。两者不能共用字节口径。
         copy.srcStride = (outputRowAlign - validW) * sizeof(T) / POLYPHASE_DATA_BLOCK_BYTES;
         copy.dstStride = (tiling_->wi - validW) * sizeof(T);
-        uint64_t outputPosition = 0U;
         uint64_t gmOffset = 0U;
-        if (!Conv3DDxSafeMath::TryAddU64(geometry.uStart, innerStart, outputPosition) ||
-            !Conv3DDxSafeMath::TryMulU64(GetStride(), outputPosition, outputPosition) ||
-            !Conv3DPolyphaseContract::TryNcdhwElementRange(
+        if (!Conv3DPolyphaseContract::TryNcdhwElementRange(
                 geometry.batchIdx, geometry.nStart, outputPosition, geometry.curN, validW,
                 tiling_->batch, tiling_->cin, tiling_->wi, gmAccess_.y.batchStrideElements,
                 gmAccess_.y.elementCount, gmOffset)) {
@@ -1071,11 +1378,13 @@ private:
             DeriveGeometry(coord, geometry);
             if (tiling_->enableFullLoad == POLYPHASE_ALL_PHASE_B1) {
                 const uint32_t mAlign = Ops::Base::CeilAlign<uint32_t>(tiling_->baseM, POLYPHASE_C0);
+                bool biasReady[2] = {false, false};
                 for (uint32_t inner = 0; inner < geometry.curJ; inner += tiling_->baseM) {
                     const uint32_t curM = MinU32(tiling_->baseM, geometry.curJ - inner);
                     const uint32_t bank = outputOrdinal & 1U;
                     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_V>(bank);
-                    TransformAndStore(geometry, inner, curM, mAlign, bank);
+                    TransformAndStore(geometry, inner, curM, mAlign, bank, !biasReady[bank]);
+                    biasReady[bank] = true;
                     CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
                     ++outputOrdinal;
                 }
@@ -1084,11 +1393,11 @@ private:
                 const uint32_t mAlign =
                     Ops::Base::CeilAlign<uint32_t>(static_cast<uint32_t>(tiling_->singleCoreM), POLYPHASE_C0);
                 CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_V>(bank);
-                TransformAndStore(geometry, 0, geometry.curJ, mAlign, bank);
+                TransformAndStore(geometry, 0, geometry.curJ, mAlign, bank, false);
                 CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
             }
         }
-        // AIC drain 会消费最终两次 free；此处无需 PIPE_ALL 或全核 barrier。
+        // AIC drain 会消费最终两次 free，此处无需额外全核屏障。
     }
 };
 

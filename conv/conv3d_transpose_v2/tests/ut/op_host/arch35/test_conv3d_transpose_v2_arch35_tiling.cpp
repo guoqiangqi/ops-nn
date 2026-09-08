@@ -365,6 +365,7 @@ struct EmbeddedHostTilingOracle {
     uint8_t branch;
     uint8_t postBias;
     uint8_t residencyMode;
+    uint8_t layoutVersion;
 };
 
 struct EmbeddedHostTilingConfig {
@@ -621,9 +622,7 @@ static void TestEmbeddedHostTiling(const EmbeddedHostTilingOracle& oracle,
     EXPECT_EQ(reserved[1], oracle.branch);
     EXPECT_EQ(reserved[2], isPolyphase ? 2U : 0U);
     EXPECT_EQ(reserved[3], oracle.postBias);
-    for (size_t i = 4U; i < 5U; ++i) {
-        EXPECT_EQ(reserved[i], 0U);
-    }
+    EXPECT_EQ(reserved[Conv3DPolyphaseContract::kReservedLayoutVersionIndex], oracle.layoutVersion);
     if (oracle.residencyMode != 0U) {
         EXPECT_EQ(ReadNativeTilingField<uint8_t>(raw, layout.enableFullLoad_offset_), oracle.residencyMode);
     }
@@ -824,6 +823,7 @@ static EmbeddedHostTilingOracle MakeDepthwisePolyphaseOracle(int64_t batch, int6
     oracle.key = hasBias ? 16842754ULL : 184549380ULL;
     oracle.workspaceBytes = 16777216U;
     oracle.branch = Conv3DPolyphaseContract::kBranchS2Preserve;
+    oracle.layoutVersion = Conv3DPolyphaseContract::kNoBiasLayoutVersion;
     return oracle;
 }
 
@@ -860,9 +860,12 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, production_priority_and_owner_registrati
 TEST_F(Conv3DTransposeV2TilingRunTime3, production_embedded_host_routes_match_frozen_oracle)
 {
     const EmbeddedHostTilingOracle cases[] = {
-        {"p9_dense_bias_falls_back_rowc", {1, 192, 1, 1, 6843}, {1, 384, 1, 1, 2280},
-        {384, 192, 1, 1, 6}, {192}, {1, 192, 1, 1, 6843}, 1, 3, 99,
-         16777217ULL, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U},
+        {"p9_dense_bias_direct_nz", {1, 192, 1, 1, 19683}, {1, 384, 1, 1, 6560},
+        {384, 192, 1, 1, 6}, {192}, {1, 192, 1, 1, 19683}, 1, 3, 94,
+         184549380ULL, 16777216U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+         Conv3DPolyphaseContract::kBranchDenseNzIngress, Conv3DPolyphaseContract::kPostBias,
+         Conv3DPolyphaseContract::kAllPhaseB1,
+         Conv3DPolyphaseContract::kBankLocalEpilogueLayoutVersion},
         {"p15_case2_depthwise_no_bias", {1, 768, 1, 1, 630}, {1, 768, 1, 1, 310},
          {768, 1, 1, 1, 12}, {}, {1, 768, 1, 1, 630}, 768, 2, 94,
          184549380ULL, 16777216U, 32U, 48U, 160U, 96U, 16U, 320U,
@@ -872,9 +875,9 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, production_embedded_host_routes_match_fr
          184549378ULL, 16777216U, 32U, 1U, 160U, 192U, 16U, 2240U,
          0x8c2caaf1ecbc0015ULL, 0U, 0U},
     };
-    EmbeddedHostTilingConfig biasFallback;
-    biasFallback.routeOnly = true;
-    TestEmbeddedHostTiling(cases[0], biasFallback);
+    EmbeddedHostTilingConfig denseContract;
+    denseContract.contractOnly = true;
+    TestEmbeddedHostTiling(cases[0], denseContract);
     TestEmbeddedHostTiling(cases[1]);
     TestEmbeddedHostTiling(cases[2]);
 }
@@ -980,7 +983,7 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, polyphase_contract_mutations_fail_closed
         Conv3DPolyphaseContract::kBranchGroupRetile));
     EXPECT_FALSE(Conv3DPolyphaseContract::IsSupportedBranch(
         Conv3DPolyphaseContract::kBranchDenseNzReuse));
-    EXPECT_FALSE(Conv3DPolyphaseContract::IsSupportedBranch(
+    EXPECT_TRUE(Conv3DPolyphaseContract::IsSupportedBranch(
         Conv3DPolyphaseContract::kBranchDenseNzIngress));
     EXPECT_TRUE(Conv3DPolyphaseContract::IsNoBiasLaunch(
         true, Conv3DPolyphaseContract::kAbiVersion,
@@ -1003,6 +1006,25 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, polyphase_contract_mutations_fail_closed
     EXPECT_FALSE(Conv3DPolyphaseContract::IsNoBiasLaunch(
         true, Conv3DPolyphaseContract::kAbiVersion,
         Conv3DPolyphaseContract::kBranchS2Preserve, 0U, 1U));
+    EXPECT_TRUE(Conv3DPolyphaseContract::IsSupportedLaunch(
+        false, Conv3DPolyphaseContract::kAbiVersion,
+        Conv3DPolyphaseContract::kBranchDenseNzIngress, Conv3DPolyphaseContract::kPostBias,
+        1U, Conv3DPolyphaseContract::kBankLocalEpilogueLayoutVersion));
+    EXPECT_FALSE(Conv3DPolyphaseContract::IsSupportedLaunch(
+        false, Conv3DPolyphaseContract::kAbiVersion,
+        Conv3DPolyphaseContract::kBranchDenseNzIngress, Conv3DPolyphaseContract::kPostBias,
+        1U, Conv3DPolyphaseContract::kNoBiasLayoutVersion));
+    Conv3DPolyphaseContract::PolyphaseCapacitySnapshot capacity{
+        524288U, 65536U, 65536U, 262144U, 245760U, 32U, 256U};
+    Conv3DPolyphaseContract::PolyphaseLayoutInput layoutInput{
+        Conv3DPolyphaseContract::kBranchDenseNzIngress, 3U, 2U, 384U,
+        16U, 32U, 16U, Conv3DPolyphaseContract::kAllPhaseB1};
+    Conv3DPolyphaseContract::PolyphaseMemoryLayout memoryLayout;
+    EXPECT_TRUE(Conv3DPolyphaseContract::TryDeriveMemoryLayout(
+        layoutInput, capacity, memoryLayout));
+    layoutInput.baseK = 16U;
+    EXPECT_FALSE(Conv3DPolyphaseContract::TryDeriveMemoryLayout(
+        layoutInput, capacity, memoryLayout));
     EXPECT_FALSE(Conv3DPolyphaseContract::TryGetWorkItems(
         Conv3DPolyphaseContract::kUint64Max, 2U, 2U, value));
     EXPECT_FALSE(Conv3DPolyphaseContract::TryKSegmentTail(64U, 32U, 0U, value));
@@ -1067,6 +1089,11 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, polyphase_contract_mutations_fail_closed
         Conv3DPolyphaseContract::kUint32Max, 16U, 1U, 1U,
         Conv3DPolyphaseContract::kUint32Max - 1U, 1U, 4U, 2U, 2U, 2U,
         gmAccess));
+    ASSERT_TRUE(Conv3DPolyphaseContract::TryProvePolyphaseGmAccess(
+        1U, 384U, 192U, 1U, 2280U, 6843U, 6U, 2U, 2U, 2U, true, 4U,
+        gmAccess));
+    EXPECT_EQ(gmAccess.bias.elementCount, 192U);
+    EXPECT_EQ(gmAccess.bias.lastByteOffset, 767U);
     Conv3DPolyphaseContract::TensorAccessProof tensorAccess;
     EXPECT_TRUE(Conv3DPolyphaseContract::TryProveNcdhwTensorAccess(
         Conv3DPolyphaseContract::kUint32Max, 1U, Conv3DPolyphaseContract::kUint32Max,
@@ -1234,7 +1261,7 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, polyphase_monotonic_bound_matches_exhaus
         bool expected;
     };
     const Case cases[] = {
-        {true, 1, 32U, false}, {true, 2, 24U, false},
+        {true, 1, 32U, true}, {true, 2, 24U, true},
         {false, 1, 24U, true}, {false, 2, 32U, true},
     };
     for (const auto& testCase : cases) {
@@ -1259,7 +1286,11 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, polyphase_monotonic_bound_matches_exhaus
         EXPECT_LE(boundedStats.linearCandidates, boundedStats.linearCandidateLimit);
         EXPECT_LE(boundedStats.linearCandidates, exhaustiveStats.linearCandidates);
         EXPECT_GT(boundedStats.residencyCandidates[0], 0U);
-        EXPECT_GT(boundedStats.residencyCandidates[1], 0U);
+        if (testCase.dense) {
+            EXPECT_EQ(boundedStats.residencyCandidates[1], 0U);
+        } else {
+            EXPECT_GT(boundedStats.residencyCandidates[1], 0U);
+        }
         EXPECT_LE(bounded.coreNum, testCase.aicNum);
     }
 }
