@@ -180,12 +180,15 @@ ge::graphStatus GruGradTiling::GetWorkspaceSize()
     int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
     int64_t H = tilingData_.hiddenSize;
     int64_t B = tilingData_.batch;
-    int64_t r1 = TS * GATES_NUM * H;         // dGhGm
-    int64_t r2 = TS * GATES_NUM * H;         // dGiGm
-    int64_t r3 = TS * H;                     // hPrevWsGm
-    int64_t r4 = TS * tilingData_.inputSize; // xRevWsGm
-    int64_t r5 = B * H;                      // dhPrevWsGm (per-batch, independent of time)
-    int64_t r6 = B * H;                      // dhFromHGm
+    const int64_t MM_TILE_PAD_M = 16;
+    int64_t dgatePad = MM_TILE_PAD_M * H * GATES_NUM;
+    int64_t dhPrevPad = MM_TILE_PAD_M * H;
+    int64_t r1 = TS * H * GATES_NUM + dgatePad; // dGhGm
+    int64_t r2 = TS * H * GATES_NUM + dgatePad; // dGiGm
+    int64_t r3 = TS * H;                        // hPrevWsGm
+    int64_t r4 = TS * tilingData_.inputSize;    // xRevWsGm
+    int64_t r5 = B * H + dhPrevPad;             // dhPrevWsGm
+    int64_t r6 = B * H;                         // dhFromHGm
     int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6) * inputDSize_;
 
     size_t* ws = context_->GetWorkspaceSizes(1);
@@ -199,7 +202,7 @@ bool GruGradTiling::ValidateInputShape(int idx, const std::vector<int64_t>& e)
     if (!in)
         return false;
     auto s = in->GetStorageShape();
-    if (s.GetDimNum() != static_cast<int64_t>(e.size()))
+    if (s.GetDimNum() != (int64_t)e.size())
         return false;
     for (size_t i = 0; i < e.size(); i++)
         if (e[i] != s.GetDim(i))
@@ -213,7 +216,7 @@ bool GruGradTiling::ValidateOutputShape(int idx, const std::vector<int64_t>& e)
     if (!out)
         return false;
     auto s = out->GetStorageShape();
-    if (s.GetDimNum() != static_cast<int64_t>(e.size()))
+    if (s.GetDimNum() != (int64_t)e.size())
         return false;
     for (size_t i = 0; i < e.size(); i++)
         if (e[i] != s.GetDim(i))
@@ -261,12 +264,12 @@ bool GruGradTiling::CheckParamsShape()
             B, I, H, TS, tilingData_.isSeqLength);
 
     bool ret = true;
-    auto ci = [this](int i, auto& e, const char* n) {
+    auto ci = [&](int i, auto& e, const char* n) {
         bool ok = ValidateInputShape(i, e);
         LogShapeCheck(true, i, e, n, ok);
         return ok;
     };
-    auto co = [this](int i, auto& e, const char* n) {
+    auto co = [&](int i, auto& e, const char* n) {
         bool ok = ValidateOutputShape(i, e);
         LogShapeCheck(false, i, e, n, ok);
         return ok;
